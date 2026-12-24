@@ -35,30 +35,30 @@ export async function retainFixture(army: ArmyState, kind: string, id: string, n
 export async function connectedEstimate(ui: ConnectedUi, label: string, settings: Record<string, unknown> = {}) {
   await ui.app.open("/dashboard/affaires");
   const name = `${ui.army.runPrefix} ${label}`;
-  // A journey that names engine 3 keeps its estimate; the others need historical tier, discount and supplier-price settings.
-  const engine3 = settings.expected_calc_engine_version === 3;
-  const anchor = await connectedApi<ArmyEstimate>(ui, "POST", "/api/estimates", {
-    creation_mode: "blank", project: { name }, version: engine3 ? {
-      title: name, margin_mode: "fixed", margin_multiplier: 1.5, global_coefficient: 1,
+  const estimate = await connectedApi<ArmyEstimate>(ui, "POST", "/api/estimates", {
+    creation_mode: "blank", project: { name }, version: {
+      title: name, expected_calc_engine_version: 3, margin_mode: "fixed", margin_multiplier: 1, global_coefficient: 1,
       discount_bp: 0, tax_rate_bp: 0, currency: "EUR", rounding_mode: "none", ...settings,
-    } : { title: name, expected_calc_engine_version: 3 },
+    },
   });
-  const projectId = anchor.project.id;
-  ownEstimate(ui.army, { projectId, versionId: anchor.version.id });
-  if (engine3) {
-    await recordEvidence(ui.army, "connected-created", { projectId, versionId: anchor.version.id, settings });
-    return anchor;
-  }
-  const snapshot = await readEstimate(ui.browser, anchor.version.id);
-  const project = snapshot.version.estimate_projects;
+  const projectId = estimate.project.id;
+  ownEstimate(ui.army, { projectId, versionId: estimate.version.id });
+  await recordEvidence(ui.army, "connected-created", { projectId, versionId: estimate.version.id, settings });
+  return estimate;
+}
+
+/** An engine 1 version beside the first one: only this engine has a tiered margin and a cascade of discounts. */
+export async function connectedHistoricalEstimate(ui: ConnectedUi, label: string, settings: Record<string, unknown>) {
+  const anchor = await connectedEstimate(ui, label);
+  const { version: { estimate_projects: project, tenant_id: tenantId, title: name } } = await readEstimate(ui.browser, anchor.version.id);
   if (!project || !("user_id" in project) || typeof project.user_id !== "string") {
     throw new Error("Missing owner of the anchor estimate.");
   }
-  const owner = { tenantId: String(snapshot.version.tenant_id), userId: project.user_id };
-  const versionId = await seedLegacyVersionInAffaire(ui.army, owner, projectId, name, {
+  const owner = { tenantId: String(tenantId), userId: project.user_id };
+  const versionId = await seedLegacyVersionInAffaire(ui.army, owner, anchor.project.id, String(name), {
     margin_mode: "fixed", margin_multiplier: 1.5, tax_rate_bp: 0, ...settings,
   });
-  await recordEvidence(ui.army, "connected-created", { projectId, versionId, settings });
+  await recordEvidence(ui.army, "connected-historical-created", { projectId: anchor.project.id, versionId, settings });
   return readEstimate(ui.browser, versionId);
 }
 
@@ -126,9 +126,11 @@ export async function connectedLine(ui: ConnectedUi, versionId: string, values: 
   const { label: _label, ...financials } = values;
   void _label;
   const quantity = Number(values.quantity ?? 3);
+  const unit = initial.version.calc_engine_version === 3
+    ? { unit_code: "u", pricing_status: "priced", k_fo_manual: true, h_mo_per_unit: 0 } : { description: "u", h_mo: 0 };
   const line = (await connectedApi<{ item: ArmyItem }>(ui, "POST", `/api/estimates/${versionId}/items`, {
-    item_type: "line", parent_id: section.id, title, description: "u", unit_price_ht_cents: 1000, tax_rate_bp: 0,
-    k_fo: 1, h_mo: 0, k_mo: 1, line_nature: "supply_only", ...financials, quantity: quantity + 1,
+    item_type: "line", parent_id: section.id, title, ...unit, unit_price_ht_cents: 1000, tax_rate_bp: 0,
+    k_fo: 1, k_mo: 1, line_nature: "supply_only", ...financials, quantity: quantity + 1,
   }, headers)).item;
   await retainFixture(ui.army, "estimate-line", line.id, title);
   await connectedOpen(ui, versionId, true);

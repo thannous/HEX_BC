@@ -56,8 +56,7 @@ function localOrigin(value) {
 const profileFile = await ownedFile(args[2]), profileBytes = await fs.readFile(profileFile);
 const profile = JSON.parse(profileBytes.toString("utf8"));
 const scenarioSet = profile.scenarioSet ?? "source-coverage";
-if (!["source-coverage", "create-atomic"].includes(scenarioSet)) throw new Error("Unknown explicit fixture scenario set.");
-const atomic = scenarioSet === "create-atomic";
+if (scenarioSet !== "source-coverage") throw new Error("Unknown explicit fixture scenario set.");
 if (profile.schemaVersion !== "army-source-coverage-seed-1" || profile.scope !== "source-coverage-prerequisites" ||
   !/^[a-z0-9][a-z0-9-]{0,47}$/.test(profile.campaign ?? "") || typeof profile.approvalReference !== "string" || !profile.approvalReference.trim()) throw new Error("Explicit authorized coverage seed profile required.");
 if (/"(?:password|secret|token|serviceRoleKey|anonKey)"\s*:|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\./i.test(profileBytes.toString("utf8"))) throw new Error("Secrets must not be stored in the profile.");
@@ -75,37 +74,6 @@ if (!/^\d{14}_estimate_source_coverage\.sql$/.test(migrationName)) throw new Err
 const migrationPath = `supabase/migrations/${migrationName}`;
 const migrationFile = await ownedFile(migrationPath, false);
 if (sha(await fs.readFile(migrationFile)) !== application.data.migration.sha256) throw new Error("Installed coverage migration proof differs from the current source.");
-let atomicApplication = null, atomicCorrection = null, atomicPgTap = null;
-if (profile.atomicApplicationPath || profile.atomicApplicationSha256) {
-  if (!atomic) throw new Error("Atomic application proof belongs only to its explicit scenario set.");
-  atomicApplication = await proof(profile.atomicApplicationPath, profile.atomicApplicationSha256);
-  const installed = atomicApplication.data;
-  if (installed.status !== "verified" || installed.phase !== "commit_verified" || installed.apiUrl !== backend.origin ||
-    installed.stackDirectory !== stack.data.stackDirectory ||
-    installed.target?.dbPort !== stack.data.ports?.["54322"] || !/^\d{14}_atomic_create_estimate_item\.sql$/.test(installed.migration?.file ?? "")) throw new Error("Atomic application does not identify this verified local stack.");
-  const file = await ownedFile(`supabase/migrations/${installed.migration.file}`, false);
-  if (sha(await fs.readFile(file)) !== installed.migration.sha256) throw new Error("Installed atomic creation migration differs from its source.");
-  if (profile.atomicCorrectionPath || profile.atomicCorrectionSha256) {
-    atomicCorrection = await proof(profile.atomicCorrectionPath, profile.atomicCorrectionSha256);
-    const correction = atomicCorrection.data;
-    let finalTransportSha256 = correction.transportReceiptSha256;
-    if (profile.atomicPgTapPath || profile.atomicPgTapSha256) {
-      atomicPgTap = await proof(profile.atomicPgTapPath, profile.atomicPgTapSha256);
-      const tested = atomicPgTap.data;
-      if (tested.status !== "verified" || tested.exitCode !== 0 || tested.rollbackVerified !== true ||
-        tested.stackReceiptSha256 !== correction.transportReceiptSha256 || tested.target?.systemIdentifier !== installed.target.systemIdentifier || tested.target?.dbPort !== installed.target.dbPort ||
-        stack.data.pgTapPassed !== true || tested.files !== stack.data.pgTap?.files || tested.tests !== stack.data.pgTap?.tests) throw new Error("Atomic pgTAP receipt does not continue the corrected stack.");
-      finalTransportSha256 = tested.transportReceiptSha256;
-    }
-    if (correction.status !== "verified" || correction.phase !== "commit_verified" || correction.historyVerified !== true ||
-      correction.target?.systemIdentifier !== installed.target.systemIdentifier || correction.target?.dbPort !== installed.target.dbPort ||
-      finalTransportSha256 !== stack.sha256 || correction.artifacts?.find((entry) => entry.name === "3-stack.json")?.sha256 !== installed.transportReceiptSha256 ||
-      !/^\d{14}_guard_normalized_estimate_calculation_tenant\.sql$/.test(correction.migration?.file ?? "")) throw new Error("Atomic correction does not continue the exact installed stack receipt.");
-    const correctionFile = await ownedFile(`supabase/migrations/${correction.migration.file}`, false);
-    if (sha(await fs.readFile(correctionFile)) !== correction.migration.sha256 ||
-      !stack.data.migrationInventory?.some((entry) => entry.name === correction.migration.file && entry.sha256 === correction.migration.sha256)) throw new Error("Atomic correction source or transport migration inventory differs.");
-  } else if (installed.transportReceiptSha256 !== stack.sha256) throw new Error("Atomic stack transport changed without explicit correction evidence.");
-}
 const targetMode = profile.targetMode ?? "existing-stack";
 if (!["existing-stack", "fresh-stack"].includes(targetMode)) throw new Error("Unknown explicit seed target mode.");
 let sentinel = null, freshStack = null, excludedStack = null, freshClaimFile = null;
@@ -196,7 +164,7 @@ const index = process.env.GIT_INDEX_FILE;
 if (!index || !contained(await fs.realpath(path.join(root, ".e2e")), await fs.realpath(index))) throw new Error("Explicit alternate read-only Git index required.");
 const git = (...command) => execFileSync("git", command, { cwd: root, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" }, windowsHide: true }).trim();
 if (git("branch", "--show-current") !== "main") throw new Error("Seed preparation requires the existing main checkout.");
-const sourcePaths = [...new Set(["scripts/tester-army/seed-source-coverage.mjs", "src/lib/affaires/intake.ts", "e2e/fixtures/source-coverage/manifest.json", "e2e/fixtures/source-coverage/make-cctp-fixtures.py", migrationPath, ...[atomicApplication, atomicCorrection].filter(Boolean).map((entry) => `supabase/migrations/${entry.data.migration.file}`), ...freshMigrationNames.map((name) => `supabase/migrations/${name}`)])];
+const sourcePaths = [...new Set(["scripts/tester-army/seed-source-coverage.mjs", "src/lib/affaires/intake.ts", "e2e/fixtures/source-coverage/manifest.json", "e2e/fixtures/source-coverage/make-cctp-fixtures.py", migrationPath, ...freshMigrationNames.map((name) => `supabase/migrations/${name}`)])];
 const inputs = await Promise.all(sourcePaths.map(async (file) => ({ file, sha256: sha(await fs.readFile(path.join(root, file))) })));
 const baseDirectory = path.join(root, ".e2e/army/coverage/fixtures");
 await fs.mkdir(baseDirectory, { recursive: true });
@@ -204,8 +172,8 @@ if (!contained(await fs.realpath(root), await fs.realpath(baseDirectory))) throw
 const directory = path.join(baseDirectory, profile.campaign);
 await fs.mkdir(directory); // exclusive: never overwrite or resume implicitly
 const ownerId = randomUUID(), laborRoleId = randomUUID();
-const prefix = `${atomic ? "ARMY-CREATE-ATOMIC" : "ARMY-COVERAGE"}-${profile.campaign}-${ownerId.slice(0, 8)}`;
-const plans = (atomic ? ["legacyV1", "legacySplitV1"] : scenarios).map((label) => ({
+const prefix = `ARMY-COVERAGE-${profile.campaign}-${ownerId.slice(0, 8)}`;
+const plans = scenarios.map((label) => ({
   label, projectId: randomUUID(), versionId: randomUUID(), sectionA: randomUUID(), sectionB: randomUUID(),
   draftId: randomUUID(), candidateId: randomUUID(), fragmentId: randomUUID(), subdetailId: randomUUID(),
   designation: "ARMY Réseau CH-A avec calorifuge", componentIds: [randomUUID(), randomUUID(), randomUUID()],
@@ -226,7 +194,7 @@ const receipt = {
   command: [process.execPath, ...process.execArgv, ...process.argv.slice(1)],
   source: { revision: git("rev-parse", "HEAD"), branch: "main", inputs, gitStatus: git("status", "--short", "--branch") },
   runtime: { platform: process.platform, node: process.version, executable: process.execPath, distribution: runtime?.data.distribution ?? null },
-  evidence: [ { file: path.relative(root, profileFile), sha256: sha(profileBytes) }, ...[stack, application, atomicApplication, atomicCorrection, atomicPgTap, sentinel, freshStack, excludedStack, runtime].filter(Boolean).map(({ relative, sha256 }) => ({ file: relative, sha256 })) ],
+  evidence: [ { file: path.relative(root, profileFile), sha256: sha(profileBytes) }, ...[stack, application, sentinel, freshStack, excludedStack, runtime].filter(Boolean).map(({ relative, sha256 }) => ({ file: relative, sha256 })) ],
   owner: { userId: ownerId, laborRoleId }, scenarios: plans, steps: [], pending: null,
   limits: ["Local prerequisite creation only, not a business or role-matrix qualification.", "No application, snapshot, final line, register, retained reference or coverage decision is preinserted.", "Public empty-state checks do not independently inspect private source-review/coverage tables; those require the subsequent ordinary UI and native observation.", "No automatic retry, cleanup, compensation, model or email delivery."],
 };
@@ -246,9 +214,6 @@ const tableIds = {
   affaire_intake_documents: plans.flatMap((s) => s.sources.map((d) => d.documentId)),
   labor_roles: [laborRoleId],
 };
-if (atomic) for (const table of Object.keys(tableIds)) {
-  if (!["estimate_projects", "estimate_versions", "labor_roles"].includes(table)) tableIds[table] = [];
-}
 function assertRequest(method, pathname, query, body, headers) {
   if (pathname === "/auth/v1/admin/users" && method === "POST" && body.id === ownerId && body.email === email && body.email_confirm === true) return;
   if (pathname === "/auth/v1/token" && method === "POST" && query.grant_type === "password" && body.email === email && body.password === password) return;
@@ -268,7 +233,6 @@ function assertRequest(method, pathname, query, body, headers) {
     if (ownedScope && (plannedVersion || query.user_id === `eq.${ownerId}` || plans.some((s) => query.project_id === `eq.${s.projectId}`))) return;
   }
   if (method === "POST" && tenantId) {
-    if (atomic && !["estimate_projects", "estimate_versions", "labor_roles"].includes(table)) throw new Error("Atomic fixture provisions only empty legacy metadata and its new labor role.");
     const rows = Array.isArray(body) ? body : [body];
     if (rows.length && rows.every((row) => row.tenant_id === tenantId &&
       (tableIds[table]?.includes(row.id) || (table === "estimate_generated_ouvrage_candidate_sources" && plans.some((s) => row.draft_id === s.draftId && row.candidate_id === s.candidateId && row.source_fragment_id === s.fragmentId))) &&
@@ -338,11 +302,6 @@ async function claimFreshStack() {
   await persist();
 }
 async function addScenario(s) {
-  if (atomic) {
-    await insert(`${s.label}:project`, "estimate_projects", { id: s.projectId, tenant_id: tenantId, user_id: ownerId, name: `${prefix} ${s.label}` });
-    await insert(`${s.label}:empty atomic version`, "estimate_versions", { id: s.versionId, tenant_id: tenantId, project_id: s.projectId, version_number: 1, title: s.label, status: "draft", currency: "EUR", calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1, gross_ht_cents: 0, discount_applied_cents: 0, commercial_rounding_cents: 0, max_section_depth: 3, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, discount_bp: 0, discount_mode: "simple", discount_steps: [], global_coefficient: 1, tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, contractor_role: "principal", total_ht_cents: 0, total_tax_cents: 0, total_ttc_cents: 0 });
-    return;
-  }
   const common = { tenant_id: tenantId }, context = { ...common, project_id: s.projectId, target_version_id: s.versionId };
   const name = `${prefix} ${s.label}`;
   await insert(`${s.label}:project`, "estimate_projects", { ...common, id: s.projectId, user_id: ownerId, name });
@@ -386,13 +345,6 @@ async function verifyScenario(s) {
   const read = (label, table, query) => rest(`${s.label}:${label}`, table, query, { ordinary: true });
   const versions = await read("read version", "estimate_versions", { select: "*", tenant_id: `eq.${tenantId}`, id: `eq.${s.versionId}` });
   const items = await read("read items", "estimate_items", { select: "*", tenant_id: `eq.${tenantId}`, version_id: `eq.${s.versionId}`, order: "position.asc,id.asc" });
-  if (atomic) {
-    if (versions.length !== 1 || versions[0].status !== "draft" || versions[0].project_id !== s.projectId || versions[0].calc_engine_version !== 3 || items.length ||
-      [versions[0].total_ht_cents, versions[0].total_tax_cents, versions[0].total_ttc_cents].some((value) => value !== 0)) throw new Error("Atomic witness is not empty.");
-    const file = path.join(directory, `initial-${s.label}.json`);
-    await fs.writeFile(file, JSON.stringify({ versions, items }, null, 2) + "\n", { flag: "wx" });
-    return { file: path.relative(root, file), sha256: sha(await fs.readFile(file)), lines: 0, sections: 0, calcEngineVersion: 3 };
-  }
   const drafts = await read("read draft", "estimate_generated_ouvrage_drafts", { select: "id,status,created_by,preferred_lot_id", ...versionScope });
   const candidates = await read("read candidate", "estimate_generated_ouvrage_candidates", { select: "id,resolution_status,unit,quantity", ...versionScope });
   const subdetails = await read("read pending subdetail", "estimate_generated_ouvrage_subdetail_drafts", { select: "id,status,parent_work_id", ...versionScope });
@@ -420,10 +372,8 @@ async function verifyScenario(s) {
 async function main() {
   const historicalBefore = sentinel ? await readSentinel("sentinel-before") : null;
   if (freshStack) { receipt.freshStackBefore = await inspectFreshPublicState(); await persist(); }
-  if (!atomic) {
-    const bucket = await request("existing intake bucket", { pathname: "/storage/v1/bucket/affaire-intake" });
-    if (bucket.id !== AFFAIRE_INTAKE_BUCKET || bucket.public !== false || !bucket.allowed_mime_types?.includes("application/pdf")) throw new Error("Existing intake bucket is incompatible; no repair attempted.");
-  }
+  const bucket = await request("existing intake bucket", { pathname: "/storage/v1/bucket/affaire-intake" });
+  if (bucket.id !== AFFAIRE_INTAKE_BUCKET || bucket.public !== false || !bucket.allowed_mime_types?.includes("application/pdf")) throw new Error("Existing intake bucket is incompatible; no repair attempted.");
   const env = { NEXT_PUBLIC_SUPABASE_URL: backend.origin, NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey, E2E_LOGIN_EMAIL: email, E2E_LOGIN_PASSWORD: password, E2E_ALLOWED_SUPABASE_HOST: backend.hostname, RESEND_API_KEY: "", GOOGLE_GENERATIVE_AI_API_KEY: "", GEMINI_API_KEY: "" };
   await fs.writeFile(path.join(directory, "local.env"), Object.entries(env).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join("\n") + "\n", { flag: "wx", mode: 0o600 });
   if (freshStack) await claimFreshStack();
@@ -461,11 +411,7 @@ async function main() {
   if (freshStack && JSON.stringify((await fs.readdir(path.join(root, "supabase/migrations"))).filter((name) => name.endsWith(".sql")).sort()) !== JSON.stringify(freshMigrationNames)) throw new Error("Migration file inventory changed during fresh-stack provisioning.");
   for (const input of inputs) if (sha(await fs.readFile(path.join(root, input.file))) !== input.sha256) throw new Error("Seed source changed during provisioning.");
   for (const input of receipt.evidence) if (sha(await fs.readFile(path.join(root, input.file))) !== input.sha256) throw new Error("Pinned input proof changed during provisioning.");
-  const fixture = atomic ? {
-    schemaVersion: "estimate-create-atomic-fixture-1", status: "ready", prefix, apiUrl: backend.origin,
-    owner: receipt.owner, ...Object.fromEntries(plans.map((s) => [s.label, { projectId: s.projectId, versionId: s.versionId }])),
-    createdAt: receipt.createdAt, approvalReference: profile.approvalReference, targetMode,
-  } : {
+  const fixture = {
     schemaVersion: "source-coverage-fixture-1", status: "ready", prefix, apiUrl: backend.origin,
     owner: receipt.owner, scenarios: Object.fromEntries(plans.map((s) => [s.label, { projectId: s.projectId, versionId: s.versionId, sectionA: s.sectionA, sectionB: s.sectionB, draftId: s.draftId, candidateId: s.candidateId, designation: s.designation, documents: Object.fromEntries(s.sources.map((source) => [source.revision, source.documentId])) }])),
     corpus: Object.fromEntries([...corpus].map(([revision, pdf]) => [revision, { sha256: pdf.sha256, bytes: pdf.bytes.length, pageCount: 3 }])),
@@ -475,7 +421,7 @@ async function main() {
   const fixtureFile = path.join(directory, "fixture.json");
   const fixtureBytes = JSON.stringify(fixture, null, 2) + "\n";
   receipt.status = "ready"; receipt.finishedAt = new Date().toISOString(); receipt.fixtureSha256 = sha(fixtureBytes);
-  receipt.verification = { sentinelUnchanged: sentinel ? true : null, historicalDataInspected: Boolean(sentinel), freshStackNativeBeforeVerified: Boolean(freshStack), sourceBytesVerified: !atomic, ordinaryRlsReadback: true, scenarios: plans.length, emptyFinalLinesApplicationsSnapshotsRegister: atomic ? null : true, emptyLegacyItems: atomic ? true : null, uiLoginNotYetExecuted: true, privateCoverageNotInspected: true };
+  receipt.verification = { sentinelUnchanged: sentinel ? true : null, historicalDataInspected: Boolean(sentinel), freshStackNativeBeforeVerified: Boolean(freshStack), sourceBytesVerified: true, ordinaryRlsReadback: true, scenarios: plans.length, emptyFinalLinesApplicationsSnapshotsRegister: true, uiLoginNotYetExecuted: true, privateCoverageNotInspected: true };
   await persist();
   await fs.writeFile(`${receiptFile}.sha256`, `${sha(await fs.readFile(receiptFile))}\n`, { flag: "wx" });
   await fs.writeFile(fixtureFile, fixtureBytes, { flag: "wx" });

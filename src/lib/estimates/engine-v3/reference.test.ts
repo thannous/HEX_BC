@@ -35,12 +35,23 @@ describe("engine 3 reference", () => {
     ]);
   });
 
+  it("names the line whose id or place moves, and the estimate on which the engine breaks", () => {
+    const moved = structuredClone(computed);
+    const estimate = moved.estimates["estimate 7"];
+    if ("refused" in estimate) throw new Error("estimate 7 must be computed");
+    estimate.lines = `${estimate.lines.slice(0, 8)}zzzz${estimate.lines.slice(12)}`;
+    moved.estimates["estimate 9"] = { refused: "engine exception: broken" };
+    expect(compareCalculationReference(computed, moved)).toEqual([
+      "estimate 7: id or order on line 3", "estimate 9: computed -> refused (engine exception: broken)",
+    ]);
+  });
+
   it.each(V3_FAMILIES.map((family) => [family.key, family] as const))("%s: documents and exports carry the recorded figures", async (key, family) => {
     const after = await computeDocumentReference(family);
     const { grossHtCents, discount, commercialRoundingCents, netHtCents, taxByRate, taxCents, payableTtcCents } =
       after.totals as { discount: { appliedCents: number } } & Record<string, unknown>;
     // Worked out by hand in the corpus: the reference below cannot record a wrong footer unnoticed.
-    expect({ grossHtCents, discountCents: discount.appliedCents, commercialRoundingCents, netHtCents, taxByRate, taxCents, payableTtcCents })
+    expect.soft({ grossHtCents, discountCents: discount.appliedCents, commercialRoundingCents, netHtCents, taxByRate, taxCents, payableTtcCents })
       .toEqual(family.expected);
     expect(compareFingerprints(recordedDocuments[key], after)
       .map((move) => `${move.path.replace("$", key)}: ${JSON.stringify(move.before)} -> ${JSON.stringify(move.after)}`)).toEqual([]);

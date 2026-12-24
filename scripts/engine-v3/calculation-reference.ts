@@ -13,6 +13,7 @@ export const CALCULATION_REFERENCE_PATH = "src/test/fixtures/engine-v3-calculati
 
 const LINE_DIGEST = 4;
 const AMOUNT_DIGEST = 8;
+export const ENGINE_BROKEN = "engine exception";
 /** A change of rule moves most estimates; the first ones say which rule. */
 const SHOWN_ESTIMATES = 12;
 
@@ -47,8 +48,17 @@ export function buildCalculationReference(cases = calculationCases()): Calculati
   return {
     seed: DEFAULT_PARITY_SEED,
     casesSha256: sha256Hex(JSON.stringify(cases.map((entry) => entry.text))),
-    estimates: Object.fromEntries(cases.map((entry) => [entry.label, referenceOf(computeTsOutcome(entry))])),
+    estimates: Object.fromEntries(cases.map((entry) => [entry.label, outcomeOf(entry)])),
   };
+}
+
+/** An engine that breaks on an estimate is a move of that estimate, not the end of the comparison. */
+function outcomeOf(entry: ParityCase): EstimateReference {
+  try {
+    return referenceOf(computeTsOutcome(entry));
+  } catch (error) {
+    return { refused: `${ENGINE_BROKEN}: ${error instanceof Error ? error.message : String(error)}` };
+  }
 }
 
 const list = (values: string[]) => `${values.slice(0, 8).join(", ")}${values.length > 8 ? ` and ${values.length - 8} more` : ""}`;
@@ -68,12 +78,13 @@ function describeMove(before: EstimateReference | undefined, after: EstimateRefe
       if (left !== right) moves.push(`${prefix}${key} ${left} -> ${right}`);
     }
   }
+  const digests = (value: string) => value.match(new RegExp(`.{${LINE_DIGEST}}`, "g")) ?? [];
+  const [left, right] = [digests(before.lines), digests(after.lines)];
+  const lines = Array.from({ length: Math.max(left.length, right.length) }, (_, index) => index).filter((index) => left[index] !== right[index]);
   const amounts = Object.keys({ ...before.amounts, ...after.amounts }).filter((key) => before.amounts[key] !== after.amounts[key]);
-  if (amounts.length > 0) {
-    const digests = (value: string) => value.match(new RegExp(`.{${LINE_DIGEST}}`, "g")) ?? [];
-    const [left, right] = [digests(before.lines), digests(after.lines)];
-    const lines = Array.from({ length: Math.max(left.length, right.length) }, (_, index) => index).filter((index) => left[index] !== right[index]);
-    moves.push(`${amounts.join(", ")} on line ${list(lines.map((index) => String(index + 1)))}`);
+  // The digest of a line includes its id: with every amount in place, the id or the order moved.
+  if (amounts.length > 0 || lines.length > 0) {
+    moves.push(`${amounts.join(", ") || "id or order"} on line ${list(lines.map((index) => String(index + 1)))}`);
   }
   return moves.join("; ");
 }
