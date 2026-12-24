@@ -419,6 +419,7 @@ export function useEstimateEditorState({
   });
   const v3Breakdown = isV3 ? (v3Settings?.preview?.breakdown ?? null) : undefined;
   const isV3Frozen = v3Settings?.isFrozen ?? false;
+  const v3AmountsUnavailable = isV3Frozen && v3Breakdown === null;
   // An issued version keeps the labour columns it was priced with, whatever the option is today.
   const shownLaborSplit = isV3Frozen && v3Breakdown ? v3Breakdown.params.labor_split_enabled : isLaborSplitEnabled;
   const hasUnsavedSettings = useMemo(
@@ -704,6 +705,7 @@ export function useEstimateEditorState({
     laborRateAtelierById,
     laborRateChantierById,
     v3Breakdown,
+    v3AmountsUnavailable,
   });
 
   const deferredItems = useDeferredValue(items);
@@ -1691,10 +1693,11 @@ export function useEstimateEditorState({
   const v3Grid = useMemo<EstimateV3GridModel | null>(
     () => (v3Breakdown === undefined ? null : {
       lines: v3Lines, allowedTaxRatesBp, reverseCharge, isFrozen: isV3Frozen,
+      amountsUnavailable: v3AmountsUnavailable,
       saleCoefficientFo: v3Breakdown?.params.sale_coefficient_fo ?? null,
       offerReserve: { canDeclare: canDeclareOfferReserve, save: saveOfferChoice, suggestEstablishedOn },
     }),
-    [v3Breakdown, v3Lines, allowedTaxRatesBp, reverseCharge, isV3Frozen, canDeclareOfferReserve, saveOfferChoice, suggestEstablishedOn]
+    [v3Breakdown, v3Lines, allowedTaxRatesBp, reverseCharge, isV3Frozen, v3AmountsUnavailable, canDeclareOfferReserve, saveOfferChoice, suggestEstablishedOn]
   );
   const closeEstimateStructureDraftDialog = useCallback(
     (result?: { createdItemIds?: string[]; mergedItemIds?: string[] }) => {

@@ -309,6 +309,7 @@ function useEstimateV3StoreSelector<T>(
 const selectV3Snapshot = (store: EstimateV3GridStore) => store.getSnapshot();
 const selectV3IsActive = (store: EstimateV3GridStore) => store.getIsActive();
 const selectV3IsFrozen = (store: EstimateV3GridStore) => store.getSnapshot()?.isFrozen === true;
+const selectV3AmountsUnavailable = (store: EstimateV3GridStore) => store.getSnapshot()?.amountsUnavailable === true;
 const selectReverseCharge = (store: EstimateV3GridStore) => store.getSnapshot()?.reverseCharge === true;
 const selectV3SaleCoefficientFo = (store: EstimateV3GridStore) => store.getSaleCoefficientFo();
 const selectV3LineStateConfig = (store: EstimateV3GridStore) => store.getLineStateConfig();
@@ -326,6 +327,11 @@ export function useEstimateV3IsActive(): boolean {
 /** Vrai quand la grille montre les montants figés d'une version émise. */
 export function useEstimateV3IsFrozen(): boolean {
   return useEstimateV3StoreSelector(selectV3IsFrozen, false);
+}
+
+/** Vrai sur une version émise dont les montants figés n'ont pas pu être lus : ses montants s'affichent « - ». */
+export function useEstimateV3AmountsUnavailable(): boolean {
+  return useEstimateV3StoreSelector(selectV3AmountsUnavailable, false);
 }
 
 export function useEstimateV3ReverseCharge(): boolean {
@@ -600,7 +606,10 @@ export function V3LineStateControls({
   const showsReason = isExcludedAfterNotPriced(item);
   // A "priced" status means included in the offer. A zero total may simply reflect a zero quantity.
   const computed = useEstimateV3Line(item.id);
-  const laborPending = status === "priced" && !computed?.labor_split && !item.labor_role_id && (item.h_mo_per_unit ?? 0) > 0;
+  const isFrozen = useEstimateV3IsFrozen();
+  // An issued line whose labour split is unknown says nothing about its labour.
+  const withoutSplit = isFrozen ? computed?.labor_split === false : !computed?.labor_split;
+  const laborPending = status === "priced" && withoutSplit && !item.labor_role_id && (item.h_mo_per_unit ?? 0) > 0;
   const pricePending = status === "priced" && computed?.pu_ht_cents === 0 && !computed.pu_imposed;
   const missingReason = requiresStatusReason(item);
   // TI-682, lot C, PR 4 : réserve écrite d'une ligne « Non chiffrée » (déclarée par un administrateur, lue par tous).

@@ -19,6 +19,7 @@ import { V3ImposedPuField } from "@/components/estimates/v3/V3PuCell";
 import { UiText } from "@/components/i18n/ui-copy";
 import {
   formatEstimateV3Hours,
+  useEstimateV3AmountsUnavailable,
   useEstimateV3IsActive,
   useEstimateV3LineTotalHours,
   V3LineStateControls,
@@ -112,6 +113,7 @@ export function MobileEstimateLineEditor({
   // saisissent par unité ; les heures totales Q × h/u sont celles du moteur, en lecture seule. Jamais `description`
   // ni `h_mo`.
   const isV3 = useEstimateV3IsActive();
+  const amountsUnavailable = useEstimateV3AmountsUnavailable();
   const v3TotalHours = useEstimateV3LineTotalHours(item);
   const v3HoursPerUnit = (
     field: "h_mo_per_unit" | "h_mo_atelier_per_unit" | "h_mo_chantier_per_unit",
@@ -140,7 +142,7 @@ export function MobileEstimateLineEditor({
   const [refused, setRefused] = useState(false);
   const meta = isV3 ? resolveEstimateV3MobileLineMeta(item) : null;
   const unit = meta?.unitValue ?? (unitValue || "u");
-  const sale = mobileSale(item, isV3, estimateCurrency);
+  const sale = mobileSale(item, isV3, estimateCurrency, amountsUnavailable);
   const status = isReadOnly ? "Lecture seule" : refused ? "Saisie à corriger"
     : editing ? "Montants avant saisie" : saveLabel;
 

@@ -56,7 +56,7 @@ import {
 } from "@/lib/money";
 import { useGridRowSignature } from "@/hooks/useGridNavigation";
 import { getEstimateEditorItemClientKey } from "@/lib/estimates/editor-items";
-import { useEstimateV3IsActive, useEstimateV3Line } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3AmountsUnavailable, useEstimateV3IsActive, useEstimateV3Line } from "@/components/estimates/v3/V3LineCells";
 import {
   type TreeConnectorMeta,
 } from "@/lib/estimates/tree-connectors";
@@ -294,6 +294,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
   // Lot 2, sous-lot 2.6 : sur une v3, le PT affiché est le brut ⌈Q × PU⌋ du moteur (D7).
   const v3Line = useEstimateV3Line(item.id);
   const isV3Grid = useEstimateV3IsActive();
+  const amountsUnavailable = useEstimateV3AmountsUnavailable();
   const {
     onInsertOuvrage,
     onResizeOuvrage,
@@ -772,7 +773,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
       isPendingCreate={isPendingCreate}
       isHighlighted={isHighlighted}
       isSearchMatch={isSearchMatch}
-      lineTotal={v3Line ? v3Line.gross_ht_cents : (item.line_total_ht_cents ?? 0)}
+      lineTotal={amountsUnavailable ? null : v3Line ? v3Line.gross_ht_cents : (item.line_total_ht_cents ?? 0)}
       kFoValue={item.k_fo ?? 1}
       hMoValue={item.h_mo ?? 0}
       kMoValue={item.k_mo ?? 1}

@@ -20,10 +20,10 @@ const line = {
   pricing_status: "priced", line_total_ht_cents: 94500,
 } as EstimateItem;
 
-function openLine(isV3 = false, isReadOnly = false) {
+function openLine(isV3 = false, isReadOnly = false, amountsUnavailable = false) {
   const close = vi.fn(), next = vi.fn();
   render(
-    <EstimateV3GridProvider value={isV3 ? { lines: new Map(), allowedTaxRatesBp: [2000] } : null}>
+    <EstimateV3GridProvider value={isV3 ? { lines: new Map(), allowedTaxRatesBp: [2000], isFrozen: amountsUnavailable, amountsUnavailable } : null}>
       <EstimateSaveLabel.Provider value="En attente">
         <MobileEstimateLineEditor open item={line} itemNumber="2" unitValue="ml" estimateCurrency="EUR"
           supplyTypes={[]} laborRoles={[]} isReadOnly={isReadOnly} isLaborSplitEnabled={false}
@@ -42,6 +42,14 @@ it("shows the sold PU, the projected net after discount and the real save state"
   expect(summary).toHaveTextContent("Net HT 945,00");
   expect(screen.getByText("En attente")).toBeInTheDocument();
   expect(save).not.toHaveBeenCalled();
+});
+
+it("reads « - » for the unit price and the net of an issued line whose amounts are unavailable", () => {
+  openLine(true, true, true);
+  const summary = screen.getByTestId("estimate-mobile-line-summary");
+  expect(summary).toHaveTextContent("Net HT -");
+  expect(summary.textContent).not.toMatch(/\d,\d\d/);
+  expect(screen.getByLabelText("PU de vente imposé HT pour Collecteur")).toHaveValue("-");
 });
 
 it("distinguishes a missing PU from an explicit zero and non-priced statuses", () => {

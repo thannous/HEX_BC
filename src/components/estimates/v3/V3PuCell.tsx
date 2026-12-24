@@ -15,7 +15,7 @@ import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { describedByIds, InvalidDraftReason } from "@/components/ui/invalid-draft-reason";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent } from "@/components/ui/tooltip";
-import { useEstimateV3Line, useEstimateV3SaleCoefficientFo } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3AmountsUnavailable, useEstimateV3Line, useEstimateV3SaleCoefficientFo } from "@/components/estimates/v3/V3LineCells";
 import type { SpreadsheetCellProps, SpreadsheetEditorProps } from "@/hooks/useSpreadsheetNavigation";
 import { readImposedPuGap } from "@/lib/estimate-quality";
 import { resolveEstimateLineNature } from "@/lib/estimates/line-nature";
@@ -180,6 +180,7 @@ export function V3PuCell({
   onPatchItem: PatchItem;
 }) {
   const line = useEstimateV3Line(item.id);
+  const amountsUnavailable = useEstimateV3AmountsUnavailable();
   const saleCoefficientFo = useEstimateV3SaleCoefficientFo();
   const [hintAnchor, setHintAnchor] = useState<HTMLInputElement | null>(null);
   const gap = readImposedPuGap(line);
@@ -223,7 +224,7 @@ export function V3PuCell({
       inputMode="text"
       data-formula-input=""
       data-estimate-formula={draft.source && !draft.invalid ? "" : undefined}
-      value={draft.value}
+      value={amountsUnavailable && priced ? "-" : draft.value}
       aria-label={copy.cellLabel(label)}
       aria-invalid={priced && (draft.invalid || draft.refused !== null) || undefined}
       aria-describedby={describedByIds(
@@ -314,6 +315,7 @@ export function V3ImposedPuField({
 }) {
   const copy = useImposedPuCopy();
   const line = useEstimateV3Line(item.id);
+  const amountsUnavailable = useEstimateV3AmountsUnavailable();
   const imposed = item.imposed_pu_ht_cents ?? null;
   const priced = (item.pricing_status ?? "priced") === "priced";
   const ids = useId();
@@ -333,7 +335,7 @@ export function V3ImposedPuField({
         data-formula-input=""
         data-estimate-formula={draft.source && !draft.invalid ? "" : undefined}
         title={draft.invalid ? copy.refusal(draft.value) : draft.source ?? undefined}
-        value={draft.value}
+        value={amountsUnavailable && priced ? "-" : draft.value}
         aria-label={copy.fieldLabel(item.title || copy.untitled)}
         aria-invalid={priced && (draft.invalid || draft.refused !== null) || undefined}
         aria-describedby={describedByIds(description && describedId, priced && draft.refused !== null && refusedId)}

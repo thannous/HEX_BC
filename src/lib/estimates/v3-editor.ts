@@ -59,6 +59,8 @@ export type EstimateV3GridModel = {
   saleCoefficientFo?: string | null;
   /** Version émise : les lignes portent ses montants figés ; une ligne absente est indisponible, pas en création. */
   isFrozen?: boolean;
+  /** Issued version whose frozen amounts could not be read: every amount of the grid reads « - ». */
+  amountsUnavailable?: boolean;
 };
 
 const EMPTY_LINES: EstimateV3LineIndex = new Map();
@@ -117,6 +119,21 @@ function toHours(value: string | null): number | null {
   if (value === null) return null;
   const hours = Number(value);
   return Number.isFinite(hours) ? hours : null;
+}
+
+/** Lines of an issued version whose frozen amounts could not be read: the stored columns may predate the issue. */
+export function withoutEstimateV3Amounts(items: EditorEstimateItem[]): EditorEstimateItem[] {
+  return items.map((item) => ({
+    ...item,
+    pu_ht_cents: null,
+    line_total_ht_cents: null,
+    line_tax_cents: null,
+    line_total_ttc_cents: null,
+    snapshot_fo_ht_cents: null,
+    snapshot_mo_ht_cents: null,
+    snapshot_mo_atelier_ht_cents: null,
+    snapshot_mo_chantier_ht_cents: null,
+  }));
 }
 
 /** One projection per open document: unchanged lines keep the object displayed last time. */

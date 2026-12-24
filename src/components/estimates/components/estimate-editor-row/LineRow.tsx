@@ -181,7 +181,8 @@ type LineRowProps = {
   isPendingCreate: boolean;
   isHighlighted?: boolean;
   isSearchMatch?: boolean;
-  lineTotal: number;
+  /** Null when the frozen amounts of an issued version could not be read. */
+  lineTotal: number | null;
   kFoValue: number;
   hMoValue: number;
   kMoValue: number;
@@ -1090,7 +1091,7 @@ export function LineRow({
           "estimate-cell estimate-cell--total estimate-cell--readonly estimate-col--sale",
         )}
       >
-        <span>{formatCurrency(lineTotal, estimateCurrency)}</span>
+        <span>{lineTotal === null ? "-" : formatCurrency(lineTotal, estimateCurrency)}</span>
       </div>
       <div className="estimate-cell estimate-cell--actions">
           <DropdownMenu>

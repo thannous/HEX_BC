@@ -25,10 +25,11 @@ import {
   type VersionSettingsColumns,
 } from "@/lib/estimates/v3-settings-payload";
 
-/** One line as the editor shows it. Its cost is unknown (null) when the freeze does not allow finding it again. */
+/** One line as the editor shows it. Its cost and its labour split are unknown (null) when the freeze does not allow finding them again. */
 export type EstimateV3ShownLine =
-  Omit<EstimateV3LineResult, "cost_ht_cents" | "gross_mo_atelier_ht_cents" | "gross_mo_chantier_ht_cents"> & {
+  Omit<EstimateV3LineResult, "cost_ht_cents" | "labor_split" | "gross_mo_atelier_ht_cents" | "gross_mo_chantier_ht_cents"> & {
     cost_ht_cents: number | null;
+    labor_split: boolean | null;
   };
 
 export type EstimateV3ShownBreakdown = Pick<EstimateV3Breakdown, "totals" | "warnings"> & {
@@ -141,7 +142,7 @@ export function readFrozenEstimateV3Preview(input: {
             h_mo: toHoursText(item.h_mo),
             h_mo_atelier: toHoursText(item.h_mo_atelier),
             h_mo_chantier: toHoursText(item.h_mo_chantier),
-            labor_split: lineAtFreeze?.labor_split ?? false,
+            labor_split: lineAtFreeze?.labor_split ?? null,
           };
         }),
         totals: {
