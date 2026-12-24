@@ -7,7 +7,7 @@ import { useEstimateEditorItemsOperation } from "@/hooks/useEstimateEditorItemsO
 
 import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 
-import type { EstimateEditorHistoryCommand } from "@/hooks/useEstimateEditorHistoryController";
+import { takeHistoryPlace, type EstimateEditorHistoryCommand } from "@/hooks/useEstimateEditorHistoryController";
 import { computeEstimateLineValues } from "@/lib/estimate-calculations";
 import { computeLineHoursFromHoursPerUnit } from "@/lib/affaires/import-flow";
 import { BLANK_LABOR_SPLIT, BLANK_LINE_INPUTS, buildBlankEstimateLine } from "@/lib/estimates/blank-line";
@@ -21,14 +21,14 @@ import {
   type EstimateItemInsertPayload,
   type EstimateVersionRow,
 } from "@/lib/estimates/editor-items";
-import { orderedChildIds, placeInOrder } from "@/lib/estimates/editor-item-tree";
+import { insertionUndoRefusal, orderedChildIds, placeInOrder } from "@/lib/estimates/editor-item-tree";
 import { resolveActionError } from "@/lib/estimates/editor-presentation";
 import { toFiniteNumber } from "@/lib/estimates/editor-values";
 import { getDefaultSectionTitleForLevel } from "@/lib/estimates/hierarchy";
 import { multiplyToStoredEstimateNumeric } from "@/lib/estimates/stored-item-numeric";
 import { commitEstimateV3Operations, type EstimateV3EditorWriter } from "@/lib/estimates/v3-editor-writer";
 import { interpretClipboardRowForV3 } from "@/lib/estimates/v3-paste";
-import type { EstimateDeletionRecreationOptions } from "@/hooks/estimate-editor-deletion-history";
+import { currentRowId, type EstimateDeletionRecreationOptions } from "@/hooks/estimate-editor-deletion-history";
 import { plural } from "@/lib/text/plural";
 import { isRecord } from "@/lib/value-guards";
 import { type EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
@@ -201,6 +201,7 @@ export function useEstimateEditorPasteController({
         return null;
       }
       const targetVersionId = versionSnapshot.id;
+      const place = takeHistoryPlace();
       const snapshot = getItemsSnapshot();
       const placement = resolvePlacement(snapshot);
       if (typeof placement === "string") {
@@ -208,7 +209,6 @@ export function useEstimateEditorPasteController({
         return null;
       }
       const { parentId: targetParentId, insertAfterId, placeFirst = false } = placement;
-      const beforeOrderedIds = orderedChildIds(snapshot, targetParentId);
       let lastPosition = snapshot
         .filter((item) => item.parent_id === targetParentId)
         .reduce((maximum, item) => Math.max(maximum, item.position), 0);
@@ -350,12 +350,23 @@ export function useEstimateEditorPasteController({
       let pendingUndoIds = [...insertedIds];
       pushHistoryCommand({
         label: historyLabel,
+        place,
         undo: async (context) => {
           if (!isItemsDocumentCurrent() || (context && !context.isCurrentScope())) return false;
           const currentVersion = getVersionSnapshot();
           if (!currentVersion) throw new Error("Version introuvable.");
           const undoSnapshot = getItemsSnapshot();
-          const idsToDelete = new Set(pendingUndoIds);
+          const currentParentId = targetParentId ? currentRowId(targetParentId, context) : null;
+          const broughtIds = new Set(pendingUndoIds.map((id) => currentRowId(id, context)));
+          const idsToDelete = new Set(undoSnapshot.filter((item) => broughtIds.has(item.id)).map((item) => item.id));
+          // The server deletes a section with everything under it. Without a row left to delete, only the order remains.
+          const refusal = broughtIds.size === 0 ? null : insertionUndoRefusal(
+            [undoSnapshot, document?.getSnapshot().confirmedItems ?? []], broughtIds, idsToDelete, currentParentId);
+          if (refusal) {
+            (context?.reportError ?? reportError)(refusal);
+            return "obsolete";
+          }
+          pendingUndoIds = [...idsToDelete];
           const undoOperation = beginItemsOperation((previous) =>
             previous.filter((item) => !idsToDelete.has(item.id))
           );
@@ -372,22 +383,11 @@ export function useEstimateEditorPasteController({
             } else {
               releaseItemsOperation(undoOperation);
             }
-            const survivingIds = new Set(
-              undoSnapshot
-                .filter((item) => !idsToDelete.has(item.id))
-                .map((item) => item.id)
-            );
-            const restoredBeforeOrder = beforeOrderedIds.filter((itemId) =>
-              survivingIds.has(itemId)
-            );
-            if (restoredBeforeOrder.length > 0) {
-              if (!(await reorderSiblings(
-                currentVersion.id,
-                targetParentId,
-                restoredBeforeOrder
-              ))) return false;
+            const remainingOrder = orderedChildIds(undoSnapshot, currentParentId).filter((id) => !idsToDelete.has(id));
+            if (remainingOrder.length > 0) {
+              if (!(await reorderSiblings(currentVersion.id, currentParentId, remainingOrder))) return false;
               if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-              if (!document) setItems(placeInOrder(restoredBeforeOrder));
+              if (!document) setItems(placeInOrder(remainingOrder));
             }
             if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
             setTotalsOutOfSync(false);

@@ -81,7 +81,7 @@ export type EstimateEditorSyncControllerInput = {
     results?: readonly EstimateBatchOperationResult[];
   }) => void;
   setTotalsOutOfSync: (value: boolean) => void;
-  clearHistory: () => void;
+  clearHistory: (upToPlace?: number) => void;
   reportError: Dispatch<SetStateAction<string | null>>;
   reportNotice: (message: string | null) => void;
   resolveErrorMessage: (message: string) => string;

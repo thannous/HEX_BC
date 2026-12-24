@@ -13,7 +13,7 @@ import {
   type SetStateAction,
 } from "react";
 
-import type { EstimateEditorHistoryCommand } from "@/hooks/useEstimateEditorHistoryController";
+import { takeHistoryPlace, type EstimateEditorHistoryCommand } from "@/hooks/useEstimateEditorHistoryController";
 import {
   createEstimateDeletionRestorer,
   currentRowId,
@@ -57,6 +57,8 @@ import { getDefaultSectionTitleForLevel } from "@/lib/estimates/hierarchy";
 import {
   buildSiblingOrderByParent,
   collectSubtreeItemIds,
+  insertionUndoRefusal,
+  orderedChildIds,
   placeInOrder,
   sortItemsForTreeRecreation,
 } from "@/lib/estimates/editor-item-tree";
@@ -351,6 +353,11 @@ export function useEstimateEditorItemsController({
         const mappedOrderedIds = orderedIds
           .map((itemId) => idMap.get(itemId) ?? itemId)
           .filter((itemId) => currentItemIds.has(itemId));
+        // Rows added since the deletion are not in its list, which the server wants complete: they stay where they are.
+        const restoredIds = new Set(idMap.values());
+        orderedChildIds(getItemsSnapshot(), mappedParentId).filter((id) => !restoredIds.has(id)).forEach((id, index, present) => {
+          if (!mappedOrderedIds.includes(id)) mappedOrderedIds.splice(mappedOrderedIds.indexOf(present[index - 1]) + 1, 0, id);
+        });
         if (mappedOrderedIds.length === 0) {
           throw new Error("Impossible de confirmer l'ordre des lignes restaurées.");
         }
@@ -396,6 +403,7 @@ export function useEstimateEditorItemsController({
     reconcile: (created: EstimateItem, local: EditorEstimateItem, queuedPatch?: EstimateItemUpdatePayload) => EditorEstimateItem;
   }) => {
     const { id: tempId, version_id: versionId } = optimistic;
+    const place = takeHistoryPlace();
     const documentScope = document?.captureScope();
     const isDocumentCurrent = () => !document || Boolean(documentScope && document.isCurrent(documentScope));
 
@@ -448,11 +456,22 @@ export function useEstimateEditorItemsController({
       let currentItemId = created.id;
       pushHistoryCommand({
         label,
+        place,
         undo: async (context) => {
           const versionSnapshot = getVersionSnapshot();
           if (!versionSnapshot) throw new Error("Version introuvable.");
           currentItemId = currentRowId(currentItemId, context);
-          const idsToRemove = collectSubtreeItemIds(getItemsSnapshot(), currentItemId);
+          const snapshot = getItemsSnapshot();
+          const idsToRemove = new Set([currentItemId]);
+          // The server deletes a section with everything under it.
+          const refusal = insertionUndoRefusal(
+            [snapshot, document?.getSnapshot().confirmedItems ?? []], idsToRemove,
+            new Set(snapshot.filter((item) => item.id === currentItemId).map((item) => item.id)),
+            created.parent_id ? currentRowId(created.parent_id, context) : null);
+          if (refusal) {
+            (context?.reportError ?? reportError)(refusal);
+            return "obsolete";
+          }
           const undoOperation = beginItemsOperation((previous) =>
             previous.filter((item) => !idsToRemove.has(item.id))
           );
@@ -609,6 +628,7 @@ export function useEstimateEditorItemsController({
         return;
       }
 
+      const place = takeHistoryPlace();
       const snapshot = getItemsSnapshot();
       const idsToRemove = collectSubtreeItemIds(snapshot, itemId);
       reportError(null);
@@ -687,6 +707,7 @@ export function useEstimateEditorItemsController({
         });
         pushHistoryCommand({
           label: "delete-item",
+          place,
           undo: async (context) => {
             if ((await restorer.undo(context)) === false) return false;
             if (context && !context.isCurrentScope()) return;
@@ -844,23 +865,18 @@ export function useEstimateEditorItemsController({
       // sinon celle de la ligne en place, côté serveur comme ici.
       const restoreLine = (item: EditorEstimateItem) =>
         v3Writer && item.item_type === "line" ? normalizePatchedItem(item) : item;
+      // The cell comes back in the row where it now stands: a gesture answered since may have moved it.
+      const showLine = (line: EditorEstimateItem) => setItems((previous) => previous.map((item) =>
+        item.id === itemId ? { ...line, position: item.position, parent_id: item.parent_id } : item));
       pushHistoryCommand({
         label: "patch-item",
         undo: async () => {
-          const restoredItem = restoreLine(previousItem);
-          setItems((previous) =>
-            previous.map((item) =>
-              item.id === itemId ? restoredItem : item
-            )
-          );
+          showLine(restoreLine(previousItem));
           enqueuePatch(previousItem, previousTariffPending);
           setTotalsOutOfSync(false);
         },
         redo: async () => {
-          const redoneItem = restoreLine(updated);
-          setItems((previous) =>
-            previous.map((item) => (item.id === itemId ? redoneItem : item))
-          );
+          showLine(restoreLine(updated));
           enqueuePatch(updated, true);
           setTotalsOutOfSync(false);
         },
