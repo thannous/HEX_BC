@@ -20,7 +20,6 @@ import {
   TokenBreakdownBar,
 } from "@/components/takeoff/metrics/TakeoffMetricsDashboardCharts";
 import {
-  LevelSelector,
   PeriodSelector,
   periodName,
 } from "@/components/takeoff/metrics/TakeoffMetricsDashboardControls";
@@ -42,10 +41,7 @@ import {
   formatNumber,
   formatPercent,
 } from "@/components/takeoff/metrics/takeoff-metrics-formatters";
-import type {
-  TakeoffLevel,
-  TakeoffMetricsPeriod,
-} from "@/lib/takeoff/types";
+import type { TakeoffMetricsPeriod } from "@/lib/takeoff/types";
 import {
   TAKEOFF_HIGH_SCORE_MAX_MATERIAL_CORRECTION_RATE,
   TAKEOFF_HIGH_SCORE_RATE_NOTE,
@@ -92,11 +88,9 @@ function Pair({ children, columns = "min-[80rem]:grid-cols-2" }: { children: Rea
 
 export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
   const [period, setPeriod] = useState<TakeoffMetricsPeriod>("30d");
-  const [level, setLevel] = useState<"all" | TakeoffLevel>("all");
-  const levelFilterSuffix = level === "all" ? "" : `&level=${level}`;
 
   const { data, error, isLoading } = useSWR<TakeoffMetricsPilotStatsPayload>(
-    `/api/takeoff/stats?period=${period}${levelFilterSuffix}&t=${tenantId}`,
+    `/api/takeoff/stats?period=${period}&t=${tenantId}`,
     fetcher,
     { revalidateOnFocus: false, refreshInterval: 120_000 }
   );
@@ -129,7 +123,6 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       actions={
         <>
           <PeriodSelector value={period} onChange={setPeriod} />
-          <LevelSelector value={level} onChange={setLevel} />
           <p className="typo-data text-muted-foreground">{formatGeneratedAt(data.generatedAt)}</p>
         </>
       }

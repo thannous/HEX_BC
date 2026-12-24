@@ -14,7 +14,7 @@ it("keeps all activity filters and the authenticated transport on the light clie
   const request = vi.fn().mockResolvedValue(Response.json({ ok: true, data: page }));
   vi.stubGlobal("fetch", request);
   const filters = {
-    versionId: "v1", lot: "Eau & gaz", planSetId: "s1", status: "done", level: "A", period: "all",
+    versionId: "v1", lot: "Eau & gaz", planSetId: "s1", status: "done", period: "all",
     jobId: "job", limit: 50, offset: 0, completionsOffset: 10, view: "tracking" as const,
   };
   await expect(fetchTakeoffActivityCenter("p1", filters)).resolves.toEqual(page);

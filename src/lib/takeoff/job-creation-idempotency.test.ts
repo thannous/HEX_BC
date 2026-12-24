@@ -25,11 +25,10 @@ vi.mock("@/lib/estimates/version-variant-server", () => ({ duplicateEstimateVers
 vi.mock("@/lib/takeoff/feature-flags", () => ({
   assertTakeoffEnabled: vi.fn(),
   getTakeoffLevelCProcessingConfigForTenant: vi.fn().mockResolvedValue({ maxPdfPages: 200 }),
-  getTakeoffChunkingConfigForTenant: vi.fn().mockResolvedValue({ maxPdfPages: 200 }),
 }));
 
 const SOURCE_ID = "99999999-9999-4999-8999-999999999999";
-const base = { projectId: M3_PROJECT_ID, planSetId: M3_PLAN_SET_ID, estimateVersionId: M3_VERSION_ID, preparationRevision: 2, level: "B" as const, provider: "auto" as const };
+const base = { projectId: M3_PROJECT_ID, planSetId: M3_PLAN_SET_ID, estimateVersionId: M3_VERSION_ID, preparationRevision: 2, level: "C" as const, provider: "chatgpt" as const };
 
 function confirmedRevision(revision = 2) {
   return { ...confirmedPreparationFixture(), preparation_revision: revision };
@@ -40,7 +39,7 @@ function fixture(preparationSnapshot: unknown = confirmedRevision(), createdBy =
     created_by: createdBy,
     id: derivePlanSetTakeoffJobId({ ...base, tenantId: M3_TENANT_ID, sourceVersionId: SOURCE_ID }),
     project_id: M3_PROJECT_ID, plan_set_id: M3_PLAN_SET_ID,
-    estimate_version_id: M3_VERSION_ID, status: "pending", level: "B", source_file_name: "Plan fictif.pdf",
+    estimate_version_id: M3_VERSION_ID, status: "pending", level: "C", source_file_name: "Plan fictif.pdf",
     source_file_path: "tenant/plans/file.pdf", created_at: "2026-10-29T00:00:00Z", execution_provider: "chatgpt_local",
     preparation_snapshot: preparationSnapshot,
   };
@@ -52,8 +51,8 @@ function fixture(preparationSnapshot: unknown = confirmedRevision(), createdBy =
         filterValue(query, "project_id") === M3_PROJECT_ID &&
         filterValue(query, "plan_set_id") === M3_PLAN_SET_ID &&
         filterValue(query, "preparation_snapshot->>preparation_revision") === "2" &&
-        filterValue(query, "level") === "B" &&
-        (!filterValue(query, "execution_provider") || filterValue(query, "execution_provider") === "gemini");
+        filterValue(query, "level") === "C" &&
+        (!filterValue(query, "execution_provider") || filterValue(query, "execution_provider") === "chatgpt_local");
       return { data: matches ? job : null, error: null };
     },
     estimate_versions: () => ({ data: { id: M3_VERSION_ID, status: "draft", estimate_projects: { tenant_id: M3_TENANT_ID, user_id: M3_USER_ID } }, error: null }),
@@ -91,8 +90,8 @@ describe("prepared plan launch receipts", () => {
     fixture();
     expect(await findTakeoffJobForPlanSetLaunch({ ...base, preparationRevision: 3 })).toBeNull();
     expect(await findTakeoffJobForPlanSetLaunch({ ...base, planSetId: SOURCE_ID })).toBeNull();
-    expect(await findTakeoffJobForPlanSetLaunch({ ...base, level: "C" })).toBeNull();
-    expect(await findTakeoffJobForPlanSetLaunch({ ...base, provider: "chatgpt" })).toBeNull();
+    expect(await findTakeoffJobForPlanSetLaunch({ ...base, level: "B" })).toBeNull();
+    expect(await findTakeoffJobForPlanSetLaunch({ ...base, provider: "gemini" })).toBeNull();
   });
 
   it("uses the same deterministic source receipt during concurrent fork attempts", async () => {
@@ -101,9 +100,9 @@ describe("prepared plan launch receipts", () => {
     expect(fake.queries.filter((query) => query.table === "takeoff_jobs")).toHaveLength(1);
   });
 
-  it("replays an old receipt when the caller omits both processing choices", async () => {
+  it("replays the receipt when the caller omits both processing choices", async () => {
     const snapshot = confirmedRevision();
-    snapshot.preparation.processing = { level: "B", provider: "auto" };
+    snapshot.preparation.processing = { level: "C", provider: "chatgpt" };
     const { fake, job } = fixture(snapshot);
     const recovered = await createTakeoffJobFromPlanSet({ ...base, level: undefined, provider: undefined, sourceVersionId: SOURCE_ID });
     expect(recovered.id).toBe(job.id);
@@ -201,12 +200,11 @@ describe("prepared plan launch receipts", () => {
 
   it("rejects contradictory confirmed choices before returning even a matching receipt", async () => {
     const snapshot = confirmedRevision();
-    snapshot.preparation.processing = { level: "B", provider: "auto" };
+    snapshot.preparation.processing = { level: "C", provider: "chatgpt" };
     fixture(snapshot);
-    // Explicit Gemini could use the same effective provider as auto; changing
-    // the requested choice still requires a new confirmed preparation revision.
-    await expect(findTakeoffJobForPlanSetLaunch({ ...base, provider: "gemini" })).rejects.toMatchObject({ status: 409, message: expect.stringContaining("réglages de traitement") });
-    snapshot.preparation.processing = { level: "C", provider: "auto" };
+    // Changing the requested choice requires a new confirmed preparation revision.
+    await expect(findTakeoffJobForPlanSetLaunch({ ...base, provider: "auto" })).rejects.toMatchObject({ status: 409, message: expect.stringContaining("réglages de traitement") });
+    snapshot.preparation.processing = { level: "B", provider: "auto" };
     await expect(findTakeoffJobForPlanSetLaunch({ ...base, sourceVersionId: SOURCE_ID })).rejects.toMatchObject({ status: 409 });
     expect(getConfirmedTakeoffExecutionOwner).not.toHaveBeenCalled();
   });

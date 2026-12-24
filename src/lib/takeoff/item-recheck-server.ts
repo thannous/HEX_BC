@@ -36,7 +36,7 @@ export const offerSchema = z.strictObject({
 // One newly confirmed request on the original connection. A completed launch has no lease to spend again.
 async function prepare(scope: Scope) {
   const { supabase, tenantId, userId, projectId, jobId } = scope;
-  const job = await getTakeoffJobForProcessing({ supabase, tenantId, jobId, level: "C" });
+  const job = await getTakeoffJobForProcessing({ supabase, tenantId, jobId });
   if (job.status !== "completed" || job.project_id !== projectId || job.level !== "C" ||
     !scope.item.source_page || !scope.item.quantity || !scope.item.unit) throw stale();
   assertTakeoffJobStarter(job, userId);
@@ -76,7 +76,7 @@ async function saveCheck(scope: Scope, revision: string, check: ItemCheck) {
 
 async function controlInput(scope: Scope, job: Awaited<ReturnType<typeof prepare>>["job"]) {
   const { item } = scope;
-  const source = await loadTakeoffSource({ supabase: scope.supabase, job, level: "C" });
+  const source = await loadTakeoffSource({ supabase: scope.supabase, job });
   const snapshot = source.preparationSnapshot;
   const method = snapshot?.preparation.measurement_method;
   const doc = asRecord(item.metadata.source_document);

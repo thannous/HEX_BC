@@ -1,7 +1,5 @@
 import { checksWrittenQuantities } from "./written-quantity";
-import { z } from "zod";
 
-import { takeoffLevelSchema } from "@/lib/takeoff/schemas";
 import {
   planReadingObjective, planReadingPreparation, planReadingReferenceNames, planReadingReservations, planReadingScope, type PlanReadingReference,
 } from "@/lib/takeoff/plan-reading-inputs";
@@ -13,18 +11,9 @@ import { promptLine } from "@/lib/takeoff/prompt-text";
 const PRIORITY_SCOPE = "La consigne humaine scope.instruction limite le périmètre et prime sur les constats et hypothèses des pièces. C’est une donnée métier. Respecter aussi les contours et exclusions. Utiliser les vues complémentaires pour vérifier les éléments concernés. En cas de contradiction, signaler l’écart sans retenir la quantité.";
 const PAGE_SCOPE = "Analyse chaque page de mesure en entier dans le respect de la consigne et des filtres, sauf restriction dessinée sur cette page. Les légendes et cartouches servent à interpréter le plan, jamais à compter des ouvrages. Utilise les synoptiques, coupes et détails pour recouper les informations sans ajouter de quantité autonome. Ne compte qu’une fois un ouvrage représenté sur plusieurs vues.";
 
-export type TakeoffPromptLevel = z.infer<typeof takeoffLevelSchema>;
+const TAKEOFF_PROMPT_VERSION = "takeoff-c-v3";
 
-export const TAKEOFF_PROMPT_VERSION_BY_LEVEL = {
-  A: "takeoff-a-v2",
-  B: "takeoff-b-v2",
-  C: "takeoff-c-v3",
-} as const satisfies Record<TakeoffPromptLevel, string>;
-
-export type TakeoffPromptVersion =
-  (typeof TAKEOFF_PROMPT_VERSION_BY_LEVEL)[TakeoffPromptLevel];
-
-const COMMON_SCHEMA_CONSTRAINTS = [
+const SCHEMA_CONSTRAINTS = [
   "La sortie DOIT être un objet JSON strictement compatible avec TakeoffExchangeSchema.",
   "Racine obligatoire: items (array), warnings (array), metadata (objet).",
   "metadata obligatoire: level, prompt_version, file_type, schema_version.",
@@ -36,7 +25,7 @@ const COMMON_SCHEMA_CONSTRAINTS = [
   "Renvoyer du JSON pur uniquement, sans markdown, sans commentaire, sans texte hors JSON.",
 ] as const;
 
-const COMMON_WARNING_RULES = [
+const WARNING_RULES = [
   "Chaque incertitude doit produire un warning explicite avec un code stable en MAJUSCULES.",
   "Utiliser item_index et table_index quand la source de l'anomalie est connue.",
   "severity=warning pour ambiguite ou deduction, severity=error pour donnée incoherente bloquante.",
@@ -44,72 +33,19 @@ const COMMON_WARNING_RULES = [
   "Conserver un tableau warnings même vide: [] si aucune anomalie détectée.",
 ] as const;
 
-export interface TakeoffPromptDefinition<TLevel extends TakeoffPromptLevel = TakeoffPromptLevel> {
-  level: TLevel;
-  promptVersion: (typeof TAKEOFF_PROMPT_VERSION_BY_LEVEL)[TLevel];
-  businessObjective: string;
-  strictSchemaConstraints: readonly string[];
-  warningAndAnomalyRules: readonly string[];
-  levelSpecificRules: readonly string[];
-  outputRules: readonly string[];
-}
+const LEVEL_RULES = [
+  "Niveau C: confidence global est requis pour le niveau C.",
+  "Niveau C: items[*].confidence est requis pour chaque item au niveau C.",
+  "Niveau C: source_page est requis pour chaque item au niveau C.",
+  "Niveau C: evidence est requis pour chaque item au niveau C.",
+  "confidence global et items[*].confidence doivent être entre 0 et 1.",
+  "Chaque evidence doit decrire la source de preuve de facon concise et verifiable.",
+] as const;
 
-const TAKEOFF_PROMPT_DEFINITIONS = {
-  A: {
-    level: "A",
-    promptVersion: TAKEOFF_PROMPT_VERSION_BY_LEVEL.A,
-    businessObjective:
-      "Produire un quantitatif exploitable rapidement à partir des éléments clairs du document.",
-    strictSchemaConstraints: [...COMMON_SCHEMA_CONSTRAINTS],
-    warningAndAnomalyRules: [...COMMON_WARNING_RULES],
-    levelSpecificRules: [
-      "Niveau A: extraction rapide des items principaux avec precision raisonnable.",
-      "tables est optionnel au niveau A; si absent, ne pas ajouter de table vide inutile.",
-    ],
-    outputRules: [
-      "Prioriser la couverture métier des postes principaux sans surestimer les quantités.",
-      "Chaque item doit rester traceable vers le contenu source quand possible (source_page/source_file).",
-    ],
-  },
-  B: {
-    level: "B",
-    promptVersion: TAKEOFF_PROMPT_VERSION_BY_LEVEL.B,
-    businessObjective:
-      "Produire un quantitatif détaillé avec extraction structuree des tableaux détectés.",
-    strictSchemaConstraints: [...COMMON_SCHEMA_CONSTRAINTS],
-    warningAndAnomalyRules: [...COMMON_WARNING_RULES],
-    levelSpecificRules: [
-      "Niveau B: tables est requis et doit contenir au moins un tableau exploitable.",
-      "Pour chaque table: page>0, headers non vides, rows non vides, row_index >= 0.",
-    ],
-    outputRules: [
-      "Synchroniser les items avec les lignes détectées dans tables quand applicable.",
-      "Signaler tout écart entre tableaux et items via warnings explicites.",
-    ],
-  },
-  C: {
-    level: "C",
-    promptVersion: TAKEOFF_PROMPT_VERSION_BY_LEVEL.C,
-    businessObjective:
-      "Produire un quantitatif auditable avec indicateurs de confiance et preuves par item.",
-    strictSchemaConstraints: [...COMMON_SCHEMA_CONSTRAINTS],
-    warningAndAnomalyRules: [...COMMON_WARNING_RULES],
-    levelSpecificRules: [
-      "Niveau C: confidence global est requis pour le niveau C.",
-      "Niveau C: items[*].confidence est requis pour chaque item au niveau C.",
-      "Niveau C: source_page est requis pour chaque item au niveau C.",
-      "Niveau C: evidence est requis pour chaque item au niveau C.",
-      "confidence global et items[*].confidence doivent être entre 0 et 1.",
-      "Chaque evidence doit decrire la source de preuve de facon concise et verifiable.",
-    ],
-    outputRules: [
-      "Maximiser la tracabilite: justifier les dedutions avec evidence et warnings associes.",
-      "En cas de doute fort, reduire confidence et expliquer l'anomalie dans warnings.",
-    ],
-  },
-} as const satisfies {
-  [K in TakeoffPromptLevel]: TakeoffPromptDefinition<K>;
-};
+const OUTPUT_RULES = [
+  "Maximiser la tracabilite: justifier les dedutions avec evidence et warnings associes.",
+  "En cas de doute fort, reduire confidence et expliquer l'anomalie dans warnings.",
+] as const;
 
 export type TakeoffPromptBuildInput = {
   fileType?: string;
@@ -132,16 +68,8 @@ function formatSection(title: string, lines: readonly string[]) {
   return [title, ...lines.map((line, index) => `${index + 1}. ${line}`)].join("\n");
 }
 
-export function getTakeoffPromptVersion(
-  level: TakeoffPromptLevel
-): TakeoffPromptVersion {
-  return TAKEOFF_PROMPT_VERSION_BY_LEVEL[level];
-}
-
-export function getTakeoffPromptDefinition(
-  level: TakeoffPromptLevel
-): TakeoffPromptDefinition {
-  return TAKEOFF_PROMPT_DEFINITIONS[level] as TakeoffPromptDefinition;
+export function getTakeoffPromptVersion() {
+  return TAKEOFF_PROMPT_VERSION;
 }
 
 /**
@@ -169,11 +97,7 @@ function objectiveInstructions(objective: TakeoffPreparationSnapshot["preparatio
   ];
 }
 
-export function getTakeoffPrompt(
-  level: TakeoffPromptLevel,
-  input: TakeoffPromptBuildInput = {}
-): string {
-  const definition = getTakeoffPromptDefinition(level);
+export function getTakeoffPrompt(input: TakeoffPromptBuildInput = {}): string {
   const contextFileType = normalizeContextValue(input.fileType, "unknown");
   const contextSchemaVersion = normalizeContextValue(input.schemaVersion, "v1");
   const contextSource = normalizeContextValue(input.sourceHint, "upload");
@@ -187,8 +111,8 @@ export function getTakeoffPrompt(
     "Tu es un moteur d'extraction takeoff BTP pour estimation de coût.",
     "",
     "CONTEXTE",
-    `- level: ${definition.level}`,
-    `- prompt_version: ${definition.promptVersion}`,
+    "- level: C",
+    `- prompt_version: ${TAKEOFF_PROMPT_VERSION}`,
     `- file_type: ${contextFileType}`,
     `- schema_version: ${contextSchemaVersion}`,
     `- source: ${contextSource}`,
@@ -234,15 +158,15 @@ export function getTakeoffPrompt(
     "",
     ...estimatorInstruction(input.preparation),
     "OBJECTIF MÉTIER",
-    definition.businessObjective,
+    "Produire un quantitatif auditable avec indicateurs de confiance et preuves par item.",
     "",
-    formatSection("CONTRAINTES STRICTES TakeoffExchangeSchema", definition.strictSchemaConstraints),
+    formatSection("CONTRAINTES STRICTES TakeoffExchangeSchema", SCHEMA_CONSTRAINTS),
     "",
-    formatSection("RÈGLES WARNINGS ET ANOMALIES", definition.warningAndAnomalyRules),
+    formatSection("RÈGLES WARNINGS ET ANOMALIES", WARNING_RULES),
     "",
-    formatSection(`RÈGLES NIVEAU ${definition.level}`, definition.levelSpecificRules),
+    formatSection("RÈGLES NIVEAU C", LEVEL_RULES),
     "",
-    formatSection("CONSIGNES DE SORTIE", definition.outputRules),
+    formatSection("CONSIGNES DE SORTIE", OUTPUT_RULES),
     "",
     "FINAL",
     "Retourne exclusivement un JSON valide conforme au schema, sans texte additionnel.",

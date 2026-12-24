@@ -21,11 +21,11 @@ import { parseWithSchema } from "@/lib/takeoff/server-helpers";
 import { getTakeoffPromptVersion } from "@/lib/takeoff/prompts";
 import { type TakeoffLevel } from "@/lib/takeoff/types";
 import { hasTakeoffPreparationCopyReceipt } from "@/lib/takeoff/preparation-copy-provenance-server";
+import { DETAILED_TAKEOFF_PROCESSING } from "@/lib/takeoff/preparation-from-dossier";
 import { assertConfirmedTakeoffPreparation } from "@/lib/takeoff/preparation-server";
 import type { Json } from "@/types/database";
 import { assertReplayedTakeoffProcessing } from "@/lib/takeoff/preparation-processing-server";
 import {
-  LEGACY_PLAN_SET_PROCESSING,
   type TakeoffJobRow,
   type TakeoffJobCreateResponse,
   deriveDeterministicJobId,
@@ -87,8 +87,8 @@ export type CreatePreparedPlanSetJobInput = {
 
 export async function findTakeoffJobForPlanSetLaunch(input: CreatePreparedPlanSetJobInput, executionProvider?: "chatgpt_local") {
   const context = await getAuthenticatedContext();
-  const level = input.level ?? LEGACY_PLAN_SET_PROCESSING.level;
-  const provider = input.provider ?? LEGACY_PLAN_SET_PROCESSING.provider;
+  const level = input.level ?? DETAILED_TAKEOFF_PROCESSING.level;
+  const provider = input.provider ?? DETAILED_TAKEOFF_PROCESSING.provider;
   const deterministic = await getTakeoffJobById({
     supabase: context.supabase, tenantId: context.tenantId,
     jobId: derivePlanSetTakeoffJobId({ ...input, tenantId: context.tenantId }),
@@ -231,7 +231,7 @@ async function createPreparedPlanSetTakeoffJob(input: CreatePreparedPlanSetJobIn
       source_file_path: estimateVersionId === null ? null : sourceFile.sourceFilePath,
       source_file_type: sourceFile.sourceFileType,
       source_file_size_bytes: sourceFile.sourceFileSizeBytes,
-      prompt_version: getTakeoffPromptVersion(level),
+      prompt_version: getTakeoffPromptVersion(),
       preparation_snapshot: preparationSnapshot as unknown as Json,
       ...executionOwner,
     },

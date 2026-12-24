@@ -237,7 +237,7 @@ export async function processLevelCChunks(input: {
       const scope = automatic ? await automaticChunk(input.sourceFile, chunk, initialViews) : null;
       const views = scope?.views ?? initialViews;
       const scopeInstructions = viewInstructions(views) + (scope?.instructions ?? "");
-      const chunkPrompt = scopeInstructions + (automatic ? discoveryRules : "") + getTakeoffPrompt(TAKEOFF_LEVEL_C, {
+      const chunkPrompt = scopeInstructions + (automatic ? discoveryRules : "") + getTakeoffPrompt({
         preparation: input.sourceFile.preparationSnapshot,
         references: input.sourceFile.readingReferences,
         fileType: input.sourceFile.mimeType,
@@ -473,7 +473,6 @@ export async function processLevelCChunks(input: {
   const normalized = normalizeTakeoffExchange({
     exchange: merged.exchange,
     ...takeoffSourceProvenance(input.job, input.sourceFile),
-    parseWarnings: [],
   });
   const tablesCount = normalized.exchange.tables?.length ?? 0;
   normalized.itemsForInsert.forEach((item, index) => {

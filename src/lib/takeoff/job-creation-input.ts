@@ -1,4 +1,5 @@
 import { TAKEOFF_JOB_STATUSES, TAKEOFF_LEVELS as TAKEOFF_RESPONSE_LEVELS } from "@/lib/takeoff/enums";
+import { DETAILED_TAKEOFF_PROCESSING } from "@/lib/takeoff/preparation-from-dossier";
 import { parseTakeoffResponse } from "@/lib/takeoff/response-contracts";
 import { z } from "zod";
 import {
@@ -9,7 +10,6 @@ import {
 import { createHash } from "node:crypto";
 
 export const TAKEOFF_PLAN_SET_LEVEL: TakeoffLevel = "C";
-export const LEGACY_PLAN_SET_PROCESSING = { level: "B", provider: "auto" } as const;
 
 const takeoffJobResponseSchema: z.ZodType<TakeoffJobResponse> = z.object({
   id: z.string().uuid(),
@@ -57,8 +57,8 @@ export function derivePlanSetTakeoffJobId(input: {
   return deriveDeterministicJobId(input.tenantId, JSON.stringify({
     kind: "prepared-plan-set", project: input.projectId, set: input.planSetId,
     version: input.sourceVersionId ?? input.estimateVersionId,
-    preparation: input.preparationRevision ?? null, level: input.level ?? LEGACY_PLAN_SET_PROCESSING.level,
-    provider: input.provider ?? LEGACY_PLAN_SET_PROCESSING.provider,
+    preparation: input.preparationRevision ?? null, level: input.level ?? DETAILED_TAKEOFF_PROCESSING.level,
+    provider: input.provider ?? DETAILED_TAKEOFF_PROCESSING.provider,
   }));
 }
 

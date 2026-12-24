@@ -463,7 +463,7 @@ export function buildBenchReport(input: {
   /** Who judges the keys of the doubts count (TI-749): the dataset's generator.json, its truth/measured. None: the devis. */
   judges?: DoubtJudges;
 }): BenchReport {
-  const promptVersion = getTakeoffPromptVersion("C");
+  const promptVersion = getTakeoffPromptVersion();
   const vector = input.pipeline === "vector";
   const floorMs = vector ? (input.vectorRules?.extraction?.timeout_ms_per_page ?? VECTOR_TIMEOUT_FLOOR_MS) : LOCAL_CHATGPT_TIMEOUT_CAP_MS;
   const common = {
@@ -746,7 +746,7 @@ export function renderBenchReportMarkdown(report: BenchReport) {
     vector
       ? `- Lecture : ${report.couples[0]?.prompt_version ?? "vector"} (sans modèle) ; lecteur de clés v${ITEM_KEY_READER_VERSION}, score v${SCORE_VERSION}, `
         + `table des diamètres v${DIAMETER_TABLE_VERSION}`
-      : `- Prompt : ${getTakeoffPromptVersion("C")} (niveau C, schéma v1) ; lecteur de clés v${ITEM_KEY_READER_VERSION}, score v${SCORE_VERSION}, `
+      : `- Prompt : ${getTakeoffPromptVersion()} (niveau C, schéma v1) ; lecteur de clés v${ITEM_KEY_READER_VERSION}, score v${SCORE_VERSION}, `
         + `table des diamètres v${DIAMETER_TABLE_VERSION}`,
     ...(vector ? [] : [`- Profil ChatGPT : ${metadata.profile.model ?? "aucun modèle"} / ${metadata.profile.reasoning_effort ?? "auto"}, inchangé après le run : `
       + `${metadata.profile.unchanged === null ? "non vérifié" : metadata.profile.unchanged ? "oui" : "NON"}`]),

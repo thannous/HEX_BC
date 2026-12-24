@@ -107,8 +107,6 @@ function toTotalPageCount(files: Array<TakeoffFileSignal>) {
 
 function buildRecommendation(input: {
   documentClass: TakeoffDocumentClass;
-  recommendedLevel: TakeoffLevel | null;
-  compatibleLevels: TakeoffLevel[];
   recommendationStrength: TakeoffRecommendationStrength;
   warningCode?: TakeoffRecommendationWarningCode | null;
   warningMessage?: string | null;
@@ -116,8 +114,9 @@ function buildRecommendation(input: {
 }): TakeoffDocumentRecommendation {
   return {
     documentClass: input.documentClass,
-    recommendedLevel: input.recommendedLevel,
-    compatibleLevels: input.compatibleLevels,
+    // Plans are read at the detailed level only; a spreadsheet or an unknown file is read by no analysis.
+    recommendedLevel: input.documentClass === "tabular_pdf" || input.documentClass === "complex_plan" ? "C" : null,
+    compatibleLevels: ["C"],
     recommendationStrength: input.recommendationStrength,
     warningCode: input.warningCode ?? null,
     warningMessage: input.warningMessage ?? null,
@@ -151,8 +150,6 @@ function classifyTakeoffSignals(files: Array<TakeoffFileSignal>) {
   if (isStructured) {
     return buildRecommendation({
       documentClass: "structured",
-      recommendedLevel: "A",
-      compatibleLevels: ["A"],
       recommendationStrength: "high",
       signals,
     });
@@ -171,12 +168,10 @@ function classifyTakeoffSignals(files: Array<TakeoffFileSignal>) {
   if (!allPdfLike) {
     return buildRecommendation({
       documentClass: "unsupported",
-      recommendedLevel: null,
-      compatibleLevels: ["B", "C"],
       recommendationStrength: "low",
       warningCode: "unsupported_override",
       warningMessage:
-        "Le document n'a pas été reconnu automatiquement. Vérifiez le niveau choisi avant de lancer l'analyse.",
+        "Le document n'a pas été reconnu automatiquement. Vérifiez-le avant de lancer l'analyse.",
       signals,
     });
   }
@@ -184,8 +179,6 @@ function classifyTakeoffSignals(files: Array<TakeoffFileSignal>) {
   if (files.length > 1 || (totalPageCount !== null && totalPageCount > 6)) {
     return buildRecommendation({
       documentClass: "complex_plan",
-      recommendedLevel: "C",
-      compatibleLevels: ["B", "C"],
       recommendationStrength: "high",
       warningCode:
         matchedTableHints.length > 0 && matchedPlanHints.length > 0
@@ -193,7 +186,7 @@ function classifyTakeoffSignals(files: Array<TakeoffFileSignal>) {
           : null,
       warningMessage:
         matchedTableHints.length > 0 && matchedPlanHints.length > 0
-          ? "Le lot melange indices de tableaux et de plans. Le niveau Détaillé est recommande pour éviter une extraction partielle."
+          ? "Le lot mélange des indices de tableaux et de plans."
           : null,
       signals,
     });
@@ -202,8 +195,6 @@ function classifyTakeoffSignals(files: Array<TakeoffFileSignal>) {
   if (matchedPlanHints.length > 0 && matchedTableHints.length === 0) {
     return buildRecommendation({
       documentClass: "complex_plan",
-      recommendedLevel: "C",
-      compatibleLevels: ["B", "C"],
       recommendationStrength: "high",
       signals,
     });
@@ -212,8 +203,6 @@ function classifyTakeoffSignals(files: Array<TakeoffFileSignal>) {
   if (matchedTableHints.length > 0 && matchedPlanHints.length === 0) {
     return buildRecommendation({
       documentClass: "tabular_pdf",
-      recommendedLevel: "B",
-      compatibleLevels: ["B", "C"],
       recommendationStrength: "high",
       signals,
     });
@@ -222,24 +211,20 @@ function classifyTakeoffSignals(files: Array<TakeoffFileSignal>) {
   if (matchedPlanHints.length > 0 && matchedTableHints.length > 0) {
     return buildRecommendation({
       documentClass: "complex_plan",
-      recommendedLevel: "C",
-      compatibleLevels: ["B", "C"],
       recommendationStrength: "high",
       warningCode: "mixed_pdf_signals",
       warningMessage:
-        "Le PDF contient des indices de plans et de tableaux. Le niveau Détaillé est recommande.",
+        "Le PDF contient des indices de plans et de tableaux.",
       signals,
     });
   }
 
   return buildRecommendation({
     documentClass: "tabular_pdf",
-    recommendedLevel: "B",
-    compatibleLevels: ["B", "C"],
     recommendationStrength: "low",
     warningCode: "ambiguous_pdf",
     warningMessage:
-      "Le PDF reste ambigu. Le niveau Standard est preselectionne par défaut; passez en Détaillé si le document ressemble surtout a un plan.",
+      "Le PDF reste ambigu : tableau ou plan.",
     signals,
   });
 }
@@ -252,12 +237,10 @@ export function classifyTakeoffPlanSetSource(input: {
   if (input.files.length === 0) {
     return buildRecommendation({
       documentClass: "unsupported",
-      recommendedLevel: null,
-      compatibleLevels: ["B", "C"],
       recommendationStrength: "low",
       warningCode: "unsupported_override",
       warningMessage:
-        "Aucun fichier exploitable n'a été détecté dans ce jeu de plans. Choisissez un niveau explicitement avant de lancer l'analyse.",
+        "Aucun fichier exploitable n'a été détecté dans ce jeu de plans.",
       signals: {
         mimeType: null,
         extension: "",

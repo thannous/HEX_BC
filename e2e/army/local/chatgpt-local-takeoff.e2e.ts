@@ -334,8 +334,8 @@ test("LOCAL03 historical Gemini jobs remain readable but cannot be restarted", {
     // A local job of another Mac: the creator's plan is connected here, the job stays bound to its own host.
     const foreignId = randomUUID();
     const foreign = await client.from("takeoff_jobs").insert({ id: foreignId, tenant_id: tenantId, estimate_version_id: estimate.versionId,
-      created_by: userId, level: "A", status: "pending", source_file_name: "autre-mac.csv", source_file_type: "text/csv",
-      source_file_size_bytes: 20, source_file_path: `${tenantId}/${foreignId}/autre-mac.csv`, execution_provider: "chatgpt_local",
+      created_by: userId, level: "C", status: "pending", source_file_name: "autre-mac.pdf", source_file_type: "application/pdf",
+      source_file_size_bytes: 20, source_file_path: `${tenantId}/${foreignId}/autre-mac.pdf`, execution_provider: "chatgpt_local",
       execution_host_id: "urn:uuid:ffffffff-ffff-4fff-8fff-ffffffffffff", processing_strategy: "sync" }).select("id").single();
     expect(foreign.error).toBeNull();
     const failedForeign = await client.from("takeoff_jobs").update({ status: "failed", error_code: "AI_TIMEOUT" }).eq("id", foreignId).select("status,dispatch_status,retry_count").single();

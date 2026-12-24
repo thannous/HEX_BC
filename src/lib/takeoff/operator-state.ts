@@ -90,6 +90,8 @@ export type TakeoffResumePlanStatus = "ready" | "disconnected" | "no_model";
 
 export type ResolveTakeoffOperatorStateInput = {
   status: TakeoffJobStatus | string;
+  /** Read at level C only; a row that does not carry it is of a launch request, always C. */
+  level?: string | null;
   processingStrategy?: TakeoffProcessingStrategy | null;
   providerBatchId?: string | null;
   providerBatchState?: TakeoffProviderBatchState | null;
@@ -120,6 +122,7 @@ export type TakeoffOperatorStateDescriptor = {
 /** A DB row of takeoff_jobs, as the list, the detail and the command read it. */
 export type TakeoffOperatorStateRow = {
   status: string;
+  level?: string | null;
   processing_strategy?: string | null;
   provider_batch_id?: string | null;
   provider_batch_state?: string | null;
@@ -170,6 +173,7 @@ export function toTakeoffOperatorStateInput(
 ): ResolveTakeoffOperatorStateInput {
   return {
     status: row.status,
+    level: row.level ?? null,
     processingStrategy: toProcessingStrategy(row.processing_strategy),
     providerBatchId: row.provider_batch_id ?? null,
     providerBatchState: toProviderBatchState(row.provider_batch_state),
@@ -282,6 +286,8 @@ function resolveTakeoffResumeDecision(input: ResolveTakeoffOperatorStateInput): 
   if (input.executionProvider !== "chatgpt_local" || input.processingStrategy === "batch" || input.providerBatchId) {
     return finalForThisJob("legacy_provider");
   }
+  // Nor has an analysis of a former level (A, B), even with a retry scheduled.
+  if (input.level && input.level !== "C") return finalForThisJob("analysis_closed");
   const retryCount = input.retryCount ?? 0;
   if (retryCount >= TAKEOFF_RETRY_MAX) return finalForThisJob("retry_limit");
   // A recorded end (failure, cancellation) is final for its job: a relaunch after it is a new analysis.

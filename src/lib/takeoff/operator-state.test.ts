@@ -24,6 +24,7 @@ const launcher: TakeoffResumeViewer = {
 function stopped(overrides: Partial<ResolveTakeoffOperatorStateInput> = {}): ResolveTakeoffOperatorStateInput {
   return {
     status: "failed",
+    level: "C",
     processingStrategy: "sync",
     executionProvider: "chatgpt_local",
     executionHostId: THIS_MAC,
@@ -65,6 +66,9 @@ describe("resolveTakeoffOperatorState: one resume policy", () => {
     ["a row without a provider is treated as the former provider", { executionProvider: null }, "new_analysis", "legacy_provider", null],
     ["a former batch job is never resumed", { processingStrategy: "batch", providerBatchId: "batches/old", providerBatchState: "running" },
       "new_analysis", "legacy_provider", null],
+    ["an analysis of a former level has no reader left", { level: "A" }, "new_analysis", "analysis_closed", null],
+    ["a retry scheduled for a former level is not awaited", { level: "B", nextRetryAt: "2026-11-21T10:00:15.000Z" },
+      "new_analysis", "analysis_closed", null],
     ["the retry budget is spent", { retryCount: 3 }, "new_analysis", "retry_limit", null],
     ["the retry budget is spent even after a recorded end", { retryCount: 3, analysisOutcome: "failure" }, "new_analysis", "retry_limit", null],
     ["a recorded failure is final", { analysisOutcome: "failure" }, "new_analysis", "analysis_closed", null],

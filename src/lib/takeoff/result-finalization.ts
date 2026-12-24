@@ -8,9 +8,8 @@ import type { NormalizedTakeoffItemForInsert } from "@/lib/takeoff/exchange-norm
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
 import type { buildLevelCRunMetricRows } from "@/lib/takeoff/level-c-chunk-metrics";
 import { publicTakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
-import { TAKEOFF_LEVEL_A, type ProcessableTakeoffLevel, type Supabase } from "@/lib/takeoff/processing-context";
+import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
 import {
-  annotateAtomicPersistenceRollbackError,
   buildProcessingStatusConflictError,
   fetchCurrentTakeoffJobStatus,
 } from "@/lib/takeoff/processing-job-state";
@@ -37,11 +36,10 @@ export async function finalizeTakeoffResult(input: {
   model: string;
   promptVersion: string;
   providerMeta: Record<string, unknown>;
-  level: ProcessableTakeoffLevel;
   vector?: readonly VectorPageOutcome[];
   runMetrics?: ReturnType<typeof buildLevelCRunMetricRows>;
 }) {
-  const withRules = isTakeoffRulesEnabled() && input.level !== TAKEOFF_LEVEL_A;
+  const withRules = isTakeoffRulesEnabled();
   const items = input.itemsForInsert.map((item) => {
     const ruleInputs = withRules ? writableRuleInputs(ruleInputsFromDesignation({
       designation: item.designation, unit: item.unit, quantity: item.quantity, evidence: item.evidence,
@@ -50,7 +48,7 @@ export async function finalizeTakeoffResult(input: {
     const held = interruptedControl(item.metadata);
     const metadata = { ...item.metadata,
       ...(ruleInputs ? { rule_inputs: ruleInputs } : {}),
-      ...(input.level === TAKEOFF_LEVEL_A || held ? {} : { arrival_policy_version: 1 }),
+      ...(held ? {} : { arrival_policy_version: 1 }),
     };
     const preselection = held ? { is_excluded: true, exclusion_reason: CONTROL_HOLD } : hypothesisPreselection({ metadata });
     return {
@@ -92,26 +90,23 @@ export async function finalizeTakeoffResult(input: {
     ...(vector ? { p_vector: vector } : {}),
   } as never);
   if (error) {
-    const failure = toTakeoffError(mapSupabaseError(error, "Impossible de finaliser le résultat takeoff."), {
-      fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId: input.job.id, level: input.level,
+    throw toTakeoffError(mapSupabaseError(error, "Impossible de finaliser le résultat takeoff."), {
+      fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId: input.job.id, level: TAKEOFF_LEVEL_C,
     });
-    throw input.level === TAKEOFF_LEVEL_A ? annotateAtomicPersistenceRollbackError(failure) : failure;
   }
   if (typeof data !== "string") {
     const currentStatus = await fetchCurrentTakeoffJobStatus(input);
     throw buildProcessingStatusConflictError({
-      jobId: input.job.id, currentStatus, operation: "complete_job", level: input.level,
+      jobId: input.job.id, currentStatus, operation: "complete_job",
     });
   }
 
-  if (input.level !== TAKEOFF_LEVEL_A) {
-    const selected = new Set(vector?.choices.filter(choice => choice.origin === "vector" && !choice.excluded).map(choice => choice.id));
-    if (withRules && vector?.items.some(item => selected.has(item.id) && "arrival_evidence" in item.metadata && item.metadata.arrival_evidence === true)) {
-      await applyTakeoffArrivalSelection({ supabase: input.supabase, job: input.job });
-    }
-    await saveQuestionSheets({ supabase: input.supabase, job: input.job, resultId: data, outcomes: input.vector ?? [] });
-    await refreshTakeoffRulesAfterResult(input);
+  const selected = new Set(vector?.choices.filter(choice => choice.origin === "vector" && !choice.excluded).map(choice => choice.id));
+  if (withRules && vector?.items.some(item => selected.has(item.id) && "arrival_evidence" in item.metadata && item.metadata.arrival_evidence === true)) {
+    await applyTakeoffArrivalSelection({ supabase: input.supabase, job: input.job });
   }
+  await saveQuestionSheets({ supabase: input.supabase, job: input.job, resultId: data, outcomes: input.vector ?? [] });
+  await refreshTakeoffRulesAfterResult(input);
   return { resultId: data, itemsCount: input.itemsForInsert.length, warningsCount: warnings.length };
 }
 
