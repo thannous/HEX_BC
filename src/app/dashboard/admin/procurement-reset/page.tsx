@@ -222,6 +222,7 @@ async function resetProcurementData(formData: FormData) {
 
   const { tenantId } = await requireAdminTenant();
 
+  let successUrl: string;
   try {
     const before = await loadProcurementCounts(tenantId);
 
@@ -248,23 +249,21 @@ async function resetProcurementData(formData: FormData) {
     revalidatePath("/dashboard/suppliers");
     revalidatePath("/dashboard/admin/procurement-reset");
 
-    redirect(
-      `/dashboard/admin/procurement-reset?${buildQuery({
-        done: 1,
-        orders: resetResult.orders_deleted,
-        suppliers: resetResult.suppliers_deleted,
-        prices: resetResult.supplier_prices_deleted,
-        itemCount: before.orderItems,
-        documentCount: before.orderDocuments,
-        storageRemoved: cleanupResult.removed,
-        storagePending: Math.max(
-          resetResult.storage_cleanup_queued - cleanupResult.removed,
-          0
-        ),
-        storageFailed: cleanupResult.failed,
-        storageSkipped: cleanupResult.skipped ? 1 : 0,
-      })}`
-    );
+    successUrl = `/dashboard/admin/procurement-reset?${buildQuery({
+      done: 1,
+      orders: resetResult.orders_deleted,
+      suppliers: resetResult.suppliers_deleted,
+      prices: resetResult.supplier_prices_deleted,
+      itemCount: before.orderItems,
+      documentCount: before.orderDocuments,
+      storageRemoved: cleanupResult.removed,
+      storagePending: Math.max(
+        resetResult.storage_cleanup_queued - cleanupResult.removed,
+        0
+      ),
+      storageFailed: cleanupResult.failed,
+      storageSkipped: cleanupResult.skipped ? 1 : 0,
+    })}`;
   } catch (error) {
     redirect(
       `/dashboard/admin/procurement-reset?${buildQuery({
@@ -272,6 +271,7 @@ async function resetProcurementData(formData: FormData) {
       })}`
     );
   }
+  redirect(successUrl);
 }
 
 function firstParam(
