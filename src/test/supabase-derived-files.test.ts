@@ -3,7 +3,8 @@
 //    unstaged or without one of the sides;
 // 2. it accepts types that no text merge can give: both sides change the same lines, a side added a migration without
 //    regenerating its types, a migration changed since either side generated them, a side changed or deleted a
-//    migration both had when it generated them, even if it is restored since;
+//    migration both had when it generated them, even if it is restored since, both sides added a migration of the same
+//    name with different contents;
 // 3. a refusal leaves something written, or a rename afterwards asks for a database again.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -179,6 +180,22 @@ describe("supabase:migrations:sync", () => {
       name: "both sides change the same types",
       root: () => mergedBranches({ ours: types("alpha", "beta", "gamma", "omega"), theirs: types("alpha", "beta", "delta", "omega") }),
       expected: "both sides change the same generated types",
+    },
+    {
+      name: "a stacked branch carries a first version of a migration amended before it was merged",
+      root: () => {
+        const root = mergedBranches({
+          onFeature: (branch) => {
+            write(branch, `supabase/migrations/${THEIRS}`, "create table public.first ();\n");
+            commit(branch, "first version, from the branch below");
+          },
+          ours: types("alpha", "beta", "first", "omega"),
+        });
+        git(root, "checkout", "--theirs", "--", `supabase/migrations/${THEIRS}`);
+        git(root, "add", `supabase/migrations/${THEIRS}`);
+        return root;
+      },
+      expected: `both sides added these migrations with different contents: ${THEIRS}`,
     },
     {
       name: "the branch added a migration without regenerating its types",

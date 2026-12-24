@@ -21,7 +21,8 @@ const tempDirs: string[] = [];
 
 // What the tests-node scope requires beside the files of createRlsFixtureRepo.
 const NODE_PROOF_FILES = ["vitest.critical.config.ts", "next.config.ts", "postcss.config.mjs", "openapi.json",
-  "docs/testing/shared-supabase-applications.json", ...NODE_ROOT_INPUTS];
+  "docs/testing/shared-supabase-applications.json", ".env.example", ".release-please-manifest.json", "components.json",
+  "e2e.calc-v3.config.ts", "e2e.offer.config.ts", "release-please-config.json", "skills-lock.json", ...NODE_ROOT_INPUTS];
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -437,7 +438,6 @@ describe("ci-main-proof cryptographic reuse", () => {
       ["postcss.config.mjs", "export default {};\n"],
       ["eslint.config.mjs", "export default [];\n"],
       ["e2e.config.ts", "export default {};\n"],
-      ["vercel.json", "{}\n"],
       [".gitignore", "node_modules\n"],
       ["openapi.json", "{}\n"],
       ["scripts/ci-main-proof.mjs", "// proof\n"],
@@ -466,6 +466,7 @@ describe("ci-main-proof cryptographic reuse", () => {
     ] as const) {
       writeFixtureFile(root, rel, content);
     }
+    for (const rel of NODE_PROOF_FILES) if (!fs.existsSync(path.join(root, rel))) writeFixtureFile(root, rel, "{}\n");
     expect(fs.existsSync(path.join(root, "next-env.d.ts"))).toBe(false);
 
     const buildDigest = computeScopeDigest("build", { root, runnerImage: ["ubuntu24", "20261201.1"] });
@@ -516,6 +517,15 @@ describe("ci-main-proof cryptographic reuse", () => {
       writeFixtureFile(root, file, "{ }\n");
       expect(digest("tests-node"), file).not.toBe(before);
     }
+  });
+
+  it("holds every root file the impact map names, whose deletion army-impact-map.test.ts refuses", () => {
+    const map = fs.readFileSync("scripts/tester-army/army-impact-map.json", "utf8");
+    const named = fs.readdirSync(".", { withFileTypes: true }).filter((entry) => entry.isFile() && map.includes(`"${entry.name}"`))
+      .map((entry) => entry.name);
+    expect(named).toContain("components.json");
+    const scope = SCOPES["tests-node"].collectFiles(process.cwd());
+    expect(named.filter((file) => !scope.includes(file))).toEqual([]);
   });
 
   it.each(Object.keys(SCOPES))("reads the %s proof from steps its workflow really names", (scopeName) => {

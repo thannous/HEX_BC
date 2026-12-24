@@ -29,8 +29,9 @@ const decided = runElsewhere || repositoryTests.always.includes(testFile) || tes
 function note(target: unknown) {
   const name = target instanceof URL ? fileURLToPath(target) : String(target);
   const file = path.relative(root, path.resolve(name)).split(path.sep).join("/");
-  // A fixture changes with the test that owns it; a .mjs of src runs every Node test (scripts/ci-vitest-plan.mjs).
-  if (!GUARDED.test(file) || /(?:^|\/)fixtures(?:\/|$)|^src\/.+\.mjs$/u.test(file)) return;
+  // A fixture changes with the test that owns it, and Vitest itself looks for the snapshots of every test; a .mjs of
+  // src runs every Node test (scripts/ci-vitest-plan.mjs).
+  if (!GUARDED.test(file) || /(?:^|\/)(?:fixtures|__snapshots__)(?:\/|$)|^src\/.+\.mjs$/u.test(file)) return;
   const listed = Object.entries(repositoryTests.whenChanged)
     .some(([prefix, tests]) => `${file}/`.startsWith(prefix) && tests.includes(testFile));
   if (!listed) missed.add(file);
@@ -48,8 +49,9 @@ function watch<Name extends string>(module: Record<Name, unknown>, names: Name[]
 }
 
 if (!decided) {
-  watch(fs, ["createReadStream", "open", "openSync", "opendirSync", "readFile", "readFileSync", "readdir", "readdirSync"], note);
-  watch(fs.promises, ["open", "opendir", "readFile", "readdir"], note);
+  watch(fs, ["copyFile", "copyFileSync", "cp", "cpSync", "createReadStream", "existsSync", "open", "openSync", "opendirSync",
+    "readFile", "readFileSync", "readdir", "readdirSync", "stat", "statSync"], note);
+  watch(fs.promises, ["copyFile", "cp", "open", "opendir", "readFile", "readdir", "stat"], note);
   watch(childProcess, ["execFileSync", "spawnSync"], (command, args, options) => {
     const cwd = path.resolve(String((options as { cwd?: string | URL } | undefined)?.cwd ?? root));
     if (command === "git" && Array.isArray(args) && args.includes("ls-files") && cwd === root) missed.add("git ls-files");

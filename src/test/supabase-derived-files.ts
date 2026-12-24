@@ -107,6 +107,9 @@ function mergeTypesBodies(root: string, directory: string, ancestor: string, our
 
 function assertOnlyMergedInputs(root: string, ours: string, theirs: string) {
   const [current, left, right] = [root, ours, theirs].map((directory) => computeSupabaseMigrationHashes(directory));
+  // Stacked branches: each side generated its types from its own version of the file, and the text merge keeps both.
+  const different = Object.keys(left).filter((name) => name in right && left[name] !== right[name]);
+  if (different.length > 0) throw new Error(`both sides added these migrations with different contents: ${different.join(", ")}; ${REGENERATE}`);
   // What main deployed stays as it is; for a file of the branch alone, the branch decides.
   const expected = { ...left, ...right };
   const names = [...new Set([...Object.keys(current), ...Object.keys(expected)])].sort();

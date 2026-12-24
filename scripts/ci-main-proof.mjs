@@ -445,6 +445,14 @@ export const SCOPES = {
         "vercel.json",
         ".gitignore",
         "openapi.json",
+        // Named by army-impact-map.json, which army-impact-map.test.ts checks: deleting one must run it.
+        ".env.example",
+        ".release-please-manifest.json",
+        "components.json",
+        "e2e.calc-v3.config.ts",
+        "e2e.offer.config.ts",
+        "release-please-config.json",
+        "skills-lock.json",
         "docs/testing/shared-supabase-applications.json",
       ]);
       for (const dir of [...COMMON_DIRECTORIES, ".github", ".githooks", "config", "e2e", "public", "scripts", "src", "supabase"]) {

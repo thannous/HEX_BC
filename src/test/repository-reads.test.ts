@@ -49,13 +49,19 @@ it("refuses a test that opens or lists the sources without being listed for them
     // Read while the module loads, by a named import: the watch is in place before the test file is evaluated.
     sync: `import { readFileSync } from "node:fs";\nreadFileSync("src/imported.ts", "utf8");\n${passes}`,
     promise: `import { readdir } from "node:fs/promises";\nit("lists", async () => { expect(await readdir("src")).toContain("imported.ts"); });`,
+    copy: `import { copyFileSync } from "node:fs";\ncopyFileSync("src/imported.ts", "copied.ts");\n${passes}`,
+    exists: `import { existsSync } from "node:fs";\nit("checks", () => { expect(existsSync("src/imported.ts")).toBe(true); });`,
+    stat: `import { stat } from "node:fs/promises";\nit("checks", async () => { expect((await stat("src")).isDirectory()).toBe(true); });`,
     git: `import { spawnSync } from "node:child_process";\nspawnSync("git", ["ls-files"], { cwd: process.cwd() });\n${passes}`,
     // A listed test, by its name.
     "ci-main-proof": `import { readdirSync } from "node:fs";\nreaddirSync("src");\n${passes}`,
   });
   expect(Object.fromEntries(Object.entries(results).map(([name, { status }]) => [name, status]))).toEqual({
-    imports: "passed", fixture: "passed", command: "passed", "ci-main-proof": "passed", journey: "failed", sync: "failed", promise: "failed", git: "failed",
+    imports: "passed", fixture: "passed", command: "passed", "ci-main-proof": "passed", journey: "failed", sync: "failed", promise: "failed",
+    copy: "failed", exists: "failed", stat: "failed", git: "failed",
   });
+  // Refused by the watch, not by a mistake in the probe.
+  for (const [name, { status, message }] of Object.entries(results)) if (status === "failed") expect(message, name).toContain(" from disk: ");
   expect(results.sync.message).toContain("src/test/sync.test.ts reads src/imported.ts from disk");
   expect(results.sync.message).toContain("config/repository-tests.json");
 });

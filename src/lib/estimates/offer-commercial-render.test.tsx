@@ -1,7 +1,6 @@
 import { togglePreliminary } from "./preliminary";
 import { freezeReference, withBasis } from "./offer-basis";
 import { createRequire } from "node:module";
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
@@ -23,8 +22,6 @@ type RenderAPI = {
   assertNothingClipped: (document: unknown) => void;
   renderCommercialEstimatePdf: (input: Props & { draftMissingQuantities?: ReadonlySet<string> }) => Promise<Buffer>;
 };
-const MODULE = path.resolve("src/components/estimate-document/CommercialEstimateDocument.tsx");
-const HTML_MODULE = path.resolve("src/components/estimate-document/CommercialEstimateHtml.tsx");
 const mutableCompany = COMPANY_INFO as unknown as ClientContract1["company"];
 const originalCompany = structuredClone(mutableCompany);
 const companyB: ClientContract1["company"] = {
@@ -127,13 +124,16 @@ async function pdfText(bytes: Buffer, checkFrame = false): Promise<string[]> {
 
 describe("captured commercial company — real HTML/PDF integration before renderer code", () => {
   beforeAll(async () => {
-    if (!existsSync(MODULE)) throw new Error("MISSING_PRECONDITION: proposed commercial renderer absent; no company RED/PASS.");
     // Capture real configuration B, then restore actual current A BEFORE renderer
     // import: cached or live current-company defaults must both fail the witness.
     Object.assign(mutableCompany, structuredClone(companyB));
     try { frozenCompanyB = structuredClone(mutableCompany); }
     finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
-    const actual = { ...await import(/* @vite-ignore */ MODULE), ...await import(/* @vite-ignore */ HTML_MODULE) } as RenderAPI;
+    // Written out: `vitest --changed` does not follow a computed path, and a pull request on the document would skip this file.
+    const actual = {
+      ...await import("@/components/estimate-document/CommercialEstimateDocument"),
+      ...await import("@/components/estimate-document/CommercialEstimateHtml"),
+    } as RenderAPI;
     renderer = {
       CommercialEstimateDocument: props => createElement(actual.CommercialEstimateDocument, { templateA: true, ...props }),
       renderCommercialEstimatePdf: props => actual.renderCommercialEstimatePdf({ templateA: true, ...props }),
@@ -566,7 +566,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
   });
 
   it.each([true, false])("measures the real A4 terms preview including its footer (template A %s)", async templateA => {
-    const { renderTermsPreview } = await import(/* @vite-ignore */ MODULE);
+    const { renderTermsPreview } = await import("@/components/estimate-document/CommercialEstimateDocument");
     const input = { company: captured().company, templateA, title: "Conditions générales de vente",
       label: "Version des conditions : 3 du 01/10/2026", body: "1. ESSAIS - Texte témoin." };
     const pages = await pdfText(await renderTermsPreview(input), true);

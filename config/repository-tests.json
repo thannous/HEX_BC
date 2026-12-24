@@ -18,6 +18,7 @@
   ],
   "whenChanged": {
     "src/": [
+      "src/app/api/affaires/[projectId]/takeoff/count-marks/vercel-cancellation.test.ts",
       "src/app/layout.test.tsx",
       "src/lib/auth/react-server-command.test.ts",
       "src/lib/design-tokens.test.ts",
@@ -27,9 +28,12 @@
       "src/test/dependency-audit-alert.test.ts",
       "src/test/dependency-audit-scope.test.ts",
       "src/test/dev-ai-local.test.ts",
+      "src/test/minimatch-compat.test.ts",
       "src/test/native-stack-guard.test.ts",
+      "src/test/pre-push.test.ts",
       "src/test/takeoff-bench-check-command.test.ts",
       "src/test/takeoff-bench-command.test.ts",
+      "src/test/tenant-scoped-reads.test.ts",
       "src/test/xlsx-client-import.test.ts"
     ],
     "e2e/": [
@@ -60,6 +64,7 @@
       "src/lib/takeoff/vertical-send-prices.test.ts",
       "src/lib/units/normalize.test.ts",
       "src/test/local-supabase-ci.test.ts",
+      "src/test/pre-push.test.ts",
       "src/test/takeoff-vertical-migration-locks.test.ts",
       "src/test/upgrade-check.test.ts"
     ],
