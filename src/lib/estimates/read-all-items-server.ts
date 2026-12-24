@@ -369,14 +369,20 @@ async function readItemsWhereIn(input: ItemsScope, column: "id" | "parent_id", v
 
 type ItemFilter = { column: "id" | "parent_id"; values: readonly string[] };
 
-function itemPage(input: ItemsScope, start: number, pageSize: number, filter?: ItemFilter) {
-  // The items of the version as its select policy shows them, checked once per statement: run per item when
-  // Postgres's statistics predate a large version, the policy exceeded the 8 s statement timeout (57014).
-  // The function is not inlined, so each page reads the whole version before PostgREST filters and slices it:
-  // 35-50 ms per page of a 10 000-item version locally, against 22-28 ms from the table with fresh statistics.
-  // supabase/migrations/20261024130000_read_estimate_version_items.sql.
-  let query = input.supabase.rpc("read_estimate_version_items",
+/**
+ * The items of the version as its select policy shows them, checked once per statement: run per item when
+ * Postgres's statistics predate a large version, the policy exceeded the 8 s statement timeout (57014).
+ * The function is not inlined, so each page reads the whole version before PostgREST filters and slices it:
+ * 35-50 ms per page of a 10 000-item version locally, against 22-28 ms from the table with fresh statistics.
+ * supabase/migrations/20261024130000_read_estimate_version_items.sql.
+ */
+export function estimateVersionItems(input: ItemsScope) {
+  return input.supabase.rpc("read_estimate_version_items",
     { p_tenant_id: input.tenantId, p_version_id: input.versionId }, { count: "exact", get: true });
+}
+
+function itemPage(input: ItemsScope, start: number, pageSize: number, filter?: ItemFilter) {
+  let query = estimateVersionItems(input);
   if (filter) query = query.in(filter.column, [...filter.values]);
   return query.order("position", { ascending: true }).order("id", { ascending: true })
     // The request cache already joins readers of one revision. A fresh read

@@ -105,7 +105,11 @@ function readOnlyDatabase() {
     if (name === "commit_estimate_batch" || name === "atomic_create_estimate_item") return commit(input);
     throw new Error(`Unexpected RPC ${name}`);
   };
-  const rpc = vi.fn((name: string, input: Record<string, unknown>): ReturnType<typeof otherRpc> => {
+  const rpc = vi.fn((name: string, input: Record<string, unknown>, options?: unknown): ReturnType<typeof otherRpc> => {
+    if (name === "read_estimate_version_items") {
+      expect(options).toEqual({ count: "exact", get: true });
+      return read("estimate_items", true).eq("tenant_id", input.p_tenant_id).eq("version_id", input.p_version_id) as never;
+    }
     if (name !== "kit_line_valid_tariffs") return otherRpc(name, input);
     return { eq: (column: string, supplierPriceId: string) => {
       expect(column).toBe("supplier_price_id");
@@ -114,9 +118,10 @@ function readOnlyDatabase() {
   });
   const itemReads: string[] = [];
   const beforeItemRange = vi.fn<(start: number) => void>();
-  const from = vi.fn((table: string) => {
+  const itemPage = vi.fn((page: { data: Row[] | null; count: number | null; error: unknown }) => page);
+  const read = (table: string, counted = false) => {
     let projection = "*";
-    let exact = false;
+    let exact = counted;
     if (!(table in rows)) throw new Error(`Unexpected read ${table}`);
     const filters: Array<(row: Row) => boolean> = [];
     let start = 0;
@@ -150,13 +155,14 @@ function readOnlyDatabase() {
           return [key, row[key]];
         })));
       }
+      if (counted) return itemPage({ data: structuredClone(found), count, error: null });
       return { data: structuredClone(one ? found[0] ?? null : found), count: exact ? count : null,
         error: required && found.length !== 1
           ? { code: "PGRST116", message: "Missing row" } : null };
     };
     const query = {
       select: (fields = "*", options?: { count: "exact" }) => {
-        exact = options?.count === "exact";
+        exact = counted || options?.count === "exact";
         if (table === "estimate_items") {
           projection = fields.replace(/\s+/g, "");
           itemReads.push(projection);
@@ -176,6 +182,7 @@ function readOnlyDatabase() {
       },
       range: (first: number, last: number) => { start = first; end = last; return query; },
       limit: (count: number) => { end = count - 1; return query; },
+      abortSignal: () => query,
       single: () => { one = true; required = true; return Promise.resolve(response()); },
       maybeSingle: () => { one = true; return Promise.resolve(response()); },
       then: <T, U>(resolve: (value: ReturnType<typeof response>) => T, reject?: (reason: unknown) => U) =>
@@ -183,8 +190,9 @@ function readOnlyDatabase() {
       insert: forbiddenWrite, update: forbiddenWrite, delete: forbiddenWrite, upsert: forbiddenWrite,
     };
     return query;
-  });
-  return { rows, version, from, rpc, commit, kitTariffs, forbiddenWrite, equality, itemReads, beforeItemRange };
+  };
+  const from = vi.fn((table: string) => read(table));
+  return { rows, version, from, rpc, commit, kitTariffs, forbiddenWrite, equality, itemReads, beforeItemRange, itemPage };
 }
 
 function postDryRun(operations: BatchOperationInput[], token = UPDATED_AT) {
@@ -198,6 +206,7 @@ function postDryRun(operations: BatchOperationInput[], token = UPDATED_AT) {
 describe("executeEstimateBatch", () => {
   const originalBatchLimit = process.env.ESTIMATE_BATCH_MAX_OPERATIONS;
   let db: ReturnType<typeof readOnlyDatabase>;
+  const calledFunctions = () => db.rpc.mock.calls.map(([name]) => name);
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -254,6 +263,7 @@ describe("executeEstimateBatch", () => {
     expect(result).toMatchObject({ committed: false, results: [{ status: "ok" }, { status: "ok" }],
       preview: { total_ht_cents: { before: 0, after: 7500 } } });
     expect(db.itemReads).toEqual(["*"]);
+    expect(db.from).not.toHaveBeenCalledWith("estimate_items");
     expect(db.forbiddenWrite).not.toHaveBeenCalled();
   });
 
@@ -303,6 +313,24 @@ describe("executeEstimateBatch", () => {
     ], { ...OPTIONS, dryRun: true })).rejects.toMatchObject({
       status: 503, code: "ESTIMATE_BATCH_READ_UNAVAILABLE",
     });
+    expect(db.commit).not.toHaveBeenCalled();
+    expect(db.forbiddenWrite).not.toHaveBeenCalled();
+  });
+
+  type ItemPage = Parameters<typeof db.itemPage>[0];
+  it.each<[string, (page: ItemPage) => ItemPage]>([
+    ["shorter than its count", (page) => ({ ...page, data: page.data!.slice(0, -1) })],
+    ["without a count", (page) => ({ ...page, count: null })],
+    ["longer than its count", (page) => ({ ...page, count: page.count! - 1 })],
+    ["refused by the database", () => ({ data: null, count: null, error: { code: "57014", message: "timeout" } })],
+  ])("saves nothing from a read %s", async (_label, answer) => {
+    db.itemPage.mockImplementation(answer);
+    for (const data of [{ quantity: 3 }, { assembly_quantity: 3 }]) {
+      await expect(executeEstimateBatch(VERSION_ID, [
+        { op: "update", id: "quantity" in data ? ITEM_ID : SECTION_ID, data },
+      ], OPTIONS)).rejects.toMatchObject({ status: 503, code: "ESTIMATE_BATCH_READ_UNAVAILABLE" });
+    }
+    expect(db.itemPage).toHaveBeenCalledTimes(2);
     expect(db.commit).not.toHaveBeenCalled();
     expect(db.forbiddenWrite).not.toHaveBeenCalled();
   });
@@ -392,7 +420,7 @@ describe("executeEstimateBatch", () => {
       ["estimate_items", "tenant_id", TENANT_ID],
       ["estimate_items", "version_id", VERSION_ID],
     ]);
-    expect(db.rpc).not.toHaveBeenCalled();
+    expect(calledFunctions()).toEqual(["read_estimate_version_items"]);
     expect(db.forbiddenWrite).not.toHaveBeenCalled();
     expect(db.rows).toEqual(before);
   });
@@ -569,7 +597,7 @@ describe("executeEstimateBatch", () => {
     expect(parseEstimateBatchResponse(payload.data, {
       versionId: VERSION_ID, expectedUpdatedAt: UPDATED_AT, dryRun: true, operations,
     })).toEqual(payload.data);
-    expect(db.rpc).not.toHaveBeenCalled();
+    expect(calledFunctions()).toEqual(["read_estimate_version_items"]);
     db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
     await expect(executeEstimateBatch(VERSION_ID, operations, OPTIONS)).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
     expect(db.commit).toHaveBeenCalledWith(expect.objectContaining({
@@ -751,7 +779,7 @@ describe("executeEstimateBatch", () => {
         { index: 1, op: "delete", status: "error", code: "NOT_FOUND", message: "Élément de chiffrage introuvable." },
       ] },
     });
-    expect(db.rpc).not.toHaveBeenCalled();
+    expect(calledFunctions()).toEqual(["read_estimate_version_items"]);
     expect(db.forbiddenWrite).not.toHaveBeenCalled();
   });
 
@@ -1130,8 +1158,8 @@ describe("executeEstimateBatch", () => {
         throw new Error("Connection reset");
       });
       const rpc = db.rpc.getMockImplementation()!;
-      db.rpc.mockImplementation(async (name: string, input: Record<string, unknown>) =>
-        name === "get_estimate_batch_receipt" ? { data: receipt, error: null } : rpc(name, input));
+      db.rpc.mockImplementation((name, input, options) =>
+        name === "get_estimate_batch_receipt" ? Promise.resolve({ data: receipt, error: null }) : rpc(name, input, options));
       // A price suggestion keeps its applied state only if the line really carries the price.
       const result = await patchItems({ id: OTHER_ID, unit_price_ht_cents: 499 });
       expect(result.status, JSON.stringify(result.payload)).toBe(200);
