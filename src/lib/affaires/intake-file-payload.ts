@@ -2,6 +2,7 @@ import { StringDecoder } from "node:string_decoder";
 import { validateXlsxArchiveBudget } from "@/lib/affaires/intake-office-archive";
 import { getAffaireIntakeFileExtension, isMimeTypeSupportedForAiClassification } from "@/lib/affaires/intake";
 import type { StructuredCallFile } from "@/lib/ai/structured-call";
+import { withReadableCsvEncoding } from "@/lib/imports/csv-encoding";
 import { readWordText, WordReadError, isWordFile } from "@/lib/affaires/intake-word-reader";
 
 const TEXT_SNIPPET_MAX_LENGTH = 12_000;
@@ -32,7 +33,7 @@ export function validateSpreadsheetBudget(fileName: string, bytes: ArrayBuffer) 
 export async function buildSpreadsheetSnippet(fileName: string, bytes: ArrayBuffer) {
   validateSpreadsheetBudget(fileName, bytes);
   const XLSX = await import("xlsx");
-  const workbook = XLSX.read(Buffer.from(bytes), {
+  const workbook = XLSX.read(Buffer.from(withReadableCsvEncoding(bytes)), {
     type: "buffer",
     // SheetNames still covers the complete workbook for the sheet budget.
     sheets: [0, 1, 2],

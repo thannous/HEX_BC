@@ -1,3 +1,4 @@
+import { withReadableCsvEncoding } from "./csv-encoding";
 import { resolveHeaderRowIndex } from "./header-row";
 import { attachImportRowStructure } from "./payload";
 import { convertPercentFormattedCells } from "./percent-cells";
@@ -208,7 +209,7 @@ async function runWorkbookParseInWorker(
     const worker = new Worker(WORKER_PARSE_SCRIPT, {
       eval: true,
       workerData: {
-        fileBytes: Buffer.from(fileBytes),
+        fileBytes: Buffer.from(withReadableCsvEncoding(fileBytes)),
         // The worker is evaluated from a string, so Next cannot discover its
         // require calls. These references make its external packages and their
         // dependencies part of the route's production file trace.
