@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/http/shared-secret";
 import { recoverDurableWorkflows } from "@/lib/workflows/durable-recovery";
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    return NextResponse.json(await recoverDurableWorkflows());
+    return NextResponse.json(await recoverDurableWorkflows({ keepAlive: (work) => after(() => work) }));
   } catch (error) {
     console.error("Durable workflow recovery failed", { error });
     return NextResponse.json(

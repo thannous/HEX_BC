@@ -227,7 +227,7 @@ try {
       .eq("project_id", projectId).eq("subject_kind", "request").eq("delivery_state", "pending");
     assert.equal(error, null);
     const { drainTakeoffCompletionEmails } = load("../../src/lib/takeoff/completion-email.ts");
-    for (const notice of notices) await drainTakeoffCompletionEmails({ id: notice.id });
+    for (const notice of notices) assert.equal((await drainTakeoffCompletionEmails({ id: notice.id })).failed, false);
   }
   emit({ event: "result", pass, calls, maxInFlight });
 } finally {

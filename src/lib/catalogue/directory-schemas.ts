@@ -158,6 +158,11 @@ export const supplierActionSchema = z.discriminatedUnion("action", [
   deleteSupplierSchema,
 ]);
 
+export const deliverySiteActionSchema = z.object({
+  action: z.enum(["delete", "archive", "restore"]),
+  id: z.string().uuid(UUID_ERROR_MESSAGE),
+});
+
 export const supplierListQuerySchema = z.object({
   view: z.enum(["list", "usage"]).optional().default("list"),
   scope: z.literal("active").optional(),

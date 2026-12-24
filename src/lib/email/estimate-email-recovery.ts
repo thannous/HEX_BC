@@ -12,6 +12,7 @@ import {
   deliverEstimateEmailDispatch,
   downloadFrozenEstimatePdf,
 } from "@/lib/email/estimate-email-delivery";
+import { countGivenUp, type EmailsGivenUp } from "@/lib/email/notice-email";
 
 export const MAX_ESTIMATE_EMAIL_OUTBOX_ATTEMPTS = 5;
 
@@ -22,8 +23,23 @@ export type EmailOutboxDrainResult = {
   dead: number;
   blocked: number;
   skipped: boolean;
+  /** The deployment has no provider key or no readable routing, and an e-mail is due: none was attempted. */
+  configurationMissing: boolean;
+  /** Every end that is not a delivery reached in this run, by code; `dead` counts the exhausted attempts among them. */
+  givenUp: EmailsGivenUp;
   errors: string[];
 };
+
+const DELIVERY_UNKNOWN = "ESTIMATE_EMAIL_DELIVERY_UNKNOWN";
+/** The refusals of deliverEstimateEmailDispatch that leave the dispatch in a state no sweep takes up again. */
+const GIVEN_UP_CODES = new Set([
+  DELIVERY_UNKNOWN,
+  "ESTIMATE_EMAIL_PROVIDER_REJECTED",
+  "ESTIMATE_EMAIL_PDF_UNAVAILABLE",
+  "ESTIMATE_EMAIL_ROUTING_NOT_RECORDED",
+]);
+/** Its refusals before the dispatch is claimed, when the routing cannot be read. */
+const CONFIGURATION_CODES = new Set(["EMAIL_REDIRECT_NOT_CONFIGURED", "EMAIL_DELIVERY_MODE_INVALID"]);
 
 const TERMINAL_ESTIMATE_EMAIL_STATUSES = new Set([
   "sent",
@@ -32,6 +48,12 @@ const TERMINAL_ESTIMATE_EMAIL_STATUSES = new Set([
   "unknown",
   "failed",
 ]);
+
+/** Logged at once, as the two notice drains do: the sweep that settles it is the only one that knows. */
+function giveUp(result: EmailOutboxDrainResult, code: string) {
+  countGivenUp(result.givenUp, code);
+  console.error("estimate.email.given_up", { code });
+}
 
 /**
  * Replays due dispatches. The DB contract (`assert_estimate_email_dispatch_actor`)
@@ -74,6 +96,8 @@ export async function drainEstimateEmailOutbox(
     dead: 0,
     blocked: Array.isArray(due) ? 0 : due.blocked,
     skipped: dispatches.length === 0,
+    configurationMissing: false,
+    givenUp: {},
     errors: [],
   };
 
@@ -100,6 +124,11 @@ export async function drainEstimateEmailOutbox(
           leaseToken,
         });
         if (TERMINAL_ESTIMATE_EMAIL_STATUSES.has(claimed.status)) {
+          // The claim itself ends a dispatch whose idempotency window has passed.
+          if (claimed.status === "unknown") {
+            result.failed += 1;
+            giveUp(result, DELIVERY_UNKNOWN);
+          }
           continue;
         }
         await fail({
@@ -111,6 +140,7 @@ export async function drainEstimateEmailOutbox(
           errorMessage: `Plafond de ${maxAttempts} tentatives atteint.`,
         });
         result.dead += 1;
+        giveUp(result, "ESTIMATE_EMAIL_RETRY_CAP");
         result.failed += 1;
       } catch (error) {
         result.errors.push(
@@ -121,6 +151,7 @@ export async function drainEstimateEmailOutbox(
     }
 
     if (!apiKey && !dependencies.deliver) {
+      result.configurationMissing = true;
       result.errors.push("RESEND_API_KEY manquant pour drainer l'outbox.");
       result.failed += 1;
       continue;
@@ -141,6 +172,9 @@ export async function drainEstimateEmailOutbox(
       });
       result.sent += 1;
     } catch (error) {
+      const code = (error as { code?: string } | null)?.code ?? "";
+      if (GIVEN_UP_CODES.has(code)) giveUp(result, code);
+      if (CONFIGURATION_CODES.has(code)) result.configurationMissing = true;
       result.failed += 1;
       result.errors.push(
         error instanceof Error ? error.message : "Échec de replay outbox."

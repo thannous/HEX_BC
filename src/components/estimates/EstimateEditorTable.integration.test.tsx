@@ -26,6 +26,8 @@ import { useEstimateEditorRowActions } from "@/components/estimates/context/Esti
 import { DEFAULT_ESTIMATE_COLUMN_ORDER } from "@/hooks/useEstimateColumnOrder";
 import type { EstimateColumnId } from "@/hooks/useEstimateColumnWidths";
 import { beforePassiveEffectsOf } from "@/test/before-passive-effects";
+import type { EstimateV3GridModel } from "@/lib/estimates/v3-editor";
+import type { EstimateV3ShownLine } from "@/lib/estimates/v3-frozen-amounts";
 import type { Database } from "@/types/database";
 
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
@@ -133,7 +135,8 @@ function createItem(partial: Partial<EditorEstimateItem>): EditorEstimateItem {
   } as EstimateItem;
 }
 
-function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems?: Promise<EstimateItem[]>; laborSplit?: boolean; reverseCharge?: boolean }) {
+function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems?: Promise<EstimateItem[]>; laborSplit?: boolean; reverseCharge?: boolean;
+  grid?: Partial<EstimateV3GridModel>; laborRoles?: ComponentProps<typeof EstimateEditorTable>["laborRoles"]; totalsFooterNode?: ReactNode }) {
   const onPatchItem = vi.fn();
   const createNode = (nextItems: EstimateItem[]) => {
     const lineCount = nextItems.filter((item) => item.item_type === "line").length;
@@ -152,8 +155,8 @@ function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems
         tenant_role: "admin",
       }}
     >
-      <EstimateV3GridProvider value={options.reverseCharge === undefined ? null : {
-        reverseCharge: options.reverseCharge, allowedTaxRatesBp: [2000, 1000], lines: new Map(),
+      <EstimateV3GridProvider value={options.reverseCharge === undefined && !options.grid ? null : {
+        reverseCharge: options.reverseCharge, allowedTaxRatesBp: [2000, 1000], lines: new Map(), ...options.grid,
       }}>
       <EstimateEditorTable
         versionId="version-1"
@@ -162,7 +165,8 @@ function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems
         items={nextItems}
         categories={[]}
         supplyTypes={[]}
-        laborRoles={[]}
+        laborRoles={options.laborRoles ?? []}
+        totalsFooterNode={options.totalsFooterNode}
         suggestionRules={[]}
         detectedOutlierFlagsByItemId={{}}
         dismissedOutlierFlagsByItemId={{}}
@@ -253,6 +257,64 @@ describe("EstimateEditorTable integration", () => {
     cleanup();
     rowMode.real = false;
     vi.unstubAllGlobals();
+  });
+
+  describe("on an issued engine 3 version", () => {
+    const FITTER = { id: "fitter", name: "Plombier", hourly_rate_cents: 0, is_active: true } as
+      ComponentProps<typeof EstimateEditorTable>["laborRoles"][number];
+    const lot = createItem({ id: "lot", title: "Lot", item_type: "section" });
+    // The columns still hold what an earlier save stored: 73.00 € × 2.
+    const line = createItem({ id: "pose", parent_id: lot.id, title: "Pose", item_type: "line", quantity: 7, h_mo: 2, h_mo_per_unit: 1,
+      unit_price_ht_cents: 0, pu_ht_cents: 7300, line_total_ht_cents: 14600, snapshot_fo_ht_cents: 5600, snapshot_mo_ht_cents: 9000 });
+    const status = () => screen.getByLabelText("Statut de chiffrage pour Pose");
+
+    beforeEach(() => { rowMode.real = true; });
+
+    it.each([false, true])("reads « - » for every amount when the frozen ones are unavailable (workshop split %s)", (laborSplit) => {
+      renderEstimateEditorTable({ items: [lot, line], laborSplit, grid: { isFrozen: true, amountsUnavailable: true },
+        totalsFooterNode: <span>Total</span> });
+      const row = document.querySelector('[data-estimate-item-id="pose"]')!;
+      expect(screen.getByLabelText("Prix de vente unitaire HT pour Pose")).toHaveValue("-");
+      expect(row.querySelector('[data-estimate-column="total_price"]')).toHaveTextContent(/^-$/);
+      if (!laborSplit) expect(screen.getByLabelText("Heures de main-d’œuvre totales pour Pose")).toHaveTextContent(/^-$/);
+      const section = document.querySelector(".estimate-row--section")!;
+      expect(section).toHaveTextContent(/FO -/);
+      expect(section).toHaveTextContent(laborSplit ? /MO ch\. -/ : /MO -/);
+      expect(section.querySelector('[data-estimate-column="total_price"]')).toHaveTextContent(/^HT -$/);
+      expect(section.querySelector('[data-estimate-column="total_price"]')).toHaveAttribute("title", "TTC -");
+      expect(screen.getByLabelText("Répartition du total HT")).toHaveTextContent("Fournitures-Main d’œuvre-");
+      for (const part of [section, screen.getByTestId("estimate-editor-table-footer"), screen.getByTestId("estimate-editor-totals-footer")]) {
+        expect(part.textContent).not.toMatch(/\d,\d\d/);
+      }
+    });
+
+    it("keeps the amounts of a draft whose preview is refused", () => {
+      renderEstimateEditorTable({ items: [lot, line], grid: {} });
+      expect(screen.getByLabelText("Prix de vente unitaire HT pour Pose")).toHaveValue("73,00");
+      expect(document.querySelector('[data-estimate-item-id="pose"] [data-estimate-column="total_price"]')).toHaveTextContent("146,00");
+    });
+
+    it("does not ask for the hourly rate or the labour role of today", () => {
+      const posed = { ...line, labor_role_id: FITTER.id };
+      const warning = () => screen.queryAllByText(/est à 0 €\/h/).length + document.querySelectorAll('[title*="est à 0 €/h"]').length;
+      renderEstimateEditorTable({ items: [lot, posed], laborRoles: [FITTER], grid: {} });
+      expect(warning()).toBeGreaterThan(0);
+      cleanup();
+      renderEstimateEditorTable({ items: [lot, posed], laborRoles: [FITTER], grid: { isFrozen: true } });
+      expect(warning()).toBe(0);
+    });
+
+    it("says « Pose à chiffrer » only when the labour is known not to be split", () => {
+      const shown = (labor_split: boolean | null) => new Map([["pose", { id: "pose", pu_ht_cents: 7300, labor_split } as EstimateV3ShownLine]]);
+      renderEstimateEditorTable({ items: [lot, line], grid: { isFrozen: true, lines: shown(null) } });
+      expect(status()).not.toHaveTextContent("Pose à chiffrer");
+      cleanup();
+      renderEstimateEditorTable({ items: [lot, line], grid: { isFrozen: true, lines: shown(false) } });
+      expect(status()).toHaveTextContent("Pose à chiffrer");
+      cleanup();
+      renderEstimateEditorTable({ items: [lot, line], grid: {} });
+      expect(status()).toHaveTextContent("Pose à chiffrer");
+    });
   });
 
   it("ignore une ancienne colonne de majoration personnalisée et signale uniquement les écarts", () => {
