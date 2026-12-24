@@ -76,7 +76,7 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
   const pointing = mode === "Cote connue" && (!workspace || workspace.tool === "scale");
   const frames = workspace ? workspace.tool === "views" : mode === "Plusieurs échelles";
   const declared = input ?? formatSheetScaleDenominator(reading ? null :
-    calibration?.declaredDenominator ?? stored?.denominator ?? info?.denominator ?? candidates[0]);
+    calibration?.declaredDenominator ?? (info?.denied && stored?.basis !== "confirmed" ? null : stored?.denominator ?? info?.denominator ?? candidates[0]));
   const [points, setPoints] = useState<Point[]>(calibration?.referenceLine.points ?? []);
   // The points are only a preview. The footer is the single confirmation, bound to the PDF in the viewer.
   const reference = savedLine ?? (inspected && points.length === 2

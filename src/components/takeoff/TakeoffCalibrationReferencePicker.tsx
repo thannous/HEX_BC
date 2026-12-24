@@ -31,7 +31,7 @@ const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 16;
 
 export type ScaleReading = {
-  hash: string; viewKind?: DrawingKind; pageCount: number; unreadable?: boolean; candidates: number[]; denominator: number | null; multiple: boolean;
+  hash: string; denied?: boolean; viewKind?: DrawingKind; pageCount: number; unreadable?: boolean; candidates: number[]; denominator: number | null; multiple: boolean;
 };
 
 export type PlanWorkspace = {
@@ -108,7 +108,7 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
         if (disposed) return;
         if (!info) setError("Cartouche illisible. Vérifiez les vues et saisissez l’échelle indiquée sur le plan.");
         setHash(hash);
-        report({ hash, viewKind: info?.viewKind ?? undefined, ...(!info && { unreadable: true }), pageCount: pdfDocument.numPages, candidates: info?.candidates ?? [],
+        report({ hash, denied: info?.denied, viewKind: info?.viewKind ?? undefined, ...(!info && { unreadable: true }), pageCount: pdfDocument.numPages, candidates: info?.candidates ?? [],
           denominator: info?.denominator ?? null, multiple: info?.multiple ?? false });
       } finally { loan.release(); }
     };

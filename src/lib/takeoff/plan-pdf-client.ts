@@ -3,7 +3,7 @@ import { drawingTitleKind } from "../affaires/drawing-evidence";
 import { SegmentIndex } from "./vectors/geometry";
 import { createGlyphIndexReader, type GlyphIndexReader } from "./vectors/glyph-index-reader";
 import { holdsControl } from "./vectors/glyph-index-text";
-import { cartoucheScale, readPageScale, parseCote } from "./vectors/scale";
+import { deniedByViews, cartoucheScale, readPageScale, parseCote } from "./vectors/scale";
 
 /** The reader of each opened plan's pages set in a font coded by glyph index (glyph-index-reader.ts). */
 const glyphIndexReaders = new WeakMap<PDFDocumentLoadingTask, GlyphIndexReader>();
@@ -131,6 +131,17 @@ async function isPageOf(source: PDFDocumentLoadingTask, page: PDFPageProxy) {
   }
 }
 
+const originals = new WeakMap<PDFDocumentLoadingTask, Promise<Uint8Array>>();
+async function inspectedViews(source: PDFDocumentLoadingTask, page: number) {
+  let bytes = originals.get(source);
+  if (!bytes) {
+    bytes = source.promise.then(document => document.getData());
+    originals.set(source, bytes);
+  }
+  const { imageViewScales } = await import("./vectors/cad-page");
+  return imageViewScales(await bytes, page);
+}
+
 export async function inspectPlanPage(page: PDFPageProxy, source: PDFDocumentLoadingTask) {
   const { texts, ...viewport } = await readPlanTexts(page, source);
   const scale = readPageScale({
@@ -140,6 +151,9 @@ export async function inspectPlanPage(page: PDFPageProxy, source: PDFDocumentLoa
     height: viewport.height,
   });
   const multiple = cartoucheScale(texts).multipleScales;
+  const candidates = scale.candidates ?? [];
+  const views = candidates.length ? await inspectedViews(source, page.pageNumber).catch(() => []) : undefined;
+  const denied = !multiple && candidates.length === 1 && deniedByViews(candidates[0], views);
   // A text-only preview cannot verify dimension lines. Leave a numerical drawing to the estimator or the vector reader.
   const needsDimensions = texts.some((t) => parseCote(t.str) !== null);
   const words = texts.map((item) => item.str).join(" ");
@@ -150,11 +164,12 @@ export async function inspectPlanPage(page: PDFPageProxy, source: PDFDocumentLoa
   const kind = written === Boolean(drawing) ? "inconnu" : written ? "écrit" : "plan";
   return {
     denominator:
-      !multiple && !needsDimensions && (scale.status === "verified" || scale.status === "format")
+      !denied && !multiple && !needsDimensions && (scale.status === "verified" || scale.status === "format")
         ? scale.denominator
         : null,
     viewKind: drawingTitleKind(texts.map(item => item.str)),
-    candidates: scale.candidates ?? [],
+    candidates: denied ? [] : candidates,
+    denied,
     multiple,
     kind,
     width: viewport.width,

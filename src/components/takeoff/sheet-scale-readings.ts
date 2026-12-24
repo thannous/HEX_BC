@@ -16,13 +16,13 @@ const record = z.object({
   count: z.number().int().positive(),
   pages: z.array(z.object({
     page: z.number().int().positive(), candidates: z.array(ratio).max(128),
-    denominator: ratio.nullable(), multiple: z.boolean(),
+    denominator: ratio.nullable(), multiple: z.boolean(), denied: z.boolean().optional(),
   })).max(2000),
 });
 
 // Only observations, never the PDF, its name, the user's choices or the preview URL.
 function cacheKey(owner: string, source: Source) {
-  return "mergeone:scale-readings:1:" + JSON.stringify([owner, source.document_id, source.source_version, SCALE_RULE_VERSION]);
+  return "mergeone:scale-readings:2:" + JSON.stringify([owner, source.document_id, source.source_version, SCALE_RULE_VERSION]);
 }
 
 function consistent(source: Source, hash: string, count: number) {
@@ -69,7 +69,7 @@ export function persistReadings(owner: string | null, source: Source, reading: I
       return true;
     }
     const data = record.parse({ hash, count, pages: Array.from(pages,
-      ([page, { denominator, multiple, candidates }]) => ({ page, denominator, multiple, candidates })) });
+      ([page, { denominator, multiple, candidates, denied }]) => ({ page, denominator, multiple, candidates, denied })) });
     storage.setItem(key, JSON.stringify(data));
     return true;
   } catch { return false; }
