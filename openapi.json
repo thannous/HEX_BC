@@ -12633,6 +12633,219 @@
         }
       }
     },
+    "/api/affaires/{projectId}/takeoff/sheet-looks": {
+      "get": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Suivre les fiches demandées sur les feuilles d’une affaire",
+        "description": "Lecteurs de l’affaire, module Métré actif. Fermé pour l’entreprise, ou sur une installation hébergée, tout répond 404 avant toute autre lecture. Pour chaque feuille, la dernière fiche demandée, par n’importe quel membre : son état, combien de traits ont reçu un réseau, combien semblent existants ou hors lot, ce qu’elle a coûté, ou pourquoi elle n’a rien donné. Un coût nul (null) sur une fiche échouée veut dire qu’il n’est pas connu. N’écrit rien et n’envoie rien.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ListAffaireTakeoffSheetLooksProjectIdParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Les fiches, la plus récente d’abord.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffSheetLooksResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Annoncer le prix d’une fiche ou la demander",
+        "description": "Opérateur du métré de l’affaire, module Métré actif, fiche ouverte pour l’entreprise et MergeOne installé sur l’ordinateur du membre (sinon 404). « preview » lit une à trois feuilles sur cette machine et annonce, pour chacune, le nombre de traits demandés, le prix attendu et le plafond, ou pourquoi elle n’a pas de fiche ; rien n’est écrit ni envoyé. « launch » demande la fiche d’une feuille pour la clé et le plafond annoncés, et refuse si l’un d’eux a changé, ou si une fiche est arrivée depuis (« hasCard » répète ce que l’annonce disait) ; elle se paie avec la clé API Claude du membre, part une seule fois et continue après la réponse. La même clé d’intention rend la même fiche sans en demander une seconde. Juste avant l’envoi, l’ouverture de la fiche, la personne qui paie, la version du plan, les contours, les zones masquées et le plafond sont vérifiés de nouveau.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AskAffaireTakeoffSheetLookProjectIdParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Les feuilles à annoncer, ou la feuille demandée avec la clé et le plafond annoncés, en centimes d’euro, et si l’annonce lui montrait déjà une fiche.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskAffaireTakeoffSheetLookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Le prix de chaque feuille, ou pourquoi elle n’a pas de fiche.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffSheetCardPreviewResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "La fiche demandée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffSheetCardLaunchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "MergeOne ouvert ailleurs que sur l’ordinateur du membre, clé ou prix changé depuis l’annonce, plan remplacé, fiche de cette feuille déjà en cours ou arrivée depuis l’annonce, ou même intention avec une autre feuille ou un autre plafond : rien n’est envoyé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rien à demander sur cette feuille, feuille scannée ou non lue en entier par le métré, zones masquées dans l’affaire, plafond au-delà du maximum de l’entreprise, ou clé Claude absente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/affaires/{projectId}/takeoff/verticals/confirm": {
       "post": {
         "tags": [
@@ -84130,6 +84343,490 @@
                 "additionalProperties": false
               }
             ]
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ListAffaireTakeoffSheetLooksProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ApiTakeoffSheetLooksResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "planFileId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "preparing",
+                    "sent",
+                    "done",
+                    "failed"
+                  ]
+                },
+                "failure": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "LAPSED",
+                        "LOST",
+                        "DISABLED",
+                        "PAYER_NOT_ELIGIBLE",
+                        "PLAN_REPLACED",
+                        "MASKED",
+                        "LEFT_OUT",
+                        "OVER_CEILING",
+                        "KEY",
+                        "CREDIT",
+                        "RETENTION",
+                        "BUSY",
+                        "REJECTED",
+                        "NOT_DRAWN",
+                        "CUT",
+                        "INVALID",
+                        "REFUSED",
+                        "FAILED"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "named": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "held": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "costEuroCents": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "finishedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "planFileId",
+                "page",
+                "state",
+                "failure",
+                "named",
+                "held",
+                "costEuroCents",
+                "finishedAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "AskAffaireTakeoffSheetLookProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "AskAffaireTakeoffSheetLookRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "preview"
+              },
+              "sheets": {
+                "minItems": 1,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "planFileId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100000
+                    }
+                  },
+                  "required": [
+                    "planFileId",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "action",
+              "sheets"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "launch"
+              },
+              "planFileId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "intentKey": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "expectedConnectionId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "ceilingEuroCents": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 832458341
+              },
+              "hasCard": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "action",
+              "planFileId",
+              "page",
+              "intentKey",
+              "expectedConnectionId",
+              "ceilingEuroCents",
+              "hasCard"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ApiTakeoffSheetCardPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "connectionId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sheets": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "planFileId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100000
+                        },
+                        "status": {
+                          "type": "string",
+                          "const": "ready"
+                        },
+                        "pens": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "leftOut": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "estimateEuroCents": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 832458341
+                        },
+                        "ceilingEuroCents": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 832458341
+                        },
+                        "hasCard": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "planFileId",
+                        "page",
+                        "status",
+                        "pens",
+                        "leftOut",
+                        "estimateEuroCents",
+                        "ceilingEuroCents",
+                        "hasCard"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "planFileId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100000
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "nothing",
+                            "scanned",
+                            "left_out",
+                            "masked",
+                            "over_company_maximum"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "planFileId",
+                        "page",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "connectionId",
+              "sheets"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ApiTakeoffSheetCardLaunchResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "planFileId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "preparing",
+                  "sent",
+                  "done",
+                  "failed"
+                ]
+              },
+              "failure": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "LAPSED",
+                      "LOST",
+                      "DISABLED",
+                      "PAYER_NOT_ELIGIBLE",
+                      "PLAN_REPLACED",
+                      "MASKED",
+                      "LEFT_OUT",
+                      "OVER_CEILING",
+                      "KEY",
+                      "CREDIT",
+                      "RETENTION",
+                      "BUSY",
+                      "REJECTED",
+                      "NOT_DRAWN",
+                      "CUT",
+                      "INVALID",
+                      "REFUSED",
+                      "FAILED"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "named": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "held": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "costEuroCents": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "finishedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "planFileId",
+              "page",
+              "state",
+              "failure",
+              "named",
+              "held",
+              "costEuroCents",
+              "finishedAt"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

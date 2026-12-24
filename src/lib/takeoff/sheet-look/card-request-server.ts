@@ -18,7 +18,8 @@ import { SHEET_CARD } from "./reader";
 /**
  * The request of a sheet's card, planned and priced from the reading alone, then drawn. What leaves the machine is written
  * here: the brief, the pictures of the sheet, and what the reader took from it near the pens asked. Neither the plan's file,
- * nor the affaire is known to this module, and of what a member answered, only which pens not to ask.
+ * nor the affaire is known to this module, and of what a member said, only the scale they confirmed, which leaves, and which pens
+ * not to ask.
  */
 
 /** Pixels for a point of the sheet at most: above, a small sheet would only be enlarged. */
@@ -108,8 +109,8 @@ const textTokens = (text: string) => Math.ceil(text.length * TOKENS_PER_CHARACTE
 /**
  * What would be asked of a sheet, at what price, without drawing nor sending anything. `answered`: the pens a member answered
  * or set aside, by id. « nothing »: no pen waits for a name. « scanned »: the sheet is a picture, no pen is read on it.
- * The pictures show the whole sheet: the caller first refuses a page with a contour, which nothing refuses after it, and an affaire
- * with masks, which the database refuses again before the request leaves.
+ * The pictures show the whole sheet: the caller first refuses a page with a contour and an affaire with masks, and each is asked
+ * again before the request leaves.
  */
 export function planCard({ model, reading, withoutMember, openToCard }: Pick<ReturnType<typeof prepareVectorPage>, "model" | "reading" | "withoutMember" | "openToCard">,
   answered: ReadonlySet<string>): CardPlan | "nothing" | "scanned" {

@@ -23,8 +23,11 @@ export const SHEET_CARD = {
 } as const;
 
 /** Why a look brought nothing. The database says some of them itself (send_takeoff_sheet_look). */
-export type LookFailure = "LAPSED" | "LOST" | "DISABLED" | "PAYER_NOT_ELIGIBLE" | "PLAN_REPLACED" | "MASKED" | "OVER_CEILING" | "KEY" | "CREDIT"
-  | "RETENTION" | "BUSY" | "REJECTED" | "NOT_DRAWN" | "CUT" | "REFUSED" | "INVALID" | "FAILED";
+export type LookFailure = "LAPSED" | "LOST" | "DISABLED" | "PAYER_NOT_ELIGIBLE" | "PLAN_REPLACED" | "MASKED" | "LEFT_OUT" | "OVER_CEILING" | "KEY"
+  | "CREDIT" | "RETENTION" | "BUSY" | "REJECTED" | "NOT_DRAWN" | "CUT" | "REFUSED" | "INVALID" | "FAILED";
+
+/** How a look ends when a card had come before it was asked. No screen says it: that card is the one to show. */
+export const CARD_ARRIVED = "CARD_ARRIVED";
 
 /** One provider, one payer. `beforeSend` runs last before the request leaves: when it throws, nothing is sent. */
 export interface SheetLookReader {

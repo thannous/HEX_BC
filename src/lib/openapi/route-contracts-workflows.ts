@@ -114,6 +114,7 @@ import {
   type RouteContract,
 } from "@/lib/openapi/route-contracts";
 import { takeoffObjectContracts } from "@/lib/openapi/route-contracts-takeoff-objects";
+import { takeoffSheetLookContracts } from "@/lib/openapi/route-contracts-takeoff-sheet-looks";
 import type { OpenApiOperationDefinition } from "@/lib/openapi/registry";
 const portalAndProcurementContracts: RouteContract[] = [
   {
@@ -1018,6 +1019,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
   },
   ...takeoffObjectContracts,
+  ...takeoffSheetLookContracts,
   {
     id: "get-affaire-takeoff-plan-traces-revision-transfer",
     method: "get",

@@ -14,6 +14,7 @@ vi.mock("@/lib/ai/chatgpt-local-store", () => ({ getChatGptHostId: vi.fn(), read
 vi.mock("@/lib/ai/chatgpt-takeoff", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/ai/chatgpt-takeoff")>(), resolveLocalTakeoffProvider: vi.fn(),
 }));
+vi.mock("@/lib/takeoff/sheet-look/kept-cards-server", () => ({ keptCardsOfJob: vi.fn(async () => ({})) }));
 // The vector reading's hook passes through to the real one; the routing test (TI-704) reads what a job gets.
 vi.mock("@/lib/takeoff/vectors/worker-server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/takeoff/vectors/worker-server")>();
@@ -32,6 +33,7 @@ import { PDFDocument } from "pdf-lib";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getChatGptHostId } from "@/lib/ai/chatgpt-local-store";
 import { resolveLocalTakeoffProvider, type LocalTakeoffProvider } from "@/lib/ai/chatgpt-takeoff";
+import { keptCardsOfJob } from "@/lib/takeoff/sheet-look/kept-cards-server";
 import { readTakeoffVectorPages, takeoffVectorLocalGroupsHook } from "@/lib/takeoff/vectors/worker-server";
 import { processItemListLevelC, readTakeoffItemListOrder } from "@/lib/takeoff/poste-reading-job-server";
 import { publishTakeoffItemAnswers } from "@/lib/takeoff/poste-publication-server";
@@ -1764,9 +1766,15 @@ describe("processLevelC", () => {
       const exchange = buildTakeoffExchange([{ designation: "Tube cuivre", quantity: 12, unit: "m" }]);
       const call = vi.fn().mockResolvedValue(buildProviderResult(exchange));
       vi.mocked(readTakeoffVectorPages).mockResolvedValueOnce([]);
+      const cards = new Map([["88888888-8888-4888-8888-888888888881", new Map([[1, new Map([["c:#00a0ff|w:1.2|d:", "EU" as const]])]])]]);
+      vi.mocked(keptCardsOfJob).mockResolvedValueOnce({ cards });
       await processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(call) });
       expect(call).toHaveBeenCalled();
       expect(takeoffVectorLocalGroupsHook).toHaveBeenCalledTimes(1);
+      // What the cards of these very files propose goes beside what members said.
+      expect(vi.mocked(keptCardsOfJob).mock.calls[0]?.slice(1)).toEqual([expect.objectContaining({ id: JOB_ID, tenant_id: TENANT_ID }), expect.objectContaining({
+        originalPdfSources: [expect.objectContaining({ document: { kind: "plan_file", plan_file_id: "88888888-8888-4888-8888-888888888881" } })] })]);
+      expect(vi.mocked(readTakeoffVectorPages).mock.calls[0]?.[1]?.cards).toBe(cards);
       // The pens members kept on this plan file's pages are read in the job's company, for this file, and given to the reading.
       const read = [["tenant_id", TENANT_ID], ["plan_file_id", ["88888888-8888-4888-8888-888888888881"]], ["removed_at", null]];
       expect(mock.state.correspondenceReads).toEqual([read, read]);

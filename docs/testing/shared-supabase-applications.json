@@ -2555,6 +2555,20 @@
         "Avis de sécurité : un de plus, de niveau information, attendu. L'interrupteur a la protection par ligne sans règle, comme les 66 autres tables privées signalées.",
         "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "Base partagée · l'accès aux métrés suit les rôles réglés par l'entreprise (#1821)",
+      "migrations": [
+        "20261224204500_takeoff_access_follows_company_roles"
+      ],
+      "checks": [
+        "Après fusion dans main (7925beecd). Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 645 à 646 entrées, version distante 20261224212849. Taille et SHA-256 du SQL enregistré identiques au fichier Git : 2323 octets, 814258c3fcb9df21d42a76b4b8b538c8c82ea2bdac8814e56b9b35f77df19ca4.",
+        "private.can_access_takeoff_scope était celle du dépôt juste avant. Son nouveau texte est celui du fichier ; elle garde ses droits (postgres, authenticated et service_role), sa signature et son search_path vide.",
+        "Aucune ligne réécrite. Aucune entreprise n'a encore réglé ses rôles : personne ne voit de différence aujourd'hui.",
+        "Fonction non exécutée sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }

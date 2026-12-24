@@ -52,6 +52,13 @@ async function readPlanDismissals(supabase: ServerSupabaseClient, tenantId: stri
   return read.data ?? [];
 }
 
+/** What members said of the pens of these plan files, networks and « autre » together. A read that fails throws, unlike a job's. */
+export async function readPlanAnswers(supabase: ServerSupabaseClient, tenantId: string, planFileIds: readonly string[]): Promise<PlanCorrespondences> {
+  const [answers, dismissals] = await Promise.all([readPlanCorrespondences(supabase, tenantId, planFileIds), readPlanDismissals(supabase, tenantId, planFileIds)]);
+  for (const row of dismissals) keep(answers, row, "autre");
+  return answers;
+}
+
 /**
  * The kept pens of a job's plan files, as readTakeoffVectorPages takes them: none for a job without plan file. A read
  * that fails (a database without the migration yet) reads the pages without them, as before, and says so in the log.

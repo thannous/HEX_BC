@@ -274,10 +274,11 @@ export async function readFeatureEnabled(
   }
 }
 
+/** The value of a flag that is on. A failed read gives null like no flag, unless the caller says what it throws then (`failedRead`). */
 export async function getFeatureFlagValueForTenant(
   tenantId: string,
   key: string,
-  input?: { supabase?: Supabase }
+  input?: { supabase?: Supabase; failedRead?: () => Error }
 ): Promise<string | null> {
   const parsedTenantId = tenantIdSchema.safeParse(tenantId);
   const parsedKey = normalizedFlagKeySchema.safeParse(normalizeFeatureFlagKey(key));
@@ -298,7 +299,11 @@ export async function getFeatureFlagValueForTenant(
         .eq("flag_key", parsedKey.data)
         .maybeSingle();
 
-    if (error || !data || typeof data !== "object") {
+    if (error) {
+      throw error;
+    }
+
+    if (!data || typeof data !== "object") {
       return null;
     }
 
@@ -309,6 +314,10 @@ export async function getFeatureFlagValueForTenant(
 
     return toNonEmptyString((data as { value?: unknown }).value);
   } catch {
+    if (input?.failedRead) {
+      throw input.failedRead();
+    }
+
     return null;
   }
 }

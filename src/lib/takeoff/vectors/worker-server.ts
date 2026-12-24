@@ -11,7 +11,7 @@ import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import { createDecisionsTokenBudget, type DecisionsTokenBudget } from "@/lib/ai/decisions-budget";
 import { getPdfPageCount } from "@/lib/takeoff/chunking";
 import { TakeoffError } from "@/lib/takeoff/errors";
-import { drawingPageKind, drawingPurpose, isSupportingView } from "../drawing-view";
+import { drawingPageKind, isSupportingView } from "../drawing-view";
 import { takeoffScopeFreeLevels } from "@/lib/takeoff/page-triage";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
@@ -44,6 +44,7 @@ import {
   type VectorPageDecisions,
   type VectorPageRecord,
 } from "@/lib/takeoff/vectors/persistence";
+import { pageLeftOut } from "@/lib/takeoff/vectors/page-eligibility";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { isScannedPage, prepareVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { readQuestions, type QuestionSheet } from "@/lib/takeoff/vectors/question-sheet";
@@ -52,6 +53,7 @@ import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 import { withoutOmittedViews } from "@/lib/takeoff/vectors/scale-regions";
 import type { PlanCorrespondences } from "@/lib/takeoff/vectors/user-correspondence-plan-server";
+import type { PlanCards } from "@/lib/takeoff/sheet-look/kept-cards-server";
 import { pageAnchors, type PageAnchors } from "@/lib/takeoff/rules/registration";
 import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
@@ -238,7 +240,7 @@ export function preparationDocumentId(document: TakeoffSourceDocumentRef, bytes:
 }
 
 /** conventions.calibration of a confirmed preparation, when complete and on this document's page. */
-export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | undefined, documentId: string | null, page: number): PageCalibration | null {
+export function preparationCalibration(snapshot: Pick<TakeoffPreparationSnapshot, "preparation"> | undefined, documentId: string | null, page: number): PageCalibration | null {
   const conventions = snapshot?.preparation.conventions;
   const calibration = conventions?.calibration;
   const plan = snapshot?.preparation.sources.find(entry=>entry.active && entry.confirmed && entry.document_id===documentId);
@@ -472,6 +474,8 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
    * plan page's, as source « user », over the keywords and the classification.
    */
   correspondences?: PlanCorrespondences;
+  /** What the cards of the plan files' pages propose for the pens left open (keptCardsOfJob): lines of their own, and nothing else. */
+  cards?: PlanCards;
 } = {}): Promise<VectorPageOutcome[]> {
   const maxPages = Math.max(0, Math.min(options.maxPages ?? TAKEOFF_VECTOR_MAX_PAGES, TAKEOFF_VECTOR_MAX_PAGES));
   const run: DecisionsRun | null = options.decisions ? {
@@ -489,9 +493,8 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
     const documentId = source.preparationSnapshot ? preparationDocumentId(original.document, original.bytes) : null;
     const pages = original.pages.length ? original.pages : Array.from({ length: await getPdfPageCount(original.bytes) }, (_, index) => index + 1);
     const plan = source.preparationSnapshot?.preparation.sources.find(entry => entry.document_id === documentId);
-    if (plan?.plan_scope === "reference") continue;
     const book = plan?.active && plan.confirmed ? scaleBook(plan) : undefined;
-    const matchesPdf = book && book.sha256 === plan?.content_hash && book.sha256 === sha256Hex(bytes);
+    const matchesPdf = book !== undefined && book.sha256 === plan?.content_hash && book.sha256 === sha256Hex(bytes);
     const location = locationFromFileName(original.fileName, freeLevels);
     // This document's Decisions calls (or, in a local job, the plan's requests) left for the run, over its pages.
     const allowance = { batch: run?.hook.local ? TAKEOFF_VECTOR_LOCAL_LIMITS.requestsPerDocument : TAKEOFF_VECTOR_DECISIONS_LIMITS.batchCalls };
@@ -502,17 +505,8 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
     const extract = options.extract ?? (run && !run.drawing.withExtraction ? extractVectorPage : (_bytes: Uint8Array, page: number) => reader.read(page));
     try {
       for (const page of pages) {
-        // The vector reader consumes the original, unmasked page. It cannot contribute
-        // measurements or classifier inputs outside the confirmed contour.
-        const preparation = source.preparationSnapshot?.preparation;
-        if (preparation?.measurement_method?.kind === "automatic" && preparation.scope.plan_areas?.some(
-          area => area.document_id === documentId && area.page === page)) continue;
-        // A drawn connection or riser is evidence, not a horizontal length or a floor area.
         const sheet = book?.sheets.find(row => row.page === page);
-        const kind = drawingPurpose(plan ?? { document_name: original.fileName }, page);
-        // The layout can contain several projections of one run, even inside one frame.
-        if (sheet && (!matchesPdf || sheet.reading === "combined")) continue;
-        if (isSupportingView(kind) && !(kind === "mixte" && sheet)) continue;
+        if (pageLeftOut({ preparation: source.preparationSnapshot?.preparation, plan, documentId, fileName: original.fileName, page, sheet, matchesPdf })) continue;
         // Past the job's share, the pages it would have read are kept to be told, never those it leaves out anyway.
         if (pagesLeft <= 0) {
           unreadPages.push(page);
@@ -540,8 +534,9 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
           }
           const said = original.document.kind === "plan_file"
             ? options.correspondences?.get(original.document.plan_file_id)?.get(page) : undefined;
+          const card = original.document.kind === "plan_file" ? options.cards?.get(original.document.plan_file_id)?.get(page) : undefined;
           const readOptions = { sheet, calibration: preparationCalibration(source.preparationSnapshot, documentId, page),
-            ...(said?.size ? { correspondences: said, correspondenceSource: "user" as const } : {}) };
+            ...(said?.size ? { correspondences: said, correspondenceSource: "user" as const } : {}), ...(card && { card }) };
           const scanned = isScannedPage(extraction), prepared = prepareVectorPage(extraction, readOptions);
           let { reading } = prepared;
           let answers: Parameters<typeof prepared.withoutMember>[0];
