@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 
 import ts from "typescript";
 
-import { type AddedMigrations, type FunctionFiles, FUNCTIONS_DIRECTORY, mergeFunctionFiles, readFunctionFiles } from "./database-functions";
+import { type FunctionFiles, FUNCTIONS_DIRECTORY, mergeFunctionFiles, readFunctionFiles } from "./database-functions";
 import { databaseTypesBody, renderDatabaseTypes, TYPE_FILE, verifiedDatabaseTypesBody, writeDatabaseFiles } from "./database-types";
 import { requireGitSuccess, runSupabaseMigrationGitGuard } from "./supabase-migration-git-guard";
 import {
@@ -52,7 +52,12 @@ function git(root: string, args: string[], description: string) {
   return requireGitSuccess({ status, stdout: stdout.toString("utf8"), stderr }, description);
 }
 
-/** The merge to settle: the one in progress, else the last one of the branch. */
+const presentMigrations = (root: string) => fs.readdirSync(path.join(root, MIGRATIONS)).filter((name) => name.endsWith(".sql")).sort();
+const committedMigrations = (root: string, commit: string) =>
+  git(root, ["ls-tree", "--name-only", "-z", commit, `${MIGRATIONS}/`], `Cannot list the migrations of ${commit}`)
+    .split("\0").filter((name) => name.endsWith(".sql")).map((file) => path.basename(file)).sort();
+
+/** The merge to settle: the one in progress, else the last one, when the migrations are still those it put together. */
 function mergeSides(root: string) {
   const inProgress = runGit(root, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]);
   if (inProgress.status === 0) {
@@ -64,7 +69,10 @@ function mergeSides(root: string) {
   }
   const parents = git(root, ["rev-list", "--merges", "--first-parent", "--parents", "-1", "HEAD"], "Cannot find the last merge")
     .trim().split(" ");
-  return parents.length === 3 ? { inProgress: false, ours: parents[1], theirs: parents[2] } : null;
+  if (parents.length !== 3) return null;
+  const [, ours, theirs] = parents;
+  const together = new Set([ours, theirs].flatMap((commit) => committedMigrations(root, commit)));
+  return presentMigrations(root).join() === [...together].sort().join() ? { inProgress: false, ours, theirs } : null;
 }
 
 /** The files the derived ones depend on, as committed, in a directory the ordinary checks can read. */
@@ -190,7 +198,6 @@ function assertOnlyMergedInputs(root: string, ours: string, theirs: string) {
   return {
     ours: Object.keys(left).filter((name) => !(name in right)),
     theirs: Object.keys(right).filter((name) => !(name in left)),
-    shared: Object.keys(left).filter((name) => name in right),
   };
 }
 
@@ -254,7 +261,9 @@ export function planSupabaseDerivedFiles(root = process.cwd(), overtaken: readon
       throw new Error(`running after ${earlier.slice(0, 5).join(", ")}, which the last merge did not bring, may change a function; ${REGENERATE}`);
     }
     const typesBody = mergeTypesBodies(root, temporary, ancestor, verifiedSide(ours, "this branch"), verifiedSide(theirs, "the merged branch"));
-    const { files: functions, conflicts } = mergeFunctionFiles(readFunctionFiles(base), readFunctionFiles(ours), readFunctionFiles(theirs), sinceAncestor(root, base, added));
+    const sqlOf = (names: string[]) => names.map((name) => fs.readFileSync(path.join(root, MIGRATIONS, name), "utf8"));
+    const { files: functions, conflicts } = mergeFunctionFiles(readFunctionFiles(base), readFunctionFiles(ours), readFunctionFiles(theirs),
+      { ours: sqlOf(added.ours), theirs: sqlOf(added.theirs) });
     if (conflicts.length > 0) {
       throw new Error(`both sides change the same functions: ${conflicts.slice(0, 5).join(", ")}` +
         `${conflicts.length > 5 ? ` and ${conflicts.length - 5} more` : ""}; ${REGENERATE}`);
@@ -274,37 +283,27 @@ export function planSupabaseDerivedFiles(root = process.cwd(), overtaken: readon
   }
 }
 
-function sinceAncestor(root: string, ancestor: string, added: { ours: string[]; theirs: string[]; shared: string[] }): AddedMigrations {
-  const known = computeSupabaseMigrationHashes(ancestor);
-  const contents = (names: string[]) => names.filter((name) => !(name in known)).map((name) => fs.readFileSync(path.join(root, MIGRATIONS, name), "utf8"));
-  return { ours: contents(added.ours), theirs: contents(added.theirs), shared: contents(added.shared) };
-}
-
-/** The commands that lead from a refused merge to files read from a database, whatever state the merge is in. */
+/** The commands that lead from a refusal to files read from a database, whatever left the working tree as it is. */
 function regenerationSteps(root: string) {
   const sides = mergeSides(root);
-  const steps: string[] = [];
-  const names = (commit: string) => git(root, ["ls-tree", "--name-only", "-z", commit, `${MIGRATIONS}/`], "Cannot list the migrations")
-    .split("\0").filter(Boolean).map((file) => path.basename(file));
-  const theirs = sides ? names(sides.theirs) : [];
-  const added = sides ? names(sides.ours).filter((name) => !theirs.includes(name) && fs.existsSync(path.join(root, MIGRATIONS, name))) : [];
-  const twice = mergedUnderAnotherName(root, added, theirs).map(({ name }) => name);
-  steps.push(...twice.map((name) => `git rm -f ${MIGRATIONS}/${name}`));
-  // The generation and manifest:add read the manifest first, and stop on the conflict markers of the merge.
-  let readable = true;
+  // Without a merge (rebase, cherry-pick, stash, squash), the migrations come on top of HEAD.
+  const under = !sides ? "HEAD" : sides.inProgress ? "MERGE_HEAD" : sides.theirs.slice(0, 12);
+  const present = presentMigrations(root), merged = committedMigrations(root, under);
+  const added = present.filter((name) => !merged.includes(name));
+  const twice = mergedUnderAnotherName(root, added, merged).map(({ name }) => name);
+  const steps = twice.map((name) => `git rm -f ${MIGRATIONS}/${name}`);
+  let recorded: Record<string, string> | null = null;
   try {
-    readMigrationManifest(root);
+    if (twice.length === 0) recorded = readMigrationManifest(root);
   } catch {
-    readable = false;
+    // The conflict markers of the merge, on which manifest:add would stop.
   }
-  if (sides && (!readable || twice.length > 0)) {
-    steps.push(`git checkout ${sides.inProgress ? "MERGE_HEAD" : sides.theirs.slice(0, 12)} -- ${MANIFEST_PATH} ${TYPE_FILE} ${FUNCTIONS_DIRECTORY}`,
-      "npm run supabase:manifest:add");
-  }
-  const newest = theirs.sort().at(-1) ?? "";
+  if (!recorded) steps.push(`git checkout ${under} -- ${MANIFEST_PATH} ${TYPE_FILE} ${FUNCTIONS_DIRECTORY}`);
+  if (!recorded || present.some((name) => !(name in recorded))) steps.push("npm run supabase:manifest:add");
+  const newest = merged.at(-1) ?? "";
   const overtaken = added.filter((name) => !twice.includes(name) && name.slice(0, 14) <= newest.slice(0, 14));
   if (overtaken.length > 0) {
-    if (sides?.inProgress) steps.push("settle any other conflict (git add), then commit the merge");
+    if (!sides || sides.inProgress) steps.push("settle any other conflict (git add), then commit the merge or continue the rebase");
     steps.push(`npm run supabase:migrations:restamp -- ${overtaken.map((name) => `${MIGRATIONS}/${name}`).join(" ")}`);
   }
   return [...steps, "npm run supabase:types", "read the changes of supabase/current against the merged branch: a lost line shows as deleted"];

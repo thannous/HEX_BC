@@ -183,23 +183,17 @@ export function writeFunctionFiles(files: FunctionFiles, root = process.cwd()) {
   }
 }
 
-/** The migrations a merge brings together, as SQL: those one side alone added, and those both have since their ancestor. */
-export interface AddedMigrations {
-  ours: string[];
-  theirs: string[];
-  shared: string[];
-}
-
 const namePattern = (part: string) => decodeURIComponent(part).replace(/[$()*+.?[\\\]^{|}]/gu, "\\$&");
 
 /** How a migration may name the function of a file: anywhere, or as what it creates, drops, alters, grants or patches. */
 function namesOf(file: string) {
   const [schema, name] = file.split(".")[0].split("/").map(namePattern);
-  const qualifier = `"?${schema}"?\\s*\\.\\s*`;
+  const qualifier = `"?${schema}"?\\.`;
+  // One grant, revoke or drop may list several functions. A definition names one: the rest of it only calls others.
+  const statement = '\\b(?:create|replace|alter)\\s+function\\s+|\\b(?:on|drop)\\s+function\\s[^;]*?(?<![\\w$."])';
   return {
     mentioned: new RegExp(`(?<![\\w$])${name}(?![\\w$])`, "iu"),
-    // A trigger that executes the function does not change it.
-    stated: new RegExp(`(?:(?<!\\bexecute\\s+)\\bfunction\\s+(?:if\\s+exists\\s+)?(?:${qualifier})?|'${qualifier})"?${name}(?![\\w$])`, "iu"),
+    stated: new RegExp(`(?:(?:${statement})(?:${qualifier})?|'${qualifier})"?${name}(?![\\w$])`, "iu"),
   };
 }
 
@@ -208,9 +202,9 @@ function namesOf(file: string) {
  * order of their migrations, because the other side leaves that function alone. Two changes of one function do not add up
  * as text, even far apart or identical: the later migration may copy the whole body and drop the other's lines, apply the
  * same patch again, or drop what is no longer there. A side also touches a function that its migrations state again
- * without changing its text: run last, they would put the former text back.
+ * without changing its text: run last, they would put the former text back. `added`: the SQL each side alone added.
  */
-export function mergeFunctionFiles(base: FunctionFiles, ours: FunctionFiles, theirs: FunctionFiles, added: AddedMigrations) {
+export function mergeFunctionFiles(base: FunctionFiles, ours: FunctionFiles, theirs: FunctionFiles, added: { ours: string[]; theirs: string[] }) {
   const merged = new Map<string, string>();
   const conflicts: string[] = [];
   for (const file of new Set([...base.keys(), ...ours.keys(), ...theirs.keys()])) {
@@ -224,8 +218,8 @@ export function mergeFunctionFiles(base: FunctionFiles, ours: FunctionFiles, the
     const touched = contents === undefined ? mentioned : stated;
     const conflict = left === before ? some(added.ours, touched)
       : right === before ? some(added.theirs, touched)
-        // The same change on both sides is one change only when it comes from a migration both have.
-        : left !== right || !some(added.shared, mentioned) || (some(added.ours, mentioned) && some(added.theirs, mentioned));
+        // The same change is one change when it comes from a migration both have, two when each side made it.
+        : left !== right || (some(added.ours, mentioned) && some(added.theirs, mentioned));
     if (conflict) conflicts.push(file);
   }
   // One side adding or dropping an overload renames the files of the others: together they may no longer follow the rule.

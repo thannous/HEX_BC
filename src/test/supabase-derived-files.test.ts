@@ -91,6 +91,7 @@ const readLines = (...columns: string[]) => `
 
 /** What a migration does to the function files: their new text, or `null` for a dropped function. */
 type FunctionChanges = Record<string, string | null>;
+const PATCH = "select replace(pg_get_functiondef('private.total()'::regprocedure), 'a', 'b');";
 const TOTAL = Array.from({ length: 12 }, (_, line) => `line ${line}\n`).join("");
 
 /** One migration as a pull request delivers it; `body: null` forgets to regenerate the types and the function files. */
@@ -148,6 +149,20 @@ function sync(root: string) {
   const lines: string[] = [];
   const status = runSupabaseMigrationSyncCli(root, { log: (line) => lines.push(line), error: (line) => lines.push(line) });
   return { status, output: lines.join("\n") };
+}
+
+/** The commands a refusal prints, and those the tests expect. */
+const steps = (output: string) => output.split("In this order:\n")[1]?.split("\n").map((line) => line.trim());
+const checkout = (commit: string) => `git checkout ${commit} -- ${MANIFEST_PATH} ${TYPE_FILE} ${FUNCTIONS_DIRECTORY}`;
+const ADD = "npm run supabase:manifest:add";
+const FINISH = "settle any other conflict (git add), then commit the merge or continue the rebase";
+const RESTAMP = `npm run supabase:migrations:restamp -- supabase/migrations/${OURS}`;
+const GENERATE = ["npm run supabase:types", expect.stringContaining("a lost line shows as deleted")];
+
+/** A branch stacked on another, which was restamped before it was merged. */
+function restampedParent() {
+  const parent = (name: string) => (root: string) => migrate(root, name, types("alpha", "beta", "omega"), {}, "create table public.parent ();");
+  return mergedBranches({ onFeature: parent("20260808210000_parent.sql"), onMain: parent("20260808220000_parent.sql") });
 }
 
 function expectBothSides(root: string) {
@@ -247,6 +262,43 @@ describe("supabase:migrations:sync", () => {
     expect(verifiedDatabaseTypesBody(root)).toBe(types("aardvark", "abacus", "alpha", "beta", "gamma", "omega"));
   });
 
+  describe("commands of a refusal", () => {
+    const both = { ourFunctions: { "private/total.sql": "ours\n" }, theirFunctions: { "private/total.sql": "theirs\n" } };
+
+    it("starts with the migration to delete when it is already merged under another name", () => {
+      expect(steps(sync(restampedParent()).output)).toEqual(["git rm -f supabase/migrations/20260808210000_parent.sql", checkout("MERGE_HEAD"), ADD, ...GENERATE]);
+    });
+
+    it("starts from the merged commit once the merge is committed", () => {
+      const root = mergedBranches({ ...both, theirName: "20260809110000_theirs.sql" });
+      commit(root, "merge, with its conflict markers");
+      expect(steps(sync(root).output)).toEqual([checkout(git(root, "rev-parse", "main").slice(0, 12)), ADD, RESTAMP, ...GENERATE]);
+    });
+
+    it("records the migrations missing from a manifest settled with one side", () => {
+      const root = mergedBranches(both);
+      git(root, "checkout", "--theirs", "--", MANIFEST_PATH, TYPE_FILE);
+      expect(steps(sync(root).output)).toEqual([ADD, ...GENERATE]);
+    });
+
+    it("starts from HEAD during a rebase, whatever older merge main holds", () => {
+      const root = mergedBranches();
+      sync(root);
+      commit(root, "an older merge");
+      git(root, "checkout", "-q", "-B", "main");
+      migrate(root, "20260809120000_deployed.sql", types("aardvark", "alpha", "beta", "deployed", "gamma", "omega"));
+      git(root, "checkout", "-q", "-b", "rebased", "main~1");
+      migrate(root, "20260809115000_rebased.sql", types("aardvark", "alpha", "beta", "gamma", "omega", "rebased"));
+      runGit(root, "rebase", "-q", "main");
+      expect(conflicts(root)).toContain(MANIFEST_PATH);
+      const { output } = sync(root);
+      expect(output).toContain("no merge explains it");
+      expect(steps(output)).toEqual([checkout("HEAD"), ADD, FINISH, RESTAMP.replace(OURS, "20260809115000_rebased.sql"), ...GENERATE]);
+      git(root, ...checkout("HEAD").split(" ").slice(1));
+      expect(conflicts(root)).toEqual([SHARED]);
+    });
+  });
+
   describe("restamp past a merged migration", () => {
     const LATER = "20260809110000_theirs.sql";
     const restamp = (root: string, at = "20260809120000") => runSupabaseMigrationRestamp([OURS, "--base", "main", "--at", at], { rootDirectory: root });
@@ -267,15 +319,7 @@ describe("supabase:migrations:sync", () => {
     it("leaves the files to a new generation when both sides replace one function", () => {
       const root = mergedBranches({ theirName: LATER, ourFunctions: { "private/total.sql": "ours\n" }, theirFunctions: { "private/total.sql": "theirs\n" } });
       const { output } = sync(root);
-      expect(output.split("\n").slice(1)).toEqual([
-        "In this order:",
-        `  git checkout MERGE_HEAD -- ${MANIFEST_PATH} ${TYPE_FILE} ${FUNCTIONS_DIRECTORY}`,
-        "  npm run supabase:manifest:add",
-        "  settle any other conflict (git add), then commit the merge",
-        `  npm run supabase:migrations:restamp -- supabase/migrations/${OURS}`,
-        "  npm run supabase:types",
-        expect.stringContaining("a lost line shows as deleted"),
-      ]);
+      expect(steps(output)).toEqual([checkout("MERGE_HEAD"), ADD, FINISH, RESTAMP, ...GENERATE]);
       // The generation run too early, where the merged migration comes last. Once restamped, that of the branch does.
       generate(root, { "private/total.sql": "theirs\n" });
       expect(() => verifiedDatabaseTypesBody(root)).not.toThrow();
@@ -379,7 +423,9 @@ describe("supabase:migrations:sync", () => {
     },
     {
       name: "both sides drop one function",
-      root: () => mergedBranches({ ourFunctions: { "private/total.sql": null }, theirFunctions: { "private/total.sql": null } }),
+      root: () => mergedBranches({
+        ourSql: "drop function private.total();", theirSql: "drop function private.total();", ourFunctions: { "private/total.sql": null }, theirFunctions: { "private/total.sql": null },
+      }),
       expected: "both sides change the same functions: private/total.sql",
     },
     {
@@ -389,7 +435,21 @@ describe("supabase:migrations:sync", () => {
     },
     {
       name: "both sides apply the same patch to one function",
-      root: () => mergedBranches({ ourFunctions: { "private/total.sql": "patched\n" }, theirFunctions: { "private/total.sql": "patched\n" } }),
+      root: () => mergedBranches({ ourSql: PATCH, theirSql: PATCH, ourFunctions: { "private/total.sql": "patched\n" }, theirFunctions: { "private/total.sql": "patched\n" } }),
+      expected: "both sides change the same functions: private/total.sql",
+    },
+    ...[
+      { name: "patches", ourSql: PATCH },
+      { name: "drops, in another style of writing, then creates", ourSql: "DROP FUNCTION IF EXISTS Private.\"total\"();" },
+      { name: "names second in a list of rights", ourSql: "revoke execute on function private.margin(uuid, text),\n  private.total() from anon;" },
+    ].map(({ name, ourSql }) => ({
+      name: `one side ${name}, without changing its text, a function the other changes`,
+      root: () => mergedBranches({ ourSql, theirFunctions: { "private/total.sql": "theirs\n" } }),
+      expected: "both sides change the same functions: private/total.sql",
+    })),
+    {
+      name: "the merged side states again a function the branch changes",
+      root: () => mergedBranches({ theirSql: "create or replace function private.total() returns integer …", ourFunctions: { "private/total.sql": "ours\n" } }),
       expected: "both sides change the same functions: private/total.sql",
     },
     {
@@ -399,10 +459,7 @@ describe("supabase:migrations:sync", () => {
     },
     {
       name: "a branch is stacked on another that was restamped before it was merged",
-      root: () => {
-        const parent = (name: string) => (root: string) => migrate(root, name, types("alpha", "beta", "omega"), {}, "create table public.parent ();");
-        return mergedBranches({ onFeature: parent("20260808210000_parent.sql"), onMain: parent("20260808220000_parent.sql") });
-      },
+      root: restampedParent,
       expected: "20260808210000_parent.sql is already merged as 20260808220000_parent.sql and would run twice",
     },
     {
@@ -463,7 +520,7 @@ describe("supabase:migrations:sync", () => {
         migrate(root, "20260809130000_later.sql", null);
         return root;
       },
-      expected: "neither side know these migrations as they are now: 20260809130000_later.sql",
+      expected: "no merge explains it",
     },
   ])("refuses and asks for a real generation when $name", ({ root: prepare, expected }) => {
     const root = prepare();
