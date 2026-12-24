@@ -5,11 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   fetchEstimateEditorData: vi.fn(),
   fetchEstimateSendGating: vi.fn(),
+  draftLock: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => mocks.toast }));
 vi.mock("@/hooks/useDraftLock", () => ({
-  useDraftLock: () => ({ isOwnedByCurrentUser: true, isLockedByOther: false, error: null }),
+  useDraftLock: mocks.draftLock,
 }));
 vi.mock("@/lib/estimates/editor-read-client", () => ({
   fetchEstimateEditorData: mocks.fetchEstimateEditorData,
@@ -43,10 +44,22 @@ describe("draft email recovery", () => {
     vi.clearAllMocks();
     sessionStorage.clear();
     global.fetch = vi.fn();
+    mocks.draftLock.mockReturnValue({ isOwnedByCurrentUser: true, isLockedByOther: false, error: null });
     mocks.fetchEstimateSendGating.mockResolvedValue({ blockingFlags: [], warningFlags: [] });
     mocks.fetchEstimateEditorData.mockResolvedValue({ version: { id: VERSION_ID, status: "draft", updated_at: NEW } });
   });
   afterEach(() => { cleanup(); sessionStorage.clear(); vi.restoreAllMocks(); });
+
+  it.each([
+    [{ isOwnedByCurrentUser: true, holderName: "Alice Fictive" }, "Devis ouvert dans une autre page. Fermez-la avant d’envoyer."],
+    [{ isOwnedByCurrentUser: false, holderName: "Alice Fictive" }, "Devis ouvert par Alice Fictive. Envoi possible une fois cette édition fermée."],
+    [null, "Devis ouvert dans une autre page ou par un autre utilisateur. Envoi possible une fois cette édition fermée."],
+  ])("says who holds the draft and keeps the send disabled: %o", (lock, message) => {
+    mocks.draftLock.mockReturnValue({ isOwnedByCurrentUser: false, isLockedByOther: true, error: null, lock });
+    render(<SendEstimateModal {...props()} />);
+    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
+  });
 
   it("reuses the same request after conflict, explicit review and reopening with a fresh version", async () => {
     const user = userEvent.setup();

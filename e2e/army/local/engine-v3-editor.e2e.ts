@@ -387,10 +387,10 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
     await app.open(`/dashboard/estimates/${draft.versionId}`);
     const readDetail = () => browser.evaluate((banner) => {
       const valueOf = (label: string) => {
-        const term = Array.from(document.querySelectorAll("dt")).find(node => (node.textContent ?? "").trim() === label);
+        const term = Array.from(document.querySelectorAll("[data-testid=\"estimate-v3-draft-totals\"] dt")).find(node => (node.textContent ?? "").trim() === label);
         return term?.nextElementSibling ? (term.nextElementSibling.textContent ?? "").replace(/[\s  ]+/g, " ").trim() : null;
       };
-      return { banner: (document.body.textContent ?? "").includes(banner), ht: valueOf("Total HT"), ttc: valueOf("Total TTC") };
+      return { banner: (document.body.textContent ?? "").includes(banner), ht: valueOf("HT net"), ttc: valueOf("TTC à payer") };
     }, BANNER);
     const expectedDetail = { banner: false, ht: eur(S5.totals[0]), ttc: eur(S5.totals[2]) };
     await expect.poll(readDetail, { timeout: 30_000 }).toEqual(expectedDetail);

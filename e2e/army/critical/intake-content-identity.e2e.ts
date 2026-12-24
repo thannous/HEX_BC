@@ -584,7 +584,8 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await button("Fermer l’aperçu").click();
   await page.app.open(path + "#intake");
   const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
-  await desk.getByRole("button", { name: /^Tous\s*13$/ }).click();
+  await desk.getByRole("button", { name: "Tous", exact: true }).click();
+  await expect(desk.getByRole("checkbox", { name: /^Sélectionner .+\.(txt|pdf|xlsx)$/ })).toHaveCount(13);
   await desk.getByRole("checkbox", { name: "Sélectionner les documents de cette page" }).click();
   for (const [file, value] of selection) {
     await desk.getByLabel("Catégorie de " + file, { exact: true }).selectOption({ value });
@@ -636,7 +637,9 @@ test("Intake content identity prevents batch, repeated, legacy and concurrent du
   await waitForHydration(page.browser);
   // A fresh affaire exposes its picker directly; later additions use the desk dialog.
   await page.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(paths.slice(0, 3));
-  await expect(page.getByText(`copie-renommee.txt — ${refusal}`, { exact: true })).toBeVisible({ timeout: 30_000 });
+  // The list of pieces keeps the refusal on its own row; the notice above it leaves as soon as the list is there.
+  await expect(page.getByRole("row", { name: "Ajout de copie-renommee.txt", exact: true }).getByText(refusal, { exact: true }))
+    .toBeVisible({ timeout: 30_000 });
   await expect.poll(async () => (await documents()).filter(row => row.upload_status === "uploaded").length).toBe(2);
   expect((await documents()).map(row => row.file_name)).toEqual(["courrier.txt", "courrier.txt"]);
   expect(new Set((await documents()).map(row => row.content_sha256)).size).toBe(2);
@@ -907,7 +910,8 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
   const input = page.getByLabel("Ajouter des pièces à l'affaire", { exact: true });
   const start = performance.now();
   await input.setInputFiles([...paths, duplicate]);
-  await expect(page.getByText(/copie\.pdf — Ce document est déjà présent/)).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole("row", { name: "Ajout de copie.pdf", exact: true }).getByText(/^Ce document est déjà présent/))
+    .toBeVisible({ timeout: 45_000 });
   // Also available on the dossier itself, before opening the detailed register.
   await expect(page.getByLabel("Catégorie de Plan-RDC.pdf", { exact: true })).toHaveValue("annexes");
   const captureStart = performance.now();
@@ -915,7 +919,8 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
   const captureMs = performance.now() - captureStart;
   await page.app.open(url + "#intake");
   const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
-  await desk.getByRole("button", { name: /^Tous\s*6$/ }).click();
+  await desk.getByRole("button", { name: "Tous", exact: true }).click();
+  await expect(desk.getByRole("checkbox", { name: /^Sélectionner .+\.pdf$/ })).toHaveCount(6);
   const category = (name: string) => desk.getByLabel("Catégorie de " + name, { exact: true });
   // A plan-like filename cannot supply a category on a scan without readable text.
   const proposed = ["plans", "annexes", "cctp", "bpu_dqe", "dpgf", "a_classer"];

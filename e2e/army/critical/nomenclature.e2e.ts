@@ -41,7 +41,7 @@ armyTest("NOM01 the admin previews document numbers, short codes and the annual 
   await screen.getByRole("checkbox", "Attribuer automatiquement un code à la création").click();
   await screen.getByRole("button", "Fournisseurs").click();
   await expect(screen.getByLabel("Longueur maximale", { exact: true })).toHaveValue("4");
-  await expect(screen.getByLabel("Rechercher une fiche")).toBeVisible();
+  await expect(screen.getByLabel("Rechercher une fiche (nom, référence, code)", { exact: true })).toBeVisible();
   await screen.getByRole("tab", "Numérotation", { exact: true }).click();
   await screen.getByRole("button", "Simuler janvier prochain").click();
   await expect(screen.getByText(/^ABC-COM-\d{2}01-1$/)).toBeVisible();

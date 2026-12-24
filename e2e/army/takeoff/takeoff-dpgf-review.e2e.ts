@@ -26,6 +26,8 @@ type SeededTakeoffItem = {
   evidence?: string | null;
   sourcePage?: number | null;
   sourceFileName: string;
+  /** Left aside at the review with this reason; a line without one is retained. */
+  exclusionReason?: string;
 };
 
 async function getAuthenticatedSupabaseClient() { return (await localClient()).client; }
@@ -228,7 +230,8 @@ async function seedCompletedTakeoffJob(page: Page, input: {
         source_file_name: item.sourceFileName,
         source_page: item.sourcePage ?? null,
         metadata: {},
-        is_excluded: false,
+        is_excluded: item.exclusionReason !== undefined,
+        exclusion_reason: item.exclusionReason ?? null,
         is_verified: false,
       };
     }) as never
@@ -528,6 +531,17 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
           sourcePage: 7,
           sourceFileName: takeoffFileName,
         },
+        // Left aside at the review: the impact counts it, a count at zero is not shown.
+        {
+          designation: "Cloison doublée deux fois",
+          quantity: 3,
+          unit: "m2",
+          confidence: 0.92,
+          evidence: "Zone cloison, seconde lecture",
+          sourcePage: 7,
+          sourceFileName: takeoffFileName,
+          exclusionReason: "Seconde lecture de la même cloison.",
+        },
       ],
     });
 
@@ -551,6 +565,9 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     const impact = dialog.getByRole("region", { name: "Aperçu d’impact" });
     await expect(dialog.getByText(takeoffFileName, { exact: true }).first()).toBeVisible();
     await expect(impact.getByText("Écartées").first()).toBeVisible();
+    await expect(impact).toContainText(/Écartées 1(?!\d)/);
+    const sentLines = dialog.getByRole("list", { name: "Lignes envoyées" }).getByRole("listitem");
+    await expect(sentLines).toHaveCount(1);
     const line = dialog.getByRole("list", { name: "Lignes envoyées" }).getByRole("listitem", { name: "Cloison BA13" });
     await expect(line).toContainText(`${takeoffFileName}, page 7`);
     await expect(line).toContainText(/8 m2$/);

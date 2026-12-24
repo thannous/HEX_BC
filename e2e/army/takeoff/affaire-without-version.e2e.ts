@@ -118,13 +118,13 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByText(/: vérifiés à l’envoi\./).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
   const targetLine = ui.screen.getByRole("option", /ARMY worker pipe/);
-  await expect(targetLine).toContainText(/12[.,]5 m/);
+  await expect(targetLine).toContainText("12,5 m");
   await targetLine.click();
   const decision = ui.screen.getByRole("region", "Décision sur la ligne");
   await expect(decision.getByRole("heading", "ARMY worker pipe", { exact: true })).toBeVisible();
   await expect(decision.getByText("Pipe row, page 1", { exact: true })).toBeVisible();
-  // The page is one of the decision's facts.
-  await expect(decision.getByText("p. 1", { exact: true })).toBeVisible();
+  // The page is one of the decision's facts: « Page », then its number.
+  await expect(decision).toContainText(/Page 1(?!\d)/);
   const targetedScreenshot = await ui.app.screenshot("takeoff-affaire-targeted-review");
   await decision.getByRole("button", /^Inclure/).click();
   await expect(ui.screen.getByText("Ligne incluse", { exact: true })).toBeVisible();
@@ -136,7 +136,7 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   const quantity = ui.screen.getByRole("article", "ARMY worker pipe", { exact: true });
-  await expect(quantity).toContainText("12.5 m");
+  await expect(quantity).toContainText("12,5 m");
   await expect(quantity.getByText("p. 1", { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Validation : Exceptions et couverture", { exact: true }).click();
   await ui.screen.getByRole("button", "Tous les signaux", { exact: true }).click();

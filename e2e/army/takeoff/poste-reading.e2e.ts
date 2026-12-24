@@ -287,7 +287,11 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
       });
     }, [ids[LAVABO], ids[WC]]);
     // Uncertain on one plan, the item's measure is « À vérifier »: a provisional hint never adds to a total (neither 6 u nor 9 u).
-    expect(totals).toEqual([["À vérifier", "À décider"], ["À vérifier", "À décider"]]);
+    expect(totals).toEqual([["À vérifier", "—"], ["À vérifier", "—"]]);
+    // Nothing is retained: « Décision » alone says why.
+    for (const label of [LAVABO, WC]) {
+      await expect(row(label).getByRole("cell", "À décider", { exact: true })).toBeVisible();
+    }
     await expect(row(LAVABO).getByText("6 u", { exact: true })).toHaveCount(0);
 
     await ui.browser.setViewport({ width: 390, height: 844 });

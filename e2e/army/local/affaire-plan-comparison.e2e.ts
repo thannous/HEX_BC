@@ -181,8 +181,8 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   }
 
   await app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-  await screen.getByRole("button", "Plus · Autres actions du dossier", { exact: true }).click();
-  await screen.getByRole("menuitem", "Plans", { exact: true }).click();
+  // A dossier without a piece keeps the link in sight; it moves to « Plus » with the first one.
+  await screen.getByRole("link", "Plans", { exact: true }).click();
   await screen.getByRole("link", "Comparer les jeux de plans", { exact: true }).click();
   await screen.getByLabel("Jeu à comparer").selectOption({ value: revisedId });
   await screen.getByRole("button", "Afficher la comparaison", { exact: true }).click();
@@ -522,7 +522,7 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
     .toEqual([{ file_name: "Vente fictive.pdf", upload_status: "uploaded" }]);
   await app.open(`/dashboard/affaires/${projectId}?view=dossier#intake`);
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
-  await drawer.getByRole("button", /^Tous\s*1$/).click();
+  await drawer.getByRole("button", "Tous", { exact: true }).click();
   await drawer.getByLabel("Catégorie de Vente fictive.pdf").selectOption({ label: "Devis accepté" });
   await drawer.getByRole("button", "Valider", { exact: true }).click();
   await drawer.getByRole("link", "Reprendre le devis").click();
@@ -674,7 +674,7 @@ armyTest("TKPC03 reconnaître une offre classée DPGF sans présumer la vente", 
   expect(await stored()).toMatchObject({ document_kind: "dpgf", classification_source: "ai" });
   await drawer.getByRole("button", "Valider", { exact: true }).click();
   await expect.poll(async () => (await stored())?.document_kind).toBe("commercial_quote");
-  await drawer.getByRole("button", /^Tous\s*1$/).click();
+  await drawer.getByRole("button", "Tous", { exact: true }).click();
   await expect(drawer.getByRole("link", "Reprendre le devis")).toHaveCount(0);
   await choice.selectOption({ label: "Devis accepté" });
   await drawer.getByRole("button", "Enregistrer", { exact: true }).click();

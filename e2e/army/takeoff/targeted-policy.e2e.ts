@@ -280,11 +280,12 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
   await expect(filters).not.toContainText("€");
   await expect(list.getByRole("option")).toHaveCount(2);
   await filters.getByRole("checkbox", "EF · Eau froide 1", { exact: true }).check();
-  // Expected after the two filters: one line, and each count read with the other kinds' filters.
+  // Expected after the two filters: one line, and each count read with the other kinds' filters. A view without a line
+  // shows its name alone.
   const expected = async () => {
     await expect(list.getByRole("option")).toHaveCount(1);
     await expect(list.getByRole("option", /^EF cuivre DN 22/)).toBeVisible();
-    for (const name of ["À revoir 1", "Blocages 0", "Incertaines 1", "Gros montants 1", "Non chiffré 0"]) {
+    for (const name of ["À revoir 1", "Blocages", "Incertaines 1", "Gros montants 1", "Non chiffré 0"]) {
       await expect(filters.getByRole("button", name, { exact: true })).toBeVisible();
     }
     await expect(filters.getByRole("button", "Gros montants 1", { exact: true })).toHaveAttribute("aria-pressed", "true");

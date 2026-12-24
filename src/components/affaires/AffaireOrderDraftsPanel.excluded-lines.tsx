@@ -7,6 +7,7 @@ import type {
   EstimatePurchaseOrderDraftBlockedReason,
   EstimatePurchaseOrderDraftPreparation,
 } from "@/lib/estimates/purchase-order-draft-contracts";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { plural } from "@/lib/text/plural";
 
 import { formatReasonLabel, formatReasonSummary, orderStatusLabel } from "./AffaireOrderDraftsPanel.labels";
@@ -46,7 +47,7 @@ export function renderBlockedLines({
               <p className="font-medium">{line.itemTitle}</p>
               <p className="text-muted-foreground">{line.reasonDetail ?? formatReasonLabel(line.reason)}</p>
             </div>
-            <span className="shrink-0">Quantité : {line.quantity ?? "—"}</span>
+            <span className="shrink-0">Quantité : {line.quantity === null ? "—" : QUANTITY_FORMAT.format(line.quantity)}</span>
           </li>
         ))}
       </ul>
@@ -87,7 +88,7 @@ export function renderTransferredLines(preparation: EstimatePurchaseOrderDraftPr
             <div className="min-w-0">
               <p className="font-medium">{line.itemTitle}</p>
               <p className="text-muted-foreground">
-                Quantité transférée : {line.quantity} · {line.reference} ·{" "}
+                Quantité transférée : {QUANTITY_FORMAT.format(line.quantity)} · {line.reference} ·{" "}
                 {orderStatusLabel(line.status)}
               </p>
               {line.status === "canceled" ? (

@@ -202,7 +202,7 @@ if (!existsSync(liveProbePath)) test("LOCAL07 another plan set launches after th
       return result.data!;
     };
     // Once an analysis exists, the hub no longer offers a launch: another plan set is analysed from its launch link in
-    // the activity center (« Pour analyser un autre jeu, ouvrez-le ci-dessous » in the plans center).
+    // the activity center (« Analyser ce jeu », under an opened set of the plans center).
     const openLaunch = async (planSetId: string) => {
       await ui.app.open(`/dashboard/affaires/${estimate.projectId}/takeoff?launch=1&launchPlanSet=${planSetId}`);
       const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
@@ -215,7 +215,7 @@ if (!existsSync(liveProbePath)) test("LOCAL07 another plan set launches after th
     const firstDialog = await openLaunch(first.id);
     await validateTakeoffPreparation(firstDialog);
     await firstDialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
-    await expect(firstDialog.getByText(/— 1 fichier de plan[.]/)).toBeVisible({ timeout: 45_000 });
+    await expect(firstDialog.getByText(/· 1 plan[.]/)).toBeVisible({ timeout: 45_000 });
     await expect.poll(async () => (await launchedJobs()).length, { timeout: 45_000 }).toBe(1);
     const [firstJob] = await launchedJobs();
     expect(firstJob.plan_set_id).toBe(first.id);
@@ -231,9 +231,9 @@ if (!existsSync(liveProbePath)) test("LOCAL07 another plan set launches after th
     await validateTakeoffPreparation(secondDialog);
     await secondDialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
     // The launch either succeeds or shows the refusal this journey guards against; the refusal is named if it appears.
-    await expect(secondDialog.getByText(/— 1 fichier de plan[.]|Une version de plan a changé/).first()).toBeVisible({ timeout: 45_000 });
+    await expect(secondDialog.getByText(/· 1 plan[.]|Une version de plan a changé/).first()).toBeVisible({ timeout: 45_000 });
     await expect(secondDialog.getByText(/Une version de plan a changé/)).toHaveCount(0);
-    await expect(secondDialog.getByText(/— 1 fichier de plan[.]/)).toBeVisible();
+    await expect(secondDialog.getByText(/· 1 plan[.]/)).toBeVisible();
     await expect.poll(async () => (await launchedJobs()).length, { timeout: 45_000 }).toBe(2);
     const secondJob = (await launchedJobs())[1];
     expect(secondJob.plan_set_id).toBe(second.id);
@@ -446,7 +446,7 @@ if (!existsSync(liveProbePath)) test("LOCAL08 the plan set picked in the launch 
     const heldMs = Date.now() - firstHeldAt;
     expect(heldMs).toBeLessThan(TAKEOFF_READ_REQUEST_TIMEOUT_MS);
     // The next step behind the dialogue is drawn from that answer.
-    await expect(screen.getByText(/contient des plans\. Confirmez le périmètre/)).toBeVisible({ timeout: 15_000 });
+    await expect(screen.getByText(/^Confirmez le périmètre : l’IA lit ensuite/)).toBeVisible({ timeout: 15_000 });
     await browser.unroute(activityRead);
     activityRead = undefined;
 
@@ -455,7 +455,7 @@ if (!existsSync(liveProbePath)) test("LOCAL08 the plan set picked in the launch 
     const launch = dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true });
     await expect(launch).toBeEnabled();
     await launch.click();
-    await expect(dialog.getByText(/— 1 fichier de plan[.]/)).toBeVisible({ timeout: 45_000 });
+    await expect(dialog.getByText(/· 1 plan[.]/)).toBeVisible({ timeout: 45_000 });
     const { client } = await localClient();
     const launchedJobs = async () => {
       const result = await client.from("takeoff_jobs").select("id,plan_set_id,status,error_code,preparation_snapshot")
@@ -674,7 +674,9 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
     beforeAssistance, afterAssistance, acceptedProposalIds: [], screenshot: assistanceScreenshot });
   // Observe the suggestions without accepting them; the independently fixed scope was confirmed before the suggestions.
   await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
-  await expect(dialog.getByRole("link", "Voir dans Métrés", { exact: true })).toBeVisible();
+  // On the page, the preparation gives way to the tracking of the analysis just launched.
+  await expect(screen.getByRole("region", "Suivi du métré", { exact: true })
+    .getByRole("link", "Voir le suivi et les actions", { exact: true })).toBeVisible();
   const jobs = await client.from("takeoff_jobs").select("id").eq("estimate_version_id", ids.versionId).eq("plan_set_id", planSet.id);
   expect(jobs.error).toBeNull();
   expect(jobs.data).toHaveLength(1);
@@ -716,7 +718,7 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
     const card = screen.getByRole("article", item.designation, { exact: true });
     await expect(card).toBeVisible();
     await card.getByText(item.designation, { exact: true }).click();
-    await expect(card.getByText(String(item.quantity), { exact: true })).toBeVisible();
+    await expect(card.getByText(String(item.quantity).replace(".", ","), { exact: true })).toBeVisible();
   }
   const screenshot = await app.screenshot("private-business-pdf-result");
   await recordEvidence(army, "chatgpt-private-business-pdf", { ...businessEvidence, businessAssertionsPassedBeforeUi: true, screenshot });

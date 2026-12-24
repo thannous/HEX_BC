@@ -9,7 +9,7 @@ import type { Selection, ShardDurations, ShardPlan } from "./select-journeys.ts"
 const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, number>> }> = {
   // Mean first-attempt seconds on PRs #1290 and #1291, runs 48839631528 and 48841117335.
   "e2e/army/critical/hub-launch-metre.e2e.ts": {
-    sha256: "167c396046f7f98d3e52a8c950dd37081339df1fc2b5c3a88bf52e9deb7cbfd8",
+    sha256: "5c459b582ce71146e92c62aeaa1589161a653b04bec14e855fd5218245118dab",
     seconds: { HUB01: 11.9, PRE01: 15.1, PRE02: 9.7, PRE03: 7.4, PRE04: 10.2, PRE05: 7.6, PRE06: 8.7, PRE07: 8.3 },
   },
   "e2e/army/local/engine-v3-editor-actions.e2e.ts": {
@@ -25,7 +25,7 @@ const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, 
   },
   // Max per case across #1430, #1434 and #1437. A single slow worker bounds its serial group.
   "e2e/army/takeoff/worker-lifecycle.e2e.ts": {
-    sha256: "1a081d375ab9441603091119cefde0e8b0709f60d73770c1603ad472db222270",
+    sha256: "4ff3cc522039921a10e35779ae6f591cc39bd32cd429dddb2753dea9843838a6",
     seconds: { TKW01: 27.1, TKW12: 6.8, TKW02: 10, TKW03: 7.2, TKW04: 8.8, TKW05: 9.9, TKW06: 1.5,
       TKW07: 3.9, TKW13: 5.4, TKW08: 17.4, TKW09: 7.4, TKW20: 11.8, TKW11: 8 },
   },
@@ -74,7 +74,7 @@ export function discoverScenarios(file: string, pairs: readonly {
 // Parallelism within a file is opt-in. The CAD file stays whole on one
 // runner. A source change reverts to file-level scheduling until reviewed.
 const paired: Record<string, string> = {
-  "e2e/army/local/intake-cad.e2e.ts": "6c34e523b6ecf0d1449ae687c37460728ed6231057be7f0a01ad74124e9eecfe",
+  "e2e/army/local/intake-cad.e2e.ts": "db22953bfad0a88eee336accfcbd4eb2a5d09af135977b1b44475777e3c29dac",
 };
 for (const file of ["e2e/army/critical/hub-launch-metre.e2e.ts", "e2e/army/local/engine-v3-editor-actions.e2e.ts",
   "e2e/army/local/engine-v3-import-optima.e2e.ts"]) paired[file] = pilots[file].sha256;

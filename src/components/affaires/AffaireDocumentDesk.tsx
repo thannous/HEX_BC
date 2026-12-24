@@ -284,8 +284,6 @@ function DeskContents({
     all: documents.length,
   };
   for (const document of documents) counts[dossierDocumentState(document)]++;
-  // The head says how many pieces there are: « Tous » does not say it again, and nothing counts to zero.
-  const chipCount = (value: string) => (value === "all" ? 0 : counts[value as keyof typeof counts]) || undefined;
   // A source link from the brief opens its document even when it is already valid.
   const focusedId = embedded ? null : params.get("intakeDocument");
   const filtered = documents.filter(
@@ -576,6 +574,11 @@ function DeskContents({
   const pendingCount = canManage && ready > 0
     ? <span role="status"><strong>{ready}</strong> choix à enregistrer</span> : null;
   const validated = <><strong>{counts.valid}</strong> / {documents.length} validés</>;
+  // How many pieces there are is said once: by the head, or by « Tous » where the dossier's head says what waits instead.
+  // Nothing counts to zero.
+  const headCount = <>{pendingCount}{pendingCount ? " · " : null}{validated}</>;
+  const headSaysTotal = !embedded || (!pendingCount && (!counts.awaiting_launch || workspace.launchRunning));
+  const chipCount = (value: string) => (value === "all" && headSaysTotal ? 0 : counts[value as keyof typeof counts]) || undefined;
   const planPdfs = documents.filter(d => !d.isBeingDeleted && (!d.uploadStatus || d.uploadStatus === "uploaded") && /\.pdf$/i.test(d.fileName));
   const analysisLaunch = <IntakeAnalysisLaunch workspace={workspace} canManage={canManage} onReload={onReload} placement="toolbar"
     onOpenBrief={embedded ? undefined : () => onOverview("brief")} disabled={busy} />;
@@ -641,11 +644,11 @@ function DeskContents({
       )}
       {standalone ? (
         <AffairePageHead projectId={projectId} projectName={projectName} title="Documents"
-          context={pendingCount ?? validated} actions={headerActions} />
+          context={headCount} actions={headerActions} />
       ) : <header className="document-desk-header">
         {embedded
           ? <h2 className="dossier-title">Pièces du dossier</h2>
-          : <span className="document-desk-progress">{pendingCount ?? validated}</span>}
+          : <span className="document-desk-progress">{headCount}</span>}
         {embedded && <div className="document-desk-progress">
           {awaitingCount > 0 && !workspace.launchRunning ? (
             <span>{`${plural(awaitingCount, "pièce")} à classer`}</span>

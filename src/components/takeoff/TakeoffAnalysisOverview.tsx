@@ -266,7 +266,11 @@ function Count({ value, one, many }: { value: number; one: string; many: string 
   return <><span className="font-mono">{COUNT_FORMAT.format(value)}</span> {value > 1 ? many : one}</>;
 }
 
-function ReviewProgress({ analysis, review }: { analysis: TakeoffReading; review: TakeoffAnalysisReview | null }) {
+function ReviewProgress({ analysis, review, plansCounted = false }: {
+  analysis: TakeoffReading; review: TakeoffAnalysisReview | null;
+  /** « Plans lus » already stands above, in the reading's three counts. */
+  plansCounted?: boolean;
+}) {
   const total = review ? review.measured + review.pending + review.notMeasured : 0;
   if (review && total > 0) {
     return (
@@ -292,7 +296,7 @@ function ReviewProgress({ analysis, review }: { analysis: TakeoffReading; review
   }
   return (
     <div className="takeoff-reading-figure">
-      {analysis.progress ? (
+      {analysis.progress && !plansCounted ? (
         <>
           <KeyFigure label="Plans lus" size="synthese"
             value={`${COUNT_FORMAT.format(analysis.progress.read)} / ${COUNT_FORMAT.format(analysis.progress.total)}`} />
@@ -530,7 +534,7 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
       {pilotage ? <details className="w-full text-sm">
         <summary className="w-fit cursor-pointer font-medium">{analysis.hand ? "Postes de la mesure à la main" : "Résultats de la lecture IA"}</summary>
         <div className="space-y-2 pt-4">
-          <ReviewProgress analysis={analysis} review={settings?.review ?? null} />
+          <ReviewProgress analysis={analysis} review={settings?.review ?? null} plansCounted />
           {settings?.review && settings.review.pending > 0 ? (
             <a href="#takeoff-review-points-heading" className="journey-text-action [&>svg]:size-3.5">
               Voir les signalements <ArrowRight aria-hidden="true" />

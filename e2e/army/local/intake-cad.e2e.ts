@@ -189,7 +189,8 @@ armyTest("CAD01 accepts DWG DXF RVT originals without claiming extraction", {
   const model = rows.find(row => row.file_name === "maquette.rvt")!;
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${model.id}#intake`);
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
-  await drawer.getByRole("button", /^Tous\s*3$/).click();
+  await drawer.getByRole("button", "Tous", { exact: true }).click();
+  await expect(drawer.getByRole("checkbox", /^Sélectionner .+\.(dwg|dxf|rvt)$/i)).toHaveCount(3);
   for (const file of files) {
     const row = drawer.getByRole("row").filter({ hasText: file.name });
     await expect(row.getByRole("cell", file.name.split(".").at(-1)!.toUpperCase(), { exact: true })).toBeVisible();

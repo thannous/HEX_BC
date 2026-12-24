@@ -235,7 +235,8 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     // Moving between the steps and closing and opening their disclosures sends nothing either. The assistance sits in
     // the preparation below the fields, whichever step is open.
     await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
-    const assistance = dialog.getByText("Assistance au cadrage", { exact: true });
+    const assistance = dialog.getByRole("region", "Assistance au cadrage", { exact: true })
+      .getByLabel("Consigne pour le métré", { exact: true });
     await expect(assistance).toBeVisible();
     await openStepContent(dialog, "Vérifier et lancer").getByRole("button", /^Devis /).click();
     await expect(dialog.getByRole("heading", "Destination des résultats", { exact: true })).toBeHidden();

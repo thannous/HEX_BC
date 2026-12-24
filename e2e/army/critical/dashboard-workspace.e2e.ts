@@ -225,7 +225,7 @@ armyTest("DASH04 a populated portfolio keeps filters and creation when a tab is 
     await route.fallback();
   });
   try {
-    await screen.getByRole("navigation", "Filtrer les affaires", { exact: true }).getByRole("link", "Envoyées 0", { exact: true }).press("Enter");
+    await screen.getByRole("navigation", "Filtrer les affaires", { exact: true }).getByRole("link", "Envoyées", { exact: true }).press("Enter");
     await expect(screen.getByRole("status")).toContainText("Chargement");
     await expect(browser.locator('[aria-busy="true"]')).toBeVisible();
   } finally {

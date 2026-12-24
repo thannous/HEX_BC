@@ -285,7 +285,7 @@ export async function createRegister(c: Case) {
       await c.screen.getByRole("button", "Ajouter un point", { exact: true }).tap();
       await c.screen.getByLabel("Type", { exact: true }).selectOption({ value: entry.kind });
       await c.screen.getByLabel("Sévérité", { exact: true }).selectOption({ value: "warning" });
-      await c.screen.getByLabel("Scope", { exact: true }).selectOption({ value: "lot" });
+      await c.screen.getByLabel("Portée", { exact: true }).selectOption({ value: "lot" });
       await c.screen.getByLabel("Lot cible", { exact: true }).selectOption({ value: c.scenario.sectionB });
       await c.screen.getByLabel("Texte", { exact: true }).fill(entry.text);
       await c.screen.getByRole("button", "Ajouter au registre", { exact: true }).tap();

@@ -128,6 +128,21 @@ describe("TakeoffAnalysisOverview", () => {
   });
 });
 
+describe("TakeoffAnalysisOverview, a reading of the list in the affaire's page", () => {
+  it("says the plans read once, whether or not its settings are read yet", () => {
+    for (const read of [undefined, reviewSettings(null)]) {
+      settings.value = read;
+      render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={{ ...latest, order: "item_list" }}
+        history={[older]} standaloneJobs={[]} canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} compact />);
+      const reading = screen.getByRole("region", { name: "Lecture du 21 novembre" });
+      expect(within(reading).getByText("Résultats de la lecture IA")).toBeInTheDocument();
+      expect(within(reading).getAllByText("Plans lus")).toHaveLength(1);
+      expect(within(reading).getByText("1 / 3")).toBeInTheDocument();
+      cleanup();
+    }
+  });
+});
+
 describe("TakeoffAnalysisOverview, while it reads", () => {
   it("says it is busy while the reading's settings are read, and holds its parts in their places", () => {
     settings.value = undefined;

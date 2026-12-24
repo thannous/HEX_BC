@@ -173,7 +173,7 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     await launch.click();
     const tracking = screen.getByRole("region", "Suivi du métré", { exact: true });
     await expect(tracking.getByRole("heading", "Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(tracking.getByText(/— 1 fichier de plan[.]/)).toBeVisible();
+    await expect(tracking.getByText(/· 1 plan[.]/)).toBeVisible();
     await expect.poll(async () => (await jobs.list()).find((job) => job.level === "C")?.status, { timeout: 150_000 }).toBe("completed");
     const [job] = await jobs.list();
     const { client } = await localClient();

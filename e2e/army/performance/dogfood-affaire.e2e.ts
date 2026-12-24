@@ -177,8 +177,10 @@ COMMIT;`);
       await armClick(browser, destination, receipt.projectName);
       await card.tap();
       await expect(screen.getByRole("heading", receipt.projectName, { exact: true })).toBeVisible();
+      // One domain at a time: the amounts and the versions are in « Chiffrage », the overview opens first.
+      await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Chiffrage", { exact: true }).tap();
       await expect(browser.locator("#financial")).toContainText(/25\s?025,00\s*€/);
-      await expect(browser.locator(`#financial a[href^="/dashboard/estimates/${receipt.versionId}/edit"]`)).toBeVisible();
+      await expect(browser.locator(`main header a[href="/dashboard/estimates/${receipt.versionId}/edit"]`)).toBeVisible();
       await expect(screen.getByRole("heading", "Versions", { exact: true })).toBeVisible();
       await expect(browser.locator("#register")).toContainText(assumption);
       await expect(browser.locator("#register")).toContainText(missingPiece);

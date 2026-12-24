@@ -379,7 +379,7 @@ armyTest("DPGF03 generic mapping keeps catalogue linking a two-row dry run", {
     else await app.open(`/dashboard/catalogue?import_id=${importId}`);
     await expect(browser).toHaveURL(/\/dashboard\/catalogue\?import_id=/i);
     stage = "catalogue-simulation";
-    await screen.getByRole("tab", /Liaison lignes import[ée]es/i).tap();
+    await screen.getByRole("tab", "Liaison catalogue", { exact: true }).tap();
     await expect(browser.locator("#catalogue-link-import-id")).toHaveValue(importId!);
     await screen.getByLabel(/Simulation/i).check();
     const responsePromise = browser.waitForResponse("**/api/catalogue", { timeout: 60_000 });

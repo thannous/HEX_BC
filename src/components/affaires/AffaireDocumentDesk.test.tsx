@@ -74,6 +74,23 @@ it("offers the download in the full list only for an explicit selection", () => 
   expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
 });
 
+it.each([false, true])("keeps the number of pieces in view while choices wait to be saved (dossier page: %s)", (embedded) => {
+  const files = [row("first", "Piece-1.txt"), row("second", "Piece-2.txt")]
+    .map((file) => ({ ...file, detectedCategory: "a_classer" as const, classificationStatus: "ambiguous" as const }));
+  render(<AffaireDocumentDesk embedded={embedded} canManage documentScope="intake" projectId={projectId} projectName="Les Tilleuls"
+    workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
+    onReload={vi.fn()} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
+  expect(screen.getByText(/\/ 2 validés/)).toHaveTextContent("0 / 2 validés");
+  if (embedded) expect(screen.getByRole("option", { name: "Tous" })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "Catégorie de Piece-1.txt" }), { target: { value: "cctp" } });
+  expect(screen.getByText(/choix à enregistrer/)).toHaveTextContent("1 choix à enregistrer");
+  if (embedded) expect(screen.getByRole("option", { name: "Tous (2)" })).toBeInTheDocument();
+  else {
+    expect(screen.getByText(/\/ 2 validés/)).toHaveTextContent("1 choix à enregistrer · 0 / 2 validés");
+    expect(screen.getByRole("button", { name: "Tous" })).toBeVisible();
+  }
+});
+
 const rowActions = (fileName: string) => screen.getByRole("button", { name: "Actions pour " + fileName });
 
 async function choose(fileName: string, action: string) {

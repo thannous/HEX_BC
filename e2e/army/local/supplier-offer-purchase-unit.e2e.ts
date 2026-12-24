@@ -174,7 +174,7 @@ armyTest("PU04 a converted offer serves both units, the comparison and purchase 
     await expect(browser.locator("#finish-line-orders")).toHaveCount(0);
     await screen.getByRole("link", "Préparer les achats de cette version", { exact: true }).tap();
     const convertedLine = browser.locator("#finish-line-orders tr").filter({ hasText: lines.puUiConverted.title });
-    await expect(convertedLine.getByText("10 barre", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(convertedLine.getByRole("cell", "10 barre soit 30 ml au devis", { exact: true })).toBeVisible({ timeout: 60_000 });
     // fr-FR separators (U+202F, U+00A0) match \s.
     await expect(convertedLine).toContainText(/262,45\s€/);
 

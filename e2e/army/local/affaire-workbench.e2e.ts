@@ -156,7 +156,9 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await browser.keyboard.press("Tab");
   await browser.keyboard.press("Enter");
   await expect(submission).toHaveAttribute("aria-current", "page");
-  await expect(screen.getByRole("region", "Remise et commandes", { exact: true })).toBeVisible();
+  // This affaire has no line: nothing to send yet, but the remise says what is left and leads to the purchases.
+  await expect(screen.getByRole("region", "Préparation de l’offre client", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("link", "Consulter les commandes existantes", { exact: true })).toBeVisible();
   await submission.focus();
   await expect.poll(currentIsVisible).toBe(true);
   await browser.back();

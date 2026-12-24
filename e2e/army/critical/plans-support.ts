@@ -52,7 +52,7 @@ export async function createPlanSet(ui: Ui, army: ArmyState, estimate: OwnedEsti
   await dialog.getByRole("button", /Creer|Créer/i).click();
   await expect(dialog).toBeHidden();
   await expect(ui.screen.getByRole("heading", name, { exact: true })).toBeVisible();
-  await expect(ui.screen.getByRole("row").filter({ hasText: name })).toContainText("Vide");
+  await expect(ui.screen.getByRole("row").filter({ hasText: name }).getByRole("cell", "0", { exact: true })).toBeVisible();
   const sets = await readPlanSets(ui.browser, estimate.projectId);
   expect(sets).toHaveLength(1);
   expect(sets[0]).toMatchObject({ project_id: estimate.projectId, name, file_count: 0 });

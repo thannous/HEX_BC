@@ -149,7 +149,7 @@ async function saveMargin1_2({ screen, browser }: Ui, versionId: string) {
   await screen.getByRole("button", "Ouvrir les paramètres", { exact: true }).click();
   const dialog = screen.getByRole("dialog", "Paramétrage du devis", { exact: true });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", /^1\.20 \(marge de 20 %\)$/).click();
+  await dialog.getByRole("button", /^1,20 \(marge de 20\s%\)$/).click();
   const save = dialog.getByRole("button", "Enregistrer le paramétrage", { exact: true });
   await save.click();
   await expect.poll(async () => (await readEstimate(browser, versionId)).version.margin_multiplier,

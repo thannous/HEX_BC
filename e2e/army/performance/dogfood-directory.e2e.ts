@@ -141,7 +141,7 @@ test(
         await expect(search).toHaveValue(term);
         await expect(browser.locator('section[aria-label="Base produits"]')).toHaveAttribute("aria-busy", "false");
         const expected = payload.data.items.map((item) => item.designation.trim().replace(/\s+/g, " "));
-        await expect(browser.locator(".product-catalogue-table tbody tr td:nth-child(2) > div:first-child")).toHaveText(expected);
+        await expect(browser.locator(".product-catalogue-table tbody td:nth-child(3) button:first-of-type")).toHaveText(expected);
         expect(payload.data.pagination.totalItems).toBeGreaterThan(0);
         expectedByTerm.set(term, expected);
         const metrics = await browser.evaluate((start) => {
@@ -180,7 +180,7 @@ test(
       await expect(search).toHaveValue(lastTerm);
       await expect(screen.getByRole("button", "25 par page", { exact: true })).toHaveAttribute("aria-pressed", "true");
       await expect(browser.locator('section[aria-label="Base produits"]')).toHaveAttribute("aria-busy", "false");
-      await expect(browser.locator(".product-catalogue-table tbody tr td:nth-child(2) > div:first-child"))
+      await expect(browser.locator(".product-catalogue-table tbody td:nth-child(3) button:first-of-type"))
         .toHaveText(expectedByTerm.get(lastTerm)!);
       historyResult = { restoredQuery: lastTerm, restoredSize: 25, restoredRows: expectedByTerm.get(lastTerm)!.length };
 

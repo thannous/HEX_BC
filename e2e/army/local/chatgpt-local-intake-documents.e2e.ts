@@ -623,7 +623,12 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
       .eq("id",documentId).single()).data;
     expect((await oldPiece())?.classification_status).toBe("queued");
     if (!active) {
-      await expect(rowActions).toHaveCount(0);
+      // The row keeps its menu for the deletion; it offers no analysis while the piece is still queued.
+      await rowActions.click();
+      await expect(screen.getByRole("menuitem", "Supprimer la copie de l’affaire", { exact: true })).toBeVisible();
+      await expect(retry).toHaveCount(0);
+      await expect(screen.getByRole("menuitem", "Analyser", { exact: true })).toHaveCount(0);
+      await browser.keyboard.press("Escape");
       const beforeRejectedRetry = (await sends()).length;
       await action("retryAffaireDocumentAnalysis", {
         documentIds: [documentId], choice: await fixturePlanChoice(),

@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { useDraftLock } from "@/hooks/useDraftLock";
+import type { EstimateDraftLock } from "@/lib/estimates/client-locks";
 import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
 import {
   fetchEstimateSendGating,
@@ -59,6 +60,13 @@ const DRAFT_REVIEW_REQUIRED = "Le devis a changé. Rechargez la page et relisez-
 const DRAFT_REVIEW_READY = "Relisez le devis actualisé avant de reprendre : mêmes destinataires, même message. Une tentative en cours peut porter sur la version précédente.";
 
 const SOURCE_CHANGED = "Le devis a changé. Fermez cette fenêtre, relisez-le puis rouvrez l’envoi.";
+
+/** Who holds the draft, so that the sender knows what to close or whom to ask. */
+function heldElsewhere(lock: EstimateDraftLock | null) {
+  if (lock?.isOwnedByCurrentUser === true) return "Devis ouvert dans une autre page. Fermez-la avant d’envoyer.";
+  const holder = lock?.holderName ? `par ${lock.holderName}` : "dans une autre page ou par un autre utilisateur";
+  return `Devis ouvert ${holder}. Envoi possible une fois cette édition fermée.`;
+}
 
 function buildDefaultMessage(tenantName: string | null, preliminary: boolean) {
   return `Bonjour,
@@ -499,7 +507,7 @@ export function SendEstimateModal({
             ) : requiresDraftLock && !canSubmit && (!needsReviewedDraft || hasReviewedDraft) ? (
               <Alert variant={draftLock.isLockedByOther || draftLock.error ? "warning" : "info"}>
                 {draftLock.error ?? (draftLock.isLockedByOther
-                  ? "Devis ouvert ailleurs. Fermez cette édition avant d’envoyer."
+                  ? heldElsewhere(draftLock.lock)
                   : "Vérification de la disponibilité du devis…")}
               </Alert>
             ) : null}

@@ -819,7 +819,7 @@ offerTest("OF0L another page lease prevents confirmation without takeover", opti
     const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-lock@offer.invalid");
     await modal.getByLabel("Message *", { exact: true }).fill("ARMY contrôle du bail concurrent.");
-    await expect(modal.getByText(/autre page|autre utilisateur/)).toBeVisible();
+    await expect(modal.getByText("Devis ouvert dans une autre page. Fermez-la avant d’envoyer.", { exact: true })).toBeVisible();
     await expect(modal.getByRole("button", "Envoyer", { exact: true })).toBeDisabled();
     const retained = await apiRequest(ui.browser, "PATCH", `/api/estimates/${p.ids.versionId}/lock`, {}, leaseHeaders);
     expect(retained.status).toBe(200);

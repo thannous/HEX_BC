@@ -176,9 +176,12 @@ export function AffaireRemisePanel(props: JourneyStageProps & { directionAlerts?
       document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
     }
   }, [hash]);
+  const alerts = props.directionAlerts ?? [];
+  // Nothing to process, to send or to buy yet: no empty region is announced.
+  if (!alerts.length && !journey.canShowOutput && !journey.showPurchases) return null;
   return <section className="affaire-journey space-y-4" aria-label="Remise et commandes">
     {/* The alerts are no less to handle at the remise: the same points, decided in the same way. */}
-    <AffaireDirectionAlertsPanel alerts={props.directionAlerts ?? []} />
+    <AffaireDirectionAlertsPanel alerts={alerts} />
     {journey.canShowOutput ? <div className="journey-panel journey-panel-body"><JourneyStageContent stage="remise" journey={journey} hash={hash} {...props} /></div> : null}
     {journey.showPurchases ? <JourneyStageContent stage="achats" journey={journey} hash={hash} {...props} /> : null}
   </section>;

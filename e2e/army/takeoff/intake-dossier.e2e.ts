@@ -60,7 +60,9 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
   await expect(drawer.getByRole("button", "Classer les pièces", { exact: true })).toHaveCount(0);
-  await drawer.getByRole("button", /^Tous\s*4$/).click();
+  // « Tous » no longer repeats the count of the head: the rows say that every piece is listed.
+  await drawer.getByRole("button", "Tous", { exact: true }).click();
+  await expect(drawer.getByRole("checkbox", /^Sélectionner .+\.(?:csv|pdf|txt)$/)).toHaveCount(4);
   await expect(drawer.getByRole("columnheader", "Type", { exact: true })).toBeVisible();
   await expect(drawer.getByRole("row").filter({ hasText: fixtures[0].name }).getByRole("cell", "CSV", { exact: true })).toBeVisible();
   for (const file of fixtures.slice(0, 2)) {
@@ -327,7 +329,8 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
     doc.upload_status === "uploaded" && doc.classification_status === "awaiting_launch").length).toBe(3);
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
-  await drawer.getByRole("button", /^Tous\s*3$/).click();
+  await drawer.getByRole("button", "Tous", { exact: true }).click();
+  await expect(drawer.getByRole("checkbox", /^Sélectionner .+\.pdf$/)).toHaveCount(3);
   for (const file of fixtures) await drawer.getByRole("checkbox", `Sélectionner ${file.name}`, { exact: true }).click();
   await drawer.getByRole("button", "Analyser la sélection (3)", { exact: true }).click();
   await screen.getByRole("dialog", "Analyser les pièces", { exact: true })
@@ -504,7 +507,8 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
       { ratio: 100, include: true, reference: { metres: 6.35 } }, { ratio: 25, include: false },
     ] }] } } });
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
-  await drawer.getByRole("button", /^Tous\s*3$/).click();
+  await drawer.getByRole("button", "Tous", { exact: true }).click();
+  await expect(drawer.getByRole("checkbox", /^Sélectionner .+\.pdf$/)).toHaveCount(3);
   await layout.getByRole("button", "Actions pour Implantation.pdf", { exact: true }).click();
   await screen.getByRole("menuitem", "Voir les échelles", { exact: true }).click();
   await expect(drawer.getByRole("button", "Zone 2 · 1:25", { exact: true })).toBeVisible();

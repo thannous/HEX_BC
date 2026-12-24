@@ -322,11 +322,13 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await browser.reload();
   await expect(plans).toContainText("Jamais analysé");
   await app.open(`${takeoffPath}?tab=jobs`);
-  // The reading card shows that analysis and offers its review: the next-step card is not repeated, its step is announced.
+  // The reading card shows that analysis and offers its review: the next-step card says the step, without a second link to it.
   const reviewHref = `${takeoffPath}/${job.jobId}/review?versionId=${estimate.versionId}`;
-  await expect(screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toHaveCount(0);
+  const nextStep = screen.getByRole("region", "Métré de l’affaire", { exact: true });
+  await expect(nextStep.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
   await expect(screen.getByRole("status").filter({ hasText: "Vérifier le métré proposé" })).toBeAttached();
   await expect(screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true })).toHaveAttribute("href", reviewHref);
+  await expect(nextStep.getByRole("link")).toHaveCount(0);
   await expect(screen.getByRole("heading", "Suivi des analyses", { exact: true })).toBeVisible();
 
   const analysis = screen.getByRole("row").filter({ hasText: "ARMY-next-step.csv" });

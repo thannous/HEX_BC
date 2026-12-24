@@ -133,10 +133,10 @@ armyTest("LEGCUR02 USD settings and grouped decimal entry persist into the real 
     expect(saved.version.currency).toBe("USD");
     expect([saved.version.total_ht_cents, saved.version.total_tax_cents, saved.version.total_ttc_cents])
       .toEqual([123456, 24691, 148147]);
-    // The old estimates list redirects to Affaires. Prove the card a narrow
-    // screen shows first, then the table of wide screens, using the same
+    // The old estimates list redirects to Affaires. Prove the card a phone
+    // shows first, then the table of tablets and wide screens, using the same
     // persisted USD amount.
-    await browser.setViewport({ width: 1024, height: 900 });
+    await browser.setViewport({ width: 390, height: 844 });
     await app.open("/dashboard/estimates");
     await expect(browser).toHaveURL("/dashboard/affaires");
     await expect(screen.getByRole("heading", "Affaires", { exact: true })).toBeVisible();
@@ -149,16 +149,19 @@ armyTest("LEGCUR02 USD settings and grouped decimal entry persist into the real 
       expected: "$1,234.56 HT", actual: cardText,
     });
     await expect(card.getByText("$1,234.56 HT", { exact: true })).toBeVisible();
-    await browser.setViewport({ width: 1440, height: 900 });
     const dense = screen.getByRole("region", "Tableau des affaires", { exact: true });
     const listRow = dense.getByRole("row").filter({ hasText: projectName });
-    await expect(listRow).toHaveCount(1);
-    const listText = await listRow.textContent();
-    await recordEvidence(army, "legacy-currency-affaires-dense", {
-      ...ids, persistedCurrency: saved.version.currency, persistedHtCents: saved.version.total_ht_cents,
-      expected: "$1,234.56", actual: listText,
-    });
-    await expect(listRow.getByRole("cell", "$1,234.56", { exact: true })).toBeVisible();
+    let listText = "";
+    for (const width of [1024, 1440]) {
+      await browser.setViewport({ width, height: 900 });
+      await expect(listRow).toHaveCount(1);
+      listText = await listRow.textContent() ?? "";
+      await recordEvidence(army, `legacy-currency-affaires-dense-${width}`, {
+        ...ids, persistedCurrency: saved.version.currency, persistedHtCents: saved.version.total_ht_cents,
+        expected: "$1,234.56", actual: listText,
+      });
+      await expect(listRow.getByRole("cell", "$1,234.56", { exact: true })).toBeVisible();
+    }
     await app.open(`/dashboard/estimates/${ids.versionId}/print?price_mode=unit_and_total&detail_level=lines`);
     await expect(screen.getByRole("heading", "Devis", { exact: true })).toBeVisible();
     // The current preview renders the persisted currency directly in the

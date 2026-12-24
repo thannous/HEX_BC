@@ -850,7 +850,9 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       pilotageSection.getByRole("heading", { name: "Préparation des achats", exact: true })
     ).toBeVisible();
     await expect(pilotageSection.getByText("À traiter avant la création")).toBeVisible();
-    await expect(pilotageSection.getByText("Brouillons proposés")).toBeVisible();
+    await expect(
+      pilotageSection.getByRole("heading", { name: "Brouillons proposés · 1 fournisseur", exact: true })
+    ).toBeVisible();
     await expect(pilotageSection.getByText("Best Supplier")).toBeVisible();
 
     await pilotageSection

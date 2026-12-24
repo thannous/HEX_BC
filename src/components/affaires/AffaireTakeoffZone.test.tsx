@@ -64,11 +64,11 @@ function ZoneWithNavigation(props: Omit<ComponentProps<typeof AffaireTakeoffZone
   return <AffaireTakeoffZone {...props} initialOptionsOpen={open} onOpenOptions={() => setOpen(true)} onOptionsClose={() => setOpen(false)} />;
 }
 
-function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn()) {
+function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn(), condensed = false) {
   render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
     <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate={canOperate}
       currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
-      onAddDocuments={vi.fn()} onChanged={onChanged} />
+      onAddDocuments={vi.fn()} onChanged={onChanged} condensed={condensed} />
   </SWRConfig>);
   return { onChanged };
 }
@@ -334,8 +334,18 @@ describe("AffaireTakeoffZone", () => {
     // Named in the zone, readable without a press (round 4 of the redesign's review: it hid behind « 1 pièce »).
     expect(within(screen.getByRole("list", { name: "Pièces non lues" })).getByText(/CCTP scanné\.pdf \(sans texte lisible/)).toBeVisible();
     // Each line names only the pieces it counts something of.
-    expect(screen.getByText(/Passages chiffrés du CCTP non transmis au lecteur : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
+    expect(screen.getByText(/Passages chiffrés du CCTP non transmis au lecteur de plans, gardés pour la comparaison : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
     expect(screen.getByText(/Pages du CCTP lues en partie, non transmises au lecteur de plans : CCTP lot 11\.pdf \(4\)\./)).toBeInTheDocument();
+  });
+
+  it("says on the one line of « Chiffrage » that passages of the CCTP were withheld, their piece under the fold", async () => {
+    const data = blocked({ coverage: { plansRetained: 1, plansOmitted: [], referencesOmitted: [],
+      referencesWithheld: [{ name: "CCTP lot 9.pdf", passages: 3 }] } });
+    read.mockResolvedValue({ ok: true, data });
+    show(data, true, vi.fn(), true);
+    expect(screen.getByText(/passages chiffrés du CCTP non transmis$/)).toBeVisible();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Détails et actions du métré" }));
+    expect(screen.getByText(/gardés pour la comparaison : CCTP lot 9\.pdf \(3\)\./)).toBeVisible();
   });
 
   // A reading of eleven plans: its state once (the badge), what to do once, one muted line of facts, one review in ink

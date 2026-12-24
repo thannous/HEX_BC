@@ -402,8 +402,12 @@ describe("Atelier TI-772", () => {
     }
     const tableQuery = new URLSearchParams({ posteSection: SDK_LOT, posteGap: "review", posteDecision: "accepted" });
     await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff?${tableQuery}`);
-    const accepted = screen.getByRole("table", "Postes du métré").getByRole("link", SDK_RESOLVED, { exact: true });
-    await accepted.press("Enter");
+    const table = screen.getByRole("table", "Postes du métré");
+    // « Voir page 2 » opens the proof in the Atelier. Whichever of the line's links was followed, the way back gives the
+    // keyboard to its designation.
+    const accepted = table.getByRole("link", `Détail de « ${SDK_RESOLVED} » sur le plan`, { exact: true });
+    const proof = table.getByRole("link", `Voir page 2 : « ${SDK_RESOLVED} »`, { exact: true });
+    await proof.press("Enter");
     await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
     await expect(locator("[data-workshop-frame] canvas:not([hidden])").first()).toBeVisible();
     await screen.getByRole("link", "Revenir aux postes", { exact: true }).press("Enter");
@@ -414,21 +418,21 @@ describe("Atelier TI-772", () => {
 
     let schemas: Tool[] = [];
     if (useWebMcp) {
-      await accepted.press("Enter");
+      await proof.press("Enter");
       await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
-      const table = await nativeChecks(browser);
+      const tools = await nativeChecks(browser);
       // The link opens the Atelier from the table. The image label can precede its first paint.
-      await expect.poll(() => table.call("lire_contexte_metre", {})).toMatchObject({ vue: "atelier", libellePoste: SDK_RESOLVED,
+      await expect.poll(() => tools.call("lire_contexte_metre", {})).toMatchObject({ vue: "atelier", libellePoste: SDK_RESOLVED,
         affaire: "Maison des Ormes · Atelier fictif", feuille: { nom: fixture.plans[0].name, page: 2, affiche: true } });
-      expect(await table.call("auditer_metre", {})).toMatchObject({ total: 3, ecarts: 2, ecartsEnAttente: 1 });
-      const filtered = await table.call("filtrer_ecarts_metre", {});
+      expect(await tools.call("auditer_metre", {})).toMatchObject({ total: 3, ecarts: 2, ecartsEnAttente: 1 });
+      const filtered = await tools.call("filtrer_ecarts_metre", {});
       expect(filtered).toMatchObject({ total: 1, lignes: [{ libelle: SDK_UNRESOLVED }] });
       if (!("lignes" in filtered)) throw new Error("Le tableau ne présente pas de poste.");
       const item = filtered.lignes[0].poste;
-      const readings = await table.call("lister_preuves_poste", { poste: item });
+      const readings = await tools.call("lister_preuves_poste", { poste: item });
       const selected = "preuves" in readings && readings.preuves.find(p => p.page === 2);
       if (!selected || !selected.preuve) throw new Error("La preuve du tableau est introuvable.");
-      expect(await table.call("ouvrir_preuve_ecart", { poste: item, preuve: selected.preuve })).toMatchObject({
+      expect(await tools.call("ouvrir_preuve_ecart", { poste: item, preuve: selected.preuve })).toMatchObject({
         poste: item, mesure: 105, plan: { nom: fixture.plans[0].name, page: 2, affiche: true },
       });
     }

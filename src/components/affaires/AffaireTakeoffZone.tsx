@@ -450,7 +450,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       {facts.length > 0 ? <DefinitionList items={facts} className="border-t border-border-subtle pt-4 [&_dd]:min-w-0" /> : null}
       {withheldPassages.length > 0 ? (
         <p className="text-xs text-muted-foreground">
-          Passages chiffrés du CCTP non transmis au lecteur : {withheldPassages
+          Passages chiffrés du CCTP non transmis au lecteur de plans, gardés pour la comparaison : {withheldPassages
             .map((piece) => `${piece.name} (${piece.passages})`).join(", ")}.
         </p>
       ) : null}
@@ -542,7 +542,8 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     // What the reading lacks stays on the line; which piece, and why, is under the fold.
     const line = [factText,
       omitted.length > 0 ? plural(omitted.length, "pièce non lue", "pièces non lues") : null,
-      unreadPages.length > 0 ? "CCTP lu en partie" : null];
+      unreadPages.length > 0 ? "CCTP lu en partie" : null,
+      withheldPassages.length > 0 ? "passages chiffrés du CCTP non transmis" : null];
     return (
       <section {...frame}>
         <div className="flex items-start justify-between gap-4">

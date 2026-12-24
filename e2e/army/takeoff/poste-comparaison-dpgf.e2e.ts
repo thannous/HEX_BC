@@ -168,10 +168,16 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       await expect(row(PVC)).toContainText("13,7 ml de plus");
       const compared = (gap: string, planned: string) => [
         { [COLUMNS[0]]: { text: "27,4 ml", links: ["Voir page 2"] }, [COLUMNS[1]]: { text: `${PVC_CODE} · ${planned}`, links: [] },
-          [COLUMNS[2]]: { text: gap, links: ["Examiner l’écart"] }, [COLUMNS[3]]: { text: "À décider", links: [] } },
+          [COLUMNS[2]]: { text: gap, links: ["Examiner l’écart"] }, [COLUMNS[3]]: { text: "—", links: [] } },
         { [COLUMNS[0]]: { text: "À vérifier", links: [] }, [COLUMNS[1]]: { text: "C6.2 · 4 u", links: [] },
-          [COLUMNS[2]]: { text: "—", links: [] }, [COLUMNS[3]]: { text: "À décider", links: [] } },
+          [COLUMNS[2]]: { text: "—", links: [] }, [COLUMNS[3]]: { text: "—", links: [] } },
       ];
+      // Nothing is retained yet: « Décision » says each line is still to decide.
+      const expectUndecided = async () => {
+        for (const label of [PVC, ROBINET]) {
+          await expect(row(label).getByRole("cell", "À décider", { exact: true })).toBeVisible();
+        }
+      };
       const openProof = async () => {
         await row(PVC).getByRole("link", `Voir page 2 : « ${PVC} »`, { exact: true }).click();
         await expect(ui.browser).toHaveURL(new RegExp(`[?&]ligne=${ids[PVC]}(?:&|$)`));
@@ -180,6 +186,7 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       };
       const first = await comparisonCells(ui, [ids[PVC], ids[ROBINET]]);
       expect(first).toEqual(compared("13,7 ml de plus · +100 %", "13,7 ml"));
+      await expectUndecided();
       // The quantity an acceptance would retain is out of line with the DPGF too: said apart, under its own name.
       // Read where the width puts it: in « Motifs », or under the designation once « Motifs » has folded.
       await expect(row(PVC).getByText("Quantité à retenir : écart à la DPGF à vérifier (13,7 ml de plus · +100 %)",
@@ -213,6 +220,7 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       await ui.app.open(address);
       await expect(row(PVC)).toContainText("12,1 ml de plus");
       expect(await comparisonCells(ui, [ids[PVC], ids[ROBINET]])).toEqual(compared("12,1 ml de plus · +79,08 %", "15,3 ml"));
+      await expectUndecided();
       await openProof();
 
       // The member retains the reading despite the gap: the reading and the gap stay on screen, beside what is retained.

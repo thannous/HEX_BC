@@ -114,7 +114,7 @@ armyTest("LVL01 the cadrage reads the building's levels, the member completes th
   await section.getByText("Niveaux du bâtiment", { exact: true }).click();
   await expect(names()).toHaveCount(9);
   await expect(section.getByLabel("Altitude du niveau RDC", { exact: true })).toHaveValue("31,25");
-  await expect(section.getByText(/feuille\(s\) lue\(s\)/)).toHaveCount(0);
+  await expect(section.getByText(/feuilles? lues?/)).toHaveCount(0);
   await expect(section.getByRole("button", "Enregistrer les niveaux", { exact: true })).toBeDisabled();
   expect((await stored()).revision).toBe(1);
   expect(await jobs.list()).toEqual([]);

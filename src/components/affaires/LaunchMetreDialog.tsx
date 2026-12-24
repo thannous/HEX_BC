@@ -181,7 +181,7 @@ function buildVersionOptions(input: {
       helper:
         input.currentVersion.status === "draft"
           ? `Rattaché au brouillon ${versionBusinessLabel(input.currentVersion.versionNumber)}.`
-          : `Un nouveau brouillon sera créé depuis ${versionBusinessLabel(input.currentVersion.versionNumber)} avant lancement.`,
+          : `Un brouillon sera créé depuis ${versionBusinessLabel(input.currentVersion.versionNumber)}.`,
     });
   }
 

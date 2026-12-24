@@ -357,7 +357,8 @@ async function printedLayout(ui: Ui, versionId: string, query: string) {
       .find((row) => text(row.querySelector("dt")) === "Total HT brut");
     const buttons = Array.from(document.querySelectorAll("button")).map(text);
     return {
-      configuration: Array.from(document.querySelectorAll("span")).map(text).find((value) => value.startsWith("Configuration :")) ?? null,
+      // The line under the page's title, outside the printed copy.
+      configuration: Array.from(document.querySelectorAll(".no-print .page-head-facts")).map(text).find((value) => value.startsWith("Configuration :")) ?? null,
       headings: Array.from(table?.querySelectorAll("thead th") ?? []).map(text),
       rows: Array.from(table?.querySelectorAll("tbody tr") ?? []).map((row) => {
         const cells = Array.from(row.querySelectorAll("td"));

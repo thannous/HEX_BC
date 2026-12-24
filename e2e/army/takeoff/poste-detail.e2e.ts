@@ -430,7 +430,7 @@ describe("Détail du poste", () => {
       entry = await enterQuantity();
       await entry.getByLabel("Source de la quantité", { exact: true }).selectOption({ value: "site_survey" });
       await expect(entry.getByLabel("Note (facultative)", { exact: true })).toBeVisible();
-      await expect(entry.getByText(/La même note est écrite sur chaque poste/)).toHaveCount(0);
+      await expect(entry.getByText(/Cette note sera écrite sur chaque poste/)).toHaveCount(0);
       const saveEntry = entry.getByRole("button", "Enregistrer", { exact: true });
       await expect(saveEntry).toBeEnabled();
       expect(await countOwnedReviewEvents(seeded.projectId)).toBe(eventsBeforeEntry);
