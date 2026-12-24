@@ -37,11 +37,12 @@ import {
   type MergeOneImportResult,
   type MergeOneWorkbookImportInput,
 } from "@/lib/catalogue/mergeone-workbook-contract";
+import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { readArticleLayingValues } from "@/lib/estimates/assembly-article-link";
+import type { Database, Json } from "@/types/database";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type RuntimeSupabase = SupabaseClient<any>;
+type RuntimeSupabase = SupabaseClient<Database>;
 
 /**
  * Re-import of a MergeOne workbook (POST /api/catalogue/mergeone-workbook/preview and /import). The browser reads the
@@ -72,7 +73,7 @@ function checkFile(input: MergeOneWorkbookImportInput) {
 async function readContext() {
   try {
     const context = await asCatalogueError(() => getAuthenticatedTenantContext());
-    return { ...context, supabase: context.supabase as unknown as RuntimeSupabase };
+    return { ...context, supabase: context.supabase };
   } catch (error) {
     if (error instanceof CatalogueApiError && error.status === 401) {
       refuse(403, "UNAUTHORIZED", "Authentification requise.");
@@ -91,13 +92,10 @@ type ProductRow = {
   unit_price_cents: number; reference_price_validation_id: string | null; is_active: boolean; updated_at: string;
   created_by: string | null;
 };
-const PRODUCT_COLUMNS = "id, reference, designation, supply_type_id, product_type, material, grade, dimensions, standard, " +
-  "unit, unit_price_cents, reference_price_validation_id, is_active, updated_at, created_by, " +
-  "labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo";
+const PRODUCT_COLUMNS = "id, reference, designation, supply_type_id, product_type, material, grade, dimensions, standard, unit, unit_price_cents, reference_price_validation_id, is_active, updated_at, created_by, labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo";
 
 type PriceRow = Omit<PlanPrice, "can_edit">;
-const PRICE_COLUMNS = "id, product_id, supplier_id, supplier_sku, unit_price_cents, unit, currency, min_quantity, " +
-  "valid_from, valid_to, notes, is_active, updated_at, zero_price_kind, estimate_units_per_purchase_unit";
+const PRICE_COLUMNS = "id, product_id, supplier_id, supplier_sku, unit_price_cents, unit, currency, min_quantity, valid_from, valid_to, notes, is_active, updated_at, zero_price_kind, estimate_units_per_purchase_unit";
 
 const sheetRows = (input: MergeOneWorkbookImportInput, key: MergeOneDataSheetKey) => input.sheets[key]?.rows;
 
@@ -134,7 +132,7 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
       .eq("tenant_id", tenantId).in("id", ids)),
     readAllRowsInChunks(references, (keys) => supabase.from("products").select(PRODUCT_COLUMNS, { count: "exact" })
       .eq("tenant_id", tenantId).in("reference_normalized", keys)),
-    tenantRole === "engineer" ? readEngineersCanEditShared(supabase as never, tenantId) : Promise.resolve(false),
+    tenantRole === "engineer" ? readEngineersCanEditShared(supabase, tenantId) : Promise.resolve(false),
     articleRoles ? rolesRead : { data: [], error: null },
   ]);
   if (families.error) readFailed(families.error as PostgrestError, "Impossible de lire les familles.");
@@ -144,7 +142,7 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
   if (roles.error) readFailed(roles.error as PostgrestError, "Impossible de lire les rôles de main-d’œuvre des articles.");
 
   const products = new Map<string, ProductRow>();
-  for (const product of [...(byId.data ?? []), ...(byReference.data ?? [])] as unknown as ProductRow[]) products.set(product.id, product);
+  for (const product of [...byId.data ?? [], ...byReference.data ?? []]) products.set(product.id, product);
   const productIds = [...products.keys()];
 
   const readSupplierItems = (ids: readonly string[]) => readAllRowsInChunks(ids, (chunk) => supabase
@@ -167,7 +165,7 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
   // A tariff named by its ID may belong to an article the file names without a reference: its supplier reference
   // (the SKU the export falls back to) is read too, or the unchanged row would be refused.
   const known = new Set(productIds);
-  const tariffProductIds = [...new Set(((pricesById.data ?? []) as unknown as PriceRow[])
+  const tariffProductIds = [...new Set((pricesById.data ?? [])
     .map((price) => price.product_id).filter((id) => !known.has(id)))];
   const tariffItems = await readSupplierItems(tariffProductIds);
   if (tariffItems.error) readFailed(tariffItems.error as PostgrestError, "Impossible de lire les références fournisseurs.");
@@ -176,7 +174,7 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
   const access = buildCatalogueAccess({ userId, role: tenantRole, engineersCanEditShared });
   const withPackagings = new Set(((packagings.data ?? []) as Array<{ product_id: string }>).map((row) => row.product_id));
   const prices = new Map<string, PriceRow>();
-  for (const price of [...(pricesById.data ?? []), ...(pricesByProduct.data ?? [])] as unknown as PriceRow[]) prices.set(price.id, price);
+  for (const price of [...pricesById.data ?? [], ...pricesByProduct.data ?? []]) prices.set(price.id, price);
   const byIdOrder = <T extends { id: string }>(rows: Iterable<T>) => [...rows].sort((a, b) => a.id.localeCompare(b.id));
 
   const catalogue: PlanSnapshot = {
@@ -225,7 +223,7 @@ async function loadKitSnapshot(
   if (library.error) readFailed(library.error as PostgrestError, "Impossible de lire les ouvrages du fichier.");
   if (roles.error) readFailed(roles.error as PostgrestError, "Impossible de lire vos rôles de main-d’œuvre.");
   type KitRow = KitPlanSnapshot["kits"][number];
-  const allKits = (library.data ?? []) as unknown as KitRow[];
+  const allKits = (library.data ?? []) as KitRow[];
   const ids = new Set(lookups.kitIds);
   const codes = new Set(lookups.kitCodes.map(workbookKey));
   const kits = new Map(allKits
@@ -234,8 +232,7 @@ async function loadKitSnapshot(
   const kitIds = [...kits.keys()];
   const [items, members] = await Promise.all([
     readAllRowsInChunks(kitIds, (ids) => supabase.from("estimate_assembly_items")
-      .select("id, assembly_id, position, cost_type, product_id, title, default_quantity, unit, k_fo, k_mo, h_mo, labor_role_id, " +
-        "supply_type_id, unit_cost_ht_cents, loss_coeff_bp, yield_value, yield_unit, source_metadata", { count: "exact" })
+      .select("id, assembly_id, position, cost_type, product_id, title, default_quantity, unit, k_fo, k_mo, h_mo, labor_role_id, supply_type_id, unit_cost_ht_cents, loss_coeff_bp, yield_value, yield_unit, source_metadata", { count: "exact" })
       .eq("tenant_id", tenantId).in("assembly_id", ids)),
     readAllRowsInChunks(kitIds, (ids) => supabase.from("estimate_assembly_members")
       .select("id, parent_assembly_id, child_assembly_id, quantity, position", { count: "exact" })
@@ -244,13 +241,13 @@ async function loadKitSnapshot(
   if (items.error) readFailed(items.error as PostgrestError, "Impossible de lire les lignes des ouvrages du fichier.");
   if (members.error) readFailed(members.error as PostgrestError, "Impossible de lire les sous-ouvrages du fichier.");
   const byIdOrder = <T extends { id: string }>(rows: Iterable<T>) => [...rows].sort((a, b) => a.id.localeCompare(b.id));
-  const linkedIds = [...new Set(((items.data ?? []) as unknown as Array<{ product_id: string | null }>).flatMap((item) => item.product_id ? [item.product_id] : []))];
+  const linkedIds = [...new Set((items.data ?? []).flatMap((item) => item.product_id ? [item.product_id] : []))];
   const linked = await readAllRowsInChunks(linkedIds, (ids) => supabase.from("products")
     .select("id, reference, designation, unit, unit_price_cents", { count: "exact" }).eq("tenant_id", tenantId).in("id", ids));
   if (linked.error) readFailed(linked.error as PostgrestError, "Impossible de lire les articles des ouvrages.");
   return {
     kits: byIdOrder(allKits),
-    items: byIdOrder((items.data ?? []) as unknown as KitPlanSnapshot["items"]),
+    items: byIdOrder(items.data ?? []),
     members: byIdOrder((members.data ?? []) as KitPlanSnapshot["members"]),
     laborRoles: byIdOrder((roles.data ?? []) as KitPlanSnapshot["laborRoles"]),
     userId,
@@ -327,8 +324,8 @@ export async function importMergeOneWorkbook(rawInput: MergeOneWorkbookImportInp
   };
   const { data, error } = await plan.supabase.rpc("import_mergeone_workbook_batch", {
     p_tenant_id: plan.tenantId,
-    p_payload: payload,
-    p_source_name: input.source_name || null,
+    p_payload: payload as unknown as Json,
+    p_source_name: nullable(input.source_name || null),
   });
   if (error) throw mapImportError(error);
   return mergeOneImportResultSchema.parse(data);

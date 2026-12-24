@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -19,9 +20,9 @@ import { listSupplyTypes } from "@/lib/catalogue/supply-types-server";
 import { CatalogueApiError, asCatalogueError } from "@/lib/catalogue/server";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { foldWords } from "@/lib/text/fold";
+import type { Database } from "@/types/database";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type RuntimeSupabase = SupabaseClient<any>;
+type RuntimeSupabase = SupabaseClient<Database>;
 
 const MAX_TEMPLATE_ROWS = 5000;
 const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date attendue au format AAAA-MM-JJ.");
@@ -252,7 +253,7 @@ function mapDatabaseError(error: PostgrestError, fallbackMessage: string) {
 async function getImportContext() {
   try {
     const { supabase, tenantId, tenantRole } = await asCatalogueError(() => getAuthenticatedTenantContext());
-    return { supabase: supabase as unknown as RuntimeSupabase, tenantId, tenantRole };
+    return { supabase, tenantId, tenantRole };
   } catch (error) {
     // The importer's own wording, as before #620: the shared context words a missing session in English.
     if (error instanceof CatalogueApiError && error.status === 401) {
@@ -674,7 +675,7 @@ export async function importProductPriceTemplate(
     target_tenant_id: plan.tenantId,
     expected_created_prices: prices.length,
     expected_retained_prices: retainedPrices,
-    source_name: input.source_name || null,
+    source_name: nullable(input.source_name || null),
     file_price_count: plan.priceRows.length,
   });
 

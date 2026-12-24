@@ -1,6 +1,7 @@
 import type { Supabase } from "@/lib/takeoff/processing-context";
 import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
 import { toNonEmptyString } from "@/lib/value-guards";
+import type { Database, Json } from "@/types/database";
 
 async function upsertDetectedPlanFilePageCount(input: {
   supabase: Supabase;
@@ -14,10 +15,10 @@ async function upsertDetectedPlanFilePageCount(input: {
   }
 
   const { data, error } = await input.supabase
-    .from("plan_files" as never)
-    .select("id, page_count, metadata" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("file_path" as never, sourceFilePath as never)
+    .from("plan_files")
+    .select("id, page_count, metadata")
+    .eq("tenant_id", input.tenantId)
+    .eq("file_path", sourceFilePath)
     .maybeSingle();
 
   if (error) {
@@ -52,12 +53,12 @@ async function upsertDetectedPlanFilePageCount(input: {
       ? (row.metadata as Record<string, unknown>)
       : {};
 
-  const updatePayload: Record<string, unknown> = {
+  const updatePayload: Database["public"]["Tables"]["plan_files"]["Update"] = {
     metadata: {
       ...existingMetadata,
       detected_page_count: input.pageCount,
       detected_page_count_at: new Date().toISOString(),
-    },
+    } as NonNullable<Json>,
   };
 
   if (currentPageCount !== input.pageCount) {
@@ -65,10 +66,10 @@ async function upsertDetectedPlanFilePageCount(input: {
   }
 
   const { error: updateError } = await input.supabase
-    .from("plan_files" as never)
-    .update(updatePayload as never)
-    .eq("id" as never, planFileId as never)
-    .eq("tenant_id" as never, input.tenantId as never);
+    .from("plan_files")
+    .update(updatePayload)
+    .eq("id", planFileId)
+    .eq("tenant_id", input.tenantId);
 
   if (updateError) {
     console.error("Impossible de persister page_count sur plan_files.", {

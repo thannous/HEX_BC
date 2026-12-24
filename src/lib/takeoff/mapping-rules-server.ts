@@ -21,10 +21,12 @@ import type {
   TakeoffMappingRulesListResponse,
   UpdateTakeoffMappingRuleInput,
 } from "@/lib/takeoff/types";
+import { selectColumns } from "@/lib/supabase/select-columns";
+import type { Database, Json } from "@/types/database";
 
 const TAKEOFF_TENANT_ADMIN_ROLE = "admin";
 
-const TAKEOFF_MAPPING_RULES_SELECT = [
+const TAKEOFF_MAPPING_RULES_SELECT = selectColumns(
   "id",
   "tenant_id",
   "created_at",
@@ -37,7 +39,7 @@ const TAKEOFF_MAPPING_RULES_SELECT = [
   "action_params",
   "priority",
   "is_active",
-].join(", ");
+);
 
 type TakeoffMappingRuleRow = {
   id: string;
@@ -95,19 +97,21 @@ function assertRegexMatchPatternIsValid(matchType: string, matchPattern: string)
   }
 }
 
+type MappingRules = Database["public"]["Tables"]["takeoff_mapping_rules"];
+
 function buildTakeoffMappingRuleInsertPayload(input: {
   tenantId: string;
   userId: string;
   rule: CreateTakeoffMappingRuleInput;
 }) {
-  const payload: Record<string, unknown> = {
+  const payload: MappingRules["Insert"] = {
     tenant_id: input.tenantId,
     created_by: input.userId,
     name: input.rule.name,
     match_pattern: input.rule.match_pattern,
     match_type: input.rule.match_type,
     action: input.rule.action,
-    action_params: input.rule.action_params,
+    action_params: input.rule.action_params as NonNullable<Json>,
   };
 
   if ("priority" in input.rule) {
@@ -122,13 +126,13 @@ function buildTakeoffMappingRuleInsertPayload(input: {
 }
 
 function buildTakeoffMappingRuleUpdatePayload(input: UpdateTakeoffMappingRuleInput) {
-  const payload: Record<string, unknown> = {};
+  const payload: MappingRules["Update"] = {};
 
   if ("name" in input) payload.name = input.name;
   if ("match_pattern" in input) payload.match_pattern = input.match_pattern;
   if ("match_type" in input) payload.match_type = input.match_type;
   if ("action" in input) payload.action = input.action;
-  if ("action_params" in input) payload.action_params = input.action_params;
+  if ("action_params" in input) payload.action_params = input.action_params as NonNullable<Json>;
   if ("priority" in input) payload.priority = input.priority;
   if ("is_active" in input) payload.is_active = input.is_active;
 
@@ -141,12 +145,12 @@ export async function listActiveTakeoffMappingRules(input: {
 }): Promise<TakeoffMappingRule[]> {
   // Read in full, page by page in their order of application: a tenant may hold more rules than one response.
   const { data, error } = await readAllRows(() => input.supabase
-    .from("takeoff_mapping_rules" as never)
-    .select(TAKEOFF_MAPPING_RULES_SELECT as never, { count: "exact" })
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("is_active" as never, true as never)
-    .order("priority" as never, { ascending: true })
-    .order("created_at" as never, { ascending: true }));
+    .from("takeoff_mapping_rules")
+    .select(TAKEOFF_MAPPING_RULES_SELECT, { count: "exact" })
+    .eq("tenant_id", input.tenantId)
+    .eq("is_active", true)
+    .order("priority", { ascending: true })
+    .order("created_at", { ascending: true }));
 
   if (error) {
     throw toTakeoffError(
@@ -168,11 +172,11 @@ export async function listTakeoffMappingRules(): Promise<TakeoffMappingRulesList
   assertTakeoffMappingRulesAdminRole(tenantRole);
 
   const { data, error } = await supabase
-    .from("takeoff_mapping_rules" as never)
-    .select(TAKEOFF_MAPPING_RULES_SELECT as never)
-    .eq("tenant_id" as never, tenantId as never)
-    .order("priority" as never, { ascending: true })
-    .order("created_at" as never, { ascending: true });
+    .from("takeoff_mapping_rules")
+    .select(TAKEOFF_MAPPING_RULES_SELECT)
+    .eq("tenant_id", tenantId)
+    .order("priority", { ascending: true })
+    .order("created_at", { ascending: true });
 
   if (error) {
     throw mapSupabaseError(
@@ -204,9 +208,9 @@ export async function createTakeoffMappingRule(
   });
 
   const { data, error } = await supabase
-    .from("takeoff_mapping_rules" as never)
-    .insert(insertPayload as never)
-    .select(TAKEOFF_MAPPING_RULES_SELECT as never)
+    .from("takeoff_mapping_rules")
+    .insert(insertPayload)
+    .select(TAKEOFF_MAPPING_RULES_SELECT)
     .single();
 
   if (error || !data) {
@@ -233,10 +237,10 @@ export async function updateTakeoffMappingRule(
   assertTakeoffMappingRulesAdminRole(tenantRole);
 
   const { data: existingRule, error: existingRuleError } = await supabase
-    .from("takeoff_mapping_rules" as never)
-    .select(TAKEOFF_MAPPING_RULES_SELECT as never)
-    .eq("tenant_id" as never, tenantId as never)
-    .eq("id" as never, ruleId as never)
+    .from("takeoff_mapping_rules")
+    .select(TAKEOFF_MAPPING_RULES_SELECT)
+    .eq("tenant_id", tenantId)
+    .eq("id", ruleId)
     .maybeSingle();
 
   if (existingRuleError) {
@@ -258,11 +262,11 @@ export async function updateTakeoffMappingRule(
 
   const payload = buildTakeoffMappingRuleUpdatePayload(input);
   const { data, error } = await supabase
-    .from("takeoff_mapping_rules" as never)
-    .update(payload as never)
-    .eq("tenant_id" as never, tenantId as never)
-    .eq("id" as never, ruleId as never)
-    .select(TAKEOFF_MAPPING_RULES_SELECT as never)
+    .from("takeoff_mapping_rules")
+    .update(payload)
+    .eq("tenant_id", tenantId)
+    .eq("id", ruleId)
+    .select(TAKEOFF_MAPPING_RULES_SELECT)
     .single();
 
   if (error || !data) {
@@ -288,10 +292,10 @@ export async function deleteTakeoffMappingRule(
   assertTakeoffMappingRulesAdminRole(tenantRole);
 
   const { data: existingRule, error: existingRuleError } = await supabase
-    .from("takeoff_mapping_rules" as never)
-    .select("id" as never)
-    .eq("tenant_id" as never, tenantId as never)
-    .eq("id" as never, ruleId as never)
+    .from("takeoff_mapping_rules")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("id", ruleId)
     .maybeSingle();
 
   if (existingRuleError) {
@@ -306,10 +310,10 @@ export async function deleteTakeoffMappingRule(
   }
 
   const { error } = await supabase
-    .from("takeoff_mapping_rules" as never)
+    .from("takeoff_mapping_rules")
     .delete()
-    .eq("tenant_id" as never, tenantId as never)
-    .eq("id" as never, ruleId as never);
+    .eq("tenant_id", tenantId)
+    .eq("id", ruleId);
 
   if (error) {
     throw mapSupabaseError(

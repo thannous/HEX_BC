@@ -47,6 +47,7 @@ import {
   loadMappedImportRowsForPreview,
 } from "@/lib/mappings/server";
 import { mappingRecordSchema } from "@/lib/mappings/schemas";
+import { nullable } from "@/lib/supabase/nullable";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { ImportStructureDecision } from "@/lib/imports/structure";
@@ -327,7 +328,7 @@ async function recordMappingOnlyConfirmation(input: {
       p_import_id: input.importId,
       p_mapping_id: input.mappingId,
       p_project_id: input.projectId as string,
-      p_estimate_version_id: null as unknown as string,
+      p_estimate_version_id: nullable<string>(null),
       p_decisions: input.decisions as unknown as Json,
       p_exclusions: input.exclusions as unknown as Json,
       p_mapped_row_ids: input.mappedRowIds,

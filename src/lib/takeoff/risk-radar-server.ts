@@ -93,7 +93,7 @@ async function syncTakeoffRiskRadarProjection(input: {
     projectUserId: versionContext.project_user_id, authorizedVersion: versionContext,
   });
   const rulesEvaluation = await evaluateRules({
-    supabase: input.supabase as never,
+    supabase: input.supabase,
     tenantId: input.tenantId,
     fixedDiscountEvidence,
     version: {

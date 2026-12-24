@@ -41,7 +41,7 @@ export async function deleteIntakeDocumentCopy({ context, project }: Access, doc
   let intakeRemoved = false;
   // The reserved piece leaves the principal role at once, so the refresh can promote its
   // successor under the one-principal-per-kind index.
-  const reservation = await database.from("affaire_intake_documents").update({ deletion_token: token, deletion_started_at: new Date(now).toISOString(), document_priority: "secondary" } as never)
+  const reservation = await database.from("affaire_intake_documents").update({ deletion_token: token, deletion_started_at: new Date(now).toISOString(), document_priority: "secondary" })
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", documentId)
     .is("deleted_at", null).eq("updated_at", document.updated_at).select("id");
   if (reservation.error || !(reservation.data as unknown[])?.length) {
@@ -76,7 +76,7 @@ export async function deleteIntakeDocumentCopy({ context, project }: Access, doc
         const renewed = randomUUID();
         const generation = await database.from("affaire_intake_documents").update({
           deletion_token: renewed, deletion_started_at: new Date().toISOString(), plan_copy_generation: randomUUID(),
-        } as never).eq("tenant_id", context.tenantId).eq("project_id", project.id)
+        }).eq("tenant_id", context.tenantId).eq("project_id", project.id)
           .eq("id", documentId).eq("deletion_token", token).select("id");
         if (generation.error || !(generation.data as unknown[])?.length) {
           throw new DriveStoreError(409, "Une autre suppression a repris cette pièce. Actualisez le dossier.");
@@ -92,7 +92,7 @@ export async function deleteIntakeDocumentCopy({ context, project }: Access, doc
     intakeRemoved = true;
     // A reserved row only changes with its token: rotating it renews the lease for the refresh.
     const renewed = randomUUID();
-    const lease = await database.from("affaire_intake_documents").update({ deletion_token: renewed, deletion_started_at: new Date().toISOString() } as never)
+    const lease = await database.from("affaire_intake_documents").update({ deletion_token: renewed, deletion_started_at: new Date().toISOString() })
       .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", documentId).eq("deletion_token", token).select("id");
     if (lease.error || !(lease.data as unknown[])?.length) throw new DriveStoreError(409, "Une autre suppression a repris cette pièce. Actualisez le dossier.");
     token = renewed;
@@ -109,13 +109,13 @@ export async function deleteIntakeDocumentCopy({ context, project }: Access, doc
       document_priority: "secondary", rejection_reason: document.source_provider === "google_drive"
         ? "Lien Google Drive retiré de l’affaire par l’utilisateur." : "Copie supprimée de l’affaire par l’utilisateur.",
       classification_status: "failed",
-    } as never).eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", documentId).eq("deletion_token", token).select("id");
+    }).eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", documentId).eq("deletion_token", token).select("id");
     if (deleted.error || !(deleted.data as unknown[])?.length) {
       throw new DriveStoreError(500, "Fichier retiré du stockage ; actualisation du dossier interrompue. Reprenez la suppression.");
     }
     return { documentId, deleted: true as const };
   } catch (error) {
-    const release = (restored: Record<string, unknown>) => database.from("affaire_intake_documents").update({ deletion_token: null, deletion_started_at: null, ...restored } as never)
+    const release = (restored: Record<string, unknown>) => database.from("affaire_intake_documents").update({ deletion_token: null, deletion_started_at: null, ...restored })
       .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", documentId).eq("deletion_token", token);
     // With its bytes still in place the piece keeps the principal role it had, unless a concurrent
     // sync already gave that role to another piece (unique index): it is then released as secondary.

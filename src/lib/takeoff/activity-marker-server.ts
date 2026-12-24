@@ -10,6 +10,7 @@ import { TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS, type TakeoffActivityPace } from "@/l
 import { takeoffActivityPace, type TakeoffPaceJob, type TakeoffPaceRequest } from "@/lib/takeoff/activity-pace";
 import { isTakeoffLaunchRequestSetAside } from "@/lib/takeoff/launch-request";
 import { readTakeoffExecution } from "@/lib/takeoff/resume-viewer-server";
+import type { Database } from "@/types/database";
 
 export type { TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
 
@@ -106,6 +107,7 @@ async function readMarkerRow(tenantId: string, projectId: string) {
     "document_last:affaire_intake_documents!affaire_intake_documents_project_id_fkey(updated_at)",
     // The brief's state: the zone offers to launch a brief confirmed without a request (never its text).
     "brief:affaire_briefs!affaire_briefs_project_id_fkey(status)",
+    // Typing this list costs 45 s of type checking: its columns stay unchecked, and MarkerRow describes the answer.
   ].join(", ") as "id")
     .eq("tenant_id", tenantId).eq("id", projectId)
     .in("open.state", [...OPEN_STATES])
@@ -149,6 +151,10 @@ async function inTurn<T>(calls: ReadonlyArray<() => Promise<T>>): Promise<T[]> {
   return answers;
 }
 
+type Functions = Database["public"]["Functions"];
+type ClockFunction = "takeoff_launch_request_action" | "takeoff_launch_request_can_start" | "takeoff_running_analysis_outside_request"
+  | "takeoff_launch_is_active" | "takeoff_plan_dispatch_is_active";
+
 /**
  * What the screens show that the database decides by its own clock, read from the database's own functions:
  * - the gesture it offers this member on the request shown (« Prendre en charge », « Reprendre »: 15 minutes after its
@@ -163,13 +169,13 @@ async function readClockFacts(tenantId: string, projectId: string, userId: strin
   const service = createServiceRoleClient();
   const gesture = shown && ["evaluating", "not_eligible", "blocked"].includes(shown.state);
   const retrying = (row.moving ?? []).some((job) => job.launch_request_id === null && job.status === "failed");
-  const rpc = async (name: string, args?: Record<string, unknown>) => {
-    const { data, error } = await service.rpc(name as never, args as never);
+  const rpc = async <Name extends ClockFunction>(name: Name, args?: Functions[Name]["Args"]) => {
+    const { data, error } = await service.rpc(name, args);
     if (error) throw mapSupabaseError(error, "Impossible de lire le métré de l’affaire.");
     return data as unknown;
   };
   const now = Date.now();
-  const activation = async (name: string, handed: boolean | Promise<boolean> | undefined) => {
+  const activation = async (name: "takeoff_launch_is_active" | "takeoff_plan_dispatch_is_active", handed: boolean | Promise<boolean> | undefined) => {
     // Read by the payload (the zone reads them for itself): the same answer, kept as this server's.
     if (handed !== undefined) {
       const value = await handed;

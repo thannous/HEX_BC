@@ -1,4 +1,5 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -13,42 +14,11 @@ import {
   type TakeoffLineEvidenceSyncPlan,
 } from "@/lib/takeoff/evidence-preparation";
 import { isRecord } from "@/lib/value-guards";
+import type { Database } from "@/types/database";
 
-type EvidenceSelectResult = {
-  count?: number | null;
-  data: unknown[] | null;
-  error: unknown | null;
-};
+export type EvidenceSupabaseClient = SupabaseClient<Database>;
+type EvidenceStoredInsert = Database["public"]["Tables"]["estimate_line_evidences"]["Insert"];
 
-type EvidenceMutationResult = {
-  error: unknown | null;
-};
-
-type EvidenceSupabaseSelectBuilder = PromiseLike<EvidenceSelectResult> & {
-  eq: (column: string, value: unknown) => EvidenceSupabaseSelectBuilder;
-  in: (column: string, values: unknown[]) => EvidenceSupabaseSelectBuilder;
-  is: (column: string, value: unknown) => EvidenceSupabaseSelectBuilder;
-  order: (
-    column: string,
-    options?: { ascending?: boolean }
-  ) => EvidenceSupabaseSelectBuilder;
-  range: (from: number, to: number) => EvidenceSupabaseSelectBuilder;
-};
-
-type EvidenceSupabaseUpdateBuilder = {
-  eq: (column: string, value: unknown) => EvidenceSupabaseUpdateBuilder;
-  in: (column: string, values: unknown[]) => Promise<EvidenceMutationResult>;
-};
-
-type EvidenceSupabaseTable = {
-  select: (columns: string, options?: { count: "exact" }) => EvidenceSupabaseSelectBuilder;
-  update?: (payload: Record<string, unknown>) => EvidenceSupabaseUpdateBuilder;
-  insert?: (payload: Record<string, unknown>[]) => Promise<EvidenceMutationResult>;
-};
-
-export type EvidenceSupabaseClient = {
-  from: (table: string) => EvidenceSupabaseTable;
-};
 function asNullableString(value: unknown) {
   return typeof value === "string" && value.trim().length > 0 ? value : null;
 }
@@ -71,7 +41,7 @@ export async function listSupplierPriceEvidenceRows(input: {
 
   if (error) {
     throw toTakeoffError(
-      mapSupabaseError(error as never, "Impossible de charger les sources de prix."),
+      mapSupabaseError(error, "Impossible de charger les sources de prix."),
       {
         fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
         retryable: false,
@@ -81,7 +51,7 @@ export async function listSupplierPriceEvidenceRows(input: {
 
   const rows = Array.isArray(data) ? data : [];
   const normalizedRows = rows
-    .filter((row): row is Record<string, unknown> => isRecord(row))
+    .filter((row) => isRecord(row))
     .map((row) => {
       const joinedValue = row.supplier_catalog_items;
       const joinedItem = Array.isArray(joinedValue)
@@ -109,10 +79,9 @@ export async function listSupplierPriceEvidenceRows(input: {
 // panel reads the four scope IDs, original payloads and audit metadata.
 const PROOF_COLUMNS =
   "id, created_at, estimate_item_id, evidence_type, evidence_kind, label, source_label, confidence_score, note, invalidated_at";
-const SYNC_COLUMNS = PROOF_COLUMNS + ", fingerprint, source_record_table, source_record_id";
-const FULL_EVIDENCE_COLUMNS = SYNC_COLUMNS +
-  ", tenant_id, project_id, version_id, takeoff_job_id, source_file_name, source_page, payload, author_user_id, " +
-  "invalidated_by, invalidation_reason, supersedes_evidence_id";
+const SYNC_COLUMNS = `${PROOF_COLUMNS}, fingerprint, source_record_table, source_record_id` as const;
+const FULL_EVIDENCE_COLUMNS =
+  `${SYNC_COLUMNS}, tenant_id, project_id, version_id, takeoff_job_id, source_file_name, source_page, payload, author_user_id, invalidated_by, invalidation_reason, supersedes_evidence_id` as const;
 
 export async function listActiveTakeoffLineEvidenceRows(input: {
   supabase: EvidenceSupabaseClient;
@@ -140,7 +109,7 @@ export async function listActiveTakeoffLineEvidenceRows(input: {
 
   if (error) {
     throw toTakeoffError(
-      mapSupabaseError(error as never, "Impossible de charger les preuves existantes."),
+      mapSupabaseError(error, "Impossible de charger les preuves existantes."),
       {
         fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
         retryable: false,
@@ -169,7 +138,7 @@ export async function applyTakeoffLineEvidenceSyncPlan(input: {
 
     if (updateResult.error) {
       throw toTakeoffError(
-        mapSupabaseError(updateResult.error as never, "Impossible d'invalider les preuves obsoletes."),
+        mapSupabaseError(updateResult.error, "Impossible d'invalider les preuves obsoletes."),
         {
           fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
           retryable: false,
@@ -180,11 +149,11 @@ export async function applyTakeoffLineEvidenceSyncPlan(input: {
   }
 
   if (inserts.length > 0 && evidenceTable.insert) {
-    const insertResult = await evidenceTable.insert(inserts);
+    const insertResult = await evidenceTable.insert(inserts as EvidenceStoredInsert[]);
 
     if (insertResult.error) {
       throw toTakeoffError(
-        mapSupabaseError(insertResult.error as never, "Impossible d'enregistrer les preuves synchronisées."),
+        mapSupabaseError(insertResult.error, "Impossible d'enregistrer les preuves synchronisées."),
         {
           fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
           retryable: false,
@@ -233,7 +202,7 @@ export async function listTakeoffLineEvidenceRows(input: EvidenceListInput) {
 
   if (error) {
     throw toTakeoffError(
-      mapSupabaseError(error as never, "Impossible de charger les preuves persistees."),
+      mapSupabaseError(error, "Impossible de charger les preuves persistees."),
       {
         fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
         retryable: false,
@@ -261,7 +230,7 @@ export async function listEvidenceAuthorNames(input: {
 
     if (error) {
       throw toTakeoffError(
-        mapSupabaseError(error as never, "Impossible de charger les auteurs des preuves."),
+        mapSupabaseError(error, "Impossible de charger les auteurs des preuves."),
         {
           fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
           retryable: false,
@@ -271,7 +240,7 @@ export async function listEvidenceAuthorNames(input: {
     }
 
     const normalized = (Array.isArray(data) ? data : [])
-      .filter((row): row is Record<string, unknown> => isRecord(row))
+      .filter((row) => isRecord(row))
       .map((row) => [String(row.id), String(row.full_name ?? "")] as const);
 
     authorNameById = new Map(normalized);

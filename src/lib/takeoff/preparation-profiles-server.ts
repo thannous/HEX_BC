@@ -12,8 +12,8 @@ import type { Json } from "@/types/database";
 
 export async function loadTakeoffPreparationProfiles() {
   const context = await getAuthenticatedContext();
-  const { data, error } = await readAllRows(() => context.supabase.from("takeoff_preparation_profiles" as never)
-    .select("profile" as never, { count: "exact" }).eq("tenant_id" as never, context.tenantId as never).order("name" as never));
+  const { data, error } = await readAllRows(() => context.supabase.from("takeoff_preparation_profiles")
+    .select("profile", { count: "exact" }).eq("tenant_id", context.tenantId).order("name"));
   if (error) throw mapSupabaseError(error, "Impossible de charger les profils de préparation.");
   return (data as Array<{ profile: unknown }> ?? []).map((row) => takeoffPreparationProfileSchema.parse(row.profile));
 }
@@ -29,19 +29,19 @@ export async function saveTakeoffPreparationProfile(input: { profile: TakeoffPre
   const nextProfile = { ...profile, version: (input.expectedVersion ?? 0) + 1 };
   const row = {
     id: profile.id, tenant_id: context.tenantId, name: profile.name, version: nextProfile.version,
-    profile: nextProfile as unknown as Json, updated_by: context.userId,
+    profile: nextProfile as NonNullable<Json>, updated_by: context.userId,
   };
   const server = createServiceRoleClient();
   let query;
   if (input.expectedVersion === null) {
-    query = server.from("takeoff_preparation_profiles" as never).insert({ ...row, created_by: context.userId } as never);
+    query = server.from("takeoff_preparation_profiles").insert({ ...row, created_by: context.userId });
   } else {
-    query = server.from("takeoff_preparation_profiles" as never).update(row as never)
-      .eq("tenant_id" as never, context.tenantId as never).eq("id" as never, profile.id as never)
-      .eq("version" as never, input.expectedVersion as never);
-    if (context.tenantRole !== "admin") query = query.eq("created_by" as never, context.userId as never);
+    query = server.from("takeoff_preparation_profiles").update(row)
+      .eq("tenant_id", context.tenantId).eq("id", profile.id)
+      .eq("version", input.expectedVersion);
+    if (context.tenantRole !== "admin") query = query.eq("created_by", context.userId);
   }
-  const { data, error } = await query.select("id" as never).maybeSingle();
+  const { data, error } = await query.select("id").maybeSingle();
   if (error?.code === "23505" || (!error && !data)) preparationConflict("Ce profil a changé ou vous ne pouvez pas le modifier. Rechargez les profils.");
   if (error) throw mapSupabaseError(error, "Impossible d'enregistrer le profil métier.");
   return nextProfile;

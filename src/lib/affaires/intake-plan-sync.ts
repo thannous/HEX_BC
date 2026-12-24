@@ -153,9 +153,9 @@ async function findProjectPlanSet(input: {
 }) {
   const { data, error } = await readAllRows(() => input.supabase
     .from("plan_sets")
-    .select("id, estimate_version_id, name, metadata, updated_at, plan_files(count)" as never, { count: "exact" })
-    .eq("project_id" as never, input.project.id as never)
-    .order("updated_at" as never, { ascending: false }));
+    .select("id, estimate_version_id, name, metadata, updated_at, plan_files(count)", { count: "exact" })
+    .eq("project_id", input.project.id)
+    .order("updated_at", { ascending: false }));
 
   if (error) {
     throw error;
@@ -200,9 +200,9 @@ async function createProjectPlanSet(input: {
         name: DEFAULT_IMPORT_PLAN_SET_NAME,
         metadata: AFFAIRE_INTAKE_PLAN_SET_METADATA,
         created_by: input.createdBy,
-      } as never
+      }
     )
-    .select("id, estimate_version_id, name, metadata" as never)
+    .select("id, estimate_version_id, name, metadata")
     .single();
   const createdData = response.data as unknown;
   const insertError = response.error;
@@ -235,8 +235,8 @@ async function listSyncedPlanFiles(input: {
 }) {
   const { data, error } = await readAllRows(() => input.supabase
     .from("plan_files")
-    .select("id, file_path, file_size_bytes, metadata" as never, { count: "exact" })
-    .eq("plan_set_id" as never, input.planSetId as never));
+    .select("id, file_path, file_size_bytes, metadata", { count: "exact" })
+    .eq("plan_set_id", input.planSetId));
 
   if (error) {
     throw error;
@@ -275,8 +275,8 @@ async function deleteSyncedPlanFiles(input: {
   for (const file of input.files) {
     // An older classifier snapshot cannot retire another import's eligible plan.
     // The database reserves cleanup under a lock; metadata remains for Storage RLS.
-    const { data: path, error } = await input.supabase.rpc("delete_stale_intake_plan_file" as never,
-      { p_file_id: file.id } as never);
+    const { data: path, error } = await input.supabase.rpc("delete_stale_intake_plan_file",
+      { p_file_id: file.id });
     if (error) throw error;
     if (typeof path !== "string") continue;
     const { error: storageError } = await input.supabase.storage.from(PLAN_FILES_BUCKET).remove([path]);
@@ -383,12 +383,12 @@ async function createSyncedPlanFile(input: {
       file_path: filePath, file_name: fileName, file_type: "application/pdf",
       file_size_bytes: sourceBlob.size, page_count: null, file_hash: null,
       metadata, created_by: input.document.created_by,
-    } as never);
+    });
     if (insertError) {
       if (insertError.code !== "23505") throw insertError;
       const { data: existing, error } = await input.supabase.from("plan_files")
-        .select("id,file_path,file_size_bytes,metadata" as never).eq("id", fileId).maybeSingle();
-      const row = existing as unknown as PlanFileRow | null;
+        .select("id,file_path,file_size_bytes,metadata").eq("id", fileId).maybeSingle();
+      const row = existing as PlanFileRow | null;
       if (error || !row || row.file_path !== filePath || row.metadata?.intake_document_id !== input.document.id ||
           row.metadata?.intake_storage_path !== (sourcePath ?? null) || row.metadata?.intake_drive_file_id !== metadata.intake_drive_file_id ||
           row.metadata?.intake_classified_at !== (input.document.classified_at ?? null) ||

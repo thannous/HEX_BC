@@ -1,18 +1,7 @@
-type TenantLookupResult = {
-  data: unknown;
-  error: unknown;
-};
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/database";
 
-type TenantLookupBuilder = {
-  eq: (column: string, value: unknown) => TenantLookupBuilder;
-  maybeSingle: () => Promise<TenantLookupResult>;
-};
-
-export type WorkflowTenantClient = {
-  from: (table: string) => {
-    select: (columns: string) => TenantLookupBuilder;
-  };
-};
+export type WorkflowTenantClient = Pick<SupabaseClient<Database>, "from">;
 
 export class WorkflowTenantCheckError extends Error {
   readonly code = "WORKFLOW_TENANT_CHECK_FAILED";

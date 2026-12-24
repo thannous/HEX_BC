@@ -6,8 +6,6 @@ import {
   type AffaireIntakeSupabaseClient,
   DOCUMENT_SELECT,
   resolveSupabaseQuery,
-  getAffaireIntakeSelectTable,
-  getAffaireIntakeUpdateTable,
   normalizeDocumentRow,
 } from "@/lib/affaires/intake-rows";
 
@@ -70,8 +68,8 @@ export async function syncAffaireIntakeDocumentPriorities(input: {
     data: unknown[];
     error: unknown;
   }>(
-    readAllRows(() => getAffaireIntakeSelectTable(input.supabase, "affaire_intake_documents")
-      .select(DOCUMENT_SELECT as never, { count: "exact" })
+    readAllRows(() => input.supabase.from("affaire_intake_documents")
+      .select(DOCUMENT_SELECT, { count: "exact" })
       .eq("project_id", input.projectId)
       .is("deleted_at", null).is("deletion_token", null)
       .order("created_at", { ascending: true }))
@@ -100,10 +98,10 @@ export async function syncAffaireIntakeDocumentPriorities(input: {
     const { error: updateError } = await resolveSupabaseQuery<{
       error: unknown;
     }>(
-      getAffaireIntakeUpdateTable(input.supabase, "affaire_intake_documents")
+      input.supabase.from("affaire_intake_documents")
         .update({
           document_priority: nextPriority,
-        } as never)
+        })
         .eq("id", document.id)
         .eq("updated_at", document.updated_at)
     );

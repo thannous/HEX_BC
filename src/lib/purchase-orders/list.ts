@@ -105,11 +105,11 @@ function referenceSearchPattern(value: string) {
     .join("");
 }
 
-function filteredOrders({ supabase, tenantId }: CompanyScope, query: OrdersListQueryInput, columns: string) {
+function filteredOrders<Columns extends string>({ supabase, tenantId }: CompanyScope, query: OrdersListQueryInput, columns: Columns) {
   // An empty embed is used only for EXISTS/NOT EXISTS. Keeping it separate
   // from the count embed also handles orders with zero children correctly.
   let request = supabase.from("purchase_orders")
-    .select(columns + (query.has_devis ? ",devis_filter:purchase_order_devis()" : ""), { count: "exact" })
+    .select((query.has_devis ? `${columns},devis_filter:purchase_order_devis()` : columns) as Columns, { count: "exact" })
     .eq("tenant_id", tenantId);
   if (query.q) request = request.regexIMatch("reference", referenceSearchPattern(query.q));
   if (query.status.length) request = request.in("status", query.status);
@@ -214,7 +214,7 @@ async function exportOrders(query: OrdersListQueryInput, expectedScope?: string 
     if (result.error) throw badRequest(result.error.message);
     return result.data ?? [];
   };
-  const before = await selection() as unknown as Array<{ id: string; edit_revision: number }>;
+  const before = await selection();
   const result: OrderItemsResponse & { selection_count: number } = {
     orders: [], items: [], itemsByOrderId: {}, selection_count: before.length,
   };

@@ -16,5 +16,5 @@ export async function recordCockpitCommand(input: {
     project_id: input.projectId,
     action_id: input.actionId,
     intent: input.intent,
-  } as never);
+  });
 }

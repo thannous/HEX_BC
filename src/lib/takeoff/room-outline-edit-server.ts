@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { columnsOf } from "@/lib/supabase/select-columns";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import {
@@ -88,7 +89,7 @@ const itemStateSchema = z.object({
   rules_stale: z.boolean(),
 });
 type ItemState = z.infer<typeof itemStateSchema>;
-const ROOM_OUTLINE_ITEM_SELECT = Object.keys(itemStateSchema.shape).join(",");
+const ROOM_OUTLINE_ITEM_SELECT = columnsOf<"takeoff_items">(itemStateSchema.keyof().options, ",");
 const savedEditSchema = z.object({
   item: itemStateSchema,
   geometry: StoredVectorItemGeometrySchema,

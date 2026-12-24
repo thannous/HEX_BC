@@ -50,18 +50,18 @@ export async function loadTakeoffDpgfManualLinkTargets(
 ) {
   const [estimateItemRow, takeoffItemRows] = await Promise.all([
     input.supabase
-      .from("estimate_items" as never)
-      .select("id, tenant_id, version_id, item_type, source_provider, source_file_name" as never)
-      .eq("tenant_id" as never, input.tenantId as never)
-      .eq("id" as never, input.estimateItemId as never)
+      .from("estimate_items")
+      .select("id, tenant_id, version_id, item_type, source_provider, source_file_name")
+      .eq("tenant_id", input.tenantId)
+      .eq("id", input.estimateItemId)
       .maybeSingle(),
     input.takeoffItemIds.length > 0
       ? input.supabase
-          .from("takeoff_items" as never)
-          .select("id, tenant_id, job_id" as never)
-          .eq("tenant_id" as never, input.tenantId as never)
-          .eq("is_excluded" as never, false as never)
-          .in("id" as never, input.takeoffItemIds as never)
+          .from("takeoff_items")
+          .select("id, tenant_id, job_id")
+          .eq("tenant_id", input.tenantId)
+          .eq("is_excluded", false)
+          .in("id", input.takeoffItemIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
 
@@ -79,8 +79,8 @@ export async function saveTakeoffDpgfManualLinkPlan(input: ReviewScope & {
   plan: ReturnType<typeof buildTakeoffDpgfManualLinkPlan>;
 }): Promise<unknown[]> {
   const { data: savedLinkIds, error: saveError } = await input.supabase.rpc(
-    "save_takeoff_dpgf_manual_links" as never,
-    input.plan.rpcArgs as never
+    "save_takeoff_dpgf_manual_links",
+    input.plan.rpcArgs
   );
   throwReviewReadError(saveError, input.plan.mutationErrorMessage, input.jobId);
   parseWithSchema(
@@ -90,14 +90,14 @@ export async function saveTakeoffDpgfManualLinkPlan(input: ReviewScope & {
   );
 
   const { data, error } = await input.supabase
-    .from("takeoff_dpgf_links" as never)
-    .select(TAKEOFF_DPGF_LINKS_SELECT as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("version_id" as never, input.versionId as never)
-    .eq("takeoff_job_id" as never, input.jobId as never)
-    .eq("estimate_item_id" as never, input.estimateItemId as never)
-    .order("created_at" as never, { ascending: true })
-    .order("id" as never, { ascending: true });
+    .from("takeoff_dpgf_links")
+    .select(TAKEOFF_DPGF_LINKS_SELECT)
+    .eq("tenant_id", input.tenantId)
+    .eq("version_id", input.versionId)
+    .eq("takeoff_job_id", input.jobId)
+    .eq("estimate_item_id", input.estimateItemId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
   throwReviewReadError(error, "Impossible de recharger les liens manuels DPGF.", input.jobId);
   // Normalize after evidence refresh, as in the public mutation's original order.
   return (data ?? []) as unknown[];
@@ -106,20 +106,20 @@ export async function saveTakeoffDpgfManualLinkPlan(input: ReviewScope & {
 export async function loadTakeoffDpgfReviewDecisionTarget(input: ReviewScope) {
   const [estimateItemRow, existingDecisionRow] = await Promise.all([
     input.supabase
-      .from("estimate_items" as never)
+      .from("estimate_items")
       .select(
-        "id, tenant_id, version_id, item_type, source_provider, source_file_name, source_page, position, title, description, quantity" as never
+        "id, tenant_id, version_id, item_type, source_provider, source_file_name, source_page, position, title, description, quantity"
       )
-      .eq("tenant_id" as never, input.tenantId as never)
-      .eq("id" as never, input.estimateItemId as never)
+      .eq("tenant_id", input.tenantId)
+      .eq("id", input.estimateItemId)
       .maybeSingle(),
     input.supabase
-      .from("takeoff_dpgf_review_decisions" as never)
-      .select(TAKEOFF_DPGF_REVIEW_DECISIONS_SELECT as never)
-      .eq("tenant_id" as never, input.tenantId as never)
-      .eq("version_id" as never, input.versionId as never)
-      .eq("takeoff_job_id" as never, input.jobId as never)
-      .eq("estimate_item_id" as never, input.estimateItemId as never)
+      .from("takeoff_dpgf_review_decisions")
+      .select(TAKEOFF_DPGF_REVIEW_DECISIONS_SELECT)
+      .eq("tenant_id", input.tenantId)
+      .eq("version_id", input.versionId)
+      .eq("takeoff_job_id", input.jobId)
+      .eq("estimate_item_id", input.estimateItemId)
       .maybeSingle(),
   ]);
 
@@ -148,14 +148,14 @@ export async function loadTakeoffDpgfSourceDecision(input: {
   reviewReference: string;
 }): Promise<TakeoffDpgfSourceDecision | null> {
   const { data, error } = await input.supabase
-    .from("takeoff_dpgf_review_decisions" as never)
-    .select("carried_over_from_version_id, carried_over_at, updated_at" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("version_id" as never, input.sourceVersionId as never)
-    .eq("takeoff_job_id" as never, input.jobId as never)
-    .eq("review_reference" as never, input.reviewReference as never)
-    .eq("estimate_item_id" as never, input.sourceEstimateItemId as never)
-    .order("updated_at" as never, { ascending: false })
+    .from("takeoff_dpgf_review_decisions")
+    .select("carried_over_from_version_id, carried_over_at, updated_at")
+    .eq("tenant_id", input.tenantId)
+    .eq("version_id", input.sourceVersionId)
+    .eq("takeoff_job_id", input.jobId)
+    .eq("review_reference", input.reviewReference)
+    .eq("estimate_item_id", input.sourceEstimateItemId)
+    .order("updated_at", { ascending: false })
     .maybeSingle();
   throwReviewReadError(error, "Impossible de charger la décision DPGF source.", input.jobId);
   return (data ?? null) as TakeoffDpgfSourceDecision | null;
@@ -168,11 +168,11 @@ export async function saveTakeoffDpgfReviewDecisionPlan(input: {
   plan: ReturnType<typeof buildTakeoffDpgfReviewDecisionPlan>;
 }) {
   const { data, error } = await input.supabase
-    .from("takeoff_dpgf_review_decisions" as never)
-    .upsert(input.plan.upsertPayload as never, {
+    .from("takeoff_dpgf_review_decisions")
+    .upsert(input.plan.upsertPayload, {
       onConflict: "tenant_id,version_id,takeoff_job_id,estimate_item_id",
     })
-    .select(TAKEOFF_DPGF_REVIEW_DECISIONS_SELECT as never)
+    .select(TAKEOFF_DPGF_REVIEW_DECISIONS_SELECT)
     .single();
   throwReviewReadError(error, "Impossible d'enregistrer la décision DPGF.", input.jobId);
 

@@ -1,8 +1,10 @@
+import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { formatEUR } from "@/lib/money";
+import { columnsOf } from "@/lib/supabase/select-columns";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { generatePriceExplanationNarrative, readPriceExplanationSettings } from "@/lib/estimates/price-explanation-ai";
@@ -38,6 +40,7 @@ import {
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import { readTakeoffProvision, takeoffProvisionHypothesisBasis, type TakeoffProvisionHypothesisBasis } from "@/lib/estimates/takeoff-provision";
 import { isRecord, toNonEmptyString } from "@/lib/value-guards";
+import type { Json } from "@/types/database";
 
 const ESTIMATE_EXPLANATION_PROMPT_VERSION = "estimate-explanation-v1";
 const ESTIMATE_DELTA_NARRATIVE_STRATEGY_VERSION = "delta-fallback-v1";
@@ -159,12 +162,12 @@ const riskAlertRowSchema = z.object({
   metadata: z.unknown().optional(),
 });
 
-const ESTIMATE_EXPLANATIONS_SELECT = rowSchema.keyof().options.join(", ");
-const ESTIMATE_EXPLANATION_SOURCES_SELECT = sourceRowSchema.keyof().options.join(", ");
-const TAKEOFF_PRICE_SUGGESTIONS_SELECT = priceSuggestionRowSchema.keyof().options.join(", ");
-const TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT = priceSuggestionSourceRowSchema.keyof().options.join(", ");
-const ESTIMATE_LINE_EVIDENCES_SELECT = evidenceRowSchema.keyof().options.join(", ");
-const ESTIMATE_RISK_ALERTS_SELECT = riskAlertRowSchema.keyof().options.join(", ");
+const ESTIMATE_EXPLANATIONS_SELECT = columnsOf<"estimate_explanations">(rowSchema.keyof().options);
+const ESTIMATE_EXPLANATION_SOURCES_SELECT = columnsOf<"estimate_explanation_sources">(sourceRowSchema.keyof().options);
+const TAKEOFF_PRICE_SUGGESTIONS_SELECT = columnsOf<"takeoff_price_suggestions">(priceSuggestionRowSchema.keyof().options);
+const TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT = columnsOf<"takeoff_price_suggestion_sources">(priceSuggestionSourceRowSchema.keyof().options);
+const ESTIMATE_LINE_EVIDENCES_SELECT = columnsOf<"estimate_line_evidences">(evidenceRowSchema.keyof().options);
+const ESTIMATE_RISK_ALERTS_SELECT = columnsOf<"estimate_risk_alerts">(riskAlertRowSchema.keyof().options);
 
 type EstimateExplanationRow = z.infer<typeof rowSchema>;
 type EstimateExplanationSourceRow = z.infer<typeof sourceRowSchema>;
@@ -575,10 +578,10 @@ async function listEstimateExplanationSourceRows(input: {
   explanationId: string;
 }) {
   const { data, error } = await input.supabase
-    .from("estimate_explanation_sources" as never)
-    .select(ESTIMATE_EXPLANATION_SOURCES_SELECT as never)
-    .eq("explanation_id" as never, input.explanationId as never)
-    .order("rank" as never, { ascending: true });
+    .from("estimate_explanation_sources")
+    .select(ESTIMATE_EXPLANATION_SOURCES_SELECT)
+    .eq("explanation_id", input.explanationId)
+    .order("rank", { ascending: true });
 
   if (error) {
     throw mapSupabaseError(
@@ -603,11 +606,12 @@ async function insertEstimateExplanationSourceRows(input: {
     id: randomUUID(),
     explanation_id: input.explanationId,
     ...source,
+    metadata_json: source.metadata_json as NonNullable<Json>,
   }));
 
   const { error } = await input.supabase
-    .from("estimate_explanation_sources" as never)
-    .insert(sourceInsertPayload as never);
+    .from("estimate_explanation_sources")
+    .insert(sourceInsertPayload);
 
   if (error) {
     throw mapSupabaseError(
@@ -625,20 +629,20 @@ async function getActiveEstimateExplanationRow(input: {
   kind: EstimateExplanationKind;
 }) {
   let query = input.supabase
-    .from("estimate_explanations" as never)
-    .select(ESTIMATE_EXPLANATIONS_SELECT as never)
-    .eq("version_id" as never, input.versionId as never)
-    .eq("explanation_kind" as never, input.kind as never)
-    .is("superseded_at" as never, null);
+    .from("estimate_explanations")
+    .select(ESTIMATE_EXPLANATIONS_SELECT)
+    .eq("version_id", input.versionId)
+    .eq("explanation_kind", input.kind)
+    .is("superseded_at", null);
 
   query =
     input.lineId === null
-      ? query.is("line_id" as never, null)
-      : query.eq("line_id" as never, input.lineId as never);
+      ? query.is("line_id", null)
+      : query.eq("line_id", input.lineId);
   query =
     input.compareVersionId === null
-      ? query.is("compare_version_id" as never, null)
-      : query.eq("compare_version_id" as never, input.compareVersionId as never);
+      ? query.is("compare_version_id", null)
+      : query.eq("compare_version_id", input.compareVersionId);
 
   const { data, error } = await query.maybeSingle();
 
@@ -842,11 +846,11 @@ async function persistExplanationSnapshot(input: {
   const supersedeTimestamp = new Date().toISOString();
   if (input.existingActiveRow) {
     const supersede = input.supabase
-      .from("estimate_explanations" as never)
-      .update({ superseded_at: supersedeTimestamp } as never)
-      .eq("id" as never, input.existingActiveRow.id as never);
+      .from("estimate_explanations")
+      .update({ superseded_at: supersedeTimestamp })
+      .eq("id", input.existingActiveRow.id);
     if (input.aiRequest) {
-      const { data, error } = await supersede.is("superseded_at" as never, null).select("id").maybeSingle();
+      const { data, error } = await supersede.is("superseded_at", null).select("id").maybeSingle();
       if (error) throw mapSupabaseError(error, "Impossible de remplacer l’explication précédente.");
       if (!data) throw conflict("L’explication a changé. Actualisez le panneau.");
     } else {
@@ -856,7 +860,8 @@ async function persistExplanationSnapshot(input: {
   }
 
   const insertPayload = {
-    tenant_id: null,
+    // The insert trigger sets it from the version.
+    tenant_id: nullable<string>(null),
     project_id: input.projectId,
     version_id: input.payload.version_id,
     line_id: input.payload.line_id,
@@ -879,28 +884,28 @@ async function persistExplanationSnapshot(input: {
       summary_context: input.payload.summary_context,
       failure_message: null,
       ...(input.aiRequest && { ai_request: input.aiRequest }),
-    },
+    } as NonNullable<Json>,
     generated_at: new Date().toISOString(),
     superseded_at: null,
     superseded_by_explanation_id: null,
   };
 
   const insertResult = await input.supabase
-    .from("estimate_explanations" as never)
-    .insert(insertPayload as never)
-    .select(ESTIMATE_EXPLANATIONS_SELECT as never)
+    .from("estimate_explanations")
+    .insert(insertPayload)
+    .select(ESTIMATE_EXPLANATIONS_SELECT)
     .single();
   const insertedData = insertResult.data as unknown;
-  const insertError = insertResult.error as unknown;
+  const insertError = insertResult.error;
 
   if (insertError) {
     if (input.aiRequest && input.existingActiveRow && !isDuplicateKeyError(insertError)) {
       // Only undo our own supersession. The unique active-row index protects a concurrent winner.
       const { error: restoreError } = await input.supabase
-        .from("estimate_explanations" as never)
-        .update({ superseded_at: null } as never)
-        .eq("id" as never, input.existingActiveRow.id as never)
-        .eq("superseded_at" as never, supersedeTimestamp as never);
+        .from("estimate_explanations")
+        .update({ superseded_at: null })
+        .eq("id", input.existingActiveRow.id)
+        .eq("superseded_at", supersedeTimestamp);
       if (restoreError) throw mapSupabaseError(restoreError, "Impossible de restaurer l’explication précédente.");
     }
     if (isDuplicateKeyError(insertError)) {
@@ -917,7 +922,7 @@ async function persistExplanationSnapshot(input: {
     }
 
     throw mapSupabaseError(
-      insertError as never,
+      insertError,
       "Impossible de persister l'explication."
     );
   }
@@ -930,11 +935,11 @@ async function persistExplanationSnapshot(input: {
 
   if (input.existingActiveRow) {
     const { error: linkError } = await input.supabase
-      .from("estimate_explanations" as never)
+      .from("estimate_explanations")
       .update({
         superseded_by_explanation_id: insertedRow.id,
-      } as never)
-      .eq("id" as never, input.existingActiveRow.id as never);
+      })
+      .eq("id", input.existingActiveRow.id);
 
     if (linkError) {
       throw mapSupabaseError(
@@ -967,7 +972,8 @@ async function fetchTakeoffArtifacts(input: {
   lineId: string;
   sourceJobId: string | null;
 }) {
-  if (!input.sourceJobId) {
+  const { sourceJobId } = input;
+  if (!sourceJobId) {
     return {
       suggestion: null,
       suggestionSources: [] as TakeoffPriceSuggestionSourceRow[],
@@ -978,28 +984,28 @@ async function fetchTakeoffArtifacts(input: {
 
   const [suggestionResult, evidenceResult, riskAlertResult] = await Promise.all([
     input.supabase
-      .from("takeoff_price_suggestions" as never)
-      .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT as never)
-      .eq("version_id" as never, input.versionId as never)
-      .eq("takeoff_job_id" as never, input.sourceJobId as never)
-      .eq("estimate_item_id" as never, input.lineId as never)
-      .is("superseded_at" as never, null)
+      .from("takeoff_price_suggestions")
+      .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT)
+      .eq("version_id", input.versionId)
+      .eq("takeoff_job_id", sourceJobId)
+      .eq("estimate_item_id", input.lineId)
+      .is("superseded_at", null)
       .maybeSingle(),
     readAllRows(() => input.supabase
-      .from("estimate_line_evidences" as never)
-      .select(ESTIMATE_LINE_EVIDENCES_SELECT as never, { count: "exact" })
-      .eq("version_id" as never, input.versionId as never)
-      .eq("takeoff_job_id" as never, input.sourceJobId as never)
-      .eq("estimate_item_id" as never, input.lineId as never)
-      .is("invalidated_at" as never, null)
-      .order("created_at" as never, { ascending: true })),
+      .from("estimate_line_evidences")
+      .select(ESTIMATE_LINE_EVIDENCES_SELECT, { count: "exact" })
+      .eq("version_id", input.versionId)
+      .eq("takeoff_job_id", sourceJobId)
+      .eq("estimate_item_id", input.lineId)
+      .is("invalidated_at", null)
+      .order("created_at", { ascending: true })),
     input.supabase
-      .from("estimate_risk_alerts" as never)
-      .select(ESTIMATE_RISK_ALERTS_SELECT as never)
-      .eq("version_id" as never, input.versionId as never)
-      .eq("takeoff_job_id" as never, input.sourceJobId as never)
-      .eq("line_id" as never, input.lineId as never)
-      .eq("is_active" as never, true as never),
+      .from("estimate_risk_alerts")
+      .select(ESTIMATE_RISK_ALERTS_SELECT)
+      .eq("version_id", input.versionId)
+      .eq("takeoff_job_id", sourceJobId)
+      .eq("line_id", input.lineId)
+      .eq("is_active", true),
   ]);
 
   if (suggestionResult.error) {
@@ -1025,10 +1031,10 @@ async function fetchTakeoffArtifacts(input: {
   let suggestionSources: TakeoffPriceSuggestionSourceRow[] = [];
   if (suggestion) {
     const suggestionSourcesResult = await input.supabase
-      .from("takeoff_price_suggestion_sources" as never)
-      .select(TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT as never)
-      .eq("suggestion_id" as never, suggestion.id as never)
-      .order("rank" as never, { ascending: true });
+      .from("takeoff_price_suggestion_sources")
+      .select(TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT)
+      .eq("suggestion_id", suggestion.id)
+      .order("rank", { ascending: true });
 
     if (suggestionSourcesResult.error) {
       throw mapSupabaseError(

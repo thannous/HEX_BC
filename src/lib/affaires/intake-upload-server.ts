@@ -20,6 +20,7 @@ import {
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import type { AffaireAccess } from "@/lib/affaires/access-server";
 import { readIntakePdfDeposit } from "@/lib/affaires/intake-plan-revisions-server";
+import { filledByTrigger } from "@/lib/supabase/filled-by-trigger";
 import { isRecord } from "@/lib/value-guards";
 import { UPLOAD_SELECT, resolveSupabaseQuery, normalizeUploadRow, insertAffaireIntakeEvent } from "@/lib/affaires/intake-rows";
 
@@ -150,8 +151,8 @@ export async function createAffaireIntakeUpload(
       project_id: project.id,
       created_by: context.userId,
       status: "deposited",
-    } as never)
-    .select(UPLOAD_SELECT as never)
+    })
+    .select(UPLOAD_SELECT)
     .single();
 
   if (uploadError) {
@@ -221,7 +222,7 @@ export async function createAffaireIntakeUpload(
     }>(
       context.supabase
         .from("affaire_intake_documents")
-        .insert({
+        .insert(filledByTrigger<"affaire_intake_documents", "project_id">({
           id: documentId,
           upload_id: upload.id,
           created_by: context.userId,
@@ -237,7 +238,7 @@ export async function createAffaireIntakeUpload(
           ...(bimSurvey && validation.valid && { classification_source: "manual" }),
           issues: validation.valid ? [] : [validation.error],
           extracted_metadata: metadata,
-        } as never)
+        }))
     );
 
     if (insertError) {
@@ -295,7 +296,7 @@ export async function createAffaireIntakeUpload(
             rejection_reason: "Impossible de téléverser le fichier dans le storage.",
             classification_status: "failed",
             issues: ["Impossible de téléverser le fichier dans le storage."],
-          } as never)
+          })
           .eq("id", documentId)
       );
 
@@ -334,7 +335,7 @@ export async function createAffaireIntakeUpload(
         .update({
           upload_status: "uploaded",
           ...(pdfDeposit && { extracted_metadata: { ...metadata, ...pdfDeposit } }),
-        } as never)
+        })
         .eq("id", documentId)
         .eq("upload_status", "pending")
         .select("id")

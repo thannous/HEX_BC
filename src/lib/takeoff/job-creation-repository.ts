@@ -58,11 +58,11 @@ export async function assertPlanSetAccessibleForCreation(input: {
   planSetId: string;
 }) {
   const { data, error } = await input.supabase
-    .from("plan_sets" as never)
-    .select("id" as never)
-    .eq("id" as never, input.planSetId as never)
-    .eq("project_id" as never, input.projectId as never)
-    .eq("tenant_id" as never, input.tenantId as never)
+    .from("plan_sets")
+    .select("id")
+    .eq("id", input.planSetId)
+    .eq("project_id", input.projectId)
+    .eq("tenant_id", input.tenantId)
     .single();
 
   if (error || !data) {
@@ -87,12 +87,12 @@ export async function resolvePlanSetSourceFile(input: {
 }) {
   const { data, error } = await readAllRows(() => {
     let query = input.supabase
-    .from("plan_files" as never)
-    .select("file_path, file_name, file_type, file_size_bytes, page_count, id, metadata" as never, { count: "exact" })
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("plan_set_id" as never, input.planSetId as never)
-    .order("created_at" as never, { ascending: true });
-    if (input.selectedFileIds) query = query.in("id" as never, input.selectedFileIds as never);
+    .from("plan_files")
+    .select("file_path, file_name, file_type, file_size_bytes, page_count, id, metadata", { count: "exact" })
+    .eq("tenant_id", input.tenantId)
+    .eq("plan_set_id", input.planSetId)
+    .order("created_at", { ascending: true });
+    if (input.selectedFileIds) query = query.in("id", input.selectedFileIds);
     return query;
   });
 
@@ -198,14 +198,14 @@ export async function getTakeoffJobById(input: {
   projectId?: string;
 }) {
   const query = input.supabase
-    .from("takeoff_jobs" as never)
+    .from("takeoff_jobs")
     .select(
-      "id, status, level, source_file_name, source_file_path, estimate_version_id, created_at, project_id, plan_set_id, preparation_snapshot, execution_provider, execution_host_id, created_by" as never
+      "id, status, level, source_file_name, source_file_path, estimate_version_id, created_at, project_id, plan_set_id, preparation_snapshot, execution_provider, execution_host_id, created_by"
     )
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.jobId as never)
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.jobId)
     .abortSignal(new AbortController().signal);
-  if (input.projectId) query.eq("project_id" as never, input.projectId as never);
+  if (input.projectId) query.eq("project_id", input.projectId);
   const { data, error } = await query.maybeSingle();
 
   if (error) {

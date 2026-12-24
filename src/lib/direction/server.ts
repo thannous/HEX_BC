@@ -437,10 +437,10 @@ async function listReviewCyclesByVersionId(versionIds: string[]) {
     versionIds,
     "Impossible de charger les cycles de revue ouverts.",
     (batch) => context.supabase
-      .from("estimate_review_cycles" as never)
-      .select("id, version_id, requested_at" as never)
-      .is("decision" as never, null).is("superseded_at" as never, null)
-      .in("version_id" as never, batch as never)
+      .from("estimate_review_cycles")
+      .select("id, version_id, requested_at")
+      .is("decision", null).is("superseded_at", null)
+      .in("version_id", batch)
   );
   const cyclesByVersionId = new Map<string, ReviewCycleRow>();
   for (const row of cycleRows) {
@@ -458,11 +458,11 @@ async function listReviewCyclesByVersionId(versionIds: string[]) {
       cycleIds,
       "Impossible de charger les états de revue direction.",
       (batch) => context.supabase
-        .from("approval_queue_reviewer_states" as never)
-        .select("cycle_id, state" as never)
-        .eq("tenant_id" as never, context.tenantId as never)
-        .eq("reviewer_id" as never, context.userId as never)
-        .in("cycle_id" as never, batch as never)
+        .from("approval_queue_reviewer_states")
+        .select("cycle_id, state")
+        .eq("tenant_id", context.tenantId)
+        .eq("reviewer_id", context.userId)
+        .in("cycle_id", batch)
     );
 
     for (const row of reviewerStateRows) {
@@ -490,13 +490,13 @@ async function listLatestJobsByVersionId(versionIds: string[], listReadings = tr
     versionIds,
     "Impossible de charger les derniers jobs métrés.",
     (batch) => readAllRows(() => context.supabase
-      .from("takeoff_jobs" as never)
-      .select("id, estimate_version_id, status, created_at, completed_at" as never, { count: "exact" })
-      .in("estimate_version_id" as never, batch as never)
-      .in("status" as never, ["completed", "applied"] as never)
-      .order("estimate_version_id" as never, { ascending: true })
-      .order("completed_at" as never, { ascending: false })
-      .order("created_at" as never, { ascending: false }))
+      .from("takeoff_jobs")
+      .select("id, estimate_version_id, status, created_at, completed_at", { count: "exact" })
+      .in("estimate_version_id", batch)
+      .in("status", ["completed", "applied"])
+      .order("estimate_version_id", { ascending: true })
+      .order("completed_at", { ascending: false })
+      .order("created_at", { ascending: false }))
   );
   const jobs = new Map<string, TakeoffJobRow>();
   for (const row of jobRows) {
@@ -522,11 +522,11 @@ async function listRiskAlertsByVersionId(versionIds: string[]) {
     versionIds,
     "Impossible de charger les alertes de risque.",
     (batch) => readAllRows(() => context.supabase
-      .from("estimate_risk_alerts" as never)
-      .select(ESTIMATE_RISK_ALERTS_SELECT as never, { count: "exact" })
-      .eq("tenant_id" as never, context.tenantId as never)
-      .eq("is_active" as never, true as never)
-      .in("version_id" as never, batch as never))
+      .from("estimate_risk_alerts")
+      .select(ESTIMATE_RISK_ALERTS_SELECT, { count: "exact" })
+      .eq("tenant_id", context.tenantId)
+      .eq("is_active", true)
+      .in("version_id", batch))
   );
   const alertsByVersionId = new Map<string, TakeoffRiskAlert[]>();
 
@@ -593,10 +593,10 @@ async function listDirectionPlansMetricsByProjectId(
       const versionIds = batch.map((version) => version.id);
       const { data, error } = await (readAllRowsInChunks(projectIds, (pageIds) => context.supabase
         .from("affaire_register_entries")
-        .select("project_id, version_id, status, id" as never, { count: "exact" })
-        .eq("tenant_id" as never, context.tenantId as never)
-        .eq("is_active" as never, true as never)
-        .in("project_id" as never, pageIds as never)
+        .select("project_id, version_id, status, id", { count: "exact" })
+        .eq("tenant_id", context.tenantId)
+        .eq("is_active", true)
+        .in("project_id", pageIds)
         .or(`version_id.is.null,version_id.in.(${versionIds.join(",")})`) as unknown as CompleteRowsQuery<{
           id: string;
           project_id: string;
@@ -641,13 +641,14 @@ async function listDirectionPlansMetricsByProjectId(
     return metricsByProjectId;
   }
 
-  const countRows = async (table: string, column: string, ids: string[], message: string) => {
+  const countRows = async (table: "takeoff_dpgf_links" | "takeoff_dpgf_review_decisions" | "estimate_items",
+    column: "takeoff_job_id" | "version_id", ids: string[], message: string) => {
     const rows = await readInBatches<Record<string, string>>(ids, message, (batch) =>
       readAllRows(() => context.supabase
-        .from(table as never)
-        .select(`${column}, id` as never, { count: "exact" })
-        .eq("tenant_id" as never, context.tenantId as never)
-        .in(column as never, batch as never)));
+        .from(table)
+        .select(`${column}, id`, { count: "exact" })
+        .eq("tenant_id", context.tenantId)
+        .in(column, batch)));
     const counts = new Map<string, number>();
     for (const row of rows) {
       counts.set(row[column], (counts.get(row[column]) ?? 0) + 1);

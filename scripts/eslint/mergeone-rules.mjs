@@ -442,7 +442,54 @@ const noServerActionErrorText = {
   },
 };
 
+const QUERY_METHODS = new Set([
+  "from", "rpc", "select", "insert", "update", "upsert", "eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "is", "in",
+  "contains", "containedBy", "overlaps", "match", "not", "or", "filter", "order", "limit", "range",
+]);
+
+/**
+ * `as never` and `as any` accept every table, column, payload or argument: the generated types of the database no longer
+ * see the query, and a migration that renames a column leaves TypeScript green. A function given to the call is not part
+ * of its argument: `.filter((row) => ...)` of an array holds code of its own.
+ */
+const noUncheckedQueryArgument = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      cast:
+        "Do not cast an argument of a database call to `{{type}}`: it hides a table, a column or a value the schema does not have. Use the generated types; see selectColumns, nullable and filledByTrigger in src/lib/supabase for a select list, a null argument and a column a trigger sets.",
+    },
+  },
+  create(context) {
+    const { visitorKeys } = context.sourceCode;
+    const inspect = (node) => {
+      if (FUNCTIONS.has(node.type)) return;
+      if (node.type === "TSAsExpression" || node.type === "TSTypeAssertion") {
+        const type = { TSNeverKeyword: "never", TSAnyKeyword: "any" }[node.typeAnnotation.type];
+        if (type) context.report({ node: node.typeAnnotation, messageId: "cast", data: { type } });
+      }
+      // A call inside an argument or a receiver is inspected on its own visit.
+      if (node.type === "CallExpression" && isQueryCall(node)) return;
+      for (const key of visitorKeys[node.type] ?? []) {
+        if (key === "typeAnnotation") continue;
+        for (const child of [node[key]].flat()) if (child && typeof child.type === "string") inspect(child);
+      }
+    };
+    const isQueryCall = ({ callee }) =>
+      callee.type === "MemberExpression" && !callee.computed && QUERY_METHODS.has(callee.property.name);
+    return {
+      CallExpression(node) {
+        if (!isQueryCall(node)) return;
+        inspect(node.callee.object);
+        node.arguments.forEach(inspect);
+      },
+    };
+  },
+};
+
 export const mergeoneRules = {
+  "no-unchecked-query-argument": noUncheckedQueryArgument,
   "no-server-action-error-text": noServerActionErrorText,
   "no-raw-disclosure": withBaseline({
     meta: { type: "problem", schema: [], messages: { disclosure: "Use Disclosure from @/components/ui/disclosure for collapsible content." } },

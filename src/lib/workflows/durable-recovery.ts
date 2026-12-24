@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { recoverIntakeAnalysisLaunch } from "@/lib/workflows/intake-launch-recovery";
 import { processAffaireIntakeUpload } from "@/lib/affaires/intake-analysis-server";
 import {
@@ -13,6 +14,7 @@ import { drainAssemblyReviewEmails, type AssemblyReviewEmailDrain } from "@/lib/
 import { drainTakeoffCompletionEmails } from "@/lib/takeoff/completion-email";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { DurableWorkflowRpcClient } from "@/lib/workflows/affaire-intake-lifecycle";
+import type { Database } from "@/types/database";
 
 export const MAX_DURABLE_RECOVERY_ATTEMPTS = 5;
 
@@ -51,24 +53,7 @@ export type DurableRecoveryResult = {
   failedSteps: RecoveryStep[];
 };
 
-type DurableRecoveryTableClient = {
-  from: (table: string) => {
-    select: (columns: string) => {
-      eq: (
-        column: string,
-        value: unknown
-      ) => {
-        maybeSingle: () => Promise<{ data: unknown; error: unknown }>;
-      };
-    };
-    update: (payload: Record<string, unknown>) => {
-      eq: (
-        column: string,
-        value: unknown
-      ) => PromiseLike<{ error: unknown }>;
-    };
-  };
-};
+type DurableRecoveryTableClient = Pick<SupabaseClient<Database>, "from">;
 
 type DurableRecoveryDependencies = {
   client?: DurableWorkflowRpcClient;
@@ -227,7 +212,7 @@ export async function recoverDurableWorkflows(
     : createServiceRoleClient();
   const client =
     dependencies.client ??
-    (serviceRoleClient as unknown as DurableWorkflowRpcClient);
+    (serviceRoleClient as DurableWorkflowRpcClient);
   const now = dependencies.now ?? (() => new Date());
   const processIntake = dependencies.processIntake ?? processAffaireIntakeUpload;
   const drainStorageCleanup =

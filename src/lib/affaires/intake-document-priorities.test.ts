@@ -18,7 +18,7 @@ it("replaces a demoted primary without touching another batch's reservation or a
   const mutation = { eq: vi.fn().mockReturnThis(), error: null };
   const update = vi.fn(() => mutation);
   const supabase = { from: () => ({ select: () => select, update }) };
-  await syncAffaireIntakeDocumentPriorities({ supabase, projectId: "fixture" });
+  await syncAffaireIntakeDocumentPriorities({ supabase: supabase as never, projectId: "fixture" });
   expect(update).toHaveBeenCalledExactlyOnceWith({ document_priority: "primary" });
   expect(mutation.eq.mock.calls).toEqual([["id", "4"], ["updated_at", row.updated_at]]);
 });

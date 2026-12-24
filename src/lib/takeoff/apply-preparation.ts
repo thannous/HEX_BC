@@ -15,6 +15,7 @@ import {
 } from "@/lib/takeoff/types";
 import type { TakeoffPageDecision } from "@/lib/takeoff/page-replacement-contracts";
 import { isRecord } from "@/lib/value-guards";
+import type { Json } from "@/types/database";
 function isTakeoffApplyScope(value: unknown): value is TakeoffApplyScope {
   return (
     typeof value === "string" &&
@@ -156,7 +157,7 @@ export function buildTakeoffDpgfApplyAuthorizationRecord(input: {
     authorization_token_hash: hashTakeoffApplyAuthorizationToken(input.authorizationToken),
     review_summary: input.quantityPolicy ? { ...input.summary, quantity_policy: input.quantityPolicy,
       ...(input.compositions?.length ? { dpgf_compositions: input.compositions } : {}),
-      quantity_sources: input.quantitySources, quantity_version_stamp: input.quantityComparisonStamp } : input.summary,
+      quantity_sources: input.quantitySources, quantity_version_stamp: input.quantityComparisonStamp } as NonNullable<Json> : input.summary,
     expires_at: new Date(input.nowMs + 5 * 60 * 1000).toISOString(),
   };
 }

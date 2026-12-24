@@ -3,7 +3,7 @@ import "server-only";
 import { IN_FILTER_CHUNK_SIZE, selectInChunks } from "@/lib/supabase/in-chunks";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { getStalePriceDaysForTenant } from "@/lib/feature-flags";
-import { mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
+import { mapSupabaseError, unprocessableEntity, type SupabaseErrorLike } from "@/lib/http/api-response";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import type { TakeoffRiskAlert } from "@/lib/takeoff/types";
@@ -22,8 +22,9 @@ import {
   type buildTakeoffRiskAlertStatusUpdate,
 } from "@/lib/takeoff/risk-radar-preparation";
 import { isRecord } from "@/lib/value-guards";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
-const ESTIMATE_RISK_ITEMS_SELECT = [
+const ESTIMATE_RISK_ITEMS_SELECT = selectColumns(
   "id",
   "parent_id",
   "item_type",
@@ -44,8 +45,8 @@ const ESTIMATE_RISK_ITEMS_SELECT = [
   "h_mo_chantier",
   "labor_role_chantier_id",
   "k_mo_chantier",
-].join(", ");
-const ESTIMATE_RISK_VERSION_SELECT = [
+);
+const ESTIMATE_RISK_VERSION_SELECT = selectColumns(
   "id",
   "tenant_id",
   "project_id",
@@ -62,7 +63,7 @@ const ESTIMATE_RISK_VERSION_SELECT = [
   "total_ht_cents",
   "tax_rate_bp",
   "estimate_projects!inner(id, user_id, name, client_name)",
-].join(", ");
+);
 function resolveEmbeddedProjectRecord(value: unknown) {
   if (Array.isArray(value)) {
     return value.find((entry) => isRecord(entry)) ?? null;
@@ -79,12 +80,12 @@ export async function listEstimateRiskItems(input: {
   // One access check per statement, not one per item: supabase/migrations/20261024130000_read_estimate_version_items.sql.
   // PostgREST orders a function's rows by the selected columns only: position and created_at are selected for the order.
   const { data, error } = await readAllRows(() => input.supabase
-    .rpc("read_estimate_version_items" as never,
-      { p_tenant_id: input.tenantId, p_version_id: input.versionId } as never, { count: "exact", get: true })
-    .select(`${ESTIMATE_RISK_ITEMS_SELECT}, position, created_at` as never)
-    .order("position" as never, { ascending: true })
-    .order("created_at" as never, { ascending: true })
-    .order("id" as never, { ascending: true }), { pageSize: 1000 });
+    .rpc("read_estimate_version_items",
+      { p_tenant_id: input.tenantId, p_version_id: input.versionId }, { count: "exact", get: true })
+    .select(`${ESTIMATE_RISK_ITEMS_SELECT}, position, created_at`)
+    .order("position", { ascending: true })
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true }), { pageSize: 1000 });
 
   if (error) {
     throw toTakeoffError(
@@ -105,10 +106,10 @@ export async function loadEstimateRiskVersionContext(input: {
   versionId: string;
 }): Promise<EstimateRiskVersionContext> {
   const { data, error } = await input.supabase
-    .from("estimate_versions" as never)
-    .select(ESTIMATE_RISK_VERSION_SELECT as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.versionId as never)
+    .from("estimate_versions")
+    .select(ESTIMATE_RISK_VERSION_SELECT)
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.versionId)
     .maybeSingle();
 
   if (error) {
@@ -191,11 +192,11 @@ export async function loadDismissedOutlierFlagsByItemId(input: {
   versionId: string;
 }) {
   const { data, error } = await readAllRows(() => input.supabase
-    .from("estimate_item_outlier_dismissals" as never)
-    .select("item_id, flag_key, id" as never, { count: "exact" })
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("version_id" as never, input.versionId as never)
-    .order("dismissed_at" as never, { ascending: true }));
+    .from("estimate_item_outlier_dismissals")
+    .select("item_id, flag_key, id", { count: "exact" })
+    .eq("tenant_id", input.tenantId)
+    .eq("version_id", input.versionId)
+    .order("dismissed_at", { ascending: true }));
 
   if (error) {
     throw toTakeoffError(
@@ -223,7 +224,7 @@ export async function loadStaleSupplierPriceItemIds(input: {
   now: Date;
 }) {
   const stalePriceDays = await getStalePriceDaysForTenant(input.tenantId, {
-    supabase: input.supabase as never,
+    supabase: input.supabase,
   });
   const selectedSupplierPriceIds = getRiskSupplierPriceIds(input.items);
 
@@ -232,10 +233,10 @@ export async function loadStaleSupplierPriceItemIds(input: {
   }
 
   const { data, error } = await readAllRowsInChunks(selectedSupplierPriceIds, (pageIds) => input.supabase
-    .from("supplier_pricebook" as never)
-    .select("id, updated_at, created_at" as never, { count: "exact" })
-    .eq("tenant_id" as never, input.tenantId as never)
-    .in("id" as never, pageIds as never));
+    .from("supplier_pricebook")
+    .select("id, updated_at, created_at", { count: "exact" })
+    .eq("tenant_id", input.tenantId)
+    .in("id", pageIds));
 
   if (error) {
     throw toTakeoffError(
@@ -262,11 +263,11 @@ export async function loadApplicableMinMarginThresholdBp(input: {
   categoryIds: Set<string>;
 }) {
   const { data, error } = await readAllRows(() => input.supabase
-    .from("estimate_rules" as never)
-    .select("scope_type, scope_id, threshold_value, id" as never, { count: "exact" })
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("is_active" as never, true as never)
-    .eq("rule_type" as never, "min_margin" as never));
+    .from("estimate_rules")
+    .select("scope_type, scope_id, threshold_value, id", { count: "exact" })
+    .eq("tenant_id", input.tenantId)
+    .eq("is_active", true)
+    .eq("rule_type", "min_margin"));
 
   if (error) {
     throw toTakeoffError(
@@ -300,17 +301,17 @@ type TakeoffRiskAlertsScope = {
 function selectTakeoffRiskAlerts(input: TakeoffRiskAlertsScope) {
   // PostgREST orders a function's rows by the selected columns only: updated_at and id are selected.
   return input.supabase
-    .rpc("read_takeoff_risk_alerts" as never,
-      { p_tenant_id: input.tenantId, p_version_id: input.versionId, p_job_id: input.jobId } as never,
+    .rpc("read_takeoff_risk_alerts",
+      { p_tenant_id: input.tenantId, p_version_id: input.versionId, p_job_id: input.jobId },
       { count: "exact", get: true })
-    .select(ESTIMATE_RISK_ALERTS_SELECT as never);
+    .select(ESTIMATE_RISK_ALERTS_SELECT);
 }
 
 export async function listActiveTakeoffRiskAlerts(input: TakeoffRiskAlertsScope) {
   const { data, error } = await readAllRows(() => selectTakeoffRiskAlerts(input)
-    .eq("is_active" as never, true as never)
-    .order("updated_at" as never, { ascending: false })
-    .order("id" as never, { ascending: false }), { concurrency: 4 });
+    .eq("is_active", true)
+    .order("updated_at", { ascending: false })
+    .order("id", { ascending: false }), { concurrency: 4 });
 
   if (error) {
     throw toTakeoffError(
@@ -332,8 +333,8 @@ export async function listExistingRiskAlertRecords(input: TakeoffRiskAlertsScope
   // Active and inactive alerts: an inactive one detected again returns with its review. Pages of the API's 1 000-row
   // cap, with the complete-read guards and the recency ordering.
   const { data, error } = await readAllRows(() => selectTakeoffRiskAlerts(input)
-    .order("updated_at" as never, { ascending: false })
-    .order("id" as never, { ascending: false }), { concurrency: 4, pageSize: 1000 });
+    .order("updated_at", { ascending: false })
+    .order("id", { ascending: false }), { concurrency: 4, pageSize: 1000 });
 
   if (error) {
     throw toTakeoffError(
@@ -427,7 +428,7 @@ export async function applyTakeoffRiskRadarProjectionPlan(input: {
   jobId: string;
   plan: TakeoffRiskRadarProjectionPlan;
 }): Promise<TakeoffRiskAlert[] | null> {
-  const insertChunks: Record<string, unknown>[][] = [];
+  const insertChunks: TakeoffRiskRadarProjectionPlan["inserts"][] = [];
   for (let start = 0; start < input.plan.inserts.length; start += RISK_ALERT_INSERT_CHUNK_SIZE) {
     insertChunks.push(input.plan.inserts.slice(start, start + RISK_ALERT_INSERT_CHUNK_SIZE));
   }
@@ -439,42 +440,42 @@ export async function applyTakeoffRiskRadarProjectionPlan(input: {
   const [updateResults, refreshResults, insertResults, staleResult] = await Promise.all([
     mapWithConcurrency(input.plan.updates, RISK_ALERT_UPDATE_CONCURRENCY, ({ id, payload }) =>
       write(() => input.supabase
-        .from("estimate_risk_alerts" as never)
-        .update(payload as never)
-        .eq("tenant_id" as never, input.tenantId as never)
-        .eq("id" as never, id as never)
-        .select(ESTIMATE_RISK_ALERTS_SELECT as never) as PromiseLike<RiskAlertWriteResult>)
+        .from("estimate_risk_alerts")
+        .update(payload)
+        .eq("tenant_id", input.tenantId)
+        .eq("id", id)
+        .select(ESTIMATE_RISK_ALERTS_SELECT) as PromiseLike<RiskAlertWriteResult>)
     ),
     mapWithConcurrency(refreshChunks, RISK_ALERT_REFRESH_CONCURRENCY, (chunk) =>
       write(() => input.supabase
-        .from("estimate_risk_alerts" as never)
-        .update(input.plan.refreshPayload as never)
-        .eq("tenant_id" as never, input.tenantId as never)
+        .from("estimate_risk_alerts")
+        .update(input.plan.refreshPayload)
+        .eq("tenant_id", input.tenantId)
         // An alert deactivated meanwhile by a concurrent radar is not refreshed: the count then differs.
-        .eq("is_active" as never, true as never)
-        .in("id" as never, chunk as never)
-        .select(ESTIMATE_RISK_ALERTS_SELECT as never) as PromiseLike<RiskAlertWriteResult>)
+        .eq("is_active", true)
+        .in("id", chunk)
+        .select(ESTIMATE_RISK_ALERTS_SELECT) as PromiseLike<RiskAlertWriteResult>)
     ),
     mapWithConcurrency(insertChunks, 1, (rows) =>
       write(() => input.supabase
-        .from("estimate_risk_alerts" as never)
-        .insert(rows as never)
-        .select(ESTIMATE_RISK_ALERTS_SELECT as never) as PromiseLike<RiskAlertWriteResult>)
+        .from("estimate_risk_alerts")
+        .insert(rows)
+        .select(ESTIMATE_RISK_ALERTS_SELECT) as PromiseLike<RiskAlertWriteResult>)
     ),
     selectInChunks<Record<string, unknown>, unknown>(input.plan.staleAlertIds, (chunk) =>
       write(() => input.supabase
-        .from("estimate_risk_alerts" as never)
-        .update(input.plan.stalePayload as never)
-        .eq("tenant_id" as never, input.tenantId as never)
-        .in("id" as never, chunk as never)
-        .select("id" as never) as PromiseLike<{ data: Record<string, unknown>[] | null; error: unknown }>)
+        .from("estimate_risk_alerts")
+        .update(input.plan.stalePayload)
+        .eq("tenant_id", input.tenantId)
+        .in("id", chunk)
+        .select("id") as PromiseLike<{ data: Record<string, unknown>[] | null; error: unknown }>)
     ),
   ]);
   const results: RiskAlertWriteResult[] = [...updateResults, ...refreshResults, ...insertResults, staleResult];
   for (const result of results) {
     if (result && "error" in result && result.error) {
       throw toTakeoffError(
-        mapSupabaseError(result.error as never, "Impossible de synchroniser le radar de risque."),
+        mapSupabaseError(result.error as SupabaseErrorLike, "Impossible de synchroniser le radar de risque."),
         {
           fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
           retryable: false,
@@ -507,13 +508,13 @@ export async function assertActiveTakeoffRiskAlertExists(input: {
   alertId: string;
 }) {
   const { data: alertRow, error: alertError } = await input.supabase
-    .from("estimate_risk_alerts" as never)
-    .select(ESTIMATE_RISK_ALERTS_SELECT as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.alertId as never)
-    .eq("version_id" as never, input.versionId as never)
-    .eq("takeoff_job_id" as never, input.jobId as never)
-    .eq("is_active" as never, true as never)
+    .from("estimate_risk_alerts")
+    .select(ESTIMATE_RISK_ALERTS_SELECT)
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.alertId)
+    .eq("version_id", input.versionId)
+    .eq("takeoff_job_id", input.jobId)
+    .eq("is_active", true)
     .maybeSingle();
 
   if (alertError) {
@@ -549,11 +550,11 @@ export async function persistTakeoffRiskAlertStatus(input: {
   payload: ReturnType<typeof buildTakeoffRiskAlertStatusUpdate>;
 }) {
   const { data, error } = await input.supabase
-    .from("estimate_risk_alerts" as never)
-    .update(input.payload as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.alertId as never)
-    .select(ESTIMATE_RISK_ALERTS_SELECT as never)
+    .from("estimate_risk_alerts")
+    .update(input.payload)
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.alertId)
+    .select(ESTIMATE_RISK_ALERTS_SELECT)
     .single();
 
   if (error) {

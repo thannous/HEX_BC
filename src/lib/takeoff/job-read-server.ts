@@ -49,6 +49,7 @@ import {
   type TakeoffDispatchOutcome,
   type TakeoffDispatchStatus,
 } from "@/lib/takeoff/types";
+import { columnsOf, selectColumns } from "@/lib/supabase/select-columns";
 
 const DEFAULT_TAKEOFF_JOBS_LIST_LIMIT = 20;
 
@@ -62,7 +63,7 @@ const TAKEOFF_JOB_LIST_PERIOD_DAYS: Record<string, number> = {
   "90d": 90,
 } satisfies Record<TakeoffJobListPeriod, number>;
 
-const TAKEOFF_JOB_LIST_SELECT = [
+const TAKEOFF_JOB_LIST_SELECT = selectColumns(
   "id",
   "estimate_version_id",
   "project_id",
@@ -107,12 +108,12 @@ const TAKEOFF_JOB_LIST_SELECT = [
   // Read by the resume policy only; the response contract never returns them.
   "created_by",
   "execution_host_id",
-].join(", ");
+);
 
-export const TAKEOFF_JOB_DETAIL_SELECT = [
+export const TAKEOFF_JOB_DETAIL_SELECT = selectColumns(
   TAKEOFF_JOB_LIST_SELECT,
   "source_file_path",
-].join(", ");
+);
 
 const TAKEOFF_RESULT_SELECT = [
   "id",
@@ -129,7 +130,7 @@ const TAKEOFF_RESULT_SELECT = [
   "updated_at",
 ].join(", ");
 
-export const TAKEOFF_ITEMS_SELECT = [
+export const TAKEOFF_ITEMS_SELECT = selectColumns(
   "id",
   "designation",
   "quantity",
@@ -155,7 +156,7 @@ export const TAKEOFF_ITEMS_SELECT = [
   "quantity_entry_category",
   "quantity_entry_note",
   "quantity_reductions",
-].join(", ");
+);
 
 export const jsonRecordSchema = z.record(z.string(), z.unknown());
 
@@ -334,7 +335,7 @@ const dpgfSourceSchema = takeoffJobItemSchema.pick({
   created_at: true, // required for PostgREST to order the result of the RPC
   updated_at: true, // the quantity policy must reject a source changed after review
 });
-const DPGF_SOURCE_SELECT = dpgfSourceSchema.keyof().options.join(", ");
+const DPGF_SOURCE_SELECT = columnsOf<"takeoff_items">(dpgfSourceSchema.keyof().options);
 
 // The assistant and the earlier-analysis view display the current lines, without
 // the extraction, rule evaluations or edit history kept for the review.
@@ -344,7 +345,7 @@ const lineSummarySchema = takeoffJobItemSchema.pick({
   created_at: true, // keep the RPC order stable, including across page boundaries
 });
 const lineSummary = {
-  columns: lineSummarySchema.keyof().options.join(", "),
+  columns: columnsOf<"takeoff_items">(lineSummarySchema.keyof().options),
   parse: (row: unknown) => parseWithSchema(lineSummarySchema, row, "Données takeoff_items invalides en base."),
 };
 const fullItem = { columns: TAKEOFF_ITEMS_SELECT, parse: normalizeTakeoffItemRow };
@@ -357,7 +358,7 @@ export type TakeoffJobDetailRow = {
   analysis_outcome?: string | null;
   estimate_version_id: string | null;
   project_id: string;
-  status: string;
+  status: (typeof TAKEOFF_JOB_STATUSES)[number];
   level: string;
   processing_strategy: TakeoffProcessingStrategy | null;
   provider_batch_id: string | null;
@@ -495,11 +496,11 @@ async function getTakeoffJobDetailById(input: {
   projectId?: string;
 }): Promise<TakeoffJobDetailRow | null> {
   const query = input.supabase
-    .from("takeoff_jobs" as never)
-    .select(TAKEOFF_JOB_DETAIL_SELECT as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.jobId as never);
-  if (input.projectId) query.eq("project_id" as never, input.projectId as never);
+    .from("takeoff_jobs")
+    .select(TAKEOFF_JOB_DETAIL_SELECT)
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.jobId);
+  if (input.projectId) query.eq("project_id", input.projectId);
   const { data, error } = await query.maybeSingle();
 
   if (error) {
@@ -548,11 +549,11 @@ async function getTakeoffResultByJobId<T>(input: {
   jobId: string;
 }, projection: Projection<T>): Promise<T | null> {
   const { data, error } = await input.supabase
-    .from("takeoff_results" as never)
-    .select(projection.columns as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("job_id" as never, input.jobId as never)
-    .order("created_at" as never, { ascending: false })
+    .from("takeoff_results")
+    .select(projection.columns)
+    .eq("tenant_id", input.tenantId)
+    .eq("job_id", input.jobId)
+    .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
@@ -758,9 +759,9 @@ async function countTakeoffJobs(input: {
 }): Promise<number> {
   const query = applyTakeoffJobsListFilters(
     input.supabase
-      .from("takeoff_jobs" as never)
-      .select("id" as never, { count: "exact", head: true })
-      .eq("tenant_id" as never, input.tenantId as never),
+      .from("takeoff_jobs")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", input.tenantId),
     {
       project_id: input.filters.project_id,
       estimate_version_id: input.filters.estimate_version_id,
@@ -848,10 +849,10 @@ export async function countTakeoffItemsByJobId(input: {
   if (input.jobIds.length === 0) return counts;
 
   const { data, error } = await input.supabase
-    .from("takeoff_jobs" as never)
-    .select("id, items:takeoff_items!takeoff_items_job_id_fkey(count)" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .in("id" as never, input.jobIds as never);
+    .from("takeoff_jobs")
+    .select("id, items:takeoff_items!takeoff_items_job_id_fkey(count)")
+    .eq("tenant_id", input.tenantId)
+    .in("id", input.jobIds);
 
   if (error) {
     throw toTakeoffError(
@@ -930,14 +931,14 @@ export async function listTakeoffJobs(
 
   const query = applyTakeoffJobsListFilters(
     supabase
-      .from("takeoff_jobs" as never)
-      .select(TAKEOFF_JOB_LIST_SELECT as never, { count: "exact" })
-      .eq("tenant_id" as never, tenantId as never),
+      .from("takeoff_jobs")
+      .select(TAKEOFF_JOB_LIST_SELECT, { count: "exact" })
+      .eq("tenant_id", tenantId),
     filterInput
   )
-    .order("created_at" as never, { ascending: false })
-    .order("id" as never, { ascending: false })
-    .range(offset as never, rangeEnd as never);
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(offset, rangeEnd);
 
   const [{ data, count, error }, counted] = await Promise.all([
     query,

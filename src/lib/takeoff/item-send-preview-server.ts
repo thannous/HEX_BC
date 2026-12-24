@@ -1,5 +1,6 @@
 import "server-only";
 
+import { nullable } from "@/lib/supabase/nullable";
 import type { RevisionChange } from "@/lib/takeoff/contribution-revision-contracts";
 import { revisionAdditionAnswers } from "@/lib/takeoff/contribution-revision-planning";
 import { createHash } from "node:crypto";
@@ -60,6 +61,7 @@ import { firstDraftSettings } from "@/lib/takeoff/send-server";
 import { formatRubricQuantity, RUBRIC_POSTE_SENTENCES } from "@/lib/takeoff/vertical-register-poste";
 import { resolveTakeoffSendDestinations, type TakeoffSendVersion } from "@/lib/takeoff/send-plan";
 import { parseWithSchema, TAKEOFF_TENANT_ADMIN_ROLE } from "@/lib/takeoff/server-helpers";
+import type { Json } from "@/types/database";
 
 // Lot 4, PR 5a/5b: POST /api/takeoff/jobs/{jobId}/item-send/preview — what the send of one plan's answers by item would
 // make of the estimate, read only: the first draft it would create, its sections, the lines it would create or feed, the
@@ -157,15 +159,14 @@ type PreviewJob = { id: string; project_id: string; estimate_version_id: string 
 
 async function readPreviewJob(ctx: Context, jobId: string): Promise<PreviewJob> {
   const { data, error } = await ctx.supabase.from("takeoff_jobs")
-    .select("id, project_id, estimate_version_id, status, launch_request_id, launch_unit_key, "
-      + "sources:preparation_snapshot->preparation->sources" as never)
+    .select("id, project_id, estimate_version_id, status, launch_request_id, launch_unit_key, sources:preparation_snapshot->preparation->sources")
     .eq("tenant_id", ctx.tenantId).eq("id", jobId).maybeSingle();
   if (error) failed(error, "Impossible de charger le métré.", jobId);
   if (!data) {
     throw new TakeoffError({ status: 404, code: TakeoffErrorCode.TAKEOFF_JOB_NOT_FOUND, message: "Job takeoff introuvable.",
       details: { job_id: jobId }, retryable: false, jobId });
   }
-  return data as unknown as PreviewJob;
+  return data;
 }
 
 /** The plan this job read and the list it was asked about, from its request's sealed manifest (lot 3 format 2, lot 4 order). */
@@ -205,10 +206,6 @@ async function readVersions(service: Service, tenantId: string, projectId: strin
   }));
 }
 
-type DraftRow = { id: string; parent_id: string | null; item_type: string; position: number | null; title: string | null;
-  unit_code: string | null; pricing_status: string | null; quantity: number | string | null; updated_at: string; source_provider: string | null;
-  mapped_row_id: string | null; import_id: string | null; dpgf_source_quantity: unknown; quantity_policy: unknown };
-
 /**
  * The draft's sections and lines, read with the member's session: only the columns the plan reads, never a price. The
  * raw row of each DPGF line comes from the database's lineage reader (public.read_estimate_dpgf_raw_rows): a live mapped
@@ -216,13 +213,10 @@ type DraftRow = { id: string; parent_id: string | null; item_type: string; posit
  */
 async function readDraft(ctx: Context, service: Service, projectId: string, versionId: string, jobId: string) {
   const { data, error } = await readAllRows(() => ctx.supabase.from("estimate_items")
-    .select(("id, parent_id, item_type, position, title, unit_code, pricing_status, quantity, updated_at, source_provider, "
-      + "mapped_row_id:source_metadata->>mapped_row_id, import_id:source_metadata->>import_id, "
-      + "dpgf_source_quantity:source_metadata->dpgf_source_quantity, "
-      + "quantity_policy:source_metadata->takeoff_quantity_policy") as never, { count: "exact" })
+    .select("id, parent_id, item_type, position, title, unit_code, pricing_status, quantity, updated_at, source_provider, mapped_row_id:source_metadata->>mapped_row_id, import_id:source_metadata->>import_id, dpgf_source_quantity:source_metadata->dpgf_source_quantity, quantity_policy:source_metadata->takeoff_quantity_policy", { count: "exact" })
     .eq("tenant_id", ctx.tenantId).eq("version_id", versionId), { pageSize: 1000 });
   if (error) failed(error as { message?: string }, "Impossible de lire le brouillon de devis.", jobId);
-  const rows = (data ?? []) as unknown as DraftRow[];
+  const rows = data ?? [];
   const { data: offsets, error: offsetError } = await readAllRows(
     () => service.rpc("takeoff_geometry_price_offsets", {p_tenant:ctx.tenantId, p_version:versionId}, {count:"exact"}),
     {primaryKey:"line_id"});
@@ -264,8 +258,8 @@ async function readDraft(ctx: Context, service: Service, projectId: string, vers
       .select("id, updated_at, status, row_count", { count: "exact" }).eq("tenant_id", ctx.tenantId).eq("project_id", projectId).in("id", chunk));
     if (importsError) failed(importsError as { message?: string }, "Impossible de lire les imports du DPGF.", jobId);
     for (const row of (imports ?? []) as Array<{ id: string; updated_at: string; status: string; row_count: number }>) {
-      const { data: review, error: reviewError } = await service.rpc("dpgf_import_review_state" as never,
-        { p_tenant_id: ctx.tenantId, p_import_id: row.id } as never);
+      const { data: review, error: reviewError } = await service.rpc("dpgf_import_review_state",
+        { p_tenant_id: ctx.tenantId, p_import_id: row.id });
       if (reviewError) failed(reviewError, "Impossible de lire l’état revu du DPGF.", jobId);
       const state = ((review ?? []) as Array<{ mapping_id: string | null; rows_sha256: string | null }>)[0] ?? null;
       dpgf.push({ importId: row.id, mappingId: state?.mapping_id ?? null, rowsSha256: state?.rows_sha256 ?? null, updatedAt: row.updated_at,
@@ -288,11 +282,8 @@ async function readLineage(service: Service, tenantId: string, versionId: string
   const incomplete = () => new TakeoffError({ status: 503, code: TakeoffErrorCode.INTERNAL_ERROR, retryable: true, jobId,
     message: "La provenance des lignes du DPGF a changé pendant sa lecture : rouvrez l’aperçu.", details: { guard: "item_send_lineage_incomplete" } });
   for (;;) {
-    const { data, error, count } = await (service.rpc("read_estimate_dpgf_raw_rows" as never,
-      { p_tenant_id: tenantId, p_version_id: versionId } as never, { count: "exact" } as never) as unknown as {
-      order: (column: string) => { order: (column: string) => { range: (from: number, to: number) => PromiseLike<{
-        data: LineageRow[] | null; error: { message?: string } | null; count: number | null }> } };
-    }).order("estimate_item_id").order("mapped_row_id").range(rows.length, rows.length + LINEAGE_PAGE - 1);
+    const { data, error, count } = await (service.rpc("read_estimate_dpgf_raw_rows",
+      { p_tenant_id: tenantId, p_version_id: versionId }, { count: "exact" })).order("estimate_item_id").order("mapped_row_id").range(rows.length, rows.length + LINEAGE_PAGE - 1);
     if (error) failed(error, "Impossible de lire la provenance des lignes du DPGF.", jobId);
     if (count === null || (expected !== null && count !== expected)) throw incomplete();
     expected = count;
@@ -330,18 +321,18 @@ async function affaireNamesBuilding(ctx: Context, projectId: string, jobId: stri
 
 /** The stamps the writer compares again under its locks: the job's, the draft's peers and lot 3's send context. */
 async function readStamps(service: Service, ctx: Context, input: { projectId: string; jobId: string; versionId: string | null }) {
-  const { data: job, error: jobError } = await service.rpc("takeoff_rule_job_stamp" as never,
-    { p_tenant_id: ctx.tenantId, p_project_id: input.projectId, p_job_id: input.jobId } as never);
+  const { data: job, error: jobError } = await service.rpc("takeoff_rule_job_stamp",
+    { p_tenant_id: ctx.tenantId, p_project_id: input.projectId, p_job_id: input.jobId });
   if (jobError || (job !== null && typeof job !== "string")) failed(jobError, "Impossible de lire l’état du métré.", input.jobId);
   let peers: string | null = null;
   if (input.versionId) {
-    const { data, error } = await service.rpc("takeoff_send_peers_stamp" as never,
-      { p_tenant_id: ctx.tenantId, p_version_id: input.versionId } as never);
+    const { data, error } = await service.rpc("takeoff_send_peers_stamp",
+      { p_tenant_id: ctx.tenantId, p_version_id: input.versionId });
     if (error || typeof data !== "string") failed(error, "Impossible de lire l’état du devis.", input.jobId);
     peers = data;
   }
-  const { data: context, error: contextError } = await service.rpc("read_takeoff_send_context" as never, { p_tenant_id: ctx.tenantId,
-    p_project_id: input.projectId, p_job_id: input.jobId, p_version_id: input.versionId } as never);
+  const { data: context, error: contextError } = await service.rpc("read_takeoff_send_context", { p_tenant_id: ctx.tenantId,
+    p_project_id: input.projectId, p_job_id: input.jobId, p_version_id: nullable(input.versionId) });
   const parsed = TakeoffSendContextSchema.safeParse(context);
   if (contextError || !parsed.success) failed(contextError, "Impossible de lire les autres plans de l’affaire.", input.jobId);
   return { job: job as string | null, peers, context: parsed.data.stamps };
@@ -541,8 +532,8 @@ export async function computeItemSendState(ctx: Context, jobId: string, request:
   const fits = destination.kind !== "unresolved" && itemSendEngineFits(destination.engine);
   if (fits) stamps = { ...stamps, ...await readStamps(service, ctx, { projectId: job.project_id, jobId, versionId }) };
   // The mapping rules' state, read before the rules themselves: a rule changed after it refuses the confirmation.
-  const { data: mappingStamp, error: mappingStampError } = await service.rpc("takeoff_mapping_rules_stamp" as never,
-    { p_tenant_id: ctx.tenantId } as never);
+  const { data: mappingStamp, error: mappingStampError } = await service.rpc("takeoff_mapping_rules_stamp",
+    { p_tenant_id: ctx.tenantId });
   if (mappingStampError || typeof mappingStamp !== "string") failed(mappingStampError, "Impossible de lire les règles de correspondance.", jobId);
   stamps = { ...stamps, mapping: mappingStamp };
   const ruleList = await listActiveTakeoffMappingRules({ supabase: ctx.supabase, tenantId: ctx.tenantId });
@@ -560,9 +551,9 @@ export async function computeItemSendState(ctx: Context, jobId: string, request:
     writePlan.dependencies.answers = itemSendAnswerDependencies(reading.answers);
   }
   if (writePlan && request.review_measures) {
-    const { data, error } = await ctx.supabase.rpc("read_takeoff_measure_destination_reviews" as never, {
-      p_tenant_id: ctx.tenantId, p_project_id: job.project_id, p_plan: writePlan,
-    } as never);
+    const { data, error } = await ctx.supabase.rpc("read_takeoff_measure_destination_reviews", {
+      p_tenant_id: ctx.tenantId, p_project_id: job.project_id, p_plan: writePlan as unknown as Json,
+    });
     if (error) failed(error, "Impossible de relire l’écart à la DPGF dans la destination.", jobId);
     const reviews = destinationMeasureReviewsSchema.parse(data);
     if (reviews.length) writePlan.measure_confirmations = reviews;
@@ -599,9 +590,9 @@ async function verticalPartsStaying(ctx: Context, projectId: string, items: Read
 
 /** Where a plan already sent by item landed: the first line its receipt wrote, in its version's editor; null without one. */
 async function readSentLanding(ctx: Context, jobId: string): Promise<string | null> {
-  const { data, error } = await ctx.supabase.from("takeoff_item_send_receipts" as never)
-    .select("version_id, result" as never).eq("tenant_id" as never, ctx.tenantId as never).eq("job_id" as never, jobId as never)
-    .order("created_at" as never).limit(1);
+  const { data, error } = await ctx.supabase.from("takeoff_item_send_receipts")
+    .select("version_id, result").eq("tenant_id", ctx.tenantId).eq("job_id", jobId)
+    .order("created_at").limit(1);
   if (error) failed(error, "Impossible de lire l’envoi déjà fait de ce plan.", jobId);
   const receipt = ((data ?? []) as Array<{ version_id: string | null; result: { focus_item_id?: unknown; version_id?: unknown } | null }>)[0];
   const version = receipt?.version_id ?? (typeof receipt?.result?.version_id === "string" ? receipt.result.version_id : null);

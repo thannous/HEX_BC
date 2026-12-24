@@ -16,7 +16,7 @@ export async function getMissingPiecesForProject(input: {
     document.upload_status === "uploaded" && document.classification_status === "classified" && document.document_kind === "plans"
   );
   const hasIntakePlan = candidatePlans.length > 0 && await hasStoredIntakePlan({
-    supabase: input.supabase as never, serverClient: () => createServiceRoleClient() as never,
+    supabase: input.supabase, serverClient: () => createServiceRoleClient(),
     projectId: input.project.id, documents: candidatePlans,
   });
   const missing = buildAffaireIntakeMissingPieces(activeDocuments
@@ -30,7 +30,7 @@ export async function getMissingPiecesForProject(input: {
   const hasPlan = await hasStoredStandalonePlan({
     // Project access has already been checked; use the server client so a
     // director with dossier read rights gets the same presence boolean.
-    supabase: createServiceRoleClient() as never,
+    supabase: createServiceRoleClient(),
     projectId: input.project.id,
     tenantId: input.project.tenant_id,
     rows: input.standalonePlanRows,

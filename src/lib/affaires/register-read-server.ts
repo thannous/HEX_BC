@@ -131,16 +131,16 @@ export async function fetchAffaireRegisterPage(
   const pageSize = Math.max(1, Math.min(input.size ?? PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX));
   let query = context.supabase
     .from("affaire_register_entries")
-    .select(ENTRY_SELECT as never)
-    .eq("project_id", project.id as never)
-    .eq("is_active", true as never);
+    .select(ENTRY_SELECT)
+    .eq("project_id", project.id)
+    .eq("is_active", true);
   let focusedQuery: typeof query | null = input.focusEntryId
     ? context.supabase
         .from("affaire_register_entries")
-        .select(ENTRY_SELECT as never)
-        .eq("project_id", project.id as never)
-        .eq("is_active", true as never)
-        .eq("id", input.focusEntryId as never)
+        .select(ENTRY_SELECT)
+        .eq("project_id", project.id)
+        .eq("is_active", true)
+        .eq("id", input.focusEntryId)
     : null;
 
   query = applyVersionScopeFilter(query, input.versionId ?? null);
@@ -150,21 +150,21 @@ export async function fetchAffaireRegisterPage(
   }
 
   if (input.status) {
-    query = query.eq("status", input.status as never);
+    query = query.eq("status", input.status);
     if (focusedQuery) {
-      focusedQuery = focusedQuery.eq("status", input.status as never);
+      focusedQuery = focusedQuery.eq("status", input.status);
     }
   }
   if (input.severity) {
-    query = query.eq("severity", input.severity as never);
+    query = query.eq("severity", input.severity);
     if (focusedQuery) {
-      focusedQuery = focusedQuery.eq("severity", input.severity as never);
+      focusedQuery = focusedQuery.eq("severity", input.severity);
     }
   }
   if (input.kind) {
-    query = query.eq("kind", input.kind as never);
+    query = query.eq("kind", input.kind);
     if (focusedQuery) {
-      focusedQuery = focusedQuery.eq("kind", input.kind as never);
+      focusedQuery = focusedQuery.eq("kind", input.kind);
     }
   }
   if (input.revalidationRequired) {
@@ -292,11 +292,11 @@ export async function fetchAffaireRegisterReviewExport(input: {
 
   let query = context.supabase
     .from("affaire_register_entries")
-    .select(ENTRY_SELECT as never, { count: "exact" })
-    .eq("project_id", project.id as never)
-    .eq("is_active", true as never);
+    .select(ENTRY_SELECT, { count: "exact" })
+    .eq("project_id", project.id)
+    .eq("is_active", true);
 
-  query = applyVersionScopeFilter(query as never, input.versionId ?? null) as never;
+  query = applyVersionScopeFilter(query, input.versionId ?? null);
 
   const { data, error } = await readAllRows(() => query
     .order("updated_at", { ascending: false })

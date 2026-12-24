@@ -1,3 +1,4 @@
+import { nullable } from "@/lib/supabase/nullable";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -86,6 +87,9 @@ type JobRow = {
   dispatch_updated_at: string | null;
 };
 
+const JOB_COLUMNS = "id, estimate_version_id, plan_set_id, launch_request_id, source_file_name, source_file_type, level, status, analysis_outcome, analysis_finished_at, analysis_completion_event_id, execution_provider, execution_host_id, created_by, completed_at, error_code, next_retry_at, processing_strategy, provider_batch_id, provider_batch_state, provider_batch_updated_at, provider_reconcile_due_at, provider_reconcile_lease_expires_at, created_at, retry_count, dispatch_status, dispatch_outcome, dispatch_correlation_id, dispatch_updated_at";
+const TRACKED_JOB_COLUMNS = `${JOB_COLUMNS}, launch_unit_key, started_at, model, thinking_level` as const;
+
 type ResolvedJobSource = {
   planSetId: string;
   planSetLabel: string;
@@ -161,12 +165,10 @@ async function listMatchingJobs(
     const end = offset + JOBS_BATCH_SIZE - 1;
     const query = applyTakeoffJobsListFilters(
       supabase
-        .from("takeoff_jobs" as never)
-        .select(
-          ("id, estimate_version_id, plan_set_id, launch_request_id, source_file_name, source_file_type, level, status, analysis_outcome, analysis_finished_at, analysis_completion_event_id, execution_provider, execution_host_id, created_by, completed_at, error_code, next_retry_at, processing_strategy, provider_batch_id, provider_batch_state, provider_batch_updated_at, provider_reconcile_due_at, provider_reconcile_lease_expires_at, created_at, retry_count, dispatch_status, dispatch_outcome, dispatch_correlation_id, dispatch_updated_at"
-            + (filterOpts.tracking ? ", launch_unit_key, started_at, model, thinking_level" : "")) as never
-        )
-        .eq("tenant_id" as never, tenantId as never),
+        .from("takeoff_jobs")
+        // The type parser reads one list, not a union: the longer one, whose own columns JobRow leaves optional.
+        .select((filterOpts.tracking ? TRACKED_JOB_COLUMNS : JOB_COLUMNS) as typeof TRACKED_JOB_COLUMNS)
+        .eq("tenant_id", tenantId),
       {
         project_id: filterOpts.projectId,
         estimate_version_id: filterOpts.versionId,
@@ -176,9 +178,9 @@ async function listMatchingJobs(
     );
 
     const { data, error } = await query
-      .order("created_at" as never, { ascending: false })
-      .order("id" as never, { ascending: false })
-      .range(offset as never, end as never);
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(offset, end);
 
     if (error) {
       throw toTakeoffError(
@@ -210,10 +212,10 @@ async function resolvePlanSourceCandidatesForProject(
   projectId: string
 ): Promise<PlanSources> {
   const { data: planSetsData, error: planSetsError } = await supabase
-    .from("plan_sets" as never)
-    .select("id, name, metadata, estimate_version_id, created_at" as never)
-    .eq("tenant_id" as never, tenantId as never)
-    .eq("project_id" as never, projectId as never);
+    .from("plan_sets")
+    .select("id, name, metadata, estimate_version_id, created_at")
+    .eq("tenant_id", tenantId)
+    .eq("project_id", projectId);
 
   if (planSetsError) {
     throw toTakeoffError(
@@ -249,12 +251,12 @@ async function resolvePlanSourceCandidatesForProject(
     ])
   );
   const { data: planFilesData, error: planFilesError } = await supabase
-    .from("plan_files" as never)
-    .select("plan_set_id, file_name, created_at" as never)
-    .eq("tenant_id" as never, tenantId as never)
+    .from("plan_files")
+    .select("plan_set_id, file_name, created_at")
+    .eq("tenant_id", tenantId)
     .in(
-      "plan_set_id" as never,
-      planSets.map((planSet) => planSet.id) as never
+      "plan_set_id",
+      planSets.map((planSet) => planSet.id)
     );
 
   if (planFilesError) {
@@ -392,10 +394,10 @@ async function batchEnrich(
     await Promise.all([
       (async () => {
         const { data, error } = await readAllRowsInChunks(jobIds, (pageIds) => supabase
-          .from("takeoff_items" as never)
-          .select("job_id, confidence, id" as never, { count: "exact" })
-          .eq("tenant_id" as never, tenantId as never)
-          .in("job_id" as never, pageIds as never));
+          .from("takeoff_items")
+          .select("job_id, confidence, id", { count: "exact" })
+          .eq("tenant_id", tenantId)
+          .in("job_id", pageIds));
         if (error) {
           throw toTakeoffError(
             mapSupabaseError(error, "Impossible de calculer la confiance."),
@@ -408,10 +410,10 @@ async function batchEnrich(
       // 2. Exceptions: count review decisions per job (each decision = a reviewed line)
       (async () => {
         const { data, error } = await readAllRowsInChunks(jobIds, (pageIds) => supabase
-          .from("takeoff_dpgf_review_decisions" as never)
-          .select("takeoff_job_id, id" as never, { count: "exact" })
-          .eq("tenant_id" as never, tenantId as never)
-          .in("takeoff_job_id" as never, pageIds as never));
+          .from("takeoff_dpgf_review_decisions")
+          .select("takeoff_job_id, id", { count: "exact" })
+          .eq("tenant_id", tenantId)
+          .in("takeoff_job_id", pageIds));
         if (error) {
           logEnrichmentFailure("review_decisions", tenantId, error);
           return [] as Array<{ takeoff_job_id: string }>;
@@ -421,10 +423,10 @@ async function batchEnrich(
 
       (async () => {
         const { data, error } = await readAllRowsInChunks(jobIds, (pageIds) => supabase
-          .from("takeoff_dpgf_links" as never)
-          .select("takeoff_job_id, version_id, estimate_item_id, id" as never, { count: "exact" })
-          .eq("tenant_id" as never, tenantId as never)
-          .in("takeoff_job_id" as never, pageIds as never));
+          .from("takeoff_dpgf_links")
+          .select("takeoff_job_id, version_id, estimate_item_id, id", { count: "exact" })
+          .eq("tenant_id", tenantId)
+          .in("takeoff_job_id", pageIds));
         if (error) {
           logEnrichmentFailure("dpgf_links", tenantId, error);
           return [] as Array<{
@@ -443,22 +445,19 @@ async function batchEnrich(
       (async () => {
         const versionIds = [...new Set(jobs.flatMap((job) => job.estimate_version_id ? [job.estimate_version_id] : []))];
         const { data, error } = await readAllRowsInChunks(versionIds, (pageIds) => {
-          const lines = supabase.from("estimate_items" as never)
-            .select("id, version_id" as never, { count: "exact" })
-            .eq("tenant_id" as never, tenantId as never)
-            .eq("item_type" as never, "line" as never)
-            .in("version_id" as never, pageIds as never);
+          const lines = supabase.from("estimate_items")
+            .select("id, version_id", { count: "exact" })
+            .eq("tenant_id", tenantId)
+            .eq("item_type", "line")
+            .in("version_id", pageIds);
           // The tracking view only names the coverage of imported DPGF lines (as in hasTakeoffDpgfTargetLines).
-          return tracking ? lines.eq("source_provider" as never, "dpgf" as never) : lines;
+          return tracking ? lines.eq("source_provider", "dpgf") : lines;
         });
         if (error) {
           logEnrichmentFailure("dpgf_target_lines", tenantId, error);
-          return [] as unknown as Array<{ id: string; version_id: string }>;
+          return [];
         }
-        return (data ?? []) as unknown as Array<{
-          id: string;
-          version_id: string;
-        }>;
+        return data ?? [];
       })(),
     ]);
 
@@ -548,12 +547,12 @@ export async function listActivityCenterJobs(
   // beyond the page tells that an older page exists.
   const [versions, completionResult] = await Promise.all([
     resolveVersionIdsForProject({ supabase, tenantId, projectId: input.project_id }),
-    supabase.rpc("list_affaire_takeoff_completions" as never, {
+    supabase.rpc("list_affaire_takeoff_completions", {
       p_project_id: input.project_id,
       p_limit: Math.trunc(limit) + 1,
       p_offset: jobId ? 0 : Math.min(Math.trunc(completionsOffset), 2_147_483_647),
-      p_job_id: jobId,
-    } as never),
+      p_job_id: nullable(jobId),
+    }),
   ]);
   if (completionResult.error) throw mapSupabaseError(completionResult.error, "Impossible de charger les fins d’analyse.");
   const completionRows = (completionResult.data ?? []) as Array<{

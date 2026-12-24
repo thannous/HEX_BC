@@ -67,7 +67,7 @@ function toTakeoffOperatorAuditRole(
 
 function buildTakeoffJobResetUpdate(input: { retryCount: number }) {
   return {
-    status: "pending",
+    status: "pending" as const,
     retry_count: input.retryCount + 1,
     next_retry_at: null,
     last_error_at: null,
@@ -174,20 +174,20 @@ export async function resubmitTakeoffJob(
   // Compare and set: a concurrent retry, a scheduled retry, a recorded end or another launcher since the read leaves the
   // row unchanged.
   let reset = supabase
-    .from("takeoff_jobs" as never)
-    .update(buildTakeoffJobResetUpdate({ retryCount }) as never)
-    .eq("tenant_id" as never, tenantId as never)
-    .eq("id" as never, normalizedJobId as never)
-    .eq("status" as never, existingJob.status as never)
-    .eq("created_by" as never, userId as never)
-    .is("analysis_outcome" as never, null)
-    .is("next_retry_at" as never, null);
+    .from("takeoff_jobs")
+    .update(buildTakeoffJobResetUpdate({ retryCount }))
+    .eq("tenant_id", tenantId)
+    .eq("id", normalizedJobId)
+    .eq("status", existingJob.status)
+    .eq("created_by", userId)
+    .is("analysis_outcome", null)
+    .is("next_retry_at", null);
   reset = existingJob.retry_count === null
-    ? reset.is("retry_count" as never, null)
-    : reset.eq("retry_count" as never, existingJob.retry_count as never);
+    ? reset.is("retry_count", null)
+    : reset.eq("retry_count", existingJob.retry_count);
   for (const [name, value] of Object.entries(localInstanceHeaders())) reset.setHeader(name, value);
   const { data, error } = await reset
-    .select(TAKEOFF_JOB_DETAIL_SELECT as never)
+    .select(TAKEOFF_JOB_DETAIL_SELECT)
     .maybeSingle();
 
   if (error) {
@@ -290,18 +290,18 @@ export async function cancelTakeoffJob(jobId: string): Promise<TakeoffJobActionR
   }
   const completedAt = new Date().toISOString();
   const { data, error } = await supabase
-    .from("takeoff_jobs" as never)
+    .from("takeoff_jobs")
     .update({
       status: "canceled",
       completed_at: completedAt,
       next_retry_at: null,
       error_code: null,
       error_message: null,
-    } as never)
-    .eq("tenant_id" as never, tenantId as never)
-    .eq("id" as never, normalizedJobId as never)
-    .in("status" as never, ["pending", "processing"] as never)
-    .select(TAKEOFF_JOB_DETAIL_SELECT as never)
+    })
+    .eq("tenant_id", tenantId)
+    .eq("id", normalizedJobId)
+    .in("status", ["pending", "processing"])
+    .select(TAKEOFF_JOB_DETAIL_SELECT)
     .maybeSingle();
 
   if (error) {

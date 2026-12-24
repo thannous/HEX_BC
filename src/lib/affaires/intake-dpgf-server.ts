@@ -10,7 +10,7 @@ async function getAffaireIntakeDpgf(projectId: string, documentId: string) {
   const { context, project } = await requireAffaireAccess(projectId, "write");
   const { data, error } = await context.supabase
     .from("affaire_intake_documents")
-    .select("id, tenant_id, file_name, mime_type, size_bytes, storage_path, drive_connection_id, drive_file_id" as never)
+    .select("id, tenant_id, file_name, mime_type, size_bytes, storage_path, drive_connection_id, drive_file_id")
     .eq("id", documentId)
     .eq("tenant_id", context.tenantId)
     .eq("project_id", project.id)
@@ -22,15 +22,7 @@ async function getAffaireIntakeDpgf(projectId: string, documentId: string) {
     .maybeSingle();
 
   if (error) throw mapSupabaseError(error, "Impossible de charger la DPGF du dossier.");
-  const document = data as unknown as {
-    tenant_id: string;
-    file_name: string;
-    mime_type: string | null;
-    size_bytes: number;
-    storage_path: string | null;
-    drive_connection_id: string | null;
-    drive_file_id: string | null;
-  } | null;
+  const document = data;
   if (!document || !(document.storage_path || document.drive_file_id) || document.size_bytes <= 0 ||
       document.size_bytes > AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES) {
     throw notFound("DPGF introuvable dans cette affaire. Actualisez le dossier.");

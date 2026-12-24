@@ -417,14 +417,14 @@ export async function readPreparationReference(input: {
 
 async function readReferenceDocuments(input: Input, projectId: string, sources: TakeoffPreparationSource[]) {
   try {
-    const { data, error } = await readAllRows(() => input.supabase.from("affaire_intake_documents" as never)
-      .select(REFERENCE_SELECT as never, { count: "exact" })
-      .eq("tenant_id" as never, input.job.tenant_id as never).eq("project_id" as never, projectId as never)
-      .eq("upload_status" as never, "uploaded" as never).is("deleted_at" as never, null).is("deletion_token" as never, null)
-      .in("id" as never, sources.map((source) => source.document_id) as never).order("id" as never)
+    const { data, error } = await readAllRows(() => input.supabase.from("affaire_intake_documents")
+      .select(REFERENCE_SELECT, { count: "exact" })
+      .eq("tenant_id", input.job.tenant_id).eq("project_id", projectId)
+      .eq("upload_status", "uploaded").is("deleted_at", null).is("deletion_token", null)
+      .in("id", sources.map((source) => source.document_id)).order("id")
       .abortSignal(new AbortController().signal));
     if (error) rejectSource(input.job, "Impossible de vérifier les pièces de référence confirmées.");
-    const documents = new Map((data as unknown as ReferenceDocument[] ?? []).map((document) => [document.id, document]));
+    const documents = new Map((data as ReferenceDocument[] ?? []).map((document) => [document.id, document]));
     for (const source of sources) {
       const document = documents.get(source.document_id);
       const kind = document?.document_kind === "dpgf" || document?.document_kind === "cctp" ? document.document_kind : "other";

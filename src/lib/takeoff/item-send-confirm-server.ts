@@ -1,6 +1,6 @@
 import "server-only";
 
-import { mapSupabaseError } from "@/lib/http/api-response";
+import { mapSupabaseError, type SupabaseErrorLike } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { mapApplyTakeoffRpcError, type ApplyTakeoffRpcError } from "@/lib/takeoff/apply-errors";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
@@ -172,7 +172,7 @@ export function mapItemSendRpcError(error: ApplyTakeoffRpcError, jobId: string):
     return new TakeoffError({ status: 503, code: TakeoffErrorCode.CONFLICT, retryable: true, jobId,
       message: `Le devis est en cours de modification : réessayez dans un instant. ${NOTHING}`, details: { guard: "item_send_busy" } });
   }
-  return toTakeoffError(mapSupabaseError(error as never, `L’envoi par poste a échoué. ${NOTHING}`),
+  return toTakeoffError(mapSupabaseError(error as SupabaseErrorLike, `L’envoi par poste a échoué. ${NOTHING}`),
     { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
 }
 
@@ -197,9 +197,9 @@ function responseOf(answer: unknown, jobId: string): ItemSendConfirmResponse {
  * only, never a copy's (a copy of a draft carries its receipts under no intention key).
  */
 async function readReceipt(ctx: Context, requestId: string, jobId: string): Promise<Receipt | null> {
-  const { data, error } = await ctx.supabase.from("takeoff_item_send_receipts" as never)
-    .select("id, job_id, project_id, actor_id, write_plan, result" as never).eq("tenant_id" as never, ctx.tenantId as never)
-    .eq("request_id" as never, requestId as never).eq("command_kind" as never, "send" as never).maybeSingle();
+  const { data, error } = await ctx.supabase.from("takeoff_item_send_receipts")
+    .select("id, job_id, project_id, actor_id, write_plan, result").eq("tenant_id", ctx.tenantId)
+    .eq("request_id", requestId).eq("command_kind", "send").maybeSingle();
   if (error) {
     throw toTakeoffError(mapSupabaseError(error, "Impossible de vérifier l’envoi déjà confirmé."),
       { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
@@ -267,13 +267,13 @@ export async function confirmItemSendFor(ctx: Context, jobId: string, request: I
   }
   if (itemSendPlanDigest(state.writePlan) !== request.plan_digest) throw stale(jobId, null);
 
-  const { data, error } = await createServiceRoleClient().rpc("send_takeoff_item_plan" as never, {
+  const { data, error } = await createServiceRoleClient().rpc("send_takeoff_item_plan", {
     p_tenant_id: ctx.tenantId,
     p_actor_id: ctx.userId,
     p_module_default: takeoffModuleDefault(),
     p_request: { request_id: request.request_id, plan: state.writePlan,
       ...(state.versionPayload ? { version_payload: state.versionPayload } : {}) } as unknown as Json,
-  } as never);
+  });
   if (error) throw mapItemSendRpcError(error as ApplyTakeoffRpcError, jobId);
   return responseOf(data, jobId);
 }

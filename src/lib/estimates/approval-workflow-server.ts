@@ -179,7 +179,7 @@ async function decideReviewCycleAtomically(input: {
   }
 
   const row = Array.isArray(data)
-    ? ((data[0] as unknown) as DecideEstimateReviewCycleResult | undefined)
+    ? (data[0] as DecideEstimateReviewCycleResult | undefined)
     : undefined;
   if (!row) {
     throw badRequest("Impossible d'enregistrer la décision d'approbation.");

@@ -11,6 +11,7 @@ import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { deletePlanSet, getPlanSet, planSetIdSchema } from "@/lib/takeoff/plans";
 import { parseJsonBody } from "@/lib/http/request";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
+import type { Database, Json } from "@/types/database";
 
 const paramsSchema = z
   .object({
@@ -65,7 +66,7 @@ function parseUpdatePlanSetPayload(payload: unknown): UpdatePlanSetInput {
 async function updatePlanSetById(setId: string, input: UpdatePlanSetInput) {
   const { supabase, tenantId } = await getAuthenticatedTakeoffContext();
 
-  const updatePayload: Record<string, unknown> = {};
+  const updatePayload: Database["public"]["Tables"]["plan_sets"]["Update"] = {};
   if (Object.prototype.hasOwnProperty.call(input, "name")) {
     updatePayload.name = input.name;
   }
@@ -73,14 +74,14 @@ async function updatePlanSetById(setId: string, input: UpdatePlanSetInput) {
     updatePayload.description = input.description ?? null;
   }
   if (Object.prototype.hasOwnProperty.call(input, "metadata")) {
-    updatePayload.metadata = input.metadata;
+    updatePayload.metadata = input.metadata as NonNullable<Json>;
   }
 
   const { data, error } = await supabase
-    .from("plan_sets" as never)
-    .update(updatePayload as never)
-    .eq("tenant_id" as never, tenantId as never)
-    .eq("id" as never, setId as never)
+    .from("plan_sets")
+    .update(updatePayload)
+    .eq("tenant_id", tenantId)
+    .eq("id", setId)
     .select("id")
     .maybeSingle();
 

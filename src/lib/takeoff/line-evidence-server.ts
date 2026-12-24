@@ -32,7 +32,7 @@ export async function buildSupplierPriceEvidenceByEstimateItemId(input: {
   }
 
   const supplierPriceById = await listSupplierPriceEvidenceRows({
-    supabase: input.supabase as never,
+    supabase: input.supabase,
     tenantId: input.tenantId,
     supplierPriceIds: selectedPriceIds,
   });
@@ -89,7 +89,7 @@ export async function hydrateLineProofPage(input: LineProofInput, mode: "synchro
 
   const source = input.evidenceRows ?? input.rows;
   const unchanged = await syncTakeoffLineEvidences({
-    supabase: input.supabase as never,
+    supabase: input.supabase,
     tenantId: input.tenantId,
     userId: input.userId,
     projectId: input.projectId,
@@ -102,7 +102,7 @@ export async function hydrateLineProofPage(input: LineProofInput, mode: "synchro
 
   const sameLines = source.length === input.rows.length && source.every((row, i) => row.line_id === input.rows[i].line_id);
   const evidenceRows = (sameLines && unchanged) || await listTakeoffLineEvidenceRows({
-    supabase: input.supabase as never,
+    supabase: input.supabase,
     tenantId: input.tenantId,
     versionId: input.versionId,
     jobId: input.jobId,
@@ -148,7 +148,7 @@ export async function refreshTakeoffLineEvidenceSnapshot(input: {
     estimateItems: context.estimateItems,
   });
   await syncTakeoffLineEvidences({
-    supabase: context.supabase as never,
+    supabase: context.supabase,
     tenantId: context.tenantId,
     userId: context.userId,
     projectId: context.projectId,
@@ -192,7 +192,7 @@ export async function fetchTakeoffLineEvidencePanel(
   });
 
   return mapTakeoffLineEvidencePanel({
-    supabase: supabase as never,
+    supabase: supabase,
     tenantId,
     versionId: normalizedVersionId,
     jobId: normalizedJobId,

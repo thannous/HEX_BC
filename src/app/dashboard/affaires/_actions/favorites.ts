@@ -26,13 +26,13 @@ export async function toggleAffaireFavoriteAction(input: {
 
   if (parsed.isFavorite) {
     const { error } = await supabase
-      .from("user_favorite_projects" as never)
+      .from("user_favorite_projects")
       .upsert(
         {
           tenant_id: tenantId,
           user_id: profile.id,
           project_id: parsed.projectId,
-        } as never,
+        },
         { onConflict: "tenant_id,user_id,project_id" },
       );
 
@@ -41,7 +41,7 @@ export async function toggleAffaireFavoriteAction(input: {
     }
   } else {
     const { error } = await supabase
-      .from("user_favorite_projects" as never)
+      .from("user_favorite_projects")
       .delete()
       .eq("tenant_id", tenantId)
       .eq("user_id", profile.id)

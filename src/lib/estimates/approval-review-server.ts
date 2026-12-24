@@ -11,6 +11,7 @@ import {
 } from "@/lib/estimates/server-context";
 import { APPROVAL_VERSION_ACCESS } from "@/lib/estimates/approval-version-access";
 import { ESTIMATE_APPROVAL_COLUMNS, ESTIMATE_REVIEW_CYCLE_COLUMNS } from "@/lib/estimates/approval-columns";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
 export function normalizeReviewCycle(
   row: EstimateReviewCycleWithProfilesRow
@@ -259,12 +260,13 @@ export async function listEstimateReviewCycles(input: {
   const { data, error } = await readAllRows(() => input.context.supabase
     .from("estimate_review_cycles")
     .select(
-      ([
+      selectColumns(
         ESTIMATE_REVIEW_CYCLE_COLUMNS,
         "requested_by_profile:requested_by(full_name)",
         "decided_by_profile:decided_by(full_name)",
         "assigned_reviewer_profile:assigned_reviewer_id(id, full_name, work_email)",
-      ].join(", ") + ", id"),
+        "id",
+      ),
       { count: "exact" }
     )
     .eq("tenant_id", input.context.tenantId)
@@ -275,7 +277,7 @@ export async function listEstimateReviewCycles(input: {
     throw mapSupabaseError(error, "Impossible de charger les cycles de revue.");
   }
 
-  return ((data ?? []) as unknown) as EstimateReviewCycleWithProfilesRow[];
+  return (data ?? []) as EstimateReviewCycleWithProfilesRow[];
 }
 
 export async function listEstimateReviewComments(input: {
@@ -290,7 +292,7 @@ export async function listEstimateReviewComments(input: {
   const { data, error } = await readAllRowsInChunks(input.cycleIds, (pageIds) => input.context.supabase
     .from("estimate_review_comments")
     .select(
-      [
+      selectColumns(
         "id",
         "created_at",
         "tenant_id",
@@ -302,7 +304,7 @@ export async function listEstimateReviewComments(input: {
         "comment",
         "created_by",
         "created_by_profile:created_by(full_name)",
-      ].join(", "),
+      ),
       { count: "exact" }
     )
     .eq("tenant_id", input.context.tenantId)
@@ -314,7 +316,7 @@ export async function listEstimateReviewComments(input: {
     throw mapSupabaseError(error, "Impossible de charger les commentaires de revue.");
   }
 
-  return ((data ?? []) as unknown) as EstimateReviewCommentWithProfilesRow[];
+  return data ?? [];
 }
 
 export async function listEstimateReviewCorrectionItems(input: {
@@ -329,7 +331,7 @@ export async function listEstimateReviewCorrectionItems(input: {
   const { data, error } = await readAllRowsInChunks(input.cycleIds, (pageIds) => input.context.supabase
     .from("estimate_review_correction_items")
     .select(
-      ([
+      selectColumns(
         "id",
         "created_at",
         "updated_at",
@@ -346,7 +348,8 @@ export async function listEstimateReviewCorrectionItems(input: {
         "last_treated_by",
         "last_treatment_note",
         "last_treated_by_profile:last_treated_by(full_name)",
-      ].join(", ") + ", id"),
+        "id",
+      ),
       { count: "exact" }
     )
     .eq("tenant_id", input.context.tenantId)
@@ -361,7 +364,7 @@ export async function listEstimateReviewCorrectionItems(input: {
     );
   }
 
-  return ((data ?? []) as unknown) as EstimateReviewCorrectionItemWithProfilesRow[];
+  return data ?? [];
 }
 
 export async function listEstimateReviewCorrectionEvents(input: {
@@ -376,7 +379,7 @@ export async function listEstimateReviewCorrectionEvents(input: {
   const { data, error } = await readAllRowsInChunks(input.cycleIds, (pageIds) => input.context.supabase
     .from("estimate_review_correction_events")
     .select(
-      [
+      selectColumns(
         "id",
         "created_at",
         "tenant_id",
@@ -388,7 +391,7 @@ export async function listEstimateReviewCorrectionEvents(input: {
         "next_status",
         "note",
         "actor_profile:actor_user_id(full_name)",
-      ].join(", "),
+      ),
       { count: "exact" }
     )
     .eq("tenant_id", input.context.tenantId)
@@ -403,7 +406,7 @@ export async function listEstimateReviewCorrectionEvents(input: {
     );
   }
 
-  return ((data ?? []) as unknown) as EstimateReviewCorrectionEventWithProfilesRow[];
+  return data ?? [];
 }
 
 export async function loadApprovalCommentTargetContext(input: {

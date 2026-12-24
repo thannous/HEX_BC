@@ -117,10 +117,10 @@ export async function resolveAffaireBriefPlanGap(input: {
 }) {
   // The brief is completed by every reader of the affaire, a director included: read access is enough.
   const { context, project } = await requireAffaireAccess(input.projectId, "read");
-  const { data, error } = await createServiceRoleClient().rpc("resolve_affaire_brief_plan_gap" as never, {
+  const { data, error } = await createServiceRoleClient().rpc("resolve_affaire_brief_plan_gap", {
     p_project_id: project.id, p_entry_index: input.entryIndex,
     p_expected_updated_at: input.expectedUpdatedAt, p_actor_user_id: context.userId,
-  } as never);
+  });
   if (error?.code === "40001") throw conflict("Le dossier ou le brief a changé. Actualisez avant de poursuivre.");
   if (error) throw mapSupabaseError(error, "Impossible de mettre à jour le brief.");
   return { changed: data === true };
