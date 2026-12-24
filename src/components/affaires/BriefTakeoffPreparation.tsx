@@ -72,7 +72,7 @@ export function BriefTakeoffPreparation({
       if (!fields.plans.length) await savePreparation.current?.();
       const result = await confirmAffaireBrief({ projectId, reviewedSections, expectedUpdatedAt: brief.updatedAt, ...fields });
       if (result?.ok === false) {
-        const code = "code" in result && typeof result.code === "string" ? result.code : "TAKEOFF_BRIEF_CONFIRMATION";
+        const code: string = "code" in result && typeof result.code === "string" ? result.code : "TAKEOFF_BRIEF_CONFIRMATION";
         const reloadSettings = "reloadSettings" in result && result.reloadSettings ? true : undefined;
         if (code === "TAKEOFF_BRIEF_PLAN_CHANGED") void mutate();
         throw new TakeoffActionError({ status: 409, code, message: uiTakeoffReason(result.message), retryable: true, reloadSettings });

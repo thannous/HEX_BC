@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { launchAffaireIntakeAnalysis, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "./intake";
 import { createIntakeAiRunner, IntakeAiBudgetStopped, readIntakeAiBatch, resolveIntakeAiSelection } from "@/lib/affaires/intake-ai-server";
 import { processAffaireIntakeAnalysisLaunch, retryAffaireDocumentAnalysis as retryDocument } from "@/lib/affaires/intake-analysis-server";
+import { forbidden, internalError } from "@/lib/http/api-error";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { refreshAffaireIntakeFromActiveDocuments } from "@/lib/affaires/intake-derived-state-server";
 import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-document-priorities";
@@ -319,4 +320,22 @@ it("permits rules for a verified Drive-only retry without refreshing plan copies
   expect(after).not.toHaveBeenCalled();
   expect(refreshAffaireIntakeFromActiveDocuments).not.toHaveBeenCalled();
   vi.unstubAllEnvs();
+});
+
+it("answers a selection that is no longer available with its own text, before reserving anything", async () => {
+  vi.mocked(readAllRowsInChunks).mockResolvedValue({ data: [], error: null } as never);
+  await expect(retryAffaireDocumentAnalysis({ projectId, choice, documentIds: [second] })).resolves.toEqual({
+    message: "Une pièce de la sélection n’est plus disponible. Actualisez le dossier.", failures: [], analyzedDocumentIds: [], batchId: null });
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it("answers a denied access to a launch or a retry, and still throws an unexpected failure", async () => {
+  access.mockRejectedValue(forbidden("Accès refusé à cette affaire."));
+  await expect(launchAffaireIntakeAnalysis(projectId, choice, "brief")).resolves.toEqual({ message: "Accès refusé à cette affaire." });
+  await expect(retryAffaireDocumentAnalysis({ projectId, choice, documentIds: [second] })).resolves.toMatchObject({
+    message: "Accès refusé à cette affaire.", batchId: null });
+  const failure = internalError("Base indisponible.");
+  access.mockRejectedValue(failure);
+  await expect(launchAffaireIntakeAnalysis(projectId, choice, "brief")).rejects.toBe(failure);
+  await expect(retryAffaireDocumentAnalysis({ projectId, choice, documentIds: [second] })).rejects.toBe(failure);
 });

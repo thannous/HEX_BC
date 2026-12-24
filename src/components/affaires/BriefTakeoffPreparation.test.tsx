@@ -114,6 +114,14 @@ describe("BriefTakeoffPreparation", () => {
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith({ title: "Brief confirmé." }));
   });
 
+  it("shows the server's own refusal of the confirmation and stays on the preparation", async () => {
+    confirmBrief.mockResolvedValue({ ok: false, message: "Le brief a changé. Actualisez avant de le confirmer." });
+    const { onConfirmed } = show(BRIEF_REVIEW_SECTIONS);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Confirmer le brief sans lancer" }));
+    expect(await screen.findByText("Le brief a changé. Actualisez avant de le confirmer.")).toBeVisible();
+    expect(onConfirmed).not.toHaveBeenCalled();
+  });
+
   it("asks to validate the brief's sections first and offers only to review it", async () => {
     const user = userEvent.setup();
     const { onReviewBrief } = show(BRIEF_REVIEW_SECTIONS.slice(1));

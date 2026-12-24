@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
-import { conflict, forbidden, internalError } from "@/lib/http/api-error";
+import { ApiError, conflict, forbidden, internalError } from "@/lib/http/api-error";
+import { BRIEF_REVIEW_SECTIONS } from "@/lib/affaires/intake";
+import { TAKEOFF_PAYMENT_SETTINGS_CHANGED } from "@/lib/takeoff/payment-choice";
 import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
 
 const classifyOne = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/affaires/intake-document-edits-server", () => ({ reclassifyAffaireDocument: classifyOne }));
+
+const briefServer = vi.hoisted(() => ({ confirmAffaireBrief: vi.fn(), readAffaireBriefChoices: vi.fn(),
+  updateAffaireBrief: vi.fn(), resolveAffaireBriefPlanGap: vi.fn() }));
+vi.mock("@/lib/affaires/intake-brief-server", () => briefServer);
 
 const deleteIntakeDocumentCopyMock = vi.hoisted(() => vi.fn());
 const refreshAffaireIntakeFromActiveDocumentsMock = vi.hoisted(() => vi.fn());
@@ -32,7 +38,7 @@ vi.mock("@/lib/affaires/intake-document-priorities", () => ({
   syncAffaireIntakeDocumentPriorities: syncAffaireIntakeDocumentPrioritiesMock,
 }));
 
-import { deleteAffaireIntakeDocument, reclassifyAffaireDocuments } from "@/app/dashboard/affaires/_actions/intake";
+import { confirmAffaireBrief, deleteAffaireIntakeDocument, readAffaireBriefChoices, reclassifyAffaireDocuments } from "@/app/dashboard/affaires/_actions/intake";
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const DOCUMENT_ID = "22222222-2222-4222-8222-222222222222";
@@ -134,5 +140,32 @@ describe("reclassifyAffaireDocuments", () => {
     await expect(reclassifyAffaireDocuments({ projectId: "x", documents: [first] })).rejects.toThrow();
     expect(classifyOne).not.toHaveBeenCalled();
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+// In production React masks the text of an error an action throws: only an answered refusal is read by the member.
+describe("the brief's refusals", () => {
+  const gestures = [
+    ["confirmation", briefServer.confirmAffaireBrief, () => confirmAffaireBrief({ projectId: PROJECT_ID, plans: [], payerNotice: null,
+      reviewedSections: [...BRIEF_REVIEW_SECTIONS], expectedUpdatedAt: "2026-12-04T10:00:00.000Z" })],
+    ["plan choices", briefServer.readAffaireBriefChoices, () => readAffaireBriefChoices({ projectId: PROJECT_ID })],
+  ] as const;
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it.each(gestures)("answers an expected refusal of the %s with its own text", async (_name, server, run) => {
+    server.mockRejectedValueOnce(conflict("Le brief a changé. Actualisez avant de le confirmer."));
+    expect(await run()).toEqual({ ok: false, message: "Le brief a changé. Actualisez avant de le confirmer." });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each(gestures)("still asks to reload the payment settings of the %s", async (_name, server, run) => {
+    server.mockRejectedValueOnce(new ApiError({ status: 409, code: TAKEOFF_PAYMENT_SETTINGS_CHANGED, message: "Les réglages ont changé." }));
+    expect(await run()).toMatchObject({ ok: false, code: TAKEOFF_PAYMENT_SETTINGS_CHANGED, message: "Les réglages ont changé.", reloadSettings: true });
+  });
+
+  it.each(gestures)("still throws an unexpected failure of the %s", async (_name, server, run) => {
+    const failure = internalError("Base indisponible.");
+    server.mockRejectedValueOnce(failure);
+    await expect(run()).rejects.toBe(failure);
   });
 });

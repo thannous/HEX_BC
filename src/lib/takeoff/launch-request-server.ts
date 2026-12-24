@@ -58,6 +58,13 @@ export async function isTakeoffLaunchActive(service: Service = createServiceRole
 }
 
 /**
+ * The pauses before a confirmation is sent again. The brief's check never waits for a lock: any write on the affaire in
+ * progress (the event that ends an analysis, the plans synchronised when the dossier opens, a colleague's edit) refuses
+ * it for the few milliseconds that write lasts.
+ */
+const CONFIRMATION_REPLAY_PAUSES_MS = [100, 300];
+
+/**
  * The confirmation of an affaire's brief through the server, in one commit: the member's right to confirm it, the
  * brief's compare-and-set on the revision the member saw, its event, the reservation of the affaire's automatic request
  * and the member's mandate. The mandate is payable only when the confirmation carries the payer notice it was shown
@@ -120,9 +127,19 @@ export async function confirmAffaireBriefWithTakeoff(input: {
       : subscription ? selectionParameters(subscription) : {}),
     p_actor_claims: session as unknown as Json,
   };
-  const { data, error } = framing
+  const send = async () => framing
     ? await service.rpc("confirm_affaire_brief_framing", { ...parameters, p_framing: framing, p_replay_only: replayOnly })
     : await service.rpc("confirm_affaire_brief_plan_choice", parameters);
+  // Rolled back whole by the database: nothing was recorded, and the revision the member saw is compared again.
+  const crossed = (code?: string) => code === "40001" || code === "40P01";
+  let answer = await send();
+  for (const pause of CONFIRMATION_REPLAY_PAUSES_MS) {
+    if (!crossed(answer.error?.code)) break;
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    answer = await send();
+  }
+  const { data, error } = answer;
+  if (crossed(error?.code)) return { outcome: "busy" as const, takeoff: null };
   if (error?.message === "TAKEOFF_BRIEF_FRAMING_CHANGED") {
     return { outcome: "choice_refused" as const, takeoff: null, code: error.message,
       message: framingError };
