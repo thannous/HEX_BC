@@ -11,8 +11,13 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 // - a loop of pipe around a named room, a pipe drawn as a rectangle at its width with its size inside, or a pipe that
 //   crosses a frame, is lost;
 // - a pipe that leaves a framed appliance (a manifold, a tank) is taken for a leader, straight, with an elbow or slanted,
-//   though other pipes, whatever their shape, end on the same frame;
-// - each framed label is compared with every line of the sheet.
+//   though other pipes, whatever their shape, end on the same frame, one drawn tight around a sentence too;
+// - each framed label is compared with every line of the sheet;
+// - a frame drawn over a room's name is no longer full of its own texts, and stays pipe; or a loop of pipe around a room
+//   whose names have no colour, or another one, is lost;
+// - the cards of a sewer plan (a manhole, its levels, its depth), hundreds on a sheet, are counted as pipe: drawn twice, with
+//   round corners, in several strokes, along a street, with a table in them or with a leader square to them; or the pipes
+//   of an appliance framed with three texts are lost with its frame.
 
 const FIVE_M = 283.46;
 /** A pipe of 5 m on site at 1/50. */
@@ -61,6 +66,89 @@ describe("the framed labels of a network", () => {
   it("keeps a loop of pipe around a named room, with the pipe that feeds it", () => {
     const loop = metres([PIPE, box(400, 300, 683.46, 583.46), [500, 583.46, 500, 600]], [text("Sanitaires", 500, 440, 8)]);
     expect(loop).toBeGreaterThan(24.5);
+  });
+
+  it("reads a frame by the texts of its own colour, whatever the plan prints under it", () => {
+    const own = (one: VectorText): VectorText => ({ ...one, color: "#0000ff" }), room = text("SALLE DE REUNION 12", 330, 521, 14), under = { ...room, color: "#808080" };
+    expect(metres([PIPE, FRAME, LEADER], [...LABEL.map(own), under])).toBe(5);
+    // Without a colour of its own, the frame is read as before; and a loop of pipe around the name of a room stays.
+    expect(metres([PIPE, box(400, 300, 683.46, 583.46)], [{ ...text("Sanitaires", 500, 440, 8), color: "#808080" }])).toBeGreaterThan(24.5);
+  });
+
+  // The card of a manhole, 40 by 26 pt, from the point given.
+  const CARD = ["B6", "T :51.50", "Fe :50.37"], rows = (x: number, y: number) => CARD.map((str, k) => text(str, x + 4, y + 8 + 7.5 * k));
+
+  it("counts neither the card of a manhole nor its leader, drawn twice or with a table in it", () => {
+    const card = box(400, 500, 440, 526), leader = [250, 600, 400, 513];
+    expect(metres([PIPE, card, leader], rows(400, 500))).toBe(5);
+    expect(metres([PIPE, card, card, leader, leader, [400, 509, 440, 509], [420, 500, 420, 526]], rows(400, 500))).toBe(5);
+    // Two texts may be the size and the network of a pipe drawn at its width; a room may hold three names.
+    expect(metres([PIPE, box(400, 500, 440, 526)], rows(400, 500).slice(0, 2))).toBeGreaterThan(7);
+    expect(metres([PIPE, box(400, 300, 683.46, 583.46)], CARD.map((str, k) => text(str, 500, 400 + 20 * k)))).toBeGreaterThan(24.5);
+  });
+
+  it("keeps the pipes of an appliance framed with three texts", () => {
+    const pipes = [410, 420, 430].map((x) => [x, 526, x, 526 + FIVE_M / 2]);
+    expect(metres([PIPE, box(400, 500, 440, 526), ...pipes], ["Nourrice", "EF", "3 départs"].map((str, k) => text(str, 404, 508 + 7.5 * k)))).toBe(12.5);
+  });
+
+  it("counts no card with round corners, in one path or in strokes, along the sheet or its street", () => {
+    /** A card's outline from (x, y): its four sides, and between them its corners in three points, turned by `degrees`. */
+    const sides = (x: number, y: number, radius: number, degrees = 0) => {
+      const c = Math.cos((degrees * Math.PI) / 180), s = Math.sin((degrees * Math.PI) / 180), on = ([a, b]: readonly number[]) => [x + a * c - b * s, y + a * s + b * c], cut = radius * (1 - Math.SQRT1_2);
+      const straight = [[radius, 0, 40 - radius, 0], [40, radius, 40, 26 - radius], [40 - radius, 26, radius, 26], [0, 26 - radius, 0, radius]];
+      const round = [[40 - radius, 0, 40 - cut, cut, 40, radius], [40, 26 - radius, 40 - cut, 26 - cut, 40 - radius, 26], [radius, 26, cut, 26 - cut, 0, 26 - radius], [0, radius, cut, cut, radius, 0]];
+      return { strokes: straight.flatMap((side, k) => [side, round[k]]).map((line) => Array.from({ length: line.length / 2 }, (_, k) => on(line.slice(2 * k, 2 * k + 2))).flat()), on };
+    };
+    // Its leader ends on a round corner.
+    const { strokes, on } = sides(400, 500, 6), one = [...strokes.flat(), ...strokes[0].slice(0, 2)];
+    expect(metres([PIPE, one, [250, 600, ...on([1.76, 24.24])]], rows(400, 500))).toBe(5);
+    expect(metres([PIPE, ...strokes, [420, 526, 420, 600]], rows(400, 500))).toBe(5);
+    // Drawn against each other, along a street that turns by 4°.
+    const street = sides(400, 500, 9, 4), turned = rows(0, 0).map((row) => { const [x, y] = street.on([row.x, row.y]); return { ...row, x, y, angle: (4 * Math.PI) / 180 }; });
+    const against = street.strokes.map((line, k) => (k % 2 ? line : [...line.slice(2), ...line.slice(0, 2)]));
+    expect(metres([PIPE, ...against, [...street.on([20, 26]), ...street.on([20, 100])]], turned)).toBe(5);
+    // A loop of pipe with round corners, around a room, stays.
+    const loop = [500, 300, 700, 300, 720, 320, 720, 500, 700, 520, 500, 520, 480, 500, 480, 320, 500, 300];
+    expect(metres([PIPE, loop], [text("Local technique", 560, 400), text("CTA 1", 560, 420), text("12 m2", 560, 440)])).toBeGreaterThan(18);
+  });
+
+  it("counts neither a frame drawn tight around a sentence nor the line that leaves it, in one path or in four strokes", () => {
+    const sentence = [text("Départ radiateurs en dalle", 404, 509, 8)], tight = box(400, 498, 522, 512);
+    const sides = [0, 1, 2, 3].map((k) => tight.slice(2 * k, 2 * k + 4));
+    expect(metres([PIPE, tight, [400, 505, 340, 599]], sentence)).toBe(5);
+    expect(metres([PIPE, ...sides], sentence)).toBe(5);
+    // A leader that points at nothing the page draws is as well a pipe that ends there: it is counted, 1.5 m here.
+    expect(metres([PIPE, tight, [522, 505, 560, 580]], sentence)).toBe(6.5);
+    // A size in a pipe drawn at its width.
+    expect(metres([PIPE, box(400, 498, 440, 510)], [text("PVC Ø200", 403, 508, 7)])).toBeGreaterThan(5.5);
+  });
+
+  it("keeps the pipes of an appliance framed tight around its name, but not its frame", () => {
+    const read = (...pipes: number[][]) => metres([box(400, 498, 522, 512), ...pipes], [text("Ballon eau chaude sanitaire", 404, 509, 7.5)]);
+    // One pipe of 4 m square to the frame; two of 4 m that slant from its edge, as a leader would.
+    expect(read([522, 505, 522 + 0.8 * FIVE_M, 505])).toBe(4);
+    expect(read([522, 505, 580, 720], [400, 505, 342, 720])).toBeCloseTo(7.9, 0);
+  });
+
+  it("keeps the one pipe of an appliance framed tight around its name, with an elbow or slanted into nothing", () => {
+    const read = (pipe: number[]) => metres([PIPE, box(400, 498, 522, 512), pipe], [text("Ballon eau chaude sanitaire", 404, 509, 7.5)]) - 5;
+    expect(read([522, 505, 542, 505, 542, 285])).toBeCloseTo(4.2, 1);
+    expect(read([522, 505, 642, 345])).toBeCloseTo(3.5, 1);
+  });
+
+  it("keeps the pipes of a manifold framed with round corners, whatever figure it prints", () => {
+    const [x, y, w, h, r, q] = [400, 500, 40, 26, 4, 1.2];
+    const frame = [x + r, y, x + w - r, y, x + w - q, y + q, x + w, y + r, x + w, y + h - r, x + w - q, y + h - q, x + w - r, y + h, x + r, y + h, x + q, y + h - q, x, y + h - r, x, y + r, x + q, y + q, x + r, y];
+    const read = (texts: string[], ...pipes: number[][]) => metres([PIPE, frame, ...pipes], texts.map((str, k) => text(str, 404, 508 + 7.5 * k))) - 5;
+    expect(read(["Nourrice", "EF", "5 départs"], ...[408, 414, 420, 426, 432].map((at) => [at, 526, at, 580]))).toBeCloseTo((5 * 54 * 5) / FIVE_M, 1);
+    expect(read(["Nourrice", "EF", "1 départ"], [440, 513, 690, 513])).toBeCloseTo((250 * 5) / FIVE_M, 1);
+    for (const figure of ["0,35 m3/h", "12,50 kW", "1,25 l/s", "2,50 bar", "NF 51,50"]) {
+      expect(read(["Nourrice", "EF", figure], ...[408, 414, 420, 426, 432].map((at) => [at, 526, at, 686]))).toBeCloseTo((5 * 160 * 5) / FIVE_M, 1);
+    }
+    expect(read(["Module", "1 départ", "35,50 kW"], [440, 513, 690, 513])).toBeCloseTo((250 * 5) / FIVE_M, 1);
+    // The card of a manhole prints its levels: the line that leaves it, as straight and as long, is its leader.
+    expect(read(["EU 8", "T 51,50", "Fe 50,12"], [440, 513, 690, 513])).toBe(0);
   });
 
   it("keeps a frame that no leader leaves, and the pipe that crosses one", () => {

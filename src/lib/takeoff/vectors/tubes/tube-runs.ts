@@ -336,9 +336,9 @@ function facesTwin(runs: ReadonlyArray<{ run: NetworkRun; pen: number }>, mm: nu
  * The runs read from single strokes that no tube accounts for. Where a network's pipes are drawn at their true width, a
  * stroke of it alone is most often a fitting, an equipment or the edge of something else, even where a label ends on it:
  * kept for review, as are two edges facing each other without a size. A network without tubes is drawn in single lines,
- * and an air duct prints its section: measured as read.
+ * and an air duct prints its section: measured as read, as is a pipe whose own two edges prove its size (`pipe`).
  */
-export function runsBesideTubes(strokes: ReadonlyArray<{ run: NetworkRun; styles: readonly number[] }>,
+export function runsBesideTubes(strokes: ReadonlyArray<{ run: NetworkRun; styles: readonly number[]; pipe?: boolean }>,
   { runs: tubes, pens, penOfStyle }: Pick<TubeRuns, "runs" | "pens" | "penOfStyle">, denominator: number): { runs: NetworkRun[]; dropped: number } {
   const mm = MM_PER_POINT * denominator;
   const index = new SegmentIndex(tubes.map(({ segment }) => segment), 1);
@@ -361,13 +361,13 @@ export function runsBesideTubes(strokes: ReadonlyArray<{ run: NetworkRun; styles
     }
     return covered >= 0.5 * steps;
   };
-  const left = strokes.flatMap(({ run, styles }) => {
+  const left = strokes.flatMap(({ run, styles, pipe }) => {
     const own = new Set(styles.map((style) => penOfStyle[style]));
     const wide = [...own].some((pen) => drawing.has(pen)) || (run.network !== null && families.has(familyOf(run.network)));
-    return isCovered(run, own) ? [] : [{ run, pen: penOfStyle[styles[0]], wide }];
+    return isCovered(run, own) ? [] : [{ run, pen: penOfStyle[styles[0]], wide, pipe }];
   });
   const twins = facesTwin(left, mm);
-  const alone = left.filter(({ run, wide }, id) => (wide || twins[id]) && !(run.dn !== null && isRectangularNotation(run.notation)));
+  const alone = left.filter(({ run, wide, pipe }, id) => !pipe && (wide || twins[id]) && !(run.dn !== null && isRectangularNotation(run.notation)));
   const sizes = extents(alone.map(({ run }) => run.segment), (one, other) => alone[one].pen === alone[other].pen);
   const extent = new Map(alone.map(({ run }, id) => [run, sizes[id]]));
   let dropped = 0;

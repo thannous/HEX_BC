@@ -1,5 +1,7 @@
+import { isPen } from "@/lib/takeoff/vectors/colors";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 import { angleGap, boxArea, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, type Box, type Point, type SegmentIndex } from "@/lib/takeoff/vectors/geometry";
+import { isPipeSizeAlone, usualWriting } from "@/lib/takeoff/vectors/label-writings";
 import { parsePipeLabel, type PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // Pipe labels of a page (TI-662 step 4). Text lines of one label (same angle
@@ -215,7 +217,7 @@ function mergeRuns(texts: readonly VectorText[], sources?: MergedTextRun[][]) {
  * transitively. `startsAnother` keeps a line out of the stack above it (it may still head its own). Each stack is the
  * indices of its lines, in the order of their first line; a line alone is a stack of one.
  */
-export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: (line: VectorText) => boolean): number[][] {
+export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: (line: VectorText, above: VectorText) => boolean): number[][] {
   const parent = lines.map((_, index) => index);
   const find = (index: number) => {
     while (parent[index] !== index) {
@@ -250,7 +252,7 @@ export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: 
         const down = -dx * fs + dy * fc; // perpendicular, positive below the baseline in page space
         if (down < 0.9 * h || down > 1.7 * h) continue;
         if (along > first.width || along + second.width < 0 || !sameStyle(first, second)) continue;
-        if (startsAnother?.(second)) continue;
+        if (startsAnother?.(second, first)) continue;
         parent[find(pool[b])] = find(pool[a]);
       }
     }
@@ -265,13 +267,14 @@ export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: 
   return [...groups.values()];
 }
 
-type LabelReading = { alsoKeeps?: (text: string) => boolean; alsoStarts?: (line: string) => boolean; air?: boolean };
+type LabelReading = { alsoKeeps?: (text: string) => boolean; alsoStarts?: (line: string) => boolean; air?: boolean; writings?: boolean };
 
 /**
  * Another reader of the labels (« Postes compatibles » reads a network after the size, an ID/OD pair, « Cuivre 20/22 EF »)
  * may give `alsoKeeps`, a block the pipe label leaves out that it still takes, and `alsoStarts`, a line that starts
  * another label for it; the vector reading gives neither. `air`: the vector reading's measure also reads the air ducts'
- * labels (vocabulary.ts parsePipeLabel); the other readers do not.
+ * labels (vocabulary.ts parsePipeLabel); the other readers do not. `writings`: it also reads the other ways a label is
+ * written (label-writings.ts), and a size under another one is another pipe's label.
  */
 export function readLabelBlocks(texts: readonly VectorText[],
   reading: LabelReading = {}): LabelBlock[] {
@@ -281,7 +284,7 @@ export function readLabelBlocks(texts: readonly VectorText[],
 /** For readers which already need the merged lines of the same page. */
 export function readMergedLabelBlocks(lines: readonly VectorText[],
   reading: LabelReading = {}): LabelBlock[] {
-  const { alsoKeeps, alsoStarts, air } = reading;
+  const { alsoKeeps, alsoStarts, air, writings } = reading;
   // A line that names its own network starts another label (two pipes labelled side by side).
   const starts = new Map<string, boolean>();
   // Parsing options are fixed within one call. Give each block its own label.
@@ -289,13 +292,16 @@ export function readMergedLabelBlocks(lines: readonly VectorText[],
   const parse = (text: string) => {
     const known = parsed.get(text);
     if (known) return known;
-    const value = parsePipeLabel(text, { air });
+    const value = parsePipeLabel(writings ? usualWriting(text) : text, { air });
     if (text.length <= 128 && parsed.size < 2048) parsed.set(text, value);
     return value;
   };
-  const groups = stackedLineGroups(lines, (line) => {
+  const groups = stackedLineGroups(lines, (line, above) => {
     const nextLabel = parse(line.str);
     if (nextLabel.network !== null || nextLabel.unlistedFluid) return true;
+    // Two lines in two pens of the drawing are two pipes' labels, or a pipe's label and the « + + » of the line under it.
+    if (writings && isPen(line.color) && isPen(above.color) && line.color !== above.color) return true;
+    if (writings && nextLabel.dn !== null && isPipeSizeAlone(line.str) && parse(above.str).dn !== null) return true;
     if (!alsoStarts) return false;
     if (!starts.has(line.str)) starts.set(line.str, alsoStarts(line.str));
     return starts.get(line.str)!;
@@ -318,13 +324,17 @@ export function readMergedLabelBlocks(lines: readonly VectorText[],
     blocks.push({ text, label: { ...label }, angle: sorted[0].angle, height: sorted[0].height,
       centre: { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, box, lines: boxes, glyphs: sorted, superposed: false });
   }
-  markSuperposed(blocks);
+  markSuperposed(blocks, writings ? completing : () => false);
   return blocks;
 }
 
+/** A name without a size and a size without a name: the size printed over the name its line repeats contradicts nothing. */
+const completing = ({ label: one }: LabelBlock, { label: other }: LabelBlock) => !one.unlistedFluid && !other.unlistedFluid
+  && (one.network === null) !== (other.network === null) && (one.dn === null) !== (other.dn === null) && (one.network === null) === (one.dn !== null);
+
 /** Only intersecting blocks can share printed area. Sweep in the direction
  * that separates the most labels, including on a single row or column. */
-function markSuperposed(blocks: LabelBlock[]) {
+function markSuperposed(blocks: LabelBlock[], harmless: (one: LabelBlock, other: LabelBlock) => boolean) {
   if (blocks.length < 2 || blocks.every((block) => block.text === blocks[0].text)) return;
   const extent = emptyBox();
   let widths = 0, heights = 0;
@@ -344,7 +354,7 @@ function markSuperposed(blocks: LabelBlock[]) {
     for (let j = i + 1; j < order.length; j++) {
       const second = order[j], right = blocks[second];
       if (right.box[start] >= left.box[end]) break;
-      if ((left.superposed && right.superposed) || left.text === right.text || !overlap(left.box, right.box)) continue;
+      if ((left.superposed && right.superposed) || left.text === right.text || !overlap(left.box, right.box) || harmless(left, right)) continue;
       // Preserve source order even for sums exactly at the 30% threshold.
       const a = Math.min(first, second), b = Math.max(first, second);
       const smaller = Math.min(areas[a], areas[b]);

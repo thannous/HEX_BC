@@ -6,7 +6,7 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { riserArrowStrokes } from "@/lib/takeoff/vectors/riser-arrows";
 
 // The slanted arrows of risers (riser-arrows.ts), on an invented storey. Ways it could fail, written before the change:
-// - the arrows of a sheet are counted as pipe, whatever draws their head (an outline, a fill, two barbs, three strokes apart, a fill not read);
+// - the arrows of a sheet are counted as pipe, whatever draws their head (an outline, a fill, two barbs, two halves, three strokes apart, a fill not read);
 // - the name written along an arrow no longer reaches the pipe the arrow leaves;
 // - a slanted pipe that ends in an arrow, or the pipes of a slanted wing, are taken for symbols and lost;
 // - a pipe with its network written in its gaps (« — EF — ») is taken for a row of arrows;
@@ -38,6 +38,8 @@ const heads = {
     const left = onAxis(foot, angle, 24, 2), right = onAxis(foot, angle, 24, -2), tip = onAxis(foot, angle, 32);
     return [[left, right], [tip, right], [tip, left]].map((points) => ({ points }));
   },
+  // Two halves drawn apart, which share the stroke that runs from the base of the head to its tip.
+  halves: (foot: Point, angle: number): Line[] => [2, -2].map((across) => ({ points: [onAxis(foot, angle, 30), onAxis(foot, angle, 38), onAxis(foot, angle, 30, across), onAxis(foot, angle, 30)] })),
   none: (): Line[] => [],
 };
 const arrow = (foot: Point, head: keyof typeof heads, angle = 60, long = 30): Line[] => [{ points: [foot, onAxis(foot, angle, long)] }, ...heads[head](foot, angle)];
@@ -67,7 +69,7 @@ const read = (lines: readonly Line[], texts?: readonly VectorText[]) =>
 const FEET: Point[] = [[130, 600], [220, 600], [340, 600], [600, 300]];
 
 describe("the slanted arrows of risers", () => {
-  it.each(["outline", "fill", "barbs", "strokes"] as const)("counts no arrow with a head (%s) as pipe", (head) => {
+  it.each(["outline", "fill", "barbs", "strokes", "halves"] as const)("counts no arrow with a head (%s) as pipe", (head) => {
     expect(read([MAIN, ...FEET.flatMap((foot) => arrow(foot, head))])).toEqual([["EU", null, 5]]);
   });
 

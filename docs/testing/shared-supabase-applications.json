@@ -2468,6 +2468,20 @@
     },
     {
       "date": "2026-12-24",
+      "title": "Base partagée · questions posées au métreur sur les réseaux d’un plan (#1741)",
+      "migrations": [
+        "20261224041620_takeoff_vector_questions"
+      ],
+      "checks": [
+        "Après fusion dans main (c59f159d8). Appliquée seule, du premier coup, sous le nom complet du fichier.",
+        "Version distante 20261224044004. SQL enregistré identique au fichier Git sans son enveloppe begin/commit : 10630 octets, SHA-256 a60756e462aa4f96d209cda92cf5d310e7193537d1a4eb1b85606bbfe8a341b0.",
+        "Corps de answer_takeoff_vector_question et de save_takeoff_vector_correspondence identiques à Git par MD5 ; exécution réservée à service_role.",
+        "Colonne questions présente et contrainte validée. Vues en security_invoker, lisibles par authenticated et service_role.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
+    },
+    {
+      "date": "2026-12-24",
       "title": "Base partagée · réglages de lancement du métré et reprise d’un plan ignoré (#1746)",
       "migrations": [
         "20261224050900_takeoff_activation_as_production",

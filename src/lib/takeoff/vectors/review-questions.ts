@@ -1,14 +1,15 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isAirNetwork, NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { candidateFilterReasons, type CandidateFilterReason } from "@/lib/takeoff/vectors/candidate-filter";
-import { isMeasuredNetwork, LABEL_AGREEMENT, undecidedGroups } from "@/lib/takeoff/vectors/classify";
+import { acceptedConfidence, isMeasuredNetwork, LABEL_AGREEMENT, undecidedGroups } from "@/lib/takeoff/vectors/classify";
 import { isGrey, parseHexColor } from "@/lib/takeoff/vectors/colors";
-import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, SegmentIndex, segmentLength, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
-import { mergeTextLines, readMergedLabelBlocks } from "@/lib/takeoff/vectors/labels";
+import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, SegmentIndex, segmentLength, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { mergeTextLines, readMergedLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, networksJoin } from "@/lib/takeoff/vectors/legend";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
-import { networksNamedAnywhere, normalizeToken } from "@/lib/takeoff/vectors/vocabulary";
+import { besideName } from "@/lib/takeoff/vectors/pipe-names";
+import { networksNamedAnywhere, normalizeToken, saysNotToLay } from "@/lib/takeoff/vectors/vocabulary";
 
 // What a member is asked of a sheet, and in what order: the pens (or layers) the reading leaves without a network. The
 // member's answer is a correspondence (user-correspondence.ts): a group of the page, and its network, or « pas du tuyau ».
@@ -59,6 +60,7 @@ export type ReviewAside = {
 
 export const ASIDE_REASONS = {
   tail: "très peu de tuyau possible", labels: "ses étiquettes nomment plusieurs réseaux", title: "même dessin sur plusieurs feuilles : cadre ou cartouche",
+  backdrop: "gris ou noir, sans plus d’étiquettes que le reste du plan", small: "moins d’un millième des traits de la feuille",
 } as const;
 
 /** Shortest straight run that counts as drawing, in points. */
@@ -118,14 +120,35 @@ type Evidence = {
   straight: number;
   /** Labels lying along the pen: how many, and the networks they name; then the networks of those a leader anchors on it. */
   labels: number; named: NetworkCode[]; led: NetworkCode[];
+  /** The networks its line writes in its own gaps (« — EU Ø 200 — »), and how many labels along it print the size of a pipe to lay. */
+  written: NetworkCode[]; sized: number;
   /** Whether it carries far more labels than its share of the drawing. */
   labelled: boolean;
+  /** Whether one of its labels is there by no chance: enough to ask what the pen is, not to say it (`fewLabels`). */
+  spoken: boolean;
 };
+
+/**
+ * The pens whose line writes this name in its gap: a stroke ends on each side of the name, on its axis, and none goes on
+ * under it, as the lines of a hatch or of a ceiling do.
+ */
+function writersOf(block: LabelBlock, strokes: SegmentIndex, penOf: readonly number[]): number[] {
+  const { left, right } = besideName(block, strokes), after = new Set(right.map((id) => penOf[id]));
+  const both = [...new Set(left.map((id) => penOf[id]))].filter((group) => after.has(group));
+  if (both.length === 0) return [];
+  const { centre, height, glyphs: [{ width }] } = block, { cos, sin } = textFrame(block.angle), half = (width - height) / 2;
+  const under = new Set(strokes.near(centre, width / 2).filter((id) => {
+    const { x0, y0, x1, y1 } = strokes.segments[id], ends = [[x0 - centre.x, y0 - centre.y], [x1 - centre.x, y1 - centre.y]];
+    const along = ends.map(([x, y]) => x * cos + y * sin);
+    return ends.every(([x, y]) => Math.abs(y * cos - x * sin) <= height) && Math.min(...along) < half && Math.max(...along) > -half;
+  }).map((id) => penOf[id]));
+  return both.filter((group) => !under.has(group));
+}
 
 function evidenceOf(model: PageModel, reading: ReviewedSheet["reading"], wanted: ReadonlySet<number>) {
   const { runs, owner } = straightRuns(model, reading), index = new SegmentIndex(runs, model.extraction.width);
-  const found = new Map<number, Evidence>([...wanted].map((group) => [group, { straight: 0, labels: 0, named: [], led: reading.groups[group].labelNetworks ?? [], labelled: false, runs: [] }]));
-  let drawn = 0, attached = 0;
+  const found = new Map<number, Evidence>([...wanted].map((group) => [group, { straight: 0, labels: 0, named: [], led: reading.groups[group].labelNetworks ?? [], written: [], sized: 0, labelled: false, spoken: false, runs: [] }]));
+  let drawn = 0, attached = 0, written = 0;
   runs.forEach((run, id) => {
     const length = segmentLength(run), entry = found.get(owner[id]);
     drawn += length;
@@ -136,8 +159,15 @@ function evidenceOf(model: PageModel, reading: ReviewedSheet["reading"], wanted:
     entry.runs.push(run);
     entry.straight += beside.length === 1 ? length / 2 : length;
   });
+  // The dashes between two names may be shorter than a run: the writer of a name is sought among all the strokes.
+  const strokeAt = readStrokes(model), strokes: Segment[] = [], penOf: number[] = [];
+  model.segmentGroup.forEach((group, id) => { if (wanted.has(group) && !model.segmentNearWhite[id]) penOf[strokes.push(strokeAt(id)) - 1] = group; });
+  const ends = new SegmentIndex(strokes, model.extraction.width);
   for (const block of readMergedLabelBlocks(mergeTextLines(model.extraction.texts), { air: true })) {
     if ((!block.label.network && !block.label.dn) || reading.legend.boxes.some((box) => boxContains(box, block.centre))) continue;
+    const writers = block.label.network ? writersOf(block, ends, penOf) : [];
+    if (writers.length > 0) written += 1;
+    for (const group of writers) found.get(group)!.written.push(block.label.network!);
     const reach = LABEL_REACH_HEIGHTS * block.height;
     let nearest = -1, gap = reach;
     for (const id of index.near(block.centre, reach)) {
@@ -151,10 +181,17 @@ function evidenceOf(model: PageModel, reading: ReviewedSheet["reading"], wanted:
     if (!entry) continue;
     entry.labels += 1;
     if (block.label.network) entry.named.push(block.label.network);
+    if (block.label.dn !== null && !saysNotToLay(block.text)) entry.sized += 1;
   }
-  for (const entry of found.values()) {
-    entry.labelled = entry.led.length >= LABELS_MIN
-      || (entry.labels >= LABELS_MIN && entry.labels * drawn >= LABELS_LIFT * attached * Math.max(entry.straight, RUN_MIN_PT));
+  for (const [group, entry] of found) {
+    const lifted = (count: number, all: number, length: number) => count * drawn >= LABELS_LIFT * all * Math.max(length, RUN_MIN_PT);
+    entry.labelled = entry.led.length >= LABELS_MIN || (entry.labels >= LABELS_MIN && lifted(entry.labels, attached, entry.straight))
+      || (entry.written.length >= LABELS_MIN && lifted(entry.written.length, written, entry.straight));
+    // The backdrop, long and everywhere, lies beside some names of any sheet: a name speaks for a line as long as the sheet
+    // is wide, no more.
+    const own = Math.max(entry.straight, STRAIGHT_FLOOR * model.groups[group].visibleLength_pt, RUN_MIN_PT);
+    const speak = (names: number, all: number) => names > 0 && lifted(names, all, own) && own <= names * model.extraction.width;
+    entry.spoken = entry.labelled || speak(entry.written.length, written) || speak(entry.named.length, attached);
   }
   return found;
 }
@@ -239,29 +276,29 @@ function mostNamed(networks: readonly NetworkCode[]) {
 const readByLabels = (reading: ReviewedSheet["reading"], { group }: Pick<Pen, "group">) => reading.groups[group].sharedLabelStyle === true;
 
 /** Labels too few to say the pen is a labelled pipe, by network, then those that name none. */
-function fewLabels({ labels, named, led }: Evidence): PipeSign[] {
+function fewLabels({ labels, named, led, written }: Evidence): PipeSign[] {
   const saying = (networks: readonly NetworkCode[], network: NetworkCode) => networks.filter((other) => other === network).length;
-  const signs: PipeSign[] = mostNamed([...named, ...led]).map((network) => ({ kind: "few", network, count: Math.max(saying(named, network), saying(led, network)) }));
+  const signs: PipeSign[] = mostNamed([...named, ...led, ...written]).map((network) => ({ kind: "few", network, count: Math.max(saying(named, network), saying(led, network), saying(written, network)) }));
   return labels > named.length ? [...signs, { kind: "few", network: null, count: labels - named.length }] : signs;
 }
 
 function readPen(reading: ReviewedSheet["reading"], group: number, evidence: Evidence, filtered: CandidateFilterReason | null, sheet: Sheet): Pen {
   const pen = reading.groups[group], says = layerSays(pen.layerName), length = Math.max(evidence.straight, STRAIGHT_FLOOR * pen.length_pt);
-  const named = [...evidence.named, ...evidence.led], labels = evidence.labelled ? agreed(named) : null;
-  // A label may both lie along the pen and point at it: it is one label.
+  const named = [...evidence.named, ...evidence.led, ...evidence.written], labels = evidence.labelled ? agreed(named) : null;
+  // A label may both lie along the pen, or in its line, and point at it: it is one label.
   const saying = (networks: readonly NetworkCode[]) => networks.filter((other) => labels !== null && networksJoin(labels, other)).length;
   const words = pen.layerName !== null && says === "pipe" ? networksNamedAnywhere(ownLayer(pen.layerName)) : [];
   const layer = agreed(words), legend = agreed(pen.candidates), tint = pen.legendReview === "detached_tint" ? agreed(pen.legendReviewNetworks ?? []) : null;
   const same = pen.grey ? null : agreed(reading.groups.flatMap((other, id) => (id !== group && isMeasuredNetwork(other) && !other.grey
     && pen.colors.some((own) => other.colors.includes(own) || other.colors.some((color) => isTintOrShade(own, color))) ? [other.class] : [])));
   const proofs = [
-    ...(labels ? [{ kind: "labels" as const, network: labels, count: Math.max(saying(evidence.named), saying(evidence.led)) }] : []),
+    ...(labels ? [{ kind: "labels" as const, network: labels, count: Math.max(saying(evidence.named), saying(evidence.led), saying(evidence.written)) }] : []),
     ...(layer ? [{ kind: "layer" as const, network: layer, count: 0 }] : []), ...(legend ? [{ kind: "legend" as const, network: legend, count: 0 }] : []),
   ];
   // A shade of a legend colour, or a colour already read, is as often a wall's or a frame's: said, and offered first, never a proof.
   // Nor is a colour the legend gives to several networks: each is said.
   const signs: PipeSign[] = [
-    ...(evidence.labelled && !labels ? [{ kind: "labels" as const, network: null, count: Math.max(evidence.labels, evidence.led.length) }] : []),
+    ...(evidence.labelled && !labels ? [{ kind: "labels" as const, network: null, count: Math.max(evidence.labels, evidence.led.length, evidence.written.length) }] : []),
     ...(says === "pipe" && !layer ? [{ kind: "layer" as const, network: null, count: 0 }] : []),
     ...(tint ? [{ kind: "tint" as const, network: tint, count: 0 }] : []), ...(same && !legend ? [{ kind: "same" as const, network: same, count: 0 }] : []),
     ...(legend ? [] : pen.candidates.map((network) => ({ kind: "legend" as const, network, count: 0 }))),
@@ -275,13 +312,16 @@ function readPen(reading: ReviewedSheet["reading"], group: number, evidence: Evi
   const proposal = proofs.length + signs.length > 0 || choices.length > 0
     ? { network: proven ? network : null, evidence: [...proofs, ...signs], choices } : null;
 
-  const kept = { chance: pen.grey ? (sheet.black ? 0.1 : 0) : 0.2, aside: pen.grey ? FILTERED.grey : "" };
-  if (says === "pipe" || evidence.labelled) kept.chance = pen.grey && says !== "pipe" ? 0.4 : 0.8;
-  else if (!pen.grey && (proofs.length > 0 || tint || same)) kept.chance = 0.4;
+  const kept = { chance: pen.grey ? (sheet.black ? 0.1 : 0) : 0.2, aside: pen.grey ? (evidence.labels > 0 ? ASIDE_REASONS.backdrop : FILTERED.grey) : "" };
+  if (says === "pipe" || evidence.labelled || (pen.grey && evidence.spoken)) kept.chance = pen.grey && says !== "pipe" ? 0.4 : 0.8;
+  else if (!pen.grey && (proofs.length > 0 || tint || same || pen.legendReview === "non_project")) kept.chance = 0.4;
   else if (!pen.grey && evidence.straight < SYMBOLS_BELOW * pen.length_pt) Object.assign(kept, { chance: 0, aside: "petits traits et symboles, aucun tracé droit" });
+  // The legend gives a colour to the pipes already there; the pen of that colour that prints the sizes of pipes to lay may
+  // draw them (« Réseau EP existant » in thick dashes, « Réseau EP à créer » by its two edges, both blue).
+  const existing = pen.legendReview === "non_project" && evidence.sized === 0;
   const reason = readByLabels(reading, { group }) ? ASIDE_REASONS.labels : filtered && filtered !== "grey" ? FILTERED[filtered]
     : says === "none" ? `calque « ${pen.layerName} » : pas du tuyau` : says === "air" ? `calque « ${pen.layerName} » : gaine d’air`
-    : pen.legendReview === "non_project" ? "la légende le dit existant ou à déposer"
+    : existing ? "la légende le dit existant ou à déposer"
     : sheet.named && pen.layerName?.trim() === "0" ? "calque « 0 » : tout y est mêlé, les réseaux ont leurs calques" : null;
   if (reason) Object.assign(kept, { chance: 0, aside: reason });
   return { group, evidence, probable: length * kept.chance, aside: kept.chance === 0 ? kept.aside : null, proposal,
@@ -298,6 +338,17 @@ function openGroups({ model, reading }: ReviewedSheet) {
     const { hidden, nearWhite, visibleLength_pt } = model.groups[id];
     const shared = group.class === null && group.candidates.length > 0 && !group.sharedLabelStyle && !hidden && !nearWhite && visibleLength_pt > 0;
     return shared || undecided.has(id) ? [id] : [];
+  });
+}
+
+/** The pens without a network drawn too little to be asked (DECISIONS_MIN_SHARE): `openGroups` leaves them out, `aside` tells them. */
+function smallPens({ model, reading }: ReviewedSheet, open: readonly number[]) {
+  if (reading.mode === "raster") return [];
+  const known = new Set(open);
+  return reading.groups.flatMap(({ class: network, source, confidence }, id) => {
+    const { hidden, nearWhite, visibleLength_pt } = model.groups[id], needed = acceptedConfidence(source);
+    const undecided = network === null || (needed !== null && (confidence ?? 0) < needed);
+    return undecided && !known.has(id) && !hidden && !nearWhite && visibleLength_pt > 0 ? [id] : [];
   });
 }
 
@@ -379,8 +430,8 @@ export type ReviewPlan = {
 
 /** What a sheet asks and what it sets aside: every group the reading leaves open is in one of the two, once. */
 export function reviewPlan({ model, reading }: ReviewedSheet): ReviewPlan {
-  const open = openGroups({ model, reading });
-  if (open.length === 0) return { questions: [], aside: [], strokes: new Map() };
+  const open = openGroups({ model, reading }), small = smallPens({ model, reading }, open);
+  if (open.length + small.length === 0) return { questions: [], aside: [], strokes: new Map() };
   const wanted = new Set(open), evidence = evidenceOf(model, reading, wanted), filtered = candidateFilterReasons(model, reading, wanted);
   // A class a rule spreads (same colour, band) never tells a sheet apart: it may come from a member's own answer.
   const sheet = { black: !reading.groups.some((group, id) => !group.grey && !model.groups[id].hidden && (wanted.has(id) || isMeasuredNetwork(group))),
@@ -403,7 +454,8 @@ export function reviewPlan({ model, reading }: ReviewedSheet): ReviewPlan {
   for (const list of asked.values()) {
     list.sort((left, right) => ink(right) - ink(left));
     const probable_pt = total(list, (pen) => pen.probable);
-    if (probable_pt < least) {
+    // A pen that carries a label stays a question, however little it draws.
+    if (probable_pt < least && !list.some((pen) => pen.evidence.spoken)) {
       aside.push(...list.map((pen) => set(pen, ASIDE_REASONS.tail)));
       continue;
     }
@@ -415,6 +467,10 @@ export function reviewPlan({ model, reading }: ReviewedSheet): ReviewPlan {
         choices: [...new Set([...(network ? [network] : []), ...proposals.flatMap((proposal) => proposal.choices)])].slice(0, CHOICES) } : null,
       shared: list.some((pen) => reading.groups[pen.group].candidates.length > 0),
     });
+  }
+  for (const group of small) {
+    const { id, visibleLength_pt } = model.groups[group];
+    aside.push({ id, convention: conventionOf(reading.groups[group]), reason: ASIDE_REASONS.small, length_pt: visibleLength_pt, answerable: !readByLabels(reading, { group }) });
   }
   questions.sort((left, right) => right.probable_pt - left.probable_pt);
   aside.sort((left, right) => right.length_pt - left.length_pt);
@@ -493,7 +549,7 @@ export function officeQuestions(sheets: ReadonlyArray<{ page: number; questions:
       choices: [...new Set([...(network ? [network] : []), ...before.choices, ...proposal.choices])].slice(0, CHOICES) };
   }
   for (const { page, aside: own } of sheets) for (const { id, ...pen } of own) {
-    const asked = pen.reason === ASIDE_REASONS.tail ? questions.filter(({ convention }) => convention === pen.convention) : [];
+    const asked = pen.reason === ASIDE_REASONS.tail || (pen.reason === ASIDE_REASONS.small && pen.answerable) ? questions.filter(({ convention }) => convention === pen.convention) : [];
     if (asked.length !== 1) {
       setAside(page, [id], pen);
       continue;

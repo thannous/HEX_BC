@@ -119,6 +119,13 @@ describe("pipes drawn at their true width", () => {
     expect(read([NETWORKS, ...twice]).scale).toMatchObject({ status: "verified", denominator: 50, pipes: { matched: 12, labels: 12 } });
   });
 
+  it("does not let a number without a size's sign deny a scale the pipes prove", () => {
+    // Six lines in pairs, 60 mm apart: no pipe of 125 mm.
+    const beside = (str: string) => [0, 1, 2, 3, 4, 5].flatMap((k): Part[] => [tube(ORANGE, 60, [14_000, 2_000 * k], [20_000, 2_000 * k]), label(str, [17_000, 2_000 * k])]);
+    expect(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...beside("PVC 125")]).scale).toMatchObject({ status: "verified", denominator: 50, pipes: { matched: 6, labels: 6 } });
+    expect(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...beside("PVC Ø125")]).scale.status).toBe("unverified");
+  });
+
   it("proves the printed scale of a sheet where the views of its file deny it, and no other", () => {
     const denied = (scale: string) => readVectorPage({ ...sheet([titleBlock(scale), { texts: [text("Format : A1", 2100, 1625, 8)] }, NETWORKS, ...LABELLED]), viewScales: [] }, { clock: () => 0 }).scale;
     expect(denied("1/50")).toMatchObject({ status: "verified", denominator: 50, pipes: { matched: 6, labels: 6 } });

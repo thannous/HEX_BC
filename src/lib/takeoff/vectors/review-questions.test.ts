@@ -151,6 +151,15 @@ describe("the questions of a file", () => {
     expect(questions.find(({ convention }) => convention.includes("#c000c0"))?.sheets.map(({ page }) => page)).toEqual([1, 2]);
     expect(aside.map(({ convention }) => convention)).toEqual(["stylo:#808080|0.5|"]);
   });
+
+  it("gives it to the sheets that draw less than a thousandth of their strokes with it too", () => {
+    const dense: Drawn = { ...WALLS, lines: across(90, 80) }, crumb: Drawn = { ...PIPE, lines: [[100, 700, 120, 700]] };
+    const files = [[WALLS, PIPE], [dense, crumb]].map((drawn, index) => ({ page: index + 1, ...planOf(drawn) }));
+    expect(files[1].aside.find(({ id: pen }) => pen === id("#c000c0"))?.reason).toBe("moins d’un millième des traits de la feuille");
+    const { questions, aside } = officeQuestions(files);
+    expect(questions.find(({ convention }) => convention.includes("#c000c0"))?.sheets.map(({ page }) => page)).toEqual([1, 2]);
+    expect(aside.map(({ convention }) => convention)).toEqual(["stylo:#808080|0.5|"]);
+  });
 });
 
 describe("what several sheets draw the same", () => {

@@ -1,7 +1,7 @@
 # Précision du métré : ce qui a été essayé
 
-À lire avant d’améliorer la lecture des plans : résultats des essais des 22 et
-23 décembre 2026, voies écartées et pièges de mesure.
+À lire avant d’améliorer la lecture des plans : résultats des essais des 22 au
+24 décembre 2026, voies écartées et pièges de mesure.
 
 L’objectif est de 95 % sur les longueurs et sur les objets comptés.
 **Aucun des deux n’est prouvé.** Sauf mention contraire, les taux viennent
@@ -91,38 +91,97 @@ est le vrai diamètre extérieur, ce qui prouve l’échelle et le diamètre san
 
 ## Plans d’autres bureaux d’études
 
-Pages publiques, version de lecture 38 → 39. Réglage : 13 pages de 10 bureaux.
-Jamais vus : 16 pages de 11 autres bureaux. **Ce second lot est désormais ouvert :
-juger la suite sur des pages neuves.** Références faites par un modèle, sans
-contrôle humain. « Sans » : calques enlevés. Environ 20 questions par page.
+Version de lecture 40 → 41. Réglage : 26 pages de 22 bureaux. Choix : 23 pages
+de 18 bureaux, dont on ne regarde que les totaux. **Elles ont déjà servi à
+départager : juger la suite sur d’autres.** Références en partie faites par un
+modèle, sans contrôle humain. La moitié des pages de réglage et le tiers des
+autres ne sont notées que sur quelques couloirs, pas sur la feuille.
 
-| % des mètres | Réglage | Sans | Jamais vus | Sans |
-| --- | --- | --- | --- | --- |
-| Bon réseau, sans aide | 53 → 77 | 26 → 49 | 35 → 52 | 31 → 48 |
-| Bon réseau, après réponses | 71 → 89 | 63 → 80 | 61 → 80 | 57 → 83 |
-| Hors tuyau, sans aide | 48 → 15 | 16 → 9 | 26 → 20 | 28 → 17 |
-| Hors tuyau, après réponses | 53 → 17 | 35 → 15 | 38 → 25 | 40 → 23 |
-| Bon diamètre (si connu), sans aide | 11 → 14 | 0 → 6 | 33 → 33 | 33 → 33 |
+| % des mètres vrais | Réglage | Choix |
+| --- | --- | --- |
+| Bon réseau, sans aide | 78 → 80 | 43 → 42 |
+| Bon réseau et bon diamètre, sans aide | 75 → 80 | 38 → 38 |
+| Faux ou comptés deux fois, sans aide | 15 → 11 | 18 → 13 |
+| Bon réseau, après 10 réponses | 89 → 93 | 71 → 71 |
+| Bon réseau et bon diamètre, après 10 réponses | 84 → 91 | 65 → 67 |
+| Faux ou comptés deux fois, après 10 réponses | 19 → 12 | 32 → 29 |
+| Perdus sans être dits, après 10 réponses | 9 → 5 | 19 → 19 |
+| Questions par feuille | 5,5 → 5,4 | 6,4 → 6,6 |
 
-Jamais vus : gain dû surtout à 2 bureaux sans aide. En moyenne par bureau, 22 → 29 %
-sans aide et 56 → 75 % après réponses. Premier bâtiment inchangé : 93 %.
+- **Retenir la colonne « Choix ».** Un plan neuf n’y gagne pas de mètres
+  justes : il en compte moins à tort. Ce gain vient du premier groupe de
+  règles ; le second gagne au réglage, rien au choix.
+- « Bon réseau et diamètre, moins faux », après 10 réponses : +14,0 points au
+  réglage (+11,7 sans le meilleur bureau, 16 aidés sur 22, aucun gêné) ; +4,7 au
+  choix (9 aidés sur 18 et 4 gênés, comptés avant les dernières corrections).
+- Au choix, un tiers des mètres reste à revoir sans aide, et près d’un sur cinq
+  est perdu sans être dit : c’est là qu’il faut chercher.
+- Premier bâtiment inchangé : 92,66 % au banc.
 
-Écarté : reconnaître une flèche à son nom sans vérifier que rien ne repart de ce
-bout, tout droit ou en tournant. « — EF — EF — » y perd plus de la moitié de ses
-mètres, une culotte sa jambe en biais.
+Ce que chaque règle apporte, coupée seule : points de « juste avec son diamètre,
+moins faux » sur le total du réglage, moyenne sans aide et après 10 réponses.
+Mesuré avant les deux derniers contrôles, qui ont peu changé ces pages.
+Bureaux aidés : au réglage ou sur 24 autres feuilles.
 
-Limite : trois tuyaux en biais ou plus, de même longueur, 30 mm de papier au plus,
-avec leur réseau écrit au bout dans leur sens, une flèche au pied, ou coupés par une
-flèche ou une vanne, passent encore pour des flèches de montée, sans question.
+| Premier groupe | Gain |
+| --- | --- |
+| Montées, flèches, vannes, lettres et cadres ne sont pas des tuyaux (`symbol-strokes.ts`, `label-frames.ts`) | 4,8 |
+| Un tuyau dessiné par ses deux bords compte une fois (`pipe-edges.ts`) | 3,7 |
+| Un diamètre écrit seul va à son tuyau (`bare-sizes.ts`) | 3,0 |
+| Plus d’écritures d’étiquettes (`label-writings.ts`) | 0,9 |
+| Traits superposés, réponse qui doublait un tuyau | 0,3 chacune |
 
-À faire :
+| Second groupe | Gain | Bureaux aidés |
+| --- | --- | --- |
+| Trait large imprimé en deux triangles : un tuyau, sur son axe (`pipe-outlines.ts`) | 3,0 | 5, un seul fait presque tout au réglage |
+| Légende où le trait existant est avant le texte et le neuf après (`legend.ts`) | 0,5 | 1 |
+| Radiateurs : boîtes minces, fermées, toutes pareilles (`repeated-boxes.ts`) | 0,4 | 2 |
+| Lettres tracées dans le blanc d’un tuyau (`pipe-own-blank.ts`) | 0,4 | 5 |
+| Un tuyau passe sous son nom, même en biais (`pipe-names.ts`) | 0,2 | 3 |
+| Croix de siphon, flèche en deux moitiés, cadre jugé sur les textes de sa couleur | 0,4 à trois | 3 chacune |
+| Le blanc qu’un stylo répète est du tuyau (`pipe-own-blank.ts`) | 0, mais 1,3 % de moins perdus sans être dits | 6 |
+| Fiches de regard (`label-frames.ts`) | hors des références : 28 à 41 % des mètres lus de trois feuilles étaient faux | 3 |
+| « 225Ø », « Ø = 600 mm » (`label-writings.ts`) | 0 ici ; deux feuilles étrangères passent de 0 et 2 % à 74 et 37 % de bons diamètres | 2 |
+| Gris étiqueté, petits stylos : demandés ou dits, plus jetés (`review-questions.ts`) | 0,4 | 2 |
 
-- traits larges imprimés en 2 triangles ;
-- cadres d’étiquette en 4 traits ;
-- diamètre écrit seul, dans ou près du tuyau ;
-- paires de tirets prises pour 2 bords de tuyau ;
-- textes dessinés en traits ;
-- larges flèches pleines, gaines d’air en couleur de réseau.
+Deux contrôles ont relu des feuilles entières et des plans pièges inventés. Ils
+ont trouvé des fautes que les notes ne montraient pas : existant accepté,
+tuyaux parallèles ou encadrés effacés, feuille dense lue 70 fois plus lentement.
+Chacune a son test (`kept-pipes.test.ts`, `misleading-drawings.test.ts`).
+
+Écarté :
+
+| Voie | Constat | Avis |
+| --- | --- | --- |
+| Légende qui continue plus bas dans sa colonne | +1,9 point, un seul bureau, aucun effet ailleurs | Première piste : trouver un second bureau |
+| Pointe évasée d’un trait large, prise pour une flèche | +1,1, un seul bureau | De même |
+| Coude rempli en tranches fines, pris pour une gaine | +0,6, un seul bureau. Retirerait un vrai coude large | De même |
+| « PER 16x1,5 », tube et paroi | Une feuille étrangère, 0 → 69 % de bons diamètres. Écriture courante en France | De même |
+| Compter une ligne grise ou noire qui porte une étiquette complète (`labelled-lines.ts` ne le fait qu’en couleur) | L’existant est tracé et étiqueté pareil. Retiré : 0,5 point de moins au réglage sans aide, rien après réponses, rien au choix | Écarté, la question reste |
+| Suivre le trait de rappel dans un stylo sans réseau | Bon tuyau 2 fois, ailleurs 104 fois | Écarté |
+| Dire tous les traits de réseau non mesurés | Trois mètres signalés pour un mètre de tuyau | Écarté |
+| Reconnaître une flèche à son nom, sans vérifier que rien ne repart de ce bout | « — EF — EF — » perd plus de la moitié de ses mètres | Écarté |
+
+Pièges de mesure :
+
+- Couper chaque règle une à une, dans l’ensemble réuni : deux règles bonnes
+  seules peuvent se gêner. Retirer aussi chaque bureau tour à tour.
+- Le banc tolère 0,3 mm autour d’un tiret : remplir un blanc court y compte en
+  double, à tort.
+- Les fautes hors des zones notées ne se voient qu’à l’œil. Comparer aussi les
+  mètres acceptés de la feuille entière.
+
+À faire, dans l’ordre :
+
+- mètres perdus sans être dits, surtout sur des plans jamais vus ;
+- deux tuyaux, deux bords ou un axe, quand rien ne tranche : poser la question ;
+- planchers chauffants en deux bords, gaines d’air en couleur de réseau ;
+- une page tournée, qui se lit encore autrement ;
+- blancs réguliers entre des pièces identiques, comptés comme du tuyau ;
+- diamètres écrits seulement dans la légende ou les notes ;
+- traits larges en deux triangles remplis, sans contour : non lus, sans question ;
+- trois attentes alignées, chacune avec un nom de pièce : encore prises pour une
+  légende. Trois tuyaux en biais, courts et fléchés : pour des montées.
 
 ## Objets
 

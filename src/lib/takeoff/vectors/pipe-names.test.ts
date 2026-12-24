@@ -11,7 +11,9 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 // - a line a name merely lies across, or stands beside, takes its network;
 // - the names are left out of the pipe's length, or its size stops at each of them;
 // - two pieces out of line, a gap with a name printed beside it, or one that names another network, are joined;
-// - the blank between two windows of the page is measured as pipe because a name is printed there.
+// - the blank between two windows of the page is measured as pipe because a name is printed there;
+// - a line whose word is no name we know loses each of its gaps, on a curve too, or a note printed once between two pipes,
+//   in another colour or beside them joins them.
 
 type Line = { color: string; points: number[]; clipped?: number };
 const HEIGHT = 6;
@@ -109,6 +111,45 @@ describe("the length of a line that writes its name in its gaps", () => {
     for (const lines of [cut(2, 1), cut(2, 0), cut(0, 1)]) expect(metres([{ lines, texts: [inside] }])).toEqual([["EF", null, 3.5]]);
     // Cut at its far ends only, the line still writes its name in its gap.
     expect(metres([{ lines: cut(1, 2), texts: [inside] }])).toEqual([["EF", null, 3.9]]);
+  });
+
+  it("joins the pieces whose gap a mark of their pen fills (« — ++ — »), and no mark of another pen", () => {
+    const mark = (str: string, color?: string, y = 303): VectorText => ({ ...text(str, 304, y), ...(color && { color }) });
+    expect(metres([{ lines: pieces(BLUE), texts: [mark("++", BLUE)] }])).toEqual([["EF", null, 3.9]]);
+    for (const other of [mark("++", RED), mark("++"), mark("++", BLUE, 294), mark("-", BLUE), mark("A2", BLUE)]) {
+      expect(metres([{ lines: pieces(BLUE), texts: [other] }])).toEqual([["EF", null, 3.5]]);
+    }
+  });
+});
+
+describe("the word of a line that names no network we know (« — XK — XK — »)", () => {
+  const water = legend([[BLUE, "Eau froide"], [RED, "Eaux usées"]]);
+  const inPen = ({ lines, texts, length }: ReturnType<typeof named>, color = BLUE) => ({ lines, length, texts: texts.map((one) => ({ ...one, color })) });
+  const metres = (parts: Parameters<typeof read>[0]) => read([water, ...parts]).totals.map(([, , length]) => length);
+
+  it("is part of its length, where the line writes it twice at least", () => {
+    const line = inPen(named(BLUE, 300, ["XK", "XK", "XK"]));
+    expect(metres([line])).toEqual([line.length]);
+    // Once, it may be a note between two pipes: two dashes of 40 pt.
+    expect(metres([inPen(named(BLUE, 300, ["XK"]))])).toEqual([1.4]);
+  });
+
+  it("bridges a curve under its word", () => {
+    // Arcs of 12° on a circle of 300 pt, 8° of dash and 4° of blank.
+    const at = (degrees: number) => [500 + 300 * Math.cos((degrees * Math.PI) / 180), 420 + 300 * Math.sin((degrees * Math.PI) / 180)];
+    const lines = [0, 1, 2, 3, 4].map((k): Line => ({ color: BLUE, points: [...at(12 * k), ...at(12 * k + 8)] }));
+    const texts = [0, 1, 2, 3].map((k): VectorText => {
+      const middle = 12 * k + 10, [x, y] = at(middle), up = ((middle + 90) * Math.PI) / 180, width = 7.2;
+      return { str: "XK", x: x - (width / 2) * Math.cos(up) - (HEIGHT / 3) * Math.sin(up), y: y - (width / 2) * Math.sin(up) + (HEIGHT / 3) * Math.cos(up), width, height: HEIGHT, angle: up, color: BLUE };
+    });
+    expect(metres([{ lines, texts }])[0]).toBeCloseTo((56 * (Math.PI / 180) * 300) / METRE, 0);
+  });
+
+  it("is neither a word of another colour nor one written beside the gap", () => {
+    const names = named(BLUE, 300, ["XK", "XK", "XK"]), apart = [Math.round((160 / METRE) * 10) / 10];
+    expect(metres([inPen(names, RED)])).toEqual(apart);
+    expect(metres([names])).toEqual(apart);
+    expect(metres([inPen({ ...names, texts: names.texts.map((one) => ({ ...one, y: one.y - 9 })) })])).toEqual(apart);
   });
 });
 

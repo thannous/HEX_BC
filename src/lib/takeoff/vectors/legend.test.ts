@@ -620,3 +620,70 @@ describe("the legends of a real sheet, by codes (relecture 1699)", () => {
     expect(metresOf([...samples(80, 140), ...pipe], [...codes(), text("EF", 405, 60)])).toEqual({ ...ALL, EF: 15.5 });
   });
 });
+
+describe("a legend with its samples on both sides of its texts", () => {
+  const thin = 0.5, thick = 2.8;
+  /** Existing pipes drawn sample first and thick; the pipes to lay, in the next column, drawn after their text and thin. */
+  const twoSided = (created: readonly string[] = ["Réseau EU à créer", "Réseau EP à créer"]): Part[] => [
+    ...["Réseau EU existant", "Réseau EP existant", "Réseau gaz existant"].map((label, row) => {
+      const part = sampleFirst(label, row, [GREEN, BLUE, ORANGE][row]);
+      return { ...part, strokes: part.strokes.map((line) => ({ ...line, width: thick })) };
+    }),
+    ...created.map((label, row): Part => ({ texts: [text(label, 260, 60 + 24 * row)], strokes: [-2, 2].map((side) =>
+      ({ ...stroke([RED, BLUE][row], 400, 56 + 24 * row + side, 460, 56 + 24 * row + side), width: thin })) })),
+  ];
+  const plan: Part = { texts: [], strokes: [
+    { ...stroke(RED, 100, 400, 500, 400), width: thin }, { ...stroke(BLUE, 100, 450, 500, 450), width: thin },
+    { ...stroke(BLUE, 100, 500, 500, 500), width: thick }, { ...stroke(GREEN, 100, 550, 500, 550), width: thick },
+  ] };
+  const classesOf = (parts: Part[]) => {
+    const model = buildPageModel(page(parts)), classes = classifyByKeywords(model, readLegend(model));
+    return (color: string, width: number) => classes[model.groups.findIndex(({ key }) => key.color === color && key.width === width)];
+  };
+
+  it("names the pipes to lay and tells one colour's existing pipe by its width", () => {
+    const of = classesOf([...twoSided(), plan]);
+    expect(of(RED, thin)).toMatchObject({ class: "EU", source: "legend" });
+    expect(of(BLUE, thin)).toMatchObject({ class: "EP", source: "legend" });
+    expect(of(BLUE, thick)).toMatchObject({ class: null, legendReview: "non_project" });
+    expect(of(GREEN, thick)).toMatchObject({ class: null, legendReview: "non_project" });
+  });
+
+  it("reads the same inside a printed frame", () => {
+    const frame: Part = { texts: [], strokes: [stroke("#000000", 30, 30, 480, 30), stroke("#000000", 480, 30, 480, 130), stroke("#000000", 480, 130, 30, 130),
+      stroke("#000000", 30, 130, 30, 30), stroke("#000000", 250, 30, 250, 130)] };
+    const of = classesOf([...twoSided(), frame, plan]);
+    expect(of(RED, thin)).toMatchObject({ class: "EU", source: "legend" });
+    expect(of(BLUE, thin)).toMatchObject({ class: "EP", source: "legend" });
+  });
+
+  it("holds a pipe of the shared colour whose width is neither sample's", () => {
+    const of = classesOf([...twoSided(), plan, { texts: [], strokes: [{ ...stroke(BLUE, 100, 600, 500, 600), width: 1.4 }] }]);
+    expect(of(BLUE, 1.4)).toMatchObject({ class: null, legendReview: "non_project" });
+  });
+
+  it("asks for a colour two networks to lay share, whatever the widths of their samples: only an existing pipe is told by its width", () => {
+    const rows = ["Eau froide", "Eaux pluviales", "Eaux usées"].map((label, row) => sampleFirst(label, row, [BLUE, BLUE, RED][row]));
+    rows[0].strokes = rows[0].strokes.map((line) => ({ ...line, width: thin }));
+    rows[1].strokes = rows[1].strokes.map((line) => ({ ...line, width: thick }));
+    const of = classesOf([...rows, plan]);
+    expect(of(BLUE, thin).class).toBeNull();
+    expect(of(BLUE, thick).class).toBeNull();
+    expect(of(RED, thin)).toMatchObject({ class: "EU", source: "legend" });
+  });
+
+  it("leaves alone rows of the other side that stand on no line of the legend", () => {
+    const away = twoSided().slice(3).map((part) => ({ texts: part.texts.map((label) => ({ ...label, y: label.y + 500 })),
+      strokes: part.strokes.map(({ points: [x0, y0, x1, y1], ...line }): Stroke => ({ ...line, points: [x0, y0 + 500, x1, y1 + 500] })) }));
+    expect(classesOf([...twoSided([]), ...away, plan])(RED, thin)).toMatchObject({ class: null });
+  });
+
+  it.each(["Réseau EU à créer", "Réseau EU à poser", "Réseau EU projeté", "Eaux usées neuves", "Réseau EU neuf"])("reads « %s » as a pipe to lay", (label) => {
+    expect(readLegend(buildPageModel(page([sampleFirst(label, 0, RED), sampleFirst("Réseau EP à créer", 1, BLUE)]))).colors)
+      .toMatchObject([{ color: BLUE, network: "EP" }, { color: RED, network: "EU" }]);
+  });
+
+  it("does not read a pipe both existing and to lay", () => {
+    expect(readLegend(buildPageModel(page([sampleFirst("Réseau EU existant à créer", 0, RED), sampleFirst("Réseau EP à créer", 1, BLUE)]))).colors).toEqual([]);
+  });
+});

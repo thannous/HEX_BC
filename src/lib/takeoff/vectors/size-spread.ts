@@ -187,7 +187,9 @@ export function spreadSizes(input: {
       }
     }
     if (!point) {
-      const unjoined = { point: ends(a)[0], turn: 0, directions: 2 };
+      // Two pieces of one pipe across a gap of its line (size-gaps.ts): they meet in the middle of it.
+      const [p, q] = ends(a).flatMap((p) => ends(b).map((q) => [p, q] as const)).reduce((near, pair) => (gap(...pair) < gap(...near) ? pair : near));
+      const unjoined = { point: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, turn: 0, directions: 2 };
       junctions.set(key, unjoined);
       return unjoined;
     }

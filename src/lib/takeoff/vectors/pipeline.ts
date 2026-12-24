@@ -8,7 +8,7 @@ import { LEGEND_RULE_VERSION, readLegend, type PageLegend } from "@/lib/takeoff/
 import { classifyByLabels, measureNetworks, type NetworkMeasure } from "@/lib/takeoff/vectors/measure";
 import { namePageCodes } from "@/lib/takeoff/vectors/page-codes";
 import { isRasterExtraction, isScannedPage } from "@/lib/takeoff/vectors/page-images";
-import { buildPageModel, pageScaleIndex, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
+import { buildPageModel, pageStrokes, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import { readPageScale, scaleProvenByPipes, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { ZoneSheet } from "../sheet-zones";
@@ -73,7 +73,16 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // the pen of its network (label-frames.ts).
 // 40: a member's answer leaves to its labels what a shared legend colour draws (measure rule 29), and « pas du tuyau » never
 // undoes a wall (classify.ts applyCorrespondences). A page without a member's answer reads as at 39.
-export const VECTOR_READING_VERSION = 40;
+// 41: a size printed without its network goes to the pipe it is written for (measure rule 30, bare-sizes.ts); labels are read
+// in more writings (label-writings.ts). A pipe drawn by its two edges, or twice, counts once (pipe-edges.ts); circles, arrow
+// heads, valves, letters, legend samples and label frames are no pipe (symbol-strokes.ts, legend-samples.ts). A line written
+// with its complete label is read in a pen the page leaves undecided (labelled-lines.ts), and a legend with its samples on
+// both sides of its texts (legend rule 9).
+// Also in 41: the blank a pen repeats is pipe, and the letters drawn in it are not (pipe-own-blank.ts); a pipe goes under its
+// name on a slope or a curve (pipe-names.ts). A wide line printed as two triangles is one pipe on its axis (pipe-outlines.ts).
+// Radiators drawn as repeated boxes (repeated-boxes.ts), the cross of a trap, an arrow head in two halves (riser-arrows.ts)
+// and the filled-in forms of manholes (label-frames.ts) are no pipe. Two pipes side by side stay two (side-by-side.ts).
+export const VECTOR_READING_VERSION = 41;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
 export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
@@ -118,16 +127,10 @@ export function readVectorPage(extraction: VectorPageExtraction, options: ReadOp
   return prepareVectorPage(extraction, options).reading;
 }
 
-// Only a printed scale, a calibration or a local frame needs the spatial index.
-function scaleIndex(model: PageModel) {
-  let index: SegmentGrid | undefined;
-  return () => index ??= pageScaleIndex(model);
-}
-
 /**
  * The same page supplies the group classifier's evidence and its second reading.
- * Keep the model and the inputs that precede decisions. The scale index lives
- * only for the reading, never across an asynchronous classifier call.
+ * Keep the model and the inputs that precede decisions. The index of its strokes
+ * lives only for the reading, never across an asynchronous classifier call.
  */
 export function prepareVectorPage(extraction: VectorPageExtraction, options: ReadOptions = {}) {
   const clock = options.clock ?? (() => performance.now());
@@ -135,14 +138,14 @@ export function prepareVectorPage(extraction: VectorPageExtraction, options: Rea
   // Large plans can have hundreds of thousands of strokes but only a
   // few eligible networks. Keep hand-picked measurements sparse.
   const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000 });
-  const index = scaleIndex(model);
+  const index = pageStrokes(model);
   const context = pageContext(model, options, index), page = classifyPage(context, options);
   // Count both local passes before rounding, leaving the classifier's wait out.
   const { reading, elapsedMs } = measurePage(page, options, index, clock, startedAt);
   return {
     model, reading,
     withDecisions: (decisions: ReadonlyMap<string, DecisionsAnswer>) =>
-      measurePage(page, { ...options, decisions }, scaleIndex(model), clock, clock(), elapsedMs).reading,
+      measurePage(page, { ...options, decisions }, pageStrokes(model), clock, clock(), elapsedMs).reading,
     /**
      * The same drawing as if no member had answered, its omitted views left out: what the questions are read from
      * (review-questions.ts), so that an answer never changes what is asked of the rest. Nothing is measured.
@@ -159,7 +162,7 @@ export function prepareVectorPage(extraction: VectorPageExtraction, options: Rea
 /** Compare the same drawing with and without a pen. A mapping can change label votes, never the printed legend or scale. */
 export function compareNetworkReadings(model: PageModel, calibration: PageCalibration | null,
   before: ReadonlyMap<string, VectorClass>, after: ReadonlyMap<string, VectorClass>) {
-  const index = scaleIndex(model);
+  const index = pageStrokes(model);
   const context = pageContext(model, { calibration }, index);
   const read = (correspondences: ReadonlyMap<string, VectorClass>) => {
     const options: ReadOptions = correspondences.size ? { correspondences, correspondenceSource: "user" } : {};
@@ -171,7 +174,7 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
 
 /** The risers of a page whose labels prove that its pipes are drawn at their true width (tubes/risers.ts); none elsewhere. */
 export function readPageRisers(model: PageModel): Riser[] {
-  const { labels, classes, legend, pageScale: { denominator } } = classifyPage(pageContext(model, {}, scaleIndex(model)), {});
+  const { labels, classes, legend, pageScale: { denominator } } = classifyPage(pageContext(model, {}, pageStrokes(model)), {});
   const tubes = denominator && readTubes({ model, labels, classes, denominator, excluded: legend.boxes });
   return tubes && proveScale(tubes.labels, denominator, tubes.strokes) ? readRisers(tubes, denominator, legend.boxes) : [];
 }
@@ -185,7 +188,7 @@ function pageContext(model: PageModel, options: ReadOptions, index: () => Segmen
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
   const mergedLines = mode === "raster" ? undefined : mergeTextLines(extraction.texts);
-  const labels = !mergedLines ? [] : namePageCodes(readMergedLabelBlocks(mergedLines, { air: true })
+  const labels = !mergedLines ? [] : namePageCodes(readMergedLabelBlocks(mergedLines, { air: true, writings: true })
     .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre))), mergedLines);
   const scale = options.sheet || !labels.length ? pageScale : scaleProvenByPipes(pageScale, (printed) => provePageScale(model, labels, printed));
   return { model, mode, pageScale: scale, legend, labels, mergedLines } as const;
@@ -239,7 +242,7 @@ function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOpti
     : pageScale);
   const measurementDenominator = local || rasterZones || unboundedDetail ? null : scale.denominator ?? scale.calibration?.denominator ?? null;
   const networks = mode === "raster" ? null : local?.networks ?? measureNetworks({
-    model, classes, legend, labels, tintHeldLabels, denominator: measurementDenominator,
+    model, classes, legend, labels, tintHeldLabels, denominator: measurementDenominator, allStrokes: index,
   });
   return { classes, local, scale, measurementDenominator, networks, groups: groupReadings(model, classes) };
 }

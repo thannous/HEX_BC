@@ -1,11 +1,37 @@
 import { readFontShows, showsEveryText } from "../glyph-index-shows.mjs";
 import { round2 } from "./boxes.mjs";
+import { INK_MARK, PATTERN } from "./content.mjs";
 import { Misnumbered, Name, PdfString, Ref } from "./pdf-file.mjs";
 
 // The texts of a page stay pdf.js's: their cutting, their spaces and their characters are what the labels were tuned on
 // (PDFium's differ on one public page in twenty). So do the colours that are neither grey nor RGB: PDFium converts CMYK
 // or Lab otherwise, and stored readings name a group by its colour. pdf.js reads neither on the page itself, whose
 // drawing is what it is slow on, but on the same document followed by an update: one page, with the content it is given.
+
+/** The colour a text is filled with, when it is plain. */
+const inkOf = (ink) => (ink?.hex && ink.hex !== PATTERN ? ink.hex : undefined);
+
+const vividness = (color) => {
+  const parts = color ? [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16)) : [0];
+  return Math.max(...parts) - Math.min(...parts) + (color ? 1 : 0);
+};
+
+/**
+ * A text cut only by a mark of colour is one text for pdf.js without it: `text` joins `last` as pdf.js would have, with a
+ * space where the gap is one. Of two colours it keeps the more vivid: a name in the colour of its pipe, its size in black.
+ */
+function goesOn(last, text, textMax) {
+  if (!last || last.angle !== text.angle || last.height !== text.height) return false;
+  const cos = Math.cos(last.angle), sin = Math.sin(last.angle), x = text.x - last.x, y = text.y - last.y;
+  const gap = x * cos + y * sin - last.width, size = last.height;
+  if (Math.abs(y * cos - x * sin) > 0.25 * size || gap < -0.2 * size || gap > 0.6 * size) return false;
+  const space = gap > 0.102 * size && !last.str.endsWith(" ") && !text.str.startsWith(" ") ? " " : "";
+  if (last.str.length + space.length + text.str.length > textMax) return false;
+  last.str += space + text.str;
+  last.width = round2(last.width + gap + text.width);
+  if (vividness(text.color) > vividness(last.color)) last.color = text.color;
+  return true;
+}
 
 const HEX_ESCAPED = /[^!-~]|[#()<>[\]{}/%]/g;
 const escape = (char) => `#${char.charCodeAt(0).toString(16).padStart(2, "0")}`;
@@ -102,20 +128,26 @@ export class PdfjsReader {
 
   /**
    * The texts of a page in page space, and what is known of the fonts whose texts hold glyph indices
-   * (glyph-index-text.ts). `text` is the part of the page's content that shows text, `forms` that of its forms.
+   * (glyph-index-text.ts). `text` is the part of the page's content that shows text, `forms` that of its forms, `inks`
+   * the colours its marks number.
    */
-  texts(file, page, { text, forms }, vt) {
+  texts(file, page, { text, forms, inks }, vt) {
     const { maxTexts, textMax } = this.settings;
     return this.withPage(documentOf(file, page, text, forms), async (own) => {
-      const content = await own.getTextContent();
+      const content = await own.getTextContent({ includeMarkedContent: true });
+      let color, inked = false;
       const pageScale = Math.sqrt(Math.abs(vt[0] * vt[3] - vt[1] * vt[2])), texts = [], fontNames = [];
-      for (const { str, transform: tr, width, fontName } of content.items) {
+      for (const { str, transform: tr, width, fontName, tag } of content.items) {
+        if (tag?.startsWith(INK_MARK)) { color = inkOf(inks[Number(tag.slice(INK_MARK.length))]); inked = true; }
+        else if (tag) inked = false;
         if (typeof str !== "string" || !str.trim()) continue;
         if (texts.length >= maxTexts) throw new Error("text budget");
         const dx = vt[0] * tr[0] + vt[2] * tr[1], dy = vt[1] * tr[0] + vt[3] * tr[1], ux = vt[0] * tr[2] + vt[2] * tr[3], uy = vt[1] * tr[2] + vt[3] * tr[3];
-        fontNames.push(typeof fontName === "string" ? fontName : null);
-        texts.push({ str: str.slice(0, textMax), x: round2(vt[0] * tr[4] + vt[2] * tr[5] + vt[4]), y: round2(vt[1] * tr[4] + vt[3] * tr[5] + vt[5]),
-          width: round2(width * pageScale), height: round2(Math.hypot(ux, uy)), angle: Math.round(Math.atan2(dy, dx) * 10000) / 10000 });
+        const text = { str: str.slice(0, textMax), x: round2(vt[0] * tr[4] + vt[2] * tr[5] + vt[4]), y: round2(vt[1] * tr[4] + vt[3] * tr[5] + vt[5]),
+          width: round2(width * pageScale), height: round2(Math.hypot(ux, uy)), angle: Math.round(Math.atan2(dy, dx) * 10000) / 10000, ...(color && { color }) };
+        const name = typeof fontName === "string" ? fontName : null;
+        if (!inked || fontNames.at(-1) !== name || !goesOn(texts.at(-1), text, textMax)) { texts.push(text); fontNames.push(name); }
+        inked = false;
       }
       return { texts, fonts: await this.fonts(own, texts, fontNames) };
     });
