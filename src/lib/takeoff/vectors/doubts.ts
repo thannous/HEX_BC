@@ -78,29 +78,31 @@ function lengthOf(runs: readonly NetworkRun[]) {
   return runs.reduce((total, run) => total + run.length_pt, 0);
 }
 
+/** The stretches of `run`, along it, beside which each run of `family` lies (see the header). */
+export function twinStretches({ segment: { x0, y0, x1, y1 } }: NetworkRun, family: readonly NetworkRun[]): Array<[number, number]> {
+  const length = Math.hypot(x1 - x0, y1 - y0);
+  if (length <= 0) return [];
+  const ux = (x1 - x0) / length, uy = (y1 - y0) / length;
+  return family.flatMap(({ segment: s }): Array<[number, number]> => {
+    const otherLength = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
+    if (otherLength <= 0 || Math.abs(ux * (s.y1 - s.y0) - uy * (s.x1 - s.x0)) / otherLength > TWIN_SINE) return [];
+    const off0 = Math.abs((s.x0 - x0) * -uy + (s.y0 - y0) * ux);
+    const off1 = Math.abs((s.x1 - x0) * -uy + (s.y1 - y0) * ux);
+    // The run itself lies on its own axis: it is no twin.
+    if (Math.max(off0, off1) > BAND_MAX_PT || Math.min(off0, off1) < TWIN_MIN_OFFSET_PT) return [];
+    const along0 = (s.x0 - x0) * ux + (s.y0 - y0) * uy, along1 = (s.x1 - x0) * ux + (s.y1 - y0) * uy;
+    const from = Math.max(0, Math.min(along0, along1)), to = Math.min(length, Math.max(along0, along1));
+    return to > from ? [[from, to]] : [];
+  });
+}
+
 /** The twin length of `mine` among `family` (see the header). */
 export function twinLength(mine: readonly NetworkRun[], family: readonly NetworkRun[]) {
-  let twin = 0;
-  for (const run of mine) {
-    const { x0, y0, x1, y1 } = run.segment;
-    const length = Math.hypot(x1 - x0, y1 - y0);
-    if (run.length_pt <= 0 || length <= 0) continue;
-    const ux = (x1 - x0) / length, uy = (y1 - y0) / length;
-    let best = 0;
-    for (const other of family) {
-      if (other === run) continue;
-      const s = other.segment;
-      const otherLength = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
-      if (otherLength <= 0 || Math.abs(ux * (s.y1 - s.y0) - uy * (s.x1 - s.x0)) / otherLength > TWIN_SINE) continue;
-      const off0 = Math.abs((s.x0 - x0) * -uy + (s.y0 - y0) * ux);
-      const off1 = Math.abs((s.x1 - x0) * -uy + (s.y1 - y0) * ux);
-      if (Math.max(off0, off1) > BAND_MAX_PT || Math.min(off0, off1) < TWIN_MIN_OFFSET_PT) continue;
-      const along0 = (s.x0 - x0) * ux + (s.y0 - y0) * uy, along1 = (s.x1 - x0) * ux + (s.y1 - y0) * uy;
-      best = Math.max(best, Math.min(length, Math.max(along0, along1)) - Math.max(0, Math.min(along0, along1)));
-    }
-    twin += Math.min(best, run.length_pt);
-  }
-  return twin;
+  return mine.reduce((sum, run) => {
+    if (run.length_pt <= 0) return sum;
+    const best = twinStretches(run, family).reduce((longest, [from, to]) => Math.max(longest, to - from), 0);
+    return sum + Math.min(best, run.length_pt);
+  }, 0);
 }
 
 const PT_PER_MM = 72 / 25.4;

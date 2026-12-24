@@ -12,6 +12,7 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 // - the hot water itself is held, or a layer drawn in one colour, in two shades of it, in three colours, or with its fittings
 //   in grey;
 // - a second colour that runs beside nothing is held: the branches to the fixtures, the same pipe continued, or its axis;
+// - the length that runs between two supplies is counted twice, and a branch held for it;
 // - a colour that a label gives to the hot water is held, or one of a sheet that draws the return in a layer of its own;
 // - the size printed on the second colour is lost, or replaced by its neighbour's;
 // - another network's layer drawn in a colour by size is held;
@@ -63,6 +64,13 @@ describe("a hot-water layer drawn in two colours", () => {
     expect(lengths([{ color: RED, y: 300 }, ...branches])).toEqual({ ECS: 1100 });
     expect(lengths([{ color: RED, y: 300, x1: 600 }, { color: ORANGE, y: 300, x0: 600 }])).toEqual({ ECS: 700 });
     expect(lengths([{ color: RED, y: 300 }, { color: ORANGE, y: 300, x1: 700, width: 3 }])).toEqual({ ECS: 700 });
+  });
+
+  it("counts once the length that runs between two supplies", () => {
+    const supplies: Pipe[] = [{ color: RED, y: 300, x1: 400 }, { color: RED, y: 312, x0: 250, x1: 450 }, { color: RED, y: 600, x1: 600 }];
+    // 250 pt of 600 run beside them, not 400: a branch of the hot water.
+    expect(lengths([...supplies, { color: ORANGE, y: 306, x1: 800 }])).toEqual({ ECS: 1400 });
+    expect(lengths([...supplies, { color: ORANGE, y: 306, x1: 550 }])).toEqual({ ECS: 800, "ECS ?": 350 });
   });
 
   it("holds in each layer only what runs beside its own first colour: a return says nothing of the branches of another storey", () => {
