@@ -20,8 +20,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
  */
 
 export const USER_CORRESPONDENCE_LIMITS = {
-  /** Pens said of one page: a busy CVC sheet draws a few dozen networks. */
-  perPage: 40,
+  /** Pens said of one page: a busy sheet draws a few dozen networks, one of them with as many pens again. */
+  perPage: 1_000,
   /** How far from a stroke a tap still picks it, in page points (the client sends a few screen pixels' worth). */
   toleranceMinPt: 0.5,
   toleranceMaxPt: 24,
@@ -125,10 +125,11 @@ const runKey = (run: { segment: { x0: number; y0: number; x1: number; y1: number
 /**
  * What saying « this pen is `network` » gives on this page: the pen (by `group_id`, or under `point` in page points), its
  * former class, and the network's length and runs once the page is read again with `kept` (the page's correspondences
- * already kept, which the member saw) and this one. A refusal says why in a sentence the screen shows.
+ * already kept, which the member saw, « pas du tuyau » among them) and this one. A refusal says why in a sentence the
+ * screen shows.
  */
 export function previewUserCorrespondence(extraction: VectorPageExtraction, input: {
-  kept: ReadonlyMap<string, NetworkCode>;
+  kept: ReadonlyMap<string, VectorClass>;
   network: NetworkCode;
   target: { groupId: string } | { point: Point; tolerancePt: number };
   /** The page's calibration as the job read it (worker-server.ts preparationCalibration): the same scale, the same zones. */
@@ -148,7 +149,8 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   const others = new Map([...input.kept].filter(([id]) => id !== group.id));
   const { before, after } = compareNetworkReadings(model, input.calibration ?? null, others, new Map([...others, [group.id, input.network]]));
   const said = after.groups.find((entry) => entry.id === group.id);
-  if (!said || said.class !== input.network || said.source !== "user") return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.shared };
+  // A colour the legend gives to several networks: the answer is for its strokes no label names (classify.ts `rest`).
+  if (!said || (said.class ?? said.rest) !== input.network || said.source !== "user") return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.shared };
 
   const runs = networkRuns(after, input.network);
   const network_pt = runs.reduce((sum, run) => sum + run.length_pt, 0);

@@ -124,8 +124,10 @@ export function buildTakeoffVectorPersistence(
         : reading.scale.zones?.[record.geometry.scale_zone]?.status === "verified";
       const network = record.geometry.network;
       const partial = network !== null && incompleteNetworks.some(other => relatedNetworks(network, other));
+      const settled = network !== null && (outcome.settled ?? []).some(other => relatedNetworks(network, other));
+      // Where only a member's « pas du tuyau » left nothing undecided, the lengths still wait for a person.
       const exploitable = !airDuct && !partial && !record.reviewExtent && checkedScale
-        && reading.mode !== "raster" && reading.to_review === 0
+        && reading.mode !== "raster" && reading.to_review === 0 && !outcome.dismissed
         && (record.geometry.kind === "surface" || reading.labels?.incomplete === 0);
       items.push({
         id,
@@ -144,7 +146,7 @@ export function buildTakeoffVectorPersistence(
           vector: { schema_version: VECTOR_PERSISTENCE_SCHEMA_VERSION, kind: record.geometry.kind, key: id },
           // Every doubt of the line, retained or not, under the rule version that computed them (TI-749).
           confidence: confidenceMetadata(record.doubts),
-          ...(options?.arrivalPolicy ? { arrival_policy_version: 1, arrival_evidence: exploitable && hasArrivalEvidence(record) } : {}),
+          ...(options?.arrivalPolicy ? { arrival_policy_version: 1, arrival_evidence: exploitable && !settled && hasArrivalEvidence(record) } : {}),
           quantity_source: {
             version: 1, origin: "vector", location: reading.location,
             exploitable,

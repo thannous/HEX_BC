@@ -15,6 +15,7 @@ import {
   fetchCurrentTakeoffJobStatus,
 } from "@/lib/takeoff/processing-job-state";
 import type { TakeoffExchange } from "@/lib/takeoff/types";
+import { saveQuestionSheets } from "@/lib/takeoff/vectors/question-sheets-server";
 import { buildTakeoffVectorPersistence, vectorPageWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { writableRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { ruleInputsFromDesignation } from "@/lib/takeoff/rules/inputs";
@@ -108,6 +109,7 @@ export async function finalizeTakeoffResult(input: {
     if (withRules && vector?.items.some(item => selected.has(item.id) && "arrival_evidence" in item.metadata && item.metadata.arrival_evidence === true)) {
       await applyTakeoffArrivalSelection({ supabase: input.supabase, job: input.job });
     }
+    await saveQuestionSheets({ supabase: input.supabase, job: input.job, resultId: data, outcomes: input.vector ?? [] });
     await refreshTakeoffRulesAfterResult(input);
   }
   return { resultId: data, itemsCount: input.itemsForInsert.length, warningsCount: warnings.length };

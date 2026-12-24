@@ -88,6 +88,8 @@ type TakeoffApplyWizardProps = {
   dpgfReviewHref?: string;
   /** TI-723: opens that reconciliation from a host without its address (the dialog closes first). */
   onOpenDpgfReview?: () => void;
+  /** What the member should know of this takeoff before sending it (the host's). */
+  reminder?: ReactNode;
 };
 
 /**
@@ -130,6 +132,7 @@ function TakeoffApplyScreen({
   targetedReviewHref,
   dpgfReviewHref,
   onOpenDpgfReview,
+  reminder,
 }: TakeoffApplyWizardProps) {
   const [selection, setSelection] = useState<Selection>({ generation: 0, targetSectionId: null, holdsDpgfLines: false });
   const [sectionOptions, setSectionOptions] = useState<SectionOption[]>([]);
@@ -343,6 +346,7 @@ function TakeoffApplyScreen({
           <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={isSubmitting}>Annuler</Button>
           <Button className="h-10" onClick={() => void handleConfirm()} disabled={!canConfirm} aria-describedby={noteId}>{confirmLabel}</Button>
         </>}>
+        {reminder}
         <TakeoffApplyImpact
           previewData={generation ? previewData : null}
           previewError={generation ? preview.error : null}

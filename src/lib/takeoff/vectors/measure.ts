@@ -162,7 +162,9 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // elbow (tube-runs.ts TO_THE_AXIS).
 // 28: the slanted arrows a sheet draws at its risers in the pen of their network are no pipe; each still leads the name
 // written along it to the pipe it leaves (riser-arrows.ts).
-export const MEASURE_RULE_VERSION = 28;
+// 29: in a colour the legend gives to several networks, what a member says of it goes to the strokes no label names
+// (classify.ts `rest`); the labelled ones keep their network.
+export const MEASURE_RULE_VERSION = 29;
 
 export type NetworkRun = {
   /** Portions inferred between printed ends, in sheet points. */
@@ -220,6 +222,8 @@ export type NetworkMeasure = {
   runs: NetworkRun[];
   totals: MeasuredNetwork[];
   scopeReviewNetworks?: NetworkCode[];
+  /** The networks a colour leaves open for strokes a member alone named, or said to be no pipe: any of them may still miss some. */
+  settledNetworks?: NetworkCode[];
   excluded: { legend_boxes: Box[]; diagram_frames: Box[]; segments: number };
   labels: { blocks: number; attached: number; unattached: number; superposed: number; incomplete: number };
 };
@@ -416,6 +420,20 @@ export function measureNetworks(input: {
     const decided = componentNetwork.get(component[id]) ?? null;
     if (run.network === null && decided !== null && run.candidates.includes(decided)) run.network = decided;
   });
+  // The strokes no label names take what a member says of their shared colour (classify.ts `rest`): one network, or no
+  // pipe when it is said of every ink of the run.
+  const saidOf = (styles: readonly number[]) => {
+    const said = new Set(styles.map((style) => classes[model.groupOf[style]].rest)), networks = [...said].filter((rest) => rest !== undefined && rest !== "autre");
+    return networks.length === 1 ? networks[0] : said.size === 1 ? [...said][0] : undefined;
+  };
+  const dismissed = new Set<number>(), settled = new Set<NetworkCode>();
+  result.forEach((run, id) => {
+    if (run.network !== null || componentNetwork.has(component[id])) return;
+    const said = saidOf(runs[id].styles);
+    if (said !== undefined) for (const candidate of run.candidates) settled.add(candidate);
+    if (said === "autre") dismissed.add(id);
+    else run.network = said ?? null;
+  });
   // The label of each run: one with a DN when there is one (all of a piece's DN-bearing labels agree), and the
   // network its DN carries: the one containing every network its DN-bearing labels name (« EU » and « EU/EV »: EU/EV).
   const labelled = new Map<number, { block: LabelBlock; networks: NetworkCode[] }>();
@@ -502,12 +520,19 @@ export function measureNetworks(input: {
     }
   }
   const edits = measureBranchesAtFaces(runs, result, neighbours, terminals, raw, model.extraction.groups, JOIN_PT, trimmed);
-  const { measuredRuns: strokeRuns, origins, extraLabels } = connectPipeRuns({ runs, raw, result, edits, index: runIndex,
+  const connected = connectPipeRuns({ runs, raw, result, edits, index: runIndex,
     nearbyLabels, attached: new Set(attached.labels.flatMap(row => row.map(entry => entry.block))), excludedBoxes });
+  const { extraLabels } = connected, kept = connected.origins.flatMap((origin, id) => (dismissed.has(origin) ? [] : [id]));
+  const strokeRuns = kept.map((id) => connected.measuredRuns[id]), origins = kept.map((id) => connected.origins[id]);
   // A page whose labels end between edges as far apart as the size they print draws its pipes at their true width: its
   // tubes are read by that width (tubes/read-tubes.ts), and the runs of its strokes only stand where no tube does. A pen
   // that draws no tube, single lines beside pipes of another colour, keeps its runs as they are.
-  const byWidth = input.denominator === null ? null : measureTubes({ model, labels: readLabels, denominator: input.denominator, classes, excluded: excludedBoxes });
+  const tubes = input.denominator === null ? null : measureTubes({ model, labels: readLabels, denominator: input.denominator, classes, excluded: excludedBoxes });
+  const tubeSaid = (tubes?.runs ?? []).map((run, id) => (tubes && run.network === null && run.attached !== "label" ? saidOf(tubes.edgeStyles[tubes.pens[id]]) : undefined));
+  tubeSaid.forEach((said, id) => { if (said !== undefined) for (const candidate of tubes!.runs[id].candidates) settled.add(candidate); });
+  const pipes = tubeSaid.flatMap((said, id) => (said === "autre" ? [] : [id]));
+  const byWidth = tubes && { ...tubes, pens: pipes.map((id) => tubes.pens[id]),
+    runs: pipes.map((id) => ({ ...tubes.runs[id], network: tubes.runs[id].network ?? (tubeSaid[id] as NetworkCode | undefined) ?? null })) };
   // The edges of a tube are the undashed strokes of its pen: a size printed with its material in the legend alone has it.
   if (byWidth) completeLegendMaterials(input.legend, model.extraction.groups, byWidth.pens.map((pen) => ({ styles: byWidth.edgeStyles[pen] })), byWidth.runs);
   const beside = byWidth && runsBesideTubes(strokeRuns.map((run, id) => ({ run, styles: runs[origins[id]].styles })), byWidth, input.denominator as number);
@@ -549,6 +574,7 @@ export function measureNetworks(input: {
   })).sort((left, right) => right.length_pt - left.length_pt);
   return {
     ...(scopeReview.size && { scopeReviewNetworks: [...scopeReview].sort() }),
+    ...(settled.size && { settledNetworks: [...settled].sort() }),
     rule_version: MEASURE_RULE_VERSION, runs: measuredRuns, totals: measured,
     excluded: { legend_boxes: [...legendBoxes], diagram_frames: frames, segments: excluded },
     labels: { blocks: readLabels.length, attached: attachedLabels, unattached: readLabels.length - attachedLabels,

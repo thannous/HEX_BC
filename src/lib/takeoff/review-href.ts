@@ -18,6 +18,8 @@ export type TakeoffReviewHrefInput = {
   threshold?: string;
   line?: string;
   surface?: string;
+  /** The targeted review, opened on what the plan's strokes leave to ask. */
+  questions?: boolean;
 };
 
 export function takeoffReviewHref(input: TakeoffReviewHrefInput): string {
@@ -31,6 +33,7 @@ export function takeoffReviewHref(input: TakeoffReviewHrefInput): string {
     ["threshold", input.threshold],
     ["line", input.line],
     ["surface", input.surface],
+    ["questions", input.questions ? "1" : undefined],
   ];
   const search = query
     .filter((entry): entry is [string, string] => entry[1] !== undefined)

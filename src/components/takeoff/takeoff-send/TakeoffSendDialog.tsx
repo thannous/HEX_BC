@@ -78,6 +78,8 @@ type Props = {
   onSent: (response: TakeoffSendResponse) => void;
   /** Lines of the takeoff changed from here (duplicates counted once, or put back): the review behind reads them again. */
   onLinesChanged?: () => void;
+  /** What the member should know of this takeoff before sending it (the host's). */
+  reminder?: ReactNode;
 };
 
 /**
@@ -95,7 +97,7 @@ export function TakeoffSendDialog(props: Props) {
   return <TakeoffSendScreen key={props.jobId} {...props} />;
 }
 
-function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref, onOpenChange, onSent, onLinesChanged }: Props) {
+function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref, onOpenChange, onSent, onLinesChanged, reminder }: Props) {
   const toast = useToast();
   const router = useRouter();
   const [request, setRequest] = useState<{ destination?: TakeoffSendDestination; section?: TakeoffSendSectionChoice;
@@ -312,6 +314,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
           <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={busy}>Annuler</Button>
           <Button className="h-10" onClick={() => void confirm(false)} disabled={!canConfirm} aria-describedby={noteId}>{confirmLabel}</Button>
         </>}>
+        {reminder}
         {loading && !data ? <p className="m-0 text-sm text-muted-foreground">Calcul de l’aperçu de l’envoi…</p> : null}
         {current?.error ? (
           <Alert variant="danger">

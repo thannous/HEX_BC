@@ -173,6 +173,24 @@ describe("previewUserCorrespondence", () => {
     expect(result.added_pt).toBe(result.network_pt);
   });
 
+  it("reads what is not a pipe as the next reading will: its length is not added to the network's", () => {
+    // Red is ECS by a kept answer, or no pipe: blue said ECS adds the same length, over another base.
+    const extraction = page(SHEET), of = (kept: "ECS" | "autre") => previewUserCorrespondence(extraction, { kept: new Map([[RED_ID, kept]]), network: "ECS", target: { groupId: BLUE_ID } });
+    const [counted, dismissed] = [of("ECS"), of("autre")];
+    if (counted.kind !== "preview" || dismissed.kind !== "preview") throw new Error("refused");
+    expect([counted.network_pt, dismissed.network_pt].map((length) => correspondenceMetres(length, 50))).toEqual([expect.closeTo(12.5, 1), expect.closeTo(7.5, 1)]);
+    expect(dismissed.added_pt).toBeCloseTo(counted.added_pt, 1);
+  });
+
+  it("adds only the strokes no label names of a colour the legend gives to two networks", () => {
+    const text = (str: string, x: number, y: number, height = 6) => ({ str, x, y, width: 0.55 * height * str.length, height, angle: 0 });
+    const leader = (x: number, y: number, tip: number): Stroke[] => [{ color: BLACK, width: 0.25, points: [x - 2, y + 1, x + 50, y + 1] }, { color: BLACK, width: 0.25, points: [x - 2, y + 1, x - 2, tip] }];
+    const extraction = { ...page([{ color: RED, points: [80, 56, 120, 56] }, { color: RED, points: [80, 80, 120, 80] }, { color: RED, points: [100, 300, 600, 300] },
+      { color: RED, points: [100, 420, 400, 420] }, { color: RED, points: [100, 560, 300, 560] }, ...leader(150, 262, 300), ...leader(150, 382, 420)]),
+      texts: [text("ECS", 40, 60, 8), text("CS", 40, 84, 8), text("ECS - PER DN 16", 150, 262), text("CS - PVC DN 40", 150, 382)] };
+    expect(previewUserCorrespondence(extraction, { kept: new Map(), network: "ECS", target: { groupId: RED_ID } })).toMatchObject({ kind: "preview", network_pt: 700, added_pt: 200, previous: null });
+  });
+
   it("gives the same length to a kept pen shown again by its id", () => {
     const extraction = page(SHEET);
     const tapped = previewUserCorrespondence(extraction, { kept: new Map(), network: "EF", target: { groupId: BLUE_ID } });

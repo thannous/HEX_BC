@@ -23,11 +23,13 @@ import {
   correspondenceMetres, previewUserCorrespondence, USER_CORRESPONDENCE_LIMITS, type UserCorrespondencePreview,
 } from "@/lib/takeoff/vectors/user-correspondence";
 import {
+  DISMISSED_PEN,
   userCorrespondenceCommandSchema,
   userCorrespondenceRowSchema,
   type UserCorrespondenceAnswer,
   type UserCorrespondenceRow,
 } from "@/lib/takeoff/vectors/user-correspondence-contracts";
+import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // « Cette couleur est l’EF » on one page of a plan file, said on a job's vector reading of it (user-correspondence.ts):
 // it holds for every reading of that plan page, and a later reading of the file reads the page with it. Every command
@@ -52,7 +54,8 @@ const SENTENCES = {
   unreadable: "Les traits de cette page ne se lisent pas : tracez la longueur à la main.",
   changed: "La longueur a changé depuis l’aperçu : vérifiez-la de nouveau avant de la retenir.",
   taken: "Cette couleur est déjà associée à un autre réseau sur cette page : retirez d’abord cette association.",
-  limit: `Cette page porte déjà ${USER_CORRESPONDENCE_LIMITS.perPage} couleurs associées : retirez-en une avant d’en ajouter.`,
+  dismissed: "Un membre a répondu que cette couleur n’est pas du tuyau : vérifiez-la de nouveau avant de la retenir.",
+  limit: `Cette page porte déjà ${USER_CORRESPONDENCE_LIMITS.perPage.toLocaleString("fr-FR")} couleurs associées : retirez-en une avant d’en ajouter.`,
   refused: "Seul un ingénieur de l’affaire ou un administrateur associe une couleur, sur une page à l’échelle vérifiée d’un métré terminé.",
   withdrawn: "Cette association n’est plus sur la page. Rechargez le plan.",
   withdrawRefused: "Seul un ingénieur de l’affaire ou un administrateur retire une couleur associée, sur un métré terminé.",
@@ -75,9 +78,19 @@ async function keptRows(context: AuthenticatedTakeoffContext, page: { plan_file_
     .eq("source_page", page.source_page)
     .is("removed_at", null)
     .order("created_at", { ascending: true })
-    .limit(USER_CORRESPONDENCE_LIMITS.perPage + 1);
+    .limit(USER_CORRESPONDENCE_LIMITS.perPage);
   if (error) throw mapSupabaseError(error, "Impossible de lire les couleurs associées de la page.");
   return (data ?? []) as CorrespondenceDbRow[];
+}
+
+/** The pens of that page a member said to be no pipe: read as such, they are in no length; never listed here. */
+async function dismissedPens(context: AuthenticatedTakeoffContext, page: { plan_file_id: string; source_page: number }): Promise<Array<{ id: string; group_id: string }>> {
+  const { data, error } = await context.supabase.from("takeoff_vector_dismissals").select("id,group_id")
+    .eq("tenant_id", context.tenantId).eq("plan_file_id", page.plan_file_id).eq("source_page", page.source_page)
+    .is("removed_at", null).order("created_at", { ascending: true }).limit(USER_CORRESPONDENCE_LIMITS.perPage);
+  // A database without this word yet has none to read.
+  if (error && !["42P01", "PGRST205"].includes(error.code)) throw mapSupabaseError(error, "Impossible de lire les couleurs associées de la page.");
+  return data ?? [];
 }
 
 async function readPageRow(context: AuthenticatedTakeoffContext, jobId: string, pageId: string) {
@@ -123,7 +136,8 @@ async function loadPage(context: AuthenticatedTakeoffContext, jobId: string, pag
   const [page, preparation] = await Promise.all([readPageRow(context, jobId, pageId), readPreparation(context, jobId)]);
   const record = VectorPageRecordSchema.safeParse(page.reading);
   if (!page.plan_file_id || !record.success) throw missing(jobId);
-  const kept = await keptRows(context, { plan_file_id: page.plan_file_id, source_page: page.source_page });
+  const planPage = { plan_file_id: page.plan_file_id, source_page: page.source_page };
+  const [kept, dismissed] = await Promise.all([keptRows(context, planPage), dismissedPens(context, planPage)]);
   const denominator = lengthDenominator(record.data.scale);
   if (denominator === null) throw conflict(jobId, SENTENCES.scale);
   const bytes = await readAttestedTakeoffPlan(jobId, page.plan_file_id);
@@ -137,14 +151,15 @@ async function loadPage(context: AuthenticatedTakeoffContext, jobId: string, pag
   // A plan set's document is its plan file: the calibration the worker read the page with (same scale, same zones).
   const calibration = preparationCalibration(preparation, page.plan_file_id, page.source_page);
   const stored = new Map(record.data.groups.map((group) => [group.id, group.class]));
-  return { page, record: record.data, denominator, extraction, kept, calibration, stored };
+  return { page, record: record.data, denominator, extraction, kept, dismissed, calibration, stored };
 }
 
 type LoadedPage = Awaited<ReturnType<typeof loadPage>>;
 
-/** The kept pens of the page, by group, as the reading takes them (a row of an unknown network is left out). */
-function keptMap(kept: readonly CorrespondenceDbRow[]) {
-  return new Map(kept.map((row) => [row.group_id, row.network as NetworkCode]));
+/** What members said of the page's pens, by group, as the reading takes it (a row of an unknown network is left out). */
+function keptMap({ kept, dismissed }: LoadedPage) {
+  return new Map<string, VectorClass>([...dismissed.map((row) => [row.group_id, "autre"] as const),
+    ...kept.map((row) => [row.group_id, row.network as NetworkCode] as const)]);
 }
 
 /** Every run the preview's length counts, in page metres at the page's scale, for the scale's own check of what they cross. */
@@ -155,7 +170,7 @@ function runsInMetres(loaded: LoadedPage, preview: UserCorrespondencePreview) {
 
 function measured(jobId: string, loaded: LoadedPage, network: NetworkCode,
   target: Parameters<typeof previewUserCorrespondence>[1]["target"]) {
-  const preview = previewUserCorrespondence(loaded.extraction, { kept: keptMap(loaded.kept), network, target,
+  const preview = previewUserCorrespondence(loaded.extraction, { kept: keptMap(loaded), network, target,
     calibration: loaded.calibration, stored: loaded.stored });
   if (preview.kind === "refused") return preview;
   // A calibration contradicted somewhere the runs cross keeps the length from being shown as measured.
@@ -196,6 +211,7 @@ export async function runUserCorrespondenceCommand(rawJobId: string, rawPageId: 
   }
 
   const loaded = await loadPage(context, jobId, pageId);
+  const isDismissed = (group: string) => loaded.dismissed.some((row) => row.group_id === group);
   if (command.action === "preview") {
     const hasPoint = command.point !== undefined, hasGroup = command.group_id !== undefined;
     if (hasPoint === hasGroup) throw conflict(jobId, "Touchez un trait du plan, ou choisissez une couleur déjà associée.");
@@ -206,19 +222,20 @@ export async function runUserCorrespondenceCommand(rawJobId: string, rawPageId: 
     if (result.kind === "refused") return { action: "refused", message: result.message };
     const keptRow = loaded.kept.find((row) => row.group_id === result.pen.group_id && row.network === command.network);
     return {
-      action: "preview", pen: result.pen, network: command.network, previous: result.previous, length_m: result.length_m,
+      action: "preview", pen: result.pen, network: command.network, previous: isDismissed(result.pen.group_id) ? DISMISSED_PEN : result.previous, length_m: result.length_m,
       added_m: result.added_m, scale_denominator: loaded.denominator, segments: result.segments, segments_cut: result.segments_cut,
       page_size_pt: result.page_size_pt,
       kept: keptRow ? rowView(keptRow, context.userId) : null,
     };
   }
 
-  // Save: the same pen read again; the length the member saw must still be the page's.
+  // Save: the same pen read again; what the member saw must still be the page's, another's « pas du tuyau » and the length.
+  if (isDismissed(command.group_id) && !command.dismissed) throw conflict(jobId, SENTENCES.dismissed);
   const result = measured(jobId, loaded, command.network, { groupId: command.group_id });
   if (result.kind === "refused") throw conflict(jobId, result.message);
   if (Math.abs(result.length_m - command.expected_length_m) >= 0.005) throw conflict(jobId, SENTENCES.changed);
   const { data, error } = await service.rpc("save_takeoff_vector_correspondence", {
-    ...target, p_group: command.group_id, p_network: command.network, p_kept: loaded.kept.map((row) => row.id),
+    ...target, p_group: command.group_id, p_network: command.network, p_kept: [...loaded.kept, ...loaded.dismissed].map((row) => row.id),
   });
   // Another member kept or withdrew a pen of the page since it was read: the length shown is no longer the page's.
   if (error?.message === "TAKEOFF_VECTOR_CORRESPONDENCE_CHANGED") throw conflict(jobId, SENTENCES.changed);

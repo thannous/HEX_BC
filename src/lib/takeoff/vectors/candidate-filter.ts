@@ -125,7 +125,7 @@ function isSampleStrip(bbox: Box, texts: ReadonlyArray<{ box: Box; horizontal: b
  * For each group of the page, the reason it is never sent to Decisions, or null. Only the groups `wanted` names are
  * judged (the others get null): the selection asks for the groups it would otherwise send.
  */
-export function candidateFilterReasons(model: PageModel, reading: VectorPageReading, wanted: ReadonlySet<number>): Array<CandidateFilterReason | null> {
+export function candidateFilterReasons(model: PageModel, reading: Pick<VectorPageReading, "mode" | "legend" | "groups">, wanted: ReadonlySet<number>): Array<CandidateFilterReason | null> {
   const reasons: Array<CandidateFilterReason | null> = model.groups.map(() => null);
   if (wanted.size === 0 || reading.mode === "raster") return reasons;
   // A pipe label sits beside its pipe: no piece of it is the text of a legend sample (labelPieces). The pieces are

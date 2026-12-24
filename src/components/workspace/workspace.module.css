@@ -324,8 +324,8 @@
     justify-content: end;
   }
 
-  :where([data-workspace]:not([data-workspace-sideways])) .overlay:not(:has(> .end)) > .start,
-  :where([data-workspace]:not([data-workspace-sideways])) .overlay:not(:has(> .start)) > .end {
+  :where([data-workspace]:not([data-workspace-sideways])) .overlay:not(:has(> .end:not([hidden]))) > .start,
+  :where([data-workspace]:not([data-workspace-sideways])) .overlay:not(:has(> .start:not([hidden]))) > .end {
     grid-column: 1 / -1;
   }
 }

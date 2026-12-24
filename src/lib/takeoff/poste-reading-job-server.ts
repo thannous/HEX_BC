@@ -33,6 +33,7 @@ import { logCompletedAuditEvent } from "@/lib/takeoff/processing-audit";
 import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
 import { refreshTakeoffRulesAfterResult } from "@/lib/takeoff/result-finalization";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
+import { saveQuestionSheets } from "@/lib/takeoff/vectors/question-sheets-server";
 import { storableVectorOutcomes, vectorPageWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { preparationPageScale, takeoffVectorGroupCallsBound, type ObserveDrawing, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
@@ -328,6 +329,7 @@ export async function processItemListLevelC(input: {
   // reading. The command checks the lease under its lock, and only its own answer that the lease is lost ends the attempt.
   await input.renewLease().catch(() => undefined);
   const resultId = await publishTakeoffItemAnswers(input.supabase, publication, { renewLease: input.renewLease });
+  await saveQuestionSheets({ supabase: input.supabase, job, resultId, outcomes: vectorOutcomes });
   await logCompletedAuditEvent({ supabase: input.supabase, userId: input.userId, job, resultId, itemsCount: publication.p_items.length,
     warningsCount: publication.p_result.warnings.length, durationMs: totalDurationMs });
   await refreshTakeoffRulesAfterResult({ supabase: input.supabase, job });
