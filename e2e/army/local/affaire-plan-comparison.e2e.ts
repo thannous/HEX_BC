@@ -8,9 +8,11 @@ import { concatTransformationMatrix, PDFDocument, rgb } from "pdf-lib";
 import * as XLSX from "xlsx";
 
 import { planComparisonDraftSchema, type ComparisonAnchors } from "@/lib/affaires/plan-set-comparison";
+import { engine1VersionsSql } from "@/test/engine1-version-fixtures";
 import { allowOwnedManualEstimateStatus, apiRequest, armyTest, readEstimate, recordEvidence, resolveDownload } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { signUpWorkerOwner } from "../takeoff/worker-support";
+import { querySql } from "./calculation-gate-support";
 import { takeLease } from "./engine-v3-creators-support";
 
 // PDF coordinates start at the bottom left. The scan and the stored landmarks start at the top left.
@@ -118,10 +120,10 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
     client_name: "Client fictif",
   })).error).toBeNull();
   army.ownedEstimates.push({ projectId, versionId });
-  expect((await setup.from("estimate_versions").insert({
-    id: versionId, tenant_id: tenantId, project_id: projectId, version_number: 1, title: "Plomberie fictive", calc_engine_version: 1,
+  await querySql(engine1VersionsSql([{
+    id: versionId, tenant_id: tenantId, project_id: projectId, version_number: 1, title: "Plomberie fictive",
     total_ht_cents: 210000, total_tax_cents: 42000, total_ttc_cents: 252000,
-  })).error).toBeNull();
+  }]));
   expect((await setup.from("estimate_items").insert({
     id: sectionId, tenant_id: tenantId, version_id: versionId, item_type: "section", position: 0, title: "Lot plomberie",
   })).error).toBeNull();

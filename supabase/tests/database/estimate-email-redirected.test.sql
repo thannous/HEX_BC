@@ -30,8 +30,8 @@ select set_config('test.tenant_id', (select tenant_id::text from public.tenant_m
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 values ('e3d10000-0000-4000-8000-000000000010', current_setting('test.tenant_id')::uuid,
   'e3d10000-0000-4000-8000-000000000001', 'Redirection (fictive)');
-insert into public.estimate_versions (id, tenant_id, project_id, version_number, status)
-select ('e3d10000-0000-4000-8000-00000000010' || n)::uuid, current_setting('test.tenant_id')::uuid,
+insert into public.estimate_versions (id, calc_engine_version, tenant_id, project_id, version_number, status)
+select ('e3d10000-0000-4000-8000-00000000010' || n)::uuid, 1, current_setting('test.tenant_id')::uuid,
   'e3d10000-0000-4000-8000-000000000010', n, 'draft'
 from generate_series(1, 3) n;
 

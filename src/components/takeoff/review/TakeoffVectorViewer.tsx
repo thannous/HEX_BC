@@ -1182,7 +1182,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       ...(scaleWarning ? [{ key: "scale", kind: "info" as const, tone: "warning" as const, content: scaleWarning }] : []),
       ...(proofStatus ? [{ key: "proof", kind: "info" as const, content: proofStatus }] : []),
       ...(unlocatedProof ? [{ key: "proof-unlocated", kind: "info" as const, content: unlocatedProof }] : []),
-      ...(planWarning || error ? [{ key: "plan", kind: "info" as const, tone: "warning" as const, content: planWarning || error }] : []),
+      // The drawing the member checks the lines against did not come: said first, never behind « n autres points ».
+      ...(planWarning || error ? [{ key: "plan", kind: "error" as const, tone: "warning" as const, content: planWarning || error }] : []),
     ]),
   ];
   // The workshop: the plan on the canvas, its posts (then the host's own panels) and settings in the start column, the

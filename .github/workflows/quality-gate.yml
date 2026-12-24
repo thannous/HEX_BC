@@ -221,6 +221,7 @@ jobs:
     timeout-minutes: 3
     outputs:
       node: ${{ steps.plan.outputs.node }}
+      node_files: ${{ steps.plan.outputs.node_files }}
       jsdom: ${{ steps.plan.outputs.jsdom }}
       jsdom_files: ${{ steps.plan.outputs.jsdom_files }}
       receipt: ${{ steps.plan.outputs.receipt }}
@@ -470,14 +471,16 @@ jobs:
             src/test/supabase-migration-git-guard.test.ts src/test/supabase-migration-restamp.test.ts \
             src/test/pre-push.test.ts src/test/ci-main-proof.test.ts
 
-      # Lean PR gate: run affected Node tests + always ci-guardrails.test.ts on shard 1
-      # for pull requests without army-full (falling back to full sharded runs on config/lockfile changes).
+      # Lean PR gate: run affected Node tests, then those that read the repository from disk, which
+      # --changed cannot see (SUITE_FILES, from config/repository-tests.json), on shard 1 for pull
+      # requests without army-full (falling back to full sharded runs on config/lockfile changes).
       # merge_group, push:main, workflow_dispatch, and army-full PRs always run the full sharded suite.
       - name: Unit tests (Node)
         id: node_tests
         if: steps.node_proof.outputs.reused != 'true' && steps.receipt_proof.outputs.reused != 'true'
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          SUITE_FILES: ${{ needs.vitest-plan.outputs.node_files }}
           MERGEONE_SEPARATE_CRITICAL_COVERAGE: "1"
           NODE_COMPILE_CACHE: ${{ github.workspace }}/.next/cache/verify-pr-node-compile
         run: |
@@ -485,7 +488,7 @@ jobs:
           if [[ "$SHARD" == "1/1" ]]; then
             status=0
             npm run test:ci:node -- --changed HEAD^1 --passWithNoTests || status=$?
-            npm run test:ci:node -- src/test/ci-guardrails.test.ts || status=$?
+            npm run test:ci:node -- $SUITE_FILES || status=$?
             exit "$status"
           else
             npm run test:ci:node -- --shard="$SHARD"

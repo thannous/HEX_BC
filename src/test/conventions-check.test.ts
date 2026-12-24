@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import vitestInclude from "../../config/vitest-include.json";
 import {
   brokenMarkdownLinks, declaresCascadeLayer, headingAnchors, importsIntoLayer, isAgentText, lfBytes, ownValueDeclarations,
-  replaysStorageMigration, staleBaselineEntries, structuralPgtapAssertions, structuralPgtapProblems, textBudgetProblems, unrunTestFiles,
+  replaysStorageMigration, staleBaselineEntries, staleRepositoryTests, structuralPgtapAssertions, structuralPgtapProblems, textBudgetProblems, unrunTestFiles,
 } from "../../scripts/check-conventions.mjs";
 
 // scripts/check-conventions.mjs replaces prose rules about SQL tests, stylesheets and documentation.
@@ -127,6 +127,11 @@ describe("repository conventions check", () => {
       "scripts/tool.test.mjs", "e2e/d.spec.ts", "src/lib/e.spec.ts", "src/lib/f.test.js",
     ];
     expect(unrunTestFiles(files, vitestInclude)).toEqual(["scripts/tool.test.mjs", "e2e/d.spec.ts", "src/lib/e.spec.ts", "src/lib/f.test.js"]);
+  });
+
+  it("reports a repository test that was renamed without its entry", () => {
+    const tests = { always: ["src/a.test.ts"], whenChanged: { "supabase/": ["src/b.test.ts", "src/gone.test.ts"] }, unaffected: { "src/moved.test.ts": "why" } };
+    expect(staleRepositoryTests(tests, ["src/a.test.ts", "src/b.test.ts"])).toEqual(["src/gone.test.ts", "src/moved.test.ts"]);
   });
 });
 

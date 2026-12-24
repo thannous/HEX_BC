@@ -680,6 +680,30 @@ select is(pg_temp.reads(61), '{"job":0,"items":0,"results":0,"receipt":0,"plan":
 select pg_temp.compare_item_reads('the other tenant');
 reset role;
 
+-- 10a. The issued version is on engine 1: it is never copied. The preview says so, the send too, and nothing is written.
+savepoint before_legacy_source;
+select pg_temp.sign_out();
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, seal_hash)
+select pg_temp.fixture(39), tenant_id, project_id, 90, 'sent', 1, repeat('a', 64) from public.takeoff_jobs where id = pg_temp.fixture(63);
+insert into commands values ('legacy-copy', pg_temp.command(140, 63, jsonb_build_object('kind', 'version_copy',
+  'source_version_id', pg_temp.fixture(39)), pg_temp.new_section(119)));
+create temp table legacy_before as select project_id, (select count(*) from public.estimate_versions) as versions,
+  (select count(*) from public.estimate_items) as items, (select count(*) from public.takeoff_send_receipts) as receipts
+from public.takeoff_jobs where id = pg_temp.fixture(63);
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is(pg_temp.refusal($$select pg_temp.preview('legacy-copy')$$), 'P0001 the preview showed no outcome: '
+  || '{"error": {"code": "ESTIMATE_ENGINE_READ_ONLY", "reason": null}, "dry_run": true}',
+  'the preview of a copy of an engine 1 version answers its refusal by name');
+select is(pg_temp.refusal($$select pg_temp.confirm('legacy-copy', pg_temp.unseen())$$), '55000 ESTIMATE_ENGINE_READ_ONLY',
+  'and so is its confirmation');
+reset role;
+select results_eq($$select (select count(*) from public.estimate_versions), (select count(*) from public.estimate_items),
+    (select count(*) from public.takeoff_send_receipts),
+    (select estimate_version_id is null from public.takeoff_jobs where id = pg_temp.fixture(63))$$,
+  $$select versions, items, receipts, true from legacy_before$$, 'no version, line or receipt is written, the takeoff stays unsent');
+rollback to before_legacy_source;
+
 -- 10. Only issued versions: the copy receives the lines, the original is unchanged.
 insert into commands values ('copy', pg_temp.command(111, 63, jsonb_build_object('kind', 'version_copy',
   'source_version_id', pg_temp.fixture(30)), pg_temp.new_section(119)));

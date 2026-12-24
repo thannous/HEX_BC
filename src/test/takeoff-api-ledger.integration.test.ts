@@ -15,6 +15,7 @@ import { processTakeoffJobAttempt } from "@/lib/takeoff/async-worker";
 import { loadTakeoffPreparation, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
 import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-utils";
 import type { Database } from "@/types/database";
+import { insertEngine1Versions } from "./engine1-version-fixtures";
 import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
 
 let session: SupabaseClient<Database>;
@@ -126,9 +127,9 @@ it.runIf(process.env.MERGEONE_TEST_TAKEOFF_API_LEDGER === "1").each(["before com
       expect((await service.from("estimate_projects").insert({
         id: projectId, tenant_id: tenantId, user_id: userId, name: "École fictive",
       })).error).toBeNull();
-      expect((await service.from("estimate_versions").insert({
+      insertEngine1Versions([{
         id: versionId, tenant_id: tenantId, project_id: projectId, version_number: 1, status: "draft", title: "Métré de l’école fictive",
-      })).error).toBeNull();
+      }]);
       expect((await service.from("plan_sets").insert({
         id: planSetId, tenant_id: tenantId, project_id: projectId, estimate_version_id: versionId, name: "Plans fictifs",
       })).error).toBeNull();

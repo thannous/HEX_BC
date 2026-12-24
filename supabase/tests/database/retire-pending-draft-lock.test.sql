@@ -9,8 +9,8 @@ insert into auth.users(id, email) values
 insert into public.estimate_projects(id,tenant_id,user_id,name)
 select 'b6200000-0000-4000-8000-000000000010',tenant_id,user_id,'Atelier fictif'
 from public.tenant_memberships where user_id='b6200000-0000-4000-8000-000000000001' and is_default;
-insert into public.estimate_versions(id,tenant_id,project_id,version_number)
-select 'b6200000-0000-4000-8000-000000000011',tenant_id,id,1
+insert into public.estimate_versions(id,calc_engine_version,tenant_id,project_id,version_number)
+select 'b6200000-0000-4000-8000-000000000011',1,tenant_id,id,1
 from public.estimate_projects where id='b6200000-0000-4000-8000-000000000010';
 update public.tenant_memberships set is_default=false where user_id='b6200000-0000-4000-8000-000000000002';
 insert into public.tenant_memberships(tenant_id,user_id,role,is_default)

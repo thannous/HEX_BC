@@ -6,6 +6,9 @@ import { useFileParser, type ParsedImportRow } from "@/hooks/useFileParser";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { MAX_PDF_ZONE_REVIEW_BYTES, type ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import type { TabularPdfImportReview } from "@/lib/imports/tabular-pdf";
+import { OpenQuoteError } from "@/lib/text/delimited";
+import { listOf } from "@/lib/text/list";
+import { plural } from "@/lib/text/plural";
 
 type RefreshOptions = {
   silent?: boolean;
@@ -268,6 +271,15 @@ async function extractCreatedImportId(response: Response): Promise<string | null
   );
 }
 
+/** The rows of a DPGF whose quantity or price may stand in another column, said on every step that follows the upload. */
+function pastHeadingsSentence(lines: readonly number[]) {
+  const named = lines.slice(0, 5).map(String);
+  if (lines.length > named.length) named.push(plural(lines.length - named.length, "autre"));
+  return lines.length > 1
+    ? `Les lignes ${listOf(named)} du fichier continuent après la dernière colonne titrée : vérifiez leurs guillemets et leurs séparateurs, leurs quantités et leurs prix peuvent être décalés.`
+    : `La ligne ${lines[0]} du fichier continue après la dernière colonne titrée : vérifiez ses guillemets et ses séparateurs, sa quantité et son prix peuvent être décalés.`;
+}
+
 async function postWorkerImport(
   file: File,
   rows: ParsedImportRow[],
@@ -496,6 +508,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [pastHeadingsNotice, setPastHeadingsNotice] = useState<string | null>(null);
   const hasLoadedOnceRef = useRef(false);
 
   const refreshImports = useCallback(
@@ -530,6 +543,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
       setIsSubmitting(true);
       setUploadProgress(null);
       setSubmitError(null);
+      setPastHeadingsNotice(null);
       setLastImportId(null);
 
       try {
@@ -552,7 +566,10 @@ export function useImportFlow(options?: UseImportFlowOptions) {
               projectId,
               parsed.sheetFirstRow
             );
-          } catch {
+            if (parsed.pastHeadings?.shiftedLines.length) setPastHeadingsNotice(pastHeadingsSentence(parsed.pastHeadings.shiftedLines));
+          } catch (workerFailure) {
+            // The server's reader would merge the rows that follow the quote into one cell, without a word.
+            if (workerFailure instanceof OpenQuoteError) throw workerFailure;
             // The browser could not read the file: the server reads it, and says why when it refuses it too.
             createdImportId = await postServerFallback(
               file,
@@ -617,6 +634,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
       setIsSubmitting(true);
       setUploadProgress(null);
       setSubmitError(null);
+      setPastHeadingsNotice(null);
       setLastImportId(null);
 
       try {
@@ -713,6 +731,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
     isPolling,
     loadError,
     submitError,
+    pastHeadingsNotice,
     lastImportId,
     maxClientParseSizeBytes: CLIENT_PARSE_MAX_SIZE_BYTES,
     importFile,

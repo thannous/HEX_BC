@@ -365,6 +365,8 @@ describe("local Supabase CI", () => {
         RLS_E2E: "1",
         RLS_E2E_EPHEMERAL: "1",
         RLS_E2E_LOCAL: "1",
+        E2E_ARMY_LOCAL_DB_URL: "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+        E2E_ARMY_LOCAL_PSQL: "/native/postgres/bin/psql",
       })
     );
     expect(dependencies.removeProject).toHaveBeenCalledOnce();
@@ -375,7 +377,6 @@ describe("local Supabase CI", () => {
       E2E_ARMY_LOCAL_DB_URL: "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
       E2E_ARMY_LOCAL_PSQL: "/native/postgres/bin/psql",
     }));
-    expect(dependencies.runRls.mock.calls[0][0]).not.toHaveProperty("E2E_ARMY_LOCAL_DB_URL");
     expect(logs).not.toContain("postgresql://");
   });
 

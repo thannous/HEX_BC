@@ -26,7 +26,7 @@ import { getFileExtension } from "@/components/imports/importWizardFileScan";
 type UploadStepProps = {
   projectId: string;
   autoStartDossierFile?: boolean;
-  onImportReady: (importId: string, fileName: string) => void;
+  onImportReady: (importId: string, fileName: string, notice: string | null) => void;
   intakeDpgfCandidates?: IntakeDpgfCandidate[];
 };
 
@@ -70,6 +70,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
     isPolling,
     submitError,
     lastImportId,
+    pastHeadingsNotice,
     importFile,
     importReviewedPdfFile,
     reviewTabularPdfFile,
@@ -82,9 +83,9 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
 
     const match = imports.find((item) => item.id === lastImportId);
     if (match && TERMINAL_IMPORT_STATUSES.has(match.status)) {
-      onImportReady(lastImportId, match.fileName);
+      onImportReady(lastImportId, match.fileName, pastHeadingsNotice);
     }
-  }, [imports, lastImportId, onImportReady]);
+  }, [imports, lastImportId, onImportReady, pastHeadingsNotice]);
 
   const handleFileSelect = useCallback((file: File, sourceDocumentId?: string | null, sizeBytes = file.size) => {
     invalidatePendingPdfReview();

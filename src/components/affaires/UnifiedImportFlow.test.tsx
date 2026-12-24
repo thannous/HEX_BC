@@ -139,6 +139,7 @@ async function advanceToConfirmation(user: ReturnType<typeof userEvent.setup>) {
 
 describe("UnifiedImportFlow", () => {
   let currentLastImportId: string | null;
+  let pastHeadingsNotice: string | null;
   let structurePreviewResponse: Record<string, unknown>;
   let hoursTarget: string | null;
 
@@ -154,6 +155,7 @@ describe("UnifiedImportFlow", () => {
       actionRequiredJobs: 0,
     });
     currentLastImportId = "11111111-1111-4111-8111-111111111111";
+    pastHeadingsNotice = null;
     hoursTarget = null;
     structurePreviewResponse = {
       rows_digest: "d".repeat(64),
@@ -206,6 +208,7 @@ describe("UnifiedImportFlow", () => {
       modeMessage: null,
       lastMode: "server",
       lastImportId: currentLastImportId,
+      pastHeadingsNotice,
       maxClientParseSizeBytes: 5 * 1024 * 1024,
       importFile,
       importReviewedPdfFile,
@@ -292,6 +295,17 @@ describe("UnifiedImportFlow", () => {
     confirmMock.mockResolvedValueOnce(true);
     await exit.mock.lastCall?.[0](navigate);
     expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the rows to check in sight up to the confirmation", async () => {
+    pastHeadingsNotice = "La ligne 3 est à vérifier.";
+    const user = userEvent.setup();
+    render(<UnifiedImportFlow projectId="22" />);
+    await screen.findByRole("button", { name: /Suivant : Aperçu/i });
+    expect(screen.getByText(pastHeadingsNotice)).toBeInTheDocument();
+    await advanceToConfirmation(user);
+    await screen.findByRole("button", { name: /Créer le chiffrage/i });
+    expect(screen.getByText(pastHeadingsNotice)).toBeInTheDocument();
   });
 
   it("opens the new version without asking for an existing plan again", async () => {

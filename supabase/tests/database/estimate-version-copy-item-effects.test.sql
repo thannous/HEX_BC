@@ -100,7 +100,7 @@ insert into evc16_case values
 select is(pg_temp.evc16_verdict(tree, false), expected, 'per-line trigger: ' || tree) from evc16_case order by tree;
 select is(pg_temp.evc16_verdict(tree, true), expected, 'replayed in one pass: ' || tree) from evc16_case order by tree;
 
--- 2. The copy: engines v1 (historical) and v3, ouvrages nested three times under the last chapter level, one line with a product.
+-- 2. The copy (engine 3 only: an engine 1 version is refused), ouvrages nested three times under the last chapter level, one line with a product.
 create function pg_temp.evc16_version_updates() returns bigint language sql as $$
   select coalesce(sum(t.n_tup_upd), 0)::bigint from pg_stat_xact_user_tables t
   where t.schemaname = 'public' and t.relname = 'estimate_versions'
@@ -127,9 +127,8 @@ begin
   insert into evc16_copy values (p_engine, source_version, copied, pg_temp.evc16_version_updates() - before_updates);
 end
 $$;
-select lives_ok(format('select pg_temp.evc16_copy_of(%s)', engine),
-  format('engine v%s: ouvrages nested three times under the third chapter level are copied', engine))
-from unnest(array[1, 3]) as engine;
+select throws_ok('select pg_temp.evc16_copy_of(1)', '55000', 'ESTIMATE_ENGINE_READ_ONLY', 'an engine 1 version is not copied');
+select lives_ok('select pg_temp.evc16_copy_of(3)', 'ouvrages nested three times under the third chapter level are copied');
 
 select results_eq(
   $$select copy.engine, item.item_type::text, item.title, item.product_id, item.source_metadata, parent.title
@@ -140,11 +139,10 @@ select results_eq(
     left join public.estimate_items parent on parent.id = item.parent_id order by 1, 3$$,
   'the copy keeps the tree, the ouvrages and the product of the line');
 
--- A v3 line is copied with its product; an older one receives it in a second write, which bumps the revision once more.
 select results_eq(
   $$select copy.engine, copy.updates, version.content_revision - 1 from evc16_copy copy
     join public.estimate_versions version on version.id = copy.copy_id order by 1$$,
-  $$values (1, 2::bigint, 8::bigint), (3, 1, 7)$$,
+  $$values (3, 1::bigint, 7::bigint)$$,
   'the version is updated once for all its lines and still counts one revision per line');
 
 select results_eq(
@@ -152,7 +150,7 @@ select results_eq(
       bool_and(log.user_id = '16430000-0000-4000-8000-000000000001')
     from evc16_copy copy join public.audit_logs log on log.estimate_version_id = copy.copy_id
     where log.action = 'INSERT' and log.table_name = 'estimate_items' group by 1, 2, 3 order by 1$$,
-  $$values (1, 'estimate_items', 'INSERT', 7::bigint, 7::bigint, true), (3, 'estimate_items', 'INSERT', 7, 7, true)$$,
+  $$values (3, 'estimate_items', 'INSERT', 7::bigint, 7::bigint, true)$$,
   'each copied item keeps its audit row, under the user who copied');
 
 select is(coalesce(current_setting('miaouffrage.estimate_creation_atomic', true), ''), '',

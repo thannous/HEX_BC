@@ -1,4 +1,6 @@
-import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, duplicateEstimateViaApi, loginWithUi, localClient, seedHistoricalEstimate, type NativeUi as Page } from "./native-ui";
+import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, createEstimateViaWizard, duplicateEstimateViaApi, loginWithUi, localClient, nativeEstimateOwner, seedHistoricalEstimate, type NativeUi as Page } from "./native-ui";
+import { querySql } from "../local/calculation-gate-support";
+import { seedLegacyVersionInAffaire } from "../local/engine-v3-creators-support";
 import { resolveDownload, recordEvidence } from "../critical/fixtures";
 import { localTakeoffWorkerClient } from "./fixtures";
 import { randomUUID } from "node:crypto";
@@ -245,6 +247,39 @@ async function seedCompletedTakeoffJob(page: Page, input: {
     jobId,
     itemIdsByDesignation,
   };
+}
+
+const sqlJson = (value: unknown) => `convert_from(decode('${Buffer.from(JSON.stringify(value)).toString("hex")}', 'hex'), 'UTF8')::jsonb`;
+
+/** The same lines on an engine 3 draft, the only one a copy starts from: only its writer may write them. */
+async function seedEngine3Lines(input: { tenantId: string; versionId: string; lines: SeededEstimateLine[] }) {
+  const sectionId = randomUUID();
+  const lines = input.lines.map((line) => ({ id: line.id, position: line.position, title: line.title, quantity: line.quantity,
+    source_file_name: line.sourceFileName, source_page: line.sourcePage, source_metadata: { mapped_row_id: line.mappedRowId } }));
+  await querySql(`begin;
+select set_config('miaouffrage.estimate_v3_writer', '${input.versionId}', true);
+insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
+values ('${sectionId}', '${input.tenantId}', '${input.versionId}', 'section', 0, 'DPGF seed');
+insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, quantity, unit_code,
+  unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo_per_unit, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents,
+  source_provider, source_file_name, source_page, source_metadata)
+select line.id, '${input.tenantId}', '${input.versionId}', '${sectionId}', 'line', line.position, line.title, line.quantity, 'm2',
+  0, 2000, 1, 0, 0, 1, 0, 0, 0, 0, 'dpgf', line.source_file_name, line.source_page, line.source_metadata
+from jsonb_populate_recordset(null::public.estimate_items, ${sqlJson(lines)}) line;
+select public.estimate_v3_complete_entry_for_writer('${input.versionId}', array[${lines.map((line) => `'${line.id}'`).join(", ")}]::uuid[]);
+commit;`);
+}
+
+/** What an edit of the estimate leaves on one engine 3 line. */
+async function rewriteEngine3Line(versionId: string, lineId: string, change: { title?: string; source_metadata?: Record<string, unknown> }) {
+  const rows = await querySql(`begin;
+select set_config('miaouffrage.estimate_v3_writer', '${versionId}', true);
+update public.estimate_items item set title = coalesce(change ->> 'title', item.title),
+  source_metadata = coalesce(change -> 'source_metadata', item.source_metadata)
+from (select ${sqlJson(change)} as change) changed
+where item.id = '${lineId}' and item.version_id = '${versionId}' returning item.id;
+commit;`);
+  expect(rows).toContain(lineId);
 }
 
 async function seedReviewDecision(input: {
@@ -771,8 +806,8 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
   test("keeps carried-over provenance visible while allowing a new explicit decision", async ({ ui: page }) => {
     const dpgfFileName = `dpgf-carry-${Date.now()}.pdf`;
     const takeoffFileName = `plans-carry-${Date.now()}.pdf`;
-    const { versionId: sourceVersionId } = await seedHistoricalEstimate(page, {
-      projectName: buildEstimateName("V3010-CARRY"),
+    const { versionId: sourceVersionId } = await createEstimateViaWizard(page, {
+      projectName: `${page.army.runPrefix} ${buildEstimateName("V3010-CARRY")}`,
       title: "V3-010 DPGF review carry-over",
     });
     const projectId = await extractProjectId(page, sourceVersionId);
@@ -808,7 +843,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
       ],
     });
 
-    await seedEstimateLines({
+    await seedEngine3Lines({
       tenantId,
       versionId: sourceVersionId,
       lines: [sourcePeintureLine, sourceMoquetteLine],
@@ -904,9 +939,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
       { mapped_row_id: randomUUID(), dpgf_source_unit: "m2", dpgf_source_quantity: 20 },
     ];
     for (const revision of revisions) {
-      const { error } = await db.from("estimate_items").update({ source_metadata: revision })
-        .eq("id", targetLineId).eq("version_id", targetVersionId);
-      expect(error).toBeNull();
+      await rewriteEngine3Line(targetVersionId, targetLineId, { source_metadata: revision });
       expect(await readPeinture()).toMatchObject({
         dpgf_quantity: revision.dpgf_source_quantity, dpgf: { unit: revision.dpgf_source_unit }, applied_decision: null,
       });
@@ -922,9 +955,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
         });
       }
     }
-    const { error: restoreError } = await db.from("estimate_items").update({ source_metadata: { mapped_row_id: mappedRowId } })
-      .eq("id", targetLineId).eq("version_id", targetVersionId);
-    expect(restoreError).toBeNull();
+    await rewriteEngine3Line(targetVersionId, targetLineId, { source_metadata: { mapped_row_id: mappedRowId } });
     expect(await readPeinture()).toMatchObject({ applied_decision: { source: "carried_over", decision: "keep_dpgf" } });
 
     const peintureRow = page.getByRole("button", { name: /Peinture/i });
@@ -957,9 +988,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     await expect(page.getByText(/Reprise v\d+/)).toBeVisible();
     expect(await readPeinture()).toMatchObject({ applied_decision: { decision: "manual_fix", reason: freshReason } });
 
-    const { error: renameError } = await db.from("estimate_items").update({ title: "Étanchéité" })
-      .eq("id", targetLineId).eq("version_id", targetVersionId);
-    expect(renameError).toBeNull();
+    await rewriteEngine3Line(targetVersionId, targetLineId, { title: "Étanchéité" });
     expect(await readPeinture()).toMatchObject({ line_label: "Étanchéité", applied_decision: null });
     const freshDecision = await page.request.patch(`/api/takeoff/jobs/${seededJob.jobId}/review-decision`, {
       data: { version_id: targetVersionId, estimate_item_id: targetLineId,
@@ -1109,7 +1138,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     const projectId = await extractProjectId(page, sourceVersionId);
     const tenantId = await getTenantIdForVersion(sourceVersionId);
     const userId = await getAuthenticatedUserId();
-    const targetVersionId = await duplicateEstimateViaApi(page, sourceVersionId);
+    const targetVersionId = await seedLegacyVersionInAffaire(page.army, await nativeEstimateOwner(), projectId, "EST-392 current version");
 
     const targetLine: SeededEstimateLine = {
       id: randomUUID(),

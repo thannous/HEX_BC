@@ -188,6 +188,12 @@ export function staleBaselineEntries(baselines, files) {
     Object.keys(entries).filter((file) => !known.has(file)).map((file) => `${rule}: ${file}`));
 }
 
+/** Tests of config/repository-tests.json that are gone: the pull requests they protect would run nothing in their place. */
+export function staleRepositoryTests({ always, whenChanged, unaffected }, files) {
+  const known = new Set(files);
+  return [...new Set([...always, ...Object.values(whenChanged).flat(), ...Object.keys(unaffected)])].filter((file) => !known.has(file));
+}
+
 /** Lines of legacy.css kept on the business-document theme: from the A4 page rule to the table filter bar. */
 function documentRegion(css) {
   const lines = css.split("\n");
@@ -279,6 +285,10 @@ export function runConventionChecks(root = process.cwd()) {
   const include = JSON.parse(read("config/vitest-include.json"));
   for (const file of unrunTestFiles(files, include)) {
     problems.push(`${file}: no command runs this test. Vitest collects ${include.join(" and ")}: rename it, move it or delete it.`);
+  }
+
+  for (const file of staleRepositoryTests(JSON.parse(read("config/repository-tests.json")), files)) {
+    problems.push(`config/repository-tests.json: ${file} no longer exists. Rename or remove its entry.`);
   }
 
   const prose = files.filter(isAgentText);

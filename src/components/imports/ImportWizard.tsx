@@ -33,6 +33,7 @@ export function ImportWizard() {
     isSubmitting,
     loadError,
     submitError,
+    pastHeadingsNotice,
     lastImportId,
     importFile,
     importReviewedPdfFile,
@@ -85,10 +86,13 @@ export function ImportWizard() {
   return (
     <div className="space-y-4">
       {lastImportId && !isSubmitting && !dismissedSuccess ? (
-        <ImportSuccessCta
-          importId={lastImportId}
-          onDismiss={() => setDismissedSuccess(true)}
-        />
+        <>
+          {pastHeadingsNotice ? <Alert variant="warning">{pastHeadingsNotice}</Alert> : null}
+          <ImportSuccessCta
+            importId={lastImportId}
+            onDismiss={() => setDismissedSuccess(true)}
+          />
+        </>
       ) : (
         <ImportWizardFileStageSection
           approvedPdfTables={approvedPdfTables}

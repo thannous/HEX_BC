@@ -38,8 +38,8 @@ where user_id = '8f600000-0000-4000-8000-000000000001' and tenant_id = (select t
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 select '8f600000-0000-4000-8000-000000000010', tenant_id, '8f600000-0000-4000-8000-000000000001', 'Affaire fictive'
 from fixture;
-insert into public.estimate_versions (id, tenant_id, project_id, version_number, status)
-select '8f600000-0000-4000-8000-000000000011', tenant_id, '8f600000-0000-4000-8000-000000000010', 1, 'draft'
+insert into public.estimate_versions (id, calc_engine_version, tenant_id, project_id, version_number, status)
+select '8f600000-0000-4000-8000-000000000011', 1, tenant_id, '8f600000-0000-4000-8000-000000000010', 1, 'draft'
 from fixture;
 
 create function pg_temp.add_job(p_id uuid, p_creator uuid, p_host text) returns void language sql as $$
@@ -251,8 +251,8 @@ insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data, raw_us
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 select '8f600000-0000-4000-8000-000000000020', tenant_id, user_id, 'Affaire suspendue fictive'
 from public.tenant_memberships where user_id = '8f600000-0000-4000-8000-000000000005';
-insert into public.estimate_versions (id, tenant_id, project_id, version_number, status)
-select '8f600000-0000-4000-8000-000000000021', tenant_id, '8f600000-0000-4000-8000-000000000020', 1, 'draft'
+insert into public.estimate_versions (id, calc_engine_version, tenant_id, project_id, version_number, status)
+select '8f600000-0000-4000-8000-000000000021', 1, tenant_id, '8f600000-0000-4000-8000-000000000020', 1, 'draft'
 from public.tenant_memberships where user_id = '8f600000-0000-4000-8000-000000000005';
 
 -- b1 is busy (a job under lease until T + 25 h); b2 is live and idle (its last job ended at T - 1 h); b3 has

@@ -12,8 +12,8 @@ values ('7c000000-0000-4000-8000-000000000101', '7c000000-0000-4000-8000-0000000
 insert into public.estimate_projects(id, tenant_id, user_id, name)
 values ('7c000000-0000-4000-8000-000000000201', '7c000000-0000-4000-8000-000000000101',
   '7c000000-0000-4000-8000-000000000001', 'Plan fictif avec deux cotes');
-insert into public.estimate_versions(id, project_id, version_number)
-values ('7c000000-0000-4000-8000-000000000301', '7c000000-0000-4000-8000-000000000201', 1);
+insert into public.estimate_versions(id, calc_engine_version, project_id, version_number)
+values ('7c000000-0000-4000-8000-000000000301', 1, '7c000000-0000-4000-8000-000000000201', 1);
 insert into public.takeoff_jobs(id, tenant_id, estimate_version_id, level, status, created_by)
 values ('7c000000-0000-4000-8000-000000000401', '7c000000-0000-4000-8000-000000000101',
   '7c000000-0000-4000-8000-000000000301', 'C', 'completed', '7c000000-0000-4000-8000-000000000001');

@@ -877,11 +877,11 @@ select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000105', 'Réseau DPG
 -- Duplication (TI-682 lot C): a copy keeps the marker as written, its hypothesis causes included.
 set local role authenticated;
 select set_config('test.duplicate_v3', public.duplicate_estimate_version('c3000000-0000-4000-8000-000000000101')::text, true);
-select set_config('test.duplicate_v2', public.duplicate_estimate_version('c3000000-0000-4000-8000-000000000103')::text, true);
+select throws_ok($$select public.duplicate_estimate_version('c3000000-0000-4000-8000-000000000103')$$, '55000',
+  'ESTIMATE_ENGINE_READ_ONLY', 'duplication: the engine 1 version is refused');
 reset role;
-select is((select array_agg(version.calc_engine_version order by version.calc_engine_version desc) from public.estimate_versions version
-    where version.id in (current_setting('test.duplicate_v3')::uuid, current_setting('test.duplicate_v2')::uuid)),
-  array[3, 1]::smallint[], 'duplication: the v3 and the engine 1 versions are duplicated with their engine');
+select is((select version.calc_engine_version from public.estimate_versions version
+    where version.id = current_setting('test.duplicate_v3')::uuid), 3::smallint, 'duplication: the v3 version keeps its engine');
 select is(
   (select jsonb_object_agg(item.title, item.source_metadata -> 'takeoff_provision') from public.estimate_items item
     where item.version_id = current_setting('test.duplicate_v3')::uuid and item.item_type = 'line'
@@ -893,10 +893,9 @@ select is(
 select is(pg_temp.prov_line(current_setting('test.duplicate_v3')::uuid, 'P3 Support estimé')
     #>> '{source_metadata,takeoff_provision,sources,0,hypothesis_cause}', 'estimated',
   'duplication, v3: the copied estimate still says it is an hypothesis because it is estimated');
-select is(pg_temp.prov_line(current_setting('test.duplicate_v2')::uuid, 'P3 Soudure non observable') #> '{source_metadata,takeoff_provision}',
-  pg_temp.prov_marker('c3000000-0000-4000-8000-000000000204',
-    pg_temp.prov_source('c3000000-0000-4000-8000-000000000335', false, null, null, 'non_observable')),
-  'duplication, engine 1: the copy keeps the marker of a quantity a plan cannot show');
+select is(pg_temp.prov_line(current_setting('test.duplicate_v3')::uuid, 'P3 Soudure non observable')
+    #>> '{source_metadata,takeoff_provision,sources,0,hypothesis_cause}', 'non_observable',
+  'duplication, v3: the copy keeps the marker of a quantity a plan cannot show');
 
 -- The writer -----------------------------------------------------------------------------------------------
 

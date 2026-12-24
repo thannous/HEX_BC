@@ -19,9 +19,11 @@ import { FilePicker } from "@/components/ui/file-picker";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
+import { productInsertRefusal } from "@/lib/catalogue/product-validation";
 import { fetchSupplyTypesWithPreferredSupplier } from "@/lib/catalogue/supplier-items-client";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { decodeTextFile } from "@/lib/text/delimited";
 import { pluralCount } from "@/lib/text/plural";
 
 import { parseProductCsv } from "./product-csv";
@@ -87,7 +89,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
 
     setIsReading(true);
     try {
-      setResult(parseProductCsv(await file.text(), supplyTypes ?? []));
+      setResult(parseProductCsv(decodeTextFile(await file.arrayBuffer()).text, supplyTypes ?? []));
     } catch (readError) {
       setError(userErrorMessage(readError, "Impossible de lire le fichier CSV."));
     } finally {
@@ -113,7 +115,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
       }) as never);
 
     if (insertError) {
-      setError(userErrorMessage(insertError, "Les articles n’ont pas pu être importés.", OUTCOME_UNKNOWN_MESSAGE));
+      setError(productInsertRefusal(insertError, userErrorMessage(insertError, "Les articles n’ont pas pu être importés.", OUTCOME_UNKNOWN_MESSAGE)));
       setIsImporting(false);
       return;
     }

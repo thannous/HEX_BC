@@ -21,7 +21,6 @@ select x.project_id,f.tenant_id,f.user_id,x.name,false from retire_fixture f cro
   ('79000000-0000-4000-8000-000000000040'::uuid,'coverage reference fixture')
 ) x(project_id,name);
 
-select set_config('miaouffrage.estimate_version_insert_contract','legacy_v1',true);
 insert into public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,seal_hash,seal_payload_version)
 select x.version_id,f.tenant_id,x.project_id,1,'accepted'::public.estimate_status,1,x.seal,null
 from retire_fixture f cross join (values
@@ -30,7 +29,6 @@ from retire_fixture f cross join (values
   ('79000000-0000-4000-8000-000000000031'::uuid,'79000000-0000-4000-8000-000000000030'::uuid,null::text),
   ('79000000-0000-4000-8000-000000000041'::uuid,'79000000-0000-4000-8000-000000000040'::uuid,null::text)
 ) x(version_id,project_id,seal);
-select set_config('miaouffrage.estimate_version_insert_contract','',true);
 
 -- Synthetic historical row: creation GUC avoids changing an accepted parent.
 select set_config('miaouffrage.estimate_creation_atomic','79000000-0000-4000-8000-000000000031',true);

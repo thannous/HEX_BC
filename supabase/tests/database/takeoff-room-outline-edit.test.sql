@@ -44,7 +44,7 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default, cre
   (pg_temp.r(102), pg_temp.r(3), 'admin', true, '2020-01-01');
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 values (pg_temp.r(201), pg_temp.r(101), pg_temp.r(1), 'Affaire contours (fictive)');
-insert into public.estimate_versions (id, project_id, version_number) values (pg_temp.r(301), pg_temp.r(201), 1);
+insert into public.estimate_versions (id, calc_engine_version, project_id, version_number) values (pg_temp.r(301), 1, pg_temp.r(201), 1);
 insert into public.plan_sets (id, tenant_id, project_id, name)
 values (pg_temp.r(401), pg_temp.r(101), pg_temp.r(201), 'Plans du dossier (fictifs)');
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)

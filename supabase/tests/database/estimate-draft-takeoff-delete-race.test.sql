@@ -1,5 +1,5 @@
 -- The source version's tuple lock serializes duplication and deletion. Exercise both commit
--- orders on engine 2, where the original FK used to clear provenance without an error.
+-- orders on engine 3, the only one a copy keeps writing.
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
@@ -16,20 +16,31 @@ insert into auth.users(id,email,raw_user_meta_data) values
 insert into public.estimate_projects(id,tenant_id,user_id,name)
 select 'dd730000-0000-4000-8000-000000000010',tenant_id,user_id,'Draft copy'
 from public.tenant_memberships where user_id='dd730000-0000-4000-8000-000000000001' and is_default;
-insert into public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,margin_multiplier,tax_rate_bp)
-select ('dd730000-0000-4000-8000-00000000001'||n)::uuid, tenant_id,id,n,'draft',1,1,0
+insert into public.estimate_versions(id,tenant_id,project_id,version_number,status,margin_multiplier,tax_rate_bp,calc_engine_version,max_section_depth,
+  sale_coefficient_fo,sale_coefficient_mo,gross_ht_cents,discount_applied_cents,commercial_rounding_cents)
+select ('dd730000-0000-4000-8000-00000000001'||n)::uuid, tenant_id,id,n,'draft',1,0,3,3,1,1,0,0,0
 from public.estimate_projects cross join generate_series(1,2) n where id='dd730000-0000-4000-8000-000000000010';
 insert into public.takeoff_jobs(id,tenant_id,estimate_version_id,level,created_by)
 select ('dd730000-0000-4000-8000-00000000002'||version_number)::uuid,tenant_id,id,'A','dd730000-0000-4000-8000-000000000001'
 from public.estimate_versions where project_id='dd730000-0000-4000-8000-000000000010';
-insert into public.estimate_items(tenant_id,version_id,item_type,position,title)
-select tenant_id,id,'section',0,'Sanitaires' from public.estimate_versions
-where project_id='dd730000-0000-4000-8000-000000000010';
-insert into public.estimate_items(tenant_id,version_id,parent_id,item_type,position,title,source_provider,source_job_id,quantity,
-  unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents)
-select j.tenant_id,j.estimate_version_id,s.id,'line',1,'Lavabo','takeoff',j.id,3,0,0,1,0,1,0,0,0,0
-from public.takeoff_jobs j join public.estimate_items s on s.version_id=j.estimate_version_id and s.item_type='section'
-where j.project_id='dd730000-0000-4000-8000-000000000010';
+do $lines$
+declare
+  job record;
+  section uuid;
+  line uuid;
+begin
+  for job in select * from public.takeoff_jobs where project_id='dd730000-0000-4000-8000-000000000010' loop
+    perform set_config('miaouffrage.estimate_v3_writer',job.estimate_version_id::text,true);
+    insert into public.estimate_items(tenant_id,version_id,item_type,position,title)
+    values(job.tenant_id,job.estimate_version_id,'section',0,'Sanitaires') returning id into section;
+    insert into public.estimate_items(tenant_id,version_id,parent_id,item_type,position,title,source_provider,source_job_id,quantity,
+      unit_code,unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents)
+    values(job.tenant_id,job.estimate_version_id,section,'line',1,'Lavabo','takeoff',job.id,3,'u',0,0,1,0,1,0,0,0,0)
+    returning id into line;
+    perform public.estimate_v3_complete_entry_for_writer(job.estimate_version_id,array[line]);
+  end loop;
+end
+$lines$;
 commit;
 $setup$);
 select dblink_exec(name, $auth$

@@ -480,7 +480,6 @@ purchaseTest("local purchase preparation ranks forecast overruns on remaining qu
   expect(fixture.versionId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
   const acceptedId = randomUUID();
   await querySql(`BEGIN;
-    SELECT set_config('miaouffrage.estimate_version_insert_contract', 'legacy_v1', true);
     INSERT INTO public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,seal_hash,title)
     SELECT '${acceptedId}', tenant_id, project_id, version_number + 1, 'accepted', 1, repeat('f',64), 'Budget accepté'
     FROM public.estimate_versions WHERE project_id = '${fixture.projectId}' AND id = '${fixture.versionId}' AND tenant_id = '${owner.tenantId}';

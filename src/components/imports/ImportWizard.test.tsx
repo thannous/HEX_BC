@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -58,6 +58,7 @@ function createFlowState(overrides?: Partial<{
   isPolling: boolean;
   loadError: string | null;
   submitError: string | null;
+  pastHeadingsNotice: string | null;
   lastImportId: string | null;
 }>) {
   return {
@@ -68,6 +69,7 @@ function createFlowState(overrides?: Partial<{
     isPolling: false,
     loadError: null,
     submitError: null,
+    pastHeadingsNotice: null,
     lastImportId: null,
     importFile: importFileMock,
     importReviewedPdfFile: importReviewedPdfFileMock,
@@ -94,6 +96,16 @@ describe("ImportWizard", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("keeps the rows to check in sight once the file is imported, until another is chosen", () => {
+    useImportFlowMock.mockReturnValue(createFlowState({ lastImportId: "import-2", pastHeadingsNotice: "La ligne 3 est à vérifier." }));
+    render(<ImportWizard />);
+
+    expect(screen.getByRole("link", { name: "Associer les colonnes" })).toBeInTheDocument();
+    expect(screen.getByText("La ligne 3 est à vérifier.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Importer un autre fichier" }));
+    expect(screen.queryByText("La ligne 3 est à vérifier.")).toBeNull();
   });
 
   it("does not force detected header row when user did not provide one", async () => {

@@ -30,7 +30,6 @@ select x.project_id,m.tenant_id,m.user_id,x.name,false from public.tenant_member
  ('7a000000-0000-4000-8000-000000000010'::uuid,'retire race A'),
  ('7a000000-0000-4000-8000-000000000020'::uuid,'retire race B')
 ) x(project_id,name) where m.user_id='7a000000-0000-4000-8000-000000000001' and m.is_default;
-set local miaouffrage.estimate_version_insert_contract = 'legacy_v1';
 insert into public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version)
 select x.version_id,m.tenant_id,x.project_id,1,'accepted'::public.estimate_status,1
 from public.tenant_memberships m cross join (values

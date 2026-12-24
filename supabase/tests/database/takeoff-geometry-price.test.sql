@@ -9,7 +9,9 @@ $$;
 insert into auth.users(id,email,raw_user_meta_data) values(pg_temp.fx(1),'trace@example.test','{}');
 select set_config('test.tenant',(select tenant_id::text from public.tenant_memberships where user_id=pg_temp.fx(1) limit 1),true);
 insert into public.estimate_projects(id,tenant_id,user_id,name) values(pg_temp.fx(2),current_setting('test.tenant')::uuid,pg_temp.fx(1),'Fiction');
-insert into public.estimate_versions(id,project_id,version_number,calc_engine_version) values(pg_temp.fx(3),pg_temp.fx(2),1,1);
+insert into public.estimate_versions(id,project_id,version_number,calc_engine_version,max_section_depth,
+  sale_coefficient_fo,sale_coefficient_mo,gross_ht_cents,discount_applied_cents,commercial_rounding_cents) values(pg_temp.fx(3),pg_temp.fx(2),1,3,3,1,1,0,0,0);
+select set_config('miaouffrage.estimate_v3_writer',pg_temp.fx(3)::text,true);
 insert into public.takeoff_jobs(id,tenant_id,estimate_version_id,level,created_by,source_file_path)
  values(pg_temp.fx(4),current_setting('test.tenant')::uuid,pg_temp.fx(3),'C',pg_temp.fx(1),current_setting('test.tenant')||'/fiction.pdf');
 insert into public.takeoff_results(id,tenant_id,job_id) values(pg_temp.fx(5),current_setting('test.tenant')::uuid,pg_temp.fx(4));
@@ -50,6 +52,7 @@ create function pg_temp.balance(v uuid,line uuid,shape text) returns jsonb langu
 $$;
 select is(pg_temp.balance(pg_temp.fx(3),pg_temp.fx(9),'shape1'),'{"allocated":true,"deducted":2,"changed":false}'::jsonb,'deleting the witness preserves amount and identity');
 select is(pg_temp.balance(pg_temp.fx(3),pg_temp.fx(9),'redrawn')->>'changed','true','redrawing the retained shapes requires reconciliation');
+select set_config('miaouffrage.estimate_v3_writer','',true);
 select set_config('request.jwt.claim.sub',pg_temp.fx(1)::text,true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',pg_temp.fx(1),'role','authenticated')::text,true);
 select set_config('test.copy',public.duplicate_estimate_version(pg_temp.fx(3),false)::text,true);
