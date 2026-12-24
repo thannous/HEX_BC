@@ -34,6 +34,7 @@ import {
   type AffaireRegisterSeverityDecision,
 } from "./register";
 import { isRecord } from "@/lib/value-guards";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
 type AffaireRegisterGateEntry = {
   id: string;
@@ -77,7 +78,7 @@ export type AffaireRegisterGateSummary = {
   >;
 };
 
-const GATE_ENTRY_SELECT = [
+const GATE_ENTRY_SELECT = selectColumns(
   "id",
   "kind",
   "code",
@@ -93,7 +94,7 @@ const GATE_ENTRY_SELECT = [
   "source_file_name",
   "is_active",
   "metadata",
-].join(", ");
+);
 
 async function loadAffaireRegisterGateSummary(
   supabase: Supabase,
@@ -101,12 +102,12 @@ async function loadAffaireRegisterGateSummary(
   versionId: string | null
 ): Promise<AffaireRegisterGateSummary> {
   let query = supabase
-    .from("affaire_register_entries" as never)
-    .select(GATE_ENTRY_SELECT as never, { count: "exact" })
-    .eq("project_id", projectId as never)
+    .from("affaire_register_entries")
+    .select(GATE_ENTRY_SELECT, { count: "exact" })
+    .eq("project_id", projectId)
     .or("is_active.eq.true,metadata->briefLink->>scopeDocumentId.not.is.null");
 
-  query = applyVersionScopeFilter(query as never, versionId) as never;
+  query = applyVersionScopeFilter(query, versionId);
 
   const { data, error } = await readAllRows(() => query.order("updated_at", { ascending: false }));
 
@@ -188,14 +189,14 @@ export async function fetchAffaireRegisterGateSummaries(input: {
     input.scopes.map((scope) => scope.projectId),
     (projectIds) => input.supabase
       .from("affaire_register_entries")
-      .select(`${GATE_ENTRY_SELECT}, project_id, updated_at` as never, { count: "exact" })
-      .in("project_id", projectIds as never)
-      .eq("is_active", true as never) as never,
+      .select(`${GATE_ENTRY_SELECT}, project_id, updated_at`, { count: "exact" })
+      .in("project_id", projectIds)
+      .eq("is_active", true),
     { order: [{ column: "updated_at", ascending: false }] }
   );
 
   if (error) {
-    throw mapSupabaseError(error as never, "Impossible de charger la synthèse du registre affaire.");
+    throw mapSupabaseError(error, "Impossible de charger la synthèse du registre affaire.");
   }
 
   const rowsByProjectId = new Map<string, Array<Record<string, unknown>>>();

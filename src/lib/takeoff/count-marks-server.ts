@@ -1,8 +1,6 @@
 import "server-only";
 import { countMarkReaderStatus, publishedMarkCoverage, type MarkPageCoverageView } from "./count-mark-schedule";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -40,7 +38,6 @@ import {
   type TakeoffCountMarksReadOnlyReason,
 } from "./count-marks-contracts";
 import { symbolProofSchema, symbolSearchProofTargetsSchema, type SymbolProof } from "./count-marks-symbol-contracts";
-
 /**
  * The readers and the edit of the counted marks of an affaire's items (lot 5), with the member's session: the database
  * checks the affaire's read rule, or its operator rule and the expected revisions under its locks, and answers the
@@ -50,7 +47,6 @@ import { symbolProofSchema, symbolSearchProofTargetsSchema, type SymbolProof } f
  * table, which are what the table's retained quantity and the send read.
  */
 
-type Client = SupabaseClient<Database>;
 type EditArgs = Database["public"]["Functions"]["edit_takeoff_count_marks"]["Args"];
 
 const READ_FAILURE = "Impossible de lire les repères du poste.";
@@ -59,7 +55,7 @@ const VIEW_READ_ATTEMPTS = 3;
 const EDIT_FAILURE = "Impossible d'enregistrer les repères du poste.";
 const NOT_READ = "Ce poste n’a pas de lecture sur cette page du plan dans cette affaire.";
 
-const clientOf = (access: AffaireAccess) => access.context.supabase as unknown as Client;
+const clientOf = (access: AffaireAccess) => access.context.supabase;
 
 async function marksPage(access: AffaireAccess, query: { answerId: string; page: number; states?: readonly TakeoffCountMarkState[];
   afterMarkId?: string | null; limit?: number }) {

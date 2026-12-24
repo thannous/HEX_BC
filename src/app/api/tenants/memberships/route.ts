@@ -198,8 +198,8 @@ async function setMembershipAsDefault(input: {
   membershipId: string;
 }) {
   const { error: switchError } = await input.supabase.rpc(
-    "set_active_tenant_membership_default" as never,
-    { p_membership_id: input.membershipId } as never
+    "set_active_tenant_membership_default",
+    { p_membership_id: input.membershipId }
   );
 
   if (switchError) {

@@ -27,13 +27,13 @@ export async function readStandalonePlanRowsByProject(input: {
 }) {
   const { data, error } = await readAllRowsInChunks(input.projectIds, (projectIds) => input.supabase
     .from("plan_files")
-    .select(STANDALONE_PLAN_SELECT as never, { count: "exact" })
+    .select(STANDALONE_PLAN_SELECT, { count: "exact" })
     .eq("tenant_id", input.tenantId)
-    .in("plan_sets.project_id", projectIds) as never);
-  if (error) throw mapSupabaseError(error as never, "Impossible de vérifier les plans des affaires.");
+    .in("plan_sets.project_id", projectIds));
+  if (error) throw mapSupabaseError(error, "Impossible de vérifier les plans des affaires.");
 
   const rowsByProjectId = new Map<string, StandalonePlanRow[]>();
-  for (const row of (data ?? []) as unknown as StandalonePlanRow[]) {
+  for (const row of (data ?? []) as StandalonePlanRow[]) {
     rowsByProjectId.set(row.plan_sets.project_id, [...(rowsByProjectId.get(row.plan_sets.project_id) ?? []), row]);
   }
   return rowsByProjectId;
@@ -100,11 +100,11 @@ export async function hasStoredStandalonePlan(input: {
   if (!rows) {
     const { data, error } = await readAllRows(() => input.supabase
       .from("plan_files")
-      .select(STANDALONE_PLAN_SELECT as never, { count: "exact" })
+      .select(STANDALONE_PLAN_SELECT, { count: "exact" })
       .eq("tenant_id", input.tenantId)
       .eq("plan_sets.project_id", input.projectId));
     if (error) throw mapSupabaseError(error, "Impossible de vérifier les plans de l'affaire.");
-    rows = (data ?? []) as unknown as StandalonePlanRow[];
+    rows = (data ?? []) as StandalonePlanRow[];
   }
 
   const candidates = rows.filter((row) => row.metadata?.source !== "affaire-intake"
@@ -124,13 +124,13 @@ async function hasDrivePlanWorkingCopy(supabase: SupabaseClient<Database>, proje
   // Every generation and pending copy of these documents comes back: chunked ids keep each URL bounded and
   // pagination reads past the API's row limit, so the current copy is never cut from the answer.
   const { data, error } = await readAllRowsInChunks(linked.map((document) => document.id!), (ids) => supabase.from("plan_files")
-    .select("id, file_path, file_size_bytes, metadata, plan_sets!inner(project_id)" as never, { count: "exact" })
+    .select("id, file_path, file_size_bytes, metadata, plan_sets!inner(project_id)", { count: "exact" })
     .eq("plan_sets.project_id", projectId)
-    .contains("metadata", { source: "affaire-intake" } as never)
-    .in("metadata->>intake_document_id" as never, ids as never) as never);
-  if (error) throw mapSupabaseError(error as never, "Impossible de vérifier la copie de travail du plan Drive.");
+    .contains("metadata", { source: "affaire-intake" })
+    .in("metadata->>intake_document_id", ids));
+  if (error) throw mapSupabaseError(error, "Impossible de vérifier la copie de travail du plan Drive.");
   // The working copy of the document's current generation, as `contains` matched it per document before.
-  const copies = ((data ?? []) as unknown as DriveWorkingCopy[]).filter((row) => row.metadata?.intake_cleanup_pending !== true
+  const copies = ((data ?? []) as DriveWorkingCopy[]).filter((row) => row.metadata?.intake_cleanup_pending !== true
     && row.file_size_bytes > 0 && linked.some((document) => row.metadata?.source === "affaire-intake"
       && row.metadata?.intake_document_id === document.id && row.metadata?.intake_drive_file_id === document.drive_file_id
       && row.metadata?.intake_generation === document.plan_copy_generation));

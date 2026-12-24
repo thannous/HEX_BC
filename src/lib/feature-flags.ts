@@ -201,7 +201,7 @@ export async function toggleFeatureFlagForTenant(
 
   const { data, error } = await supabase
     .from(FEATURE_FLAGS_TABLE)
-    .upsert(upsertPayload as never, { onConflict: "tenant_id,flag_key" })
+    .upsert(upsertPayload, { onConflict: "tenant_id,flag_key" })
     .select(featureFlagSelect)
     .maybeSingle();
 

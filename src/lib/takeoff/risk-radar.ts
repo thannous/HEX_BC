@@ -16,6 +16,7 @@ import type {
 } from "@/lib/takeoff/types";
 import { dedupeLabels } from "@/lib/text/dedupe-labels";
 import { isRecord } from "@/lib/value-guards";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
 const RISK_WEIGHT_BY_CAUSE: Record<TakeoffRiskCauseCode, number> = {
   missing_proof: 40,
@@ -776,7 +777,7 @@ export function buildTakeoffRiskCandidates(
 }
 
 /** The row of an alert as the radar and the direction dashboard read it, for normalizeRiskAlertRow. */
-export const ESTIMATE_RISK_ALERTS_SELECT = [
+export const ESTIMATE_RISK_ALERTS_SELECT = selectColumns(
   "id",
   "created_at",
   "updated_at",
@@ -804,7 +805,7 @@ export const ESTIMATE_RISK_ALERTS_SELECT = [
   "is_active",
   "first_detected_at",
   "last_detected_at",
-].join(", ");
+);
 
 export function normalizeRiskAlertRow(
   row: Record<string, unknown>

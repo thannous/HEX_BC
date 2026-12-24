@@ -44,10 +44,10 @@ import { PRODUCT_REFERENCE_TAKEN, compactRecord } from "@/lib/catalogue/product-
 import { productReferenceTaken, proposeStoredProductReference } from "@/lib/catalogue/product-reference-naming-server";
 import { foldWords } from "@/lib/text/fold";
 import { ilikeLiteral, orIlike } from "@/lib/supabase/ilike";
+import type { Database, Json } from "@/types/database";
 
 type JsonRecord = Record<string, unknown>;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type RuntimeSupabase = SupabaseClient<any>;
+type RuntimeSupabase = SupabaseClient<Database>;
 
 export { ok } from "@/lib/http/api-response";
 
@@ -285,15 +285,20 @@ function scoreSuggestionMatch(source: string, candidate: string): number {
   return overlap / denominator;
 }
 
-async function insertRow(
+type Tables = Database["public"]["Tables"];
+type WritableTable = "products" | "supplier_pricebook" | "material_indices";
+
+// The table and its payload are checked together by these signatures. Inside, supabase-js cannot resolve a table that is
+// still generic: one of the three stands for it.
+async function insertRow<Table extends WritableTable>(
   supabase: RuntimeSupabase,
-  table: string,
-  payload: JsonRecord,
+  table: Table,
+  payload: Tables[Table]["Insert"],
   fallbackMessage: string,
 ): Promise<JsonRecord> {
   const { data, error } = await supabase
-    .from(table)
-    .insert(compactRecord(payload))
+    .from(table as "products")
+    .insert(compactRecord(payload) as Tables["products"]["Insert"])
     .select("*")
     .single();
 
@@ -304,11 +309,11 @@ async function insertRow(
   return (data ?? {}) as JsonRecord;
 }
 
-async function updateRow(
+async function updateRow<Table extends WritableTable>(
   supabase: RuntimeSupabase,
-  table: string,
+  table: Table,
   id: string,
-  payload: JsonRecord,
+  payload: Tables[Table]["Update"],
   fallbackMessage: string,
 ): Promise<JsonRecord> {
   const patch = compactRecord(payload);
@@ -317,8 +322,8 @@ async function updateRow(
   }
 
   const { data, error } = await supabase
-    .from(table)
-    .update(patch)
+    .from(table as "products")
+    .update(patch as Tables["products"]["Update"])
     .eq("id", id)
     .select("*")
     .maybeSingle();
@@ -335,7 +340,7 @@ async function updateRow(
 }
 
 async function deleteRow(
-  table: string,
+  table: WritableTable,
   id: string,
   fallbackMessage: string,
   notFoundMessage: string,
@@ -365,7 +370,7 @@ async function deleteRow(
 async function getAuthenticatedContext() {
   const { supabase: typedClient, user, error: userError } =
     await readAuthenticatedUser();
-  const supabase = typedClient as unknown as RuntimeSupabase;
+  const supabase = typedClient;
 
   if (userError || !user) {
     throw unauthorized();
@@ -705,7 +710,7 @@ export async function createCatalogueItem(input: CreateCatalogueItemInput) {
   const { supabase } = await getAuthenticatedContext();
 
   const reference = input.reference ?? input.hex_code;
-  const payload: JsonRecord = {
+  const payload = {
     reference,
     designation: input.designation,
     unit_price_cents: input.unit_price_cents ?? 0,
@@ -731,7 +736,7 @@ export async function updateCatalogueItem(input: UpdateCatalogueItemInput) {
     Object.prototype.hasOwnProperty.call(input.item, "reference") ||
     Object.prototype.hasOwnProperty.call(input.item, "hex_code");
 
-  const payload: JsonRecord = {
+  const payload = {
     reference: hasReference
       ? (input.item.reference ?? input.item.hex_code)
       : undefined,
@@ -1476,6 +1481,7 @@ export async function updateSupplierPrice(input: UpdateSupplierPriceInput) {
       valid_from: hasValidFrom
         ? (input.item.valid_from ?? undefined)
         : undefined,
+      // A null asks the update trigger for the start plus six months.
       valid_to: hasValidTo ? (input.item.valid_to ?? null) : undefined,
       is_active: input.item.is_active,
       source_import_id: input.item.source_import_id,
@@ -1543,7 +1549,7 @@ export async function bulkCreateSupplierPrices(
   const { supabase } = await getAuthenticatedContext();
 
   const { data, error } = await supabase.rpc(BULK_CREATE_PRICES_RPC, {
-    price_rows: buildBulkCreateSupplierPricesPayload(input),
+    price_rows: buildBulkCreateSupplierPricesPayload(input) as Json,
   });
 
   if (error) {
@@ -1617,7 +1623,7 @@ export async function createMaterialIndex(input: CreateMaterialIndexInput) {
       index_date: resolveIndexDate(input) ?? currentDateIso(),
       unit: input.unit ?? undefined,
       source: input.source,
-      metadata: input.metadata,
+      metadata: input.metadata as { [key: string]: Json } | undefined,
     },
     "Impossible de créer l'indice matière.",
   );
@@ -1644,14 +1650,15 @@ export async function updateMaterialIndex(input: UpdateMaterialIndexInput) {
     MATERIAL_INDICES_TABLE,
     input.id,
     {
-      index_code: hasIndexCode ? resolveIndexCode(input.item) : undefined,
+      // The request schema refuses a code or a value sent empty.
+      index_code: hasIndexCode ? resolveIndexCode(input.item)! : undefined,
       label: input.item.label,
-      index_value: hasIndexValue ? resolveIndexValue(input.item) : undefined,
+      index_value: hasIndexValue ? resolveIndexValue(input.item)! : undefined,
       // The column takes no null: an emptied date keeps the stored one.
       index_date: hasIndexDate ? (resolveIndexDate(input.item) ?? undefined) : undefined,
       unit: input.item.unit ?? undefined,
       source: input.item.source,
-      metadata: input.item.metadata,
+      metadata: input.item.metadata as { [key: string]: Json } | undefined,
     },
     "Impossible de mettre à jour l'indice matière.",
   );
@@ -1699,7 +1706,7 @@ export async function bulkUpsertMaterialIndices(
   });
 
   const { data, error } = await supabase.rpc(BULK_UPSERT_INDICES_RPC, {
-    index_rows: rpcPayload,
+    index_rows: rpcPayload as Json,
   });
 
   if (error) {

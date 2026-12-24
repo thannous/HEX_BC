@@ -5,18 +5,17 @@ import {
   affaireIntakeUploadStatusSchema,
   type AffaireIntakeUploadStatus,
 } from "@/lib/affaires/intake";
+import type { Database } from "@/types/database";
 
 const AFFAIRE_INTAKE_LEASE_TTL_MS = 10 * 60 * 1000;
 const AFFAIRE_INTAKE_MAX_ATTEMPTS = 3;
 const AFFAIRE_INTAKE_RETRY_BACKOFF_SECONDS = [30, 120, 300] as const;
 
-type RpcResult = {
-  data: unknown;
-  error: unknown;
-};
+type Functions = Database["public"]["Functions"];
 
+/** What the workflows use of the service client: the function and its arguments are checked, the answer is parsed. */
 export type DurableWorkflowRpcClient = {
-  rpc: (name: string, args: Record<string, unknown>) => Promise<RpcResult>;
+  rpc: <Name extends keyof Functions>(name: Name, args: Functions[Name]["Args"]) => PromiseLike<{ data: unknown; error: unknown }>;
 };
 
 type IntakeClaimRow = {

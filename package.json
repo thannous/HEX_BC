@@ -40,6 +40,7 @@
     "db:ci:local": "node --import tsx scripts/run-local-supabase-ci.ts",
     "supabase:types": "node --import tsx scripts/generate-database-types.ts --write",
     "check:database-types": "node --import tsx scripts/check-database-types.ts",
+    "check:database-queries": "node --max-old-space-size=8192 scripts/check-database-queries.mjs",
     "verify:backup-restore": "node --import tsx scripts/verify-backup-restore.ts",
     "db:upgrade-check": "node --import tsx scripts/engine-v3/upgrade-check.ts",
     "units:sql": "node --import tsx scripts/units/generate-units-sql.ts",

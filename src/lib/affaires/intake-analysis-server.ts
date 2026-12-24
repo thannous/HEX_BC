@@ -106,7 +106,7 @@ async function processClaimedAffaireIntakeUpload(input: {
 
   const batchKey = claim.launch ? "analysis_launch_id" : "upload_id";
   const { data: docsData, error: docsError } = await readAllRows(() =>
-    supabase.from("affaire_intake_documents").select(DOCUMENT_SELECT as never, { count: "exact" })
+    supabase.from("affaire_intake_documents").select(DOCUMENT_SELECT, { count: "exact" })
       .eq(batchKey, upload.id).eq("tenant_id", claim.tenantId).eq("project_id", claim.projectId)
       .is("deleted_at", null).is("deletion_token", null).order("created_at"));
 
@@ -215,7 +215,7 @@ async function processClaimedAffaireIntakeUpload(input: {
           .update({
             classification_status: "failed",
             issues: ["Chemin storage manquant pour le document intake."],
-          } as never)
+          })
           .eq(batchKey, upload.id)
           .eq("id", document.id).eq("classification_status", "processing")
           .is("deleted_at", null).is("deletion_token", null)
@@ -286,7 +286,7 @@ async function processClaimedAffaireIntakeUpload(input: {
               drive_modified_time: linked.file.modifiedTime ?? null,
               size_bytes: bytes.byteLength,
             } : {}),
-          } as never)
+          })
           .eq(batchKey, upload.id)
           .eq("id", document.id)
           .eq("classification_status", "processing")
@@ -334,7 +334,7 @@ async function processClaimedAffaireIntakeUpload(input: {
             issues: [error instanceof DriveError
               ? `Lecture Google Drive impossible : ${error.message}`
               : "Impossible d'analyser le document dans le workspace intake."],
-          } as never)
+          })
           .eq(batchKey, upload.id)
           .eq("id", document.id)
           .eq("classification_status", "processing")
@@ -420,7 +420,7 @@ async function processClaimedAffaireIntakeUpload(input: {
   const [{ data: refreshedDocsData, error: refreshedDocsError }, { data: projectData, error: projectError }] =
     await Promise.all([
       readAllRows(() => supabase.from("affaire_intake_documents")
-        .select(DOCUMENT_SELECT as never, { count: "exact" })
+        .select(DOCUMENT_SELECT, { count: "exact" })
         .eq("project_id", upload.project_id).is("deleted_at", null)
         .order("created_at", { ascending: true }).order("id", { ascending: true })),
       resolveSupabaseQuery<{
@@ -491,7 +491,7 @@ async function processClaimedAffaireIntakeUpload(input: {
 
 export async function processAffaireIntakeUpload(uploadId: string) {
   const supabase = createServiceRoleClient();
-  const lifecycleClient = supabase as unknown as durableIntake.DurableWorkflowRpcClient;
+  const lifecycleClient = supabase;
   const claimResult = await durableIntake.claimAffaireIntakeUpload({ client: lifecycleClient, uploadId, now: new Date() });
 
   if (!claimResult.claimed) {
@@ -521,7 +521,7 @@ export async function processAffaireIntakeAnalysisLaunch(
     }
     return null;
   }
-  const client = supabase as unknown as durableIntake.DurableWorkflowRpcClient;
+  const client = supabase;
   const claim = await durableIntake.claimAffaireIntakeAnalysisLaunch(client, uploadId, Boolean(aiBatch));
   if (!claim) return null;
   await runClaim(supabase, client, claim, connection, aiBatch);

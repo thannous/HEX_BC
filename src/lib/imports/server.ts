@@ -39,13 +39,15 @@ import { buildReviewedPdfRows } from "./reviewed-pdf-rows";
 import { normalizeHeaderRowNumber } from "./header-row";
 import { EMPTY_IMPORT_MESSAGE } from "./empty-import";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
 const DPGF_IMPORTS_BUCKET = "dpgf-imports";
 export const MAX_IMPORT_FILE_SIZE_BYTES = 50 * 1024 * 1024;
 const IMPORT_ROWS_BATCH_SIZE = 5_000;
 
 type Supabase = SupabaseClient<Database>;
-type ImportRow = Database["public"]["Tables"]["dpgf_imports"]["Row"];
+/** What IMPORT_SELECT_COLUMNS reads of an import. */
+type ImportRow = Omit<Database["public"]["Tables"]["dpgf_imports"]["Row"], "tenant_id" | "sheet_first_row">;
 type ImportInsert = Database["public"]["Tables"]["dpgf_imports"]["Insert"];
 type ImportUpdate = Database["public"]["Tables"]["dpgf_imports"]["Update"];
 type JsonRecord = Record<string, unknown>;
@@ -65,7 +67,7 @@ export type ListUserImportsOptions = {
   projectId?: string | null;
 };
 
-const IMPORT_SELECT_COLUMNS = [
+const IMPORT_SELECT_COLUMNS = selectColumns(
   "id",
   "created_at",
   "updated_at",
@@ -79,7 +81,7 @@ const IMPORT_SELECT_COLUMNS = [
   "storage_path",
   "file_size_bytes",
   "project_id",
-].join(", ");
+);
 
 export class ImportsApiError extends Error {
   readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 500;
@@ -701,7 +703,7 @@ async function createImportRecord(
     throw internalError("Impossible de créer l'import.");
   }
 
-  return data as unknown as ImportRow;
+  return data;
 }
 
 async function updateImportRecord(
@@ -725,7 +727,7 @@ async function updateImportRecord(
     throw internalError(fallbackMessage);
   }
 
-  return data as unknown as ImportRow;
+  return data;
 }
 
 async function markImportAsFailed(

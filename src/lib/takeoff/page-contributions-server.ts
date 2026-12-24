@@ -38,24 +38,12 @@ type Context = Pick<AuthenticatedTakeoffContext, "supabase" | "tenantId">;
 
 type TakeoffLineRow = { id: string; job_id: string; source_file_name: string | null; source_page: number | null; source_document: unknown;
   is_excluded: boolean };
-type EstimateLineRow = Omit<EstimateLineProvenance, "source_metadata"> & { takeoff_item_id: unknown; rounding_item_ids: unknown; rounding_job_id: unknown;
-  policy_item_ids: unknown; policy_job_id: unknown; replacement_item_ids: unknown; replacement_job_id: unknown;
-  contribution_item_ids?: unknown; contribution_job_id?: unknown };
-type JobRow = { id: string; estimate_version_id: string; created_at: string; source_file_name: string | null; sources: unknown };
+type JobRow = { id: string; estimate_version_id: string | null; created_at: string; source_file_name: string | null; sources: unknown };
 
 const TAKEOFF_LINE_SELECT = "id,job_id,source_file_name,source_page,is_excluded,source_document:metadata->source_document";
 // Only the provenance keys estimateLineTakeoffItemIds reads, never the whole source_metadata.
-const ESTIMATE_LINE_SELECT = "id,source_provider,source_job_id,source_file_name,source_page,"
-  + "takeoff_item_id:source_metadata->>takeoff_item_id,"
-  + "rounding_item_ids:source_metadata->takeoff_length_rounding->item_ids,"
-  + "rounding_job_id:source_metadata->takeoff_length_rounding->>job_id,"
-  + "policy_item_ids:source_metadata->takeoff_quantity_policy->item_ids,"
-  + "policy_job_id:source_metadata->takeoff_quantity_policy->>job_id,"
-  + "replacement_item_ids:source_metadata->takeoff_page_replacement->item_ids,"
-  + "replacement_job_id:source_metadata->takeoff_page_replacement->>job_id,"
-  // Lot 2 M2: the takeoff lines of every send that fed the line (plan A then plan B).
-  + "contribution_item_ids:source_metadata->takeoff_contributions->item_ids,"
-  + "contribution_job_id:source_metadata->takeoff_contributions->>job_id";
+// Lot 2 M2: contribution_*, the takeoff lines of every send that fed the line (plan A then plan B).
+const ESTIMATE_LINE_SELECT = "id,source_provider,source_job_id,source_file_name,source_page,takeoff_item_id:source_metadata->>takeoff_item_id,rounding_item_ids:source_metadata->takeoff_length_rounding->item_ids,rounding_job_id:source_metadata->takeoff_length_rounding->>job_id,policy_item_ids:source_metadata->takeoff_quantity_policy->item_ids,policy_job_id:source_metadata->takeoff_quantity_policy->>job_id,replacement_item_ids:source_metadata->takeoff_page_replacement->item_ids,replacement_job_id:source_metadata->takeoff_page_replacement->>job_id,contribution_item_ids:source_metadata->takeoff_contributions->item_ids,contribution_job_id:source_metadata->takeoff_contributions->>job_id";
 const JOB_SELECT = "id,estimate_version_id,created_at,source_file_name,sources:preparation_snapshot->preparation->sources";
 
 const sourcesSchema = z.array(z.object({
@@ -69,23 +57,23 @@ const sourcesSchema = z.array(z.object({
 
 async function readTakeoffLinesById(context: Context, ids: readonly string[]) {
   if (!ids.length) return [];
-  const { data, error } = await readAllRowsInChunks(ids, (chunk) => context.supabase.from("takeoff_items" as never)
-    .select(TAKEOFF_LINE_SELECT as never, { count: "exact" })
-    .eq("tenant_id" as never, context.tenantId as never).in("id" as never, chunk as never) as never);
+  const { data, error } = await readAllRowsInChunks(ids, (chunk) => context.supabase.from("takeoff_items")
+    .select(TAKEOFF_LINE_SELECT, { count: "exact" })
+    .eq("tenant_id", context.tenantId).in("id", chunk));
   if (error) readFailed(error, "Impossible de lire les lignes des métrés déjà au devis.");
-  return (data ?? []) as unknown as TakeoffLineRow[];
+  return data ?? [];
 }
 
 /** The version's lines that came from a takeoff: a line without takeoff (manual, pasted, an unmeasured DPGF line) is never a contribution. */
 async function readEstimateProvenance(context: Context, versionId: string): Promise<EstimateLineProvenance[]> {
-  const { data, error } = await readAllRows(() => context.supabase.from("estimate_items" as never)
-    .select(ESTIMATE_LINE_SELECT as never, { count: "exact" })
-    .eq("tenant_id" as never, context.tenantId as never).eq("version_id" as never, versionId as never)
+  const { data, error } = await readAllRows(() => context.supabase.from("estimate_items")
+    .select(ESTIMATE_LINE_SELECT, { count: "exact" })
+    .eq("tenant_id", context.tenantId).eq("version_id", versionId)
     // PR 2: a line only; an ouvrage's section carries its source line too, but holds no quantity of the page.
-    .eq("item_type" as never, "line" as never)
-    .not("source_job_id" as never, "is", null) as never, { pageSize: 1000 });
+    .eq("item_type", "line")
+    .not("source_job_id", "is", null), { pageSize: 1000 });
   if (error) readFailed(error, "Impossible de lire la provenance des lignes du devis.");
-  return ((data ?? []) as unknown as EstimateLineRow[]).map(({ takeoff_item_id, rounding_item_ids, rounding_job_id, policy_item_ids, policy_job_id,
+  return (data ?? []).map(({ takeoff_item_id, rounding_item_ids, rounding_job_id, policy_item_ids, policy_job_id,
     replacement_item_ids, replacement_job_id, contribution_item_ids, contribution_job_id, ...line }) => ({
     ...line,
     source_metadata: { takeoff_item_id, takeoff_length_rounding: { job_id: rounding_job_id, item_ids: rounding_item_ids },
@@ -97,11 +85,11 @@ async function readEstimateProvenance(context: Context, versionId: string): Prom
 
 async function readJobs(context: Context, ids: readonly string[]) {
   if (!ids.length) return [];
-  const { data, error } = await readAllRowsInChunks(ids, (chunk) => context.supabase.from("takeoff_jobs" as never)
-    .select(JOB_SELECT as never, { count: "exact" })
-    .eq("tenant_id" as never, context.tenantId as never).in("id" as never, chunk as never) as never);
+  const { data, error } = await readAllRowsInChunks(ids, (chunk) => context.supabase.from("takeoff_jobs")
+    .select(JOB_SELECT, { count: "exact" })
+    .eq("tenant_id", context.tenantId).in("id", chunk));
   if (error) readFailed(error, "Impossible de lire les métrés déjà au devis.");
-  return (data ?? []) as unknown as JobRow[];
+  return data ?? [];
 }
 
 const sourcesOf = (job: JobRow | undefined): PageDocumentSource[] | null => {
@@ -147,6 +135,7 @@ async function readPagesAlreadyInEstimate(context: Context, input: {
       own_line_count: page.own_estimate_item_ids.length })),
     jobs: [...named].flatMap((id) => {
       const job = jobs.get(id);
+      // Never without a version: an estimate line names a takeoff that was sent, and its version is then fixed.
       return job ? [{ id: job.id, estimate_version_id: job.estimate_version_id, created_at: job.created_at, source_file_name: job.source_file_name }] : [];
     }).sort((left, right) => left.created_at.localeCompare(right.created_at)),
     unidentified_item_ids: input.launchLines ? [] : result.unidentified_item_ids,
@@ -163,7 +152,7 @@ const pageDecisionsSchema = takeoffPageContributionsResponseSchema.shape.decisio
  */
 async function assertTakeoffJobOfVersion(context: Context, jobId: string, versionId: string) {
   await getEstimateVersionProjectIdOrThrow({ supabase: context.supabase as Supabase, tenantId: context.tenantId, versionId });
-  const jobs = await listAccessibleTakeoffJobsForVersion({ supabase: context.supabase as never, tenantId: context.tenantId, versionId });
+  const jobs = await listAccessibleTakeoffJobsForVersion({ supabase: context.supabase, tenantId: context.tenantId, versionId });
   if (jobs.some((job) => job.id === jobId)) return;
   throw new TakeoffError({ status: 404, code: TakeoffErrorCode.TAKEOFF_JOB_NOT_FOUND, message: "Job takeoff introuvable pour cette version.",
     details: { job_id: jobId, version_id: versionId }, retryable: false, jobId });
@@ -184,11 +173,11 @@ export async function getTakeoffJobPageContributions(jobId: string, versionId: u
 }
 
 async function readJobLines(context: Context, jobId: string) {
-  const { data, error } = await readAllRows(() => context.supabase.from("takeoff_items" as never)
-    .select(TAKEOFF_LINE_SELECT as never, { count: "exact" })
-    .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never) as never, { pageSize: 1000 });
+  const { data, error } = await readAllRows(() => context.supabase.from("takeoff_items")
+    .select(TAKEOFF_LINE_SELECT, { count: "exact" })
+    .eq("tenant_id", context.tenantId).eq("job_id", jobId), { pageSize: 1000 });
   if (error) readFailed(error, "Impossible de lire les lignes du métré.", jobId);
-  return (data ?? []) as unknown as TakeoffLineRow[];
+  return data ?? [];
 }
 
 /** The pages of a takeoff the version already holds from another, every line of it read (the review's notice). */
@@ -223,10 +212,10 @@ export async function readTakeoffJobPageReading(context: Context, jobId: string,
 
 /** PR 2: the decisions recorded for this takeoff's pages (RLS: the members of its tenant who read its version). */
 async function readPageDecisions(context: Context, jobId: string) {
-  const { data, error } = await context.supabase.from("takeoff_page_decisions" as never)
-    .select("file_name:document->>file_name,source_page,decision,reason_code,note" as never)
-    .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
-    .order("source_page" as never, { ascending: true, nullsFirst: false } as never).limit(2000);
+  const { data, error } = await context.supabase.from("takeoff_page_decisions")
+    .select("file_name:document->>file_name,source_page,decision,reason_code,note")
+    .eq("tenant_id", context.tenantId).eq("job_id", jobId)
+    .order("source_page", { ascending: true, nullsFirst: false }).limit(2000);
   if (error) readFailed(error, "Impossible de lire les choix des pages déjà au devis.", jobId);
   return parseWithSchema(pageDecisionsSchema, data ?? [], "Choix des pages déjà au devis invalides.");
 }

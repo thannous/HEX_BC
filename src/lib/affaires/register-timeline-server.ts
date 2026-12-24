@@ -14,6 +14,7 @@ import {
 } from "./register";
 import { isRecord, toStringOrNull } from "@/lib/value-guards";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
 type AffaireRegisterEventRow = {
   id: string;
@@ -35,7 +36,7 @@ type AffaireRegisterEventRow = {
   } | null;
 };
 
-const EVENT_SELECT = [
+const EVENT_SELECT = selectColumns(
   "id",
   "entry_id",
   "actor_user_id",
@@ -46,7 +47,7 @@ const EVENT_SELECT = [
   "created_at",
   "actor_profile:actor_user_id(full_name)",
   "entry:affaire_register_entries!inner(project_id, version_id, kind, code, text, scope_label)",
-].join(", ");
+);
 
 function extractRegisterEventStatus(
   payload: Json | null | undefined
@@ -171,8 +172,8 @@ export async function fetchAffaireRegisterTimelineWithContext(input: {
   const { context, project } = input;
   let query = context.supabase
     .from("affaire_register_events")
-    .select(EVENT_SELECT as never)
-    .eq("project_id", project.id as never);
+    .select(EVENT_SELECT)
+    .eq("project_id", project.id);
 
   if (input.versionId) {
     query = query.or(`version_id.is.null,version_id.eq.${input.versionId}`);

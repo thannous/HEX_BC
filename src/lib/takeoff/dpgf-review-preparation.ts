@@ -5,6 +5,7 @@ import type {
   SaveTakeoffReviewDecisionInput,
   TakeoffDpgfReviewDecision,
 } from "@/lib/takeoff/types";
+import type { Json } from "@/types/database";
 
 export type TakeoffDpgfReviewTarget = {
   id: string;
@@ -199,7 +200,7 @@ export function buildTakeoffDpgfReviewDecisionPlan(input: {
       carried_over_from_version_id: carryOver?.carried_over_from_version_id ?? null,
       carried_over_at: carryOver?.carried_over_at ?? null,
       decision: input.payload.decision,
-      quantity_snapshot: input.quantitySnapshot ?? null,
+      quantity_snapshot: (input.quantitySnapshot ?? null) as Json,
       reason: normalizedReason,
       decided_at: input.decisionTimestamp,
       updated_at: input.decisionTimestamp,

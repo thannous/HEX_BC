@@ -26,8 +26,8 @@ async function readContext(input: z.infer<typeof target>, write: boolean) {
   const { context } = await requireAffaireAccess(projectId, write ? "write" : "read", REGISTER_ACCESS);
   await assertTakeoffEnabled(context.tenantId, { supabase: context.supabase });
   await assertPreparationProjectAccess(context, projectId, write);
-  const result = await context.supabase.from("affaire_register_entries").select(ENTRY_SELECT as never)
-    .eq("project_id", projectId as never).eq("id", entryId as never).eq("is_active", true as never).maybeSingle();
+  const result = await context.supabase.from("affaire_register_entries").select(ENTRY_SELECT)
+    .eq("project_id", projectId).eq("id", entryId).eq("is_active", true).maybeSingle();
   const row = normalizeAffaireRegisterEntryRow(result.data);
   if (result.error || !row || row.updated_at !== expectedUpdatedAt || row.kind === "missing_piece" ||
       (write && isAffaireRegisterEntryResolved(row.status))) {

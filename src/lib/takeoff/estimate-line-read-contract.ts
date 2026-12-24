@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
-export const ESTIMATE_DPGF_COMPARE_SELECT = [
+export const ESTIMATE_DPGF_COMPARE_SELECT = selectColumns(
   "id",
   "version_id",
   "position",
@@ -17,7 +18,7 @@ export const ESTIMATE_DPGF_COMPARE_SELECT = [
   "category_id",
   "unit_price_ht_cents",
   "updated_at",
-].join(", ");
+);
 
 export const takeoffDpgfCompareEstimateItemRowSchema = z.object({
   id: z.string().uuid(),

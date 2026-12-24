@@ -869,9 +869,9 @@ export async function assistTakeoffPreparation(input: { projectId: string; expec
   await assertPreparationProjectAccess(context, input.projectId, true);
   const state = await loadPreparation(context, input.projectId);
   if (state.revision !== input.expectedRevision) preparationConflict("La préparation a changé avant l'assistance. Rechargez-la.");
-  const readBrief = () => context.supabase.from("affaire_briefs" as never)
-    .select("summary,project_object,generation_metadata,received_pieces,scope,lots,updated_at" as never).eq("tenant_id" as never, context.tenantId as never)
-    .eq("project_id" as never, input.projectId as never).abortSignal(new AbortController().signal).maybeSingle();
+  const readBrief = () => context.supabase.from("affaire_briefs")
+    .select("summary,project_object,generation_metadata,received_pieces,scope,lots,updated_at").eq("tenant_id", context.tenantId)
+    .eq("project_id", input.projectId).abortSignal(new AbortController().signal).maybeSingle();
   const { data: briefData, error: briefError } = await readBrief();
   if (briefError) throw mapSupabaseError(briefError, "Impossible de charger le brief de l'affaire.");
   const brief = briefData ? resolveBriefContext(briefData as {
@@ -1170,7 +1170,7 @@ export async function assertConfirmedTakeoffPreparation(input: {
   if (!record || record.revision !== input.preparationRevision) {
     preparationConflict("Vérifiez et confirmez la préparation du métré avant de lancer l'analyse.");
   }
-  const saved = record.confirmed_snapshot as unknown as TakeoffPreparationSnapshot | null;
+  const saved = record.confirmed_snapshot as TakeoffPreparationSnapshot | null;
   const scoped = input.planReading && (!record.confirmed_at || hasSkippedPlan(saved))
     ? await readPlanPreparationSnapshot(input.context.tenantId, projectId, record.revision) : null;
   const seal = scoped ?? saved;
@@ -1252,5 +1252,5 @@ export async function assertConfirmedTakeoffPreparation(input: {
   }
   // PostgREST formats timestamptz with +00:00, while the immutable JSON kept Z.
   // Validate current eligibility above, then submit the exact stored JSON to SQL.
-  return structuredClone(seal) as unknown as TakeoffPreparationSnapshot;
+  return structuredClone(seal);
 }

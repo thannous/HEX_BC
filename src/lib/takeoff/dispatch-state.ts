@@ -20,14 +20,14 @@ export async function persistTakeoffDispatchOutcome(
   try {
     const client = createServiceRoleClient();
     const { data, error } = await client.rpc(
-      "record_takeoff_dispatch_outcome" as never,
+      "record_takeoff_dispatch_outcome",
       {
         p_job_id: input.jobId,
         p_trigger: input.trigger,
         p_correlation_id: input.result.correlationId,
         p_outcome: input.result.outcome,
         p_status_code: input.result.statusCode,
-      } as never
+      }
     );
 
     const rows = data as unknown;

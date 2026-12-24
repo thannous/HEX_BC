@@ -1,6 +1,6 @@
 import "server-only";
 
-import { mapSupabaseError } from "@/lib/http/api-response";
+import { mapSupabaseError, type SupabaseErrorLike } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { mapApplyTakeoffRpcError, type ApplyTakeoffRpcError } from "@/lib/takeoff/apply-errors";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
@@ -40,7 +40,7 @@ import type { Json } from "@/types/database";
 // reads each part again, derives the identity, what is replaced and the pages written, and binds what only the server
 // computes (the mapping rules' projection, the first draft's settings) by comparison.
 
-type Receipt = { id: string; job_id: string; project_id: string; actor_id: string; write_plan: unknown; result: unknown };
+type Receipt = { id: string; job_id: string | null; project_id: string; actor_id: string; write_plan: unknown; result: unknown };
 
 const conflict = (jobId: string, guard: string, message: string, retryable = false) => new TakeoffError({ status: 409,
   code: TakeoffErrorCode.CONFLICT, message, details: { guard }, retryable, jobId });
@@ -172,7 +172,7 @@ export function mapItemSendRpcError(error: ApplyTakeoffRpcError, jobId: string):
     return new TakeoffError({ status: 503, code: TakeoffErrorCode.CONFLICT, retryable: true, jobId,
       message: `Le devis est en cours de modification : réessayez dans un instant. ${NOTHING}`, details: { guard: "item_send_busy" } });
   }
-  return toTakeoffError(mapSupabaseError(error as never, `L’envoi par poste a échoué. ${NOTHING}`),
+  return toTakeoffError(mapSupabaseError(error as SupabaseErrorLike, `L’envoi par poste a échoué. ${NOTHING}`),
     { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
 }
 
@@ -197,14 +197,14 @@ function responseOf(answer: unknown, jobId: string): ItemSendConfirmResponse {
  * only, never a copy's (a copy of a draft carries its receipts under no intention key).
  */
 async function readReceipt(ctx: Context, requestId: string, jobId: string): Promise<Receipt | null> {
-  const { data, error } = await ctx.supabase.from("takeoff_item_send_receipts" as never)
-    .select("id, job_id, project_id, actor_id, write_plan, result" as never).eq("tenant_id" as never, ctx.tenantId as never)
-    .eq("request_id" as never, requestId as never).eq("command_kind" as never, "send" as never).maybeSingle();
+  const { data, error } = await ctx.supabase.from("takeoff_item_send_receipts")
+    .select("id, job_id, project_id, actor_id, write_plan, result").eq("tenant_id", ctx.tenantId)
+    .eq("request_id", requestId).eq("command_kind", "send").maybeSingle();
   if (error) {
     throw toTakeoffError(mapSupabaseError(error, "Impossible de vérifier l’envoi déjà confirmé."),
       { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
   }
-  return (data ?? null) as Receipt | null;
+  return data;
 }
 
 /**
@@ -217,7 +217,7 @@ async function replayOf(ctx: Context, receipt: Receipt, jobId: string, request: 
       + `et l’affaire ne doit pas être archivée. ${NOTHING}`, 403);
   }
   const plan = receipt.write_plan as ItemSendWritePlan;
-  if ((plan.version === 2 && request.contract_version !== 2) || (plan.measure_confirmations?.length && !request.measure_reviews_checked) || receipt.actor_id.toLowerCase() !== ctx.userId.toLowerCase() || receipt.job_id.toLowerCase() !== jobId.toLowerCase()
+  if ((plan.version === 2 && request.contract_version !== 2) || (plan.measure_confirmations?.length && !request.measure_reviews_checked) || receipt.actor_id.toLowerCase() !== ctx.userId.toLowerCase() || receipt.job_id?.toLowerCase() !== jobId.toLowerCase()
     || plan.choices_sha256 !== itemSendChoicesDigest(request) || itemSendPlanDigest(plan) !== request.plan_digest) {
     throw conflict(jobId, "item_send_request_conflict", `Cette confirmation a déjà servi à un autre envoi. ${AGAIN}`);
   }
@@ -267,13 +267,13 @@ export async function confirmItemSendFor(ctx: Context, jobId: string, request: I
   }
   if (itemSendPlanDigest(state.writePlan) !== request.plan_digest) throw stale(jobId, null);
 
-  const { data, error } = await createServiceRoleClient().rpc("send_takeoff_item_plan" as never, {
+  const { data, error } = await createServiceRoleClient().rpc("send_takeoff_item_plan", {
     p_tenant_id: ctx.tenantId,
     p_actor_id: ctx.userId,
     p_module_default: takeoffModuleDefault(),
     p_request: { request_id: request.request_id, plan: state.writePlan,
       ...(state.versionPayload ? { version_payload: state.versionPayload } : {}) } as unknown as Json,
-  } as never);
+  });
   if (error) throw mapItemSendRpcError(error as ApplyTakeoffRpcError, jobId);
   return responseOf(data, jobId);
 }

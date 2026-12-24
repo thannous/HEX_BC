@@ -210,8 +210,8 @@ export async function createAffaireRegisterEntry(input: z.infer<typeof createAff
 
   const { data, error } = await context.supabase
     .from("affaire_register_entries")
-    .insert(payload as never)
-    .select(ENTRY_SELECT as never)
+    .insert(payload)
+    .select(ENTRY_SELECT)
     .single();
 
   if (error) {
@@ -250,10 +250,10 @@ export async function updateAffaireRegisterEntryStatus(
 
   const { data, error } = await context.supabase
     .from("affaire_register_entries")
-    .select(ENTRY_SELECT as never)
-    .eq("project_id", project.id as never)
-    .eq("id", parsed.entryId as never)
-    .eq("is_active", true as never)
+    .select(ENTRY_SELECT)
+    .eq("project_id", project.id)
+    .eq("id", parsed.entryId)
+    .eq("is_active", true)
     .maybeSingle();
 
   if (error) {
@@ -425,10 +425,10 @@ export async function requestAffaireRegisterRevalidation(
 
   const { data, error } = await context.supabase
     .from("affaire_register_entries")
-    .select(ENTRY_SELECT as never)
-    .eq("project_id", project.id as never)
-    .eq("id", parsed.entryId as never)
-    .eq("is_active", true as never)
+    .select(ENTRY_SELECT)
+    .eq("project_id", project.id)
+    .eq("id", parsed.entryId)
+    .eq("is_active", true)
     .maybeSingle();
 
   if (error) {
@@ -532,10 +532,10 @@ export async function continueAffaireRegisterWithHypothesis(
 
   const { data, error } = await context.supabase
     .from("affaire_register_entries")
-    .select(ENTRY_SELECT as never)
-    .eq("project_id", project.id as never)
-    .eq("id", parsed.entryId as never)
-    .eq("is_active", true as never)
+    .select(ENTRY_SELECT)
+    .eq("project_id", project.id)
+    .eq("id", parsed.entryId)
+    .eq("is_active", true)
     .maybeSingle();
 
   if (error) {
@@ -558,14 +558,14 @@ export async function continueAffaireRegisterWithHypothesis(
 
   let assumptionsQuery = context.supabase
     .from("affaire_register_entries")
-    .select(ENTRY_SELECT as never, { count: "exact" })
-    .eq("project_id", project.id as never)
-    .eq("kind", "assumption" as never)
-    .eq("is_active", true as never);
+    .select(ENTRY_SELECT, { count: "exact" })
+    .eq("project_id", project.id)
+    .eq("kind", "assumption")
+    .eq("is_active", true);
   assumptionsQuery = applyVersionScopeFilter(
-    assumptionsQuery as never,
+    assumptionsQuery,
     sourceEntry.version_id
-  ) as never;
+  );
 
   const { data: assumptionData, error: assumptionError } = await readAllRows(() => assumptionsQuery.order(
     "created_at",

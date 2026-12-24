@@ -60,6 +60,7 @@ import {
   takeoffPriceSuggestionResponseSchema,
   takeoffPriceSuggestionReviewResponseSchema,
 } from "@/lib/takeoff/price-suggestion-contracts";
+import type { Json } from "@/types/database";
 
 async function collectTakeoffPriceSuggestionSources(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
@@ -311,7 +312,7 @@ export async function requestTakeoffPriceSuggestion(
     outlier_count: builtSuggestion.outlierCount,
     justification: builtSuggestion.justification,
     factors_json: builtSuggestion.factors,
-    summary_json: builtSuggestion.summary,
+    summary_json: builtSuggestion.summary as NonNullable<Json>,
     selected_action: null,
     selected_price_cents: null,
     review_note: null,
@@ -393,7 +394,7 @@ export async function requestTakeoffPriceSuggestion(
     is_outlier: source.is_outlier,
     source_record_table: source.source_record_table,
     source_record_id: source.source_record_id,
-    metadata_json: source.metadata,
+    metadata_json: source.metadata as NonNullable<Json>,
   }));
 
   const { error: sourceInsertError } = await insertTakeoffPriceSuggestionSources({

@@ -50,21 +50,21 @@ type ItemRow = TakeoffDpgfComparisonSource & { job_id: string };
 
 async function readItems(context: Context, ids: readonly string[]): Promise<ItemRow[]> {
   if (!ids.length) return [];
-  const { data, error } = await readAllRowsInChunks(ids, (chunk) => context.supabase.from("takeoff_items" as never)
-    .select("id,job_id,designation,quantity,unit,source_file_name,source_page,metadata,is_excluded,confidence,evidence,rule_results" as never,
+  const { data, error } = await readAllRowsInChunks(ids, (chunk) => context.supabase.from("takeoff_items")
+    .select("id,job_id,designation,quantity,unit,source_file_name,source_page,metadata,is_excluded,confidence,evidence,rule_results",
       { count: "exact" })
-    .eq("tenant_id" as never, context.tenantId as never).in("id" as never, chunk as never) as never);
+    .eq("tenant_id", context.tenantId).in("id", chunk));
   if (error) readFailed(error, "Impossible de lire les métrés qui alimentent les lignes DPGF.");
-  return (data ?? []) as unknown as ItemRow[];
+  return (data ?? []) as ItemRow[];
 }
 
 async function readJobs(context: Context, ids: readonly string[]): Promise<DpgfComposedJob[]> {
   if (!ids.length) return [];
-  const { data, error } = await readAllRowsInChunks(ids, (chunk) => context.supabase.from("takeoff_jobs" as never)
-    .select("id,created_at,level" as never, { count: "exact" })
-    .eq("tenant_id" as never, context.tenantId as never).in("id" as never, chunk as never) as never);
+  const { data, error } = await readAllRowsInChunks(ids, (chunk) => context.supabase.from("takeoff_jobs")
+    .select("id,created_at,level", { count: "exact" })
+    .eq("tenant_id", context.tenantId).in("id", chunk));
   if (error) readFailed(error, "Impossible de lire les métrés qui alimentent les lignes DPGF.");
-  return (data ?? []) as unknown as DpgfComposedJob[];
+  return data ?? [];
 }
 
 export async function loadDpgfTargetCompositions(context: Context,

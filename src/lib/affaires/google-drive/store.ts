@@ -1,10 +1,12 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AffaireAccess } from "@/lib/affaires/access-server";
 import { intakeCurrentBriefActive, readIntakeBriefState } from "@/lib/affaires/intake-current-brief-server";
 import { withoutIntakeReservation, createEmptyAffaireIntakeExtractedMetadata, isAffaireIntakeAnalysisStale, isAffaireIntakeReanalysisPending } from "@/lib/affaires/intake";
 import { readAllRows } from "@/lib/supabase/read-all";
+import type { Database } from "@/types/database";
 import { driveFileUrl, driveFolderUrl, type DriveFile, type DriveFolderLink, type DriveLinkResult,
   type DriveLinkedFile, type DriveProvenance } from "./contracts";
 
@@ -20,8 +22,7 @@ const internalError = (message: string) => new DriveStoreError(500, message);
 const RECORDING = "Liens Drive en cours d'enregistrement.";
 
 type Access = AffaireAccess;
-type Database = { from: (table: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
-const database = (access: Access) => access.context.supabase as unknown as Database;
+const database = (access: Access) => access.context.supabase;
 const LINK_SELECT = "id,upload_id,file_name,created_at,drive_file_id,drive_folder_id,drive_folder_name,drive_revision,drive_connection_id";
 const linkRowSchema = z.object({ id: z.string(), upload_id: z.string(), file_name: z.string(), created_at: z.string(),
   drive_file_id: z.string(), drive_folder_id: z.string().nullable(), drive_folder_name: z.string().nullable(),
@@ -98,7 +99,7 @@ export async function resumeStaleDriveLots(access: Access) {
 
 // A finished lot runs again, with a fresh retry budget: its failed pieces are analysed anew.
 // No project filter: the caller's RLS fences the lots it may update.
-async function rearmFinishedLot(db: Database, tenantId: string, uploadId: string) {
+async function rearmFinishedLot(db: SupabaseClient<Database>, tenantId: string, uploadId: string) {
   const { data, error } = await db.from("affaire_intake_uploads")
     .update({ status: "queued", last_error: null, next_retry_at: null, attempt_count: 0 })
     .eq("tenant_id", tenantId).eq("id", uploadId)
@@ -120,12 +121,13 @@ function driveAttachmentValues(row: RetryRow) {
  * analysis failed run again: that failure may be the expired access. Read under the member's RLS.
  */
 export async function rearmLotsFailedWithConnection(member: { supabase: unknown; tenantId: string }, connectionId: string) {
-  const db = member.supabase as Database;
+  const db = member.supabase as SupabaseClient<Database>;
   // Across every affaire of the account: paged past the API's row cap.
   const { data, error } = await readAllRows(() => db.from("affaire_intake_documents").select("id,upload_id,project_id,issues,updated_at", { count: "exact" })
     .eq("tenant_id", member.tenantId).eq("drive_connection_id", connectionId)
     .eq("classification_status", "failed").is("analysis_launch_id", null).is("deleted_at", null).is("deletion_token", null)
     .order("id"));
+  if (error) console.error("Google Drive failed lots not read", { tenantId: member.tenantId, connectionId, code: (error as { code?: string }).code ?? null });
   if (error || !data?.length) return [];
   const active = await intakeCurrentBriefActive(member.supabase as Access["context"]["supabase"]);
   const lots = new Map<string, string>();
@@ -177,7 +179,7 @@ export async function linkDriveFiles(access: Access, input: { connectionId: stri
     if (current.error) throw internalError("Impossible de vérifier la disponibilité de ce lien Drive.");
     const values = current.data && driveAttachmentValues(current.data);
     const attached = values && await documents().update({ ...values, drive_connection_id: input.connectionId })
-      .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", link.documentId).eq("updated_at", current.data.updated_at)
+      .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", link.documentId).eq("updated_at", current.data!.updated_at)
       .is("drive_connection_id", null).is("deleted_at", null).is("deletion_token", null).select("id,classification_status,analysis_launch_id");
     const row = attached?.data?.[0] as { classification_status: string; analysis_launch_id: string | null } | undefined;
     if (!row) {

@@ -135,8 +135,8 @@ export async function readItemSendFacts(member: Member, input: {
   projectId: string;
   list: { revisionId: string; revision: number; itemCount: number };
 }): Promise<ItemSendFacts> {
-  const { data, error } = await member.supabase.rpc("read_takeoff_item_send_facts" as never,
-    { p_tenant_id: member.tenantId, p_project_id: input.projectId, p_job_id: input.jobId } as never);
+  const { data, error } = await member.supabase.rpc("read_takeoff_item_send_facts",
+    { p_tenant_id: member.tenantId, p_project_id: input.projectId, p_job_id: input.jobId });
   if (error) failed(error, "Impossible de lire les réponses par poste de ce plan.", input.jobId);
   const parsed = factsSchema.safeParse(data);
   if (!parsed.success) unreadable(input.jobId, "Les réponses par poste de ce plan sont illisibles.");
@@ -145,12 +145,12 @@ export async function readItemSendFacts(member: Member, input: {
   if (facts.list_revision_id.toLowerCase() !== input.list.revisionId.toLowerCase()) {
     unreadable(input.jobId, "Ce plan a été lu contre une autre liste que celle de sa demande.");
   }
-  const sealed: ItemSendListItem[] = await readSealedItemListItems(member.supabase as never, { tenantId: member.tenantId,
+  const sealed: ItemSendListItem[] = await readSealedItemListItems(member.supabase, { tenantId: member.tenantId,
     projectId: input.projectId, revisionId: input.list.revisionId, itemCount: input.list.itemCount });
   // A poste a member added on this plan (« Nouveau poste ») is in no sealed list: it is read from the revision its manual
   // answer names, after the sealed items, as the writer reads it.
   const sealedIds = new Set(sealed.map(({ id }) => id.toLowerCase()));
-  const manual = await readManualAnswerItems(member.supabase as never, { tenantId: member.tenantId, projectId: input.projectId,
+  const manual = await readManualAnswerItems(member.supabase, { tenantId: member.tenantId, projectId: input.projectId,
     answerIds: facts.answers.filter((answer) => !sealedIds.has(answer.item_id.toLowerCase())).map((answer) => answer.answer_id) });
   const items: ItemSendListItem[] = [...sealed, ...manual];
   const answered = new Set(facts.answers.map((answer) => answer.item_id.toLowerCase()));
@@ -186,8 +186,8 @@ export async function readItemSendFacts(member: Member, input: {
 export async function readItemSendEarlierState(member: Member, input: { projectId: string; versionId: string; jobId: string; incomingCountItems: readonly string[] }):
   Promise<{ retainedVerticalItems?: string[]; sentVerticals?: z.infer<typeof draftSchema>["sent_verticals"]; targets: ItemSendEarlierTarget[]; displaced: ItemSendDisplacedTarget[]; sections: ItemSendEarlierSection[];
     pagesInEstimate: ItemSendPageInEstimate[] }> {
-  const { data, error } = await member.supabase.rpc("read_takeoff_item_send_draft" as never, { p_tenant_id: member.tenantId,
-    p_project_id: input.projectId, p_version_id: input.versionId, p_job_id: input.jobId } as never);
+  const { data, error } = await member.supabase.rpc("read_takeoff_item_send_draft", { p_tenant_id: member.tenantId,
+    p_project_id: input.projectId, p_version_id: input.versionId, p_job_id: input.jobId });
   if (error) failed(error, "Impossible de lire ce que le brouillon tient des envois par poste.", input.jobId);
   const parsed = draftSchema.safeParse(data);
   if (!parsed.success) unreadable(input.jobId, "Ce que le brouillon tient des envois par poste est illisible.");
