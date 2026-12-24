@@ -80,3 +80,14 @@ describe("getStalePriceDaysForTenant", () => {
     await expect(getStalePriceDaysForTenant(TENANT_ID)).resolves.toBe(90);
   });
 });
+
+describe("getFeatureFlagValueForTenant", () => {
+  it("throws what the caller chose for a failed read, and only for it", async () => {
+    const failedRead = () => new Error("Montant illisible");
+    const read = (result: QueryResult) => getFeatureFlagValueForTenant(TENANT_ID, "TAKEOFF_C_MAX_COST_CENTS", { supabase: createSupabaseMock(result) as never, failedRead });
+
+    await expect(read({ data: null, error: { code: "57014", message: "Fictif", details: null, hint: null } })).rejects.toThrow("Montant illisible");
+    await expect(read({ data: null, error: null })).resolves.toBeNull();
+    await expect(read({ data: { enabled: true, value: "10" }, error: null })).resolves.toBe("10");
+  });
+});
