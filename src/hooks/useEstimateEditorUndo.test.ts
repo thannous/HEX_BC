@@ -576,3 +576,97 @@ describe.each([3, 1] as const)("a gesture made while another is in flight, engin
     expect(editor.errors()).toEqual(["bloqué"]);
   });
 });
+
+describe.each([3, 1] as const)("history across recreated ids, engine %s", (engine) => {
+  it.each(additions.slice(1))("replays deletion of a recreated %s without duplicates", async (_, add) => {
+    const editor = await openEditor(engine);
+    await editor.run(add);
+    const added = db.rows.find((row) => ![A, L, Z].includes(row.id))!;
+    const withLine = outline();
+    await editor.run((page) => page.items.deleteItem(added.id));
+    await editor.undo();
+    await editor.undo();
+    expect(outline()).toBe("A L Z");
+    await editor.redo();
+    expect(outline()).toBe(withLine);
+    await editor.redo();
+    expect([outline(), editor.listed()]).toEqual(["A L Z", "A L Z"]);
+    await editor.undo();
+    expect(db.rows).toHaveLength(4);
+    act(() => editor.read());
+    expect([outline(), editor.listed(), editor.shown()]).toEqual([withLine, withLine, withLine]);
+    expect(editor.errors()).toEqual([]);
+  });
+
+  it("undoes and redoes a drag and a grouped edit across deletion", async () => {
+    const editor = await openEditor(engine);
+    const start = editor.displayed(L);
+    await editor.drag("L A Z");
+    await editor.run((page) => page.bulk.applyBulkCellPatches([{ itemId: L, patch: { quantity: 20 } }]));
+    await editor.run((page) => page.items.deleteItem(L));
+    await editor.undo();
+    await editor.undo();
+    expect(editor.displayed(idOf("L"))).toBe(start);
+    await editor.undo();
+    expect(outline()).toBe("A L Z");
+    await editor.redo();
+    await editor.redo();
+    act(() => editor.read());
+    expect([outline(), editor.displayed(idOf("L"))]).toEqual(["L A Z", 20]);
+    expect(editor.errors()).toEqual([]);
+  });
+});
+
+describe.each([3, 1] as const)("recreated parent, engine %s", (engine) => {
+  it("replays paste and restores a child under the current section", async () => {
+    const editor = await openEditor(engine);
+    await editor.run((page) => page.items.addSection(null));
+    const parent = () => db.rows.find((row) => row.item_type === "section")!.id;
+    await editor.run((page) => page.paste.appendSections(parent(), ["Child"], () => {}, () => {}));
+    const expected = outline();
+    expect(childrenOf(db.rows, parent())).toHaveLength(1);
+    await editor.undo();
+    await editor.undo();
+    await editor.redo();
+    await editor.redo();
+    expect(outline()).toBe(expected);
+    await editor.run((page) => page.items.deleteItem(idOf("Child")));
+    await editor.run((page) => page.items.deleteItem(parent()));
+    await editor.undo();
+    await editor.undo();
+    act(() => editor.read());
+    expect([outline(), editor.listed()]).toEqual([expected, expected]);
+    expect(editor.errors()).toEqual([]);
+  });
+});
+
+describe.each([3, 1] as const)("gestures before deletion, engine %s", (engine) => {
+  it("moves the restored line back and forth across sections", async () => {
+    const editor = await openEditor(engine);
+    await editor.insert();
+    await editor.run((page) => page.ordering.move(L, null, idOf("M1"), idsOf("A M1 M2 Z"), [idOf("l1"), L]));
+    await editor.run((page) => page.items.deleteItem(L));
+    await editor.undo();
+    await editor.undo();
+    expect(outline()).toBe("A M1{l1} M2{l2} L Z");
+    await editor.redo();
+    act(() => editor.read());
+    expect(editor.listed()).toBe("A M1{l1 L} M2{l2} Z");
+    expect(editor.errors()).toEqual([]);
+  });
+
+  it("applies the typed cell to the restored row", async () => {
+    const editor = await openEditor(engine);
+    const start = editor.displayed(L);
+    act(() => editor.type(L, 50));
+    await editor.run((page) => page.items.deleteItem(L));
+    await editor.undo();
+    const restored = idOf("L");
+    expect(restored).not.toBe(L);
+    await editor.undo();
+    expect(editor.displayed(restored)).toBe(start);
+    await editor.redo();
+    expect(editor.displayed(restored)).toBe(50);
+    expect(editor.errors()).toEqual([]);
+  });
+});

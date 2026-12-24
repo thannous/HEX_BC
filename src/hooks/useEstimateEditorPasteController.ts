@@ -28,7 +28,7 @@ import { getDefaultSectionTitleForLevel } from "@/lib/estimates/hierarchy";
 import { multiplyToStoredEstimateNumeric } from "@/lib/estimates/stored-item-numeric";
 import { commitEstimateV3Operations, type EstimateV3EditorWriter } from "@/lib/estimates/v3-editor-writer";
 import { interpretClipboardRowForV3 } from "@/lib/estimates/v3-paste";
-import { currentRowId, type EstimateDeletionRecreationOptions } from "@/hooks/estimate-editor-deletion-history";
+import { currentRowId, rememberRowId, withCurrentParents, type EstimateDeletionRecreationOptions } from "@/hooks/estimate-editor-deletion-history";
 import { plural } from "@/lib/text/plural";
 import { isRecord } from "@/lib/value-guards";
 import { type EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
@@ -405,14 +405,16 @@ export function useEstimateEditorPasteController({
           if (!currentVersion) throw new Error("Version introuvable.");
           const redoScope = document?.captureScope();
           const redoSnapshot = getItemsSnapshot();
+          const snapshots = withCurrentParents(createdItems, context);
           const recreated = v3Writer
-            ? await recreateItemsFromSnapshots(currentVersion.id, createdItems, {
+            ? await recreateItemsFromSnapshots(currentVersion.id, snapshots, {
                 onCreationReceipt: (itemId, operationKey) => creationKeys.set(itemId, operationKey),
               })
-            : await recreateItemsFromSnapshots(currentVersion.id, createdItems);
+            : await recreateItemsFromSnapshots(currentVersion.id, snapshots);
           if ((document && redoScope && !document.isCurrent(redoScope)) || (context && !context.isCurrentScope())) return false;
+          recreated.idMap.forEach((next, id) => rememberRowId(id, next, context));
           const remappedAfterOrder = afterOrderedIds.map(
-            (itemId) => recreated.idMap.get(itemId) ?? itemId
+            (itemId) => recreated.idMap.get(itemId) ?? currentRowId(itemId, context)
           );
           if (!document) setItems([...redoSnapshot, ...recreated.createdItems]);
           const redoOperation = beginItemsOperation(placeInOrder(remappedAfterOrder));
@@ -423,7 +425,7 @@ export function useEstimateEditorPasteController({
           try {
             if (!(await reorderSiblings(
               currentVersion.id,
-              targetParentId,
+              targetParentId ? currentRowId(targetParentId, context) : null,
               remappedAfterOrder,
               redoOperation
             ))) return false;

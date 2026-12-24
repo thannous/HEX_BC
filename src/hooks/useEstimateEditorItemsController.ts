@@ -17,6 +17,7 @@ import { takeHistoryPlace, type EstimateEditorHistoryCommand } from "@/hooks/use
 import {
   createEstimateDeletionRestorer,
   currentRowId,
+  rememberRowId,
   type EstimateDeletionRecreationOptions,
 } from "@/hooks/estimate-editor-deletion-history";
 import { batchEstimateOperations } from "@/lib/estimates/batch-operations-client";
@@ -494,7 +495,7 @@ export function useEstimateEditorItemsController({
           const { created: recreated, versionToken: recreatedVersionToken } = await createItemWithToken(
             versionSnapshot.id,
             buildItemInsertPayload(versionSnapshot.id, created, {
-              parentId: optimistic.parent_id,
+              parentId: optimistic.parent_id ? currentRowId(optimistic.parent_id, context) : null,
               position: created.position,
               title: created.title,
             }),
@@ -504,6 +505,7 @@ export function useEstimateEditorItemsController({
           if (document) {
             if (!document.acceptCreatedItem(null, recreated, documentScope, undefined, recreatedVersionToken)) return false;
           } else setItems((previous) => [...previous, recreated]);
+          rememberRowId(currentItemId, recreated.id, context);
           currentItemId = recreated.id;
           setTotalsOutOfSync(false);
         },
@@ -719,6 +721,7 @@ export function useEstimateEditorItemsController({
             const versionSnapshot = getVersionSnapshot();
             if (!versionSnapshot || versionSnapshot.id !== targetVersionId) return;
             const redoSnapshot = getItemsSnapshot();
+            currentDeletedRootId = currentRowId(currentDeletedRootId, context);
             const redoIdsToRemove = collectSubtreeItemIds(
               redoSnapshot,
               currentDeletedRootId
@@ -855,8 +858,8 @@ export function useEstimateEditorItemsController({
       const previousTariffPending = choseKitPrice && Boolean(document?.getPendingUpdates().get(itemId)?.selected_supplier_price_id);
       const enqueuePatch = (item: EditorEstimateItem, keepKitTariff: boolean) => {
         const payload = buildItemUpdatePayload(item);
-        if (choseKitPrice) enqueueItemUpdate(itemId, payload, keepKitTariff);
-        else enqueueItemUpdate(itemId, payload);
+        if (choseKitPrice) enqueueItemUpdate(item.id, payload, keepKitTariff);
+        else enqueueItemUpdate(item.id, payload);
       };
       enqueuePatch(updated, true);
       releaseItemsOperation(operation);
@@ -867,17 +870,19 @@ export function useEstimateEditorItemsController({
         v3Writer && item.item_type === "line" ? normalizePatchedItem(item) : item;
       // The cell comes back in the row where it now stands: a gesture answered since may have moved it.
       const showLine = (line: EditorEstimateItem) => setItems((previous) => previous.map((item) =>
-        item.id === itemId ? { ...line, position: item.position, parent_id: item.parent_id } : item));
+        item.id === line.id ? { ...line, position: item.position, parent_id: item.parent_id } : item));
       pushHistoryCommand({
         label: "patch-item",
-        undo: async () => {
-          showLine(restoreLine(previousItem));
-          enqueuePatch(previousItem, previousTariffPending);
+        undo: async (context) => {
+          const line = { ...previousItem, id: currentRowId(itemId, context) };
+          showLine(restoreLine(line));
+          enqueuePatch(line, previousTariffPending);
           setTotalsOutOfSync(false);
         },
-        redo: async () => {
-          showLine(restoreLine(updated));
-          enqueuePatch(updated, true);
+        redo: async (context) => {
+          const line = { ...updated, id: currentRowId(itemId, context) };
+          showLine(restoreLine(line));
+          enqueuePatch(line, true);
           setTotalsOutOfSync(false);
         },
       });

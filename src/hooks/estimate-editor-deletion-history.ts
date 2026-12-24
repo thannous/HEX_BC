@@ -16,10 +16,23 @@ export class EstimateDeletionRecoveryError extends Error {
 }
 
 /** The row that stands for `itemId` now, once its deletions were undone. */
+// Link successive recreations, including commands recorded between two restorations.
+export function rememberRowId(id: string, next: string, context?: EstimateEditorHistoryCommandContext) {
+  const previous = currentRowId(id, context);
+  if (previous !== next) context?.restoredIds?.set(previous, next);
+}
+
 export function currentRowId(itemId: string, context?: EstimateEditorHistoryCommandContext) {
   let current = itemId;
   for (let next = context?.restoredIds?.get(current); next; next = context?.restoredIds?.get(current)) current = next;
   return current;
+}
+
+// A parent in the same batch will receive its id during creation. Only resolve external parents here.
+export function withCurrentParents(items: EstimateItem[], context?: EstimateEditorHistoryCommandContext) {
+  const batch = new Set(items.map((item) => item.id));
+  return items.map((item) => item.parent_id && !batch.has(item.parent_id)
+    ? { ...item, parent_id: currentRowId(item.parent_id, context) } : item);
 }
 
 export type RecreatedEstimateDeletionItems = {
@@ -101,7 +114,7 @@ export function createEstimateDeletionRestorer(options: DeletionRestorerOptions)
         if (creationStarted) throw unconfirmed();
         creationStarted = true;
         try {
-          remember(await options.recreateItemsFromSnapshots(options.versionId, options.snapshots, {
+          remember(await options.recreateItemsFromSnapshots(options.versionId, withCurrentParents(options.snapshots, context), {
             isCurrentScope,
             ...(options.onCreationReceipt ? { onCreationReceipt: options.onCreationReceipt } : {}),
             onProgress: (progress) => {
@@ -113,7 +126,11 @@ export function createEstimateDeletionRestorer(options: DeletionRestorerOptions)
           if (recreated.createdItems.length !== options.snapshots.length ||
               recreated.idMap.size !== options.snapshots.length) throw unconfirmed();
           creationConfirmed = true;
-          recreated.idMap.forEach((restoredId, deletedId) => context?.restoredIds?.set(deletedId, restoredId));
+          const sibling = (id: string) => recreated.idMap.has(id) ? id : currentRowId(id, context);
+          remainingParents = new Map(Array.from(remainingParents, ([parent, ids]) =>
+            [parent ? sibling(parent) : null, ids.map(sibling)]));
+
+          recreated.idMap.forEach((restoredId, deletedId) => rememberRowId(deletedId, restoredId, context));
           publish();
         } catch (error) {
           creationFailure = unconfirmed(error);
