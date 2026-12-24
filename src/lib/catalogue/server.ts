@@ -1,5 +1,3 @@
-import { filledByTrigger } from "@/lib/supabase/filled-by-trigger";
-import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { ZodError } from "zod";
@@ -1484,7 +1482,7 @@ export async function updateSupplierPrice(input: UpdateSupplierPriceInput) {
         ? (input.item.valid_from ?? undefined)
         : undefined,
       // A null asks the update trigger for the start plus six months.
-      valid_to: hasValidTo ? nullable(input.item.valid_to ?? null) : undefined,
+      valid_to: hasValidTo ? (input.item.valid_to ?? null) : undefined,
       is_active: input.item.is_active,
       source_import_id: input.item.source_import_id,
       source_mapped_row_id: input.item.source_mapped_row_id,
@@ -1618,7 +1616,7 @@ export async function createMaterialIndex(input: CreateMaterialIndexInput) {
   const row = await insertRow(
     supabase,
     MATERIAL_INDICES_TABLE,
-    filledByTrigger<"material_indices", "tenant_id">({
+    {
       index_code: indexCode,
       label: input.label,
       index_value: indexValue,
@@ -1626,7 +1624,7 @@ export async function createMaterialIndex(input: CreateMaterialIndexInput) {
       unit: input.unit ?? undefined,
       source: input.source,
       metadata: input.metadata as { [key: string]: Json } | undefined,
-    }),
+    },
     "Impossible de créer l'indice matière.",
   );
 

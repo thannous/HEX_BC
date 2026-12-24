@@ -37,7 +37,6 @@ import {
   type MergeOneImportResult,
   type MergeOneWorkbookImportInput,
 } from "@/lib/catalogue/mergeone-workbook-contract";
-import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { readArticleLayingValues } from "@/lib/estimates/assembly-article-link";
 import type { Database, Json } from "@/types/database";
@@ -222,8 +221,7 @@ async function loadKitSnapshot(
   ]);
   if (library.error) readFailed(library.error as PostgrestError, "Impossible de lire les ouvrages du fichier.");
   if (roles.error) readFailed(roles.error as PostgrestError, "Impossible de lire vos rôles de main-d’œuvre.");
-  type KitRow = KitPlanSnapshot["kits"][number];
-  const allKits = (library.data ?? []) as KitRow[];
+  const allKits = library.data ?? [];
   const ids = new Set(lookups.kitIds);
   const codes = new Set(lookups.kitCodes.map(workbookKey));
   const kits = new Map(allKits
@@ -325,7 +323,7 @@ export async function importMergeOneWorkbook(rawInput: MergeOneWorkbookImportInp
   const { data, error } = await plan.supabase.rpc("import_mergeone_workbook_batch", {
     p_tenant_id: plan.tenantId,
     p_payload: payload as unknown as Json,
-    p_source_name: nullable(input.source_name || null),
+    p_source_name: input.source_name || null,
   });
   if (error) throw mapImportError(error);
   return mergeOneImportResultSchema.parse(data);

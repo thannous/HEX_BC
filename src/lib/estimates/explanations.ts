@@ -1,4 +1,3 @@
-import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -861,7 +860,7 @@ async function persistExplanationSnapshot(input: {
 
   const insertPayload = {
     // The insert trigger sets it from the version.
-    tenant_id: nullable<string>(null),
+    tenant_id: null,
     project_id: input.projectId,
     version_id: input.payload.version_id,
     line_id: input.payload.line_id,

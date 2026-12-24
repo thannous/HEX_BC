@@ -1,5 +1,4 @@
 import { mapSupabaseError } from "@/lib/http/api-response";
-import { nullable } from "@/lib/supabase/nullable";
 import { applyTakeoffArrivalSelection } from "@/lib/takeoff/arrival-selection-server";
 import {
   TakeoffErrorCode,
@@ -69,7 +68,7 @@ export async function finalizeTakeoffResult(input: {
   const { data, error } = await input.supabase.rpc("finalize_local_takeoff_result", {
     p_job_id: input.job.id,
     p_tenant_id: input.job.tenant_id,
-    p_lease_token: nullable(input.job.processing_lease_token),
+    p_lease_token: input.job.processing_lease_token,
     p_completed_at: input.completedAt.toISOString(),
     p_model: input.model,
     p_prompt_version: input.promptVersion,

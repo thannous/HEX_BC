@@ -20,7 +20,6 @@ import {
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import type { AffaireAccess } from "@/lib/affaires/access-server";
 import { readIntakePdfDeposit } from "@/lib/affaires/intake-plan-revisions-server";
-import { filledByTrigger } from "@/lib/supabase/filled-by-trigger";
 import { isRecord } from "@/lib/value-guards";
 import { UPLOAD_SELECT, resolveSupabaseQuery, normalizeUploadRow, insertAffaireIntakeEvent } from "@/lib/affaires/intake-rows";
 
@@ -222,7 +221,7 @@ export async function createAffaireIntakeUpload(
     }>(
       context.supabase
         .from("affaire_intake_documents")
-        .insert(filledByTrigger<"affaire_intake_documents", "project_id">({
+        .insert({
           id: documentId,
           upload_id: upload.id,
           created_by: context.userId,
@@ -238,7 +237,7 @@ export async function createAffaireIntakeUpload(
           ...(bimSurvey && validation.valid && { classification_source: "manual" }),
           issues: validation.valid ? [] : [validation.error],
           extracted_metadata: metadata,
-        }))
+        })
     );
 
     if (insertError) {

@@ -138,8 +138,8 @@ describe("MergeOne workbook round trip", () => {
     expect(unknown.plan.sheets.find((sheet) => sheet.sheet === "articles")?.rows[0].errors).toEqual(["« Référence » est obligatoire."]);
   });
 
-  it("re-imports a kit whose stored unit is empty", async () => {
-    const kit = { ...kits.kits[0], unit: "" };
+  it.each([null, ""])("re-imports a kit whose stored unit is %j", async (unit) => {
+    const kit = { ...kits.kits[0], unit };
     const content = sampleWorkbookContent();
     content.rows = { kits: [kitExportRow({ ...kit, ds_cents: 190 })] };
     const { kitPlan } = await reimport(content, catalogue, { ...kits, kits: [kit] });
@@ -147,6 +147,10 @@ describe("MergeOne workbook round trip", () => {
       counts: { created: 0, updated: 0, unchanged: 1, errors: 0 }, rows: [],
     });
     expect(kitPlan.kits).toEqual([]);
+
+    content.rows = { kits: [kitExportRow({ ...kit, name: "Nourrice démo renommée", ds_cents: 190 })] };
+    const renamed = await reimport(content, catalogue, { ...kits, kits: [kit] });
+    expect(renamed.kitPlan.kits).toEqual([expect.objectContaining({ id: kit.id, name: "Nourrice démo renommée", unit })]);
   });
 
   it.each([

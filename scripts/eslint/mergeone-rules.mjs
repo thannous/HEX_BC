@@ -442,9 +442,27 @@ const noServerActionErrorText = {
   },
 };
 
+/** The variable a name stands for where it is read, or null when the file does not declare it. */
+const variableNamed = (scope, name) => {
+  for (let current = scope; current; current = current.upper) {
+    const variable = current.set.get(name);
+    if (variable) return variable;
+  }
+  return null;
+};
+
 const QUERY_METHODS = new Set([
-  "from", "rpc", "select", "insert", "update", "upsert", "eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "is", "in",
-  "contains", "containedBy", "overlaps", "match", "not", "or", "filter", "order", "limit", "range",
+  "rpc", "schema", "upsert", "eq", "neq", "like", "likeAllOf", "likeAnyOf", "ilike", "ilikeAllOf", "ilikeAnyOf", "regexMatch",
+  "regexIMatch", "isDistinct", "notIn", "containedBy", "overlaps", "rangeGt", "rangeGte", "rangeLt", "rangeLte", "rangeAdjacent",
+  "textSearch",
+]);
+/**
+ * Names that arrays, strings, hashes, schemas and elements have too: a query only when the chain starts at a client, or
+ * at a variable that its name calls a query (a filter helper receives one as a parameter).
+ */
+const QUERY_NAME = /(?:query|request|builder|client|supabase)$/iu;
+const SHARED_QUERY_METHODS = new Set([
+  "select", "insert", "update", "gt", "gte", "lt", "lte", "is", "in", "contains", "match", "not", "or", "filter", "order", "limit", "range",
 ]);
 
 /**
@@ -458,7 +476,7 @@ const noUncheckedQueryArgument = {
     schema: [],
     messages: {
       cast:
-        "Do not cast an argument of a database call to `{{type}}`: it hides a table, a column or a value the schema does not have. Use the generated types; see selectColumns, nullable and filledByTrigger in src/lib/supabase for a select list, a null argument and a column a trigger sets.",
+        "Do not cast an argument of a database call to `{{type}}`: it hides a table, a column or a value the schema does not have. Use the generated types. A select list: selectColumns (src/lib/supabase). A null that a function accepts, or a column that a trigger fills: NullableArguments and FilledOnInsert in src/types/database.ts, once the SQL says so.",
     },
   },
   create(context) {
@@ -466,7 +484,9 @@ const noUncheckedQueryArgument = {
     const inspect = (node) => {
       if (FUNCTIONS.has(node.type)) return;
       if (node.type === "TSAsExpression" || node.type === "TSTypeAssertion") {
-        const type = { TSNeverKeyword: "never", TSAnyKeyword: "any" }[node.typeAnnotation.type];
+        let annotation = node.typeAnnotation;
+        while (annotation.type === "TSArrayType" || annotation.type === "TSTypeOperator") annotation = annotation.elementType ?? annotation.typeAnnotation;
+        const type = { TSNeverKeyword: "never", TSAnyKeyword: "any" }[annotation?.type];
         if (type) context.report({ node: node.typeAnnotation, messageId: "cast", data: { type } });
       }
       // A call inside an argument or a receiver is inspected on its own visit.
@@ -476,8 +496,27 @@ const noUncheckedQueryArgument = {
         for (const child of [node[key]].flat()) if (child && typeof child.type === "string") inspect(child);
       }
     };
-    const isQueryCall = ({ callee }) =>
-      callee.type === "MemberExpression" && !callee.computed && QUERY_METHODS.has(callee.property.name);
+    /** `client.from(...)`, but `Array.from(...)`, `Buffer.from(...)` and the like belong to a class. */
+    const isFrom = (callee) => callee.property.name === "from" && !(callee.object.type === "Identifier" && /^[A-Z]/u.test(callee.object.name));
+    const startsAtClient = (node, seen = new Set()) => {
+      if (!node || seen.has(node)) return false;
+      seen.add(node);
+      if (["AwaitExpression", "TSAsExpression", "TSNonNullExpression", "ChainExpression"].includes(node.type)) {
+        return startsAtClient(node.argument ?? node.expression, seen);
+      }
+      if (node.type === "Identifier") {
+        const [definition] = variableNamed(context.sourceCode.getScope(node), node.name)?.defs ?? [];
+        return QUERY_NAME.test(node.name)
+          || definition?.type === "Variable" && definition.node.id.type === "Identifier" && startsAtClient(definition.node.init, seen);
+      }
+      if (node.type !== "CallExpression" || node.callee.type !== "MemberExpression") return false;
+      return isFrom(node.callee) || node.callee.property.name === "rpc" || startsAtClient(node.callee.object, seen);
+    };
+    const isQueryCall = ({ callee }) => {
+      if (callee.type !== "MemberExpression" || callee.computed) return false;
+      const { name } = callee.property;
+      return QUERY_METHODS.has(name) || isFrom(callee) || SHARED_QUERY_METHODS.has(name) && startsAtClient(callee.object);
+    };
     return {
       CallExpression(node) {
         if (!isQueryCall(node)) return;
@@ -488,7 +527,27 @@ const noUncheckedQueryArgument = {
   },
 };
 
+/** Without `<Database>`, the tables, the columns and the rows of a client are of any shape. */
+const noUntypedDatabaseClient = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: { bare: "Write `SupabaseClient<Database>` (@/types/database): without the schema, a client accepts every table and every column." },
+  },
+  create(context) {
+    return {
+      TSTypeReference(node) {
+        if (node.typeArguments || node.typeName.type !== "Identifier") return;
+        const [definition] = variableNamed(context.sourceCode.getScope(node), node.typeName.name)?.defs ?? [];
+        if (definition?.type === "ImportBinding" && definition.parent.source.value === "@supabase/supabase-js"
+          && definition.node.imported?.name === "SupabaseClient") context.report({ node, messageId: "bare" });
+      },
+    };
+  },
+};
+
 export const mergeoneRules = {
+  "no-untyped-database-client": noUntypedDatabaseClient,
   "no-unchecked-query-argument": noUncheckedQueryArgument,
   "no-server-action-error-text": noServerActionErrorText,
   "no-raw-disclosure": withBaseline({

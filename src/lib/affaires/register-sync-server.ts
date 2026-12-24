@@ -1,5 +1,4 @@
 import { documentStatus, previousSchedules, readDocumentDecision, type RegisterDocumentDecision } from "./register-documents";
-import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 
 import type { AffaireAccessProject } from "@/lib/affaires/access-server";
@@ -511,7 +510,7 @@ export async function syncAffaireRegisterMissingPieces(input: {
 /** Plan state is reread and written in one database transaction, never from a stale UI snapshot. */
 export async function syncAffairePlanGap(input: { projectId: string; actorUserId?: string | null }) {
   const { data, error } = await createServiceRoleClient().rpc("reconcile_affaire_plan_gap", {
-    p_project_id: input.projectId, p_actor_user_id: nullable(input.actorUserId ?? null),
+    p_project_id: input.projectId, p_actor_user_id: input.actorUserId ?? null,
   });
   if (error) throw mapSupabaseError(error, "Impossible de synchroniser les plans du dossier.");
   return data === true;

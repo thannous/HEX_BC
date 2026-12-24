@@ -38,7 +38,7 @@ type Context = Pick<AuthenticatedTakeoffContext, "supabase" | "tenantId">;
 
 type TakeoffLineRow = { id: string; job_id: string; source_file_name: string | null; source_page: number | null; source_document: unknown;
   is_excluded: boolean };
-type JobRow = { id: string; estimate_version_id: string; created_at: string; source_file_name: string | null; sources: unknown };
+type JobRow = { id: string; estimate_version_id: string | null; created_at: string; source_file_name: string | null; sources: unknown };
 
 const TAKEOFF_LINE_SELECT = "id,job_id,source_file_name,source_page,is_excluded,source_document:metadata->source_document";
 // Only the provenance keys estimateLineTakeoffItemIds reads, never the whole source_metadata.
@@ -89,7 +89,7 @@ async function readJobs(context: Context, ids: readonly string[]) {
     .select(JOB_SELECT, { count: "exact" })
     .eq("tenant_id", context.tenantId).in("id", chunk));
   if (error) readFailed(error, "Impossible de lire les métrés déjà au devis.");
-  return (data ?? []) as JobRow[];
+  return data ?? [];
 }
 
 const sourcesOf = (job: JobRow | undefined): PageDocumentSource[] | null => {
@@ -135,6 +135,7 @@ async function readPagesAlreadyInEstimate(context: Context, input: {
       own_line_count: page.own_estimate_item_ids.length })),
     jobs: [...named].flatMap((id) => {
       const job = jobs.get(id);
+      // Never without a version: an estimate line names a takeoff that was sent, and its version is then fixed.
       return job ? [{ id: job.id, estimate_version_id: job.estimate_version_id, created_at: job.created_at, source_file_name: job.source_file_name }] : [];
     }).sort((left, right) => left.created_at.localeCompare(right.created_at)),
     unidentified_item_ids: input.launchLines ? [] : result.unidentified_item_ids,

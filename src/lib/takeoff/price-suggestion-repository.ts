@@ -168,11 +168,10 @@ export async function insertTakeoffPriceSuggestion(input: {
 
 export async function insertTakeoffPriceSuggestionSources(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
-  rows: Array<Omit<PriceSuggestionSourceInsert, "project_id" | "version_id" | "takeoff_job_id" | "estimate_item_id">>;
+  rows: PriceSuggestionSourceInsert[];
 }) {
   return input.supabase.from("takeoff_price_suggestion_sources")
-    // The insert trigger sets the omitted columns from the suggestion.
-    .insert(input.rows as PriceSuggestionSourceInsert[]);
+    .insert(input.rows);
 }
 
 export async function readTakeoffPriceSuggestionForReview(input: PriceSuggestionDatabaseContext & {

@@ -3,7 +3,6 @@
 import { z } from "zod";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { conflict, forbidden } from "@/lib/http/api-error";
-import { nullable } from "@/lib/supabase/nullable";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
 import { readEstimateOutline } from "@/lib/takeoff/estimate-outline-server";
@@ -29,8 +28,8 @@ export async function settleReviewDecisionAction(input: z.infer<typeof settlemen
     if (!outline.canEdit || !outline.targetId || outline.revision !== revision || !pending) throw changed();
     const { data, error } = await createServiceRoleClient().rpc("review_takeoff_outline_answer", {
       p_tenant: tenantId, p_project: project, p_job: job, p_actor: userId, p_target: outline.targetId,
-      p_revision: revision, p_question: key, p_title: pending.title, p_source: nullable(pending.source),
-      p_section: pending.section, p_quantity: nullable(measure?.quantity ?? null), p_unit: nullable(measure?.unit ?? null),
+      p_revision: revision, p_question: key, p_title: pending.title, p_source: pending.source,
+      p_section: pending.section, p_quantity: measure?.quantity ?? null, p_unit: measure?.unit ?? null,
     });
     if (error) throw error;
     if (!data) throw changed();

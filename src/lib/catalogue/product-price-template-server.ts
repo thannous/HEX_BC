@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -675,7 +674,7 @@ export async function importProductPriceTemplate(
     target_tenant_id: plan.tenantId,
     expected_created_prices: prices.length,
     expected_retained_prices: retainedPrices,
-    source_name: nullable(input.source_name || null),
+    source_name: input.source_name || null,
     file_price_count: plan.priceRows.length,
   });
 

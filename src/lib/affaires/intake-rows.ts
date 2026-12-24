@@ -18,7 +18,6 @@ import {
   type AffaireIntakeExtractedMetadata,
   type AffaireIntakeUploadStatus,
 } from "@/lib/affaires/intake";
-import { filledByTrigger } from "@/lib/supabase/filled-by-trigger";
 import { isRecord, toStringOrNull } from "@/lib/value-guards";
 import { selectColumns } from "@/lib/supabase/select-columns";
 import type { Database, Json } from "@/types/database";
@@ -290,7 +289,7 @@ export async function insertAffaireIntakeEvent(input: {
 }) {
   const { error } = await resolveSupabaseQuery<{ error: unknown }>(
     input.supabase.from("affaire_intake_events")
-      .insert(filledByTrigger<"affaire_intake_events", "project_id">({
+      .insert({
         ...(input.receiptId && { id: input.receiptId }),
         upload_id: input.uploadId ?? null,
         document_id: input.documentId ?? null,
@@ -299,7 +298,7 @@ export async function insertAffaireIntakeEvent(input: {
         reason: input.reason ?? null,
         before_payload: input.beforePayload ?? null,
         after_payload: input.afterPayload ?? null,
-      }))
+      })
   );
 
   if (error) {

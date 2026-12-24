@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { currentDocumentDecision, documentSummary, previousSchedules } from "./register-documents";
 import { badRequest, conflict, mapSupabaseError } from "@/lib/http/api-response";
-import { filledByTrigger } from "@/lib/supabase/filled-by-trigger";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database, Json } from "@/types/database";
 
@@ -281,14 +280,14 @@ export async function insertAffaireRegisterEvent(input: {
   beforePayload?: Json | null;
   afterPayload?: Json | null;
 }) {
-  const { error } = await input.supabase.from("affaire_register_events").insert(filledByTrigger<"affaire_register_events", "project_id">({
+  const { error } = await input.supabase.from("affaire_register_events").insert({
     entry_id: input.entryId,
     actor_user_id: input.actorUserId ?? null,
     event_type: input.eventType,
     reason: input.reason ?? null,
     before_payload: input.beforePayload ?? null,
     after_payload: input.afterPayload ?? null,
-  }));
+  });
 
   if (error) {
     throw mapSupabaseError(error, "Impossible d'historiser l'action du registre.");

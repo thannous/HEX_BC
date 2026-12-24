@@ -1,7 +1,6 @@
 import "server-only";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
-import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import {
@@ -38,10 +37,10 @@ export async function invokeApplyTakeoffRpc(input: {
     {
       p_job_id: input.args.job_id,
       p_strategy: input.args.strategy,
-      p_target_section_id: nullable(input.args.target_section_id),
+      p_target_section_id: input.args.target_section_id,
       p_mapping_plan: input.args.mapping_plan,
       p_page_decisions: (input.args.page_decisions ?? []) as unknown as Json,
-      p_dpgf_authorization_token: nullable(input.args.dpgf_authorization_token ?? null),
+      p_dpgf_authorization_token: input.args.dpgf_authorization_token ?? null,
     }
   );
 }

@@ -49,7 +49,7 @@ import {
   type TakeoffDispatchOutcome,
   type TakeoffDispatchStatus,
 } from "@/lib/takeoff/types";
-import { columnsOf, selectColumns } from "@/lib/supabase/select-columns";
+import { columnsOf, selectColumns, type SelectList } from "@/lib/supabase/select-columns";
 
 const DEFAULT_TAKEOFF_JOBS_LIST_LIMIT = 20;
 
@@ -347,8 +347,8 @@ const lineSummarySchema = takeoffJobItemSchema.pick({
 const lineSummary = {
   columns: columnsOf<"takeoff_items">(lineSummarySchema.keyof().options),
   parse: (row: unknown) => parseWithSchema(lineSummarySchema, row, "Données takeoff_items invalides en base."),
-};
-const fullItem = { columns: TAKEOFF_ITEMS_SELECT, parse: normalizeTakeoffItemRow };
+} satisfies ItemProjection<unknown>;
+const fullItem = { columns: TAKEOFF_ITEMS_SELECT, parse: normalizeTakeoffItemRow } satisfies ItemProjection<unknown>;
 
 export type TakeoffJobDetailRow = {
   id: string;
@@ -541,13 +541,14 @@ export async function getTakeoffJobDetailByIdOrThrow(input: {
   });
 }
 
-type Projection<T> = { columns: string; parse: (value: unknown) => T };
+type ResultProjection<T> = { columns: SelectList<"takeoff_results">; parse: (value: unknown) => T };
+type ItemProjection<T> = { columns: SelectList<"takeoff_items">; parse: (value: unknown) => T };
 
 async function getTakeoffResultByJobId<T>(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
   tenantId: string;
   jobId: string;
-}, projection: Projection<T>): Promise<T | null> {
+}, projection: ResultProjection<T>): Promise<T | null> {
   const { data, error } = await input.supabase
     .from("takeoff_results")
     .select(projection.columns)
@@ -591,7 +592,7 @@ type JobItemsInput = Parameters<typeof readTakeoffApplyItems>[0];
 /** Revision, conversion and DPGF comparisons need all items in chronological order.
  * The authenticated reader checks this job's scope once per statement
  * and each item's result membership (like the takeoff_items select policy). */
-async function loadJobItems(input: JobItemsInput, columns: string) {
+async function loadJobItems(input: JobItemsInput, columns: SelectList<"takeoff_items">) {
   // readAllRows appends id as the tie-breaker and checks exact counts and unique IDs.
   const { data, error } = await readAllRows(
     () => readTakeoffApplyItems(input).select(columns).order("created_at", { ascending: true }),
@@ -623,7 +624,7 @@ export function listTakeoffLineSummaries(input: ItemPage) {
   return readItemPage(input, lineSummary);
 }
 
-async function readItemPage<Row>(input: ItemPage, projection: Projection<Row>) {
+async function readItemPage<Row>(input: ItemPage, projection: ItemProjection<Row>) {
   const { data, count, error } = await readTakeoffApplyItems(input)
     .select(projection.columns)
     .order("created_at", { ascending: true })
@@ -1044,8 +1045,8 @@ export async function readTakeoffJobSummary(auth: AuthenticatedTakeoffContext, j
 async function readJobPage<T, Row>(
   jobId: string,
   input: GetTakeoffJobDetailsQuery,
-  resultProjection: Projection<T> | null,
-  itemProjection: Projection<Row>
+  resultProjection: ResultProjection<T> | null,
+  itemProjection: ItemProjection<Row>
 ) {
   const auth = await getAuthenticatedTakeoffContext();
   const limit = input.items_limit ?? DEFAULT_TAKEOFF_JOB_ITEMS_LIMIT;

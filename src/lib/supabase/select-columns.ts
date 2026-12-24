@@ -20,9 +20,17 @@ export function selectColumns<const Columns extends readonly string[]>(...column
 }
 
 /**
+ * A select list of this table, written away from its `.select()`: a parameter, a property, or `satisfies` on a constant.
+ * To the compiler it is a string; `npm run check:database-queries` reads the columns of every text given to it, and
+ * refuses it in a query on another table.
+ */
+export type SelectList<Table extends keyof Tables> = Table extends unknown ? string : never;
+
+/**
  * The select list of names known at run time only, such as the keys of the schema that parses the rows. The names are
- * checked against the table; the rows are not typed, their schema is what reads them.
+ * checked against the table; the rows are not typed, their schema is what reads them. That the query is on this table
+ * is checked by `npm run check:database-queries`, not by the compiler.
  */
 export function columnsOf<Table extends keyof Tables>(columns: readonly (keyof Tables[Table]["Row"] & string)[], separator = ", ") {
-  return columns.join(separator);
+  return columns.join(separator) as SelectList<Table>;
 }

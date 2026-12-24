@@ -647,7 +647,7 @@ describe("listActivityCenterJobs", () => {
   });
 
   // A refused enrichment looked like « none » and nothing said it: the list still loads, and the server's log names it.
-  it("loads the list and logs each enrichment the database refuses", async () => {
+  it("loads the list and logs each read the database refuses", async () => {
     const supabase = createSupabaseMock();
     const answer = supabase.from.getMockImplementation()!;
     const refused = ["takeoff_dpgf_review_decisions", "takeoff_dpgf_links", "estimate_items"];
@@ -662,7 +662,10 @@ describe("listActivityCenterJobs", () => {
     try {
       const { jobs } = await listActivityCenterJobs({ project_id: PROJECT_ID });
       expect(jobs.find((job) => job.jobId === JOB_A_ID)).toMatchObject({ coveragePercent: null, exceptionCount: 0, itemCount: 2 });
-      expect(logged.mock.calls).toEqual(["review_decisions", "dpgf_links", "dpgf_target_lines"].map((enrichment, index) => [
+      const [blocking, ...enrichments] = logged.mock.calls;
+      expect(blocking).toEqual(["takeoff.review_exceptions.read_failed",
+        { tenant_id: TENANT_ID, code: "42703", message: `column ${refused[0]}.fictive does not exist` }]);
+      expect(enrichments).toEqual(["review_decisions", "dpgf_links", "dpgf_target_lines"].map((enrichment, index) => [
         "takeoff.activity_center.enrichment_failed", { enrichment, tenant_id: TENANT_ID, code: "42703", message: `column ${refused[index]}.fictive does not exist` }]));
     } finally {
       logged.mockRestore();

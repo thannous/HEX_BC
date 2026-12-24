@@ -1,5 +1,4 @@
 import "server-only";
-import { nullable } from "@/lib/supabase/nullable";
 import { readDefaultOnTakeoffFlag } from "@/lib/takeoff/default-on-flags";
 
 import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
@@ -732,7 +731,7 @@ export async function evaluateTakeoffRulesForDestination(input: {
   }
   const { data: contextData, error: contextError } = await supabase.rpc("read_takeoff_send_context", {
     p_tenant_id: input.tenantId, p_project_id: input.projectId, p_job_id: input.jobId,
-    p_version_id: nullable(input.destinationVersionId) });
+    p_version_id: input.destinationVersionId });
   const parsedContext = TakeoffSendContextSchema.safeParse(contextData);
   if (contextError || !parsedContext.success) failed("Impossible de lire les autres plans de l’affaire pour les règles.", contextError);
   const context = parsedContext.data;

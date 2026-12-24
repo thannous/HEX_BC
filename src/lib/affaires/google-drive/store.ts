@@ -5,7 +5,6 @@ import { z } from "zod";
 import type { AffaireAccess } from "@/lib/affaires/access-server";
 import { intakeCurrentBriefActive, readIntakeBriefState } from "@/lib/affaires/intake-current-brief-server";
 import { withoutIntakeReservation, createEmptyAffaireIntakeExtractedMetadata, isAffaireIntakeAnalysisStale, isAffaireIntakeReanalysisPending } from "@/lib/affaires/intake";
-import { filledByTrigger } from "@/lib/supabase/filled-by-trigger";
 import { readAllRows } from "@/lib/supabase/read-all";
 import type { Database } from "@/types/database";
 import { driveFileUrl, driveFolderUrl, type DriveFile, type DriveFolderLink, type DriveLinkResult,
@@ -201,19 +200,19 @@ export async function linkDriveFiles(access: Access, input: { connectionId: stri
   const upload = await database(access).from("affaire_intake_uploads").insert({ id: uploadId, project_id: project.id,
     created_by: context.userId, status: "deposited" });
   if (upload.error) throw internalError("Impossible de préparer les liens Drive.");
-  await database(access).from("affaire_intake_events").insert(filledByTrigger<"affaire_intake_events", "project_id">({ upload_id: uploadId, actor_user_id: context.userId,
-    event_type: "upload.created", after_payload: { status: "deposited", file_count: candidates.length, drive: { provider: "google_drive" } } }));
+  await database(access).from("affaire_intake_events").insert({ upload_id: uploadId, actor_user_id: context.userId,
+    event_type: "upload.created", after_payload: { status: "deposited", file_count: candidates.length, drive: { provider: "google_drive" } } });
   let linked = 0;
   for (const { file, folder } of candidates) {
     const documentId = randomUUID();
-    const inserted = await database(access).from("affaire_intake_documents").insert(filledByTrigger<"affaire_intake_documents", "project_id">({
+    const inserted = await database(access).from("affaire_intake_documents").insert({
       id: documentId, upload_id: uploadId, created_by: context.userId, storage_path: null, file_name: file.name,
       mime_type: file.mimeType, size_bytes: Number(file.size), upload_status: "uploaded", classification_status: "awaiting_launch",
       document_kind: "a_classer", issues: [], extracted_metadata: createEmptyAffaireIntakeExtractedMetadata(),
       source_provider: "google_drive", drive_connection_id: input.connectionId, drive_file_id: file.id,
       drive_folder_id: folder?.id ?? null, drive_folder_name: folder?.name ?? null,
       drive_shared_drive_id: file.driveId ?? null, drive_revision: file.version ?? null, drive_modified_time: file.modifiedTime ?? null,
-    }));
+    });
     if (inserted.error) {
       // The active-link index settles a concurrent selection of the same file.
       results.push(inserted.error.code === "23505"
@@ -222,9 +221,9 @@ export async function linkDriveFiles(access: Access, input: { connectionId: stri
       continue;
     }
     linked += 1;
-    await database(access).from("affaire_intake_events").insert(filledByTrigger<"affaire_intake_events", "project_id">({ upload_id: uploadId, document_id: documentId, actor_user_id: context.userId,
+    await database(access).from("affaire_intake_events").insert({ upload_id: uploadId, document_id: documentId, actor_user_id: context.userId,
       event_type: "document.uploaded", after_payload: { drive: { provider: "google_drive", fileId: file.id, revision: file.version ?? null,
-        folderId: folder?.id ?? null } } }));
+        folderId: folder?.id ?? null } } });
     results.push({ fileId: file.id, name: file.name, status: "linked", message: "Lien enregistré. En attente de lancement.", documentId });
   }
   if (!linked) {

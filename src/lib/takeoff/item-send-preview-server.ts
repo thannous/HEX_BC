@@ -1,6 +1,5 @@
 import "server-only";
 
-import { nullable } from "@/lib/supabase/nullable";
 import type { RevisionChange } from "@/lib/takeoff/contribution-revision-contracts";
 import { revisionAdditionAnswers } from "@/lib/takeoff/contribution-revision-planning";
 import { createHash } from "node:crypto";
@@ -332,7 +331,7 @@ async function readStamps(service: Service, ctx: Context, input: { projectId: st
     peers = data;
   }
   const { data: context, error: contextError } = await service.rpc("read_takeoff_send_context", { p_tenant_id: ctx.tenantId,
-    p_project_id: input.projectId, p_job_id: input.jobId, p_version_id: nullable(input.versionId) });
+    p_project_id: input.projectId, p_job_id: input.jobId, p_version_id: input.versionId });
   const parsed = TakeoffSendContextSchema.safeParse(context);
   if (contextError || !parsed.success) failed(contextError, "Impossible de lire les autres plans de l’affaire.", input.jobId);
   return { job: job as string | null, peers, context: parsed.data.stamps };

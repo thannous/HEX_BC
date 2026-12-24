@@ -641,14 +641,10 @@ async function listDirectionPlansMetricsByProjectId(
     return metricsByProjectId;
   }
 
-  const countRows = async (table: "takeoff_dpgf_links" | "takeoff_dpgf_review_decisions" | "estimate_items",
-    column: "takeoff_job_id" | "version_id", ids: string[], message: string) => {
-    const rows = await readInBatches<Record<string, string>>(ids, message, (batch) =>
-      readAllRows(() => context.supabase
-        .from(table)
-        .select(`${column}, id`, { count: "exact" })
-        .eq("tenant_id", context.tenantId)
-        .in(column, batch)));
+  const { supabase, tenantId } = context;
+  const countRows = async (column: "takeoff_job_id" | "version_id", ids: string[], message: string,
+    read: Parameters<typeof readInBatches>[2]) => {
+    const rows = await readInBatches<Record<string, string>>(ids, message, read);
     const counts = new Map<string, number>();
     for (const row of rows) {
       counts.set(row[column], (counts.get(row[column]) ?? 0) + 1);
@@ -658,9 +654,15 @@ async function listDirectionPlansMetricsByProjectId(
   const jobIds = jobs.map((job) => job.jobId);
   const versionIds = [...new Set(jobs.map((job) => job.versionId))];
   const [linkCountByJobId, decisionCountByJobId, estimateItemCountByVersionId] = await Promise.all([
-    countRows("takeoff_dpgf_links", "takeoff_job_id", jobIds, "Impossible de charger la couverture DPGF direction."),
-    countRows("takeoff_dpgf_review_decisions", "takeoff_job_id", jobIds, "Impossible de charger les exceptions DPGF direction."),
-    countRows("estimate_items", "version_id", versionIds, "Impossible de charger les lignes DPGF direction."),
+    countRows("takeoff_job_id", jobIds, "Impossible de charger la couverture DPGF direction.", (batch) =>
+      readAllRows(() => supabase.from("takeoff_dpgf_links").select("takeoff_job_id, id", { count: "exact" })
+        .eq("tenant_id", tenantId).in("takeoff_job_id", batch))),
+    countRows("takeoff_job_id", jobIds, "Impossible de charger les exceptions DPGF direction.", (batch) =>
+      readAllRows(() => supabase.from("takeoff_dpgf_review_decisions").select("takeoff_job_id, id", { count: "exact" })
+        .eq("tenant_id", tenantId).in("takeoff_job_id", batch))),
+    countRows("version_id", versionIds, "Impossible de charger les lignes DPGF direction.", (batch) =>
+      readAllRows(() => supabase.from("estimate_items").select("version_id, id", { count: "exact" })
+        .eq("tenant_id", tenantId).in("version_id", batch))),
   ]);
 
   for (const { jobId, projectId, versionId } of jobs) {

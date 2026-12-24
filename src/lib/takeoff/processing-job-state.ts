@@ -1,4 +1,3 @@
-import { nullable } from "@/lib/supabase/nullable";
 import { usesExplicitTakeoffPayment } from "@/lib/takeoff/payment-mandate-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { TAKEOFF_PROCESSING_LEASE_TTL_SECONDS } from "@/lib/takeoff/constants";
@@ -228,7 +227,7 @@ export async function recordLocalTakeoffFailure(input: {
   const { data, error } = await input.supabase.rpc("record_local_takeoff_failure", {
     p_job_id: input.job.id,
     p_tenant_id: input.job.tenant_id,
-    p_lease_token: nullable(input.job.processing_lease_token),
+    p_lease_token: input.job.processing_lease_token,
     p_failure: {
       completed_at: input.completedAtIso,
       duration_ms: input.durationMs,

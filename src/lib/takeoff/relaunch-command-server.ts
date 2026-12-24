@@ -6,7 +6,6 @@ import { conflict } from "@/lib/http/api-response";
 import { assertLocalChatGptHost } from "@/lib/ai/chatgpt-local-auth";
 import { getConfirmedTakeoffExecutionOwner } from "@/lib/ai/chatgpt-takeoff";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
-import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
@@ -98,7 +97,7 @@ export async function launchTakeoffRelaunch(input: {
   const command = { p_tenant_id: context.tenantId, p_project_id: input.projectId, p_actor: context.userId,
     p_intent_key: input.intentKey, p_intent: intent,
     // None for a first analysis.
-    p_predecessor_job_id: nullable(input.predecessorJobId ?? null),
+    p_predecessor_job_id: input.predecessorJobId ?? null,
     p_plan_set_id: input.planSetId, p_preparation_revision: input.preparationRevision };
   // The command's receipt first, before any read of the plan set: a double click or a replay gets what it answered
   // whatever changed since, the activation included. A command naming its plans has one identity, scoped to them; one

@@ -1,4 +1,3 @@
-import { nullable } from "@/lib/supabase/nullable";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -551,7 +550,7 @@ export async function listActivityCenterJobs(
       p_project_id: input.project_id,
       p_limit: Math.trunc(limit) + 1,
       p_offset: jobId ? 0 : Math.min(Math.trunc(completionsOffset), 2_147_483_647),
-      p_job_id: nullable(jobId),
+      p_job_id: jobId,
     }),
   ]);
   if (completionResult.error) throw mapSupabaseError(completionResult.error, "Impossible de charger les fins d’analyse.");

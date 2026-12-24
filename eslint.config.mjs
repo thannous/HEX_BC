@@ -93,7 +93,7 @@ const eslintConfig = defineConfig([
     // Every query is checked against the generated types. The list of exceptions is empty; an entry names its reason.
     files: ["src/**/*.{ts,tsx}"],
     ignores: [...testSources, "src/**/*.test-utils.{ts,tsx}"],
-    rules: { "mergeone/no-unchecked-query-argument": "error" },
+    rules: { "mergeone/no-unchecked-query-argument": "error", "mergeone/no-untyped-database-client": "error" },
   },
   {
     files: testSources,

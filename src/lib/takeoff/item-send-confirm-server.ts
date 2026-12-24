@@ -40,7 +40,7 @@ import type { Json } from "@/types/database";
 // reads each part again, derives the identity, what is replaced and the pages written, and binds what only the server
 // computes (the mapping rules' projection, the first draft's settings) by comparison.
 
-type Receipt = { id: string; job_id: string; project_id: string; actor_id: string; write_plan: unknown; result: unknown };
+type Receipt = { id: string; job_id: string | null; project_id: string; actor_id: string; write_plan: unknown; result: unknown };
 
 const conflict = (jobId: string, guard: string, message: string, retryable = false) => new TakeoffError({ status: 409,
   code: TakeoffErrorCode.CONFLICT, message, details: { guard }, retryable, jobId });
@@ -204,7 +204,7 @@ async function readReceipt(ctx: Context, requestId: string, jobId: string): Prom
     throw toTakeoffError(mapSupabaseError(error, "Impossible de vérifier l’envoi déjà confirmé."),
       { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
   }
-  return (data ?? null) as Receipt | null;
+  return data;
 }
 
 /**
@@ -217,7 +217,7 @@ async function replayOf(ctx: Context, receipt: Receipt, jobId: string, request: 
       + `et l’affaire ne doit pas être archivée. ${NOTHING}`, 403);
   }
   const plan = receipt.write_plan as ItemSendWritePlan;
-  if ((plan.version === 2 && request.contract_version !== 2) || (plan.measure_confirmations?.length && !request.measure_reviews_checked) || receipt.actor_id.toLowerCase() !== ctx.userId.toLowerCase() || receipt.job_id.toLowerCase() !== jobId.toLowerCase()
+  if ((plan.version === 2 && request.contract_version !== 2) || (plan.measure_confirmations?.length && !request.measure_reviews_checked) || receipt.actor_id.toLowerCase() !== ctx.userId.toLowerCase() || receipt.job_id?.toLowerCase() !== jobId.toLowerCase()
     || plan.choices_sha256 !== itemSendChoicesDigest(request) || itemSendPlanDigest(plan) !== request.plan_digest) {
     throw conflict(jobId, "item_send_request_conflict", `Cette confirmation a déjà servi à un autre envoi. ${AGAIN}`);
   }

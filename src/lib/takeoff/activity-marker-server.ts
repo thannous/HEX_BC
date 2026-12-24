@@ -107,7 +107,8 @@ async function readMarkerRow(tenantId: string, projectId: string) {
     "document_last:affaire_intake_documents!affaire_intake_documents_project_id_fkey(updated_at)",
     // The brief's state: the zone offers to launch a brief confirmed without a request (never its text).
     "brief:affaire_briefs!affaire_briefs_project_id_fkey(status)",
-    // Typing this list costs 45 s of type checking: its columns stay unchecked, and MarkerRow describes the answer.
+    // Typing this list costs 45 s of type checking: MarkerRow describes the answer, and
+    // `npm run check:database-queries` reads the columns.
   ].join(", ") as "id")
     .eq("tenant_id", tenantId).eq("id", projectId)
     .in("open.state", [...OPEN_STATES])

@@ -1,4 +1,5 @@
 import { readAllRows } from "@/lib/supabase/read-all";
+import type { SelectList } from "@/lib/supabase/select-columns";
 import { getAuthenticatedTenantContext, readAuthenticatedUser, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { ApiError, badRequest, conflict, internalError, payloadTooLarge, unauthorized } from "@/lib/http/api-response";
 
@@ -105,7 +106,7 @@ function referenceSearchPattern(value: string) {
     .join("");
 }
 
-function filteredOrders<Columns extends string>({ supabase, tenantId }: CompanyScope, query: OrdersListQueryInput, columns: Columns) {
+function filteredOrders<Columns extends SelectList<"purchase_orders">>({ supabase, tenantId }: CompanyScope, query: OrdersListQueryInput, columns: Columns) {
   // An empty embed is used only for EXISTS/NOT EXISTS. Keeping it separate
   // from the count embed also handles orders with zero children correctly.
   let request = supabase.from("purchase_orders")

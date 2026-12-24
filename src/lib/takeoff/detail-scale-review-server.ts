@@ -1,6 +1,5 @@
 import "server-only";
 
-import { nullable } from "@/lib/supabase/nullable";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
@@ -54,7 +53,7 @@ export async function readDetailScaleWarnings(auth: AuthenticatedTakeoffContext,
   // The job itself was already authorized. Use the send's plan revisions and locations only for pages read by the member.
   const readSendContext = async (projectId: string) => {
     const { data, error } = await createServiceRoleClient().rpc("read_takeoff_send_context", {
-      p_tenant_id: tenantId, p_project_id: projectId, p_job_id: job.id, p_version_id: nullable(versionId),
+      p_tenant_id: tenantId, p_project_id: projectId, p_job_id: job.id, p_version_id: versionId,
     });
     if (error) throw error;
     return TakeoffSendContextSchema.parse(data);
