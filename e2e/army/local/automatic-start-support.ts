@@ -2,7 +2,7 @@ import { redactOutput } from "../../../scripts/tester-army/local-recipe-common.m
 import { querySql } from "./calculation-gate-support";
 
 // The automatic start of the takeoff (migration 20261121170448_takeoff_launch_requests.sql) on the owned stack of a
-// local campaign: its activation, and the rows a journey reads to count requests, jobs, notices and payers.
+// local campaign: the rows a journey reads to count requests, jobs, notices and payers.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -12,7 +12,7 @@ async function readJson<T>(sql: string): Promise<T> {
 }
 
 export type OwnedLaunchRequest = {
-  id: string; origin: string; state: string; reason_code: string | null; confirmed_by: string | null; payer_id: string | null;
+  id: string; intent_key: string; origin: string; state: string; reason_code: string | null; confirmed_by: string | null; payer_id: string | null;
   mandate_kind: string | null; execution_host_id: string | null; outcome: string | null;
   units_expected: number | null; units_failed: number; units_not_started: number; manifest_plans: string[] | null;
 };
@@ -28,8 +28,8 @@ export async function ownedPlanChoices(projectId: string) {
 
 export async function readOwnedLaunchRequests(projectId: string) {
   if (!UUID.test(projectId)) throw new Error("Invalid fixture affaire.");
-  return readJson<OwnedLaunchRequest[]>(`select coalesce(json_agg(json_build_object('id', r.id, 'origin', r.origin, 'state', r.state,
-    'reason_code', r.reason_code, 'confirmed_by', r.confirmed_by, 'payer_id', r.payer_id,
+  return readJson<OwnedLaunchRequest[]>(`select coalesce(json_agg(json_build_object('id', r.id, 'intent_key', r.intent_key,
+    'origin', r.origin, 'state', r.state, 'reason_code', r.reason_code, 'confirmed_by', r.confirmed_by, 'payer_id', r.payer_id,
     'mandate_kind', r.mandate_kind, 'execution_host_id', r.execution_host_id, 'outcome', r.outcome, 'units_expected', r.units_expected,
     'units_failed', r.units_failed, 'units_not_started', r.units_not_started,
     'manifest_plans', (select json_agg(plan ->> 'plan_file_id') from jsonb_array_elements(r.manifest -> 'plans') plan))

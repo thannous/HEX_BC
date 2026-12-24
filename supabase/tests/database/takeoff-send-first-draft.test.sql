@@ -70,21 +70,20 @@ create function pg_temp.sign_out() returns void language sql as $$
 $$;
 
 -- Jobs A (plan A) and B (plan B, a later preparation revision) on the affaire without estimate, A2 a second job of A's
--- very launch, C on the affaire whose version is issued; admitted as M1 admits them.
+-- very launch, C on the affaire whose version is issued. Launched before the automatic start was activated, outside any
+-- request: no writer creates such an analysis any more, so they are seeded without their triggers.
 create function pg_temp.admit(n integer, project integer, plan_set integer) returns void language sql as $$
-  select null::void from public.admit_prepared_takeoff_job(jsonb_build_object(
-    'id', pg_temp.fixture(n), 'tenant_id', pg_temp.fixture(10), 'project_id', pg_temp.fixture(project),
-    'plan_set_id', pg_temp.fixture(plan_set), 'level', 'C', 'created_by', pg_temp.fixture(1),
-    'execution_provider', 'chatgpt_local', 'execution_host_id', 'urn:uuid:ab230000-0000-4000-8000-000000000090',
-    'processing_strategy', 'sync',
-    'preparation_snapshot', (select confirmed_snapshot from public.takeoff_preparations where project_id = pg_temp.fixture(project))))
+  insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, created_by, execution_provider, execution_host_id,
+    processing_strategy, preparation_snapshot)
+  select pg_temp.fixture(n), pg_temp.fixture(10), pg_temp.fixture(project), pg_temp.fixture(plan_set), 'C', pg_temp.fixture(1),
+    'chatgpt_local', 'urn:uuid:ab230000-0000-4000-8000-000000000090', 'sync', confirmed_snapshot
+  from public.takeoff_preparations where project_id = pg_temp.fixture(project)
 $$;
-select pg_temp.sign_in(1);
-set local role authenticated;
+set local session_replication_role = replica;
 select pg_temp.admit(61, 20, 40);
 select pg_temp.admit(65, 20, 40);
 select pg_temp.admit(63, 21, 41);
-reset role;
+set local session_replication_role = origin;
 update public.takeoff_preparations as prep set revision = 2, draft = next.draft,
   confirmed_snapshot = jsonb_set(jsonb_set(prep.confirmed_snapshot, '{preparation_revision}', '2'), '{preparation}', next.draft)
 from (select jsonb_set(prep_row.draft, '{sources}', jsonb_build_array(jsonb_build_object('document_id', f.id, 'kind', 'plan',
@@ -93,10 +92,9 @@ from (select jsonb_set(prep_row.draft, '{sources}', jsonb_build_array(jsonb_buil
   from public.takeoff_preparations prep_row, public.plan_files f
   where prep_row.project_id = pg_temp.fixture(20) and f.id = pg_temp.fixture(52)) as next
 where prep.project_id = pg_temp.fixture(20);
-set local role authenticated;
+set local session_replication_role = replica;
 select pg_temp.admit(62, 20, 42);
-reset role;
-select pg_temp.sign_out();
+set local session_replication_role = origin;
 update public.takeoff_jobs set status = 'completed'
 where id in (pg_temp.fixture(61), pg_temp.fixture(62), pg_temp.fixture(63), pg_temp.fixture(65));
 insert into public.takeoff_results(id, tenant_id, job_id) values
@@ -805,11 +803,9 @@ from (select jsonb_build_object('schema_version', 1,
     'sources', jsonb_build_array(jsonb_build_object('document_id', f.id, 'kind', 'plan', 'active', true, 'confirmed', true,
       'plan_set_id', f.plan_set_id, 'file_path', f.file_path, 'page_count', f.page_count, 'source_updated_at', f.updated_at))) as draft
   from public.plan_files f where f.id = pg_temp.fixture(53)) as plan;
-select pg_temp.sign_in(1);
-set local role authenticated;
+set local session_replication_role = replica;
 select pg_temp.admit(66, 22, 43);
-reset role;
-select pg_temp.sign_out();
+set local session_replication_role = origin;
 update public.takeoff_jobs set status = 'completed' where id = pg_temp.fixture(66);
 insert into public.takeoff_results(id, tenant_id, job_id) values (pg_temp.fixture(76), pg_temp.fixture(10), pg_temp.fixture(66));
 insert into public.takeoff_items(id, tenant_id, job_id, result_id, designation, quantity, unit, evidence, source_file_name,

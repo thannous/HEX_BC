@@ -484,10 +484,10 @@ insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, stat
 values ('71000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001',
   '40000000-0000-4000-8000-000000000001', 'A', 'pending', 'chatgpt_local',
   'urn:uuid:71000000-0000-4000-8000-000000000002', 'sync');
-select is((select count(*)::integer from public.claim_local_takeoff_job(
+select is((select count(*)::integer from public.claim_observed_local_takeoff_job(
   '71000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001',
   'urn:uuid:71000000-0000-4000-8000-000000000002', '2026-08-12 08:00:00+00',
-  '71000000-0000-4000-8000-000000000003', '2026-08-12 08:30:00+00', 'fixture', 'fixture')),
+  '71000000-0000-4000-8000-000000000003', '2026-08-12 08:30:00+00', 'fixture', 'fixture', 'pending', 0)),
   1, 'the local fixture acquires its processing lease');
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, status, processing_strategy, started_at, processing_lease_token, processing_lease_expires_at)
 values ('71000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001',

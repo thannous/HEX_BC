@@ -11,23 +11,17 @@
 --    waits for the renewal, then finds the Mac held again and starts nothing; one live lease on the Mac.
 -- 6. Two units of one request reach for its last balance at once (a second process read one without the Mac): one call
 --    is reserved, the unit that does not hold the Mac reserves none.
--- 7. With lot 2's activations on and one analysis per plan withdrawn, M3's orders (20261121020321): the hosted recovery
---    takes the tenant's admission lock, then closes an overdue retry outside any request, while a released worker's direct
---    claim (claim_local_takeoff_job) holds that retry's row and takes the same lock after its write. A third process holds
---    the affaire's command key, which the claim's restart guard (20261121193413) takes while it holds the row, so that the
---    recovery owns the tenant's lock before the claim reaches it. They deadlock, and PostgreSQL rolls one back whole: M3's
---    order, not this migration's (it is not changed here).
--- 8. One analysis per plan active again: a retry of an analysis outside any request, claimed through the Mac's slot, against
+-- 7. A retry of an analysis outside any request, claimed through the Mac's slot, against
 --    a command naming it (20261121193413's restart guard). The claim takes the Mac's lock, the job, the slot, then the
 --    affaire's command key and its automatic request; the command takes the job (a key share), then the key. While a third
 --    process holds the key, the claim waits for it holding the job and the slot, and the command waits for the job holding
 --    nothing: no cycle. The command is answered with the analysis the claim started.
--- 9. A job outside one analysis per plan whose lease lapsed renews with its earlier clock while a plan takes the Mac: the
+-- 8. A job outside one analysis per plan whose lease lapsed renews with its earlier clock while a plan takes the Mac: the
 --    renewal waits for the slot's row, then finds the Mac taken and is refused; one live lease on the Mac.
--- 10. A stop on a request that has just closed, against a reread naming one of its jobs (the affaire's automatic request
+-- 9. A stop on a request that has just closed, against a reread naming one of its jobs (the affaire's automatic request
 --    held, then a key share on the job through the new request's foreign key): the stale stop answers at once and takes
 --    no lock; a stop of a running request holds its jobs without excluding that key share. Neither deadlocks.
--- 11. A Mac's first slotted claim, its slot's row inserted and uncommitted, against the renewal with an earlier clock of a
+-- 10. A Mac's first slotted claim, its slot's row inserted and uncommitted, against the renewal with an earlier clock of a
 --    job that never took the slot: the renewal waits for that row, then finds the Mac taken and is refused.
 -- Isolation justified: these interleavings exist only across sessions, which no journey drives deterministically. Each
 -- held transaction is stopped at a named point; the waits are bounded conditions. All values are fictional.
@@ -58,8 +52,6 @@ insert into auth.users (instance_id, id, aud, role, email, encrypted_password, e
 values ('00000000-0000-0000-0000-000000000000', 'd5200000-0000-4000-8000-000000000001', 'authenticated', 'authenticated',
   'plan-race-1@example.test', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now(), '', '', '', '');
 update public.tenant_memberships set role = 'engineer' where user_id = 'd5200000-0000-4000-8000-000000000001';
-update public.feature_flags set enabled = true where flag_key = 'TAKEOFF_MODULE_ENABLED' and tenant_id = (select m.tenant_id
-  from public.tenant_memberships m where m.user_id = 'd5200000-0000-4000-8000-000000000001' and m.is_default);
 insert into public.estimate_projects (id, tenant_id, user_id, name, is_archived)
 select ('d5200000-0000-4000-8000-0000000000' || (20 + n))::uuid, m.tenant_id, m.user_id, 'Affaire par plan en concurrence ' || n || ' (fictive)', false
 from public.tenant_memberships m cross join generate_series(0, 4) as n
@@ -71,6 +63,9 @@ insert into public.affaire_briefs (id, project_id, upload_id, status, summary, p
 select ('d5200000-0000-4000-8000-0000000000' || (60 + n))::uuid, ('d5200000-0000-4000-8000-0000000000' || (20 + n))::uuid,
   ('d5200000-0000-4000-8000-0000000000' || (30 + n))::uuid, 'confirme', 'Résumé fictif', 'Objet fictif', now(),
   'd5200000-0000-4000-8000-000000000001' from generate_series(0, 4) as n;
+-- The module last: a brief confirmed while it is on reserves the affaire's automatic start, which refuses a command.
+update public.feature_flags set enabled = true where flag_key = 'TAKEOFF_MODULE_ENABLED' and tenant_id = (select m.tenant_id
+  from public.tenant_memberships m where m.user_id = 'd5200000-0000-4000-8000-000000000001' and m.is_default);
 insert into public.plan_sets (id, tenant_id, project_id, name)
 select ('d5200000-0000-4000-8000-0000000000' || (40 + n))::uuid, p.tenant_id, p.id, 'Plans du dossier'
 from generate_series(0, 4) as n join public.estimate_projects p on p.id = ('d5200000-0000-4000-8000-0000000000' || (20 + n))::uuid;
@@ -91,13 +86,8 @@ update public.plan_files f set metadata=jsonb_build_object('source','affaire-int
   'intake_generation',d.plan_copy_generation,'intake_storage_path',d.storage_path)
   from public.affaire_intake_documents d where d.id='d5200000-0000-4000-8000-000000000071'
   and f.id='d5200000-0000-4000-8000-000000000101';
--- The activations last: the briefs, confirmed before them, reserved no automatic start (one that can still begin is taken
--- on from the affaire's zone and refuses a command, 20261121193413).
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 hour');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 hour');
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 hour');
 commit;
-$setup$), 'COMMIT', 'five affaires of three plans each, with the activations');
+$setup$), 'COMMIT', 'five affaires of three plans each');
 
 create function pg_temp.tenant() returns uuid language sql stable as $$
   select tenant_id from public.estimate_projects where id = pg_temp.f(20)
@@ -381,73 +371,9 @@ select is(extensions.dblink_exec('race_a', 'commit'), 'COMMIT', 'the second plan
 select is((select count(*)::integer from private.takeoff_launch_usage where request_id = pg_temp.request(24) and state = 'reserved'), 1,
   'one call is reserved on the last balance');
 
--- 7. One analysis per plan withdrawn (lot 2's activations on): the hosted recovery against a released worker's direct claim.
-select is(extensions.dblink_exec('race_setup', 'begin; delete from private.takeoff_plan_dispatch_activation; commit'), 'COMMIT',
-  'the owner withdraws one analysis per plan');
-create function pg_temp.other_host() returns text language sql immutable as $$ select 'urn:uuid:d5200000-0000-4000-8000-000000000098' $$;
-create function pg_temp.overdue() returns uuid language sql immutable as $$ select pg_temp.f(2102) $$;
--- The retry waits on another Mac, live and idle for longer than the pickup grace: the recovery closes it as not started.
-select is(extensions.dblink_exec('race_setup', format($overdue$begin;
-  set local session_replication_role = replica;
-  insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, status, created_by, execution_provider,
-    execution_host_id, retry_count, next_retry_at, analysis_queued_at, created_at)
-  values (%L, %L, %L, %L, 'C', 'failed', %L, 'chatgpt_local', %L, 0, clock_timestamp() - interval '20 minutes',
-    now() - interval '1 hour', now() - interval '1 hour');
-  insert into private.takeoff_local_host_activity (host_id, live_since, seen_at)
-  values (%L, now() - interval '1 hour', clock_timestamp());
-  commit;$overdue$, pg_temp.overdue(), pg_temp.tenant(), pg_temp.f(21), pg_temp.f(41), pg_temp.f(1), pg_temp.other_host(),
-  pg_temp.other_host())), 'COMMIT', 'an overdue retry outside any request waits on another Mac');
-insert into race_pids select 'race_setup', (select backend.pid from extensions.dblink('race_setup', 'select pg_backend_pid()') as backend(pid integer));
-select is((select count(*)::integer from extensions.dblink('race_setup', format(
-    'begin; select private.lock_takeoff_launch_commands(%L)', pg_temp.f(21))) as x(locked text)), 1,
-  'a third process holds the affaire''s command key');
-select is(extensions.dblink_exec('race_a', 'begin'), 'BEGIN', 'a released worker claims the retry directly');
-select is(extensions.dblink_send_query('race_a', format($claim$select count(*) from public.claim_local_takeoff_job(%L, %L, %L,
-    clock_timestamp(), %L, clock_timestamp() + interval '30 minutes', 'modele-fictif', 'fixture')$claim$,
-    pg_temp.overdue(), pg_temp.tenant(), pg_temp.other_host(), pg_temp.f(972))), 1, 'its claim is sent');
-select ok(pg_temp.waits_for('race_a', 'race_setup'), 'the claim holds the retry''s row and waits for the command key');
-select is(extensions.dblink_send_query('race_b', 'select count(*) from public.recover_stale_local_takeoff_jobs(now())'), 1,
-  'the hosted recovery runs meanwhile');
-select ok(pg_temp.waits_for('race_b', 'race_a'), 'the recovery waits for that row to close the retry');
-select ok(exists (select 1 from pg_locks l where l.pid = (select pid from race_pids where label = 'race_b')
-    and l.locktype = 'advisory' and l.granted
-    and l.classid::bigint = (hashtextextended('takeoff-admission:' || pg_temp.tenant()::text, 0) >> 32) & 4294967295
-    and l.objid::bigint = hashtextextended('takeoff-admission:' || pg_temp.tenant()::text, 0) & 4294967295),
-  'holding the tenant''s admission lock');
-select is(extensions.dblink_exec('race_setup', 'commit'), 'COMMIT', 'the third process lets the command key go');
-select ok(pg_temp.answered('race_a'), 'the claim ends');
-select ok(pg_temp.answered('race_b'), 'and so does the recovery');
-create temp table m3_cycle as select
-  (select count(*)::integer from extensions.dblink_get_result('race_a', false) as x(claimed bigint)) as claim_rows,
-  extensions.dblink_error_message('race_a') as claim_error;
-update m3_cycle set claim_rows = claim_rows
-  + (select count(*)::integer from extensions.dblink_get_result('race_a', false) as x(claimed bigint));
-alter table m3_cycle add column recovery_rows integer, add column recovery_error text;
-update m3_cycle set recovery_rows = (select count(*)::integer from extensions.dblink_get_result('race_b', false) as x(recovered bigint)),
-  recovery_error = extensions.dblink_error_message('race_b');
-update m3_cycle set recovery_rows = recovery_rows
-  + (select count(*)::integer from extensions.dblink_get_result('race_b', false) as x(recovered bigint));
-select diag(format('claim: %s; recovery: %s', coalesce(nullif(split_part(claim_error, E'\n', 1), ''), 'OK'),
-  coalesce(nullif(split_part(recovery_error, E'\n', 1), ''), 'OK'))) from m3_cycle;
-select ok((claim_error like '%deadlock detected%') <> (recovery_error like '%deadlock detected%'), 'PostgreSQL rolls back one side whole')
-from m3_cycle;
--- The claim's transaction ends as its caller ends it: committed when it won, rolled back when it was the victim.
-select is(extensions.dblink_exec('race_a', case when claim_error like '%deadlock detected%' then 'rollback' else 'commit' end),
-  case when claim_error like '%deadlock detected%' then 'ROLLBACK' else 'COMMIT' end, 'the claim''s transaction ends')
-from m3_cycle;
--- Whichever side PostgreSQL rolls back, the winner's write stands, as it wrote it: the recovery's closure of the retry as
--- not started, or the claim's attempt under its own lease.
-select ok(case when (select claim_error like '%deadlock detected%' from m3_cycle)
-    then (select status::text = 'failed' and analysis_outcome::text = 'failure' and error_code = 'TAKEOFF_WORKER_NOT_STARTED'
-      from public.takeoff_jobs where id = pg_temp.overdue())
-    else (select status::text = 'processing' and analysis_outcome is null and processing_lease_token = pg_temp.f(972)
-      and processing_lease_expires_at > clock_timestamp() from public.takeoff_jobs where id = pg_temp.overdue()) end,
-  'and the winner''s write stands: the recovery''s closure as not started, or the claim''s attempt under its lease');
-
--- 8. A retry outside any request claimed through the slot, against a command naming it.
+-- 7. A retry outside any request claimed through the slot, against a command naming it.
 create function pg_temp.retry() returns uuid language sql immutable as $$ select pg_temp.f(2201) $$;
 select is(extensions.dblink_exec('race_setup', format($retry$begin;
-  insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 hour');
   set local session_replication_role = replica;
   -- The Mac idle: the leases of the cases above lapsed, its slot free.
   update public.takeoff_jobs set processing_lease_expires_at = clock_timestamp() - interval '1 second'
@@ -459,6 +385,7 @@ select is(extensions.dblink_exec('race_setup', format($retry$begin;
     now() - interval '1 hour', now() - interval '1 hour');
   commit;$retry$, pg_temp.host(), pg_temp.retry(), pg_temp.tenant(), pg_temp.f(22), pg_temp.f(42), pg_temp.f(1))), 'COMMIT',
   'affaire 22, whose request is closed, has a retry of an analysis launched outside any request');
+insert into race_pids select 'race_setup', (select backend.pid from extensions.dblink('race_setup', 'select pg_backend_pid()') as backend(pid integer));
 select is((select count(*)::integer from extensions.dblink('race_setup', format(
     'begin; select private.lock_takeoff_launch_commands(%L)', pg_temp.f(22))) as x(locked text)), 1,
   'a third process holds the affaire''s command key');
@@ -485,7 +412,7 @@ select is((select count(*)::integer from extensions.dblink_get_result('race_b', 
 select results_eq($$select answer, request_id, job_id from private.takeoff_launch_commands where intent_key = pg_temp.f(622)$$,
   $$values ('already_running'::text, null::uuid, pg_temp.retry())$$, 'its receipt names that analysis and no request');
 
--- 9. The retry claimed in case 8 holds the Mac; its lease lapses (its worker's clock is behind), and a plan takes the Mac.
+-- 8. The retry claimed in case 7 holds the Mac; its lease lapses (its worker's clock is behind), and a plan takes the Mac.
 select is(extensions.dblink_exec('race_setup', format($lapse$begin;
   update public.takeoff_jobs set processing_lease_expires_at = clock_timestamp() - interval '1 second' where id = %L;
   commit;$lapse$, pg_temp.retry())), 'COMMIT', 'the retry''s lease lapses');
@@ -505,7 +432,7 @@ select is((select count(*)::integer from extensions.dblink_get_result('race_b', 
 select is((select count(*)::integer from public.takeoff_jobs where execution_host_id = pg_temp.host() and status = 'processing'
   and processing_lease_expires_at > clock_timestamp()), 1, 'one live lease on the Mac');
 
--- 10. A stop against a reread naming one of its request's jobs. The requests of affaires 22 (closed by case 4) and 24 (still
+-- 9. A stop against a reread naming one of its request's jobs. The requests of affaires 22 (closed by case 4) and 24 (still
 -- running) are the affaires' automatic starts here, which a reread holds before its new request names their job.
 create function pg_temp.stop_of_sql(project integer, request uuid) returns text language sql stable as $$
   select format($stop$select outcome || ':' || request_state from public.stop_takeoff_launch_request(%L, %L, %L, %L)$stop$,
@@ -558,7 +485,7 @@ select is((select x.answer from extensions.dblink_get_result('race_b', false) as
 select diag(concat('stop: ', extensions.dblink_error_message('race_b')));
 select is((select count(*)::integer from extensions.dblink_get_result('race_b', false) as x(answer text)), 0, 'and is done');
 
--- 11. The Mac without a slot row yet: a job outside any request waits, another that never took the slot ran and its lease
+-- 10. The Mac without a slot row yet: a job outside any request waits, another that never took the slot ran and its lease
 -- lapsed (its worker's clock is behind).
 select is(extensions.dblink_exec('race_setup', format($first$begin;
   delete from private.takeoff_host_slots where host_id = %1$L;
@@ -618,14 +545,10 @@ $clean$;
 delete from storage.objects where bucket_id='affaire-intake' and name='fixture/plan-race.pdf';
 delete from private.takeoff_host_slots where host_id = 'urn:uuid:d5200000-0000-4000-8000-000000000099';
 delete from private.takeoff_local_job_work where host_id = 'urn:uuid:d5200000-0000-4000-8000-000000000099';
-delete from private.takeoff_plan_dispatch_activation;
-delete from private.takeoff_launch_activation;
-delete from private.takeoff_completion_activation;
 delete from public.profiles where id = 'd5200000-0000-4000-8000-000000000001';
 delete from auth.users where id = 'd5200000-0000-4000-8000-000000000001';
 commit;
-$cleanup$), 'COMMIT', 'synthetic fixtures, the Mac''s slot and the activations cleaned');
-select is((select count(*)::integer from private.takeoff_plan_dispatch_activation), 0, 'the database is left without an activation');
+$cleanup$), 'COMMIT', 'synthetic fixtures and the Mac''s slot cleaned');
 select is(extensions.dblink_disconnect(session.name), 'OK', format('%s disconnected', session.name))
 from (values ('race_setup'), ('race_a'), ('race_b')) as session(name);
 select * from finish();

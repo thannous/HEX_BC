@@ -65,7 +65,6 @@ select pg_temp.f(n), 'item-answers-' || n || '@example.test', '{}'::jsonb, now()
 update public.tenant_memberships set is_default = false where user_id::text like 'd5300000-%';
 insert into public.tenants (id, name, slug) values (pg_temp.f(10), 'Réponses de postes (fictif)', 'item-answers-test'),
   (pg_temp.f(11), 'Autre entreprise (fictive)', 'item-answers-other-test');
-update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at) values
   (pg_temp.f(10), pg_temp.f(1), 'engineer', true, '2020-01-01'),
   (pg_temp.f(10), pg_temp.f(2), 'engineer', true, '2020-01-01'),
@@ -80,6 +79,8 @@ select pg_temp.f(30 + n), pg_temp.f(20 + n), pg_temp.f(1), 'ready' from generate
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
 select pg_temp.f(60 + n), pg_temp.f(20 + n), pg_temp.f(30 + n), 'confirme', 'Résumé fictif', 'Objet fictif', now(), pg_temp.f(1)
 from generate_series(0, 2) as n;
+-- The module last: a brief confirmed while it is on reserves the affaire's automatic start, which refuses a command.
+update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.plan_sets (id, tenant_id, project_id, name)
 select pg_temp.f(40 + n), pg_temp.f(10), pg_temp.f(20 + n), 'Plans du dossier' from generate_series(0, 2) as n;
 -- Affaire 22 uses a registered plan copy from its dossier.
@@ -277,12 +278,6 @@ $$;
 create function pg_temp.states(project integer) returns setof text language sql as $$
   select r.state from public.read_takeoff_item_readings(pg_temp.f(10), pg_temp.f(project)) r order by r.item_position
 $$;
-
--- Every activation, the second measuring order's included.
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
 
 -- 4 (first half). A job of the free extraction (affaire 21) ends through the released path, as before.
 select results_eq($$select outcome from pg_temp.launch(21, 1)$$, $$values ('admitted'::text)$$, 'a free extraction is admitted');

@@ -1,4 +1,3 @@
-import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch } from "../takeoff/plan-dispatch-support";
 import { readFile, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -41,7 +40,6 @@ if (!existsSync(liveProbePath)) test(throughTwin
 }, async ({ app, screen, browser }) => {
   const owner = await createLocalChatGptOwner();
   const store = await writePlanFixture(owner.email, null, false);
-  await activateOwnedPlanDispatch();
   try {
     const { ui, projectId, first } = await startTwoPlanRequest({ app, screen, browser }, owner, { timeoutWriting: true });
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[0], DEV_SERVER_WORK)
@@ -125,7 +123,6 @@ if (!existsSync(liveProbePath)) test(throughTwin
   } finally {
     await setDecisionsControl({});
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });
@@ -137,7 +134,6 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
 }, async ({ app, screen, browser }) => {
   const owner = await createLocalChatGptOwner();
   const store = await writePlanFixture(owner.email, null, false);
-  await activateOwnedPlanDispatch();
   try {
     const { ui, projectId, first, second } = await startTwoPlanRequest({ app, screen, browser }, owner, { timeoutWriting: true });
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[0], DEV_SERVER_WORK)
@@ -180,7 +176,6 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
   } finally {
     await setDecisionsControl({});
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });

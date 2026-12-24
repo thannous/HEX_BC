@@ -84,39 +84,25 @@ $$;
 
 select pg_temp.sign_in(1);
 set local role authenticated;
-select throws_ok($$select * from pg_temp.admit_job(61, 41)$$, '42501', 'TAKEOFF_JOB_PLAN_SET_SCOPE_INVALID',
-  'a job cannot take the plans of another affaire');
-select throws_ok($$select * from pg_temp.admit_job(61, 40, true)$$, '42501', 'TAKEOFF_PREPARATION_REQUIRED',
-  'the operator cannot forge a preparation attestation');
-select throws_ok($test$do $probe$
-  begin
-    perform pg_temp.insert_job(75);
-    raise exception 'DIRECT_VERSIONLESS_INSERT_WAS_ACCEPTED';
-  end;
-$probe$$test$, '42501', 'TAKEOFF_JOB_ADMISSION_RPC_REQUIRED', 'an authenticated direct versionless insert is refused');
-select lives_ok($$select * from pg_temp.admit_job(61)$$, 'the owner can admit an attested job without a version');
-select lives_ok($$select * from pg_temp.admit_job(66)$$,
-  'two versionless jobs can share an affaire, plan set, preparation revision, level and provider');
+select throws_ok($$select * from pg_temp.admit_job(61)$$, '55000', 'TAKEOFF_JOB_REQUEST_REQUIRED',
+  'the owner registers no job outside a launch request, even one that attests its preparation');
+select throws_ok($$select pg_temp.insert_job(61)$$, '55000', 'TAKEOFF_JOB_REQUEST_REQUIRED',
+  'nor by a direct insert');
+reset role;
+-- Launched before the automatic start was activated, outside any request: no writer creates such an analysis any more, so
+-- they are seeded without their triggers. They stay readable and editable below.
+set local session_replication_role = replica;
+select pg_temp.insert_job(61), pg_temp.insert_job(66), pg_temp.insert_job(68);
+set local session_replication_role = origin;
+set local role authenticated;
 select is((select count(*) from public.takeoff_jobs where project_id = pg_temp.fixture(20)
-  and plan_set_id = pg_temp.fixture(40) and estimate_version_id is null), 2::bigint, 'both standalone jobs remain visible');
+  and plan_set_id = pg_temp.fixture(40) and estimate_version_id is null), 3::bigint,
+  'jobs without a version can share an affaire, plan set, preparation revision, level and provider, and stay visible');
 select throws_ok($$update public.takeoff_jobs set project_id = pg_temp.fixture(21) where id = pg_temp.fixture(61)$$,
   '42501', 'TAKEOFF_JOB_IDENTITY_IMMUTABLE', 'a client cannot move an admitted job to another affaire');
 select throws_ok($$update public.takeoff_jobs set estimate_version_id = pg_temp.fixture(30) where id = pg_temp.fixture(61)$$,
   '42501', 'TAKEOFF_JOB_IDENTITY_IMMUTABLE', 'a client cannot attach even a draft of the same affaire');
-select is((select id from pg_temp.admit_job(68)), pg_temp.fixture(68), 'the authenticated admission RPC returns its new job');
-select throws_ok($$select * from pg_temp.admit_job(68)$$,
-  '23505', null, 'a duplicate admission can only recover the committed receipt');
 reset role;
-select results_eq(
-  $$select user_id, tenant_id, after_data #>> '{metadata,project_id}' from public.audit_logs
-  where action = 'takeoff.job.created' and table_name = 'takeoff_jobs' and record_id = pg_temp.fixture(68)$$,
-  $$select pg_temp.fixture(1), pg_temp.fixture(10), pg_temp.fixture(20)::text$$,
-  'the atomic admission has one creation record tied to the authenticated actor and affaire');
-select is((select after_data -> 'metadata' from public.audit_logs
-  where action = 'takeoff.job.created' and record_id = pg_temp.fixture(68)),
-  jsonb_build_object('level', 'C', 'estimate_version_id', null, 'project_id', pg_temp.fixture(20),
-    'plan_set_id', pg_temp.fixture(40), 'preparation_revision', 1),
-  'an RPC caller cannot put its declared level in the creation audit');
 set local role service_role;
 select throws_ok($$select pg_temp.insert_job(75)$$, '42501', 'TAKEOFF_JOB_ADMISSION_RPC_REQUIRED',
   'the service role cannot directly insert a versionless job either');
@@ -126,7 +112,7 @@ select is((select count(*) from public.takeoff_jobs where id = pg_temp.fixture(7
 select is((select count(*) from public.takeoff_job_admissions where job_id = pg_temp.fixture(75)), 0::bigint,
   'the refused versionless insert leaves no ledger entry');
 
--- The previous application uses an authenticated plan-set INSERT and a later service audit.
+-- An analysis attached to a version, as the previous application wrote it: a plan-set INSERT and a later service audit.
 update public.takeoff_preparations
 set revision = revision + 1,
   draft = jsonb_set(draft, '{destination}', jsonb_build_object('kind', 'estimate_review', 'estimate_version_id', pg_temp.fixture(30))),
@@ -134,13 +120,19 @@ set revision = revision + 1,
     '{preparation,destination}', jsonb_build_object('kind', 'estimate_review', 'estimate_version_id', pg_temp.fixture(30)))
 where project_id = pg_temp.fixture(20);
 set local role authenticated;
+select throws_ok($$insert into public.takeoff_jobs(id, tenant_id, estimate_version_id, plan_set_id, level, created_by)
+select pg_temp.fixture(77), tenant_id, pg_temp.fixture(30), pg_temp.fixture(40), 'C', pg_temp.fixture(1)
+from public.takeoff_preparations where project_id = pg_temp.fixture(20)$$, '55000', 'TAKEOFF_JOB_REQUEST_REQUIRED',
+  'a member no longer attaches a job to a version by a direct insert');
+reset role;
+set local role service_role;
 select lives_ok($$insert into public.takeoff_jobs(id, tenant_id, estimate_version_id, plan_set_id, level,
   created_by, execution_provider, execution_host_id, processing_strategy, preparation_snapshot, source_file_path)
 select pg_temp.fixture(77), tenant_id, pg_temp.fixture(30), pg_temp.fixture(40), 'C', pg_temp.fixture(1),
   'chatgpt_local', 'urn:uuid:ab220000-0000-4000-8000-000000000090', 'sync', confirmed_snapshot,
   confirmed_snapshot #>> '{preparation,sources,0,file_path}'
 from public.takeoff_preparations where project_id = pg_temp.fixture(20)$$,
-  'the legacy authenticated versioned insert omits project_id and succeeds');
+  'a versioned insert that omits project_id takes the affaire of its version');
 reset role;
 select is((select count(*) from public.audit_logs where action = 'takeoff.job.created' and record_id = pg_temp.fixture(77)),
   0::bigint, 'a legacy versioned insert leaves creation audit to its original client');
@@ -165,10 +157,6 @@ where project_id = pg_temp.fixture(20);
 insert into public.plan_files(id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
 values (pg_temp.fixture(51), pg_temp.fixture(10), pg_temp.fixture(40), 'unattested.pdf',
   concat_ws('/', pg_temp.fixture(10), pg_temp.fixture(40), pg_temp.fixture(51), 'unattested.pdf'), 'application/pdf', 8, 1);
-set local role authenticated;
-select throws_ok($$select * from pg_temp.admit_job(67, 40, false, true)$$, '42501', 'TAKEOFF_PREPARATION_REQUIRED',
-  'a third plan injected into the snapshot is not attested');
-reset role;
 
 create temp table admitted_job_snapshots as
 select id, preparation_snapshot from public.takeoff_jobs where id in (pg_temp.fixture(61), pg_temp.fixture(66));

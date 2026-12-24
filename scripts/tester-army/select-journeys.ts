@@ -103,8 +103,8 @@ export type ShardDurations = {
   /** Journey files that compile a private Next dev server; report any that share a shard. */
   coldServers?: string[];
   /**
-   * Journey files that switch a database-wide setting on while their journeys run (activateOwnedPlanDispatch: the
-   * takeoff's automatic start and one analysis per plan). Where the shards of a suite run several workers, each of
+   * Journey files that switch a database-wide setting on while their journeys run (such as
+   * private.intake_current_brief_activation). Where the shards of a suite run several workers, each of
    * them has a shard of its own: a journey of another file running beside it would read a setting it did not set.
    */
   aloneInShard?: string[];

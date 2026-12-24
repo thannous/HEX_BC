@@ -133,10 +133,6 @@ values (pg_temp.f(10), pg_temp.f(20), 'manual:lavabo', pg_temp.f(300), 'origin',
   (pg_temp.f(10), pg_temp.f(20), 'manual:sol', pg_temp.f(302), 'origin', 1, pg_temp.f(1)),
   (pg_temp.f(11), pg_temp.f(21), 'manual:vanne', pg_temp.f(320), 'origin', 1, pg_temp.f(6));
 set local session_replication_role = origin;
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
 
 -- The snapshot the server seals for one plan, and the command as the server calls it.
 create function pg_temp.snapshot(actor integer, plan integer, pages integer[] default '{}', sha text default null)
