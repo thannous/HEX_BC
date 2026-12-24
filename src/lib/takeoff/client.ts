@@ -857,7 +857,8 @@ export async function reviewTakeoffPriceSuggestion(
     )}`,
     {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json",
+        [ESTIMATE_DRAFT_LOCK_SESSION_HEADER]: getEstimateDraftLockSessionId(input.version_id) },
       body: JSON.stringify(input),
     },
     "Impossible d'enregistrer la revue de suggestion de prix.",

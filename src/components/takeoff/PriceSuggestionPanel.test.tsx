@@ -9,6 +9,11 @@ vi.mock("@/lib/takeoff/client", () => ({
   isTakeoffApiError: (error: unknown) => error !== null && typeof error === "object" && "status" in error,
 }));
 
+vi.mock("@/lib/takeoff/apply-draft-lock", () => ({ ensureTakeoffApplyDraftLock: vi.fn() }));
+vi.mock("@/lib/estimates/client-locks", () => ({ releaseEstimateDraftLock: vi.fn() }));
+
+import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
+import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { PriceSuggestionPanel } from "@/components/takeoff/PriceSuggestionPanel";
 import { fetchTakeoffPriceSuggestion, requestTakeoffPriceSuggestion, reviewTakeoffPriceSuggestion } from "@/lib/takeoff/client";
 import type { TakeoffPriceSuggestionSnapshot } from "@/lib/takeoff/types";
@@ -59,6 +64,8 @@ describe("PriceSuggestionPanel write recovery and scope", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(fetchTakeoffPriceSuggestion).mockResolvedValue({ suggestion: suggestion() });
+    vi.mocked(ensureTakeoffApplyDraftLock).mockResolvedValue({ acquired: true, shouldRelease: true, errorMessage: null, acquisition: 1 });
+    vi.mocked(releaseEstimateDraftLock).mockResolvedValue({ released: true });
   });
   afterEach(() => cleanup());
 
@@ -85,6 +92,91 @@ describe("PriceSuggestionPanel write recovery and scope", () => {
     expect(requestTakeoffPriceSuggestion).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Fermer" }));
     expect(input.onReviewComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the draft while the price is written and gives it back, even after a refusal", async () => {
+    const user = userEvent.setup();
+    vi.mocked(reviewTakeoffPriceSuggestion).mockImplementationOnce(async () => {
+      expect(ensureTakeoffApplyDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION, { timeoutMs: 15_000 });
+      expect(releaseEstimateDraftLock).not.toHaveBeenCalled();
+      throw { status: 409, code: "CONFLICT", message: "Le devis a changé." };
+    });
+    render(<PriceSuggestionPanel {...props()} />);
+    await selectTarget(user);
+    await screen.findByText("Le devis a changé.");
+    expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION, { acquisition: 1 });
+  });
+
+  it("stays open while the price is written, so that the lock is given back before any editor takes it", async () => {
+    const user = userEvent.setup();
+    const input = props();
+    const pending = deferred<ReturnType<typeof reviewed>>();
+    vi.mocked(reviewTakeoffPriceSuggestion).mockReturnValueOnce(pending.promise);
+    render(<PriceSuggestionPanel {...input} />);
+    await selectTarget(user);
+    await waitFor(() => expect(reviewTakeoffPriceSuggestion).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Fermer le panneau (Échap)" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(input.onOpenChange).not.toHaveBeenCalled();
+
+    await act(async () => pending.resolve(reviewed()));
+    await screen.findByText("Décision enregistrée : Appliquer prix cible");
+    expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION, { acquisition: 1 });
+    await user.keyboard("{Escape}");
+    expect(input.onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+    expect(input.onReviewComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("recalculates at once after a refusal, without waiting for the lock to be given back", async () => {
+    const user = userEvent.setup();
+    vi.mocked(releaseEstimateDraftLock).mockReturnValueOnce(new Promise(() => {}));
+    vi.mocked(reviewTakeoffPriceSuggestion).mockRejectedValueOnce({ status: 409, code: "CONFLICT", message: "Le prix a changé." });
+    vi.mocked(requestTakeoffPriceSuggestion).mockResolvedValue({ suggestion: suggestion({ justification: "Suggestion recalculée" }) });
+    render(<PriceSuggestionPanel {...props()} />);
+    await selectTarget(user);
+    await screen.findByText("Le prix a changé.");
+    await user.click(screen.getByRole("button", { name: "Recalculer" }));
+    await screen.findByText("Suggestion recalculée");
+  });
+
+  it("gives the panel back when the lock step timed out, and releases what that step may have taken", async () => {
+    const user = userEvent.setup();
+    const input = props();
+    vi.mocked(ensureTakeoffApplyDraftLock).mockResolvedValueOnce({
+      acquired: false, shouldRelease: false, errorMessage: "Le serveur n’a pas répondu à temps.", acquireAttempted: true, acquisition: 4,
+    });
+    render(<PriceSuggestionPanel {...input} />);
+    await selectTarget(user);
+    await screen.findByText("Le serveur n’a pas répondu à temps.");
+    expect(reviewTakeoffPriceSuggestion).not.toHaveBeenCalled();
+    expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION, { acquisition: 4 });
+    await user.click(screen.getByRole("button", { name: "Fermer" }));
+    expect(input.onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("names who holds the draft instead of sending the price, and leaves their lock alone", async () => {
+    const user = userEvent.setup();
+    vi.mocked(ensureTakeoffApplyDraftLock).mockResolvedValue({ acquired: false, shouldRelease: false, acquireAttempted: true,
+      lockedByOther: true, errorMessage: "La version cible est verrouillée par Camille." });
+    render(<PriceSuggestionPanel {...props()} />);
+    await selectTarget(user);
+    await screen.findByText("La version cible est verrouillée par Camille.");
+    expect(reviewTakeoffPriceSuggestion).not.toHaveBeenCalled();
+    expect(releaseEstimateDraftLock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Appliquer prix cible" })).toBeEnabled();
+  });
+
+  it("records a decision that writes no price without holding the draft", async () => {
+    const user = userEvent.setup();
+    vi.mocked(reviewTakeoffPriceSuggestion).mockResolvedValue({ applied_item: null,
+      suggestion: suggestion({ status: "rejected", selected_action: "reject", review_note: "Hors sujet", reviewed_at: NOW, reviewed_by: OTHER }) });
+    render(<PriceSuggestionPanel {...props()} />);
+    await screen.findByText("Suggestion initiale");
+    await user.click(screen.getByRole("button", { name: /Rejeter/ }));
+    await user.type(screen.getByLabelText("Note de revue (obligatoire)"), "Hors sujet");
+    await user.click(screen.getByRole("button", { name: "Rejeter la suggestion" }));
+    await screen.findByText("Décision enregistrée : Rejeter la suggestion");
+    expect(ensureTakeoffApplyDraftLock).not.toHaveBeenCalled();
   });
 
   it("leaves a definite validation refusal editable", async () => {
