@@ -112,21 +112,17 @@ armyTest("LOCK01 secondary estimate writes require the owning page session", {
       if (prepared.error) throw new Error(`Temporary local learning flag failed: ${prepared.error.code}`);
       createdFlagId = flagId;
     }
-    const structureId = randomUUID(), nodeId = randomUUID(), draftId = randomUUID(), lotId = randomUUID(), draftLineId = randomUUID(), ruleId = randomUUID();
-    const common = { tenant_id: tenantId, project_id: ids.projectId, version_id: ids.versionId };
+    const structureId = randomUUID(), nodeId = randomUUID(), ruleId = randomUUID();
     const fixtures: Array<[string, Record<string, unknown>]> = [
       ["estimate_structure_drafts", { id: structureId, tenant_id: tenantId, project_id: ids.projectId, target_version_id: ids.versionId, created_by: login.data.user.id }],
       ["estimate_structure_draft_nodes", { id: nodeId, tenant_id: tenantId, draft_id: structureId, order_index: 0, hierarchy_level: 1, label: `${army.runPrefix} structure`, normalized_label: "army structure", confidence: 1, default_action: "create" }],
-      ["estimate_version_zero_drafts", { ...common, id: draftId, created_by: login.data.user.id }],
-      ["estimate_version_zero_lots", { ...common, id: lotId, draft_id: draftId, lot_key: "army-lock", lot_label: "ARMY lock", status: "generated" }],
-      ["estimate_version_zero_lines", { ...common, id: draftLineId, draft_id: draftId, lot_id: lotId, proposed_title: `${army.runPrefix} V0`, proposed_quantity: 1, proposed_unit: "u" }],
       ["estimate_suggestion_rules", { id: ruleId, tenant_id: tenantId, user_id: login.data.user.id, name: `${army.runPrefix} lock rule`, match_value: army.runPrefix, match_type: "keyword", is_active: true }],
     ];
     for (const [table, row] of fixtures) {
       const result = await client.from(table).insert(row);
       if (result.error) throw new Error(`Local RLS fixture ${table} failed: ${result.error.code}`);
     }
-    await recordEvidence(army, "lock-boundary-fixtures", { ...ids, itemId: line.id, structureId, nodeId, draftId, lotId, draftLineId, ruleId });
+    await recordEvidence(army, "lock-boundary-fixtures", { ...ids, itemId: line.id, structureId, nodeId, ruleId });
 
     async function readBusiness() {
       const snapshot = await readEstimate(browser, ids.versionId);
@@ -134,7 +130,6 @@ armyTest("LOCK01 secondary estimate writes require the owning page session", {
       for (const [table, column, value] of [
         ["estimate_structure_drafts", "id", structureId],
         ["estimate_structure_draft_applications", "draft_id", structureId],
-        ["estimate_version_zero_lines", "id", draftLineId],
         ["suggestion_corrections", "rule_id", ruleId],
         ["estimate_item_outlier_dismissals", "item_id", line.id],
       ]) {
@@ -147,7 +142,6 @@ armyTest("LOCK01 secondary estimate writes require the owning page session", {
 
     const cases = [
       { name: "outlier", expectedStatus: 200, method: "POST" as const, path: `/api/estimates/${ids.versionId}/outliers`, body: { item_id: line.id, flag_key: "price_outlier", dismissed: true } },
-      { name: "v0-review", expectedStatus: 200, method: "PATCH" as const, path: `/api/estimates/${ids.versionId}/version-zero-drafts/${draftId}/lines/${draftLineId}`, body: { review_status: "accepted" } },
       { name: "learning", expectedStatus: 200, method: "POST" as const, path: `/api/estimates/${ids.versionId}/suggestion-learning`, body: { corrections: [{ rule_id: ruleId, field_name: "description", original_value: "before", corrected_value: "after", item_title: army.runPrefix }] } },
       { name: "structure", expectedStatus: 201, method: "POST" as const, path: `/api/estimates/${ids.versionId}/structure-drafts/${structureId}/apply`, body: { mode: "merge_existing", selected_root_node_ids: [nodeId] } },
     ];
@@ -179,7 +173,6 @@ armyTest("LOCK01 secondary estimate writes require the owning page session", {
       expect(response.status).toBe(entry.expectedStatus);
       expect(response.ok).toBe(true);
       if (entry.name === "outlier") expect(after.records.estimate_item_outlier_dismissals).toMatchObject([{ item_id: line.id, flag_key: "price_outlier" }]);
-      if (entry.name === "v0-review") expect(after.records.estimate_version_zero_lines).toMatchObject([{ id: draftLineId, review_status: "accepted" }]);
       if (entry.name === "learning") expect(after.records.suggestion_corrections).toMatchObject([{ rule_id: ruleId, original_value: "before", corrected_value: "after" }]);
       if (entry.name === "structure") {
         expect(after.records.estimate_structure_drafts).toMatchObject([{ id: structureId, status: "applied" }]);

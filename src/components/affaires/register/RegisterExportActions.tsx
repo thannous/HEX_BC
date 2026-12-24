@@ -6,6 +6,7 @@ import { Download, Ellipsis } from "lucide-react";
 import { fetchAffaireRegisterReviewExportAction } from "@/app/dashboard/affaires/_actions/register";
 import { useToast } from "@/components/feedback/toast-provider";
 import { buttonVariants } from "@/components/ui/button";
+import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 function downloadBlob(content: string, filename: string, type: string) {
@@ -43,10 +44,10 @@ export function RegisterExportActions({
 
     void (async () => {
       try {
-        const result = await fetchAffaireRegisterReviewExportAction({
+        const result = accepted(await fetchAffaireRegisterReviewExportAction({
           projectId,
           versionId,
-        });
+        }));
 
         downloadBlob(
           result.csvContent,
@@ -67,10 +68,7 @@ export function RegisterExportActions({
       } catch (error) {
         toast.error({
           title: "Export impossible",
-          description:
-            error instanceof Error
-              ? error.message
-              : "Impossible d'exporter la revue du registre.",
+          description: actionErrorMessage(error, "Impossible d'exporter la revue du registre."),
         });
       } finally {
         setIsExporting(false);

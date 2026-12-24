@@ -23,9 +23,11 @@ vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: () => ({ rpc: serviceRpc }),
 }));
 
-import { confirmUnifiedImportFlow } from "@/app/dashboard/affaires/_actions/import-flow";
+import { confirmUnifiedImportFlow, previewUnifiedImportFlowLines } from "@/app/dashboard/affaires/_actions/import-flow";
 import { createMapping } from "@/lib/mappings/server";
 import { persistCanonicalEstimate } from "@/lib/estimates/canonical-creation";
+import { accepted } from "@/lib/http/action-refusal";
+import { badRequest, conflict } from "@/lib/http/api-error";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -290,7 +292,7 @@ describe("confirmUnifiedImportFlow", () => {
     } as never);
   });
 
-  it("rejects version creation when the previewed carry-over source version changed", async () => {
+  it("refuses version creation when the previewed carry-over source version changed", async () => {
     const currentSourceVersionId = "77777777-7777-4777-8777-777777777777";
     const previewSourceVersionId = "88888888-8888-4888-8888-888888888888";
     const supabase = createSupabaseStub({
@@ -313,9 +315,9 @@ describe("confirmUnifiedImportFlow", () => {
         rowsDigest: PREVIEW_DIGEST,
         reviewedMappingId: LATEST_MAPPING_ID,
       })
-    ).rejects.toThrow(
-      "La version source du métré a changé. Rechargez la confirmation avant de créer le chiffrage."
-    );
+    ).resolves.toEqual({
+      ok: false, message: "La version source du métré a changé. Rechargez la confirmation avant de créer le chiffrage.",
+    });
 
     expect(supabase.rpc.mock.calls.map(([name]) => name)).toEqual(["read_dpgf_mapped_rows"]);
   });
@@ -358,14 +360,14 @@ describe("confirmUnifiedImportFlow", () => {
       rootSectionId: "77777777-7777-4777-8777-777777777777",
     } as never);
 
-    const result = await confirmUnifiedImportFlow({
+    const result = accepted(await confirmUnifiedImportFlow({
       importId: IMPORT_ID,
       projectId: PROJECT_ID,
       createEstimate: true,
       previewSourceVersionId: sourceVersionId,
       rowsDigest: PREVIEW_DIGEST,
       reviewedMappingId: LATEST_MAPPING_ID,
-    });
+    }));
 
     if (result.mode === "refused") throw new Error(`unexpected refusal: ${result.message}`);
     expect(result.versionId).toBe(VERSION_ID);
@@ -390,7 +392,7 @@ describe("confirmUnifiedImportFlow", () => {
     });
   });
 
-  it("rejects import linked to another project", async () => {
+  it("refuses an import linked to another project", async () => {
     const supabase = createSupabaseStub({
       membershipBuilder: createMembershipBuilder(),
       importBuilder: createImportSelectBuilder(OTHER_PROJECT_ID),
@@ -404,7 +406,100 @@ describe("confirmUnifiedImportFlow", () => {
         createEstimate: true,
         rowsDigest: "0".repeat(64),
       })
-    ).rejects.toThrow("Cet import est déjà lié a une autre affaire.");
+    ).resolves.toEqual({ ok: false, message: "Cet import est déjà lié à une autre affaire." });
+  });
+
+  // The confirmation of ORIGINAL_ROWS, or of other rows, up to the creation of the version.
+  const confirmStored = async (rows: unknown[] = ORIGINAL_ROWS, input: { laborRoleId?: string } = {}) => {
+    const supabase = createSupabaseStub({
+      membershipBuilder: createMembershipBuilder(),
+      importBuilder: createImportSelectBuilder(PROJECT_ID),
+      projectBuilder: createProjectSelectBuilder(true),
+      latestMappingBuilder: createLatestMappingBuilder(LATEST_MAPPING_ID),
+      mappedRowsReader: createMappedRowsReader(rows),
+      versionContextBuilder: createVersionContextBuilder(null, 1, 2000),
+    });
+    // The labour roles are read last: the affaire's owner, then the owner's active roles (none here).
+    const from = supabase.from.getMockImplementation()!;
+    let projectReads = 0;
+    supabase.from.mockImplementation((table: string) => {
+      if (table === "estimate_projects" && projectReads++ > 0) {
+        const owner = createProjectSelectBuilder(true);
+        owner.maybeSingle.mockResolvedValue({ data: { user_id: USER_ID }, error: null } as never);
+        return owner;
+      }
+      if (table !== "labor_roles") return from(table);
+      const roles = { select: vi.fn(), eq: vi.fn(), order: vi.fn(async () => ({ data: [], error: null })) };
+      roles.select.mockReturnValue(roles);
+      roles.eq.mockReturnValue(roles);
+      return roles;
+    });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    return confirmUnifiedImportFlow({ importId: IMPORT_ID, projectId: PROJECT_ID, createEstimate: true,
+      rowsDigest: PREVIEW_DIGEST, reviewedMappingId: LATEST_MAPPING_ID, ...input });
+  };
+
+  it("says which columns to check when no row gives a line", async () => {
+    await expect(confirmStored([{ id: "mapped-1", payload: { row_index: 1, mapped_row: {} } }])).resolves.toEqual({
+      ok: false, message: "Aucune ligne valide à insérer pour créer le chiffrage. Vérifiez les colonnes associées.",
+    });
+    expect(persistCanonicalEstimate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no role has the workbook's rate", [{ id: "rate", payload: { row_index: 1, mapped_row: { param_hourly_rate: 40 } } }], {},
+      /^Choisissez le rôle de main-d’œuvre des heures importées : le taux horaire du classeur \(40,00 €\/h\) ne désigne pas/u],
+    ["the chosen role is no longer active", [], { laborRoleId: OTHER_PROJECT_ID },
+      /^Le rôle de main-d’œuvre choisi n’est pas un rôle actif du propriétaire de l’affaire\. Choisissez-en un autre\.$/u],
+  ])("asks for a labour role when %s", async (_name, parameters, choice, message) => {
+    const mapped_row = { designation: "Pose", quantity: "1", unit_price_ht: "10", labor_hours_per_unit: "2" };
+    await expect(confirmStored([...parameters, { id: "mapped-1", payload: { row_index: 2, mapped_row } }], choice))
+      .resolves.toEqual({ ok: false, message: expect.stringMatching(message) });
+    expect(persistCanonicalEstimate).not.toHaveBeenCalled();
+  });
+
+  it("gives the reason of a creation refused because the company's calculation changed, and throws any other failure", async () => {
+    const message = "Le moteur de calcul de l'entreprise a changé. Rechargez la page.";
+    vi.mocked(persistCanonicalEstimate).mockRejectedValueOnce(conflict(message, undefined, "CONTEXT_CHANGED"));
+    await expect(confirmStored()).resolves.toEqual({ ok: false, message });
+    vi.mocked(persistCanonicalEstimate).mockRejectedValueOnce(badRequest("technical_code"));
+    await expect(confirmStored()).rejects.toThrow("Impossible de créer la version depuis l'import.");
+  });
+
+  it("answers an unknown import and an ended session in French, and throws a failed read", async () => {
+    const run = (result: { data: unknown; error: unknown }, user: unknown = { id: USER_ID }) => {
+      const importBuilder = createImportSelectBuilder(PROJECT_ID);
+      importBuilder.maybeSingle.mockResolvedValue(result as never);
+      const supabase = createSupabaseStub({ membershipBuilder: createMembershipBuilder(), importBuilder });
+      supabase.auth.getUser.mockResolvedValue({ data: { user }, error: null } as never);
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+      return confirmUnifiedImportFlow({ importId: IMPORT_ID, projectId: PROJECT_ID, createEstimate: true, rowsDigest: PREVIEW_DIGEST });
+    };
+    await expect(run({ data: null, error: null })).resolves.toEqual({ ok: false, message: "Import introuvable ou non autorisé." });
+    await expect(run({ data: null, error: null }, null)).resolves.toEqual({ ok: false, message: "Session expirée. Reconnectez-vous." });
+    await expect(run({ data: null, error: { message: "connection reset" } })).rejects.toThrow();
+  });
+});
+
+describe("previewUnifiedImportFlowLines", () => {
+  const preview = (importBuilder: ReturnType<typeof createImportSelectBuilder>, projectFound = true) => {
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(createSupabaseStub({
+      membershipBuilder: createMembershipBuilder(), importBuilder, projectBuilder: createProjectSelectBuilder(projectFound),
+    }) as never);
+    return previewUnifiedImportFlowLines({ importId: IMPORT_ID, projectId: PROJECT_ID, mapping: { ...COLUMNS } });
+  };
+
+  it("answers a refusal with its own sentence", async () => {
+    await expect(preview(createImportSelectBuilder(OTHER_PROJECT_ID)))
+      .resolves.toEqual({ ok: false, message: "Cet import est déjà lié à une autre affaire." });
+    await expect(preview(createImportSelectBuilder(PROJECT_ID), false))
+      .resolves.toEqual({ ok: false, message: "Affaire introuvable ou non autorisée." });
+  });
+
+  it("still throws a failed read", async () => {
+    const importBuilder = createImportSelectBuilder(PROJECT_ID);
+    importBuilder.maybeSingle.mockResolvedValue({ data: null, error: { message: "connection reset" } } as never);
+    await expect(preview(importBuilder)).rejects.toThrow();
   });
 });
 
@@ -568,7 +663,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     stub(flat as never);
     serviceRpc.mockImplementation(async (name: string) => name === "dpgf_import_review_state"
       ? reviewState(LATEST_MAPPING_ID, PREVIEW_DIGEST) : { data: "confirmation-1", error: null });
-    const result = await keepLatest();
+    const result = accepted(await keepLatest());
     expect(result.mode).toBe("version_created");
     expect(createMapping).not.toHaveBeenCalled();
     expect(reviewCalls()).toHaveLength(1);
@@ -590,7 +685,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
 
     // Confirming again is the same gesture: the same mapping written again, then its record.
     stub(FOOTER_SHEET.map((raw, index) => storedRow(index, raw)));
-    const result = await confirm(false);
+    const result = accepted(await confirm(false));
     expect(result.mode).toBe("mapping_only");
     expect(recordCalls()).toHaveLength(2);
     expect(recordCalls()[1]).toEqual(recordCalls()[0]);
@@ -646,7 +741,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     });
     serviceRpc.mockImplementation(async (name: string) => name === "dpgf_import_review_state"
       ? reviewState("mapping-created", storedRowsDigest(store)) : { data: "confirmation-1", error: null });
-    const result = await confirm(true);
+    const result = accepted(await confirm(true));
     expect(result.mode).toBe("version_created");
     const created = vi.mocked(persistCanonicalEstimate).mock.calls[0]?.[0];
     const items = (created?.source as { items: Array<{ title?: string; quantity?: unknown }> }).items;
@@ -667,7 +762,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     stub(legacy as never);
     serviceRpc.mockImplementation(async (name: string) => name === "dpgf_import_review_state"
       ? reviewState(LATEST_MAPPING_ID, PREVIEW_DIGEST) : { data: "confirmation-1", error: null });
-    const result = await keepLatest();
+    const result = accepted(await keepLatest());
     expect(result.mode).toBe("version_created");
     expect(vi.mocked(persistCanonicalEstimate).mock.calls[0]?.[0].importConfirmation?.exclusions).toEqual([
       { rowIndex: 3, reason: "footer" }, { rowIndex: 3, reason: "footer" },

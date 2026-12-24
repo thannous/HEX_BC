@@ -45,6 +45,7 @@ import type { SortOption, SortState } from "@/components/TableFilterBar/types";
 import { AFFAIRE_PAGE_SIZE_OPTIONS } from "@/lib/affaires/list-page-sizes";
 import { normalizeAffaireSearch } from "@/lib/affaires/list-search";
 import type { EstimateStatus } from "@/lib/estimates/status";
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 import { ArchiveIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, StarIcon, TrashIcon } from "lucide-react";
 
 const PAGE_SIZE_OPTIONS: readonly AffairePageSize[] =
@@ -512,10 +513,7 @@ export function AffairesPageClient({
         });
         toast.error({
           title: "Favori non enregistré",
-          description:
-            error instanceof Error
-              ? error.message
-              : "Impossible de mettre à jour le favori.",
+          description: actionErrorMessage(error, "Impossible de mettre à jour le favori."),
         });
       } finally {
         setFavoritePendingIds((current) =>

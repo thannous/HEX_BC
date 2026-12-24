@@ -102,7 +102,7 @@ function normalizeDecisionComments(input: {
 
     if (scopeType !== "project" && !scopeId) {
       throw badRequest(
-        "Chaque commentaire cible doit pointer vers un lot, une ligne, une exception ou une hypothèse."
+        "Chaque commentaire ciblé doit pointer vers un lot, une ligne, une exception ou une hypothèse."
       );
     }
 
@@ -124,7 +124,7 @@ function normalizeDecisionComments(input: {
   }
 
   if (input.decision === "approved_with_reservations" && normalized.length === 0) {
-    throw badRequest("Une approbation sous reserve doit contenir au moins un commentaire.");
+    throw badRequest("Une approbation sous réserve doit contenir au moins un commentaire.");
   }
 
   return normalized;
@@ -303,7 +303,7 @@ async function resolveAssignedReviewerOrThrow(input: {
     context: input.context,
   });
   if (availableReviewers.length === 0) {
-    throw badRequest("Aucun validateur n'est disponible pour ce tenant.");
+    throw badRequest("Aucun validateur n'est disponible dans votre entreprise.");
   }
 
   if (!input.reviewerUserId) {
@@ -343,7 +343,7 @@ function assertCanRequestApproval(input: {
       resourceUserId: input.access.project.user_id,
     })
   ) {
-    throw forbidden("Action réservée au proprietaire du chiffrage.");
+    throw forbidden("Action réservée au propriétaire du chiffrage.");
   }
 }
 

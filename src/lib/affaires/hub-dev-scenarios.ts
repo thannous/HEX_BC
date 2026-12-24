@@ -23,7 +23,6 @@ import type {
 import { buildAffaireHubReadinessSnapshot } from "@/lib/affaires/server";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
 import type { TakeoffVisibleJobStatus } from "@/lib/takeoff/visible-status";
-import type { VersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
 
 export const AFFAIRE_HUB_DEV_SCENARIOS = [
   "review",
@@ -60,7 +59,6 @@ type AffaireHubDevScenarioOverrides = {
   summary: AffaireHubSummaryResult;
   intakeWorkspace: AffaireIntakeWorkspace;
   plansSummary: AffaireHubPlansSummaryResult | null;
-  versionZeroSummary: VersionZeroDraftSummary | null;
   registerSummary: AffaireRegisterSummary | null;
   approvalSummary: EstimateApprovalSummary | null;
   finishLineSummary: AffaireHubFinishLineSummaryResult | null;
@@ -468,44 +466,6 @@ function ensureCurrentVersion(
   };
 }
 
-function createVersionZeroSummary(input: {
-  projectId: string;
-  versionId: string;
-  hasActiveDraft?: boolean;
-}): VersionZeroDraftSummary {
-  return {
-    versionId: input.versionId,
-    projectId: input.projectId,
-    hasConfirmedBrief: true,
-    confirmedBriefId: "33333333-3333-4333-8333-333333333333",
-    isVersionEmpty: true,
-    canGenerate: true,
-    availableLots: ["Electricite", "SSI"],
-    activeDraft: input.hasActiveDraft
-      ? {
-          id: "44444444-4444-4444-8444-444444444444",
-          status: "ia_a_revoir",
-          createdAt: FIXED_NOW_ISO,
-          materializedAt: null,
-          selectedLots: ["Electricite"],
-          counts: {
-            lots: 2,
-            lines: 14,
-            pending: 4,
-            accepted: 6,
-            edited: 2,
-            rejected: 2,
-            missingLots: 0,
-            partialLots: 1,
-            lowConfidenceLines: 3,
-          },
-          summaryText: "Brouillon V0 genere pour accelerer la structuration.",
-          state: "active",
-        }
-      : null,
-  };
-}
-
 function createPlansSummary(input: {
   versionId: string;
   latestJobStatus?: TakeoffVisibleJobStatus | null;
@@ -622,7 +582,6 @@ export function applyAffaireHubDevScenario(
       summary,
       intakeWorkspace: { projectId: input.projectId, uploadId: null, documents: [], missingPieces: [], briefDraft: null },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -648,7 +607,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -680,7 +638,6 @@ export function applyAffaireHubDevScenario(
       summary: withScenarioHubReadiness(summary, intakeWorkspace, null),
       intakeWorkspace,
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -715,7 +672,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -750,7 +706,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -795,7 +750,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -830,7 +784,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -865,7 +818,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -916,7 +868,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -992,7 +943,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -1027,7 +977,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -1056,7 +1005,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -1085,7 +1033,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -1114,7 +1061,6 @@ export function applyAffaireHubDevScenario(
         briefDraft: null,
       },
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -1156,7 +1102,6 @@ export function applyAffaireHubDevScenario(
       summary: withScenarioHubReadiness(summary, intakeWorkspace, null),
       intakeWorkspace,
       plansSummary: null,
-      versionZeroSummary: null,
       registerSummary: null,
       approvalSummary: null,
       finishLineSummary: null,
@@ -1204,10 +1149,6 @@ export function applyAffaireHubDevScenario(
       summary: withScenarioHubReadiness(summary, intakeWorkspace, registerSummary),
       intakeWorkspace,
       plansSummary: null,
-      versionZeroSummary: createVersionZeroSummary({
-        projectId: input.projectId,
-        versionId,
-      }),
       registerSummary,
       approvalSummary: null,
       finishLineSummary: null,
@@ -1248,10 +1189,6 @@ export function applyAffaireHubDevScenario(
       summary: withScenarioHubReadiness(summary, intakeWorkspace, registerSummary),
       intakeWorkspace,
       plansSummary: createPlansSummary({ versionId, latestJobStatus: null }),
-      versionZeroSummary: createVersionZeroSummary({
-        projectId: input.projectId,
-        versionId,
-      }),
       registerSummary,
       approvalSummary: null,
       finishLineSummary: null,
@@ -1291,10 +1228,6 @@ export function applyAffaireHubDevScenario(
       summary: withScenarioHubReadiness(summary, intakeWorkspace, registerSummary),
       intakeWorkspace,
       plansSummary: createPlansSummary({ versionId, latestJobStatus: null }),
-      versionZeroSummary: createVersionZeroSummary({
-        projectId: input.projectId,
-        versionId,
-      }),
       registerSummary,
       approvalSummary: null,
       finishLineSummary: null,
@@ -1337,10 +1270,6 @@ export function applyAffaireHubDevScenario(
       summary: withScenarioHubReadiness(summary, intakeWorkspace, registerSummary),
       intakeWorkspace,
       plansSummary: createPlansSummary({ versionId, latestJobStatus: null }),
-      versionZeroSummary: createVersionZeroSummary({
-        projectId: input.projectId,
-        versionId,
-      }),
       registerSummary,
       approvalSummary: null,
       finishLineSummary: null,
@@ -1379,7 +1308,6 @@ export function applyAffaireHubDevScenario(
       briefDraft: createBriefDraft("confirme"),
     },
     plansSummary: createPlansSummary({ versionId, latestJobStatus: null }),
-    versionZeroSummary: null,
     registerSummary: null,
     approvalSummary: null,
     finishLineSummary: null,

@@ -12,6 +12,7 @@ import {
   COCKPIT_OPEN_SURFACE_EVENT,
   type CockpitOpenSurfaceEventDetail,
 } from "@/lib/cockpit/events";
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 import type {
   EstimateApprovalSummary,
   EstimateReviewCommentScope,
@@ -208,12 +209,17 @@ export function useEstimateApprovalActions({
     startTransition(() => {
       void (async () => {
         try {
-          await updateEstimateReviewCorrectionItemStatusAction({
+          const result = await updateEstimateReviewCorrectionItemStatusAction({
             versionId,
             projectId,
             itemId,
             status,
           });
+          if (result && "refusal" in result) {
+            toast.error({ title: "Mise à jour impossible", description: result.refusal });
+            router.refresh();
+            return;
+          }
 
           toast.success({
             title:
@@ -226,10 +232,7 @@ export function useEstimateApprovalActions({
         } catch (error) {
           toast.error({
             title: "Mise à jour impossible",
-            description:
-              error instanceof Error
-                ? error.message
-                : "Impossible de mettre à jour cet item.",
+            description: actionErrorMessage(error, "Impossible de mettre à jour cet item."),
           });
         }
       })();
@@ -301,10 +304,7 @@ export function useEstimateApprovalActions({
         } catch (error) {
           toast.error({
             title: "Action impossible",
-            description:
-              error instanceof Error
-                ? error.message
-                : "Impossible de soumettre la version à validation.",
+            description: actionErrorMessage(error, "Impossible de soumettre la version à validation."),
           });
         }
       })();
@@ -326,7 +326,7 @@ export function useEstimateApprovalActions({
     startTransition(() => {
       void (async () => {
         try {
-          await decideEstimateApprovalAction({
+          const result = await decideEstimateApprovalAction({
             versionId,
             projectId,
             decision,
@@ -336,6 +336,11 @@ export function useEstimateApprovalActions({
               comment,
             })),
           });
+          if (result && "refusal" in result) {
+            toast.error({ title: "Décision impossible", description: result.refusal });
+            router.refresh();
+            return;
+          }
 
           toast.success({
             title: DECISION_META[decision].successTitle,
@@ -350,10 +355,7 @@ export function useEstimateApprovalActions({
         } catch (error) {
           toast.error({
             title: "Décision impossible",
-            description:
-              error instanceof Error
-                ? error.message
-                : "Impossible d'enregistrer cette décision.",
+            description: actionErrorMessage(error, "Impossible d'enregistrer cette décision."),
           });
         }
       })();

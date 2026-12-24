@@ -12,6 +12,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RegisterTableScroll } from "@/components/ui/register-card";
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import type { LevelAltitudeNature } from "@/lib/takeoff/level-altitudes";
 import {
@@ -92,7 +93,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
       const stack = unwrapTakeoffActionResult(await loadTakeoffLevelStackAction(projectId));
       show(stack, stack.can_write);
     } catch (error) {
-      setNotice({ tone: "alert", text: error instanceof Error ? error.message : "Impossible de charger les niveaux du bâtiment." });
+      setNotice({ tone: "alert", text: actionErrorMessage(error, "Impossible de charger les niveaux du bâtiment.") });
     } finally {
       setBusy(null);
     }
@@ -115,7 +116,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
         setNotice({ tone: "status", text: `${outcome.sheets} feuille(s) lue(s), ${outcome.sheets_with_altitude} avec une altitude. Vérifiez les niveaux, puis enregistrez-les.` });
       }
     } catch (error) {
-      setNotice({ tone: "alert", text: error instanceof Error ? error.message : "Impossible de lire les niveaux du dossier." });
+      setNotice({ tone: "alert", text: actionErrorMessage(error, "Impossible de lire les niveaux du dossier.") });
     } finally {
       setBusy(null);
     }
@@ -150,7 +151,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
       setNotice({ tone: "status", text: "Niveaux enregistrés." });
     } catch (error) {
       const code = error instanceof TakeoffActionError && error.status === 409 ? error.code : null;
-      setNotice({ tone: "alert", text: error instanceof Error ? error.message : "Impossible d’enregistrer les niveaux du bâtiment.",
+      setNotice({ tone: "alert", text: actionErrorMessage(error, "Impossible d’enregistrer les niveaux du bâtiment."),
         reload: code === "CONFLICT", expired: code === "TAKEOFF_LEVEL_READING_EXPIRED" });
     } finally {
       setBusy(null);

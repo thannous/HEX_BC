@@ -37,6 +37,8 @@ import {
   v3LineContext,
 } from "@/lib/affaires/import-engine-server";
 import { persistCanonicalEstimate } from "@/lib/estimates/canonical-creation";
+import { answerRefusal, type ActionRefusal } from "@/lib/http/action-refusal";
+import { ApiError, badRequest, conflict, unauthorized } from "@/lib/http/api-error";
 import { IMPORT_CONTROL_TOLERANCE_CENTS } from "@/lib/imports/optima-profile";
 import { readDpgfImportReviewState } from "@/lib/imports/rows-digest-server";
 import {
@@ -175,12 +177,12 @@ function assertLaborRoleResolution(
   workbookParameters: ImportWorkbookParameters | null
 ) {
   if (resolution.status === "invalid_role") {
-    throw new Error("Le rôle de main-d’œuvre choisi n’est pas un rôle actif du propriétaire de l’affaire.");
+    throw badRequest("Le rôle de main-d’œuvre choisi n’est pas un rôle actif du propriétaire de l’affaire. Choisissez-en un autre.");
   }
   if (resolution.status === "choice_required") {
     const rate = workbookParameters?.hourlyRateCents;
     const rateText = typeof rate === "number" ? ` (${formatHourlyRate(rate)})` : "";
-    throw new Error(
+    throw badRequest(
       `Choisissez le rôle de main-d’œuvre des heures importées : le taux horaire du classeur${rateText} ne désigne pas un rôle actif unique.`
     );
   }
@@ -342,7 +344,11 @@ async function recordMappingOnlyConfirmation(input: {
 
 export async function confirmUnifiedImportFlow(
   input: ConfirmUnifiedImportFlowInput
-): Promise<ConfirmUnifiedImportFlowOutcome> {
+): Promise<ConfirmUnifiedImportFlowOutcome | ActionRefusal> {
+  return answerRefusal(() => confirmImport(input));
+}
+
+async function confirmImport(input: ConfirmUnifiedImportFlowInput): Promise<ConfirmUnifiedImportFlowOutcome> {
   const parsed = confirmUnifiedImportFlowSchema.safeParse(input);
   if (!parsed.success) {
     throw new Error("Payload de confirmation invalide.");
@@ -355,7 +361,7 @@ export async function confirmUnifiedImportFlow(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new Error("Authentification requise.");
+    throw unauthorized();
   }
 
   const membership = await getCurrentMembershipOrThrow(supabase, user.id);
@@ -379,7 +385,7 @@ export async function confirmUnifiedImportFlow(
     importRow.project_id &&
     importRow.project_id !== requestedProjectId
   ) {
-    throw new Error("Cet import est déjà lié a une autre affaire.");
+    throw conflict("Cet import est déjà lié à une autre affaire.");
   }
 
   if (requestedProjectId) {
@@ -464,7 +470,7 @@ export async function confirmUnifiedImportFlow(
     parsed.data.previewSourceVersionId !== undefined &&
     parsed.data.previewSourceVersionId !== versionContext.version_id
   ) {
-    throw new Error(
+    throw conflict(
       "La version source du métré a changé. Rechargez la confirmation avant de créer le chiffrage."
     );
   }
@@ -519,7 +525,7 @@ export async function confirmUnifiedImportFlow(
   }
 
   if (parsed.data.createEstimate && normalizedRows.validLines.length === 0) {
-    throw new Error("Aucune ligne valide à inserer pour créer le chiffrage.");
+    throw badRequest("Aucune ligne valide à insérer pour créer le chiffrage. Vérifiez les colonnes associées.");
   }
 
   if (!parsed.data.createEstimate) {
@@ -612,6 +618,8 @@ export async function confirmUnifiedImportFlow(
     if ((normalizedRows.imposedPu?.imposedLines ?? 0) > 0 && hasDatabaseCode(error, ["ESTIMATE_V3_PROJECTION_MISMATCH"])) {
       return refusal(parsed.data.importId, "imposed_pu_not_recorded");
     }
+    // The company's calculation settings changed meanwhile: the reason says what to do, nothing was created.
+    if (error instanceof ApiError && error.code === "CONTEXT_CHANGED") throw error;
     throw new Error("Impossible de créer la version depuis l'import.", {
       cause: error,
     });
@@ -699,7 +707,11 @@ export async function confirmUnifiedImportFlow(
  */
 export async function previewUnifiedImportFlowLines(
   input: PreviewUnifiedImportFlowLinesInput
-): Promise<ImportFlowLinesPreview> {
+): Promise<ImportFlowLinesPreview | ActionRefusal> {
+  return answerRefusal(() => previewImportLines(input));
+}
+
+async function previewImportLines(input: PreviewUnifiedImportFlowLinesInput): Promise<ImportFlowLinesPreview> {
   const parsed = previewUnifiedImportFlowLinesSchema.safeParse(input);
   if (!parsed.success) {
     throw new Error("Payload d’aperçu invalide.");
@@ -712,7 +724,7 @@ export async function previewUnifiedImportFlowLines(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new Error("Authentification requise.");
+    throw unauthorized();
   }
 
   const membership = await getCurrentMembershipOrThrow(supabase, user.id);
@@ -725,7 +737,7 @@ export async function previewUnifiedImportFlowLines(
     isTenantAdmin,
   });
   if (importRow.project_id && importRow.project_id !== parsed.data.projectId) {
-    throw new Error("Cet import est déjà lié a une autre affaire.");
+    throw conflict("Cet import est déjà lié à une autre affaire.");
   }
   await assertProjectAccessOrThrow({
     supabase,

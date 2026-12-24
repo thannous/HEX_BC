@@ -518,7 +518,7 @@ function GeneratedOuvrageDialogSession({
       }
       setStep("review");
       setStatusMessage(
-        err instanceof Error ? err.message : "Erreur lors de l'insertion."
+        actionErrorMessage(err, "Erreur lors de l'insertion.")
       );
     } finally {
       insertionPendingRef.current = false;
@@ -709,10 +709,7 @@ function GeneratedOuvrageDialogSession({
           [candidateId]: {
             status: "error",
             data: prev[candidateId]?.data ?? null,
-            errorMessage:
-              err instanceof Error
-                ? err.message
-                : "Erreur lors du chargement du sous-détail.",
+            errorMessage: actionErrorMessage(err, "Erreur lors du chargement du sous-détail."),
           },
         }));
       }
@@ -798,10 +795,7 @@ function GeneratedOuvrageDialogSession({
           [candidateId]: {
             status: "error",
             data: prev[candidateId]?.data ?? null,
-            errorMessage:
-              err instanceof Error
-                ? err.message
-                : "Erreur lors de la sauvegarde du sous-détail.",
+            errorMessage: actionErrorMessage(err, "Erreur lors de la sauvegarde du sous-détail."),
           },
         }));
       }

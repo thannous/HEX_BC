@@ -135,7 +135,7 @@ describe("initializeAffaireDraft", () => {
       version: { id: CREATED_VERSION_ID },
     } as never);
   });
-  it("rejects import already linked to another project", async () => {
+  it("refuses an import already linked to another project", async () => {
     const { supabase } = createSupabaseStub({
       role: "engineer",
       importProjectId: OTHER_PROJECT_ID,
@@ -147,12 +147,12 @@ describe("initializeAffaireDraft", () => {
         projectName: "Affaire conflict",
         linkImportId: IMPORT_ID,
       })
-    ).rejects.toThrow("Cet import est déjà lié a une autre affaire.");
+    ).resolves.toEqual({ ok: false, message: "Cet import est déjà lié à une autre affaire." });
 
     expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
-  it("rejects viewer role", async () => {
+  it("refuses the viewer role", async () => {
     const { supabase } = createSupabaseStub({
       role: "viewer",
       createdProjectId: CREATED_PROJECT_ID,
@@ -163,6 +163,41 @@ describe("initializeAffaireDraft", () => {
       initializeAffaireDraft({
         projectName: "Affaire viewer",
       })
-    ).rejects.toThrow("Accès refuse: rôle non autorise pour cette action.");
+    ).resolves.toEqual({ ok: false, message: "Votre rôle ne permet pas cette action. Demandez à un administrateur." });
+    expect(createEstimate).not.toHaveBeenCalled();
+  });
+
+  it("names a fiche client that cannot be linked, and throws when it could not be checked", async () => {
+    const CUSTOMER_ID = "99999999-9999-4999-8999-999999999999";
+    const create = (answer: { data: unknown; error: unknown }) => {
+      const { supabase } = createSupabaseStub({ role: "engineer" });
+      const from = supabase.from.getMockImplementation()!;
+      const customers = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn().mockResolvedValue(answer) };
+      customers.select.mockReturnValue(customers);
+      customers.eq.mockReturnValue(customers);
+      supabase.from.mockImplementation((table) => (table === "customers" ? customers : from(table)) as never);
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+      return initializeAffaireDraft({ projectName: "Affaire fictive", customerId: CUSTOMER_ID });
+    };
+    await expect(create({ data: null, error: null }))
+      .resolves.toEqual({ ok: false, message: "Cette fiche client n'existe pas dans votre entreprise." });
+    await expect(create({ data: null, error: { message: "connection reset" } })).rejects.toThrow();
+    expect(createEstimate).not.toHaveBeenCalled();
+  });
+
+  it("asks for the fiche client of a recipient given alone, and to sign in again once the session ended", async () => {
+    const { supabase } = createSupabaseStub({ role: "engineer" });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await expect(initializeAffaireDraft({ projectName: "Affaire fictive", customerContactId: IMPORT_ID }))
+      .resolves.toEqual({ ok: false, message: "Choisissez la fiche client du destinataire." });
+    supabase.auth.getUser.mockResolvedValue({ data: { user: null }, error: null } as never);
+    await expect(initializeAffaireDraft({ projectName: "Affaire fictive" }))
+      .resolves.toEqual({ ok: false, message: "Session expirée. Reconnectez-vous." });
+  });
+
+  it("still throws an unexpected failure of the creation", async () => {
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(createSupabaseStub({ role: "engineer" }).supabase as never);
+    vi.mocked(createEstimate).mockRejectedValueOnce(new Error("connection reset"));
+    await expect(initializeAffaireDraft({ projectName: "Affaire fictive" })).rejects.toThrow("connection reset");
   });
 });
