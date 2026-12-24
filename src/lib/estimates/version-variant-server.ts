@@ -1,7 +1,8 @@
 import "server-only";
 
 import type { Database } from "@/types/database";
-import { badRequest, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { badRequest, conflict, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { ESTIMATE_ENGINE_READ_ONLY_CODE, ESTIMATE_ENGINE_READ_ONLY_NEXT_STEP } from "@/lib/estimates/engine/capabilities";
 import {
   assertDraftStatus,
   getAuthenticatedContext,
@@ -33,6 +34,14 @@ export async function duplicateEstimateVersion(
   });
 
   if (error) {
+    if (error.message === ESTIMATE_ENGINE_READ_ONLY_CODE) {
+      throw conflict(
+        "Ce devis a été créé avec un ancien mode de calcul : il reste consultable, mais ne peut plus être dupliqué. "
+          + `Pour le reprendre, ${ESTIMATE_ENGINE_READ_ONLY_NEXT_STEP}`,
+        undefined,
+        ESTIMATE_ENGINE_READ_ONLY_CODE
+      );
+    }
     throw mapSupabaseError(error, "Impossible de dupliquer le chiffrage.");
   }
 

@@ -5,7 +5,7 @@ import { extractQuote } from "@/lib/affaires/accepted-quote-extraction";
 import { buildClassificationFilePayload } from "@/lib/affaires/intake-file-payload";
 import { withReadableCsvEncoding } from "@/lib/imports/csv-encoding";
 import { parseImportFile } from "@/lib/imports/parser";
-import { decodeCsvBuffer } from "@/workers/csv-parser.worker";
+import { decodeTextFile } from "@/lib/text/delimited";
 
 const TABLE = [
   "Désignation;Unité;Quantité;Prix unitaire;Date",
@@ -48,7 +48,7 @@ describe("the encoding of an imported CSV", () => {
 
     expect(parsed.rows).toEqual(ROWS);
     expect(parsed.headers).toEqual(Object.keys(ROWS[0]!));
-    expect(decodeCsvBuffer(arrayBuffer(bytes)).text).toBe(TABLE);
+    expect(decodeTextFile(arrayBuffer(bytes)).text).toBe(TABLE);
   });
 
   it("reads a UTF-8 CSV whose first header is « ID », or named .xls, the same way", async () => {

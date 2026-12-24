@@ -175,6 +175,20 @@ describe("ModelCheckButton", () => {
     }
   });
 
+  it("reads the accents of an export saved in Windows-1252", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ ok: true, data: table() }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    render(<ModelCheckButton projectId={PROJECT_ID} />);
+    fireEvent.click(screen.getByRole("button", { name: /Comparer à la maquette/ }));
+    const dialog = await screen.findByRole("dialog");
+    const text = "niveau;categorie_ou_reseau;diametre;nombre\nRDC;Té coudé;100;2\n";
+    const bytes = Uint8Array.from(text, (character) => character.charCodeAt(0));
+
+    fireEvent.change(dialog.querySelector("input[type=file]")!, { target: { files: [new File([bytes], "maquette-fictive.csv")] } });
+
+    expect((await within(dialog).findAllByText("Té coudé · Ø 100")).length).toBeGreaterThan(0);
+  });
+
   it("names a file that is not a model export", async () => {
     vi.stubGlobal("fetch", vi.fn());
     render(<ModelCheckButton projectId={PROJECT_ID} />);

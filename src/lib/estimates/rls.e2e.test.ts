@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot, type TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { toPreparationPlanSource } from "@/lib/takeoff/preparation-sources";
 import type { Database, Json } from "@/types/database";
+import { insertEngine1Versions } from "@/test/engine1-version-fixtures";
 import { assertLoopbackSupabaseUrl } from "@/test/local-supabase-ci";
 
 const RLS_E2E_ENABLED = process.env.RLS_E2E === "1";
@@ -319,15 +320,14 @@ async function seedBaseContext(tenantId: string, isolatedTenantId: string) {
   trackRow("estimate_projects", projectId);
 
   const versionId = randomUUID();
-  const { error: versionError } = await serviceClient.from("estimate_versions").insert({
+  insertEngine1Versions([{
     id: versionId,
     tenant_id: tenantId,
     project_id: projectId,
     version_number: nextVersionNumber(),
     status: "draft",
     title: nextSuffix("version"),
-  });
-  await assertNoError("insert base estimate version", versionError);
+  }]);
   trackRow("estimate_versions", versionId);
 
   const sectionId = randomUUID();
@@ -389,15 +389,14 @@ async function seedBaseContext(tenantId: string, isolatedTenantId: string) {
   trackRow("estimate_projects", isolatedProjectId);
 
   const isolatedVersionId = randomUUID();
-  const { error: isolatedVersionError } = await serviceClient.from("estimate_versions").insert({
+  insertEngine1Versions([{
     id: isolatedVersionId,
     tenant_id: isolatedTenantId,
     project_id: isolatedProjectId,
     version_number: nextVersionNumber(),
     status: "draft",
     title: nextSuffix("isolated-version"),
-  });
-  await assertNoError("insert isolated version", isolatedVersionError);
+  }]);
   trackRow("estimate_versions", isolatedVersionId);
 
   const isolatedSectionId = randomUUID();
@@ -448,15 +447,14 @@ async function createOwnedRowForOperation(table: MatrixTable) {
 
   switch (table) {
     case "estimate_versions": {
-      const { error } = await serviceClient.from("estimate_versions").insert({
+      insertEngine1Versions([{
         id,
         tenant_id: seedContext.tenantId,
         project_id: seedContext.projectId,
         version_number: nextVersionNumber(),
         status: "draft",
         title: nextSuffix("op-version"),
-      });
-      await assertNoError("seed estimate_versions row", error);
+      }]);
       trackRow("estimate_versions", id);
       return id;
     }
@@ -585,6 +583,7 @@ function buildInsertPayload(
         tenant_id: seedContext.tenantId,
         project_id: seedContext.projectId,
         version_number: nextVersionNumber(),
+        calc_engine_version: 3,
         status: "draft" as const,
         title: nextSuffix("insert-version"),
       };
@@ -790,15 +789,14 @@ async function assertViewerOwnerEstimateMutationsDenied() {
   const laborRoleId = randomUUID();
   const ruleId = randomUUID();
 
-  const { error: versionError } = await serviceAdmin.from("estimate_versions").insert({
+  insertEngine1Versions([{
     id: versionId,
     tenant_id: seedContext.tenantId,
     project_id: projectId,
     version_number: nextVersionNumber(),
     status: "draft",
     title: nextSuffix("viewer-owned-version"),
-  });
-  await assertNoError("seed viewer-owned estimate version", versionError);
+  }]);
   trackRow("estimate_versions", versionId);
 
   const { error: sectionError } = await serviceAdmin.from("estimate_items").insert({
@@ -1008,17 +1006,14 @@ async function assertGovernedEstimateProjectDeletes() {
     prefix: "direct-delete-allowed",
   });
   const deletableVersionId = randomUUID();
-  const { error: deletableVersionError } = await serviceAdmin
-    .from("estimate_versions")
-    .insert({
-      id: deletableVersionId,
-      tenant_id: seedContext.tenantId,
-      project_id: deletableProjectId,
-      version_number: nextVersionNumber(),
-      status: "draft",
-      title: nextSuffix("direct-delete-draft-version"),
-    });
-  await assertNoError("seed direct-delete draft version", deletableVersionError);
+  insertEngine1Versions([{
+    id: deletableVersionId,
+    tenant_id: seedContext.tenantId,
+    project_id: deletableProjectId,
+    version_number: nextVersionNumber(),
+    status: "draft",
+    title: nextSuffix("direct-delete-draft-version"),
+  }]);
   trackRow("estimate_versions", deletableVersionId);
   const { data: deletedRows, error: deleteError } = await asAnyClient(
     users.engineer.client
@@ -1092,17 +1087,14 @@ async function assertGovernedEstimateProjectDeletes() {
       name: nextSuffix("rpc-cascade-project"),
     });
   await assertNoError("seed RPC cascade project", cascadeProjectError);
-  const { error: cascadeVersionError } = await serviceAdmin
-    .from("estimate_versions")
-    .insert({
-      id: cascadeVersionId,
-      tenant_id: seedContext.tenantId,
-      project_id: cascadeProjectId,
-      version_number: nextVersionNumber(),
-      status: "draft",
-      title: nextSuffix("rpc-cascade-version"),
-    });
-  await assertNoError("seed RPC cascade version", cascadeVersionError);
+  insertEngine1Versions([{
+    id: cascadeVersionId,
+    tenant_id: seedContext.tenantId,
+    project_id: cascadeProjectId,
+    version_number: nextVersionNumber(),
+    status: "draft",
+    title: nextSuffix("rpc-cascade-version"),
+  }]);
   const { error: intakeUploadError } = await serviceAdmin
     .from("affaire_intake_uploads")
     .insert({
@@ -1199,17 +1191,14 @@ async function assertGovernedEstimateProjectDeletes() {
         name: nextSuffix("rpc-non-draft-project"),
       });
     await assertNoError("seed non-draft delete project", nonDraftProjectError);
-    const { error: nonDraftVersionError } = await serviceAdmin
-      .from("estimate_versions")
-      .insert({
-        id: nonDraftVersionId,
-        tenant_id: seedContext.tenantId,
-        project_id: nonDraftProjectId,
-        version_number: nextVersionNumber(),
-        status: "sent",
-        title: nextSuffix("rpc-non-draft-version"),
-      });
-    await assertNoError("seed non-draft delete version", nonDraftVersionError);
+    insertEngine1Versions([{
+      id: nonDraftVersionId,
+      tenant_id: seedContext.tenantId,
+      project_id: nonDraftProjectId,
+      version_number: nextVersionNumber(),
+      status: "sent",
+      title: nextSuffix("rpc-non-draft-version"),
+    }]);
 
     const { error: directNonDraftDeleteError } = await asAnyClient(
       users.engineer.client
@@ -1484,17 +1473,14 @@ async function assertAuthenticatedTakeoffWorkflow() {
     });
   await assertNoError("seed viewer-owned takeoff project", viewerProjectError);
   trackRow("estimate_projects", viewerProjectId);
-  const { error: viewerVersionError } = await serviceAdmin
-    .from("estimate_versions")
-    .insert({
-      id: viewerVersionId,
-      tenant_id: seedContext.tenantId,
-      project_id: viewerProjectId,
-      version_number: nextVersionNumber(),
-      status: "draft",
-      title: nextSuffix("viewer-takeoff-version"),
-    });
-  await assertNoError("seed viewer-owned takeoff version", viewerVersionError);
+  insertEngine1Versions([{
+    id: viewerVersionId,
+    tenant_id: seedContext.tenantId,
+    project_id: viewerProjectId,
+    version_number: nextVersionNumber(),
+    status: "draft",
+    title: nextSuffix("viewer-takeoff-version"),
+  }]);
   trackRow("estimate_versions", viewerVersionId);
 
   const viewerJobId = randomUUID();
@@ -1680,20 +1666,14 @@ async function assertAuthenticatedTakeoffWorkflow() {
     foreignEngineerProjectError
   );
   trackRow("estimate_projects", foreignEngineerProjectId);
-  const { error: foreignEngineerVersionError } = await serviceAdmin
-    .from("estimate_versions")
-    .insert({
-      id: foreignEngineerVersionId,
-      tenant_id: seedContext.tenantId,
-      project_id: foreignEngineerProjectId,
-      version_number: nextVersionNumber(),
-      status: "draft",
-      title: nextSuffix("foreign-engineer-plan-version"),
-    });
-  await assertNoError(
-    "seed foreign engineer plan version",
-    foreignEngineerVersionError
-  );
+  insertEngine1Versions([{
+    id: foreignEngineerVersionId,
+    tenant_id: seedContext.tenantId,
+    project_id: foreignEngineerProjectId,
+    version_number: nextVersionNumber(),
+    status: "draft",
+    title: nextSuffix("foreign-engineer-plan-version"),
+  }]);
   trackRow("estimate_versions", foreignEngineerVersionId);
 
   const sameProjectPlanSetId = randomUUID();
@@ -2404,17 +2384,15 @@ async function assertInactiveTenantBoundaries() {
   await assertNoError("seed inactive portal project", projectError);
   trackRow("estimate_projects", projectId);
 
-  const { data: offerVersion, error: versionError } = await serviceClient
-    .from("estimate_versions")
-    .insert({
-      id: versionId,
-      tenant_id: seedContext.tenantId,
-      project_id: projectId,
-      version_number: nextVersionNumber(),
-      status: "draft",
-      calc_engine_version: 1,
-      title: nextSuffix("inactive-portal-version"),
-    }).select("*").single();
+  insertEngine1Versions([{
+    id: versionId,
+    tenant_id: seedContext.tenantId,
+    project_id: projectId,
+    version_number: nextVersionNumber(),
+    status: "draft",
+    title: nextSuffix("inactive-portal-version"),
+  }]);
+  const { data: offerVersion, error: versionError } = await serviceClient.from("estimate_versions").select("*").eq("id", versionId).single();
   await assertNoError("seed inactive portal version", versionError);
   if (!offerVersion) throw new Error("Inactive portal version was not created");
   trackRow("estimate_versions", versionId);

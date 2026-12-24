@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { pointInClosedOutline, polylineInRegion } from "@/lib/takeoff/shared-bands/geometry";
 
-import { MODEL_CSV_MAX_ROWS, ModelCsvError, readModelNumber, splitDelimited, type ModelRow } from "./model-csv";
+import { MODEL_CSV_MAX_ROWS, ModelCsvError, readModelNumber, splitModelCsv, type ModelRow } from "./model-csv";
 
 export const REGISTERED_AXES_HEADINGS = "id_segment;plan_sha256;page;niveau;reseau;diametre_mm;longueur_m;x0;y0;x1;y1";
 const headings = REGISTERED_AXES_HEADINGS.split(";");
@@ -21,7 +21,7 @@ export type RegisteredModelSheet = { hash: string; pages: number[]; count: numbe
 export function readRegisteredAxes(input: string): RegisteredModelAxis[] | null {
   const text = input.trim().replace(/^\uFEFF/, "");
   if (!/^"?(?:id_segment)"?\s*;/i.test(text)) return null;
-  const lines = splitDelimited(text, ";");
+  const lines = splitModelCsv(text, ";");
   const names = lines[0]?.map((cell) => cell.trim().toLowerCase()) ?? [];
   if (headings.some((name) => names.filter((entry) => entry === name).length !== 1)) {
     throw new ModelCsvError(`Colonnes attendues pour les axes recalés : ${REGISTERED_AXES_HEADINGS}.`);

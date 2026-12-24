@@ -6,6 +6,7 @@ import { lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { applyCorrespondences, applyDecisions, classifyByKeywords } from "@/lib/takeoff/vectors/classify";
 import { isGrey, isNearWhite } from "@/lib/takeoff/vectors/colors";
+import { vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
 import { extractVectorPage, type VectorGroupKey, type VectorPageExtraction, type VectorPath, type VectorText } from "@/lib/takeoff/vectors/extraction";
 import { distanceToSegment, pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readLabelBlocks } from "@/lib/takeoff/vectors/labels";
@@ -1489,6 +1490,62 @@ describe("pipe labels (labels.ts) and their runs (measure.ts)", () => {
     const grey = read(page([...LEGEND, pipe(GREY), first, second]));
     expect(classOf(grey, GREY)?.class).toBeNull();
     expect(totals(grey)).toEqual([]);
+  });
+});
+
+describe("a member's answer on a colour the legend gives to several networks", () => {
+  const RED_ID = `c:${RED}|w:0.5|d:`;
+  /** 500 pt labelled ECS, 300 pt labelled CS, 200 pt without a label. */
+  const sheet = (more: readonly Part[] = []) => page([legendRow("ECS", 0, [RED]), legendRow("CS", 1, [RED]),
+    { strokes: [line(RED, 100, 300, 600, 300), line(RED, 100, 420, 400, 420), line(RED, 100, 560, 300, 560)] },
+    leaderLabel("ECS - PER DN 16", 150, 262, { x: 148, y: 300 }), leaderLabel("CS - PVC DN 40", 150, 382, { x: 148, y: 420 }), ...more]);
+  const answered = (answer?: VectorClass, extraction = sheet(), source: "user" | "document" = "user") => readVectorPage(extraction, { calibration: CALIBRATION, clock: () => 0,
+    ...(answer && { correspondences: new Map([[RED_ID, answer]]), correspondenceSource: source }) });
+  const lengths = (reading: VectorPageReading) => Object.fromEntries(["ECS", "CS", null].map((network) => [String(network),
+    Math.round((reading.networks?.runs ?? []).filter((run) => run.network === network).reduce((sum, run) => sum + run.length_pt, 0))]));
+
+  it("gives it to the strokes no label names, and leaves the others to their labels", () => {
+    expect(lengths(answered())).toEqual({ ECS: 500, CS: 300, null: 200 });
+    const reading = answered("ECS");
+    expect(lengths(reading)).toEqual({ ECS: 700, CS: 300, null: 0 });
+    expect(classOf(reading, RED)).toEqual({ class: null, source: "user", candidates: ["CS", "ECS"] });
+    // The size printed on another pipe never travels with the answer.
+    expect(totals(reading).filter(({ network }) => network === "ECS").map(({ dn, length_m }) => [dn, length_m])).toEqual([[16, expect.closeTo(pointsToMetres(500, 50), 2)], [null, expect.closeTo(pointsToMetres(200, 50), 2)]]);
+    expect(lengths(answered("ECS", sheet(), "document"))).toEqual({ ECS: 1000, CS: 0, null: 0 });
+  });
+
+  it("says once more that the member named them, and names the pen on their total", () => {
+    const reading = answered("ECS"), total = reading.networks!.totals.find(({ network, dn }) => network === "ECS" && dn === null)!;
+    expect(vectorTotalDoubts(reading, total)).toContain("CLASS_FROM_MEMBER");
+    expect(vectorTotalDoubts(reading, reading.networks!.totals.find(({ network }) => network === "CS")!)).not.toContain("CLASS_FROM_MEMBER");
+    // A network the legend does not give this colour: the total still leads to its pen.
+    const [cold] = vectorItemRecords(answered("EF"), { level: null, zone: null, source: null }).filter(({ geometry }) => geometry.kind === "network" && geometry.network === "EF");
+    expect(cold.geometry.groups).toEqual([RED_ID]);
+  });
+
+  it("takes out what is no pipe, and keeps what a label names", () => {
+    const reading = answered("autre");
+    expect(lengths(reading)).toEqual({ ECS: 500, CS: 300, null: 0 });
+    expect(reading.networks?.runs).toHaveLength(2);
+  });
+
+  it("leaves « à revoir » the strokes two labels give to two networks", () => {
+    const both = [leaderLabel("ECS - PER DN 16", 150, 522, { x: 148, y: 560 }), leaderLabel("CS - PVC DN 40", 230, 522, { x: 228, y: 560 })];
+    for (const answer of ["ECS", "autre"] as const) expect(lengths(answered(answer, sheet(both)))).toMatchObject({ null: 200 });
+  });
+});
+
+describe("« Ce n'est pas du tuyau »", () => {
+  const LAYERS = [{ id: "1", name: "FICTIF_MURS" }, { id: "2", name: "FICTIF_EF" }, { id: "3", name: "FICTIF_XYZ" }];
+  const drawn = page([{ strokes: [line(GREY, 100, 100, 700, 100, { layer: "1" }), line(BLUE, 100, 200, 700, 200, { layer: "2" }), line(MAGENTA, 100, 300, 700, 300, { layer: "3" })] }], LAYERS);
+  const said = (source: "user" | "document") => readVectorPage(drawn, { calibration: CALIBRATION, clock: () => 0, correspondenceSource: source,
+    correspondences: new Map(LAYERS.map(({ id }) => [`oc:${id}`, "autre" as const])) });
+
+  it("takes a network out and closes the question, but never undoes a wall", () => {
+    expect(said("user").groups.map((group) => [group.class, group.source])).toEqual([["mur", "keyword"], ["autre", "user"], ["autre", "user"]]);
+    expect(said("user").networks?.runs).toEqual([]);
+    expect(said("user").counts.to_review).toBe(0);
+    expect(said("document").groups.map((group) => group.class)).toEqual(["autre", "autre", "autre"]);
   });
 });
 

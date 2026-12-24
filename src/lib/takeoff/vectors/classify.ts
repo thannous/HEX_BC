@@ -62,6 +62,8 @@ export type GroupClass = {
   labelNetworks?: NetworkCode[];
   /** Incompatible printed fluids share this style; a correspondence can only resolve a labelled component. */
   sharedLabelStyle?: boolean;
+  /** What a member says of a colour the legend gives to several networks: for its strokes no label names (measure.ts), a network or « autre ». */
+  rest?: NetworkCode | "autre";
 };
 
 /** The confidence a class of this source needs to count; null when every class of it counts. */
@@ -204,7 +206,12 @@ export function classifyByKeywords(model: PageModel, legend: PageLegend): GroupC
   });
 }
 
-/** Applies document or user correspondences (group id → class) over keywords; never a network on a near-white group. */
+/**
+ * Applies document or user correspondences (group id → class) over keywords; never a network on a near-white group.
+ * A member answers for what the page leaves open: a colour the legend gives to several networks keeps its labels, the
+ * answer goes to the strokes none names (`rest`); and « pas du tuyau » (« autre ») only takes a network out, it never undoes
+ * a wall or a text, nor what the labels say run by run.
+ */
 export function applyCorrespondences(model: PageModel, classes: readonly GroupClass[], correspondences: ReadonlyMap<string, VectorClass>,
   source: "document" | "user"): GroupClass[] {
   return classes.map((entry, index) => {
@@ -213,6 +220,10 @@ export function applyCorrespondences(model: PageModel, classes: readonly GroupCl
     if (isNetworkClass(chosen) && (model.groups[index].nearWhite || model.groups[index].hidden)) return entry;
     if (isNetworkClass(chosen) && entry.sharedLabelStyle) {
       return { ...entry, candidates: [...new Set([...entry.candidates, chosen])] };
+    }
+    if (source === "user" && (chosen === "autre" || isNetworkClass(chosen))) {
+      if (chosen === "autre" && (entry.sharedLabelStyle || (entry.class !== null && !isNetworkClass(entry.class) && accepted(entry)))) return entry;
+      if (entry.class === null && entry.candidates.length > 0) return { ...entry, source, rest: chosen };
     }
     return { class: chosen, source, confidence: null, candidates: [] };
   });
@@ -251,13 +262,18 @@ export function applyDecisions(model: PageModel, classes: readonly GroupClass[],
  * or a Decisions class under its accepted margin. Counted on the whole page, before the page record keeps its longest groups.
  */
 export function groupsToReview(model: PageModel, classes: readonly GroupClass[]) {
-  if (model.visibleLength_pt <= 0) return 0;
-  return model.groups.filter((group, index) => {
+  return undecidedGroups(model, classes).length;
+}
+
+/** Those groups, by index (groupsToReview). */
+export function undecidedGroups(model: PageModel, classes: readonly GroupClass[]) {
+  if (model.visibleLength_pt <= 0) return [];
+  return model.groups.flatMap((group, index) => {
     const entry = classes[index];
-    if (group.hidden || group.nearWhite || (entry.candidates.length > 0 && !entry.sharedLabelStyle)) return false;
-    if (group.visibleLength_pt / model.visibleLength_pt < DECISIONS_MIN_SHARE) return false;
-    return entry.class === null || !accepted(entry);
-  }).length;
+    if (group.hidden || group.nearWhite || (entry.candidates.length > 0 && !entry.sharedLabelStyle)) return [];
+    if (group.visibleLength_pt / model.visibleLength_pt < DECISIONS_MIN_SHARE) return [];
+    return entry.class === null || !accepted(entry) ? [index] : [];
+  });
 }
 
 /** Detection badge: classified length ÷ stroke length of the page without near-white strokes, filters ignored. */

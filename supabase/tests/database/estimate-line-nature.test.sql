@@ -285,12 +285,30 @@ select is(
 );
 
 -- La copie d'une version (nouvelle version ou variante) garde la nature choisie de chaque ligne : la mention
--- « POSE SEULE » ne quitte pas le devis copié, et rien n'y est re-déduit des valeurs.
+-- « POSE SEULE » ne quitte pas le devis copié, et rien n'y est re-déduit des valeurs. Seul un devis au moteur 3 se
+-- copie : les mêmes lignes, avec leur nature, y sont d'abord écrites.
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, max_section_depth,
+  sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents, commercial_rounding_cents)
+select '8b000000-0000-4000-8000-000000000021', tenant_id, id, 2, 3, 3, 1, 1, 0, 0, 0
+from public.estimate_projects where id = '8b000000-0000-4000-8000-000000000010';
+select set_config('miaouffrage.estimate_v3_writer', '8b000000-0000-4000-8000-000000000021', true);
+insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
+select '8b000000-0000-4000-8000-000000000022', tenant_id, id, 'section', 0, 'Section'
+from public.estimate_versions where id = '8b000000-0000-4000-8000-000000000021';
+insert into public.estimate_items (tenant_id, version_id, parent_id, item_type, position, title, quantity, unit_code,
+  unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo_per_unit, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents,
+  line_total_ttc_cents, line_nature)
+select tenant_id, '8b000000-0000-4000-8000-000000000021', '8b000000-0000-4000-8000-000000000022', item_type, position, title,
+  quantity, 'u', unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo, k_mo, 0, 0, 0, 0, line_nature
+from public.estimate_items where version_id = '8b000000-0000-4000-8000-000000000011' and item_type = 'line';
+select public.estimate_v3_complete_entry_for_writer('8b000000-0000-4000-8000-000000000021', array_agg(id))
+from public.estimate_items where version_id = '8b000000-0000-4000-8000-000000000021' and item_type = 'line';
+select set_config('miaouffrage.estimate_v3_writer', '', true);
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '8b000000-0000-4000-8000-000000000001', true);
 select set_config(
   'line_nature_test.duplicate_id',
-  public.duplicate_estimate_version('8b000000-0000-4000-8000-000000000011', false)::text,
+  public.duplicate_estimate_version('8b000000-0000-4000-8000-000000000021', false)::text,
   true
 );
 reset role;
@@ -305,7 +323,7 @@ select is(
   (
     select array_agg(source.line_nature::text order by source.position, source.title)
     from public.estimate_items source
-    where source.version_id = '8b000000-0000-4000-8000-000000000011'
+    where source.version_id = '8b000000-0000-4000-8000-000000000021'
       and source.item_type = 'line'::public.estimate_item_type
   ),
   'a duplicated version keeps the nature of each line'

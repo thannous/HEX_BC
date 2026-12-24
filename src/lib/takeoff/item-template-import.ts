@@ -170,10 +170,12 @@ function storedBasis(line: ImportedItemTemplateLine, basisColumn: boolean): Impo
 
 /**
  * The families and lines of a sheet's rows under its heading row (`headerIndex`, 0-based in the matrix), as the columns
- * map them. `rowNumber` turns a matrix index into the spreadsheet's own row number.
+ * map them. `rowNumber` turns a matrix index into the spreadsheet's own row number; `pastHeadings` holds the rows of a CSV
+ * whose values may stand under another heading, listed in error.
  */
 export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], columns: readonly ItemTemplateColumn[],
-  headerIndex: number, rowNumber: (index: number) => number = (index) => index + 1, t: Translate = frenchText): ItemTemplateImportReading {
+  headerIndex: number, rowNumber: (index: number) => number = (index) => index + 1, t: Translate = frenchText,
+  pastHeadings: ReadonlySet<number> = new Set()): ItemTemplateImportReading {
   const mapped = columns.filter((column): column is ItemTemplateColumn & { role: ItemTemplateColumnRole } => column.role !== null);
   const shape = mapped.some((column) => column.role === "family") ? "families" : "headings";
   const basisColumn = mapped.some((column) => column.role === "basis");
@@ -200,6 +202,9 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
     }
     return family;
   };
+  // Takes the rows under it that name none (merged cells), each listed with it.
+  const familyInError = (title: string, row: number): Family =>
+    ({ key: `invalid:${row}`, row, title, lines: [], seen: new Map(), ids: new Map(), invalid: row });
 
   for (let index = headerIndex + 1; index < matrix.length; index += 1) {
     const cells = matrix[index] ?? [];
@@ -210,6 +215,19 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
       if (text) values[column.role] = text;
     }
     if (Object.keys(values).length === 0) continue;
+    if (pastHeadings.has(index)) {
+      reading.errors.push({ row, message: say(t, "pastHeadings") });
+      // It may open a family: the rows under it are not filed in the one above. A heading row is a designation alone,
+      // two cells once shifted or followed by a stray value.
+      const opensFamily = shape === "headings" ? cells.filter((cell) => cellText(cell)).length <= 2
+        : (values.family && normalizedTemplateText(values.family) !== normalizedTemplateText(current?.title ?? ""))
+          || (values.familyId && values.familyId !== current?.id);
+      if (opensFamily) {
+        current = familyInError(values.family ?? values.label ?? "", row);
+        unfiled = false;
+      }
+      continue;
+    }
     const problems = rowProblems(values, t);
 
     if (shape === "headings" && values.label && !values.unit && !values.lineId && !values.reference) {
@@ -228,9 +246,8 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
         reading.errors.push({ row, message: say(t, "missingFamily") });
         continue;
       }
-      // A family in error takes the rows under it that name none (merged cells), each listed with it.
       current = problems.length && (title.length > 120 || (values.familyId && !IDENTIFIER.test(values.familyId)))
-        ? { key: `invalid:${row}`, row, title, lines: [], seen: new Map(), ids: new Map(), invalid: row }
+        ? familyInError(title, row)
         : familyFor(title, values.familyId, row);
       unfiled = false;
     }

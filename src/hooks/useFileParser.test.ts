@@ -2,6 +2,7 @@ import { renderHook } from "@testing-library/react";
 import { afterEach,describe,expect,it,vi } from "vitest";
 
 import { useFileParser } from "@/hooks/useFileParser";
+import { OpenQuoteError } from "@/lib/text/delimited";
 
 type WorkerRequest = {
   requestId: string;
@@ -73,5 +74,26 @@ describe("useFileParser", () => {
 
     await rejection;
     expect(worker.terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes on the rows the worker found past the headings", async () => {
+    const pastHeadings = { lines: [3], shiftedLines: [3], firstColumn: 5 };
+    const { worker } = installWorkerStub();
+    const { result } = renderHook(() => useFileParser());
+    const parsing = result.current.parseFile(createFile("prices.csv", "", new ArrayBuffer(4)));
+    const [{ requestId }] = await getPostedRequest(worker);
+    worker.onmessage!(new MessageEvent("message", { data: { requestId, ok: true, rows: [], rowLineNumbers: [], pastHeadings, detectedEncoding: "utf-8" } }));
+
+    expect((await parsing).pastHeadings).toEqual(pastHeadings);
+  });
+
+  it("rejects with the row of a quote the worker found never closed", async () => {
+    const { worker } = installWorkerStub();
+    const { result } = renderHook(() => useFileParser());
+    const parsing = result.current.parseFile(createFile("prices.csv", "", new ArrayBuffer(4)));
+    const [{ requestId }] = await getPostedRequest(worker);
+    worker.onmessage!(new MessageEvent("message", { data: { requestId, ok: false, error: "refus", openQuoteRow: 7 } }));
+
+    await expect(parsing).rejects.toEqual(new OpenQuoteError(7));
   });
 });

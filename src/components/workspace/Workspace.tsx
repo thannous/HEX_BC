@@ -233,6 +233,9 @@ export type WorkspaceProps = {
   start?: React.ReactNode;
   /** Right column: properties, details of the selection. */
   end?: React.ReactNode;
+  /** One task alone beside the plan: the other side's column leaves the screen, mounted, and comes back as it was. Under
+   *  64rem this side's sheet then spans the width. */
+  onlySide?: "start" | "end";
   /** Bottom centre: the WorkspaceToolbar. */
   bottom?: React.ReactNode;
   /** The bars and cards a tool lays over the plan: above the toolbar and, under 64rem, above the bottom sheets, so that
@@ -303,7 +306,7 @@ export type WorkspaceProps = {
  * left keeps its state, so coming back is exact. It starts off on every mount: only the member's gesture turns it on.
  */
 export function Workspace({
-  canvasLabel, canvas, start, end, bottom, aboveSheets, top, topEnd, topTools, notice, endResize, endZones = false, sizesKey, planOnly: offersPlanOnly = true,
+  canvasLabel, canvas, start, end, onlySide, bottom, aboveSheets, top, topEnd, topTools, notice, endResize, endZones = false, sizesKey, planOnly: offersPlanOnly = true,
   startRail, endRail, onNarrowChange, keepPanels = false, className,
 }: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -354,7 +357,7 @@ export function Workspace({
     : windowsWidth?.chosen ?? null;
   const assistant = useAssistantPlaces();
   const startSlot = start ? (
-    <div ref={startSlotRef} className={cn(styles.slot, styles.start)} data-workspace-slot="start" hidden={planOnly}>
+    <div ref={startSlotRef} className={cn(styles.slot, styles.start)} data-workspace-slot="start" hidden={planOnly || onlySide === "end"}>
       {keptHosts ? null : start}
     </div>
   ) : null;
@@ -370,7 +373,7 @@ export function Workspace({
       onRevert={windowsWidth.revert} onCommit={windowsWidth.commit} onReset={windowsWidth.reset} />
   ) : null;
   const endSlot = end ? (
-    <div ref={endSlotRef} className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}
+    <div ref={endSlotRef} className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly || onlySide === "start"}
       data-workspace-zones={zones ? "" : undefined}>
       {zones ? null : columnGrip}
       {keptHosts ? null : end}

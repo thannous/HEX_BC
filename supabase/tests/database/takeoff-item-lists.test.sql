@@ -489,8 +489,8 @@ select results_eq($$ select mapped_row_id, raw_row_id from private.dpgf_mapped_r
   $$ values (pg_temp.fx(198), pg_temp.fx(197)), (pg_temp.fx(199), pg_temp.fx(197)), (pg_temp.fx(204), null::uuid) $$,
   'the remap and the deletion of an import journal every deleted row, one without a raw row included');
 set local session_replication_role = replica;
-insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, title, parent_version_id)
-values (pg_temp.fx(80), pg_temp.fx(10), pg_temp.fx(20), 1, 'draft', 'Devis fictif', null);
+insert into public.estimate_versions (id, calc_engine_version, tenant_id, project_id, version_number, status, title, parent_version_id)
+values (pg_temp.fx(80), 1, pg_temp.fx(10), pg_temp.fx(20), 1, 'draft', 'Devis fictif', null);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title, fo_provision, source_metadata) values
   (pg_temp.fx(81), pg_temp.fx(10), pg_temp.fx(80), 'section', 0, 'Lavabo', 1,
     jsonb_build_object('import_id', pg_temp.fx(60), 'mapped_row_id', pg_temp.fx(72), 'row_index', 1)),

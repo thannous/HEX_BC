@@ -74,6 +74,8 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** The takeoff page's own state once sent (the plan shown as sent), before the landing. */
   onSent?: (response: ItemSendConfirmResponse) => void;
+  /** What the member should know of this takeoff before sending it (the host's). */
+  reminder?: ReactNode;
 };
 
 export function TakeoffItemSendDialog(props: Props) {
@@ -96,7 +98,7 @@ const pageName = (page: number | null) => (page === null ? "Toutes les pages" : 
 const guardOf = (error: unknown) => (isTakeoffApiError(error) && error.details && typeof error.details === "object"
   ? (error.details as { guard?: unknown }).guard : undefined);
 
-function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange, onSent }: Props) {
+function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange, onSent, reminder }: Props) {
   const toast = useToast();
   const router = useRouter();
   const [ask, setAsk] = useState<Ask>({ choices: EMPTY_ITEM_SEND_CHOICES, read: 0 });
@@ -453,6 +455,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
           )}
         </>}>
         {receipt ? <ItemSendReceipt receipt={receipt.response} destinationLabel={data?.destination_label ?? null} /> : <>
+          {reminder}
           {notice ? (
             <Alert variant="warning" data-testid="item-send-notice">
               <p>{notice.text}</p>

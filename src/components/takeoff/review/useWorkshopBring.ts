@@ -14,7 +14,9 @@ import type { resolveValidatedPipePath } from "./validated-pipe-path";
 
 type VectorPage = TakeoffVectorReadingResponse["pages"][number];
 /** A bring asked for a page: its focus, or a box of it (a hit of « Rechercher dans les plans »), brought once the page is shown. */
-export type WorkshopAim = { pageId: string; focusKey: string; box?: PlanBox };
+export type WorkshopAim = { pageId: string; focusKey: string; box?: PlanBox;
+  /** What is aimed at is lit by its own means (a question's strokes): no outline for a moment around it. */
+  lit?: boolean };
 
 /** What the viewer draws of a geometry, so a bring aims at it: a network's centreline, a room's outline (as `missingLocation`). */
 export function drawnGeometry(geometry: VectorPage["items"][number]["geometry"]) {
@@ -64,19 +66,19 @@ export function useWorkshopBring({ workshop, page, base, fit, fitArea, pageOffse
     moving.current?.cancel();
     moving.current = animatePlanMove(sheet.current, from, { x: pageOffset.x, y: pageOffset.y, scale });
   });
-  const bringInto = useCallback((target: VectorPage, box: PlanBox | null, broughtFor: string) => {
+  const bringInto = useCallback((target: VectorPage, box: PlanBox | null, broughtFor: string, lit = false) => {
     if (!box || !base || !(fitArea.width > 0) || !(fitArea.height > 0)) return;
     motion.current = (moving.current?.playState === "running" ? currentPlacement(sheet.current, scale) : null)
       ?? { x: pageOffset.x, y: pageOffset.y, scale };
     setViews((current) => withView(current, target.id, () => broughtView({ box, base, fit, area: fitArea, broughtFor })));
-    setOutlined((value) => ({ pageId: target.id, box, serial: (value?.serial ?? 0) + 1 }));
+    setOutlined((value) => lit ? null : ({ pageId: target.id, box, serial: (value?.serial ?? 0) + 1 }));
   }, [base, fit, fitArea, moving, pageOffset.x, pageOffset.y, scale, setViews]);
   useLayoutEffect(() => {
     if (!aimed || !page || aimed.pageId !== page.id || !base || !(fitArea.width > 0) || !(fitArea.height > 0)) return;
     setAimed(null);
     // Only what the viewer draws is brought to (a network's centreline, a room's outline), as `missingLocation` reads it.
     bringInto(page, aimed.box ?? unionBoxes(page.items.filter((item) => focus.has(item.takeoff_item_id) && drawnGeometry(item.geometry))
-      .map((item) => vectorGeometryBox(item.geometry, page.reading))), aimed.focusKey);
+      .map((item) => vectorGeometryBox(item.geometry, page.reading))), aimed.focusKey, aimed.lit);
   }, [aimed, page, base, fitArea.width, fitArea.height, bringInto, focus, setAimed]);
   const receiptChosen = useRef<{ id: string; at: number } | null>(null);
   useLayoutEffect(() => {

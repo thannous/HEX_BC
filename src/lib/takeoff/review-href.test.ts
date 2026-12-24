@@ -28,6 +28,7 @@ describe("takeoffReviewHref", () => {
     expect(takeoffReviewHref({ ...ids, targeted: true })).toBe(`${REVIEW}/targeted?versionId=${VERSION_ID}`);
     expect(takeoffReviewHref({ ...ids, targeted: true, line: LINE_ID }))
       .toBe(`${REVIEW}/targeted?versionId=${VERSION_ID}&line=${LINE_ID}`);
+    expect(takeoffReviewHref({ ...ids, targeted: true, questions: true })).toBe(`${REVIEW}/targeted?versionId=${VERSION_ID}&questions=1`);
   });
 
   it("keeps the order version, mode, view, DPGF view, line", () => {

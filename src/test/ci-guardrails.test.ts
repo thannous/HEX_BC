@@ -8,7 +8,7 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
-import { planVitest } from "../../scripts/ci-vitest-plan.mjs";
+import { NODE_ROOT_INPUTS, planVitest, repositoryTestsFor } from "../../scripts/ci-vitest-plan.mjs";
 import { changedScenarioPilots } from "../../scripts/tester-army/scenario-shards";
 
 const root = process.cwd();
@@ -276,7 +276,6 @@ function armyRouteContinueSites(): RouteContinueSite[] {
 }
 
 describe("CI and local quality guardrails", () => {
-  // Vitest --changed cannot see the journey sources read through fs by the planner.
   // This guard runs on lean PRs too, before a stale fingerprint can break the full suite on main.
   it("only splits reviewed scenario files with a current fingerprint", () => {
     expect(changedScenarioPilots(root),
@@ -1495,6 +1494,8 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     const jsdomScript = runScript(stepNamed(workflowJobs(quality).tests, "Unit tests (jsdom)"));
     const nodeScript = runScript(stepNamed(workflowJobs(quality)["node-tests"], "Unit tests (Node)"));
     expect(workflowJobs(quality)["node-tests"]).toContain("fromJSON(needs.vitest-plan.outputs.node || '[1,2]')");
+    expect(workflowJobs(quality)["node-tests"]).toContain("SUITE_FILES: ${{ needs.vitest-plan.outputs.node_files }}");
+    expect(workflowJobs(quality)["vitest-plan"]).toContain("node_files: ${{ steps.plan.outputs.node_files }}");
     expect(workflowJobs(quality).tests).toContain("needs.vitest-plan.outputs.jsdom");
     const runVitestStep = (script: string, options: { event: string; fullLabel?: string; shard?: string; changedFiles: string[]; failArg?: string; badDiff?: boolean; unproven?: boolean }) => {
       const directory = fs.mkdtempSync(path.join(os.tmpdir(), "quality-gate-vitest-"));
@@ -1522,7 +1523,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
         const shard = Number(options.shard ?? 1);
         if (script === nodeScript && !plan.node.includes(shard)) return { status: 0, calls: [] };
         const result = spawnSync("bash", ["-c", script], {
-          cwd: directory, encoding: "utf8", env: { ...env, SHARD: `${shard}/${plan.node.length}`, SUITE_MODE: plan.jsdom, SUITE_FILES: plan.jsdomFiles.join(" ") },
+          cwd: directory, encoding: "utf8", env: { ...env, SHARD: `${shard}/${plan.node.length}`, SUITE_MODE: plan.jsdom, SUITE_FILES: (script === nodeScript ? plan.nodeFiles : plan.jsdomFiles).join(" ") },
         });
         return { status: result.status, calls: fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
       } finally {
@@ -1539,30 +1540,39 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     }
     expect(runVitestStep(jsdomScript, { event: "pull_request", changedFiles: ["src/components/Foo.tsx"], failArg: "--changed" }))
       .toEqual({ status: 37, calls: ["run test:ci:jsdom -- --changed HEAD^1 --passWithNoTests"] });
-    expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"] }))
-      .toEqual({
-        status: 0,
-        calls: [
-          "run test:ci:node -- --changed HEAD^1 --passWithNoTests",
-          "run test:ci:node -- src/test/ci-guardrails.test.ts",
-        ],
-      });
+    // Then the tests that read the repository from disk, which --changed cannot select.
+    const leanNodeCalls = (changedFiles: string[]) => [
+      "run test:ci:node -- --changed HEAD^1 --passWithNoTests",
+      `run test:ci:node -- ${repositoryTestsFor(changedFiles).join(" ")}`,
+    ];
+    expect(repositoryTestsFor(["src/lib/foo.ts"])).toEqual(expect.arrayContaining([
+      "src/test/ci-guardrails.test.ts", "src/test/army-proportionate-selection.test.ts", "src/test/xlsx-client-import.test.ts",
+    ]));
+    const sqlReader = "src/lib/takeoff/item-send-contract.test.ts";
+    expect(repositoryTestsFor(["src/lib/foo.ts"])).not.toContain(sqlReader);
+    expect(repositoryTestsFor(["supabase/tests/database/takeoff-item-send.test.sql"])).toContain(sqlReader);
+    // These start a program that loads the repository, which src/test/vitest.repository-reads.ts cannot see.
+    expect(repositoryTestsFor(["src/lib/foo.ts"])).toEqual(expect.arrayContaining([
+      "src/lib/auth/react-server-command.test.ts", "src/lib/takeoff/bench/count-pins/cli.test.ts",
+      "src/test/takeoff-bench-check-command.test.ts", "src/test/takeoff-bench-command.test.ts",
+    ]));
+    expect(repositoryTestsFor(["e2e/army/local/foo.e2e.ts"])).toEqual(expect.arrayContaining([
+      "src/test/army-calc-runner.test.ts", "src/test/army-profile-takeoff-isolation.test.ts", "src/test/chatgpt-live-probe.test.ts",
+    ]));
+    for (const changedFiles of [["src/lib/foo.ts"], ["supabase/migrations/20260101000000_foo.sql"], ["docs/foo.md"]]) {
+      expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles })).toEqual({ status: 0, calls: leanNodeCalls(changedFiles) });
+    }
     expect(runVitestStep(nodeScript, { event: "pull_request", shard: "2", changedFiles: ["src/lib/foo.ts"] }))
       .toEqual({ status: 0, calls: [] });
-    // A failing affected test does not hide ci-guardrails, and a failing ci-guardrails fails the step.
+    // A failing affected test does not hide the repository readers, and a failing reader fails the step.
     expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"], failArg: "--changed" }))
-      .toEqual({
-        status: 37,
-        calls: [
-          "run test:ci:node -- --changed HEAD^1 --passWithNoTests",
-          "run test:ci:node -- src/test/ci-guardrails.test.ts",
-        ],
-      });
+      .toEqual({ status: 37, calls: leanNodeCalls(["src/lib/foo.ts"]) });
     expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"], failArg: "ci-guardrails" }).status)
       .toBe(37);
 
     // Workflow, script, fixture, hook, config, and tool PRs must run the full Node test suite
     // (subprocess-tested scripts and filesystem-loaded fixtures are invisible to static import graphs).
+    expect(NODE_ROOT_INPUTS).toEqual([".gitignore", "e2e.config.ts", "eslint.config.mjs", "vercel.json"]);
     for (const fullFallbackPath of [
       ".github/workflows/e2e-rls-matrix.yml",
       "scripts/pre-push.mjs",
@@ -1571,6 +1581,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
       "config/dependency-audit-policy.json",
       "tools/minimatch-v3-api/index.js",
       "src/lib/takeoff/vectors/extraction-child/walk.mjs",
+      ...NODE_ROOT_INPUTS,
     ]) {
       expect(runVitestStep(nodeScript, { event: "pull_request", shard: "2", changedFiles: [fullFallbackPath] }), fullFallbackPath)
         .toEqual({ status: 0, calls: ["run test:ci:node -- --shard=2/2"] });

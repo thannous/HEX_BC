@@ -43,6 +43,8 @@ export type WorkspacePanelProps = {
    *  heading button stays reachable, announced disabled and described by this reason, which shows whole under the
    *  heading, folded or open. */
   locked?: string;
+  /** The heading is a title, not a button: the screen folds the panel by a button of its own, among the `actions`. */
+  plainHeading?: boolean;
   /** Buttons beside the heading (filter, add…). They stay visible while the panel is collapsed. */
   actions?: React.ReactNode;
   /** A count beside the title, « 2 / 4 »: it describes the collapse button without renaming it. When the count
@@ -129,6 +131,7 @@ export function WorkspacePanel({
   defaultCollapsed = false,
   control,
   locked,
+  plainHeading = false,
   actions,
   count,
   footer,
@@ -254,7 +257,7 @@ export function WorkspacePanel({
         <div className={styles.panelHeader} data-actions={actions ? "" : undefined}>
           {windowed && icon && !tabbed ? <WorkspaceWindowIcon icon={icon} /> : null}
           <Heading id={headingId} className={styles.panelHeading}>
-            {windowed ? <span className={cn(styles.panelTitle, styles.windowTitle)}>{title}</span> : (
+            {windowed || plainHeading ? <span className={cn(styles.panelTitle, styles.windowTitle)}>{title}</span> : (
               <CollapsibleTrigger ref={toggleRef} className={styles.panelToggle} aria-describedby={describedBy}>
                 <span className={styles.panelTitle}>{title}</span>
                 <ChevronDown aria-hidden="true" className={cn(styles.panelChevron, "size-4")} />

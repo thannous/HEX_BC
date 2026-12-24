@@ -176,8 +176,8 @@ function barrierStrokes(extraction: VectorPageExtraction, model: PageModel, clas
     const entry = classes[index];
     if (isClassified(entry) && (entry.class === "mur" || entry.class === "cloison")) return WALL;
     // An opening layer stays joinery whatever a model (Decisions, the local plan's) proposes for it (short of a wall,
-    // above); a keyword, document or user class decides otherwise.
-    const undecided = entry.class === null || isModelSource(entry.source);
+    // above), and when a member says it is no pipe; another keyword, document or user class decides otherwise.
+    const undecided = entry.class === null || isModelSource(entry.source) || (entry.source === "user" && entry.class === "autre");
     return undecided && group.layerName !== null && isOpeningLayerName(group.layerName) ? JOINERY : FREE;
   });
   const walls = role.includes(WALL);

@@ -424,12 +424,10 @@ rollback to forecast_unit;
 -- ---------------------------------------------------------------------------
 -- Its tube line: 1 × 1,00 € × K FO 1,5 = 1,50 €. An engine 1 or 2 line cannot carry a FO provision
 -- (ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED): the database itself keeps it out of the budget there.
-select set_config('miaouffrage.estimate_version_insert_contract', 'legacy_v1', true);
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, seal_hash,
   seal_payload_version, title)
 values ('a9340000-0000-4000-8000-000000000213', 'a9340000-0000-4000-8000-000000000101',
   'a9340000-0000-4000-8000-000000000201', 3, 'accepted', 1, repeat('b', 64), null, 'TI691 Version moteur 1');
-select set_config('miaouffrage.estimate_version_insert_contract', '', true);
 select set_config('miaouffrage.estimate_creation_atomic', 'a9340000-0000-4000-8000-000000000213', true);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title, quantity, unit_price_ht_cents,
   tax_rate_bp, k_fo, h_mo, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents, supply_type_id)

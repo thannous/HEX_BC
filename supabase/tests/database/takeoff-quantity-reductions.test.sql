@@ -17,8 +17,8 @@ insert into public.tenant_memberships(tenant_id, user_id, role, is_default) valu
 insert into public.estimate_projects(id, tenant_id, user_id, name) values
   (pg_temp.f(20), pg_temp.f(10), pg_temp.f(1), 'Vue A'), (pg_temp.f(21), pg_temp.f(11), pg_temp.f(2), 'Vue B'),
   (pg_temp.f(22), pg_temp.f(10), pg_temp.f(1), 'Autre affaire du même tenant');
-insert into public.estimate_versions(id, project_id, version_number) values
-  (pg_temp.f(30), pg_temp.f(20), 1), (pg_temp.f(31), pg_temp.f(21), 1), (pg_temp.f(32), pg_temp.f(22), 1);
+insert into public.estimate_versions(id, calc_engine_version, project_id, version_number) values
+  (pg_temp.f(30), 1, pg_temp.f(20), 1), (pg_temp.f(31), 1, pg_temp.f(21), 1), (pg_temp.f(32), 1, pg_temp.f(22), 1);
 insert into public.takeoff_jobs(id, tenant_id, estimate_version_id, created_by, level, status, source_file_name) values
   (pg_temp.f(40), pg_temp.f(10), pg_temp.f(30), pg_temp.f(1), 'C', 'completed', 'ensemble.pdf'),
   (pg_temp.f(41), pg_temp.f(10), pg_temp.f(30), pg_temp.f(1), 'C', 'completed', 'detail.pdf'),

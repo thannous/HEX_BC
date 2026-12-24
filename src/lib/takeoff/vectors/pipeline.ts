@@ -12,7 +12,7 @@ import { buildPageModel, pageScaleIndex, type GroupStats, type PageModel } from 
 import { readPageScale, scaleProvenByPipes, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { ZoneSheet } from "../sheet-zones";
-import { DETAIL_TITLE, measureAtLocalScales, reviewedScaleZones } from "@/lib/takeoff/vectors/scale-regions";
+import { DETAIL_TITLE, measureAtLocalScales, reviewedScaleZones, withoutOmittedViews } from "@/lib/takeoff/vectors/scale-regions";
 import { readTubes } from "@/lib/takeoff/vectors/tubes/read-tubes";
 import { readRisers, type Riser } from "@/lib/takeoff/vectors/tubes/risers";
 import { provePageScale, proveScale } from "@/lib/takeoff/vectors/tubes/scale-proof";
@@ -71,7 +71,9 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // well: the mid-grey strokes of a coloured network layer, the seam between the two filled triangles of a wide line
 // (pipe-outlines.ts), the samples of a framed legend (drawing-frames.ts), and the frame and leader of a label drawn in
 // the pen of its network (label-frames.ts).
-export const VECTOR_READING_VERSION = 39;
+// 40: a member's answer leaves to its labels what a shared legend colour draws (measure rule 29), and « pas du tuyau » never
+// undoes a wall (classify.ts applyCorrespondences). A page without a member's answer reads as at 39.
+export const VECTOR_READING_VERSION = 40;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
 export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
@@ -134,13 +136,23 @@ export function prepareVectorPage(extraction: VectorPageExtraction, options: Rea
   // few eligible networks. Keep hand-picked measurements sparse.
   const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000 });
   const index = scaleIndex(model);
-  const page = classifyPage(pageContext(model, options, index), options);
+  const context = pageContext(model, options, index), page = classifyPage(context, options);
   // Count both local passes before rounding, leaving the classifier's wait out.
   const { reading, elapsedMs } = measurePage(page, options, index, clock, startedAt);
   return {
     model, reading,
     withDecisions: (decisions: ReadonlyMap<string, DecisionsAnswer>) =>
       measurePage(page, { ...options, decisions }, scaleIndex(model), clock, clock(), elapsedMs).reading,
+    /**
+     * The same drawing as if no member had answered, its omitted views left out: what the questions are read from
+     * (review-questions.ts), so that an answer never changes what is asked of the rest. Nothing is measured.
+     */
+    withoutMember: (decisions: ReadonlyMap<string, DecisionsAnswer> | undefined = options.decisions) => {
+      const kept: ReadOptions = options.correspondenceSource === "user" ? { decisions } : { ...options, decisions };
+      const drawn = kept.correspondences === options.correspondences ? page : classifyPage(context, kept);
+      return { model: withoutOmittedViews(model, options.sheet),
+        reading: { mode: page.mode, legend: page.legend, groups: groupReadings(model, answeredClasses(drawn, kept)) } };
+    },
   };
 }
 
@@ -190,14 +202,30 @@ function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOpti
   return { ...context, labels, tintHeldLabels, classes };
 }
 
+/** The classes of the page once the classification's answers, then the document's or the member's, are applied. */
+function answeredClasses({ model, mode, classes }: ReturnType<typeof classifyPage>, options: ReadOptions) {
+  let answered = classes;
+  if (mode !== "raster" && options.decisions && options.decisions.size > 0) answered = applyDecisions(model, answered, options.decisions);
+  if (options.correspondences && options.correspondences.size > 0) {
+    answered = applyCorrespondences(model, answered, options.correspondences, options.correspondenceSource ?? "document");
+  }
+  return answered;
+}
+
+function groupReadings(model: PageModel, classes: readonly GroupClass[]): VectorGroupReading[] {
+  return model.groups.map((group, position) => ({
+    id: group.id, layer: group.layer, layerName: group.layerName, colors: group.colors, width: group.width, dash: group.dash,
+    paths: group.paths, segments: group.segments, closed: group.closed, nearWhite: group.nearWhite, grey: group.grey,
+    length_pt: round(group.length_pt),
+    bbox: Number.isFinite(group.bbox.x0) ? [round(group.bbox.x0), round(group.bbox.y0), round(group.bbox.x1), round(group.bbox.y1)] : null,
+    ...classes[position],
+  }));
+}
+
 function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentGrid) {
   const { model, mode, pageScale, legend, labels, tintHeldLabels } = page;
   const { extraction } = model;
-  let { classes } = page;
-  if (mode !== "raster" && options.decisions && options.decisions.size > 0) classes = applyDecisions(model, classes, options.decisions);
-  if (options.correspondences && options.correspondences.size > 0) {
-    classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");
-  }
+  const classes = answeredClasses(page, options);
   // Keep the measurements derived from a contradicted calibration as proposals for review.
   const local = mode === "raster" ? null : measureAtLocalScales({ sheet: options.sheet, model, classes,
     get index() { return index(); }, scale: pageScale, legend, labels, tintHeldLabels });
@@ -213,14 +241,7 @@ function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOpti
   const networks = mode === "raster" ? null : local?.networks ?? measureNetworks({
     model, classes, legend, labels, tintHeldLabels, denominator: measurementDenominator,
   });
-  const groups: VectorGroupReading[] = model.groups.map((group, position) => ({
-    id: group.id, layer: group.layer, layerName: group.layerName, colors: group.colors, width: group.width, dash: group.dash,
-    paths: group.paths, segments: group.segments, closed: group.closed, nearWhite: group.nearWhite, grey: group.grey,
-    length_pt: round(group.length_pt),
-    bbox: Number.isFinite(group.bbox.x0) ? [round(group.bbox.x0), round(group.bbox.y0), round(group.bbox.x1), round(group.bbox.y1)] : null,
-    ...classes[position],
-  }));
-  return { classes, local, scale, measurementDenominator, networks, groups };
+  return { classes, local, scale, measurementDenominator, networks, groups: groupReadings(model, classes) };
 }
 
 function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentGrid,

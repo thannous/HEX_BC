@@ -63,6 +63,24 @@ export function reviewedScaleZones(sheet: ZoneSheet, extraction: VectorPageExtra
   return [outside, ...local];
 }
 
+/** The view a path lies in (0: outside every frame), or −1 when it crosses from one into another. */
+function pathZone(model: PageModel, frames: readonly Box[], path: VectorPageExtraction["paths"][number], start: number) {
+  const zone = segmentZone(frames, model.segments[start]);
+  let crosses = zone < 0;
+  for (let j = 1; !crosses && j < path.count - 1; j++) crosses = segmentZone(frames, model.segments[start + j]) !== zone;
+  return crosses ? -1 : zone;
+}
+
+/** The page without the views its preparation leaves out: the ink a review counts (`toReview` below), its groups unchanged. */
+export function withoutOmittedViews(model: PageModel, sheet: ZoneSheet | undefined): PageModel {
+  const { extraction } = model;
+  if (!sheet?.zones.some(zone => !zone.include) || sheet.page !== extraction.page ||
+    Math.abs(sheet.width - extraction.width) > .02 || Math.abs(sheet.height - extraction.height) > .02) return model;
+  const frames = sheet.zones.map(zone => zone.bounds), omitted = (zone: number) => sheet.zones[zone - 1]?.include === false;
+  return buildPageModel({ ...extraction, texts: extraction.texts.filter(text => !omitted(zoneAt(frames, textCentre(text)))),
+    paths: extraction.paths.filter((path, id) => model.pathSegment[id] < 0 || path.count < 2 || !omitted(pathZone(model, frames, path, model.pathSegment[id]))) });
+}
+
 /** Partition printed paths before the length engine joins strokes or propagates a diameter. A polyline is indivisible. */
 export function measureAtLocalScales(input: {
   sheet?: ZoneSheet;
@@ -83,10 +101,8 @@ export function measureAtLocalScales(input: {
   model.extraction.paths.forEach((path, pathId) => {
     const start = model.pathSegment[pathId];
     if (start < 0 || path.count < 2) return;
-    const zone = segmentZone(frames, model.segments[start]);
-    let crosses = zone < 0;
-    for (let j = 1; !crosses && j < path.count - 1; j++) crosses = segmentZone(frames, model.segments[start + j]) !== zone;
-    if (!crosses && excluded(zone)) return;
+    const zone = pathZone(model, frames, path, start), crosses = zone < 0;
+    if (excluded(zone)) return;
     // Unknown ink still counts outside the frames and on crossings, even when a detail was discarded.
     if (scope && !model.segmentNearWhite[start]) {
       const length = polylineLength(model.extraction.points, path.start, path.count);
@@ -122,7 +138,7 @@ export function measureAtLocalScales(input: {
       labels: input.labels.filter(label => zoneAt(frames, label.centre) === i), denominator,
       tintHeldLabels: input.tintHeldLabels?.filter(label => zoneAt(frames, label.centre) === i) });
     if (zone.status !== "verified") {
-      zone.unmeasured_networks = [...new Set(measured.runs.flatMap(run => run.network ? [run.network] : run.candidates))];
+      zone.unmeasured_networks = [...new Set([...measured.runs.flatMap(run => run.network ? [run.network] : run.candidates), ...(measured.settledNetworks ?? [])])];
     }
     for (const run of measured.runs) run.scale_zone = i;
     for (const total of measured.totals) total.scale_zone = i;
@@ -138,6 +154,8 @@ export function measureAtLocalScales(input: {
   }
   const scopeReview = new Set(result.flatMap(view => view.scopeReviewNetworks ?? []));
   if (scopeReview.size) networks.scopeReviewNetworks = [...scopeReview].sort();
+  const settled = new Set(result.flatMap(view => view.settledNetworks ?? []));
+  if (settled.size) networks.settledNetworks = [...settled].sort();
   surfaces?.sort((a, b) => a.anchor.y - b.anchor.y || a.anchor.x - b.anchor.x);
   return { scale: { ...input.scale, status: "zoned", reason: null, denominator: null, zones, crossings }, networks, surfaces,
     toReview: scope ? groupsToReview(scope, classes) : undefined };

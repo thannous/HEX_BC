@@ -64,6 +64,38 @@ returns text language sql as $$
   );
 $$;
 
+-- The application no longer writes a « Version zéro », but its tables and the fence on their writes stay: each session
+-- gets the writer they had, held by the execution lease.
+select dblink_exec(session_name, $writer$
+create function pg_temp.persist_v0_generation(p_version_id uuid, p_token uuid, p_draft jsonb, p_lots jsonb, p_lines jsonb)
+returns uuid language plpgsql set search_path to '' as $body$
+declare
+  v_draft_id uuid;
+begin
+  perform public.require_estimate_generation_execution(p_version_id, 'version_zero_draft', p_token);
+  insert into public.estimate_version_zero_drafts (tenant_id, project_id, version_id, created_by, summary)
+  select v.tenant_id, v.project_id, v.id, auth.uid(), p_draft -> 'summary'
+  from public.estimate_versions v where v.id = p_version_id
+  returning id into v_draft_id;
+  insert into public.estimate_version_zero_lots (id, tenant_id, project_id, version_id, draft_id, lot_key, lot_order,
+    lot_label, status, provenance, risk_signals, metadata)
+  select l.id, d.tenant_id, d.project_id, d.version_id, d.id, l.lot_key, l.lot_order, l.lot_label, l.status, l.provenance,
+    l.risk_signals, l.metadata
+  from public.estimate_version_zero_drafts d
+  cross join jsonb_populate_recordset(null::public.estimate_version_zero_lots, p_lots) l where d.id = v_draft_id;
+  insert into public.estimate_version_zero_lines (tenant_id, project_id, version_id, draft_id, lot_id, line_order,
+    proposed_title, confidence, provenance, facts, hypotheses, inferences, missing_signals, metadata)
+  select d.tenant_id, d.project_id, d.version_id, d.id, n.lot_id, n.line_order, n.proposed_title, n.confidence, n.provenance,
+    n.facts, n.hypotheses, n.inferences, n.missing_signals, n.metadata
+  from public.estimate_version_zero_drafts d
+  cross join jsonb_populate_recordset(null::public.estimate_version_zero_lines, p_lines) n where d.id = v_draft_id;
+  update public.estimate_version_zero_drafts set status = 'superseded', superseded_by_draft_id = v_draft_id
+  where version_id = p_version_id and status in ('ia_a_revoir', 'ready_for_version') and id <> v_draft_id;
+  return v_draft_id;
+end;
+$body$;
+$writer$)
+from (values ('generation_first'), ('generation_second')) as s(session_name);
 select dblink_exec(session_name, $auth$
   set role authenticated;
   set request.jwt.claim.sub = '7e280000-0000-4000-8000-000000000001';
@@ -206,7 +238,7 @@ select results_eq(
 create function pg_temp.persist_v0(token_suffix int, version_suffix int, label text) returns text language sql as $$
   select format($write$
     with fixture as (select gen_random_uuid() as lot_id)
-    select public.persist_estimate_v0_generation(%L, %L, %L::jsonb,
+    select pg_temp.persist_v0_generation(%L, %L, %L::jsonb,
       jsonb_build_array(jsonb_build_object('id', lot_id, 'lot_key', 'peinture', 'lot_order', 0,
         'lot_label', 'Peinture', 'status', 'generated', 'provenance', '{}'::jsonb,
         'risk_signals', '[]'::jsonb, 'metadata', '{}'::jsonb)),

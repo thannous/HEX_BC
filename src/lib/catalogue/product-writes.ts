@@ -24,11 +24,16 @@ import {
   isProductUnitHeldByPackagings,
 } from "./packagings";
 import {
+  PRODUCT_REFERENCE_TAKEN,
   PRODUCT_SUPPLY_TYPE_INVALID,
+  PRODUCT_SUPPLY_TYPE_INVALID_MESSAGE,
   PRODUCT_VALIDATION_INCOMPLETE,
+  PRODUCT_WRITE_REFUSAL,
   productValidationFieldsFromDetail,
   productValidationMessage,
 } from "./product-validation";
+
+export { PRODUCT_REFERENCE_TAKEN, PRODUCT_WRITE_REFUSAL };
 
 type ProductInsert = Database["public"]["Tables"]["products"]["Insert"];
 type ProductUpdate = Database["public"]["Tables"]["products"]["Update"];
@@ -42,8 +47,6 @@ export function compactRecord<T extends Record<string, unknown>>(payload: T): T 
   return next as T;
 }
 
-export const PRODUCT_WRITE_REFUSAL =
-  "L'ajout et la modification d'articles sont réservés aux administrateurs et aux ingénieurs.";
 export const SHARED_PRODUCT_REFUSAL =
   "Cet article fait partie de la base commune : vous modifiez seulement les articles que vous avez ajoutés. Un administrateur peut ouvrir la base commune aux ingénieurs.";
 
@@ -58,10 +61,6 @@ function getWriterClient() {
 
 /** Refusal of the trigger protect_product_catalogue_validation (TI-689): a draft is validated by an admin. */
 const PRODUCT_VALIDATION_ADMIN_ONLY = "PRODUCT_VALIDATION_ADMIN_ONLY";
-
-/** A reference already held by another item of the tenant (unique index, case-insensitive). */
-export const PRODUCT_REFERENCE_TAKEN =
-  "Cette référence interne existe déjà. Choisissez une autre référence ou laissez le champ vide.";
 
 export const WORKBOOK_SOURCE_REFERENCE_ADMIN_ONLY =
   "Seul un administrateur peut faire oublier le code d’import d’un article.";
@@ -86,7 +85,7 @@ export function catalogueStatusError(error: { message: string; details?: string 
     return forbidden("La validation d’un article en brouillon est réservée aux administrateurs.");
   }
   if (error.message.includes(PRODUCT_SUPPLY_TYPE_INVALID)) {
-    return badRequest("Cette famille n’existe pas dans votre référentiel.");
+    return badRequest(PRODUCT_SUPPLY_TYPE_INVALID_MESSAGE);
   }
   // The composite foreign key (labor_role_id, tenant_id): a role of another company, or one deleted meanwhile.
   if (error.message.includes("products_labor_role_tenant_fkey")) {

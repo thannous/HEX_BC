@@ -11,6 +11,7 @@ vi.mock("@/hooks/useFileParser", () => ({
 
 import { useImportFlow } from "@/hooks/useImportFlow";
 import { EMPTY_IMPORT_MESSAGE } from "@/lib/imports/empty-import";
+import { OpenQuoteError } from "@/lib/text/delimited";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -111,6 +112,42 @@ describe("useImportFlow", () => {
     expect(result.current.submitError).toBe(EMPTY_IMPORT_MESSAGE);
     expect(result.current.workerError).toBeNull();
     expect(result.current.lastImportId).toBeNull();
+  });
+
+  // The server's reader would take every row after the quote for one cell, and import the rest without a word.
+  it("refuses a CSV whose quote is never closed without handing it to the server", async () => {
+    parseFileMock.mockRejectedValue(new OpenQuoteError(3));
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ ok: true, data: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("XMLHttpRequest", undefined);
+    const { result } = renderHook(() => useImportFlow());
+    await waitFor(() => expect(result.current.isLoadingImports).toBe(false));
+
+    let success = true;
+    await act(async () => { success = await result.current.importFile(new File(["x"], "ouvert.csv")); });
+
+    expect(success).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.current.submitError)
+      .toBe("Le fichier CSV contient un guillemet non refermé (à partir de la ligne 3) : corrigez-le puis réessayez.");
+    expect(result.current.workerError).toBeNull();
+  });
+
+  it("imports a CSV with shifted rows, and names them until the next file", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => jsonResponse({ ok: true, data: { id: "import-created" } })));
+    const { result } = renderHook(() => useImportFlow());
+    await waitFor(() => expect(result.current.isLoadingImports).toBe(false));
+    const importWith = async (shiftedLines: number[]) => {
+      parseFileMock.mockResolvedValue({ mode: "worker", parser: "csv", rows: [{ a: "1" }], rowLineNumbers: [2],
+        pastHeadings: { lines: [2, 3, ...shiftedLines], shiftedLines, firstColumn: 5 } });
+      await act(async () => { await result.current.importFile(new File(["x"], "dpgf.csv")); });
+      expect(result.current.lastImportId).toBe("import-created");
+      return result.current.pastHeadingsNotice;
+    };
+
+    expect(await importWith([3])).toBe("La ligne 3 du fichier continue après la dernière colonne titrée : vérifiez ses guillemets et ses séparateurs, sa quantité et son prix peuvent être décalés.");
+    expect(await importWith([3, 5, 6, 7, 8, 9, 12])).toBe("Les lignes 3, 5, 6, 7, 8 et 2 autres du fichier continuent après la dernière colonne titrée : vérifiez leurs guillemets et leurs séparateurs, leurs quantités et leurs prix peuvent être décalés.");
+    expect(await importWith([])).toBeNull();
   });
 
   it("shows once a reason the browser and the server both give", async () => {

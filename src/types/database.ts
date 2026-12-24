@@ -93,11 +93,7 @@ type NullableArguments = NullableArgumentSpec<{
   reserve_estimate_email_dispatch_with_session: "p_cc" | "p_draft_lock_session_id";
   fail_estimate_email_dispatch: "p_lease_token";
   reconcile_estimate_email_dispatch: "p_provider_id" | "p_note";
-  create_affaire_from_import_lines: "p_project_client" | "p_project_reference" | "p_version_title" | "p_section_title" | "p_lines";
   create_estimate_template_from_version: "p_description";
-  create_estimate_version_from_import_lines: "p_version_title" | "p_section_title";
-  instantiate_estimate_from_template: "p_version_title" | "p_date_devis" | "p_validite_jours";
-  instantiate_estimate_template_into_project: "p_version_title" | "p_date_devis" | "p_validite_jours";
   insert_estimate_template_with_receipt: "p_after_item_id";
   insert_estimate_assembly_with_receipt: "p_after_item_id";
   insert_estimate_assembly_into_version: "p_after_item_id";
@@ -123,6 +119,7 @@ type NullableArguments = NullableArgumentSpec<{
   save_takeoff_page_surface_basis: "p_expected_revision" | "p_stamp" | "p_version_id";
   save_takeoff_dpgf_manual_links: "p_linked_by";
   apply_takeoff_job_guarded_atomic: "p_target_section_id" | "p_dpgf_authorization_token";
+  answer_takeoff_vector_question: "p_answer" | "p_seen";
   transition_estimate_draft_to_sent: "p_seal_hash";
   transition_estimate_version_status: "p_seal_hash";
   update_affaire_register_entry_with_event: "p_reason" | "p_before_payload" | "p_after_payload" | "p_actor_user_id";

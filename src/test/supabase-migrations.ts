@@ -85,6 +85,25 @@ export function hashSupabaseMigrationContents(contents: string) {
   return createHash("sha256").update(contents.replace(/\r\n/g, "\n")).digest("hex");
 }
 
+export const MANIFEST_PATH = "supabase/migrations.manifest.json";
+
+export function serializeMigrationManifest(migrations: Record<string, string>) {
+  const sorted = Object.fromEntries(
+    Object.entries(migrations).sort(([left], [right]) => left.localeCompare(right))
+  );
+  return `${JSON.stringify({ algorithm: "sha256", migrations: sorted }, null, 2)}\n`;
+}
+
+export function readMigrationManifest(rootDirectory: string) {
+  const parsed = JSON.parse(
+    fs.readFileSync(path.join(rootDirectory, MANIFEST_PATH), "utf8")
+  ) as Partial<MigrationManifest>;
+  if (parsed.algorithm !== "sha256" || !parsed.migrations) {
+    throw new Error(`${MANIFEST_PATH} is invalid`);
+  }
+  return parsed.migrations;
+}
+
 export function computeSupabaseMigrationHashes(rootDirectory = process.cwd()) {
   const migrationsDirectory = path.join(rootDirectory, "supabase", "migrations");
   return Object.fromEntries(

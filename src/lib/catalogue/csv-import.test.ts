@@ -145,6 +145,24 @@ describe("price book csv import validation with lookups", () => {
     expect(result.rejectedRows[0]?.reason).toContain("Fournisseur ambigu");
   });
 
+  it("rejects a row past the headings for that alone, unless the member maps a column after the last heading", async () => {
+    const rows: CsvImportRow[] = [{ fournisseur: "CEDEO", ref: "INCONNU", prix: "10", col_4: "12.50" }];
+    const mapping: PriceBookColumnMapping = { fournisseur: "supplier_name", ref: "product_reference", prix: "unit_price" };
+    const options = { lookups: TEST_LOOKUPS, rowLineNumbers: [7], pastHeadings: { lines: [7], firstColumn: 4 } };
+
+    const refused = await validatePriceBookRows(rows, mapping, options);
+    expect(refused.rejectedRows.map((row) => [row.lineNumber, row.errorCode])).toEqual([[7, "ROW_PAST_HEADINGS"]]);
+
+    const mapped = await validatePriceBookRows([{ ...rows[0]!, ref: "TUBE-INOX-28" }],
+      { fournisseur: "supplier_name", ref: "product_reference", col_4: "unit_price" }, options);
+    expect(mapped.acceptedItems.map((row) => row.unit_price_cents)).toEqual([1250]);
+
+    // Fournisseur,Référence,,Conditionnement,Prix unitaire: the third column, once mapped, says nothing of what follows the table.
+    const middle = await validatePriceBookRows([{ fournisseur: "CEDEO", ref: "TUBE-INOX-28", col_3: "Tube 1/2", cond: 'cuivre"', prix: "10", col_6: "12.50" }],
+      { ...mapping, col_3: "product_designation" }, { ...options, pastHeadings: { lines: [7], firstColumn: 6 } });
+    expect(middle.rejectedRows.map((row) => row.errorCode)).toEqual(["ROW_PAST_HEADINGS"]);
+  });
+
   it("uses provided source line numbers when available", async () => {
     const rows: CsvImportRow[] = [
       { fournisseur: "", ref: "TUBE-INOX-28", prix: "10,00" },

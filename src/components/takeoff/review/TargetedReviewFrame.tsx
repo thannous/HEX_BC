@@ -2,7 +2,7 @@
 
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { useAtelierLayout, type AtelierLayout, type AtelierPanelName } from "@/components/takeoff/atelier/atelier-layout";
@@ -14,6 +14,7 @@ import {
   type WorkspacePanelControl,
 } from "@/components/workspace";
 import { plural } from "@/lib/text/plural";
+import { cn } from "@/lib/utils";
 
 import styles from "./targeted-review.module.css";
 
@@ -26,8 +27,9 @@ export function useTargetedPanelTitles() {
   return { posts: uiText("Lignes à revoir"), coverage: uiText("Couverture"), poste: uiText("Décision") };
 }
 
-/** The review's panels: the workshop's own (the lines in `posts`, the decision in `poste`) and the coverage. */
-export type TargetedPanelName = AtelierPanelName | "coverage";
+/** The review's panels: the workshop's own (the lines in `posts`, the decision in `poste`), the coverage and, over a vector
+ *  reading, the questions its strokes leave. */
+export type TargetedPanelName = AtelierPanelName | "coverage" | "questions";
 export type TargetedPanels = {
   layout: AtelierLayout;
   /** Whether each panel shows open now (a fold of the frame included). */
@@ -41,9 +43,9 @@ export type TargetedPanels = {
 /** The lines and the decision side by side from 64rem; under it, the plan first, each panel a sheet on demand, one at a
  *  time (the frame's rule for its sheets). */
 const PANEL_DEFAULTS: Record<AtelierLayout, Record<TargetedPanelName, boolean>> = {
-  wide: { posts: true, poste: true, networks: false, settings: false, coverage: false },
-  columns: { posts: true, poste: true, networks: false, settings: false, coverage: false },
-  overlay: { posts: false, poste: false, networks: false, settings: false, coverage: false },
+  wide: { posts: true, poste: true, networks: false, settings: false, coverage: false, questions: false },
+  columns: { posts: true, poste: true, networks: false, settings: false, coverage: false, questions: false },
+  overlay: { posts: false, poste: false, networks: false, settings: false, coverage: false, questions: false },
 };
 const PANEL_NAMES = Object.keys(PANEL_DEFAULTS.wide) as TargetedPanelName[];
 
@@ -54,12 +56,13 @@ const PANEL_NAMES = Object.keys(PANEL_DEFAULTS.wide) as TargetedPanelName[];
  * (a link from the item, from the surfaces' report) comes for its deductions: the settings, where they live, open, on
  * arrival and each time a navigation names a surface again (`surfaceRequest`: the address as the router read it, which
  * an in-place write leaves as it was, so a link naming the same surface again is a new request). The screen opens them
- * itself when the surfaces' report locates a zone without a navigation.
+ * itself when the surfaces' report locates a zone without a navigation. An address that asks for the questions
+ * (`questionsAsked`) opens them on arrival.
  */
-export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceRequest: string | null, lineChosen: boolean): TargetedPanels {
+export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceRequest: string | null, lineChosen: boolean, questionsAsked = false): TargetedPanels {
   const layout = useAtelierLayout(root, true);
   const defaults = { ...PANEL_DEFAULTS[layout], poste: PANEL_DEFAULTS[layout].poste && lineChosen };
-  const panels = useWorkspacePanels(PANEL_NAMES, defaults, surfaceRequest ? { settings: true } : {});
+  const panels = useWorkspacePanels(PANEL_NAMES, defaults, surfaceRequest ? { settings: true } : questionsAsked ? { questions: true } : {});
   const [namedSurface, setNamedSurface] = useState(surfaceRequest);
   if (surfaceRequest !== namedSurface) {
     setNamedSurface(surfaceRequest);
@@ -83,13 +86,38 @@ export function TargetedReviewSend({ itemList, canSendItems, blocked, statusId, 
   );
 }
 
+/**
+ * The way to « Réseaux à nommer », beside the counts of the lines: what the plan leaves to name. Gone while they are open;
+ * folded again, it takes back the focus their panel held.
+ */
+export function TargetedReviewQuestions({ count, open, onOpen }: Readonly<{ count: number | null; open: boolean; onOpen: () => void }>) {
+  const button = useRef<HTMLButtonElement>(null), wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) {
+      const focus = document.activeElement;
+      if (!focus || focus === document.body || focus.closest('[data-workspace-panel="questions"]')) button.current?.focus({ preventScroll: true });
+    }
+    wasOpen.current = open;
+  }, [open]);
+  if (open) return null;
+  const words = count === null ? "Réseaux à nommer" : plural(count, "réseau à nommer", "réseaux à nommer");
+  return (
+    <Button ref={button} variant="outline" size="sm" aria-label={words} onClick={onOpen}
+      className={cn("shrink-0 pointer-coarse:h-11", count ? "border-warning-border bg-warning-subtle text-warning hover:border-warning hover:bg-warning-subtle hover:text-warning" : null)}>
+      <span>{count === null ? words : <>{count} <span className="max-lg:hidden">{count > 1 ? "réseaux" : "réseau"} </span>à nommer</>}</span>
+    </Button>
+  );
+}
+
 /** The top end: back to the métrés, the screen's name and job, its counts, the complete review and the sending. */
-export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref, metresHref, send }: Readonly<{
+export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref, metresHref, questions, send }: Readonly<{
   job: { name: string; version: number | null; level: string | null } | null;
   counts: { rejected: number; uncertain: number } | null;
   pendingRetention: boolean;
   reviewHref: string;
   metresHref: string;
+  /** TargetedReviewQuestions, on a plan that leaves some. */
+  questions?: ReactNode;
   send: ReactNode;
 }>) {
   const meta = job ? `${job.name}${job.version ? ` · V${job.version}` : ""}${job.level ? ` · niveau ${job.level}` : ""}` : null;
@@ -104,10 +132,11 @@ export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref,
       {/* Under 48rem the lines' panel counts the lines and the send's note what blocks; the post to retain stays named. */}
       {counts ? (
         <span className={styles.counts}>
-          <Badge size="sm" variant={counts.rejected > 0 ? "danger" : "neutral"}>{plural(counts.rejected, "rejetée")}</Badge>
+          <Badge size="sm" variant={counts.rejected > 0 ? "danger" : "neutral"} className={counts.rejected > 0 ? undefined : "max-lg:hidden"}>{plural(counts.rejected, "rejetée")}</Badge>
           <Badge size="sm" variant={counts.uncertain > 0 ? "warning" : "neutral"}>{plural(counts.uncertain, "incertaine")}</Badge>
         </span>
       ) : null}
+      {questions}
       {pendingRetention ? <Badge size="sm" variant="warning" className="shrink-0">1 poste à retenir</Badge> : null}
       {/* A phone reaches the complete review from the send's note when a blocker names it. */}
       <Link href={reviewHref} className={buttonVariants({ variant: "ghost", size: "sm", className: "shrink-0 max-sm:hidden" })}>Revue complète</Link>

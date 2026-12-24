@@ -561,6 +561,22 @@ describe("processItemListLevelC", () => {
     expect(recomputeTakeoffRulesQuietly).toHaveBeenCalledWith(expect.objectContaining({ tenantId: TENANT, projectId: PROJECT, jobId: JOB }));
   });
 
+  // What the sheets ask their members (question-sheets-server.ts) follows the answers, never the other way round.
+  it("writes the questions of its sheets once the answers are published, before the rules", async () => {
+    const order: string[] = [];
+    vi.mocked(publishTakeoffItemAnswers).mockImplementationOnce(async () => { order.push("published"); return "dddddddd-0000-4000-8000-000000000001"; });
+    vi.mocked(recomputeTakeoffRulesQuietly).mockImplementationOnce(async () => { order.push("rules"); return undefined as never; });
+    const questions = { version: 1 as const, list: { pens: [], questions: [], aside: [], counted: {}, read: {}, left_out: 0 }, strokes: {} };
+    const pages = createSupabaseFake({ tables: { takeoff_vector_pages: () => { order.push("questions"); return { data: [{ id: PLAN }], error: null }; } } });
+    const worker = database().client;
+    const from = worker.from;
+    await run({ supabase: { ...worker, from: (table: string) => (table === "takeoff_vector_pages" ? pages.client.from(table) : from(table)) } as never,
+      readVectors: async () => vectorOutcomes().map((outcome) => ({ ...outcome, questions })) });
+    expect(order).toEqual(["published", "questions", "rules"]);
+    expect(pages.queries).toMatchObject([{ operation: "update", payload: { questions }, filters: [{ column: "tenant_id", value: TENANT },
+      { column: "result_id", value: "dddddddd-0000-4000-8000-000000000001" }, { column: "plan_file_id", value: PLAN }, { column: "source_page", value: 5 }] }]);
+  });
+
   // Where the counted readings found what they counted: free proposals on the original PDF, linked to their observation,
   // sent with the answers without any schedule; a poste not counted or an uncertain one gets none; a failure stops nothing.
   it("sends the cited labels of each counted observation as free proposals linked to it, and nothing else", async () => {

@@ -4,7 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-creation";
 import { ABSENT_TENANT_CALC_POLICY, readTenantCalcPolicy, type TenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
-import { requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { ESTIMATE_ENGINE_READ_ONLY_CODE, ESTIMATE_ENGINE_READ_ONLY_NEXT_STEP, requireEstimateEngineVersion,
+  usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { ensureDefaultEstimateCategories, ensureDefaultLaborRoles } from "@/lib/estimates/version-creation-repository";
 import { forbidden } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
@@ -802,6 +803,9 @@ export function mapSendTakeoffRpcError(error: ApplyTakeoffRpcError, jobId: strin
     case "TAKEOFF_SEND_COMMAND_INVALID":
       return new TakeoffError({ status: 422, code: TakeoffErrorCode.VALIDATION_ERROR, retryable: false, jobId,
         message: "Envoi au tableau de chiffrage invalide.", details: { guard: "send_command_invalid" } });
+    case ESTIMATE_ENGINE_READ_ONLY_CODE:
+      return conflict("La version émise a été créée avec un ancien mode de calcul et ne peut plus être copiée : rien n’a été écrit. "
+        + `Pour envoyer ce métré, ${ESTIMATE_ENGINE_READ_ONLY_NEXT_STEP}`, "send_estimate_engine_read_only");
     case "TAKEOFF_SEND_BUSY": return busyError(jobId);
     case "TAKEOFF_SEND_PREPARATION_ALREADY_SENT":
       return new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED, retryable: false, jobId,
