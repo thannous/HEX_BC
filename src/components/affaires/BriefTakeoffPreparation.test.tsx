@@ -26,7 +26,7 @@ const brief = {
 } as unknown as AffaireIntakeBriefDraft;
 
 function show(reviewed: readonly string[], onReviewBrief = vi.fn(), onConfirmed = vi.fn(), analysisAvailable = true,
-  more: { waitingPieces?: string[]; onOpenDocuments?: () => void; launchHold?: "not_activated" | "analysis_running" | "no_plan" } = {}) {
+  more: { waitingPieces?: string[]; onOpenDocuments?: () => void; launchHold?: "analysis_running" | "no_plan" } = {}) {
   render(<SWRConfig value={{ provider: () => new Map() }}>
     <BriefTakeoffPreparation projectId={PROJECT_ID} profileId="profil-fictif" brief={brief} reviewedSections={[...reviewed] as never}
       planSetId={PLAN_SET_ID} analysisAvailable={analysisAvailable} pageNavigating={false} onRegisterSave={vi.fn()} onBusyChange={vi.fn()}

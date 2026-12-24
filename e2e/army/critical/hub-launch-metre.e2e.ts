@@ -13,7 +13,7 @@ import { prepareEstimate } from "../local/estimate-prerequisite";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "../takeoff/vector-plan-fixture";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { confirmPreparationStep, expectLaunchWithoutVersion, fillTakeoffPreparation, NO_VERSION, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
+import { expectLaunchWithoutVersion, fillTakeoffPreparation, NO_VERSION, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 type PreparationRow = {
@@ -200,12 +200,12 @@ armyTest("PRE05 dossier defaults stay unsaved, retain no plan and require the re
   await expect(plansRow).toContainText("1 plan");
   expect(await stored()).toEqual(kept);
   await expect(launch).toBeDisabled();
-  await confirmPreparationStep(reopened, "Vérifier et lancer");
+  await validateTakeoffPreparation(reopened);
   await expect(launch).toBeEnabled();
   // Unticked, the recap holds the launch again.
   await reopened.getByLabel(RECAP_CONFIRMATION, { exact: true }).uncheck();
   await expect(launch).toBeDisabled();
-  await confirmPreparationStep(reopened, "Vérifier et lancer");
+  await validateTakeoffPreparation(reopened);
   await expect(launch).toBeEnabled();
   expect(await jobs.list()).toEqual([]);
   await recordEvidence(ui.army, "PRE05-dossier-defaults", { estimate, stored: before, screenshot: await ui.app.screenshot("PRE05-dossier-defaults") });

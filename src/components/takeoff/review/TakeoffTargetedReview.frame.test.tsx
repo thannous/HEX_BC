@@ -26,7 +26,6 @@ vi.mock("@/lib/takeoff/client", () => ({
 }));
 vi.mock("@/lib/takeoff/page-contributions-client", () => ({
   fetchTakeoffJobPageContributions: vi.fn(),
-  fetchLaunchPageContributions: vi.fn(),
 }));
 vi.mock("@/components/takeoff/useTakeoffRequestActivity", () => ({ useTakeoffRequestActivity: () => ({ data: undefined }) }));
 

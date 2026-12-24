@@ -14,18 +14,15 @@ export function takeoffPreparationPage(ui: Pick<Ui, "screen">) {
   return ui.screen.getByRole("region", "Préparer le métré", { exact: true });
 }
 
-/** The launch of the page (« Lancer le métré ») or of the dialog. */
-export const LAUNCH_TAKEOFF = /^(?:Confirmer et lancer|Lancer) le métré$/;
+export const LAUNCH_TAKEOFF = /^Lancer le métré$/;
 
 type Container = Awaited<ReturnType<typeof openTakeoffOptions>>;
 
 export type PreparationStep = "Mes documents" | "Ce que je veux mesurer" | "Postes à mesurer" | "Points à préciser" | "Vérifier et lancer";
 
-// The page groups related fields. The step-by-step dialog keeps its original labels.
+// The page groups related fields: several of these titles name one of its steps.
 function stepPattern(title: PreparationStep) {
-  const pageTitle = title === "Mes documents" ? "Plans et périmètre"
-    : title === "Vérifier et lancer" ? title : "Postes et mesures";
-  return new RegExp(`(?:${title}|${pageTitle})$`);
+  return title === "Mes documents" ? /Plans et périmètre$/ : title === "Vérifier et lancer" ? /Vérifier et lancer$/ : /Postes et mesures$/;
 }
 
 export async function openPreparationStep(page: Container, title: PreparationStep) {
@@ -59,52 +56,23 @@ export function openStepContent(page: Container, title: PreparationStep) {
 /** The page's one confirmation, under « Ce que vous lancez » in its last step: it gives every confirmation at once. */
 export const RECAP_CONFIRMATION = "Je confirme ce récapitulatif";
 
-/** The dialog's own confirmations, step by step (TakeoffPreparationFields). */
-const DIALOG_CONFIRMATIONS: Partial<Record<PreparationStep, readonly RegExp[]>> = {
-  "Mes documents": [/^Je confirme les documents et les pages à analyser$/],
-  "Ce que je veux mesurer": [/^Je confirme (cet objectif|ces objectifs)$/, /^Je confirme ce périmètre$/],
-  "Points à préciser": [/^Je confirme l’unité, la base de mesure et les réponses ci-dessus$/],
-  "Vérifier et lancer": [/^Je confirme : résultats /],
-};
-
-/** The page asks one confirmation, on its last step; the dialog one or two per step. */
+/** False on the reading of one plan, which asks its AI settings in its own dialog. */
 export async function isPreparationPage(page: Container) {
   return await page.getByRole("navigation", "Étapes de préparation du métré", { exact: true })
     .getByRole("button", /Plans et périmètre$/).count() > 0;
 }
 
-/**
- * Confirms what `title` holds. On the page every confirmation is the recap's, on « Vérifier et lancer »: confirming an
- * earlier step there confirms the whole recap, as the member would once back on the last step.
- */
-export async function confirmPreparationStep(page: Container, title: PreparationStep) {
-  if (await isPreparationPage(page)) {
-    await openPreparationStep(page, "Vérifier et lancer");
-    await page.getByLabel(RECAP_CONFIRMATION, { exact: true }).check();
-    return;
-  }
-  await openPreparationStep(page, title);
-  for (const label of DIALOG_CONFIRMATIONS[title] ?? []) {
-    await page.getByLabel(label).check();
-  }
-}
-
+/** Every confirmation is the recap's, on « Vérifier et lancer »: confirming any step confirms the whole recap. */
 export async function validateTakeoffPreparation(page: Container) {
-  const navigation = page.getByRole("navigation", "Étapes de préparation du métré", { exact: true });
-  const options = page.getByRole("button", "Options du métré", { exact: true });
-  await expect.poll(async () => await navigation.isVisible() || await options.isVisible(), { timeout: 30_000 }).toBe(true);
-  if (!(await navigation.isVisible())) await options.click();
-  if (await isPreparationPage(page)) return confirmPreparationStep(page, "Vérifier et lancer");
-  for (const title of ["Mes documents", "Ce que je veux mesurer", "Points à préciser", "Vérifier et lancer"] as const) {
-    await confirmPreparationStep(page, title);
-  }
+  await expect(page.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await openPreparationStep(page, "Vérifier et lancer");
+  await page.getByLabel(RECAP_CONFIRMATION, { exact: true }).check();
 }
 
 /** What each step's « Réglages avancés » holds, to tell them open. */
 const ADVANCED_MARKS: Partial<Record<PreparationStep, string>> = {
   "Mes documents": "Références communes à plusieurs indices",
   "Ce que je veux mesurer": "Usages des quantités",
-  "Vérifier et lancer": "Destination des résultats",
 };
 
 /** What the recap's « Devis » row says of a launch that names no version. */
@@ -117,18 +85,16 @@ export const NO_VERSION = /^Aucun lié · destinataire choisi à l’envoi/;
 export async function openAdvancedSettings(page: Container, step: PreparationStep = "Vérifier et lancer") {
   await openPreparationStep(page, step);
   const content = openStepContent(page, step);
-  const mark = content.getByRole("heading", ADVANCED_MARKS[step]!, { exact: true });
-  if (step === "Vérifier et lancer" && await isPreparationPage(page)) {
+  if (step === "Vérifier et lancer") {
     const destination = content.getByRole("button", /^Devis /);
     // A launch without a version says all of it on the row: there is nothing to open.
     await expect(destination.or(content.getByText(NO_VERSION)).first()).toBeVisible();
     if (await destination.isVisible() && (await destination.getAttribute("aria-expanded")) !== "true") await destination.click();
     return;
   }
+  const mark = content.getByRole("heading", ADVANCED_MARKS[step]!, { exact: true });
   if (!(await mark.isVisible())) {
-    if (await isPreparationPage(page)) {
-      await content.getByTestId(step === "Mes documents" ? "preparation-advanced-plans" : "preparation-advanced-quantities").click();
-    } else await content.getByText("Réglages avancés", { exact: true }).click();
+    await content.getByTestId(step === "Mes documents" ? "preparation-advanced-plans" : "preparation-advanced-quantities").click();
   }
   await expect(mark).toBeVisible();
 }
@@ -179,16 +145,8 @@ export async function openTakeoffPreparation(ui: Ui) {
 
 export async function openTakeoffOptions(ui: Ui) {
   const page = takeoffPreparationPage(ui);
-  const legacyDialog = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
-  await expect.poll(async () => await page.isVisible() || await legacyDialog.isVisible()).toBe(true);
-  if (await page.isVisible()) {
-    await expect(page.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible();
-    return page;
-  }
-  const options = legacyDialog.getByRole("button", "Options du métré", { exact: true });
-  await expect(options).toBeVisible();
-  if ((await options.getAttribute("aria-expanded")) !== "true") await options.click();
-  return legacyDialog;
+  await expect(page.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible();
+  return page;
 }
 
 type PreparationInput = {
@@ -212,7 +170,6 @@ const PAGE_USAGES = { compare_dpgf: "Comparer les quantités à la DPGF", prepar
 
 export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
   const dialog = await openTakeoffOptions(ui);
-  if (!(await takeoffPreparationPage(ui).isVisible())) return fillLegacyTakeoffPreparation(dialog, input);
   await openPreparationStep(dialog, "Mes documents");
   for (const source of input.sources) {
     const role = dialog.getByRole("combobox", `Lecture de ${source}`, { exact: true });
@@ -223,7 +180,7 @@ export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
       if (await role.inputValue() === "excluded") await role.selectOption({ value: "whole" });
     } else await use.check();
   }
-  // Only the chosen measure or usage, as the dialog's single objective.
+  // Only the chosen measure or usage.
   const objective = input.objective ?? "count";
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await dialog.getByRole("radio", /^Choisir les mesures/).check();
@@ -248,68 +205,17 @@ export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
   await dialog.getByLabel("Zones", { exact: true }).fill(input.zones ?? "Zone 1");
   await dialog.getByLabel("Éléments à relever", { exact: true }).fill(input.inclusions ?? "Vannes repérées");
   await dialog.getByLabel("Exclusions", { exact: true }).fill(input.exclusions ?? "RDC, Zone 2");
-  // The choice of a measure sets its unit, among the step's advanced settings; a launch on a version names its
-  // reviewer among the launch's.
+  // The choice of a measure sets its unit, among the step's advanced settings.
   await openAdvancedSettings(dialog, "Ce que je veux mesurer");
   const unit = dialog.getByLabel("Unité de restitution", { exact: true });
   if (input.unit && await unit.isVisible()) await unit.fill(input.unit);
-  await openAdvancedSettings(dialog);
-  const reviewer = dialog.getByLabel("Responsable de la revue", { exact: true });
-  if (await reviewer.isVisible()) await reviewer.fill("Réviseur ARMY");
+  await openPreparationStep(dialog, "Vérifier et lancer");
   if (input.confirm !== false) await validateTakeoffPreparation(dialog);
   return dialog;
 }
 
-async function fillLegacyTakeoffPreparation(dialog: Container, input: PreparationInput) {
-  await dialog.getByRole("button", /Mes documents$/).click();
-  for (const source of input.sources) {
-    await dialog.getByLabel(`Utiliser ${source}`, { exact: true }).check();
-  }
-  if (input.confirm !== false) await dialog.getByLabel("Je confirme les documents et les pages à analyser", { exact: true }).check();
-  await dialog.getByRole("button", /Ce que je veux mesurer$/).click();
-  const labels = {
-    count: "Compter sur les plans",
-    measure_length: "Mesurer des longueurs",
-    measure_area: "Mesurer des surfaces",
-    compare_dpgf: "Comparer au DPGF",
-    prepare_purchase: "Préparer les achats",
-    extract_quantities: "Lire des quantités documentaires",
-  };
-  const selectedLabel = labels[input.objective ?? "count"];
-  for (const label of Object.values(labels)) {
-    if (label !== selectedLabel) await dialog.getByRole("checkbox", { name: label, exact: true }).uncheck();
-  }
-  await dialog.getByRole("checkbox", { name: selectedLabel, exact: true }).check();
-  if (input.confirm !== false) await dialog.getByLabel("Je confirme cet objectif", { exact: true }).check();
-  const lots = dialog.getByLabel("Lots", { exact: true });
-  if (!(await lots.isVisible())) await dialog.getByText("Préciser le périmètre", { exact: true }).click();
-  await lots.fill("Plomberie");
-  await dialog.getByLabel("Niveaux", { exact: true }).fill(input.levels ?? "R+1");
-  await dialog.getByLabel("Zones", { exact: true }).fill(input.zones ?? "Zone 1");
-  await dialog.getByLabel("Éléments à relever", { exact: true }).fill(input.inclusions ?? "Vannes repérées");
-  await dialog.getByLabel("Exclusions", { exact: true }).fill(input.exclusions ?? "RDC, Zone 2");
-  if (input.confirm !== false) await dialog.getByLabel("Je confirme ce périmètre", { exact: true }).check();
-  await dialog.getByRole("button", /Points à préciser$/).click();
-  const unit = dialog.getByLabel("Unité de restitution", { exact: true });
-  if (await unit.isVisible()) await unit.fill(input.unit ?? "u");
-  await dialog.getByLabel("Base de mesure", { exact: true }).selectOption({ value: "documented" });
-  if (input.confirm !== false) await dialog.getByLabel("Je confirme l’unité, la base de mesure et les réponses ci-dessus", { exact: true }).check();
-  await dialog.getByRole("button", /Vérifier et lancer$/).click();
-  await dialog.getByLabel("Responsable de la revue", { exact: true }).fill("Réviseur ARMY");
-  if (input.confirm !== false) await dialog.getByLabel(/^Je confirme : résultats /).check();
-  return dialog;
-}
-
-/**
- * Waits for the preparation to be saved. The page saves by itself after each change and shows no save status, only
- * its failure: its saved state is read from its `data-save-state`. The dialog keeps « Enregistrer maintenant ».
- */
+/** Waits for the preparation to be saved: the page saves by itself after each change, its state is in `data-save-state`. */
 export async function saveTakeoffPreparation(ui: Ui) {
-  const dialog = await openTakeoffOptions(ui);
-  if (await takeoffPreparationPage(ui).isVisible()) {
-    await expect(ui.browser.locator("[data-save-state]")).toHaveAttribute("data-save-state", "saved", { timeout: 30_000 });
-    return;
-  }
-  await dialog.getByRole("button", "Enregistrer maintenant", { exact: true }).click();
-  await expect(dialog.getByText(/^Préparation enregistrée · révision \d+$/)).toBeVisible();
+  await openTakeoffOptions(ui);
+  await expect(ui.browser.locator("[data-save-state]")).toHaveAttribute("data-save-state", "saved", { timeout: 30_000 });
 }

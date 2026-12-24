@@ -48,10 +48,6 @@ export {
   fetchAffaireHubFinishLineSummary,
   type AffaireHubFinishLineSummaryResult,
 } from "@/lib/affaires/finish-line-server";
-import {
-  classifyTakeoffPlanSetSource,
-  type TakeoffDocumentRecommendation,
-} from "@/lib/takeoff/document-classifier";
 import { fetchAffaireIntakeManagerSignals, fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import {
   resolveAffairePreliminaryStructureCapability,
@@ -325,7 +321,6 @@ export type AffaireHubPlansSummaryResult = {
   defaultPlanSetSource: string | null;
   defaultPlanSetFileCount: number;
   defaultPlanSetUpdatedAt: string | null;
-  launchRecommendation?: TakeoffDocumentRecommendation | null;
   defaultPlanSetLatestJob?: {
     status: string;
     planSetId: string | null;
@@ -1418,7 +1413,6 @@ async function fetchAffaireHubPlansSummaryWithContext(
   let coveragePercent: number | null = null;
   let exceptionCount: number | null = null;
   let failureReasonLabel: string | null = null;
-  let launchRecommendation: TakeoffDocumentRecommendation | null = null;
   let defaultPlanSetFileCount = 0;
   let defaultPlanSetUpdatedAt: string | null = null;
   let defaultPlanSetLatestJob: AffaireHubPlansSummaryResult["defaultPlanSetLatestJob"] =
@@ -1429,7 +1423,7 @@ async function fetchAffaireHubPlansSummaryWithContext(
       await Promise.all([
         context.supabase
           .from("plan_files")
-          .select("file_name, file_type, page_count, created_at")
+          .select("created_at")
           .eq("tenant_id", context.tenantId)
           .eq("plan_set_id", defaultPlanSetId)
           .order("created_at", { ascending: true }),
@@ -1462,12 +1456,7 @@ async function fetchAffaireHubPlansSummaryWithContext(
       );
     }
 
-    const defaultPlanFiles = (defaultPlanFilesData ?? []) as Array<{
-      file_name?: string | null;
-      file_type?: string | null;
-      page_count?: number | null;
-      created_at?: string | null;
-    }>;
+    const defaultPlanFiles = (defaultPlanFilesData ?? []) as Array<{ created_at?: string | null }>;
     defaultPlanSetFileCount = defaultPlanFiles.length;
     defaultPlanSetUpdatedAt = defaultPlanFiles.reduce<string | null>(
       (latest, file) => {
@@ -1497,15 +1486,6 @@ async function fetchAffaireHubPlansSummaryWithContext(
         createdAt: defaultPlanSetLatestJobRow.created_at,
       };
     }
-
-    launchRecommendation = classifyTakeoffPlanSetSource({
-      files: defaultPlanFiles.map((file) => ({
-        file_name: file.file_name ?? "plan.pdf",
-        file_type: file.file_type ?? "application/pdf",
-        page_count:
-          typeof file.page_count === "number" ? file.page_count : null,
-      })),
-    });
   }
 
   if (latestJobRow) {
@@ -1590,7 +1570,6 @@ async function fetchAffaireHubPlansSummaryWithContext(
     defaultPlanSetSource,
     defaultPlanSetFileCount,
     defaultPlanSetUpdatedAt,
-    ...(launchRecommendation ? { launchRecommendation } : {}),
     ...(defaultPlanSetLatestJob ? { defaultPlanSetLatestJob } : {}),
     latestJob,
     coveragePercent,

@@ -32,7 +32,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(page.search),
 }));
-vi.mock("@/components/affaires/LaunchMetreDialog", () => ({ LaunchMetreDialog: () => null }));
 vi.mock("./TakeoffExceptionsTab", () => ({ default: () => null }));
 vi.mock("./TakeoffApplicationHistoryTab", () => ({ default: () => null }));
 vi.mock("./item-table/TakeoffItemTable", () => ({ TakeoffItemTable: () => null }));
@@ -71,7 +70,7 @@ afterEach(() => {
 
 const view = () => (
   <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map(), shouldRetryOnError: false }}>
-    <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null}
+    <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]}
       analysisOverview={{ canManageTemplate: false }} />
   </SWRConfig>
 );

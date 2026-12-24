@@ -79,8 +79,6 @@ export type TakeoffApplyRequest = z.infer<typeof takeoffApplyRequestSchema>;
 
 export type TakeoffProvider = "auto" | "chatgpt" | "gemini";
 
-export type { TakeoffJobCreateResponse as TakeoffJobResponse } from "@/lib/takeoff/job-response-contracts";
-
 export type TakeoffDispatchStatus =
   | "started"
   | "queued"

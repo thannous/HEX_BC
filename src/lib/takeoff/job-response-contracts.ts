@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { takeoffJobSummaryResponseSchema } from "@/lib/takeoff/apply-response-contracts";
-import { TAKEOFF_JOB_STATUSES, TAKEOFF_LEVELS } from "@/lib/takeoff/enums";
+import type { TAKEOFF_JOB_STATUSES, TAKEOFF_LEVELS } from "@/lib/takeoff/enums";
 import { takeoffJobItemResponseSchema } from "@/lib/takeoff/item-response-contracts";
 import { MAX_TAKEOFF_JOB_ITEMS_LIMIT, MAX_TAKEOFF_JOB_ITEMS_OFFSET, MAX_TAKEOFF_JOBS_LIST_LIMIT } from "@/lib/takeoff/schemas";
 import {
@@ -10,16 +10,10 @@ import {
   takeoffResponseMetadataSchema as metadata, takeoffResponseTimestampSchema as timestamp, takeoffResponseUuidSchema as uuid,
 } from "@/lib/takeoff/response-contracts";
 
-const status = z.enum(TAKEOFF_JOB_STATUSES);
-const level = z.enum(TAKEOFF_LEVELS);
 export const takeoffJobDispatchResponseSchema = z.object({
   status: z.enum(["accepted", "queued_for_recovery", "persistence_unconfirmed"]), correlation_id: uuid, persisted: z.boolean(),
 }).refine((dispatch) => dispatch.status === "accepted" || dispatch.persisted === (dispatch.status === "queued_for_recovery"),
   "La persistance du déclenchement est incohérente.");
-export const takeoffJobCreateResponseSchema = z.object({
-  id: uuid, status, level, source_file_name: z.string().nullable(), estimate_version_id: uuid, created_at: timestamp,
-  dispatch: takeoffJobDispatchResponseSchema.optional(),
-});
 const requiredOpaqueValue = z.unknown().refine((value): boolean => value !== undefined, "Champ de résultat manquant.");
 export const takeoffJobResultResponseSchema = z.object({
   id: uuid, extracted_json: requiredOpaqueValue, warnings: z.array(z.unknown()), tables: z.array(z.unknown()),
@@ -75,7 +69,6 @@ export const takeoffJobActionResponseSchema = z.object({
 }).refine((response) => response.outcome !== "noop" || response.dispatch === undefined,
   "Une action sans effet ne doit pas annoncer un déclenchement.");
 
-export type TakeoffJobCreateResponse = z.infer<typeof takeoffJobCreateResponseSchema>;
 export type TakeoffJobResult = z.infer<typeof takeoffJobResultResponseSchema>;
 export type TakeoffJobStatusCounters = z.infer<typeof takeoffJobStatusCountersSchema>;
 export type TakeoffJobDetailResponse = z.infer<typeof takeoffJobDetailResponseSchema>;
@@ -108,7 +101,7 @@ export function parseTakeoffJobReviewPage(payload: unknown, identity: { jobId: s
 }
 
 export function parseTakeoffJobListResponse(payload: unknown, query: {
-  versionId?: string; projectId?: string; status?: z.infer<typeof status>; level?: z.infer<typeof level>; limit?: number; offset?: number;
+  versionId?: string; projectId?: string; status?: (typeof TAKEOFF_JOB_STATUSES)[number]; level?: (typeof TAKEOFF_LEVELS)[number]; limit?: number; offset?: number;
 } = {}) {
   const response = parseTakeoffResponse(takeoffJobListResponseSchema, payload);
   // Status counters ignore the selected status and omit pending/applied buckets.

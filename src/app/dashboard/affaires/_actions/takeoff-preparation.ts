@@ -39,14 +39,13 @@ export async function loadTakeoffExecutionPreviewAction(input?: { projectId: str
 
 export async function confirmTakeoffPreparationAction(input: {
   projectId: string; expectedRevision: number; expectedExecutionFingerprint?: string; planFileIds?: string[]; paymentChoice?: TakeoffPaymentChoice;
-  combineIdenticalPlans?: true;
 }) {
   return runSafeTakeoffAction(() => confirmTakeoffPreparation({ ...input, requireExplicitConfirmations: true }));
 }
 
 /** « Confirmer sans lancer »: the plans confirmed to be measured by hand, with no subscription, payment or reading. */
 export async function confirmTakeoffPreparationForHandMeasureAction(input: {
-  projectId: string; expectedRevision: number; planFileIds?: string[]; combineIdenticalPlans?: true;
+  projectId: string; expectedRevision: number; planFileIds?: string[];
 }) {
   return runSafeTakeoffAction(() => confirmTakeoffPreparationForHandMeasure(input));
 }

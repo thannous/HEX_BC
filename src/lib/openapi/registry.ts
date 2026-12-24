@@ -22,7 +22,7 @@ import { surfaceDeductionCommandSchema, surfaceDeductionResponseSchema } from "@
 import { saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { pageSurfaceBasisResultSchema, savePageSurfaceBasisSchema } from "@/lib/takeoff/page-surface-basis";
 import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
-import { takeoffLaunchPageContributionsRequestSchema, takeoffPageContributionsResponseSchema } from "@/lib/takeoff/page-contributions-contracts";
+import { takeoffPageContributionsResponseSchema } from "@/lib/takeoff/page-contributions-contracts";
 import { takeoffPageReplacementRequestSchema, takeoffPageReplacementResponseSchema } from "@/lib/takeoff/page-replacement-contracts";
 import { takeoffSendDuplicatesRequestSchema, takeoffSendDuplicatesResponseSchema, takeoffSendPreviewRequestSchema, takeoffSendPreviewResponseSchema, takeoffSendRequestSchema, takeoffSendResponseSchema } from "@/lib/takeoff/send-contracts";
 import {
@@ -1922,11 +1922,6 @@ const takeoffPageReplacementBody = jsonBody({
   description: "Strategie, section cible et ajustements de mapping de l'assistant d'application.",
   schema: takeoffPageReplacementRequestSchema,
 });
-const takeoffLaunchPageContributionsBody = jsonBody({
-  name: "TakeoffLaunchPageContributionsRequest",
-  description: "Version cible et plans actifs du lancement (identifiant de fichier, empreinte, reference du plan, nom, pages choisies).",
-  schema: takeoffLaunchPageContributionsRequestSchema,
-});
 const apiTakeoffPlanFileLocationSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffPlanFileLocationResponse",
   takeoffPlanFileLocationSchema
@@ -3302,19 +3297,6 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     requestBody: takeoffSendBody,
     responses: {
       "200": jsonResponse("Recu de l'envoi.", apiTakeoffSendSchemaDefinition),
-      ...takeoffJobsErrorResponses,
-    },
-  },
-  {
-    method: "post",
-    path: "/api/takeoff/page-contributions",
-    summary: "Pages des plans d'un lancement deja au devis",
-    description:
-      "Lecture seule (TI-682), avant un lancement : les pages des plans choisis que la version cible porte deja par un metre, avec ce metre et son nombre de lignes. N'ecrit rien.",
-    tags: ["Takeoff"],
-    requestBody: takeoffLaunchPageContributionsBody,
-    responses: {
-      "200": jsonResponse("Pages deja au devis.", apiTakeoffPageContributionsSchemaDefinition),
       ...takeoffJobsErrorResponses,
     },
   },

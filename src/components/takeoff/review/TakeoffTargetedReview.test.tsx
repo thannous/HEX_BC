@@ -17,7 +17,6 @@ vi.mock("@/lib/takeoff/client", () => ({
 }));
 vi.mock("@/lib/takeoff/page-contributions-client", () => ({
   fetchTakeoffJobPageContributions: vi.fn(),
-  fetchLaunchPageContributions: vi.fn(),
 }));
 // The activity of this analysis's request: none by default, a plan read against the list of items when a test says so.
 const requestActivity = vi.hoisted(() => ({ current: null as unknown }));

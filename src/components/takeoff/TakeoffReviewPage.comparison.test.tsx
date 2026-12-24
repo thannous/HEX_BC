@@ -26,7 +26,6 @@ vi.mock("@/lib/auth/user-context", () => ({
 vi.mock("@/hooks/useFeatureFlag", () => ({ useFeatureFlag: () => ({ enabled: false, value: null }) }));
 vi.mock("@/lib/takeoff/page-contributions-client", () => ({
   fetchTakeoffJobPageContributions: vi.fn(() => new Promise(() => undefined)),
-  fetchLaunchPageContributions: vi.fn(() => new Promise(() => undefined)),
 }));
 vi.mock("@/lib/takeoff/client", async (importActual) => ({
   ...await importActual<typeof import("@/lib/takeoff/client")>(),
