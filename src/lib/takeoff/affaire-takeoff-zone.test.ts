@@ -33,7 +33,7 @@ function request(overrides: Partial<AffaireTakeoffZoneRequest> = {}): AffaireTak
 }
 
 function data(overrides: Partial<AffaireTakeoffZoneData> = {}): AffaireTakeoffZoneData {
-  return { active: true, canOperate: true, confirmedWithoutRequest: false, request: null, dossierChangedSinceAnalysis: null,
+  return { canOperate: true, confirmedWithoutRequest: false, request: null, dossierChangedSinceAnalysis: null,
     latestJob: null, latestReview: null, latestEnd: null, unrequestedRunning: false,
     viewer: { tenantId: "44444444-4444-4444-8444-444444444444", userId: "55555555-5555-4555-8555-555555555555" }, ...overrides };
 }
@@ -44,7 +44,7 @@ function zone(overrides: Partial<AffaireTakeoffZoneInput> = {}) {
 
 describe("buildAffaireTakeoffZone", () => {
   it("points to an unsynced plan in the dossier without requesting another upload", () => {
-    const model = zone({ data: data({ active: false }), dossier: "brief_to_confirm", planFileCount: 0, receivedPlanCount: 1 });
+    const model = zone({ planFileCount: 0, receivedPlanCount: 1 });
     expect(model?.status).toBe("Plans au dossier");
     expect(model?.links).toContainEqual(expect.objectContaining({ kind: "documents" }));
     expect(model?.links.some(link => link.key === "plans")).toBe(false);
@@ -52,7 +52,7 @@ describe("buildAffaireTakeoffZone", () => {
   });
 
   it("shows nothing for an affaire without plans, dossier, request or analysis", () => {
-    expect(zone({ data: data({ active: false }), dossier: "empty", planFileCount: 0 })).toBeNull();
+    expect(zone({ dossier: "empty", planFileCount: 0 })).toBeNull();
   });
 
   it("says when the takeoff cannot be read, without offering anything", () => {
@@ -61,30 +61,16 @@ describe("buildAffaireTakeoffZone", () => {
     });
   });
 
-  describe("before the automatic start is active", () => {
-    it("offers an operator the options and today's launch on a version, and a reader only the state", () => {
-      const operator = zone({ data: data({ active: false }), dossier: "brief_to_confirm" });
-      expect(operator).toMatchObject({ status: "Non démarré", options: { mode: "version" }, gesture: null, live: false,
-        message: "Aucune analyse des plans pour le moment. Lancez-la depuis les options du métré." });
-      // Before the activation nothing starts at the dossier's confirmation: the zone never says it will.
-      expect(operator!.message).not.toMatch(/démarrera/);
-      expect(zone({ data: data({ active: false }), canOperate: false })).toMatchObject({
-        options: null, message: "Aucune analyse des plans pour le moment." });
-    });
-
-    it("offers nothing to a member the takeoff's write rule refuses, even outside a director's review", () => {
-      const model = zone({ data: data({ active: false, canOperate: false }) });
-      expect(model).toMatchObject({ options: null, gesture: null, message: "Aucune analyse des plans pour le moment." });
-      expect(zone({ data: data({ canOperate: false, request: request({ action: "take_on" }) }) })).toMatchObject({ gesture: null, options: null });
-    });
-
-    it("never offers a take-over a request could still show once the activation was withdrawn", () => {
-      const model = zone({ data: data({ active: false, request: request({ action: "take_on" }) }) });
-      expect(model).toMatchObject({ gesture: null, options: { mode: "version" } });
-    });
+  it("offers an operator the options, and a reader or a member the write rule refuses only the state", () => {
+    expect(zone()).toMatchObject({ status: "Non démarré", options: { mode: "request", predecessorJobId: null }, gesture: null, live: false,
+      message: "Aucune analyse des plans pour le moment. Lancez-la depuis les options du métré." });
+    expect(zone({ canOperate: false })).toMatchObject({ options: null, message: "Aucune analyse des plans pour le moment." });
+    expect(zone({ data: data({ canOperate: false }) })).toMatchObject({
+      options: null, gesture: null, message: "Aucune analyse des plans pour le moment." });
+    expect(zone({ data: data({ canOperate: false, request: request({ action: "take_on" }) }) })).toMatchObject({ gesture: null, options: null });
   });
 
-  describe("once the automatic start is active", () => {
+  describe("the launch by request", () => {
     it("waits for the dossier: its piece or its brief, options saved but no competing launch", () => {
       const model = zone({ dossier: "brief_to_confirm" });
       expect(model).toMatchObject({ status: "En attente du dossier", message: describeTakeoffLaunchReason("BRIEF_NOT_CONFIRMED"),
@@ -231,12 +217,12 @@ describe("buildAffaireTakeoffZone", () => {
     });
 
     it("shows the affaire's latest analysis, whatever its version", () => {
-      expect(zone({ data: data({ active: false, latestJob: job({ status: "processing", reviewHref: null, finishedAt: null }) }) }))
+      expect(zone({ data: data({ latestJob: job({ status: "processing", reviewHref: null, finishedAt: null }) }) }))
         .toMatchObject({ status: "En cours", live: true });
       const failed = job({ status: "action_required", failure: "Le PDF est invalide ou protégé.", reviewHref: null });
-      expect(zone({ data: data({ active: false, latestJob: failed }) })).toMatchObject({
-        status: "Échoué", message: "L’analyse s’est arrêtée : Le PDF est invalide ou protégé.", options: { mode: "version" } });
-      expect(zone({ data: data({ latestJob: failed }) })).toMatchObject({ options: { mode: "request", predecessorJobId: failed.id } });
+      expect(zone({ data: data({ latestJob: failed }) })).toMatchObject({
+        status: "Échoué", message: "L’analyse s’est arrêtée : Le PDF est invalide ou protégé.",
+        options: { mode: "request", predecessorJobId: failed.id } });
     });
 
     // An automatic start that cannot begin without a new dossier change, or without a payer who may pay, waits for nothing a
@@ -300,7 +286,7 @@ describe("buildAffaireTakeoffZone", () => {
     });
 
     it("asks for plans when the affaire has none", () => {
-      const model = zone({ data: data({ active: false }), dossier: "brief_to_confirm", planFileCount: 0 });
+      const model = zone({ planFileCount: 0 });
       expect(model).toMatchObject({ message: "Aucun plan à analyser pour le moment.", options: null });
       expect(model!.links).toContainEqual({ key: "plans", kind: "href", label: "Ajouter des plans", href: `/dashboard/affaires/${projectId}/plans` });
     });

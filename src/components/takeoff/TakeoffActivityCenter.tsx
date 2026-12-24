@@ -12,7 +12,6 @@ import { isTakeoffApiError, type TakeoffActivityCenterResponse } from "@/lib/tak
 import { resolveActivityCenterLotLabel } from "@/lib/takeoff/activity-center-shared";
 import { TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
-import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import { Disclosure } from "@/components/ui/disclosure";
 import {
   JourneyFacts,
@@ -21,7 +20,6 @@ import {
   JourneyTextLink,
 } from "@/components/journey/JourneyPage";
 import { useDelayedLoadingIndicator } from "@/hooks/useDelayedLoadingIndicator";
-import type { TakeoffLaunchContext } from "@/lib/takeoff/launch-context";
 import { readTakeoffLinkNotice, TAKEOFF_LINK_NOTICE_PARAMS } from "@/lib/takeoff/review-link";
 import {
   BUSINESS_STATUS_FILTER_OPTIONS,
@@ -74,7 +72,6 @@ type Props = {
     metadata?: Record<string, unknown> | null;
     fileCount?: number;
   }>;
-  launchContext?: TakeoffLaunchContext | null;
   planDispatch?: boolean;
   /** The server's view of the latest analysis (review version, failure reason), as on the hub. */
   latestJobContext?: TakeoffLatestJobContext | null;
@@ -185,7 +182,6 @@ function TakeoffActivityCenterView({
   viewerKey = "",
   versions,
   planSets,
-  launchContext = null,
   planDispatch = false,
   latestJobContext = null,
   initialHasAnalyses = false,
@@ -208,7 +204,6 @@ function TakeoffActivityCenterView({
   const selectedPlanSet = searchParams.get("planSet") ?? "all";
   const selectedStatus = searchParams.get("status") ?? "all";
   const selectedPeriod = searchParams.get("period") ?? "all";
-  const requestedPlanSetId = searchParams.get("launchPlanSet");
   // A failure link names its job: the list shows that job alone, or its shared end to a reader it is hidden from.
   const rawJob = searchParams.get("job");
   const selectedJob = rawJob && JOB_ID_PATTERN.test(rawJob) ? rawJob.toLowerCase() : null;
@@ -222,9 +217,6 @@ function TakeoffActivityCenterView({
     : linkedJob ? { view: "job" as const, target: linkedJob } : null;
 
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZE_OPTIONS[0]);
-  const [isLaunchDialogOpen, setIsLaunchDialogOpen] = useState(
-    searchParams.get("launch") === "1",
-  );
   const openPlanReading = (jobId: string) => router.push(planReadingHref(projectId, jobId));
   // Filters stay folded unless the page opens with some already applied.
   const [filtersExpanded, setFiltersExpanded] = useState(() =>
@@ -464,16 +456,6 @@ function TakeoffActivityCenterView({
     // Setters are listed: the React Compiler lint does not infer them as stable in this component.
   }, [updateParams, setFiltersExpanded]);
 
-  const handleLaunchDialogOpenChange = useCallback(
-    (open: boolean) => {
-      setIsLaunchDialogOpen(open);
-      if (!open && searchParams.get("launch") === "1") {
-        updateParams({ launch: null, launchPlanSet: null });
-      }
-    },
-    [searchParams, updateParams, setIsLaunchDialogOpen],
-  );
-
   const handleTabKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const tabKeys = TABS.map((t) => t.key);
@@ -521,13 +503,13 @@ function TakeoffActivityCenterView({
   const currentRequest = !linked || lightData?.currentIsLatest ? lightData?.current ?? null : null;
   const requestLeads = currentRequest !== null && (!latestJob || latestJob.launchRequestId != null
     || Date.parse(latestJob.createdAt) <= Date.parse(currentRequest.createdAt));
-  const requestStep = requestLeads ? resolveTakeoffRequestStep({ projectId, request: currentRequest, optionsHref: analysisOverview?.optionsHref, canLaunch: launchContext !== null }) : null;
+  const requestStep = requestLeads ? resolveTakeoffRequestStep({ projectId, request: currentRequest, optionsHref: analysisOverview?.optionsHref }) : null;
   const nextStep = requestStep ?? (summaryData
     ? resolveTakeoffNextStep({
         projectId,
         latestJob: summaryData.jobs[0] ?? null,
         latestJobContext,
-        optionsHref: analysisOverview?.optionsHref, canLaunch: launchContext !== null,
+        optionsHref: analysisOverview?.optionsHref,
         firstUsablePlanSetName: firstUsablePlanSet?.name ?? null,
         planSetCount: planSets.length,
       })
@@ -551,7 +533,7 @@ function TakeoffActivityCenterView({
   // a control on screen that goes where it goes: the reading card's « Ouvrir la revue », one link to the same review of
   // the same analysis, which then leads; in every other state the card's action leads and the reading's review steps
   // back to an outline button.
-  const stepHref = nextStep?.action?.kind === "href" ? nextStep.action.href : null;
+  const stepHref = nextStep?.action?.href ?? null;
   const reviewIsNext = !stepPending && !pageError && showTracking && stepHref !== null && shownReading !== undefined
     && takeoffReadingReviewHref(projectId, shownReading) === stepHref;
   // The tracking list says nothing « Analyse des plans » does not when it holds only the analyses of the request that
@@ -570,14 +552,11 @@ function TakeoffActivityCenterView({
     // The card is shown only when its step is not the reading's review: its action is then the page's one ink button,
     // unless the list of items holds it.
     const variant = listHoldsStep ? "outline" : "primary";
-    // A plan file name in the label keeps one line; the button's name stays the whole label.
-    const content = <><OneLine className="max-w-[24rem]">{action.label}</OneLine><ArrowRight size={14} aria-hidden="true" /></>;
-    return action.kind === "href" ? (
-      <Link href={action.href} className={buttonVariants({ variant, className: "max-w-full" })}>{content}</Link>
-    ) : (
-      <Button variant={variant} className="max-w-full" onClick={() => setIsLaunchDialogOpen(true)}>
-        {content}
-      </Button>
+    // A plan file name in the label keeps one line; the link's name stays the whole label.
+    return (
+      <Link href={action.href} className={buttonVariants({ variant, className: "max-w-full" })}>
+        <OneLine className="max-w-[24rem]">{action.label}</OneLine><ArrowRight size={14} aria-hidden="true" />
+      </Link>
     );
   }
 
@@ -1010,29 +989,6 @@ function TakeoffActivityCenterView({
             )}
           </div>
         </section>
-      ) : null}
-
-      {launchContext ? (
-        <LaunchMetreDialog
-          open={isLaunchDialogOpen}
-          onOpenChange={handleLaunchDialogOpenChange}
-          onLaunched={refreshEverything}
-          projectId={projectId}
-          currentVersion={launchContext?.currentVersion ?? null}
-          plansContext={launchContext?.plansContext ?? null}
-          availableVersions={launchContext?.availableVersions}
-          availablePlanSets={planSets.map((planSet) => ({
-            id: planSet.id,
-            name: planSet.name,
-            fileCount: planSet.fileCount ?? 0,
-            source:
-              typeof planSet.metadata?.source === "string"
-                ? planSet.metadata.source
-                : null,
-          }))}
-          initialPlanSetId={requestedPlanSetId}
-          initialVersionId={searchParams.get("launch") === "1" ? searchParams.get("version") : null}
-        />
       ) : null}
     </div>
     </TakeoffPageStepClaims>

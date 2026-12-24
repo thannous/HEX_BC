@@ -97,11 +97,9 @@ export type AffaireTakeoffZoneRequest = {
 };
 
 export type AffaireTakeoffZoneData = {
-  /** Both cut-offs are set: the automatic start and the requests are on. */
-  active: boolean;
   /** The member may prepare and launch a takeoff on this affaire (the preparation's write rule, read by the server). */
   canOperate: boolean;
-  /** Active, and a dossier confirmed before it with no request. */
+  /** A dossier confirmed with no request. */
   confirmedWithoutRequest: boolean;
   planDispatch?: boolean;
   /** The affaire's latest execution, never hidden by an automatic start set aside for it. */
@@ -146,13 +144,11 @@ export type AffaireTakeoffZoneLink =
 
 /**
  * What the options of the takeoff launch:
- * - `version`: while the automatic start is off, the launch on a draft or a new draft, as before it;
- * - `request`: once it is on, a manual request (a first analysis, or a relaunch naming the analysis it replaces), never
- *   a job without a request, and no version: the send chooses it;
+ * - `request`: a manual request (a first analysis, or a relaunch naming the analysis it replaces), never a job without a
+ *   request, and no version: the send chooses it;
  * - `save_only`: the options are saved for the analysis that waits or runs; nothing is launched from them.
  */
 export type AffaireTakeoffZoneOptions =
-  | { mode: "version" }
   | { mode: "request"; predecessorJobId: string | null }
   | { mode: "save_only"; reason: string };
 
@@ -319,7 +315,6 @@ function isOpen(request: AffaireTakeoffZoneRequest | null) {
 
 function decideOptions(input: AffaireTakeoffZoneInput, data: AffaireTakeoffZoneData): AffaireTakeoffZoneOptions | null {
   if (!input.canOperate || input.planFileCount === 0) return null;
-  if (!data.active) return { mode: "version" };
   const { request } = data;
   if (request?.state === "admitted" || data.unrequestedRunning) {
     return { mode: "save_only", reason: "Une analyse de l’affaire est en cours : vos options s’appliqueront à la prochaine analyse." };
@@ -377,7 +372,7 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
     state = { tone: "neutral", status: "Métré non demandé", facts: [], message: input.canOperate && input.planFileCount > 0
       ? "Choisissez les plans à analyser dans les options du métré."
       : "Le brief est confirmé. Aucune analyse de plan n’a été demandée." };
-  } else if (data.active && input.dossier && DOSSIER_WAIT[input.dossier]) {
+  } else if (input.dossier && DOSSIER_WAIT[input.dossier]) {
     const reason = DOSSIER_WAIT[input.dossier]!;
     state = { tone: "info", status: "En attente du dossier", message: describeTakeoffLaunchReason(reason), facts: [] };
     links.push(...reasonLinks(reason, input.canOperate));
@@ -412,7 +407,7 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
   }
   if (request || latestJob) links.push({ key: "activity", kind: "href", label: ACTIVITY_LABEL, href: activityHref });
 
-  const action = data.active && input.canOperate && request ? request.action : "none";
+  const action = input.canOperate && request ? request.action : "none";
   const gesture = action === "take_on" || action === "resume"
     ? { kind: action, label: describeTakeoffLaunchAction(action)!, requestId: request!.id, revision: request!.mandateRevision }
     : null;

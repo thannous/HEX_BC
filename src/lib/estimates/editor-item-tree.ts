@@ -93,7 +93,7 @@ export function resolveTopLevelItemIds(sourceItems: EstimateItem[]): string[] {
 }
 
 /** False once a row the insertion brought has left its place, or once a row it did not bring stands under one of them. */
-export function isInsertionIntact(
+function isInsertionIntact(
   sourceItems: readonly EstimateItem[],
   broughtIds: ReadonlySet<string>,
   rootIds: ReadonlySet<string>,
@@ -102,6 +102,19 @@ export function isInsertionIntact(
   return sourceItems.every((item) => rootIds.has(item.id)
     ? (item.parent_id ?? null) === parentId
     : broughtIds.has(item.id) === broughtIds.has(item.parent_id ?? ""));
+}
+
+/** Why undoing an insertion would remove more than what it brought, or nothing; null when it can be undone. */
+export function insertionUndoRefusal(
+  views: ReadonlyArray<readonly EstimateItem[]>,
+  broughtIds: ReadonlySet<string>,
+  rootIds: ReadonlySet<string>,
+  parentId: string | null
+) {
+  if (!views.every((rows) => isInsertionIntact(rows, broughtIds, rootIds, parentId))) {
+    return "Insertion non annulée : ses lignes ont été déplacées ou d'autres y ont été ajoutées.";
+  }
+  return rootIds.size === 0 ? "Insertion non annulée : ses lignes ne sont plus dans le devis." : null;
 }
 
 export function applyOptimisticTemplateInsertion(

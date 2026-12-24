@@ -1,4 +1,3 @@
-import type { TakeoffDocumentRecommendation } from "@/lib/takeoff/document-classifier";
 import type { TakeoffVisibleJobStatus } from "@/lib/takeoff/visible-status";
 
 export type AffaireHubPlansSummaryData = {
@@ -10,7 +9,6 @@ export type AffaireHubPlansSummaryData = {
   defaultPlanSetSource?: string | null;
   defaultPlanSetFileCount?: number;
   defaultPlanSetUpdatedAt?: string | null;
-  launchRecommendation?: TakeoffDocumentRecommendation | null;
   defaultPlanSetLatestJob?: {
     status: string;
     planSetId?: string | null;

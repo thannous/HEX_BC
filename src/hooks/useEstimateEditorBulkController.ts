@@ -5,7 +5,7 @@ import { useEstimateEditorItemsOperation } from "@/hooks/useEstimateEditorItemsO
 
 import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 
-import type { EstimateEditorHistoryCommand } from "@/hooks/useEstimateEditorHistoryController";
+import { takeHistoryPlace, type EstimateEditorHistoryCommand } from "@/hooks/useEstimateEditorHistoryController";
 import type { EstimateEditorItemPatch } from "@/hooks/useEstimateEditorItemsController";
 import {
   createEstimateDeletionRestorer,
@@ -281,10 +281,12 @@ export function useEstimateEditorBulkController({
       messages: { apply: string; undo: string; redo: string };
       buildUpdate?: (line: EstimateItem) => EstimateItemUpdatePayload;
     }): Promise<boolean> => {
+      const place = takeHistoryPlace();
       try {
         if (!(await applyBulkLineState(after, messages.apply, undefined, buildUpdate))) return false;
         pushHistoryCommand({
           label,
+          place,
           undo: (context) => applyBulkLineState(before, messages.undo, context?.isCurrentScope, buildUpdate),
           redo: (context) => applyBulkLineState(after, messages.redo, context?.isCurrentScope, buildUpdate),
         });
@@ -395,6 +397,7 @@ export function useEstimateEditorBulkController({
         return;
       }
       const targetVersionId = versionSnapshot.id;
+      const place = takeHistoryPlace();
       const selectedIdSet = new Set(itemIds);
       const snapshot = getItemsSnapshot();
       const selectedLines = snapshot.filter(
@@ -459,6 +462,7 @@ export function useEstimateEditorBulkController({
         });
         pushHistoryCommand({
           label: "bulk-delete-lines",
+          place,
           undo: async (context) => {
             if ((await restorer.undo(context)) === false) return false;
             if (context && !context.isCurrentScope()) return false;

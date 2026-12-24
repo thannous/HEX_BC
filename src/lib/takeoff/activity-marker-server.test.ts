@@ -30,7 +30,6 @@ const RPC_ARGS: Record<string, (body: Record<string, unknown>) => boolean> = {
   takeoff_launch_request_action: (body) => body.p_request_id === REQUEST && body.p_actor === viewer.userId,
   takeoff_launch_request_can_start: (body) => body.p_request_id === REQUEST && body.p_actor === viewer.userId,
   takeoff_running_analysis_outside_request: (body) => body.p_tenant_id === TENANT && body.p_project_id === PROJECT,
-  takeoff_launch_is_active: () => true,
   takeoff_plan_dispatch_is_active: () => true,
 };
 
@@ -187,9 +186,9 @@ beforeEach(async () => {
   db.violations.length = 0;
   db.maxInFlight = 0;
   db.row = row();
-  db.rpc = { takeoff_launch_is_active: true, takeoff_plan_dispatch_is_active: true };
+  db.rpc = { takeoff_plan_dispatch_is_active: true };
   Object.assign(viewer, { userId: OWNER, role: "engineer", execution: { hostId: null, planStatus: null } });
-  // Each test starts with a server that has not seen the activation switches yet.
+  // Each test starts with a server that has not seen the activation yet.
   vi.resetModules();
   marker = await import("./activity-marker-server");
 });
@@ -201,8 +200,8 @@ describe("readTakeoffActivityMarkerForMember", () => {
   it("reads the affaire once by the server, in the member's tenant, with every collection bounded", async () => {
     await expect(read()).resolves.toMatchObject({ pace: "reading", viewer: { tenantId: TENANT, userId: OWNER } });
     expect(db.violations).toEqual([]);
-    // The affaire, and the two activation switches until this server has seen them on.
-    expect(db.sent.map(({ path }) => path).sort()).toEqual(["estimate_projects", "rpc/takeoff_launch_is_active", "rpc/takeoff_plan_dispatch_is_active"]);
+    // The affaire, and the activation of the dispatch plan by plan until this server has seen it.
+    expect(db.sent.map(({ path }) => path).sort()).toEqual(["estimate_projects", "rpc/takeoff_plan_dispatch_is_active"]);
     db.sent.length = 0;
     await read();
     expect(db.sent.map(({ path }) => path)).toEqual(["estimate_projects"]);
@@ -334,21 +333,21 @@ describe("readTakeoffActivityMarkerForMember", () => {
   });
 
   // An operator's cut-over, not a member's event: each answer, off or on, is kept 5 minutes by the server process.
-  it("reads the activation switches once per 5 minutes, off or on, and moves when one turned on", async () => {
+  it("reads the activation once per 5 minutes, off or on, and moves when it turned on", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date("2026-11-30T10:00:00.000Z"));
-      db.rpc = { takeoff_launch_is_active: false, takeoff_plan_dispatch_is_active: false };
+      db.rpc = { takeoff_plan_dispatch_is_active: false };
       const { marker: before } = await read();
-      db.rpc = { takeoff_launch_is_active: true, takeoff_plan_dispatch_is_active: true };
+      db.rpc = { takeoff_plan_dispatch_is_active: true };
       db.sent.length = 0;
       vi.setSystemTime(new Date("2026-11-30T10:04:59.000Z"));
       expect((await read()).marker).toBe(before);
-      expect([rpcCalls("takeoff_launch_is_active"), rpcCalls("takeoff_plan_dispatch_is_active")]).toEqual([0, 0]);
+      expect(rpcCalls("takeoff_plan_dispatch_is_active")).toBe(0);
       vi.setSystemTime(new Date("2026-11-30T10:05:00.000Z"));
       const launched = (await read()).marker;
       expect(launched).not.toBe(before);
-      expect([rpcCalls("takeoff_launch_is_active"), rpcCalls("takeoff_plan_dispatch_is_active")]).toEqual([1, 1]);
+      expect(rpcCalls("takeoff_plan_dispatch_is_active")).toBe(1);
       db.sent.length = 0;
       await read();
       expect(db.sent.map(({ path }) => path)).toEqual(["estimate_projects"]);
@@ -366,8 +365,8 @@ describe("readTakeoffActivityMarkerForMember", () => {
       await read();
       return { calls: db.sent.length, atOnce: db.maxInFlight };
     };
-    // First check of this server: the affaire and the two switches.
-    expect(await reads()).toEqual({ calls: 3, atOnce: 2 });
+    // First check of this server: the affaire, then the activation.
+    expect(await reads()).toEqual({ calls: 2, atOnce: 1 });
     // A plan is read, an admitted request closes, nothing runs: the affaire alone.
     expect(await reads()).toEqual({ calls: 1, atOnce: 1 });
     db.row = row({ moving: [] }, [request({ state: "closed", outcome: "success" })]);
@@ -380,21 +379,21 @@ describe("readTakeoffActivityMarkerForMember", () => {
     const retry = job({ launch_request_id: null, status: "failed", next_retry_at: "2026-11-30T09:20:00.000Z" });
     db.row = row({ moving: [retry] }, [request({ state: "closed", outcome: "success" })]);
     expect(await reads()).toEqual({ calls: 2, atOnce: 1 });
-    // Everything at once, the switches due again: six requests, never more than two together.
+    // Everything at once, the activation due again: five requests, never more than two together.
     vi.resetModules();
     marker = await import("./activity-marker-server");
     db.row = row({ moving: [retry] }, [request({ state: "evaluating", admitted_at: null })]);
-    expect(await reads()).toEqual({ calls: 6, atOnce: 2 });
+    expect(await reads()).toEqual({ calls: 5, atOnce: 2 });
     expect(marker.TAKEOFF_MARKER_CONCURRENT_CALLS).toBe(2);
     expect(db.violations).toEqual([]);
   });
 
-  // A payload reads the activations itself (the zone) or reads after the marker what the marker just read (the outside
+  // A payload reads the activation itself (the zone) or reads after the marker what the marker just read (the outside
   // request analysis, the gesture): it hands them over instead of reading them twice. The marker is the same for the same
-  // state, whoever read the activations, and moves when one flips or an analysis outside a request starts.
-  it("takes the activations a payload read, and hands the payload what it read itself", async () => {
+  // state, whoever read the activation, and moves when it flips or an analysis outside a request starts.
+  it("takes the activation a payload read, and hands the payload what it read itself", async () => {
     const context = { tenantId: TENANT, userId: OWNER, tenantRole: "engineer" } as never;
-    const known = { launchActive: true, dispatchActive: true };
+    const known = { dispatchActive: true };
     const own = await read();
     vi.resetModules();
     marker = await import("./activity-marker-server");
@@ -402,7 +401,7 @@ describe("readTakeoffActivityMarkerForMember", () => {
     const handed = await marker.readTakeoffActivityMarker(context, PROJECT, known);
     expect(handed.marker).toBe(own.marker);
     expect(db.sent.map(({ path }) => path)).toEqual(["estimate_projects"]);
-    expect((await marker.readTakeoffActivityMarker(context, PROJECT, { ...known, dispatchActive: false })).marker).not.toBe(own.marker);
+    expect((await marker.readTakeoffActivityMarker(context, PROJECT, { dispatchActive: false })).marker).not.toBe(own.marker);
     // A plan read in a request: nothing runs outside one. Then one queued outside any request.
     expect(handed.facts).toEqual({ unrequestedRunning: false, shown: null });
     db.row = row({ moving: [job(), job({ id: "20000000-0000-4000-8000-000000000009", launch_request_id: null, status: "pending" })] });

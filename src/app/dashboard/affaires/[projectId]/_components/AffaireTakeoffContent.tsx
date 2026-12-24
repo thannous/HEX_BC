@@ -15,13 +15,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import {
   fetchAffaireHubPlansSummary,
-  fetchAffaireHubSummary,
   fetchAffaireProjectBasic,
   fetchProjectVersionList,
 } from "@/lib/affaires/server";
 import type { TenantRole } from "@/lib/auth/tenant-context";
-import { buildTakeoffLaunchContext } from "@/lib/takeoff/launch-context";
-import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
@@ -37,17 +34,15 @@ type Props = {
   profileId: string | null;
   viewerRole: TenantRole | null;
   query: Record<string, string | string[] | undefined>;
-  launchRequestsActive?: boolean;
   embedded?: boolean;
   canPrepareTakeoff?: boolean;
   canAddPoste?: boolean;
 };
 
 export async function AffaireTakeoffContent({ projectId, tenantId, profileId, viewerRole, query,
-  launchRequestsActive: knownLaunchActivation, embedded = false, canPrepareTakeoff = false, canAddPoste }: Props) {
+  embedded = false, canPrepareTakeoff = false, canAddPoste }: Props) {
   const linkedReading = Boolean(query.request || query.job || (query.lectureAnalyse && !query[PLAN_REVIEW_RETURN_JOB]));
   const overviewOnly = embedded && query.postes !== "liste" && query.metreDetails !== "1";
-  const launchRequestsActive = knownLaunchActivation ?? await isTakeoffLaunchActive().catch(() => true);
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {
     for (const entry of Array.isArray(value) ? value : value === undefined ? [] : [value]) search.append(name, entry);
@@ -56,17 +51,14 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     projectResult,
     versionsResult,
     planSetsResult,
-    hubSummaryResult,
     plansSummaryResult,
     planDispatchResult,
   ] = await Promise.allSettled([
     fetchAffaireProjectBasic(projectId),
     overviewOnly ? [] : fetchProjectVersionList(projectId),
     overviewOnly ? [] : fetchPlanSetsForProject(projectId),
-    // Lot 3.2 : le métré n'affiche pas la marge, il ne recalcule pas un brouillon v3 pour elle.
-    launchRequestsActive || overviewOnly ? null : fetchAffaireHubSummary(projectId, { liveV3Margin: false }),
     fetchAffaireHubPlansSummary(projectId),
-    launchRequestsActive && isTakeoffPlanDispatchActive(),
+    isTakeoffPlanDispatchActive(),
   ]);
 
   if (projectResult.status === "rejected") notFoundOrRethrow(projectResult.reason);
@@ -78,22 +70,8 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     versionsResult.status === "fulfilled" ? versionsResult.value : [];
   const planSets =
     planSetsResult.status === "fulfilled" ? planSetsResult.value : [];
-  const hubSummary =
-    hubSummaryResult.status === "fulfilled" ? hubSummaryResult.value : null;
   const plansSummary =
     plansSummaryResult.status === "fulfilled" ? plansSummaryResult.value : null;
-  const launchContext = launchRequestsActive || overviewOnly ? null : buildTakeoffLaunchContext({
-    currentVersion: hubSummary?.currentVersion
-      ? {
-          id: hubSummary.currentVersion.id,
-          status: hubSummary.currentVersion.status,
-          versionNumber: hubSummary.currentVersion.versionNumber,
-        }
-      : null,
-    versions,
-    plansSummary,
-  });
-
   const affairePath = `/dashboard/affaires/${projectId}`;
   const pathname = embedded ? affairePath : undefined;
   const takeoffOptionsHref = affaireTakeoffZoneHref(projectId, { openOptions: true });
@@ -115,12 +93,12 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const listHref = (overviewOnly || (versionsResult.status === "fulfilled" && versions.length > 0)) && !listAsked
     ? `${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer` : null;
   const nextStep = buttonVariants({ variant: emptyAction && !plansSummary?.latestJob ? "outline" : "primary" });
-  const parameters = launchRequestsActive ? (
+  const parameters = (
     <Link href={canOpenOptions ? takeoffOptionsHref : affaireTakeoffZoneHref(projectId)}
       className={buttonVariants({ variant: "outline" })}>
       {canOpenOptions ? <><SlidersHorizontal aria-hidden="true" /> Paramètres du métré</> : "État du métré"}
     </Link>
-  ) : null;
+  );
 
   const reviewHref = `/dashboard/affaires/${projectId}/takeoff?revue=affaire`;
   /** `accepted`: the affaire's list is accepted and its table shows here, so what comes next is deciding its items. */
@@ -163,7 +141,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
         </Suspense>
       ) : null;
   const trackingRequested = TAKEOFF_ACTIVITY_FILTER_KEYS.some(key => query[key]);
-  if (!linkedReading && !query.tab && !query.launch && !trackingRequested) {
+  if (!linkedReading && !query.tab && !trackingRequested) {
     return <AffairePlanOverview projectId={projectId} viewerKey={viewerKey} header={header} acceptedHeader={head(true)} itemList={itemList}
       query={search.toString()} embedded={embedded} listAsked={listAsked} defaultSet={plansSummary?.defaultPlanSetId ?? null}
       dossierOrder={dossierOrder} canLaunch={Boolean(planDispatch)}
@@ -173,7 +151,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   return (
     <TakeoffActivityCenter projectId={projectId} planDispatch={planDispatch} viewerKey={viewerKey}
       header={header} analysisOverview={{ canManageTemplate: viewerRole === "admin", only: overviewOnly, emptyAction,
-        optionsHref: launchRequestsActive && canOpenOptions ? takeoffOptionsHref : undefined }}
+        optionsHref: canOpenOptions ? takeoffOptionsHref : undefined }}
       itemList={itemList}
       earlier={overviewOnly ? null : (
         <Suspense>
@@ -182,7 +160,6 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
         </Suspense>
       )}
       versions={versions}
-      launchContext={launchContext}
       latestJobContext={
         plansSummary?.latestJob
           ? {

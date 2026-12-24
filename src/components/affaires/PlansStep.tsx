@@ -15,15 +15,10 @@ import {
   type PlanSetListItem,
 } from "@/lib/takeoff/client";
 import {
-  classifyTakeoffPlanSetSource,
-  type TakeoffDocumentRecommendation,
-} from "@/lib/takeoff/document-classifier";
-import {
   DEFAULT_IMPORT_PLAN_SET_NAME,
   IMPORT_FLOW_PLAN_SET_METADATA,
   selectProjectImportPlanSet,
 } from "@/lib/takeoff/default-import-plan-set";
-import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -37,48 +32,7 @@ type PlansStepProps = {
   versionId: string;
   onSkip: () => void;
   onContinue: () => void;
-  /**
-   * Whether the automatic start is active (both cut-offs), as the affaire's page read it; null when unknown. Before, the
-   * step launches on the draft the import created and the plan set that received the files; once active, every analysis
-   * is a launch request from the affaire's takeoff zone, which the step leads to.
-   */
-  takeoffLaunchActive?: boolean | null;
 };
-
-/**
- * The step's launch before the automatic start is active: the takeoff's options on the import's own draft and the plan
- * set that received its files, as the import always launched it (no other version offered, so never a copy).
- */
-function PlansStepTakeoffLaunch({ projectId, versionId, planSet, planFileCount, launchRecommendation }: {
-  projectId: string; versionId: string; planSet: PlanSetListItem; planFileCount: number;
-  launchRecommendation: TakeoffDocumentRecommendation;
-}) {
-  const [open, setOpen] = useState(false);
-  const [launched, setLaunched] = useState(false);
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <p className="text-sm text-muted-foreground">
-        {launched ? <span className="font-medium text-foreground">Demande d’analyse créée.</span>
-          : "Rien n’est lancé avant votre confirmation."}
-      </p>
-      {launched ? (
-        <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "outline" })}>
-          Suivre l&apos;avancement
-        </Link>
-      ) : (
-        <Button type="button" variant="outline" onClick={() => setOpen(true)}>Préparer le métré</Button>
-      )}
-      <LaunchMetreDialog open={open} onOpenChange={setOpen} projectId={projectId}
-        currentVersion={{ id: versionId, status: "draft", versionNumber: 0 }}
-        availableVersions={[{ id: versionId, versionNumber: 0 }]}
-        availablePlanSets={[{ id: planSet.id, name: planSet.name, fileCount: planFileCount }]}
-        initialPlanSetId={planSet.id}
-        plansContext={{ defaultPlanSetId: planSet.id, defaultPlanSetName: planSet.name, defaultPlanSetFileCount: planFileCount, launchRecommendation }}
-        onLaunched={() => setLaunched(true)}
-      />
-    </div>
-  );
-}
 
 function sumFileSizes(fileSizes: number[]) {
   return fileSizes.reduce((total, size) => total + size, 0);
@@ -89,7 +43,6 @@ export function PlansStep({
   versionId,
   onSkip,
   onContinue,
-  takeoffLaunchActive = null,
 }: PlansStepProps) {
   const [planSet, setPlanSet] = useState<PlanSetListItem | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
@@ -98,7 +51,6 @@ export function PlansStep({
   const [uploadedCount, setUploadedCount] = useState(0);
   const [uploadedSizeBytes, setUploadedSizeBytes] = useState(0);
   const [uploadSummaryWarning, setUploadSummaryWarning] = useState<string | null>(null);
-  const [launchRecommendation, setLaunchRecommendation] = useState<TakeoffDocumentRecommendation | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const initialCountsRef = useRef<{ fileCount: number; totalSizeBytes: number } | null>(
     null
@@ -173,12 +125,10 @@ export function PlansStep({
       const planFiles = await fetchPlanFiles(planSet.id);
       const currentCount = planFiles.length;
       const currentSize = sumFileSizes(planFiles.map((file) => file.file_size_bytes));
-      setLaunchRecommendation(classifyTakeoffPlanSetSource({ files: planFiles }));
 
       setUploadedCount(Math.max(0, currentCount - initialCounts.fileCount));
       setUploadedSizeBytes(Math.max(0, currentSize - initialCounts.totalSizeBytes));
     } catch {
-      setLaunchRecommendation(null);
       if (fallbackSummary) {
         setUploadedCount((currentCount) => currentCount + fallbackSummary.uploadedCount);
         setUploadedSizeBytes(
@@ -255,19 +205,12 @@ export function PlansStep({
             <div className="mt-4 space-y-4">
               <Alert variant="success">{plural(uploadedCount, "fichier envoyé", "fichiers envoyés")} · {formatFileSize(uploadedSizeBytes)}</Alert>
 
-              {takeoffLaunchActive === false && planSet && launchRecommendation ? (
-                <PlansStepTakeoffLaunch projectId={projectId} versionId={versionId} planSet={planSet}
-                  planFileCount={uploadedCount + (initialCountsRef.current?.fileCount ?? 0)}
-                  launchRecommendation={launchRecommendation} />
-              ) : (
-              /* Once the automatic start is active, the takeoff has one place on the affaire, its zone: this step leads
-                 there and launches nothing. */
+              {/* The takeoff has one place on the affaire, its zone: this step leads there and launches nothing. */}
               <div className="flex justify-end">
                 <Link href={affaireTakeoffZoneHref(projectId)} className={buttonVariants({ variant: "outline" })}>
                   Voir l’état du métré
                 </Link>
               </div>
-              )}
             </div>
           )}
 

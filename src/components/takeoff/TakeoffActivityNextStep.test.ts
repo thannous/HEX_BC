@@ -23,7 +23,7 @@ function job(patch: Partial<TakeoffActivityCenterJobRow>): TakeoffActivityCenter
 
 function step(latestJob: TakeoffActivityCenterJobRow) {
   return resolveTakeoffNextStep({
-    projectId: "project-1", latestJob, canLaunch: true, firstUsablePlanSetName: "Plans", planSetCount: 1,
+    projectId: "project-1", latestJob, firstUsablePlanSetName: "Plans", planSetCount: 1,
     latestJobContext: { jobId: latestJob.jobId, reviewVersionId: "v", failureReasonLabel: "Délai dépassé. Relancez l'analyse ou restreignez les sources." },
   });
 }
@@ -49,14 +49,6 @@ describe("resolveTakeoffNextStep for a stopped analysis", () => {
     expect(next.description).toMatch(/Vous pouvez soumettre cette analyse à nouveau/);
   });
 
-  it("offers a new analysis only when the decision does", () => {
-    const closed = step(job({ errorCode: "AI_PROVIDER", resume: { action: "new_analysis", reason: "analysis_closed", availableAt: null } }));
-    expect(closed.action).toEqual({ kind: "launch", label: "Préparer un nouveau métré" });
-    const canceledForReader = step(job({ technicalStatusRaw: "canceled", errorCode: null,
-      resume: { action: "none", reason: "analysis_closed", availableAt: null } }));
-    expect(canceledForReader.action).toBeNull();
-  });
-
   it("offers nothing and asks to reload when the answer has no decision", () => {
     const { resume: _resume, ...old } = job({});
     void _resume;
@@ -68,7 +60,7 @@ describe("resolveTakeoffNextStep for a stopped analysis", () => {
   // Follow-up of #684's review: the banner reads the job's stored message through the server, like the activity's plan.
   it.each(Object.entries(TAKEOFF_KEY_STOP_MESSAGES))("tells why a request a key paid stopped, as its worker recorded it (%s)", (_reason, message) => {
     const latestJob = job({ errorCode: "TAKEOFF_REQUEST_BUDGET_EXHAUSTED", resume: { action: "none", reason: "read_only", availableAt: null } });
-    const next = resolveTakeoffNextStep({ projectId: "project-1", latestJob, canLaunch: true, firstUsablePlanSetName: "Plans",
+    const next = resolveTakeoffNextStep({ projectId: "project-1", latestJob, firstUsablePlanSetName: "Plans",
       planSetCount: 1, latestJobContext: { jobId: latestJob.jobId, reviewVersionId: "v", failureReasonLabel: message } });
     expect(next.description).toBe(`La dernière analyse n’a pas abouti. ${message} Ce profil ne peut pas relancer l’analyse. Contactez un ingénieur ou un administrateur.`);
     expect(next.description).not.toMatch(/budget/);
@@ -78,7 +70,7 @@ describe("resolveTakeoffNextStep for a stopped analysis", () => {
     const latestJob = job({ errorCode: "TAKEOFF_REQUEST_BUDGET_EXHAUSTED" });
     const budget = "La dernière analyse n’a pas abouti. Le budget de cette analyse était épuisé : ce plan n’a pas été lu en entier.";
     const withLabel = (failureReasonLabel: string, jobId = latestJob.jobId) => resolveTakeoffNextStep({ projectId: "project-1", latestJob,
-      canLaunch: true, firstUsablePlanSetName: "Plans", planSetCount: 1, latestJobContext: { jobId, reviewVersionId: "v", failureReasonLabel } });
+      firstUsablePlanSetName: "Plans", planSetCount: 1, latestJobContext: { jobId, reviewVersionId: "v", failureReasonLabel } });
     expect(withLabel("FICTIONAL_PLAN_MARKER").description).toMatch(new RegExp(`^${budget}`, "u"));
     expect(withLabel(TAKEOFF_KEY_STOP_MESSAGES.callOverBound, "22222222-2222-4222-8222-222222222222").description)
       .toMatch(new RegExp(`^${budget}`, "u"));
@@ -87,14 +79,14 @@ describe("resolveTakeoffNextStep for a stopped analysis", () => {
 
 // Lot 3 PR 4: the step follows the latest launch request and its plans, never the latest job by date.
 describe("resolveTakeoffRequestStep", () => {
-  const requestStep = (request: Parameters<typeof resolveTakeoffRequestStep>[0]["request"], canLaunch = true) =>
-    resolveTakeoffRequestStep({ projectId: FIXTURE_PROJECT, request, canLaunch });
+  const requestStep = (request: Parameters<typeof resolveTakeoffRequestStep>[0]["request"]) =>
+    resolveTakeoffRequestStep({ projectId: FIXTURE_PROJECT, request });
 
   it("opens the review of the first plan read while the others are still read", () => {
     const next = requestStep(fixtureThreePlans());
     expect(next).toMatchObject({
       title: "Premiers plans prêts à revoir",
-      action: { kind: "href", label: "Revoir Plan A — niveau 1.pdf", href: `/dashboard/affaires/${FIXTURE_PROJECT}/takeoff/${fixtureJob("a")}/review` },
+      action: { label: "Revoir Plan A — niveau 1.pdf", href: `/dashboard/affaires/${FIXTURE_PROJECT}/takeoff/${fixtureJob("a")}/review` },
     });
     expect(next?.description).toBe("1 plan lu sur 3 · 1 en lecture · 1 en attente.");
   });
@@ -104,7 +96,7 @@ describe("resolveTakeoffRequestStep", () => {
       fixtureUnit("a", 1, { state: "succeeded", reviewable: true }), fixtureUnit("b", 2, { state: "failed" }),
     ], [fixtureActivityJob("a", { itemCount: 2 }), fixtureActivityJob("b", { resume: { action: "new_analysis", reason: "analysis_closed", availableAt: null } })],
     { state: "closed", outcome: "partial", closedAt: "2026-11-21T09:10:00.000Z" });
-    expect(requestStep(request)).toMatchObject({ title: "Vérifier le métré proposé", action: { kind: "href", label: "Revoir Plan A — niveau 1.pdf" } });
+    expect(requestStep(request)).toMatchObject({ title: "Vérifier le métré proposé", action: { label: "Revoir Plan A — niveau 1.pdf" } });
   });
 
   it("says the analysis runs when no plan is read yet, without an action", () => {
@@ -112,13 +104,11 @@ describe("resolveTakeoffRequestStep", () => {
       .toMatchObject({ title: "Analyse en cours", action: null });
   });
 
-  it("offers a new analysis after nothing was read only when a plan's decision offers it to this member", () => {
-    const failed = (resume: { action: "new_analysis" | "none"; reason: "analysis_closed"; availableAt: null }) => fixtureRequest(
-      [fixtureUnit("a", 1, { state: "failed" })], [fixtureActivityJob("a", { resume })],
-      { state: "closed", outcome: "failure", closedAt: "2026-11-21T09:10:00.000Z" });
-    expect(requestStep(failed({ action: "new_analysis", reason: "analysis_closed", availableAt: null })))
-      .toMatchObject({ title: "Aucun plan n’a pu être lu", action: { kind: "launch" } });
-    expect(requestStep(failed({ action: "none", reason: "analysis_closed", availableAt: null }))?.action).toBeNull();
+  it("says when no plan could be read", () => {
+    expect(requestStep(fixtureRequest([fixtureUnit("a", 1, { state: "failed" })],
+      [fixtureActivityJob("a", { resume: { action: "none", reason: "analysis_closed", availableAt: null } })],
+      { state: "closed", outcome: "failure", closedAt: "2026-11-21T09:10:00.000Z" })))
+      .toMatchObject({ title: "Aucun plan n’a pu être lu", action: null });
   });
 
   // Review finding 4: read plans whose analyses the member does not read are not « plans that could not be read ».
@@ -155,12 +145,11 @@ describe("resolveTakeoffRequestStep", () => {
     expect(requestStep(blocked("MANDATE_REQUIRED"))).toMatchObject({ title: "Métré non démarré", action: null });
   });
 
-  it("offers a new takeoff once a launch was canceled before it started", () => {
+  it("says a launch was canceled before it started", () => {
     const message = "Lancement annulé par vous avant son démarrage. Le métré se relance depuis ses options.";
     const canceled = fixtureRequest(null, [], { state: "superseded", reason: { code: "CANCELED_BY_MEMBER", message } });
     expect(requestStep(canceled)).toEqual({ title: "Lancement annulé", description: message,
-      action: { kind: "launch", label: "Préparer un nouveau métré" } });
-    expect(requestStep(canceled, false)).toMatchObject({ title: "Lancement annulé", action: null });
+      action: null });
   });
 
   it("gives way to the job's own step when the request was set aside", () => {
@@ -169,11 +158,11 @@ describe("resolveTakeoffRequestStep", () => {
   });
 });
 
-it("links to the permitted options page when the launch dialog is absent", () => {
-  const base = { projectId: "project-1", latestJob: null, latestJobContext: null, firstUsablePlanSetName: "Plans", planSetCount: 1, canLaunch: false };
+it("links to the permitted options page for a new analysis", () => {
+  const base = { projectId: "project-1", latestJob: null, latestJobContext: null, firstUsablePlanSetName: "Plans", planSetCount: 1 };
   expect(resolveTakeoffNextStep(base).action).toBeNull();
   const options = { ...base, optionsHref: "/settings" };
-  const action = { kind: "href", label: "Paramètres du métré", href: "/settings" };
+  const action = { label: "Paramètres du métré", href: "/settings" };
   expect(resolveTakeoffNextStep(options).action).toEqual(action);
   const stopped = job({ resume: { action: "new_analysis", reason: "analysis_closed", availableAt: null } });
   expect(resolveTakeoffNextStep({ ...options, latestJob: stopped }).action).toEqual(action);

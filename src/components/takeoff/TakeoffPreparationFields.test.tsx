@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createEmptyTakeoffPreparation, takeoffPreparationSourceSchema, type TakeoffPreparationUnknown } from "@/lib/takeoff/preparation";
 
-import { PagesField, sourceRole, TakeoffPreparationFields } from "./TakeoffPreparationFields";
+import { PagesField, sourceRole } from "./TakeoffPreparationFields";
+import { PreparationPoints } from "./TakeoffPreparationPoints";
 
 afterEach(cleanup);
 
@@ -27,7 +28,7 @@ describe("the reservations of the preparation", () => {
     draft.sources = [source("plan", "plan"), source("dpgf", "dpgf"), source("annexe", "other")];
     draft.unknowns = [reservation("membre", null), reservation("plan", "plan"), reservation("dpgf", "dpgf"),
       reservation("annexe", "annexe"), reservation("retiree", "piece-retiree")];
-    render(<TakeoffPreparationFields draft={draft} onChange={vi.fn()} step={2} projectId="projet-fictif" availableSources={[]} pageEntries={{}} onPageEntry={vi.fn()} />);
+    render(<PreparationPoints draft={draft} onChange={vi.fn()} projectId="projet-fictif" availableSources={[]} orderedQuestionIds={[]} />);
     const said = (id: string) => within(screen.getByRole("group", { name: `Hauteur ${id} ?` })).queryByText(/^Non transmise, réponse comprise/)
       ?.textContent ?? null;
     expect(["membre", "plan", "dpgf", "annexe", "retiree"].map(said)).toEqual([null, null,
@@ -41,7 +42,7 @@ describe("the reservations of the preparation", () => {
     draft.sources = [source("plan", "plan"), source("cctp", "cctp")];
     draft.unknowns = [{ ...reservation("prescrite", "cctp"), answer: "Sous plafond, en apparent." },
       { ...reservation("chiffrée", "cctp"), answer: "Le CCTP prévoit 120 m de tube." }];
-    render(<TakeoffPreparationFields draft={draft} onChange={vi.fn()} step={2} projectId="projet-fictif" availableSources={[]} pageEntries={{}} onPageEntry={vi.fn()} />);
+    render(<PreparationPoints draft={draft} onChange={vi.fn()} projectId="projet-fictif" availableSources={[]} orderedQuestionIds={[]} />);
     const said = (id: string) => within(screen.getByRole("group", { name: `Hauteur ${id} ?` })).queryByText(/^Non transmise, réponse comprise/)
       ?.textContent ?? null;
     expect(["prescrite", "chiffrée"].map(said)).toEqual([null, expect.stringContaining("un nombre du CCTP")]);

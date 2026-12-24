@@ -14,8 +14,6 @@ describe("briefLaunchNotice — why the takeoff cannot be launched with the brie
     expect(briefLaunchNotice({ ...base, plans: [], unavailable: "plan_launch_inactive" }))
       .toBe("Le lancement par plan est indisponible pour l’instant. Les plans du dossier ne sont pas en cause.");
     expect(briefLaunchNotice({ ...base, plans: [], unavailable: "takeoff_disabled" })).toBe("Le métré n’est pas activé pour cette entreprise.");
-    expect(briefLaunchNotice({ ...base, plans: undefined, hold: "not_activated" }))
-      .toBe("Le démarrage automatique du métré n’est pas activé. Les plans du dossier ne sont pas en cause.");
     expect(briefLaunchNotice({ ...base, plans: undefined, hold: "analysis_running" }))
       .toBe("Une analyse de cette affaire est déjà en cours : attendez sa fin pour lancer le métré.");
     expect(briefLaunchNotice({ ...base, plans: undefined, hold: "unread" })).toBe("L’état du métré de cette affaire n’est pas encore connu.");
@@ -43,12 +41,11 @@ describe("briefLaunchNotice — why the takeoff cannot be launched with the brie
 });
 
 describe("briefLaunchHold — the zone's own reason", () => {
-  const open = { active: true, hasOptions: true, analysisRunning: false };
-  it("names the first cause that holds the launch, a missing plan before the cut-off", () => {
+  const open = { hasOptions: true, analysisRunning: false };
+  it("names the first cause that holds the launch, a missing plan before a running analysis", () => {
     expect(briefLaunchHold(open)).toBeNull();
     expect(briefLaunchHold(null)).toBe("unread");
-    expect(briefLaunchHold({ ...open, hasOptions: false, active: false })).toBe("no_plan");
-    expect(briefLaunchHold({ ...open, active: false, analysisRunning: true })).toBe("not_activated");
+    expect(briefLaunchHold({ ...open, hasOptions: false, analysisRunning: true })).toBe("no_plan");
     expect(briefLaunchHold({ ...open, analysisRunning: true })).toBe("analysis_running");
   });
 });

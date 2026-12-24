@@ -160,6 +160,12 @@ describe("document / read / sync / history integration", () => {
     expect(view.result.current.items[0].quantity).toBe(3);
     expect(view.result.current.confirmedItems[0].quantity).toBe(2);
     expect(view.result.current.document.getPendingUpdates().get(first.items[0].id)?.quantity).toBe(3);
+
+    // The save forgets what it wrote, not the edit made since: that one can still be undone, and nothing older.
+    expect(view.result.current.history.state.canUndo).toBe(true);
+    await act(async () => { await view.result.current.history.actions.undo(); });
+    expect(view.result.current.items[0].quantity).toBe(2);
+    expect(view.result.current.history.state).toMatchObject({ canUndo: false, canRedo: true });
   });
 
   it("undoes and redoes through the same journal, and retains the draft on save failure", async () => {

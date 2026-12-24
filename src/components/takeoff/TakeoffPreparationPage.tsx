@@ -13,9 +13,8 @@ import {
 } from "lucide-react";
 
 import {
-  AnalysisOnlyDestinationNotice, changePreparationSource, DestinationField, ListField, ManualCalibrationFields, PagesField, PlanRevisionChoices,
-  PurchaseConventionsFields, ReviewerField, ScopeFilterFields, sourceRole, type PreparationPageEntry, type PreparationSourceOption,
-  DESTINATION_MISMATCH,
+  AnalysisOnlyDestinationNotice, changePreparationSource, ListField, ManualCalibrationFields, PagesField, PlanRevisionChoices,
+  PurchaseConventionsFields, ScopeFilterFields, sourceRole, type PreparationPageEntry, type PreparationSourceOption,
 } from "@/components/takeoff/TakeoffPreparationFields";
 import { proposalSelection } from "@/lib/takeoff/dossier-item-proposal";
 import { describePreparationItemList, TakeoffPreparationItemList } from "@/components/takeoff/TakeoffPreparationItemList";
@@ -141,8 +140,6 @@ export type TakeoffPreparationPageProps = {
   availableSources: PreparationSourceOption[];
   onChange: (draft: TakeoffPreparation) => void;
   locked: boolean;
-  analysisOnly: boolean;
-  estimateVersionId: string | null;
   orderedQuestionIds: string[];
   saveState: string;
   savedAreas?: readonly TakeoffPlanArea[];
@@ -151,7 +148,6 @@ export type TakeoffPreparationPageProps = {
   onSaveNow?: () => void;
   briefPlans?: BriefPlanOption[];
   documentControls?: ReactNode;
-  destinationControls?: ReactNode;
   /** The plans to read are chosen one by one (a request read plan by plan, a relaunch). */
   planChoice?: PreparationPlanChoice;
   /** What stops the launch on the current draft. */
@@ -189,8 +185,6 @@ export type TakeoffPreparationPageProps = {
     byHand?: ReactNode;
     /** Why the launch is held when no field of the page can lift it (another analysis, the brief): said from every step. */
     held?: string | null;
-    /** Where the results go when it is an estimate version: never only inside the collapsed settings. */
-    destination?: ReactNode;
     /** A waiting request has its own recovery controls, separate from the next preparation. */
     recovery?: ReactNode;
     /**
@@ -225,8 +219,8 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
 
 /** Each editor stays mounted as the steps and the recap share the same fields. */
 export function TakeoffPreparationPage({
-  projectId, draft, sources, availableSources, onChange, locked, analysisOnly, estimateVersionId, orderedQuestionIds, saveState, savedAreas = [], unsaved = false,
-  onSaveNow, briefPlans, documentControls, destinationControls, planChoice, blockers, extraMissing, pageEntries, onPageEntry, launchDisabled, paymentReady, ceilingConfirmation, plansNotices,
+  projectId, draft, sources, availableSources, onChange, locked, orderedQuestionIds, saveState, savedAreas = [], unsaved = false,
+  onSaveNow, briefPlans, documentControls, planChoice, blockers, extraMissing, pageEntries, onPageEntry, launchDisabled, paymentReady, ceilingConfirmation, plansNotices,
   documentFraming, assistance, profiles, triage, triageDisabled, aiSettings, newAnalysis, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
 }: TakeoffPreparationPageProps) {
   const id = useId();
@@ -262,8 +256,6 @@ export function TakeoffPreparationPage({
   ];
   // A brief awaiting confirmation still allows drawing, including after closing the plan.
   const missing = launchDisabled && !briefPlans ? pending.filter(item => !locked && item.target === "scope") : pending;
-  const destinationMismatch = !analysisOnly && draft.destination.kind === "estimate_review" && Boolean(estimateVersionId)
-    && draft.destination.estimate_version_id !== estimateVersionId;
   const advancedTarget = (target: TakeoffPageTarget) => target === "purchase" || target === "destination"
     || target === "conventions" || (target === "unit" && !estimate);
   // A page triage proposed and not answered yet: no blocker, as before, but nobody launches every page without seeing it.
@@ -273,8 +265,8 @@ export function TakeoffPreparationPage({
     plans: blockers.some(({ code }) => code === "source_duplicate"),
     quantities: missing.some(({ target }) => target === "purchase" || (target === "unit" && !estimate)) || usageChosen
       || draft.conventions.uncertainty_policy === "allow_estimates",
-    launch: missing.some(({ target }) => target === "destination") || destinationMismatch
-      || (analysisOnly && draft.destination.kind === "estimate_review"),
+    launch: missing.some(({ target }) => target === "destination")
+      || draft.destination.kind === "estimate_review",
   };
   const [advancedOpen, setAdvancedOpen] = useState(advancedNeeded);
   const [advancedWasNeeded, setAdvancedWasNeeded] = useState(advancedNeeded);
@@ -652,7 +644,7 @@ export function TakeoffPreparationPage({
                   }} />
               </label>}
           </>}
-          pageTriage={source => source.page_triage && <TriagedPages source={source} inline
+          pageTriage={source => source.page_triage && <TriagedPages source={source}
             disabled={locked || !!triageDisabled || !!pageEntries[source.document_id]}
             onUpdate={next => onChange({ ...draft, sources: draft.sources.map(s => s.document_id === next.document_id ? next : s) })} />}
           areas={selectedAreas} savedAreas={savedAreas} saveState={saveState}
@@ -830,17 +822,9 @@ export function TakeoffPreparationPage({
     </>;
   }
 
-  const destinationShown = !analysisOnly || draft.destination.kind === "estimate_review" || Boolean(destinationControls);
-  const destinationFields = destinationShown && edits(<div id={ids.destination} tabIndex={-1} className="space-y-4 outline-none">
+  const destinationFields = draft.destination.kind === "estimate_review" && edits(<div id={ids.destination} tabIndex={-1} className="space-y-4 outline-none">
     <h4 className="text-sm font-semibold">Destination des résultats</h4>
-    {destinationControls}
-    {destinationMismatch && <div className="space-y-2 rounded-control border border-border bg-surface-subtle p-4">
-      <p className="text-sm text-muted-foreground">{DESTINATION_MISMATCH}</p>
-      <Button type="button" variant="outline" size="sm" onClick={() => onChange({ ...draft, destination: { ...draft.destination, estimate_version_id: estimateVersionId, confirmed: false } })}>Utiliser la version cible sélectionnée</Button>
-    </div>}
-    {analysisOnly ? draft.destination.kind === "estimate_review" && <AnalysisOnlyDestinationNotice draft={draft} onChange={onChange} />
-      : <><DestinationField draft={draft} onChange={onChange} estimateVersionId={estimateVersionId} analysisOnly={false} />
-        <ReviewerField draft={draft} onChange={onChange} /></>}
+    <AnalysisOnlyDestinationNotice draft={draft} onChange={onChange} />
   </div>);
   const basis = draft.conventions.measurement_basis;
   const scale = basis === "dimensioned" || (calibrated && calibration && !measuredScale)
@@ -856,8 +840,6 @@ export function TakeoffPreparationPage({
   const estimatesAllowed = estimate || draft.conventions.uncertainty_policy === "allow_estimates";
   const perItem = draft.objective === "measure_all" || draft.conventions.unit_mode === "per_item";
   const edit = (target: TakeoffPageTarget) => () => goTo(target);
-  // A launch on a version links the analysis to it; a launch request links none.
-  const linkedToEstimate = !analysisOnly && Boolean(estimateVersionId);
   const scopePreview = previewArea && previewPlan && step === "plans" &&
     <TakeoffScopePreview key={`${previewArea.document_id}:${previewArea.page}:${previewArea.source_sha256}`}
       projectId={projectId} area={previewArea} areas={selectedAreas} name={previewPlan.document_name}
@@ -919,7 +901,7 @@ export function TakeoffPreparationPage({
       value: itemList ? describePreparationItemList(itemList, method.automatic) : "À choisir", editor: postesStep() } : null,
     questions: { term: "Points", icon: MessagesSquare, value: describePreparationPoints(draft.unknowns), editor: questionsStep(),
       detail: <PointSummary draft={draft} sources={sources} /> },
-    destination: { term: "Devis", icon: FileText, value: `${linkedToEstimate ? "Lié au lancement · destinataire confirmé à l’envoi" : "Aucun lié · destinataire choisi à l’envoi"}${
+    destination: { term: "Devis", icon: FileText, value: `Aucun lié · destinataire choisi à l’envoi${
       draft.destination.kind === "estimate_review" && draft.destination.reviewer ? ` · relu par ${draft.destination.reviewer}` : ""}`,
       editor: destinationFields },
   };
@@ -951,7 +933,6 @@ export function TakeoffPreparationPage({
           </p> : waiting?.reason && waiting.reason !== launch.held ? <p className="takeoff-prep-sign-line"><StateSign kind="blocking" /><span>{waiting.reason}</span></p> : null}
           {launch.notices}
           {launch.recovery}
-          {launch.destination && <div className="text-sm text-muted-foreground">{launch.destination}</div>}
         </>}
         <TakeoffPreparationRecap id={`${id}-recap`} rows={recap} step={step} expanded={expanded}
           onEdit={goTo} onExpand={setExpanded} assistance={assistance(goToPlace)}
@@ -973,7 +954,7 @@ export function TakeoffPreparationPage({
     plans: plural(plansToRead, planChoice?.relaunch ? "plan à relancer" : "plan à lire", planChoice?.relaunch ? "plans à relancer" : "plans à lire"),
     quantities: [measureSummary, postesShown && (itemList ? describePreparationItemList(itemList, method.automatic) : "Lecture de la liste…"),
       openPoints ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : null].filter(Boolean).join(" · "),
-    launch: linkedToEstimate ? "Devis lié, non modifié" : "Sans devis lié",
+    launch: "Sans devis lié",
   };
   const steps: Step[] = shownSteps.map((key) => {
     const last = key === "launch";

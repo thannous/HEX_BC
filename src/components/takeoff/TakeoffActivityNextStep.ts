@@ -10,12 +10,10 @@ import { describeTakeoffJobFailure, isTakeoffKeyStopMessage } from "@/lib/takeof
 
 const LEAVE_PAGE = "Vous pouvez quitter cette page.";
 
-export type TakeoffNextStepAction =
-  | { kind: "launch"; label: string }
-  | { kind: "href"; label: string; href: string };
+export type TakeoffNextStepAction = { label: string; href: string };
 
 function preparationLink(href?: string): TakeoffNextStepAction | null {
-  return href ? { kind: "href", label: "Paramètres du métré", href } : null;
+  return href ? { label: "Paramètres du métré", href } : null;
 }
 
 /** The one thing the métreur should do now on the affaire's métrés page. */
@@ -48,7 +46,6 @@ export function resolveTakeoffNextStep({
   projectId,
   latestJob,
   latestJobContext,
-  canLaunch,
   optionsHref,
   firstUsablePlanSetName,
   planSetCount,
@@ -56,36 +53,32 @@ export function resolveTakeoffNextStep({
   projectId: string;
   latestJob: TakeoffActivityCenterJobRow | null;
   latestJobContext: TakeoffLatestJobContext | null;
-  /** The preparation dialog is available on this page. */
-  canLaunch: boolean;
   optionsHref?: string;
   firstUsablePlanSetName: string | null;
   planSetCount: number;
 }): TakeoffNextStep {
   const plansHref = `/dashboard/affaires/${projectId}/plans`;
-  const launchAgain: TakeoffNextStepAction | null = canLaunch
-    ? { kind: "launch", label: "Préparer un nouveau métré" }
-    : preparationLink(optionsHref);
+  const launchAgain: TakeoffNextStepAction | null = preparationLink(optionsHref);
 
   if (!latestJob) {
     if (firstUsablePlanSetName) {
       return {
         title: "Préparer le premier métré",
         description: `Confirmez le périmètre : l’IA lit ensuite « ${firstUsablePlanSetName} » et propose les quantités.`,
-        action: canLaunch ? { kind: "launch", label: "Préparer le métré" } : preparationLink(optionsHref),
+        action: preparationLink(optionsHref),
       };
     }
     if (planSetCount > 0) {
       return {
         title: "Vos jeux de plans sont vides",
         description: null,
-        action: { kind: "href", label: "Ajouter des plans", href: plansHref },
+        action: { label: "Ajouter des plans", href: plansHref },
       };
     }
     return {
       title: "Ajouter les plans de l’affaire",
       description: null,
-      action: { kind: "href", label: "Ajouter un jeu de plans", href: plansHref },
+      action: { label: "Ajouter un jeu de plans", href: plansHref },
     };
   }
 
@@ -106,7 +99,6 @@ export function resolveTakeoffNextStep({
       title: "Vérifier le métré proposé",
       description: `${plural(latestJob.itemCount, "élément proposé", "éléments proposés")} pour ${source}.`,
       action: {
-        kind: "href",
         label: "Ouvrir la revue",
         href: takeoffReviewHref({ projectId, jobId: latestJob.jobId, versionId }),
       },
@@ -121,8 +113,7 @@ export function resolveTakeoffNextStep({
     };
   }
 
-  // A stopped analysis: the banner says what its resume decision says, and offers a new analysis only when the decision
-  // does (a member who cannot act, a retry to wait for or a retry of the same analysis get no launch button).
+  // A stopped analysis: the banner says what its resume decision says.
   const canceled = latestJob.technicalStatusRaw === "canceled";
   if (canceled || latestJob.statusRaw === "action_required") {
     // The server read the job's stored message: a stop of a request paid by a key is told as its worker recorded it.
@@ -154,16 +145,14 @@ export function resolveTakeoffNextStep({
 export function resolveTakeoffRequestStep({
   projectId,
   request,
-  canLaunch,
   optionsHref,
 }: {
   projectId: string;
   request: TakeoffRequestActivity | null;
-  canLaunch: boolean;
   optionsHref?: string;
 }): TakeoffNextStep | null {
   if (!request) return null;
-  const launchAgain: TakeoffNextStepAction | null = canLaunch ? { kind: "launch", label: "Préparer un nouveau métré" } : preparationLink(optionsHref);
+  const launchAgain: TakeoffNextStepAction | null = preparationLink(optionsHref);
   // A launch canceled before it started: the takeoff's options launch again. One set aside by a relaunch has no step.
   if (request.state === "superseded") {
     return isTakeoffLaunchRequestCanceled(request.state, request.reason?.code)
@@ -177,7 +166,6 @@ export function resolveTakeoffRequestStep({
   const first = readable.find((unit) => !jobs.get(unit.jobId)?.applied);
   const grouped = request.units?.format === "grouped";
   const review: TakeoffNextStepAction | null = first ? {
-    kind: "href",
     label: grouped ? "Ouvrir la revue" : `Revoir ${first.name}`,
     href: takeoffReviewHref({ projectId, jobId: first.jobId, versionId: jobs.get(first.jobId)?.estimateVersionId ?? null }),
   } : null;
@@ -210,18 +198,17 @@ export function resolveTakeoffRequestStep({
         // Only what this member can establish: the plans they review are sent; the others are out of their reach.
         return readable.length === (request.units?.coverage.succeeded ?? 0)
           ? { title: "Métré reporté au devis", description: null, action: launchAgain }
-          : { title: "Plans lus", description: `${lead}Les plans que vous pouvez revoir sont au devis ; les autres ne sont pas accessibles avec votre profil.`, action: launchAgain };
+          : { title: "Plans lus", description: `${lead}Les plans que vous pouvez revoir sont au devis ; les autres ne sont pas accessibles avec votre profil.`, action: null };
       }
       // Read plans whose analyses this member does not read: said as such, never as plans that could not be read.
       if ((request.units?.coverage.succeeded ?? 0) > 0) {
         return { title: "Plans lus", description: `${lead}La revue n’est pas accessible avec votre profil.`, action: null };
       }
-      // Nothing read: each plan says why, and a new analysis is offered only when a plan's decision offers it to this member.
-      const offersNew = request.jobs.some((job) => job.resume?.action === "new_analysis");
+      // Nothing read: each plan says why.
       return {
         title: request.outcome === "canceled" ? "Analyse arrêtée" : "Aucun plan n’a pu être lu",
         description: covered,
-        action: offersNew ? launchAgain : null,
+        action: request.jobs.some((job) => job.resume?.action === "new_analysis") ? launchAgain : null,
       };
     }
   }
