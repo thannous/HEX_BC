@@ -85,6 +85,7 @@ vi.mock("@/components/catalogue/prices-manager/DeletePriceModal", () => ({
     createElement("button", { type: "button", onClick: () => { props.onClose(); void props.onDeleted(); } }, "Supprimer (test)"),
 }));
 
+import { AffairePrices } from "@/app/dashboard/affaires/[projectId]/prices/AffairePrices";
 import { PricesManager } from "@/components/catalogue/PricesManager";
 
 const item = {
@@ -144,6 +145,11 @@ describe("PricesManager paginé", () => {
     productRangeMock.mockResolvedValue({ data: [], error: null });
   });
   afterEach(cleanup);
+
+  it("names the company-wide supplier price scope inside an affaire", () => {
+    render(createElement(AffairePrices, { projectId: "demo", projectName: "Lot fictif" }));
+    expect(screen.getByRole("heading", { name: "Prix fournisseurs de l’entreprise" })).toBeVisible();
+  });
 
   it("aligne la clé de chaque filtre sur l'état d'URL (filtre non mort)", () => {
     render(createElement(PricesManager));
