@@ -634,14 +634,16 @@ armyTest("TKW13 the list decides the resume of several stopped analyses without 
 
   for (const jobId of [localId, scheduledId, legacyId]) expect(await stored(jobId), jobId).toEqual(["failed:0"]);
 
-  // A stored analysis of a former level has no reader left: the worker ends it for good, waiting or due for a retry, and a new
-  // analysis is offered.
+  // A stored analysis of a former level has no reader left: the worker ends it for good, waiting or due for a retry, tells its
+  // member, and a new analysis is offered.
+  await activateOwnedTakeoffNotices();
   const formerId = await seed("B");
   await stop(formerId, "error_code = 'AI_TIMEOUT', error_message = 'ARMY controlled timeout', next_retry_at = clock_timestamp() - interval '1 second'");
-  for (const closedId of [formerId, await seed("A")]) {
+  for (const [closedId, errorCode] of [[formerId, "TAKEOFF_WORKER_NOT_STARTED"], [await seed("A"), "TAKEOFF_LEVEL_UNSUPPORTED"]] as const) {
     const former = await startOwnedWorker(ui, ids, closedId, "success", { owner, trigger: "retry" }).done;
-    expect(former.outcome).toMatchObject({ status: "failed_terminal", should_requeue: false, error_code: "TAKEOFF_LEVEL_UNSUPPORTED" });
-    expect(former.job).toMatchObject({ status: "failed", errorCode: "TAKEOFF_LEVEL_UNSUPPORTED", nextRetryAt: null });
+    expect(former.outcome).toMatchObject({ status: "failed_terminal", should_requeue: false, error_code: errorCode });
+    expect(former.job).toMatchObject({ status: "failed", errorCode, nextRetryAt: null });
+    expect(await readOwnedTakeoffNotice(closedId)).toMatchObject({ outcome: "failure", isRead: false });
     expect([former.providerCalls, former.resultIds]).toEqual([0, []]);
     const formerDetail = await apiRequest<{ data: TakeoffJobDetailResponse }>(ui.browser, "GET", `/api/takeoff/jobs/${closedId}`);
     expect(formerDetail.body.data.job.resume).toEqual({ action: "new_analysis", reason: "analysis_closed", available_at: null });

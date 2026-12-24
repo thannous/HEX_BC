@@ -758,9 +758,9 @@ describe("processTakeoffJobAttempt attempt endings", () => {
     });
 
     it.each([
-      ["A", { status: "pending" }],
-      ["B", { status: "failed", retry_count: 1, next_retry_at: at(-60), last_error_at: at(-120) }],
-    ])("ends a stored analysis of the former level %s, waiting or due for a retry", async (level, stored) => {
+      ["A", { status: "pending" }, TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED],
+      ["B", { status: "failed", retry_count: 1, next_retry_at: at(-60), last_error_at: at(-120) }, TakeoffErrorCode.TAKEOFF_WORKER_NOT_STARTED],
+    ])("ends a stored analysis of the former level %s, waiting or due for a retry", async (level, stored, errorCode) => {
       const harness = createAttemptHarness(workerJob({ level, ...stored }));
 
       const outcome = await harness.run("retry");
@@ -769,7 +769,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
         status: "failed_terminal",
         level,
         should_requeue: false,
-        error_code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED,
+        error_code: errorCode,
         error_message: "Cet ancien métré ne peut plus être relancé. Préparez une nouvelle analyse.",
       });
       expect(harness.repository.markUnsupportedLevelAsFailed).toHaveBeenCalledWith(
@@ -778,16 +778,18 @@ describe("processTakeoffJobAttempt attempt endings", () => {
     });
 
     it.each([
-      ["A", { status: "pending" }, "failure"],
-      ["B", { status: "failed", retry_count: 1, next_retry_at: at(-60), last_error_at: at(-120) }, null],
-    ])("stores the end of a former level %s analysis with no retry left to take, as the database lets it", async (level, stored, outcomeStored) => {
+      ["A", { status: "pending" }, TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED],
+      ["B", { status: "failed", retry_count: 1, next_retry_at: at(-60), last_error_at: at(-120) }, TakeoffErrorCode.TAKEOFF_WORKER_NOT_STARTED],
+    ])("stores the end of a former level %s analysis with its outcome, as the database lets it", async (level, stored, errorCode) => {
       const row: Record<string, unknown> = workerJob({ level, ...stored, analysis_outcome: null });
       const fake = createSupabaseFake({ tables: {
         tenants: () => ({ data: { id: TENANT_ID, is_active: true }, error: null }),
         takeoff_jobs: (query) => {
           if (query.filters.some((filter) => row[filter.column] !== filter.value)) return { data: null, error: null };
           const change = query.payload as Record<string, unknown> | undefined;
-          if (query.operation === "update" && row.status === "failed" && change && "analysis_outcome" in change) {
+          // private.set_takeoff_analysis_outcome: a job already failed ends only under a code of a retry nobody started.
+          if (query.operation === "update" && row.status === "failed" && change && "analysis_outcome" in change
+            && change.error_code !== "TAKEOFF_WORKER_NOT_STARTED") {
             return { data: null, error: { code: "42501", message: "TAKEOFF_ANALYSIS_FIELDS_RESERVED" } };
           }
           if (query.operation === "update") Object.assign(row, change);
@@ -799,8 +801,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       const outcome = await processTakeoffJobAttempt(JOB_ID, { correlationId: CORRELATION_ID, trigger: "retry", now: () => FIXED_NOW });
 
       expect(outcome.status).toBe("failed_terminal");
-      expect(row).toMatchObject({ status: "failed", error_code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED, next_retry_at: null,
-        analysis_outcome: outcomeStored });
+      expect(row).toMatchObject({ status: "failed", error_code: errorCode, next_retry_at: null, analysis_outcome: "failure" });
     });
 
     it(

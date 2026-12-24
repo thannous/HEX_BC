@@ -56,6 +56,7 @@ type TakeoffWorkerRepository = {
     tenantId: string;
     // The state this attempt read: waiting, or failed with a retry now due.
     status: string;
+    errorCode: TakeoffErrorCode;
     nowIso: string;
   }) => Promise<boolean>;
   clearRetrySchedule: (input: {
@@ -146,9 +147,8 @@ function createSupabaseTakeoffWorkerRepository(
         .update({
           status: "failed",
           completed_at: input.nowIso,
-          // The end of a job already failed is reserved to the recovery (private.set_takeoff_analysis_outcome).
-          ...(input.status === "pending" ? { analysis_outcome: "failure" } : {}),
-          error_code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED,
+          analysis_outcome: "failure",
+          error_code: input.errorCode,
           error_message: FORMER_LEVEL_MESSAGE,
           next_retry_at: null,
           last_error_at: input.nowIso,
@@ -450,10 +450,15 @@ async function settleCanceledJob(attempt: TakeoffJobAttempt, current: TakeoffWor
 async function failUnsupportedLevel(attempt: TakeoffJobAttempt) {
   const { job } = attempt;
   const nowIso = attempt.now().toISOString();
+  // The database ends a job already failed, and tells its member, only under a code of a retry that never started
+  // (private.set_takeoff_analysis_outcome).
+  const errorCode = job.status === "failed"
+    ? TakeoffErrorCode.TAKEOFF_WORKER_NOT_STARTED : TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED;
   const changed = await attempt.repository.markUnsupportedLevelAsFailed({
     jobId: job.id,
     tenantId: job.tenant_id,
     status: job.status,
+    errorCode,
     nowIso,
   });
   if (!changed) {
@@ -469,7 +474,7 @@ async function failUnsupportedLevel(attempt: TakeoffJobAttempt) {
     retryable: false,
     shouldRequeue: false,
     durationMs: elapsedMs(attempt),
-    errorCode: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED,
+    errorCode,
     errorMessage: FORMER_LEVEL_MESSAGE,
   });
 }
