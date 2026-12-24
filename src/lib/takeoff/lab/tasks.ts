@@ -39,8 +39,8 @@ const extraction: LabTask = {
   label: "Extraction des quantités (niveau C)",
   description: "Quantités d’un plan PDF lues avec le prompt et le schéma du métré (niveau C), par ChatGPT ou par votre clé API OpenAI.",
   providers: ["chatgpt", "api_key"],
-  defaultPrompt: getTakeoffPrompt("C", { fileType: "application/pdf", schemaVersion: "v1", sourceHint: EXTRACTION_SOURCE_HINT }),
-  promptBase: getTakeoffPromptVersion("C"),
+  defaultPrompt: getTakeoffPrompt({ fileType: "application/pdf", schemaVersion: "v1", sourceHint: EXTRACTION_SOURCE_HINT }),
+  promptBase: getTakeoffPromptVersion(),
   promptMax: EXTRACTION_PROMPT_MAX,
   question: null,
 };

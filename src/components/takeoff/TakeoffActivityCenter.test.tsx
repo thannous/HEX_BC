@@ -76,7 +76,7 @@ vi.mock("./TakeoffJobsTable", () => ({
 import TakeoffActivityCenter from "./TakeoffActivityCenter";
 
 // The lists are keyed by the member (here none): another member never gets this answer (fix round 1, point 1).
-const SUMMARY_KEY = ["activity-center", "", "project-1", "all", "all", "all", "all", "all", "all", "all", 0, 0, 20];
+const SUMMARY_KEY = ["activity-center", "", "project-1", "all", "all", "all", "all", "all", "all", 0, 0, 20];
 
 const EMPTY_RESPONSE: TakeoffActivityCenterResponse = {
   analysisCompletions: [],
@@ -224,7 +224,7 @@ describe("TakeoffActivityCenter", () => {
     });
     // The list request names the job: an older failure is never off the first page.
     expect(useSWRMock.mock.calls.map(([key]) => key)).toContainEqual(
-      ["activity-center", "", "project-1", "all", "all", "all", "all", "all", "all", FAILED_JOB_ID, 0, 0, 20],
+      ["activity-center", "", "project-1", "all", "all", "all", "all", "all", FAILED_JOB_ID, 0, 0, 20],
     );
     const selected = screen.getByRole("list", { name: "Analyse sélectionnée" });
     expect(selected).toHaveTextContent("Analyse échouée");
@@ -611,6 +611,14 @@ describe("TakeoffActivityCenter", () => {
       // Its « Filtres » says whose they are after its whole visible label: the list of items has its own on the same page.
       expect(within(tracking()).getByRole("button", { name: "Filtres (1), suivi des analyses" })).toHaveAttribute("aria-expanded");
     });
+  });
+
+  it("opens an old link that filtered on a level with its filters folded, and every analysis listed", () => {
+    searchParams = new URLSearchParams("tab=jobs&level=A");
+    renderCenter({ response: { ...EMPTY_RESPONSE, pagination: { limit: 20, offset: 0, total: 1 },
+      jobs: [{ jobId: fixtureJob("a"), createdAt: "2026-11-21T09:00:05.000Z" }] } as unknown as TakeoffActivityCenterResponse });
+    expect(screen.getByRole("button", { name: "Filtres, suivi des analyses" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(fixtureJob("a"))).toBeVisible();
   });
 
   // Lot 3 PR 4 stopped the list of analyses polling on its own (it was read every 20 s while a row waited); the light

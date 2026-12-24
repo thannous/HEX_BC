@@ -235,7 +235,7 @@ export async function runTakeoffBench(input: {
   log?: (line: string) => void;
 }): Promise<BenchRunResult> {
   const clock = input.clock ?? (() => performance.now());
-  const promptVersion = getTakeoffPromptVersion("C");
+  const promptVersion = getTakeoffPromptVersion();
   const result: BenchRunResult = {
     status: "complete", stop: null, calls_planned: plannedCalls(input.plans, input.couples.length, input.repeat), calls_done: 0, couples: [],
   };
@@ -248,7 +248,7 @@ export async function runTakeoffBench(input: {
       let chunkBytes: Uint8Array;
       let prompt: string;
       try {
-        prompt = getTakeoffPrompt("C", {
+        prompt = getTakeoffPrompt({
           fileType: "application/pdf", schemaVersion: "v1",
           sourceHint: createChunkPromptSourceHint({ fileName: plan.id, chunk, totalChunks: plan.chunks.length }),
         });

@@ -57,7 +57,7 @@ const REQUEST_COLUMNS = "id, origin, intent, state, reason_code, reason_details,
   + "created_at, admitted_at, closed_at";
 /** What the resume policy reads, as the list and the detail read it: read by the server, never returned. */
 const POLICY_COLUMNS = "status, processing_strategy, provider_batch_id, provider_batch_state, provider_reconcile_due_at, "
-  + "provider_reconcile_lease_expires_at, error_code, retry_count, execution_provider, execution_host_id, analysis_outcome, "
+  + "provider_reconcile_lease_expires_at, level, error_code, retry_count, execution_provider, execution_host_id, analysis_outcome, "
   + "next_retry_at, completed_at, created_by";
 const MEMBER_JOB_COLUMNS = `id, launch_request_id, plan_set_id, estimate_version_id, created_at, started_at, analysis_finished_at, error_message, reading_progress, ${POLICY_COLUMNS}`;
 /** An analysis without a request just put in its queue is followed as a reading: its Mac takes it within seconds. */

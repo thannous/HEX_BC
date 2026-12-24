@@ -102,3 +102,18 @@ describe("the way to the list of items on the Métrés section", () => {
     expect(manualPosteButtons(ownerEngineer.header).map(({ props }) => props.projectId)).toEqual([projectId]);
   });
 });
+
+describe("an old link that filtered on a level", () => {
+  const shown = async (query: Record<string, string>) => {
+    vi.mocked(fetchProjectVersionList).mockResolvedValue([{ id: "version-1" }] as never);
+    const element = await AffaireTakeoffContent({ projectId, tenantId: "tenant", profileId: "profile", viewerRole: "admin",
+      query, launchRequestsActive: true });
+    return (element as ReactElement).type;
+  };
+
+  it("opens the same view as the page without a filter; a filter still offered opens the tracking", async () => {
+    const plain = await shown({});
+    expect(await shown({ level: "A" })).toBe(plain);
+    expect(await shown({ status: "done" })).not.toBe(plain);
+  });
+});

@@ -12,8 +12,6 @@ import {
   type TakeoffLeaseRenewal,
 } from "@/lib/takeoff/job-lifecycle";
 import { readTakeoffLaunchUnit } from "@/lib/takeoff/launch-request";
-import { executeStructuredTakeoffRun, type StructuredTakeoffRunResult } from "@/lib/takeoff/level-a-reading";
-import { processLevelBChunks } from "@/lib/takeoff/level-b-reading";
 import {
   buildLevelCRunMetricRows,
   cloneLevelCChunkMetrics,
@@ -28,17 +26,10 @@ import {
 } from "@/lib/takeoff/poste-reading-job-server";
 import { assertPdfResultIsInterpretable } from "@/lib/takeoff/pdf-reading-guards";
 import { logCompletedAuditEvent, logFailedAuditEvent, logProcessingAuditEvent } from "@/lib/takeoff/processing-audit";
-import {
-  TAKEOFF_LEVEL_A,
-  TAKEOFF_LEVEL_B,
-  TAKEOFF_LEVEL_C,
-  type ProcessableTakeoffLevel,
-  type Supabase,
-} from "@/lib/takeoff/processing-context";
+import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
 import {
   buildFailureDiagnostic,
   getTakeoffJobForProcessing,
-  hasAtomicPersistenceRollbackError,
   isCanceledDuringProcessingConflict,
   mapProcessingError,
   markJobAsProcessing,
@@ -65,7 +56,7 @@ type ProcessLevelContext = {
   userId: string | null;
 };
 
-export type ProcessLevelAOptions = {
+export type ProcessLevelCOptions = {
   supabase?: Supabase;
   tenantId?: string;
   userId?: string;
@@ -78,7 +69,7 @@ export type ProcessLevelAOptions = {
   claimObservation?: TakeoffClaimObservation;
 };
 
-type ProcessLevelCompletedResult = {
+export type ProcessLevelCResult = {
   jobId: string;
   resultId: string;
   status: "completed";
@@ -87,32 +78,14 @@ type ProcessLevelCompletedResult = {
   tokenCount: number;
   costCents: number;
   durationMs: number;
-};
-
-export type ProcessLevelAResult = ProcessLevelCompletedResult;
-
-export type ProcessLevelBOptions = ProcessLevelAOptions;
-export type ProcessLevelCOptions = ProcessLevelAOptions;
-
-export type ProcessLevelBResult = ProcessLevelCompletedResult & {
   tablesCount: number;
-};
-
-export type ProcessLevelCResult = ProcessLevelBResult & {
   chunksCount: number;
   pageCount: number;
   metricsSummary?: ProcessLevelCMetricsSummary;
 };
 
-type ProcessLevelInternalCompletedResult = ProcessLevelCompletedResult & {
-  tablesCount?: number;
-  chunksCount?: number;
-  pageCount?: number;
-  metricsSummary?: ProcessLevelCMetricsSummary;
-};
-
 async function resolveContext(
-  options: ProcessLevelAOptions
+  options: ProcessLevelCOptions
 ): Promise<ProcessLevelContext> {
   if (options.supabase) {
     return {
@@ -130,86 +103,28 @@ async function resolveContext(
   };
 }
 
-function getProcessorLevelLabel(level: ProcessableTakeoffLevel) {
-  return `Level ${level}`;
-}
-
-async function finalizeCompletedLevelAJob(input: {
-  supabase: Supabase;
-  userId: string | null;
-  job: TakeoffJobProcessingRow;
-  processingStartedAt: Date;
-  now: () => Date;
-  levelAResult: StructuredTakeoffRunResult;
-}): Promise<ProcessLevelCompletedResult> {
-  const completedAt = input.now();
-  const totalDurationMs = Math.max(
-    input.levelAResult.durationMs,
-    completedAt.getTime() - input.processingStartedAt.getTime()
-  );
-
-  const persisted = await finalizeTakeoffResult({
-    supabase: input.supabase,
-    job: input.job,
-    exchange: input.levelAResult.normalizedExchange,
-    itemsForInsert: input.levelAResult.itemsForInsert,
-    tokenCount: input.levelAResult.tokenCount,
-    costCents: input.levelAResult.costCents,
-    durationMs: input.levelAResult.durationMs,
-    completedAt,
-    totalDurationMs,
-    model: input.levelAResult.model,
-    promptVersion: input.levelAResult.promptVersion,
-    providerMeta: {
-      ...input.levelAResult.providerMeta,
-      model: input.levelAResult.model,
-      prompt_version: input.levelAResult.promptVersion,
-      tables_count: input.levelAResult.tablesCount,
-    },
-    level: TAKEOFF_LEVEL_A,
-  });
-
-  await logCompletedAuditEvent({
-    supabase: input.supabase,
-    userId: input.userId,
-    job: input.job,
-    resultId: persisted.resultId,
-    itemsCount: persisted.itemsCount,
-    warningsCount: persisted.warningsCount,
-    durationMs: totalDurationMs,
-  });
-
-  return {
-    jobId: input.job.id,
-    resultId: persisted.resultId,
-    status: "completed",
-    itemsCount: persisted.itemsCount,
-    warningsCount: persisted.warningsCount,
-    tokenCount: input.levelAResult.tokenCount,
-    costCents: input.levelAResult.costCents,
-    durationMs: totalDurationMs,
-  };
-}
-
-async function processTakeoffLevel(
-  level: ProcessableTakeoffLevel,
+/**
+ * One attempt of a detailed takeoff, the only level still read. A stored job of a former level is refused before its
+ * claim: the worker closes it (async-worker.ts).
+ */
+export async function processLevelC(
   jobId: string,
-  options: ProcessLevelAOptions = {}
-): Promise<ProcessLevelInternalCompletedResult> {
+  options: ProcessLevelCOptions = {}
+): Promise<ProcessLevelCResult> {
   const normalizedJobId = jobId.trim();
   if (normalizedJobId.length === 0) {
     throw new TakeoffError({
       code: TakeoffErrorCode.BAD_REQUEST,
       message: "jobId est requis.",
       retryable: false,
-      level,
+      level: TAKEOFF_LEVEL_C,
     });
   }
 
   const context = await resolveContext(options);
   const resolveProvider = options.resolveProvider ?? resolveLocalTakeoffProvider;
   const now = options.now ?? (() => new Date());
-  let promptVersion: string = getTakeoffPromptVersion(level);
+  let promptVersion: string = getTakeoffPromptVersion();
   const processingStartedAt = now();
   let model = UNRESOLVED_LOCAL_MODEL;
 
@@ -227,7 +142,7 @@ async function processTakeoffLevel(
         message: "Le job takeoff n'est pas chargé avant l'appel fournisseur.",
         retryable: true,
         jobId: normalizedJobId,
-        level,
+        level: TAKEOFF_LEVEL_C,
       });
     }
 
@@ -236,7 +151,7 @@ async function processTakeoffLevel(
 
   const renewProcessingLease = async () => {
     if (!options.renewLease) return;
-    if (!job?.processing_lease_token) throw new TakeoffError({ code: TakeoffErrorCode.CONFLICT, message: "Le lease takeoff n'est plus disponible.", retryable: false, jobId: normalizedJobId, level });
+    if (!job?.processing_lease_token) throw new TakeoffError({ code: TakeoffErrorCode.CONFLICT, message: "Le lease takeoff n'est plus disponible.", retryable: false, jobId: normalizedJobId, level: TAKEOFF_LEVEL_C });
     await options.renewLease({ jobId: job.id, tenantId: job.tenant_id, leaseToken: job.processing_lease_token });
   };
 
@@ -245,18 +160,15 @@ async function processTakeoffLevel(
       supabase: context.supabase,
       jobId: normalizedJobId,
       tenantId: context.tenantId,
-      level,
     });
 
-    if (job.level !== level) {
+    if (job.level !== TAKEOFF_LEVEL_C) {
       throw new TakeoffError({
         code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED,
-        message: `Le processor ${getProcessorLevelLabel(
-          level
-        )} ne peut traiter que les jobs de niveau ${level}.`,
+        message: "Le processor Level C ne peut traiter que les jobs de niveau C.",
         retryable: false,
         jobId: normalizedJobId,
-        level,
+        level: TAKEOFF_LEVEL_C,
       });
     }
 
@@ -269,10 +181,8 @@ async function processTakeoffLevel(
     if ("provider" in resolved) model = resolved.provider.model;
     // Lot 4: the measuring order before the claim (no read for a job without a request), so that the claim records the
     // prompt the job reads with; a failed read ends the job once claimed, as a provider that cannot be resolved does.
-    let itemList: { order: TakeoffItemListOrder | null } | { error: unknown } = { order: null };
-    if (level === TAKEOFF_LEVEL_C) {
-      try { itemList = { order: await readTakeoffItemListOrder(context.supabase, job) }; } catch (error) { itemList = { error }; }
-    }
+    let itemList: { order: TakeoffItemListOrder | null } | { error: unknown };
+    try { itemList = { order: await readTakeoffItemListOrder(context.supabase, job) }; } catch (error) { itemList = { error }; }
     if ("order" in itemList && itemList.order) promptVersion = POSTE_EXCHANGE_PROMPT_VERSION;
 
     job = await markJobAsProcessing({
@@ -282,7 +192,6 @@ async function processTakeoffLevel(
       startedAtIso: processingStartedAt.toISOString(),
       model,
       promptVersion,
-      level,
       observed: options.claimObservation ?? { status: job.status, retryCount: job.retry_count },
     });
     enteredProcessing = true;
@@ -306,218 +215,51 @@ async function processTakeoffLevel(
 
     const report = readingReporter(context.supabase, job);
     await report({ stage: "preparing" });
-    const sourceFile = await loadTakeoffSource({
-      supabase: context.supabase,
-      job,
-      level,
-    });
+    const sourceFile = await loadTakeoffSource({ supabase: context.supabase, job });
+    levelCSourceFileName = sourceFile.fileName;
     const preparation = sourceFile.preparationSnapshot?.preparation;
     const automatic = preparation?.measurement_method?.kind === "automatic";
-    if (automatic && (level !== TAKEOFF_LEVEL_C || itemList.order)) {
+    if (automatic && itemList.order) {
       throw new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED, retryable: false, jobId: job.id,
         message: "La méthode confirmée requiert une lecture automatique détaillée. Vérifiez la préparation." });
     }
     if (preparation && scopeForSelectedPlans(preparation.scope, preparation.sources).plan_areas?.length
-        && (level !== TAKEOFF_LEVEL_C || (!itemList.order && !automatic))) {
+        && !itemList.order && !automatic) {
       throw new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED, retryable: false, jobId: job.id,
         message: "Les contours confirmés requièrent un métré détaillé automatique, par liste ou à la main." });
     }
-    if (level === TAKEOFF_LEVEL_C) {
-      levelCSourceFileName = sourceFile.fileName;
-    }
     const schemaVersion = toNonEmptyString(job.schema_version) ?? "v1";
 
-    if (level === TAKEOFF_LEVEL_C) {
-      // TI-662: vector reading of the original pages accompanies level C by default. Groups are classified
-      // with MERGEONE_TAKEOFF_VECTOR_GROUPS_AI=1 by the creator's plan (TI-704 option B); each call checked like a provider
-      // call (active tenant, lease).
-      // A plan's unit reads its share of the dossier's vector pages; any other job, the pages of a grouped analysis.
-      const claimed = job;
-      const unit = readTakeoffLaunchUnit(claimed.preparation_snapshot);
-      const readVectors = async (paidClassifier?: boolean, onDrawing?: ObserveDrawing) => isTakeoffVectorReadingEnabled()
-        ? await readTakeoffVectorPages(sourceFile, {
-          onPage: renewProcessingLease, onDrawing, context: { jobId: claimed.id, tenantId: claimed.tenant_id },
-          ...(unit ? { maxPages: unit.vectorPages } : {}),
-          // The pens members said of these plan files' pages (« cette couleur est l’EF ») read again in this reading.
-          ...await keptPensOfJob(context.supabase, claimed, sourceFile),
-          decisions: takeoffVectorLocalGroupsHook({ paidClassifier, jobId: claimed.id, tenantId: claimed.tenant_id, userId: claimed.created_by ?? null,
-            provider: apiVectorCall ? { ...localProvider,
-              callApiVectorGroup: async (options) => runWithTakeoffLeaseRenewal(renewProcessingLease,
-                () => apiVectorCall(options)) } : localProvider, beforeCall: async () => {
-              await assertProviderTenantActive();
-              await renewProcessingLease();
-            } }),
-        })
-        : [];
-      // Lot 4: a plan read against its request's sealed list ends with the publication of its answers (awaited here, so
-      // that its failure is recorded below under the lease).
-      if (itemList.order) {
-        return await processItemListLevelC({ supabase: context.supabase, job, sourceFile, call, model, order: itemList.order,
-          userId: actorUserId, processingStartedAt, now, renewLease: renewProcessingLease, readVectors, report });
-      }
-      const levelCResult = await processLevelCChunks({
-        report,
-        supabase: context.supabase,
-        job,
-        sourceFile,
-        call,
-        schemaVersion,
-        model,
-        promptVersion,
-      });
-      levelCChunkMetrics = cloneLevelCChunkMetrics(levelCResult.chunkMetrics);
-
-      assertPdfResultIsInterpretable({
-        job,
-        level: TAKEOFF_LEVEL_C,
-        sourceFile,
-        tablesCount: levelCResult.tablesCount,
-        itemsCount: levelCResult.itemsForInsert.length,
-        hasUnmeasuredQuantities: levelCResult.locatedUnmeasuredQuantities > 0,
-        hasDrawingChecks: levelCResult.hasDrawingChecks,
-        providerMeta: levelCResult.providerMeta,
-      });
-
-      await report({ stage: "consolidating" });
-      const vectorOutcomes = await readVectors();
-      await renewProcessingLease();
-      const completedAt = now();
-      const totalDurationMs = Math.max(
-        levelCResult.durationMs,
-        completedAt.getTime() - processingStartedAt.getTime()
-      );
-
-      const persisted = await finalizeTakeoffResult({
-        supabase: context.supabase,
-        job,
-        exchange: levelCResult.normalizedExchange,
-        itemsForInsert: levelCResult.itemsForInsert,
-        vector: vectorOutcomes,
-        tokenCount: levelCResult.tokenCount,
-        costCents: levelCResult.costCents,
-        durationMs: levelCResult.durationMs,
-        completedAt,
-        totalDurationMs,
-        model,
-        promptVersion,
-        runMetrics: buildLevelCRunMetricRows({
-          job, metrics: levelCResult.chunkMetrics, hint: { sourceFileName: sourceFile.fileName },
-          supabase: context.supabase,
-        }),
-        providerMeta: {
-          ...levelCResult.providerMeta,
-          provider: "chatgpt",
-          model,
-          prompt_version: promptVersion,
-          tables_count: levelCResult.tablesCount,
-        },
-        level,
-      });
-
-      await logCompletedAuditEvent({
-        supabase: context.supabase,
-        userId: actorUserId,
-        job,
-        resultId: persisted.resultId,
-        itemsCount: persisted.itemsCount,
-        warningsCount: persisted.warningsCount,
-        durationMs: totalDurationMs,
-      });
-
-      return {
-        jobId: job.id,
-        resultId: persisted.resultId,
-        status: "completed",
-        itemsCount: persisted.itemsCount,
-        warningsCount: persisted.warningsCount,
-        tokenCount: levelCResult.tokenCount,
-        costCents: levelCResult.costCents,
-        durationMs: totalDurationMs,
-        tablesCount: levelCResult.tablesCount,
-        chunksCount: levelCResult.chunksCount,
-        pageCount: levelCResult.pageCount,
-        metricsSummary: levelCResult.tokenUsage,
-      };
+    // TI-662: vector reading of the original pages accompanies level C by default. Groups are classified
+    // with MERGEONE_TAKEOFF_VECTOR_GROUPS_AI=1 by the creator's plan (TI-704 option B); each call checked like a provider
+    // call (active tenant, lease).
+    // A plan's unit reads its share of the dossier's vector pages; any other job, the pages of a grouped analysis.
+    const claimed = job;
+    const unit = readTakeoffLaunchUnit(claimed.preparation_snapshot);
+    const readVectors = async (paidClassifier?: boolean, onDrawing?: ObserveDrawing) => isTakeoffVectorReadingEnabled()
+      ? await readTakeoffVectorPages(sourceFile, {
+        onPage: renewProcessingLease, onDrawing, context: { jobId: claimed.id, tenantId: claimed.tenant_id },
+        ...(unit ? { maxPages: unit.vectorPages } : {}),
+        // The pens members said of these plan files' pages (« cette couleur est l’EF ») read again in this reading.
+        ...await keptPensOfJob(context.supabase, claimed, sourceFile),
+        decisions: takeoffVectorLocalGroupsHook({ paidClassifier, jobId: claimed.id, tenantId: claimed.tenant_id, userId: claimed.created_by ?? null,
+          provider: apiVectorCall ? { ...localProvider,
+            callApiVectorGroup: async (options) => runWithTakeoffLeaseRenewal(renewProcessingLease,
+              () => apiVectorCall(options)) } : localProvider, beforeCall: async () => {
+            await assertProviderTenantActive();
+            await renewProcessingLease();
+          } }),
+      })
+      : [];
+    // Lot 4: a plan read against its request's sealed list ends with the publication of its answers (awaited here, so
+    // that its failure is recorded below under the lease).
+    if (itemList.order) {
+      return await processItemListLevelC({ supabase: context.supabase, job, sourceFile, call, model, order: itemList.order,
+        userId: actorUserId, processingStartedAt, now, renewLease: renewProcessingLease, readVectors, report });
     }
-
-    if (level === TAKEOFF_LEVEL_B) {
-      await report({ stage: "measuring" });
-      const levelBResult = await processLevelBChunks({
-        supabase: context.supabase,
-        job,
-        sourceFile,
-        call,
-        schemaVersion,
-        model,
-        promptVersion,
-      });
-
-      assertPdfResultIsInterpretable({
-        job,
-        level: TAKEOFF_LEVEL_B,
-        sourceFile,
-        tablesCount: levelBResult.tablesCount,
-        itemsCount: levelBResult.itemsForInsert.length,
-        hasDrawingChecks: levelBResult.hasDrawingChecks,
-        providerMeta: levelBResult.providerMeta,
-      });
-
-      await report({ stage: "consolidating" });
-      await renewProcessingLease();
-      const completedAt = now();
-      const totalDurationMs = Math.max(
-        levelBResult.durationMs,
-        completedAt.getTime() - processingStartedAt.getTime()
-      );
-
-      const persisted = await finalizeTakeoffResult({
-        supabase: context.supabase,
-        job,
-        exchange: levelBResult.normalizedExchange,
-        itemsForInsert: levelBResult.itemsForInsert,
-        tokenCount: levelBResult.tokenCount,
-        costCents: levelBResult.costCents,
-        durationMs: levelBResult.durationMs,
-        completedAt,
-        totalDurationMs,
-        model: levelBResult.model,
-        promptVersion: levelBResult.promptVersion,
-        providerMeta: {
-          ...levelBResult.providerMeta,
-          provider: "chatgpt",
-          model: levelBResult.model,
-          prompt_version: levelBResult.promptVersion,
-          tables_count: levelBResult.tablesCount,
-        },
-        level,
-      });
-
-      await logCompletedAuditEvent({
-        supabase: context.supabase,
-        userId: actorUserId,
-        job,
-        resultId: persisted.resultId,
-        itemsCount: persisted.itemsCount,
-        warningsCount: persisted.warningsCount,
-        durationMs: totalDurationMs,
-      });
-
-      return {
-        jobId: job.id,
-        resultId: persisted.resultId,
-        status: "completed",
-        itemsCount: persisted.itemsCount,
-        warningsCount: persisted.warningsCount,
-        tokenCount: levelBResult.tokenCount,
-        costCents: levelBResult.costCents,
-        durationMs: totalDurationMs,
-        tablesCount: levelBResult.tablesCount,
-      };
-    }
-
-    await report({ stage: "measuring" });
-    const levelAResult = await executeStructuredTakeoffRun({
-      level: TAKEOFF_LEVEL_A,
+    const levelCResult = await processLevelCChunks({
+      report,
+      supabase: context.supabase,
       job,
       sourceFile,
       call,
@@ -525,20 +267,79 @@ async function processTakeoffLevel(
       model,
       promptVersion,
     });
+    levelCChunkMetrics = cloneLevelCChunkMetrics(levelCResult.chunkMetrics);
+
+    assertPdfResultIsInterpretable({
+      job,
+      sourceFile,
+      tablesCount: levelCResult.tablesCount,
+      itemsCount: levelCResult.itemsForInsert.length,
+      hasUnmeasuredQuantities: levelCResult.locatedUnmeasuredQuantities > 0,
+      hasDrawingChecks: levelCResult.hasDrawingChecks,
+      providerMeta: levelCResult.providerMeta,
+    });
 
     await report({ stage: "consolidating" });
+    const vectorOutcomes = await readVectors();
     await renewProcessingLease();
-    return await finalizeCompletedLevelAJob({
+    const completedAt = now();
+    const totalDurationMs = Math.max(
+      levelCResult.durationMs,
+      completedAt.getTime() - processingStartedAt.getTime()
+    );
+
+    const persisted = await finalizeTakeoffResult({
+      supabase: context.supabase,
+      job,
+      exchange: levelCResult.normalizedExchange,
+      itemsForInsert: levelCResult.itemsForInsert,
+      vector: vectorOutcomes,
+      tokenCount: levelCResult.tokenCount,
+      costCents: levelCResult.costCents,
+      durationMs: levelCResult.durationMs,
+      completedAt,
+      totalDurationMs,
+      model,
+      promptVersion,
+      runMetrics: buildLevelCRunMetricRows({
+        job, metrics: levelCResult.chunkMetrics, hint: { sourceFileName: sourceFile.fileName },
+        supabase: context.supabase,
+      }),
+      providerMeta: {
+        ...levelCResult.providerMeta,
+        provider: "chatgpt",
+        model,
+        prompt_version: promptVersion,
+        tables_count: levelCResult.tablesCount,
+      },
+    });
+
+    await logCompletedAuditEvent({
       supabase: context.supabase,
       userId: actorUserId,
       job,
-      processingStartedAt,
-      now,
-      levelAResult,
+      resultId: persisted.resultId,
+      itemsCount: persisted.itemsCount,
+      warningsCount: persisted.warningsCount,
+      durationMs: totalDurationMs,
     });
+
+    return {
+      jobId: job.id,
+      resultId: persisted.resultId,
+      status: "completed",
+      itemsCount: persisted.itemsCount,
+      warningsCount: persisted.warningsCount,
+      tokenCount: levelCResult.tokenCount,
+      costCents: levelCResult.costCents,
+      durationMs: totalDurationMs,
+      tablesCount: levelCResult.tablesCount,
+      chunksCount: levelCResult.chunksCount,
+      pageCount: levelCResult.pageCount,
+      metricsSummary: levelCResult.tokenUsage,
+    };
   } catch (error) {
-    const levelCChunkMetricsFromError =
-      level === TAKEOFF_LEVEL_C ? extractLevelCChunkMetricsFromError(error) : [];
+    const levelCChunkMetricsFromError = extractLevelCChunkMetricsFromError(error);
     const chunkMetricsToPersist =
       levelCChunkMetricsFromError.length > 0
         ? levelCChunkMetricsFromError
@@ -546,7 +347,6 @@ async function processTakeoffLevel(
 
     const mappedError = mapProcessingError(error, {
       jobId: normalizedJobId,
-      level,
       claimedJob: enteredProcessing ? job : null,
     });
 
@@ -554,20 +354,15 @@ async function processTakeoffLevel(
       const completedAt = now();
       const durationMs = Math.max(0, completedAt.getTime() - processingStartedAt.getTime());
 
-      const skipFailureSnapshotPersist =
-        level === TAKEOFF_LEVEL_A && hasAtomicPersistenceRollbackError(mappedError);
-
       await renewProcessingLease();
-      const retainMetrics = level === TAKEOFF_LEVEL_C && chunkMetricsToPersist.length > 0;
+      const retainMetrics = chunkMetricsToPersist.length > 0;
       const recorded = await recordLocalTakeoffFailure({
         supabase: context.supabase,
         job,
         completedAtIso: completedAt.toISOString(),
         durationMs,
         error: mappedError,
-        diagnostic: skipFailureSnapshotPersist
-          ? null
-          : buildFailureDiagnostic({ error: mappedError, durationMs, model, promptVersion, retainMetrics }),
+        diagnostic: buildFailureDiagnostic({ error: mappedError, durationMs, model, promptVersion, retainMetrics }),
         runMetrics: retainMetrics
           ? buildLevelCRunMetricRows({
               supabase: context.supabase,
@@ -596,56 +391,4 @@ async function processTakeoffLevel(
   } finally {
     if (heldSlot) await releaseTakeoffHostSlot(context.supabase, heldSlot);
   }
-}
-
-export async function processLevelA(
-  jobId: string,
-  options: ProcessLevelAOptions = {}
-): Promise<ProcessLevelAResult> {
-  const result = await processTakeoffLevel(TAKEOFF_LEVEL_A, jobId, options);
-
-  return {
-    jobId: result.jobId,
-    resultId: result.resultId,
-    status: result.status,
-    itemsCount: result.itemsCount,
-    warningsCount: result.warningsCount,
-    tokenCount: result.tokenCount,
-    costCents: result.costCents,
-    durationMs: result.durationMs,
-  };
-}
-
-export async function processLevelB(
-  jobId: string,
-  options: ProcessLevelBOptions = {}
-): Promise<ProcessLevelBResult> {
-  const result = await processTakeoffLevel(TAKEOFF_LEVEL_B, jobId, options);
-
-  return {
-    ...result,
-    tablesCount: result.tablesCount ?? 0,
-  };
-}
-
-export async function processLevelC(
-  jobId: string,
-  options: ProcessLevelCOptions = {}
-): Promise<ProcessLevelCResult> {
-  const result = await processTakeoffLevel(TAKEOFF_LEVEL_C, jobId, options);
-
-  return {
-    jobId: result.jobId,
-    resultId: result.resultId,
-    status: result.status,
-    itemsCount: result.itemsCount,
-    warningsCount: result.warningsCount,
-    tokenCount: result.tokenCount,
-    costCents: result.costCents,
-    durationMs: result.durationMs,
-    tablesCount: result.tablesCount ?? 0,
-    chunksCount: result.chunksCount ?? 1,
-    pageCount: result.pageCount ?? 0,
-    metricsSummary: result.metricsSummary,
-  };
 }

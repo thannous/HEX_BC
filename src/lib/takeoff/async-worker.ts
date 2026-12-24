@@ -10,12 +10,8 @@ import {
   type TakeoffLeaseRenewal,
   type TakeoffWorkerJobRow,
 } from "@/lib/takeoff/job-lifecycle";
-import {
-  type ProcessLevelAOptions,
-  processLevelA,
-  processLevelB,
-  processLevelC,
-} from "@/lib/takeoff/processor";
+import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
+import { processLevelC, type ProcessLevelCOptions } from "@/lib/takeoff/processor";
 import type {
   TakeoffJobAttemptOutcome,
   TakeoffJobAttemptTrigger,
@@ -25,6 +21,7 @@ import {
   type WorkflowTenantClient,
 } from "@/lib/workflows/active-tenant";
 
+const FORMER_LEVEL_MESSAGE = "Cet ancien métré ne peut plus être relancé. Préparez une nouvelle analyse.";
 const TAKEOFF_TERMINAL_JOB_STATUSES = new Set(["completed", "canceled", "applied"]);
 
 type SupabaseMutationResult = {
@@ -57,6 +54,9 @@ type TakeoffWorkerRepository = {
   markUnsupportedLevelAsFailed: (input: {
     jobId: string;
     tenantId: string;
+    // The state this attempt read: waiting, or failed with a retry now due.
+    status: string;
+    errorCode: TakeoffErrorCode;
     nowIso: string;
   }) => Promise<boolean>;
   clearRetrySchedule: (input: {
@@ -77,8 +77,6 @@ type ProcessTakeoffJobAttemptOptions = {
   correlationId: string;
   trigger: TakeoffJobAttemptTrigger;
   now?: () => Date;
-  processLevelAFn?: typeof processLevelA;
-  processLevelBFn?: typeof processLevelB;
   processLevelCFn?: typeof processLevelC;
   repository?: TakeoffWorkerRepository;
   logger?: Pick<typeof console, "info" | "warn" | "error">;
@@ -150,14 +148,14 @@ function createSupabaseTakeoffWorkerRepository(
           status: "failed",
           completed_at: input.nowIso,
           analysis_outcome: "failure",
-          error_code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED,
-          error_message: "Le niveau takeoff n'est pas encore supporte par le worker async.",
+          error_code: input.errorCode,
+          error_message: FORMER_LEVEL_MESSAGE,
           next_retry_at: null,
           last_error_at: input.nowIso,
         })
         .eq("id", input.jobId)
         .eq("tenant_id", input.tenantId)
-        .eq("status", "pending")
+        .eq("status", input.status)
         .select("id")
         .maybeSingle();
 
@@ -251,12 +249,6 @@ function buildOutcome(input: {
     correlation_id: input.correlationId,
   };
 }
-
-type TakeoffLevelProcessor =
-  | typeof processLevelA
-  | typeof processLevelB
-  | typeof processLevelC;
-
 
 // What one attempt knows once its job is loaded. Every step reads the clock
 // through `now`, so the order of the steps is the order of the clock reads.
@@ -378,7 +370,7 @@ function takeoffLeaseRenewal(attempt: TakeoffJobAttempt): TakeoffLeaseRenewal {
 function takeoffProcessorOptions(
   attempt: TakeoffJobAttempt,
   renewLease: TakeoffLeaseRenewal
-): ProcessLevelAOptions {
+): ProcessLevelCOptions {
   return {
     tenantId: attempt.job.tenant_id,
     userId: attempt.job.created_by ?? undefined,
@@ -453,22 +445,20 @@ async function settleCanceledJob(attempt: TakeoffJobAttempt, current: TakeoffWor
   });
 }
 
-function selectLevelProcessor(
-  level: string,
-  options: ProcessTakeoffJobAttemptOptions
-): TakeoffLevelProcessor | null {
-  if (level === "A") return options.processLevelAFn ?? processLevelA;
-  if (level === "B") return options.processLevelBFn ?? processLevelB;
-  if (level === "C") return options.processLevelCFn ?? processLevelC;
-  return null;
-}
-
+// A stored job of a former level (A, B) has no reader left: it ends here, whether it was waiting or due for a retry,
+// so that the recovery poll stops taking it.
 async function failUnsupportedLevel(attempt: TakeoffJobAttempt) {
   const { job } = attempt;
   const nowIso = attempt.now().toISOString();
+  // The database ends a job already failed, and tells its member, only under a code of a retry that never started
+  // (private.set_takeoff_analysis_outcome).
+  const errorCode = job.status === "failed"
+    ? TakeoffErrorCode.TAKEOFF_WORKER_NOT_STARTED : TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED;
   const changed = await attempt.repository.markUnsupportedLevelAsFailed({
     jobId: job.id,
     tenantId: job.tenant_id,
+    status: job.status,
+    errorCode,
     nowIso,
   });
   if (!changed) {
@@ -484,8 +474,8 @@ async function failUnsupportedLevel(attempt: TakeoffJobAttempt) {
     retryable: false,
     shouldRequeue: false,
     durationMs: elapsedMs(attempt),
-    errorCode: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED,
-    errorMessage: "Le niveau takeoff n'est pas encore supporte par le worker async.",
+    errorCode,
+    errorMessage: FORMER_LEVEL_MESSAGE,
   });
 }
 
@@ -591,10 +581,10 @@ async function settleLevelProcessingFailure(attempt: TakeoffJobAttempt, error: u
   return failJobTerminally(attempt, current, currentRetryCount, mappedError, true);
 }
 
-// Runs the level processor under the processing lease the job's claim holds.
+// Runs the analysis under the processing lease the job's claim holds.
 async function runLevelProcessor(
   attempt: TakeoffJobAttempt,
-  processLevelFn: TakeoffLevelProcessor
+  processLevelFn: typeof processLevelC
 ) {
   try {
     await processLevelFn(attempt.job.id, takeoffProcessorOptions(attempt, takeoffLeaseRenewal(attempt)));
@@ -662,10 +652,9 @@ export async function processTakeoffJobAttempt(
     return untouchedJobOutcome(attempt, "in_progress");
   }
 
-  const processLevelFn = selectLevelProcessor(job.level, options);
-  if (!processLevelFn) {
+  if (job.level !== TAKEOFF_LEVEL_C) {
     return failUnsupportedLevel(attempt);
   }
 
-  return runLevelProcessor(attempt, processLevelFn);
+  return runLevelProcessor(attempt, options.processLevelCFn ?? processLevelC);
 }

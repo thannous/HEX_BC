@@ -17,18 +17,18 @@ import { pressPlanPoint } from "./plan-pointing-support";
 import { CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "./vector-plan-fixture";
 import { activateOwnedTakeoffNotices, openWorkerNotice, readOwnedTakeoffNotice, startTakeoffEmailCollector } from "./completion-support";
 import {
-  launchWorkerCsv, launchWorkerPdf, launchWorkerVectorPlan, launchWorkerVectorUpload, readVectorViewerDrawing, readVectorViewerFit,
-  ownedWorkerJobOwner, signUpWorkerOwner, startOwnedWorker,
+  launchWorkerPdf, launchWorkerUpload, launchWorkerVectorPlan, launchWorkerVectorUpload, readVectorViewerDrawing, readVectorViewerFit,
+  seedWorkerUpload, signUpWorkerOwner, startOwnedWorker,
 } from "./worker-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "takeoff-worker", "local"], timeout: 180_000 };
 /** The detail of one job (GET /api/takeoff/jobs/<id>), which the activity page must never read to decide a row. */
 const JOB_DETAIL_READ = /\/api\/takeoff\/jobs\/[0-9a-f-]{36}(?:\?[^/]*)?$/;
 
-armyTest("TKW01 a stored CSV publishes one success and applies exact quantities through the UI", options, async ({ app, screen, browser, army }) => {
+armyTest("TKW01 a stored PDF publishes one success and applies exact quantities through the UI", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   await activateOwnedTakeoffNotices();
-  const { ids, jobId, fileName } = await launchWorkerCsv(ui, "TKW01", "local");
+  const { ids, jobId, fileName } = await launchWorkerUpload(ui, "TKW01", "local");
   const collector = await startTakeoffEmailCollector({ loseFirstResponse: true });
   const worker = startOwnedWorker(ui, ids, jobId, "hold", { mailCollector: collector.origin });
   let completed: Awaited<typeof worker.done>;
@@ -124,6 +124,14 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
     boundary: "The owned worker uses the real processor and a controlled provider response.",
   });
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`);
+  // A measure or a count read on a plan waits for the member: nothing is sent before each line is included.
+  await expect(ui.screen.getByRole("button", TAKEOFF_SEND, { exact: true })).toBeDisabled();
+  for (const item of completed.items) {
+    const included = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobId}/items`);
+    await ui.screen.getByRole("table", "Ouvrages à confirmer", { exact: true }).getByRole("row", item.designation, { exact: true })
+      .getByRole("button", "Inclure", { exact: true }).click();
+    expect((await included).status).toBe(200);
+  }
   const dialog = await openTakeoffSend(ui, String(target.parent_id), "ARMY worker pipe");
   const [applied] = await Promise.all([
     ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobId}/apply`),
@@ -201,7 +209,7 @@ armyTest("TKW12 a worker exit after storing the lines cannot turn success into f
   const ui = { app, screen, browser, army };
   await activateOwnedTakeoffNotices();
   const owner = await signUpWorkerOwner(ui, "CRASH");
-  const { ids, jobId, before } = await launchWorkerCsv(ui, "TKW12", "local", owner);
+  const { ids, jobId, before } = await launchWorkerUpload(ui, "TKW12", "local", owner);
   const worker = startOwnedWorker(ui, ids, jobId, "crash-after-result", { owner });
   const workerExit = await worker.done.then(() => "Worker returned a result", (error: unknown) => String(error));
   expect(workerExit).toContain("Owned worker failed (70)");
@@ -221,19 +229,19 @@ armyTest("TKW12 a worker exit after storing the lines cannot turn success into f
 armyTest("TKW02 a transient failure publishes only the later successful analysis", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   await activateOwnedTakeoffNotices();
-  const { ids, jobId } = await launchWorkerCsv(ui, "TKW02", "local");
+  const { ids, jobId } = await launchWorkerUpload(ui, "TKW02", "local");
   const failed = await startOwnedWorker(ui, ids, jobId, "transient").done;
   expect(failed.outcome).toMatchObject({ status: "failed_retryable", retryable: true, should_requeue: true });
-  expect(failed.job).toMatchObject({ status: "failed", errorCode: "AI_TIMEOUT" });
+  expect(failed.job).toMatchObject({ status: "failed", errorCode: "TAKEOFF_LEVEL_C_TIMEOUT" });
   expect(failed.job.nextRetryAt).toBeTruthy();
   const detail = await apiRequest<{ data: TakeoffJobDetailResponse }>(ui.browser, "GET", `/api/takeoff/jobs/${jobId}`);
   expect(detail.status).toBe(200);
-  expect(detail.body.data.job).toMatchObject({ status: "failed", error_code: "AI_TIMEOUT", next_retry_at: failed.job.nextRetryAt });
+  expect(detail.body.data.job).toMatchObject({ status: "failed", error_code: "TAKEOFF_LEVEL_C_TIMEOUT", next_retry_at: failed.job.nextRetryAt });
   expect(detail.body.data.job.last_error_at).toBe(detail.body.data.job.completed_at);
   // The real processor retains one failure diagnostic, never extracted rows.
   expect(failed.resultIds).toHaveLength(1);
   expect(failed.results).toEqual([{ id: failed.resultIds[0], failed: true,
-    errorCode: "AI_TIMEOUT", extractedJson: {}, warningCodes: ["PROCESSING_FAILED"] }]);
+    errorCode: "TAKEOFF_LEVEL_C_TIMEOUT", extractedJson: {}, warningCodes: ["PROCESSING_FAILED"] }]);
   expect(failed.items).toEqual([]);
   expect(await readOwnedTakeoffNotice(jobId)).toBeUndefined();
 
@@ -256,7 +264,7 @@ armyTest("TKW02 a transient failure publishes only the later successful analysis
 armyTest("TKW03 cancel during the real provider boundary prevents late result persistence", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   await activateOwnedTakeoffNotices();
-  const { ids, jobId, before } = await launchWorkerCsv(ui, "TKW03", "local");
+  const { ids, jobId, before } = await launchWorkerUpload(ui, "TKW03", "local");
   const worker = startOwnedWorker(ui, ids, jobId, "hold");
   try {
     expect(await worker.provider).toMatchObject({ jobId, status: "processing" });
@@ -287,12 +295,12 @@ armyTest("TKW03 cancel during the real provider boundary prevents late result pe
   } finally { worker.stop(); }
 });
 
-armyTest("TKW04 a retained PDF runs the real level-B processor and exposes persisted page provenance", options, async ({ app, screen, browser, army }) => {
+armyTest("TKW04 a retained PDF runs the real processor and exposes persisted page provenance", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { ids, jobId, fileName } = await launchWorkerPdf(ui);
   const completed = await startOwnedWorker(ui, ids, jobId).done;
   expect(completed.outcome.status).toBe("completed");
-  expect(completed.job).toMatchObject({ status: "completed", level: "B" });
+  expect(completed.job).toMatchObject({ status: "completed", level: "C" });
   expect(completed.resultIds).toHaveLength(1);
   expect(completed.items.map(({ designation, quantity, source_file_name, source_page }) => ({ designation, quantity, source_file_name, source_page }))).toEqual([
     { designation: "ARMY worker pipe", quantity: 12.5, source_file_name: fileName, source_page: 1 },
@@ -310,7 +318,7 @@ armyTest("TKW04 a retained PDF runs the real level-B processor and exposes persi
 armyTest("TKW05 terminal provider failure retains its diagnostic without extracted items or automatic retry", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   await activateOwnedTakeoffNotices();
-  const { ids, jobId, before } = await launchWorkerCsv(ui, "TKW05", "local");
+  const { ids, jobId, before } = await launchWorkerUpload(ui, "TKW05", "local");
   const collector = await startTakeoffEmailCollector();
   let failed: Awaited<ReturnType<typeof startOwnedWorker>["done"]>;
   try {
@@ -411,7 +419,7 @@ type ActionEnvelope = {
 
 armyTest("TKW06 concurrent resubmissions cannot restart a canceled historical job", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const { ids, jobId } = await launchWorkerCsv(ui, "TKW06", "historical");
+  const { ids, jobId } = await launchWorkerUpload(ui, "TKW06", "historical");
   const before = await readEstimate(ui.browser, ids.versionId);
   const canceled = await apiRequest<ActionEnvelope>(ui.browser, "POST", `/api/takeoff/jobs/${jobId}/cancel`);
   expect(canceled.status).toBe(200);
@@ -427,7 +435,7 @@ armyTest("TKW06 concurrent resubmissions cannot restart a canceled historical jo
 
 armyTest("TKW07 a historical batch keeps its reference and cannot be requeued", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const { ids, jobId, fileName } = await launchWorkerCsv(ui, "TKW07", "historical");
+  const { ids, jobId, fileName } = await launchWorkerUpload(ui, "TKW07", "historical");
   await createLineViaApi(ui.browser, ids.versionId, `${ui.army.runPrefix} retained batch estimate line`, { quantity: 2, unit_price_ht_cents: 1250 });
   expect((await apiRequest(ui.browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
   const before = await readEstimate(ui.browser, ids.versionId);
@@ -522,23 +530,13 @@ armyTest("TKW07 a historical batch keeps its reference and cannot be requeued", 
 armyTest("TKW13 the list decides the resume of several stopped analyses without reading them, and the retry command agrees", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const owner = await signUpWorkerOwner(ui, "RESUME");
-  const { ids, jobId: localId, fileName, before } = await launchWorkerCsv(ui, "TKW13", "local", owner);
+  const { ids, jobId: localId, fileName, before } = await launchWorkerUpload(ui, "TKW13", "local", owner);
   const { client, tenantId } = await localTakeoffWorkerClient(ui.army, ids.versionId, owner.email, owner.password);
-  const bytes = Buffer.from("designation;quantity;unit\nARMY worker pipe;12.5;m\n");
-  const seed = async (provider: "local" | "historical") => {
-    const jobId = randomUUID();
-    const sourcePath = `${tenantId}/${jobId}/${fileName}`;
-    expect((await client.storage.from("takeoff-files").upload(sourcePath, bytes, { contentType: "text/csv" })).error).toBeNull();
-    const inserted = await client.from("takeoff_jobs").insert({ id: jobId, tenant_id: tenantId, estimate_version_id: ids.versionId,
-      created_by: owner.userId, level: "A", status: "pending", source_file_name: fileName, source_file_path: sourcePath,
-      source_file_type: "text/csv", source_file_size_bytes: bytes.length,
-      ...provider === "historical" ? { execution_provider: "gemini" } : await ownedWorkerJobOwner() }).select("id").single();
-    expect(inserted.error).toBeNull();
-    return jobId;
-  };
+  const seed = (level: "A" | "B" | "C", stored: "local" | "historical" = "local") =>
+    seedWorkerUpload({ client, tenantId, userId: owner.userId, versionId: ids.versionId, fileName, level, stored });
   // Created oldest first: the list shows the newest first.
-  const scheduledId = await seed("local");
-  const legacyId = await seed("historical");
+  const scheduledId = await seed("C");
+  const legacyId = await seed("A", "historical");
   const stop = async (jobId: string, failure: string) => expect(await querySql(`update public.takeoff_jobs set status = 'failed',
       started_at = clock_timestamp() - interval '2 minutes', completed_at = clock_timestamp() - interval '1 minute',
       last_error_at = clock_timestamp() - interval '1 minute', ${failure}
@@ -635,11 +633,26 @@ armyTest("TKW13 the list decides the resume of several stopped analyses without 
   expect(refusedOther.body.error.details.resume).toEqual({ action: "new_analysis", reason: "launched_by_other", available_at: null });
 
   for (const jobId of [localId, scheduledId, legacyId]) expect(await stored(jobId), jobId).toEqual(["failed:0"]);
+
+  // A stored analysis of a former level has no reader left: the worker ends it for good, waiting or due for a retry, tells its
+  // member, and a new analysis is offered.
+  await activateOwnedTakeoffNotices();
+  const formerId = await seed("B");
+  await stop(formerId, "error_code = 'AI_TIMEOUT', error_message = 'ARMY controlled timeout', next_retry_at = clock_timestamp() - interval '1 second'");
+  for (const [closedId, errorCode] of [[formerId, "TAKEOFF_WORKER_NOT_STARTED"], [await seed("A"), "TAKEOFF_LEVEL_UNSUPPORTED"]] as const) {
+    const former = await startOwnedWorker(ui, ids, closedId, "success", { owner, trigger: "retry" }).done;
+    expect(former.outcome).toMatchObject({ status: "failed_terminal", should_requeue: false, error_code: errorCode });
+    expect(former.job).toMatchObject({ status: "failed", errorCode, nextRetryAt: null });
+    expect(await readOwnedTakeoffNotice(closedId)).toMatchObject({ outcome: "failure", isRead: false });
+    expect([former.providerCalls, former.resultIds]).toEqual([0, []]);
+    const formerDetail = await apiRequest<{ data: TakeoffJobDetailResponse }>(ui.browser, "GET", `/api/takeoff/jobs/${closedId}`);
+    expect(formerDetail.body.data.job.resume).toEqual({ action: "new_analysis", reason: "analysis_closed", available_at: null });
+  }
   expect((await readEstimate(ui.browser, ids.versionId)).items).toEqual(before.items);
   await recordEvidence(ui.army, "TKW13-resume-policy", { ids, localId, scheduledId, legacyId, detailReads, decided,
     refused: { here: "execution_unavailable", scheduled: "retry_scheduled", role: "read_only", other: "launched_by_other" },
     boundary: "Stopped analyses seeded on the owned stack as the previous version leaves them; production app without local analysis; "
-      + "no provider call, no job or estimate write." });
+      + "no provider call, no estimate write; the worker only closes the analysis of a former level." });
 });
 
 // TI-662 (L3): the vector reading of a level C plan is persisted beside its result, read back by the review
@@ -1189,5 +1202,5 @@ armyTest("TKW11 a non-observable quantity awaits justified entry and a count awa
   const entered = stored.body.data.items.data.find((item) => item.id === weld.id);
   expect(entered).toMatchObject({ quantity: 48, is_excluded: false, exclusion_reason: null, quantity_entry_category: "site_survey" });
   await recordEvidence(ui.army, "TKW11-hypothesis-not-preselected", { ids, jobId, arrived: completed.items, entered,
-    boundary: "Real level B processor with the fixed rules on; controlled provider answer; the entry goes through the targeted review." });
+    boundary: "Real processor with the fixed rules on; controlled provider answer; the entry goes through the targeted review." });
 });

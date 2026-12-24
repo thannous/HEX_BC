@@ -59,31 +59,6 @@ function normalizeTakeoffUnit(input: {
   };
 }
 
-/**
- * Build a lookup that maps (source_page, item_index_within_page) → { table_index, row_index }
- * for Level B exchanges. Items are correlated to tables by matching source_page to table.page
- * and their sequential position within that page to the table row order.
- */
-function buildLevelBTableMapping(tables: TakeoffExchange["tables"]) {
-  if (!tables || tables.length === 0) return null;
-
-  // Track cumulative item counter per page to correlate sequential items
-  const pageItemCounters = new Map<number, number>();
-  // Map: "page:itemIndexInPage" → { table_index, row_index }
-  const mapping = new Map<string, { table_index: number; row_index: number }>();
-
-  tables.forEach((table, tableIndex) => {
-    const pageItemsBefore = pageItemCounters.get(table.page) ?? 0;
-    table.rows.forEach((row, rowOffset) => {
-      const key = `${table.page}:${pageItemsBefore + rowOffset}`;
-      mapping.set(key, { table_index: tableIndex, row_index: row.row_index });
-    });
-    pageItemCounters.set(table.page, pageItemsBefore + table.rows.length);
-  });
-
-  return { mapping, pageItemCounters: new Map<number, number>() };
-}
-
 const WARNING_MESSAGE_CHARS = 500;
 /**
  * The name of an unsolicited estimate in its quantity to verify, at most: the figure after it stays within the message
@@ -159,21 +134,13 @@ export function takeoffSourceProvenance(
 
 export function normalizeTakeoffExchange(input: TakeoffSourceProvenance & {
   exchange: TakeoffExchange;
-  parseWarnings: TakeoffWarning[];
 }): {
   exchange: TakeoffExchange;
   itemsForInsert: NormalizedTakeoffItemForInsert[];
 } {
-  const extraWarnings: TakeoffWarning[] = [...input.parseWarnings];
+  const extraWarnings: TakeoffWarning[] = [];
   const normalizedExchangeItems: TakeoffExchange["items"] = [];
   const itemsForInsert: NormalizedTakeoffItemForInsert[] = [];
-
-  const isLevelB = input.exchange.metadata.level === "B";
-  const tableMapping = isLevelB
-    ? buildLevelBTableMapping(input.exchange.tables)
-    : null;
-  // Runtime counter per page for matching items to table rows
-  const pageItemCounters = new Map<number, number>();
 
   const exchange = applyTakeoffUncertaintyPolicy(input.exchange, input.preparationSnapshot);
   exchange.items.forEach((item, index) => {
@@ -230,18 +197,6 @@ export function normalizeTakeoffExchange(input: TakeoffSourceProvenance & {
       source_file: sourceFileName ?? undefined,
     };
 
-    // Level B: resolve table_index / row_index from page position
-    let tableMeta: { table_index: number; row_index: number } | undefined;
-    if (tableMapping && normalizedItem.source_page != null) {
-      const page = normalizedItem.source_page;
-      const posInPage = pageItemCounters.get(page) ?? 0;
-      pageItemCounters.set(page, posInPage + 1);
-      const found = tableMapping.mapping.get(`${page}:${posInPage}`);
-      if (found) {
-        tableMeta = found;
-      }
-    }
-
     const originalPage = pageIndex !== null ? input.sourcePageNumbersByPage?.[pageIndex] : undefined;
     if (originalPage !== undefined) normalizedItem.source_page = originalPage;
     const preparation = input.preparationSnapshot?.preparation;
@@ -268,9 +223,6 @@ export function normalizeTakeoffExchange(input: TakeoffSourceProvenance & {
         ...(sourceDocument ? { source_document: sourceDocument } : {}),
         ...(providerSourceFile && providerSourceFile !== sourceFileName
           ? { provider_source_file: providerSourceFile }
-          : {}),
-        ...(tableMeta != null
-          ? { table_index: tableMeta.table_index, row_index: tableMeta.row_index }
           : {}),
       },
     });

@@ -16,7 +16,7 @@ import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { seedPublishedItemTable } from "./item-table-support";
-import { launchWorkerCsv, signUpWorkerOwner } from "./worker-support";
+import { launchWorkerUpload, signUpWorkerOwner } from "./worker-support";
 
 type Envelope<T> = { ok: boolean; data: T; error?: { code: string; details?: {
   blocked_items?: Array<{ item_id: string; designation: string }>; medium_items?: Array<{ designation: string }>; threshold?: number;
@@ -37,7 +37,7 @@ const definitions = [
 ];
 
 nativeTest("TKF05 a stored historical level-A job remains present and can be canceled", options, async ({ ui }) => {
-  const { ids, jobId } = await launchWorkerCsv(ui, "TKF05");
+  const { ids, jobId } = await launchWorkerUpload(ui, "TKF05", "historical");
   expect(jobId).toMatch(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i);
   await expect.poll(async () => {
     const list = await apiRequest<Envelope<{ jobs: { id: string }[] }>>(ui.browser, "GET", `/api/takeoff/jobs?estimate_version_id=${ids.versionId}&limit=20&offset=0`);
@@ -47,7 +47,7 @@ nativeTest("TKF05 a stored historical level-A job remains present and can be can
   const canceled = await apiRequest<Envelope<{ job: { id: string; status: string } }>>(ui.browser, "POST", `/api/takeoff/jobs/${jobId}/cancel`);
   expect(canceled.status).toBe(200);
   expect(canceled.body.data.job).toMatchObject({ id: jobId, status: "canceled" });
-  await recordEvidence(ui.army, "takeoff-level-a-upload", { ids, jobId, canceled: canceled.body.data.job });
+  await recordEvidence(ui.army, "takeoff-level-a-stored", { ids, jobId, canceled: canceled.body.data.job });
 });
 
 // TI-681 replaces mandatory low-confidence acknowledgements with non-blocking recommendations.

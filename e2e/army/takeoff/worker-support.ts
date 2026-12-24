@@ -4,6 +4,7 @@ import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { expect } from "e2e";
+import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
 
 import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
@@ -162,35 +163,45 @@ export function startOwnedWorker(ui: WorkerUi, ids: OwnedEstimate | { projectId:
   return { provider, done, release: () => child.stdin.end("release\n"), stop: () => { child.stdin.end(); if (child.exitCode === null) child.kill("SIGTERM"); } };
 }
 
-export async function launchWorkerCsv(ui: WorkerUi, title: string, provider: "local" | "historical" = "local", owner?: WorkerOwner) {
+/**
+ * A pending analysis of a one-page fictional PDF kept in the job's own storage. « historical » is a stored analysis of the
+ * former provider and of a former level (A): no longer read, still listed.
+ */
+export async function launchWorkerUpload(ui: WorkerUi, title: string, stored: "local" | "historical" = "local", owner?: WorkerOwner) {
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
   const create = title.startsWith("TKW") && title !== "TKW01" ? prepareEstimate : createEstimateViaWizard;
   const ids = await create(ui, { projectName: `${ui.army.runPrefix}-${title}`, title }, ui.army);
   const before = await readEstimate(ui.browser, ids.versionId);
   expect(before.version.calc_engine_version).toBe(3);
-  const fileName = `${ui.army.runPrefix}-worker.csv`;
-  const directory = path.resolve(".e2e/army/critical/artifacts/fixtures");
-  await mkdir(directory, { recursive: true });
-  const filePath = path.join(directory, fileName);
-  await writeFile(filePath, "designation;quantity;unit\nARMY worker pipe;12.5;m\nARMY worker valve;3;u\n");
+  const fileName = `${ui.army.runPrefix}-worker.pdf`;
   const { client, tenantId, userId } = await localTakeoffWorkerClient(ui.army, ids.versionId, owner?.email, owner?.password);
   if (owner) expect([userId, tenantId]).toEqual([owner.userId, owner.tenantId]);
-  const jobId = randomUUID();
-  const sourcePath = `${tenantId}/${jobId}/${fileName}`;
-  const bytes = await readFile(filePath);
-  const uploaded = await client.storage.from("takeoff-files").upload(sourcePath, bytes, { contentType: "text/csv" });
-  expect(uploaded.error).toBeNull();
-  const inserted = await client.from("takeoff_jobs").insert({ id: jobId, tenant_id: tenantId, estimate_version_id: ids.versionId,
-    created_by: userId, level: "A", status: "pending", source_file_name: fileName, source_file_path: sourcePath,
-    source_file_type: "text/csv", source_file_size_bytes: bytes.length,
-    ...provider === "historical" ? { execution_provider: "gemini" } : await ownedWorkerJobOwner() }).select("id").single();
-  expect(inserted.error).toBeNull();
+  const jobId = await seedWorkerUpload({ client, tenantId, userId, versionId: ids.versionId, fileName,
+    level: stored === "historical" ? "A" : "C", stored });
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
   await expect(ui.browser).toHaveURL(`/dashboard/affaires/${ids.projectId}/takeoff`);
-  await recordEvidence(ui.army, "worker-ui-created", { ids, jobId, fileName, engine: before.version.calc_engine_version, provider,
-    boundary: provider === "historical" ? "A pending job of the former provider and its stored CSV are seeded on the owned stack."
-      : "A pending local job and its stored CSV are seeded on the owned stack. The worker claims it as its host, with the real DB/Storage/processors and a controlled local provider." });
+  await recordEvidence(ui.army, "worker-ui-created", { ids, jobId, fileName, engine: before.version.calc_engine_version, stored,
+    boundary: stored === "historical" ? "A pending job of the former provider and its stored PDF are seeded on the owned stack."
+      : "A pending local job and its stored PDF are seeded on the owned stack. The worker claims it as its host, with the real DB/Storage/processors and a controlled local provider." });
   return { ids, jobId, fileName, before };
+}
+
+/** One pending job and its stored PDF, as its owner. */
+export async function seedWorkerUpload(job: Pick<Awaited<ReturnType<typeof localTakeoffWorkerClient>>, "client" | "tenantId" | "userId"> & {
+  versionId: string; fileName: string; level: "A" | "B" | "C"; stored: "local" | "historical";
+}) {
+  const jobId = randomUUID();
+  const sourcePath = `${job.tenantId}/${jobId}/${job.fileName}`;
+  const document = await PDFDocument.create();
+  document.addPage([595, 842]).drawText("ARMY worker pipe 12.5 m - ARMY worker valve 3 u", { x: 40, y: 780, size: 12 });
+  const bytes = Buffer.from(await document.save());
+  expect((await job.client.storage.from("takeoff-files").upload(sourcePath, bytes, { contentType: "application/pdf" })).error).toBeNull();
+  const inserted = await job.client.from("takeoff_jobs").insert({ id: jobId, tenant_id: job.tenantId, estimate_version_id: job.versionId,
+    created_by: job.userId, level: job.level, status: "pending", source_file_name: job.fileName, source_file_path: sourcePath,
+    source_file_type: "application/pdf", source_file_size_bytes: bytes.length,
+    ...job.stored === "historical" ? { execution_provider: "gemini" } : await ownedWorkerJobOwner() }).select("id").single();
+  expect(inserted.error).toBeNull();
+  return jobId;
 }
 
 export async function launchWorkerPdf(ui: WorkerUi) {
@@ -205,13 +216,13 @@ export async function launchWorkerPdf(ui: WorkerUi) {
   const plan = await client.from("plan_files").select("file_path").eq("id", file.id).single();
   expect(plan.error).toBeNull();
   const inserted = await client.from("takeoff_jobs").insert({ id: jobId, tenant_id: tenantId, estimate_version_id: ids.versionId,
-    plan_set_id: plans.id, created_by: userId, level: "B", status: "pending", source_file_name: file.file_name,
+    plan_set_id: plans.id, created_by: userId, level: "C", status: "pending", source_file_name: file.file_name,
     source_file_path: plan.data!.file_path, source_file_type: file.file_type, source_file_size_bytes: file.file_size_bytes,
     ...await ownedWorkerJobOwner() }).select("id").single();
   expect(inserted.error).toBeNull();
   const jobs = ownedTakeoffJobs(ui.browser, ids);
   const [job] = await jobs.list();
-  expect(job).toMatchObject({ estimate_version_id: ids.versionId, status: "pending", level: "B", source_file_name: file.file_name });
+  expect(job).toMatchObject({ estimate_version_id: ids.versionId, status: "pending", level: "C", source_file_name: file.file_name });
   await recordEvidence(ui.army, "TKW04-real-plan-created", { ids, planSetId: plans.id, file, job });
   return { ids, jobId: job.id, fileName: file.file_name };
 }

@@ -21,7 +21,6 @@ export async function fetchTakeoffActivityCenter(
     lot?: string | null;
     planSetId?: string | null;
     status?: string | null;
-    level?: string | null;
     period?: string | null;
     jobId?: string | null;
     limit?: number;
@@ -36,7 +35,6 @@ export async function fetchTakeoffActivityCenter(
   if (filters.lot) params.set("lot", filters.lot);
   if (filters.planSetId) params.set("planSetId", filters.planSetId);
   if (filters.status) params.set("status", filters.status);
-  if (filters.level) params.set("level", filters.level);
   if (filters.period) params.set("period", filters.period);
   if (filters.jobId) params.set("jobId", filters.jobId);
   if (filters.limit != null) params.set("limit", String(filters.limit));

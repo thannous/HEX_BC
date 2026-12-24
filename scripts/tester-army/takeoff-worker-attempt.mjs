@@ -95,7 +95,7 @@ const readJob = async () => {
 const runtime = register({ namespace: "army-owned-takeoff-worker" });
 const load = (file) => runtime.require(file, import.meta.url);
 const { processTakeoffJobAttempt } = load("../../src/lib/takeoff/async-worker.ts");
-const { processLevelA, processLevelB, processLevelC } = load("../../src/lib/takeoff/processor.ts");
+const { processLevelC } = load("../../src/lib/takeoff/processor.ts");
 const { TakeoffError, TakeoffErrorCode } = load("../../src/lib/takeoff/errors.ts");
 const events = [];
 const emit = (event) => process.stdout.write("ARMY_WORKER " + JSON.stringify(event) + "\n");
@@ -116,11 +116,7 @@ const call = async (options) => {
   assert(current.processing_lease_token, "Real processing lease required before provider.");
   const sourceProof = options.files?.map((file) => ({ mimeType: file.mimeType, bytes: Buffer.from(file.data, "base64").length,
     sha256: createHash("sha256").update(Buffer.from(file.data, "base64")).digest("hex") })) ?? [];
-  if (current.level === "A") assert(options.files?.some((file) => {
-    const csv = Buffer.from(file.data, "base64").toString("utf8");
-    return file.mimeType === "text/csv" && csv.includes("ARMY worker pipe") && csv.includes("12.5");
-  }), "Real uploaded CSV must reach the provider boundary.");
-  else assert(sourceProof.some((file) => file.mimeType === "application/pdf" && file.bytes > 100), "Real stored PDF must reach the provider boundary.");
+  assert(sourceProof.some((file) => file.mimeType === "application/pdf" && file.bytes > 100), "Real stored PDF must reach the provider boundary.");
   const event = { event: "provider", jobId, status: current.status, mode, sourceProof };
   events.push(event);
   emit(event);
@@ -141,9 +137,8 @@ const call = async (options) => {
     warnings: [],
     tables: [{ page: 1, title: "ARMY quantities", headers: ["designation", "quantity", "unit"],
       rows: [{ row_index: 0, cells: ["ARMY worker pipe", "12.5", "m"] }, { row_index: 1, cells: ["ARMY worker valve", "3", "u"] }] }],
-    metadata: { level: current.level, prompt_version: options.context.promptVersion, file_type: current.level === "A" ? "csv" : "pdf", schema_version: "v1" },
-    // Level C requires a global confidence (schemas.ts).
-    ...(current.level === "C" ? { confidence: 0.95 } : {}),
+    metadata: { level: current.level, prompt_version: options.context.promptVersion, file_type: "pdf", schema_version: "v1" },
+    confidence: 0.95,
   });
   return { data, tokenCount: 0, tokenUsage: { inputTokens: 0, reasoningTokens: 0, outputTokens: 0, totalTokens: 0 },
     costCents: 0, durationMs: 1, model: options.context.model, promptVersion: options.context.promptVersion };
@@ -158,8 +153,6 @@ assert(["create", "retry"].includes(trigger));
 try {
   const outcome = await processTakeoffJobAttempt(jobId, {
     correlationId: randomUUID(), trigger,
-    processLevelAFn: (id, options) => processLevelA(id, { ...options, resolveProvider }),
-    processLevelBFn: (id, options) => processLevelB(id, { ...options, resolveProvider }),
     processLevelCFn: (id, options) => processLevelC(id, { ...options, resolveProvider }),
   });
   if (process.env.E2E_TAKEOFF_MAIL_COLLECTOR_ORIGIN) {

@@ -10,7 +10,7 @@ it("allows the version filter to narrow an affaire's takeoff list", () => {
   expect(listTakeoffJobsQuerySchema.parse(filters)).toMatchObject(filters);
 });
 
-function createBasePayload(level: "A" | "B" | "C") {
+function createBasePayload() {
   return {
     items: [
       {
@@ -27,27 +27,18 @@ function createBasePayload(level: "A" | "B" | "C") {
       },
     ],
     metadata: {
-      level,
-      prompt_version: "takeoff-a-v2",
-      file_type: "csv",
+      level: "C",
+      prompt_version: "takeoff-c-v3",
+      file_type: "pdf",
       schema_version: "v1",
     },
   };
 }
 
 describe("TakeoffExchangeSchema", () => {
-
-  it("rejects level B payloads when tables is missing", () => {
-    const parsed = TakeoffExchangeSchema.safeParse(createBasePayload("B"));
-
-    expect(parsed.success).toBe(false);
-    if (parsed.success) return;
-    expect(parsed.error.issues.some((issue) => issue.path.join(".") === "tables")).toBe(true);
-  });
-
   it("rejects level C payloads without global confidence", () => {
     const payload = {
-      ...createBasePayload("C"),
+      ...createBasePayload(),
       items: [
         {
           designation: "Fenetre aluminium",
@@ -68,7 +59,7 @@ describe("TakeoffExchangeSchema", () => {
 
   it("rejects level C payloads without evidence on each item", () => {
     const payload = {
-      ...createBasePayload("C"),
+      ...createBasePayload(),
       confidence: 0.62,
       items: [
         {
@@ -91,7 +82,7 @@ describe("TakeoffExchangeSchema", () => {
 
   it("rejects level C payloads without item confidence", () => {
     const payload = {
-      ...createBasePayload("C"),
+      ...createBasePayload(),
       confidence: 0.62,
       items: [
         {
@@ -114,7 +105,7 @@ describe("TakeoffExchangeSchema", () => {
 
   it("rejects level C payloads without item source_page", () => {
     const payload = {
-      ...createBasePayload("C"),
+      ...createBasePayload(),
       confidence: 0.62,
       items: [
         {

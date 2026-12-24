@@ -25,7 +25,6 @@ vi.mock("@/lib/supabase/service-role", () => ({
 
 vi.mock("@/lib/takeoff/feature-flags", () => ({
   assertTakeoffEnabled: vi.fn(),
-  getTakeoffChunkingConfigForTenant: vi.fn(),
   getTakeoffLevelCProcessingConfigForTenant: vi.fn(),
   getTakeoffLowConfidenceThresholdForTenant: vi.fn(),
 }));
@@ -42,7 +41,6 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TakeoffErrorCode } from "@/lib/takeoff/errors";
 import {
   assertTakeoffEnabled,
-  getTakeoffChunkingConfigForTenant,
   getTakeoffLevelCProcessingConfigForTenant,
   getTakeoffLowConfidenceThresholdForTenant,
 } from "@/lib/takeoff/feature-flags";
@@ -71,7 +69,6 @@ function installFake(fake: SupabaseFake) {
 
 function mockDefaults() {
   vi.mocked(assertTakeoffEnabled).mockResolvedValue(undefined);
-  vi.mocked(getTakeoffChunkingConfigForTenant).mockResolvedValue({ maxPdfPages: 50 } as never);
   vi.mocked(getTakeoffLevelCProcessingConfigForTenant).mockResolvedValue({ maxPdfPages: 50 } as never);
   vi.mocked(getTakeoffLowConfidenceThresholdForTenant).mockResolvedValue(0.6 as never);
   vi.mocked(getConfirmedTakeoffExecutionOwner).mockResolvedValue({ execution_provider: "chatgpt_local", execution_host_id: "urn:uuid:55555555-5555-4555-8555-555555555555" });

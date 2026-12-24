@@ -20,7 +20,6 @@ import {
 import { DEFAULT_LOW_CONFIDENCE_THRESHOLD } from "@/lib/takeoff/guards";
 import {
   assertTakeoffEnabled,
-  getTakeoffChunkingConfigForTenant,
   getTakeoffLowConfidenceThresholdForTenant,
   getTakeoffLevelCProcessingConfigForTenant,
 } from "@/lib/takeoff/feature-flags";
@@ -77,7 +76,7 @@ describe("takeoff feature flags", () => {
   it("falls back to defaults for invalid chunking values", async () => {
     vi.mocked(getFeatureFlagValueForTenant).mockResolvedValue("invalid");
 
-    await expect(getTakeoffChunkingConfigForTenant(TENANT_ID)).resolves.toEqual({
+    await expect(getTakeoffLevelCProcessingConfigForTenant(TENANT_ID)).resolves.toMatchObject({
       thresholdPages: TAKEOFF_C_CHUNK_THRESHOLD_PAGES_DEFAULT,
       chunkSizePages: TAKEOFF_C_CHUNK_SIZE_PAGES_DEFAULT,
       overlapPages: TAKEOFF_C_CHUNK_OVERLAP_PAGES_DEFAULT,
@@ -90,7 +89,7 @@ describe("takeoff feature flags", () => {
     ["1e999", null], ["0xg", null], ["-2", null], ["", null],
   ] as const)("reads the fragment settings %j for admission and execution", async (raw, value) => {
     vi.mocked(getFeatureFlagValueForTenant).mockResolvedValue(raw);
-    expect(await getTakeoffChunkingConfigForTenant(TENANT_ID)).toMatchObject({
+    expect(await getTakeoffLevelCProcessingConfigForTenant(TENANT_ID)).toMatchObject({
       thresholdPages: value ?? TAKEOFF_C_CHUNK_THRESHOLD_PAGES_DEFAULT,
       chunkSizePages: value ?? TAKEOFF_C_CHUNK_SIZE_PAGES_DEFAULT,
     });
@@ -105,7 +104,7 @@ describe("takeoff feature flags", () => {
       return null;
     });
 
-    await expect(getTakeoffChunkingConfigForTenant(TENANT_ID)).resolves.toEqual({
+    await expect(getTakeoffLevelCProcessingConfigForTenant(TENANT_ID)).resolves.toMatchObject({
       thresholdPages: 15,
       chunkSizePages: 5,
       overlapPages: 4,

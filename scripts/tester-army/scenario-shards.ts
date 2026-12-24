@@ -23,11 +23,11 @@ const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, 
     seconds: { IO01: 50.4, IO03: 23.1, V3E20: 28.8, IO04: 3.7, IO05: 1.5, IO06: 2.1, IO07: 7.1,
       IO08: 2.1, IO09: 1.7, IO10: 3.4, IO11: 4.5, IO12: 4.8, IO13: 13.5, IO14: 2.3 },
   },
-  // Max per case across #1430, #1434 and #1437. A single slow worker bounds its serial group.
+  // Max per case across #1430, #1434, #1437 and #1743. A single slow worker bounds its serial group.
   "e2e/army/takeoff/worker-lifecycle.e2e.ts": {
-    sha256: "4ff3cc522039921a10e35779ae6f591cc39bd32cd429dddb2753dea9843838a6",
+    sha256: "9fce461c20ebafa0819536dbd87b72a026c2af973969c03558c1505384c96a64",
     seconds: { TKW01: 27.1, TKW12: 6.8, TKW02: 10, TKW03: 7.2, TKW04: 8.8, TKW05: 9.9, TKW06: 1.5,
-      TKW07: 3.9, TKW13: 5.4, TKW08: 17.4, TKW09: 7.4, TKW20: 11.8, TKW11: 8 },
+      TKW07: 3.9, TKW13: 5.8, TKW08: 17.4, TKW09: 7.4, TKW20: 11.8, TKW11: 8 },
   },
 };
 

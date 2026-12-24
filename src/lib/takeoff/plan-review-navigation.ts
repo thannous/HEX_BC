@@ -14,7 +14,7 @@ export type PlanFilter = "all" | "pending" | "alerts";
 export type PlanSort = "level" | "remaining" | "alerts";
 export const PLAN_REVIEW_RETURN_FILE = "copieSuivie";
 
-export const TAKEOFF_ACTIVITY_FILTER_KEYS = ["version", "lot", "planSet", "status", "level", "period"] as const;
+export const TAKEOFF_ACTIVITY_FILTER_KEYS = ["version", "lot", "planSet", "status", "period"] as const;
 const RETURN_FILTERS = ["tab", ...TAKEOFF_ACTIVITY_FILTER_KEYS, "request", "job", "offset", "ends", "postes"] as const;
 type Progress = { jobId: string; itemId: string };
 const unavailableStorage = new Map<string, Progress>();

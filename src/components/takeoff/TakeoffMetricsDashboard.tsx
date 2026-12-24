@@ -22,7 +22,6 @@ import {
   TokenBreakdownBar,
 } from "@/components/takeoff/metrics/TakeoffMetricsDashboardCharts";
 import {
-  LevelSelector,
   PeriodSelector,
 } from "@/components/takeoff/metrics/TakeoffMetricsDashboardControls";
 import {
@@ -46,10 +45,7 @@ import { formatPercent } from "@/lib/format/fr";
 import { plural } from "@/lib/text/plural";
 import { TAKEOFF_RULE_FORCING_GUIDE } from "@/lib/takeoff/metrics-types";
 import { userErrorMessage } from "@/lib/http/user-error-message";
-import type {
-  TakeoffLevel,
-  TakeoffMetricsPeriod,
-} from "@/lib/takeoff/types";
+import type { TakeoffMetricsPeriod } from "@/lib/takeoff/types";
 import type { TakeoffMetricsPilotStatsPayload } from "@/lib/takeoff/pilot-metrics";
 
 type ApiEnvelope<T> = {
@@ -94,11 +90,9 @@ function Pair({ children }: { children: ReactNode }) {
 
 export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
   const [period, setPeriod] = useState<TakeoffMetricsPeriod>("30d");
-  const [level, setLevel] = useState<"all" | TakeoffLevel>("all");
-  const levelFilterSuffix = level === "all" ? "" : `&level=${level}`;
 
   const { data, error, isLoading } = useSWR<TakeoffMetricsPilotStatsPayload>(
-    `/api/takeoff/stats?period=${period}${levelFilterSuffix}&t=${tenantId}`,
+    `/api/takeoff/stats?period=${period}&t=${tenantId}`,
     fetcher,
     { revalidateOnFocus: false, refreshInterval: 120_000 }
   );
@@ -130,7 +124,6 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       actions={
         <>
           <PeriodSelector value={period} onChange={setPeriod} />
-          <LevelSelector value={level} onChange={setLevel} />
         </>
       }
     >

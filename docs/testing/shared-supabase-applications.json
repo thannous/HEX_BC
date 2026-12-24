@@ -2449,6 +2449,22 @@
         "D’après le fichier, quatre tables nouvelles, toutes sous RLS, et leurs fonctions. Aucune ligne existante réécrite.",
         "Relecture sans écriture. Les fonctions n’ont pas été exécutées, les avis de sécurité n’ont pas été relevés."
       ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "Base partagée · plus aucun devis ne se crée avec l’ancien moteur de calcul (#1739)",
+      "migrations": [
+        "20261224022700_close_estimate_engine_1_creation"
+      ],
+      "checks": [
+        "Après fusion dans main (b6c5fd5c0). Elle était absente de la base juste avant, et les 33 versions de devis étaient toutes sur le moteur 3.",
+        "Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 638 à 639 entrées, version distante 20261224044516. Taille et SHA-256 du SQL enregistré identiques au fichier Git : 6522 octets, d0f4555335f305773449be9256eac1ef00548ef05c9bce6e432b9c21e9f7b112. Empreinte des 638 autres entrées inchangée.",
+        "calc_engine_version n’a plus de valeur par défaut et reste obligatoire. Aucune ligne réécrite : 33 versions, moteur 3. Aucune table ni colonne supprimée.",
+        "Six fonctions sans appelant supprimées : quatre anciens créateurs et les deux écrivains de la Version zéro. Les trois fonctions modifiées gardent leurs droits et leur search_path vide ; l’empreinte de la copie de devis est celle qu’exige takeoff-copy-lock-cycle-race.test.sql.",
+        "Avis de sécurité inchangés à 245, mêmes objets avant et après.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }

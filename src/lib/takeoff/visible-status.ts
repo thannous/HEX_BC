@@ -148,6 +148,8 @@ const FAILURE_FACTS: Record<string, string> = {
   TAKEOFF_WORKER_HOST_SILENT: "Le poste autorisé ne s’est pas manifesté avant la fin du délai d’attente maximal : l’analyse n’a pas démarré.",
   TAKEOFF_WORKER_QUEUE_EXPIRED: "L’analyse attendait encore son tour sur le poste autorisé quand le délai d’attente maximal a expiré : elle n’a pas démarré.",
   TAKEOFF_WORKER_OUTCOME_UNKNOWN: "Le traitement a été interrompu. Son résultat est inconnu.",
+  // A former level (A, B), or a method, contours or a grouped list that no reading takes together.
+  TAKEOFF_LEVEL_UNSUPPORTED: "Aucun mode de lecture disponible ne correspond à cette analyse.",
   TAKEOFF_FILE_TYPE_INVALID: "Document non exploitable.",
   TAKEOFF_PDF_CORRUPTED: "Le PDF est invalide ou protégé.",
   TAKEOFF_PDF_NOT_INTERPRETABLE: "Le PDF est lisible mais reste inexploitable.",
