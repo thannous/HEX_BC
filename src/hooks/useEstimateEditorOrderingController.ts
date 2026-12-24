@@ -140,7 +140,7 @@ export function useEstimateEditorOrderingController({
         if (!isItemsOperationCurrent(operation) || getVersionSnapshot()?.id !== targetVersionId) return;
         if (!acceptItemsReceipt(operation, { version: receipt.versionToken })) return;
 
-        const replayOrder = (ids: string[]): EstimateEditorHistoryCommand["undo"] => (context) => replay(
+        const replayOrder = (ids: string[]): EstimateEditorHistoryCommand["redo"] => (context) => replay(
           context,
           (items) => withChildOrder(items, parentId, ids),
           (versionId) => reorderEstimateItems(versionId, parentId, ids)
@@ -253,7 +253,7 @@ export function useEstimateEditorOrderingController({
         if (!isItemsOperationCurrent(operation) || getVersionSnapshot()?.id !== targetVersionId) return;
         if (!acceptItemsReceipt(operation, { version: receipt.versionToken })) return;
         setTotalsOutOfSync(false);
-        const replayMove = (payload: EstimateItemMovePayload): EstimateEditorHistoryCommand["undo"] => (context) => replay(
+        const replayMove = (payload: EstimateItemMovePayload): EstimateEditorHistoryCommand["redo"] => (context) => replay(
           context,
           (items) => applyInterParentMoveOptimistically(items, payload),
           (versionId) => persistMoveItem(versionId, payload)

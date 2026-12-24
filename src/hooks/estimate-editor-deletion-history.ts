@@ -106,6 +106,7 @@ export function createEstimateDeletionRestorer(options: DeletionRestorerOptions)
           if (recreated.createdItems.length !== options.snapshots.length ||
               recreated.idMap.size !== options.snapshots.length) throw unconfirmed();
           creationConfirmed = true;
+          recreated.idMap.forEach((restoredId, deletedId) => context?.restoredIds?.set(deletedId, restoredId));
           publish();
         } catch (error) {
           creationFailure = unconfirmed(error);

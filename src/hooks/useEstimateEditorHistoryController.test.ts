@@ -3,6 +3,7 @@
 import { act,cleanup,renderHook,waitFor } from "@testing-library/react";
 import { afterEach,describe,expect,it,vi } from "vitest";
 
+import { EstimateDeletionRecoveryError } from "@/hooks/estimate-editor-deletion-history";
 import { useEstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
 
 function createDeferred() {
@@ -122,6 +123,24 @@ describe("useEstimateEditorHistoryController", () => {
       expect(result.current.state.canUndo).toBe(false);
       expect(result.current.state.canRedo).toBe(false);
     });
+  });
+
+  it("keeps the recovery of a deletion on top when another write is answered meanwhile", async () => {
+    const { result } = renderHook(() => useEstimateEditorHistoryController({ scopeKey: "version-1", reportError: vi.fn() }));
+    const lateUndo = vi.fn().mockResolvedValue(undefined);
+    const restore = vi.fn()
+      .mockImplementationOnce(async () => {
+        result.current.actions.push({ undo: lateUndo, redo: vi.fn() });
+        throw new EstimateDeletionRecoveryError("Ligne restaurée, position à vérifier.", null, true);
+      })
+      .mockResolvedValue(undefined);
+    act(() => result.current.actions.push({ label: "delete-item", undo: restore, redo: vi.fn() }));
+
+    await act(async () => { await result.current.actions.undo(); });
+    expect(result.current.state.recovery).not.toBeNull();
+    await act(async () => { await result.current.actions.undo(); });
+    expect(restore).toHaveBeenCalledTimes(2);
+    expect(lateUndo).not.toHaveBeenCalled();
   });
 
   it("ignores a late command from the previous version scope", () => {

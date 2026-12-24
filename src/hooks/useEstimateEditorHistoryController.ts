@@ -9,13 +9,15 @@ const HISTORY_STACK_LIMIT = 50;
 
 export type EstimateEditorHistoryCommand = {
   label?: string;
-  undo: (context?: EstimateEditorHistoryCommandContext) => Promise<void | boolean>;
+  undo: (context?: EstimateEditorHistoryCommandContext) => Promise<void | boolean | "obsolete">;
   redo: (context?: EstimateEditorHistoryCommandContext) => Promise<void | boolean>;
 };
 
 export type EstimateEditorHistoryCommandContext = {
   isCurrentScope: () => boolean;
   reportError?: (message: string) => void;
+  /** Deleted row → the row that undoing its deletion recreated: older commands know the first one only. */
+  restoredIds?: Map<string, string>;
 };
 
 export type EstimateEditorHistoryRecovery = {
@@ -54,6 +56,9 @@ export function useEstimateEditorHistoryController({
   const activeScopeTokenRef = useRef(scopeToken);
   const hasPendingScopeClearRef = useRef(false);
   const hasReportedCommandErrorRef = useRef(false);
+  /** Commands of the writes answered while an undo or a redo runs; null when none runs. */
+  const heldCommandsRef = useRef<EstimateEditorHistoryCommand[] | null>(null);
+  const [restoredIds] = useState(() => new Map<string, string>());
   const [recovery, setRecovery] = useState<EstimateEditorHistoryRecovery | null>(null);
   const recoveryRef = useRef<EstimateEditorHistoryRecovery | null>(null);
   const [operation, setOperation] = useState<"undo" | "redo" | null>(null);
@@ -90,11 +95,14 @@ export function useEstimateEditorHistoryController({
           hasReportedCommandErrorRef.current = true;
           reportError(message);
         },
+        restoredIds,
       };
       const run = async (direction: "undo" | "redo") => {
         try {
           const applied = await command[direction](context);
           if (applied === false || !context.isCurrentScope()) return false;
+          // A held command is newer: once it is undone, this one may apply again.
+          if (applied === "obsolete") return heldCommandsRef.current?.length ? false : applied;
           recoveryRef.current = null;
           setRecovery(null);
           const isDeletion = command.label === "delete-item" || command.label === "bulk-delete-lines";
@@ -112,16 +120,26 @@ export function useEstimateEditorHistoryController({
         }
       };
       setNotice(null);
-      push({ ...command, undo: () => run("undo"), redo: () => run("redo") });
+      const scopedCommand = { ...command, undo: () => run("undo"), redo: async () => (await run("redo")) !== false };
+      if (heldCommandsRef.current) heldCommandsRef.current.push(scopedCommand);
+      else push(scopedCommand);
     },
-    [push, reportError, scopeToken]
+    [push, reportError, restoredIds, scopeToken]
   );
+
+  /** The write of a held command is done: without its command, the older ones would run on an order they do not know. */
+  const releaseHeldCommands = useCallback(() => {
+    const heldCommands = heldCommandsRef.current ?? [];
+    heldCommandsRef.current = null;
+    if (activeScopeTokenRef.current === scopeToken && !recoveryRef.current) heldCommands.forEach(push);
+  }, [push, scopeToken]);
 
   const undo = useCallback(async () => {
     if (activeScopeTokenRef.current !== scopeToken) return;
     if (isExecutingRef.current || !canUndo) return;
     if (recoveryRef.current && !recoveryRef.current.canRetry) return;
     isExecutingRef.current = true;
+    heldCommandsRef.current = [];
     hasReportedCommandErrorRef.current = false;
     setOperation("undo");
     setNotice(null);
@@ -132,14 +150,16 @@ export function useEstimateEditorHistoryController({
       }
     } finally {
       isExecutingRef.current = false;
+      releaseHeldCommands();
       if (activeScopeTokenRef.current === scopeToken) setOperation(null);
     }
-  }, [canUndo, executeUndo, reportError, scopeToken]);
+  }, [canUndo, executeUndo, releaseHeldCommands, reportError, scopeToken]);
 
   const redo = useCallback(async () => {
     if (activeScopeTokenRef.current !== scopeToken) return;
     if (isExecutingRef.current || !canRedo || recoveryRef.current) return;
     isExecutingRef.current = true;
+    heldCommandsRef.current = [];
     hasReportedCommandErrorRef.current = false;
     setOperation("redo");
     setNotice(null);
@@ -150,9 +170,10 @@ export function useEstimateEditorHistoryController({
       }
     } finally {
       isExecutingRef.current = false;
+      releaseHeldCommands();
       if (activeScopeTokenRef.current === scopeToken) setOperation(null);
     }
-  }, [canRedo, executeRedo, reportError, scopeToken]);
+  }, [canRedo, executeRedo, releaseHeldCommands, reportError, scopeToken]);
 
   const clearHistory = useCallback(() => {
     // A save acknowledgement confirms its values, not the remaining order.

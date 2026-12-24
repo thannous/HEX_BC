@@ -288,7 +288,7 @@ describe("document-owned structure transitions", () => {
     const command = readHistoryCommand(harness.pushHistoryCommand);
     const deletion = createDeferred<{ versionToken: { id: string; updated_at: string }; deletedIds: string[] }>();
     clientMocks.deleteEstimateItem.mockReturnValueOnce(deletion.promise);
-    let undo!: Promise<void | boolean>;
+    let undo!: ReturnType<EstimateEditorHistoryCommand["undo"]>;
     await act(async () => { undo = command.undo({ isCurrentScope: () => true }); });
     act(() => harness.document.setDraftItems((items) => items.map((item) => ({ ...item, title: "Saisie après annulation" }))));
     await act(async () => {
@@ -372,7 +372,7 @@ describe("document-owned structure transitions", () => {
       const harness = await inserted();
       const answer = createDeferred<{ id: string; updated_at: string }>();
       harness.undoV3Insertion.mockReturnValueOnce(answer.promise);
-      let undo!: Promise<void | boolean>;
+      let undo!: ReturnType<EstimateEditorHistoryCommand["undo"]>;
       await act(async () => { undo = Promise.resolve(harness.run("undo")); });
       const newer = { ...harness.line, title: "Lue après l’annulation", position: 1 };
       act(() => harness.acceptServerRead([newer], "2026-10-28T10:00:00.123460Z"));
@@ -413,7 +413,7 @@ describe("document-owned structure transitions", () => {
     const command = readHistoryCommand(harness.pushHistoryCommand);
     const deletion = createDeferred<{ versionToken: { id: string; updated_at: string }; deletedIds: string[] }>();
     clientMocks.deleteEstimateItem.mockReturnValueOnce(deletion.promise);
-    let undo!: Promise<void | boolean>;
+    let undo!: ReturnType<EstimateEditorHistoryCommand["undo"]>;
     await act(async () => { undo = command.undo({ isCurrentScope: () => true }); });
     act(() => harness.acceptServerRead(confirmedRows.map((item) => item.id === inserted.id
       ? { ...item, title: "Titre confirmé plus récent" } : item), "2026-10-28T10:00:00.123459Z"));

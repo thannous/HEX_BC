@@ -5,7 +5,8 @@ import { useCallback, useState, useSyncExternalStore } from "react";
 export const DEFAULT_UNDO_REDO_MAX_STACK_SIZE = 50;
 
 export type UndoRedoCommand = {
-  undo: () => Promise<void | boolean>;
+  /** "obsolete": nothing was undone and nothing ever will be; the command leaves the history, the older ones stay. */
+  undo: () => Promise<void | boolean | "obsolete">;
   redo: () => Promise<void | boolean>;
 };
 
@@ -212,7 +213,11 @@ export function createUndoRedoStore<
       }
 
       try {
-        if ((await command.undo()) === false) return false;
+        const outcome = await command.undo();
+        if (outcome === "obsolete") {
+          setState({ ...state, stack: state.stack.filter((_, index) => index !== commandIndex), pointer: commandIndex });
+        }
+        if (outcome === false || outcome === "obsolete") return false;
       } catch {
         return false;
       }
