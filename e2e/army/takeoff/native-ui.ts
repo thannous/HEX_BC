@@ -7,7 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 import { describe, expect, type JsonValue } from "e2e";
 
 import { apiRequest, armyTest, createEstimateViaWizard as createWizard, ownEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
-import { seedLegacyAffaire } from "../local/engine-v3-creators-support";
+import { seedAffaire } from "../local/engine-v3-creators-support";
 
 type RequestOptions = { data?: unknown; headers?: Record<string, string>; failOnStatusCode?: boolean;
   multipart?: Record<string, string | { name: string; mimeType: string; buffer: Buffer }> };
@@ -37,8 +37,9 @@ export async function nativeEstimateOwner() {
   return { userId, tenantId: data.tenant_id };
 }
 
-export async function seedHistoricalEstimate({ army }: Pick<NativeUi, "army">, { projectName, title }: { projectName: string; title: string }) {
-  return seedLegacyAffaire(army, await nativeEstimateOwner(), `${army.runPrefix} ${projectName}`, { title });
+/** An affaire of the account with an empty draft that sells at cost. */
+export async function seedEstimate({ army }: Pick<NativeUi, "army">, { projectName, title }: { projectName: string; title: string }) {
+  return seedAffaire(army, await nativeEstimateOwner(), `${army.runPrefix} ${projectName}`, { title });
 }
 
 export async function extractProjectId(page: NativeUi, versionId: string) {

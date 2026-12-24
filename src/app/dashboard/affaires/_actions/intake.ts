@@ -166,9 +166,9 @@ async function startIntakeAiBatch(
 }
 
 export async function launchAffaireIntakeAnalysis(projectId: string, choice: IntakeAiChoice, phase: IntakeLaunchPhase) {
-  const { context, project } = await requireAffaireAccess(z.uuid().parse(projectId), "write");
   const requestedPhase = intakeLaunchPhaseSchema.parse(phase);
-  try {
+  const answer = await answerRefusal(async () => {
+    const { context, project } = await requireAffaireAccess(z.uuid().parse(projectId), "write");
     const result = launchOutcome.parse(await startIntakeAiBatch(createServiceRoleClient(), context, project.id, choice, false, requestedPhase));
     if (result.outcome === "needs_validation") return { message: "Validez les catégories des pièces avant de préparer le brief." };
     if (result.outcome === "nothing_waiting") return { message: requestedPhase === "brief" ? "Le brief est déjà à jour." : "Aucune pièce à classer." };
@@ -182,10 +182,8 @@ export async function launchAffaireIntakeAnalysis(projectId: string, choice: Int
     });
     revalidatePath(`/dashboard/affaires/${project.id}`);
     return { message: null };
-  } catch (error) {
-    if (error instanceof ApiError && error.status < 500) return { message: error.message };
-    throw error;
-  }
+  });
+  return { message: answer.message };
 }
 
 export async function reclassifyAffaireDocument(
@@ -243,9 +241,14 @@ export async function readAffaireIntakeRetryStatus(projectId: string, batchId: s
   return { finished: Boolean(batch.finished_at), message: batch.budget_stop_message };
 }
 
-export async function retryAffaireDocumentAnalysis(input: {
-  projectId: string; documentIds: string[]; firstAnalysisIds?: string[]; choice: IntakeAiChoice;
-}) {
+type RetryAnalysisInput = { projectId: string; documentIds: string[]; firstAnalysisIds?: string[]; choice: IntakeAiChoice };
+
+export async function retryAffaireDocumentAnalysis(input: RetryAnalysisInput) {
+  const answer = await answerRefusal(() => retryAnalysis(input));
+  return "ok" in answer ? { message: answer.message, failures: [], analyzedDocumentIds: [], batchId: null } : answer;
+}
+
+async function retryAnalysis(input: RetryAnalysisInput) {
   const projectId = z.uuid().parse(input.projectId);
   const documentIds = [...new Set(z.array(z.uuid()).min(1).parse(input.documentIds).map(id => id.toLowerCase()))];
   const firstAnalysisIds = new Set(z.array(z.uuid()).parse(input.firstAnalysisIds ?? []).map(id => id.toLowerCase()));
@@ -264,17 +267,11 @@ export async function retryAffaireDocumentAnalysis(input: {
   });
   const rulesOnly = input.choice.source === "rules_only" && !isIntakeDecisionsSelected();
   const driveOnly = documents.every(document => document.source_provider === "google_drive" && !document.storage_path);
-  let batchId: string;
-  try {
-    if (rulesOnly && !driveOnly && documentIds.some(id => !firstAnalysisIds.has(id))) {
-      throw badRequest("Choisissez une source IA disponible pour relancer l’analyse.");
-    }
-    const reservation = await startIntakeAiBatch(service, context, project.id, input.choice, true);
-    batchId = z.uuid().parse(reservation?.batch_id);
-  } catch (error) {
-    if (error instanceof ApiError && error.status < 500) return { message: error.message, failures: [], analyzedDocumentIds: [], batchId: null };
-    throw error;
+  if (rulesOnly && !driveOnly && documentIds.some(id => !firstAnalysisIds.has(id))) {
+    throw badRequest("Choisissez une source IA disponible pour relancer l’analyse.");
   }
+  const reservation = await startIntakeAiBatch(service, context, project.id, input.choice, true);
+  const batchId = z.uuid().parse(reservation?.batch_id);
 
   const scope = { projectId: project.id, tenantId: context.tenantId, payerId: context.userId };
   const readBatch = async () => {
@@ -451,13 +448,15 @@ export async function updateAffaireBrief(input: UpdateAffaireBriefInput) {
 /** The payer notice the brief's confirmation dialog shows, read when it opens; it changes nothing. */
 export async function readAffaireBriefChoices(input: { projectId: string; paymentChoice?: TakeoffPaymentChoice }) {
   const parsed = readAffaireBriefChoicesInputSchema.parse(input);
-  try {
-    return await readAffaireBriefChoicesServer(parsed);
-  } catch (cause) {
-    const refusal = takeoffPaymentRefusal(cause);
-    if (!refusal) throw cause;
-    return { ok: false, ...refusal } as const;
-  }
+  return answerRefusal(async () => {
+    try {
+      return await readAffaireBriefChoicesServer(parsed);
+    } catch (cause) {
+      const refusal = takeoffPaymentRefusal(cause);
+      if (!refusal) throw cause;
+      return { ok: false, ...refusal } as const;
+    }
+  });
 }
 
 export async function confirmAffaireBrief(input: ConfirmAffaireBriefInput) {
@@ -465,15 +464,17 @@ export async function confirmAffaireBrief(input: ConfirmAffaireBriefInput) {
   if (Boolean(parsed.plans.length) !== Boolean(parsed.framing)) {
     return { ok: false, code: "TAKEOFF_BRIEF_FRAMING_REQUIRED", message: "Validez les objectifs du métré avant de lancer l’analyse.", takeoff: null } as const;
   }
-  try {
-    const result = await confirmAffaireBriefServer(parsed);
-    revalidatePath("/dashboard/affaires");
-    revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
+  return answerRefusal(async () => {
+    try {
+      const result = await confirmAffaireBriefServer(parsed);
+      revalidatePath("/dashboard/affaires");
+      revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
 
-    return result;
-  } catch (cause) {
-    const refusal = takeoffPaymentRefusal(cause);
-    if (!refusal) throw cause;
-    return { ok: false, code: refusal.code, message: refusal.message, takeoff: null, reloadSettings: true } as const;
-  }
+      return result;
+    } catch (cause) {
+      const refusal = takeoffPaymentRefusal(cause);
+      if (!refusal) throw cause;
+      return { ok: false, code: refusal.code, message: refusal.message, takeoff: null, reloadSettings: true } as const;
+    }
+  });
 }

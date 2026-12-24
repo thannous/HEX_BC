@@ -859,9 +859,15 @@ describe("readDossierChangeSinceAnalysis", () => {
 // The gestures: the brief's confirmation records who pays, on this Mac, or why nobody does; a take-over and a relaunch.
 const NOTICE = "a".repeat(64);
 function gesture(input: { launchActive?: boolean; reply?: Record<string, unknown>; outcome?: string; replayed?: Record<string, unknown>;
-  mayPay?: boolean; action?: string; perPlan?: boolean; staleBrief?: { foundPlans: unknown[]; hint?: string } } = {}) {
+  mayPay?: boolean; action?: string; perPlan?: boolean; staleBrief?: { foundPlans: unknown[]; hint?: string };
+  crossed?: { code: string; times: number } } = {}) {
   const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
   const record = (fn: string, data: unknown) => (args: unknown) => { calls.push({ fn, args: args as Record<string, unknown> }); return { data, error: null }; };
+  let crossings = input.crossed?.times ?? 0;
+  const crossedFirst = (reply: ReturnType<typeof record>) => (args: unknown) => {
+    const answer = reply(args);
+    return crossings-- > 0 ? { data: null, error: { code: input.crossed!.code, message: "INTAKE_BRIEF_INPUT_CHANGED" } } : answer;
+  };
   const row = { request_id: REQUEST, state: "evaluating", reason_code: null, payer_id: PAYER, ...input.reply };
   const fake = createSupabaseFake({ rpc: {
     takeoff_launch_is_active: () => ({ data: input.launchActive !== false, error: null }),
@@ -871,8 +877,8 @@ function gesture(input: { launchActive?: boolean; reply?: Record<string, unknown
     takeoff_launch_request_action: () => ({ data: input.action ?? "none", error: null }),
     confirm_affaire_brief_plan_choice: input.staleBrief ? () => ({ data: null, error: {
       message: "INTAKE_ANALYSIS_REQUIRED", hint: input.staleBrief?.hint ?? "Lancez l’analyse pour actualiser le brief avant de confirmer.",
-    } }) : record("confirm", [{ outcome: input.outcome ?? "confirmed", ...row }]),
-    confirm_affaire_brief_framing: record("confirm_framing", [{ outcome: input.outcome ?? "confirmed", ...row }]),
+    } }) : crossedFirst(record("confirm", [{ outcome: input.outcome ?? "confirmed", ...row }])),
+    confirm_affaire_brief_framing: crossedFirst(record("confirm_framing", [{ outcome: input.outcome ?? "confirmed", ...row }])),
     takeoff_brief_plan_options: record("plan_options", input.staleBrief?.foundPlans ?? []),
     take_on_takeoff_launch_request: record("take_on", [{ outcome: input.outcome ?? "mandated", mandate_revision: 2, ...row }]),
     takeoff_payer_notice: record("notice", NOTICE),
@@ -957,6 +963,20 @@ describe("confirmAffaireBriefWithTakeoff", () => {
     expect(assertLocalChatGptHost).toHaveBeenCalledWith("example.test:8443", "https");
     expect(result.outcome).toBe("replayed");
     expect(calls("confirm_framing")).toEqual([expect.objectContaining({ p_framing: framing, p_replay_only: true, p_notice: null })]);
+  });
+
+  it.each(["40001", "40P01"])("confirms once a write that crossed it on the affaire is over (%s)", async (code) => {
+    const { calls } = gesture({ crossed: { code, times: 1 } });
+    expect((await confirm("engineer")).outcome).toBe("confirmed");
+    const [first, second] = calls("confirm");
+    expect(calls("confirm")).toHaveLength(2);
+    // The same command, on the revision the member saw: a brief that changed meanwhile is still refused.
+    expect(second).toEqual(first);
+  });
+
+  it("says the dossier is busy when the writes on the affaire do not end", async () => {
+    gesture({ crossed: { code: "40001", times: Infinity } });
+    expect(await confirm("engineer")).toEqual({ outcome: "busy", takeoff: null });
   });
 
   it("lets the database decide who may confirm under the member's verified session claims", async () => {

@@ -20,13 +20,9 @@ const KEPT: Record<string, number> = {
 };
 /** Seeds to move to engine 3, or to delete with the engine 1 behaviour they prove. This list only gets shorter. */
 const TO_MOVE: Record<string, number> = {
-  // The takeoff journeys write their lines through the API of the database, which engine 3 refuses.
-  "e2e/army/critical/takeoff-protective-quantities.e2e.ts": 1,
-  "e2e/army/local/engine-v3-takeoff-journey.ts": 1,
-  "e2e/army/takeoff/affaire-pilotage-panel.e2e.ts": 2,
-  "e2e/army/takeoff/cockpit-command-bar.e2e.ts": 1,
-  "e2e/army/takeoff/native-ui.ts": 1,
-  "e2e/army/takeoff/takeoff-dpgf-review.e2e.ts": 6,
+  // Each waits for the fix of an engine 3 defect: applying a suggested price is refused, and retaining an offer clears
+  // the supply type of the line.
+  "e2e/army/takeoff/takeoff-dpgf-review.e2e.ts": 1,
   "e2e/army/takeoff/team-b-user-stories.e2e.ts": 1,
   // What they prove is engine 1 itself: its totals, its limits, its guards.
   "e2e/army/extended/connected-support.ts": 1,
@@ -49,7 +45,7 @@ const TO_MOVE: Record<string, number> = {
 const SEEDS = [
   /\bseedVersion\(1\b/g,
   /(?<!function )\bseedLegacy(?:Affaire|VersionInAffaire)\(/g,
-  /(?<!function )\b(?:seedHistoricalEstimate|connectedHistoricalEstimate|insertLegacyV1Draft)\(/g,
+  /(?<!function )\b(?:connectedHistoricalEstimate|insertLegacyV1Draft)\(/g,
   /\bhistorical:\s*true\b/g,
   // A condition on the engine reads a version, it does not create one.
   /(?<!\b(?:where|and)\s+(?:\w+\.)?)\bcalc_engine_version["']?\s*[:=]\s*1\b/gi,

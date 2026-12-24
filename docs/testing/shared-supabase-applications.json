@@ -2510,6 +2510,21 @@
         "Avis de sécurité inchangés, mêmes objets avant et après.",
         "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "Base partagée · déclencheurs du radar des risques, une seule lecture du devis (#1758)",
+      "migrations": [
+        "20261224092000_radar_scope_triggers_read_once"
+      ],
+      "checks": [
+        "Après fusion dans main (b736bafc3). Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 642 à 643 entrées, version distante 20261224094652. Taille et SHA-256 du SQL enregistré identiques au fichier Git : 2973 octets, 38c932874a066ac7870ca0c8ed21474d47c6108c5010c6f5167ec0b2ef4e993f. Empreinte des 642 autres entrées inchangée.",
+        "Les deux déclencheurs d'insertion appellent private.assign_radar_row_scope ; les deux déclencheurs de mise à jour gardent les anciennes fonctions et ne tournent que si le devis, l'affaire ou l'entreprise change. La nouvelle fonction est réservée à postgres, search_path vide. Les sept politiques d'accès des deux tables sont toujours en place.",
+        "Aucune ligne réécrite : la base ne contenait aucune alerte ni aucune preuve.",
+        "Avis de sécurité inchangés, mêmes objets avant et après.",
+        "Déclencheurs non exécutés sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }

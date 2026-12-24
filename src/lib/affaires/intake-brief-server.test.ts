@@ -269,6 +269,15 @@ describe("affaire intake server brief regressions", () => {
       projectId: PROJECT_ID, expectedUpdatedAt: "2026-01-01T00:00:00.000Z", notice: null }));
   });
 
+  it("refuses a confirmation while the dossier is being written, in words about the dossier", async () => {
+    const { context } = createSupabaseContext();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    const { confirmAffaireBriefWithTakeoff } = await import("@/lib/takeoff/launch-request-server");
+    vi.mocked(confirmAffaireBriefWithTakeoff).mockResolvedValueOnce({ outcome: "busy", takeoff: null });
+    await expect(confirmAffaireBrief({ plans: [], projectId: PROJECT_ID, expectedUpdatedAt: "2026-01-01T00:00:00.000Z" }))
+      .rejects.toMatchObject({ status: 409, message: "Le dossier est en cours de mise à jour. Actualisez-le, puis confirmez à nouveau." });
+  });
+
   it.each([undefined, "2026-03-05T07:00:00.000Z"])("requires the revision that was edited for a change of object (%s)", async expectedUpdatedAt => {
     const { context, rpc } = createSupabaseContext();
     vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);

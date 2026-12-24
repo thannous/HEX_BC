@@ -363,6 +363,11 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
     await expect(drawer.getByRole("button", "Analyser les pièces (1)", { exact: true })).toHaveCount(0);
     const pdfPreview = drawer.getByRole("region", "Aperçu PDF", { exact: true });
     await expect(pdfPreview.getByRole("img", "sample-plan.pdf — page 1", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    // The drawer slides in from the right edge: a point aimed at before it rests is not where the plan ends up.
+    await expect.poll(() => browser.evaluate(() => {
+      const right = document.querySelector(".affaire-documents-drawer")!.getBoundingClientRect().right;
+      return Math.abs(right - document.documentElement.clientWidth) < 1;
+    })).toBe(true);
     const point = await browser.evaluate(() => {
       const rect = document.querySelector(".affaire-documents-drawer .document-pdf-pages")!.getBoundingClientRect();
       return { x: rect.left + rect.width / 2, y: rect.top + Math.min(80, rect.height / 2) };

@@ -239,6 +239,33 @@ export function seedAffaire(army: ArmyState, owner: V3Owner, projectName: string
   return seedVersion(3, army, owner, randomUUID(), projectName, `${army.runPrefix} ancre`, version);
 }
 
+export type DpgfLine = { id: string; title: string; quantity: number; unit_code: string; position: number;
+  source_file_name: string; source_page: number; source_metadata: Record<string, unknown>;
+  unit_price_ht_cents?: number; tax_rate_bp?: number };
+
+/** A section and its lines as a DPGF import leaves them: only the writer of the version stores them, then the engine prices them. */
+export async function seedDpgfLines(versionId: string, title: string, lines: readonly DpgfLine[]) {
+  if (![versionId, ...lines.map((line) => line.id)].every((id) => UUID.test(id))) throw new Error("Invalid DPGF line identity.");
+  const sectionId = randomUUID();
+  const data = `convert_from(decode('${Buffer.from(JSON.stringify({ title, lines })).toString("hex")}', 'hex'), 'UTF8')::jsonb`;
+  await querySql(`BEGIN;
+SELECT set_config('miaouffrage.estimate_v3_writer', '${versionId}', true);
+INSERT INTO public.estimate_items (id, tenant_id, version_id, item_type, position, title)
+SELECT '${sectionId}', v.tenant_id, v.id, 'section', 1, ${data} ->> 'title'
+FROM public.estimate_versions v WHERE v.id = '${versionId}';
+INSERT INTO public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, quantity, unit_code,
+  unit_price_ht_cents, tax_rate_bp, k_fo, fo_provision, h_mo, h_mo_per_unit, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents,
+  line_total_ttc_cents, source_provider, source_file_name, source_page, source_metadata)
+SELECT line.id, v.tenant_id, v.id, '${sectionId}', 'line', line.position, line.title, line.quantity, line.unit_code,
+  COALESCE(line.unit_price_ht_cents, 0), COALESCE(line.tax_rate_bp, 2000), 1, 1, 0, 0, 1, 0, 0, 0, 0,
+  'dpgf', line.source_file_name, line.source_page, line.source_metadata
+FROM public.estimate_versions v, jsonb_populate_recordset(null::public.estimate_items, ${data} -> 'lines') line
+WHERE v.id = '${versionId}';
+SELECT public.estimate_v3_complete_entry_for_writer('${versionId}', array[${lines.map((line) => `'${line.id}'`).join(", ")}]::uuid[]);
+COMMIT;`);
+  return sectionId;
+}
+
 export function seedLegacyAffaire(army: ArmyState, owner: V3Owner, projectName: string, version: Record<string, unknown> = {}) {
   return seedVersion(1, army, owner, randomUUID(), projectName, `${army.runPrefix} ancre historique`, version);
 }
