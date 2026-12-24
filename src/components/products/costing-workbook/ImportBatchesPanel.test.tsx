@@ -112,6 +112,15 @@ describe("ImportBatchesPanel", () => {
     vi.restoreAllMocks();
   });
 
+  it("opens just the selected batch of drafts", async () => {
+    const ids = [batch({}).id, "b0000000-0000-4000-8000-000000000009"];
+    batches = ids.map(id => batch({ id }));
+    renderPanel();
+    const links = await screen.findAllByRole("link", { name: "Voir les brouillons" });
+    expect(links.map(link => link.getAttribute("href"))).toEqual(ids.map(id =>
+      `/dashboard/products?catalogue_status=draft&import_batch=${id}`));
+  });
+
   it("validates the complete drafts of an import together, and says how many stay to complete (1, 3)", async () => {
     const user = userEvent.setup();
     const { onChanged } = renderPanel();
@@ -188,7 +197,7 @@ describe("ImportBatchesPanel", () => {
 
     expect(within(articles).getByText("Annulé, 40 articles gardés")).toBeVisible();
     expect(articles).toHaveTextContent("40 articles, dont 38 encore en brouillon");
-    expect(within(articles).getByRole("link", { name: "Voir les brouillons" })).toHaveAttribute("href", "/dashboard/products?catalogue_status=draft");
+    expect(within(articles).getByRole("link", { name: "Voir les brouillons" })).toHaveAttribute("href", `/dashboard/products?catalogue_status=draft&import_batch=${KEPT}`);
     // Nothing is left to undo: the undo already removed what it could.
     expect(within(articles).queryByRole("button", { name: "Annuler l’import" })).not.toBeInTheDocument();
     expect(within(references).getByText("Annulé, 3 références gardées")).toBeVisible();

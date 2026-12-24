@@ -315,7 +315,7 @@ export function ImportBatchesPanel({ batches, draftsHref, shown, bare = false }:
                 <div className="flex flex-wrap items-center gap-2">
                   {articles && batch.open > 0 ? (
                     <>
-                      <Link className={buttonVariants({ variant: "link", size: "sm" })} href={draftsHref}>Voir les brouillons</Link>
+                      <Link className={buttonVariants({ variant: "link", size: "sm" })} href={`${draftsHref}&import_batch=${encodeURIComponent(batch.id)}`}>Voir les brouillons</Link>
                       {isAdmin && !undoInProgress ? (
                         <Button variant="outline" size="sm" loading={working === batch.id} disabled={busy} onClick={() => void validate(batch)}>
                           Valider les brouillons complets
