@@ -46,11 +46,23 @@ begin
       and prior.source->>'content_hash' ~ '^[0-9a-f]{64}$'
       and (s.source->>'content_hash' is null or s.source->>'content_hash'=prior.source->>'content_hash')
     order by r.admitted_at desc,r.id desc limit 1
-  -- The confirmation checks the scales of the plans it keeps, never those of a plan left out: drawn on other bytes, they
-  -- leave the plan out, to be confirmed again.
+  -- The confirmation checks the scales and zones of the plans it keeps, never those of a plan left out: one it would
+  -- refuse today stays out, to be confirmed again, instead of being misread or blocking another plan's relaunch.
   ) proof on not exists (select from (values
     (case when s.source#>'{sheet_scales,pages}' <> '[]' then s.source#>>'{sheet_scales,sha256}' end), (s.source#>>'{view_scales,sha256}'),
-    (s.source#>>'{drawing_view,scaleSheets,sha256}')) scales(sha256) where scales.sha256 <> proof.source->>'content_hash');
+    (s.source#>>'{drawing_view,scaleSheets,sha256}')) scales(sha256) where scales.sha256 <> proof.source->>'content_hash')
+  -- One scale decision a page: a located sheet has none of its own, any other measures at least one of its frames.
+  and not exists (select from jsonb_array_elements(s.source#>'{view_scales,sheets}') v(sheet)
+    cross join lateral jsonb_build_array(jsonb_build_object('page',v.sheet->'page')) same(page)
+    where s.source#>'{sheet_scales,pages}' @> same.page or case when v.sheet->>'reading'='combined'
+      then s.source#>'{drawing_view,scaleSheets,sheets}' @> same.page else not v.sheet->'zones' @> '[{"include":true}]' end)
+  -- Its zones are drawn on these bytes, on a page still retained (no page listed: all of them).
+  and not exists (select from jsonb_array_elements(seal#>'{preparation,scope,plan_areas}') a(area)
+    where a.area->>'document_id'=s.source->>'document_id' and (a.area->>'source_sha256'<>proof.source->>'content_hash'
+      or (s.source->'pages'<>'[]' and not s.source->'pages' @> (a.area->'page'))))
+  -- « Zones et exclusions » without a zone to measure is refused too.
+  and (s.source->>'plan_scope' is distinct from 'zone' or coalesce(seal#>'{preparation,scope,plan_areas}' @>
+    jsonb_build_array(jsonb_build_object('document_id',s.source->'document_id','mode','include')),false));
   return jsonb_set(seal,'{preparation,sources}',restored);
 end;
 $$;

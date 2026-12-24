@@ -609,6 +609,21 @@ create function pg_temp.restored(change jsonb default '{}', setup text[] default
     b->'pages', b ? 'selected_in_plan_set') from (select public.read_takeoff_plan_preparation(pg_temp.f(%s),pg_temp.f(%s),2)
     #>'{preparation,sources,1}') r(b)$q$, tenant, project), array[pg_temp.skipped_plan_options(change)] || setup)
 $$;
+-- Plan B's scales on its attested bytes: the member's sheet 7, the dossier's sheet and the one scaled whole.
+create function pg_temp.sheet_scales(reading text, measured boolean, dossier integer, whole integer) returns jsonb language sql immutable as $$
+  select jsonb_build_object(
+    'view_scales',jsonb_build_object('sha256',sha,'sheets',jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('page',7,
+      'reading',reading,'zones',jsonb_build_array(jsonb_build_object('include',measured)))))),
+    'drawing_view',jsonb_build_object('scaleSheets',jsonb_build_object('sha256',sha,'sheets',jsonb_build_array(jsonb_build_object('page',dossier)))),
+    'sheet_scales',jsonb_build_object('sha256',sha,'pages',jsonb_build_array(jsonb_build_object('page',whole))))
+  from (select pg_temp.digest(pg_temp.plan(1))) d(sha)
+$$;
+-- A zone drawn on plan B's page 7 and its attested bytes, but for what differs.
+create function pg_temp.zone_sql(change jsonb) returns text language sql immutable as $$
+  select format($u$update public.takeoff_preparations set confirmed_snapshot=jsonb_set(confirmed_snapshot,'{preparation,scope}',%L)
+    where project_id=pg_temp.f(20)$u$, jsonb_build_object('plan_areas',jsonb_build_array(jsonb_build_object('document_id',pg_temp.plan(1),
+      'source_sha256',pg_temp.digest(pg_temp.plan(1)),'page',7,'mode','include') || change)))
+$$;
 -- The affaire's requests, as an earlier relaunch of plan B left them: its own copy active, never confirmed.
 create function pg_temp.unconfirmed_requests(requests text) returns text[] language sql immutable as $$
   select array['set local session_replication_role = replica', format($u$update public.takeoff_launch_requests r set preparation_snapshot =
@@ -639,8 +654,27 @@ from (values
   (jsonb_build_object('view_scales',jsonb_build_object('sha256',repeat('c',64))),'view scales drawn on other bytes keep it out'),
   (jsonb_build_object('view_scales',jsonb_build_object('sha256',pg_temp.digest(pg_temp.plan(1))),
     'drawing_view',jsonb_build_object('scaleSheets',jsonb_build_object('sha256',repeat('c',64)))),
-    'the dossier''s scales drawn on other bytes keep it out, whatever the preparation''s own')
+    'the dossier''s scales drawn on other bytes keep it out, whatever the preparation''s own'),
+  (pg_temp.sheet_scales('combined',false,7,8),'a sheet located by the member and scaled in the dossier since keeps it out'),
+  (pg_temp.sheet_scales(null,true,8,7),'a sheet with its own scales and another for the whole sheet keeps it out'),
+  (pg_temp.sheet_scales(null,false,8,8),'a sheet none of whose frames is measured keeps it out'),
+  ('{"plan_scope":"zone"}','a plan to measure by zone without any zone stays out')
 ) as refused(change,what);
+select is(pg_temp.restored(change),'true true t [7] f',what)
+from (values
+  (pg_temp.sheet_scales('combined',false,8,8),'a located sheet comes back with it when the other scales are on other pages'),
+  (pg_temp.sheet_scales(null,true,7,8),'and so do the member''s scales, which replace the dossier''s on their sheet')
+) as kept(change,what);
+select is(pg_temp.restored(change::jsonb,array['set local session_replication_role = replica',pg_temp.zone_sql(zone::jsonb)]),expected,what)
+from (values
+  ('{}','{}','true true t [7] f','a zone drawn on its bytes, on a page still retained, comes back with it'),
+  ('{"plan_scope":"zone"}','{}','true true t [7] f','and answers the choice to measure by zone'),
+  ('{"pages":[]}','{"page":2}','true true t [] f','a plan read whole retains the page of any zone'),
+  ('{}','{"page":2}','false false f [7] t','a zone on a page no longer retained keeps it out'),
+  ('{}',jsonb_build_object('source_sha256',repeat('c',64)),'false false f [7] t','a zone drawn on other bytes keeps it out'),
+  ('{}',jsonb_build_object('source_sha256',repeat('c',64),'document_id',pg_temp.plan(0)),'true true t [7] f',
+    'another plan''s zone does not')
+) as zones(change,zone,expected,what);
 select is(pg_temp.restored(jsonb_build_object('sheet_scales',jsonb_build_object('sha256',pg_temp.digest(pg_temp.plan(1)),
     'pages','[{"page":7}]'::jsonb))),'true true t [7] f','scales read on its attested bytes come back with it');
 -- The same options in another affaire, then in another company: neither has a request of its own.
