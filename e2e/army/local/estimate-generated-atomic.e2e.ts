@@ -57,19 +57,21 @@ for (const label of ["existing", "fallback"]) {
     try {
       const empty = await readEstimate(browser, s.versionId);
       expect(empty.items.map((item) => item.id)).toEqual([s.sectionId]);
-      expect([empty.version.calc_engine_version, empty.version.discount_bp, ...totals(empty.version)]).toEqual([1, 1667, 0, 0, 0]);
+      expect([empty.version.calc_engine_version, empty.version.discount_bp, ...totals(empty.version)]).toEqual([3, 1667, 0, 0, 0]);
       for (const [index, name] of ["A", "B"].entries()) {
         const before = await readEstimate(browser, s.versionId);
         const body = { item_type: "line", line_nature: "supply_only", parent_id: s.sectionId, position: index + 1,
-          title: `WFC02 ${label} ${name}`, description: "u", quantity: 1, unit_price_ht_cents: 3,
-          tax_rate_bp: index === 0 ? 2000 : 0, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1, source_provider: "manual" };
+          title: `WFC02 ${label} ${name}`, unit_code: "u", pricing_status: "priced", quantity: 1, unit_price_ht_cents: index === 0 ? 2 : 4,
+          tax_rate_bp: index === 0 ? 2000 : 0, k_fo: 1, k_fo_manual: true, h_mo_per_unit: 0, h_mo_majoration: 1, k_mo: 1, source_provider: "manual" };
         const result = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${s.versionId}/items`, body, { "if-match": before.version.updated_at });
         await recordEvidence(army, `wfc02-${label}-create-${name}`, { body, result });
         expect(result.status).toBe(201); expect(result.body.ok).toBe(true);
       }
       initial = await readEstimate(browser, s.versionId);
+      // 2 + 4 = 6 cents; 16,67 % of 6 = 1,0002, so 1 cent off. It goes to B (4/6 of a cent against 2/6 for A), which
+      // leaves 2 and 3 cents. VAT on A: 20 % of 2 = 0,4, so 0.
       expect(totals(initial.version)).toEqual([5, 0, 5]);
-      expect(initial.items.filter((item) => item.item_type === "line").sort((a, b) => a.position - b.position).map((item) => item.line_total_ht_cents)).toEqual([3, 3]);
+      expect(initial.items.filter((item) => item.item_type === "line").sort((a, b) => a.position - b.position).map((item) => item.line_total_ht_cents)).toEqual([2, 3]);
     } finally {
       const released = await changeLock(browser, s.versionId, true);
       await recordEvidence(army, `wfc02-${label}-setup-release`, released);

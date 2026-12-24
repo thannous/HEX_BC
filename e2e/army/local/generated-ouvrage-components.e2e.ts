@@ -1,5 +1,5 @@
 import { expect } from "e2e";
-import { seedLegacyAffaire } from "./engine-v3-creators-support";
+import { seedAffaire } from "./engine-v3-creators-support";
 import { armyTest, ownEstimate, readEstimate, recordEvidence } from "../critical/fixtures";
 import { actualComponentAction, amounts, applyComponents, componentArticle, componentDecision, componentExports, componentSection,
   openComponents, prepareComponents, saveComponents, type PreparedComponents, type Ui } from "./generated-ouvrage-components-support";
@@ -55,7 +55,7 @@ function assertLibraryProvenance(lines: Json[], assemblyId: unknown, library: Js
     expect(origin).toBeDefined(); const item = library.find((row) => row.id === origin?.assembly_item_id); expect(item).toBeDefined();
     expect(item!.assembly_id).toBe(assemblyId); expect(seen.has(item!.id)).toBe(false); seen.add(item!.id);
     expect(line.source_metadata).toEqual({ kind: "assembly_library", library_origin: { assembly_id: assemblyId, assembly_item_id: item!.id, source_metadata: item!.source_metadata } });
-    expect([line.title, line.description, line.quantity, line.unit_price_ht_cents, line.h_mo, line.k_fo, line.k_mo, line.labor_role_id])
+    expect([line.title, line.unit_code, line.quantity, line.unit_price_ht_cents, line.h_mo, line.k_fo, line.k_mo, line.labor_role_id])
       .toEqual([item!.title, item!.unit, item!.default_quantity, item!.cost_type === "labor" ? 0 : item!.unit_cost_ht_cents, item!.h_mo, item!.k_fo, item!.k_mo, item!.labor_role_id]);
   }
 }
@@ -407,7 +407,7 @@ if (selection === "full") {
       const before = await p.capture("zero-labor-review"); expect(before.objects.components.find((r) => r.id === p.s.components[1].componentId)?.unit_cost_ht_cents).toBe(0);
       const reply = await applyComponents(ui, p); expect(reply.records[0].ok).toBe(true);
       assertComposition(await p.capture("zero-labor-applied"), p, [8000, 1600, 9600], 8000);
-      const fresh = await seedLegacyAffaire(ui.army, p.fixture.owner, `${ui.army.runPrefix}-GC02-REUSE`);
+      const fresh = await seedAffaire(ui.army, p.fixture.owner, `${ui.army.runPrefix}-GC02-REUSE`);
       await reuse(ui, p, fresh.versionId, fresh.projectId, [8000, 1600, 9600]);
     } finally { await p.close(); }
   });

@@ -131,7 +131,7 @@ async function assertCounts(browser: Browser, army: ArmyState, label: string, co
 function sourceValues(source: Awaited<ReturnType<typeof readEstimate>>) {
   return source.items.map((item) => ({ id: item.id, parentId: item.parent_id, position: item.position,
     title: item.title, quantity: item.quantity, price: item.unit_price_ht_cents, taxRate: item.tax_rate_bp,
-    productId: item.product_id, selectedPriceId: item.selected_supplier_price_id, description: item.description,
+    productId: item.product_id, selectedPriceId: item.selected_supplier_price_id, unit: item.unit_code,
   })).sort((left, right) => left.id.localeCompare(right.id));
 }
 
@@ -154,7 +154,10 @@ readinessTest("local purchase readiness counts remaining blocked and transferred
   const lock = await apiRequest(browser, "POST", `/api/estimates/${fixture.versionId}/lock`, undefined, lockHeaders);
   await recordEvidence(army, "readiness-lock", { lock });
   expect(lock.status).toBe(201);
-  const mutation = await apiRequest(browser, "PATCH", `/api/estimates/${fixture.versionId}/items`, { id: half.lineId, quantity: 0.5 }, lockHeaders);
+  const setHalf = async (quantity: number) => apiRequest(browser, "POST", `/api/estimates/${fixture.versionId}/batch`,
+    { operation_key: randomUUID(), operations: [{ op: "update", id: half.lineId, data: { quantity } }] },
+    { ...lockHeaders, "if-match": (await readEstimate(browser, fixture.versionId)).version.updated_at });
+  const mutation = await setHalf(0.5);
   await recordEvidence(army, "readiness-quantity-mutation", { mutation });
   expect(mutation.status).toBe(200);
   const blocked = await preview(browser, fixture, army);
@@ -166,7 +169,7 @@ readinessTest("local purchase readiness counts remaining blocked and transferred
   await expect(panel.getByText(blocked.blocked_lines[0].reason_detail ?? "Conditions fournisseur à revalider", { exact: true })).toBeVisible();
   await assertCounts(browser, army, "readiness-below-minimum", blocked.summary, "Partiellement prêt");
 
-  const restore = await apiRequest(browser, "PATCH", `/api/estimates/${fixture.versionId}/items`, { id: half.lineId, quantity: half.quantity }, lockHeaders);
+  const restore = await setHalf(half.quantity);
   await recordEvidence(army, "readiness-quantity-restoration", { restore });
   expect(restore.status).toBe(200);
   await browser.reload();
@@ -177,7 +180,7 @@ readinessTest("local purchase readiness counts remaining blocked and transferred
   expect(restored.groups[0]).toMatchObject({ total_ht_cents: 1636, total_tax_cents: 327, total_ttc_cents: 1963 });
   for (const line of fixture.lines.filter((line) => line.label !== "integer")) {
     expect(restored.groups[0].lines.find((entry) => entry.item_id === line.lineId)).toMatchObject({
-      quantity: line.quantity, unit: "m", unit_price_ht_cents: line.price,
+      quantity: line.quantity, unit: "ml", unit_price_ht_cents: line.price,
     });
   }
   await screen.getByLabel("Chantier de livraison", { exact: true }).selectOption({ value: fixture.deliverySiteId });
@@ -200,7 +203,7 @@ readinessTest("local purchase readiness counts remaining blocked and transferred
   for (const line of fixture.lines.filter((line) => line.label !== "integer")) {
     expect(order.body.data.items.find((item) => item.source_estimate_item_id === line.lineId)).toMatchObject({
       reference: line.reference, product_id: line.productId, source_selected_supplier_price_id: line.priceId,
-      quantity: line.quantity, unit: "m", price_unit: "m", unit_price_ht_cents: line.price,
+      quantity: line.quantity, unit: "ml", price_unit: "ml", unit_price_ht_cents: line.price,
       line_total_ht_cents: line.ht, line_tax_cents: line.tax, line_total_ttc_cents: line.ttc,
     });
   }

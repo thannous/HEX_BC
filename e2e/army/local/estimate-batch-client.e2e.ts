@@ -1,4 +1,4 @@
-import { seedLegacyAffaire } from "./engine-v3-creators-support";
+import { seedAffaire } from "./engine-v3-creators-support";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Browser } from "@e2e-dev/web";
@@ -66,15 +66,15 @@ async function lock(browser: Browser, versionId: string, release = false) {
 async function prepare(ui: Ui, label: string, bodies: Json[]) {
   const fixture = await owner();
   await ui.app.open("/dashboard/estimates");
-  const { projectId, versionId } = await seedLegacyAffaire(ui.army, fixture.owner,
+  const { projectId, versionId } = await seedAffaire(ui.army, fixture.owner,
     `${fixture.prefix}-${ui.army.runPrefix}-${label}`, { title: label });
-  await recordEvidence(ui.army, `${label}-historical-version`, { projectId, versionId });
+  await recordEvidence(ui.army, `${label}-seeded-version`, { projectId, versionId });
   const acquired = await lock(ui.browser, versionId);
   expect([acquired.status, acquired.ok, acquired.current, acquired.versionMatches, acquired.sessionMatches]).toEqual([201, true, true, true, true]);
   const items: ArmyItem[] = [];
   try {
     const initial = await readEstimate(ui.browser, versionId);
-    expect(initial.items).toHaveLength(0); expect(initial.version.calc_engine_version).toBe(1);
+    expect(initial.items).toHaveLength(0); expect(initial.version.calc_engine_version).toBe(3);
     const sectionResponse = await apiRequest<Envelope<{ item: ArmyItem }>>(ui.browser, "POST", `${apiBase(versionId)}/items`, {
       item_type: "section", title: `${label} lot`, position: 1,
     }, { "if-match": initial.version.updated_at });
@@ -83,7 +83,7 @@ async function prepare(ui: Ui, label: string, bodies: Json[]) {
     for (const [index, raw] of bodies.entries()) {
       const state = await readEstimate(ui.browser, versionId);
       const body = { item_type: "line", parent_id: section.id, title: `${label} ligne ${index + 1}`, position: index + 1,
-        description: "u", quantity: 2, unit_price_ht_cents: 1000, tax_rate_bp: 2000, k_fo: 1, h_mo: 0, k_mo: 1,
+        unit_code: "u", pricing_status: "priced", quantity: 2, unit_price_ht_cents: 1000, tax_rate_bp: 2000, k_fo: 1, k_fo_manual: true, h_mo_per_unit: 0, k_mo: 1,
         labor_role_id: null, source_provider: "manual", ...raw };
       const response = await apiRequest<Envelope<{ item: ArmyItem }>>(ui.browser, "POST", `${apiBase(versionId)}/items`, body, { "if-match": state.version.updated_at });
       await recordEvidence(ui.army, `${label}-line-${index + 1}`, { body, response });
@@ -272,20 +272,23 @@ for (const [code, fault] of [["BC01", "lost"], ["BC02", "malformed"]] as const) 
   });
 }
 
-armyTest("BC03 delete and real UI undo preserve split labor fields and default majoration through the create client", options, async ({ app, screen, browser, army }) => {
+armyTest("BC03 delete and real UI undo preserve split labor fields and default majoration through the batch", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const fixture = await owner();
   await ui.app.open("/dashboard/estimates");
   const flag = await apiRequest<Envelope<Json>>(ui.browser, "PATCH", "/api/feature-flags", { tenant_id: fixture.owner.tenantId, flag_key: "EST_031_LABOR_SPLIT", enabled: true });
   await recordEvidence(ui.army, "BC03-split-flag", flag);
   expect(flag.status).toBe(200); expect(flag.body.ok).toBe(true);
-  const split = { h_mo_atelier: 1, k_mo_atelier: 1.25, labor_role_atelier_id: fixture.owner.laborRoleId,
-    h_mo_chantier: 2, k_mo_chantier: 0.75, labor_role_chantier_id: fixture.owner.laborRoleId };
+  // 2 u at 10,00 €, 40,00 €/h: labour per unit (0,5 h × 1,25 + 1 h × 0,75) × 40 = 55,00 €, 60,50 € with the 1,1 increase.
+  // Line 1: 2 × 70,50 = 141,00 €; line 2: 2 × 65,00 = 130,00 €; 271,00 € in all, 54,20 € of VAT.
+  const split = { h_mo_atelier_per_unit: 0.5, k_mo_atelier: 1.25, labor_role_atelier_id: fixture.owner.laborRoleId,
+    h_mo_chantier_per_unit: 1, k_mo_chantier: 0.75, labor_role_chantier_id: fixture.owner.laborRoleId };
   const { versionId, items } = await prepare(ui, "BC03", [{ ...split, h_mo_majoration: 1.1 }, { ...split }]);
   const initial = await readEstimate(ui.browser, versionId);
   await recordEvidence(ui.army, "BC03-before-delete", { initial, expectedTotals: [27100, 5420, 32520] });
   expect(totals(initial.version)).toEqual([27100, 5420, 32520]);
-  const fields = ["parent_id", "position", "title", "description", "quantity", "unit_price_ht_cents", "tax_rate_bp", "k_fo", "h_mo", "k_mo", "labor_role_id",
+  const fields = ["parent_id", "position", "title", "unit_code", "pricing_status", "k_fo_manual", "h_mo_per_unit",
+    "h_mo_atelier_per_unit", "h_mo_chantier_per_unit", "quantity", "unit_price_ht_cents", "tax_rate_bp", "k_fo", "h_mo", "k_mo", "labor_role_id",
     "h_mo_atelier", "k_mo_atelier", "labor_role_atelier_id", "h_mo_chantier", "k_mo_chantier", "labor_role_chantier_id", "h_mo_majoration",
     "pu_ht_cents", "line_total_ht_cents", "line_tax_cents", "line_total_ttc_cents"];
   const values = (item: ArmyItem) => fields.map((field) => item[field]);
@@ -301,12 +304,15 @@ armyTest("BC03 delete and real UI undo preserve split labor fields and default m
       await ui.screen.getByTestId("estimate-editor-undo-button").click();
       await expect.poll(async () => (await readEstimate(ui.browser, versionId)).items.filter((entry) => entry.title === item.title).length, { timeout: 20_000 }).toBe(1);
       const state = await readEstimate(ui.browser, versionId), restored = state.items.find((entry) => entry.title === item.title)!;
-      const posts = observed.requests.filter((entry) => entry.method === "POST" && entry.pathname.endsWith("/items") && entry.body?.title === item.title);
+      // An engine 3 line is recreated by a batch of one creation, whose receipt lets the undo resume after a lost response.
+      const posts = observed.requests.filter((entry) => entry.method === "POST" && entry.pathname.endsWith("/batch"))
+        .map((entry) => entry.body?.operations as Array<{ op: string; data: Json }>)
+        .filter((operations) => operations.some((operation) => operation.op === "create" && operation.data.title === item.title));
       await recordEvidence(ui.army, `BC03-undo-${index + 1}`, { original: item, restored, posts, state });
       expect(restored.id === item.id).toBe(false); expect(values(restored)).toEqual(values(item));
-      expect(posts).toHaveLength(1);
-      const serializedFields = ["h_mo_atelier", "k_mo_atelier", "labor_role_atelier_id", "h_mo_chantier", "k_mo_chantier", "labor_role_chantier_id", "h_mo_majoration"];
-      expect(serializedFields.map((field) => posts[0].body?.[field])).toEqual(serializedFields.map((field) => item[field]));
+      expect(posts).toHaveLength(1); expect(posts[0]).toHaveLength(1);
+      const serializedFields = ["h_mo_atelier_per_unit", "k_mo_atelier", "labor_role_atelier_id", "h_mo_chantier_per_unit", "k_mo_chantier", "labor_role_chantier_id", "h_mo_majoration"];
+      expect(serializedFields.map((field) => posts[0][0].data[field])).toEqual(serializedFields.map((field) => item[field]));
       expect(totals(state.version)).toEqual([27100, 5420, 32520]);
     }
     await ui.browser.keyboard.press("Control+s"); await editorReady(ui, items[0].title);
@@ -346,7 +352,7 @@ armyTest("BC04 partial paste retains the committed first 100 rows after a real s
     await expect.poll(async () => (await probe(ui.browser)).entries.length, { timeout: 60_000 }).toBe(2);
     const replies = (await probe(ui.browser)).entries;
     const state = await readEstimate(ui.browser, versionId);
-    await recordEvidence(ui.army, "BC04-completed-chunks", { replies, state, expectedTotals: [10000, 2000, 12000], requests: observed.requests });
+    await recordEvidence(ui.army, "BC04-completed-chunks", { replies, state, expectedTotals: [10200, 2040, 12240], requests: observed.requests });
     expect(replies[0].request.operations).toHaveLength(100); expect(replies[1].request.operations).toHaveLength(1);
     expect(replies[0].response.status).toBe(200); expect(replies[0].response.body.data.committed).toBe(true);
     expect(replies[1].fault).toBe("second-parent"); expect(replies[1].sent.operation_key).toBe(replies[1].request.operation_key);
@@ -355,8 +361,11 @@ armyTest("BC04 partial paste retains the committed first 100 rows after a real s
     expect((replies[1].response.body.data.results as Array<{ status: string }>).some((result) => result.status === "error")).toBe(true);
     const lines = state.items.filter((item) => item.item_type === "line");
     expect(lines.map((item) => item.title).sort()).toEqual(titles.slice(0, 100).sort());
-    expect(lines.every((item) => item.quantity === 1 && item.unit_price_ht_cents === 100 && item.line_total_ht_cents === 100 && item.line_tax_cents === 20)).toBe(true);
-    expect(totals(state.version)).toEqual([10000, 2000, 12000]);
+    // 1,00 € × the default K FO of 1,02 = 1,02 € a line, 102,00 € in all; VAT 20,40 €: each line owes 20,4 cents,
+    // so all get 20 and the 40 cents left go one by one to 40 lines.
+    expect(lines.every((item) => item.quantity === 1 && item.unit_price_ht_cents === 100 && item.line_total_ht_cents === 102)).toBe(true);
+    expect([20, 21].map((cents) => lines.filter((item) => item.line_tax_cents === cents).length)).toEqual([60, 40]);
+    expect(totals(state.version)).toEqual([10200, 2040, 12240]);
     expect(observed.requests.filter((entry) => entry.method === "DELETE")).toHaveLength(0);
     await expect(ui.screen.getByRole("alert").filter({ hasText: "100 lignes ont été enregistrées. Le collage s'est arrêté ; les lignes enregistrées sont conservées." })).toBeVisible();
     await editorReady(ui, titles[0]);
@@ -369,12 +378,12 @@ armyTest("BC04 partial paste retains the committed first 100 rows after a real s
       windowMs: Date.now() - observationStart, requests: observed.requests });
     expect(observed.requests.length).toBe(writesBeforeWindow);
     expect(observed.requests.filter((entry) => entry.pathname.endsWith("/items/bulk") || entry.method === "DELETE")).toHaveLength(0);
-    expect(settled.items).toEqual(state.items); expect(totals(settled.version)).toEqual([10000, 2000, 12000]);
+    expect(settled.items).toEqual(state.items); expect(totals(settled.version)).toEqual([10200, 2040, 12240]);
     await expect(ui.screen.getByRole("alert").filter({ hasText: "100 lignes ont été enregistrées. Le collage s'est arrêté ; les lignes enregistrées sont conservées." })).toBeVisible();
     await ui.browser.reload({ timeout: 15_000 }); await editorReady(ui, titles[0]);
     const reloaded = await readEstimate(ui.browser, versionId);
     await recordEvidence(ui.army, "BC04-reloaded", { reloaded, requests: observed.requests });
-    expect(reloaded.items).toEqual(state.items); expect(totals(reloaded.version)).toEqual([10000, 2000, 12000]);
+    expect(reloaded.items).toEqual(state.items); expect(totals(reloaded.version)).toEqual([10200, 2040, 12240]);
     expect(observed.requests.filter((entry) => entry.method === "DELETE")).toHaveLength(0);
   } finally { await observed.close(); }
 });

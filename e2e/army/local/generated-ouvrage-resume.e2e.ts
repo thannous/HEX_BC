@@ -302,7 +302,7 @@ generatedTest("GR01 resumes the saved ouvrage after closing and reload, reviews 
   await app.open(`/dashboard/estimates/${s.versionId}/edit`);
   const before = await readEstimate(browser, s.versionId);
   expect(before.items.filter((item) => item.item_type === "line")).toHaveLength(0);
-  expect(before.version.calc_engine_version).toBe(1);
+  expect(before.version.calc_engine_version).toBe(3);
   expect(before.version.max_section_depth).toBe(1);
   await evidence(s, "before-resume", { before, seed: generated.fixture.before.main });
   await openDialog({ app, browser, screen }, s);
@@ -799,8 +799,9 @@ generatedTest("GR08 preserves the explicitly reviewed parent unit in API UI and 
   expect(rows).toHaveLength(1);
   const dpgfUnit = rows[0].getCell(5).text;
   await evidence(s, "unit-api-ui-dpgf-before-assertion", { parent: lines[0], uiUnit, dpgfUnit, acceptedCalls: generated.calls.filter((call) => ["updateGeneratedOuvrageSubdetailDraft", "insertGeneratedOuvrages"].includes(call.name)), download: { path: candidates[0], sha256: createHash("sha256").update(bytes).digest("hex"), filename: download.suggestedFilename } });
-  expect({ apiUnit: lines[0].description, uiUnit, dpgfUnit }).toEqual({ apiUnit: "m", uiUnit: "m", dpgfUnit: "m" });
-  expect([rows[0].getCell(3).text, rows[0].getCell(4).value, rows[0].getCell(6).value]).toEqual([`  ${candidate.designation}`, 10, 40]);
+  // « m » is an alias of the length unit, which an estimate line stores under its code « ml » (src/lib/units/units.json).
+  expect({ apiUnit: lines[0].unit_code, uiUnit, dpgfUnit }).toEqual({ apiUnit: "ml", uiUnit: "ml — mètre linéaire", dpgfUnit: "ml" });
+  expect([rows[0].getCell(3).text, rows[0].getCell(4).value, rows[0].getCell(8).value]).toEqual([`  ${candidate.designation}`, 10, 40]);
   expect([estimate.version.total_ht_cents, estimate.version.total_tax_cents, estimate.version.total_ttc_cents]).toEqual([40000, 8000, 48000]);
 });
 
@@ -942,7 +943,7 @@ generatedTest("GR09 preserves exact costs and hours in both projections or refus
     expect(parents).toHaveLength(oracle.accept ? 1 : 0);
     const expectedHt = oracle.accept ? oracle.dsCents : 0;
     expect([persisted.version.total_ht_cents, persisted.version.total_tax_cents, persisted.version.total_ttc_cents]).toEqual([expectedHt, Math.round(expectedHt * 0.2), expectedHt + Math.round(expectedHt * 0.2)]);
-    if (oracle.accept) expect([parents[0].quantity, parents[0].description, parents[0].h_mo, parents[0].parent_id]).toEqual([draft.candidates[0].quantity, "m", oracle.hours, s.sectionA]);
+    if (oracle.accept) expect([parents[0].quantity, parents[0].unit_code, parents[0].h_mo, parents[0].parent_id]).toEqual([draft.candidates[0].quantity, "ml", oracle.hours, s.sectionA]);
     await evidence(s, "cost-projection-persisted", { oracle, persisted });
     await releaseCurrentOwnedLock(browser, [s.versionId]);
   }

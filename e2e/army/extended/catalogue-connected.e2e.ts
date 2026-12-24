@@ -169,7 +169,8 @@ async function retained(ui: ConnectedUi, versionId: string, lineId: string, offe
 armyTest("CAT-C03 selected supplier survives navigation and later catalogue changes stay explicit", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { product, suppliers, offers } = await createOffers(ui);
-  const created = await connectedEstimate(ui, "Devis offres", { tax_rate_bp: 2000 });
+  // Sold at 1,5 times its cost: 3 × 10,00 € × 1,5 = 45,00 €, then 3 × 12,00 € × 1,5 = 54,00 € with the second offer.
+  const created = await connectedEstimate(ui, "Devis offres", { tax_rate_bp: 2000, sale_coefficient_fo: 1.5 });
   const versionId = created.version.id;
   await connectedOpen(ui, versionId);
   const line = await connectedLine(ui, versionId, { label: "Ligne offres", product_id: product.id, selected_supplier_price_id: offers[0].id, tax_rate_bp: 2000 });
