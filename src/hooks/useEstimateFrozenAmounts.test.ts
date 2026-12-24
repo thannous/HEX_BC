@@ -311,6 +311,16 @@ describe("the open editor, from the server's answers to its grid", () => {
     expect(summaryBarProps).toMatchObject({ isFrozen: true, v3Summary: { totalHtCents: 18400 } });
   });
 
+  it("keeps the amounts of a draft it cannot price yet", async () => {
+    const draft = estimateResponse("draft");
+    const { ready } = openWholeEditor({ read: () => ({ ...draft, version: { ...draft.version, sale_coefficient_fo: null } }) });
+    await waitFor(ready);
+    const { editorTableProps, summaryBarProps, v3Grid } = ready();
+    expect(summaryBarProps.v3Summary).toBeNull();
+    expect(v3Grid).toMatchObject({ isFrozen: false, amountsUnavailable: false });
+    expect(editorTableProps.items[1]).toMatchObject({ pu_ht_cents: 6000 });
+  });
+
   /** Sends the open draft; `rereads` answers each read of the estimate that follows. */
   async function sendFromEditor(...rereads: unknown[]) {
     let isSent = false;

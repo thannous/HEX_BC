@@ -44,12 +44,13 @@ it("shows the sold PU, the projected net after discount and the real save state"
   expect(save).not.toHaveBeenCalled();
 });
 
-it("reads « - » for the unit price and the net of an issued line whose amounts are unavailable", () => {
+it("reads « - » for the unit price, the net and the hours of an issued line whose amounts are unavailable", () => {
   openLine(true, true, true);
   const summary = screen.getByTestId("estimate-mobile-line-summary");
   expect(summary).toHaveTextContent("Net HT -");
   expect(summary.textContent).not.toMatch(/\d,\d\d/);
   expect(screen.getByLabelText("PU de vente imposé HT pour Collecteur")).toHaveValue("-");
+  expect(screen.getByLabelText("Heures de main-d’œuvre totales pour Collecteur")).toHaveTextContent(/^-$/);
 });
 
 it("distinguishes a missing PU from an explicit zero and non-priced statuses", () => {

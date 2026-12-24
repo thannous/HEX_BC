@@ -18,10 +18,9 @@ import { DecimalDraftInput } from "@/components/estimates/components/estimate-ed
 import { V3ImposedPuField } from "@/components/estimates/v3/V3PuCell";
 import { UiText } from "@/components/i18n/ui-copy";
 import {
-  formatEstimateV3Hours,
   useEstimateV3AmountsUnavailable,
   useEstimateV3IsActive,
-  useEstimateV3LineTotalHours,
+  useEstimateV3TotalHoursText,
   V3LineStateControls,
   V3UnitField,
 } from "@/components/estimates/v3/V3LineCells";
@@ -114,7 +113,7 @@ export function MobileEstimateLineEditor({
   // ni `h_mo`.
   const isV3 = useEstimateV3IsActive();
   const amountsUnavailable = useEstimateV3AmountsUnavailable();
-  const v3TotalHours = useEstimateV3LineTotalHours(item);
+  const v3TotalHours = useEstimateV3TotalHoursText(item);
   const v3HoursPerUnit = (
     field: "h_mo_per_unit" | "h_mo_atelier_per_unit" | "h_mo_chantier_per_unit",
     ariaLabel: string,
@@ -387,7 +386,7 @@ export function MobileEstimateLineEditor({
                 <p className="text-xs text-slate-600">
                   {"Total de la ligne (Qté × h/u) : "}
                   <output aria-label={`Heures de main-d’œuvre totales pour ${lineLabel}`} className="font-semibold tabular-nums">
-                    {formatEstimateV3Hours(v3TotalHours)}
+                    {v3TotalHours}
                   </output>
                   {" h"}
                 </p>

@@ -276,6 +276,7 @@ describe("EstimateEditorTable integration", () => {
       const row = document.querySelector('[data-estimate-item-id="pose"]')!;
       expect(screen.getByLabelText("Prix de vente unitaire HT pour Pose")).toHaveValue("-");
       expect(row.querySelector('[data-estimate-column="total_price"]')).toHaveTextContent(/^-$/);
+      if (!laborSplit) expect(screen.getByLabelText("Heures de main-d’œuvre totales pour Pose")).toHaveTextContent(/^-$/);
       const section = document.querySelector(".estimate-row--section")!;
       expect(section).toHaveTextContent(/FO -/);
       expect(section).toHaveTextContent(laborSplit ? /MO ch\. -/ : /MO -/);

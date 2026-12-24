@@ -516,14 +516,14 @@ export function V3UnitField({
 
 const HOURS_FORMAT = { minDecimals: 0, maxDecimals: 3 } as const;
 
-/** Heures totales d'une ligne v3 telles que le moteur les dérive (Q × h/u), sinon celles de la ligne relue. */
-export function useEstimateV3LineTotalHours(item: Pick<EstimateItem, "id" | "h_mo">): number | null {
+/**
+ * Heures totales affichées d'une ligne v3, telles que le moteur les dérive (Q × h/u), sinon celles de la ligne relue ;
+ * « - » comme ses montants quand ceux d'une version émise n'ont pas pu être lus.
+ */
+export function useEstimateV3TotalHoursText(item: Pick<EstimateItem, "id" | "h_mo">): string {
   const line = useEstimateV3Line(item.id);
-  return line ? (line.h_mo === null ? null : Number(line.h_mo)) : item.h_mo;
-}
-
-export function formatEstimateV3Hours(hours: number | null) {
-  return formatNumberDisplay(hours ?? 0, HOURS_FORMAT);
+  const amountsUnavailable = useEstimateV3AmountsUnavailable();
+  return amountsUnavailable ? "-" : formatNumberDisplay(Number((line ? line.h_mo : item.h_mo) ?? 0), HOURS_FORMAT);
 }
 
 /**
@@ -542,7 +542,7 @@ export function V3LaborHoursCellContent({
   isReadOnly: boolean;
   onPatchItem: PatchItem;
 }) {
-  const totalHours = useEstimateV3LineTotalHours(item);
+  const totalHours = useEstimateV3TotalHoursText(item);
   return (
     <div className="estimate-hours-stack flex min-w-0 flex-col items-stretch">
       <DecimalDraftInput
@@ -565,7 +565,7 @@ export function V3LaborHoursCellContent({
       <span className="estimate-hours-stack__sum flex items-baseline justify-end gap-1 text-micro text-muted-foreground" title="Total d'heures de la ligne : Qté × h MO / u">
         <span aria-hidden="true">Σ</span>
         <output aria-label={`Heures de main-d’œuvre totales pour ${lineLabel(item)}`} className="tabular-nums">
-          {formatEstimateV3Hours(totalHours)}
+          {totalHours}
         </output>
       </span>
     </div>
