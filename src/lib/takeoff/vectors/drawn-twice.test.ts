@@ -71,6 +71,13 @@ describe("a pipe drawn by its two edges", () => {
     expect(both(read([...edges(100, 400, 300, { color: ORANGE }), line(100, 300, 400, 300, { color: MAGENTA }), ...ties]))).toEqual([[300, false], [300, true]]);
   });
 
+  it("is several pipes where the line between the two edges prints another size than theirs", () => {
+    const leader = (x: number, y: number, tip: number) => line(x, y, x - 14, tip, { color: "#000000" });
+    const three = [line(100, 290, 700, 290), line(100, 300, 700, 300, { color: MAGENTA }), line(100, 310, 700, 310), leader(300, 262, 289.5), leader(520, 340, 300.5)];
+    const runs = read(three, [text("EF DN25", 302, 262), text("EF DN15", 522, 346)], { [MAGENTA]: "EF" });
+    expect(runs.map(({ dn, length_pt, segment }) => [dn, Math.round(length_pt), Math.round(segment.y0)]).sort((one, other) => Number(one[2]) - Number(other[2]))).toEqual([[25, 600, 290], [15, 600, 300], [null, 600, 310]]);
+  });
+
   it("is one pipe where the page prints its width beside two such pipes", () => {
     const capped = (x1: number, y: number) => [...edges(100, x1, y, { color: ORANGE }), line(100, y - GAP / 2, 100, y + GAP / 2, { color: ORANGE })];
     const strokes = [...capped(400, 300), ...capped(400, 400), ...capped(250, 500)];

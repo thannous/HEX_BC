@@ -301,6 +301,8 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
   for (const pair of pairs) {
     if (pair.edges.some((id, at) => taken.has(id) || (at > 0 && page.apart(pair.edges[0], id)))) continue;
     const middle = middles.get(pair) as ReturnType<typeof middleOf>, dn = sized.get(pair) ?? null;
+    // Nor where the line between them prints another pipe than one of them: it is no axis, they are three pipes.
+    if (middle.own.some((id) => pair.edges.some((edge) => page.apart(edge, id)))) continue;
     const read = middle.read && middle.pens.some(({ style }) => named.has(`${model.groupOf[style]}|${runs[pair.edges[0]].network}`));
     if (!(read || bySize(pair) || middle.pens.some((pen) => inLayerOf(pen.style, pair) && drawsAxes(pen, pair)) || inThree.has(pair))) {
       if (!middle.pens.some((pen) => drawsAxes(pen, pair))) continue;

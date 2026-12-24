@@ -22,7 +22,7 @@ const pipe = (layer: string, y: number, x0 = 100, x1 = 600): Line => ({ layer, p
 const text = (str: string, x: number, y: number, color?: string): VectorText =>
   ({ str, x: x - 1.65 * str.length, y, width: 3.3 * str.length, height: 6, angle: 0, ...(color && { color }) });
 
-function read(lines: readonly Line[], texts: readonly VectorText[], denominator = 50) {
+function runsOf(lines: readonly Line[], texts: readonly VectorText[], denominator = 50) {
   const groups: VectorGroupKey[] = [], paths: VectorPath[] = [], points: number[] = [];
   for (const { points: line, layer = NOTE, color = PEN[layer], closed = false, filled, width = 0.5 } of lines) {
     let group = groups.findIndex((key) => key.layer === layer && key.width === width && key.color === color);
@@ -36,11 +36,22 @@ function read(lines: readonly Line[], texts: readonly VectorText[], denominator 
     counts: { operators: 0, strokePaths: paths.length, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
     timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 },
   };
-  return (readVectorPage(sheet, { calibration: { page: 1, denominator, source: "test" }, clock: () => 0 }).networks?.runs ?? [])
-    .map(({ network, dn, segment }) => [network, dn, Math.round(segment.y0)]).sort((left, right) => Number(left[2]) - Number(right[2]));
+  return readVectorPage(sheet, { calibration: { page: 1, denominator, source: "test" }, clock: () => 0 }).networks?.runs ?? [];
 }
+const read = (...page: Parameters<typeof runsOf>) => runsOf(...page).map(({ network, dn, segment }) => [network, dn, Math.round(segment.y0)]).sort((left, right) => Number(left[2]) - Number(right[2]));
 
 describe("a size written without its network", () => {
+  it("cuts a pipe where its size stays and its material changes, as complete labels do", () => {
+    const joint: Line = { layer: COLD, points: [[100, 300], [350, 300], [600, 300]] };
+    const spec = (texts: readonly VectorText[]) => runsOf([joint], texts).map(({ material, notation, dn, length_pt }) => [material, `${notation}${dn}`, Math.round(length_pt)]);
+    for (const network of ["EF ", ""]) {
+      expect(spec([text(`${network}DN 25 cuivre`, 200, 297), text(`${network}DN 25 acier`, 500, 297)])).toEqual([["cuivre", "DN25", 250], ["acier", "DN25", 250]]);
+      expect(spec([text(`${network}DN 25`, 200, 297), text(`${network}Ø25`, 500, 297)])).toEqual([[null, "DN25", 250], [null, "Ø25", 250]]);
+    }
+    // One size printed twice, once with less, stays one pipe.
+    expect(spec([text("DN 25 cuivre", 200, 297), text("DN 25", 500, 297)])).toEqual([["cuivre", "DN25", 500]]);
+  });
+
   it.each(["Ø100", "DN 100", "Ø100 PVC SN8 2 %", "p = 1,5 % Ø100", "PVC Ø100 L = 4,20 m", "PVC évacuation Ø100"])("gives « %s » to the pipe it is written along", (label) => {
     expect(read([pipe(DRAIN, 300)], [text(label, 300, 297)])).toEqual([["EU", 100, 300]]);
   });

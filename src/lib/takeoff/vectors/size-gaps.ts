@@ -43,12 +43,18 @@ export function runsAcrossGaps(runs: ReadonlyArray<{ network: NetworkCode | null
   joined: readonly (readonly number[])[], labels: readonly LabelBlock[], closed: ClosedBeside, cut?: readonly number[]): Array<[number, number]> {
   const pairs = new Map<string, [number, number]>();
   const same = (a: number, b: number) => runs[a].network !== null && networksJoin(runs[a].network, runs[b].network);
+  /** Whether the file itself cuts the end of a run that is the nearer to a point. */
+  const cutBeside = (id: number, at: Point) => {
+    const [first, second] = ends(runs[id].segment);
+    return cut !== undefined && (cut[id] & (away(first, at) <= away(second, at) ? 1 : 2)) !== 0;
+  };
   const pair = (a: number, b: number) => { if (a !== b && !joined[a].includes(b)) pairs.set(`${Math.min(a, b)}|${Math.max(a, b)}`, [Math.min(a, b), Math.max(a, b)]); };
   for (const block of labels) {
     if (block.label.network === null || block.superposed) continue;
     const { left, right } = besideName(block, index);
     const [one, other] = [left, right].map((side) => side.find((id) => networksJoin(runs[id].network, block.label.network)));
-    if (one !== undefined && other !== undefined && same(one, other) && ![one, other].every((id) => closed(runs[id].segment, block.centre))) pair(one, other);
+    if (one !== undefined && other !== undefined && same(one, other) && ![one, other].some((id) => cutBeside(id, block.centre))
+      && ![one, other].every((id) => closed(runs[id].segment, block.centre))) pair(one, other);
   }
   runs.forEach(({ segment }, id) => {
     ends(segment).forEach((end, side) => {
@@ -58,7 +64,7 @@ export function runsAcrossGaps(runs: ReadonlyArray<{ network: NetworkCode | null
       const next = index.near(end, BLANK_PT).flatMap((other) => {
         if (other === id || !same(id, other) || orientationGap(orientation(segment), orientation(runs[other].segment)) > TURN) return [];
         const [near, far] = ends(runs[other].segment).sort((a, b) => away(a, end) - away(b, end));
-        if (cut && cut[other] & (near.x === runs[other].segment.x0 && near.y === runs[other].segment.y0 ? 1 : 2)) return [];
+        if (cutBeside(other, end)) return [];
         const ahead = (near.x - end.x) * u.x + (near.y - end.y) * u.y, across = Math.abs((near.x - end.x) * u.y - (near.y - end.y) * u.x);
         return ahead > 0 && ahead <= BLANK_PT && across <= AXIS_PT && away(far, end) > ahead ? [{ other, ahead }] : [];
       }).sort((a, b) => a.ahead - b.ahead)[0];

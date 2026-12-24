@@ -6,13 +6,14 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 // A size goes on past the gaps of its pipe's line (size-gaps.ts), on an invented storey at 1/50. Ways it could go wrong,
 // written before the change:
 // - the size stops at the first name the line writes in its gaps, or at the blank of a dash the reading keeps apart;
-// - it jumps to a pipe out of line, of another network, too far, or past the next printed size;
+// - it jumps to a pipe out of line, of another network, of another view, too far, or past the next printed size;
 // - the length of the pipe changes with it;
 // - the size of a circuit goes to the one of another pen its line touches, or stops where one pipe changes pen.
 
 type Point = [number, number];
 const COLD = "PLB_EF", HEAT = "CVC_HW", COLOR: Record<string, string> = { [COLD]: "#0070c0", [HEAT]: "#d01020" };
-type Line = { points: Point[]; layer?: string; width?: number; color?: string };
+/** `clipped`: the ends the file cuts at the edge of a view, 1 the first, 2 the last. */
+type Line = { points: Point[]; layer?: string; width?: number; color?: string; clipped?: number };
 const pipe = (x0: number, x1: number, y = 300, layer = HEAT): Line => ({ layer, points: [[x0, y], [x1, y]] });
 /** The two edges of a radiator drawn in the pen of the pipe, along it: its piece is then a band, not joined to the next one. */
 const radiator = (x0: number, x1: number, y = 300): Line[] => [pipe(x0, x1, y - 2.4), pipe(x0, x1, y - 4.8)];
@@ -20,10 +21,10 @@ const text = (str: string, x: number, y: number, color?: string): VectorText => 
 
 function read(lines: readonly Line[], texts: readonly VectorText[]) {
   const groups: VectorGroupKey[] = [], paths: VectorPath[] = [], points: number[] = [];
-  for (const { points: line, layer = HEAT, width = 0.5, color = COLOR[layer] } of lines) {
+  for (const { points: line, layer = HEAT, width = 0.5, color = COLOR[layer], clipped } of lines) {
     let group = groups.findIndex((key) => key.layer === layer && key.width === width && key.color === color);
     if (group < 0) group = groups.push({ layer, color, width, dash: null }) - 1;
-    paths.push({ group, start: points.length / 2, count: line.length, closed: false });
+    paths.push({ group, start: points.length / 2, count: line.length, closed: false, ...(clipped && { clipped }) });
     points.push(...line.flat());
   }
   const sheet: VectorPageExtraction = {
@@ -51,6 +52,13 @@ describe("a size past the gaps of its pipe", () => {
     expect(sizes(read([pipe(100, 300), pipe(312, 500)], [label]))).toEqual([[100, 25], [312, null]]);
     expect(sizes(read([pipe(100, 300), pipe(304, 500, 303)], [label]))).toEqual([[100, 25], [304, null]]);
     expect(sizes(read([pipe(100, 300), pipe(304, 500, 300, COLD)], [label]))).toEqual([[100, 25], [304, null]]);
+  });
+
+  it("stops at the edge of a view, a name printed between the two views or not", () => {
+    const views = [{ ...pipe(100, 290), clipped: 2 }, { ...pipe(310, 500), clipped: 1 }], label = text("HW DN 25", 200, 296);
+    expect(sizes(read(views, [label, text("HW", 300, 302)]))).toEqual([[100, 25], [310, null]]);
+    // Cut at its far end only, a pipe still goes on past its name.
+    expect(read([{ ...pipe(100, 290), clipped: 1 }, { ...pipe(310, 500), clipped: 2 }], [label, text("HW", 300, 302)]).every(({ dn }) => dn === 25)).toBe(true);
   });
 
   it("stops at the next printed size", () => {

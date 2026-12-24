@@ -10,6 +10,7 @@ import { isPipeSizeAlone } from "@/lib/takeoff/vectors/label-writings";
 import { networksJoin } from "@/lib/takeoff/vectors/legend";
 import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import { pathsOfSegments, readStrokes, type PageModel, type PageStrokes } from "@/lib/takeoff/vectors/page-model";
+import { specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
 import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { Attachment } from "@/lib/takeoff/vectors/run-labels";
 import type { Run } from "@/lib/takeoff/vectors/run-bundling";
@@ -233,12 +234,14 @@ export function attachBareSizes({ model, allStrokes, runs, labels, leaders, size
     else byRun.set(pipe.id, [{ block, t, ambiguousLeader: false }]);
   }
   for (const [id, entries] of byRun) {
-    // One size printed several ways on one pipe (« Ø200 », « Ø200 PVC SN8 ») is one size: the fullest label speaks for all.
-    const fullest = (dn: number | null) => {
-      const same = [...sized[id].filter((entry) => !entry.block.heldTint), ...entries].filter((entry) => entry.block.label.dn === dn);
-      return same.find((entry) => entry.block.label.network !== null) ?? same.find((entry) => entry.block.label.material !== null) ?? same[0];
+    // One size printed several ways on one pipe (« Ø200 », « Ø200 PVC SN8 ») is one size: the fullest label speaks for all, the
+    // nearest first. Not for one that prints something else, copper for steel: there the pipe changes (splitAtLabelChanges).
+    const fullest = (own: Attachment) => {
+      const same = [...sized[id].filter(({ block }) => !block.heldTint), ...entries].filter(({ block }) => block.label.dn === own.block.label.dn && !specificationsConflict(block.label, own.block.label))
+        .sort((one, other) => Math.abs(one.t - own.t) - Math.abs(other.t - own.t));
+      return same.find(({ block }) => block.label.network !== null) ?? same.find(({ block }) => block.label.material !== null) ?? own;
     };
-    for (const entry of entries) found.attached.push({ id, entry: { ...entry, block: fullest(entry.block.label.dn).block } });
+    for (const entry of entries) found.attached.push({ id, entry: { ...entry, block: fullest(entry).block } });
   }
   return { attached: found.attached, blocks };
 }
