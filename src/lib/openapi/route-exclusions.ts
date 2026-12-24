@@ -134,4 +134,9 @@ export const openApiRouteExclusions = [
     methods: ["POST"],
     reason: LOCAL_AI_API_KEY,
   },
+  {
+    path: "/api/ai-access/claude-key",
+    methods: ["GET", "PUT", "DELETE"],
+    reason: LOCAL_AI_API_KEY,
+  },
 ] as const satisfies readonly OpenApiRouteExclusion[];

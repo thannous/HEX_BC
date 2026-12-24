@@ -26,7 +26,8 @@ const kinds = Object.keys(labels) as AiCeilingKind[];
 const valuesOf = (ceilings: AiCeilings) => Object.fromEntries(kinds.map(kind =>
   [kind, (ceilings[kind] / 100).toFixed(2).replace(".", ",")])) as Record<AiCeilingKind, string>;
 
-export function AiSpendingLimits({ state, onSaved }: {
+export function AiSpendingLimits({ besideClaude = false, state, onSaved }: {
+  /** The page also has a Claude key, which these limits do not bind. */ besideClaude?: boolean;
   state: ApiKeyAccessState; onSaved(state: ApiKeyAccessState): void;
 }) {
   const id = useId();
@@ -62,7 +63,7 @@ export function AiSpendingLimits({ state, onSaved }: {
     }
   }
 
-  return <PageSection variant="plain" headingLevel={3} title="Plafonds de ma clé API"
+  return <PageSection variant="plain" headingLevel={3} title={besideClaude ? "Plafonds de ma clé API OpenAI" : "Plafonds de ma clé API"}
     description="Plafond par demande. Un lot partage le sien entre ses pièces ; les traitements en cours gardent le leur.">
     <div className="@container">
     <div className="grid grid-cols-2 gap-x-6 gap-y-4 @md:grid-cols-3">
