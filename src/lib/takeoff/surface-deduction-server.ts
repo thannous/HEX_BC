@@ -23,7 +23,8 @@ import {
   type SurfaceZone,
 } from "@/lib/takeoff/surface-deduction-contracts";
 import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
-import { getVectorReviewPermissions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
+import { readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
+import { getVectorReviewPermissions } from "@/lib/takeoff/vector-review-permissions-server";
 import { extractVectorPage, VectorExtractionError } from "@/lib/takeoff/vectors/extraction";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { StoredVectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";

@@ -8,7 +8,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { getAuthenticatedTakeoffContext, getTakeoffJobDetailByIdOrThrow, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { assertTakeoffOperatorActionRole, parseWithSchema } from "@/lib/takeoff/server-helpers";
-import { getVectorReviewPermissions } from "@/lib/takeoff/surface-deduction-source-server";
+import { getVectorReviewPermissions } from "@/lib/takeoff/vector-review-permissions-server";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { questionListSchema, type QuestionList } from "@/lib/takeoff/vectors/question-sheet";
 import { offeredNetworks, officeQuestions, signSentences, type OfficeQuestion, type ReviewAnswer } from "@/lib/takeoff/vectors/review-questions";
