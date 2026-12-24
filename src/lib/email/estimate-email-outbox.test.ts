@@ -436,6 +436,45 @@ describe("drainEstimateEmailOutbox", () => {
     expect(result).toMatchObject({ claimed: 1, dead: 0, failed: 0 });
   });
 
+  // A dispatch given up only counted as « failed », which the sweep's check shows as a warning on a green run.
+  it("reports by code each dispatch it gives up, and none that a later sweep takes up again", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const refusal = (code: string) => Object.assign(new Error("refus fictif"), { code });
+    const deliver = vi.fn()
+      .mockRejectedValueOnce(refusal("ESTIMATE_EMAIL_PROVIDER_REJECTED"))
+      .mockRejectedValueOnce(refusal("ESTIMATE_EMAIL_DELIVERY_UNKNOWN"))
+      .mockRejectedValueOnce(refusal("ESTIMATE_EMAIL_DELIVERY_UNKNOWN"))
+      .mockRejectedValueOnce(refusal("ESTIMATE_EMAIL_RETRYABLE"));
+    const capped = { ...createDispatch("processing"), attempt_count: MAX_ESTIMATE_EMAIL_OUTBOX_ATTEMPTS };
+    const result = await drainEstimateEmailOutbox({
+      listDue: async () => [...Array.from({ length: 4 }, () => createDispatch("queued")), capped, capped],
+      deliver, apiKey: "test-key",
+      // The claim of a capped row can itself end it, its idempotency window passed.
+      claim: vi.fn().mockResolvedValueOnce({ ...capped, status: "unknown" }).mockResolvedValue(capped),
+      fail: vi.fn().mockResolvedValue({ ...capped, status: "failed" }),
+    });
+    expect(result).toMatchObject({ claimed: 6, sent: 0, failed: 6, dead: 1, configurationMissing: false, givenUp: {
+      ESTIMATE_EMAIL_PROVIDER_REJECTED: 1, ESTIMATE_EMAIL_DELIVERY_UNKNOWN: 3, ESTIMATE_EMAIL_RETRY_CAP: 1,
+    } });
+    // Each is logged by its code alone, should the answer never reach the check.
+    expect(error.mock.calls).toEqual(["ESTIMATE_EMAIL_PROVIDER_REJECTED", "ESTIMATE_EMAIL_DELIVERY_UNKNOWN",
+      "ESTIMATE_EMAIL_DELIVERY_UNKNOWN", "ESTIMATE_EMAIL_DELIVERY_UNKNOWN", "ESTIMATE_EMAIL_RETRY_CAP"]
+      .map((code) => ["estimate.email.given_up", { code }]));
+    error.mockRestore();
+  });
+
+  it("says the configuration is missing when a due dispatch has no provider key or no test mailbox", async () => {
+    const listDue = async () => [createDispatch("queued")];
+    expect(await drainEstimateEmailOutbox({ listDue, apiKey: "" })).toMatchObject({ configurationMissing: true, givenUp: {} });
+
+    vi.stubEnv("EMAIL_DELIVERY_MODE", undefined);
+    vi.stubEnv("EMAIL_REDIRECT_TO", undefined);
+    expect(await drainEstimateEmailOutbox({ listDue, apiKey: "test-key" })).toMatchObject({ configurationMissing: true, givenUp: {} });
+    vi.unstubAllEnvs();
+    // Nothing is due: nothing waits on it.
+    expect(await drainEstimateEmailOutbox({ listDue: async () => [], apiKey: "" })).toMatchObject({ configurationMissing: false });
+  });
+
   it("downloads the frozen PDF from estimate-documents on the shipped deliver path", async () => {
     mocks.rpc.mockImplementation(async (functionName: string, args: Record<string, unknown>) => {
       if (functionName === "claim_estimate_email_dispatch") {

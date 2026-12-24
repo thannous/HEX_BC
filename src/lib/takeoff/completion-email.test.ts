@@ -196,6 +196,14 @@ describe("takeoff completion email", () => {
     expect(io.settle).not.toHaveBeenCalled();
   });
 
+  it("does not blame the deployment's configuration when the affaire's state cannot be read", async () => {
+    const io = { ...fixture(), takeoffEnabled: vi.fn().mockRejectedValue(new Error("unavailable")) };
+    const outcome = await deliverTakeoffCompletionEmail(claim, io, env, sendingAt);
+    expect(outcome).toMatchObject({ delivery_state: "pending", last_delivery_code: "DELIVERY_CONTENT_UNAVAILABLE" });
+    expect(io.settle).toHaveBeenCalledExactlyOnceWith(outcome);
+    expect(io.send).not.toHaveBeenCalled();
+  });
+
   it("links a failure to its own job on the affaire's activity, where its reason is shown", async () => {
     const io = fixture();
     await deliverTakeoffCompletionEmail({ ...claim, outcome: "failure" }, io, env, sendingAt);

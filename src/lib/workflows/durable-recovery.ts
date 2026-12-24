@@ -4,6 +4,7 @@ import {
   drainEstimateEmailOutbox,
   type EmailOutboxDrainResult,
 } from "@/lib/email/estimate-email-outbox";
+import { emptyNoticeEmailDrain, type NoticeEmailDrain } from "@/lib/email/notice-email";
 import {
   drainProcurementStorageCleanupOutbox,
   type ProcurementStorageCleanupDrainResult,
@@ -14,6 +15,16 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { DurableWorkflowRpcClient } from "@/lib/workflows/affaire-intake-lifecycle";
 
 export const MAX_DURABLE_RECOVERY_ATTEMPTS = 5;
+
+/**
+ * From the start of the sweep. An intake reads many documents, up to three minutes a page, and nothing bounds the
+ * whole: the answer leaves without it, before the 280 s the check waits (scripts/check-durable-recovery.mjs).
+ */
+const INTAKE_ANSWER_BUDGET_MS = 240_000;
+
+/** The steps outside the drains, as the check names them: fixed labels in small letters and hyphens. */
+type RecoveryStep = "stale-takeoff-jobs" | "takeoff-payment-queue" | "takeoff-launch-requests" | "intake-due-list"
+  | "intake-analyses" | "intake-analyses-over-time";
 
 const DURABLE_RECOVERY_DEAD_MESSAGE =
   "La reprise durable a epuise son budget de tentatives.";
@@ -34,8 +45,10 @@ export type DurableRecoveryResult = {
   failures: Array<{ workId: string; message: string }>;
   procurementStorageCleanup: ProcurementStorageCleanupDrainResult;
   emailOutbox: EmailOutboxDrainResult;
-  takeoffCompletionEmail: { claimed: number; failed: boolean };
+  takeoffCompletionEmail: NoticeEmailDrain;
   assemblyReviewEmail: AssemblyReviewEmailDrain;
+  /** The steps that failed: the others still ran, and what the drains gave up is still told. */
+  failedSteps: RecoveryStep[];
 };
 
 type DurableRecoveryTableClient = {
@@ -73,6 +86,8 @@ type DurableRecoveryDependencies = {
   drainEmailOutbox?: typeof drainEstimateEmailOutbox;
   drainCompletionEmails?: typeof drainTakeoffCompletionEmails;
   drainReviewEmails?: typeof drainAssemblyReviewEmails;
+  /** Lets the intake work the answer did not wait for go on after it. */
+  keepAlive?: (work: Promise<void>) => void;
 };
 
 function normalizeDueWorkflow(value: unknown): DueWorkflow | null {
@@ -204,6 +219,9 @@ async function defaultMarkDead(
 export async function recoverDurableWorkflows(
   dependencies: DurableRecoveryDependencies = {}
 ): Promise<DurableRecoveryResult> {
+  const startedAt = Date.now();
+  let answered = false;
+  const outOfTime = () => answered || Date.now() - startedAt >= INTAKE_ANSWER_BUDGET_MS;
   const serviceRoleClient = dependencies.client
     ? null
     : createServiceRoleClient();
@@ -242,6 +260,18 @@ export async function recoverDurableWorkflows(
     await defaultMarkDead(tableClient, workflow, now());
   }
 
+  // What the drains give up is only known by this run. Outside them nothing may throw any more: a step that fails is
+  // named in the answer, beside their account.
+  const failedSteps: RecoveryStep[] = [];
+  async function step(name: RecoveryStep, run: () => Promise<void>) {
+    try {
+      await run();
+    } catch (error) {
+      failedSteps.push(name);
+      console.error("durable_recovery.step_failed", { step: name, error });
+    }
+  }
+
   // Preserve capacity for order documents even when a bulk affaire deletion queues many photos.
   const storageLimit = Math.max(1, Math.min(dependencies.storageCleanupLimit ?? 25, 100));
   const [orderStorage, requestStorage] = await Promise.all(
@@ -278,6 +308,8 @@ export async function recoverDurableWorkflows(
       dead: 0,
       blocked: 0,
       skipped: true,
+      configurationMissing: false,
+      givenUp: {},
       errors: [
         error instanceof Error
           ? error.message
@@ -286,148 +318,159 @@ export async function recoverDurableWorkflows(
     };
   }
 
-  const { data: recoveredData, error: recoveryError } = await client.rpc(
-    "recover_stale_local_takeoff_jobs",
-    {
+  let recoveredUnknownTakeoffJobs = 0;
+  await step("stale-takeoff-jobs", async () => {
+    const { data, error } = await client.rpc("recover_stale_local_takeoff_jobs", {
       p_now: now().toISOString(),
       p_stale_after: "10 minutes",
-    }
-  );
-  if (recoveryError) {
-    throw new Error("Impossible de récupérer les jobs takeoff expires.", {
-      cause: recoveryError,
     });
-  }
+    if (error) throw new Error("Impossible de récupérer les jobs takeoff expires.", { cause: error });
+    recoveredUnknownTakeoffJobs = countRows(data);
+  });
 
-  const { error: apiQueueError } = await client.rpc("recover_takeoff_payment_jobs", { p_now: now().toISOString() });
-  if (apiQueueError && (apiQueueError as { code?: string }).code !== "PGRST202") {
-    console.error("takeoff.api_queue.recovery_failed");
-  }
+  await step("takeoff-payment-queue", async () => {
+    const { error } = await client.rpc("recover_takeoff_payment_jobs", { p_now: now().toISOString() });
+    if (error && (error as { code?: string }).code !== "PGRST202") throw new Error("Impossible de reprendre les analyses de plan payées.", { cause: error });
+  });
 
   // A launch request whose units have all ended but which is still open is closed, with its one notice, from what was
-  // recorded, without any AI call (migration 20261121231238_takeoff_plan_dispatcher.sql). Best effort: its failure never
-  // stops the recovery of the rest.
-  const { error: reconcileError } = await client.rpc("reconcile_takeoff_launch_requests", { p_limit: 20 });
-  if (reconcileError) console.error("takeoff.launch_request.reconcile_failed");
+  // recorded, without any AI call (migration 20261121231238_takeoff_plan_dispatcher.sql).
+  await step("takeoff-launch-requests", async () => {
+    const { error } = await client.rpc("reconcile_takeoff_launch_requests", { p_limit: 20 });
+    if (error) throw new Error("Impossible de clore les demandes d'analyse terminées.", { cause: error });
+  });
 
-  const takeoffCompletionEmail = { claimed: 0, failed: false };
+  let takeoffCompletionEmail = emptyNoticeEmailDrain();
   try {
     const drainCompletionEmails = dependencies.drainCompletionEmails
       ?? (serviceRoleClient ? drainTakeoffCompletionEmails : null);
-    takeoffCompletionEmail.claimed = (await drainCompletionEmails?.()) ?? 0;
+    takeoffCompletionEmail = (await drainCompletionEmails?.()) ?? takeoffCompletionEmail;
   } catch {
-    takeoffCompletionEmail.failed = true;
+    takeoffCompletionEmail = { ...emptyNoticeEmailDrain(), failed: true };
     console.error("takeoff.completion_email.recovery_failed");
   }
 
   // The ouvrages that wait for a validation are told to those who may validate them. Best effort, as above.
-  let assemblyReviewEmail: AssemblyReviewEmailDrain = { queued: 0, claimed: 0, failed: false };
+  let assemblyReviewEmail: AssemblyReviewEmailDrain = { queued: 0, ...emptyNoticeEmailDrain() };
   try {
     const drainReviewEmails = dependencies.drainReviewEmails
       ?? (serviceRoleClient ? drainAssemblyReviewEmails : null);
     assemblyReviewEmail = (await drainReviewEmails?.()) ?? assemblyReviewEmail;
   } catch {
-    assemblyReviewEmail = { queued: 0, claimed: 0, failed: true };
+    assemblyReviewEmail = { queued: 0, ...emptyNoticeEmailDrain(), failed: true };
     console.error("assembly_review.email.recovery_failed");
   }
 
-  const { data: dueData, error: dueError } = await client.rpc(
-    "list_due_affaire_intake_workflows",
-    {
+  let due: DueWorkflow[] = [];
+  await step("intake-due-list", async () => {
+    const { data, error } = await client.rpc("list_due_affaire_intake_workflows", {
       p_now: now().toISOString(),
       p_limit: Math.max(1, Math.min(dependencies.limit ?? 20, 100)),
-    }
-  );
-  if (dueError) {
-    throw new Error("Impossible de lister les workflows arrives a échéance.", {
-      cause: dueError,
     });
-  }
-
-  const due = Array.isArray(dueData)
-    ? dueData
-        .map(normalizeDueWorkflow)
-        .filter((row): row is DueWorkflow => row !== null)
-    : [];
+    if (error) throw new Error("Impossible de lister les workflows arrives a échéance.", { cause: error });
+    if (Array.isArray(data)) {
+      due = data.map(normalizeDueWorkflow).filter((row): row is DueWorkflow => row !== null);
+    }
+  });
   const failures: DurableRecoveryResult["failures"] = [];
   let dispatchedCount = 0;
   let skippedCount = 0;
   let deadCount = 0;
   let intakeCount = 0;
 
-  // Give explicit launches a turn even when legacy uploads are queued.
   let launchCount = 0;
-  const processLaunch = dependencies.processLaunch ?? (serviceRoleClient ? recoverIntakeAnalysisLaunch : null);
-  if (processLaunch && maxIntakePerRun > 0) {
-    try {
-      if (await processLaunch()) {
-        launchCount++;
-        intakeCount++;
-        dispatchedCount++;
-      }
-    } catch (error) {
-      launchCount++;
-      failures.push({ workId: "affaire_intake_launch", message: errorMessage(error, "Reprise de l’analyse interrompue.") });
-    }
-  }
 
-  for (const workflow of due) {
-    // A historic or malformed response must never requeue a legacy takeoff job.
-    if (workflow.workflowKind === "takeoff") {
-      skippedCount += 1;
-      continue;
-    }
-    let retryCount = 0;
-    try {
-      retryCount = await readRetryCount(workflow);
-    } catch (error) {
-      failures.push({
-        workId: workflow.workId,
-        message: errorMessage(
-          error,
-          "Impossible de lire le compteur de reprise durable."
-        ),
-      });
-      continue;
-    }
-
-    if (retryCount >= MAX_DURABLE_RECOVERY_ATTEMPTS) {
+  async function recoverIntake() {
+    // Give explicit launches a turn even when legacy uploads are queued.
+    const processLaunch = dependencies.processLaunch ?? (serviceRoleClient ? recoverIntakeAnalysisLaunch : null);
+    if (processLaunch && maxIntakePerRun > 0 && !outOfTime()) {
       try {
-        await persistDead(workflow);
-      } catch {
-        // Still withhold dispatch so a poisoned item cannot loop forever.
+        if (await processLaunch()) {
+          launchCount++;
+          intakeCount++;
+          dispatchedCount++;
+        }
+      } catch (error) {
+        launchCount++;
+        failures.push({ workId: "affaire_intake_launch", message: errorMessage(error, "Reprise de l’analyse interrompue.") });
       }
-      deadCount += 1;
-      continue;
     }
 
-    try {
-      if (intakeCount >= maxIntakePerRun) {
+    for (const workflow of due) {
+      // A historic or malformed response must never requeue a legacy takeoff job.
+      if (workflow.workflowKind === "takeoff") {
         skippedCount += 1;
         continue;
       }
-      intakeCount += 1;
-      await processIntake(workflow.workId);
-      dispatchedCount += 1;
-    } catch (error) {
-      failures.push({
-        workId: workflow.workId,
-        message: errorMessage(error, "Erreur de reprise inconnue."),
-      });
+      let retryCount = 0;
       try {
-        const nextCount = await recordRetryFailure(workflow);
-        if (nextCount >= MAX_DURABLE_RECOVERY_ATTEMPTS) {
+        retryCount = await readRetryCount(workflow);
+      } catch (error) {
+        failures.push({
+          workId: workflow.workId,
+          message: errorMessage(
+            error,
+            "Impossible de lire le compteur de reprise durable."
+          ),
+        });
+        continue;
+      }
+
+      if (retryCount >= MAX_DURABLE_RECOVERY_ATTEMPTS) {
+        try {
           await persistDead(workflow);
-          deadCount += 1;
+        } catch {
+          // Still withhold dispatch so a poisoned item cannot loop forever.
         }
-      } catch {
-        // The dispatch failure is already recorded; a store error must not throw.
+        deadCount += 1;
+        continue;
+      }
+
+      try {
+        if (intakeCount >= maxIntakePerRun || outOfTime()) {
+          skippedCount += 1;
+          continue;
+        }
+        intakeCount += 1;
+        await processIntake(workflow.workId);
+        dispatchedCount += 1;
+      } catch (error) {
+        failures.push({
+          workId: workflow.workId,
+          message: errorMessage(error, "Erreur de reprise inconnue."),
+        });
+        try {
+          const nextCount = await recordRetryFailure(workflow);
+          if (nextCount >= MAX_DURABLE_RECOVERY_ATTEMPTS) {
+            await persistDead(workflow);
+            deadCount += 1;
+          }
+        } catch {
+          // The dispatch failure is already recorded; a store error must not throw.
+        }
       }
     }
   }
 
+  // Work the answer does not wait for keeps its lease: it ends after the answer, or a later sweep takes it up again.
+  const intake = step("intake-analyses", recoverIntake);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const inTime = await Promise.race([
+    intake.then(() => true),
+    new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), Math.max(0, INTAKE_ANSWER_BUDGET_MS - (Date.now() - startedAt)));
+    }),
+  ]);
+  clearTimeout(timer);
+  if (!inTime) {
+    answered = true;
+    failedSteps.push("intake-analyses-over-time");
+    console.error("durable_recovery.intake_over_time");
+    dependencies.keepAlive?.(intake);
+  }
+
   return {
-    recoveredUnknownTakeoffJobs: countRows(recoveredData),
+    recoveredUnknownTakeoffJobs,
     takeoffCompletionEmail,
     assemblyReviewEmail,
     dueCount: due.length + launchCount,
@@ -435,8 +478,10 @@ export async function recoverDurableWorkflows(
     failedCount: failures.length,
     skippedCount,
     deadCount,
-    failures,
+    // Copies: intake work that goes on must not change an answer already given.
+    failures: [...failures],
     procurementStorageCleanup,
     emailOutbox,
+    failedSteps: [...failedSteps],
   };
 }
