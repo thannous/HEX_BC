@@ -87,7 +87,8 @@ import {
 // 8: mark a subpath cut by the clip, so a gap there is never mistaken for a pipe crossing.
 // 9: PDFium reads the strokes, and a page that cannot be read whole is refused.
 // 10: a line printed as filled quadrilaterals is a stroke of their width (wide-lines.mjs).
-export const VECTOR_EXTRACTION_VERSION = 10;
+// 11: a text carries its colour, which on a CAD drawing is that of the pipe it names.
+export const VECTOR_EXTRACTION_VERSION = 11;
 export const VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE = 15_000;
 /** V8 heap of the extraction process, measured on the heaviest plans of the bench (TI-662 load criterion). */
 export const VECTOR_EXTRACTION_HEAP_MB = 1536;
@@ -117,6 +118,8 @@ const GroupKeySchema = z.object({
 const TextSchema = z.object({
   str: z.string().max(GLYPH_INDEX_TEXT_MAX), x: z.number().finite(), y: z.number().finite(), width: z.number().finite(),
   height: z.number().finite().nonnegative(), angle: z.number().finite(),
+  /** The colour it is filled with, #rrggbb. Absent when the file does not tell it plainly (none set, a pattern). */
+  color: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
 }).strict();
 /** A text as the child returns it: `font` indexes `fonts` when its font returned glyph indices as characters. */
 const RawTextSchema = TextSchema.extend({ font: z.number().int().nonnegative().optional() }).strict();
@@ -235,7 +238,7 @@ function decode(raw: z.infer<typeof OutputSchema> & { ok: true }, totalMs: numbe
     layers: raw.layers, groups: raw.groups, pathRuns: runs, pathCount: pathsCount, points, counts: raw.counts,
     texts: decodeGlyphIndexTexts(raw.texts, raw.fonts.map(({ file, ...font }) =>
       glyphIndexFont({ ...font, file: file === null ? null : Buffer.from(file, "base64") })))
-      .map(({ str, x, y, width, height, angle }) => ({ str, x, y, width, height, angle })),
+      .map(({ str, x, y, width, height, angle, color }) => ({ str, x, y, width, height, angle, ...(color && { color }) })),
     timings: { ...raw.timings, total_ms: Math.round(totalMs) }, memory: raw.memory,
   };
 }

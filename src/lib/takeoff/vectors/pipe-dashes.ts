@@ -40,13 +40,13 @@ import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
  * ISO dashed lines drawn with a pen of 0.5 mm at most (12 pen widths). The dashes of their plain dashed lines
  * (12.7 mm), of their larger hidden lines and of centre lines are longer: those lines are not joined.
  */
-const DASH_MAX_PT = 20;
+export const DASH_MAX_PT = 20;
 /** Longest blank: 3.5 mm on paper, the widest blank of those hidden lines (3.2 mm). */
-const BLANK_MAX_PT = 10;
+export const BLANK_MAX_PT = 10;
 /** The dashes of one line lie on it to the plotting precision; the next pipe beside it is at least a stroke width away. */
 const ALIGN_PT = 0.5;
 /** Three dashes make two blanks: the least that shows a pitch. */
-const MIN_DASHES = 3;
+export const MIN_DASHES = 3;
 /**
  * Dashes are 1.5 times their blanks at least, on average: dashed lines of drawing tools draw 2 to 4 times more ink
  * than paper (hidden lines 2, ISO dashed lines 4, centre lines more). Dashes as long as their blanks edge a zone.
@@ -122,7 +122,7 @@ function regularSeries(line: readonly Placed[]): Placed[][] {
 }
 
 /** A pipe's own network, or for a shared colour its candidates. */
-const networkOf = (run: Run) => run.network ?? `?${[...run.candidates].sort().join("+")}`;
+export const networkOf = (run: Run) => run.network ?? `?${[...run.candidates].sort().join("+")}`;
 
 /** Whether two runs are of one network, or of a parent and one of its members (the tint of HW in the outlines of HW-S). */
 function related(left: Run, right: Run) {
@@ -137,7 +137,7 @@ function related(left: Run, right: Run) {
  * a related network, or of a related pipe that it lies within `edge` of (inside it or by its edge, where a band takes
  * a stroke), or with a third related line beyond either of them, within `band` too, along the stretch the three share.
  */
-function drawsAnother(dashed: Run, pipes: readonly Run[], series: ReadonlySet<number>, index: SegmentIndex, { band, edge }: { band: number; edge: number }) {
+export function drawsAnother(dashed: Run, pipes: readonly Run[], series: ReadonlySet<number>, index: SegmentIndex, { band, edge }: { band: number; edge: number }) {
   const near = new Set<number>();
   for (let t = dashed.a; ; t = Math.min(dashed.b, t + index.cell)) {
     for (const id of index.near({ x: t * dashed.u.x + dashed.offset * dashed.n.x, y: t * dashed.u.y + dashed.offset * dashed.n.y }, index.cell)) {
@@ -316,21 +316,47 @@ function joinPair(left: Run, right: Run, named: boolean): Run | null {
   };
 }
 
+/** The gap of a curve between two of its pieces, on both sides of `middle`: a run of its own, all of it a blank. */
+function chordAcross(left: Run, right: Run, named: boolean, middle: Point): Run | null {
+  const [from, to] = [left, right].map((run) => {
+    const { x0, y0, x1, y1 } = runSegment(run), ends = [{ x: x0, y: y0 }, { x: x1, y: y1 }];
+    return ends.sort((one, other) => distance(one, middle) - distance(other, middle))[0];
+  });
+  const length = distance(from, to);
+  if (!(length > 0) || cutAt(left, from) || cutAt(right, to)) return null;
+  const u = { x: (to.x - from.x) / length, y: (to.y - from.y) / length }, n = { x: -u.y, y: u.x };
+  const a = from.x * u.x + from.y * u.y, b = a + length;
+  return { a, b, offset: from.x * n.x + from.y * n.y, u, n, width: Math.max(left.width, right.width), network: left.network,
+    candidates: [...left.candidates], styles: left.styles.filter((style) => right.styles.includes(style)), printed: [], labelRails: [],
+    dashGaps: [{ lo: a, hi: b, ...(named && { named: true as const }) }], breaks: [] };
+}
+
 /** Two runs of one network drawn, in part at least, with one pen. */
 export const sharePen = (left: Run, right: Run) => networkOf(left) === networkOf(right) && left.styles.some((style) => right.styles.includes(style));
 
 /** The runs of a page while pieces of one line are joined two by two, whatever already holds each of them. */
 export function joinPieces(runs: readonly Run[]) {
-  const into = runs.map((_, id) => id), whole = [...runs];
+  const bends: Run[] = [], into = runs.map((_, id) => id), whole = [...runs];
   const root = (id: number): number => (into[id] === id ? id : (into[id] = root(into[id])));
   return {
-    join(left: number, right: number, named: boolean) {
+    /** `middle`: the middle of a gap which is known to be the line's own; where the line turns there, a chord bridges it. */
+    join(left: number, right: number, named: boolean, middle?: Point) {
       const [one, other] = [root(left), root(right)], joined = one === other ? null : joinPair(whole[one], whole[other], named);
-      if (!joined) return;
+      if (!joined) {
+        const bend = middle && one !== other ? chordAcross(runs[left], runs[right], named, middle) : null;
+        if (bend) bends.push(bend);
+        return;
+      }
       whole[one] = joined;
       into[other] = one;
     },
-    runs: () => whole.filter((_, id) => into[id] === id),
+    runs: () => [...whole.filter((_, id) => into[id] === id), ...bends],
+    /** The same, each with the pieces it is made of. */
+    lines: (): Array<{ line: Run; parts: Run[] }> => {
+      const parts = new Map<number, Run[]>();
+      runs.forEach((run, id) => { const line = root(id), list = parts.get(line); if (list) list.push(run); else parts.set(line, [run]); });
+      return [...[...parts].map(([id, pieces]) => ({ line: whole[id], parts: pieces })), ...bends.map((bend) => ({ line: bend, parts: [bend] }))];
+    },
   };
 }
 

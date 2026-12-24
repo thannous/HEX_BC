@@ -37,7 +37,7 @@ class DocumentReader {
     try {
       this.file ??= new PdfFile(this.bytes);
       const layers = new Layers(this.file), scanner = new ContentScanner(this.file, layers, fills), page = this.file.page(number);
-      return { page, space: pageSpace(this.file, page), layers: layers.list(), content: { ...scanner.page(page), forms: scanner.textForms }, colours: scanner.askedColours };
+      return { page, space: pageSpace(this.file, page), layers: layers.list(), content: { ...scanner.page(page), forms: scanner.textForms, inks: scanner.inks }, colours: scanner.askedColours };
     } catch (error) {
       if (!(error instanceof StructureError)) throw error;
       if (this.rewritten) throw new PageRefusal("sa description est absente du fichier ou abîmée.");

@@ -31,6 +31,8 @@ for (const [char, mark] of [[".", 1], ["+", SIGN], ["-", SIGN]]) NUMERAL[char.ch
 /** The operators that change nothing the scan follows: d0 d1 i j M ri sh MP DP. */
 const NEUTRAL = new Set([0x3064, 0x3164, 0x69, 0x6a, 0x4d, 0x6972, 0x6873, 0x504d, 0x5044]);
 const FLUSH = Buffer.from("/M BMC EMC\n"), NEWLINE = Buffer.from("\n");
+/** The empty mark written in the text kept where its colour changes: pdf.js returns it among the texts, but never their colour. */
+export const INK_MARK = "Ink";
 
 /** The bytes kept of a content, growing. */
 class Kept {
@@ -110,6 +112,8 @@ export class ContentScanner {
     this.textForms = [];
     /** The colours painted with that pdf.js is asked for. */
     this.askedColours = new Set();
+    /** The colours texts are filled with, by the number of their mark. */
+    this.inks = [];
     this.grey = new Space(new Name("DeviceGray"), 1);
     this.rgb = new Space(new Name("DeviceRGB"), 3);
     this.cmyk = new Space(new Name("DeviceCMYK"), 0, "0 0 0 1");
@@ -249,7 +253,7 @@ export class ContentScanner {
     let points = 0, moved = false, closedMove = false, clipping = false, currentIsStart = false;
     const saved = [], opened = [];
     // Text kept: the shows seen, and where the kept bytes stood at each q.
-    let shows = 0, flush = false;
+    let shows = 0, flush = false, ink = null;
     const savedText = [];
 
     const paint = (kind, item) => {
@@ -268,7 +272,21 @@ export class ContentScanner {
     };
     const set = (values) => { state = { ...state, ...values, index: -1 }; };
     const keep = (from) => { kept.add(bytes, from, pos); };
+    /** The colour of the text shown next. In a form, null is the colour it is drawn under, marked where it is drawn. */
+    const markInk = () => {
+      const next = state.fillColor;
+      if (next === ink || (next?.hex && next.hex === ink?.hex)) return;
+      ink = next;
+      let at = this.inks.indexOf(ink);
+      if (at < 0) {
+        at = this.inks.push(ink) - 1;
+        if (ink?.hex === null) this.askedColours.add(ink);
+      }
+      const mark = Buffer.from(`/${INK_MARK}${at} BMC EMC\n`);
+      kept.add(mark, 0, mark.length - 1);
+    };
     const show = (from) => {
+      markInk();
       if (flush) { kept.add(FLUSH, 0, FLUSH.length - 1); flush = false; }
       keep(from);
       shows++;
@@ -476,7 +494,7 @@ export class ContentScanner {
             masks ||= object.form.masks;
             inherits ||= object.form.inherits;
             for (const key of Object.keys(counts)) counts[key] += object.form.counts[key];
-            if (object.form.showsText) { flush = false; show(start); }
+            if (object.form.showsText) { flush = false; show(start); ink = undefined; }
             if (object.item < 0) object.item = items.push(object.form) - 1;
             paint(FORM, object.item);
           } else {

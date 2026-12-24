@@ -338,6 +338,11 @@ const LAYER_FLUID = new RegExp(String.raw`${OTHER_FLUID.source}|\b(?:REFOUL\w*|R
 const HEATING_LAYER_FLUID = new RegExp(LAYER_FLUID.source.replace(String.raw`BOUCL\w+|`, ""));
 // A pipe that is there already, or goes away:
 const NOT_TO_LAY = /\b(?:EXIST(?:ANTE?S?)?|DEPOS\w+|CONSERV\w+|MAINTENUE?S?|SUPPRIM\w+|ABANDONN\w+|DESAFFECTE\w*|DEMOL\w+|HORS (?:LOT|SERVICE|PROJET|MARCHE))\b/;
+/** Whether the label of a pipe says it is there already or goes away, « ex. » included: too short a word for the name of a layer. */
+export function saysNotToLay(label: string) {
+  const words = normalizeToken(label);
+  return NOT_TO_LAY.test(words) || /\bEX\b/.test(words);
+}
 // Another work (OTHER_WORK), whose own size the label prints:
 const WORK_BEFORE_SIZE = new RegExp(OTHER_WORK);
 /** After the pipe's size, a work may also say where the pipe runs (« PER Ø 16 sous fourreau », « Ø 100 vers regard »). */

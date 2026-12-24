@@ -60,7 +60,7 @@ import { classOfLayerName, type VectorClass } from "@/lib/takeoff/vectors/vocabu
 // - two labels on adjacent lines, each naming its network, are merged into one,
 //   or a continuation line (« PVC DN 40 » under « EU ») is not merged;
 // - a label whose leader ends on its network's pipe gives its DN to a nearer
-//   pipe of another network; a label without network gives a DN to a pipe;
+//   pipe of another network; a label without network names a pipe's network;
 // - a DN does not reach a joined run of the same network, or crosses into
 //   another network's run;
 // - a shared legend colour (ECS/CS) does not take the network of the label
@@ -1067,10 +1067,10 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     ]);
   });
 
-  it("leaves a closed outline no longer than twice its width to its strokes: a square is not a band", () => {
-    // A filled square of 6 pt: its edges face each other across its inside, but alongside for one width only.
-    const reading = read(page([...LEGEND, { strokes: [outline(100, 106, 300, 6)] }]));
-    expect(reading.networks?.runs.map((run) => run.length_pt)).toEqual([6, 6, 6, 6].map((length) => expect.closeTo(length, 2)));
+  it("leaves a closed outline no longer than twice its width to its strokes: it is not a band", () => {
+    // A filled shape of 12 pt by 6.5: its edges face each other across its inside, but alongside for less than two widths.
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 112, 300, 6.5)] }]));
+    expect(reading.networks?.runs.map((run) => run.length_pt).sort((a, b) => a - b)).toEqual([6.5, 6.5, 12, 12].map((length) => expect.closeTo(length, 2)));
   });
 
   it("leaves a closed outline wider than a band to its strokes: a loop of pipe is measured all along", () => {
@@ -1146,13 +1146,13 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     expect(row(reading, 300)).toEqual([{ network: "EF", x: 100, length: 63 }]);
   });
 
-  it("leaves as drawn the dashed edges of an insulation or of a band and a dashed centre line between two edges; dashes along half their length only are a pipe", () => {
+  it("leaves as drawn the dashed edges of an insulation and a dashed centre line between two edges; two dashed lines side by side, and dashes along half their length only, are pipes", () => {
     const reading = read(page([{ strokes: [
       // The dashed edges of an insulation, 4 pt on both sides of its pipe.
       line(BLUE, 100, 300, 400, 300, { layer: "2" }), ...dashes(BLUE, 100, 296, 20, { layer: "2" }), ...dashes(BLUE, 100, 304, 20, { layer: "2" }),
       // The parent's dashed centre line between a member's two edges, 6 pt apart.
       line(BLUE, 100, 397, 400, 397, { layer: "2" }), line(BLUE, 100, 403, 400, 403, { layer: "2" }), ...dashes(BLUE, 100, 400, 20, { layer: "1" }),
-      // Two dashed edges of a band, 4 pt apart.
+      // A supply and its return, 4 pt apart, in a pen that repeats its blank (pipe-own-blank.ts).
       ...dashes(BLUE, 100, 500, 20, { layer: "2" }), ...dashes(BLUE, 100, 504, 20, { layer: "2" }),
       // Dashed edges on both sides of a pipe 60 pt long: they pass it, and are two pipes.
       line(BLUE, 100, 700, 160, 700, { layer: "2" }), ...dashes(BLUE, 100, 696, 20, { layer: "2" }), ...dashes(BLUE, 100, 704, 20, { layer: "2" }),
@@ -1161,7 +1161,7 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     const dashed = Array.from({ length: 20 }, () => 9);
     expect([...lengths(296), ...lengths(304)]).toEqual([...dashed, ...dashed]);
     expect(lengths(400)).toEqual(dashed);
-    expect([...lengths(500), ...lengths(504)]).toEqual([...dashed, ...dashed]);
+    expect([...lengths(500), ...lengths(504)]).toEqual([265.5, 265.5]);
     expect([...lengths(696), ...lengths(704)]).toEqual([265.5, 265.5]);
   });
 
@@ -1433,15 +1433,14 @@ describe("pipe labels (labels.ts) and their runs (measure.ts)", () => {
     ]);
   });
 
-  it("attaches a label without network to no pipe", () => {
+  it("gives a label without network to the pipe its leader ends on, and names no network by it", () => {
     const reading = read(page([...LEGEND,
-      { strokes: [line(BLUE, 100, 300, 100 + FIVE_M, 300)] },
-      leaderLabel("PVC DN 40", 200, 262, { x: 198, y: 301 }),
+      { strokes: [line(BLUE, 100, 300, 100 + FIVE_M, 300), line(MAGENTA, 100, 500, 100 + FIVE_M, 500)] },
+      leaderLabel("PVC DN 40", 200, 262, { x: 198, y: 301 }), leaderLabel("PVC DN 40", 200, 462, { x: 198, y: 501 }),
     ]));
-    expect(totals(reading)).toEqual([{ network: "EF", material: null, dn: null, runs: 1, length_m: expect.closeTo(5, 2) }]);
-    expect((reading.networks?.runs ?? []).map((run) => [run.network, run.dn, run.label, run.attached])).toEqual([["EF", null, null, null]]);
-    // The legend codes are read as label blocks too; none of the blocks is attached.
-    expect(reading.networks?.labels.attached).toBe(0);
+    expect(totals(reading)).toEqual([{ network: "EF", material: "pvc", dn: 40, runs: 1, length_m: expect.closeTo(5, 2) }]);
+    expect((reading.networks?.runs ?? []).map((run) => [run.network, run.dn, run.label, run.attached])).toEqual([["EF", 40, "PVC DN 40", "label"]]);
+    expect(reading.networks?.labels.attached).toBe(1);
   });
 
   it("propagates a DN to a joined run of the same network, never across networks", () => {

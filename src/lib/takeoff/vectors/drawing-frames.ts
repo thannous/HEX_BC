@@ -48,12 +48,25 @@ export function drawingFrames(model: PageModel, classes: readonly GroupClass[], 
   return frames;
 }
 
-/** Diagram frames: dark closed rectangles holding network strokes and almost no background. */
+/** A pipe that goes this far on both sides of a frame's edge leaves it. */
+const LEAVES_PT = 5;
+
+/** Whether a stroke runs from the inside of a frame to its outside. */
+function leavesFrame({ x0, y0, x1, y1 }: Segment, frame: Box) {
+  const inner = { x0: frame.x0 + LEAVES_PT, y0: frame.y0 + LEAVES_PT, x1: frame.x1 - LEAVES_PT, y1: frame.y1 - LEAVES_PT };
+  const [a, b] = [{ x: x0, y: y0 }, { x: x1, y: y1 }];
+  return (boxContains(inner, a) && !boxContains(frame, b, LEAVES_PT)) || (boxContains(inner, b) && !boxContains(frame, a, LEAVES_PT));
+}
+
+/**
+ * Diagram frames: dark closed rectangles holding network strokes and almost no background. The outline of a building, whose
+ * drains leave it, is none.
+ */
 export function findDiagramFrames(model: PageModel, classes: readonly GroupClass[], viewFrame?: Box | null): Box[] {
   const frames = drawingFrames(model, classes).filter(frame => !viewFrame || !sameFrame(frame, viewFrame));
   if (frames.length === 0) return [];
   const { groups } = model;
-  const network = frames.map(() => 0), background = frames.map(() => 0);
+  const network = frames.map(() => 0), background = frames.map(() => 0), left = frames.map(() => false);
   const at = readStrokes(model);
   model.segmentGroup.forEach((groupIndex, id) => {
     const group = groups[groupIndex];
@@ -63,13 +76,14 @@ export function findDiagramFrames(model: PageModel, classes: readonly GroupClass
     const mid = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
     const length = segmentLength(segment);
     frames.forEach((frame, index) => {
+      if (isNetwork && leavesFrame(segment, frame)) left[index] = true;
       // Strictly inside: the frame's own edges (black is grey) are not the background it holds.
       if (!boxContains({ x0: frame.x0 + 1, y0: frame.y0 + 1, x1: frame.x1 - 1, y1: frame.y1 - 1 }, mid)) return;
       if (isNetwork) network[index] += length;
       else background[index] += length;
     });
   });
-  return frames.filter((_, index) => network[index] > 0 && background[index] < 0.05 * network[index]);
+  return frames.filter((_, index) => !left[index] && network[index] > 0 && background[index] < 0.05 * network[index]);
 }
 
 /**
@@ -77,7 +91,10 @@ export function findDiagramFrames(model: PageModel, classes: readonly GroupClass
  * above it, by this many text heights at most.
  */
 const LEGEND_FRAME = { page: 0.1, title: 0.15, above: 3 } as const;
-const LEGEND_TITLE = /^\s*l[ée]gendes?\b/i;
+const LEGEND_TITLE = /^\s*l[ée]gend(?:es?|as?)?\b/i;
+
+/** The heading of a legend. */
+export const isLegendTitle = (text: string) => LEGEND_TITLE.test(text);
 
 /**
  * The frames of the page's legends: closed dark rectangles headed « Légende… », inside or just above. What they hold is

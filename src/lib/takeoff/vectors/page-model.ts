@@ -118,10 +118,26 @@ export function readStrokes(model: PageModel) {
   return (id: number) => edgeAt(points, ends[id]);
 }
 
-export function pageScaleIndex(model: PageModel) {
+/** The extraction path of each visible segment. */
+export function pathsOfSegments(model: PageModel) {
+  const paths = new Int32Array(model.segmentStyle.length);
+  model.pathSegment.forEach((first, path) => { if (first >= 0) paths.fill(path, first, first + model.extraction.paths[path].count - 1); });
+  return paths;
+}
+
+export function pageScaleIndex(model: PageModel): SegmentGrid {
   const ends = deferredEnds.get(model);
   return ends ? new RevisionSegmentIndex(model.extraction, ends)
     : new SegmentIndex(model.segments, Math.max(model.extraction.width, 1));
+}
+
+/** All the strokes of the page, by where they are: those around a point, or along a line. */
+export type PageStrokes = () => SegmentGrid;
+
+/** One index for the scale and all the rules of a reading, built when the first of them asks. It never outlives the reading (pipeline.ts). */
+export function pageStrokes(model: PageModel): PageStrokes {
+  let index: SegmentGrid | undefined;
+  return () => index ??= pageScaleIndex(model);
 }
 
 export function buildPageModel(extraction: VectorPageExtraction, options?: { deferSegments?: boolean }): PageModel {

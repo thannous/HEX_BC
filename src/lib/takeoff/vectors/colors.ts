@@ -67,3 +67,12 @@ export function isPaleColor(color: string) {
   const { lightness, saturation } = lightnessSaturation(rgb);
   return lightness > PALE.lightness || (lightness > PALE.lightnessLow && saturation < PALE.saturation);
 }
+
+/** The least difference between the channels of a colour that tells a pen, over 255. */
+const VIVID = 64;
+
+/** A colour that tells one layer's pen from another's: neither grey nor pale nor nearly black, which write and draw everything. */
+export function isPen(color: string | null | undefined): color is string {
+  const rgb = color ? parseHexColor(color) : null;
+  return rgb !== null && Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b) >= VIVID;
+}

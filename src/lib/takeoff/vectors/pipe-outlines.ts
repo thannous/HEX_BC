@@ -1,4 +1,4 @@
-import { orientation, orientationGap, segmentEntersBox, segmentLength, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { distance, orientation, orientationGap, segmentEntersBox, SegmentIndex, segmentLength, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 
 // A pipe drawn as a closed outline (TI-751): the drawing tool exports the band as a polygon, filled, then stroked
@@ -70,27 +70,140 @@ function parallelPairs(edges: readonly Edge[], angle: number): number[][] {
   });
 }
 
+const middleOf = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/** The filled triangles of a page, each in the ink of its path: their corners in order, and the segment of each side. */
+function filledTriangles({ extraction, pathSegment }: PageModel) {
+  const { points } = extraction;
+  return extraction.paths.flatMap((path, id) => {
+    if (pathSegment[id] < 0 || !path.filled || !path.closed || path.count !== 4) return [];
+    const ends = [0, 1, 2, 3].map((k) => `${points[2 * (path.start + k)]},${points[2 * (path.start + k) + 1]}`);
+    if (ends[3] !== ends[0] || new Set(ends).size !== 3) return [];
+    return [{ ink: path.group, start: path.start, segment: pathSegment[id], ends }];
+  });
+}
+export type FilledTriangle = ReturnType<typeof filledTriangles>[number];
+
+/** Each edge of the filled triangles, with the triangles that share it: by their corners, one printed twice counted once. */
+export function triangleEdges(model: PageModel) {
+  type Shared = { triangles: Map<string, { triangle: FilledTriangle; side: number }>; segments: number[] };
+  const edges = new Map<string, Shared>();
+  for (const triangle of filledTriangles(model)) {
+    const { ends } = triangle, corners = ends.slice(1).sort().join("|");
+    for (let side = 0; side < 3; side += 1) {
+      const key = `${triangle.ink}|${[ends[side], ends[side + 1]].sort().join("|")}`, edge: Shared = edges.get(key) ?? { triangles: new Map(), segments: [] };
+      if (!edge.triangles.has(corners)) edge.triangles.set(corners, { triangle, side });
+      edge.segments.push(triangle.segment + side);
+      edges.set(key, edge);
+    }
+  }
+  return edges;
+}
+
 /**
  * The seams of the shapes a drawing tool prints as filled triangles side by side: a wide line, or a « solid », is two
  * triangles sharing its diagonal, a disc a fan of them. An edge that two filled triangles of one pen share is inside the
  * shape: no side of a band, and no line. By segment of the page model.
  */
-export function triangleSeams({ extraction, pathSegment }: PageModel): Set<number> {
-  const { points } = extraction, edges = new Map<string, { triangles: Set<string>; segments: number[] }>();
-  extraction.paths.forEach((path, id) => {
-    if (pathSegment[id] < 0 || !path.filled || !path.closed || path.count !== 4) return;
-    const ends = [0, 1, 2, 3].map((k) => `${points[2 * (path.start + k)]},${points[2 * (path.start + k) + 1]}`);
-    if (ends[3] !== ends[0] || new Set(ends).size !== 3) return;
-    // A triangle printed twice shares no edge with itself.
-    const triangle = ends.slice(1).sort().join("|");
-    for (let side = 0; side < 3; side += 1) {
-      const key = `${path.group}|${[ends[side], ends[side + 1]].sort().join("|")}`, edge = edges.get(key) ?? { triangles: new Set(), segments: [] };
-      edge.triangles.add(triangle);
-      edge.segments.push(pathSegment[id] + side);
-      edges.set(key, edge);
+export function triangleSeams(model: PageModel): Set<number> {
+  return new Set([...triangleEdges(model).values()].flatMap(({ triangles, segments }) => (triangles.size > 1 ? segments : [])));
+}
+
+/** A wide line printed as two filled triangles: its axis, its width, the segments of its two sides and all of its segments. */
+export type WideLine = { axis: Segment; width: number; sides: readonly [number, number]; segments: readonly number[] };
+
+/** The steps of a printer's grid move a corner this far: a side may be as long as the diagonal of a long line. */
+const GRID_PT = 0.3;
+/** A dot of a dash-dot line lies this near the dash beside it, on its line, in its direction, and is as wide. */
+const DOT_BLANK_PT = 10, DOT_LINE_PT = 0.5, DOT_ANGLE = (8 * Math.PI) / 180, DOT_WIDTH = 0.15;
+/** The most dots between two dashes. */
+const DOTS = 4;
+
+/**
+ * The wide lines printed as two filled triangles, piece by piece or dash by dash: the two triangles share the longest side
+ * of both, their long sides face each other (those of a disc meet at its centre), and the shape is twice as long as wide at
+ * least. The axis runs from the middle of one end to the middle of the other: a printer's grid tilts the sides of a short
+ * dash, each its own way. A shorter shape is a dot of a dash-dot line, or the stub that ends a dashed one, when it
+ * continues the line of a piece as wide.
+ */
+export function wideLines(model: PageModel, widest: number): readonly WideLine[] {
+  const known = wideLinesOf.get(model) ?? new Map<number, readonly WideLine[]>(), lines = known.get(widest) ?? findWideLines(model, widest);
+  wideLinesOf.set(model, known.set(widest, lines));
+  return lines;
+}
+/** Each step of the measure asks for them. */
+const wideLinesOf = new WeakMap<PageModel, Map<number, readonly WideLine[]>>();
+
+function findWideLines(model: PageModel, widest: number): WideLine[] {
+  type Side = { id: number; from: Point; to: Point };
+  const { points } = model.extraction, found: Array<WideLine & { ink: number }> = [];
+  let short: Array<{ ink: number; ways: WideLine[] }> = [];
+  const corner = ({ start }: FilledTriangle, k: number): Point => ({ x: points[2 * (start + (k % 3))], y: points[2 * (start + (k % 3)) + 1] });
+  const sideOf = (triangle: FilledTriangle, k: number): Side => ({ id: triangle.segment + (k % 3), from: corner(triangle, k), to: corner(triangle, k + 1) });
+  const lengthOf = ({ from, to }: Side) => distance(from, to);
+  const between = (one: Side, back: Side, segments: readonly number[]): WideLine | null => {
+    const turned = (one.to.x - one.from.x) * (back.to.x - back.from.x) + (one.to.y - one.from.y) * (back.to.y - back.from.y) < 0;
+    const other = turned ? { from: back.to, to: back.from } : back;
+    const start = middleOf(one.from, other.from), end = middleOf(one.to, other.to);
+    const ends = [distance(one.from, other.from), distance(one.to, other.to)], width = (ends[0] + ends[1]) / 2;
+    if (width < MIN_BAND_PT || width > widest || Math.min(...ends) < width / 2) return null;
+    return { axis: { x0: start.x, y0: start.y, x1: end.x, y1: end.y }, width, sides: [one.id, back.id], segments };
+  };
+  for (const { triangles } of triangleEdges(model).values()) {
+    if (triangles.size !== 2) continue;
+    const pair = [...triangles.values()], { ink } = pair[0].triangle;
+    const [[a, b], [c, d]] = pair.map(({ triangle, side }) => [1, 2].map((step) => sideOf(triangle, side + step)).sort((one, other) => lengthOf(other) - lengthOf(one)));
+    if (pair.some(({ triangle, side }, k) => lengthOf([a, c][k]) > lengthOf(sideOf(triangle, side)) + GRID_PT)) continue;
+    const segments = pair.flatMap(({ triangle }) => [0, 1, 2].map((side) => triangle.segment + side));
+    /** Whether a side of the second triangle faces one of the first, sharing no corner with it. */
+    const faces = (one: Side, other: Side) => ![other.from, other.to].some((end) => distance(end, one.from) === 0 || distance(end, one.to) === 0);
+    const line = faces(a, c) ? between(a, c, segments) : null;
+    if (line && segmentLength(line.axis) >= 2 * line.width) found.push({ ...line, ink });
+    else if (lengthOf(a) <= 2 * widest && lengthOf(c) <= 2 * widest) {
+      // The sides of a square are as long as its ends.
+      const ways = [a, b].flatMap((one) => [c, d].filter((other) => faces(one, other)).flatMap((other) => between(one, other, segments) ?? []));
+      short.push({ ink, ways });
     }
-  });
-  return new Set([...edges.values()].flatMap(({ triangles, segments }) => (triangles.size > 1 ? segments : [])));
+  }
+  for (let pass = 0, from = 0; pass < DOTS && short.length && from < found.length; pass += 1) {
+    const near = found.slice(from), index = new SegmentIndex(near.map(({ axis }) => axis), Math.max(model.extraction.width, 1));
+    from = found.length;
+    short = short.filter(({ ink, ways }) => !ways.some((way) => {
+      const { x0, y0, x1, y1 } = way.axis, middle = middleOf({ x: x0, y: y0 }, { x: x1, y: y1 }), length = segmentLength(way.axis);
+      const line = index.near(middle, DOT_BLANK_PT + widest).map((id) => near[id]).find(({ axis, width, ink: pen }) => {
+        const size = segmentLength(axis), ux = (axis.x1 - axis.x0) / size, uy = (axis.y1 - axis.y0) / size;
+        const along = (middle.x - axis.x0) * ux + (middle.y - axis.y0) * uy, across = (middle.y - axis.y0) * ux - (middle.x - axis.x0) * uy;
+        return pen === ink && Math.abs(width - way.width) <= DOT_WIDTH * width && Math.abs(across) <= DOT_LINE_PT && Math.max(-along, along - size) <= DOT_BLANK_PT + length / 2
+          && Math.max(-along, along - size) > 0 && orientationGap(orientation(axis), orientation(way.axis)) <= DOT_ANGLE;
+      });
+      if (!line) return false;
+      const { axis } = line, size = segmentLength(axis), dx = ((axis.x1 - axis.x0) / size) * (length / 2), dy = ((axis.y1 - axis.y0) / size) * (length / 2);
+      found.push({ ...way, axis: { x0: middle.x - dx, y0: middle.y - dy, x1: middle.x + dx, y1: middle.y + dy }, ink });
+      return true;
+    }));
+  }
+  return found;
+}
+
+/**
+ * The wide lines a pen draws, each as the band it is: its two sides, put parallel to its axis, by segment of the page
+ * model, and `ends`, the segments that close it, which draw no pipe. Read as free strokes, two sides further apart than two
+ * strokes of one band lie are two pipes, and each end a third. `measured` holds the segments the measure reads: a line one
+ * side of which it does not read stays as drawn.
+ */
+export function wideLineBands(model: PageModel, measured: ReadonlySet<number>, widest: number) {
+  const sides = new Map<number, OutlineSide>(), ends = new Set<number>();
+  for (const { axis, width, sides: pair, segments } of measured.size ? wideLines(model, widest) : []) {
+    const length = segmentLength(axis);
+    if (!(length > 0) || !pair.every((id) => measured.has(id))) continue;
+    const nx = (-(axis.y1 - axis.y0) / length) * (width / 2), ny = ((axis.x1 - axis.x0) / length) * (width / 2);
+    pair.forEach((id, k) => {
+      const [dx, dy] = k ? [-nx, -ny] : [nx, ny];
+      sides.set(id, { band: pair[0], segment: { x0: axis.x0 + dx, y0: axis.y0 + dy, x1: axis.x1 + dx, y1: axis.y1 + dy } });
+    });
+    for (const id of segments) if (!pair.includes(id)) ends.add(id);
+  }
+  return { sides, ends };
 }
 
 /**
