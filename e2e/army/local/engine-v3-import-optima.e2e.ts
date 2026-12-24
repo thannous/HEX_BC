@@ -14,7 +14,7 @@ import { waitForHydration } from "../critical/hydration-support";
 // The 2.4 reading of the OPTIMA control cells (15 significant digits, half up), shared with optima-lot-check.
 import { controlCents } from "../../../src/lib/imports/optima-control";
 import { querySql } from "./calculation-gate-support";
-import { seedLegacyAffaire } from "./engine-v3-creators-support";
+import { seedAffaire, seedLegacyAffaire } from "./engine-v3-creators-support";
 import { switchToExpertMode, waitForDraftLease } from "./engine-v3-editor-support";
 // Aliased: not a React hook, despite its name.
 import { insertCompletedTakeoffJob, setTenantCalcPolicy, useDedicatedV3Owner as signUpDedicatedV3Owner, type V3Owner } from "./engine-v3-persistence-support";
@@ -194,14 +194,15 @@ async function saveSettings(browser: Browser, army: ArmyState, versionId: string
 }
 
 /** Owner, Tuyauteur role at 40 €/h and an affaire with a v1 anchor, then the tenant policy at 3. */
-async function prepareV3Owner(ui: Ui, army: ArmyState, label: string, anchorDepth = 1) {
+/** `historical`: the anchor is an engine 1 estimate, whose template or sections the case brings into a v3. */
+async function prepareV3Owner(ui: Ui, army: ArmyState, label: string, { anchorDepth = 1, historical = false } = {}) {
   const { app, browser } = ui;
   const dedicated = await signUpDedicatedV3Owner(browser, app.baseUrl!, army.runPrefix);
   await app.open("/dashboard/affaires");
   const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
-  const { projectId, versionId: anchorId } = await seedLegacyAffaire(army, owner, `ARMY-L2-IO-${label}-${army.runPrefix}`, {
-    max_section_depth: anchorDepth,
-  });
+  const name = `ARMY-L2-IO-${label}-${army.runPrefix}`, anchor = { max_section_depth: anchorDepth };
+  const { projectId, versionId: anchorId } = await (historical
+    ? seedLegacyAffaire(army, owner, name, anchor) : seedAffaire(army, owner, name, anchor));
   await retakeLease(browser, anchorId);
   const role = await apiRequest<Envelope<{ labor_role: { id: string } }>>(browser, "POST",
     `/api/estimates/${anchorId}/labor-roles`, { name: "Tuyauteur", hourly_rate_cents: 4000 });
@@ -651,7 +652,7 @@ armyTest("IO05 a library assembly enters a v3 per unit: its MO doubles from Q = 
 armyTest("IO06 a v1 template enters a v3 with the same MO and lists its converted lines", options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
-    const { projectId, anchorId, roleId } = await prepareV3Owner(ui, army, "modele");
+    const { projectId, anchorId, roleId } = await prepareV3Owner(ui, army, "modele", { historical: true });
     // The template comes from the v1 anchor of the affaire: 3 000 u × 1 h gives 0,0003 h/u (0,900 h, listed).
     await retakeLease(browser, anchorId);
     const anchor = await readEstimate(browser, anchorId);
@@ -732,7 +733,7 @@ type CopyReport = { title: string; template_hours: number; converted_hours: numb
 armyTest("IO07 sections enter a v3 from a v1 (converted, listed) and from a v3 (copied); a v3 section into a v1 is refused by name", options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
-    const { projectId, anchorId, roleId } = await prepareV3Owner(ui, army, "section");
+    const { projectId, anchorId, roleId } = await prepareV3Owner(ui, army, "section", { historical: true });
     const v1SectionId = await anchorV1Section(browser, army, anchorId, roleId, `${army.runPrefix} lot à importer`);
     const versionId = await blankV3(ui, army, projectId, "section");
     await retakeLease(browser, versionId);
@@ -942,7 +943,7 @@ SELECT status FROM public.estimate_structure_drafts WHERE id = '${draftId}'::uui
 armyTest("IO09 a v3 refuses by name an inexact assembly and a template line with hours but no quantity, nothing written", options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
-    const { projectId, anchorId, roleId } = await prepareV3Owner(ui, army, "refus");
+    const { projectId, anchorId, roleId } = await prepareV3Owner(ui, army, "refus", { historical: true });
     const robinet = `${army.runPrefix} robinet`;
     const assembly = await apiRequest<Envelope<{ assembly: { id: string; updated_at: string } }>>(browser, "POST", "/api/estimates/assemblies", {
       name: `${army.runPrefix} ouvrage inexact`, unit: "u",
@@ -1171,7 +1172,7 @@ function subtreeShape(state: ArmyEstimate, rootId: string) {
 armyTest("IO11 a v3 section is duplicated in place and to another v3 with the same inputs and amounts; a v1 copy keeps its amounts", options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
-    const { projectId, anchorId, roleId } = await prepareV3Owner(ui, army, "duplication");
+    const { projectId, anchorId, roleId } = await prepareV3Owner(ui, army, "duplication", { historical: true });
     const versionId = await blankV3(ui, army, projectId, "duplication", 2);
     const sectionId = await seedV3Section(browser, army, versionId, roleId);
     const documentId = randomUUID();
@@ -1503,7 +1504,7 @@ WHERE c.parent_id = '${copiedSectionId}'::uuid AND c.item_type = 'line' AND c.so
 armyTest("IO13 a section copy into a v3 is one atomic batch up to 1 000 operations and refused by name beyond it, pointing to the affaire import, nothing written", options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
-    const { owner, projectId, anchorId } = await prepareV3Owner(ui, army, "limite", 2);
+    const { owner, projectId, anchorId } = await prepareV3Owner(ui, army, "limite", { anchorDepth: 2, historical: true });
     const largeSectionId = await seedLargeV1Section(owner, anchorId, 1000, 900);
     // At the limit, every line carries the provenance of an imported row: the copy keeps it (F2), the receipt of the
     // writer does not echo it (owner decision of 18/10: no limit is raised for it).

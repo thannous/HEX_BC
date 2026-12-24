@@ -167,13 +167,14 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(submission).toHaveAttribute("aria-current", "page");
   await expect.poll(currentIsVisible).toBe(true);
   await expect(submission).toBeFocused();
-  const purchasing = navigation.getByRole("link", "Achats", { exact: true });
+  // While the only version is an engine 3 draft, « Achats » is the study's « Consultations ».
+  const purchasing = navigation.getByRole("link", "Consultations", { exact: true });
   await browser.keyboard.press("Tab");
   await expect(purchasing).toBeFocused();
   await browser.back();
   await purchasing.tap();
-  await expect(browser).toHaveURL(new RegExp(`/dashboard/affaires/${projectId}/demandes-materiel$`));
-  await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible();
+  await expect(browser).toHaveURL(new RegExp(`/dashboard/affaires/${projectId}/demandes-materiel\\?consultations=1$`));
+  await expect(screen.getByRole("heading", "Consultations fournisseurs", { exact: true })).toBeVisible();
   await browser.back();
   await expect(screen.getByRole("heading", "Pièces du dossier", { exact: true })).toBeVisible();
   // An anchor opened on the same address is an entry the router never wrote. Coming back to it through the history
@@ -184,24 +185,24 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await navigation.getByRole("link", "Chiffrage", { exact: true }).click();
   await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
   await purchasing.tap();
-  await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Consultations fournisseurs", { exact: true })).toBeVisible();
   // The history restores the hub in the same document: a mark left on the page survives it, a reload would not.
   const sameDocument = () => browser.evaluate(() => (window as unknown as { sameDocument?: boolean }).sameDocument === true);
   await browser.evaluate(() => { (window as unknown as { sameDocument?: boolean }).sameDocument = true; return null; });
   await browser.evaluate(() => { window.history.go(-2); return null; });
   await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier#brief$`));
   await expect(brief).toBeVisible();
-  await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).not.toBeVisible();
+  await expect(screen.getByRole("heading", "Consultations fournisseurs", { exact: true })).not.toBeVisible();
   expect(await sameDocument()).toBe(true);
   // An anchor followed straight to another page, without a section switch in between, comes back to the hub too.
   await app.open(`/dashboard/affaires/${projectId}?view=dossier#register`);
   await expect(screen.getByRole("heading", "Points à traiter", { level: 1, exact: true })).toBeVisible();
   await purchasing.tap();
-  await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Consultations fournisseurs", { exact: true })).toBeVisible();
   await browser.back();
   await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier#register$`));
   await expect(screen.getByRole("heading", "Points à traiter", { level: 1, exact: true })).toBeVisible();
-  await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).not.toBeVisible();
+  await expect(screen.getByRole("heading", "Consultations fournisseurs", { exact: true })).not.toBeVisible();
   expect(await sameDocument()).toBe(true);
   await navigation.getByRole("link", "Vue d’ensemble", { exact: true }).tap();
   await owner.tap();
@@ -236,7 +237,7 @@ test("affaire workbench keeps its sections in the affaire's column from 64rem an
   await expect(browser).toHaveURL(projectPath);
 
   const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
-  const purchases = navigation.getByRole("link", "Achats", { exact: true });
+  const purchases = navigation.getByRole("link", "Consultations", { exact: true });
   const visibleNavigations = () => browser.evaluate(() =>
     [...document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]')].filter((nav) => nav.checkVisibility())
       .map((nav) => (nav.closest("#app-sidebar") ? "sidebar" : "page")));
@@ -253,7 +254,7 @@ test("affaire workbench keeps its sections in the affaire's column from 64rem an
   await navigation.getByRole("link", "Remise", { exact: true }).focus();
   await browser.keyboard.press("Tab");
   await expect(purchases).toBeFocused();
-  await expect(purchases).toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel`);
+  await expect(purchases).toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel?consultations=1`);
 
   // Under 64rem the page's own row is the way through the sections (besides the shell's « Menu »): one scrollable row
   // above the dossier, inside the screen, its targets 44 px.
@@ -263,7 +264,7 @@ test("affaire workbench keeps its sections in the affaire's column from 64rem an
     const frame = document.querySelector(".affaire-workbench-frame");
     const content = document.getElementById("affaire-workbench-content");
     // The purchasing link the member focused stays in view, whatever the rail scrolled past.
-    const link = rail?.querySelector('a[href$="/demandes-materiel"]');
+    const link = rail?.querySelector('a[href*="/demandes-materiel"]');
     if (navigation.length !== 1 || !rail || !frame || !content || !link) return null;
 
     const railBounds = rail.getBoundingClientRect();

@@ -26,8 +26,7 @@ import { COVERAGE_PHASES, type CoveragePhase } from "./coverage-phases";
 //   so they are written by the native owner, like the reviewed component recipe.
 
 type Row = Record<string, unknown>;
-// writer: the v3 version an inserted row belongs to (M4 writer contract miaouffrage.estimate_v3_writer).
-export type PlanRecord = { table: string; row: Row; writer?: string };
+export type PlanRecord = { table: string; row: Row };
 export type CalcV3Owner = { userId: string; tenantId: string; laborRoleId: string };
 export type CalcV3FixtureContext = {
   /** Fresh directory owned by this campaign; fixture files contain identities only. */
@@ -51,10 +50,18 @@ export type CalcV3PhaseFixtures = {
   identities: Record<string, unknown>;
 };
 
+/** An empty draft that sells at cost: with both coefficients at 1, a line's PU is its cost. */
 export const versionDefaults = {
-  version_number: 1, status: "draft", currency: "EUR", margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0,
-  global_coefficient: 1, tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1,
+  version_number: 1, status: "draft", currency: "EUR", calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+  margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, global_coefficient: 1, tax_rate_bp: 2000,
+  rounding_mode: "none", rounding_step_cents: 1, gross_ht_cents: 0, discount_applied_cents: 0, commercial_rounding_cents: 0,
   total_ht_cents: 0, total_tax_cents: 0, total_ttc_cents: 0,
+};
+
+/** The historical engine, which only the database owner may still insert. */
+export const historicalVersion = {
+  calc_engine_version: 1, sale_coefficient_fo: null, sale_coefficient_mo: null,
+  gross_ht_cents: null, discount_applied_cents: null, commercial_rounding_cents: null,
 };
 
 export function sqlTransport(context: Pick<CalcV3FixtureContext, "backend" | "databaseUrl" | "psql">) {
@@ -87,8 +94,8 @@ export function sqlTransport(context: Pick<CalcV3FixtureContext, "backend" | "da
 
 /** Inserts the exact planned rows in one transaction as the native owner, with a per-row readback. */
 export async function executePlan(context: CalcV3FixtureContext, label: string, records: PlanRecord[]) {
-  if (!records.length || records.some(({ table, row, writer }) => !/^[a-z_]+$/.test(table) ||
-    Object.keys(row).some((key) => !/^[a-z_]+$/.test(key)) || (writer !== undefined && !/^[0-9a-f-]{36}$/.test(writer)))) {
+  if (!records.length || records.some(({ table, row }) => !/^[a-z_]+$/.test(table) ||
+    Object.keys(row).some((key) => !/^[a-z_]+$/.test(key)))) {
     throw new Error(`calc-v3 fixture ${label}: invalid plan.`);
   }
   const transport = sqlTransport(context);
@@ -103,7 +110,9 @@ BEGIN
   IF current_database() <> 'postgres' OR current_user <> 'postgres' THEN RAISE EXCEPTION 'CALC_V3_FIXTURE_OWNER_DIFFERS'; END IF;
   FOR entry IN SELECT value FROM jsonb_array_elements(plan) LOOP
     table_name := entry->>'table'; proposal := entry->'row';
-    PERFORM set_config('miaouffrage.estimate_v3_writer', coalesce(entry->>'writer', ''), true);
+    -- The amounts of an engine 3 line are accepted only from the declared writer of its version.
+    PERFORM set_config('miaouffrage.estimate_v3_writer',
+      CASE WHEN table_name = 'estimate_items' THEN proposal->>'version_id' ELSE '' END, true);
     SELECT string_agg(quote_ident(key), ',' ORDER BY key) INTO column_names FROM jsonb_object_keys(proposal) key;
     EXECUTE format('INSERT INTO public.%I (%s) SELECT %s FROM jsonb_populate_record(null::public.%I,$1)', table_name, column_names, column_names, table_name) USING proposal;
     IF proposal ? 'id' THEN
@@ -215,22 +224,20 @@ export async function journeysFixtures(context: CalcV3FixtureContext, campaign: 
   const records: PlanRecord[] = [
     { table: "estimate_projects", row: { ...common, id: order.projectId, user_id: owner.userId, name: order.prefix } },
     { table: "estimate_versions", row: { ...common, ...versionDefaults, id: order.versionId, project_id: order.projectId, title: order.prefix,
-      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
-      gross_ht_cents: 0, discount_applied_cents: 0, commercial_rounding_cents: 0,
       max_section_depth: 1, discount_bp: 1667 } },
-    { table: "estimate_items", writer: order.versionId, row: { ...common, id: order.sectionId, version_id: order.versionId, parent_id: null, item_type: "section",
+    { table: "estimate_items", row: { ...common, id: order.sectionId, version_id: order.versionId, parent_id: null, item_type: "section",
       position: 0, title: `${order.prefix} lot` } },
     ...[{ id: order.lineA, position: 1, tax_rate_bp: 2000, unit_price_ht_cents: 2, title: `${order.prefix} A` },
       { id: order.lineB, position: 2, tax_rate_bp: 0, unit_price_ht_cents: 3, title: `${order.prefix} B` }].map((line) => ({
-      table: "estimate_items", writer: order.versionId, row: { ...common, ...line, version_id: order.versionId, parent_id: order.sectionId, item_type: "line",
+      table: "estimate_items", row: { ...common, ...line, version_id: order.versionId, parent_id: order.sectionId, item_type: "line",
         line_nature: "supply_only", unit_code: "u", pricing_status: "priced", fo_provision: 1, h_mo_per_unit: 0, quantity: 1, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1,
         pu_ht_cents: line.unit_price_ht_cents, line_total_ht_cents: line.unit_price_ht_cents, line_tax_cents: 0,
         line_total_ttc_cents: line.unit_price_ht_cents },
     })),
     ...(["legacyV1", "legacySplitV1"] as const).flatMap((label) => [
       { table: "estimate_projects", row: { ...common, id: atomic[label].projectId, user_id: owner.userId, name: `${atomic.prefix} ${label}` } },
-      { table: "estimate_versions", row: { ...common, ...versionDefaults, id: atomic[label].versionId, project_id: atomic[label].projectId,
-        title: label, calc_engine_version: 1, max_section_depth: 3, discount_bp: 0, discount_mode: "simple", discount_steps: [],
+      { table: "estimate_versions", row: { ...common, ...versionDefaults, ...historicalVersion, id: atomic[label].versionId,
+        project_id: atomic[label].projectId, title: label, max_section_depth: 3, discount_bp: 0, discount_mode: "simple", discount_steps: [],
         contractor_role: "principal" } },
     ]),
   ];
@@ -302,7 +309,7 @@ function generatedScenario(records: PlanRecord[], label: string, who: GrOwner, p
   records.push(
     { table: "estimate_projects", row: { ...common, id: projectId, user_id: who.userId, name: prefix } },
     { table: "estimate_versions", row: { ...common, ...versionDefaults, id: versionId, project_id: projectId, title: prefix,
-      calc_engine_version: 1, max_section_depth: 1, discount_bp: 0 } },
+      max_section_depth: 1, discount_bp: 0 } },
     { table: "estimate_items", row: { ...common, id: sectionA, version_id: versionId, item_type: "section", title: `${prefix} SA`, position: 1, parent_id: null } },
     { table: "estimate_items", row: { ...common, id: sectionB, version_id: versionId, item_type: "section", title: `${prefix} SB`, position: 2, parent_id: null } },
   );
@@ -477,7 +484,7 @@ async function accessFixtures(context: CalcV3FixtureContext, campaign: string): 
 // Sub-lot 2.2 (A7, P-08). P1 has an unmarked 0 € offer, more recent than its 12,40 € offer,
 // so that before the fix it heads the suggestions and wins the best price; P2 has only an
 // unmarked 0 € offer; P3 has a 0 € offer that OZ02 marks "Inclus". All offers are in "ml";
-// the estimate lines use "ML", "ml", "m" or "ens". No transport mode: only a tenant admin may
+// the estimate lines use "ml", "ml", "m" or "ens". No transport mode: only a tenant admin may
 // set freight conditions, and the native owner is not one. A dedicated owner in the "expert"
 // UI mode: the supplier preselection is hidden in the default simplified mode, and changing
 // the runner's own profile would leak into the later emission phase.
@@ -502,7 +509,7 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
     p1Zero: { id: randomUUID(), catalogItemId: randomUUID(), supplierId: suppliers.zero, productId: products.p1.id, cents: 0,
       updatedAt: new Date().toISOString() },
     p1Priced: { id: randomUUID(), catalogItemId: randomUUID(), supplierId: suppliers.priced, productId: products.p1.id, cents: 1240,
-      updatedAt: new Date(Date.now() - 3_600_000).toISOString() },
+      updatedAt: new Date(Date.now() - 3_600_000).toISOString(), unit: "ML" },
     p2Zero: { id: randomUUID(), catalogItemId: randomUUID(), supplierId: suppliers.zero, productId: products.p2.id, cents: 0,
       updatedAt: new Date().toISOString() },
     p3Zero: { id: randomUUID(), catalogItemId: randomUUID(), supplierId: suppliers.included, productId: products.p3.id, cents: 0,
@@ -514,45 +521,37 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
   };
   const deliverySite = { id: randomUUID(), updatedAt: new Date(Date.now() - 1_000).toISOString() };
   // One draft per journey: two editor sessions on one estimate would contend for its edit lock.
-  // oz04 is a legacy V1 draft (docs/testing/version-totals-after-preselection.md): the public
-  // creation schema only makes engine 3 estimates, so the V1 preselection path needs this seed.
   const estimate = () => ({ projectId: randomUUID(), versionId: randomUUID(), sectionId: randomUUID() });
-  const estimates = { oz01: estimate(), oz02: estimate(), oz03: estimate(), oz04: estimate(), pu: estimate(), pu04: estimate(),
+  const estimates = { oz01: estimate(), oz02: estimate(), oz03: estimate(), pu: estimate(), pu04: estimate(),
     pu05: estimate() };
-  // PU05: an engine 3 draft, whose line unit lives in unit_code (M4); seeded as the native owner under
-  // its writer contract, like the pgTAP fixtures of 2.5.
-  const v3Estimates = new Set<string>(["pu05"]);
   type EstimateKey = keyof typeof estimates;
   type LineExtra = { quantity: number; unit_price_ht_cents?: number; product_id?: string; selected_supplier_price_id?: string };
   const line = (estimateKey: EstimateKey, title: string, unit: string, extra: LineExtra) =>
     ({ estimateKey, id: randomUUID(), title, unit, ...extra });
   const lines = {
-    compareP1: line("oz01", products.p1.designation, "ML", { quantity: 2 }),
+    compareP1: line("oz01", products.p1.designation, "ml", { quantity: 2 }),
     compareP2: line("oz01", products.p2.designation, "ml", { quantity: 1 }),
-    popover: line("oz01", `${prefix} ligne popover`, "ML", { quantity: 3 }),
-    sheet: line("oz01", `${prefix} ligne fiche`, "ens", { quantity: 1 }),
+    popover: line("oz01", `${prefix} ligne popover`, "ml", { quantity: 3 }),
+    sheet: line("oz01", `${prefix} ligne fiche`, "ml", { quantity: 1 }),
     // Already linked to the unmarked 0 € offer before 2.2: the link stays, the offer is shown
     // ineligible and the 12,40 € peer is the best price and can be retained.
-    linkedZero: line("oz01", `${prefix} ligne liée zéro`, "ML",
+    linkedZero: line("oz01", `${prefix} ligne liée zéro`, "ml",
       { quantity: 1, product_id: products.p1.id, selected_supplier_price_id: offers.p1Zero.id }),
     popoverSquare: line("oz01", `${prefix} ligne m2`, "m2", { quantity: 1 }),
     compareP3: line("oz02", products.p3.designation, "ml", { quantity: 1 }),
     sheetIncluded: line("oz02", `${prefix} ligne incluse`, "ml", { quantity: 1 }),
-    purchaseMl: line("oz03", `${prefix} achat ML`, "ML",
+    purchaseMl: line("oz03", `${prefix} achat ML`, "ml",
       { quantity: 2, unit_price_ht_cents: 1240, product_id: products.p1.id, selected_supplier_price_id: offers.p1Priced.id }),
     purchaseZero: line("oz03", `${prefix} achat zéro`, "ml",
       { quantity: 1, unit_price_ht_cents: 500, product_id: products.p2.id, selected_supplier_price_id: offers.p2Zero.id }),
-    legacyV1: line("oz04", products.p1.designation, "ML", { quantity: 2 }),
     puPopover: line("pu", `${prefix} ligne fonte`, "ml", { quantity: 282 }),
     puSmall: line("pu", `${prefix} fonte 10 ml`, "ml",
       { quantity: 10, unit_price_ht_cents: 900, product_id: products.p5.id, selected_supplier_price_id: offers.p5Bar.id }),
     puNegotiated: line("pu", `${prefix} fonte négociée`, "ml",
       { quantity: 282, unit_price_ht_cents: 8000, product_id: products.p4.id, selected_supplier_price_id: offers.p4Bar.id }),
-    // Review of 2.9: lines written in the purchase unit, and a converted line shown in the purchase review.
+    // Review of 2.9: a line priced from the article sheet, and a converted line shown in the purchase review.
     // PU04 has its own draft: PU02 still holds the edit lock of the "pu" estimate.
-    puBarSheet: line("pu04", `${prefix} fonte en barres`, "barre", { quantity: 94 }),
-    puBarOrdered: line("pu04", `${prefix} barres commandées`, "barre",
-      { quantity: 94, unit_price_ht_cents: 26245, product_id: products.p4.id, selected_supplier_price_id: offers.p4Bar.id }),
+    puSheet: line("pu04", `${prefix} fonte 282 ml`, "ml", { quantity: 282 }),
     // Review of 2.9 after 2.5: a v3 line (unit_code ml, no description) ordered from the converted bar.
     puV3: line("pu05", `${prefix} fonte v3`, "ml",
       { quantity: 282, unit_price_ht_cents: 8748, product_id: products.p4.id, selected_supplier_price_id: offers.p4Bar.id }),
@@ -571,36 +570,25 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
       unit_price_cents: offer.cents, currency: "EUR",
       valid_from: day(0), valid_to: day(30), is_active: true, created_at: offer.updatedAt, updated_at: offer.updatedAt } })),
     { table: "delivery_sites", row: { ...common, id: deliverySite.id, name: `${prefix} chantier`, is_active: true, updated_at: deliverySite.updatedAt } },
-    ...Object.entries(estimates).flatMap(([key, entry]) => {
-      const v3 = v3Estimates.has(key);
-      return [
-        { table: "estimate_projects", row: { ...common, id: entry.projectId, user_id: owner.userId, name: `${prefix} ${key}` } },
-        { table: "estimate_versions", row: { ...common, ...versionDefaults, id: entry.versionId, project_id: entry.projectId,
-          title: `${prefix} ${key}`, max_section_depth: 1, discount_bp: 0,
-          ...(key === "oz04"
-            ? { calc_engine_version: 1, discount_mode: "simple", discount_steps: [], contractor_role: "principal" }
-            : v3
-              ? { calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1, gross_ht_cents: 0,
-                discount_applied_cents: 0, commercial_rounding_cents: 0 }
-              : { calc_engine_version: 1 }) } },
-        { table: "estimate_items", ...(v3 ? { writer: entry.versionId } : {}), row: { ...common, id: entry.sectionId,
-          version_id: entry.versionId, parent_id: null, item_type: "section", position: 0, title: `${prefix} ${key} lot` } },
-      ];
-    }),
+    ...Object.entries(estimates).flatMap(([key, entry]) => [
+      { table: "estimate_projects", row: { ...common, id: entry.projectId, user_id: owner.userId, name: `${prefix} ${key}` } },
+      { table: "estimate_versions", row: { ...common, ...versionDefaults, id: entry.versionId, project_id: entry.projectId,
+        title: `${prefix} ${key}`, max_section_depth: 1, discount_bp: 0 } },
+      { table: "estimate_items", row: { ...common, id: entry.sectionId,
+        version_id: entry.versionId, parent_id: null, item_type: "section", position: 0, title: `${prefix} ${key} lot` } },
+    ]),
     ...Object.values(lines).map((entry, index) => {
       const price = Number(entry.unit_price_ht_cents ?? 0);
       const quantity = Number(entry.quantity);
       const ht = price * quantity;
       const tax = Math.round(ht * 0.2);
       const owned = estimates[entry.estimateKey];
-      const v3 = v3Estimates.has(entry.estimateKey);
-      return { table: "estimate_items", ...(v3 ? { writer: owned.versionId } : {}), row: { ...common, id: entry.id,
+      return { table: "estimate_items", row: { ...common, id: entry.id,
         version_id: owned.versionId, parent_id: owned.sectionId,
         item_type: "line", line_nature: "supply_only", position: index + 1, title: entry.title,
-        // A v3 line carries its unit in unit_code and its hours per unit (M4); description stays empty. TI-534: its FO
-        // provision is 1,000 (a line that predates it), so the stored PU stays the offer price these journeys expect.
-        ...(v3 ? { description: null, unit_code: entry.unit, h_mo_per_unit: 0, fo_provision: 1 } : { description: entry.unit }),
-        quantity, unit_price_ht_cents: price, tax_rate_bp: 2000, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1,
+        // K FO kept at 1, so that the PU stays the offer price these journeys expect.
+        unit_code: entry.unit, h_mo_per_unit: 0, fo_provision: 1, k_fo_manual: true,
+        pricing_status: "priced", quantity, unit_price_ht_cents: price, tax_rate_bp: 2000, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1,
         ...(entry.product_id ? { product_id: entry.product_id } : {}),
         ...(entry.selected_supplier_price_id ? { selected_supplier_price_id: entry.selected_supplier_price_id } : {}),
         pu_ht_cents: price, line_total_ht_cents: ht, line_tax_cents: tax, line_total_ttc_cents: ht + tax } };
@@ -612,7 +600,7 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
     suppliers, products, offers, deliverySite, estimates,
     lines: Object.fromEntries(Object.entries(lines).map(([key, entry]) =>
       [key, { id: entry.id, title: entry.title, unit: entry.unit, estimate: entry.estimateKey }])),
-    boundary: "Catalogue records and engine 1 and 3 drafts of the runner's ARMY tenant, seeded for this phase only." });
+    boundary: "Catalogue records and engine 3 drafts of the runner's ARMY tenant, seeded for this phase only." });
   return { env: { E2E_SUPPLIER_OFFERS_FIXTURE_PATH: fixture }, secretEnv: {},
     login: { email: actor.email, password: actor.password },
     identities: { owner: publicActor(actor), prefix, suppliers, products, offers, estimates } };
@@ -695,13 +683,12 @@ async function emissionV3Fixtures(context: CalcV3FixtureContext, campaign: strin
     { table: "estimate_projects", row: { ...common, id: witness.projectId, user_id: owner.userId, name: witness.title } },
     { table: "estimate_projects", row: { ...common, id: approvalProject.projectId, user_id: owner.userId, name: approvalProject.title } },
     { table: "estimate_versions", row: { ...common, ...versionDefaults, id: approvalProject.versionId, project_id: approvalProject.projectId,
-      title: approvalProject.title, calc_engine_version: 3, sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2, gross_ht_cents: 0,
-      discount_applied_cents: 0, commercial_rounding_cents: 0, max_section_depth: 1, discount_bp: 0, discount_mode: "simple",
+      title: approvalProject.title, sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2, max_section_depth: 1, discount_bp: 0, discount_mode: "simple",
       discount_steps: [], contractor_role: "principal", date_devis: today, validite_jours: 30 } },
     { table: "estimate_rules", row: { ...common, id: approvalProject.ruleId, rule_type: "require_approval", scope_type: "client",
       scope_id: approvalProject.projectId, threshold_value: approvalProject.thresholdCents, action: "require_approval", is_active: true } },
-    { table: "estimate_versions", row: { ...common, ...versionDefaults, id: witness.versionId, project_id: witness.projectId,
-      title: witness.title, calc_engine_version: 1, max_section_depth: 1, discount_bp: 0, discount_mode: "simple",
+    { table: "estimate_versions", row: { ...common, ...versionDefaults, ...historicalVersion, id: witness.versionId, project_id: witness.projectId,
+      title: witness.title, max_section_depth: 1, discount_bp: 0, discount_mode: "simple",
       discount_steps: [], contractor_role: "principal", date_devis: today, validite_jours: 30,
       total_ht_cents: 2000, total_tax_cents: 400, total_ttc_cents: 2400 } },
     { table: "estimate_items", row: { ...common, id: witness.sectionId, version_id: witness.versionId, parent_id: null,

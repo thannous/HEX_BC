@@ -76,7 +76,7 @@ test("local purchase drafts recheck current supplier conditions without changing
   expect(before.project.id).toBe(fixture.projectId);
   expect(before.project.name.startsWith("ARMY-")).toBe(true);
   const line = before.items.find((item) => item.id === fixture.lineId)!;
-  expect(line).toMatchObject({ description: "m", quantity: 2, unit_price_ht_cents: 1200,
+  expect(line).toMatchObject({ unit_code: "ml", quantity: 2, unit_price_ht_cents: 1200,
     selected_supplier_price_id: fixture.priceId, tax_rate_bp: 2000 });
   const suppliers = await apiRequest<Envelope<{ items: Array<{ id: string; name: string }> }>>(browser, "GET", "/api/suppliers");
   expect(suppliers.status).toBe(200);
@@ -107,7 +107,7 @@ test("local purchase drafts recheck current supplier conditions without changing
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   const nextMonth = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-  const applicable = { unit: "m", min_quantity: 1, currency: "EUR", is_active: true,
+  const applicable = { unit: "ml", min_quantity: 1, currency: "EUR", is_active: true,
     valid_from: today, valid_to: nextMonth, unit_price_cents: 1800 };
   const updateOffer = async (patch: Record<string, unknown>) => {
     const response = await apiRequest(browser, "POST", "/api/prices", { action: "update-offer", id: fixture.priceId, item: patch });
@@ -123,7 +123,7 @@ test("local purchase drafts recheck current supplier conditions without changing
     currency: snapshot.version.currency, ht: snapshot.version.total_ht_cents,
     tax: snapshot.version.total_tax_cents, ttc: snapshot.version.total_ttc_cents,
     lines: snapshot.items.map((item) => ({ id: item.id, quantity: item.quantity,
-      unit: item.description, cost: item.unit_price_ht_cents, selected: item.selected_supplier_price_id,
+      unit: item.unit_code, cost: item.unit_price_ht_cents, selected: item.selected_supplier_price_id,
       ht: item.line_total_ht_cents, tax: item.line_tax_cents, ttc: item.line_total_ttc_cents })),
   });
   expect(await supplierOrderIds()).toEqual([]);
@@ -137,7 +137,7 @@ test("local purchase drafts recheck current supplier conditions without changing
   await record();
 
   const cases = [
-    { label: "minimum", patch: { min_quantity: 3 }, reason: "Minimum 3 m" },
+    { label: "minimum", patch: { min_quantity: 3 }, reason: "Minimum 3 ml" },
     { label: "unit", patch: { unit: "kg" }, reason: "Unité différente du devis" },
     { label: "currency", patch: { currency: "USD" }, reason: "Conversion de devise requise" },
     { label: "expired", patch: { valid_from: yesterday, valid_to: yesterday }, reason: "Offre expirée" },

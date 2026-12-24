@@ -105,14 +105,14 @@ async function orders(browser: Browser, fixture: Fixture) {
   return result.body.data.items.filter((order) => order.suppliers?.id === fixture.supplierId).sort((a, b) => a.id.localeCompare(b.id));
 }
 function expectedItem(line: Line) {
-  return { quantity: line.quantity, unit: "m", price_unit: "m", unit_price_ht_cents: line.price,
+  return { quantity: line.quantity, unit: "ml", price_unit: "ml", unit_price_ht_cents: line.price,
     tax_rate_bp: 2000, line_total_ht_cents: line.ht, line_tax_cents: line.tax, line_total_ttc_cents: line.ttc };
 }
 function manualRequest(fixture: Fixture, lines = fixture.lines.filter((line) => line.label !== "integer")) {
   return { supplierId: fixture.supplierId, deliverySiteId: fixture.deliverySiteId,
     expectedDeliveryDate: null, notes: "ARMY decimal manual creation",
     items: lines.map((line) => ({ designation: `${fixture.prefix} manual ${line.label}`, quantity: line.quantity,
-      unit: "m", unitPriceCents: line.price, taxRateBp: 2000 })) };
+      unit: "ml", unitPriceCents: line.price, taxRateBp: 2000 })) };
 }
 
 function normalized(value: string) { return value.replace(/\s+/g, " ").trim(); }
@@ -132,8 +132,8 @@ function assertExportRows(rows: Array<Record<string, unknown>>, lines: Line[], f
     const row = rows.find((entry) => entry["Désignation article"] === `${fixture.prefix} manual ${line.label}`)!;
     expect(row).toBeDefined();
     expect(String(row["Quantité"])).toBe(String(line.quantity));
-    expect(row["Unité"]).toBe("m");
-    expect(row["Unité du prix"]).toBe("m");
+    expect(row["Unité"]).toBe("ml");
+    expect(row["Unité du prix"]).toBe("ml");
     expect(Number(row["P.U. HT (EUR)"])).toBe(line.price / 100);
     expect(Number(row["Total ligne HT (EUR)"])).toBe(line.ht / 100);
     expect(Number(row["TVA ligne (EUR)"])).toBe(line.tax / 100);
@@ -147,10 +147,10 @@ function assertDocumentRows(rows: string[][], lines: Line[], fixture: Fixture, s
     expect(cells).toBeDefined();
     const quantity = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(line.quantity);
     if (surface === "zip") {
-      expect(cells.slice(2)).toEqual([quantity, "m", `${money(line.price)} / m`, money(line.ht), money(line.tax), money(line.ttc)]);
+      expect(cells.slice(2)).toEqual([quantity, "ml", `${money(line.price)} / ml`, money(line.ht), money(line.tax), money(line.ttc)]);
     } else {
       expect(cells).toContain(quantity);
-      expect(cells).toContain("m");
+      expect(cells).toContain("ml");
       expect(cells).toContain(money(line.price));
       expect(cells).toContain(money(line.ht));
     }
@@ -185,7 +185,7 @@ decimalTest("local decimal purchase note-only editing preserves line identity an
   // The archived baseline recorded missing source fields separately. The
   // corrected read model must expose them so no persistence claim is inferred.
   expect.soft(after[0]).toMatchObject({ product_id: fixture.lines[0].productId,
-    source_estimate_item_id: fixture.lines[0].lineId, source_selected_supplier_price_id: fixture.lines[0].priceId, unit: "m", price_unit: "m" });
+    source_estimate_item_id: fixture.lines[0].lineId, source_selected_supplier_price_id: fixture.lines[0].priceId, unit: "ml", price_unit: "ml" });
   expect.soft(afterSource).toEqual(beforeSource);
   await app.open(`/dashboard/orders/${fixture.noteOrderId}/edit`);
   await expect(note).toHaveValue("ARMY note-only preservation witness");
@@ -214,8 +214,8 @@ decimalTest("local decimal purchase note-only editing preserves line identity an
   await app.open(`/dashboard/orders/${fixture.noteOrderId}`);
   await screen.getByText("Historique des lignes", { exact: true }).tap();
   await expect(screen.getByRole("heading", `Ligne modifiée — ${fixture.prefix} note witness`, { exact: true })).toBeVisible();
-  await expect(screen.getByRole("row", /Avant 2 m 12,00/)).toBeVisible();
-  await expect(screen.getByRole("row", /Après 12,5 m 1,23/)).toBeVisible();
+  await expect(screen.getByRole("row", /Avant 2 ml 12,00/)).toBeVisible();
+  await expect(screen.getByRole("row", /Après 12,5 ml 1,23/)).toBeVisible();
 
   // A real second write wins between the current editor's read and PUT.
   // The UI receives the real 409; no fabricated success or auth bypass.
@@ -317,7 +317,7 @@ decimalTest("local decimal purchase preparation creates exact quantities and rep
   const lines = fixture.lines.filter((line) => line.label !== "integer");
   for (const line of lines) {
     const reviewed = group.lines.find((candidate) => candidate.item_id === line.lineId)!;
-    expect(reviewed).toMatchObject({ item_id: line.lineId, quantity: line.quantity, unit: "m",
+    expect(reviewed).toMatchObject({ item_id: line.lineId, quantity: line.quantity, unit: "ml",
       unit_price_ht_cents: line.price, tax_rate_bp: 2000, line_total_ht_cents: line.ht,
       line_tax_cents: line.tax, line_total_ttc_cents: line.ttc });
     expect(reviewed.review_fingerprint).toMatch(/^[a-f0-9]{64}$/);
@@ -527,7 +527,7 @@ decimalTest("local legacy purchase preserves unknown units until explicit audite
   await screen.getByLabel("Prix unitaire HT, ligne 1", { exact: true }).fill("7,77");
   await expect(screen.getByRole("button", "Enregistrer", { exact: true })).toBeDisabled();
   expect(await items(browser, legacy.noteOrderId)).toEqual(before);
-  await unit.fill("m");
+  await unit.fill("ml");
   await expect(screen.getByRole("button", "Enregistrer", { exact: true })).toBeEnabled();
   const [confirmation] = await Promise.all([
     browser.waitForResponse(`**/api/purchase-orders/${legacy.noteOrderId}`),
@@ -544,13 +544,13 @@ decimalTest("local legacy purchase preserves unknown units until explicit audite
     source_estimate_item_id: legacy.lines[0].lineId, source_selected_supplier_price_id: legacy.lines[0].priceId })]);
   expect(afterSource).toEqual(source);
   expect(history.status).toBe(200);
-  expect(history.body.data.events.find((event) => event.before?.unit === null && event.after?.unit === "m")).toMatchObject({
+  expect(history.body.data.events.find((event) => event.before?.unit === null && event.after?.unit === "ml")).toMatchObject({
     operation: "update", before: expect.objectContaining({ id: legacy.noteItemId, unit: null, price_unit: null, quantity: 2 }),
-    after: expect.objectContaining({ id: legacy.noteItemId, unit: "m", price_unit: "m", quantity: 0.125 }) });
+    after: expect.objectContaining({ id: legacy.noteItemId, unit: "ml", price_unit: "ml", quantity: 0.125 }) });
   await app.open(`/dashboard/orders/${legacy.noteOrderId}`);
   await screen.getByText("Historique des lignes", { exact: true }).tap();
   await expect(screen.getByRole("row", /Avant 2 Unité à confirmer 12,00/)).toBeVisible();
-  await expect(screen.getByRole("row", /Après 0,125 m 7,77/)).toBeVisible();
+  await expect(screen.getByRole("row", /Après 0,125 ml 7,77/)).toBeVisible();
   await app.open(`/dashboard/orders/${legacy.noteOrderId}/edit`);
   await expect(screen.getByLabel("Quantité, ligne 1", { exact: true })).toHaveValue("0.125");
   await expect(screen.getByLabel("Unité, ligne 1", { exact: true })).toHaveCount(0);
@@ -572,7 +572,7 @@ function assertBulkRows(rows: Array<Record<string, unknown>>, fixture: Fixture, 
         ? { quantity: 0.145, price: 100, ht: 15, tax: 3, ttc: 18 } : order.template;
       const actual = [String(row["Quantité"]), row["Unité"], row["Unité du prix"], Number(row["P.U. HT (EUR)"]),
         Number(row["Total ligne HT (EUR)"]), Number(row["TVA ligne (EUR)"]), Number(row["Total ligne TTC (EUR)"]), Number(row["Total HT commande (EUR)"])];
-      const expected = [String(line.quantity), "m", "m", line.price / 100, line.ht / 100, line.tax / 100, line.ttc / 100, totalHt / 100];
+      const expected = [String(line.quantity), "ml", "ml", line.price / 100, line.ht / 100, line.tax / 100, line.ttc / 100, totalHt / 100];
       if (JSON.stringify(actual) !== JSON.stringify(expected)) mismatches.push({ reference: row["Référence article"], actual, expected });
     }
   }

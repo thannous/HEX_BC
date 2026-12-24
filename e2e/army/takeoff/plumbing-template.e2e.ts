@@ -6,7 +6,7 @@ import * as XLSX from "xlsx";
 
 import { recordEvidence } from "../critical/fixtures";
 import { signIn, waitForHydration } from "../critical/hydration-support";
-import { querySql } from "../local/calculation-gate-support";
+import { EMPTY_V3, querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readCountAnswers } from "./count-marks-support";
 import { openTemplateSelection, selectNamedTemplate, showTemplatePreview } from "./item-template-application-support";
@@ -236,7 +236,7 @@ describe("Gabarit de postes de l’entreprise", () => {
     // During an analysis: a job of the affaire's estimate is running (fixture rows, no worker, no model).
     const versionId = randomUUID();
     const jobId = randomUUID();
-    await querySql(`insert into public.estimate_versions (id, project_id, version_number, calc_engine_version) values ('${versionId}', '${projectId}', 1, 1);
+    await querySql(`insert into public.estimate_versions (id, project_id, version_number, ${EMPTY_V3.columns}) values ('${versionId}', '${projectId}', 1, ${EMPTY_V3.values});
       insert into public.takeoff_jobs (id, estimate_version_id, tenant_id, created_by, level, status, source_file_name)
       values ('${jobId}', '${versionId}', '${owner.tenantId}', '${owner.userId}', 'B', 'processing', 'plan-fictif-AJOUT.pdf');`);
     await add("Clapet anti-retour", "25 postes · révision 3");

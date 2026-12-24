@@ -340,7 +340,7 @@ async function claimFreshStack() {
 async function addScenario(s) {
   if (atomic) {
     await insert(`${s.label}:project`, "estimate_projects", { id: s.projectId, tenant_id: tenantId, user_id: ownerId, name: `${prefix} ${s.label}` });
-    await insert(`${s.label}:empty legacy version`, "estimate_versions", { id: s.versionId, tenant_id: tenantId, project_id: s.projectId, version_number: 1, title: s.label, status: "draft", currency: "EUR", calc_engine_version: 1, max_section_depth: 3, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, discount_bp: 0, discount_mode: "simple", discount_steps: [], global_coefficient: 1, tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, contractor_role: "principal", total_ht_cents: 0, total_tax_cents: 0, total_ttc_cents: 0 });
+    await insert(`${s.label}:empty atomic version`, "estimate_versions", { id: s.versionId, tenant_id: tenantId, project_id: s.projectId, version_number: 1, title: s.label, status: "draft", currency: "EUR", calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1, gross_ht_cents: 0, discount_applied_cents: 0, commercial_rounding_cents: 0, max_section_depth: 3, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, discount_bp: 0, discount_mode: "simple", discount_steps: [], global_coefficient: 1, tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, contractor_role: "principal", total_ht_cents: 0, total_tax_cents: 0, total_ttc_cents: 0 });
     return;
   }
   const common = { tenant_id: tenantId }, context = { ...common, project_id: s.projectId, target_version_id: s.versionId };
@@ -387,11 +387,11 @@ async function verifyScenario(s) {
   const versions = await read("read version", "estimate_versions", { select: "*", tenant_id: `eq.${tenantId}`, id: `eq.${s.versionId}` });
   const items = await read("read items", "estimate_items", { select: "*", tenant_id: `eq.${tenantId}`, version_id: `eq.${s.versionId}`, order: "position.asc,id.asc" });
   if (atomic) {
-    if (versions.length !== 1 || versions[0].status !== "draft" || versions[0].project_id !== s.projectId || versions[0].calc_engine_version !== 1 || items.length ||
-      [versions[0].total_ht_cents, versions[0].total_tax_cents, versions[0].total_ttc_cents].some((value) => value !== 0)) throw new Error("Legacy atomic witness is not empty.");
+    if (versions.length !== 1 || versions[0].status !== "draft" || versions[0].project_id !== s.projectId || versions[0].calc_engine_version !== 3 || items.length ||
+      [versions[0].total_ht_cents, versions[0].total_tax_cents, versions[0].total_ttc_cents].some((value) => value !== 0)) throw new Error("Atomic witness is not empty.");
     const file = path.join(directory, `initial-${s.label}.json`);
     await fs.writeFile(file, JSON.stringify({ versions, items }, null, 2) + "\n", { flag: "wx" });
-    return { file: path.relative(root, file), sha256: sha(await fs.readFile(file)), lines: 0, sections: 0, calcEngineVersion: 1 };
+    return { file: path.relative(root, file), sha256: sha(await fs.readFile(file)), lines: 0, sections: 0, calcEngineVersion: 3 };
   }
   const drafts = await read("read draft", "estimate_generated_ouvrage_drafts", { select: "id,status,created_by,preferred_lot_id", ...versionScope });
   const candidates = await read("read candidate", "estimate_generated_ouvrage_candidates", { select: "id,resolution_status,unit,quantity", ...versionScope });

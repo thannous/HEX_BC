@@ -1,0 +1,1162 @@
+{
+  "v3-discount-amount": {
+    "contract": {
+      "rows": {
+        "Chauffage": {
+          "foSaleHtCents": 0,
+          "moSaleHtCents": 31200,
+          "saleHtCents": 31200
+        },
+        "Chaufferie": {
+          "foSaleHtCents": 0,
+          "moSaleHtCents": 31200,
+          "saleHtCents": 31200
+        },
+        "Mise en service": {
+          "foSaleHtCents": 0,
+          "moSaleHtCents": 31200,
+          "pricingStatus": "priced",
+          "quantity": 1,
+          "saleHtCents": 31200,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 31200
+        },
+        "Plomberie sanitaire": {
+          "foSaleHtCents": 56342,
+          "moSaleHtCents": 15602,
+          "saleHtCents": 71944
+        },
+        "Tube cuivre 22 mm": {
+          "foSaleHtCents": 22061,
+          "moSaleHtCents": 15602,
+          "pricingStatus": "priced",
+          "quantity": 12.5,
+          "saleHtCents": 37663,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 3013
+        },
+        "WC suspendu": {
+          "foSaleHtCents": 34281,
+          "moSaleHtCents": 0,
+          "pricingStatus": "priced",
+          "quantity": 3,
+          "saleHtCents": 34281,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 11427
+        }
+      },
+      "totals": {
+        "commercialDiscountCents": 15000,
+        "commercialRoundingCents": 0,
+        "discountIntent": {
+          "kind": "amount"
+        },
+        "grossHtCents": 103144,
+        "netHtCents": 88144,
+        "payableTtcCents": 105773,
+        "reverseCharge": false,
+        "taxByRate": [
+          {
+            "baseHtCents": 88144,
+            "rateBp": 2000,
+            "taxCents": 17629
+          }
+        ],
+        "taxCents": 17629
+      }
+    },
+    "exports": {
+      "csv": {
+        "Mise en service": [ 1, 0, 1, 6.5, 100, 1, 312, 312, 20 ],
+        "Tube cuivre 22 mm": [ 12.5, 12.34, 1.1, 0.26, 100, 1, 30.13, 376.63, 20 ],
+        "WC suspendu": [ 3, 87.9, 1, 100, 1, 114.27, 342.81, 20 ],
+        "pied": [ 3, 1031.44, -150, 881.44, 176.29, 1057.73 ]
+      },
+      "devis": {
+        "Chauffage": [ 312 ],
+        "Chaufferie": [ 312 ],
+        "Mise en service": [ 1, 20, 312, 312 ],
+        "Plomberie sanitaire": [ 719.44 ],
+        "Tube cuivre 22 mm": [ 12.5, 20, 30.13, 376.63 ],
+        "WC suspendu": [ 3, 20, 114.27, 342.81 ],
+        "pied": [ 1031.44, -150, 881.44, 176.29, 1057.73 ]
+      },
+      "dpgf": {
+        "Mise en service": [ 1, 20, 0, 1, 6.5, 1, 100, 312, 312 ],
+        "Tube cuivre 22 mm": [ 12.5, 20, 12.34, 1.1, 0.26, 1, 100, 30.13, 376.63 ],
+        "WC suspendu": [ 3, 20, 87.9, 1, 1, 100, 114.27, 342.81 ],
+        "pied": []
+      },
+      "dpgfClient": {
+        "Mise en service": [ 1, 312, 312 ],
+        "Tube cuivre 22 mm": [ 12.5, 30.13, 376.63 ],
+        "WC suspendu": [ 3, 114.27, 342.81 ],
+        "pied": [ 719.44, 312, 312, 1031.44, -150, 881.44 ]
+      },
+      "dpgfMetadata": {
+        "pied": [ 3, 1.3, 1.2, 1031.44, -150, 881.44, 176.29, 1057.73 ]
+      }
+    },
+    "lines": {
+      "Mise en service": {
+        "gross": 31200,
+        "grossFo": 0,
+        "net": 26663,
+        "netFo": 0,
+        "netMo": 26663,
+        "netMoAtelier": 0,
+        "netMoChantier": 26663,
+        "pu": 31200,
+        "tax": 5333,
+        "ttc": 31996
+      },
+      "Tube cuivre 22 mm": {
+        "gross": 37663,
+        "grossFo": 22061,
+        "net": 32186,
+        "netFo": 18853,
+        "netMo": 13333,
+        "netMoAtelier": 0,
+        "netMoChantier": 13333,
+        "pu": 3013,
+        "tax": 6437,
+        "ttc": 38623
+      },
+      "WC suspendu": {
+        "gross": 34281,
+        "grossFo": 34281,
+        "net": 29295,
+        "netFo": 29295,
+        "netMo": 0,
+        "netMoAtelier": 0,
+        "netMoChantier": 0,
+        "pu": 11427,
+        "tax": 5859,
+        "ttc": 35154
+      }
+    },
+    "sha256": {
+      "contract": "a7baedec7179b2e21e522fd76d3ae6ef23c21c8ea5033890587fa3a12ef71bbe",
+      "seal": "af788d2fb989cb83cae0b239cad44cc7bac14d5a236cd7b05c71880284273592"
+    },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": {
+        "appliedCents": 15000,
+        "kind": "amount",
+        "rateBp": null
+      },
+      "grossHtCents": 103144,
+      "netHtCents": 88144,
+      "payableTtcCents": 105773,
+      "reverseCharge": false,
+      "taxByRate": [
+        {
+          "baseHtCents": 88144,
+          "rateBp": 2000,
+          "taxCents": 17629
+        }
+      ],
+      "taxCents": 17629
+    }
+  },
+  "v3-discount-rate-rounded-down": {
+    "contract": {
+      "rows": {
+        "Béton de propreté": {
+          "foSaleHtCents": 18731,
+          "moSaleHtCents": 5515,
+          "pricingStatus": "priced",
+          "quantity": 0.333,
+          "saleHtCents": 24246,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 72810
+        },
+        "Gros œuvre": {
+          "foSaleHtCents": 583729,
+          "moSaleHtCents": 88315,
+          "saleHtCents": 672044
+        },
+        "Isolant sous dalle": {
+          "foSaleHtCents": 315000,
+          "moSaleHtCents": 82800,
+          "pricingStatus": "priced",
+          "quantity": 120,
+          "saleHtCents": 397800,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 3315
+        },
+        "Pompe de relevage": {
+          "foSaleHtCents": 249998,
+          "moSaleHtCents": 0,
+          "pricingStatus": "priced",
+          "quantity": 2,
+          "saleHtCents": 249998,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 124999
+        }
+      },
+      "totals": {
+        "commercialDiscountCents": 50403,
+        "commercialRoundingCents": 641,
+        "discountIntent": {
+          "kind": "rate",
+          "rateBp": 750
+        },
+        "grossHtCents": 672044,
+        "netHtCents": 621000,
+        "payableTtcCents": 745200,
+        "reverseCharge": false,
+        "taxByRate": [
+          {
+            "baseHtCents": 621000,
+            "rateBp": 2000,
+            "taxCents": 124200
+          }
+        ],
+        "taxCents": 124200
+      }
+    },
+    "exports": {
+      "csv": {
+        "Béton de propreté": [ 0.333, 450, 1, 3.6, 100, 1, 728.1, 242.46, 20 ],
+        "Isolant sous dalle": [ 120, 18.75, 1.12, 0.15, 100, 1, 33.15, 3978, 20 ],
+        "Pompe de relevage": [ 2, 999.99, 1, 100, 1, 1249.99, 2499.98, 20 ],
+        "pied": [ 3, 6720.44, -504.03, -6.41, 6210, 1242, 7452 ]
+      },
+      "devis": {
+        "Béton de propreté": [ 0.333, 20, 728.1, 242.46 ],
+        "Gros œuvre": [ 6720.44 ],
+        "Isolant sous dalle": [ 120, 20, 33.15, 3978 ],
+        "Pompe de relevage": [ 2, 20, 1249.99, 2499.98 ],
+        "pied": [ 6720.44, -504.03, -6.41, 6210, 1242, 7452 ]
+      },
+      "dpgf": {
+        "Béton de propreté": [ 0.333, 20, 450, 1, 3.6, 1, 100, 728.1, 242.46 ],
+        "Isolant sous dalle": [ 120, 20, 18.75, 1.12, 0.15, 1, 100, 33.15, 3978 ],
+        "Pompe de relevage": [ 2, 20, 999.99, 1, 1, 100, 1249.99, 2499.98 ],
+        "pied": []
+      },
+      "dpgfClient": {
+        "Béton de propreté": [ 0.333, 728.1, 242.46 ],
+        "Isolant sous dalle": [ 120, 33.15, 3978 ],
+        "Pompe de relevage": [ 2, 1249.99, 2499.98 ],
+        "pied": [ 6720.44, 6720.44, -504.03, -6.41, 6210 ]
+      },
+      "dpgfMetadata": {
+        "pied": [ 3, 1.25, 1.15, 6720.44, -504.03, -6.41, 6210, 1242, 7452 ]
+      }
+    },
+    "lines": {
+      "Béton de propreté": {
+        "gross": 24246,
+        "grossFo": 18731,
+        "net": 22404,
+        "netFo": 17308,
+        "netMo": 5096,
+        "netMoAtelier": 0,
+        "netMoChantier": 5096,
+        "pu": 72810,
+        "tax": 4481,
+        "ttc": 26885
+      },
+      "Isolant sous dalle": {
+        "gross": 397800,
+        "grossFo": 315000,
+        "net": 367586,
+        "netFo": 291075,
+        "netMo": 76511,
+        "netMoAtelier": 0,
+        "netMoChantier": 76511,
+        "pu": 3315,
+        "tax": 73517,
+        "ttc": 441103
+      },
+      "Pompe de relevage": {
+        "gross": 249998,
+        "grossFo": 249998,
+        "net": 231010,
+        "netFo": 231010,
+        "netMo": 0,
+        "netMoAtelier": 0,
+        "netMoChantier": 0,
+        "pu": 124999,
+        "tax": 46202,
+        "ttc": 277212
+      }
+    },
+    "sha256": {
+      "contract": "4e9fbc5605636a5d4088b47a6d95951b52e3aa0719149c269dab149e09915d09",
+      "seal": "6a1bdb0fa66dde11fbe2292657b991fdaa1b3a9ab5e3c16e011bebfc4ceee34b"
+    },
+    "totals": {
+      "commercialRoundingCents": 641,
+      "discount": {
+        "appliedCents": 50403,
+        "kind": "rate",
+        "rateBp": 750
+      },
+      "grossHtCents": 672044,
+      "netHtCents": 621000,
+      "payableTtcCents": 745200,
+      "reverseCharge": false,
+      "taxByRate": [
+        {
+          "baseHtCents": 621000,
+          "rateBp": 2000,
+          "taxCents": 124200
+        }
+      ],
+      "taxCents": 124200
+    }
+  },
+  "v3-several-vat-rates": {
+    "contract": {
+      "rows": {
+        "Local professionnel": {
+          "foSaleHtCents": 77220,
+          "moSaleHtCents": 0,
+          "saleHtCents": 77220
+        },
+        "Nourrice": {
+          "foSaleHtCents": 77220,
+          "moSaleHtCents": 0,
+          "pricingStatus": "priced",
+          "quantity": 2.5,
+          "saleHtCents": 77220,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 30888
+        },
+        "Pompe à chaleur": {
+          "foSaleHtCents": 838565,
+          "moSaleHtCents": 68400,
+          "pricingStatus": "priced",
+          "quantity": 1,
+          "saleHtCents": 906965,
+          "taxRateBp": 550,
+          "unitSaleHtCents": 906965
+        },
+        "Radiateur acier": {
+          "foSaleHtCents": 85396,
+          "moSaleHtCents": 38400,
+          "pricingStatus": "priced",
+          "quantity": 4,
+          "saleHtCents": 123796,
+          "taxRateBp": 1000,
+          "unitSaleHtCents": 30949
+        },
+        "Robinet thermostatique": {
+          "foSaleHtCents": 30331,
+          "moSaleHtCents": 11760,
+          "pricingStatus": "priced",
+          "quantity": 7,
+          "saleHtCents": 42091,
+          "taxRateBp": 1000,
+          "unitSaleHtCents": 6013
+        },
+        "Rénovation": {
+          "foSaleHtCents": 954292,
+          "moSaleHtCents": 118560,
+          "saleHtCents": 1072852
+        }
+      },
+      "totals": {
+        "commercialDiscountCents": 34502,
+        "commercialRoundingCents": 0,
+        "discountIntent": {
+          "kind": "rate",
+          "rateBp": 300
+        },
+        "grossHtCents": 1150072,
+        "netHtCents": 1115570,
+        "payableTtcCents": 1195029,
+        "reverseCharge": false,
+        "taxByRate": [
+          {
+            "baseHtCents": 879756,
+            "rateBp": 550,
+            "taxCents": 48387
+          },
+          {
+            "baseHtCents": 160910,
+            "rateBp": 1000,
+            "taxCents": 16091
+          },
+          {
+            "baseHtCents": 74904,
+            "rateBp": 2000,
+            "taxCents": 14981
+          }
+        ],
+        "taxCents": 79459
+      }
+    },
+    "exports": {
+      "csv": {
+        "Nourrice": [ 2.5, 220, 1.08, 100, 1, 308.88, 772.2, 20 ],
+        "Pompe à chaleur": [ 1, 6450.5, 1, 14.25, 100, 1, 9069.65, 9069.65, 5.5 ],
+        "Radiateur acier": [ 4, 156.4, 1.05, 2, 100, 1, 309.49, 1237.96, 10 ],
+        "Robinet thermostatique": [ 7, 33.33, 1, 0.35, 100, 1, 60.13, 420.91, 10 ],
+        "pied": [ 3, 11500.72, -345.02, 11155.7, 483.87, 160.91, 149.81, 794.59, 11950.29 ]
+      },
+      "devis": {
+        "Local professionnel": [ 772.2 ],
+        "Nourrice": [ 2.5, 20, 308.88, 772.2 ],
+        "Pompe à chaleur": [ 1, 5.5, 9069.65, 9069.65 ],
+        "Radiateur acier": [ 4, 10, 309.49, 1237.96 ],
+        "Robinet thermostatique": [ 7, 10, 60.13, 420.91 ],
+        "Rénovation": [ 10728.52 ],
+        "pied": [ 11500.72, -345.02, 11155.7, 483.87, 160.91, 149.81, 794.59, 11950.29 ]
+      },
+      "dpgf": {
+        "Nourrice": [ 2.5, 20, 220, 1.08, 1, 100, 308.88, 772.2 ],
+        "Pompe à chaleur": [ 1, 5.5, 6450.5, 1, 14.25, 1, 100, 9069.65, 9069.65 ],
+        "Radiateur acier": [ 4, 10, 156.4, 1.05, 2, 1, 100, 309.49, 1237.96 ],
+        "Robinet thermostatique": [ 7, 10, 33.33, 1, 0.35, 1, 100, 60.13, 420.91 ],
+        "pied": []
+      },
+      "dpgfClient": {
+        "Nourrice": [ 2.5, 308.88, 772.2 ],
+        "Pompe à chaleur": [ 1, 9069.65, 9069.65 ],
+        "Radiateur acier": [ 4, 309.49, 1237.96 ],
+        "Robinet thermostatique": [ 7, 60.13, 420.91 ],
+        "pied": [ 10728.52, 772.2, 11500.72, -345.02, 11155.7 ]
+      },
+      "dpgfMetadata": {
+        "pied": [ 3, 1.3, 1.2, 11500.72, -345.02, 11155.7, 483.87, 160.91, 149.81, 794.59, 11950.29 ]
+      }
+    },
+    "lines": {
+      "Nourrice": {
+        "gross": 77220,
+        "grossFo": 77220,
+        "net": 74904,
+        "netFo": 74904,
+        "netMo": 0,
+        "netMoAtelier": 0,
+        "netMoChantier": 0,
+        "pu": 30888,
+        "tax": 14981,
+        "ttc": 89885
+      },
+      "Pompe à chaleur": {
+        "gross": 906965,
+        "grossFo": 838565,
+        "net": 879756,
+        "netFo": 813408,
+        "netMo": 66348,
+        "netMoAtelier": 0,
+        "netMoChantier": 66348,
+        "pu": 906965,
+        "tax": 48387,
+        "ttc": 928143
+      },
+      "Radiateur acier": {
+        "gross": 123796,
+        "grossFo": 85396,
+        "net": 120082,
+        "netFo": 82834,
+        "netMo": 37248,
+        "netMoAtelier": 0,
+        "netMoChantier": 37248,
+        "pu": 30949,
+        "tax": 12008,
+        "ttc": 132090
+      },
+      "Robinet thermostatique": {
+        "gross": 42091,
+        "grossFo": 30331,
+        "net": 40828,
+        "netFo": 29421,
+        "netMo": 11407,
+        "netMoAtelier": 0,
+        "netMoChantier": 11407,
+        "pu": 6013,
+        "tax": 4083,
+        "ttc": 44911
+      }
+    },
+    "sha256": {
+      "contract": "4b0e523c9f8fcfc83213c506218016f85e935d8359fa5d784c8c55691c1df706",
+      "seal": "cea0d5bca3743d7941dc34484d0bbe7295b4bfb2eba9317950e871036e282f40"
+    },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": {
+        "appliedCents": 34502,
+        "kind": "rate",
+        "rateBp": 300
+      },
+      "grossHtCents": 1150072,
+      "netHtCents": 1115570,
+      "payableTtcCents": 1195029,
+      "reverseCharge": false,
+      "taxByRate": [
+        {
+          "baseHtCents": 879756,
+          "rateBp": 550,
+          "taxCents": 48387
+        },
+        {
+          "baseHtCents": 160910,
+          "rateBp": 1000,
+          "taxCents": 16091
+        },
+        {
+          "baseHtCents": 74904,
+          "rateBp": 2000,
+          "taxCents": 14981
+        }
+      ],
+      "taxCents": 79459
+    }
+  },
+  "v3-reverse-charge": {
+    "contract": {
+      "rows": {
+        "Calorifuge": {
+          "foSaleHtCents": 29400,
+          "moSaleHtCents": 8400,
+          "pricingStatus": "priced",
+          "quantity": 10,
+          "saleHtCents": 37800,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 3780
+        },
+        "Collecteur préfabriqué": {
+          "foSaleHtCents": 70000,
+          "moSaleHtCents": 39200,
+          "pricingStatus": "priced",
+          "quantity": 4,
+          "saleHtCents": 109200,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 27300
+        },
+        "Sous-traitance": {
+          "foSaleHtCents": 99400,
+          "moSaleHtCents": 47600,
+          "saleHtCents": 147000
+        }
+      },
+      "totals": {
+        "commercialDiscountCents": 2500,
+        "commercialRoundingCents": 0,
+        "discountIntent": {
+          "kind": "amount"
+        },
+        "grossHtCents": 147000,
+        "netHtCents": 144500,
+        "payableTtcCents": 144500,
+        "reverseCharge": true,
+        "taxByRate": [
+          {
+            "baseHtCents": 144500,
+            "rateBp": 2000,
+            "taxCents": 0
+          }
+        ],
+        "taxCents": 0
+      }
+    },
+    "exports": {
+      "csv": {
+        "Calorifuge": [ 10, 21, 1, 0.15, 100, 1, 37.8, 378, 20 ],
+        "Collecteur préfabriqué": [ 4, 125, 1, 1.75, 100, 1, 273, 1092, 20 ],
+        "pied": [ 3, 1470, -25, 1445 ]
+      },
+      "devis": {
+        "Calorifuge": [ 10, 20, 37.8, 378 ],
+        "Collecteur préfabriqué": [ 4, 20, 273, 1092 ],
+        "Sous-traitance": [ 1470 ],
+        "pied": [ 1470, -25, 1445 ]
+      },
+      "dpgf": {
+        "Calorifuge": [ 10, 20, 21, 1, 0.15, 1, 100, 37.8, 378 ],
+        "Collecteur préfabriqué": [ 4, 20, 125, 1, 1.75, 1, 100, 273, 1092 ],
+        "pied": []
+      },
+      "dpgfClient": {
+        "Calorifuge": [ 10, 37.8, 378 ],
+        "Collecteur préfabriqué": [ 4, 273, 1092 ],
+        "pied": [ 1470, 1470, -25, 1445 ]
+      },
+      "dpgfMetadata": {
+        "pied": [ 3, 1.4, 1.4, 1470, -25, 1445 ]
+      }
+    },
+    "lines": {
+      "Calorifuge": {
+        "gross": 37800,
+        "grossFo": 29400,
+        "net": 37157,
+        "netFo": 28900,
+        "netMo": 8257,
+        "netMoAtelier": 0,
+        "netMoChantier": 8257,
+        "pu": 3780,
+        "tax": 0,
+        "ttc": 37157
+      },
+      "Collecteur préfabriqué": {
+        "gross": 109200,
+        "grossFo": 70000,
+        "net": 107343,
+        "netFo": 68810,
+        "netMo": 38533,
+        "netMoAtelier": 0,
+        "netMoChantier": 38533,
+        "pu": 27300,
+        "tax": 0,
+        "ttc": 107343
+      }
+    },
+    "sha256": {
+      "contract": "9792ee12439cde7db03978f87c598b554c5b3630cc9204b2a96f354d7084de0b",
+      "seal": "e83145e6c957f594955c0b287f2bc5c102f689cc36ff172a32b7b11ccc3580f9"
+    },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": {
+        "appliedCents": 2500,
+        "kind": "amount",
+        "rateBp": null
+      },
+      "grossHtCents": 147000,
+      "netHtCents": 144500,
+      "payableTtcCents": 144500,
+      "reverseCharge": true,
+      "taxByRate": [
+        {
+          "baseHtCents": 144500,
+          "rateBp": 2000,
+          "taxCents": 0
+        }
+      ],
+      "taxCents": 0
+    }
+  },
+  "v3-labour-split": {
+    "contract": {
+      "rows": {
+        "Calorifuge": {
+          "foSaleHtCents": 27300,
+          "moSaleHtCents": 7200,
+          "pricingStatus": "priced",
+          "quantity": 10,
+          "saleHtCents": 34500,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 3450
+        },
+        "Collecteur préfabriqué": {
+          "foSaleHtCents": 65000,
+          "moSaleHtCents": 34260,
+          "pricingStatus": "priced",
+          "quantity": 4,
+          "saleHtCents": 99260,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 24815
+        },
+        "Pose de vannes fournies": {
+          "foSaleHtCents": 0,
+          "moSaleHtCents": 19710,
+          "pricingStatus": "priced",
+          "quantity": 3,
+          "saleHtCents": 19710,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 6570
+        },
+        "Réseaux": {
+          "foSaleHtCents": 92300,
+          "moSaleHtCents": 61170,
+          "saleHtCents": 153470
+        }
+      },
+      "totals": {
+        "commercialDiscountCents": 7674,
+        "commercialRoundingCents": 0,
+        "discountIntent": {
+          "kind": "rate",
+          "rateBp": 500
+        },
+        "grossHtCents": 153470,
+        "netHtCents": 145796,
+        "payableTtcCents": 174955,
+        "reverseCharge": false,
+        "taxByRate": [
+          {
+            "baseHtCents": 145796,
+            "rateBp": 2000,
+            "taxCents": 29159
+          }
+        ],
+        "taxCents": 29159
+      }
+    },
+    "exports": {
+      "csv": {
+        "Calorifuge": [ 10, 21, 1, 0.15, 100, 1, 34.5, 345, 20 ],
+        "Collecteur préfabriqué": [ 4, 125, 1, 100, 248.15, 992.6, 20, 0.625, 1, 1, 1.1 ],
+        "Pose de vannes fournies": [ 3, 0, 1, 100, 65.7, 197.1, 20, 0.5, 1.2, 0.75, 1 ],
+        "pied": [ 3, 1534.7, -76.74, 1457.96, 291.59, 1749.55 ]
+      },
+      "devis": {
+        "Calorifuge": [ 10, 20, 34.5, 345 ],
+        "Collecteur préfabriqué": [ 4, 20, 248.15, 992.6 ],
+        "Pose de vannes fournies": [ 3, 20, 65.7, 197.1 ],
+        "Réseaux": [ 1534.7 ],
+        "pied": [ 1534.7, -76.74, 1457.96, 291.59, 1749.55 ]
+      },
+      "dpgf": {
+        "Calorifuge": [ 10, 20, 21, 1, 0.15, 1, 100, 34.5, 345 ],
+        "Collecteur préfabriqué": [ 4, 20, 125, 1, 1, 100, 0.625, 1, 1, 1.1, 248.15, 992.6 ],
+        "Pose de vannes fournies": [ 3, 20, 0, 1, 1, 100, 0.5, 1.2, 0.75, 1, 65.7, 197.1 ],
+        "pied": []
+      },
+      "dpgfClient": {
+        "Calorifuge": [ 10, 34.5, 345 ],
+        "Collecteur préfabriqué": [ 4, 248.15, 992.6 ],
+        "Pose de vannes fournies": [ 3, 65.7, 197.1 ],
+        "pied": [ 1534.7, 1534.7, -76.74, 1457.96 ]
+      },
+      "dpgfMetadata": {
+        "pied": [ 3, 1.3, 1.2, 1534.7, -76.74, 1457.96, 291.59, 1749.55 ]
+      }
+    },
+    "lines": {
+      "Calorifuge": {
+        "gross": 34500,
+        "grossFo": 27300,
+        "net": 32775,
+        "netFo": 25935,
+        "netMo": 6840,
+        "netMoAtelier": 0,
+        "netMoChantier": 6840,
+        "pu": 3450,
+        "tax": 6555,
+        "ttc": 39330
+      },
+      "Collecteur préfabriqué": {
+        "gross": 99260,
+        "grossFo": 65000,
+        "net": 94297,
+        "netFo": 61750,
+        "netMo": 32547,
+        "netMoAtelier": 9975,
+        "netMoChantier": 22572,
+        "pu": 24815,
+        "tax": 18859,
+        "ttc": 113156
+      },
+      "Pose de vannes fournies": {
+        "gross": 19710,
+        "grossFo": 0,
+        "net": 18724,
+        "netFo": 0,
+        "netMo": 18724,
+        "netMoAtelier": 7182,
+        "netMoChantier": 11542,
+        "pu": 6570,
+        "tax": 3745,
+        "ttc": 22469
+      }
+    },
+    "sha256": {
+      "contract": "bd3a61726366171df8eb7d6782ee7bdcf3e7f504b481c3d83f7d9e21c8c0b8a3",
+      "seal": "d44438a074570b98d711110b2d5d5c6b3712878f35855fe16b1d1052f699711f"
+    },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": {
+        "appliedCents": 7674,
+        "kind": "rate",
+        "rateBp": 500
+      },
+      "grossHtCents": 153470,
+      "netHtCents": 145796,
+      "payableTtcCents": 174955,
+      "reverseCharge": false,
+      "taxByRate": [
+        {
+          "baseHtCents": 145796,
+          "rateBp": 2000,
+          "taxCents": 29159
+        }
+      ],
+      "taxCents": 29159
+    }
+  },
+  "v3-imposed-price": {
+    "contract": {
+      "rows": {
+        "Forfait désembouage": {
+          "foSaleHtCents": 125050,
+          "moSaleHtCents": 0,
+          "pricingStatus": "priced",
+          "quantity": 1,
+          "saleHtCents": 125050,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 125050
+        },
+        "PVC Ø100": {
+          "foSaleHtCents": 53232,
+          "moSaleHtCents": 17593,
+          "pricingStatus": "priced",
+          "quantity": 12.5,
+          "saleHtCents": 70825,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 5666
+        },
+        "WC suspendu": {
+          "foSaleHtCents": 22854,
+          "moSaleHtCents": 14400,
+          "pricingStatus": "priced",
+          "quantity": 2,
+          "saleHtCents": 37254,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 18627
+        },
+        "Évacuations": {
+          "foSaleHtCents": 201136,
+          "moSaleHtCents": 31993,
+          "saleHtCents": 233129
+        }
+      },
+      "totals": {
+        "commercialDiscountCents": 1001,
+        "commercialRoundingCents": 0,
+        "discountIntent": {
+          "kind": "amount"
+        },
+        "grossHtCents": 233129,
+        "netHtCents": 232128,
+        "payableTtcCents": 278554,
+        "reverseCharge": false,
+        "taxByRate": [
+          {
+            "baseHtCents": 232128,
+            "rateBp": 2000,
+            "taxCents": 46426
+          }
+        ],
+        "taxCents": 46426
+      }
+    },
+    "exports": {
+      "csv": {
+        "Forfait désembouage": [ 1, 0, 1, 100, 1, 1250.5, 1250.5, 20 ],
+        "PVC Ø100": [ 12.5, 28.6, 1.25, 0.32, 100, 1, 56.66, 708.25, 20 ],
+        "WC suspendu": [ 2, 87.9, 1, 1.5, 100, 1, 186.27, 372.54, 20 ],
+        "pied": [ 3, 2331.29, -10.01, 2321.28, 464.26, 2785.54 ]
+      },
+      "devis": {
+        "Forfait désembouage": [ 1, 20, 1250.5, 1250.5 ],
+        "PVC Ø100": [ 12.5, 20, 56.66, 708.25 ],
+        "WC suspendu": [ 2, 20, 186.27, 372.54 ],
+        "pied": [ 2331.29, -10.01, 2321.28, 464.26, 2785.54 ],
+        "Évacuations": [ 2331.29 ]
+      },
+      "dpgf": {
+        "Forfait désembouage": [ 1, 20, 0, 1, 1, 100, 1250.5, 1250.5, 1250.5 ],
+        "PVC Ø100": [ 12.5, 20, 28.6, 1.25, 0.32, 1, 100, 56.66, 708.25, 56.66 ],
+        "WC suspendu": [ 2, 20, 87.9, 1, 1.5, 1, 100, 186.27, 372.54 ],
+        "pied": []
+      },
+      "dpgfClient": {
+        "Forfait désembouage": [ 1, 1250.5, 1250.5 ],
+        "PVC Ø100": [ 12.5, 56.66, 708.25 ],
+        "WC suspendu": [ 2, 186.27, 372.54 ],
+        "pied": [ 2331.29, 2331.29, -10.01, 2321.28 ]
+      },
+      "dpgfMetadata": {
+        "pied": [ 3, 1.3, 1.2, 2331.29, -10.01, 2321.28, 464.26, 2785.54 ]
+      }
+    },
+    "lines": {
+      "Forfait désembouage": {
+        "gross": 125050,
+        "grossFo": 125050,
+        "net": 124513,
+        "netFo": 124513,
+        "netMo": 0,
+        "netMoAtelier": 0,
+        "netMoChantier": 0,
+        "pu": 125050,
+        "tax": 24903,
+        "ttc": 149416
+      },
+      "PVC Ø100": {
+        "gross": 70825,
+        "grossFo": 53232,
+        "net": 70521,
+        "netFo": 53004,
+        "netMo": 17517,
+        "netMoAtelier": 0,
+        "netMoChantier": 17517,
+        "pu": 5666,
+        "tax": 14104,
+        "ttc": 84625
+      },
+      "WC suspendu": {
+        "gross": 37254,
+        "grossFo": 22854,
+        "net": 37094,
+        "netFo": 22756,
+        "netMo": 14338,
+        "netMoAtelier": 0,
+        "netMoChantier": 14338,
+        "pu": 18627,
+        "tax": 7419,
+        "ttc": 44513
+      }
+    },
+    "sha256": {
+      "contract": "2c3e792444080bf001e7576947690d339a82a9f073db0149a9ee3f6b2cae3c2d",
+      "seal": "16d4bb226f9044f348dcdc2f27e1fc5b3cb8c0b75456c24850a2b70385c61669"
+    },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": {
+        "appliedCents": 1001,
+        "kind": "amount",
+        "rateBp": null
+      },
+      "grossHtCents": 233129,
+      "netHtCents": 232128,
+      "payableTtcCents": 278554,
+      "reverseCharge": false,
+      "taxByRate": [
+        {
+          "baseHtCents": 232128,
+          "rateBp": 2000,
+          "taxCents": 46426
+        }
+      ],
+      "taxCents": 46426
+    }
+  },
+  "v3-unpriced-lines": {
+    "contract": {
+      "rows": {
+        "Ballon thermodynamique": {
+          "foSaleHtCents": 167700,
+          "moSaleHtCents": 33600,
+          "pricingStatus": "priced",
+          "quantity": 2,
+          "saleHtCents": 201300,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 100650
+        },
+        "Coffret électrique": {
+          "foSaleHtCents": 0,
+          "moSaleHtCents": 0,
+          "pricingStatus": "out_of_scope",
+          "quantity": 1,
+          "saleHtCents": 0,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": null
+        },
+        "Nourrice": {
+          "foSaleHtCents": 46796,
+          "moSaleHtCents": 0,
+          "pricingStatus": "priced",
+          "quantity": 1.5,
+          "saleHtCents": 46796,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": 31197
+        },
+        "Raccordement existant": {
+          "foSaleHtCents": 0,
+          "moSaleHtCents": 0,
+          "pricingStatus": "not_priced",
+          "quantity": 1,
+          "saleHtCents": 0,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": null
+        },
+        "Vanne d'isolement": {
+          "foSaleHtCents": 0,
+          "moSaleHtCents": 0,
+          "pricingStatus": "for_memory",
+          "quantity": 1,
+          "saleHtCents": 0,
+          "taxRateBp": 1000,
+          "unitSaleHtCents": null
+        },
+        "Équipements": {
+          "foSaleHtCents": 214496,
+          "moSaleHtCents": 33600,
+          "saleHtCents": 248096
+        },
+        "Évacuation des gravats": {
+          "foSaleHtCents": 0,
+          "moSaleHtCents": 0,
+          "pricingStatus": "included",
+          "quantity": 3,
+          "saleHtCents": 0,
+          "taxRateBp": 2000,
+          "unitSaleHtCents": null
+        }
+      },
+      "totals": {
+        "commercialDiscountCents": 6202,
+        "commercialRoundingCents": 0,
+        "discountIntent": {
+          "kind": "rate",
+          "rateBp": 250
+        },
+        "grossHtCents": 248096,
+        "netHtCents": 241894,
+        "payableTtcCents": 290273,
+        "reverseCharge": false,
+        "taxByRate": [
+          {
+            "baseHtCents": 241894,
+            "rateBp": 2000,
+            "taxCents": 48379
+          }
+        ],
+        "taxCents": 48379
+      }
+    },
+    "exports": {
+      "csv": {
+        "Ballon thermodynamique": [ 2, 645, 1, 3.5, 100, 1, 1006.5, 2013, 20 ],
+        "Coffret électrique": [ 1, 1, 1, 20 ],
+        "Nourrice": [ 1.5, 220, 1.0908, 100, 1, 311.97, 467.96, 20 ],
+        "Raccordement existant": [ 1, 1, 1, 20 ],
+        "Vanne d'isolement": [ 1, 1, 1, 10 ],
+        "pied": [ 3, 2480.96, -62.02, 2418.94, 483.79, 2902.73 ],
+        "Évacuation des gravats": [ 3, 1, 1, 20 ]
+      },
+      "devis": {
+        "Ballon thermodynamique": [ 2, 20, 1006.5, 2013 ],
+        "Coffret électrique": [ 1, 20 ],
+        "Nourrice": [ 1.5, 20, 311.97, 467.96 ],
+        "Raccordement existant": [ 1, 20 ],
+        "Vanne d'isolement": [ 1, 10 ],
+        "pied": [ 2480.96, -62.02, 2418.94, 483.79, 2902.73 ],
+        "Équipements": [ 2480.96 ],
+        "Évacuation des gravats": [ 3, 20 ]
+      },
+      "dpgf": {
+        "Ballon thermodynamique": [ 2, 20, 645, 1, 3.5, 1, 100, 1006.5, 2013 ],
+        "Coffret électrique": [ 1, 20, 1, 1 ],
+        "Nourrice": [ 1.5, 20, 220, 1.0908, 1, 100, 311.97, 467.96 ],
+        "Raccordement existant": [ 1, 20, 1, 1 ],
+        "Vanne d'isolement": [ 1, 10, 1, 1 ],
+        "pied": [],
+        "Évacuation des gravats": [ 3, 20, 1, 1 ]
+      },
+      "dpgfClient": {
+        "Ballon thermodynamique": [ 2, 1006.5, 2013 ],
+        "Coffret électrique": [ 1 ],
+        "Nourrice": [ 1.5, 311.97, 467.96 ],
+        "Raccordement existant": [ 1 ],
+        "Vanne d'isolement": [ 1 ],
+        "pied": [ 2480.96, 2480.96, -62.02, 2418.94 ],
+        "Évacuation des gravats": [ 3 ]
+      },
+      "dpgfMetadata": {
+        "pied": [ 3, 1.3, 1.2, 2480.96, -62.02, 2418.94, 483.79, 2902.73 ]
+      }
+    },
+    "lines": {
+      "Ballon thermodynamique": {
+        "gross": 201300,
+        "grossFo": 167700,
+        "net": 196268,
+        "netFo": 163508,
+        "netMo": 32760,
+        "netMoAtelier": 0,
+        "netMoChantier": 32760,
+        "pu": 100650,
+        "tax": 39254,
+        "ttc": 235522
+      },
+      "Coffret électrique": {
+        "gross": 0,
+        "grossFo": 0,
+        "net": 0,
+        "netFo": 0,
+        "netMo": 0,
+        "netMoAtelier": 0,
+        "netMoChantier": 0,
+        "pu": null,
+        "tax": 0,
+        "ttc": 0
+      },
+      "Nourrice": {
+        "gross": 46796,
+        "grossFo": 46796,
+        "net": 45626,
+        "netFo": 45626,
+        "netMo": 0,
+        "netMoAtelier": 0,
+        "netMoChantier": 0,
+        "pu": 31197,
+        "tax": 9125,
+        "ttc": 54751
+      },
+      "Raccordement existant": {
+        "gross": 0,
+        "grossFo": 0,
+        "net": 0,
+        "netFo": 0,
+        "netMo": 0,
+        "netMoAtelier": 0,
+        "netMoChantier": 0,
+        "pu": null,
+        "tax": 0,
+        "ttc": 0
+      },
+      "Vanne d'isolement": {
+        "gross": 0,
+        "grossFo": 0,
+        "net": 0,
+        "netFo": 0,
+        "netMo": 0,
+        "netMoAtelier": 0,
+        "netMoChantier": 0,
+        "pu": null,
+        "tax": 0,
+        "ttc": 0
+      },
+      "Évacuation des gravats": {
+        "gross": 0,
+        "grossFo": 0,
+        "net": 0,
+        "netFo": 0,
+        "netMo": 0,
+        "netMoAtelier": 0,
+        "netMoChantier": 0,
+        "pu": null,
+        "tax": 0,
+        "ttc": 0
+      }
+    },
+    "sha256": {
+      "contract": "0db8c8ec6756849c549792045c20835722e33dd0b004dc44f63438654f63f8da",
+      "seal": "e47d36c7018a5d6b00209a13b953567bad5331ce01bb19718a4e98c21d18f699"
+    },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": {
+        "appliedCents": 6202,
+        "kind": "rate",
+        "rateBp": 250
+      },
+      "grossHtCents": 248096,
+      "netHtCents": 241894,
+      "payableTtcCents": 290273,
+      "reverseCharge": false,
+      "taxByRate": [
+        {
+          "baseHtCents": 241894,
+          "rateBp": 2000,
+          "taxCents": 48379
+        }
+      ],
+      "taxCents": 48379
+    }
+  }
+}

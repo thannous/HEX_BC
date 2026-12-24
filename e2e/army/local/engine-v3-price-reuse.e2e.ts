@@ -1,7 +1,7 @@
 import { expect } from "e2e";
 
 import { armyTest, readEstimate, recordEvidence } from "../critical/fixtures";
-import { captureScreen, createV3Version, openPolicy3, seedLegacyAffaire, signUpCreatorOwner, type Ui } from "./engine-v3-creators-support";
+import { captureScreen, createV3Version, openPolicy3, seedAffaire, signUpCreatorOwner, type Ui } from "./engine-v3-creators-support";
 import { eur, lineView, normalized, readConsistent, versionView, waitForDraftLease } from "./engine-v3-editor-support";
 import {
   openAndCompare, preparePriceReuseFixture, seedSection, supply, readImposedMarks, readRows, renameReferenceLine, rowCheckbox,
@@ -76,7 +76,7 @@ armyTest("PRX03 the editor justifies different sale prices in the same quote and
   options(240_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const owner = await signUpCreatorOwner(ui, army);
-    const anchor = await seedLegacyAffaire(army, owner, `ARMY-PRX03-${army.runPrefix}`);
+    const anchor = await seedAffaire(army, owner, `ARMY-PRX03-${army.runPrefix}`);
     await openPolicy3(owner, army, "PRX03");
     const versionId = await createV3Version(ui, army, anchor.projectId, "Distribution fictive", { sale_coefficient_fo: 1 });
     await seedSection(ui, army, versionId, "RDC", [
