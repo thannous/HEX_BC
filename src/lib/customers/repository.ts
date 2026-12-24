@@ -14,6 +14,7 @@ import {
   type CustomerContactCivility,
   type SavedCustomerContact,
 } from "@/lib/customers/contracts";
+import { ApiError } from "@/lib/http/api-error";
 import type { Database } from "@/types/database";
 
 /**
@@ -71,9 +72,10 @@ export type AffaireCustomerContactRow = {
   email: string | null;
 };
 
-export class CustomerRecordError extends Error {
-  constructor(message: string) {
-    super(message);
+export class CustomerRecordError extends ApiError {
+  /** 400: a refusal the member can act on; 500: a check that could not be made. */
+  constructor(message: string, status: 400 | 500 = 400) {
+    super({ status, code: "CUSTOMER_REFUSED", message });
     this.name = "CustomerRecordError";
   }
 }
@@ -327,11 +329,11 @@ export async function readProposedRecipientEmail(
 export async function assertCustomerLink(scope: CustomerScope, customerId: string, contactId: string | null): Promise<void> {
   const { data, error } = await scope.supabase.from("customers").select("id")
     .eq("tenant_id", scope.tenantId).eq("id", customerId).maybeSingle();
-  if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de vérifier la fiche client."));
+  if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de vérifier la fiche client."), 500);
   if (!data) throw new CustomerRecordError("Cette fiche client n'existe pas dans votre entreprise.");
   if (contactId === null) return;
   const { data: contact, error: contactError } = await scope.supabase.from("customer_contacts").select("id")
     .eq("tenant_id", scope.tenantId).eq("customer_id", customerId).eq("id", contactId).maybeSingle();
-  if (contactError) throw new CustomerRecordError(customerErrorMessage(contactError, "Impossible de vérifier l'interlocuteur."));
+  if (contactError) throw new CustomerRecordError(customerErrorMessage(contactError, "Impossible de vérifier l'interlocuteur."), 500);
   if (!contact) throw new CustomerRecordError("Cet interlocuteur n'appartient pas à cette fiche client.");
 }

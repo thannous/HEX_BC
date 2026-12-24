@@ -465,7 +465,7 @@ function normalizePlanSetRow(row: unknown): PlanSet {
   return parseWithSchema(
     planSetRowSchema,
     row,
-    "Données plan_set invalides en base."
+    "Ce jeu de plans ne peut pas être relu. Rechargez la page."
   );
 }
 
@@ -487,7 +487,7 @@ function normalizePlanFileRows(rows: unknown[]): PlanFile[] {
 
 function assertPlanSetMutationRole(role: string | null | undefined) {
   if (role === "admin" || role === "engineer") return;
-  throw forbidden("Action réservée aux administrateurs et ingenieurs.");
+  throw forbidden("Action réservée aux administrateurs et ingénieurs.");
 }
 
 async function resolveProjectIdForEstimateVersion(input: {

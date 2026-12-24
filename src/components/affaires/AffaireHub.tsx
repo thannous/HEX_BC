@@ -111,6 +111,7 @@ import {
 } from "./affaire-page-navigation";
 import { usePageNavigation } from "@/components/shell/page-navigation";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 import { affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import {
@@ -955,10 +956,7 @@ export function AffaireHub({
           noteCockpitPreference({ actionId: input.actionId, ...previousPreference });
           toast.error({
             title: "Préférence cockpit non enregistrée",
-            description:
-              error instanceof Error
-                ? error.message
-                : "Impossible de sauvegarder la préférence.",
+            description: actionErrorMessage(error, "Impossible de sauvegarder la préférence."),
           });
         }
       });

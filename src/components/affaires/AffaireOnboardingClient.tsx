@@ -18,6 +18,7 @@ import { BlueprintCreationAnimation } from "@/components/affaires/BlueprintCreat
 import { ProjectIconPicker, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
 import { JourneyPageHeader } from "@/components/journey/JourneyPage";
 import { Button } from "@/components/ui/button";
+import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
 
 const INITIAL_METADATA: AffaireProjectDetailsValues = {
   projectName: "",
@@ -60,7 +61,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
     setSaveBusy(true);
 
     try {
-      const result = await initializeAffaireDraft({
+      const result = accepted(await initializeAffaireDraft({
         projectName: metadata.projectName.trim(),
         clientName: metadata.clientName || null,
         reference: metadata.reference || null,
@@ -68,7 +69,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
         ...(metadata.lotName ? { lotName: metadata.lotName } : {}),
         ...(submissionDeadlineAt ? { submissionDeadlineAt } : {}),
         ...(metadata.customerId ? { customerId: metadata.customerId, customerContactId: metadata.customerContactId } : {}),
-      });
+      }));
 
       const destination = new URL(result.redirectUrl, window.location.origin);
       destination.searchParams.set("view", "dossier");
@@ -88,11 +89,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
       setRedirectUrl(dossierUrl);
       setShowAnimation(true);
     } catch (error) {
-      setSaveError(
-        error instanceof Error
-          ? error.message
-          : "Impossible de créer l'affaire."
-      );
+      setSaveError(actionErrorMessage(error, "Impossible de créer l'affaire."));
       setSaveBusy(false);
     }
   }

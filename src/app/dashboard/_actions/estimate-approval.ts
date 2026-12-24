@@ -8,6 +8,7 @@ import type {
   EstimateReviewDecision,
   EstimateReviewCorrectionStatus,
 } from "@/lib/estimates/approval-types";
+import { SESSION_EXPIRED } from "@/lib/http/action-refusal";
 import { ApiError } from "@/lib/http/api-error";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -19,7 +20,10 @@ function revalidateApprovalPaths(versionId: string, projectId: string) {
   revalidatePath("/dashboard/approvals");
 }
 
-// Next masks exceptions in production. Only return known, fixed wording.
+/**
+ * Next masks exceptions in production: a refusal is returned, in wording written for the person. A listed code keeps its
+ * own sentence; any other 4xx gives its text, except a failure of the database (its code is in the details).
+ */
 function approvalFailure(error: unknown) {
   if (!(error instanceof ApiError)) throw error;
   switch (error.code) {
@@ -35,8 +39,14 @@ function approvalFailure(error: unknown) {
     case "CONFLICT":
       return { refusal: "Le devis ou les conditions de validation ont changé. Vérifiez la page actualisée." };
     default:
-      throw error;
+      if (error.status >= 500 || isDatabaseFailure(error.details)) throw error;
+      return { refusal: error.status === 401 ? SESSION_EXPIRED : error.message };
   }
+}
+
+/** mapSupabaseError answers 4xx for a failure too, with the database's code as its only detail. */
+function isDatabaseFailure(details: unknown) {
+  return typeof details === "object" && details !== null && "code" in details;
 }
 
 export async function submitEstimateForReviewAction(input: {
@@ -91,7 +101,8 @@ export async function decideEstimateApprovalAction(input: {
     action: "decide",
     decision: input.decision,
     comments: input.comments,
-  });
+  }).catch(approvalFailure);
+  if ("refusal" in result) return result;
 
   revalidateApprovalPaths(input.versionId, input.projectId);
   return result;
@@ -109,7 +120,8 @@ export async function updateEstimateReviewCorrectionItemStatusAction(input: {
     itemId: input.itemId,
     status: input.status,
     note: input.note ?? null,
-  });
+  }).catch(approvalFailure);
+  if ("refusal" in result) return result;
 
   revalidateApprovalPaths(input.versionId, input.projectId);
   return result;

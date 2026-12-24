@@ -357,7 +357,7 @@ describe("GET /api/orders for a member of two companies", () => {
     const response = await GET(new Request(`http://localhost/api/orders${search}`));
 
     expect(response.status).toBe(403);
-    expect((await response.json()).error).toMatchObject({ message: "Aucun tenant actif pour cet utilisateur." });
+    expect((await response.json()).error).toMatchObject({ message: "Aucune entreprise active pour votre compte. Contactez votre administrateur." });
     expect(rpc).not.toHaveBeenCalled();
   });
 });
