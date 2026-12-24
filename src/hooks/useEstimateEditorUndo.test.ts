@@ -233,6 +233,8 @@ async function openEditor(engine: 1 | 3) {
     },
     can: () => [result.current.history.state.canUndo, result.current.history.state.canRedo],
     errors: () => { const messages = reportError.mock.calls.map(([message]) => message).filter(Boolean); reportError.mockClear(); return messages; },
+    /** The rows as the person sees them. */
+    listed: () => outline(document.getSnapshot().items),
     /** What the page holds as confirmed is what the server holds. */
     shown: () => outline(document.getSnapshot().confirmedItems),
   };
@@ -506,10 +508,14 @@ describe.each([3, 1] as const)("a gesture made while another is in flight, engin
       editor.type(L, 50);
       await answer;
     }, "undo");
-    expect(outline()).not.toBe("A L Z");
-    expect(editor.displayed(L)).toBe(start);
+    const added = outline();
+    expect(added).not.toBe("A L Z");
+    expect([editor.listed(), editor.displayed(L)]).toEqual([added, start]);
     await editor.undo();
-    expect(outline()).toBe("A L Z");
+    expect([editor.listed(), outline()]).toEqual(["A L Z", "A L Z"]);
+    await editor.redo();
+    await editor.redo();
+    expect([editor.listed(), outline(), editor.displayed(L)]).toEqual([added, added, 50]);
     expect(editor.errors()).toEqual([]);
   });
 

@@ -865,23 +865,18 @@ export function useEstimateEditorItemsController({
       // sinon celle de la ligne en place, côté serveur comme ici.
       const restoreLine = (item: EditorEstimateItem) =>
         v3Writer && item.item_type === "line" ? normalizePatchedItem(item) : item;
+      // The cell comes back in the row where it now stands: a gesture answered since may have moved it.
+      const showLine = (line: EditorEstimateItem) => setItems((previous) => previous.map((item) =>
+        item.id === itemId ? { ...line, position: item.position, parent_id: item.parent_id } : item));
       pushHistoryCommand({
         label: "patch-item",
         undo: async () => {
-          const restoredItem = restoreLine(previousItem);
-          setItems((previous) =>
-            previous.map((item) =>
-              item.id === itemId ? restoredItem : item
-            )
-          );
+          showLine(restoreLine(previousItem));
           enqueuePatch(previousItem, previousTariffPending);
           setTotalsOutOfSync(false);
         },
         redo: async () => {
-          const redoneItem = restoreLine(updated);
-          setItems((previous) =>
-            previous.map((item) => (item.id === itemId ? redoneItem : item))
-          );
+          showLine(restoreLine(updated));
           enqueuePatch(updated, true);
           setTotalsOutOfSync(false);
         },
