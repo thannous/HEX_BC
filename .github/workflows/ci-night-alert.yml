@@ -3,24 +3,25 @@ name: CI night alert
 # A TesterArmy campaign of main (scheduled, or following a push) that goes red
 # reaches nobody by itself: no pull request shows it. Nor does a red E2E RLS
 # Matrix run of main, which carries the pgTAP and RLS checks the Army jobs of a
-# push delegate to it, or a cancelled push run of it, which ran none of them.
+# push delegate to it, or a cancelled push run of it, which ran none of them, nor
+# a red Quality Gate of a push, nor a red sweep of the production recovery.
 # After each one, this workflow opens an issue naming the run, its failed jobs
 # and every journey that did not pass, adds a comment to it
-# while the workflow stays red, and closes it on the first green run
-# (scripts/tester-army/nightly-alert.ts, docs/testing/tester-army-ci.md,
-# "Alerte des campagnes de main").
+# while the workflow stays red (for Quality Gate and the sweep, which run often,
+# only when something else fails), and closes it on the first green run
+# (scripts/tester-army/nightly-alert.ts, src/test/army-nightly-alert.test.ts).
 #
 # workflow_run executes this file and that script from main, never from a pull
 # request. A dispatch replays the alert of one run; it only simulates unless
 # write is chosen and that run was a campaign of main.
 on:
   workflow_run:
-    workflows: ["TesterArmy Full", "TesterArmy calc-v3", "E2E RLS Matrix"]
+    workflows: ["TesterArmy Full", "TesterArmy calc-v3", "E2E RLS Matrix", "Quality Gate", "Recover Durable Fallback"]
     types: [completed]
   workflow_dispatch:
     inputs:
       run_id:
-        description: "Identifiant du run TesterArmy Full, TesterArmy calc-v3 ou E2E RLS Matrix dont rejouer l'alerte."
+        description: "Identifiant du run TesterArmy Full, TesterArmy calc-v3, E2E RLS Matrix, Quality Gate ou Recover Durable Fallback dont rejouer l'alerte."
         required: true
         type: string
       write:
@@ -34,13 +35,14 @@ permissions:
 
 concurrency:
   # One alert at a time per Army campaign workflow, in the order its campaigns
-  # of main complete: they run one at a time. E2E RLS Matrix runs once per push,
-  # in parallel, and a queue keeps a single pending run, so a newer pending alert
-  # would cancel an older one and could lose a red: each of its alerts gets its
-  # own group, and nightly-alert.ts checks again right before writing that no
+  # of main complete: they run one at a time. E2E RLS Matrix and Quality Gate run
+  # once per push, in parallel, and a queue keeps a single pending run, so a newer
+  # pending alert would cancel an older one and could lose a red. The recovery
+  # sweep is the only run that knows which e-mails it gave up: no alert of it may
+  # be cancelled either. Each alert of these three gets its own group, and nightly-alert.ts checks again right before writing that no
   # later revision has had its verdict. The skipped runs that pull-request
   # completions of the watched workflows start stay out of every queue.
-  group: ci-night-alert-${{ (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'push') && github.event.workflow_run.name != 'E2E RLS Matrix' && github.event.workflow_run.name || github.run_id }}
+  group: ci-night-alert-${{ (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'push') && github.event.workflow_run.name != 'E2E RLS Matrix' && github.event.workflow_run.name != 'Quality Gate' && github.event.workflow_run.name != 'Recover Durable Fallback' && github.event.workflow_run.name || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -52,6 +54,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      # The recovery sweep says why it is red in its annotations.
+      checks: read
       issues: write
     steps:
       - name: Checkout

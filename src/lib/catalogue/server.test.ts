@@ -18,13 +18,17 @@ import {
   deleteMaterialIndex,
   deleteSupplierPrice,
   linkMappedRowsToCatalogue,
+  resolvePriceImportSuggestions,
   updateCatalogueItem,
   updateMaterialIndex,
 } from "@/lib/catalogue/server";
+import { createFakeSupabase, fakeMembership } from "@/lib/material-requests/server.test-utils";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const IMPORT_ID = "44444444-4444-4444-8444-444444444444";
 const USER_ID = "55555555-5555-4555-8555-555555555555";
+const TENANT_ID = "22222222-2222-4222-8222-222222222222";
+const OTHER_TENANT_ID = "33333333-3333-4333-8333-333333333333";
 const PRODUCT_ID = "66666666-6666-4666-8666-666666666666";
 const SUPPLIER_ID = "77777777-7777-4777-8777-777777777777";
 
@@ -73,13 +77,16 @@ describe("catalogue server regressions", () => {
 
     const supplierInsertMock = vi.fn();
     const productInsertMock = vi.fn();
+    const active = createFakeSupabase({ userId: USER_ID, tables: { tenant_memberships: [fakeMembership(USER_ID, TENANT_ID, "admin")] } });
 
     const supabase = {
       ...createAuthenticatedSupabaseBase(),
       from: vi.fn((table: string) => {
+        if (table === "tenant_memberships") return active.supabase.from(table);
         if (table === "suppliers") {
           return {
             select: vi.fn(() => ({
+              eq: vi.fn().mockReturnThis(),
               ilike: vi.fn((column: string, pattern: string) => {
                 supplierIlikeCalls.push({ column, pattern });
                 return {
@@ -97,6 +104,7 @@ describe("catalogue server regressions", () => {
         if (table === "products") {
           return {
             select: vi.fn(() => ({
+              eq: vi.fn().mockReturnThis(),
               ilike: vi.fn((column: string, pattern: string) => {
                 productIlikeCalls.push({ column, pattern });
                 return {
@@ -139,6 +147,58 @@ describe("catalogue server regressions", () => {
     expect(result).toEqual({
       createdSuppliers: [],
       createdProducts: [],
+    });
+  });
+
+  describe("price file import of a member of two companies", () => {
+    function openCompanies() {
+      const fake = createFakeSupabase({
+        userId: USER_ID,
+        tables: {
+          tenant_memberships: [
+            fakeMembership(USER_ID, TENANT_ID, "admin"),
+            { ...fakeMembership(USER_ID, OTHER_TENANT_ID, "admin"), id: "membership-other", is_default: false },
+          ],
+          suppliers: [
+            { id: "other-supplier", tenant_id: OTHER_TENANT_ID, name: "Comptoir Bêta" },
+            { id: "active-supplier", tenant_id: TENANT_ID, name: "Comptoir Bêta Sud" },
+          ],
+          products: [
+            { id: "other-product", tenant_id: OTHER_TENANT_ID, reference: "CD-50", designation: "Coude DN 50" },
+            { id: "active-product", tenant_id: TENANT_ID, reference: "CD-50-L", designation: "Coude long DN 50" },
+          ],
+        },
+      });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(fake.supabase as never);
+      return fake;
+    }
+
+    it("creates in the active company what only the other company has", async () => {
+      const { writes } = openCompanies();
+
+      const result = await createMissingPriceImportEntities({
+        suppliersToCreate: ["Comptoir Bêta", "Comptoir Bêta Sud"],
+        productsToCreate: ["CD-50", "CD-50-L"],
+      });
+
+      // What the active company already has is still not created twice.
+      expect(result.createdSuppliers.map((supplier) => supplier.name)).toEqual(["Comptoir Bêta"]);
+      expect(result.createdProducts.map((product) => product.reference)).toEqual(["CD-50"]);
+      expect(writes.map(({ table, operation }) => `${operation} ${table}`)).toEqual(["insert suppliers", "insert products"]);
+    });
+
+    it("suggests the active company's entries only", async () => {
+      openCompanies();
+
+      const { suggestions } = await resolvePriceImportSuggestions({
+        unknownSuppliers: ["Comptoir Bêta"],
+        unknownProducts: ["CD-50"],
+      });
+
+      expect(suggestions.map(({ type, matches }) => [type, matches.map((match) => match.id)])).toEqual([
+        ["supplier", ["active-supplier"]],
+        ["product", ["active-product"]],
+      ]);
     });
   });
 

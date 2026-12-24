@@ -857,9 +857,8 @@ WHERE draft_id = '${draftId}'::uuid AND id IN ('${ids.merge}', '${ids.subMerge}'
 
 // Lot 3.2, entrée 2 (P-14, recommandation suivie le 24/10/2026) : une v3 génère sa preview de structure IA et l'applique
 // sous le contrat d'écrivain (20261025163000). Seules des sections entrent : lignes, montants et totaux restent ceux
-// d'avant, la révision de contenu avance, une section créée se place après la dernière ligne de son parent. La version
-// zéro reste refusée par son nom (TI-582), sans écriture.
-armyTest("IO08 an AI structure preview applies to a v3: a section renamed, sections added after the lines, amounts unchanged; version zero still refused", options,
+// d'avant, la révision de contenu avance, une section créée se place après la dernière ligne de son parent.
+armyTest("IO08 an AI structure preview applies to a v3: a section renamed, sections added after the lines, amounts unchanged", options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
     const { projectId, roleId } = await prepareV3Owner(ui, army, "p14");
@@ -885,12 +884,6 @@ armyTest("IO08 an AI structure preview applies to a v3: a section renamed, secti
     const [revisionAfter, draftStatus] = await querySql(`SELECT content_revision FROM public.estimate_versions WHERE id = '${versionId}'::uuid;
 SELECT status FROM public.estimate_structure_drafts WHERE id = '${draftId}'::uuid;
 `);
-    const probes = {
-      versionZeroGenerate: await apiRequest<Envelope<unknown>>(browser, "POST", `/api/estimates/${versionId}/version-zero-drafts`, { ai: { source: "fallback" } }),
-      versionZeroMaterialize: await apiRequest<Envelope<unknown>>(browser, "POST",
-        `/api/estimates/${versionId}/version-zero-drafts/${randomUUID()}/materialize`, {}),
-    };
-    const settled = await readEstimate(browser, versionId);
     const byId = new Map(after.items.map((item) => [item.id, item] as const));
     const parents = new Map<string | null, string>([[null, "root"], [sectionId, "lot"], [subSectionId, "sous-lot"]]);
     const section = (item: ArmyItem | undefined) => item ? [item.item_type, parents.get(item.parent_id) ?? item.parent_id, item.position, item.title, field(item, "source_provider"), field(item, "source_file_name"), num(item.line_total_ht_cents)] : null;
@@ -921,13 +914,9 @@ SELECT status FROM public.estimate_structure_drafts WHERE id = '${draftId}'::uui
       linesUnchanged: JSON.stringify(linesOf(after)) === JSON.stringify(linesOf(before)),
       totalsUnchanged: JSON.stringify(totals(after)) === JSON.stringify(totals(before)) && Number(before.version.total_ht_cents) > 0,
       revisionAdvanced: Number(revisionAfter) > Number(revisionBefore),
-      versionZero: Object.fromEntries(Object.entries(probes).map(([name, response]) =>
-        [name, [response.status, response.body.ok, response.body.error?.code ?? null]])),
-      versionZeroUnchanged: settled.items.length === after.items.length && settled.version.updated_at === after.version.updated_at,
     };
     await recordEvidence(army, "io-p14", { versionId, draftId, nodes, observed, before: subtreeShape(before, sectionId),
       after: subtreeShape(after, sectionId) });
-    const refused = [409, false, "ESTIMATE_ENGINE_UNAVAILABLE"];
     expect(observed).toEqual({
       applied: [201, true, null, 2, 2, 0, [sectionId, subSectionId]],
       replay: [409, false, "ESTIMATE_STRUCTURE_DRAFT_NOT_PENDING"],
@@ -946,8 +935,6 @@ SELECT status FROM public.estimate_structure_drafts WHERE id = '${draftId}'::uui
       linesUnchanged: true,
       totalsUnchanged: true,
       revisionAdvanced: true,
-      versionZero: { versionZeroGenerate: refused, versionZeroMaterialize: refused },
-      versionZeroUnchanged: true,
     });
   });
 

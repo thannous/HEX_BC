@@ -142,7 +142,7 @@ async function loadAuthenticatedTenantContext(check: SessionCheck): Promise<Auth
   }
 
   if (!membership?.tenant_id || !membership.role) {
-    throw forbidden("Aucun tenant actif pour cet utilisateur.");
+    throw forbidden("Aucune entreprise active pour votre compte. Contactez votre administrateur.");
   }
 
   return {
@@ -171,9 +171,8 @@ export function getAuthenticatedTenantContext() {
  * - a GET route handler asks Auth, with one of the two helpers below, when it changes
  *   membership, roles, collaborators, keys, credentials or money, or queues work;
  * - it keeps the reused check when its only write is a status recomputed under RLS
- *   from rows the caller can read, such as the version-zero draft status refreshed
- *   by the estimate, changelog, export and version-zero reads: the caller's access
- *   token, which PostgREST accepts until it expires, already allows that write.
+ *   from rows the caller can read: the caller's access token, which PostgREST
+ *   accepts until it expires, already allows that write.
  */
 
 /** The tenant boundary, with Auth asked on this call even in a GET request. */

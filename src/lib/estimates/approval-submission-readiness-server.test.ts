@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { applySubmissionReadinessRegisterContext } from "@/lib/estimates/approval-submission-readiness-server";
 
-// Characterises the register and V0 signals added to a submission readiness: which list each
+// Characterises the register signals added to a submission readiness: which list each
 // one feeds, their order, and every field the approval panel reads (label, message, category,
 // action label and the register link with its status, severity, kind and focused entry).
 
@@ -38,7 +38,7 @@ function hub(query: string) {
 }
 
 describe("applySubmissionReadinessRegisterContext", () => {
-  it("adds the six register signals and the V0 blocker after the rule signals, in order", () => {
+  it("adds the six register signals after the rule signals, in order", () => {
     const readiness = applySubmissionReadinessRegisterContext({
       projectId: PROJECT_ID,
       versionId: VERSION_ID,
@@ -58,7 +58,6 @@ describe("applySubmissionReadinessRegisterContext", () => {
           entry("k2", "assumption", "Phasage"),
         ],
       }) as never,
-      versionZeroSummary: { activeDraft: { counts: { pending: 2 } } } as never,
     });
 
     expect(readiness).toEqual({
@@ -81,14 +80,6 @@ describe("applySubmissionReadinessRegisterContext", () => {
           category: "register",
           actionLabel: "Ouvrir le registre",
           actionHref: hub("registerStatus=open&registerSeverity=critical&registerKind=assumption&registerFocus=c2"),
-        },
-        {
-          id: "version-zero:review_pending",
-          label: "V0 IA",
-          message: "La V0 IA comporte encore 2 ligne(s) en attente de validation humaine.",
-          category: "estimate_quality",
-          actionLabel: undefined,
-          actionHref: undefined,
         },
       ],
       alerts: [
@@ -133,7 +124,7 @@ describe("applySubmissionReadinessRegisterContext", () => {
     });
   });
 
-  it("adds no signal for a register without entries of a kind, and asks to settle an idle V0", () => {
+  it("adds no signal for a register without entries of a kind", () => {
     const readiness = applySubmissionReadinessRegisterContext({
       projectId: PROJECT_ID,
       versionId: VERSION_ID,
@@ -142,30 +133,22 @@ describe("applySubmissionReadinessRegisterContext", () => {
         criticalOpenEntries: [entry("c2", "assumption", "Charge au sol")],
         clarifyWithClientEntries: [entry("k1", "missing_piece", "Plan de masse")],
       }) as never,
-      versionZeroSummary: { activeDraft: { counts: { pending: 0 } } } as never,
     });
 
-    expect(readiness.blockers.map((signal) => signal.id)).toEqual([
-      "register:critical_open_questions",
-      "version-zero:review_pending",
-    ]);
-    expect(readiness.blockers[1]?.message).toBe(
-      "Une V0 IA active doit être matérialisée ou abandonnée avant soumission."
-    );
+    expect(readiness.blockers.map((signal) => signal.id)).toEqual(["register:critical_open_questions"]);
     expect(readiness.alerts.map((signal) => signal.id)).toEqual([
       "rule:r2",
       "register:client_missing_documents_required",
     ]);
   });
 
-  it("returns the rule signals alone, deduplicated by id, without register entries or V0", () => {
+  it("returns the rule signals alone, deduplicated by id, without register entries", () => {
     const duplicate = { ...RULE_BLOCKER, message: "Second bloquant de la même règle." };
     const readiness = applySubmissionReadinessRegisterContext({
       projectId: PROJECT_ID,
       versionId: VERSION_ID,
       submissionReadiness: { blockers: [RULE_BLOCKER, duplicate], alerts: [] },
       registerSummary: registerSummary() as never,
-      versionZeroSummary: null,
     });
 
     expect(readiness).toEqual({ blockers: [duplicate], alerts: [] });

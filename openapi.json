@@ -17274,6 +17274,98 @@
         }
       }
     },
+    "/api/delivery-sites": {
+      "post": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Supprimer, archiver ou restaurer un chantier",
+        "description": "Reserve aux administrateurs (403 sinon). delete supprime un chantier de l'entreprise active qu'aucun bon de commande ne cite, sinon l'archive. archive l'archive seulement, meme sans bon de commande. Aucun bon n'est modifie ni supprime. restore rend un chantier archive. mode indique ce qui a ete fait. 404 pour un chantier inconnu ou d'une autre entreprise.",
+        "requestBody": {
+          "description": "Action chantier.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MutateDeliverySitesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Chantier supprime, archive ou restaure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliverySiteActionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/estimates": {
       "get": {
         "tags": [
@@ -27115,522 +27207,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEstimateVerifySealResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Requete invalide ou payload non conforme.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentification requise.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Acces interdit.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Ressource introuvable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflit metier ou de concurrence.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Erreur interne serveur.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/estimates/{versionId}/version-zero-drafts": {
-      "get": {
-        "tags": [
-          "Estimates"
-        ],
-        "summary": "Consulter la synthese des versions zero",
-        "description": "Retourne la synthese du dernier brouillon version zero.",
-        "parameters": [
-          {
-            "name": "versionId",
-            "in": "path",
-            "description": "Identifiant UUID de la version de devis.",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ListVersionZeroDraftsVersionIdParameter"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Operation executee avec succes.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiGenericSuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Requete invalide ou payload non conforme.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentification requise.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Acces interdit.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Ressource introuvable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflit metier ou de concurrence.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Erreur interne serveur.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Estimates"
-        ],
-        "summary": "Generer une version zero",
-        "description": "Génère un brouillon à revoir pour les lots sélectionnés, avec ou sans IA. Un HTTP 409 ESTIMATE_GENERATION_IN_PROGRESS signale une génération de la même opération en cours. Le code ESTIMATE_AI_GENERATION_BUDGET_EXCEEDED et la fenêtre de dix minutes s’appliquent aux demandes avec IA. Ces deux refus indiquent le délai en secondes dans details.retry_after_seconds. ESTIMATE_GENERATION_EXECUTION_LOST indique que la génération a perdu son verrou et doit être relancée.",
-        "parameters": [
-          {
-            "name": "versionId",
-            "in": "path",
-            "description": "Identifiant UUID de la version de devis.",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/GenerateVersionZeroDraftVersionIdParameter"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Brief, lots et choix IA. Avec la clé personnelle, la structure et les lignes partagent le plafond de génération du profil (5 € par défaut, convertis et affichés en USD avant envoi). Une requête autrement valide sans le champ ai reçoit un HTTP 400 avec le code ESTIMATE_DRAFT_AI_CHOICE_REQUIRED et le message « Rechargez la page pour choisir votre source IA avant de générer. ».",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GenerateVersionZeroDraftRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Brouillon version zero genere.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiGenericSuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Requete invalide ou payload non conforme.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentification requise.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Acces interdit.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Ressource introuvable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflit metier ou de concurrence.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Erreur interne serveur.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/estimates/{versionId}/version-zero-drafts/{draftId}": {
-      "get": {
-        "tags": [
-          "Estimates"
-        ],
-        "summary": "Consulter une version zero",
-        "description": "Retourne le detail de revue du brouillon version zero.",
-        "parameters": [
-          {
-            "name": "versionId",
-            "in": "path",
-            "description": "Identifiant UUID de la version de devis.",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/GetVersionZeroDraftVersionIdParameter"
-            }
-          },
-          {
-            "name": "draftId",
-            "in": "path",
-            "description": "Identifiant du brouillon.",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/GetVersionZeroDraftDraftIdParameter"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Operation executee avec succes.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiGenericSuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Requete invalide ou payload non conforme.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentification requise.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Acces interdit.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Ressource introuvable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflit metier ou de concurrence.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Erreur interne serveur.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/estimates/{versionId}/version-zero-drafts/{draftId}/lines/{lineDraftId}": {
-      "patch": {
-        "tags": [
-          "Estimates"
-        ],
-        "summary": "Revoir une ligne de version zero",
-        "description": "Accepte, edite ou rejette une ligne du brouillon version zero.",
-        "parameters": [
-          {
-            "name": "versionId",
-            "in": "path",
-            "description": "Identifiant UUID de la version de devis.",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ReviewVersionZeroLineVersionIdParameter"
-            }
-          },
-          {
-            "name": "draftId",
-            "in": "path",
-            "description": "Identifiant du brouillon.",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ReviewVersionZeroLineDraftIdParameter"
-            }
-          },
-          {
-            "name": "lineDraftId",
-            "in": "path",
-            "description": "Identifiant de la ligne brouillon.",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ReviewVersionZeroLineLineDraftIdParameter"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Decision de revue et valeurs editees optionnelles.",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReviewVersionZeroLineRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Operation executee avec succes.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiGenericSuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Requete invalide ou payload non conforme.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentification requise.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Acces interdit.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Ressource introuvable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflit metier ou de concurrence.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Erreur interne serveur.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/estimates/{versionId}/version-zero-drafts/{draftId}/materialize": {
-      "post": {
-        "tags": [
-          "Estimates"
-        ],
-        "summary": "Materialiser une version zero",
-        "description": "Cree les elements de devis depuis un brouillon version zero pret.",
-        "parameters": [
-          {
-            "name": "versionId",
-            "in": "path",
-            "description": "Identifiant UUID de la version de devis.",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/MaterializeVersionZeroDraftVersionIdParameter"
-            }
-          },
-          {
-            "name": "draftId",
-            "in": "path",
-            "description": "Identifiant du brouillon.",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/MaterializeVersionZeroDraftDraftIdParameter"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Version zero materialisee.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiGenericSuccessResponse"
                 }
               }
             }
@@ -94600,6 +94176,65 @@
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
+      "MutateDeliverySitesRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "delete",
+              "archive",
+              "restore"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "DeliverySiteActionResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "deleted",
+                  "archived",
+                  "restored"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "mode"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
       "ApiEstimateListResponse": {
         "type": "object",
         "properties": {
@@ -134213,233 +133848,6 @@
         ],
         "additionalProperties": false
       },
-      "ListVersionZeroDraftsVersionIdParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "GenerateVersionZeroDraftVersionIdParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "GenerateVersionZeroDraftRequest": {
-        "type": "object",
-        "properties": {
-          "brief_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "selected_lots": {
-            "default": [],
-            "maxItems": 50,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 160
-            }
-          },
-          "ai": {
-            "oneOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "source": {
-                    "type": "string",
-                    "const": "chatgpt_plan"
-                  },
-                  "expectedConnectionId": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                  },
-                  "model": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "effort": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "none",
-                          "low",
-                          "medium",
-                          "high",
-                          "xhigh",
-                          "max"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "source",
-                  "model",
-                  "effort"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "source": {
-                    "type": "string",
-                    "const": "personal_api_key"
-                  },
-                  "model": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "effort": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "none",
-                          "low",
-                          "medium",
-                          "high",
-                          "xhigh",
-                          "max"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "expectedConnectionId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  }
-                },
-                "required": [
-                  "source",
-                  "model",
-                  "effort",
-                  "expectedConnectionId"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "source": {
-                    "type": "string",
-                    "const": "fallback"
-                  }
-                },
-                "required": [
-                  "source"
-                ]
-              }
-            ]
-          }
-        },
-        "required": [
-          "ai"
-        ]
-      },
-      "GetVersionZeroDraftVersionIdParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "GetVersionZeroDraftDraftIdParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "ReviewVersionZeroLineVersionIdParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "ReviewVersionZeroLineDraftIdParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "ReviewVersionZeroLineLineDraftIdParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "ReviewVersionZeroLineRequest": {
-        "type": "object",
-        "properties": {
-          "review_status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "accepted",
-              "edited",
-              "rejected"
-            ]
-          },
-          "edited_values": {
-            "type": "object",
-            "properties": {
-              "title": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "description": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "quantity": {
-                "anyOf": [
-                  {
-                    "type": "number",
-                    "minimum": 0
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "unit": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            }
-          }
-        },
-        "required": [
-          "review_status"
-        ]
-      },
-      "MaterializeVersionZeroDraftVersionIdParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "MaterializeVersionZeroDraftDraftIdParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
       "AssembliesSearchQueryParameter": {
         "type": [
           "string",
@@ -145732,12 +145140,6 @@
                     "createdAt": {
                       "type": "string"
                     },
-                    "carriedOverFrom": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
                     "neverApplied": {
                       "type": "boolean"
                     },
@@ -145878,7 +145280,6 @@
                     "confidenceLabel",
                     "appliedCount",
                     "createdAt",
-                    "carriedOverFrom",
                     "neverApplied",
                     "retryCount"
                   ],

@@ -4,7 +4,7 @@ import type {
   TakeoffExchange,
   TakeoffWarning,
 } from "@/lib/takeoff/types";
-import { toUnitToken } from "@/lib/takeoff/units";
+import { canonicalTakeoffUnit } from "@/lib/takeoff/units";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
 import { toNonEmptyString } from "@/lib/value-guards";
 
@@ -18,29 +18,6 @@ export type NormalizedTakeoffItemForInsert = {
   source_page: number | null;
   metadata: Record<string, unknown>;
 };
-
-const UNIT_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
-  m: ["m", "metre", "metres", "meter", "meters", "m."],
-  ml: ["ml", "m.l", "ml.", "métré linéaire", "métrés lineaires", "linear meter"],
-  m2: ["m2", "m²", "métré carre", "métrés carres", "sqm", "sq m"],
-  m3: ["m3", "m³", "métré cube", "métrés cubes", "cbm", "cubic meter"],
-  u: ["u", "unite", "unit", "piece", "pieces", "pcs", "pc", "ea"],
-  kg: ["kg", "kilogramme", "kilogrammes", "kilo", "kilogram"],
-  t: ["t", "tonne", "tonnes", "ton", "tons"],
-  l: ["l", "litre", "litres", "liter", "liters"],
-  h: ["h", "heure", "heures", "hour", "hours"],
-  m2j: ["m2j", "m²/j", "m2/j"],
-  forfait: ["forfait", "lot", "ens", "ensemble", "package"],
-};
-
-const UNIT_LOOKUP = new Map<string, string>();
-
-for (const [canonical, aliases] of Object.entries(UNIT_SYNONYMS)) {
-  UNIT_LOOKUP.set(toUnitToken(canonical), canonical);
-  aliases.forEach((alias) => {
-    UNIT_LOOKUP.set(toUnitToken(alias), canonical);
-  });
-}
 
 export function warning(input: {
   code: string;
@@ -63,8 +40,7 @@ function normalizeTakeoffUnit(input: {
   itemIndex: number;
 }): { normalizedUnit: string; warning?: TakeoffWarning } {
   const raw = input.unit.trim();
-  const token = toUnitToken(raw);
-  const mapped = UNIT_LOOKUP.get(token);
+  const mapped = canonicalTakeoffUnit(raw);
 
   if (mapped) {
     return { normalizedUnit: mapped };

@@ -295,7 +295,7 @@ function planRequest(plans: number, pages: number, items: number) {
     omittedPlans: [], omittedReferences: [], preparationRevision: 1,
     budget: { tokens: TAKEOFF_C_MAX_TOTAL_TOKENS_DEFAULT, cost_cents: 2_500 },
     order: { kind: "item_list", version: 2, list: { revision_id: "aaaaaaaa-0000-4000-8000-0000000000f1", revision: 3,
-      content_sha256: "e".repeat(64), item_count: items } } }));
+      content_sha256: "e".repeat(64), item_count: items } } }), sources);
 }
 /** The request sized and bounded as its admission does it (a list is always bounded). */
 function sized(plans: number, pages: number, items: number) {
@@ -392,7 +392,7 @@ describe("sizePosteReadingManifest", () => {
   });
 
   it("leaves the free extraction's manifest as it sealed it", () => {
-    const free = splitTakeoffLaunchManifest(manifest([{ count: 20 }, { count: 6 }], { kind: "free_extraction", version: 1, list: null }));
+    const free = splitTakeoffLaunchManifest(manifest([{ count: 20 }, { count: 6 }], { kind: "free_extraction", version: 1, list: null }), []);
     const before = structuredClone(free);
     const result = sizePosteReadingManifest(free, CHUNKING, TAKEOFF_PAID_CALL_ESTIMATE_TOKENS, [], CLASSIFIER);
     // Compared with a copy taken before: a change made in place would show.
@@ -433,7 +433,7 @@ describe("posteReadingBoundsOfManifest", () => {
   it("bounds each plan of one analysis per plan with its own share, its retained pages first", () => {
     // 80 items: a 30-page plan and a plan of 2 pages retained out of 40, which weighs 2 and gets 25,000 tokens.
     const sealed = splitTakeoffLaunchManifest({ ...manifest([{ count: 30 }, { pages: [4, 5], count: 40 }]),
-      order: { ...LIST, list: { ...LIST.list, item_count: 80 } } });
+      order: { ...LIST, list: { ...LIST.list, item_count: 80 } } }, []);
     const bounds = fromManifest(sealed)!;
     expect(sealed.units.map((unit) => unit.budget.tokens)).toEqual([375_000, 25_000]);
     expect(bounds.units.map((unit) => [unit.key, unit.fragments, unit.calls, unit.exceeded])).toEqual([
@@ -447,7 +447,7 @@ describe("posteReadingBoundsOfManifest", () => {
   });
 
   it("counts each plan's vector classifier calls from its share of the vector pages", () => {
-    const sealed = splitTakeoffLaunchManifest(manifest([{ count: 12 }]));
+    const sealed = splitTakeoffLaunchManifest(manifest([{ count: 12 }]), []);
     const bounds = posteReadingBoundsOfManifest(sealed, CHUNKING, TAKEOFF_PAID_CALL_ESTIMATE_TOKENS, postes(120), (pages) => pages)!;
     expect(bounds.calls).toBe(3 + sealed.units[0].vector_pages);
   });
@@ -493,7 +493,7 @@ describe("the items a sealed order asks", () => {
     // What sizing them by identifier would have counted: 3 batches, 33 calls, within the ceiling.
     expect(batchesOf([...list].sort((left, right) => left.id.localeCompare(right.id)))).toHaveLength(3);
     const sealed = splitTakeoffLaunchManifest(manifest([{ count: 90 }], { ...LIST,
-      list: { ...LIST.list, item_count: list.length, asked_item_ids: byIdentifier } }));
+      list: { ...LIST.list, item_count: list.length, asked_item_ids: byIdentifier } }), []);
     const bounds = posteReadingBoundsOfManifest(sealed, CHUNKING, TAKEOFF_PAID_CALL_ESTIMATE_TOKENS, asked)!;
     expect(bounds.units).toEqual([expect.objectContaining({ fragments: 11, batches: 4, readingCalls: 44,
       exceeded: expect.arrayContaining(["calls"]) })]);

@@ -1718,7 +1718,7 @@ export async function bulkUpsertMaterialIndices(
 export async function resolvePriceImportSuggestions(
   input: ResolvePriceImportSuggestionsInput,
 ): Promise<{ suggestions: PriceImportSuggestion[] }> {
-  const { supabase } = await getAuthenticatedContext();
+  const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
   const suggestions: PriceImportSuggestion[] = [];
 
   for (const supplierInput of input.unknownSuppliers) {
@@ -1728,6 +1728,7 @@ export async function resolvePriceImportSuggestions(
     const { data, error } = await supabase
       .from("suppliers")
       .select("id, name")
+      .eq("tenant_id", tenantId)
       .ilike("name", `%${ilikeLiteral(token)}%`)
       .limit(10);
 
@@ -1762,6 +1763,7 @@ export async function resolvePriceImportSuggestions(
     const { data, error } = await supabase
       .from("products")
       .select("id, reference, designation")
+      .eq("tenant_id", tenantId)
       .or(orIlike(["reference", "designation"], `%${ilikeLiteral(token)}%`))
       .limit(10);
 
@@ -1819,7 +1821,7 @@ export async function createMissingPriceImportEntities(
     designation: string;
   }>;
 }> {
-  const { supabase } = await getAuthenticatedContext();
+  const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
 
   const createdSuppliers: Array<{ id: string; name: string }> = [];
   const createdProducts: Array<{
@@ -1837,6 +1839,7 @@ export async function createMissingPriceImportEntities(
       await supabase
         .from("suppliers")
         .select("id, name")
+        .eq("tenant_id", tenantId)
         .ilike("name", escapedSupplierName)
         .limit(5);
 
@@ -1888,6 +1891,7 @@ export async function createMissingPriceImportEntities(
       await supabase
         .from("products")
         .select("id, reference")
+        .eq("tenant_id", tenantId)
         .ilike("reference", escapedProductReference)
         .limit(5);
 

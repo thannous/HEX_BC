@@ -17,6 +17,9 @@ vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: createServiceRoleClientMock,
 }));
 
+const reportError = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/observability/error-reporter", () => ({ reportError }));
+
 vi.mock("@/lib/takeoff/feature-flags", () => ({
   assertTakeoffEnabled: vi.fn(),
 }));
@@ -561,7 +564,7 @@ describe("/api/takeoff/plan-sets/[setId]", () => {
     expect(createServiceRoleClientMock).not.toHaveBeenCalled();
   });
 
-  it("DELETE restores metadata when server-side Storage cleanup fails", async () => {
+  it("DELETE restores metadata and reports the failure when server-side Storage cleanup fails", async () => {
     const supabase = createSupabaseMock({
       membershipRole: "admin",
       storageRemoveError: { message: "storage unavailable" },
@@ -583,6 +586,7 @@ describe("/api/takeoff/plan-sets/[setId]", () => {
         (file) => file.plan_set_id === SET_ID
       )
     ).toHaveLength(2);
+    expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ error: { message: "storage unavailable" }, context: { set_id: SET_ID } }));
   });
 
   it("DELETE returns 400 when the plan set is still referenced by takeoff jobs", async () => {

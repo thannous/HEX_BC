@@ -29,7 +29,6 @@ vi.mock(import("next/headers"), async (original) => ({
 
 import { headers } from "next/headers";
 import { POST as postStructure } from "@/app/api/estimates/[versionId]/structure-drafts/route";
-import { POST as postV0 } from "@/app/api/estimates/[versionId]/version-zero-drafts/route";
 import type { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
 import { createOpenAiApiKeyAccess, openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { resolveAiRequest } from "@/lib/ai/request-settings-server";
@@ -194,19 +193,6 @@ function createSupabaseFake(input: {
         const nodes = args.p_nodes as Row[];
         if (nodes.length > 0) draftNodeInserts.push(nodes);
         return { data: [{ id: DRAFT_ID, created_at: createdAt }], error: null };
-      }
-      if (functionName === "persist_estimate_v0_generation") {
-        const scope = { tenant_id: TENANT_ID, project_id: PROJECT_ID, version_id: VERSION_ID };
-        input.tables.estimate_version_zero_drafts = [{
-          ...args.p_draft as Row, ...scope, id: DRAFT_ID, created_at: createdAt, status: "ia_a_revoir",
-        }];
-        input.tables.estimate_version_zero_lots = (args.p_lots as Row[]).map((row) => ({
-          ...row, ...scope, draft_id: DRAFT_ID, created_at: createdAt,
-        }));
-        input.tables.estimate_version_zero_lines = (args.p_lines as Row[]).map((row, index) => ({
-          ...row, ...scope, id: `estimate_version_zero_lines-${index}`, draft_id: DRAFT_ID, created_at: createdAt,
-        }));
-        return { data: DRAFT_ID, error: null };
       }
       throw new Error(`Unexpected RPC ${functionName}`);
     }
@@ -2040,21 +2026,9 @@ describe("generateEstimateStructureDraft with sibling lots of the same name", ()
   });
 });
 
-describe("structure and V0 generation routes", () => {
-  const routes = { structure: postStructure, v0: postV0 };
+describe("structure generation route", () => {
   const lots = ["Peinture", "Menuiserie", "Électricité", "Plomberie", "Isolation", "Sols"];
   const structureAnswer = { summary: "Structure proposée", roots: lots.map((label) => ({ label, confidence: 0.9 })) };
-  const lotsAnswer = {
-    summary: "Rénovation d'un atelier",
-    lots: lots.map((label) => ({
-      lot_label: label,
-      status: "generated",
-      confidence: 0.9,
-      lines: Array.from({ length: 8 }, (_, i) => ({
-        title: `${label} – poste ${i + 1}`, quantity: i + 1.25, unit: "m²", confidence: 0.8,
-      })),
-    })),
-  };
   const temporaryDirs: string[] = [];
 
   function fixture() {
@@ -2079,23 +2053,20 @@ describe("structure and V0 generation routes", () => {
     return { ...fake, tables };
   }
 
-  function post(route: keyof typeof routes, ai?: unknown) {
-    return routes[route](
+  function post(ai?: unknown) {
+    return postStructure(
       new Request("http://localhost", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          ...(route === "v0" ? { briefId: BRIEF_ID, selectedLots: lots } : { strategy: "hybrid" }),
-          ai,
-        }),
+        body: JSON.stringify({ strategy: "hybrid", ai }),
       }),
       { params: Promise.resolve({ versionId: VERSION_ID }) },
     );
   }
 
-  const reportPlan = (answer: unknown = lotsAnswer) =>
+  const reportPlan = () =>
     vi.mocked(callStructuredAi).mockImplementation(async (options, _owner, preferences) => ({
-      data: options.schema.parse(options.prompt.includes("Lots cibles:") ? answer : structureAnswer),
+      data: options.schema.parse(structureAnswer),
       model: preferences!.model,
       promptVersion: options.context!.promptVersion!,
       durationMs: 1,
@@ -2105,17 +2076,11 @@ describe("structure and V0 generation routes", () => {
       provider: "chatgpt",
     }));
 
-  async function paidAdapter({
-    model = "gpt-6.2-astra",
-    inputs = [3_200, 3_600],
-    outputs = [1_800, 5_500],
-    serviceTier = "default",
-  }: { model?: string; inputs?: number[]; outputs?: number[]; serviceTier?: string } = {}) {
+  async function paidAdapter({ serviceTier = "default" }: { serviceTier?: string } = {}) {
+    const model = "gpt-6.2-astra";
     const dir = await mkdtemp(join(tmpdir(), "estimate-ai-test-"));
     temporaryDirs.push(dir);
     let secret: ApiKeySecret | null = null;
-    let counts = 0;
-    let generations = 0;
     const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
     const access = createOpenAiApiKeyAccess({
       directory: () => dir,
@@ -2132,16 +2097,13 @@ describe("structure and V0 generation routes", () => {
         if (path === "/v1/models") return Response.json({ data: [{ id: model }] });
         const body = JSON.parse(String(options?.body));
         sent.push({ path, body });
-        if (path === "/v1/responses/input_tokens") return Response.json({ input_tokens: inputs[counts++] });
+        if (path === "/v1/responses/input_tokens") return Response.json({ input_tokens: 3_200 });
         if (path !== "/v1/responses") throw new Error(`Unexpected request ${path}`);
-        const i = generations++;
-        const input = inputs[i];
-        const output = outputs[i];
         return Response.json({
-          id: `resp_${i}`, model, status: "completed", service_tier: serviceTier,
-          usage: { input_tokens: input, output_tokens: output, total_tokens: input + output },
+          id: "resp_0", model, status: "completed", service_tier: serviceTier,
+          usage: { input_tokens: 3_200, output_tokens: 1_800, total_tokens: 5_000 },
           output: [{ type: "message", content: [{
-            type: "output_text", text: JSON.stringify(i === 0 ? structureAnswer : lotsAnswer),
+            type: "output_text", text: JSON.stringify(structureAnswer),
           }] }],
         });
       },
@@ -2168,97 +2130,30 @@ describe("structure and V0 generation routes", () => {
     await Promise.all(temporaryDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
-  it("refuses V0 before sending any generation when the lock moves to a second page", async () => {
-    const fake = fixture();
-    const firstPage = "11111111-aaaa-4aaa-8aaa-111111111111";
-    const secondPage = "22222222-aaaa-4aaa-8aaa-222222222222";
-    vi.mocked(headers).mockResolvedValue(new Headers({ [ESTIMATE_DRAFT_LOCK_SESSION_HEADER]: firstPage }));
-    fake.tables.draft_locks[0].session_id = firstPage;
-    vi.mocked(resolveAiRequest).mockImplementation(async () => {
-      fake.tables.draft_locks[0].session_id = secondPage;
-      return planSelection;
-    });
-    reportPlan();
-
-    const response = await post("v0", planChoice);
-    expect(response.status).toBe(409);
-    expect((await response.json()).error).toMatchObject({
-      message: "Cette version est déjà verrouillée dans une autre page d'édition.",
-      details: { lock: { session_id: secondPage, is_current_user: true, is_current_session: false } },
-    });
-    expect(callStructuredAi).not.toHaveBeenCalled();
-    expect(openAiApiKeyAccess).not.toHaveBeenCalled();
-    expect(fake.tables.estimate_version_zero_drafts).toBeUndefined();
-  });
-
-  it.each([
-    ["réponse vide", [], false],
-    ["lot absent", [lotsAnswer.lots[0]], true],
-    ["lot sans lignes", [lotsAnswer.lots[0], { ...lotsAnswer.lots[1], lines: [] }], true],
-  ] as const)("attributes V0 lines to their effective source after a model answer with %s", async (_name, modelLots, firstLotFromModel) => {
+  it("passes the authenticated owner's plan choice through", async () => {
     fixture();
     vi.mocked(resolveAiRequest).mockResolvedValue(planSelection);
-    reportPlan({ lots: modelLots });
-
-    const response = await post("v0", planChoice);
-    expect(response.status).toBe(201);
-    const { data } = await response.json();
-    expect(data.draft.generationMetadata.used_fallback).toBe(true);
-    expect(data.lots[0].lines[0]).toMatchObject(firstLotFromModel
-      ? { generationOrigin: "model", effective: { title: "Peinture – poste 1", quantity: 1.25, unit: "m²" } }
-      : { generationOrigin: "brief", effective: { title: "Peinture - prestation principale", quantity: null, unit: null } });
-    expect(data.lots[1].lines).toHaveLength(2);
-    for (const line of data.lots[1].lines) {
-      expect(line).toMatchObject({ generationOrigin: "brief", effective: { quantity: null, unit: null } });
-    }
-  });
-
-  it("keeps the brief origin on lines generated without AI", async () => {
-    const fake = fixture();
-
-    const response = await post("v0", { source: "fallback" });
-    expect(response.status).toBe(201);
-    const { data } = await response.json();
-    expect(data.draft.generationMetadata.used_fallback).toBe(true);
-    expect(data.lots[0].lines[0]).toMatchObject({ generationOrigin: "brief" });
-    expect(fake.tables.estimate_version_zero_lines[0]).toMatchObject({ metadata: { generation_origin: "brief" } });
-    expect(resolveAiRequest).not.toHaveBeenCalled();
-    expect(callStructuredAi).not.toHaveBeenCalled();
-    expect(openAiApiKeyAccess).not.toHaveBeenCalled();
-  });
-
-  it.each(["structure", "v0"] as const)("passes the authenticated owner's plan choice through %s", async (route) => {
-    const fake = fixture();
-    vi.mocked(resolveAiRequest).mockResolvedValue(planSelection);
     reportPlan();
 
-    const response = await post(route, planChoice);
+    const response = await post(planChoice);
     expect(response.status).toBe(201);
     expect(resolveAiRequest).toHaveBeenCalledExactlyOnceWith(
       owner, { allowedSources: ["chatgpt_plan", "personal_api_key"] }, planChoice,
     );
-    expect(vi.mocked(callStructuredAi).mock.calls).toHaveLength(route === "v0" ? 2 : 1);
+    expect(vi.mocked(callStructuredAi).mock.calls).toHaveLength(1);
     for (const [, actualOwner, preferences] of vi.mocked(callStructuredAi).mock.calls) {
       expect(actualOwner).toEqual(owner);
       expect(preferences).toEqual(planSelection.preferences);
     }
     expect(openAiApiKeyAccess).not.toHaveBeenCalled();
-    if (route === "structure") {
-      expect((await response.json()).data).toMatchObject({ generation_kind: "model" });
-    } else {
-      expect(fake.draftInserts).toHaveLength(0);
-      expect(fake.tables.estimate_version_zero_lines).toHaveLength(48);
-      expect(fake.tables.estimate_version_zero_lines[0]).toMatchObject({
-        proposed_title: "Peinture – poste 1", proposed_quantity: 1.25, proposed_unit: "m²",
-      });
-    }
+    expect((await response.json()).data).toMatchObject({ generation_kind: "model" });
   });
 
   it("prices and dispatches the standalone structure only once, on the selected key", async () => {
     fixture();
     const { choice, sent, prepare } = await paidAdapter();
 
-    const response = await post("structure", choice);
+    const response = await post(choice);
     expect(response.status).toBe(201);
     expect((await response.json()).data).toMatchObject({ generation_kind: "model" });
     expect(prepare).toHaveBeenCalledExactlyOnceWith(owner, expect.objectContaining({
@@ -2269,78 +2164,26 @@ describe("structure and V0 generation routes", () => {
     expect(callStructuredAi).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["gpt-6.1-terra", 43_300_000, 12_200_000],
-    ["gpt-6.2-sol", 86_600_000, 24_400_000],
-    ["gpt-6.2-astra", 346_400_000, 97_600_000],
-  ])("shares the 1 USD V0 budget at %s with six lots and 48 lines", async (model, total, structureCost) => {
-    const fake = fixture();
-    const { choice, sent, prepare } = await paidAdapter({ model });
-
-    const response = await post("v0", choice);
-    expect(response.status).toBe(201);
-    expect(resolveAiRequest).toHaveBeenCalledTimes(1);
-    expect(prepare.mock.calls.map(([actualOwner, input]) => [actualOwner, input.allotmentNanoUsd]))
-      .toEqual([[owner, 1_000_000_000], [owner, 1_000_000_000 - structureCost]]);
-    expect(sent.map(({ path }) => path)).toEqual([
-      "/v1/responses/input_tokens", "/v1/responses", "/v1/responses/input_tokens", "/v1/responses",
-    ]);
-    for (const { body } of sent) expect(body).toMatchObject({ model, reasoning: { effort: "high" } });
-    expect((await response.json()).data.draft.generationMetadata).toMatchObject({
-      cost_nano_usd: total, used_fallback: false, structure_used_fallback: false,
-    });
-    expect(fake.tables.estimate_version_zero_lines).toHaveLength(48);
-    expect(fake.tables.estimate_version_zero_lines[0]).toMatchObject({
-      proposed_title: "Peinture – poste 1", proposed_quantity: 1.25, proposed_unit: "m²",
-    });
-    expect(fake.draftInserts).toHaveLength(0);
-    expect(callStructuredAi).not.toHaveBeenCalled();
-  });
-
-  it("stops V0 before dispatching lots that cannot fit the remaining budget", async () => {
-    const fake = fixture();
-    const { choice, sent, prepare } = await paidAdapter({ inputs: [22_000, 10_000], outputs: [8_000, 5_500] });
-
-    const response = await post("v0", choice);
-    expect(response.status).toBe(409);
-    expect((await response.json()).error).toMatchObject({
-      code: "AI_KEY_CEILING", message: expect.stringMatching(/toute la V0.*lots et les lignes.*n’a pas été lancée/),
-    });
-    expect(prepare.mock.calls[1][1].allotmentNanoUsd).toBe(504_000_000);
-    expect(sent.map(({ path }) => path)).toEqual([
-      "/v1/responses/input_tokens", "/v1/responses", "/v1/responses/input_tokens",
-    ]);
-    expect(fake.tables.estimate_version_zero_drafts).toBeUndefined();
-    expect(fake.draftInserts).toHaveLength(0);
-    expect(callStructuredAi).not.toHaveBeenCalled();
-  });
-
-  it.each(["structure", "v0"] as const)("releases %s after unknown paid usage and immediately allows fallback", async (route) => {
+  it("releases the generation after unknown paid usage and immediately allows fallback", async () => {
     const fake = fixture();
     const { choice, sent } = await paidAdapter({ serviceTier: "other" });
-    const operations = route === "v0" ? ["version_zero_draft", "structure_draft"] : ["structure_draft"];
 
-    const paidResponse = await post(route, choice);
+    const paidResponse = await post(choice);
     expect(paidResponse.status).toBe(409);
     expect((await paidResponse.json()).error.code).toBe("AI_KEY_COST_UNKNOWN");
     expect(sent.map(({ path }) => path)).toEqual(["/v1/responses/input_tokens", "/v1/responses"]);
     expect(fake.draftInserts).toHaveLength(0);
-    expect(fake.tables.estimate_version_zero_drafts).toBeUndefined();
 
-    const fallbackResponse = await post(route, { source: "fallback" });
+    const fallbackResponse = await post({ source: "fallback" });
     expect(fallbackResponse.status).toBe(201);
     expect(sent).toHaveLength(2);
     expect(callStructuredAi).not.toHaveBeenCalled();
-    if (route === "structure") {
-      expect((await fallbackResponse.json()).data).toMatchObject({ generation_kind: "fallback" });
-    } else {
-      expect((await fallbackResponse.json()).data.lots[0].lines[0].generationOrigin).toBe("brief");
-    }
+    expect((await fallbackResponse.json()).data).toMatchObject({ generation_kind: "fallback" });
 
     const calls = fake.supabase.rpc.mock.calls;
     const admissions = calls.filter(([name]) => name === "acquire_estimate_generation_execution");
     expect(admissions.map(([, args]) => [args.p_operation, args.p_use_ai])).toEqual(
-      [true, false].flatMap((useAi) => operations.map((operation) => [operation, useAi]))
+      [["structure_draft", true], ["structure_draft", false]]
     );
     for (const [, args] of admissions) {
       expect(args).toMatchObject({ p_version_id: VERSION_ID, p_draft_lock_session_id: PAGE_ID, p_token: expect.any(String) });
@@ -2357,7 +2200,7 @@ describe("structure and V0 generation routes", () => {
       data: [{ status: "quota_exceeded", retry_after_seconds: 413 }], error: null,
     });
 
-    const response = await post("structure", choice);
+    const response = await post(choice);
     expect(response.status).toBe(409);
     expect((await response.json()).error).toMatchObject({
       code: "ESTIMATE_AI_GENERATION_BUDGET_EXCEEDED",
@@ -2385,43 +2228,39 @@ describe("structure and V0 generation routes", () => {
         : rpc(name, args)
     );
 
-    const response = await post("structure", choice);
+    const response = await post(choice);
     expect(response.status).toBe(409);
     expect((await response.json()).error.code).toBe("ESTIMATE_GENERATION_EXECUTION_LOST");
     expect(sent.map(({ path }) => path)).toEqual(["/v1/responses/input_tokens"]);
     expect(fake.draftInserts).toEqual([]);
   });
 
-  it("refuses a late V0 after a fallback has replaced its expired execution", async () => {
+  it("refuses a late structure after a fallback has replaced its expired execution", async () => {
     const fake = fixture();
     vi.mocked(resolveAiRequest).mockResolvedValue(planSelection);
     reportPlan();
     const provider = vi.mocked(callStructuredAi).getMockImplementation()!;
-    const lotsStarted = Promise.withResolvers<void>();
-    const finishLots = Promise.withResolvers<void>();
+    const providerStarted = Promise.withResolvers<void>();
+    const finishProvider = Promise.withResolvers<void>();
     vi.mocked(callStructuredAi).mockImplementation(async (options, actor, preferences) => {
-      if (options.prompt.includes("Lots cibles:")) {
-        lotsStarted.resolve();
-        await finishLots.promise;
-      }
+      providerStarted.resolve();
+      await finishProvider.promise;
       return provider(options, actor, preferences);
     });
     const rpc = fake.supabase.rpc.getMockImplementation()!;
     let currentToken: unknown;
     fake.supabase.rpc.mockImplementation((name, args) => {
-      if (name === "acquire_estimate_generation_execution" && args.p_operation === "version_zero_draft") {
-        currentToken = args.p_token;
-      }
-      if (name === "persist_estimate_v0_generation" && args.p_token !== currentToken) {
+      if (name === "acquire_estimate_generation_execution") currentToken = args.p_token;
+      if (name === "persist_estimate_structure_generation" && args.p_token !== currentToken) {
         return Promise.resolve({ data: null, error: lostExecution });
       }
       return rpc(name, args);
     });
 
-    const first = post("v0", planChoice);
-    await Promise.race([lotsStarted.promise, first.then(() => { throw new Error("The first run did not reach lots."); })]);
-    const replacement = await post("v0", { source: "fallback" });
-    finishLots.resolve();
+    const first = post(planChoice);
+    await Promise.race([providerStarted.promise, first.then(() => { throw new Error("The first run did not reach the provider."); })]);
+    const replacement = await post({ source: "fallback" });
+    finishProvider.resolve();
 
     expect(replacement.status).toBe(201);
     const expired = await first;
@@ -2430,17 +2269,17 @@ describe("structure and V0 generation routes", () => {
       code: "ESTIMATE_GENERATION_EXECUTION_LOST",
       message: "Le verrou de génération a expiré. Relancez la génération.",
     });
-    expect(fake.tables.estimate_version_zero_drafts).toEqual([
+    expect(fake.draftInserts).toEqual([
       expect.objectContaining({ generation_metadata: expect.objectContaining({ billing_source: null }) }),
     ]);
   });
 
-  it("refuses concurrent V0 fallback with a mode-neutral message", async () => {
+  it("refuses a concurrent fallback with a mode-neutral message", async () => {
     const fake = fixture();
     fake.supabase.rpc.mockResolvedValueOnce({
       data: [{ status: "busy", retry_after_seconds: 180 }], error: null,
     });
-    const response = await post("v0", { source: "fallback" });
+    const response = await post({ source: "fallback" });
     expect(response.status).toBe(409);
     expect((await response.json()).error).toMatchObject({
       code: "ESTIMATE_GENERATION_IN_PROGRESS",
@@ -2448,26 +2287,26 @@ describe("structure and V0 generation routes", () => {
       details: { retry_after_seconds: 180 },
     });
     expect(fake.supabase.rpc).toHaveBeenCalledTimes(1);
-    expect(fake.tables.estimate_version_zero_drafts).toBeUndefined();
+    expect(fake.draftInserts).toEqual([]);
   });
 
-  it.each(["structure", "v0"] as const)("refuses %s with no provider call on a stale connection or absent consent", async (route) => {
+  it("refuses a generation with no provider call on a stale connection or absent consent", async () => {
     const fake = fixture();
     vi.mocked(resolveAiRequest).mockResolvedValue({
       ok: false, reason: "connection_changed", message: "La clé a changé.",
     });
-    const staleClient = await post(route);
+    const staleClient = await post();
     expect(staleClient.status).toBe(400);
     expect((await staleClient.json()).error).toMatchObject({
       code: "ESTIMATE_DRAFT_AI_CHOICE_REQUIRED",
       message: "Rechargez la page pour choisir votre source IA avant de générer.",
     });
-    const invalidChoice = await post(route, null);
+    const invalidChoice = await post(null);
     expect(invalidChoice.status).toBe(400);
     expect((await invalidChoice.json()).error.code).toBe("VALIDATION_ERROR");
     expect(resolveAiRequest).not.toHaveBeenCalled();
 
-    const response = await post(route, {
+    const response = await post({
       source: "personal_api_key", model: "gpt-6.2-astra", effort: "low", expectedConnectionId: "ancienne-clé",
     });
     expect(response.status).toBe(409);

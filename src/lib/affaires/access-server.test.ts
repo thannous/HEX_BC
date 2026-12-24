@@ -129,7 +129,7 @@ const ENTRIES: Array<{
     copy: "import and takeoff preparation filter", mode,
     run: (projectId: string, member: Member) =>
       assertProjectAccessOrThrow({ supabase: client, projectId, ...MEMBERS[member], mode }).then(allowed),
-    refused: { missing: "undefined Projet cible introuvable ou non autorise.", role: "undefined Projet cible introuvable ou non autorise." },
+    refused: { missing: "404 Affaire introuvable ou non autorisée.", role: "404 Affaire introuvable ou non autorisée." },
   })),
   {
     copy: "assistant estimate tools", mode: "read", run: (projectId) => listAffaireEstimateVersions(projectId).then(allowed),

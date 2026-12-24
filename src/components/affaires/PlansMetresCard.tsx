@@ -319,11 +319,6 @@ export function PlansMetresCard({
                     {entry.statusLabel}
                   </span>
                 </div>
-                {entry.carriedOverFrom ? (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Carry-over depuis {entry.carriedOverFrom}
-                  </p>
-                ) : null}
               </li>
             ))}
           </ol>

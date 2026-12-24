@@ -1,17 +1,35 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MobileEstimateList } from "@/components/estimates/components/estimate-editor-table/MobileEstimateList";
+import {
+  MobileEstimateList,
+  type MobileEstimateListRow,
+} from "@/components/estimates/components/estimate-editor-table/MobileEstimateList";
+import { EstimateV3GridProvider } from "@/components/estimates/v3/V3LineCells";
 import { computeEstimateV3Breakdown } from "@/lib/estimates/engine-v3";
 import { v3Input, v3Line } from "@/lib/estimates/engine-v3/oracle.fixtures";
-import { buildEstimateV3SummaryView, readEstimateV3TotalsRecap, type EstimateV3TotalsRecap } from "@/lib/estimates/v3-editor";
+import {
+  buildEstimateV3SummaryView,
+  readEstimateV3TotalsRecap,
+  type EstimateV3GridModel,
+  type EstimateV3TotalsRecap,
+} from "@/lib/estimates/v3-editor";
+import { SENT_ENGINE_1_LINE } from "@/test/fixtures/sent-estimate";
 
 afterEach(() => cleanup());
 
-function bandText(totals?: EstimateV3TotalsRecap) {
+const LINE = { ...SENT_ENGINE_1_LINE, title: "Collecteur", pricing_status: "priced", pu_ht_cents: 1000, line_total_ht_cents: 105_000 };
+const ROWS = [
+  { item: { ...LINE, id: "lot", item_type: "section", title: "Lot" }, sectionTotalCents: 105_000 },
+  { item: LINE, sectionTotalCents: null },
+].map((row) => ({ depth: 0, itemNumber: null, unitValue: "u", qualityFlags: [], isCollapsed: false, canAddLine: false, canAddSection: false,
+  addLineLabel: "", addSectionLabel: "", ...row })) as unknown as MobileEstimateListRow[];
+
+function renderList(totals?: EstimateV3TotalsRecap, grid: Partial<EstimateV3GridModel> = {}, rows: MobileEstimateListRow[] = []) {
   render(
+    <EstimateV3GridProvider value={{ lines: new Map(), allowedTaxRatesBp: [2000], ...grid }}>
     <MobileEstimateList
-      rows={[]}
+      rows={rows}
       currency="EUR"
       lineCount={1}
       grandTotalCents={105_000}
@@ -30,7 +48,12 @@ function bandText(totals?: EstimateV3TotalsRecap) {
       onAddSection={vi.fn()}
       rootAddSectionLabel="+ Lot"
     />
+    </EstimateV3GridProvider>
   );
+}
+
+function bandText(totals?: EstimateV3TotalsRecap) {
+  renderList(totals);
   return [...screen.getByTestId("estimate-mobile-totals").children]
     .map((figure) => (figure.textContent ?? "").replace(/[\u00a0\u202f]/gu, " "));
 }
@@ -60,5 +83,15 @@ describe("mobile recap of the estimate", () => {
 
   it("keeps the grid's HT alone while the engine gives no total", () => {
     expect(bandText()).toEqual(["Total HT1 050,00 €"]);
+  });
+
+  it("reads « - » for the total, the lots and the lines of an issued version whose amounts are unavailable", () => {
+    renderList(undefined, { isFrozen: true, amountsUnavailable: true }, ROWS);
+    expect(screen.getByTestId("estimate-mobile-totals")).toHaveTextContent(/^Total HT-$/);
+    expect(screen.getByTestId("estimate-mobile-section-lot")).toHaveTextContent(/-$/);
+    const line = screen.getByTestId(`estimate-mobile-line-${LINE.id}`);
+    expect(line).toHaveTextContent(/-$/);
+    expect(line).not.toHaveTextContent("Prix à saisir");
+    expect(screen.getByTestId("estimate-mobile-list-rows").textContent).not.toMatch(/\d,\d\d/);
   });
 });

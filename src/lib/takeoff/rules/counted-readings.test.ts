@@ -34,6 +34,7 @@ describe("supersededLines", () => {
     ["has no level", { level: null, runs: [run("own")] }],
     ["does not name its network", { level: "R+1", runs: [run("own", null)] }],
     ["does not draw it", { level: "R+1", runs: [{ ...run("own"), geometry: null }] }],
+    ["is a line in words, without a drawing", { level: "R+1", runs: [{ ...run("own"), unit: "mètre linéaire", inputs: null, geometry: null }] }],
   ])("keeps comparing the run replaced when the new reading %s", (_name, own) => {
     expect(leftOut(own)).toEqual([]);
   });

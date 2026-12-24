@@ -578,7 +578,6 @@ export type TakeoffActivityCenterJobRow = {
   confidenceLabel: TakeoffActivityCenterConfidenceLabel;
   appliedCount: number;
   createdAt: string;
-  carriedOverFrom: string | null;
   neverApplied: boolean;
   retryCount: number;
   dispatchStatus?: TakeoffDispatchStatus | null;

@@ -61,7 +61,9 @@ export async function finalizeTakeoffResult(input: {
       rules_stale: ruleInputs !== null,
     };
   });
-  const vector = input.vector?.length ? buildTakeoffVectorPersistence(input.vector, items, { arrivalPolicy: true }) : null;
+  // The pages a file left unread are only told: a job that read none sends no vector reading.
+  const vectorPages = input.vector?.filter((outcome) => !outcome.unreadPages);
+  const vector = vectorPages?.length ? buildTakeoffVectorPersistence(vectorPages, items, { arrivalPolicy: true }) : null;
   const warnings = [...input.exchange.warnings, ...vectorPageWarnings(input.vector ?? [])];
   const { data, error } = await input.supabase.rpc("finalize_local_takeoff_result" as never, {
     p_job_id: input.job.id,

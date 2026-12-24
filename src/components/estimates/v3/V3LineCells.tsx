@@ -22,7 +22,7 @@ import {
   toCellKeyDownHandler,
 } from "@/components/estimates/components/estimate-editor-row/shared";
 import type { SpreadsheetCellProps, SpreadsheetEditorProps } from "@/hooks/useSpreadsheetNavigation";
-import type { EstimateV3LineResult } from "@/lib/estimates/engine-v3";
+import type { EstimateV3ShownLine } from "@/lib/estimates/v3-frozen-amounts";
 import {
   ESTIMATE_V3_PRICING_STATUS_OPTIONS,
   formatEstimateV3TaxRate,
@@ -77,8 +77,8 @@ function areNumberArraysEqual(left: readonly number[], right: readonly number[])
 }
 
 function areV3LineResultsEqual(
-  left: EstimateV3LineResult | undefined,
-  right: EstimateV3LineResult
+  left: EstimateV3ShownLine | undefined,
+  right: EstimateV3ShownLine
 ): boolean {
   if (!left) return false;
   if (left === right) return true;
@@ -88,8 +88,6 @@ function areV3LineResultsEqual(
     left.gross_ht_cents === right.gross_ht_cents &&
     left.gross_fo_ht_cents === right.gross_fo_ht_cents &&
     left.gross_mo_ht_cents === right.gross_mo_ht_cents &&
-    left.gross_mo_atelier_ht_cents === right.gross_mo_atelier_ht_cents &&
-    left.gross_mo_chantier_ht_cents === right.gross_mo_chantier_ht_cents &&
     left.cost_ht_cents === right.cost_ht_cents &&
     left.reduction_cents === right.reduction_cents &&
     left.line_total_ht_cents === right.line_total_ht_cents &&
@@ -114,7 +112,7 @@ type EstimateV3GridStore = {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => EstimateV3GridModel | null;
   getIsActive: () => boolean;
-  getLine: (itemId: string) => EstimateV3LineResult | null;
+  getLine: (itemId: string) => EstimateV3ShownLine | null;
   getSaleCoefficientFo: () => string | null;
   getLineStateConfig: () => V3LineStateConfig;
   setSnapshot: (next: EstimateV3GridModel | null) => void;
@@ -123,7 +121,7 @@ type EstimateV3GridStore = {
 
 function createEstimateV3GridStore(initialValue: EstimateV3GridModel | null): EstimateV3GridStore {
   let snapshot: EstimateV3GridModel | null = null;
-  let stableLines = new Map<string, EstimateV3LineResult>();
+  let stableLines = new Map<string, EstimateV3ShownLine>();
   let lineStateConfig: V3LineStateConfig = EMPTY_LINE_STATE_CONFIG;
   const listeners = new Set<() => void>();
 
@@ -136,7 +134,7 @@ function createEstimateV3GridStore(initialValue: EstimateV3GridModel | null): Es
       return;
     }
 
-    const nextStableLines = new Map<string, EstimateV3LineResult>();
+    const nextStableLines = new Map<string, EstimateV3ShownLine>();
     next.lines.forEach((line, key) => {
       const normalizedKey = key.toLowerCase();
       const previous = stableLines.get(normalizedKey);
@@ -310,6 +308,8 @@ function useEstimateV3StoreSelector<T>(
 
 const selectV3Snapshot = (store: EstimateV3GridStore) => store.getSnapshot();
 const selectV3IsActive = (store: EstimateV3GridStore) => store.getIsActive();
+const selectV3IsFrozen = (store: EstimateV3GridStore) => store.getSnapshot()?.isFrozen === true;
+const selectV3AmountsUnavailable = (store: EstimateV3GridStore) => store.getSnapshot()?.amountsUnavailable === true;
 const selectReverseCharge = (store: EstimateV3GridStore) => store.getSnapshot()?.reverseCharge === true;
 const selectV3SaleCoefficientFo = (store: EstimateV3GridStore) => store.getSaleCoefficientFo();
 const selectV3LineStateConfig = (store: EstimateV3GridStore) => store.getLineStateConfig();
@@ -322,6 +322,16 @@ export function useEstimateV3Grid(): EstimateV3GridModel | null {
 /** Vrai quand la grille est sur une version moteur 3, sans souscrire aux recalculs de lignes. */
 export function useEstimateV3IsActive(): boolean {
   return useEstimateV3StoreSelector(selectV3IsActive, false);
+}
+
+/** Vrai quand la grille montre les montants figés d'une version émise. */
+export function useEstimateV3IsFrozen(): boolean {
+  return useEstimateV3StoreSelector(selectV3IsFrozen, false);
+}
+
+/** Vrai sur une version émise dont les montants figés n'ont pas pu être lus : ses montants s'affichent « - ». */
+export function useEstimateV3AmountsUnavailable(): boolean {
+  return useEstimateV3StoreSelector(selectV3AmountsUnavailable, false);
 }
 
 export function useEstimateV3ReverseCharge(): boolean {
@@ -338,7 +348,7 @@ function useEstimateV3LineStateConfig(): V3LineStateConfig {
 }
 
 /** Ligne calculée par le moteur pour un élément de la grille, ou nulle (référence stable si inchangée). */
-export function useEstimateV3Line(itemId: string): EstimateV3LineResult | null {
+export function useEstimateV3Line(itemId: string): EstimateV3ShownLine | null {
   return useEstimateV3StoreSelector((store) => store.getLine(itemId), null);
 }
 
@@ -506,14 +516,14 @@ export function V3UnitField({
 
 const HOURS_FORMAT = { minDecimals: 0, maxDecimals: 3 } as const;
 
-/** Heures totales d'une ligne v3 telles que le moteur les dérive (Q × h/u), sinon celles de la ligne relue. */
-export function useEstimateV3LineTotalHours(item: Pick<EstimateItem, "id" | "h_mo">): number | null {
+/**
+ * Heures totales affichées d'une ligne v3, telles que le moteur les dérive (Q × h/u), sinon celles de la ligne relue ;
+ * « - » comme ses montants quand ceux d'une version émise n'ont pas pu être lus.
+ */
+export function useEstimateV3TotalHoursText(item: Pick<EstimateItem, "id" | "h_mo">): string {
   const line = useEstimateV3Line(item.id);
-  return line ? (line.h_mo === null ? null : Number(line.h_mo)) : item.h_mo;
-}
-
-export function formatEstimateV3Hours(hours: number | null) {
-  return formatNumberDisplay(hours ?? 0, HOURS_FORMAT);
+  const amountsUnavailable = useEstimateV3AmountsUnavailable();
+  return amountsUnavailable ? "-" : formatNumberDisplay(Number((line ? line.h_mo : item.h_mo) ?? 0), HOURS_FORMAT);
 }
 
 /**
@@ -532,7 +542,7 @@ export function V3LaborHoursCellContent({
   isReadOnly: boolean;
   onPatchItem: PatchItem;
 }) {
-  const totalHours = useEstimateV3LineTotalHours(item);
+  const totalHours = useEstimateV3TotalHoursText(item);
   return (
     <div className="estimate-hours-stack flex min-w-0 flex-col items-stretch">
       <DecimalDraftInput
@@ -555,7 +565,7 @@ export function V3LaborHoursCellContent({
       <span className="estimate-hours-stack__sum flex items-baseline justify-end gap-1 text-micro text-muted-foreground" title="Total d'heures de la ligne : Qté × h MO / u">
         <span aria-hidden="true">Σ</span>
         <output aria-label={`Heures de main-d’œuvre totales pour ${lineLabel(item)}`} className="tabular-nums">
-          {formatEstimateV3Hours(totalHours)}
+          {totalHours}
         </output>
       </span>
     </div>
@@ -596,7 +606,10 @@ export function V3LineStateControls({
   const showsReason = isExcludedAfterNotPriced(item);
   // A "priced" status means included in the offer. A zero total may simply reflect a zero quantity.
   const computed = useEstimateV3Line(item.id);
-  const laborPending = status === "priced" && !computed?.labor_split && !item.labor_role_id && (item.h_mo_per_unit ?? 0) > 0;
+  const isFrozen = useEstimateV3IsFrozen();
+  // An issued line whose labour split is unknown says nothing about its labour.
+  const withoutSplit = isFrozen ? computed?.labor_split === false : !computed?.labor_split;
+  const laborPending = status === "priced" && withoutSplit && !item.labor_role_id && (item.h_mo_per_unit ?? 0) > 0;
   const pricePending = status === "priced" && computed?.pu_ht_cents === 0 && !computed.pu_imposed;
   const missingReason = requiresStatusReason(item);
   // TI-682, lot C, PR 4 : réserve écrite d'une ligne « Non chiffrée » (déclarée par un administrateur, lue par tous).

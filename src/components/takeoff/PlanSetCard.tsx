@@ -8,6 +8,7 @@ import { ChevronRightIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { PlanFileRow, formatFileSize, formatRelativeTime } from "@/components/takeoff/PlanFileCard";
 import { PlanFileUploadZone } from "@/components/takeoff/PlanFileUploadZone";
 import { useConfirm } from "@/components/feedback/confirm-provider";
+import { useToast } from "@/components/feedback/toast-provider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
@@ -16,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { Textarea } from "@/components/ui/textarea";
+import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
 import {
   deletePlanFile as apiDeletePlanFile,
   deletePlanSet as apiDeletePlanSet,
@@ -104,6 +106,7 @@ export function PlanSetRows({
 }: PlanSetRowsProps) {
   const contentId = useId();
   const confirm = useConfirm();
+  const toast = useToast();
   const [expanded, setExpanded] = useState(false);
   const [deletingSet, setDeletingSet] = useState(false);
   const [deleteFileTarget, setDeleteFileTarget] = useState<string | null>(null);
@@ -140,19 +143,16 @@ export function PlanSetRows({
     setDeletingSet(true);
     try {
       const deleteSet = deletePlanSetHandler ?? apiDeletePlanSet;
-      const result = await deleteSet(planSet.id);
+      const result = accepted(await deleteSet(planSet.id));
       setAnnouncement(`Jeu « ${planSet.name} » supprimé.`);
       if (isRecord(result) && result.dossier_synchronized === false && planSet.project_id) onDeleted(planSet.project_id);
       else onDeleted();
     } catch (err) {
-      const msg = isTakeoffApiError(err)
-        ? err.message
-        : "Impossible de supprimer le jeu de plans.";
-      setAnnouncement(msg);
+      toast.error({ title: "Suppression impossible", description: actionErrorMessage(err, "Impossible de supprimer le jeu de plans.") });
     } finally {
       setDeletingSet(false);
     }
-  }, [confirm, deletePlanSetHandler, deletingSet, planSet.id, planSet.name, planSet.project_id, onDeleted]);
+  }, [confirm, deletePlanSetHandler, deletingSet, planSet.id, planSet.name, planSet.project_id, onDeleted, toast]);
 
   const handleDeleteFile = useCallback(
     async (fileId: string) => {
@@ -173,15 +173,12 @@ export function PlanSetRows({
         if (result.dossier_synchronized === false && planSet.project_id) onFilesChanged(planSet.project_id);
         else onFilesChanged();
       } catch (err) {
-        const msg = isTakeoffApiError(err)
-          ? err.message
-          : "Impossible de supprimer le fichier.";
-        setAnnouncement(msg);
+        toast.error({ title: "Suppression impossible", description: isTakeoffApiError(err) ? err.message : "Impossible de supprimer le fichier." });
       } finally {
         setDeleteFileTarget(null);
       }
     },
-    [confirm, deleteFileTarget, planSet.id, planSet.project_id, mutateFiles, onFilesChanged]
+    [confirm, deleteFileTarget, planSet.id, planSet.project_id, mutateFiles, onFilesChanged, toast]
   );
 
   const handleUploadsComplete = useCallback(() => {

@@ -111,6 +111,7 @@ import {
 } from "./affaire-page-navigation";
 import { usePageNavigation } from "@/components/shell/page-navigation";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 import { affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import {
@@ -545,11 +546,10 @@ export function AffaireHub({
   const cockpitInput = useMemo<HubCockpitInput>(() => ({
     projectId: summary.project.id, takeoffEnabled, isReadOnlyReview, plansSummary, registerSummary: registerSummary ?? null,
     approvalSummary: approvalSummary ?? null, hasIntakeWorkspaceError: Boolean(dossierError), intakeWorkspace: intakeWorkspace ?? null,
-    versionZeroSummary: versionZeroSummary ?? null,
     currentVersion: summary.currentVersion ? { id: summary.currentVersion.id, status: summary.currentVersion.status } : null,
     structureMode: summary.structureMode ?? null, lineCount: summary.lineCount,
   }), [approvalSummary, dossierError, intakeWorkspace, isReadOnlyReview, plansSummary, registerSummary, summary.currentVersion,
-    summary.lineCount, summary.project.id, summary.structureMode, takeoffEnabled, versionZeroSummary]);
+    summary.lineCount, summary.project.id, summary.structureMode, takeoffEnabled]);
   const cockpit = useHubCockpitSuggestions({
     serverSuggestions: serverCockpitSuggestions, fromRead: dossier.fromRead, input: cockpitInput, preferences: cockpitPreferences,
   });
@@ -955,10 +955,7 @@ export function AffaireHub({
           noteCockpitPreference({ actionId: input.actionId, ...previousPreference });
           toast.error({
             title: "Préférence cockpit non enregistrée",
-            description:
-              error instanceof Error
-                ? error.message
-                : "Impossible de sauvegarder la préférence.",
+            description: actionErrorMessage(error, "Impossible de sauvegarder la préférence."),
           });
         }
       });

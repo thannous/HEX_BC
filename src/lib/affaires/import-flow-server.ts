@@ -10,6 +10,7 @@ import type {
   ValidImportFlowLine,
 } from "@/lib/affaires/import-flow";
 import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
+import { notFound } from "@/lib/http/api-error";
 import type { EstimateV3PricingStatus } from "@/lib/estimates/engine-v3";
 
 export type Supabase = SupabaseClient<Database>;
@@ -130,7 +131,7 @@ export async function getImportOrThrow(input: {
     throw new Error("Impossible de charger l'import.");
   }
   if (!data) {
-    throw new Error("Import introuvable ou non autorise.");
+    throw notFound("Import introuvable ou non autorisé.");
   }
 
   return data as ImportRow;
@@ -162,7 +163,7 @@ export async function assertProjectAccessOrThrow(input: {
     throw new Error("Impossible de vérifier le projet cible.");
   }
   if (!data) {
-    throw new Error("Projet cible introuvable ou non autorise.");
+    throw notFound("Affaire introuvable ou non autorisée.");
   }
 }
 
@@ -189,7 +190,7 @@ export async function ensureImportProjectLink(input: {
     throw new Error("Impossible de lier l'import au projet.");
   }
   if (!data) {
-    throw new Error("Import introuvable ou non autorise.");
+    throw notFound("Import introuvable ou non autorisé.");
   }
 }
 

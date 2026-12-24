@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import EstimatePriceGapsDialog from "@/components/estimates/components/EstimatePriceGapsDialog";
+import { EstimateV3GridProvider } from "@/components/estimates/v3/V3LineCells";
 import type { PriceGapItem } from "@/lib/estimates/price-gaps";
 
 vi.mock("@/lib/estimates/price-gap-actions", () => ({
@@ -52,5 +53,13 @@ describe("EstimatePriceGapsDialog", () => {
     expect(text).toContain("Rapprochements1Postes comparés2/4Écarts0");
     const shortfalls = within(summary).getByTestId("estimate-price-gap-shortfalls");
     expect(shortfalls.textContent).toBe("Données insuffisantes1 sans coût de fourniture1 sans unité");
+  });
+
+  it("does not call the sale prices missing when the frozen amounts of an issued version are unavailable", () => {
+    const dialog = <EstimatePriceGapsDialog items={[line("a", { pu_ht_cents: null })]} versionId="devis" currency="EUR" v3 readOnly numbers={{}} onClose={vi.fn()} />;
+    const { rerender } = render(<EstimateV3GridProvider value={{ lines: new Map(), allowedTaxRatesBp: [] }}>{dialog}</EstimateV3GridProvider>);
+    expect(screen.getByText("1 sans prix de vente")).toBeInTheDocument();
+    rerender(<EstimateV3GridProvider value={{ lines: new Map(), allowedTaxRatesBp: [], isFrozen: true, amountsUnavailable: true }}>{dialog}</EstimateV3GridProvider>);
+    expect(screen.queryByText("1 sans prix de vente")).toBeNull();
   });
 });

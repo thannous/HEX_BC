@@ -2,8 +2,10 @@ import "server-only";
 
 import { Resend, type CreateEmailOptions, type ErrorResponse } from "resend";
 
-import { emailAppOrigin } from "@/lib/email/app-origin";
-import { isOneMailbox, readOutgoingEmailRouting, routeOutgoingEmail } from "@/lib/email/outgoing-routing";
+import {
+  countGivenUp, emptyNoticeEmailDrain, isNoticeEmailConfigured, readNoticeEmailConfiguration, type NoticeEmailDrain,
+} from "@/lib/email/notice-email";
+import { isOneMailbox, routeOutgoingEmail } from "@/lib/email/outgoing-routing";
 import { ASSEMBLIES_AWAITING_REVIEW_HREF, assemblyReviewWords } from "@/lib/estimates/assembly-review";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "@/types/database";
@@ -25,7 +27,7 @@ type DeliveryIO = {
   }>;
 };
 
-export type AssemblyReviewEmailDrain = { queued: number; claimed: number; failed: boolean };
+export type AssemblyReviewEmailDrain = NoticeEmailDrain & { queued: number };
 
 const RETRY_DELAYS_SECONDS = [60, 300, 900, 3_600, 14_400] as const;
 const MAX_ATTEMPTS = 6;
@@ -34,7 +36,6 @@ const IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1_000;
 const SEND_TIMEOUT_MS = 15_000;
 // The sweep that sends these e-mails recovers other work after them: the rest of the queue waits for the next one.
 const DRAIN_BUDGET_MS = 30_000;
-const CONFIGURATION_UNAVAILABLE = "DELIVERY_CONFIGURATION_UNAVAILABLE";
 
 /** What the e-mail says: how many ouvrages wait, why it matters, and where to validate them. */
 export function assemblyReviewEmailWording(count: number, link: string) {
@@ -80,15 +81,13 @@ export async function deliverAssemblyReviewEmail(
 
   let request: CreateEmailOptions;
   try {
-    const from = env.EMAIL_FROM?.trim();
-    if (!from || !env.RESEND_API_KEY?.trim()) throw new Error("Missing Resend configuration.");
-    // The origin the takeoff e-mails already link to: one application, one origin.
-    const link = new URL(ASSEMBLIES_AWAITING_REVIEW_HREF, emailAppOrigin(env.MERGEONE_TAKEOFF_EMAIL_ORIGIN)).href;
+    const { from, origin, routing } = readNoticeEmailConfiguration(env);
+    const link = new URL(ASSEMBLIES_AWAITING_REVIEW_HREF, origin).href;
     const { subject, text } = assemblyReviewEmailWording(claim.pending_count, link);
-    const routed = routeOutgoingEmail(readOutgoingEmailRouting(env), { to: claim.recipient_email, subject });
+    const routed = routeOutgoingEmail(routing, { to: claim.recipient_email, subject });
     request = { from, to: routed.to, subject: routed.subject, text };
   } catch {
-    return settle(retryOrStop(claim, now, CONFIGURATION_UNAVAILABLE));
+    return settle(retryOrStop(claim, now, "DELIVERY_CONFIGURATION_UNAVAILABLE"));
   }
 
   let response: Awaited<ReturnType<DeliveryIO["send"]>>;
@@ -112,32 +111,42 @@ export async function deliverAssemblyReviewEmail(
 /**
  * One turn of the recovery sweep: queue the e-mails of the companies whose ouvrages wait for a validation, then send
  * what is due. A database that has not received the migration yet has nothing to send: that is not a failure.
- * These e-mails are kept out of the application's reach, so what stops one is said here: an e-mail given up is
- * logged by its code, and a deployment that cannot write one (no sender, origin or test mailbox) fails the drain,
- * which the sweep's check reports.
+ * These e-mails are kept out of the application's reach, so what stops one is said here: it answers with what it gave
+ * up and whether the deployment can write an e-mail (NoticeEmailDrain). A database error ends the turn, not the
+ * account of it.
  */
 export async function drainAssemblyReviewEmails(
   options: { limit?: number; clock?: () => number } = {},
 ): Promise<AssemblyReviewEmailDrain> {
+  const report: AssemblyReviewEmailDrain = { queued: 0, ...emptyNoticeEmailDrain() };
+  try {
+    await sendDueReviewEmails(options, report);
+  } catch {
+    report.failed = true;
+    console.error("assembly_review.email.drain_failed");
+  }
+  return report;
+}
+
+async function sendDueReviewEmails(options: { limit?: number; clock?: () => number }, report: AssemblyReviewEmailDrain) {
   const client = createServiceRoleClient();
   const clock = options.clock ?? Date.now;
   const { data: queued, error: queueError } = await client.rpc("queue_assembly_review_emails");
   if (queueError?.code === "PGRST202") {
     console.warn("assembly_review.email.migration_missing");
-    return { queued: 0, claimed: 0, failed: false };
+    return;
   }
   if (queueError) throw new Error("Impossible de préparer les courriels des ouvrages à valider.");
+  report.queued = queued ?? 0;
 
   const limit = Math.max(1, Math.min(options.limit ?? 10, 50));
   const deadline = clock() + DRAIN_BUDGET_MS;
-  let claimed = 0;
-  let failed = false;
   for (let index = 0; index < limit && clock() < deadline; index += 1) {
     const { data, error } = await client.rpc("claim_assembly_review_email");
     if (error) throw new Error("Impossible de réserver le courriel des ouvrages à valider.");
     const row = data?.[0];
     if (!row?.lease_token) break;
-    claimed += 1;
+    report.claimed += 1;
 
     const outcome = await deliverAssemblyReviewEmail(row, {
       async settle(result) {
@@ -156,8 +165,18 @@ export async function drainAssemblyReviewEmails(
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       }),
     }, process.env, new Date(clock()));
-    if (outcome.state !== "sent" && outcome.code === CONFIGURATION_UNAVAILABLE) failed = true;
-    if (outcome.state === "failed") console.error("assembly_review.email.given_up", { code: outcome.code });
+    if (outcome.state === "failed") {
+      countGivenUp(report.givenUp, outcome.code);
+      console.error("assembly_review.email.given_up", { code: outcome.code });
+    }
   }
-  return { queued: queued ?? 0, claimed, failed };
+
+  // The queue is out of reach here, and an e-mail between two attempts is not claimed. The ouvrages themselves say
+  // whether anything waits: no e-mail stays queued without one (queue_assembly_review_emails withdraws it), and one
+  // whose e-mail was given up still waits for a validation nobody was told about.
+  if (!isNoticeEmailConfigured(process.env)) {
+    const { data, error } = await client.from("estimate_assemblies").select("id").in("review_state", ["draft", "review"]).limit(1);
+    if (error) throw new Error("Impossible de lire les ouvrages à valider.");
+    report.configurationMissing = data.length > 0;
+  }
 }

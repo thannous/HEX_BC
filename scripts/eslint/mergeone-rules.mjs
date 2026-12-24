@@ -3,7 +3,7 @@
 // A file that predates a rule is listed in config/lint-baselines.json with the number of places that
 // break it. That number only goes down.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -331,7 +331,119 @@ const noPlanServerImport = {
   },
 };
 
+/** The path's own file, whether it is written with its extension or not; null when it cannot be read. */
+function openModule(base) {
+  for (const extension of ["", ".ts", ".tsx"]) {
+    if (!extension && !/\.[cm]?tsx?$/u.test(base)) continue;
+    try {
+      return openSync(base + extension, "r");
+    } catch { /* The next extension. */ }
+  }
+  return null;
+}
+
+// One answer per module for the whole run: hundreds of screens import the same few dozen.
+const serverActionModules = new Map();
+
+/** A server action module: a file of an `_actions` folder, or one that opens with the "use server" directive. */
+function isServerActionModule(source, context) {
+  if (/\/_actions\//u.test(source)) return true;
+  const base = source.startsWith("@/")
+    ? path.join(context.cwd, "src", source.slice(2))
+    : source.startsWith(".") ? path.resolve(path.dirname(context.filename), source) : null;
+  if (!base) return false;
+  if (!serverActionModules.has(base)) {
+    const file = openModule(base);
+    const head = Buffer.alloc(512);
+    // A directive comes before any import, after comments at most.
+    const text = file === null ? "" : head.toString("utf8", 0, readSync(file, head, 0, head.length, 0));
+    if (file !== null) closeSync(file);
+    serverActionModules.set(base, /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*["']use server["']/u.test(text));
+  }
+  return serverActionModules.get(base);
+}
+
+/** Whether this code calls one of these functions, outside an inner `try` that catches for itself. */
+function callsAny(node, names, visitorKeys) {
+  if (node.type === "CallExpression" && node.callee.type === "Identifier" && names.has(node.callee.name)) return true;
+  return (visitorKeys[node.type] ?? []).some((key) => {
+    if (node.type === "TryStatement" && key === "block" && node.handler) return false;
+    return [node[key]].flat().some((child) => child && typeof child.type === "string" && callsAny(child, names, visitorKeys));
+  });
+}
+
+/** Whether this read is only reached for a class of ours (`error instanceof TakeoffActionError`), which no server throws here. */
+function isNarrowedToOwnClass(member, name) {
+  const narrows = (test) => test.type === "LogicalExpression" && test.operator === "&&"
+    ? narrows(test.left) || narrows(test.right)
+    : test.type === "BinaryExpression" && test.operator === "instanceof" && test.left.name === name && test.right.name !== "Error";
+  for (let node = member; node.parent && !FUNCTIONS.has(node.type); node = node.parent) {
+    const { parent } = node;
+    if ((parent.type === "ConditionalExpression" || parent.type === "IfStatement") && parent.consequent === node && narrows(parent.test)) return true;
+    if (parent.type === "LogicalExpression" && parent.operator === "&&" && parent.right === node && narrows(parent.left)) return true;
+  }
+  return false;
+}
+
+/**
+ * In production React replaces the text of an error a server action throws. A `catch` around the call of an
+ * imported action therefore never reads `.message` itself: actionErrorMessage tells the server's error from
+ * a refusal's own text. A `catch` that guards no such call, around a fetch for instance, is left alone, and so
+ * is a text read from a class of ours. Not seen: an action received as a prop or called through a function of
+ * the file, and an error handed whole to another function.
+ */
+const noServerActionErrorText = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      text:
+        "In production React replaces the text of an error a server action throws (« Minified React error #441 »). Show actionErrorMessage(error, \"…\") from @/lib/http/action-refusal, and return an expected refusal from the action with answerRefusal.",
+    },
+  },
+  create(context) {
+    const { sourceCode } = context;
+    const imports = [];
+    const handlers = [];
+    const reads = (owner) => sourceCode.getDeclaredVariables(owner).flatMap((variable) =>
+      variable.references.flatMap(({ identifier }) => {
+        let value = identifier;
+        while (value.parent.type === "TSAsExpression" || value.parent.type === "TSNonNullExpression") value = value.parent;
+        const member = value.parent;
+        return member.type === "MemberExpression" && member.object === value && !member.computed &&
+          member.property.name === "message" && !isNarrowedToOwnClass(member, identifier.name) ? [member.property] : [];
+      }));
+    const handle = (owner, guarded) => {
+      const found = reads(owner);
+      if (found.length) handlers.push({ guarded, found });
+    };
+    return {
+      ImportDeclaration(node) {
+        if (node.importKind !== "type") imports.push(node);
+      },
+      TryStatement(node) {
+        if (node.handler) handle(node.handler, node.block);
+      },
+      "CallExpression[callee.type='MemberExpression']"({ callee, arguments: [first, second] }) {
+        const handler = callee.property.name === "catch" ? first : callee.property.name === "then" ? second : null;
+        if (handler && FUNCTIONS.has(handler.type)) handle(handler, callee.object);
+      },
+      "Program:exit"() {
+        // The imported modules are only read for a file whose `catch` shows a text: a few hundred of them.
+        if (!handlers.length) return;
+        const actions = new Set(imports.filter((node) => isServerActionModule(node.source.value, context)).flatMap((node) =>
+          node.specifiers.filter((specifier) => specifier.importKind !== "type").map((specifier) => specifier.local.name)));
+        if (!actions.size) return;
+        for (const { guarded, found } of handlers) {
+          if (callsAny(guarded, actions, sourceCode.visitorKeys)) for (const node of found) context.report({ node, messageId: "text" });
+        }
+      },
+    };
+  },
+};
+
 export const mergeoneRules = {
+  "no-server-action-error-text": noServerActionErrorText,
   "no-raw-disclosure": withBaseline({
     meta: { type: "problem", schema: [], messages: { disclosure: "Use Disclosure from @/components/ui/disclosure for collapsible content." } },
     create(context) {

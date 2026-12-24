@@ -6,6 +6,7 @@ import {
   confirmUnifiedImportFlow,
   getUnifiedImportFlowTakeoffCarryOverPreview,
 } from "@/app/dashboard/affaires/_actions/import-flow";
+import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
 import type { ConfirmUnifiedImportFlowResult } from "@/lib/affaires/import-flow-results";
 import type { ColumnMapping } from "@/components/mappings/ColumnMapper";
 
@@ -119,7 +120,7 @@ export function ConfirmationStep({
       setConfirmError(null);
 
       try {
-        const result = await confirmUnifiedImportFlow({
+        const result = accepted(await confirmUnifiedImportFlow({
           importId,
           projectId,
           mapping,
@@ -130,7 +131,7 @@ export function ConfirmationStep({
           reviewedMappingId: structurePreview?.rows_mapping_id ?? null,
           ...(laborRoleId === undefined ? {} : { laborRoleId }),
           ...(saleCoefficients === undefined ? {} : { saleCoefficients }),
-        });
+        }));
 
         // A refusal the member can act on: its French reason and way forward, the confirmation stays open.
         if (result.mode === "refused") {
@@ -140,11 +141,7 @@ export function ConfirmationStep({
         setConfirmationResult(result);
         onResultReady?.(result);
       } catch (err) {
-        setConfirmError(
-          err instanceof Error
-            ? err.message
-            : "Erreur lors de la confirmation.",
-        );
+        setConfirmError(actionErrorMessage(err, "Erreur lors de la confirmation."));
       } finally {
         setIsConfirming(false);
         onConfirmingChange?.(false);
