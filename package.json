@@ -35,6 +35,7 @@
     "supabase:validate": "node --import tsx scripts/validate-supabase-migrations.ts",
     "supabase:manifest:add": "node --import tsx scripts/add-supabase-migrations-to-manifest.ts",
     "supabase:migrations:git-guard": "node --import tsx scripts/guard-supabase-migrations.ts",
+    "supabase:migrations:sync": "node --import tsx scripts/sync-supabase-derived-files.ts",
     "supabase:migrations:restamp": "node --import tsx scripts/supabase-migration-restamp.ts",
     "db:ci:local": "node --import tsx scripts/run-local-supabase-ci.ts",
     "supabase:types": "node --import tsx scripts/generate-database-types.ts --write",

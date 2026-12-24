@@ -8,7 +8,7 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
-import { planVitest } from "../../scripts/ci-vitest-plan.mjs";
+import { planVitest, repositoryTestsFor } from "../../scripts/ci-vitest-plan.mjs";
 import { changedScenarioPilots } from "../../scripts/tester-army/scenario-shards";
 
 const root = process.cwd();
@@ -276,7 +276,6 @@ function armyRouteContinueSites(): RouteContinueSite[] {
 }
 
 describe("CI and local quality guardrails", () => {
-  // Vitest --changed cannot see the journey sources read through fs by the planner.
   // This guard runs on lean PRs too, before a stale fingerprint can break the full suite on main.
   it("only splits reviewed scenario files with a current fingerprint", () => {
     expect(changedScenarioPilots(root),
@@ -1495,6 +1494,8 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     const jsdomScript = runScript(stepNamed(workflowJobs(quality).tests, "Unit tests (jsdom)"));
     const nodeScript = runScript(stepNamed(workflowJobs(quality)["node-tests"], "Unit tests (Node)"));
     expect(workflowJobs(quality)["node-tests"]).toContain("fromJSON(needs.vitest-plan.outputs.node || '[1,2]')");
+    expect(workflowJobs(quality)["node-tests"]).toContain("SUITE_FILES: ${{ needs.vitest-plan.outputs.node_files }}");
+    expect(workflowJobs(quality)["vitest-plan"]).toContain("node_files: ${{ steps.plan.outputs.node_files }}");
     expect(workflowJobs(quality).tests).toContain("needs.vitest-plan.outputs.jsdom");
     const runVitestStep = (script: string, options: { event: string; fullLabel?: string; shard?: string; changedFiles: string[]; failArg?: string; badDiff?: boolean; unproven?: boolean }) => {
       const directory = fs.mkdtempSync(path.join(os.tmpdir(), "quality-gate-vitest-"));
@@ -1522,7 +1523,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
         const shard = Number(options.shard ?? 1);
         if (script === nodeScript && !plan.node.includes(shard)) return { status: 0, calls: [] };
         const result = spawnSync("bash", ["-c", script], {
-          cwd: directory, encoding: "utf8", env: { ...env, SHARD: `${shard}/${plan.node.length}`, SUITE_MODE: plan.jsdom, SUITE_FILES: plan.jsdomFiles.join(" ") },
+          cwd: directory, encoding: "utf8", env: { ...env, SHARD: `${shard}/${plan.node.length}`, SUITE_MODE: plan.jsdom, SUITE_FILES: (script === nodeScript ? plan.nodeFiles : plan.jsdomFiles).join(" ") },
         });
         return { status: result.status, calls: fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
       } finally {
@@ -1539,25 +1540,25 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     }
     expect(runVitestStep(jsdomScript, { event: "pull_request", changedFiles: ["src/components/Foo.tsx"], failArg: "--changed" }))
       .toEqual({ status: 37, calls: ["run test:ci:jsdom -- --changed HEAD^1 --passWithNoTests"] });
-    expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"] }))
-      .toEqual({
-        status: 0,
-        calls: [
-          "run test:ci:node -- --changed HEAD^1 --passWithNoTests",
-          "run test:ci:node -- src/test/ci-guardrails.test.ts",
-        ],
-      });
+    // Then the tests that read the repository from disk, which --changed cannot select.
+    const leanNodeCalls = (changedFiles: string[]) => [
+      "run test:ci:node -- --changed HEAD^1 --passWithNoTests",
+      `run test:ci:node -- ${repositoryTestsFor(changedFiles).join(" ")}`,
+    ];
+    expect(repositoryTestsFor(["src/lib/foo.ts"])).toEqual(expect.arrayContaining([
+      "src/test/ci-guardrails.test.ts", "src/test/army-proportionate-selection.test.ts", "src/test/xlsx-client-import.test.ts",
+    ]));
+    const sqlReader = "src/lib/takeoff/item-send-contract.test.ts";
+    expect(repositoryTestsFor(["src/lib/foo.ts"])).not.toContain(sqlReader);
+    expect(repositoryTestsFor(["supabase/tests/database/takeoff-item-send.test.sql"])).toContain(sqlReader);
+    for (const changedFiles of [["src/lib/foo.ts"], ["supabase/migrations/20260101000000_foo.sql"], ["docs/foo.md"]]) {
+      expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles })).toEqual({ status: 0, calls: leanNodeCalls(changedFiles) });
+    }
     expect(runVitestStep(nodeScript, { event: "pull_request", shard: "2", changedFiles: ["src/lib/foo.ts"] }))
       .toEqual({ status: 0, calls: [] });
-    // A failing affected test does not hide ci-guardrails, and a failing ci-guardrails fails the step.
+    // A failing affected test does not hide the repository readers, and a failing reader fails the step.
     expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"], failArg: "--changed" }))
-      .toEqual({
-        status: 37,
-        calls: [
-          "run test:ci:node -- --changed HEAD^1 --passWithNoTests",
-          "run test:ci:node -- src/test/ci-guardrails.test.ts",
-        ],
-      });
+      .toEqual({ status: 37, calls: leanNodeCalls(["src/lib/foo.ts"]) });
     expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"], failArg: "ci-guardrails" }).status)
       .toBe(37);
 

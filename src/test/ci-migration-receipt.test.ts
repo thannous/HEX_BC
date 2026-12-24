@@ -46,12 +46,12 @@ it("limits receipt proofs to the isolated, validated append on the tested merge"
   const plan = candidate({ applications: [entry], description: "registre" });
   expect(plan()).toMatchObject({ receipt: true, jsdom: "changed", node: [1, 2] });
   for (const env of [{ ARMY_FULL_LABEL: "true" }, { PR_HEAD_SHA: "a".repeat(40) }, { EVENT_NAME: "merge_group" }]) {
-    expect(plan(env)).toEqual({ node: [1, 2], jsdom: "full", jsdomFiles: [] });
+    expect(plan(env)).toEqual({ node: [1, 2], nodeFiles: [], jsdom: "full", jsdomFiles: [] });
   }
 });
 it("routes mixed changes and edits to metadata through the ordinary suites", () => {
   expect(candidate({ applications: [entry], description: "registre" }, true)().receipt).not.toBe(true);
-  expect(candidate({ applications: [entry], description: "modifié" })()).toEqual({ node: [1, 2], jsdom: "changed", jsdomFiles: [] });
+  expect(candidate({ applications: [entry], description: "modifié" })()).toEqual({ node: [1, 2], nodeFiles: [], jsdom: "changed", jsdomFiles: [] });
   expect(candidate({ applications: [entry], description: "registre" }, false, true)().receipt).toBe(false);
 });
 it.each([null, { ...entry, receipt: ["old.json"], migrations: null }, { ...entry, migrations: ["20261201000000_absent"] }, { ...entry, checks: [] }, { ...entry, date: "2026-02-31" }])(

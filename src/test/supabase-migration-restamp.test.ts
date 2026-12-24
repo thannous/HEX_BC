@@ -29,7 +29,7 @@
 //    another branch migration, not named, still at or below the base newest,
 //    which only the final guard notices), or a dry run writes;
 // 9. the tool reports success while the Git guard (pull_request against the
-//    base) or the manifest validation fails.
+//    base), the manifest validation or the receipt of the types fails.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -37,18 +37,20 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { renderDatabaseTypes, TYPE_FILE, verifiedDatabaseTypesBody } from "@/test/database-types";
 import { runSupabaseMigrationGitGuard } from "@/test/supabase-migration-git-guard";
 import {
   planMigrationRestampTimestamps,
   runSupabaseMigrationRestamp,
   runSupabaseMigrationRestampCli,
 } from "@/test/supabase-migration-restamp";
-import { computeSupabaseMigrationHashes } from "@/test/supabase-migrations";
+import { computeSupabaseMigrationHashes, serializeMigrationManifest } from "@/test/supabase-migrations";
 
 const TOMBSTONE = "20260718014058_protect_takeoff_replace_with_recovery.sql";
 const EXISTING = "20260808204122_existing.sql";
 const FIRST = "20260809100000_first_table.sql";
 const TARGET = `supabase/migrations/${FIRST}`;
+const TYPES = "export type Json = string;\nexport type Database = { public: string };\n";
 const NOW = new Date("2026-08-10T13:00:00Z");
 const FIXTURE_TIMEOUT_MS = 60_000;
 
@@ -96,20 +98,13 @@ function read(rootDirectory: string, relativePath: string) {
   return fs.readFileSync(path.join(rootDirectory, ...relativePath.split("/")));
 }
 
-// The exact serialization of `npm run supabase:manifest:add`.
-function serializeManifest(migrations: Record<string, string>) {
-  const sorted = Object.fromEntries(
-    Object.entries(migrations).sort(([left], [right]) => left.localeCompare(right))
-  );
-  return `${JSON.stringify({ algorithm: "sha256", migrations: sorted }, null, 2)}\n`;
-}
-
-function writeManifest(rootDirectory: string) {
+function writeDerivedFiles(rootDirectory: string) {
   write(
     rootDirectory,
     "supabase/migrations.manifest.json",
-    serializeManifest(computeSupabaseMigrationHashes(rootDirectory))
+    serializeMigrationManifest(computeSupabaseMigrationHashes(rootDirectory))
   );
+  write(rootDirectory, TYPE_FILE, renderDatabaseTypes(TYPES, rootDirectory));
 }
 
 function readManifest(rootDirectory: string) {
@@ -152,18 +147,18 @@ function createRepository(input: {
     [`supabase/migrations/${EXISTING}`]: "select 1;\n",
     ...input.base,
   });
-  writeManifest(rootDirectory);
+  writeDerivedFiles(rootDirectory);
   commitAll(rootDirectory, "base");
 
   git(rootDirectory, "checkout", "-q", "-b", "feature");
   writeAll(rootDirectory, input.branch);
-  writeManifest(rootDirectory);
+  writeDerivedFiles(rootDirectory);
   commitAll(rootDirectory, "feature");
 
   if (input.mainAfterFork) {
     git(rootDirectory, "checkout", "-q", "main");
     writeAll(rootDirectory, input.mainAfterFork);
-    writeManifest(rootDirectory);
+    writeDerivedFiles(rootDirectory);
     commitAll(rootDirectory, "main moves on");
     git(rootDirectory, "checkout", "-q", "feature");
   }
@@ -174,7 +169,7 @@ function createRepository(input: {
     if (merge.status !== 0 && merge.status !== 1) {
       throw new Error(`git merge main failed: ${merge.stderr}`);
     }
-    writeManifest(rootDirectory);
+    writeDerivedFiles(rootDirectory);
     commitAll(rootDirectory, "merge main");
   }
   writeAll(rootDirectory, input.untracked ?? {});
@@ -242,7 +237,7 @@ const REFUSAL_CASES: Array<{
     prepare: (rootDirectory) => {
       const { migrations } = readManifest(rootDirectory);
       delete migrations[FIRST];
-      write(rootDirectory, "supabase/migrations.manifest.json", serializeManifest(migrations));
+      write(rootDirectory, "supabase/migrations.manifest.json", serializeMigrationManifest(migrations));
       commitAll(rootDirectory, "drop entry");
     },
   },
@@ -497,7 +492,7 @@ describe("migration restamp on a Git checkout", () => {
       const result = runSupabaseMigrationRestamp(argv, { now: NOW, rootDirectory });
       expect(result).toMatchObject({
         base: { newest: "20260810120000", ref: "main" },
-        checks: { guard: [], manifest: [] },
+        checks: { guard: [], manifest: [], types: [] },
         dryRun: false,
         ok: true,
         references,
@@ -527,7 +522,7 @@ describe("migration restamp on a Git checkout", () => {
         { name: third, next: manifestAfter[third], previous: manifestBefore[third] },
       ]);
       expect(read(rootDirectory, "supabase/migrations.manifest.json").toString("utf8")).toBe(
-        serializeManifest(computeSupabaseMigrationHashes(rootDirectory))
+        serializeMigrationManifest(computeSupabaseMigrationHashes(rootDirectory))
       );
 
       expect(read(rootDirectory, `supabase/migrations/${newSecond}`).toString("utf8")).toBe(
@@ -554,6 +549,7 @@ describe("migration restamp on a Git checkout", () => {
       );
       expect(read(rootDirectory, "notes.txt").toString("utf8")).toBe("draft 20260809100000\n");
       expect(guard).not.toThrow();
+      expect(verifiedDatabaseTypesBody(rootDirectory)).toBe(TYPES);
     },
     FIXTURE_TIMEOUT_MS
   );
@@ -606,6 +602,7 @@ describe("migration restamp on a Git checkout", () => {
       expect(output).toContain(`${FIRST} -> 20260810130000_first_table.sql`);
       expect(output).toContain(`deployed migration is immutable (M): supabase/migrations/${EXISTING}`);
       expect(output).toContain(`deployed migration content changed: ${EXISTING}`);
+      expect(output).toMatch(/Generated types: FAILED\n.*npm run supabase:types/u);
     },
     FIXTURE_TIMEOUT_MS
   );

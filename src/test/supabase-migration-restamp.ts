@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
+import { renderDatabaseTypes, TYPE_FILE, writeDatabaseTypes } from "@/test/database-types";
+import { planSupabaseDerivedFiles, type SupabaseDerivedFiles } from "@/test/supabase-derived-files";
 import {
   requireGitSuccess,
   runSupabaseMigrationGitGuard,
@@ -11,12 +13,14 @@ import {
   computeSupabaseMigrationHashes,
   hashSupabaseMigrationContents,
   inspectSupabaseMigrations,
+  MANIFEST_PATH,
   MAX_FUTURE_MIGRATION_TIMESTAMP_SKEW_MS,
   parseUtcMigrationTimestamp,
+  readMigrationManifest,
+  serializeMigrationManifest,
 } from "@/test/supabase-migrations";
 
 const MIGRATIONS_DIRECTORY = "supabase/migrations";
-const MANIFEST_PATH = "supabase/migrations.manifest.json";
 const SHARED_SUPABASE_REPORT_PREFIX = "docs/testing/shared-supabase-";
 const CANONICAL_MIGRATION_NAME = /^(\d{14})_([a-z0-9][a-z0-9_]*)\.sql$/;
 const DEFAULT_BASE_REF = "origin/main";
@@ -33,8 +37,10 @@ Usage:
 Merge the base into the branch first. Each file must be added by this branch,
 tracked and recorded in the manifest. It is renamed with git mv after the newest
 base migration, in its original order; its manifest key and every textual
-reference to its old name or timestamp in tracked files are updated, then the
-Git guard (pull_request against the base) and the manifest validation run. Only
+reference to its old name or timestamp in tracked files are updated. The types
+do not depend on a name: only their receipt is computed again, without a
+database, when they were those of the migrations before the rename. Then the Git
+guard (pull_request against the base) and the manifest validation run. Only
 restamp a migration that no shared or remote Supabase project has applied.`;
 
 export interface MigrationRestampEntry {
@@ -49,7 +55,7 @@ export interface MigrationRestampDependencies {
 
 export interface MigrationRestampResult {
   base: { ref: string; sha: string; newest: string | null };
-  checks: { guard: string[]; manifest: string[] } | null;
+  checks: { guard: string[]; manifest: string[]; types: string[] } | null;
   dryRun: boolean;
   ok: boolean;
   references: string[];
@@ -245,16 +251,6 @@ function resolveMigrationArgument(rootDirectory: string, argument: string) {
   return relative;
 }
 
-function readManifest(rootDirectory: string) {
-  const parsed = JSON.parse(
-    fs.readFileSync(path.join(rootDirectory, MANIFEST_PATH), "utf8")
-  ) as { algorithm?: string; migrations?: Record<string, string> };
-  if (parsed.algorithm !== "sha256" || !parsed.migrations) {
-    throw new Error(`${MANIFEST_PATH} is invalid`);
-  }
-  return parsed.migrations;
-}
-
 function assertManifestEntry(
   name: string,
   manifest: Record<string, string>,
@@ -351,7 +347,7 @@ export function runSupabaseMigrationRestamp(
     );
   }
 
-  const manifest = readManifest(rootDirectory);
+  const manifest = readMigrationManifest(rootDirectory);
   const currentHashes = computeSupabaseMigrationHashes(rootDirectory);
   const sharedReports = trackedPaths.filter((filePath) =>
     filePath.startsWith(SHARED_SUPABASE_REPORT_PREFIX)
@@ -419,6 +415,16 @@ export function runSupabaseMigrationRestamp(
       throw new Error(`Restamp destination already exists: ${entry.to}`);
     }
   }
+  // Read before the rename, while the receipt of the types can still be checked. Types that are not those of the
+  // migrations do not refuse the restamp: generating them once, after it, is enough.
+  let derived: SupabaseDerivedFiles | null = null;
+  const typesErrors: string[] = [];
+  try {
+    derived = planSupabaseDerivedFiles(rootDirectory);
+  } catch (error) {
+    typesErrors.push(error instanceof Error ? error.message : String(error));
+  }
+
   const renamedTo = new Map(renames.map((entry) => [entry.from, entry.to]));
 
   // Rewrite references byte for byte (latin1 maps each byte to one code unit),
@@ -426,6 +432,7 @@ export function runSupabaseMigrationRestamp(
   const timestamps = new Map(renames.map((entry) => [entry.from.slice(0, 14), entry.to.slice(0, 14)]));
   const rewrites: Array<{ contents: Buffer; path: string }> = [];
   const rehashed: MigrationRestampResult["rehashed"] = [];
+  let typesBody = derived?.typesBody ?? "";
   if (timestamps.size > 0) {
     const grep = executeGit([
       "grep",
@@ -440,8 +447,10 @@ export function runSupabaseMigrationRestamp(
       requireGitSuccess(grep, "Cannot search references");
     }
     const pattern = new RegExp(`(?<![0-9])(?:${[...timestamps.keys()].join("|")})(?![0-9])`, "g");
+    const restamped = (text: string) => text.replace(pattern, (timestamp) => timestamps.get(timestamp) ?? timestamp);
+    typesBody = restamped(typesBody);
     for (const filePath of grep.stdout.split("\0").filter(Boolean).sort()) {
-      if (filePath === MANIFEST_PATH) {
+      if (filePath === MANIFEST_PATH || (derived && filePath === TYPE_FILE)) {
         continue;
       }
       const absolutePath = path.join(rootDirectory, ...filePath.split("/"));
@@ -464,10 +473,7 @@ export function runSupabaseMigrationRestamp(
         }
         assertManifestEntry(migrationName, manifest, currentHashes);
       }
-      const contents = Buffer.from(
-        original.replace(pattern, (timestamp) => timestamps.get(timestamp) ?? timestamp),
-        "latin1"
-      );
+      const contents = Buffer.from(restamped(original), "latin1");
       const finalName = migrationName ? (renamedTo.get(migrationName) ?? migrationName) : null;
       rewrites.push({
         contents,
@@ -520,14 +526,7 @@ export function runSupabaseMigrationRestamp(
     for (const entry of rehashed) {
       manifest[entry.name] = hashes[entry.name];
     }
-    const migrations = Object.fromEntries(
-      Object.entries(manifest).sort(([left], [right]) => left.localeCompare(right))
-    );
-    fs.writeFileSync(
-      path.join(rootDirectory, MANIFEST_PATH),
-      `${JSON.stringify({ algorithm: "sha256", migrations }, null, 2)}\n`,
-      "utf8"
-    );
+    fs.writeFileSync(path.join(rootDirectory, MANIFEST_PATH), serializeMigrationManifest(manifest), "utf8");
   } catch (error) {
     throw new MigrationRestampWriteError(error);
   }
@@ -547,8 +546,15 @@ export function runSupabaseMigrationRestamp(
   } catch (error) {
     manifestErrors = listErrors(error);
   }
-  result.checks = { guard, manifest: manifestErrors };
-  result.ok = guard.length === 0 && manifestErrors.length === 0;
+  if (derived) {
+    try {
+      writeDatabaseTypes(renderDatabaseTypes(typesBody, rootDirectory), rootDirectory);
+    } catch (error) {
+      typesErrors.push(...listErrors(error));
+    }
+  }
+  result.checks = { guard, manifest: manifestErrors, types: typesErrors };
+  result.ok = [guard, manifestErrors, typesErrors].every((errors) => errors.length === 0);
   return result;
 }
 
@@ -606,6 +612,7 @@ export function runSupabaseMigrationRestampCli(
   if (result.checks) {
     printCheck(log, `Git guard (pull_request against ${result.base.sha})`, result.checks.guard);
     printCheck(log, "Manifest validation", result.checks.manifest);
+    printCheck(log, "Generated types", result.checks.types);
     log(
       result.ok
         ? "Review the diff (prose may now be stale), then commit the rename with its references."

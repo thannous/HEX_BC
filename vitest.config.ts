@@ -68,7 +68,7 @@ export default defineConfig({
           testTimeout: 60_000,
           hookTimeout: 60_000,
           expect: { poll: { timeout: 10_000 } },
-          setupFiles: ["src/test/vitest.wait.ts"],
+          setupFiles: ["src/test/vitest.wait.ts", "src/test/vitest.repository-reads.ts"],
           include: allTestFiles,
           exclude: process.env.MERGEONE_SEPARATE_CRITICAL_COVERAGE === "1"
             ? [...jsdomTestFiles, ...criticalCoverageTests]

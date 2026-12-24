@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RECEIPT_PATH, receiptReadersCovered, validateReceiptAppend } from "./ci-migration-receipt.mjs";
@@ -8,9 +8,21 @@ const common = /^(?:\.nvmrc|\.npmrc|package(?:-lock)?\.json|vitest(?:\.[^/]+)?\.
 // The .mjs of src are run by Node as files: no test imports most of them.
 const nodeInputs = /^(?:\.github\/|scripts\/|docs\/test-fixtures\/|\.githooks\/|config\/|tools\/|docs\/testing\/(?:tester-army-ci\.md|shared-supabase-applications\.json)$|src\/.+\.mjs$)/u;
 
-/** @returns {{ node: number[], jsdom: string, jsdomFiles: string[], receipt?: boolean }} */
+const repositoryTests = JSON.parse(readFileSync(new URL("../config/repository-tests.json", import.meta.url), "utf8"));
+
+/**
+ * Tests that `vitest --changed` cannot select, because it follows imports and they read the repository from disk.
+ * src/test/vitest.repository-reads.ts fails a test that reads a file without being listed for it.
+ */
+export function repositoryTestsFor(files, tests = repositoryTests) {
+  const affected = Object.entries(tests.whenChanged)
+    .flatMap(([prefix, names]) => (files.some((file) => file.startsWith(prefix)) ? names : []));
+  return [...new Set([...tests.always, ...affected])];
+}
+
+/** @returns {{ node: number[], nodeFiles: string[], jsdom: string, jsdomFiles: string[], receipt?: boolean }} */
 export function planVitest(env = process.env, cwd = process.cwd()) {
-  const full = { node: [1, 2], jsdom: "full", jsdomFiles: [] };
+  const full = { node: [1, 2], nodeFiles: [], jsdom: "full", jsdomFiles: [] };
   if (env.EVENT_NAME !== "pull_request" || !/^[0-9a-f]{40}$/u.test(env.PR_HEAD_SHA ?? "")) return full;
   const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8", env });
   const head = git("rev-parse", "--verify", "HEAD^2");
@@ -31,8 +43,10 @@ export function planVitest(env = process.env, cwd = process.cwd()) {
   }
   if (env.ARMY_FULL_LABEL === "true") return full;
   if (!files.length || files.some((file) => common.test(file))) return full;
+  const everyNodeTest = files.some((file) => nodeInputs.test(file));
   return {
-    node: files.some((file) => nodeInputs.test(file)) ? [1, 2] : [1],
+    node: everyNodeTest ? [1, 2] : [1],
+    nodeFiles: everyNodeTest ? [] : repositoryTestsFor(files),
     jsdom: "changed",
     jsdomFiles: [],
   };
@@ -40,5 +54,5 @@ export function planVitest(env = process.env, cwd = process.cwd()) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const plan = planVitest();
-  appendFileSync(process.env.GITHUB_OUTPUT, `node=${JSON.stringify(plan.node)}\njsdom=${plan.jsdom}\njsdom_files=${plan.jsdomFiles.join(" ")}\nreceipt=${plan.receipt === true}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT, `node=${JSON.stringify(plan.node)}\nnode_files=${plan.nodeFiles.join(" ")}\njsdom=${plan.jsdom}\njsdom_files=${plan.jsdomFiles.join(" ")}\nreceipt=${plan.receipt === true}\n`);
 }
