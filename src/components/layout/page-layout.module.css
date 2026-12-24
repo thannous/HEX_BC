@@ -4,7 +4,7 @@
   container: page / inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 
@@ -23,7 +23,7 @@
 
 .body {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 

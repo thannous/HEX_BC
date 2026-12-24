@@ -4,7 +4,7 @@
    at the end of line 1, and go under both lines when they do not fit beside the title: line 2 never counts in that
    choice, and the room of one icon button is always kept. Nothing is cut. A page without parents keeps the row's
    height, so every page starts at the same place. Then the small space before the page. */
-.page-head-frame { min-width: 0; margin-bottom: var(--space-4); }
+.page-head-frame { min-width: 0; margin-bottom: var(--page-gap); }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1) var(--space-4); min-width: 0; }
 .page-head-lead { flex: 1 1 auto; min-width: 0; }
 .page-head-lead:not(:only-child) { max-width: calc(100% - var(--space-12) - var(--space-4)); }

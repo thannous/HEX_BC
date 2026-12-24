@@ -116,6 +116,9 @@
   --shell-safe-bottom: env(safe-area-inset-bottom, 0px);
   /* The ground left around each part of the shell from 64rem, where they are cards laid on it. */
   --shell-gutter: 0px;
+  /* The one space of a page: around it (the shell's gutter included) and between its blocks, one under the other or side
+     by side. Inside a block, its own insets. */
+  --page-gap: var(--space-4);
   /* Measures of the page template (page-layout.tsx): a document or detail, one column of fields. */
   --page-width-reading: 80rem;
   --page-width-form: 48rem;
@@ -351,7 +354,7 @@
    cell-edge    24 px: first and last column of a table that sits inside a card
    inset-card   24 px, 16 px compact or on a phone
    section      16 px block: the header band of a section (inline: the card inset)
-   page         24 px gutter, 16 px on a phone */
+   page         16 px around the page and between its blocks: --page-gap */
 /* A workspace panel folded to its heading keeps the 44 px its button takes under a finger. */
 @media (pointer: coarse) {
   :root {
@@ -366,14 +369,12 @@
   --inset-cell-edge: var(--space-6);
   --inset-card: var(--density-card-p);
   --inset-section-y: var(--space-4);
-  --inset-page: var(--space-6);
 }
 
 @media (max-width: 639px) {
   :root,
   [data-density] {
     --inset-card: var(--space-4);
-    --inset-page: var(--space-4);
   }
 }
 
@@ -548,7 +549,7 @@
   --spacing-cell-edge: var(--inset-cell-edge);
   --spacing-card: var(--inset-card);
   --spacing-section-y: var(--inset-section-y);
-  --spacing-page: var(--inset-page);
+  --spacing-page: calc(var(--page-gap) - var(--shell-gutter));
 
   /* The four brand radii are the only rounded-* utilities: rounded-tag, rounded-control,
      rounded-card, rounded-full (pill), plus rounded-none. */
