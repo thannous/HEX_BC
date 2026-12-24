@@ -588,6 +588,7 @@
     "20261224041620_takeoff_vector_questions.sql": "11d4edea07a04168373f9c927685b99e18c743d8fb9d7bd2e76749df977b2f75",
     "20261224050900_takeoff_activation_as_production.sql": "a8973fc3a9a9f765ad8033934a60ee1b4c33987c9cc6bdb9cb372b535acf34e9",
     "20261224051000_takeoff_relaunch_skipped_plan_confirmed.sql": "24c84760584c9d5b216abbe6638c064f42edc874b0fc3ead5a8384d3e02e9c60",
-    "20261224061800_source_coverage_engine_3_unit.sql": "6ee9c379ed9d3aae99343fdbc5a7f30efe1ea02dae8c0c01454d63ced73095a7"
+    "20261224061800_source_coverage_engine_3_unit.sql": "6ee9c379ed9d3aae99343fdbc5a7f30efe1ea02dae8c0c01454d63ced73095a7",
+    "20261224092000_radar_scope_triggers_read_once.sql": "38c932874a066ac7870ca0c8ed21474d47c6108c5010c6f5167ec0b2ef4e993f"
   }
 }
