@@ -396,6 +396,10 @@ export function useEstimateEditorSupplierController({
     applyingRef.current = false;
   }, [routeVersionId]);
 
+  // The route change above frees applyingRef: the dialog left behind must not come back busy.
+  if (scopedDialogState.routeVersionId !== routeVersionId && scopedDialogState.dialog.isApplying) {
+    setScopedDialogState({ ...scopedDialogState, dialog: { ...scopedDialogState.dialog, isApplying: false } });
+  }
   const dialogState =
     scopedDialogState.routeVersionId === routeVersionId
       ? scopedDialogState.dialog
@@ -555,59 +559,63 @@ export function useEstimateEditorSupplierController({
       writeDialog(routeVersionId, { error: mutationBlockedMessage });
       return;
     }
-    if (!(await ensureGroupedActionCanProceed("appliquer la preselection fournisseurs"))) {
-      return;
-    }
-    if ((document && scope && !document.isCurrent(scope)) || !isCurrentRoute(routeVersionId)) return;
-
-    const versionSnapshot = getVersionSnapshot();
-    if (!versionSnapshot || versionSnapshot.id !== routeVersionId) {
-      writeDialog(routeVersionId, { error: "Version introuvable." });
-      return;
-    }
-    const targetVersionId = versionSnapshot.id;
-    const selectedByItemId = new Map(
-      selectedProposals.map((proposal) => [proposal.item_id, proposal])
-    );
-    if (selectedByItemId.size === 0) {
-      writeDialog(routeVersionId, { error: "Sélectionnez au moins une preselection fournisseur." });
-      return;
-    }
-    const snapshot = getItemsSnapshot();
-    const selectedLines = snapshot.filter(
-      (item): item is EstimateItem =>
-        item.item_type === "line" && selectedByItemId.has(item.id)
-    );
-    if (selectedLines.length === 0) {
-      writeDialog(routeVersionId, { error: "Aucune ligne eligible sélectionnée." });
-      return;
-    }
-    const updatedLines = selectedLines.map((item) => {
-      const proposal = selectedByItemId.get(item.id);
-      return proposal
-        ? (normalizeLine({ ...item, ...proposal.patch }) as EstimateItem)
-        : item;
-    });
-    const updatedById = new Map(updatedLines.map((item) => [item.id, item]));
-    const isV3 = resolveEditorEngineContext(versionSnapshot).isV3;
-    // The lines and the version totals they imply are written by one RPC: the
-    // stored totals feed the affaires list, approvals and documents. A v3
-    // sends no client total: its writer recalculates and checks them (D12).
-    const versionTotalsPatch = isV3
-      ? undefined
-      : computeVersionTotalsPatch(
-          snapshot.map((item) => updatedById.get(item.id) ?? item)
-        );
-    if (!isV3 && !versionTotalsPatch) {
-      writeDialog(routeVersionId, { error: "Impossible de calculer les totaux du devis." });
-      return;
-    }
-
+    const targetVersionId = routeVersionId;
     applyingRef.current = true;
-    const generation = ++requestGenerationRef.current;
-    writeDialog(targetVersionId, { error: null, isApplying: true });
+    // Not a new generation yet: a load still running must be able to answer if this apply stops here.
+    let generation = requestGenerationRef.current;
+    writeDialog(targetVersionId, { isApplying: true });
     let operation: ReturnType<typeof beginItemsOperation> | undefined;
     try {
+      if (!(await ensureGroupedActionCanProceed("appliquer la preselection fournisseurs"))) {
+        return;
+      }
+      if ((document && scope && !document.isCurrent(scope)) || !isCurrentRoute(routeVersionId) ||
+        requestGenerationRef.current !== generation) return;
+
+      const versionSnapshot = getVersionSnapshot();
+      if (!versionSnapshot || versionSnapshot.id !== routeVersionId) {
+        writeDialog(routeVersionId, { error: "Version introuvable." });
+        return;
+      }
+      const selectedByItemId = new Map(
+        selectedProposals.map((proposal) => [proposal.item_id, proposal])
+      );
+      if (selectedByItemId.size === 0) {
+        writeDialog(routeVersionId, { error: "Sélectionnez au moins une preselection fournisseur." });
+        return;
+      }
+      const snapshot = getItemsSnapshot();
+      const selectedLines = snapshot.filter(
+        (item): item is EstimateItem =>
+          item.item_type === "line" && selectedByItemId.has(item.id)
+      );
+      if (selectedLines.length === 0) {
+        writeDialog(routeVersionId, { error: "Aucune ligne eligible sélectionnée." });
+        return;
+      }
+      const updatedLines = selectedLines.map((item) => {
+        const proposal = selectedByItemId.get(item.id);
+        return proposal
+          ? (normalizeLine({ ...item, ...proposal.patch }) as EstimateItem)
+          : item;
+      });
+      const updatedById = new Map(updatedLines.map((item) => [item.id, item]));
+      const isV3 = resolveEditorEngineContext(versionSnapshot).isV3;
+      // The lines and the version totals they imply are written by one RPC: the
+      // stored totals feed the affaires list, approvals and documents. A v3
+      // sends no client total: its writer recalculates and checks them (D12).
+      const versionTotalsPatch = isV3
+        ? undefined
+        : computeVersionTotalsPatch(
+            snapshot.map((item) => updatedById.get(item.id) ?? item)
+          );
+      if (!isV3 && !versionTotalsPatch) {
+        writeDialog(routeVersionId, { error: "Impossible de calculer les totaux du devis." });
+        return;
+      }
+
+      generation = ++requestGenerationRef.current;
+      writeDialog(targetVersionId, { error: null });
       operation = beginItemsOperation((previous) =>
         previous.map((item) => updatedById.get(item.id) ?? item)
       );
