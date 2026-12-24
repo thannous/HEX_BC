@@ -147,7 +147,7 @@ describe("ImportBatchesPanel", () => {
     expect(within(undone).queryByRole("button")).not.toBeInTheDocument();
     expect(within(undone).queryByRole("link")).not.toBeInTheDocument();
 
-    await user.click(within(template).getByRole("button", { name: "Annuler cet import" }));
+    await user.click(within(template).getByRole("button", { name: "Annuler l’import" }));
     expect(confirm).toHaveBeenCalledWith("Annuler cet import de produits et tarifs ?");
     await waitFor(() => expect(posts().map((call) => call.url)).toEqual([`/api/catalogue/import-batches/${TEMPLATE}/undo`]));
     expect(await screen.findByText(
@@ -186,17 +186,17 @@ describe("ImportBatchesPanel", () => {
     renderPanel();
     const [articles, references, validated, emptied] = within(await screen.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
 
-    expect(within(articles).getByText("annulé, 40 articles gardés")).toBeVisible();
+    expect(within(articles).getByText("Annulé, 40 articles gardés")).toBeVisible();
     expect(articles).toHaveTextContent("40 articles, dont 38 encore en brouillon");
     expect(within(articles).getByRole("link", { name: "Voir les brouillons" })).toHaveAttribute("href", "/dashboard/products?catalogue_status=draft");
     // Nothing is left to undo: the undo already removed what it could.
     expect(within(articles).queryByRole("button", { name: "Annuler l’import" })).not.toBeInTheDocument();
-    expect(within(references).getByText("annulé, 3 références gardées")).toBeVisible();
+    expect(within(references).getByText("Annulé, 3 références gardées")).toBeVisible();
     expect(within(references).getByRole("link", { name: "Vérifier les références" }))
       .toHaveAttribute("href", `/dashboard/products/supplier-references?import_batch_id=${KEPT_REFERENCES}`);
-    expect(within(validated).getByText("annulé, 1 article gardé")).toBeVisible();
+    expect(within(validated).getByText("Annulé, 1 article gardé")).toBeVisible();
     expect(within(validated).queryByRole("link")).not.toBeInTheDocument();
-    expect(within(emptied).getByText("annulé")).toBeVisible();
+    expect(within(emptied).getByText("Annulé")).toBeVisible();
     expect(within(emptied).queryByRole("link")).not.toBeInTheDocument();
 
     await user.click(within(articles).getByRole("button", { name: "Valider les brouillons complets" }));

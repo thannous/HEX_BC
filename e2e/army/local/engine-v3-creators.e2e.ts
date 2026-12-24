@@ -117,7 +117,7 @@ armyTest("V3C02 the wizard pricing step offers the v3 sale coefficients only and
     await expect(screen.getByRole("heading", "Import", { exact: true })).toBeVisible();
     // Legacy DPGF wizard parity: a fresh tenant without a template can still
     // create a blank estimate; the unavailable template mode cannot trap it.
-    await expect(screen.getByText("Aucun modèle disponible actuellement. Création en mode Nouveau (vide).", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Aucun modèle disponible.", { exact: true })).toBeVisible();
     await expect(screen.getByRole("button", "Depuis un modèle", { exact: true })).toBeDisabled();
     await expect(screen.getByRole("button", "Nouveau (vide)", { exact: true })).toHaveAttribute("aria-pressed", "true");
     const outcome = await submitWizard(ui, army, "v3c02", { trigger: "create", endpoint: "estimates" });
@@ -204,7 +204,7 @@ armyTest("V3C04 the wizard instantiates two v1 templates as v3s equal to their M
       await chooseTemplate(ui, entry.templateId);
       const outcome = await submitWizard(ui, army, `v3c04-${entry.label}`, { trigger: "create", endpoint: "instantiate" });
       const report = outcome.versionId
-        ? await waitPageText(ui, ["Modèle converti au moteur de calcul 3", "Réglages du modèle non repris :", ...entry.labels,
+        ? await waitPageText(ui, ["Modèle adapté au calcul actuel", "Réglages du modèle non repris :", ...entry.labels,
           "Lignes converties :", `${titles.collier} : 1 h → 0,9 h`])
         : null;
       if (report?.missing.length === 0) await captureScreen(ui, army, `v3c04-template-warning-${entry.label}`);
@@ -293,7 +293,6 @@ armyTest("V3C06 the wizard's default linked DPGF source creates a v3 through the
     await nextStep(ui);
     const source = screen.getByRole("button", "DPGF source à importer", { exact: true });
     await expect(source).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
-    await expect(screen.getByText("La version sera créée avec les lignes du DPGF source lié.", { exact: true })).toBeVisible();
     const outcome = await submitWizard(ui, army, "v3c06", { trigger: "create", endpoint: "estimates" });
     await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
     await expect(screen.getByRole("menuitem", "Importer le DPGF source", { exact: true })).toBeVisible();
@@ -384,7 +383,7 @@ armyTest("V3C08 the takeoff of an affaire on a v3 requires a local ChatGPT plan 
         return preparation;
       };
       // Les options du métré restent accessibles sur une v3, avant toute ligne de devis, depuis la zone du métré.
-      await app.open(`/dashboard/affaires/${anchor.projectId}?view=estimate`);
+      await app.open(`/dashboard/affaires/${anchor.projectId}?view=estimate#metre`);
       const zone = takeoffZone({ screen });
       await expect(zone).toBeVisible({ timeout: 60_000 });
       const prepare = zone.getByRole("button", "Options du métré", { exact: true });
@@ -404,7 +403,7 @@ armyTest("V3C08 the takeoff of an affaire on a v3 requires a local ChatGPT plan 
       await app.open(`/dashboard/affaires/${anchor.projectId}#plans`);
       // The prerequisite uses the API; reload the hub to read its committed line count.
       await browser.reload();
-      await expect(screen.getByRole("heading", "Plans, preuves & exceptions", { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(screen.getByRole("heading", "Plans et métrés", { exact: true })).toBeVisible({ timeout: 60_000 });
       await openTakeoffPreparation({ ...ui, army });
       dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [plan.file_name] });
       await expectLaunchWithoutVersion(dialog);
@@ -542,7 +541,7 @@ armyTest("V3C09 the AI structure opens on a v3 without a reason, by its button a
     await expect(generate).toBeVisible();
     await expect(dialog.getByText("Provenance utilisée", { exact: true })).toHaveCount(0);
     await generate.tap();
-    await expect(dialog.getByText("Aperçu de secours construit à partir des sources, sans résultat de l’IA.", { exact: true })).toBeVisible({ timeout: 90_000 });
+    await expect(dialog.getByText("Lots tirés des sources, sans réponse de l’IA.", { exact: true })).toBeVisible({ timeout: 90_000 });
     const proceed = dialog.getByRole("button", "Continuer", { exact: true });
     await expect.poll(() => proceed.isEnabled(), { timeout: 90_000 }).toBe(true);
     const preview = { engineRefusal: (await dialog.getByText(ENGINE_UNAVAILABLE, { exact: false }).count()) > 0 };
@@ -555,7 +554,7 @@ armyTest("V3C09 the AI structure opens on a v3 without a reason, by its button a
     await captureScreen(ui, army, "v3c09-structure-applied");
     await dialog.getByRole("button", "Fermer", { exact: true }).first().tap();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
-    const summary = (await screen.getByText("1 section(s) créée(s), 0 fusion(s), 0 ignoree(s).", { exact: true }).count()) > 0;
+    const summary = (await screen.getByText("1 section créée, 0 fusion, 0 ignorée.", { exact: true }).count()) > 0;
     const stored = await readEstimate(browser, versionId);
     const created = stored.items.filter((item) => item.title === historic);
     // TI-582 : la version zéro n'a aucune entrée d'interface, sur aucun moteur (refus d'API : IO08).
@@ -602,13 +601,13 @@ armyTest("V3C10 the hub margin evolution traces each priced v3 at its margin on 
       const section = heading?.closest("section");
       const chart = section?.querySelector("svg[role=\"img\"]");
       const labels = chart ? Array.from(chart.querySelectorAll("text")).map((node) => clean(node.textContent)) : null;
-      const applied = Array.from(document.querySelectorAll("#financial p")).find((node) => clean(node.textContent) === "Marge appliquée");
+      const applied = Array.from(document.querySelectorAll("#financial dt")).find((node) => clean(node.textContent) === "Marge");
       return {
         text: clean(section?.textContent),
         chartVersions: labels ? labels.filter((label) => /^V\d+$/.test(label)) : null,
         chartPercents: labels ? labels.filter((label) => /%$/.test(label)) : null,
         notice: clean(section?.querySelector("[data-testid=\"margin-evolution-v3-notice\"]")?.textContent) || null,
-        applied: clean(applied?.parentElement?.textContent).replace(/^Marge appliquée ?/, ""),
+        applied: clean(applied?.parentElement?.textContent).replace(/^Marge ?/, ""),
       };
     });
     await browser.evaluate(() => {
@@ -620,7 +619,7 @@ armyTest("V3C10 the hub margin evolution traces each priced v3 at its margin on 
     const observed = {
       chartVersions: read.chartVersions, chartPercents: read.chartPercents,
       // « Marge globale » de la carte (marge sur déboursé de V5) : le dernier point du graphique la reprend.
-      global: read.text.match(/Marge globale ?(-?\d+\.\d)%/)?.[1] ?? null,
+      global: read.text.match(/Marge globale ?(-?\d+(?:,\d)?) %/)?.[1] ?? null,
       notice: read.notice,
       // Marque nette en direct du brouillon V5 sans gel : (111,10 − 101,00) / 111,10 = 909 pb.
       applied: read.applied,
@@ -628,9 +627,9 @@ armyTest("V3C10 the hub margin evolution traces each priced v3 at its margin on 
     };
     await recordEvidence(army, "v3c10", { owner, versions, read, observed });
     expect(observed).toEqual({
-      chartVersions: ["V1", "V2", "V4", "V5"], chartPercents: ["15.0%", "10.0%", "30.0%", "10.0%"], global: "10.0",
+      chartVersions: ["V1", "V2", "V4", "V5"], chartPercents: ["15 %", "10 %", "30 %", "10 %"], global: "10",
       notice: "Marge indisponible pour V3 : aucun déboursé calculable.",
-      applied: "9.1 %", policyUnchanged: true,
+      applied: "9,1 %", policyUnchanged: true,
     });
   });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { retainedGeometryLabel } from "@/lib/takeoff/measurement-shapes";
 import {
   applyGeometryPrice,
@@ -11,7 +12,6 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { getEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-session-client";
 import { acquireEstimateDraftLock, releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { priceableTraces } from "@/lib/takeoff/geometry-price";
 import type { MetreDxfPage } from "@/lib/takeoff/metre-dxf";
@@ -57,7 +57,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
           "Aucun brouillon lié à cette analyse. Reprenez l’analyse dans la version de devis souhaitée.",
         );
     } catch (e) {
-      setMessage(actionErrorMessage(e, "Destinations indisponibles."));
+      setMessage(userErrorMessage(e, "Destinations indisponibles."));
     } finally {
       setBusy(false);
     }
@@ -91,7 +91,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
         setMessage("Affectation enregistrée dans le devis.");
       } else setPreview(response);
     } catch (e) {
-      setMessage(actionErrorMessage(e, "Affectation impossible."));
+      setMessage(userErrorMessage(e, "Affectation impossible."));
     } finally {
       if (acquired) await releaseEstimateDraftLock(v.id).catch(() => {});
       setBusy(false);

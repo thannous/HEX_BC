@@ -30,6 +30,7 @@ import {
   COSTING_WORKBOOK_SUGGESTION_LIMITS,
   type CostingWorkbookSuggestionsResponseOf,
 } from "@/lib/catalogue/costing-workbook-suggestions-contract";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 import { AssistantProviderSelect, SuggestionStatus, useWorkbookAssistant } from "./assistant";
 import { boundedPage, DECISIONS_PER_PAGE, formatCount, plural, PREVIEW_UPDATING, ReviewPager } from "./shared";
@@ -224,7 +225,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
       }
     } catch (error) {
       status = "failed";
-      message = error instanceof Error ? error.message : "L’analyse n’a pas abouti. Réessayez.";
+      message = userErrorMessage(error, "L’analyse n’a pas abouti. Réessayez.");
     } finally {
       pending.current = null;
       releaseSettings();
@@ -287,10 +288,10 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
     }
   }
 
-  let scopeHelp = "L’IA applique la consigne à chaque ligne à partir d’un extrait de ses cellules.";
+  let scopeHelp: string | null = null;
   if (headerRow === null) scopeHelp = "Associez les colonnes requises pour analyser les lignes.";
   else if (total === 0) scopeHelp = "Aucune ligne à analyser.";
-  else if (useReliabilityFilter) scopeHelp = "Filtre direct sur la fiabilité dans le fichier Excel d’origine.";
+  else if (useReliabilityFilter) scopeHelp = null;
   else if (sourceOptions && !provider) scopeHelp = "Choisissez une source dans Réglages IA pour analyser les lignes.";
   else if (!payerReady) scopeHelp = "Actualisez les sources IA pour vérifier la clé avant de lancer l’analyse.";
   else if (ceiling) {
@@ -384,7 +385,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                 </PopoverContent>
               </Popover>}
               {answer ? (
-                <DialogTrigger render={<Button ref={resultTrigger} type="button" variant="secondary" size="sm"
+                <DialogTrigger render={<Button ref={resultTrigger} type="button" variant="outline" size="sm"
                   className="rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-control) text-(--workbook-composer-text) hover:border-(--workbook-composer-muted) hover:bg-(--workbook-composer-control)"
                   leftIcon={loading ? <Loader2Icon aria-hidden="true" className="motion-safe:animate-spin" /> : <SparklesIcon aria-hidden="true" />} />}>
                   {triggerLabel}
@@ -433,7 +434,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
       <DialogContent size="lg" finalFocus={() => resultTrigger.current?.isConnected ? resultTrigger.current : criterionInput.current ?? true}>
         <DialogHeader>
           <DialogTitle>{useReliabilityFilter ? "Lignes dont la fiabilité Excel est à zéro" : "Écarter des lignes avec l’IA"}</DialogTitle>
-          <DialogDescription>Vérifiez les propositions puis choisissez les lignes à écarter de cet import.</DialogDescription>
+          <DialogDescription className="sr-only">Vérifiez les propositions puis choisissez les lignes à écarter de cet import.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           {answer?.status === "running" ? (
@@ -442,10 +443,8 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
             <div className="space-y-2">
               <p role="status" className="font-medium">
                 {formatCount(proposed.length)} {plural(proposed.length, "ligne proposée", "lignes proposées")} sur {formatCount(answer.analysed)} {plural(answer.analysed, "ligne analysée", "lignes analysées")}
+                {answer.analysed < answer.total ? `, ${formatCount(answer.total)} demandées` : ""}
               </p>
-              {answer.analysed < answer.total ? (
-                <p className="text-xs text-muted-foreground">L’analyse a couvert {formatCount(answer.analysed)} lignes sur les {formatCount(answer.total)} demandées.</p>
-              ) : null}
               {answer.status !== "available" ? <SuggestionStatus status={answer.status === "stopped" ? "partial" : answer.status} message={answer.message} /> : null}
               {proposed.length > 0 ? (
                 <>
@@ -459,8 +458,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                     {proposed.slice(start, start + DECISIONS_PER_PAGE).map(({ row, description }) => (
                       <li key={row}>
                         <label className="flex cursor-pointer items-start gap-2 rounded-control px-2 py-2 hover:bg-surface-subtle">
-                          <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary"
-                            checked={selected.has(row)} onChange={(event) => {
+                          <input type="checkbox" checked={selected.has(row)} onChange={(event) => {
                               const checked = event.target.checked;
                               setSelected((current) => {
                                 const next = new Set(current);

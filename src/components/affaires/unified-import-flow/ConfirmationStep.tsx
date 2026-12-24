@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
   confirmUnifiedImportFlow,
   getUnifiedImportFlowTakeoffCarryOverPreview,
 } from "@/app/dashboard/affaires/_actions/import-flow";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 import type { ConfirmUnifiedImportFlowResult } from "@/lib/affaires/import-flow-results";
 import type { ColumnMapping } from "@/components/mappings/ColumnMapper";
 
@@ -18,7 +18,12 @@ import type {
 } from "./types";
 import { CheckIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { LoadingState } from "@/components/layout/loading-state";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
+import { userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 import flowMotion from "@/styles/flow-motion.module.css";
 
@@ -57,6 +62,7 @@ export function ConfirmationStep({
   onConfirmingChange,
   onReturnToProject,
 }: ConfirmationStepProps) {
+  const carryOverTitleId = useId();
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [confirmationResult, setConfirmationResult] =
@@ -141,7 +147,7 @@ export function ConfirmationStep({
         setConfirmationResult(result);
         onResultReady?.(result);
       } catch (err) {
-        setConfirmError(actionErrorMessage(err, "Erreur lors de la confirmation."));
+        setConfirmError(userErrorMessage(err, "Erreur lors de la confirmation."));
       } finally {
         setIsConfirming(false);
         onConfirmingChange?.(false);
@@ -169,7 +175,7 @@ export function ConfirmationStep({
     const canOpenEstimate = isVersionCreated && confirmationResult.redirectTo && existingPlanCount > 0;
     const versionLabel = versionNumber ? `V${versionNumber}` : "le chiffrage";
     return (
-      <div data-slot="card" className="space-y-4 rounded-card border border-success/30 bg-surface p-card shadow-card" role="status">
+      <div data-slot="card" className="space-y-4 rounded-card border border-success/30 bg-surface p-card" role="status">
         <div className={cn("flex items-start gap-2", flowMotion.successHeader)}>
           <CheckIcon strokeWidth="2.5" aria-hidden="true" size={18} className="text-success" />
           <div>
@@ -177,17 +183,17 @@ export function ConfirmationStep({
               {isVersionCreated ? "Devis créé" : "Colonnes enregistrées"}
             </h3>
             <p className="mt-1 text-sm text-foreground-secondary">
-              {versionNumber && `V${versionNumber} · `}{primaryCount} ligne{primaryCount > 1 ? "s" : ""}
+              {versionNumber && `V${versionNumber} · `}{plural(primaryCount, "ligne")}
               {lineSummary && ` · ${lineSummary.positiveQuantities} quantité${lineSummary.positiveQuantities > 1 ? "s importées" : " importée"}`}
               {lineSummary && lineSummary.missingPrices > 0 && ` · ${lineSummary.missingPrices} prix à compléter`}
-              {confirmationResult.stats.insertedSections > 0 && ` · ${confirmationResult.stats.insertedSections} titre(s)`}
-              {ignoredCount > 0 && ` · ${ignoredCount} ligne(s) ignorée(s)`}
+              {confirmationResult.stats.insertedSections > 0 && ` · ${plural(confirmationResult.stats.insertedSections, "titre")}`}
+              {ignoredCount > 0 && ` · ${plural(ignoredCount, "ligne ignorée", "lignes ignorées")}`}
             </p>
-            {rejectedCount > 0 && <p className="text-sm text-warning">{rejectedCount} ligne(s) rejetée(s)</p>}
+            {rejectedCount > 0 && <p className="text-sm text-warning">{plural(rejectedCount, "ligne rejetée", "lignes rejetées")}</p>}
             {lineSummary && lineSummary.withoutQuantity > 0 && (
-              <p className="text-sm text-warning">{lineSummary.withoutQuantity} ligne(s) à quantité nulle · vérifier le bordereau.</p>
+              <p className="text-sm text-warning">{plural(lineSummary.withoutQuantity, "ligne")} à quantité nulle · vérifier le bordereau.</p>
             )}
-            {canOpenEstimate && <p className="mt-2 text-sm">{existingPlanCount} plan{existingPlanCount > 1 ? "s" : ""} au dossier · aucun nouveau dépôt nécessaire.</p>}
+            {canOpenEstimate && <p className="mt-2 text-sm">{plural(existingPlanCount, "plan")} au dossier</p>}
           </div>
         </div>
 
@@ -212,14 +218,13 @@ export function ConfirmationStep({
   }
 
   return (
-    <div data-slot="card" className="space-y-4 rounded-card border border-border bg-surface p-card shadow-card">
+    <div data-slot="card" className="space-y-4 rounded-card border border-border bg-surface p-card">
       <div>
         <h3 className="text-sm font-semibold text-foreground">Créer une nouvelle version du devis</h3>
         <p className="mt-1 text-sm text-foreground-secondary">
           {carryOverPreview?.sourceVersionNumber
-            ? `La V${carryOverPreview.sourceVersionNumber} reste disponible, même si elle est vide. `
-            : "Les versions existantes sont conservées. "}
-          Vous pouvez aussi enregistrer les colonnes seules et revenir à l’affaire.
+            ? `La V${carryOverPreview.sourceVersionNumber} est conservée.`
+            : "Les versions existantes sont conservées."}
         </p>
       </div>
       {structurePreview && (
@@ -247,105 +252,48 @@ export function ConfirmationStep({
       )}
       <div>
         {isCarryOverPreviewLoading ? (
-          <div className="rounded-card border border-border bg-surface-subtle px-4 py-4 text-sm text-muted-foreground">
-            Vérification des métrés…
-          </div>
+          <LoadingState className="justify-start py-2" label="Vérification des métrés…" />
         ) : carryOverPreview && (carryOverPreview.totalJobs > 0 || carryOverPreview.state === "unavailable") ? (
-          <div
-            className={`rounded-card border px-4 py-4 ${carryOverPreviewCopy?.toneClassName ?? ""}`}
-          >
-            <p className="text-micro uppercase tracking-wide text-muted-foreground">
-              Reprise du métré
-            </p>
-            <p className="mt-1 text-sm font-semibold text-foreground">
-              {carryOverPreviewCopy?.title}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {carryOverPreviewCopy?.description}
-            </p>
-            {carryOverPreview.totalJobs > 0 && <div className="mt-4 grid gap-2 sm:grid-cols-3">
-              <div className="rounded-control border border-surface/60 bg-surface/70 px-4 py-2">
-                <p className="text-micro uppercase tracking-wide text-muted-foreground">
-                  Acquis
-                </p>
-                <p className="mt-1 text-lg font-semibold text-foreground">
-                  {carryOverPreview.acquiredJobs}
-                </p>
-              </div>
-              <div className="rounded-control border border-surface/60 bg-surface/70 px-4 py-2">
-                <p className="text-micro uppercase tracking-wide text-muted-foreground">
-                  En cours
-                </p>
-                <p className="mt-1 text-lg font-semibold text-foreground">
-                  {carryOverPreview.inProgressJobs}
-                </p>
-              </div>
-              <div className="rounded-control border border-surface/60 bg-surface/70 px-4 py-2">
-                <p className="text-micro uppercase tracking-wide text-muted-foreground">
-                  À relancer
-                </p>
-                <p className="mt-1 text-lg font-semibold text-foreground">
-                  {carryOverPreview.actionRequiredJobs}
-                </p>
-              </div>
-            </div>}
-          </div>
+          <section aria-labelledby={carryOverTitleId} className="space-y-2">
+            {carryOverPreview.state === "unavailable" ? (
+              <Alert variant="warning">
+                <AlertTitle id={carryOverTitleId}>{carryOverPreviewCopy?.title}</AlertTitle>
+                <AlertDescription>{carryOverPreviewCopy?.description}</AlertDescription>
+              </Alert>
+            ) : (
+              <>
+                <h3 id={carryOverTitleId} className="text-sm font-semibold text-foreground">{carryOverPreviewCopy?.title}</h3>
+                <p className="text-sm text-muted-foreground">{carryOverPreviewCopy?.description}</p>
+              </>
+            )}
+            {carryOverPreview.totalJobs > 0 && (
+              <KeyFigureGrid framed>
+                <KeyFigure label="Acquis" value={carryOverPreview.acquiredJobs} />
+                <KeyFigure label="En cours" value={carryOverPreview.inProgressJobs} />
+                <KeyFigure label="À relancer" value={carryOverPreview.actionRequiredJobs} />
+              </KeyFigureGrid>
+            )}
+          </section>
         ) : null}
       </div>
 
       {confirmError && (
-        <Alert variant="danger" className="mt-4">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-danger">
-            <span>{confirmError}</span>
-            <Button
-              variant="link"
-              size="sm"
-              className="text-danger"
-              onClick={() => setConfirmError(null)}
-            >
-              Réessayer
-            </Button>
-          </AlertDescription>
+        <Alert variant="danger" className="mt-4"
+          action={<Button variant="outline" size="sm" onClick={() => setConfirmError(null)}>Réessayer</Button>}>
+          {confirmError}
         </Alert>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center gap-4">
-        {onBack && (
-          <button
-            type="button"
-            className={cn(buttonVariants({ variant: "outline", size: "md" }))}
-            disabled={isConfirming}
-            onClick={onBack}
-          >
-            Retour
-          </button>
-        )}
-        <div className="flex flex-1 flex-wrap justify-end gap-4">
-          <button
-            type="button"
-            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
-            disabled={isConfirming}
-            onClick={() => void handleConfirm(false)}
-          >
+      <div className="mt-4 flex flex-wrap items-center gap-4">
+        {onBack && <Button variant="outline" disabled={isConfirming} onClick={onBack}>Retour</Button>}
+        <div className="flex flex-1 flex-wrap justify-end gap-2">
+          <Button variant="outline" disabled={isConfirming} onClick={() => void handleConfirm(false)}>
             Enregistrer les colonnes seules
-          </button>
-          <button
-            type="button"
-            className={buttonVariants({ variant: "primary", size: "lg" })}
-            disabled={isConfirming || isCarryOverPreviewLoading || !validation?.is_valid}
-            onClick={() => void handleConfirm(true)}
-          >
-            {isConfirming ? (
-              <span className="flex items-center gap-2">
-                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-on-dark/30 border-t-on-dark" />
-                Création…
-              </span>
-            ) : isCarryOverPreviewLoading ? (
-              "Vérification des métrés…"
-            ) : (
-              "Créer le chiffrage"
-            )}
-          </button>
+          </Button>
+          <Button loading={isConfirming} disabled={isConfirming || isCarryOverPreviewLoading || !validation?.is_valid}
+            onClick={() => void handleConfirm(true)}>
+            {isConfirming ? "Création…" : isCarryOverPreviewLoading ? "Vérification des métrés…" : "Créer le chiffrage"}
+          </Button>
         </div>
       </div>
     </div>

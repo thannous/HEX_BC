@@ -47,7 +47,7 @@ describe("convention lint rules", () => {
   describe("the text of an error thrown by a server action", () => {
     const rule = "no-server-action-error-text";
     const ACTION = 'import { confirm } from "@/app/dashboard/affaires/_actions/import-flow";';
-    const HELPER = 'import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";';
+    const HELPER = 'import { accepted } from "@/lib/http/action-refusal"; import { userErrorMessage } from "@/lib/http/user-error-message";';
     const lint = (...lines: string[]) => reported(lines.join("\n"), "src/components/probe/Probe.tsx", rule);
     const shown = 'error instanceof Error ? error.message : "Erreur."';
 
@@ -60,12 +60,12 @@ describe("convention lint rules", () => {
       ["an action outside an _actions folder", ['import { readPriceGapBatchAction } from "@/lib/estimates/price-gap-actions";',
         `export async function run() { try { await readPriceGapBatchAction({}); } catch (error) { show(${shown}); } }`]],
     ])("is refused in %s", async (_name, lines) => {
-      expect(await lint(...lines)).toEqual([expect.stringContaining("actionErrorMessage")]);
+      expect(await lint(...lines)).toEqual([expect.stringContaining("userErrorMessage")]);
     });
 
     it.each([
-      ["actionErrorMessage", [ACTION, HELPER,
-        'export async function run() { try { accepted(await confirm({})); } catch (error) { show(actionErrorMessage(error, "Erreur.")); } }']],
+      ["userErrorMessage", [ACTION, HELPER,
+        'export async function run() { try { accepted(await confirm({})); } catch (error) { show(userErrorMessage(error, "Erreur.")); } }']],
       ["a fetch, in a file that also calls an action", [ACTION,
         `export async function run() { await confirm({}); try { await fetch("/api/probe"); } catch (error) { show(${shown}); } }`]],
       ["a fetch, in a file without any action", [`export async function run() { try { await fetch("/api/probe"); } catch (error) { show(${shown}); } }`]],

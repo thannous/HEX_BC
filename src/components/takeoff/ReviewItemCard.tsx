@@ -65,7 +65,7 @@ export function ReviewItemCard({
 
       <p className="flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground">
         {/* The quantity alone in its element: it is read (and found) as the figure, apart from its unit. */}
-        <span className="typo-data shrink-0 text-foreground"><span>{item.quantity}</span> {item.unit}</span>
+        <span className="typo-data shrink-0 text-foreground"><span>{String(item.quantity).replace(".", ",")}</span> {item.unit}</span>
         {item.source_file_name ? <OneLine className="typo-data">{item.source_file_name}</OneLine> : null}
         {item.source_page !== null ? <span className="typo-data shrink-0">p. {item.source_page}</span> : null}
       </p>

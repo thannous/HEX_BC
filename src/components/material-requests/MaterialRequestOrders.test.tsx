@@ -340,7 +340,8 @@ describe("purchase orders from a request", () => {
       "Manchon DN 50 : sans fournisseur",
     ]);
     expect(within(section()).queryByRole("button", { name: /Créer les brouillons de commande/ })).not.toBeInTheDocument();
-    expect(within(section()).getByText("Aucun bon de commande pour le moment.")).toBeVisible();
+    // The reasons say it all: no second sentence for the empty list.
+    expect(within(section()).queryByText(/^Aucun bon de commande/)).not.toBeInTheDocument();
     expect(creations()).toEqual([]);
   });
 
@@ -384,7 +385,7 @@ describe("purchase orders from a request", () => {
       [`GET ${ORDERS}`]: { data: { ...summary("before"), can_create: false } },
     });
 
-    expect(await within(section()).findByText("Faites créer les bons de commande")).toBeVisible();
+    expect(await within(section()).findByText(/Demandez à un collègue habilité/)).toBeVisible();
     expect(within(section()).queryByRole("button", { name: /Créer les brouillons de commande/ })).not.toBeInTheDocument();
     expect(creations()).toEqual([]);
   });

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePdfPage } from "@/components/takeoff/review/usePdfPage";
 import type { CadLayout } from "@/lib/cad/dxf-layouts";
 import type { CadPlot, CadPlotOptions } from "@/lib/cad/plot";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 export function CadLayoutPreview({ layout, shown, plot }: {
   layout: CadLayout; shown: boolean[]; plot(options: CadPlotOptions): Promise<CadPlot>;
@@ -20,7 +21,7 @@ export function CadLayoutPreview({ layout, shown, plot }: {
       if (!active) return;
       objectUrl = URL.createObjectURL(new Blob([result.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }));
       setUrl(objectUrl);
-    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Présentation illisible."); });
+    }).catch((cause: unknown) => { if (active) setError(userErrorMessage(cause, "Présentation illisible.")); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [layout, plot, shown]);
   const scale = Math.min(2, 1600 / (Math.max(...layout.sheet) * 72 / 25.4));

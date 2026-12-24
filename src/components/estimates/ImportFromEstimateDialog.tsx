@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/dialog";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
+import { estimateStatusLabel } from "@/lib/estimates/status";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import {
   fetchEstimateImportableSections,
@@ -27,6 +29,7 @@ import type {
   EstimateImportSourceVersion,
 } from "@/lib/estimates/section-copy-contracts";
 import type { ImportFromEstimateDialogProps } from "@/hooks/estimate-editor-view-props";
+import { plural } from "@/lib/text/plural";
 
 function formatSourceLabel(source: EstimateImportSourceVersion) {
   const title = source.title?.trim();
@@ -35,21 +38,6 @@ function formatSourceLabel(source: EstimateImportSourceVersion) {
     return `${base} - ${title}`;
   }
   return `${base} - Sans titre`;
-}
-
-function statusLabel(status: EstimateImportSourceVersion["status"]) {
-  switch (status) {
-    case "draft":
-      return "Brouillon";
-    case "sent":
-      return "Envoyé";
-    case "accepted":
-      return "Accepté";
-    case "archived":
-      return "Archivé";
-    default:
-      return status;
-  }
 }
 
 const IMPORT_MODE_OPTIONS: Array<{
@@ -61,13 +49,13 @@ const IMPORT_MODE_OPTIONS: Array<{
     value: "append",
     label: "Ajouter à la suite",
     description:
-      "Crée toujours une nouvelle section (suffixe « (import) » en cas de conflit de titre).",
+      "Toujours une nouvelle section, suffixe « (import) » si le titre existe.",
   },
   {
     value: "merge",
     label: "Fusionner",
     description:
-      "Ajoute les lignes dans la section existante de même titre, ou crée la section si elle est absente.",
+      "Dans la section de même titre, créée si elle manque.",
   },
 ];
 
@@ -110,11 +98,7 @@ export function ImportFromEstimateDialog({
         setSelectedSourceVersionId(items[0]?.id ?? "");
       } catch (error) {
         if (!active) return;
-        setSourcesError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de charger les devis sources."
-        );
+        setSourcesError(userErrorMessage(error, "Impossible de charger les devis sources."));
         setSources([]);
         setSelectedSourceVersionId("");
       } finally {
@@ -148,11 +132,7 @@ export function ImportFromEstimateDialog({
         setSelectedSectionIds(items.map((item) => item.id));
       } catch (error) {
         if (!active) return;
-        setSectionsError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de charger les sections importables."
-        );
+        setSectionsError(userErrorMessage(error, "Impossible de charger les sections importables."));
         setSections([]);
         setSelectedSectionIds([]);
       } finally {
@@ -259,7 +239,7 @@ export function ImportFromEstimateDialog({
                   {formatSourceLabel(selectedSource)}
                 </p>
                 <p className="mt-1">
-                  Statut : {statusLabel(selectedSource.status)} · Total HT :{" "}
+                  Statut : {estimateStatusLabel(selectedSource.status)} · Total HT :{" "}
                   {formatEUR(selectedSource.totalHtCents)}
                 </p>
               </div>
@@ -282,12 +262,11 @@ export function ImportFromEstimateDialog({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <p id="import-estimate-sections-hint" className="text-sm text-foreground-secondary">
-                    Sélectionnez une ou plusieurs sections à importer.
+                    Sections à importer
                   </p>
                   <label className="inline-flex items-center gap-2 text-sm text-foreground-secondary">
                     <input
                       type="checkbox"
-                      className="size-4 accent-primary"
                       checked={selectedSectionIds.length === sections.length}
                       onChange={(event) => {
                         if (event.target.checked) {
@@ -313,7 +292,6 @@ export function ImportFromEstimateDialog({
                       <span className="inline-flex min-w-0 items-center gap-2">
                         <input
                           type="checkbox"
-                          className="size-4 shrink-0 accent-primary"
                           checked={selectedSectionSet.has(section.id)}
                           onChange={(event) => {
                             setSelectedSectionIds((previous) => {
@@ -330,14 +308,14 @@ export function ImportFromEstimateDialog({
                         </span>
                       </span>
                       <span className="shrink-0 tabular-nums text-foreground-secondary">
-                        {section.lineCount} ligne(s) · {formatEUR(section.totalHtCents)}
+                        {plural(section.lineCount, "ligne")} · {formatEUR(section.totalHtCents)}
                       </span>
                     </label>
                   ))}
                 </div>
                 <div className="rounded-control border border-border bg-surface-subtle p-4 text-sm text-foreground-secondary">
-                  Sélection : {selectedSummary.sectionCount} section(s),{" "}
-                  {selectedSummary.lineCount} ligne(s), total HT{" "}
+                  Sélection : {plural(selectedSummary.sectionCount, "section")},{" "}
+                  {plural(selectedSummary.lineCount, "ligne")}, total HT{" "}
                   {formatEUR(selectedSummary.totalHtCents)}.
                 </div>
               </>
@@ -372,7 +350,6 @@ export function ImportFromEstimateDialog({
                 >
                   <input
                     type="radio"
-                    className="mt-1 size-4 shrink-0 accent-primary"
                     name="import-mode"
                     value={option.value}
                     checked={mode === option.value}
@@ -446,11 +423,7 @@ export function ImportFromEstimateDialog({
                     onClose();
                   })
                   .catch((error) => {
-                    setSubmitError(
-                      error instanceof Error
-                        ? error.message
-                        : "Impossible d'importer les sections."
-                    );
+                    setSubmitError(userErrorMessage(error, "Impossible d'importer les sections.", OUTCOME_UNKNOWN_MESSAGE));
                   })
                   .finally(() => {
                     setIsSubmitting(false);

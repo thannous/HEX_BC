@@ -218,10 +218,6 @@ export function EstimateSuggestionRulesManager({
           <h2 className="text-lg font-semibold text-foreground">
             Base de chiffrage
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Définissez des règles pour suggérer la catégorie de devis, l&apos;unité, les
-            coefficients et le rôle MO.
-          </p>
         </div>
       </div>
 
@@ -231,7 +227,7 @@ export function EstimateSuggestionRulesManager({
         </Alert>
       )}
 
-      <div className="estimate-role-form mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1.6fr_1fr_1fr_1fr_1fr_1fr_110px_auto]">
+      <div className="estimate-role-form mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1.6fr_1fr_1fr_1fr_1fr_1fr_110px_auto]">
         <div className={FIELD_CLASS}>
           <FieldLabel htmlFor="rule-name">Nom de règle</FieldLabel>
           <Input
@@ -356,12 +352,12 @@ export function EstimateSuggestionRulesManager({
       )}
 
       <div
-        className="table-scroll mt-6"
+        className="table-scroll mt-4"
         role="region"
         aria-label="Règles de la base de chiffrage"
         tabIndex={0}
       >
-        <table className="data-table">
+        <table className="register-table" data-register="atelier">
           <thead>
             <tr>
               <th scope="col">Règle</th>
@@ -570,7 +566,6 @@ export function EstimateSuggestionRulesManager({
                       <label className="estimate-toggle">
                         <input
                           type="checkbox"
-                          className="accent-primary"
                           checked={draft.is_active}
                           aria-label={`Règle ${rule.name} active`}
                           onChange={(event) =>

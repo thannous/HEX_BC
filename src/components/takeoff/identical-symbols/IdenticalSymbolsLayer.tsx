@@ -5,7 +5,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
-import { errorMessageOr } from "@/components/takeoff/error-message";
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
@@ -13,6 +12,7 @@ import { SYMBOL_TOOL_KEY, type ItemDetailPageFrame, type PlanTap } from "@/compo
 import { PlanRectangle } from "@/components/takeoff/item-detail/PlanRectangle";
 import { Button } from "@/components/ui/button";
 import { bareKeyMayDecide, WorkspaceCanvasBar, WorkspaceCanvasBarButton, WorkspaceToolbarText } from "@/components/workspace";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { callTakeoffApi } from "@/lib/takeoff/client-http";
 import {
   IDENTICAL_SYMBOLS_LIMITS, identicalSymbolsResponseSchema, type IdenticalSymbolsRequest, type IdenticalSymbolsResponse,
@@ -196,7 +196,7 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
       if (controller.signal.aborted) return;
       sent.current = null;
       if (asked.quiet) settle();
-      else setState({ kind: "failed", place: at, message: errorMessageOr(error, identicalSymbolsLabels.failure()) });
+      else setState({ kind: "failed", place: at, message: userErrorMessage(error, identicalSymbolsLabels.failure()) });
     }
   }, [path, settle]);
 

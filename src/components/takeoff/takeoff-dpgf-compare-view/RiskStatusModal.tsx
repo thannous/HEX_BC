@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { RISK_STATUS_LABELS } from "@/components/takeoff/takeoff-dpgf-compare-view/constants";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 
 type RiskActionTarget = {
@@ -51,10 +51,7 @@ export function RiskStatusModal({
         </DialogHeader>
         <DialogBody>
           <div className="rounded-card border border-border bg-surface-subtle p-4">
-            <p className="text-xs tracking-widest text-muted-foreground uppercase">
-              Signal ciblé
-            </p>
-            <p className="mt-2 text-sm font-semibold text-foreground">
+            <p className="text-sm font-semibold text-foreground">
               {riskActionTarget?.causeLabel ?? "Signal"}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -74,12 +71,7 @@ export function RiskStatusModal({
               onChange={(event) => onRiskReviewNoteChange(event.target.value)}
               maxLength={2000}
               aria-required="true"
-              aria-describedby="risk-review-note-hint"
             />
-            <FieldDescription id="risk-review-note-hint" className="text-xs">
-              Aucune suggestion IA n’est appliquée silencieusement. Ce changement reste explicite
-              et justifié.
-            </FieldDescription>
           </Field>
         </DialogBody>
         <DialogFooter>

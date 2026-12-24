@@ -41,8 +41,6 @@ export type CreateMissingResponse = {
 
 export type ImportSummary = {
   imported: number;
-  ignored: number;
-  toFix: number;
   duplicatesSkipped: number;
 };
 
@@ -87,7 +85,6 @@ export type UsePriceBookCsvWorkflowResult = {
   showProgress: boolean;
   canShowSummary: boolean;
   currentStep: number;
-  autoMappedCount: number;
   unknownSuppliers: string[];
   unknownProducts: string[];
   actionState: PriceBookWorkflowActionState;

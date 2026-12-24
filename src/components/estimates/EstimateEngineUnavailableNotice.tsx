@@ -23,12 +23,10 @@ export function EstimateEngineUnavailableNotice({
       <PageHeader
         breadcrumbs={[
           { label: "Affaires", href: "/dashboard/affaires" },
-          ...(projectName ? [{ label: projectName, href: `/dashboard/affaires/${projectId}` }] : []),
+          { label: projectName ?? "Affaire", href: `/dashboard/affaires/${projectId}` },
           { label: `V${versionNumber}` },
         ]}
-        title={`Chiffrage V${versionNumber}`}
-        description={projectName ?? undefined}
-        back={{ href: `/dashboard/affaires/${projectId}`, label: "Retour à l'affaire" }}
+        title={`Devis V${versionNumber}`}
       />
       <Alert variant="warning">
         <AlertTitle>{ESTIMATE_ENGINE_UNAVAILABLE_MESSAGE}</AlertTitle>

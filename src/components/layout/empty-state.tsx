@@ -5,6 +5,7 @@ type HeadingLevel = 1 | 2 | 3 | 4;
 type EmptyStateProps = {
   icon?: React.ReactNode;
   title: React.ReactNode;
+  /** One short sentence, only when the title and the action do not say it all. */
   description?: React.ReactNode;
   /** Button(s) or link(s) that let the user get out of the empty state. */
   action?: React.ReactNode;
@@ -14,6 +15,7 @@ type EmptyStateProps = {
   className?: string;
 };
 
+/** Nothing to show here: a short title and the action that gets out of it. */
 export function EmptyState({
   icon,
   title,
@@ -30,8 +32,8 @@ export function EmptyState({
     <div
       className={cn(
         "flex flex-col items-center justify-center text-center",
-        variant === "card" && "rounded-control border border-dashed border-border bg-surface-subtle px-6 py-12",
-        variant === "plain" && "px-6 py-12",
+        variant === "card" && "rounded-control border border-dashed border-border bg-surface-subtle px-6 py-8",
+        variant === "plain" && "px-6 py-8",
         compact && "px-4 py-6",
         className
       )}
@@ -40,8 +42,8 @@ export function EmptyState({
         <div
           aria-hidden="true"
           className={cn(
-            "flex items-center justify-center rounded-full bg-surface text-subtle-foreground shadow-xs ring-1 ring-border [&_svg]:shrink-0",
-            compact ? "mb-2 size-9 [&_svg]:size-4" : "mb-4 size-12 [&_svg]:size-5"
+            "mb-2 text-subtle-foreground [&_svg]:shrink-0",
+            compact ? "[&_svg]:size-4" : "[&_svg]:size-5"
           )}
         >
           {icon}
@@ -55,7 +57,7 @@ export function EmptyState({
           {description}
         </p>
       ) : null}
-      {action ? <div className={cn("flex flex-wrap justify-center gap-2", compact ? "mt-4" : "mt-6")}>{action}</div> : null}
+      {action ? <div className={cn("flex flex-wrap justify-center gap-2", compact ? "mt-2" : "mt-4")}>{action}</div> : null}
     </div>
   );
 }

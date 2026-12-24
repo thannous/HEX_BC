@@ -48,14 +48,13 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
       </span>
     }>
       <p className="mt-2 text-sm">
-        {manual ? "Les réponses du registre sont conservées. Vérifiez la consigne manuellement."
-          : "Seules les propositions cochées seront reprises. Les prix et les quantités restent inchangés."}
-        {" "}Un point écarté ou contradictoire reste au registre.
+        {manual ? "Vérifiez la consigne : les réponses n’ont pas été analysées."
+          : "Seules les propositions cochées sont reprises. Prix et quantités restent inchangés."}
       </p>
       {Boolean(remaining) && <p className="mt-1 text-sm">
         <Link prefetch={false} className="text-primary underline" href={buildAffaireRegisterSectionHref({ projectId })}>
           {plural(remaining ?? 0, "point reste ouvert", "points restent ouverts")} dans le registre
-        </Link>. Les réponses en attente ne sont pas retenues.
+        </Link>. Les réponses en attente ne sont pas reprises.
       </p>}
       <ul className="divide-y text-sm">
         {review.items.map(item => (
@@ -68,7 +67,7 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
             <p>{item.subject}</p>
             <p><strong>Votre motif</strong> · {item.reason}</p>
             {!manual && <p><strong>Interprétation</strong> · {item.effect}</p>}
-            {item.conflict && <p className="font-medium text-danger">À clarifier · {item.conflict}</p>}
+            {item.conflict && <p className="font-medium text-danger">{item.status === "rejected" && "À clarifier · "}{item.conflict}</p>}
             {canRetain(item) && (saved || readOnly
               ? <p>{review.accepted?.includes(item.id) ? "Retenu" : saved ? "Non retenu" : "En attente de validation"}</p>
               : <label className="flex items-center gap-2 font-medium">
@@ -82,7 +81,7 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
       {saved && !readOnly && review.items.some(canRetain) && (
         <Button size="sm" variant="outline" disabled={pending} onClick={() => { setRevising(true); onEditingChange?.(true); }}>Revoir ma sélection</Button>
       )}
-      {revising && current?.text && <p className="text-sm">Les textes déjà enregistrés restent dans la consigne. Modifiez la consigne pour les retirer.</p>}
+      {revising && current?.text && <p className="text-sm">Pour retirer un texte enregistré, modifiez la consigne.</p>}
       {!saved && current?.text && <p className="whitespace-pre-wrap text-sm"><strong>Consigne actuelle</strong>{"\n"}{current.text}</p>}
       {!saved && !readOnly && <div className="mt-4 grid justify-items-start gap-2">
         {technical && <>

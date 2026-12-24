@@ -251,6 +251,14 @@ function OrderFormOrLegacyDocument({
   const bulkTaxInvalid = bulkTaxInput.trim() !== "" && bulkTaxRateBp === null;
   const hasEditableLines = items.some((item) => !item.checkoutCharge);
   const hasProtectedLines = items.some((item) => item.checkoutCharge);
+  // On screen, while the order is written: what the supplier's record lacks is said in one line.
+  const supplierAddress = [supplier?.address, [supplier?.postal_code, supplier?.city].filter(Boolean).join(" ")].filter(Boolean).join("\n");
+  const supplierMissing = supplier ? [
+    supplierAddress ? null : "adresse",
+    supplier.contact_name ? null : "nom du contact",
+    supplier.phone ? null : "téléphone",
+    supplier.email ? null : "e-mail",
+  ].filter((entry) => entry !== null) : [];
   const showTaxRates = editable || items.some((item) => item.taxRateBp !== undefined);
 
   async function applyTaxRate() {
@@ -322,7 +330,7 @@ function OrderFormOrLegacyDocument({
             <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
               REF :{" "}
               <span className="font-bold text-brand-orange">
-                {reference ?? "AUTO-GÉNÉRÉE"}
+                {reference ?? "À la création"}
               </span>
             </p>
           </div>
@@ -349,7 +357,7 @@ function OrderFormOrLegacyDocument({
                   disabled={supplierReadOnly}
                   required
                 >
-                  <option value="">- Sélectionner -</option>
+                  <option value="">Choisir…</option>
                   {supplierOptions.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -379,17 +387,19 @@ function OrderFormOrLegacyDocument({
             )}
             {editable && supplier ? (
               <div aria-live="polite" className="mt-4 space-y-4 break-words text-sm text-foreground">
-                <div>
+                {supplierAddress ? <div>
                   <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Adresse</p>
-                  <p className="whitespace-pre-line">{[supplier.address, [supplier.postal_code, supplier.city].filter(Boolean).join(" ")]
-                    .filter(Boolean).join("\n") || "Adresse non renseignée"}</p>
-                </div>
-                <div>
+                  <p className="whitespace-pre-line">{supplierAddress}</p>
+                </div> : null}
+                {supplier.contact_name || supplier.phone || supplier.email ? <div>
                   <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Contact fournisseur</p>
-                  <p className="font-semibold">{supplier.contact_name || "Nom non renseigné"}</p>
-                  <p>{supplier.phone || "Téléphone non renseigné"}</p>
-                  <p>{supplier.email || "E-mail non renseigné"}</p>
-                </div>
+                  {supplier.contact_name ? <p className="font-semibold">{supplier.contact_name}</p> : null}
+                  {supplier.phone ? <p>{supplier.phone}</p> : null}
+                  {supplier.email ? <p>{supplier.email}</p> : null}
+                </div> : null}
+                {supplierMissing.length > 0 ? (
+                  <p className="text-muted-foreground">Non renseigné : {supplierMissing.join(", ")}</p>
+                ) : null}
                 {(supplier.siret || supplier.vat_number || supplier.payment_terms) && <div>
                   {supplier.siret && <p>SIRET · {supplier.siret}</p>}
                   {supplier.vat_number && <p>TVA · {supplier.vat_number}</p>}
@@ -508,7 +518,7 @@ function OrderFormOrLegacyDocument({
                   onChange={(e) => onDeliverySiteChange?.(e.target.value)}
                   required
                 >
-                  <option value="">- Sélectionner -</option>
+                  <option value="">Choisir…</option>
                   {siteOptions.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.project_code ? `${s.project_code} - ` : ""}
@@ -605,7 +615,7 @@ function OrderFormOrLegacyDocument({
           </label>
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             disabled={bulkTaxRateBp === null}
             onClick={() => void applyTaxRate()}
           >
@@ -842,7 +852,7 @@ function OrderFormOrLegacyDocument({
                   Total HT
                 </span>
                 <span className="text-xl font-bold text-white">
-                  {totalsPending ? "À vérifier" : formatEUR(totalHtCents)}
+                  {totalsPending ? "—" : formatEUR(totalHtCents)}
                 </span>
               </div>
               <div className="flex justify-between items-center px-5 py-2 bg-surface-subtle border-b border-border print:py-1">
@@ -850,7 +860,7 @@ function OrderFormOrLegacyDocument({
                   TVA
                 </span>
                 <span className="text-sm font-medium text-slate-600">
-                  {totalsPending ? "À vérifier" : formatEUR(totalTaxCents)}
+                  {totalsPending ? "—" : formatEUR(totalTaxCents)}
                 </span>
               </div>
               <div className="flex justify-between items-center px-5 py-2 bg-surface-subtle print:py-1">
@@ -858,7 +868,7 @@ function OrderFormOrLegacyDocument({
                   Total TTC
                 </span>
                 <span className="text-sm font-semibold text-slate-600">
-                  {totalsPending ? "À vérifier" : formatEUR(totalTtcCents)}
+                  {totalsPending ? "—" : formatEUR(totalTtcCents)}
                 </span>
               </div>
             </div>

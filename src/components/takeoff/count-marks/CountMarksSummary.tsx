@@ -92,8 +92,8 @@ export function CountMarksSummary({ marks, sent, symbolReview, confirmationHref,
         {tools}
         <div className="flex flex-col gap-1 px-4 py-2">
           <p className="text-sm text-muted-foreground">
-            {summary.counted ? "Posez un repère sur chaque objet : leur nombre devient une quantité que vous pouvez vérifier."
-              : `Ce poste se mesure en ${unitWords(summary.unit)} : un repère le situe sur le plan sans changer sa quantité.`}
+            {summary.counted ? "Posez un repère sur chaque objet à compter."
+              : `Poste mesuré en ${unitWords(summary.unit)} : un repère le situe sans changer sa quantité.`}
           </p>
           {note ? <p className="text-sm text-foreground-secondary" data-testid="reperes-mesure">{note}</p> : null}
         </div>
@@ -122,8 +122,8 @@ export function CountMarksSummary({ marks, sent, symbolReview, confirmationHref,
   const preview = Boolean(marks.draft?.entries.length);
   const sentence = unconfirmed ? "Relisez les repères pour confirmer les feuilles et les révisions retenues."
     : historicalCount ? "La recherche sur les feuilles retenues donne le comptage du périmètre actuel."
-      : summary.counted && sent ? "Les repères corrigés changent le comptage du plan. Confirmez la correction pour modifier ce devis."
-        : summary.counted && summary.quantity !== null ? "Le comptage vérifié peut être retenu pour le devis à l’acceptation du poste sur ce plan."
+      : summary.counted && sent ? "Comptage corrigé : confirmez pour modifier ce devis."
+        : summary.counted && summary.quantity !== null ? "Comptage vérifié : repris au devis à l’acceptation du poste."
           : null;
   const confirm = confirmationHref && symbolReview && marks.canEdit && summary.quantity !== null && !preview && !unconfirmed
     && !historicalCount;

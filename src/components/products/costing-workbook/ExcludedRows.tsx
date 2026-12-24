@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { Undo2Icon } from "lucide-react";
 
@@ -32,7 +32,7 @@ export function excludedRowEntries(
  * Excel. Each can be taken back on its own, or all of them at once. The list opens on request, as the journal of
  * corrections does: the line above it says how many and stays in view.
  */
-export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, children }: Readonly<{
+export function ExcludedRows({ entries, hidden, journal, busy, onReinstate }: Readonly<{
   /** In sheet order. */
   entries: readonly ExcludedRow[];
   /** How many of them the file hid or filtered out in Excel. */
@@ -42,13 +42,11 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
   busy: boolean;
   /** Some rows back into the import, or all of them (null). */
   onReinstate: (rows: readonly number[] | null) => void;
-  /** Another way to set rows aside, said on the same line. */
-  children?: ReactNode;
 }>) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const count = entries.length;
-  if (count === 0 && !children) return null;
+  if (count === 0) return null;
   const current = boundedPage(page, count);
   const start = current * DECISIONS_PER_PAGE;
 
@@ -58,24 +56,20 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
         {count > 0 ? (
           <>
             <p role="status" className="text-muted-foreground">
-              <span>{`${formatCount(count)} ${plural(count, "ligne écartée de l’import", "lignes écartées de l’import")}`}</span>
+              <span>
+                {`${formatCount(count)} ${plural(count, "ligne écartée de l’import", "lignes écartées de l’import")}`}
+                {hidden > 0 ? `, dont ${formatCount(hidden)} ${plural(hidden, "masquée ou filtrée", "masquées ou filtrées")} dans Excel` : ""}
+              </span>
               {journal ? "." : <>{". "}<span>{PAGE_ONLY_WORK}</span></>}
             </p>
-            <Button size="xs" variant="ghost" aria-expanded={open} onClick={() => setOpen((shown) => !shown)}>
-              {open ? "Masquer les lignes écartées" : "Voir les lignes écartées"}
+            <Button size="xs" variant="ghost" aria-expanded={open} aria-label={open ? "Masquer les lignes écartées" : "Voir les lignes écartées"}
+              onClick={() => setOpen((shown) => !shown)}>
+              {open ? "Masquer" : "Voir"}
             </Button>
             <Button size="xs" variant="outline" disabled={busy} onClick={() => onReinstate(null)}>
-              Réintégrer les lignes écartées
+              Tout réintégrer
             </Button>
           </>
-        ) : null}
-        {children}
-        {hidden > 0 ? (
-          <p role="status" className="basis-full text-muted-foreground">
-            {hidden === 1
-              ? "1 ligne est masquée ou filtrée dans Excel : elle reste écartée de l’import tant que vous ne la réintégrez pas."
-              : `${formatCount(hidden)} lignes sont masquées ou filtrées dans Excel : elles restent écartées de l’import tant que vous ne les réintégrez pas.`}
-          </p>
         ) : null}
       </div>
       {open && count > 0 ? (
@@ -98,7 +92,7 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
                     <td className="tabular-nums">{row}</td>
                     <td className="font-mono text-xs">{reference}</td>
                     <td>{designation}</td>
-                    <td className="text-muted-foreground">{fromFile ? "masquée dans Excel" : ""}</td>
+                    <td className="text-muted-foreground">{fromFile ? "Masquée dans Excel" : ""}</td>
                     <td className="w-px text-right">
                       <Button variant="ghost" size="xs" disabled={busy} leftIcon={<Undo2Icon aria-hidden="true" />}
                         aria-label={`Réintégrer la ligne ${row}`} onClick={() => onReinstate([row])}>

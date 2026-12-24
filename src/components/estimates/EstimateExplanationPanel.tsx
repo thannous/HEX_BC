@@ -25,6 +25,7 @@ import {
 import { CHATGPT_REASONING_EFFORT_LABELS, supportsReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings } from "@/lib/ai/request-settings";
+import { formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import type {
   EstimateExplanationKind,
@@ -34,6 +35,7 @@ import type {
   PriceExplanationGeneration,
   PriceExplanationSettings,
 } from "@/lib/estimates/explanation-schemas";
+import { plural } from "@/lib/text/plural";
 
 type EstimateExplanationPanelProps = {
   open: boolean;
@@ -103,7 +105,7 @@ function formatConfidenceScore(score: number | null | undefined) {
   if (typeof score !== "number") {
     return "Score non renseigné";
   }
-  return `${Math.round(score * 100)}%`;
+  return formatPercent(score * 100, 0);
 }
 
 function formatImpactLabel(input: {
@@ -152,20 +154,20 @@ function formatMarginLabel(input: {
       `${input.marginBpDelta >= 0 ? "+" : ""}${formatMarginPercent(input.marginBpDelta)} pts`,
     ];
     if (typeof input.currentMarginBp === "number") {
-      parts.push(`actuelle ${formatMarginPercent(input.currentMarginBp)}%`);
+      parts.push(`actuelle ${formatMarginPercent(input.currentMarginBp)}\u00a0%`);
     }
     if (typeof input.compareMarginBp === "number") {
-      parts.push(`comparée ${formatMarginPercent(input.compareMarginBp)}%`);
+      parts.push(`comparée ${formatMarginPercent(input.compareMarginBp)}\u00a0%`);
     }
     return parts.join(" · ");
   }
 
   if (typeof input.currentMarginBp === "number") {
-    return `${formatMarginPercent(input.currentMarginBp)}%`;
+    return `${formatMarginPercent(input.currentMarginBp)}\u00a0%`;
   }
 
   if (typeof input.compareMarginBp === "number") {
-    return `${formatMarginPercent(input.compareMarginBp)}%`;
+    return `${formatMarginPercent(input.compareMarginBp)}\u00a0%`;
   }
 
   return "Impact marge non renseigné";
@@ -237,7 +239,7 @@ function StatementSection({
               <p className="mt-1 text-xs text-muted-foreground">
                 {entry.source_label ?? "Source non renseignée"}
                 {typeof entry.confidence_score === "number"
-                  ? ` · ${Math.round(entry.confidence_score * 100)}%`
+                  ? ` · ${formatPercent(entry.confidence_score * 100, 0)}`
                   : ""}
               </p>
             </article>
@@ -336,7 +338,7 @@ function PriceExplanationRequest({ price, versionId, lineId, disabled, onBusyCha
           {price.explanation ? "Régénérer l’explication" : "Générer l’explication"}
         </Button>
         {settings.canRefreshPlanModels && !common ? (
-          <Button type="button" variant="secondary" onClick={() => void refreshModels()} disabled={pending !== null || disabled} loading={pending === "models"}>
+          <Button type="button" variant="outline" onClick={() => void refreshModels()} disabled={pending !== null || disabled} loading={pending === "models"}>
             Actualiser les modèles du forfait
           </Button>
         ) : null}
@@ -550,15 +552,15 @@ function EstimateExplanationPanelContent({
             </SheetTitle>
             <SheetDescription className="mt-1 text-foreground-secondary">
               {kind === "price"
-                ? "Consultez l’explication de cette ligne ou générez-en une avec l’IA. Le prix du devis reste inchangé."
-                : "Lecture seule. Le delta reste purement explicatif."}
+                ? "Le prix du devis ne change pas."
+                : "Lecture seule."}
             </SheetDescription>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
-              variant="secondary"
+              variant="outline"
               disabled={generating}
               onClick={() => void loadExplanation(false, { force: true })}
             >
@@ -592,7 +594,7 @@ function EstimateExplanationPanelContent({
             <div className="rounded-control border border-border bg-surface p-4">
               <p className="text-xs text-muted-foreground">Provenance</p>
               <p className="mt-1 text-sm font-semibold text-foreground">
-                {explanation.provenance.length} source(s)
+                {plural(explanation.provenance.length, "source")}
               </p>
             </div>
             <div className="rounded-control border border-border bg-surface p-4">
@@ -612,7 +614,7 @@ function EstimateExplanationPanelContent({
         ) : null}
       </div>
 
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto bg-surface-subtle px-6 py-6 sm:px-6">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-surface-subtle px-6 py-6 sm:px-6">
         {currentState.kind === "loading" ? (
           <div
             className="rounded-control border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground"
@@ -691,7 +693,7 @@ function EstimateExplanationPanelContent({
                 <Button
                   type="button"
                   size="sm"
-                  variant="secondary"
+                  variant="outline"
                   disabled={generating}
                   onClick={() => void loadExplanation(true)}
                   loading={detailState.status === "loading"}
@@ -765,7 +767,7 @@ function EstimateExplanationPanelContent({
                       {source.source_kind}
                       {source.source_ref ? ` · ${source.source_ref}` : ""}
                       {typeof source.confidence_score === "number"
-                        ? ` · ${Math.round(source.confidence_score * 100)}%`
+                        ? ` · ${formatPercent(source.confidence_score * 100, 0)}`
                         : ""}
                     </p>
                   </article>

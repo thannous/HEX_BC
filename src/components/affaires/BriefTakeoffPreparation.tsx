@@ -9,6 +9,8 @@ import { uiString } from "@/components/i18n/ui-copy";
 import { LazyTakeoffPreparationPanel } from "@/components/takeoff/LazyTakeoffPreparationPanel";
 import { uiTakeoffReason } from "@/components/takeoff/TakeoffReasonText";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Disclosure } from "@/components/ui/disclosure";
+import { plural } from "@/lib/text/plural";
 import { Button } from "@/components/ui/button";
 import { briefLaunchNotice, waitingPiecesNotice, type BriefLaunchHold } from "@/components/affaires/brief-launch-notice";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
@@ -104,17 +106,14 @@ export function BriefTakeoffPreparation({
   return <div className="space-y-2">
     {/* The brief's own state, one quiet band above the preparation: what its confirmation waits for, and its links. */}
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1 text-sm text-muted-foreground">
-      <p className="min-w-0 flex-1 basis-56">{!canConfirm ? "Terminez la revue du brief avant de lancer le métré."
-        // Not said as confirmable while the documents hold a piece that refuses it (named just below).
-        : waiting ? "Le brief se confirme une fois les pièces du dossier classées ou retirées."
-        : launchable ? "Le brief sera confirmé au lancement." : "Le brief peut être confirmé sans lancer le métré."}</p>
+      {/* Nothing while the documents hold a piece that refuses the confirmation (named just below). */}
+      <p className="min-w-0 flex-1 basis-56 empty:hidden">{!canConfirm ? "Terminez la revue du brief avant de lancer le métré."
+        : launchable && !waiting ? "Le brief sera confirmé au lancement." : null}</p>
       {canConfirm && <Button type="button" variant="link" className={linkClass} loading={confirming && !preparing} disabled={busy} onClick={confirmOnly}>Confirmer le brief sans lancer</Button>}
       <Button type="button" variant="link" className={linkClass} disabled={busy} onClick={onReviewBrief}>{canConfirm ? "Retour au brief" : "Revoir le brief"}</Button>
-      <details className="text-sm open:basis-full">
-        <summary className="min-h-11 cursor-pointer py-2 sm:min-h-0 sm:py-0">Contenu du brief</summary>
-        <p className="mt-1">Hypothèses ({brief.assumptions.length}), éléments manquants ({missingCount}), points de vigilance ({brief.vigilancePoints.length}).</p>
-        <p>À la confirmation, le registre reprend les décisions existantes et les contrôles à effectuer.</p>
-      </details>
+      <Disclosure label="Contenu du brief" className="data-open:basis-full" contentClassName="text-sm">
+        <p>{plural(brief.assumptions.length, "hypothèse", "hypothèses")} · {plural(missingCount, "manque", "manques")} · {plural(brief.vigilancePoints.length, "point de vigilance", "points de vigilance")}</p>
+      </Disclosure>
     </div>
     {waiting && <Alert variant="warning"><AlertDescription>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

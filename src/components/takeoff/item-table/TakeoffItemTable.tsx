@@ -5,12 +5,14 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { EmptyState } from "@/components/layout/empty-state";
 import { READING_ITEM_STATE, UNKNOWN_ITEM_STATE, useTakeoffToolView, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
 import { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
 import useSWR from "swr";
 import { useAffaireFinds } from "./useAffaireFinds";
 import { UnlistedFinds } from "./UnlistedFinds";
 import { FindMeasureDialog, type FindMeasureSelection } from "./FindMeasureDialog";
+import { Alert } from "@/components/ui/alert";
 import { listMismatchesPlan } from "@/lib/takeoff/unlisted-finds";
 
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
@@ -53,7 +55,7 @@ import { useEntryReconciliation } from "./useEntryReconciliation";
 import { EntryScopeActions } from "./EntryScopeActions";
 import { EntryDialog } from "@/components/takeoff/item-table/EntryDialog";
 import { JourneyPanel } from "@/components/journey/JourneyPage";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 
 import {
@@ -64,7 +66,7 @@ import {
 } from "./ItemTableGestureDialogs";
 import { ItemTableLineDetail } from "./ItemTableLineDetail";
 import { ItemTableFilters } from "./ItemTableFilters";
-import { ItemSelectionToolbar } from "./ItemSelectionToolbar";
+import { ItemSelectionBar } from "./ItemSelectionBar";
 import { ItemTableHead, ItemTableRow, itemTableColumns, itemTableFoldProfile, itemTableShowsDpgf, parseDecimal } from "./ItemTableRow";
 import "./takeoff-item-table.css";
 import { useCompletions, type Completion } from "@/components/takeoff/item-detail/useCompletions";
@@ -184,6 +186,9 @@ function selectionToken(value: ItemSelection) {
   }
   return token;
 }
+
+const mismatchFacts = ({ missing, total, outside }: { missing: number; total: number; outside: number }) =>
+  `${missing} postes sur ${total} non trouvés et ${outside} ouvrages vus hors liste`;
 
 export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   projectId: string;
@@ -367,7 +372,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
     scrolledFocus.current = focusId;
     const row = document.getElementById(`poste-ligne-${focusId}`);
     row?.scrollIntoView?.({ block: "center" });
-    // Back from the item's detail (nothing holds the focus): the keyboard is given back to the line's « Détail ».
+    // Back from the item's detail (nothing holds the focus): the keyboard is given back to the line's designation.
     if (document.activeElement === document.body) row?.querySelector<HTMLElement>("[data-poste-detail-link]")?.focus({ preventScroll: true });
   }, [focusId, lines]);
 
@@ -574,48 +579,58 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   }, [blocked, counts.total, reads, toolError, toolQuery, result, isLoading, showResults]);
   useTakeoffToolView("table", toolView);
 
+  const mismatches = (finds?.notices ?? []).filter((notice) => listMismatchesPlan(notice)
+    && (address.scope.kind !== "plan" || address.scope.planKey === notice.planKey));
+
   if (refused) {
     return (
       <JourneyPanel headingId="postes-du-metre" title="Postes du métré">
         <div className="journey-panel-body">
-          <p className="text-sm text-danger" data-testid="poste-refus">
+          <Alert variant="danger" data-testid="poste-refus">
             {isTakeoffApiError(refused) ? refused.message : "Accès refusé aux postes du métré."}
-          </p>
+          </Alert>
         </div>
       </JourneyPanel>
     );
   }
 
   return (
+    <>
     <JourneyPanel headingId="postes-du-metre" title="Postes du métré">
       <div className="journey-panel-body space-y-4">
         <p className="sr-only" role="status">{notice?.text ?? ""}</p>
         {error && !data ? (
-          <div className="flex flex-wrap items-center gap-4">
-            <p className="text-sm text-danger">{isTakeoffApiError(error) ? error.message : "Impossible de lire les postes du métré."}</p>
-            <Button variant="outline" size="sm" onClick={() => void mutate()}>Réessayer</Button>
-          </div>
+          <Alert variant="danger" action={<Button variant="outline" size="sm" onClick={() => void mutate()}>Réessayer</Button>}>
+            {isTakeoffApiError(error) ? error.message : "Impossible de lire les postes du métré."}
+          </Alert>
         ) : !data ? (
           <p className="text-sm text-muted-foreground">{isLoading ? "Chargement des postes…" : ""}</p>
         ) : !data.list ? (
-          <p className="text-sm">
-            La liste des postes n’est pas encore enregistrée : acceptez-la dans « Postes à mesurer » pour suivre ici la mesure de
-            chaque poste. <Link className="underline underline-offset-2" href={listHref}>Voir la liste des postes</Link>
-          </p>
+          <EmptyState variant="plain" title="Acceptez la liste des postes pour suivre leur mesure ici"
+            action={<Link className={buttonVariants({ variant: "outline", size: "sm" })} href={listHref}>Voir la liste des postes</Link>} />
         ) : (
           <>
-            <ItemListOriginLine originLine={finds?.originLine} listOrigin={data.listOrigin} list={data.list} href={listHref}
+            <ItemListOriginLine originLine={finds?.originLine} listOrigin={data.listOrigin} list={data.list}
               hasReferences={data.hasDpgfReference ?? pageLines.some(({ reference }) => reference)} />
-            {(findRead.error || (differentLists && !readingTable && !findRead.isValidating)) && <p role="alert" className="text-sm">
-              {differentLists ? "La liste des postes a changé. Relisez-la pour retrouver les ouvrages hors liste."
-                : "Impossible de lire les ouvrages hors liste."}{" "}
-              <Button variant="link" size="sm" className="h-auto p-0" onClick={() => {
-                if (differentLists) void refresh();
-                void findRead.mutate();
-              }}>Réessayer</Button></p>}
-            {finds?.notices.filter(n => listMismatchesPlan(n) && (address.scope.kind !== "plan" || address.scope.planKey === n.planKey)).map(n =>
-              <p className="rounded-tag border p-2 text-sm" key={n.planKey}>{n.planName} · {n.missing} postes sur {n.total} non trouvés et {n.outside} ouvrages vus hors liste : cette liste ne correspond probablement pas à ce plan.{" "}
-                <a href="#ouvrages-hors-liste" className="underline">Voir les ouvrages hors liste</a></p>)}
+            {(findRead.error || (differentLists && !readingTable && !findRead.isValidating)) && (
+              <Alert variant="warning" role="alert" action={
+                <Button variant="outline" size="sm" onClick={() => {
+                  if (differentLists) void refresh();
+                  void findRead.mutate();
+                }}>Réessayer</Button>}>
+                {differentLists ? "La liste des postes a changé. Relisez-la pour retrouver les ouvrages hors liste."
+                  : "Impossible de lire les ouvrages hors liste."}
+              </Alert>
+            )}
+            {mismatches.length > 0 && (
+              <Alert variant="warning" action={
+                <a href="#ouvrages-hors-liste" className={buttonVariants({ variant: "outline", size: "sm" })}>Voir les ouvrages hors liste</a>}>
+                {mismatches.length === 1
+                  ? `${mismatches[0].planName} ne correspond probablement pas à cette liste : ${mismatchFacts(mismatches[0])}.`
+                  // A plan's own figures are on its row in « Plans du métré », and here once the table is filtered on it.
+                  : `${mismatches.length} plans ne correspondent probablement pas à cette liste.`}
+              </Alert>
+            )}
             <ItemTableFilters data={data} address={address} hasFilter={hasFilter} navigate={navigate} />
 
             {!showResults ? (
@@ -623,23 +638,20 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                 {error ? isTakeoffApiError(error) ? error.message : "Impossible de lire les postes du métré." : "Chargement des postes…"}
               </p>
             ) : <>
-            {canReview ? (
-              <ItemSelectionToolbar counts={counts} scopeLabel={label} filterTotal={data.page.total} entries={entryValues.length}
-                busy={busy} onSelectFilter={() => void selectFilter()} onClear={() => updateSelection(emptyItemSelection(address.scope))}
-                onAccept={() => setDialog({ gesture: "accept", intentKey: newIntent() })}
-                onSetAside={() => setDialog({ gesture: "set_aside", intentKey: newIntent() })}
-                onRemeasure={() => void openRemeasure()}
-                onReinstate={() => setDialog({ gesture: "reinstate", intentKey: newIntent() })}
-                onEntry={() => setDialog({ gesture: "entry", intentKey: newIntent(), screen: screenKey })} />
+            {canReview ? data.page.total > 0 && (
+              <Button variant="outline" size="sm" onClick={() => void selectFilter()}>
+                {data.page.total === 1 ? "Sélectionner le poste"
+                  : `Sélectionner les ${data.page.total} ${hasFilter ? "résultats du filtre" : "postes"}`}
+              </Button>
             ) : (
-              <p className="text-sm text-muted-foreground">Un opérateur du métré de l’affaire peut revoir ces postes.</p>
+              <p className="text-sm text-muted-foreground">Lecture seule : réservé aux opérateurs du métré.</p>
             )}
 
             {planScope && sends.length > 0 ? (
               <div className="flex flex-wrap items-center gap-2" data-testid="poste-plan-send">
                 {sends.every(({ sent }) => sent) ? (
                   <p className="text-sm" data-testid="poste-plan-sent">
-                    Plan « {planName} » envoyé au devis : ses postes ne se modifient plus en bloc.
+                    Plan « {planName} » envoyé au devis : plus de modification en bloc.
                   </p>
                 ) : null}
                 {canReview ? sends.filter(({ sent }) => !sent).map((send) => (
@@ -652,10 +664,10 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
             ) : null}
 
             {notice ? (
-              <p className={`text-sm ${notice.tone === "danger" ? "text-danger" : notice.tone === "success" ? "text-success" : ""}`}
-                data-testid="poste-notice">
+              // Said by the status at the top of the card: this one is only seen.
+              <Alert role="none" variant={notice.tone === "danger" || notice.tone === "success" ? notice.tone : "info"} data-testid="poste-notice">
                 {notice.text}
-              </p>
+              </Alert>
             ) : null}
 
             {receipt && <div><EntryBatchResult rows={receipt.rows} />
@@ -671,10 +683,13 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
             </p>)}
 
             {data.page.total === 0 ? (
-              <p className="text-sm">
-                {address.filter.gap === "review" ? "Aucune quantité à retenir en écart à la DPGF à vérifier dans cette vue."
-                  : hasFilter ? "Aucun poste ne correspond à ces filtres." : "La liste des postes est vide."}
-              </p>
+              <EmptyState variant="compact" title={address.filter.gap === "review" ? "Aucun écart avec la DPGF à vérifier ici."
+                : hasFilter ? "Aucun poste ne correspond à ces filtres." : "La liste des postes est vide."}
+                action={hasFilter ? (
+                  <Button variant="outline" size="sm" onClick={() => navigate({ scope: { kind: "affaire" }, filter: {}, offset: 0 })}>
+                    Réinitialiser les filtres
+                  </Button>
+                ) : undefined} />
             ) : (
               <>
               <div className="takeoff-item-table-scroll table-scroll" role="region" aria-label="Tableau des postes" tabIndex={0}>
@@ -710,7 +725,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                                   onRefused={withdrawOnRefusal} onRefresh={uncertain => uncertain
                                     ? void reconciliation.reconcile([{ id: line.itemId, label: line.label }]) : void refresh()}
                                   onApplied={(done) => setNotice({ tone: "success", text: done })} />}
-                                <ItemTableLineDetail line={line} projectId={projectId} viewerKey={viewerKey} names={data.names} canReview={canReview} busy={busy}
+                                <ItemTableLineDetail line={line} projectId={projectId} viewerKey={viewerKey} planKey={planScope?.planKey ?? null} names={data.names} canReview={canReview} busy={busy}
                                   historyVersion={historyVersion} onRefused={withdrawOnRefusal}
                                   onChooseQuantity={(choice) => void runCommand({ command_version: ITEM_REVIEW_COMMAND_VERSION,
                                     intent_key: newIntent(), scope: address.scope, gesture: "accept_measured", quantity_choice: choice, targets: [line.targets] }, "accepté")}
@@ -725,19 +740,6 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                   </tbody>
                 </table>
               </div>
-              </>
-            )}
-
-            <UnlistedFinds key={screenKey} view={finds} projectId={projectId}
-              planKey={address.scope.kind === "plan" ? address.scope.planKey : null}
-              onePlanShown={address.scope.kind === "plan" || plans.length <= 1}
-              refresh={async kind => {
-                if (kind === "add") router.refresh();
-                await Promise.all([findRead.mutate(), refresh()]);
-              }} measure={measureAdded} />
-            {measureFinds && finds?.canWrite && <FindMeasureDialog key={measureFinds.intent} projectId={projectId} selection={measureFinds}
-              onClose={closeFindMeasure} onSent={() => { closeFindMeasure(); void refresh(); }} />}
-            {data.page.total > 0 ? (
               <nav aria-label="Pagination des postes" className="flex flex-wrap items-center gap-4 text-sm">
                 <span>
                   {data.page.offset + 1}–{Math.min(data.page.offset + data.page.limit, data.page.total)} sur{" "}
@@ -761,7 +763,18 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                   </NativeSelect>
                 </label>
               </nav>
-            ) : null}
+              </>
+            )}
+
+            <UnlistedFinds key={screenKey} view={finds} projectId={projectId}
+              planKey={address.scope.kind === "plan" ? address.scope.planKey : null}
+              onePlanShown={address.scope.kind === "plan" || plans.length <= 1}
+              refresh={async kind => {
+                if (kind === "add") router.refresh();
+                await Promise.all([findRead.mutate(), refresh()]);
+              }} measure={measureAdded} />
+            {measureFinds && finds?.canWrite && <FindMeasureDialog key={measureFinds.intent} projectId={projectId} selection={measureFinds}
+              onClose={closeFindMeasure} onSent={() => { closeFindMeasure(); void refresh(); }} />}
             </>}
           </>
         )}
@@ -828,5 +841,17 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
           onClose={() => setDialog(null)} onConfirm={() => void confirmRemeasure()} />
       ) : null}
     </JourneyPanel>
+      {/* After the card, which clips what sticks: it comes and goes at the foot of the screen without moving a line of the
+          table under the pen. */}
+      {canReview && data?.list && showResults && (counts.total > 0 || entryValues.length > 0) ? (
+        <ItemSelectionBar counts={counts} scopeLabel={planScope ? label : null} entries={entryValues.length} busy={busy}
+          onClear={() => updateSelection(emptyItemSelection(address.scope))}
+          onAccept={() => setDialog({ gesture: "accept", intentKey: newIntent() })}
+          onSetAside={() => setDialog({ gesture: "set_aside", intentKey: newIntent() })}
+          onRemeasure={() => void openRemeasure()}
+          onReinstate={() => setDialog({ gesture: "reinstate", intentKey: newIntent() })}
+          onEntry={() => setDialog({ gesture: "entry", intentKey: newIntent(), screen: screenKey })} />
+      ) : null}
+    </>
   );
 }

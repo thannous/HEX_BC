@@ -2,18 +2,19 @@ import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
 import { isConsultationRule, dossierDocumentState, savedCategory, type DossierDocument } from "@/lib/affaires/document-triage";
 
 /** Filing a document never proves the client requires it. Open the original beside the decision. */
-export function ConsultationRulesCheck({ projectId, documents }: {
+export function ConsultationRulesCheck({ projectId, documents, titled = true }: {
   projectId: string; documents?: readonly DossierDocument[];
+  /** False under a fold that already names the check. */
+  titled?: boolean;
 }) {
   if (!documents) return null;
   const active = documents.filter(doc => doc.uploadStatus === "uploaded" && !doc.isBeingDeleted);
   const rules = active.filter(isConsultationRule);
   const accepted = active.filter(doc => dossierDocumentState(doc) === "valid");
   return <div className="space-y-1 rounded-control border border-border p-2 text-sm">
-    <strong>Livrables à vérifier au règlement</strong>
+    {titled && <strong>Livrables à vérifier au règlement</strong>}
     <p>{accepted.some(doc => doc.detectedCategory === "dpgf") ? "DPGF reçue" : "DPGF non identifiée"}
       {" · "}{accepted.some(doc => doc.detectedCategory === "bpu_dqe") ? "BPU / DQE reçu" : "BPU / DQE non identifié"}</p>
-    <p className="text-muted-foreground">Confirmez les pièces exigées avant de signaler un manque. Précisez le livrable et la page dans la décision.</p>
     {rules.length ? rules.map(doc => {
       const pdf = doc.mimeType === "application/pdf" || /\.pdf$/i.test(doc.fileName);
       const verified = savedCategory(doc) === "reglement" && dossierDocumentState(doc) === "valid";

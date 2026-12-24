@@ -1,19 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChartLineIcon, PencilIcon, SearchIcon, TrashIcon } from "lucide-react";
+import { ChartLineIcon, PencilIcon, PlusIcon, TrashIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import type { MaterialIndex } from "@/components/catalogue/types";
+import { EditCellButton } from "@/components/data-table/EditCellButton";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
+import { TableScrollRegion } from "@/components/data-table/TableScrollRegion";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
-import { PageSection } from "@/components/layout/page-section";
+import { FilterRow, FilterSearch } from "@/components/TableFilterBar";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NotFilled } from "@/components/ui/not-filled";
+import { RegisterCard } from "@/components/ui/register-card";
 import { Textarea } from "@/components/ui/textarea";
+import { formatDay, formatDecimal } from "@/lib/format/fr";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
+import { pluralCount } from "@/lib/text/plural";
 
 type IndicesListResponse = {
   items: MaterialIndex[];
@@ -28,21 +38,22 @@ type MaterialIndexFormState = {
   source: string;
 };
 
+/** The stored base of an index is a code; the form shows it in words and gives the code back. */
+const BASE_100 = "base_100";
+const BASE_100_LABEL = "Base 100";
+const toUnitInput = (unit: string | null | undefined) => (!unit || unit === BASE_100 ? BASE_100_LABEL : unit);
+const fromUnitInput = (unit: string) => (!unit.trim() || unit.trim().toLowerCase() === BASE_100_LABEL.toLowerCase() ? BASE_100 : unit.trim());
+
 const EMPTY_FORM: MaterialIndexFormState = {
   index_code: "",
   label: "",
   index_value: "",
   index_date: "",
-  unit: "base_100",
+  unit: BASE_100_LABEL,
   source: "",
 };
 
 const COLUMN_COUNT = 6;
-
-function formatDate(value: string | undefined | null) {
-  if (!value) return "-";
-  return value;
-}
 
 function indexCode(item: MaterialIndex) {
   return item.index_code || item.code || "-";
@@ -75,6 +86,8 @@ export function IndicesManager() {
       2
     )
   );
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -92,9 +105,7 @@ export function IndicesManager() {
       const data = await fetchApi<IndicesListResponse>(`/api/indices?${query.toString()}`);
       setItems(data.items ?? []);
     } catch (loadError) {
-      setError(
-        loadError instanceof Error ? loadError.message : "Impossible de charger les indices."
-      );
+      setError(userErrorMessage(loadError, "Impossible de charger les indices."));
     } finally {
       setIsLoading(false);
     }
@@ -104,9 +115,24 @@ export function IndicesManager() {
     void loadItems();
   }, [loadItems]);
 
-  function resetForm() {
+  useEffect(() => {
+    const next = search.trim();
+    if (next === activeSearch) return;
+    const timeout = window.setTimeout(() => setActiveSearch(next), 300);
+    return () => window.clearTimeout(timeout);
+  }, [activeSearch, search]);
+
+  function closeForm() {
+    setIsFormOpen(false);
     setEditingId(null);
     setFormState(EMPTY_FORM);
+    setFormError(null);
+  }
+
+  function openCreateForm() {
+    setError(null);
+    setSuccess(null);
+    setIsFormOpen(true);
   }
 
   function onEdit(item: MaterialIndex) {
@@ -121,12 +147,12 @@ export function IndicesManager() {
             ? String(item.value)
             : "",
       index_date: item.index_date ?? item.effective_date ?? "",
-      unit: item.unit ?? "base_100",
+      unit: toUnitInput(item.unit),
       source: item.source ?? "",
     });
     setError(null);
     setSuccess(null);
-    document.getElementById("index-code")?.focus();
+    setIsFormOpen(true);
   }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -134,17 +160,17 @@ export function IndicesManager() {
 
     const parsedValue = Number(formState.index_value.replace(",", "."));
     if (!Number.isFinite(parsedValue) || parsedValue < 0) {
-      setError("Valeur d’indice invalide.");
+      setFormError("Valeur d’indice invalide.");
       return;
     }
 
     if (!formState.index_code.trim() || !formState.label.trim()) {
-      setError("Le code et le libellé de l’indice sont requis.");
+      setFormError("Le code et le libellé de l’indice sont requis.");
       return;
     }
 
     setIsSaving(true);
-    setError(null);
+    setFormError(null);
     setSuccess(null);
 
     const item = {
@@ -152,7 +178,7 @@ export function IndicesManager() {
       label: formState.label.trim(),
       index_value: parsedValue,
       index_date: formState.index_date || null,
-      unit: formState.unit.trim() || "base_100",
+      unit: fromUnitInput(formState.unit),
       source: formState.source.trim() || null,
     };
 
@@ -168,12 +194,10 @@ export function IndicesManager() {
       });
 
       setSuccess(editingId ? "Indice mis à jour." : "Indice créé.");
-      resetForm();
+      closeForm();
       await loadItems();
     } catch (saveError) {
-      setError(
-        saveError instanceof Error ? saveError.message : "Impossible d’enregistrer l’indice."
-      );
+      setFormError(userErrorMessage(saveError, "Impossible d’enregistrer l’indice.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSaving(false);
     }
@@ -203,18 +227,10 @@ export function IndicesManager() {
         }),
       });
 
-      if (editingId === item.id) {
-        resetForm();
-      }
-
       setSuccess("Indice supprimé.");
       await loadItems();
     } catch (deleteError) {
-      setError(
-        deleteError instanceof Error
-          ? deleteError.message
-          : "Impossible de supprimer l’indice."
-      );
+      setError(userErrorMessage(deleteError, "Impossible de supprimer l’indice."));
     }
   }
 
@@ -245,15 +261,11 @@ export function IndicesManager() {
       });
 
       setSuccess(
-        `Mise à jour en masse terminée : ${result.upserted_count} ligne${result.upserted_count > 1 ? "s" : ""} (${result.mode}).`
+        `Mise à jour en masse terminée : ${pluralCount(result.upserted_count, "ligne")}.`
       );
       await loadItems();
     } catch (bulkError) {
-      setError(
-        bulkError instanceof Error
-          ? bulkError.message
-          : "Impossible d’exécuter la mise à jour en masse."
-      );
+      setError(userErrorMessage(bulkError, "Impossible d’exécuter la mise à jour en masse."));
     } finally {
       setIsBulkRunning(false);
     }
@@ -264,54 +276,43 @@ export function IndicesManager() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {error ? <Alert variant="danger">{error}</Alert> : null}
       {success ? <Alert variant="success">{success}</Alert> : null}
 
-      <PageSection
-        title="Liste des indices"
-        description="Valeurs de référence utilisées pour réviser les prix matière."
+      <RegisterCard
         flush
-        actions={
-          <form
-            role="search"
-            className="flex w-full min-w-0 items-center gap-2 sm:w-auto"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setActiveSearch(search.trim());
-            }}
-          >
-            <Input
-              type="search"
-              size="sm"
-              aria-label="Rechercher un indice par code ou libellé"
-              className="sm:w-60"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Code ou libellé…"
-            />
-            <Button type="submit" variant="outline" size="md" leftIcon={<SearchIcon aria-hidden="true" />}>
-              Rechercher
-            </Button>
-          </form>
-        }
+        aria-label="Liste des indices"
+        aria-busy={isLoading}
       >
-        <div className="table-scroll relative overflow-x-auto" role="region" aria-label="Liste des indices" tabIndex={0}>
+        <FilterRow
+          count={isLoading || items.length === 0 ? undefined : pluralCount(items.length, "indice")}
+          onClear={search ? () => setSearch("") : undefined}
+        >
+          <FilterSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="Code ou libellé…"
+            isPending={isLoading || search.trim() !== activeSearch}
+          />
+          <Button className="ms-auto" leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>Ajouter un indice</Button>
+        </FilterRow>
+        <TableScrollRegion label="Liste des indices">
           <table className="data-table">
-            <thead>
+            <thead className="sticky top-0 z-10">
               <tr>
                 <th scope="col">Code</th>
                 <th scope="col">Libellé</th>
                 <th scope="col" className="text-right">Valeur</th>
-                <th scope="col">Date d’effet</th>
+                <th scope="col" className="whitespace-nowrap">Date d’effet</th>
                 <th scope="col">Source</th>
-                <th scope="col" className="text-right">
+                <th scope="col" className="w-12 text-right">
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {isLoading ? (
+              {isLoading && items.length === 0 ? (
                 <tr>
                   <td colSpan={COLUMN_COUNT} className="p-0">
                     <LoadingState label="Chargement des indices…" className="py-8" />
@@ -323,144 +324,44 @@ export function IndicesManager() {
                   variant="compact"
                   icon={<ChartLineIcon />}
                   title={activeSearch ? "Aucun indice ne correspond à la recherche" : "Aucun indice"}
-                  description={
-                    activeSearch
-                      ? "Modifiez la recherche pour voir plus de résultats."
-                      : "Ajoutez un indice avec le formulaire ci-dessous ou importez-les en masse."
-                  }
                 />
               ) : (
-                items.map((item) => (
-                  <tr key={item.id}>
-                    <td className="font-semibold text-foreground">{indexCode(item)}</td>
-                    <td>{item.label || "-"}</td>
-                    <td className="text-right font-mono">
-                      {typeof item.index_value === "number"
-                        ? item.index_value.toFixed(3)
-                        : typeof item.value === "number"
-                          ? item.value.toFixed(3)
-                          : "-"}
-                    </td>
-                    <td>{formatDate(item.index_date ?? item.effective_date)}</td>
-                    <td>{item.source || "-"}</td>
-                    <td>
-                      <div className="flex items-center justify-end gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          aria-label={`Modifier l’indice ${indexCode(item)}`}
-                          leftIcon={<PencilIcon aria-hidden="true" />}
-                          onClick={() => onEdit(item)}
-                        >
-                          Modifier
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          aria-label={`Supprimer l’indice ${indexCode(item)}`}
-                          leftIcon={<TrashIcon aria-hidden="true" />}
-                          onClick={() => void onDelete(item)}
-                        >
-                          Supprimer
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                items.map((item) => {
+                  const value = item.index_value ?? item.value;
+                  const date = item.index_date ?? item.effective_date;
+                  return (
+                    <tr key={item.id}>
+                      <td className="whitespace-nowrap">
+                        <EditCellButton className="whitespace-nowrap font-semibold" disabled={isSaving} onClick={() => onEdit(item)}>
+                          {indexCode(item)}
+                        </EditCellButton>
+                      </td>
+                      <td>{item.label || <NotFilled />}</td>
+                      <td className="text-right font-mono tabular-nums">
+                        {typeof value === "number" ? formatDecimal(value, 3) : <NotFilled />}
+                      </td>
+                      <td className="whitespace-nowrap">{date ? formatDay(date) : <NotFilled />}</td>
+                      <td>{item.source || <NotFilled />}</td>
+                      <td className="text-right">
+                        <RowActionsMenu
+                          name={`l’indice ${indexCode(item)}`}
+                          actions={[
+                            { label: "Modifier", icon: <PencilIcon />, onSelect: () => onEdit(item) },
+                            { label: "Supprimer", icon: <TrashIcon />, destructive: true, onSelect: () => void onDelete(item) },
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
-        </div>
-      </PageSection>
+        </TableScrollRegion>
+      </RegisterCard>
 
-      <PageSection
-        id="index-form-title"
-        title={editingId ? "Modifier un indice" : "Ajouter un indice"}
-      >
-        <form className="grid gap-4 lg:grid-cols-2" onSubmit={onSubmit}>
-          <div className="flex min-w-0 flex-col gap-2">
-            <FieldLabel htmlFor="index-code">Code de l’indice *</FieldLabel>
-            <Input
-              id="index-code"
-              value={formState.index_code}
-              onChange={(event) => updateField("index_code", event.target.value)}
-              placeholder="Ex. CU"
-              autoComplete="off"
-              required
-            />
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-2">
-            <FieldLabel htmlFor="index-label">Libellé *</FieldLabel>
-            <Input
-              id="index-label"
-              value={formState.label}
-              onChange={(event) => updateField("label", event.target.value)}
-              placeholder="Ex. Cuivre"
-              required
-            />
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-2">
-            <FieldLabel htmlFor="index-value">Valeur *</FieldLabel>
-            <Input
-              id="index-value"
-              inputMode="decimal"
-              value={formState.index_value}
-              onChange={(event) => updateField("index_value", event.target.value)}
-              placeholder="Ex. 112,4"
-              required
-            />
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-2">
-            <FieldLabel htmlFor="index-date">Date d’effet</FieldLabel>
-            <Input
-              id="index-date"
-              type="date"
-              value={formState.index_date}
-              onChange={(event) => updateField("index_date", event.target.value)}
-            />
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-2">
-            <FieldLabel htmlFor="index-unit">Unité</FieldLabel>
-            <Input
-              id="index-unit"
-              value={formState.unit}
-              onChange={(event) => updateField("unit", event.target.value)}
-            />
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-2">
-            <FieldLabel htmlFor="index-source">Source</FieldLabel>
-            <Input
-              id="index-source"
-              value={formState.source}
-              onChange={(event) => updateField("source", event.target.value)}
-              placeholder="Ex. INSEE"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 lg:col-span-2">
-            <Button type="submit" size="lg" loading={isSaving}>
-              {editingId ? "Mettre à jour" : "Ajouter l’indice"}
-            </Button>
-
-            {editingId ? (
-              <Button variant="outline" size="lg" onClick={resetForm} disabled={isSaving}>
-                Annuler
-              </Button>
-            ) : null}
-          </div>
-        </form>
-      </PageSection>
-
-      <PageSection
-        title="Mise à jour en masse"
-        description="Collez un tableau JSON d’indices : les codes existants sont mis à jour, les autres créés."
-      >
-        <div className="flex flex-col gap-2">
+      <Disclosure label="Mise à jour en masse">
+        <div className="flex max-w-3xl flex-col gap-2">
           <FieldLabel htmlFor="indices-bulk-payload">Indices au format JSON</FieldLabel>
           <Textarea
             id="indices-bulk-payload"
@@ -472,16 +373,93 @@ export function IndicesManager() {
             rows={12}
           />
           <FieldDescription id="indices-bulk-hint" className="text-xs">
-            Champs attendus : index_code, label, index_value, index_date, unit, source.
+            Les codes existants sont mis à jour, les autres créés.
           </FieldDescription>
-        </div>
-
-        <div className="mt-4">
-          <Button variant="accent" size="lg" onClick={() => void onBulkUpsert()} loading={isBulkRunning}>
-            Exécuter la mise à jour en masse
+          <Button variant="outline" className="self-start" onClick={() => void onBulkUpsert()} loading={isBulkRunning}>
+            Mettre à jour les indices
           </Button>
         </div>
-      </PageSection>
+      </Disclosure>
+
+      <Dialog closeOnOutsidePress={false} open={isFormOpen} onOpenChange={(open) => { if (!open && !isSaving) closeForm(); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingId ? "Modifier un indice" : "Ajouter un indice"}</DialogTitle>
+          </DialogHeader>
+          <form className="grid gap-4 sm:grid-cols-2" onSubmit={onSubmit}>
+            <div className="flex min-w-0 flex-col gap-2">
+              <FieldLabel htmlFor="index-code">Code de l’indice *</FieldLabel>
+              <Input
+                id="index-code"
+                value={formState.index_code}
+                onChange={(event) => updateField("index_code", event.target.value)}
+                placeholder="Ex. CU"
+                autoComplete="off"
+                required
+              />
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-2">
+              <FieldLabel htmlFor="index-label">Libellé *</FieldLabel>
+              <Input
+                id="index-label"
+                value={formState.label}
+                onChange={(event) => updateField("label", event.target.value)}
+                placeholder="Ex. Cuivre"
+                required
+              />
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-2">
+              <FieldLabel htmlFor="index-value">Valeur *</FieldLabel>
+              <Input
+                id="index-value"
+                inputMode="decimal"
+                value={formState.index_value}
+                onChange={(event) => updateField("index_value", event.target.value)}
+                placeholder="Ex. 112,4"
+                required
+              />
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-2">
+              <FieldLabel htmlFor="index-date">Date d’effet</FieldLabel>
+              <Input
+                id="index-date"
+                type="date"
+                value={formState.index_date}
+                onChange={(event) => updateField("index_date", event.target.value)}
+              />
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-2">
+              <FieldLabel htmlFor="index-unit">Unité</FieldLabel>
+              <Input
+                id="index-unit"
+                value={formState.unit}
+                onChange={(event) => updateField("unit", event.target.value)}
+              />
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-2">
+              <FieldLabel htmlFor="index-source">Source</FieldLabel>
+              <Input
+                id="index-source"
+                value={formState.source}
+                onChange={(event) => updateField("source", event.target.value)}
+                placeholder="Ex. INSEE"
+              />
+            </div>
+
+            {formError ? <Alert variant="danger" className="sm:col-span-2">{formError}</Alert> : null}
+
+            <DialogFooter className="sm:col-span-2">
+              <Button variant="outline" onClick={closeForm} disabled={isSaving}>Annuler</Button>
+              <Button type="submit" loading={isSaving}>{editingId ? "Mettre à jour" : "Ajouter l’indice"}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

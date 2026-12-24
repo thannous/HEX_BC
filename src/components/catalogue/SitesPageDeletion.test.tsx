@@ -81,6 +81,15 @@ async function openPage() {
 const press = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
   user.click((await screen.findAllByRole("button", { name }))[0]!);
 
+/** What a chantier's row menu offers, the menu left open. */
+async function rowActions(user: ReturnType<typeof userEvent.setup>, site: string) {
+  await press(user, `Actions pour ${site}`);
+  return within(await screen.findByRole("menu"));
+}
+
+const choose = async (user: ReturnType<typeof userEvent.setup>, action: string, site: string) =>
+  user.click((await rowActions(user, site)).getByRole("menuitem", { name: action }));
+
 describe("chantier deletion", () => {
   beforeEach(() => {
     confirm.mockReset().mockResolvedValue(true);
@@ -96,7 +105,7 @@ describe("chantier deletion", () => {
     database.linkedOrders = 3;
     const sent = serve("archived");
     const user = await openPage();
-    await press(user, `Supprimer ${ACTIVE.name}`);
+    await choose(user, "Supprimer", ACTIVE.name);
 
     expect(await screen.findByText(`Chantier « ${ACTIVE.name} » archivé. Ses bons de commande sont conservés.`)).toBeInTheDocument();
     expect(confirm).toHaveBeenCalledWith({
@@ -106,14 +115,14 @@ describe("chantier deletion", () => {
     });
     // The question said « Vous pourrez le restaurer »: nothing sent may delete.
     expect(sent).toEqual([{ action: "archive", id: ACTIVE.id }]);
-    await waitFor(() => expect(screen.queryByRole("button", { name: `Supprimer ${ACTIVE.name}` })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(ACTIVE.name)).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Archivés 2" })).toBeInTheDocument();
   });
 
   it("says it deleted an unused chantier, and says why it archived one it found used", async () => {
     const sent = serve("deleted");
     let user = await openPage();
-    await press(user, `Supprimer ${ACTIVE.name}`);
+    await choose(user, "Supprimer", ACTIVE.name);
     expect(await screen.findByText(`Chantier « ${ACTIVE.name} » supprimé.`)).toBeInTheDocument();
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: `Supprimer le chantier « ${ACTIVE.name} » ?`,
@@ -125,7 +134,7 @@ describe("chantier deletion", () => {
     database.sites = [ACTIVE];
     serve("archived");
     user = await openPage();
-    await press(user, `Supprimer ${ACTIVE.name}`);
+    await choose(user, "Supprimer", ACTIVE.name);
     expect(await screen.findByText(
       `Chantier « ${ACTIVE.name} » archivé, et non supprimé : un bon de commande l’utilise encore.`,
     )).toBeInTheDocument();
@@ -134,12 +143,12 @@ describe("chantier deletion", () => {
   it("shows the server's refusal, and sends nothing when the question is declined", async () => {
     const sent = serve("refused");
     const user = await openPage();
-    await press(user, `Supprimer ${ACTIVE.name}`);
+    await choose(user, "Supprimer", ACTIVE.name);
     expect(await screen.findByText("Chantier introuvable.")).toBeInTheDocument();
     expect(screen.queryByText(/ (supprimé|archivé)\./)).not.toBeInTheDocument();
 
     confirm.mockResolvedValue(false);
-    await press(user, `Supprimer ${ACTIVE.name}`);
+    await choose(user, "Supprimer", ACTIVE.name);
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
     await confirm.mock.results[1]!.value;
     expect(sent).toHaveLength(1);
@@ -151,16 +160,19 @@ describe("chantier deletion", () => {
     expect(screen.queryByText(ARCHIVED.name)).not.toBeInTheDocument();
 
     await press(user, "Archivés 1");
-    const [title] = await screen.findAllByRole("heading", { name: ARCHIVED.name });
-    expect(within(title!.closest("li")!).getByText("Archivé")).toBeInTheDocument();
+    expect((await screen.findAllByText(ARCHIVED.name)).length).toBeGreaterThan(0);
+    // Said once for the list, which shows only them.
+    expect(screen.getByText("1 chantier archivé")).toBeInTheDocument();
     expect(screen.queryByText(ACTIVE.name)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: `Supprimer ${ARCHIVED.name}` })).not.toBeInTheDocument();
+    const menu = await rowActions(user, ARCHIVED.name);
+    expect(menu.queryByRole("menuitem", { name: "Supprimer" })).not.toBeInTheDocument();
 
-    await press(user, `Restaurer ${ARCHIVED.name}`);
+    await user.click(menu.getByRole("menuitem", { name: "Restaurer" }));
     expect(await screen.findByText(`Chantier « ${ARCHIVED.name} » restauré.`)).toBeInTheDocument();
     expect(sent).toEqual([{ action: "restore", id: ARCHIVED.id }]);
     // None left archived: the directory comes back, with the restored one.
-    expect((await screen.findAllByRole("button", { name: `Supprimer ${ARCHIVED.name}` })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(ACTIVE.name)).length).toBeGreaterThan(0);
+    expect((await rowActions(user, ARCHIVED.name)).getByRole("menuitem", { name: "Supprimer" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Archivés/ })).not.toBeInTheDocument();
   });
 
@@ -209,7 +221,7 @@ describe("chantier deletion", () => {
     await press(user, "Archivés 1");
     await screen.findAllByText(ARCHIVED.name);
 
-    expect(screen.queryByRole("button", { name: /^(Ajouter|Modifier|Supprimer|Restaurer)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Ajouter|Modifier|Supprimer|Restaurer|Actions pour)/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Actualiser les chantiers" })).toBeEnabled();
   });
 });

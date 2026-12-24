@@ -95,7 +95,7 @@ export function TabularPdfRegionEditor({ loadFile, onAccept, disabled, tableKind
       <DialogContent size="full" initialFocus={title} finalFocus={trigger} className="overflow-hidden">
         <DialogHeader>
           <DialogTitle ref={title} tabIndex={-1}>Lire une zone du PDF</DialogTitle>
-          <DialogDescription>Sélectionnez un tableau sur la page, puis vérifiez les cellules relevées.</DialogDescription>
+          <DialogDescription className="sr-only">Sélectionnez un tableau sur la page, puis vérifiez les cellules relevées.</DialogDescription>
         </DialogHeader>
         {fileRequest && <PdfDocumentSession fileRequest={fileRequest} onCancel={close} disabled={disabled} tableKind={tableKind} onAccept={zone => {
           onAccept(zone);

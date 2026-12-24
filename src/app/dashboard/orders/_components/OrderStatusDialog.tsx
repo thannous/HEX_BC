@@ -46,7 +46,7 @@ export function OrderStatusDialog({ order, onClose, onSaved }: OrderStatusDialog
             </DialogHeader>
             {statuses && statuses.length < 2 ? (
               <p className="text-sm text-muted-foreground">
-                Ce bon d’affaire est commandé : son statut ne change plus que par sa réception, depuis sa page.
+                {order.status === "received" ? "Bon réceptionné : son statut ne change plus." : "Bon confirmé : enregistrez sa réception depuis sa page."}
               </p>
             ) : (
               <div className="flex flex-col gap-2">
@@ -62,7 +62,7 @@ export function OrderStatusDialog({ order, onClose, onSaved }: OrderStatusDialog
                 {statuses ? (
                   <p className="text-xs text-muted-foreground">
                     {order.requiresValidation ? "Ouvrez le bon pour le valider en interne avant l’envoi."
-                      : "Un bon d’affaire se confirme depuis sa page, avec ses prix réels et la confirmation du fournisseur."}
+                      : "Un bon d’affaire se confirme depuis sa page."}
                   </p>
                 ) : null}
               </div>

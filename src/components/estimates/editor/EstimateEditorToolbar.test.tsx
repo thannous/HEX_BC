@@ -10,11 +10,12 @@ vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ succ
 const { EstimateEditorToolbar } = await import("./EstimateEditorToolbar");
 afterEach(cleanup);
 
-function openMenu(tenantRole: string, status: "draft" | "sent") {
+const onExportDpgfClient = vi.fn();
+function openMenu(tenantRole: string, status: "draft" | "sent", menu = /Plus d.actions/) {
   profile.tenant_role = tenantRole;
   render(<EstimateEditorToolbar {...{ versionId: "version-1", title: "Devis fictif", status, autoSaveStatus: "saved", autoSaveStatusLabel: "À jour",
-    canSend: status === "draft" } as unknown as ComponentProps<typeof EstimateEditorToolbar>} />);
-  fireEvent.click(screen.getByRole("button", { name: /Plus d.actions/ }));
+    canSend: status === "draft", onExportDpgfClient } as unknown as ComponentProps<typeof EstimateEditorToolbar>} />);
+  fireEvent.click(screen.getByRole("button", { name: menu }));
 }
 const pdf = () => screen.queryByRole("button", { name: /PDF/ });
 const MODEL = "Sauvegarder comme modèle";
@@ -33,5 +34,18 @@ describe("the « … » menu follows what the server lets the member write (#154
     cleanup();
     openMenu("director", "sent");
     expect(pdf()).toBeVisible();
+  });
+
+  it("holds every export of the quote under « Exporter »", () => {
+    openMenu("engineer", "draft", /Exporter/);
+    for (const name of ["Excel (.xlsx)", "Fichier CSV (.csv)", "Exporter DPGF", "Exporter BDC V1.1", "Générer le PDF"]) {
+      expect(screen.getByRole("button", { name })).toBeVisible();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "DPGF client (Excel)" }));
+    expect(onExportDpgfClient).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Exporter" })).toHaveAttribute("aria-expanded", "false");
+    cleanup();
+    openMenu("director", "draft", /Exporter/);
+    expect(pdf()).toBeNull();
   });
 });

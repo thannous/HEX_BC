@@ -153,8 +153,10 @@ armyTest(
       await card.tap();
       await expect(browser).toHaveURL(destination);
       await expect(screen.getByRole("heading", fixture.projectName, { exact: true })).toBeVisible();
+      // One domain at a time: the amounts and the versions are in « Chiffrage », the overview opens first.
+      await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Chiffrage", { exact: true }).tap();
       await expect(browser.locator("#financial")).toContainText(/50,00\s*€/);
-      await expect(browser.locator(`#financial a[href^="/dashboard/estimates/${fixture.versionId}/edit"]`)).toBeVisible();
+      await expect(browser.locator(`main header a[href="/dashboard/estimates/${fixture.versionId}/edit"]`)).toBeVisible();
       await expect(screen.getByRole("heading", "Versions", { exact: true })).toBeVisible();
       await expect.poll(() => browser.evaluate(() => Boolean((window as Window & {
         __armyAffaireLoading?: { headingAt: number | null };

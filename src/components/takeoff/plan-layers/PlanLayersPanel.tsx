@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import {
   formatPlanLayerPosteTotals,
   planLayerColorForItem,
@@ -245,11 +246,8 @@ export function PlanLayersPanel({
       </div>
 
       {rooms.length > 0 && (
-        <details className="rounded-control border border-border-subtle p-2">
-          <summary className="cursor-pointer font-medium">
-            Pièces mesurées ({rooms.length} · {AREA_FR.format(totalRoomArea)} m²)
-          </summary>
-          <ul aria-label="Pièces mesurées sur cette page" className="mt-2 space-y-1">
+        <Disclosure label="Pièces mesurées" count={`${rooms.length} · ${AREA_FR.format(totalRoomArea)} m²`} contentClassName="pt-2">
+          <ul aria-label="Pièces mesurées sur cette page" className="space-y-1">
             {rooms.map((room) => (
               <li key={room.itemId} className="flex items-baseline justify-between gap-2">
                 <span className="min-w-0 break-words">
@@ -262,7 +260,7 @@ export function PlanLayersPanel({
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       )}
     </div>
   );

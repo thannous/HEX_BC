@@ -50,6 +50,11 @@ function deferred<T>() {
 }
 
 const stats = (runs: number, verdicts: number): LabStats => ({ groups: [], runs, verdicts });
+const GROUP: LabStats["groups"][number] = {
+  id: "groupe-a", task: { id: "tache", label: "Tâche fictive", kind: "choice" } as LabStats["groups"][number]["task"], provider: "decisions",
+  api_provider: null, model: "fixture-model", reasoning_effort: null, prompt_version: "defaut", label: "Decisions · fixture-model",
+  good: 1, bad: 1, judged: 2, rate: 0.5, responses: 1, mean_tokens: 1200, mean_latency_ms: 900,
+};
 
 beforeEach(() => {
   statsMock.mockReset();
@@ -107,15 +112,15 @@ describe("LabStatsScreen", () => {
     benchReportsMock.mockResolvedValue([{ name: "takeoff-bench-a", started_at: null, commit: null, dataset_sha256: null, status: "complete",
       couples: [{ model: "fixture-model", reasoning_effort: null, passes: 2, keys_ok: [3, 4], keys_scored: [5, 4] }] }]);
     render(<LabStatsScreen />);
-    expect(await screen.findByText(/fixture-model · auto \(3 \/ 5 · 4 \/ 4 clés dans la tolérance\)/)).toBeTruthy();
+    expect(await screen.findByText(/fixture-model · auto \(3 \/ 5 · 4 \/ 4\)/)).toBeTruthy();
   });
 
   // Redesign review: the tables lost the names main gave them.
   it("names its tables", async () => {
-    statsMock.mockResolvedValue(stats(0, 0));
+    statsMock.mockResolvedValue({ ...stats(1, 2), groups: [GROUP] });
     benchReportsMock.mockResolvedValue([{ name: "takeoff-bench-a", started_at: null, commit: null, dataset_sha256: null, status: "complete", couples: [] }]);
     render(<LabStatsScreen />);
-    expect(screen.getByRole("table", { name: "Tableau des configurations" })).toBeTruthy();
+    expect(await screen.findByRole("table", { name: "Tableau des configurations" })).toBeTruthy();
     expect(await screen.findByRole("table", { name: "Rapports du banc" })).toBeTruthy();
   });
 

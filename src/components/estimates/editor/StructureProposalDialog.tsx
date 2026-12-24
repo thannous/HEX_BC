@@ -5,6 +5,7 @@ import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { sectionNumber, sectionPlacement, type AppendSections, type SectionPlacement } from "@/lib/estimates/structure-proposal";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { useProposalSaveShortcut, type PasteSession } from "./proposal-context";
 
 export type StructureProposal = {
@@ -55,7 +56,7 @@ export function StructureProposalDialog({ proposal, append, close }: {
       session.finish();
     } catch (cause) {
       if (isEstimateApiError(cause) && cause.code === "LOCK_REQUIRED") session.finish();
-      else setError(cause instanceof Error ? cause.message : "Vérifiez le devis.");
+      else setError(userErrorMessage(cause, "Vérifiez le devis."));
     } finally {
       session.settled();
       running.current = false;

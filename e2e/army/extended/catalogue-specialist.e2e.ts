@@ -19,7 +19,7 @@ for (const role of ["admin", "engineer"] as const) {
         return true;
       },
     });
-    const dialog = ui.screen.getByRole("dialog", "Modifier l’offre fournisseur", { exact: true });
+    const dialog = ui.screen.getByRole("dialog", "Modifier le tarif", { exact: true });
     const transport = dialog.getByLabel("Transport", { exact: true });
     await expect(transport).toHaveValue("included");
     if (role === "admin") {
@@ -27,7 +27,7 @@ for (const role of ["admin", "engineer"] as const) {
       await dialog.getByLabel("Référence fournisseur", { exact: true }).fill("AL-019");
     } else await expect(transport).toBeDisabled();
     await dialog.getByLabel("Prix unitaire HT *", { exact: true }).fill(role === "admin" ? "11,50" : "12,50");
-    await dialog.getByRole("button", "Enregistrer l’offre", { exact: true }).click();
+    await dialog.getByRole("button", "Enregistrer", { exact: true }).click();
     await expect(dialog).not.toBeVisible();
     await expect(ui.screen.getByRole("status").filter({ hasText: "Offre enregistrée" })).toBeVisible();
     await recordEvidence(ui.army, `catalogue-offer-${role}`, { role, writes, databaseWrites: 0 });

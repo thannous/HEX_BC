@@ -161,7 +161,7 @@ it("keeps the member’s marks on the current reading and opens the new proposal
       coverage: [{ page: 1, vector_state: "no_layer", limited: false, tiles: ["read", "failed", "not_read", "not_read"] }] } });
   openMeasure();
   const result = await screen.findByTestId("poste-mesure-resultat");
-  expect(result.textContent).toContain("Vos corrections restent sur la lecture actuelle");
+  expect(result.textContent).toContain("vos corrections restent sur la lecture actuelle");
   expect(result.textContent).toContain("Tuile 2 en échec");
   fireEvent.click(screen.getByRole("button", { name: "Voir les propositions de la comparaison" }));
   expect(openComparison).toHaveBeenCalledWith(PLAN_RDC, 1);
@@ -187,8 +187,8 @@ it("keeps proposals separate on the single page and on the whole plan", async ()
   fireEvent.change(screen.getByLabelText("Portée"), { target: { value: "page" } });
   await screen.findByText(/La nouvelle mesure sera proposée/);
   fireEvent.click(option);
-  expect(await screen.findByText(/Ces repères seront en lecture seule/)).toBeVisible();
-  expect(screen.getByText(/4 appels de repérage/).textContent).toContain("6 appels au maximum");
+  expect(await screen.findByText(/Repères en lecture seule/)).toBeVisible();
+  expect(screen.getByText(/dont 4 pour le repérage/).textContent).toContain("Au plus 6 appels");
   fireEvent.change(screen.getByLabelText("Portée"), { target: { value: "plan" } });
   await screen.findByText(/La nouvelle mesure sera proposée/);
   expect(sendItemRemeasure).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ it("opens for the whole plan with the proposals ticked when « Trouver dans les 
   await screen.findByLabelText("Modèle");
   expect((screen.getByRole("checkbox", { name: "Proposer des repères à vérifier" }) as HTMLInputElement).checked).toBe(true);
   expect((screen.getByLabelText("Portée") as HTMLSelectElement).value).toBe("plan");
-  expect((await screen.findByText(/4 appels de repérage/)).textContent).toContain("Un appel par bloc sanitaire du type cité");
+  expect((await screen.findByText(/dont 4 pour le repérage/)).textContent).toContain("Lecture à l’essai, résultat à vérifier.");
   expect(vi.mocked(previewItemRemeasure).mock.calls.at(-1)?.[4]).toMatchObject({ proposeMarks: true, page: null });
   expect(screen.getByRole("button", { name: "Mesurer avec mon forfait" })).toBeEnabled();
   expect(sendItemRemeasure).not.toHaveBeenCalled();

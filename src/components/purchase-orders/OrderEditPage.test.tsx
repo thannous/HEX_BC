@@ -345,7 +345,7 @@ describe("purchase order editor", () => {
     const message = "Ligne 2 : renseignez le montant HT.";
     expect(save).toBeDisabled();
     expect(save).toHaveAccessibleDescription(message);
-    expect(screen.getByText(message)).toHaveAttribute("role", "status");
+    expect(screen.getByText(message).closest("[aria-live]")).not.toBeNull();
     expect(screen.getByText("renseignez le montant HT.")).toHaveClass("sr-only");
     expect(screen.getByRole("textbox", { name: "Montant HT, ligne 2" })).toHaveAccessibleDescription("renseignez le montant HT.");
     expect(saved).toEqual([]);

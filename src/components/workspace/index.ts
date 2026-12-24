@@ -25,7 +25,7 @@ export {
   useWorkspacePanel, useWorkspacePanels, useWorkspacePanelState, type WorkspacePanelControl, type WorkspacePanels,
   type WorkspacePanelState,
 } from "./useWorkspacePanels";
-export { WorkspaceNote, WorkspaceStrip } from "./WorkspaceStrip";
+export { WorkspaceNote, WorkspaceNotes, WorkspaceStrip, type WorkspaceNotesEntry, type WorkspaceNotesUnfolded } from "./WorkspaceStrip";
 export { WorkspaceTabs, type WorkspaceDocumentTab, type WorkspaceTabsProps } from "./WorkspaceTabs";
 export {
   WorkspaceTool,

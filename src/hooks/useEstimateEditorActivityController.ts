@@ -14,6 +14,7 @@ import { fetchEstimateVersionEvents } from "@/lib/estimates/version-events-clien
 import type { EstimateVersionEvent } from "@/lib/estimates/schemas";
 import { normalizeEstimateEditorIdentity } from "@/lib/estimates/editor-document-state";
 import type { Database } from "@/types/database";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { isRecord, toNonEmptyString } from "@/lib/value-guards";
 
 const AUDIT_LOG_LIMIT = 25;
@@ -202,7 +203,7 @@ function cancelRequest(slot: MutableRefObject<RequestSlot>) {
 }
 
 function resolveLoadError(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback;
+  return userErrorMessage(error, fallback);
 }
 
 export function useEstimateEditorActivityController({

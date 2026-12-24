@@ -111,8 +111,8 @@ export function useEstimateEditorAutoSave({
       writeAutoSaveEnabledPreferenceToLocal(currentUserId, enabled);
       reportNotice(
         enabled
-          ? "Sauvegarde automatique activée."
-          : "Sauvegarde automatique désactivée. Utilisez « Sauvegarder maintenant » ou Ctrl+S pour synchroniser vos modifications."
+          ? "Enregistrement automatique activé."
+          : "Enregistrement automatique désactivé. Utilisez « Enregistrer maintenant » ou Ctrl+S."
       );
     },
     [currentUserId, reportNotice]
@@ -232,7 +232,7 @@ export function useEstimateEditorAutoSave({
     }
     if (autoSaveStatus === "pending" && restorableDraft) return "Brouillon à restaurer";
     if (autoSaveStatus === "pending" && hasPendingSettingsChanges) {
-      return "Non sauvegardé";
+      return "Non enregistré";
     }
     if (autoSaveStatus === "pending" && hasPendingRecovery) {
       return "Saisie récupérée · en attente";

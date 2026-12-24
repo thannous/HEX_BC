@@ -27,8 +27,7 @@ describe("takeoffApplyReadiness", () => {
       state: "ready",
       canOpen: true,
       blockers: [],
-      message: "Comparaison au devis disponible à l’envoi. L’aperçu de l’envoi choisit la destination et y vérifie les doublons et "
-        + "la couverture entre métrés avant que vous confirmiez.",
+      message: "Vérifiez l’aperçu, puis confirmez l’envoi.",
       guidance: null,
       comparisonDeferred: true,
     });
@@ -41,7 +40,7 @@ describe("takeoffApplyReadiness", () => {
       state: "ready",
       canOpen: true,
       blockers: [],
-      message: "Prêt pour l'envoi au tableau de chiffrage : vérifiez l'aperçu d'impact avant de confirmer.",
+      message: "Vérifiez l’aperçu, puis confirmez l’envoi.",
       guidance: null,
       comparisonDeferred: false,
     });
@@ -57,22 +56,22 @@ describe("takeoffApplyReadiness", () => {
     expect(readiness.state).toBe("blocked");
     expect(readiness.canOpen).toBe(false);
     expect(readiness.blockers).toEqual(["saving", "save_errors", "dpgf_exceptions"]);
-    expect(readiness.message).toBe("Attendez la fin des sauvegardes avant l'envoi au tableau de chiffrage.");
+    expect(readiness.message).toBe("Enregistrement en cours : l’envoi attend la fin.");
   });
 
   it.each([
-    [{ jobStatus: "applied" }, "Ce métré a déjà été appliqué au chiffrage."],
-    [{ includedCount: 0 }, "Aucune ligne retenue. Réintégrez au moins une ligne avant l'envoi au tableau de chiffrage."],
-    [{ hasSaveErrors: true }, "Corrigez les lignes en erreur avant l'envoi au tableau de chiffrage."],
-    [{ hasBlockingAnomalies: true }, "Corrigez les anomalies bloquantes avant l'envoi au tableau de chiffrage."],
-    [{ dpgfPending: true }, "Attendez le chargement du rapprochement DPGF avant l'envoi au tableau de chiffrage."],
+    [{ jobStatus: "applied" }, "Ce métré a déjà été envoyé au devis."],
+    [{ includedCount: 0 }, "Aucune ligne retenue : réintégrez-en au moins une avant l’envoi."],
+    [{ hasSaveErrors: true }, "Corrigez les lignes en erreur avant l’envoi."],
+    [{ hasBlockingAnomalies: true }, "Corrigez les anomalies bloquantes avant l’envoi."],
+    [{ dpgfPending: true }, "Rapprochement DPGF en cours de chargement."],
     [
       { dpgfError: true },
-      "Impossible de valider le rapprochement DPGF. Rechargez cette revue avant l'envoi au tableau de chiffrage.",
+      "Rapprochement DPGF non lu. Rechargez la revue avant l’envoi.",
     ],
     [
       { dpgfExceptions: true },
-      "Des rapprochements DPGF restent à trancher. Ouvrez la revue détaillée pour finaliser les liens manuels.",
+      "Des rapprochements DPGF restent à trancher dans la revue détaillée.",
     ],
   ] satisfies Array<[Partial<TakeoffApplyReadinessInput>, string]>)("blocks %o with its message", (change, message) => {
     const readiness = takeoffApplyReadiness({ ...READY, ...change });
@@ -93,7 +92,7 @@ describe("takeoffApplyReadiness", () => {
       canOpen: false,
       blockers: [],
       message:
-        "Le contrôle de 2 ligne(s) reste incomplet : complétez les preuves localisées, tranchez les règles en échec ou validez les lignes avant l'application.",
+        "2 lignes à contrôler avant l’envoi : preuve à compléter ou règle à trancher.",
       guidance: null,
       comparisonDeferred: false,
     });
@@ -105,12 +104,12 @@ describe("takeoffApplyReadiness", () => {
       state: "admin_may_force",
       canOpen: true,
       blockers: [],
-      message: "1 ligne reste à trancher. Vous pouvez la traiter dans la revue ciblée ou la justifier à l’envoi.",
-      guidance: "1 ligne reste à trancher. Vous pouvez la traiter dans la revue ciblée ou la justifier à l’envoi.",
+      message: "1 ligne reste à trancher : dans la revue ciblée, ou avec un motif à l’envoi.",
+      guidance: "1 ligne reste à trancher : dans la revue ciblée, ou avec un motif à l’envoi.",
       comparisonDeferred: false,
     });
     expect(takeoffApplyReadiness({ ...READY, guardBlockedCount: 3, isAdmin: true }).guidance).toBe(
-      "3 lignes restent à trancher. Vous pouvez les traiter dans la revue ciblée ou les justifier une par une à l’envoi."
+      "3 lignes restent à trancher : dans la revue ciblée, ou avec un motif chacune à l’envoi."
     );
   });
 
@@ -118,9 +117,9 @@ describe("takeoffApplyReadiness", () => {
     const readiness = takeoffApplyReadiness({ ...READY, guardBlockedCount: 2, isAdmin: true, hasDirtyOrSaving: true });
     expect(readiness.state).toBe("admin_may_force");
     expect(readiness.canOpen).toBe(false);
-    expect(readiness.message).toBe("Attendez la fin des sauvegardes avant l'envoi au tableau de chiffrage.");
+    expect(readiness.message).toBe("Enregistrement en cours : l’envoi attend la fin.");
     expect(readiness.guidance).toBe(
-      "2 lignes restent à trancher. Vous pouvez les traiter dans la revue ciblée ou les justifier une par une à l’envoi."
+      "2 lignes restent à trancher : dans la revue ciblée, ou avec un motif chacune à l’envoi."
     );
   });
 });

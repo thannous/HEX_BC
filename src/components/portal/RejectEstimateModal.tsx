@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type RejectEstimateModalProps = {
   open: boolean;
@@ -71,9 +72,7 @@ export function RejectEstimateModal({
 
         onRejected();
       } catch (err) {
-        setFormError(
-          err instanceof Error ? err.message : "Erreur inconnue."
-        );
+        setFormError(userErrorMessage(err, "Erreur inconnue."));
       } finally {
         setIsSubmitting(false);
       }

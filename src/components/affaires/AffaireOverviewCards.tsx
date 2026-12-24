@@ -7,6 +7,7 @@ import { NavigationLink as Link } from "@/components/navigation/NavigationFeedba
 import { Badge } from "@/components/ui/badge";
 import { DefinitionList } from "@/components/ui/definition-list";
 import { KeyFigure } from "@/components/ui/key-figure";
+import { NotFilled } from "@/components/ui/not-filled";
 import { NumberedItems, type NumberedItem } from "@/components/ui/numbered-items";
 import { OneLine } from "@/components/ui/one-line";
 import { Button } from "@/components/ui/button";
@@ -23,17 +24,23 @@ import type { AffaireOverviewTab, AffaireWorkbenchSection } from "@/lib/affaires
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import type { AffaireHubMarginCardData } from "@/lib/affaires/server";
 import { dossierLabels, savedCategory, dossierDocumentState } from "@/lib/affaires/document-triage";
+import { estimateStatusLabel } from "@/lib/estimates/status";
 import { formatEUR } from "@/lib/money";
 
 import { PIECE_STATES } from "./AffaireDossierOverview";
-import { keptDocuments, VERSION_STATUS_WORDS, type OverviewVersion } from "./AffaireOverview.model";
+import { missingPricesLabel } from "./missing-prices";
+import { keptDocuments, type OverviewVersion } from "./AffaireOverview.model";
 
 const MARGIN = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-/** The pieces the overview lists; « Tout le dossier » holds the others. */
-const VISIBLE_PIECES = 8;
-/** The register's points the overview lists one by one; the register holds the others. */
-const VISIBLE_POINTS = 5;
+/** The pieces the overview lists; the dossier holds the others. */
+const VISIBLE_PIECES = 5;
+/** The register's points the overview lists one by one, a few more when that many block; the register holds the others. */
+const VISIBLE_POINTS = 3;
+const VISIBLE_BLOCKING_POINTS = 5;
+
+/** A name without its case, accents and punctuation: « plb-01-rdc » is already said by « PLB-01-RDC.pdf ». */
+const plainName = (value: string) => value.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 const plainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
@@ -88,10 +95,11 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
   const priced = version && (version.totalHtCents !== 0 || lineCount > 0);
   const analysis = marginPercent !== null && marginAnalysis && "global" in marginAnalysis && marginAnalysis.currentVersionId === version?.id
     ? marginAnalysis.global : null;
-  const label = version ? `Total HT${provisional ? " provisoire" : ""} · V${version.versionNumber} ${VERSION_STATUS_WORDS[version.status]}` : "Total HT";
+  const label = version ? `Total HT${provisional ? " provisoire" : ""} · V${version.versionNumber} ${estimateStatusLabel(version.status).toLowerCase()}` : "Total HT";
   const notes = [
-    missingPrices > 0 ? `${missingPrices} ligne${missingPrices > 1 ? "s" : ""} sans prix de fourniture` : null,
-    !analysis && marginPercent !== null ? `Marge ${MARGIN.format(marginPercent)} %` : null,
+    missingPrices > 0 ? missingPricesLabel(missingPrices) : null,
+    // A margin read while purchase prices are missing would be wrong: a dash beside their count.
+    !analysis && marginPercent !== null ? `Marge ${missingPrices > 0 ? "—" : `${MARGIN.format(marginPercent)} %`}` : null,
   ].filter(Boolean).join(" · ");
   const margin = analysis ? Math.max(0, analysis.marginEurCents) : 0;
   return (
@@ -99,7 +107,10 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
       <KeyFigure label={label} value={priced ? formatEUR(version.totalHtCents) : null}
         note={!version ? "Aucun devis pour l’instant" : !priced ? "Aucune ligne chiffrée"
           : notes || undefined} />
-      {priced && analysis ? <>
+      {priced && analysis && missingPrices > 0 ? <DefinitionList items={[
+        { term: "Déboursé sec", value: <NotFilled label="Non calculé" /> },
+        { term: "Marge", value: <NotFilled label="Non calculée" /> },
+      ]} /> : priced && analysis ? <>
         <StackedBar label="Répartition du total HT" segments={[
           { value: analysis.costCents, tone: "ink", label: "Déboursé sec", valueText: formatEUR(analysis.costCents) },
           { value: margin, tone: "soft", label: "Marge", valueText: formatEUR(analysis.marginEurCents) },
@@ -114,11 +125,8 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
   );
 }
 
-const ENTRY_TAGS = {
-  critical: <Badge variant="danger">Bloquant</Badge>,
-  clarify: <Badge variant="warning">À trancher</Badge>,
-  info: <Badge variant="neutral">À noter</Badge>,
-};
+/** The one severity a point's tag says: every point of the list is to decide, only what blocks stands out. */
+export const BLOCKING_TAG = <Badge variant="danger">Bloquant</Badge>;
 
 const entryRank = (entry: AffaireRegisterEntry) =>
   entry.severity === "critical" ? 0 : entry.status === "clarify_with_client" || entry.severity === "warning" ? 1 : 2;
@@ -133,23 +141,25 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
       && !entry.continuationDecision && !entry.clientClarificationRequest && !entry.revalidationRequest
       && entry.code && detectedLabels.get(entry.code) === entry.text))
     .sort((left, right) => entryRank(left) - entryRank(right));
-  const shown = open.slice(0, VISIBLE_POINTS);
+  const blocking = open.filter((entry) => entry.severity === "critical").length;
+  const shown = open.slice(0, Math.max(VISIBLE_POINTS, Math.min(blocking, VISIBLE_BLOCKING_POINTS)));
   const items: NumberedItem[] = shown.map((entry) => {
-    const rank = entryRank(entry);
-    const earlier = isEarlierBriefAssumption(entry, assumptions);
+    // What it is, unless its title says it (« DPGF manquant » needs no « Pièce manquante »), and where it holds.
+    const nature = isEarlierBriefAssumption(entry, assumptions) ? "Hypothèse antérieure · à comparer au brief"
+      : [entry.kind !== "missing_piece" && registerKindLabel(entry), entry.scopeType !== "project" && entry.scopeLabel].filter(Boolean).join(" · ");
+    const source = entry.sourceDocumentId && entry.sourceFileName ? { id: entry.sourceDocumentId, name: entry.sourceFileName } : null;
     return {
       id: `register-${entry.id}`,
       title: entry.text,
-      tag: rank === 0 ? ENTRY_TAGS.critical : rank === 1 ? ENTRY_TAGS.clarify : ENTRY_TAGS.info,
-      sentence: earlier ? "Hypothèse antérieure · à comparer au brief" : `${registerKindLabel(entry)} · ${entry.scopeLabel}`,
-      action: <div className="affaire-point-actions">
-        {entry.sourceDocumentId && entry.sourceFileName ? <a className="journey-text-action affaire-point-source" href={pieceHref(projectId, entry.sourceDocumentId)}>
-          <OneLine>{entry.sourceFileName}</OneLine>
+      href: `${buildAffaireRegisterHubHref({ projectId, status: entry.status, severity: entry.severity, focusEntryId: entry.id })}#register`,
+      tag: entry.severity === "critical" ? BLOCKING_TAG : undefined,
+      // What it is and its source, on one line; the title leads to the register.
+      action: nature || source ? <div className="affaire-point-actions">
+        {nature ? <span className="text-muted-foreground">{nature}</span> : null}
+        {source ? <a className="journey-text-action affaire-point-source" href={pieceHref(projectId, source.id)}>
+          <OneLine>{source.name}</OneLine>
         </a> : null}
-        <OverviewLink className="journey-text-action" href={`${buildAffaireRegisterHubHref({ projectId, status: entry.status, severity: entry.severity, focusEntryId: entry.id })}#register`}>
-          Dans le registre<ArrowRight size={14} aria-hidden="true" />
-        </OverviewLink>
-      </div>,
+      </div> : undefined,
     };
   });
   return {
@@ -173,73 +183,99 @@ export function registerSummaryListed(id: string, summary: AffaireRegisterSummar
   switch (id) {
     case "register-critical": return listed.listedCounts.critical >= summary.criticalOpenCount;
     case "register-clarify": return listed.listedCounts.clarify >= summary.clarifyWithClientCount;
-    case "register-open": return listed.items.length >= summary.openQuestionsCount;
+    // The card's foot leads to all of them, with their count, as soon as it lists one.
+    case "register-open": return listed.items.length > 0;
     default: return false;
   }
 }
 
-/** « Points à traiter »: its count as the affaire's column says it, its points, and the way to all of them. */
-export function OverviewPointsCard({ fact, items, unavailable, footer }: {
-  fact?: string;
+/** « Points à traiter »: its points, and the way to all of them. */
+export function OverviewPointsCard({ items, unavailable, footer }: {
   items: NumberedItem[];
   /** The register could not be read: say so rather than « none ». */
   unavailable: boolean;
   footer?: ReactNode;
 }) {
   return (
-    <RegisterCard title="Points à traiter" fact={fact} footer={footer}>
+    <RegisterCard title="Points à traiter" footer={footer}>
       {items.length > 0 ? <div className="affaire-points"><NumberedItems label="Points à traiter" items={items} /></div>
         : <RegisterCardNote flush={false} className="border-t-0">{unavailable ? "Le registre n’a pas pu être lu." : "Aucun point ouvert dans le registre."}</RegisterCardNote>}
     </RegisterCard>
   );
 }
 
-/** « Pièces »: the dossier's pieces as a register table, each opening in the documents' drawer. */
-export function OverviewPiecesCard({ projectId, documents, onSelectSection, onImport }: {
+/** The import the estimate's lines come from: its file by name, and when it was imported. */
+export type OverviewImportedDpgf = { filename: string; importedAt: string };
+
+/**
+ * « Pièces »: the dossier's first pieces as a register table, each opening in the documents' drawer. The DPGF the
+ * estimate's lines already come from is not offered again: « Chiffrage » keeps its import.
+ */
+export function OverviewPiecesCard({ projectId, documents, onSelectSection, onImport, importedDpgf = null }: {
+  importedDpgf?: OverviewImportedDpgf | null;
   onImport?: (id: string) => void;
   projectId: string;
   documents: AffaireIntakeWorkspace["documents"] | null;
   onSelectSection?: (section: AffaireWorkbenchSection) => void;
 }) {
   const kept = keptDocuments(documents);
-  const rows = kept.slice(0, VISIBLE_PIECES).map((document) => {
+  // Known by its name alone: a second piece of that name, or one classed since the import, may be a newer DPGF.
+  const sameName = kept.filter((document) => document.fileName === importedDpgf?.filename);
+  const importedId = importedDpgf && sameName.length === 1 &&
+    !(Date.parse(sameName[0].classificationUpdatedAt ?? "") > Date.parse(importedDpgf.importedAt)) ? sameName[0].documentId : null;
+  const pieces = kept.map((document) => {
     const identity = document.extractedMetadata.planRevisionProof?.identity ?? null;
-    const state = dossierDocumentState(document);
-    return { document, reference: identity?.number ?? null, index: identity?.revision ?? null, state };
+    return {
+      document, type: dossierLabels[savedCategory(document)], state: dossierDocumentState(document),
+      reference: identity?.number ?? null, index: identity?.revision ?? null,
+      importable: Boolean(onImport) && document.documentId !== importedId && document.driveSource?.connectionAvailable !== false && document.detectedCategory === "dpgf"
+        && document.uploadStatus === "uploaded" && document.classificationStatus === "classified",
+    };
   });
+  // The pieces that ask for something come first: the short list never hides one behind « Tout le dossier ».
+  const settled = (piece: typeof pieces[number]) => piece.state === "valid" && !piece.importable;
+  const rows = [...pieces.filter((piece) => !settled(piece)), ...pieces.filter(settled)].slice(0, VISIBLE_PIECES);
+  // A column every line of which says the same tells nothing: « Validé » shows only beside a piece that is not.
+  const showType = registerColumnTells(rows.map((row) => row.type), () => true);
   const showIndex = registerColumnTells(rows.map((row) => row.index));
+  const showState = rows.some((row) => row.state !== "valid");
+  const showImport = rows.some((row) => row.importable);
   return (
-    <RegisterCard title="Pièces" flush fact={kept.length > VISIBLE_PIECES ? `${VISIBLE_PIECES} sur ${kept.length}` : undefined}
-      actions={<SectionLink projectId={projectId} section="dossier" onSelect={onSelectSection}>Tout le dossier<ArrowRight size={14} aria-hidden="true" /></SectionLink>}>
+    <RegisterCard title="Pièces" flush
+      actions={<SectionLink projectId={projectId} section="dossier" onSelect={onSelectSection}>
+        Tout le dossier{kept.length > rows.length ? ` (${kept.length})` : ""}<ArrowRight size={14} aria-hidden="true" />
+      </SectionLink>}>
       {rows.length > 0 ? <RegisterTableScroll label="Pièces de l'affaire" className="register-table-frame">
         <table className="register-table affaire-overview-pieces" data-register="synthese" aria-label="Pièces de l'affaire">
-          <thead>
+          <thead className={showType || showIndex || showState ? undefined : "sr-only"}>
             <tr>
               <th scope="col">Pièce</th>
-              <th scope="col">Type</th>
+              {showType ? <th scope="col" className="affaire-piece-type">Type</th> : null}
               {showIndex ? <th scope="col" className="affaire-piece-index">Indice</th> : null}
-              <th scope="col" className="affaire-piece-status">État</th>
+              {showState ? <th scope="col" className="affaire-piece-status">État</th> : null}
+              {showImport ? <th scope="col" className="affaire-piece-import"><span className="sr-only">Action</span></th> : null}
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ document, reference, index, state }) => {
+            {rows.map(({ document, type, reference, index, state, importable }) => {
               const word = PIECE_STATES[state];
               return (
                 <tr key={document.documentId}>
                   <th scope="row">
                     <a className="affaire-overview-piece" href={pieceHref(projectId, document.documentId)}>
-                      {reference ? <span className="typo-data">{reference}</span> : null}
+                      {reference && !plainName(document.fileName).includes(plainName(reference)) ? <span className="typo-data">{reference}</span> : null}
                       <OneLine>{document.fileName}</OneLine>
                     </a>
                   </th>
-                  <td>{dossierLabels[savedCategory(document)]}</td>
+                  {showType ? <td>{type}</td> : null}
                   {showIndex ? <td className="typo-data">{index ?? "—"}</td> : null}
-                  <td data-tone={word.sign === "blocking" ? "danger" : undefined} className="affaire-overview-piece-state">
+                  {showState ? <td data-tone={word.sign === "blocking" ? "danger" : undefined} className="affaire-overview-piece-state">
                     <StateSign kind={word.sign} />{word.label}
-                    {onImport && document.driveSource?.connectionAvailable !== false && document.detectedCategory === "dpgf" && document.uploadStatus === "uploaded" &&
-                      document.classificationStatus === "classified" && <Button type="button" variant="link" size="sm" className="ml-2 font-medium text-primary underline"
-                        onClick={() => onImport(document.documentId)}>Importer cette DPGF</Button>}
-                  </td>
+                  </td> : null}
+                  {showImport ? <td>
+                    {importable ? <Button type="button" variant="link" size="sm" className="font-medium text-primary underline pointer-coarse:min-h-11"
+                      onClick={() => onImport?.(document.documentId)}>Importer cette DPGF</Button> : null}
+                  </td> : null}
                 </tr>
               );
             })}

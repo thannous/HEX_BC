@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { AssistantCctpCitation, AssistantCctpReview as CctpReview } from "@/lib/assistant/workflow-contract";
 import type { AssistantWorkflowOwner } from "@/lib/assistant/workflow-server";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 function CitationPdf({ versionId, citation }: { versionId: string; citation: AssistantCctpCitation }) {
   const [preview, setPreview] = useState<{ url: string; name: string } | { error: string }>();
@@ -22,7 +23,7 @@ function CitationPdf({ versionId, citation }: { versionId: string; citation: Ass
       setPreview({ url, name: copy.fileName });
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) {
-        setPreview({ error: error instanceof Error ? error.message : "La copie du CCTP est indisponible." });
+        setPreview({ error: userErrorMessage(error, "La copie du CCTP est indisponible.") });
       }
     });
     return () => {

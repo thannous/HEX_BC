@@ -16,7 +16,7 @@ import { readPreparationItemListAction } from "@/app/dashboard/affaires/_actions
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { TakeoffPreparationFields, type PreparationPageEntry } from "@/components/takeoff/TakeoffPreparationFields";
+import { DESTINATION_MISMATCH, TakeoffPreparationFields, type PreparationPageEntry } from "@/components/takeoff/TakeoffPreparationFields";
 import { useTakeoffPreparation } from "@/components/takeoff/useTakeoffPreparation";
 import { TakeoffPreparationProfiles } from "@/components/takeoff/TakeoffPreparationProfiles";
 import { TakeoffPreparationAssistance } from "@/components/takeoff/TakeoffPreparationAssistance";
@@ -205,8 +205,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     saved: persistedRevision ? `Préparation enregistrée · révision ${persistedRevision}` : "Préparation à enregistrer",
   }[saveState];
   const readinessLabel = preparationConfirmed
-    ? "Préparation confirmée. Les résultats resteront à vérifier."
-    : "Les sources seront vérifiées au lancement. Les résultats resteront à vérifier.";
+    ? "Préparation confirmée."
+    : "Sources vérifiées au lancement.";
   const locked = disabled || confirming || renewing || triaging || Boolean(draft?.provenance && draft.provenance.plan_set_id !== planSetId);
   const hasDraft = draft !== null;
   const saveUnlessPagesRefused = useCallback(async () => {
@@ -483,7 +483,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     {index === 3 && destinationControls}
     {showOptions && index === 3 && draft.destination.kind === "estimate_review" && estimateVersionId && draft.destination.estimate_version_id !== estimateVersionId &&
       <div className="space-y-2 rounded-control border border-border bg-surface-subtle p-4">
-        <p className="text-sm text-muted-foreground">La destination de la préparation diffère de la version cible sélectionnée.</p>
+        <p className="text-sm text-muted-foreground">{DESTINATION_MISMATCH}</p>
         <Button type="button" variant="outline" size="sm" onClick={() => updateDraft({ ...draft, destination: { ...draft.destination, estimate_version_id: estimateVersionId, confirmed: false } })}>Utiliser la version cible sélectionnée</Button>
       </div>}
     <TakeoffPreparationFields showOptions={showOptions}
@@ -519,16 +519,15 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     {pagesNotice}
     {readiness && <div className="space-y-4" aria-live="polite">
       {firstIncomplete >= 0 ? <Alert variant="warning"><AlertDescription>
-        <p className="font-medium">Complétez le cadrage avant le lancement</p>
-        <ul className="mt-2 list-disc space-y-1 pl-4 text-sm">
+        <ul className="list-disc space-y-1 pl-4 text-sm">
           {refusedPageMessages.map((message) => <li key={message}>{message}</li>)}
           {readiness.blockers.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}
         </ul>
         <Button type="button" variant="outline" size="sm" className="mt-4"
           disabled={locked} onClick={() => openStep(firstIncomplete)}>Compléter le cadrage</Button>
       </AlertDescription></Alert> : <Alert variant={readiness.reservations.length ? "warning" : preparationConfirmed ? "success" : "info"}><AlertDescription>{readinessLabel}</AlertDescription></Alert>}
-      {record?.confirmedAt && !briefConfirmation && <div className="space-y-1 rounded-control border border-border p-4"><Button type="button" variant="outline" size="sm" disabled={locked || saveState === "saving"} onClick={() => void prepareNewAnalysis()}>Préparer une nouvelle analyse</Button><p className="text-xs text-muted-foreground">Conserve vos réponses et ouvre une nouvelle préparation.</p></div>}
-      {renewedRevision !== null && persistedRevision === renewedRevision && !preparationConfirmed && <p role="status" className="text-sm text-muted-foreground">Nouvelle préparation enregistrée. Vérifiez le récapitulatif puis confirmez le lancement.</p>}
+      {record?.confirmedAt && !briefConfirmation && <div className="space-y-1 rounded-control border border-border p-4"><Button type="button" variant="outline" size="sm" disabled={locked || saveState === "saving"} onClick={() => void prepareNewAnalysis()}>Préparer une nouvelle analyse</Button><p className="text-xs text-muted-foreground">Conserve vos réponses.</p></div>}
+      {renewedRevision !== null && persistedRevision === renewedRevision && !preparationConfirmed && <p role="status" className="text-sm text-muted-foreground">Nouvelle préparation enregistrée.</p>}
       {reservations}
     </div>}
     {statusNotices}
@@ -627,9 +626,9 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       aiSettings={preparationAiRow({ ...paymentProps, notice: payer, ceiling: ceiling.field })}
       newAnalysis={record?.confirmedAt && !briefConfirmation ? <div className="space-y-1">
         <Button type="button" variant="outline" size="sm" disabled={locked || saveState === "saving"} onClick={() => void prepareNewAnalysis()}>Préparer une nouvelle analyse</Button>
-        <p className="text-xs text-muted-foreground">Conserve vos réponses et ouvre une nouvelle préparation.</p>
+        <p className="text-xs text-muted-foreground">Conserve vos réponses.</p>
       </div> : renewedRevision !== null && persistedRevision === renewedRevision && !preparationConfirmed
-        ? <p role="status" className="text-sm text-muted-foreground">Nouvelle préparation enregistrée. Relisez-la puis lancez le métré.</p> : null}
+        ? <p role="status" className="text-sm text-muted-foreground">Nouvelle préparation enregistrée.</p> : null}
       launch={{
         button: recovery ? null : <>{launchStep && <p role="status" className="mb-2 text-sm text-muted-foreground">{launchStep}</p>}{launchButton}</>,
         // A save clears confirmation. Saving the item list can also unlock manual measurement.
@@ -648,7 +647,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       }} />;
   }
 
-  return <div className="space-y-6">
+  return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-2">
       {step === 3 && <p className="text-sm font-medium">{keyPayment ? "Analyse détaillée avec votre clé API OpenAI" : "Analyse détaillée avec votre forfait ChatGPT"}</p>}
       <Button type="button" variant="outline" size="sm" className="ml-auto" disabled={locked} aria-expanded={showOptions} onClick={() => {

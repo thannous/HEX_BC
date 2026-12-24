@@ -156,7 +156,7 @@ for (const specification of [
     }
     const oldUi = ui.browser.locator(`[data-estimate-item-id="${old[0].id}"] [data-estimate-column="total_price"]`); await expect(oldUi).toHaveText(/20[,.]00\s*€/);
     const immediateStatus = ui.screen.getByTestId("estimate-page-toolbar-autosave-status");
-    await expect(immediateStatus).toHaveText(/^(À jour|Sauvegardé)$/);
+    await expect(immediateStatus).toHaveText(/^(À jour|Enregistré)$/);
     await observe("ui", { footerText: await footer.textContent(), oldRowText: await oldUi.textContent(), statusText: await immediateStatus.textContent(), requests: [...requests] });
     await ui.browser.reload({ timeout: 15000 }); await expect(ui.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     const reload = await readEstimate(ui.browser, target.versionId), reloadedOrdinary = { items: await p.versionRows(target.versionId), version: await p.versionRow(target.versionId) };

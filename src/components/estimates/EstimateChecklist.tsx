@@ -154,7 +154,7 @@ export function EstimateChecklist({
 
   return (
     <aside
-      data-slot="card" className="h-fit w-full space-y-4 rounded-card border border-border bg-surface p-card shadow-card xl:sticky xl:top-[calc(var(--shell-top-offset)+var(--space-4))]"
+      data-slot="card" className="h-fit w-full space-y-4 rounded-card border border-border bg-surface p-card xl:sticky xl:top-[calc(var(--shell-top-offset)+var(--space-4))]"
       data-testid="estimate-checklist"
       aria-labelledby="estimate-finalization-title"
     >
@@ -171,7 +171,7 @@ export function EstimateChecklist({
 
       {projectId && versionId && viewer && <FreePlanReviews projectId={projectId} versionId={versionId} viewer={viewer} />}
       {/* Above the grid, on a tablet, the two states stand side by side and leave the lines their height. */}
-      <div className="grid gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-1 xl:gap-4">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1 xl:gap-4">
       <section aria-labelledby="estimate-finalization-calculations" data-testid="estimate-checklist-calculations"
         data-status={checklist.status}>
         <div className="flex items-center justify-between gap-2">

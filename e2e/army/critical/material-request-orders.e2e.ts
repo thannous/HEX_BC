@@ -205,7 +205,6 @@ armyTest(
     await expect(screen.getByText(/^Commandé : /)).toHaveCount(0);
     const requestInfo = browser.locator('dl[aria-label="Informations de la demande"]');
     await expect(requestInfo).toBeVisible();
-    await expect(screen.getByRole("button", "Détails des propositions", { exact: true })).toHaveCount(0);
     const linesScreenshot = await app.screenshot("material-request-lines-hierarchy");
     await openStep(2);
     await expect(requestInfo).toBeVisible();
@@ -251,7 +250,7 @@ armyTest(
     await browser.goto(`/dashboard/orders/${alphaOrder.id}`, { waitUntil: "domcontentloaded" });
     await expect(screen.getByRole("link", `Demande du ${day}, ligne 3`, { exact: true })).toHaveAttribute("href", page, { timeout: 60_000 });
     await expect(screen.getByText("Frais généraux · EPI", { exact: true })).toBeVisible();
-    await expect(screen.getByRole("link", `Affaire : ${army.projectName}`, { exact: true })).toHaveAttribute(
+    await expect(screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", army.projectName, { exact: true })).toHaveAttribute(
       "href", `/dashboard/affaires/${ids.projectId}`,
     );
     await browser.goto(`/dashboard/orders/${betaOrder.id}`, { waitUntil: "domcontentloaded" });

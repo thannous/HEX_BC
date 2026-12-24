@@ -36,6 +36,12 @@ export function Workload({ data, selected, select }: {
     const divisor = divisors[index];
     return day && divisor ? number(hours / day / divisor / count, precision) : "—";
   }
+  if (!data.hours) return <section className={styles.card}>
+    <div className={styles.row}>
+      <h2>Charge de travail</h2>
+      <p className="text-muted-foreground">Aucune heure de main-d’œuvre renseignée.</p>
+    </div>
+  </section>;
   return <section className={styles.card}>
     <div className={styles.row}>
       <h2>Charge de travail</h2>
@@ -76,9 +82,8 @@ export function Workload({ data, selected, select }: {
         onChange={e => setWeekly(e.target.value)} /> j/sem.</label>
       <span>{month ? number(month) : "—"} j/mois</span>
       <Disclosure label="Calcul">
-        <p>La charge correspond aux heures de base divisées par les heures par jour. Pour la durée, on divise aussi par l’effectif moyen.
-          La convention de 21 jours par mois à 5 jours par semaine est ajustée au rythme choisi.
-          Cette simulation laisse les heures et les prix du devis inchangés.</p>
+        <p>Charge = heures ÷ heures par jour ; durée = charge ÷ effectif. 21 jours par mois à 5 jours par semaine.
+          Simulation : le devis ne change pas.</p>
       </Disclosure>
     </div>
   </section>;

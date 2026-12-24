@@ -11,7 +11,7 @@ import {
 /**
  * The columns of the products table and the choice of those shown, kept in the person's browser only (owner's
  * request of 2026-12-09). Référence and Désignation are always shown; by default the table shows the article and its
- * one reference price: Caractéristiques, Prix de référence (amount, source, « Examiner ») and État du prix.
+ * one reference price: Caractéristiques and Prix de référence (amount, source, « Examiner »).
  */
 
 export type ProductColumnId =
@@ -54,8 +54,11 @@ export const PRODUCT_COLUMNS: readonly ProductColumn[] = [
   { id: "updatedAt", label: "Dernière mise à jour", sortKey: "updated_at" },
 ];
 
-/** The optional columns shown until the person chooses. */
-export const DEFAULT_PRODUCT_COLUMNS: readonly ProductColumnId[] = ["characteristics", "price", "freshness"];
+/**
+ * The optional columns shown until the person chooses. « État du prix » is offered, not shown: the amount, or the dash
+ * of a missing price, already says it on the same line.
+ */
+export const DEFAULT_PRODUCT_COLUMNS: readonly ProductColumnId[] = ["characteristics", "price"];
 
 /**
  * Bumped when a change of columns would make a stored choice mean something else. v2 (2026-12-09): « Prix » became

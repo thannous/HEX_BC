@@ -1,9 +1,10 @@
 "use client";
 
-import { FileDown } from "lucide-react";
+import { ChevronDownIcon, FileDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { ItemTemplateDefinition } from "@/lib/takeoff/item-template";
 import { freshItemTemplateId } from "@/lib/takeoff/item-template-ids";
 import { downloadItemTemplateJson, downloadItemTemplateWorkbook } from "@/lib/takeoff/item-template-file";
@@ -39,16 +40,21 @@ export function ItemTemplateFileActions({ definition, onImport, company, disable
   return <div className="space-y-2">
     <div role="group" aria-label="Fichier du gabarit" className="flex flex-wrap items-center gap-2">
       <ItemTemplateImportDialog definition={definition} merge={merge} onImport={onImport} disabled={disabled} />
-      <Button type="button" variant="outline" size="sm" leftIcon={<FileDown aria-hidden="true" />} disabled={disabled || empty}
-        onClick={() => {
-          setError("");
-          downloadItemTemplateWorkbook(definition).catch(() => setError("L’export Excel a échoué. Réessayez."));
-        }}>
-        Exporter en Excel
-      </Button>
-      <Button type="button" variant="ghost" size="sm" disabled={disabled || empty} onClick={() => downloadItemTemplateJson(definition)}>
-        Exporter en JSON
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger disabled={disabled || empty}
+          render={<Button type="button" variant="outline" leftIcon={<FileDown aria-hidden="true" />} rightIcon={<ChevronDownIcon aria-hidden="true" />} />}>
+          Exporter
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-40">
+          <DropdownMenuItem onSelect={() => {
+            setError("");
+            downloadItemTemplateWorkbook(definition).catch(() => setError("L’export Excel a échoué. Réessayez."));
+          }}>
+            Excel (.xlsx)
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => downloadItemTemplateJson(definition)}>JSON</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
   </div>;

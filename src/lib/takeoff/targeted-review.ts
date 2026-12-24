@@ -99,7 +99,7 @@ export function acceptanceOf(item: ReviewItem, level: string | null): Acceptance
   if (isAirDuctEvidence(item)) return { enabled: false, reason: AIR_DUCT_EVIDENCE_PATCH_ERROR };
   if (isUnselectedVectorReading(item)) return { enabled: false, reason: "Lecture vectorielle non retenue : comparez les tracés, puis incluez la ligne si elle doit rejoindre le devis." };
   if (isUndecidedHypothesis(item)) return { enabled: false, reason: UNDECIDED_HYPOTHESIS_REASON };
-  if (takeoffArrivalReview(item)) return { enabled: false, reason: "Ligne à inclure dans le métré. Accepter (V) traite les contrôles de la ligne." };
+  if (takeoffArrivalReview(item)) return { enabled: false, reason: "Accepter (V) traite les contrôles d’une ligne déjà incluse." };
   if (item.is_verified) return { enabled: false, reason: "Ligne déjà acceptée." };
   if (item.rules_stale) return { enabled: false, reason: STALE_REASON };
   const failures = blockingRules(item.rule_results, false);

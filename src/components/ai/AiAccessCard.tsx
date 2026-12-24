@@ -50,7 +50,7 @@ export function AiAccessCard() {
             <AiSpendingLimits key={keyState.status === "saved" ? keyState.connection.connectionId : "empty"} state={keyState} onSaved={setKeyState} />
           </div>
         )}
-        <div className="pb-6">
+        <div className="py-6">
           <ChatGptConnectionCard onOptionsChange={setChatGpt} selectedModel={chatgpt?.preferences?.model} />
         </div>
         <div className="pt-6">

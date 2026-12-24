@@ -96,7 +96,7 @@ describe("every gesture has a labelled button", () => {
     const add = within(screen.getByTestId("reperes-outils")).getByRole("button", { name: "Ajouter un repère" });
     fireEvent.click(add);
     expect(add).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("reperes-pointage")).toHaveTextContent("Au clavier : flèches 1 point, Maj + flèche 10 points, Entrée pour poser, Échap pour quitter.");
+    expect(screen.getByTestId("reperes-pointage")).toHaveTextContent("Clavier : flèches (Maj : 10 points), Entrée pour poser, Échap pour quitter.");
     // Touching the plan places it, where it was touched.
     const layer = screen.getByTestId("reperes-calque");
     layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500, x: 0, y: 0, toJSON: () => ({}) });
@@ -149,7 +149,7 @@ describe("what the window shows", () => {
     const head = await screen.findByTestId("reperes-decompte");
     expect(head).not.toHaveTextContent("Comptage par repères");
     expect(head).toHaveTextContent("Aucun repère");
-    const sentence = within(head).getByText("Posez un repère sur chaque objet : leur nombre devient une quantité que vous pouvez vérifier.");
+    const sentence = within(head).getByText("Posez un repère sur chaque objet à compter.");
     // The action first: the tools come right under « Aucun repère », before the sentence and « Page n vérifiée ».
     const add = within(screen.getByTestId("reperes-outils")).getByRole("button", { name: "Ajouter un repère" });
     const verify = within(head).getByRole("button", { name: "Page 7 vérifiée" });
@@ -168,7 +168,7 @@ describe("what the window shows", () => {
   it("tells a poste in metres that a mark locates it without changing its quantity", async () => {
     mount(double(view([], { summary: summary({ state: "none", unit: "m", counted: false }) })).reader);
     expect(await screen.findByTestId("reperes-decompte"))
-      .toHaveTextContent("Ce poste se mesure en m : un repère le situe sur le plan sans changer sa quantité.");
+      .toHaveTextContent("Poste mesuré en m : un repère le situe sans changer sa quantité.");
     expect(within(panel()).queryByRole("button", { name: /Page 7 vérifiée/ })).toBeNull();
   });
 

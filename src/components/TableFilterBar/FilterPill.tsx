@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { ChevronDownIcon, XIcon } from "lucide-react";
 
 import {
@@ -26,23 +27,10 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
   const selectedValues = isMultiSelect ? (value as string[]) : value ? [value as string] : [];
   const hasSelection = selectedValues.length > 0;
 
-  const getDisplayLabel = () => {
-    if (!hasSelection) return config.label;
-    if (isMultiSelect && selectedValues.length > 1) {
-      return `${config.label} (${selectedValues.length})`;
-    }
-    const selected = config.options.find((o) => o.value === selectedValues[0]);
-    return selected?.label ?? config.label;
-  };
-
-  const handleToggleMulti = (optionValue: string) => {
-    const current = value as string[];
-    if (current.includes(optionValue)) {
-      onChange(current.filter((v) => v !== optionValue));
-    } else {
-      onChange([...current, optionValue]);
-    }
-  };
+  const selectedLabels = selectedValues.flatMap((selected) => config.options.find((option) => option.value === selected)?.label ?? []);
+  // One choice reads as itself; several keep the filter's name, their number beside it.
+  const displayLabel = selectedValues.length === 1 ? selectedLabels[0] ?? config.label : config.label;
+  const choicesId = useId();
 
   return (
     <div className="filter-pill-container">
@@ -51,14 +39,16 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
       }}>
         <DropdownMenuTrigger
           className={`filter-pill ${hasSelection ? "filter-pill--active" : ""}`}
-          aria-label={`Filtrer par ${config.label}${hasSelection ? `, ${selectedValues.length} sélectionné(s)` : ""}`}
+          aria-label={`Filtrer par ${config.label}`}
+          aria-describedby={hasSelection ? choicesId : undefined}
         >
-          <span className="filter-pill__label">{getDisplayLabel()}</span>
+          <span className="filter-pill__label">{displayLabel}</span>
           {isMultiSelect && selectedValues.length > 1 && (
             <span className="filter-pill__count">{selectedValues.length}</span>
           )}
           <ChevronDownIcon aria-hidden="true" className="filter-pill__chevron" size={14} />
         </DropdownMenuTrigger>
+        {hasSelection ? <span id={choicesId} hidden>{selectedLabels.join(", ")}</span> : null}
 
         <DropdownMenuContent
           align="start"
@@ -79,47 +69,43 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
             </>
           )}
 
-          {isMultiSelect ? (
-            config.options.map((option) => (
-              <DropdownMenuCheckboxItem
-                key={option.value}
-                checked={selectedValues.includes(option.value)}
-                onCheckedChange={() => handleToggleMulti(option.value)}
-                className="min-h-10"
-              >
-                {option.label}
-              </DropdownMenuCheckboxItem>
-            ))
-          ) : (
-            <SingleChoices config={config} value={value} onChange={onChange} />
-          )}
+          <DropdownMenuGroup aria-label={`Options pour ${config.label}`}>
+            <FilterChoices config={config} value={value} onChange={onChange} />
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
   );
 }
 
-// The popup mounts its children on open. Keep the work of rendering long lists inside it.
-function SingleChoices({ config, value, onChange }: {
-  config: SelectFilterConfig;
-  value: FilterPillProps["value"];
-  onChange: FilterPillProps["onChange"];
-}) {
+/** The choices of one filter, inside its menu or as a group of « Filtres ». Mounted with the menu, so a long list costs nothing closed. */
+export function FilterChoices({ config, value, onChange }: Pick<FilterPillProps, "config" | "value" | "onChange">) {
+  if (config.type === "multi-select") {
+    const selected = value as string[];
+    return config.options.map((option) => (
+      <DropdownMenuCheckboxItem
+        key={option.value}
+        checked={selected.includes(option.value)}
+        onCheckedChange={() => onChange(selected.includes(option.value)
+          ? selected.filter((entry) => entry !== option.value)
+          : [...selected, option.value])}
+        className="min-h-10"
+      >
+        {option.label}
+      </DropdownMenuCheckboxItem>
+    ));
+  }
   if (config.options.length === 0 && config.emptyMessage) {
     return <DropdownMenuItem disabled>{config.emptyMessage}</DropdownMenuItem>;
   }
-  return (
-    <DropdownMenuGroup aria-label={`Options pour ${config.label}`}>
-      {config.options.map((option) => (
-        <DropdownMenuChoiceItem
-          key={option.value}
-          checked={option.value === value}
-          className="min-h-10"
-          onSelect={() => onChange(option.value === value ? "" : option.value)}
-        >
-          {option.label}
-        </DropdownMenuChoiceItem>
-      ))}
-    </DropdownMenuGroup>
-  );
+  return config.options.map((option) => (
+    <DropdownMenuChoiceItem
+      key={option.value}
+      checked={option.value === value}
+      className="min-h-10"
+      onSelect={() => onChange(option.value === value ? "" : option.value)}
+    >
+      {option.label}
+    </DropdownMenuChoiceItem>
+  ));
 }

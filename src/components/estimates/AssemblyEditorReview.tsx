@@ -2,10 +2,12 @@ import { useState } from "react";
 import { ChevronDown, MessageSquareText, Star } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ChoiceChips } from "@/components/ui/chips";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { saveAssemblyReviews, type EstimateAssemblyDetail } from "@/lib/estimates/assemblies-client";
 import { assemblyControls, awaitingReview, commonAssemblyChecks, reviewLabels } from "@/lib/estimates/assembly-review";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 
 const panels = {
@@ -13,6 +15,11 @@ const panels = {
   score: "Note interne",
   note: "Commentaire interne",
 };
+const NO_SCORE = "none";
+const scoreOptions = [
+  ...Array.from({ length: 11 }, (_, i) => ({ value: String(i), label: String(i) })),
+  { value: NO_SCORE, label: "Sans note" },
+];
 type Props = {
   assembly?: EstimateAssemblyDetail | null;
   dirty: boolean;
@@ -78,7 +85,7 @@ function ReviewPanel({ assembly, dirty, panel, close, priceIssue, timeIssue, onS
       await onSaved();
       close();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Enregistrement impossible.");
+      setError(userErrorMessage(cause, "Enregistrement impossible."));
       setBusy(false);
     }
   }
@@ -88,8 +95,8 @@ function ReviewPanel({ assembly, dirty, panel, close, priceIssue, timeIssue, onS
       <DialogContent size="md" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>{panels[panel]}</DialogTitle>
-          <DialogDescription>{panel === "checks" ? "Seule la validation autorise l’utilisation en devis." :
-            panel === "score" ? "Cette appréciation est indépendante de la validation." : "Cette remarque reste interne à l’équipe."}</DialogDescription>
+          {panel === "note" ? null : <DialogDescription>{panel === "checks" ? "Seule la validation autorise l’utilisation en devis." :
+            "Cette appréciation est indépendante de la validation."}</DialogDescription>}
         </DialogHeader>
         {locked && <p className="text-sm text-muted-foreground">{locked}</p>}
         {panel === "checks" && !dirty && (
@@ -105,21 +112,19 @@ function ReviewPanel({ assembly, dirty, panel, close, priceIssue, timeIssue, onS
             <strong>Contrôles manuels · {count}/3</strong>
             {assemblyControls.map(({ key, label, hint }) => (
               <label key={key} className="flex items-start gap-2">
-                <input type="checkbox" className="mt-1" aria-label={label}
+                <input type="checkbox" aria-label={label}
                   disabled={!checks[key] && ((key === "prices" && priceIssue) || (key === "time" && timeIssue))}
                   checked={checks[key]} onChange={e => setChecks({ ...checks, [key]: e.target.checked })} />
                 <span><strong>{label}</strong><span className="block text-muted-foreground">{hint}</span></span>
               </label>
             ))}
-            {!locked && <p className="text-xs text-muted-foreground">Dès le premier contrôle enregistré, le brouillon passe à « À vérifier ».</p>}
+            {!locked && <p className="text-xs text-muted-foreground">Le premier contrôle fait passer le brouillon à « À vérifier ».</p>}
           </>}
           {panel === "note" && <Textarea rows={5} aria-label="Commentaire interne" maxLength={1000}
             value={note} placeholder="Ajouter une remarque…" onChange={e => setNote(e.target.value)} />}
-          {panel === "score" && <div className="flex flex-wrap gap-1">
-            {Array.from({ length: 11 }, (_, i) => <Button type="button" key={i} size="icon-sm"
-              aria-pressed={score === i} variant={score === i ? "primary" : "outline"} onClick={() => setScore(i)}>{i}</Button>)}
-            <Button type="button" variant="ghost" aria-pressed={score === null} onClick={() => setScore(null)}>Sans note</Button>
-          </div>}
+          {panel === "score" && <ChoiceChips size="compact" label="Note interne sur dix" options={scoreOptions}
+            value={score === null ? NO_SCORE : String(score)}
+            onValueChange={value => setScore(value === NO_SCORE ? null : Number(value))} />}
         </fieldset>
         {error && <Alert variant="danger">{error}</Alert>}
         <DialogFooter className="flex-wrap gap-2">

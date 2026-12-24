@@ -130,7 +130,7 @@ export default async function PrintEstimatePage({
     return <section className="mx-auto my-8 max-w-3xl space-y-4">
       <h1 className="text-xl font-bold">{preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}</h1>
       {verified?.valid ? <>
-        <p>Ce document a été émis avec une annexe. Pour retrouver toutes les pages, imprimez le PDF original.</p>
+        <p>Émis avec une annexe : imprimez le PDF original pour avoir toutes les pages.</p>
         <EstimatePrintLayoutButton versionId={versionId} revision={version.content_revision} initialLayout={previewLayout.layout} locked />
       </> : <p>La copie émise ne peut pas être vérifiée. L’impression est indisponible.</p>}
     </section>;
@@ -217,27 +217,21 @@ export default async function PrintEstimatePage({
       <PrintTitle title={printTitle} />
       <div className="no-print z-10 -mx-4 md:sticky md:top-(--shell-top-offset) border-b border-border bg-surface/90 px-4 py-4 backdrop-blur-md sm:-mx-6 sm:px-6">
         <PageHeader
-          className="mx-auto mb-0 max-w-5xl sm:mb-0"
+          className="mb-0"
           breadcrumbs={[
             { label: "Affaires", href: "/dashboard/affaires" },
             ...(version.project_id && project?.name
               ? [{ label: project.name, href: `/dashboard/affaires/${version.project_id}` }]
               : []),
-            { label: `V${version.version_number}`, href: `/dashboard/estimates/${versionId}` },
-            { label: "Impression" },
+            { label: `${previewLayout.templateA && preliminaryOffer(version.exclusions).preliminary ? "Préchiffrage" : "Devis"} V${version.version_number}`, href: `/dashboard/estimates/${versionId}` },
           ]}
           title="Aperçu du document"
-          meta={
+          tag={<SealIntegrityBadge state={sealState} hashPrefix={sealHashPrefix} />}
+          description={
             <>
-              <span className="font-medium text-foreground-secondary">
-                {previewLayout.templateA && preliminaryOffer(version.exclusions).preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}
-              </span>
-              {version.status === "draft" && version.project_id && <OfferReferencesLink projectId={version.project_id}
-                versionId={versionId} number={version.version_number} />}
-              <SealIntegrityBadge state={sealState} hashPrefix={sealHashPrefix} />
-              <span className="text-muted-foreground">
-                Configuration : {layoutDescription}
-              </span>
+              Configuration : {layoutDescription}
+              {version.status === "draft" && version.project_id && <>{" · "}<OfferReferencesLink projectId={version.project_id}
+                versionId={versionId} number={version.version_number} /></>}
             </>
           }
           actions={

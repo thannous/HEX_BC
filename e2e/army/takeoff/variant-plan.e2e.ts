@@ -59,7 +59,7 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
     });
     expect(authored.status).toBe(200);
     await app.open(planPath);
-    await page.getByRole("link", { name: item.title, exact: true }).click();
+    await page.getByRole("link", { name: `Détail de « ${item.title} » sur le plan`, exact: true }).click();
     const detail = page.getByTestId("poste-detail");
     await detail.getByRole("button", { name: `Retenir le comptage vérifié (1 ${item.unit})`, exact: true }).click();
     await expect(detail).toContainText("Comptage vérifié retenu");
@@ -138,10 +138,13 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
   await gate.getByRole("button", { name: "Fermer", exact: true }).click();
   expect((await readEstimate(browser, variant.id)).version.status).toBe("draft");
   await app.open(variantPath);
+  await page.getByTestId("estimate-detail-more-actions").click();
   await page.getByRole("link", { name: "Comparer", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Montants par version" })).toContainText(/150,00\s*€/);
-  await expect(page.getByText("Écart net HT", { exact: true })).toBeVisible();
-  await expect(page.locator("dd").filter({ hasText: /\+40,00\s*€/ })).toBeVisible();
+  const amounts = page.getByRole("region", { name: "Montants par version", exact: true });
+  await expect(amounts.getByRole("columnheader", { name: "Écart", exact: true })).toBeVisible();
+  // The net HT of the reference, of the variant, then what separates them.
+  await expect(amounts.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "HT net", exact: true }) }))
+    .toContainText(/150,00\s*€\s*190,00\s*€\s*\+40,00\s*€/);
   const comparison = await app.screenshot("variante-equipements-ecart-ht");
   const openedProofs = new Map<string, string>();
   for (const item of equipment.filter(({ option }) => option)) {
@@ -150,7 +153,8 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
     await expect(link).toContainText(fileName);
     await expect(link).toHaveAttribute("href", new RegExp(`reponse=${answerId}`));
     await expect(link).toHaveAttribute("href", new RegExp(`versionId=${variant.id}`));
-    await expect(page.getByRole("listitem").filter({ hasText: `p. ${item.page} · Comptage envoyé` })).toContainText("Deux versions");
+    // The proof's own entry, the last one: the changed line that holds it is a list entry too.
+    await expect(page.getByRole("listitem").filter({ hasText: `p. ${item.page} · Comptage envoyé` }).last()).toContainText("Deux versions");
     await link.click();
     const detail = page.getByTestId("poste-detail");
     await expect(detail.getByRole("img", { name: `${fileName}, page ${item.page}`, exact: true })).toBeVisible({ timeout: 30_000 });

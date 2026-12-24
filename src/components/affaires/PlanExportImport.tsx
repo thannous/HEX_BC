@@ -3,18 +3,20 @@
 import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
 import { AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES, AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL } from "@/lib/affaires/intake";
 import { matchDaluxFiles, readDaluxFileList, type DaluxFileListRow } from "@/lib/affaires/dalux-file-list";
 import { applyPlanFolderChoices, groupPlanRepresentations, inspectPlanExport, planExportFolder, reconcilePlanSelection, type PlanExportFile } from "@/lib/affaires/plan-export-inventory";
 import { PLAN_EXPORT_SOURCES, type PlanExportOrigin, type PlanExportSource } from "@/lib/affaires/plan-export-origin";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type Props = {
   disabled: boolean;
   onImport: (files: File[], origins: ReadonlyMap<File, PlanExportOrigin>) => Promise<boolean>;
 };
 const inputClass = "block max-w-full rounded-control border border-border bg-surface px-2 py-1 text-sm";
-const message = (error: unknown) => error instanceof Error ? error.message : "Impossible de lire la sélection.";
+const message = (error: unknown) => userErrorMessage(error, "Impossible de lire la sélection.");
 const rowLabel = (row: DaluxFileListRow) => [row.folder, row.name, row.sheetNumber,
   row.daluxVersion && `Version Dalux ${row.daluxVersion}`, row.declaredRevision && `Indice ${row.declaredRevision}`].filter(Boolean).join(" · ");
 
@@ -161,9 +163,8 @@ export function PlanExportImport({ disabled, onImport }: Props) {
   }
 
   return (
-    <details className="my-4 rounded-control border border-border bg-surface px-4 py-2">
-      <summary className="cursor-pointer text-sm font-medium">Importer des plans CAO ou Dalux</summary>
-      <fieldset disabled={disabled || busy} className="mt-4 space-y-4">
+    <Disclosure label="Importer des plans CAO ou Dalux" className="my-4">
+      <fieldset disabled={disabled || busy} className="space-y-4">
         <legend className="sr-only">Import de plans</legend>
         <div>
           <label htmlFor={id + "-source"} className="block text-sm font-medium">Origine des plans</label>
@@ -238,6 +239,6 @@ export function PlanExportImport({ disabled, onImport }: Props) {
       </fieldset>
       {busy && <p role="status" className="text-sm">Lecture de la sélection en cours…</p>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </details>
+    </Disclosure>
   );
 }

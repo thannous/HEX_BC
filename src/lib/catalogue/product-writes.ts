@@ -272,7 +272,7 @@ export async function updateProduct(input: UpdateProductInput) {
       throw conflict(PRODUCT_UNIT_HAS_PACKAGINGS_MESSAGE, undefined, PRODUCT_UNIT_HAS_PACKAGINGS);
     }
     if (error.message.includes("REFERENCE_PRICE_VALIDATION_REQUIRED")) {
-      throw conflict("Le prix de référence doit être validé depuis « Examiner le prix ». Une référence validée ne peut pas changer d’unité sans nouvelle validation.");
+      throw conflict("Le prix de référence doit être validé avec « Examiner ». Une référence validée ne peut pas changer d’unité sans nouvelle validation.");
     }
     throw (await importUndoRefusal(writer, error))
       ?? catalogueStatusError(error) ?? mapSupabaseError(error, "Impossible de mettre à jour le produit.");

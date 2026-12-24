@@ -13,11 +13,13 @@ import { INTAKE_TRANSCRIPTION_MODEL, INTAKE_TRANSCRIPTION_REASONING_EFFORT } fro
 
 const batchCeiling = (ceiling: string) => `Plafond de ${ceiling} pour tout le lot, facturé sur votre compte OpenAI.`;
 
-export function IntakeAiControls({ projectId, retry = false, driveOnly = false, briefOnly = false, disabled, submitLabel, onSubmit }: {
+export function IntakeAiControls({ projectId, retry = false, driveOnly = false, briefOnly = false, quiet = false, disabled, submitLabel, onSubmit }: {
   projectId: string;
   retry?: boolean;
   driveOnly?: boolean;
   briefOnly?: boolean;
+  /** Beside a screen's own main action. */
+  quiet?: boolean;
   disabled?: boolean;
   submitLabel: string;
   onSubmit: (choice: IntakeAiChoice) => void;
@@ -41,7 +43,7 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
     <Button type="button" variant="link" onClick={() => setRetryLoad(value => value + 1)}>Réessayer</Button>
   </p>;
   if (!data) return retry ? <p role="status">Chargement des réglages IA…</p>
-    : <Button type="button" loading>{submitLabel}</Button>;
+    : <Button type="button" variant={quiet ? "outline" : "primary"} loading>{submitLabel}</Button>;
 
   const reviewByRules = driveOnly && retry && !data.decisionsSelected;
   const allowRules = !retry || data.decisionsSelected || reviewByRules;
@@ -55,12 +57,12 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
 
   const transcriptionNotice = source && data.sources[source]?.models?.some(
     (model) => model.id === INTAKE_TRANSCRIPTION_MODEL && model.reasoningEfforts.includes(INTAKE_TRANSCRIPTION_REASONING_EFFORT),
-  ) ? "Les images et les PDF scannés sont transcrits avec cette source, sur GPT‑6.3 Astra avec un effort élevé."
-    : "La transcription des images et des PDF scannés nécessite GPT‑6.3 Astra avec un effort élevé sur cette source.";
+  ) ? "Images et PDF scannés sont transcrits avec cette source."
+    : "Images et PDF scannés non transcrits : il faut GPT‑6.3 Astra, effort élevé.";
   if (!retry) {
     return (
       <>
-        <Button type="button" disabled={!choice} loading={disabled}
+        <Button type="button" variant={quiet ? "outline" : "primary"} disabled={!choice} loading={disabled}
           onClick={() => { if (choice) onSubmit(choice); }}>{submitLabel}</Button>
         {choice?.source === "personal_api_key" && <p className="basis-full text-xs text-muted-foreground">
           {!briefOnly && transcriptionNotice} {batchCeiling(formatAiCeiling(aiCeiling("documentBatch", data.sources.personal_api_key)))}
@@ -81,13 +83,14 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
       sourcePicker={{ label: "Source de l’IA", rulesOnlyLabel: reviewByRules ? "Règles du dossier" : allowRules ? "Sans source personnelle" : undefined }}
       keyCeiling={{ nanoUsd: aiCeiling("documentBatch", data.sources.personal_api_key), message: batchCeiling }}
     />}
-    {driveOnly && <p className="text-sm">MergeOne relira les fichiers actuels dans Drive et conservera les classements manuels.
-      {" "}Les copies de métré et les lignes de chiffrage déjà importées resteront inchangées.</p>}
+    {driveOnly && <p className="text-sm">Les fichiers Drive seront relus. Vos classements, copies de métré et lignes importées restent inchangés.</p>}
     {!choice ? <p role="status" className="text-sm text-muted-foreground">Choisissez une source IA disponible ou vérifiez vos réglages dans Mon profil.</p>
-      : reviewByRules && !personalAi ? <p className="text-sm text-muted-foreground">Le classement utilise les règles du dossier, sans IA ni nouvelle transcription. Vérifiez la catégorie proposée après la relecture.</p>
+      : reviewByRules && !personalAi ? <p className="text-sm text-muted-foreground">Classement par règles, sans IA. Vérifiez la catégorie proposée.</p>
       : <p className="text-sm text-muted-foreground">
-      {data.decisionsSelected ? "Le classement des pièces utilise l’API Decisions du serveur. " : personalAi ? "Le classement des pièces utilise ces réglages. " : "Le classement s’appuie sur les règles du dossier. "}
-      {!driveOnly && (personalAi ? "La préparation du brief par ce lot utilise ces réglages. " : "La préparation du brief se fait sans source personnelle. ")}
+      {personalAi && !data.decisionsSelected && !driveOnly ? "Le classement des pièces et la préparation du brief par ce lot utilisent ces réglages. " : <>
+        {data.decisionsSelected ? "Classement des pièces par Decisions. " : personalAi ? "Le classement des pièces utilise ces réglages. " : "Le classement s’appuie sur les règles du dossier. "}
+        {!driveOnly && (personalAi ? "La préparation du brief par ce lot utilise ces réglages. " : "La préparation du brief se fait sans source personnelle. ")}
+      </>}
       {personalAi && transcriptionNotice}
     </p>}
     <Button type="button" disabled={disabled || !choice} onClick={() => { if (choice) onSubmit(choice); }}>{submitLabel}</Button>
@@ -111,7 +114,6 @@ export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstA
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{count === 1 ? `1 pièce à ${action}.` : `${count} pièces à ${action} avec les mêmes réglages.`}</DialogDescription>
       </DialogHeader>
-      {firstAnalysis && <p>Les catégories proposées resteront à vérifier avant validation.</p>}
       <IntakeAiControls projectId={projectId} retry={!firstAnalysis || driveOnly} driveOnly={driveOnly} submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l’analyse"} onSubmit={onSubmit} />
     </DialogContent>
   </Dialog>;

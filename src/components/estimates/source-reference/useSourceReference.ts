@@ -54,7 +54,7 @@ export function useSourceReference(scope: SourceReferenceScope, initialReview: S
       setStorageError(null);
       return true;
     } catch {
-      setStorageError("La reprise après rechargement est indisponible dans cet onglet. Réactivez le stockage de session puis réessayez ; aucune nouvelle demande ne sera envoyée tant que son intention ne peut pas être conservée.");
+      setStorageError("Cet onglet ne garde pas les demandes. Autorisez le stockage du navigateur, puis réessayez.");
       return false;
     }
   }
@@ -86,11 +86,11 @@ export function useSourceReference(scope: SourceReferenceScope, initialReview: S
     try { await work(op.controller.signal, current); }
     catch (error) {
       if (current()) setFailure({ kind, code: error instanceof SourceReferenceRequestError ? error.code : null,
-        message: error instanceof SourceReferenceRequestError ? error.message : kind === "pdf" ? "Source indisponible. La copie conservée n’a pas pu être vérifiée. Réessayez." : "La demande n’a pas pu être vérifiée. Réessayez avec la même intention." });
+        message: error instanceof SourceReferenceRequestError ? error.message : kind === "pdf" ? "Copie non vérifiée. Réessayez." : "Demande non vérifiée. Reprenez-la." });
     } finally {
       clearTimeout(deadline);
       if (operation.current?.id === op.id) {
-        if (timedOut) setFailure({ kind, code: null, message: "Le serveur n’a pas répondu à temps. Votre intention est conservée ; reprenez la même demande pour vérifier son résultat." });
+        if (timedOut) setFailure({ kind, code: null, message: "Pas de réponse à temps. Reprenez la demande pour connaître son résultat." });
         operation.current = null;
         setBusy(null);
       }
@@ -118,7 +118,7 @@ export function useSourceReference(scope: SourceReferenceScope, initialReview: S
       let saved: SourceReferenceIntent;
       try { saved = readSourceReferenceIntent(scope); }
       catch {
-        setStorageError("La reprise conservée est illisible ou le stockage de session est indisponible. Aucune demande n’a été envoyée.");
+        setStorageError("Demande conservée illisible. Rien n’a été envoyé.");
         setBusy(null);
         return;
       }
@@ -153,7 +153,7 @@ export function useSourceReference(scope: SourceReferenceScope, initialReview: S
       const previous = intentRef.current;
       if (previous.confirmation) return;
       if (documentId && previous.preparation && !previous.copyId) {
-        setFailure({ kind: "prepare", code: null, message: "Une préparation attend son résultat. Reprenez-la ou abandonnez explicitement cette intention avant de choisir un autre document." });
+        setFailure({ kind: "prepare", code: null, message: "Une préparation attend son résultat. Reprenez-la ou abandonnez-la avant de choisir un autre document." });
         return;
       }
       const request = documentId ? { documentId, expectedRevision: reviewRef.current.revision, preparationKey: crypto.randomUUID() } : previous.preparation;

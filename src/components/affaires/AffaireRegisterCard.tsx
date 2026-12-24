@@ -1,5 +1,7 @@
 "use client";
 
+import { createPortal } from "react-dom";
+
 import { JourneySectionHeader } from "@/components/journey/JourneyPage";
 import { Badge } from "@/components/ui/badge";
 import { RegisterCard, RegisterCardNote } from "@/components/ui/register-card";
@@ -10,7 +12,7 @@ import { RegisterExportActions } from "./register/RegisterExportActions";
 import { RegisterFiltersBar } from "./register/RegisterFiltersBar";
 import { RegisterPagination } from "./register/RegisterPagination";
 import { RegisterSubmissionBlockers } from "./register/RegisterSubmissionBlockers";
-import { RegisterSummaryCards } from "./register/RegisterSummaryCards";
+import { RegisterNonSupplied } from "./register/RegisterSummaryCards";
 import { RegisterTimeline } from "./register/RegisterTimeline";
 import { RegisterTransitionDialog } from "./register/RegisterTransitionDialog";
 import type { AffaireRegisterCardProps } from "./register/registerTypes";
@@ -28,6 +30,8 @@ export function AffaireRegisterCard({
   errorMessage,
   versionId,
   timelineEvents = EMPTY_TIMELINE_EVENTS,
+  actionsTarget,
+  onOpenChecks,
   ...props
 }: Readonly<AffaireRegisterCardProps>) {
   const controller = useAffaireRegisterCardController({
@@ -53,20 +57,25 @@ export function AffaireRegisterCard({
   const summary = controller.effectiveSummary;
   const hasPages = Boolean(page?.filters.cursor || page?.nextCursor);
   const canAdd = !isReadOnly && !controller.isFormExpanded;
+  const nonSupplied = !controller.isLoading && summary?.nonSupplied?.length ? summary.nonSupplied : null;
+  const actions = <>
+    {canAdd && <RegisterAddPointButton onOpen={() => controller.setIsFormExpanded(true)} />}
+    <RegisterExportActions projectId={props.projectId} versionId={versionId} onOpenChecks={onOpenChecks} />
+  </>;
+  const inHead = actionsTarget !== undefined;
 
   return (
     <section className="affaire-register" aria-label="Points à traiter"
       aria-busy={controller.isFilterPending || controller.isMutationPending}>
-      <JourneySectionHeader
+      {actionsTarget ? createPortal(actions, actionsTarget) : null}
+      {/* The page's head holds the section's name and its actions: this one shows only what is left to say. */}
+      {inHead && !isReadOnly && !nonSupplied ? <h2 className="sr-only">Points à traiter</h2> : <JourneySectionHeader
         title="Points à traiter"
         titleHidden
         tag={isReadOnly ? READ_ONLY_TAG : null}
-        context={!controller.isLoading && summary ? <RegisterSummaryCards projectId={props.projectId} summary={summary} /> : null}
-        actions={<>
-          {canAdd && <RegisterAddPointButton onOpen={() => controller.setIsFormExpanded(true)} />}
-          <RegisterExportActions projectId={props.projectId} versionId={versionId} />
-        </>}
-      />
+        context={nonSupplied ? <RegisterNonSupplied projectId={props.projectId} items={nonSupplied} /> : null}
+        actions={inHead ? undefined : actions}
+      />}
       <RegisterCard
         flush
         footer={page && hasPages ? (
@@ -85,7 +94,6 @@ export function AffaireRegisterCard({
             versionId={versionId}
             isMutationPending={controller.isMutationPending}
             canCreateEntry={controller.canCreateEntry}
-            formHint={controller.formHint}
             formReadinessMessage={controller.formReadinessMessage}
             scopeHelpMessage={controller.scopeHelpMessage}
             onToggleExpanded={controller.setIsFormExpanded}
@@ -129,9 +137,6 @@ export function AffaireRegisterCard({
             onOpenTransitionDialog={controller.openTransitionDialog}
           />
         )}
-        {controller.inlineFeedback ? (
-          <RegisterCardNote role="status" className="text-foreground-secondary">{controller.inlineFeedback.message}</RegisterCardNote>
-        ) : null}
         {timelineEvents.length > 0 ? <RegisterTimeline timelineEvents={timelineEvents} /> : null}
       </RegisterCard>
       <RegisterTransitionDialog

@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import { lineConfidence, type QuantityConfidenceLevel } from "@/lib/takeoff/quantity-review-policy";
 
 import {
@@ -39,6 +40,7 @@ import {
   DEFAULT_LOW_CONFIDENCE_THRESHOLD,
   type ApplyGuardBlockReason,
 } from "@/lib/takeoff/guards";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import { targetedReviewLines } from "@/lib/takeoff/targeted-review";
 import { isUndecidedHypothesis } from "@/lib/takeoff/hypothesis";
 import { exclusionReasonText } from "@/lib/takeoff/comparison-selection";
@@ -152,7 +154,8 @@ function matchesFilters(item: ReviewItem, filters: ReviewTableFilters, anomalyCo
   if (query && !item.designation.toLowerCase().includes(query)) return false;
 
   if (filters.inclusion === "included" && item.is_excluded) return false;
-  if (filters.inclusion === "excluded" && !item.is_excluded) return false;
+  if (filters.inclusion === "awaiting" && !takeoffArrivalReview(item)) return false;
+  if (filters.inclusion === "excluded" && (!item.is_excluded || takeoffArrivalReview(item))) return false;
 
   if (filters.verification === "verified" && !item.is_verified) return false;
   if (filters.verification === "unverified" && item.is_verified) return false;
@@ -235,7 +238,7 @@ function AnomalyDetails({
         render={
           <button
             type="button"
-            aria-label={`${countLabel} pour ${designation || "cet item"} : voir le détail`}
+            aria-label={`${countLabel} pour ${designation || "cette ligne"} : voir le détail`}
             className="review-state typo-data rounded-tag hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           />
         }
@@ -600,7 +603,7 @@ export default function TakeoffReviewTable({
       <div
         className="review-table-scroll"
         role="region"
-        aria-label="Items extraits"
+        aria-label="Lignes du métré"
         tabIndex={0}
       >
         <table role="grid" className="register-table" data-register="synthese">
@@ -633,7 +636,7 @@ export default function TakeoffReviewTable({
             {filteredItems.length === 0 ? (
               <tr>
                 <td colSpan={8 + Number(showCategory) + Number(showSource)} className="text-center text-sm text-muted-foreground">
-                  Aucun item ne correspond aux filtres.
+                  Aucune ligne pour ces filtres.
                 </td>
               </tr>
             ) : (
@@ -647,12 +650,14 @@ export default function TakeoffReviewTable({
                 // The row's state is said in its « Statut » cell, not by a tinted row: whether the line is included, then
                 // whether it is verified (a line can be both excluded and verified), then a failed save beside them,
                 // which hides neither.
-                const inclusion: StateSignKind = isExcluded ? "manual" : item.is_verified ? "validated" : "proposed";
+                // A line nobody decided yet waits for its inclusion: « Exclu » is said of the lines someone set aside.
+                const arrival = takeoffArrivalReview(item);
+                const inclusion: StateSignKind = arrival ? "proposed" : isExcluded ? "manual" : item.is_verified ? "validated" : "proposed";
 
                 return (
                   <tr
                     key={item.id}
-                    className={isExcluded ? "text-muted-foreground" : undefined}
+                    className={isExcluded && !arrival ? "text-muted-foreground" : undefined}
                     data-selected={selectedIds.has(item.id) ? "" : undefined}
                   >
                     <td>
@@ -685,11 +690,7 @@ export default function TakeoffReviewTable({
                         inputClassName="review-cell-input"
                       />
                       {item._saving && (
-                        <span
-                          role="status"
-                          aria-label="Sauvegarde en cours"
-                          className="ml-1 inline-block size-3 animate-spin rounded-full border border-info border-t-transparent motion-reduce:animate-none"
-                        />
+                        <Spinner aria-label="Enregistrement en cours" className="ml-1 inline-block size-3 text-info" />
                       )}
                       </div>
                     </td>
@@ -699,6 +700,7 @@ export default function TakeoffReviewTable({
                         cell={{ rowId: item.id, columnKey: "quantity" }}
                         navigation={navigation}
                         value={item.quantity}
+                        formatDisplayValue={(value) => String(value ?? "").replace(".", ",")}
                         onChange={(val) => {
                           const num = parseFloat(val);
                           if (Number.isFinite(num)) {
@@ -777,7 +779,7 @@ export default function TakeoffReviewTable({
                       <span className="flex min-w-0 items-center gap-2">
                         <span className="review-state">
                           <StateSign kind={inclusion} />
-                          {isExcluded ? "Exclu" : "Inclus"}
+                          {arrival ? "À inclure" : isExcluded ? "Exclu" : "Inclus"}
                           {item.is_verified ? <span>· Vérifié</span> : null}
                         </span>
                         {item._error ? (
@@ -788,7 +790,7 @@ export default function TakeoffReviewTable({
                         ) : null}
                         {isExcluded && item.exclusion_reason ? (
                           <OneLine className="max-w-[14rem] text-xs text-muted-foreground">
-                            {`Motif : ${exclusionReasonText(item.exclusion_reason)}`}
+                            {arrival ? arrival.reason : `Motif : ${exclusionReasonText(item.exclusion_reason)}`}
                           </OneLine>
                         ) : null}
                       </span>
@@ -800,7 +802,7 @@ export default function TakeoffReviewTable({
                         <Button
                           variant="link"
                           size="xs"
-                          aria-label={`Inclure ${item.designation || "cet item"}`}
+                          aria-label={`Inclure ${item.designation || "cette ligne"}`}
                           onClick={() => onIncludeItems([item.id])}
                         >
                           Inclure
@@ -809,7 +811,7 @@ export default function TakeoffReviewTable({
                         <Button
                           variant="link"
                           size="xs"
-                          aria-label={`Exclure ${item.designation || "cet item"}`}
+                          aria-label={`Exclure ${item.designation || "cette ligne"}`}
                           onClick={() => onExcludeItems([item.id])}
                         >
                           Exclure

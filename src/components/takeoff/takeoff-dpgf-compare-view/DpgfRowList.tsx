@@ -12,7 +12,7 @@ import {
   STATUS_LABELS,
   STATUS_SIGN,
 } from "@/components/takeoff/takeoff-dpgf-compare-view/constants";
-import { formatNumber, formatPercent } from "@/components/takeoff/takeoff-dpgf-compare-view/utils";
+import { formatNumber, formatSignedPercent } from "@/components/takeoff/takeoff-dpgf-compare-view/utils";
 
 type DpgfRowListProps = {
   filteredRows: TakeoffDpgfComparisonRow[];
@@ -51,7 +51,7 @@ const DpgfRow = memo(function DpgfRow({ row, selected, onSelectRow }: Readonly<{
       <td data-figure="">{quantity(row.dpgf_quantity, row.dpgf.unit)}</td>
       <td data-figure="">{quantity(measured, row.quantity_unit)}</td>
       <td data-figure="">
-        {row.delta_absolute === null ? "—" : `${formatNumber(row.delta_absolute)} · ${formatPercent(row.delta_percent)}`}
+        {row.delta_absolute === null ? "—" : `${formatNumber(row.delta_absolute)} · ${formatSignedPercent(row.delta_percent)}`}
       </td>
       <td data-figure="">{row.proofs.length}</td>
       <td>

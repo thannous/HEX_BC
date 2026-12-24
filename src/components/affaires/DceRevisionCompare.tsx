@@ -76,9 +76,8 @@ export function DceRevisionCompare({row, inventory, selection, url, choose, disa
             </div>;
           })}
         </div>
-        {!distinct && <p>Si vous retenez une seule pièce, les autres versions retenues ou à vérifier passent dans « Pour information ».
-          Les vérifications demandées manuellement restent ouvertes.
-          Les originaux et les métrés existants sont conservés.</p>}
+        {!distinct && <p>Si vous ne retenez qu’une pièce, les autres passent dans « Pour information » ; vos vérifications restent
+          ouvertes. Originaux et métrés sont conservés.</p>}
       </div>}
     </div>
   );

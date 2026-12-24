@@ -45,6 +45,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
   const body = panel.getByLabel("Message", { exact: true });
   const prepare = async () => {
     await open(`/dashboard/estimates/${version}`);
+    await screen.getByTestId("estimate-detail-more-actions").click();
     await screen.getByTestId("prepare-client-mail").click();
     await expect(subject).toBeVisible();
   };
@@ -94,8 +95,8 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
 
   // 3. The company's template, written by its admin, with its preview on invented data.
   await open("/dashboard/admin");
-  await screen.getByRole("link", /Mail client/).click();
-  await expect(screen.getByRole("heading", "Mail client", { level: 1 })).toBeVisible();
+  await screen.getByRole("link", /E-mail client/).click();
+  await expect(screen.getByRole("heading", "E-mail client", { level: 1 })).toBeVisible();
   await waitForHydration(browser);
   await screen.getByRole("tab", "Devis", { exact: true }).click();
   await screen.getByLabel("Objet", { exact: true }).fill("Société – {affaire}");
@@ -106,7 +107,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
 
   // 4. The member's own signature in « Mon profil »; the company's subject is followed there.
   await open("/dashboard/profile#mail-client");
-  const section = screen.getByRole("region", "Mail client des devis", { exact: true });
+  const section = screen.getByRole("region", "E-mail client", { exact: true });
   await section.getByRole("tab", "Devis", { exact: true }).click();
   await expect(section.getByLabel("Objet", { exact: true })).toHaveValue("Société – {affaire}");
   await expect(section.getByText("De l’entreprise", { exact: true })).toBeVisible();

@@ -55,9 +55,12 @@ it("conserve la même intention après une réponse 200 illisible et retrouve la
   await user.click(await screen.findByRole("checkbox",{name:"Conserver cette ligne et sa quantité comme saisie"}));
   await user.click(await screen.findByRole("button",{name:"Confirmer la sélection"}));
   await screen.findByRole("button",{name:"Retrouver le reçu"});
+  expect(screen.getAllByText(/La réponse est incertaine/)).toHaveLength(1);
   first.unmount();
   render(<VerticalSendDialog projectId={project} disabled={false} readOnly={false} />);
   await user.click(screen.getByRole("button",{name:"Envoyer les liaisons verticales au devis"}));
+  // Reopened, the dialog still says why it offers no part to choose.
+  expect(await screen.findByText(/La réponse est incertaine/)).toBeTruthy();
   await user.click(await screen.findByRole("button",{name:"Retrouver le reçu"}));
   await screen.findByText("Ligne et quantité conservées comme saisie");
   expect(screen.getByText(/Usage : achat/)).toBeTruthy();

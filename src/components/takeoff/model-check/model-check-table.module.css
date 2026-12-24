@@ -14,7 +14,7 @@
     .longTable > .batch:nth-child(n + 4 of .batch):not([data-table-end]) {
       content-visibility: auto;
       contain-intrinsic-block-size: auto calc(
-        var(--rows) * var(--observed-row-size, (1.25rem + 2 * var(--density-cell-py) + 1px)) - 1px
+        var(--rows) * var(--observed-row-size, (var(--workspace-row-block-size) + 1px)) - 1px
       );
     }
 
@@ -24,7 +24,7 @@
       table-layout: fixed;
     }
 
-    .longTable :is(td, th) { overflow-wrap: anywhere; }
+    .longTable :is(td, th) { overflow-wrap: anywhere; white-space: normal; }
     .longTable tr > :nth-child(2) { width: 12%; }
     .longTable tr > :nth-child(3) { width: 12%; }
     .longTable tr > :nth-child(4) { width: 11%; }

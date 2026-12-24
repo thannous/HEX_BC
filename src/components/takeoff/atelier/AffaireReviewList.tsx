@@ -113,7 +113,7 @@ export function AffaireReviewList({
   return <div className="journey-page">
     {pilot}
     <AffairePageHead projectId={projectId} projectName={name} parents={[{ label: <UiText value="Métrés" />, href: metres }]}
-      title="Revue de l’affaire" stage="Étude"
+      title="Revue de l’affaire"
       context={acceptedAmount !== null ? <>Montant validé <span className="typo-data">{acceptedAmount} HT</span></> : undefined}
       actions={<>
         {canAddPoste ? (

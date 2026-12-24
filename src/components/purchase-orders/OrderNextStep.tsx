@@ -3,6 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 
 import { usePurchaseOrderStatusUpdate } from "@/components/PurchaseOrderStatusUpdater";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,28 +49,28 @@ export function OrderStatusShortcuts({ orderId, reference, status }: Readonly<{ 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {toDraft ? (
-        <Button variant="outline" size="sm" type="button" loading={saving && !canceling}
+        <Button variant="outline" type="button" loading={saving && !canceling}
           onClick={() => { setCancelTried(false); void update("draft"); }}>
           {toDraft}
         </Button>
       ) : null}
       {canCancel ? (
-        <Button variant="ghost" size="sm" type="button" className="text-danger hover:text-danger" disabled={saving}
+        <Button variant="ghost" type="button" className="text-danger hover:text-danger" disabled={saving}
           onClick={() => setCanceling(true)}>
           Annuler le bon…
         </Button>
       ) : null}
-      {error && !canceling && !cancelTried ? <p role="alert" className="w-full text-sm text-danger">{error}</p> : null}
+      {error && !canceling && !cancelTried ? <Alert variant="danger">{error}</Alert> : null}
       {canceling ? (
         <Dialog open onOpenChange={(open) => { if (!open) setCanceling(false); }}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{`Annuler le bon ${reference}`}</DialogTitle>
               <DialogDescription>
-                Le bon reste lisible, annulé : il n’est plus à envoyer ni à confirmer. Vous pourrez le rouvrir en brouillon.
+                Vous pourrez le rouvrir en brouillon.
               </DialogDescription>
             </DialogHeader>
-            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+            {error ? <Alert variant="danger">{error}</Alert> : null}
             <DialogFooter>
               <DialogClose render={<Button variant="outline" size="lg" type="button" />}>Garder le bon</DialogClose>
               <Button

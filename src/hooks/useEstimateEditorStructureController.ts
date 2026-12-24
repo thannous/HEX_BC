@@ -44,6 +44,7 @@ import {
   placeInOrder,
   resolveTopLevelItemIds,
 } from "@/lib/estimates/editor-item-tree";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 function isPersistedAssemblyInsertion(error: unknown, versionId: string) {
   if (typeof error !== "object" || error === null || !("code" in error) ||
@@ -832,7 +833,7 @@ export function useEstimateEditorStructureController({
       try { await commit(historyScope, value); return isCurrentHistoryMutation(historyScope, context); }
       catch (error) {
         if (isCurrentHistoryMutation(historyScope, context)) {
-          (context?.reportError ?? reportError)(error instanceof Error ? error.message : "Impossible de rétablir la quantité de l’ouvrage.");
+          (context?.reportError ?? reportError)(userErrorMessage(error, "Impossible de rétablir la quantité de l’ouvrage."));
         }
         throw error;
       } finally { finishMutation(historyScope); }
@@ -843,7 +844,7 @@ export function useEstimateEditorStructureController({
       pushHistoryCommand({ label: "resize-assembly", undo: context => replay(previousQuantity, context), redo: context => replay(quantity, context) });
     } catch (error) {
       if (isCurrentMutation(scope)) {
-        if (!handleVersionConflict(error, { persistDraft: true })) reportError(error instanceof Error ? error.message : "Quantité non enregistrée.");
+        if (!handleVersionConflict(error, { persistDraft: true })) reportError(userErrorMessage(error, "Quantité non enregistrée."));
       }
       throw error;
     } finally { finishMutation(scope); }

@@ -1,5 +1,6 @@
 import { DpgfStepper } from "@/components/DpgfStepper";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageLayout } from "@/components/layout/page-layout";
 import { MappingWizard } from "@/components/mappings/MappingWizard";
 
 type DashboardMappingsPageProps = {
@@ -25,11 +26,10 @@ export default async function DashboardMappingsPage({ searchParams }: DashboardM
   const importId = resolveImportId(resolvedSearchParams?.import_id);
 
   return (
-    <div className="animate-fade-in">
-      <PageHeader title="Mapping DPGF" />
+    <PageLayout className="animate-fade-in" header={<PageHeader title="Colonnes de la DPGF" />}>
       <DpgfStepper importId={importId} />
 
       <MappingWizard initialImportId={importId} />
-    </div>
+    </PageLayout>
   );
 }

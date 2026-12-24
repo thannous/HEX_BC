@@ -11,7 +11,8 @@ import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import type { ImagePoint } from "@/lib/affaires/plan-revision-overlay";
 import { downloadBlob } from "@/lib/browser-download";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
-import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { formatDecimal, QUANTITY_FORMAT } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { openPlanPdf, inspectPlanPage } from "@/lib/takeoff/plan-pdf-client";
 import { assembleSheets, assemblyLength, type SheetJoin } from "@/lib/takeoff/sheet-assembly";
 import { formatSheetScaleDenominator, SHEET_SCALE_INPUT_HINT, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
@@ -186,7 +187,7 @@ function AssemblyCanvas({
         setMessage("Réseau et repères ajoutés au dossier.");
       } else downloadBlob(file, file.name);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Enregistrement impossible.");
+      setMessage(userErrorMessage(e, "Enregistrement impossible."));
     } finally {
       setBusy(false);
     }
@@ -194,7 +195,7 @@ function AssemblyCanvas({
   return (
     <section className="space-y-2" aria-label="Réseau assemblé">
       <p>
-        Raccords vérifiés · écarts {assembly.residuals.map((v) => v.toFixed(3) + " m").join(", ")}. Cliquez
+        Raccords vérifiés · écarts {assembly.residuals.map((v) => formatDecimal(v, 3) + " m").join(", ")}. Cliquez
         pour tracer le réseau.
       </p>
       <PlanViewport label="Feuilles assemblées">
@@ -321,7 +322,7 @@ export function PlanSheetAssembly({
       setWhich(0);
       setBase(formatSheetScaleDenominator(loaded[0].denominator));
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Lecture impossible.");
+      setMessage(userErrorMessage(e, "Lecture impossible."));
     } finally {
       setBusy(false);
     }
@@ -334,7 +335,7 @@ export function PlanSheetAssembly({
       setAssembly(assembleSheets(sheets, joins, denominator ?? Number.NaN, Number(tolerance)));
       setMessage("");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Raccord impossible.");
+      setMessage(userErrorMessage(e, "Raccord impossible."));
     }
   }
   return (

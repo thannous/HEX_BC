@@ -239,10 +239,9 @@ async function importWorkbook(ui: Ui, army: ArmyState, projectId: string, lot: L
   await nextMapping.tap();
   // E4, E5: the preview proposes the workbook coefficients for the v3 and lists no control gap.
   await expect(screen.getByText("Coefficients du classeur proposés : FO 1,3 · MO 1,3", { exact: true })).toBeVisible({ timeout: 120_000 });
-  await expect(screen.getByText("Aucun écart supérieur à 0,5 c avec « Prix Unitaire »", { exact: true })).toBeVisible();
+  await expect(screen.getByText(/^Contrôle « Prix unitaire de vente » : \d+ lignes? vérifiées?, 0 écart supérieur à 0,5 c\.$/)).toBeVisible();
   // TI-534 : l'aperçu annonce le K FO 1,02 des lignes créées, que le contrôle (provision 1) ne voit pas.
-  await expect(screen.getByText("Le K FO paramétré est appliqué à la création. Sans famille FO, sa base est 1,02 : " +
-    "le prix créé inclut alors 2 % sur la part fourniture.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("K FO appliqué à la création. Sans famille, sa base 1,02 ajoute 2 % à la fourniture.", { exact: true })).toBeVisible();
   const nextPreview = screen.getByRole("button", "Suivant : Confirmation", { exact: true });
   await expect(nextPreview).toBeEnabled({ timeout: 30_000 });
   await nextPreview.tap();
@@ -388,17 +387,17 @@ async function expectLargeDownloads(ui: Ui, army: ArmyState, projectId: string, 
 
   await ui.app.open(`/dashboard/affaires/${projectId}?view=overview`);
   // The server HTML shows the journey before React handles it, and its panel (a lazy chunk) hydrates after the
-  // rest of the hub: a press on « Préparer le PDF » is lost until then.
+  // rest of the hub: a press on « Générer le PDF » is lost until then.
   await waitForHydration(ui.browser);
   // Pricing checks keep the draft at Chiffrage. Remise still offers the draft PDF.
   const steps = ui.screen.getByRole("region", "Du plan au prix", { exact: true });
   await steps.getByRole("button", "Détail du parcours", { exact: true }).tap();
   await expect(steps.getByText("1900 lignes", { exact: true })).toBeVisible();
-  await expect(steps.getByRole("link", "6. Chiffrage V2", { exact: true })).toHaveAttribute("aria-current", "step");
+  await expect(steps.getByRole("link", "6. Devis V2", { exact: true })).toHaveAttribute("aria-current", "step");
   const navigation = ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
   await navigation.getByRole("link", "Remise", { exact: true }).tap();
   const submission = ui.screen.getByRole("region", "Remise et commandes", { exact: true });
-  await submission.getByRole("button", "Préparer le PDF", { exact: true }).tap();
+  await submission.getByRole("button", "Générer le PDF", { exact: true }).tap();
   const generate = ui.screen.getByRole("button", "Générer et télécharger", { exact: true });
   await expect(generate).toBeEnabled({ timeout: 30_000 });
   const pdfDownload = await ui.browser.waitForDownload(() => generate.tap());
@@ -787,7 +786,7 @@ armyTest("IO07 sections enter a v3 from a v1 (converted, listed) and from a v3 (
     await expect(importSummary).toBeVisible({ timeout: 60_000 });
     const summaryText = (await importSummary.textContent())?.replace(/\s+/g, " ").trim() ?? null;
     await recordEvidence(army, "io-section-import-v1-ui", { uiTargetId, summaryText });
-    expect(summaryText).toBe(`1 section(s) et 2 ligne(s) importées. Heures converties au moteur de calcul 3 (h / Q au demi ` +
+    expect(summaryText).toBe(`1 section et 2 lignes importées. Heures converties au moteur de calcul 3 (h / Q au demi ` +
       `supérieur) : ${army.runPrefix} collier : 1 h → 0,9 h.`);
 
     // v3 → v3: the inputs are copied as they are, the amounts recomputed by the writer (same coefficients).

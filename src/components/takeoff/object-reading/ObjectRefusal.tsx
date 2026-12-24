@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 
-import { errorMessageOr } from "@/components/takeoff/error-message";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { wayOut, type WayOut } from "@/lib/takeoff/object-reading/screen";
 
@@ -21,7 +21,7 @@ export function ObjectRefusal({ error, onWay }: { error: unknown; onWay: (way: E
   const way = wayOut(isTakeoffApiError(error) ? error.code : null);
   return (
     <Alert variant="warning" role="alert" hideIcon>
-      <p>{errorMessageOr(error, "La réponse n’est pas arrivée : réessayez.")}</p>
+      <p>{userErrorMessage(error, "La réponse n’est pas arrivée : réessayez.")}</p>
       {way === null ? null : way === "key" ? <Link className={buttonVariants({ size: "sm", className: TOUCH })} href={KEY_HREF}>Ajouter ma clé</Link>
         : <Button size="sm" className={TOUCH} onClick={() => (way === "reopen" ? window.location.reload() : onWay(way))}>{LABELS[way]}</Button>}
     </Alert>

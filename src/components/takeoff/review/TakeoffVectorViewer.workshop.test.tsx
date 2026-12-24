@@ -324,7 +324,7 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     stubReading([page(1, 1, A3, "unverified", "no_scale")]);
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
     await settle();
-    const sentence = "Échelle non vérifiée (no_scale) : ni longueur ni surface sur cette page.";
+    const sentence = "Échelle non vérifiée : ni longueur ni surface sur cette page.";
     expect(screen.getAllByText(sentence)).toHaveLength(1);
     expect(screen.getByText(sentence)).toHaveAttribute("data-tone", "warning");
   });

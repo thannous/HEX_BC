@@ -9,18 +9,11 @@ import {
 import {
   parseDirectionDashboardQuery,
 } from "@/lib/direction/schemas";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-function getSafeErrorMessage(error: unknown) {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-
-  return "Impossible de charger le cockpit direction.";
-}
 
 function logDirectionRoute(message: string) {
   console.log(`[direction-route] ${message}`);
@@ -50,8 +43,8 @@ export default async function DirectionDashboardRoute({ searchParams }: Props) {
   try {
     data = await fetchDirectionDashboardPageData(query);
   } catch (error) {
-    logDirectionRoute(`failed message=${getSafeErrorMessage(error)}`);
-    throw new Error(getSafeErrorMessage(error));
+    logDirectionRoute(`failed message=${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(userErrorMessage(error, "Impossible de charger le cockpit direction."), { cause: error });
   }
 
   return (

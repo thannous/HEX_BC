@@ -6,7 +6,7 @@ import { listResumableGeneratedOuvrageDrafts } from "@/app/dashboard/affaires/_a
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { GeneratedOuvrageDraftPage } from "@/lib/estimates/generated-ouvrages";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 const SOURCE_LABELS = {
   free_text: "Texte libre",
@@ -94,7 +94,7 @@ function GeneratedOuvrageDraftPickerSession({
       const existing = cursor ? itemsRef.current : [];
       const existingIds = new Set(existing.map((item) => item.draftId));
       if (result.data.items.some((item) => existingIds.has(item.draftId))) {
-        throw new Error("La liste a changé. Actualisez-la pour reprendre un brouillon.");
+        throw new Error("La liste a changé. Actualisez-la.");
       }
       const items = [...existing, ...result.data.items];
       itemsRef.current = items;
@@ -104,7 +104,7 @@ function GeneratedOuvrageDraftPickerSession({
       setPage((previous) => ({
         ...previous,
         status: "error",
-        error: actionErrorMessage(error, "Impossible de charger les brouillons."),
+        error: userErrorMessage(error, "Impossible de charger les brouillons."),
       }));
     }
   }, [versionId]);
@@ -120,26 +120,25 @@ function GeneratedOuvrageDraftPickerSession({
   const busy = disabled || resumingDraftId !== null;
 
   return (
-    <section aria-labelledby={headingId} className="mb-6 space-y-4 border-b border-border pb-6">
+    <section aria-labelledby={headingId} className="mb-4 space-y-4 border-b border-border pb-6">
       <div className="flex items-center justify-between gap-4">
         <h3 id={headingId} className="text-sm font-semibold">Reprendre un brouillon</h3>
         <Button type="button" variant="ghost" size="sm" disabled={busy || page.status === "loading"} onClick={() => requestPage(null)}>
           Actualiser la liste
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">Retrouvez vos propositions sauvegardées pour ce devis.</p>
       {page.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">Chargement des brouillons…</p> : null}
       {page.status === "error" ? (
         <Alert variant="danger">
           <p>Impossible de charger les brouillons. {page.error}</p>
-          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => requestPage(page.requestedCursor)}>Réessayer</Button>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => requestPage(page.requestedCursor)}>Réessayer</Button>
         </Alert>
       ) : null}
       {page.status === "ready" && page.items.length === 0 ? <p className="text-sm text-muted-foreground">Aucun brouillon à reprendre.</p> : null}
       {resumeError ? (
         <Alert variant="danger">
           <p>Impossible de reprendre ce brouillon. {resumeError.message}</p>
-          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => onResume(resumeError.draftId)}>Réessayer la reprise</Button>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => onResume(resumeError.draftId)}>Réessayer la reprise</Button>
         </Alert>
       ) : null}
       {page.items.length > 0 ? (
@@ -153,7 +152,7 @@ function GeneratedOuvrageDraftPickerSession({
                   <p className="text-muted-foreground">{item.summary.pendingCount === 0 ? "Aucune proposition disponible" : `${item.summary.pendingCount} proposition${item.summary.pendingCount > 1 ? "s" : ""} à traiter`} · {item.summary.insertedCount} déjà insérée{item.summary.insertedCount > 1 ? "s" : ""}</p>
                   <p className="text-xs text-muted-foreground">{item.status === "partially_applied" ? "Partiellement inséré" : "En attente"}</p>
                 </div>
-                <Button type="button" variant="secondary" size="sm" disabled={busy || page.status === "loading" || item.summary.pendingCount === 0} onClick={() => onResume(item.draftId)}>
+                <Button type="button" variant="outline" size="sm" disabled={busy || page.status === "loading" || item.summary.pendingCount === 0} onClick={() => onResume(item.draftId)}>
                   {resumingDraftId === item.draftId ? "Reprise…" : "Reprendre"}
                 </Button>
               </li>
@@ -162,9 +161,8 @@ function GeneratedOuvrageDraftPickerSession({
         </ul>
       ) : null}
       {page.status === "ready" && page.nextCursor !== null ? (
-        <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => requestPage(page.nextCursor)}>Charger la suite</Button>
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => requestPage(page.nextCursor)}>Charger la suite</Button>
       ) : null}
-      {page.status === "ready" && page.nextCursor === null && page.items.length > 0 ? <p className="text-xs text-muted-foreground">Tous les brouillons disponibles sont affichés.</p> : null}
     </section>
   );
 }

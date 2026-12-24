@@ -48,8 +48,9 @@ async function deleteSupplier() {
       <SuppliersPage />
     </SWRConfig>,
   );
-  const [button] = await screen.findAllByRole("button", { name: "Supprimer Comptoir Bêta" });
+  const [button] = await screen.findAllByRole("button", { name: "Actions pour Comptoir Bêta" });
   await user.click(button!);
+  await user.click(await screen.findByRole("menuitem", { name: "Supprimer" }));
 }
 
 describe("supplier deletion", () => {
@@ -65,7 +66,7 @@ describe("supplier deletion", () => {
 
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: "Supprimer « Comptoir Bêta » ?",
-      description: expect.stringMatching(/^Aucun des bons de commande que vous pouvez consulter ne cite ce fournisseur\..*ou archivé et retiré de la liste active s’il est encore référencé ailleurs/u),
+      description: expect.stringMatching(/^Suppression définitive, sauf s’il est encore cité ailleurs .*: il sera alors archivé\./u),
     })));
     expect(await screen.findByText(
       "« Comptoir Bêta » a été archivé et retiré de la liste active : il est encore référencé ailleurs, rien n’a été supprimé.",
@@ -87,7 +88,7 @@ describe("supplier deletion", () => {
 
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: "Archiver « Comptoir Bêta » ?",
-      description: "Ce fournisseur est cité dans 2 bons de commande que vous pouvez consulter. Il sera archivé et retiré de la liste active ; ses bons de commande sont conservés.",
+      description: "Cité dans 2 bons de commande que vous pouvez consulter ; ils sont conservés. Le fournisseur sera archivé et quittera la liste active.",
       confirmLabel: "Archiver",
     })));
     expect(await screen.findByText("« Comptoir Bêta » a été archivé et retiré de la liste active.")).toBeInTheDocument();

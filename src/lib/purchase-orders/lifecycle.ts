@@ -15,6 +15,14 @@ export const PURCHASE_ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   received: "Réceptionnée",
   canceled: "Annulée",
 };
+/** The one tint of each status, a `Badge` variant: show it with `PurchaseOrderStatusBadge`. */
+export const PURCHASE_ORDER_STATUS_VARIANTS = {
+  draft: "neutral",
+  sent: "info",
+  confirmed: "success",
+  received: "success",
+  canceled: "danger",
+} as const satisfies Record<OrderStatus, string>;
 
 /**
  * The statuses an order of an affaire may be given directly, from the one it has: a draft is canceled, a canceled

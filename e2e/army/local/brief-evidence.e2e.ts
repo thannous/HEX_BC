@@ -132,7 +132,7 @@ test("brief document associations remain distinct from proof after edit and relo
   await brief.getByRole("button", "Préparer le métré", { exact: true }).tap();
   const confirmation = screen.getByRole("region", "Préparer le métré", { exact: true });
   await confirmation.getByText("Contenu du brief", { exact: true }).tap();
-  await expect(confirmation.getByText("À la confirmation, le registre reprend les décisions existantes et les contrôles à effectuer.", { exact: true })).toBeVisible();
+  await expect(confirmation.getByText(/^\d+ hypothèses? · \d+ manques? · \d+ points? de vigilance$/)).toBeVisible();
   await confirmation.getByRole("button", "Retour au brief", { exact: true }).tap();
   await expect(brief.getByText("À confirmer", { exact: true })).toBeVisible();
   await reviewBriefSections(screen);

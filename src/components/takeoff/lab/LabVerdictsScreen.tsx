@@ -25,9 +25,6 @@ import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 
 type StateFilter = "todo" | "all" | "good" | "bad";
 
-/** What the line beside the decisions says until one is recorded: their keys, which the bar's hints hide on a phone. */
-const KEYS_HELP = "B : pas bon · S : passer · G : bon · Échap : annuler le dernier verdict";
-
 /** « 78 / 156 évalués · 17 bons · 61 pas bons · 77 à parcourir »: évalués = bons + pas bons; « Passer » only leaves « à parcourir ». */
 /** The one panel this screen shows: the model's answer to judge. */
 const ANSWER_PANEL = ["answer"] as const;
@@ -266,13 +263,16 @@ export function LabVerdictsScreen() {
         notice={(
           <>
             <LabShellNote />
-            <WorkspaceStrip label={<h2>Un résultat. Votre verdict.</h2>} className="flex-wrap">
-              <p role="status" className="typo-data m-0 px-2 text-foreground">{progressText(counts)}</p>
-              <StackedBar className="w-32" label="Avancement des verdicts" segments={[
-                { value: counts.good, tone: "ink", label: "Bons" },
-                { value: counts.bad, tone: "danger", label: "Pas bons" },
-                { value: toBrowse + counts.skipped, tone: "soft", label: "À parcourir" },
-              ]} />
+            <WorkspaceStrip label={<h2>Verdicts</h2>} className="flex-wrap">
+              {/* Nothing to judge: the note at the centre says so, no row of zeros. */}
+              <p role="status" className="typo-data m-0 px-2 text-foreground">{counts.total > 0 ? progressText(counts) : null}</p>
+              {counts.total > 0 ? (
+                <StackedBar className="w-32" label="Avancement des verdicts" segments={[
+                  { value: counts.good, tone: "ink", label: "Bons" },
+                  { value: counts.bad, tone: "danger", label: "Pas bons" },
+                  { value: toBrowse + counts.skipped, tone: "soft", label: "À parcourir" },
+                ]} />
+              ) : null}
               <Button size="sm" variant="ghost" leftIcon={<RefreshCw />} onClick={() => { void refresh(); void load(campaign); }}>Actualiser</Button>
             </WorkspaceStrip>
             <WorkspaceStrip className="flex-wrap">
@@ -322,13 +322,13 @@ export function LabVerdictsScreen() {
                     {current.verdict === "good" ? "Bon" : current.verdict === "bad" ? "Pas bon" : "À évaluer"}
                   </Badge>
                 </div>
-                <p className="typo-data m-0 truncate text-foreground" title={`${current.document.id} · ${current.label}`}>{current.document.id} · {current.label}</p>
+                <p className="typo-data m-0 truncate text-foreground" title={current.document.id}>{current.document.id}</p>
                 <p className="typo-data m-0 truncate text-muted-foreground">
                   {current.config_id} · {configLabel(current)} · {promptVersionLabel(current.prompt_version)}
                 </p>
                 <p className="m-0 text-xs text-muted-foreground">
                   Source : {current.crop?.box ? "zone recadrée" : `page ${shownPage}`}
-                  {current.source_page ? ` · source_page ${current.source_page}` : ""}
+                  {current.source_page ? ` · page annoncée ${current.source_page}` : ""}
                 </p>
               </header>
               <div className="flex flex-col gap-4 p-4">
@@ -352,7 +352,7 @@ export function LabVerdictsScreen() {
         ) : undefined}
         bottom={(
           <VerdictToolbar actions={actions} plan={current ? { view: pdfView, url, page: shownPage } : null}
-            status={<WorkspaceNote>{notice ?? KEYS_HELP}</WorkspaceNote>} />
+            status={<WorkspaceNote>{notice}</WorkspaceNote>} />
         )}
       />
     </div>

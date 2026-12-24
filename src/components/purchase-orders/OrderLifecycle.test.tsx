@@ -55,6 +55,7 @@ vi.mock("@/lib/supabase/client", () => ({
   },
 }));
 
+import { OrderSendHistory } from "@/components/purchase-orders/OrderSend";
 import { OrderValidation } from "@/components/purchase-orders/OrderValidation";
 import { OrderLifecycle, type OrderLifecycleProps } from "@/components/purchase-orders/OrderLifecycle";
 
@@ -133,7 +134,8 @@ describe("OrderLifecycle — confirmation", () => {
     expect(within(dialog).getByLabelText("Prix réel HT, ligne 1")).toHaveValue("12.34");
     expect(within(dialog).getByLabelText("Prix réel HT, ligne 2")).toHaveValue("3.40");
     expect(within(dialog).getByLabelText("Lot, ligne 2")).toHaveValue("100");
-    expect(within(dialog).getByText(`Prix du devis : ${euros(340)} les 100`)).toBeInTheDocument();
+    // The fields hold the quote price: it is not written a second time.
+    expect(within(dialog).queryByText(/^Prix du devis/)).toBeNull();
     // 4 × 12,34 + 1 500 × 3,40 ÷ 100 + 15 = 49,36 + 51,00 + 15,00.
     expect(within(dialog).getByText("Total HT au prix réel").nextSibling).toHaveTextContent(euros(4936 + 5100 + 1500));
   });
@@ -346,8 +348,13 @@ describe("OrderLifecycle — status and reception", () => {
   });
 
   it("keeps the warning when a test send did not reach the supplier", () => {
-    render(<OrderLifecycle {...props({ status: "sent", sentAsTest: true })} />);
-    expect(screen.getByText(/^Envoi de test : le fournisseur n’a rien reçu/)).toBeVisible();
+    const sends = [{ id: "s1", status: "sent" as const, recipient: "commandes@fournisseur.test", subject: "Bon", redirected: true,
+      requested_by_name: null, requested_at: "2026-11-14T09:30:00.000Z", settled_at: "2026-11-14T09:30:00.000Z" }];
+    render(<OrderLifecycle {...props({ status: "sent", sendHistory: <OrderSendHistory sends={sends} /> })} />);
+    const said = screen.getByText(/^Envoi de test le .* commandes@fournisseur\.test n’a rien reçu$/);
+    expect(said).toBeVisible();
+    expect(said).toHaveClass("text-warning");
+    expect(screen.getByRole("button", { name: "Remettre en brouillon" })).toBeEnabled();
   });
 
   // Codex review of #311: an order of an affaire marked « Envoyée » before this delivery was offered nothing.

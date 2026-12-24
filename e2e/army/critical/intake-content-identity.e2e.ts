@@ -25,7 +25,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   const {data:{project:{id:projectId}}}=await created.json() as {data:{project:{id:string}}};
   await page.app.open("/dashboard/affaires/"+projectId+"?view=dossier");
   await waitForHydration(page.browser);
-  await page.getByRole("button",{name:"Dossier ou ZIP · 2 Gio"}).click();
+  await page.getByRole("button",{name:"Dossier ou ZIP"}).click();
   const longName = "Plan_" + "Ventilation_".repeat(15) + "Rev02.txt";
   const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),["Lot 18_Ventilation/" + longName]:Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original"),
     "Lot 18_Ventilation/Copie.txt":Buffer.from("Alimentations sanitaires"),
@@ -40,10 +40,10 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:"Vue d’ensemble",exact:true}).click();
   await expect(page.getByText("1 pièce à vérifier",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Vérifier les pièces",exact:true}).click();
-  await page.getByRole("button",{name:"Écartées (1)",exact:true}).click();
+  await page.getByRole("button",{name:"Écartées 1",exact:true}).click();
   await expect(page.getByText(/^Écartée \(doublon exact\) · pièce \d+$/)).toBeVisible();
   await expect(page.getByRole("combobox",{name:/Décision pour .*Copie.txt/})).toHaveValue("skip");
-  await page.getByRole("button",{name:"À vérifier (1)",exact:true}).click();
+  await page.getByRole("button",{name:"À vérifier 1",exact:true}).click();
   const search = page.getByRole("searchbox",{name:"Rechercher une pièce"});
   await search.fill("PLB-DET-019");
   await expect(page.getByText("Planning general",{exact:true})).toBeVisible();
@@ -58,7 +58,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   const documents=async()=>client.from("affaire_intake_documents").select("file_name").eq("project_id",projectId);
   expect((await documents()).data).toEqual([]);
   await page.getByRole("button",{name:"Ajouter la sélection (1)"}).click();
-  await expect(page.getByText(/contenu.*traité.*déjà présentes/)).toBeVisible({timeout:30000});
+  await expect(page.getByText(/pièces? prêtes? dans le dossier/)).toBeVisible({timeout:30000});
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
   // Completed imports remain visible in the working folder.
   await page.getByRole("button", { name: "Revoir les lots" }).click();
@@ -103,7 +103,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button", { name: "Originaux 13" }).click();
   await expect(page.getByRole("link", { name: /Lot 01\.02\/notice\.txt/ })).toBeVisible();
   await page.getByRole("button",{name:"Valider les lots"}).click();
-  await page.getByRole("button",{name:"Plans à étudier (2)",exact:true}).click();
+  await page.getByRole("button",{name:"Plans à étudier 2",exact:true}).click();
   await expect(page.getByRole("button",{name:/1\. Plans d’ensemble/})).toBeVisible();
   await expect(page.getByRole("button",{name:/2\. Détails et coupes/})).toBeVisible();
   await page.getByRole("button",{name:"Commencer la lecture",exact:true}).click();
@@ -120,7 +120,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:"Fichier suivant",exact:true}).click();
   await expect(page.getByRole("img",{name:"Plan Dessin.dwg"})).toBeVisible({timeout:60_000});
   await page.getByRole("button",{name:"Fermer l’aperçu",exact:true}).click();
-  await page.getByRole("button",{name:"Toutes (13)",exact:true}).click();
+  await page.getByRole("button",{name:"Toutes 13",exact:true}).click();
   const preview=async(name:string)=>{
     await search.fill(name);
     const title = name.split(".")[0];
@@ -240,7 +240,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await expect(page.getByRole("combobox",{name:/Décision pour .*CCTP.txt/})).toHaveValue("keep");
   await page.getByRole("button",{name:"Sélectionner la pièce",exact:true}).click();
   await page.getByRole("button",{name:"Retenir",exact:true}).click();
-  await expect(page.getByRole("button",{name:"Base du chiffrage (1)"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Base du chiffrage 1"})).toBeVisible();
   await page.getByRole("button",{name:"Références du devis V1"}).click();
   const picker = page.getByRole("dialog", { name: /Documents de référence du chiffrage/ });
   const save = picker.getByRole("button", { name: "Valider la base dans le devis V1" });
@@ -329,12 +329,12 @@ test("DCE regroupe les formats et ouvre chaque original sans lier les décisions
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.app.open("/dashboard/affaires/" + id + "?view=dossier");
   await waitForHydration(page.browser);
-  await button("Dossier ou ZIP · 2 Gio").click();
+  await button("Dossier ou ZIP").click();
   await page.getByLabel("Archive du dossier").setInputFiles({
     name: "formats.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync(files)),
   });
   await button("Valider les lots").click();
-  await button("Principales (2)").click();
+  await button("Principales 2").click();
   await expect(page.getByText("1 ligne pour 2 fichiers", { exact: true })).toBeVisible();
   await expect(page.getByText("Plan d’ensemble", { exact: true })).toBeVisible();
   await button("Favoris (0/2), principales (2/2) · Plan général_RevB.pdf").click();
@@ -349,11 +349,11 @@ test("DCE regroupe les formats et ouvre chaque original sans lier les décisions
     expect((await readFile(original.absolutePath)).equals(bytes)).toBe(true);
     await button("Fermer l’aperçu").click();
   }
-  await button("Retenues (2)").click();
+  await button("Retenues 2").click();
   await button("Détailler les deux fichiers · Plan général_RevB.pdf").click();
   await page.getByRole("combobox", { name: /Décision pour .*\.dwg/ }).selectOption({ value: "reference" });
-  await expect(button("Retenues (1)")).toBeVisible();
-  await expect(button("Pour information (1)")).toBeVisible();
+  await expect(button("Retenues 1")).toBeVisible();
+  await expect(button("Pour information 1")).toBeVisible();
   await expect(page.getByRole("combobox", { name: /Décision pour .*\.pdf/ })).toHaveValue("keep");
   await recordEvidence(page.army, "dce-formats", { files: 2, lines: 1, downloads: 2 });
 });
@@ -386,13 +386,13 @@ test("DCE distingue les niveaux malgré la même adresse dans les cartouches PDF
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.app.open("/dashboard/affaires/" + id + "?view=dossier");
   await waitForHydration(page.browser);
-  await button("Dossier ou ZIP · 2 Gio").click();
+  await button("Dossier ou ZIP").click();
   await page.getByLabel("Archive du dossier").setInputFiles({
     name: "plans.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync(files)),
   });
   await button("Valider les lots").click();
-  await button("Retenues (4)").click();
-  await expect(button("Retenues (4)")).toHaveAttribute("aria-pressed", "true");
+  await button("Retenues 4").click();
+  await expect(button("Retenues 4")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("2 lignes pour 4 fichiers", { exact: true })).toBeVisible();
   for (const { stem, title } of plans) {
     const line = button("Détailler les deux fichiers · " + stem + " RevB.pdf");
@@ -466,14 +466,14 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await page.app.open(path);
   await waitForHydration(page.browser);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("Dossier ou ZIP · 2 Gio").click();
+  await button("Dossier ou ZIP").click();
   await page.getByLabel("Archive du dossier").setInputFiles({
     name: "exemple.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync(pieces)),
   });
   await page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }).uncheck();
   await button("Valider les lots").click();
-  await expect(button("À vérifier (2)")).toBeVisible();
-  await button("Principales (12)").click();
+  await expect(button("À vérifier 2")).toBeVisible();
+  await button("Principales 12").click();
   await expect(page.getByText("DPGF", { exact: true })).toBeVisible();
   await expect(page.getByText("CCTP", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /Aperçu de Besoins DPGF.*Cadre de prix · Onglet « Lot 21 Circulateurs »/ })).toBeVisible();
@@ -483,28 +483,28 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await expect(button("Marquer comme non lue")).toBeVisible();
   await button("Fermer l’aperçu").click();
   await page.getByRole("button", { name: /Ajouter aux favoris.*CCTP-zone-1\.txt/ }).click();
-  await expect(button("Mes favoris (1)")).toBeVisible();
+  await expect(button("Mes favoris 1")).toBeVisible();
   const firstMark = page.getByRole("button", { name: /Retirer des principales.*CCTP-zone-1\.txt/ });
   const secondMark = page.getByRole("button", { name: /Retirer des principales.*CCTP-zone-2\.txt/ });
   await firstMark.hover();
   await expect(page.getByRole("tooltip").filter({ hasText: "Retirer des principales" })).toBeVisible();
   await firstMark.click();
   await secondMark.click();
-  await expect(button("Principales (10)")).toBeVisible();
+  await expect(button("Principales 10")).toBeVisible();
   await button("Annuler").click();
   await expect(secondMark).toBeVisible();
-  await expect(button("Principales (11)")).toBeVisible();
+  await expect(button("Principales 11")).toBeVisible();
   await button("Annuler").click();
   await expect(firstMark).toBeVisible();
-  await expect(button("Principales (12)")).toBeVisible();
+  await expect(button("Principales 12")).toBeVisible();
   await firstMark.click();
-  await expect(button("Principales (11)")).toBeVisible();
+  await expect(button("Principales 11")).toBeVisible();
   await page.browser.reload();
   await waitForHydration(page.browser);
-  await expect(button("Principales (11)")).toBeVisible();
-  await button("Mes favoris (1)").click();
+  await expect(button("Principales 11")).toBeVisible();
+  await button("Mes favoris 1").click();
   await expect(page.getByRole("button", { name: /Retirer des favoris.*CCTP-zone-1\.txt/ })).toBeVisible();
-  await button("Principales (11)").click();
+  await button("Principales 11").click();
   await expect(page.getByText("1 / 11 lues", { exact: true })).toBeVisible();
   await button("Revoir les lots").click();
   await expect(page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ })).not.toBeChecked();
@@ -513,7 +513,7 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   const search = page.getByRole("searchbox", { name: "Rechercher une pièce" });
   const a = page.getByRole("combobox", { name: /Décision pour .*RevA/ });
   const b = page.getByRole("combobox", { name: /Décision pour .*RevB/ });
-  await button("Toutes (15)").click();
+  await button("Toutes 15").click();
   for (const term of ["Eaux niveau", "PLB-DET-019", "Plomberie/Dessins"]) {
     await search.fill(term);
     await expect(a).toHaveValue("review");
@@ -525,7 +525,7 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await compare.click();
   await b.selectOption({ value: "keep" });
   await a.selectOption({ value: "keep" });
-  await expect(page.getByText(/Plusieurs versions de la même pièce seraient retenues/)).toBeVisible();
+  await expect(page.getByText(/Plusieurs versions de la même pièce/)).toBeVisible();
   await expect(a).toHaveValue("review");
   await compare.click();
   await page.getByRole("button", { name: /Retenir aussi la pièce .* comme distincte/ }).click();
@@ -542,16 +542,16 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await expect(b).toHaveValue("keep");
   await expect(a).toHaveValue("review");
   await a.selectOption({ value: "reference" });
-  await expect(button("À vérifier (0)")).toBeVisible();
+  await expect(button("À vérifier 0")).toBeVisible();
   await page.browser.reload();
   await waitForHydration(page.browser);
-  await button("Toutes (15)").click();
+  await button("Toutes 15").click();
   await search.fill("Plomberie/Dessins");
   await expect(a).toHaveValue("reference");
   await expect(b).toHaveValue("keep");
   expect(await documents()).toEqual([]);
   await search.fill("Circulateurs");
-  await button("Classeurs (1)").click();
+  await button("Classeurs 1").click();
   await page.getByRole("button", { name: /Aperçu de Besoins.*À recouper/ }).click();
   const dialog = page.getByRole("dialog", { name: "Besoins DPGF", exact: true });
   await expect(dialog.getByText(/5 \/ 5 feuilles lues/)).toBeVisible();
@@ -565,16 +565,16 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await search.fill("");
   expect(await documents()).toEqual([]);
   await button("Ajouter la sélection (13)").click();
-  await expect(page.getByText(/13 contenu.*traité.*déjà présentes/)).toBeVisible({ timeout: 45000 });
+  await expect(page.getByText(/13 pièces prêtes dans le dossier/)).toBeVisible({ timeout: 45000 });
   expect((await documents()).map(r => r.file_name).sort()).toEqual([...selection.keys()].sort());
   await page.browser.reload();
   await waitForHydration(page.browser);
-  await button("Toutes (15)").click();
+  await button("Toutes 15").click();
   await search.fill("Plomberie/Dessins");
   await expect(a).toHaveValue("reference");
   await expect(b).toHaveValue("keep");
-  await expect(button("Retenues (13)")).toBeVisible();
-  await expect(button("Pour information (2)")).toBeVisible();
+  await expect(button("Retenues 13")).toBeVisible();
+  await expect(button("Pour information 2")).toBeVisible();
   await page.getByRole("button", { name: /^Aperçu de .*RevA/ }).click();
   const original = await page.browser.waitForDownload(() =>
     page.getByRole("link", { name: "Télécharger l’original", exact: true }).click());
@@ -584,7 +584,8 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await button("Fermer l’aperçu").click();
   await page.app.open(path + "#intake");
   const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
-  await desk.getByRole("button", { name: /^Tous\s*13$/ }).click();
+  await desk.getByRole("button", { name: "Tous", exact: true }).click();
+  await expect(desk.getByRole("checkbox", { name: /^Sélectionner .+\.(txt|pdf|xlsx)$/ })).toHaveCount(13);
   await desk.getByRole("checkbox", { name: "Sélectionner les documents de cette page" }).click();
   for (const [file, value] of selection) {
     await desk.getByLabel("Catégorie de " + file, { exact: true }).selectOption({ value });
@@ -636,7 +637,9 @@ test("Intake content identity prevents batch, repeated, legacy and concurrent du
   await waitForHydration(page.browser);
   // A fresh affaire exposes its picker directly; later additions use the desk dialog.
   await page.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(paths.slice(0, 3));
-  await expect(page.getByText(`copie-renommee.txt — ${refusal}`, { exact: true })).toBeVisible({ timeout: 30_000 });
+  // The list of pieces keeps the refusal on its own row; the notice above it leaves as soon as the list is there.
+  await expect(page.getByRole("row", { name: "Ajout de copie-renommee.txt", exact: true }).getByText(refusal, { exact: true }))
+    .toBeVisible({ timeout: 30_000 });
   await expect.poll(async () => (await documents()).filter(row => row.upload_status === "uploaded").length).toBe(2);
   expect((await documents()).map(row => row.file_name)).toEqual(["courrier.txt", "courrier.txt"]);
   expect(new Set((await documents()).map(row => row.content_sha256)).size).toBe(2);
@@ -907,7 +910,8 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
   const input = page.getByLabel("Ajouter des pièces à l'affaire", { exact: true });
   const start = performance.now();
   await input.setInputFiles([...paths, duplicate]);
-  await expect(page.getByText(/copie\.pdf — Ce document est déjà présent/)).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole("row", { name: "Ajout de copie.pdf", exact: true }).getByText(/^Ce document est déjà présent/))
+    .toBeVisible({ timeout: 45_000 });
   // Also available on the dossier itself, before opening the detailed register.
   await expect(page.getByLabel("Catégorie de Plan-RDC.pdf", { exact: true })).toHaveValue("annexes");
   const captureStart = performance.now();
@@ -915,7 +919,8 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
   const captureMs = performance.now() - captureStart;
   await page.app.open(url + "#intake");
   const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
-  await desk.getByRole("button", { name: /^Tous\s*6$/ }).click();
+  await desk.getByRole("button", { name: "Tous", exact: true }).click();
+  await expect(desk.getByRole("checkbox", { name: /^Sélectionner .+\.pdf$/ })).toHaveCount(6);
   const category = (name: string) => desk.getByLabel("Catégorie de " + name, { exact: true });
   // A plan-like filename cannot supply a category on a scan without readable text.
   const proposed = ["plans", "annexes", "cctp", "bpu_dqe", "dpgf", "a_classer"];

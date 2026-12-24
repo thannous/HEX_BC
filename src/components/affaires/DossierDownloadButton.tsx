@@ -53,7 +53,7 @@ export function DossierDownloadButton({ projectId, pieces, disabled, compact = f
   }
 
   return <>
-    <Button type="button" variant="outline" size={compact ? "sm" : "lg"}
+    <Button type="button" variant="outline" size={compact ? "sm" : "md"}
       aria-label={progress || "Télécharger la sélection"}
       className={shortLabel ? "dossier-download" : undefined}
       disabled={disabled || Boolean(progress)} aria-busy={Boolean(progress)}

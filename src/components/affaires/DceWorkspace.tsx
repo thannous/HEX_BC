@@ -4,6 +4,8 @@ import { useCallback, useImperativeHandle, type ReactNode, type Ref, useEffect, 
 import { FolderOpen, FolderUp, FileArchive, LoaderCircle, Plus } from "lucide-react";
 import { refreshProgress, useDceTracker } from "@/components/dashboard/DceRefreshProvider";
 import { Button } from "@/components/ui/button";
+import { InfoPopover } from "@/components/ui/info-popover";
+import { RegisterCard } from "@/components/ui/register-card";
 import {
   applyDce,
   sameSelection,
@@ -16,6 +18,8 @@ import {
 } from "@/lib/affaires/dce-client";
 import { dropped, fromFile, zipSources, type Source } from "@/lib/affaires/dce-input";
 import { sources as depositsOf, splitSelection, workingFolder, type WorkFolder } from "@/lib/affaires/dce-workspace";
+import { CONNECTION_LOST_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 import { DceBasis } from "./DceBasis";
 import { DceSelection } from "./DceSelection";
 import { useAffairePieceSources } from "./useAffairePieceSources";
@@ -25,7 +29,7 @@ export type DceNavigation = {
   view: "overview" | "dossier";
   navigate: (view: "overview" | "dossier") => void;
 };
-export type DceInput = { open: () => void; drop: (data: DataTransfer) => void };
+export type DceInput = { open: () => void; drop: (data: DataTransfer) => void; openReferences: () => void };
 type Props = DceNavigation & {
   inputRef?: Ref<DceInput>;
   integrated?: boolean;
@@ -34,6 +38,10 @@ type Props = DceNavigation & {
   projectId: string;
   projectName?: string;
   onReload: () => Promise<unknown>;
+  /** The desk of the pieces below offers the deposit and the references: this one only shows what they open. */
+  quiet?: boolean;
+  /** The draft whose references the desk may offer, null when it may not. */
+  onReferences?: (version: number | null) => void;
 };
 type Progress = { label: string; value: number; total: number };
 
@@ -42,15 +50,15 @@ function RefreshStatus({ tracker, project }: { tracker: ReturnType<typeof useDce
   const job = useSyncExternalStore(tracker.subscribe, () => tracker.get(project), () => undefined);
   if (!job) return null;
   if (job.state === "running") return (
-    <div className="mb-4 rounded-card border border-border bg-surface px-4 py-2">
+    <RegisterCard className="mb-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <LoaderCircle aria-hidden="true" size={16} className="text-primary motion-safe:animate-spin" />
         <span role="status" className="font-medium">Actualisation des pièces en cours</span>
         <span className="ml-auto tabular-nums">{refreshProgress(job)}</span>
       </div>
       <progress className="my-1 block h-1 w-full accent-primary" aria-label="Actualisation des pièces" max={job.total} value={job.value} />
-      <p className="text-xs text-muted-foreground">Vous pouvez naviguer dans MergeOne. Gardez cet onglet ouvert pour poursuivre l’analyse.</p>
-    </div>
+      <p className="text-xs text-muted-foreground">Gardez cet onglet ouvert.</p>
+    </RegisterCard>
   );
   return (
     <div className="mb-4 flex items-center justify-between gap-2">
@@ -67,7 +75,7 @@ export function DceWorkspace(props: Props) {
   return <ScopedWorkspace key={tracker.scope + "/" + props.projectId} {...props} tracker={tracker} />;
 }
 
-function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier de l’affaire", onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview }: Props & { tracker: ReturnType<typeof useDceTracker> }) {
+function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier de l’affaire", onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview, quiet = false, onReferences }: Props & { tracker: ReturnType<typeof useDceTracker> }) {
   const phase = useSyncExternalStore(tracker.subscribe, () => tracker.get(projectId)?.state, () => undefined);
   const generation = useSyncExternalStore(tracker.subscribe, () => tracker.version(projectId), () => 0);
   const refreshing = phase === "running";
@@ -86,6 +94,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
     zip = useRef<HTMLInputElement>(null);
   const running = useRef(false);
   const preview = useRef<AbortController | null>(null);
+  const basis = useRef<{ open: () => void }>(null);
   const report = (label: string, value: number, total: number) => setProgress({ label, value, total });
 
   function refresh() {
@@ -110,9 +119,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
     try {
       await task();
     } catch (e) {
-      setError(
-        e instanceof Error && !(e instanceof TypeError) ? e.message : "Connexion interrompue. Réessayez.",
-      );
+      setError(userErrorMessage(e, CONNECTION_LOST_MESSAGE));
     } finally {
       running.current = false;
       setProgress(null);
@@ -247,10 +254,8 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
           if (local.decisions.includes("keep"))
             n += await applyDce(projectId, deposit, {lots: local.lots, decisions: local.decisions}, report);
         }
-        setNotice(
-          n +
-            " contenu(s) traité(s), y compris les pièces déjà présentes. Poursuivez avec « Classer les pièces » puis « Préparer le brief ».",
-        );
+        // The count includes pieces that were already in the affaire: none of them is said to be new.
+        setNotice(`${plural(n, "pièce prête", "pièces prêtes")} dans le dossier.`);
         await loadFolder(ids);
         setExpanded(false);
       } catch (e) {
@@ -276,14 +281,20 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
       requestAnimationFrame(() => document.getElementById("dce-workspace")?.scrollIntoView?.({ block: "nearest" }));
     },
     drop: acceptDrop,
+    openReferences: () => basis.current?.open(),
   }));
+  const offersReferences = Boolean(version) && view === "dossier" && !deferPreview && !current && !ids.length && !checking && !progress && !error;
+  const deskReferences = quiet && offersReferences ? version!.number : null;
+  useEffect(() => { onReferences?.(deskReferences); }, [deskReferences, onReferences]);
   // Keep the streamed first step through hydration. Only the inventory read waits for the URL.
   if (deferPreview) return emptyStep;
   // Originals can already be in triage while the working dossier is still empty.
   const supplement = integrated && view === "dossier" && Boolean(current || ids.length);
   const initial = !supplement && !progress ? emptyStep : null;
-  const standalone = version && view === "dossier" && !current && !ids.length && !checking && !progress && !error &&
-    <DceBasis key={version.id} project={projectId} version={version} onBusy={setSaving} />;
+  const standalone = version && offersReferences &&
+    <DceBasis key={version.id} project={projectId} version={version} onBusy={setSaving} openRef={quiet ? basis : undefined} />;
+  // Nothing deposited, nothing under way: the desk below holds both actions.
+  const idle = quiet && !current && !ids.length && !expanded && !error;
   if (integrated && !current && !supplement && !expanded && !error && !progress && !notice && !phase && (!checking || initial)) {
     return standalone ? <>{initial}{standalone}</> : initial;
   }
@@ -291,7 +302,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
     <section
       id="dce-workspace"
       aria-label="Dossier complet"
-      className="mb-4 min-w-0 text-sm"
+      className="mb-4 min-w-0 text-sm empty:mb-0"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -300,7 +311,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
       }}
     >
       <RefreshStatus tracker={tracker} project={projectId} />
-      {checking && view === "dossier" && !refreshing && !progress && (
+      {checking && view === "dossier" && !refreshing && !progress && !idle && (
         <p role="status" className="mb-4 flex items-center gap-2 text-muted-foreground">
           <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
           {current ? "Mise à jour des résultats…" : "Chargement du dossier de travail…"}
@@ -316,11 +327,10 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
             Actualiser l’analyse des pièces
           </Button>
           <span className="text-xs text-muted-foreground">
-            Lire les cartouches, indices et en-têtes des anciens imports. Vos choix manuels sont conservés.
+            Relit cartouches et indices des anciens imports. Vos choix sont conservés.
           </span>
         </div>
       )}
-      {standalone}
       {current && (
         <DceSelection
           key={depositsOf(current).map(d => [d.id, d.choice?.receipt, d.draft?.revision, d.marks?.reader, d.marks?.revision].join(":")).join("/")}
@@ -336,7 +346,9 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
           navigate={navigate}
         />
       )}
-      {(!current || view === "dossier") && (
+      {/* The overview offers the current gesture only, and keeps this row while the deposit is open or has failed. */}
+      {quiet && standalone}
+      {!idle && (view === "dossier" || (!current && (expanded || !!error))) && (
         <div className="flex flex-wrap items-center gap-2" {...(supplement && !progress ? sources.dropTarget : {})}>
           {supplement && <>
             <Button type="button" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={!!progress} onClick={sources.openFilePicker}>
@@ -348,17 +360,16 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
           </>}
           <Button type="button" variant="outline" aria-expanded={expanded} disabled={refreshing} onClick={togglePanel}>
             <FolderOpen aria-hidden="true" />
-            {current || supplement ? "Gérer les dépôts" : expanded ? "Fermer le dépôt" : "Dossier ou ZIP · 2 Gio"}
+            {current || supplement ? "Gérer les dépôts" : expanded ? "Fermer le dépôt" : "Dossier ou ZIP"}
           </Button>
           <span className="text-xs text-muted-foreground">
-            {supplement
-              ? sources.dragActive ? "Relâchez pour importer les pièces" : "Glissez ici des fichiers, un dossier ou un ZIP."
-              : "Glissez ici un dossier ou un ZIP pour identifier les lots."}
+            {supplement && sources.dragActive ? "Relâchez pour importer les pièces" : "ou glissez-les ici"}
           </span>
+          {!quiet && standalone && <div className="ml-auto">{standalone}</div>}
         </div>
       )}
       {expanded && (!current || view === "dossier") && (
-        <fieldset disabled={refreshing || checking} className="mt-4 min-w-0 space-y-4 rounded-card border border-border bg-surface p-4">
+        <RegisterCard className="mt-4"><fieldset disabled={refreshing || checking} className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <input
               hidden
@@ -388,7 +399,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
                 if (file) receive(zipSources(file));
               }}
             />
-            <Button type="button" disabled={!!progress || saving} onClick={() => folder.current?.click()}>
+            <Button type="button" variant="outline" disabled={!!progress || saving} onClick={() => folder.current?.click()}>
               <FolderUp aria-hidden="true" />
               Choisir un dossier
             </Button>
@@ -412,15 +423,17 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
                   void run(() => open(id));
                 }}
               >
-                Ouvrir le dépôt {id.slice(0, 8)}
+                Reprendre le dépôt {ids.indexOf(id) + 1}
               </Button>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Jusqu’à 4 000 fichiers et 2 Gio décompressés. Les originaux restent accessibles dans l’affaire,
-            même écartés. En cas de coupure, sélectionnez à nouveau le même dossier.
+          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+            4 000 fichiers et 2 Gio au maximum.
+            <InfoPopover size="sm" label="Dépôt du dossier" title="Dépôt du dossier">
+              Les originaux restent accessibles, même écartés. En cas de coupure, sélectionnez à nouveau le même dossier.
+            </InfoPopover>
           </p>
-        </fieldset>
+        </fieldset></RegisterCard>
       )}
       {progress && (
         <div className="mt-2 space-y-1">

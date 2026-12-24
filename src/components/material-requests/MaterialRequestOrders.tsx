@@ -4,14 +4,16 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ExternalLink, ShoppingCart } from "lucide-react";
 
+import { PurchaseOrderStatusBadge } from "@/components/purchase-orders/PurchaseOrderStatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { NotFilled } from "@/components/ui/not-filled";
 import type { MaterialRequestOrder } from "@/lib/material-requests/client";
 import type { MaterialRequestLine } from "@/lib/material-requests/contracts";
 import type { MaterialRequestOrderNotReadyReason } from "@/lib/material-requests/order-contracts";
 import { formatEUR } from "@/lib/money";
-import { formatQuantity, formatQuotedPrice, lineNamesLabel, lineTitle, purchaseOrderHref, purchaseOrderStatusLabel } from "./format";
+import { displayUnit } from "@/lib/units/display";
+import { formatQuantity, formatQuotedPrice, lineNamesLabel, lineTitle, purchaseOrderHref } from "./format";
 import { MaterialRequestWorkspace, MaterialRequestWorkspaceChoice } from "./MaterialRequestWorkspace";
 import { REQUEST_STEP_KEYS, type RequestStepKey } from "./request-steps";
 import type { MaterialRequestEditorApi } from "./useMaterialRequestEditor";
@@ -91,20 +93,12 @@ export function MaterialRequestToOrderReminder({
   );
 }
 
-const STATUS_VARIANT: Record<string, "neutral" | "info" | "success" | "warning" | "danger"> = {
-  draft: "neutral",
-  sent: "info",
-  confirmed: "info",
-  received: "success",
-  canceled: "danger",
-};
-
 function OrderItem({ order, selected, onSelect }: Readonly<{ order: MaterialRequestOrder; selected: boolean; onSelect: () => void }>) {
   return (
     <MaterialRequestWorkspaceChoice
       label={`Afficher le bon ${order.reference}`}
       title={<><span>{order.reference}</span>{" "}<span>{order.supplier_name}</span></>}
-      status={<Badge variant={STATUS_VARIANT[order.status] ?? "neutral"}>{purchaseOrderStatusLabel(order.status)}</Badge>}
+      status={<PurchaseOrderStatusBadge status={order.status} />}
       scope={plural(order.line_count, "ligne", "lignes")}
       amount={`${formatEUR(order.total_ht_cents)} HT`}
       selected={selected}
@@ -168,55 +162,55 @@ export function MaterialRequestOrders({
       <h2 id={headingId} className="sr-only">Bons de commande</h2>
       {ready > 0 && canCreate ? (
         <div className="flex justify-end">
-          <Button type="button" size="sm" className="h-auto min-h-9 max-w-full whitespace-normal py-2" loading={orders.creating} disabled={orders.refreshing || status !== "ready"} onClick={() => void orders.createDrafts()}>
+          <Button type="button" className="max-w-full" loading={orders.creating} disabled={orders.refreshing || status !== "ready"} onClick={() => void orders.createDrafts()}>
             <ShoppingCart aria-hidden="true" />
             Créer les brouillons de commande ({ready})
           </Button>
         </div>
-      ) : ready > 0 && canWrite ? <p className="text-sm text-muted-foreground">Faites créer les bons de commande</p> : null}
+      ) : ready > 0 && canWrite ? <p className="text-sm text-muted-foreground">Vos droits ne permettent pas de créer ces bons. Demandez à un collègue habilité.</p> : null}
       <MaterialRequestToOrderReminder editor={editor} orders={orders}>{reminded ? stepLinks : null}</MaterialRequestToOrderReminder>
       {summary === null ? status === "error" ? <div className="flex flex-wrap items-center gap-2 text-sm"><p>Les bons de commande n’ont pas pu être chargés.</p><Button type="button" variant="outline" size="sm" aria-label="Recharger les bons de commande" onClick={orders.retry}>Réessayer</Button></div> : <p role="status" className="text-sm text-muted-foreground">Chargement des bons de commande…</p> : (
         <>
           {drafts.length > 0 ? <MaterialRequestWorkspace label="Bons de commande de la demande" choices={drafts.map((order) => <OrderItem key={order.id} order={order} selected={selectedOrder?.id === order.id} onSelect={() => setSelectedOrderId(order.id)} />)}>
             {selectedOrder ? <div role="region" aria-label={`Détail du bon ${selectedOrder.reference}`} className="min-w-0 p-4 sm:p-4">
-              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-                <div>
-                  <h3 className="font-display text-lg font-semibold">Bon {selectedOrder.reference}</h3>
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <span className="break-words">{selectedOrder.supplier_name}</span>
-                    <Badge variant={STATUS_VARIANT[selectedOrder.status] ?? "neutral"}>{purchaseOrderStatusLabel(selectedOrder.status)}</Badge>
-                  </div>
-                </div>
-                <p className="text-sm font-semibold tabular-nums">{formatEUR(selectedOrder.total_ht_cents)} HT</p>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <h3 className="min-w-0 break-words text-base font-semibold">Bon {selectedOrder.reference}</h3>
+                {selectedOrder.can_open ? (
+                  <Link href={purchaseOrderHref(selectedOrder.id)} aria-label={`Ouvrir le bon ${selectedOrder.reference}`}
+                    className={buttonVariants({ variant: "outline", size: "md" })}>
+                    <ExternalLink aria-hidden="true" className="size-4" />
+                    Ouvrir le bon
+                  </Link>
+                ) : null}
               </div>
+              {selectedOrder.can_open ? null : (
+                <p className="mt-1 text-sm text-muted-foreground">Ouverture réservée à son auteur et aux administrateurs.</p>
+              )}
               {selectedLines.length > 0 ? (
-                // One row per line and grid lines between the columns, as in every table of the application
-                // (`sheet-table`); where the prices come from is said once, over them.
-                <div className="mt-4 overflow-hidden rounded-control border border-border">
-                  <table className="sheet-table w-full table-fixed border-collapse text-left text-sm">
-                    <colgroup><col /><col className="w-18 sm:w-24" /><col className="w-28 sm:w-44" /></colgroup>
-                    <thead className="border-b border-border text-xs">
+                <div className="mt-4 overflow-x-auto">
+                  <table className="register-table table-fixed" data-register="atelier">
+                    <colgroup><col /><col className="w-20 sm:w-24" /><col className="w-32 sm:w-44" /></colgroup>
+                    <thead>
                       <tr>
-                        <th scope="col" className="px-cell-x py-cell-y text-left">Lignes de la demande</th>
-                        <th scope="col" className="px-cell-x py-cell-y text-right">Quantité</th>
-                        <th scope="col" className="px-cell-x py-cell-y text-right">Prix<span className="max-sm:hidden"> du devis</span> retenu</th>
+                        <th scope="col">Lignes de la demande</th>
+                        <th scope="col" data-figure>Quantité</th>
+                        <th scope="col" data-figure>Prix<span className="max-sm:hidden"> du devis</span> retenu</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border">
+                    <tbody>
                       {selectedLines.map((line) => (
-                        <tr key={line.id} className="h-9">
-                          <th scope="row" className="break-words px-cell-x py-cell-y text-left font-normal">{lineTitle(line)}</th>
-                          <td className="px-cell-x py-cell-y text-right tabular-nums">{formatQuantity(line.quantity)} {line.unit}</td>
-                          <td className="px-cell-x py-cell-y text-right tabular-nums">{line.unit_price_ht_cents === null ? "Prix non renseigné" : `${formatQuotedPrice(line.unit_price_ht_cents, line.price_per)} HT`}</td>
+                        <tr key={line.id}>
+                          <th scope="row" className="break-words whitespace-normal">{lineTitle(line)}</th>
+                          <td data-figure>{formatQuantity(line.quantity)} {displayUnit(line.unit)}</td>
+                          <td data-figure>{line.unit_price_ht_cents === null ? <NotFilled label="Prix non renseigné" /> : `${formatQuotedPrice(line.unit_price_ht_cents, line.price_per)} HT`}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              ) : <p className="mt-4 text-sm text-muted-foreground">{plural(selectedOrder.line_count, "ligne", "lignes")}</p>}
-              {selectedOrder.can_open ? <Link href={purchaseOrderHref(selectedOrder.id)} aria-label={`Ouvrir le bon ${selectedOrder.reference}`} className="mt-4 inline-flex min-h-9 items-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ExternalLink aria-hidden="true" className="size-4" />Ouvrir le bon<span className="sr-only"> {selectedOrder.reference}</span></Link> : <p className="mt-4 text-sm text-muted-foreground">Vous pouvez consulter son résumé ici ; l’ouverture du bon est réservée à son auteur et aux administrateurs.</p>}
+              ) : null}
             </div> : null}
-          </MaterialRequestWorkspace> : <p className="rounded-control border border-dashed border-border p-4 text-sm text-muted-foreground">Aucun bon de commande pour le moment.</p>}
+          </MaterialRequestWorkspace> : (canWrite && ready > 0) || notReady.length > 0 ? null : <p className="rounded-control border border-dashed border-border p-4 text-sm text-muted-foreground">Aucun bon de commande pour le moment.</p>}
           {orders.createError ? <p role="alert" className="text-sm font-medium text-danger">{orders.createError}</p> : null}
           {status === "error" ? <div className="flex flex-wrap items-center gap-2 text-sm"><p>Les bons de commande n’ont pas pu être relus.</p><Button type="button" variant="outline" size="sm" aria-label="Recharger les bons de commande" onClick={orders.retry}>Réessayer</Button></div> : null}
           {notReady.length > 0 && !reminded ? <div className="space-y-2 rounded-control border border-dashed border-border p-4"><p className="text-sm font-medium">Pas encore à commander :</p><ul aria-label="Lignes pas encore à commander" className="list-disc space-y-1 pl-6 text-sm">{notReady.map((entry) => { const line = linesById.get(entry.line_id); return <li key={entry.line_id}>{line ? `${lineTitle(line)} : ${NOT_READY_REASONS[entry.reason] ?? entry.reason}` : "Une ligne qui n’est plus affichée : rechargez la page."}</li>; })}</ul>{stepLinks}</div> : null}

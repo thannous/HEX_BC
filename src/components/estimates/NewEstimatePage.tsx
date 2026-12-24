@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 
-import { cn } from "@/lib/utils";
 import reading from "./estimate-reading.module.css";
 
 import {
@@ -10,7 +9,7 @@ import {
   type EstimateCreationResult,
 } from "@/components/estimates/EstimateCreationWizard";
 import type { EstimateCreationEngine } from "@/components/estimates/estimate-creation-wizard/shared";
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { PageHead } from "@/components/layout/page-head";
 import { useToast } from "@/components/feedback/toast-provider";
 import type { InstantiateEstimateTemplateConversion } from "@/lib/estimates/templates-client";
 import { QUANTITY_FORMAT as HOURS_FORMAT } from "@/lib/format/fr";
@@ -46,7 +45,7 @@ export function NewEstimatePage({
   function handleCreated(versionId: string, result?: EstimateCreationResult) {
     if (result?.templateConversion) {
       toast.warning({
-        title: "Modèle converti au moteur de calcul 3",
+        title: "Modèle adapté au calcul actuel",
         description: describeTemplateConversion(result.templateConversion),
         durationMs: 15_000,
       });
@@ -65,20 +64,14 @@ export function NewEstimatePage({
   const title = isExistingProject ? "Nouvelle version" : "Nouveau chiffrage";
 
   return (
-    <div className={cn(reading.page, reading.wizardPage)}>
-      <JourneyPageHeader
-        breadcrumbs={[
+    <div className={reading.page}>
+      <PageHead
+        trail={[
           { label: "Affaires", href: "/dashboard/affaires" },
           ...(projectId ? [{ label: projectName ?? "Affaire", href: `/dashboard/affaires/${projectId}` }] : []),
-          { label: title },
         ]}
         title={title}
-        stage="Étude"
-        context={
-          isExistingProject
-            ? "Ajoutez une version à cette affaire."
-            : "Créez un nouveau projet avec l’assistant de création."
-        }
+        className="mb-0"
       />
 
       <EstimateCreationWizard onCreated={handleCreated} projectId={projectId} creationEngine={creationEngine} />

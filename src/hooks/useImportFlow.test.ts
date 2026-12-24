@@ -81,7 +81,6 @@ describe("useImportFlow", () => {
     expect(success).toBe(true);
     expect(result.current.submitError).toBeNull();
     expect(result.current.lastImportId).toBe("import-created");
-    expect(result.current.modeMessage).toContain("navigateur");
     // A server failure says nothing about this request: the hook keeps its own message.
     expect(result.current.loadError).toContain("HTTP 503");
   });
@@ -110,7 +109,6 @@ describe("useImportFlow", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect((fetchMock.mock.calls[1]?.[1] as RequestInit).body).toBeInstanceOf(FormData);
     expect(result.current.submitError).toBe(EMPTY_IMPORT_MESSAGE);
-    expect(result.current.workerError).toBeNull();
     expect(result.current.lastImportId).toBeNull();
   });
 
@@ -130,7 +128,6 @@ describe("useImportFlow", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.current.submitError)
       .toBe("Le fichier CSV contient un guillemet non refermé (à partir de la ligne 3) : corrigez-le puis réessayez.");
-    expect(result.current.workerError).toBeNull();
   });
 
   it("imports a CSV with shifted rows, and names them until the next file", async () => {
@@ -167,7 +164,6 @@ describe("useImportFlow", () => {
     });
 
     expect(result.current.submitError).toBe(reason);
-    expect(result.current.workerError).toBeNull();
   });
 
   // Browsers send the server fallback through XMLHttpRequest, for its upload progress.

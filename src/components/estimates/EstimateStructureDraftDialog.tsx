@@ -35,6 +35,7 @@ import { WizardHeader } from "./estimate-structure-draft/WizardHeader";
 import type { WizardStep } from "./estimate-structure-draft/shared";
 import { EstimateDraftAiSettings, useEstimateDraftAiSettings } from "./EstimateDraftAiSettings";
 import type { EstimateDraftAiRequest } from "@/lib/estimates/schemas";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { EstimateStructureDraftDialogProps } from "@/hooks/estimate-editor-view-props";
 
 export type { ApplyEstimateStructureDraftResult };
@@ -79,9 +80,7 @@ function EstimateStructureDraftWizard({
       setDraft(generated);
       setSelectedRootIds(getDefaultSelectedRootIds(generated));
     } catch (error) {
-      setDraftError(
-        error instanceof Error ? error.message : "Impossible de générer l’aperçu de structure.",
-      );
+      setDraftError(userErrorMessage(error, "Impossible de générer l’aperçu de structure."));
     } finally {
       isGenerating.current = false;
       setIsLoadingDraft(false);
@@ -215,11 +214,7 @@ function EstimateStructureDraftWizard({
       setApplyResult(result);
       setStep(4);
     } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Impossible d'appliquer l'aperçu de structure.",
-      );
+      setSubmitError(userErrorMessage(error, "Impossible d'appliquer l'aperçu de structure."));
     } finally {
       setIsSubmitting(false);
     }

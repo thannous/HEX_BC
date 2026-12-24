@@ -130,7 +130,7 @@ describe("Paid takeoff request settings", () => {
     await uploadSamplePlan(ui, army, plans);
     await saveProfileKey(ui);
     await ui.browser.setViewport({ width: 375, height: 812 });
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate#metre`);
     await takeoffZone(ui).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
     await retainPlan(dialog, "sample-plan.pdf");
@@ -333,7 +333,7 @@ describe("Paid takeoff request settings", () => {
       await ui.browser.reload();
       const dialog = await openRemeasure();
       await expect(dialog.getByText("Plafond pour cette demande avec votre clé API OpenAI : " + companyLimit.label + ".", { exact: true })).toBeVisible();
-      await expect(dialog.getByText(/à votre nom et avec votre clé API OpenAI/)).toBeVisible();
+      await expect(dialog.getByRole("button", "Confirmer la demande avec ma clé API", { exact: true })).toBeVisible();
       // The request's bound is the key's dollar ceiling: no token budget is announced for it.
       const reading = ui.screen.getByTestId("poste-remeasure-reading");
       await expect(reading).toContainText("Plafond de cette demande : " + companyLimit.label, DEV_SERVER_WORK);

@@ -40,7 +40,7 @@ describe("order templates", () => {
   it("publishes the administrator's copy with its own default for that company only", async () => {
     const initial = readBank(company);
     render(<TemplateLibrary initial={initial} admin />);
-    fireEvent.click(screen.getByText("Dupliquer le modèle"));
+    fireEvent.click(screen.getByRole("button", { name: "Dupliquer" }));
     fireEvent.change(screen.getByLabelText("Nom du modèle"), { target: { value: "Fournitures" } });
     fireEvent.click(screen.getByText("Définir par défaut"));
     fireEvent.click(screen.getByText("Enregistrer les modèles"));

@@ -546,7 +546,7 @@ export function measureNetworks(input: {
   const mappedBands = spreadSizes({ result, runs, neighbours: continued, seeds, join: JOIN_PT });
   // A pipe drawn at the width of a size the page prints beside others of its pen has that size.
   runs.forEach(({ drawnSize }, id) => {
-    if (drawnSize && result[id].dn === null && result[id].attached === null) Object.assign(result[id], { dn: drawnSize, notation: "Ø", attached: "propagated" });
+    if (drawnSize && result[id].dn === null && result[id].attached === null) Object.assign(result[id], { ...drawnSize, attached: "propagated" });
   });
   completeLegendMaterials(input.legend, model.extraction.groups, runs, result);
   // The second of two lines that may be one pipe's edges keeps its length, to be checked, and orders no size.

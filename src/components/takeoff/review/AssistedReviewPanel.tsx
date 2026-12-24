@@ -13,6 +13,7 @@ import type { TakeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
 import { FileTextIcon } from "lucide-react";
 
 import "./takeoff-review-register.css";
+import { plural } from "@/lib/text/plural";
 
 type AssistedReviewPanelProps = {
   items: ReviewItem[];
@@ -112,10 +113,10 @@ export function AssistedReviewPanel({
       onReviewedIdsChange(allIds);
       const skipped = markedForReviewIds.size;
       toast.success({
-        title: `${items.length - skipped} items acceptés`,
+        title: plural(items.length - skipped, "ligne acceptée", "lignes acceptées"),
         description: skipped > 0
-          ? `${skipped} item(s) "à revoir" non affecté(s).`
-          : "Tous les items ont été marqués comme revus.",
+          ? `${plural(skipped, "ligne « à revoir » non affectée", "lignes « à revoir » non affectées")}.`
+          : "Toutes les lignes sont revues.",
       });
     });
   }, [items, markedForReviewIds, onIncludeItems, onReviewedIdsChange, toast]);
@@ -124,8 +125,7 @@ export function AssistedReviewPanel({
     return (
       <EmptyState
         icon={<FileTextIcon aria-hidden="true" />}
-        title="Aucun item à revoir"
-        description="Le relevé ne contient aucun item à valider."
+        title="Aucune ligne à revoir"
         headingLevel={2}
       />
     );
@@ -137,9 +137,6 @@ export function AssistedReviewPanel({
       <section className="review-card" aria-labelledby="assisted-review-heading">
         <div className="review-card-heading">
           <h2 id="assisted-review-heading">Revue guidée</h2>
-          <span className="review-card-fact typo-data">
-            {items.length} élément{items.length > 1 ? "s" : ""}
-          </span>
         </div>
         <ReviewProgressBar
           acceptedCount={acceptedCount}
@@ -147,14 +144,11 @@ export function AssistedReviewPanel({
           markedForReviewCount={markedForReviewCount}
           totalCount={items.length}
         />
-        <div className="review-actions justify-between">
-          <p className="review-note">
-            {readOnly ? "Consultez les éléments extraits des plans." : "Parcourez chaque item et décidez de le conserver ou de l'écarter."}{" "}
-            L&apos;IA a détecté {items.length} élément{items.length > 1 ? "s" : ""} dans les plans.
-          </p>
+        <div className="review-actions justify-end empty:hidden">
+          {readOnly ? <p className="review-note mr-auto">Lecture seule.</p> : null}
           {!readOnly && pendingCount > 0 && (
             <Button variant="outline" size="lg" onClick={handleAcceptAll} loading={isPending}>
-              Tout accepter ({pendingCount} item{pendingCount > 1 ? "s" : ""})
+              Tout accepter ({pendingCount})
             </Button>
           )}
         </div>
@@ -185,7 +179,7 @@ export function AssistedReviewPanel({
       {/* The send stays in reach while the cards scroll: the mode's one ink button. */}
       <div data-page-bottom-band="" className="review-card review-apply sticky bottom-(--shell-bottom-offset) z-10 mt-(--assistant-band-room,0px)">
         <p id="assisted-apply-readiness" className="text-sm text-muted-foreground">
-          {(readiness.canOpen ? readiness.guidance : readiness.message) ?? `${acceptedCount} item${acceptedCount !== 1 ? "s" : ""} prêt${acceptedCount !== 1 ? "s" : ""} à appliquer`}
+          {(readiness.canOpen ? readiness.guidance : readiness.message) ?? plural(acceptedCount, "ligne prête à envoyer", "lignes prêtes à envoyer")}
         </p>
         <Button
           variant="primary"

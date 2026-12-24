@@ -9,5 +9,5 @@ export default function DashboardMappingsError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="Le mapping DPGF n’a pas pu être chargé" source="route.mappings" />;
+  return <RouteError error={error} retry={retry} title="Les colonnes de la DPGF n’ont pas pu être chargées" source="route.mappings" />;
 }

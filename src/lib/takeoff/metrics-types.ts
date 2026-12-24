@@ -148,15 +148,13 @@ export type TakeoffRuleForcingRow = {
   canBlock: boolean;
 };
 
-/** How to read the per-rule rates (TI-686 D10): what n and N count, shown above the table. */
-export const TAKEOFF_RULE_FORCING_GUIDE = "Faux positifs déclarés par un administrateur en forçant une ligne bloquée (n), "
-  + "sur les lignes appliquées de la période où la règle échoue (N), y compris celles dont une vérification a accepté "
-  + "l’échec : une vérification ne compte jamais comme faux positif. Une règle qui ne fait qu’avertir sur la quantité ne "
-  + "bloque jamais l’application : son taux est sans objet.";
+/** How to read the per-rule rates (TI-686 D10): what n and N count, folded beside the card's title. */
+export const TAKEOFF_RULE_FORCING_GUIDE = "n : faux positifs déclarés en forçant une ligne bloquée. N : lignes appliquées "
+  + "où la règle échoue, acceptées en vérification comprises. Une règle qui avertit sans bloquer n’a pas de taux.";
 
 /** How to read a rule's observed rate (TI-686 D10): shown under the table, never part of a decision. */
 export const TAKEOFF_RULE_FORCING_RATE_NOTE =
-  "Taux observé sur l’effectif affiché : un indicateur, pas une borne de fiabilité.";
+  "Taux indicatif, sur l’effectif affiché.";
 
 export type TakeoffRuleForcingMetrics = {
   /** Every line of the overrides consumed on the period, whatever kept it blocked. */

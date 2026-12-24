@@ -1,16 +1,8 @@
 "use client";
 
-import { ArrowRightLeftIcon, DownloadIcon, EllipsisVerticalIcon, TrashIcon } from "lucide-react";
+import { ArrowRightLeftIcon, DownloadIcon, TrashIcon } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 
 import type { PurchaseOrderListRow } from "./orders-model";
 
@@ -20,51 +12,23 @@ type OrderRowMenuProps = {
   onDownloadZip: () => void;
   onChangeStatus: () => void;
   onDelete: () => void;
-  triggerClassName?: string;
 };
 
 /** Secondary actions of an order (keyboard menu): ZIP export, status change, draft deletion. */
-export function OrderRowMenu({
-  order,
-  isDownloading,
-  onDownloadZip,
-  onChangeStatus,
-  onDelete,
-  triggerClassName,
-}: OrderRowMenuProps) {
+export function OrderRowMenu({ order, isDownloading, onDownloadZip, onChangeStatus, onDelete }: OrderRowMenuProps) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="icon"
-            className={cn("text-muted-foreground", triggerClassName)}
-            aria-label={`Actions du bon ${order.reference}`}
-          />
-        }
-      >
-        <EllipsisVerticalIcon aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto! min-w-56 p-2">
-        <DropdownMenuItem className="px-2 py-2" disabled={isDownloading} onSelect={onDownloadZip}>
-          <DownloadIcon aria-hidden="true" />
-          {isDownloading ? "Téléchargement…" : "Télécharger le ZIP"}
-        </DropdownMenuItem>
-        <DropdownMenuItem className="px-2 py-2" onSelect={onChangeStatus}>
-          <ArrowRightLeftIcon aria-hidden="true" />
-          Changer le statut…
-        </DropdownMenuItem>
-        {order.status === "draft" ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="px-2 py-2" variant="destructive" onSelect={onDelete}>
-              <TrashIcon aria-hidden="true" />
-              Supprimer
-            </DropdownMenuItem>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <RowActionsMenu
+      label={`Actions du bon ${order.reference}`}
+      actions={[
+        {
+          label: isDownloading ? "Téléchargement…" : "Télécharger le ZIP",
+          icon: <DownloadIcon />,
+          disabled: isDownloading,
+          onSelect: onDownloadZip,
+        },
+        { label: "Changer le statut…", icon: <ArrowRightLeftIcon />, onSelect: onChangeStatus },
+        order.status === "draft" && { label: "Supprimer", icon: <TrashIcon />, destructive: true, onSelect: onDelete },
+      ]}
+    />
   );
 }

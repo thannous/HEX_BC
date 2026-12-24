@@ -65,7 +65,7 @@ describe("ClientMailTemplateSettings (Mon profil)", () => {
     answer({ personal: OWN, company: COMPANY });
     const user = await openProfile();
 
-    expect(screen.getByRole("heading", { name: "Mail client des devis" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "E-mail client" })).toBeInTheDocument();
     expect(field("Objet").value).toBe(STANDARD_CLIENT_MAIL.preliminary.subject);
     expect(field<HTMLTextAreaElement>("Signature").value).toBe("Camille D.\n{entreprise}");
 

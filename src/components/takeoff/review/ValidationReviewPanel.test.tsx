@@ -39,7 +39,7 @@ describe("ValidationReviewPanel", () => {
     const pending = screen.getByRole("table", { name: "En attente de contrôle" });
     expect(within(pending).getByText(item.designation)).toBeTruthy();
     expect(within(pending).queryByRole("button", { name: /Réintégrer/ })).toBeNull();
-    expect(screen.queryByText("Items exclus")).toBeNull();
+    expect(screen.queryByText("Lignes exclues")).toBeNull();
     expect(screen.getByRole("button", { name: /Envoyer au tableau/ }).hasAttribute("disabled")).toBe(true);
   });
 
@@ -64,8 +64,9 @@ describe("ValidationReviewPanel", () => {
   it("does not say all controls passed when the estimate comparison is deferred", () => {
     render(<ValidationReviewPanel items={[makeItem()]}
       readiness={{ state: "ready", blockers: [], canOpen: true, message: "", guidance: null, comparisonDeferred: true }} />);
-    expect(screen.queryByText(/Tous les items sont conformes/)).toBeNull();
-    expect(screen.getByText("Comparaison au devis disponible à l’envoi.")).toBeTruthy();
+    // The page says above that duplicates and coverage are checked at the send; here, only the lines are vouched for.
+    expect(screen.queryByText(/conforme|propre/)).toBeNull();
+    expect(screen.getByText("Aucune exception à traiter sur les lignes retenues.")).toBeVisible();
   });
 
   it("asks for proof control before validating a proof-ready Level C item", () => {
@@ -196,7 +197,7 @@ describe("ValidationReviewPanel", () => {
     const saving = screen.getByRole("row", { name: "Tube cuivre 14" });
     expect(within(saving).getByText("Confiance faible")).toBeVisible();
     expect(within(saving).getByText(/Aucune preuve liée/)).toBeVisible();
-    expect(within(saving).getByRole("status")).toHaveTextContent("Sauvegarde en cours…");
+    expect(within(saving).getByRole("status")).toHaveTextContent("Enregistrement en cours…");
     const failed = screen.getByRole("row", { name: "Tube cuivre 16" });
     expect(within(failed).getByText("Confiance faible")).toBeVisible();
     expect(within(failed).getByText(/Aucune preuve liée/)).toBeVisible();
@@ -221,13 +222,13 @@ describe("ValidationReviewPanel", () => {
       verified_by: null, is_excluded: true, exclusion_reason: "À vérifier" });
     const onIncludeItem = vi.fn();
     const { rerender } = render(<ValidationReviewPanel items={[excluded]} onIncludeItem={onIncludeItem} />);
-    fireEvent.click(within(screen.getByRole("table", { name: "Items exclus" })).getByRole("button", { name: "Réintégrer" }));
+    fireEvent.click(within(screen.getByRole("table", { name: "Lignes exclues" })).getByRole("button", { name: "Réintégrer" }));
     expect(onIncludeItem).toHaveBeenCalledWith("free-1");
 
     rerender(<ValidationReviewPanel items={[{ ...excluded, is_excluded: false, exclusion_reason: null }]} onIncludeItem={onIncludeItem} />);
     const exceptions = screen.getByRole("table", { name: "Exceptions à traiter" });
     expect(within(exceptions).getByRole("row", { name: "Gaine 400x200" })).toBeVisible();
-    expect(screen.queryByText("Aucun item ne correspond au filtre sélectionné.")).toBeNull();
+    expect(screen.queryByText("Aucune ligne pour ce filtre.")).toBeNull();
     expect(screen.getByRole("button", { name: "Tous les signaux" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -237,7 +238,7 @@ describe("ValidationReviewPanel", () => {
       verified_by: null, is_excluded: true, exclusion_reason: "À vérifier" });
     const { rerender } = render(<ValidationReviewPanel items={[priority, excluded]} onIncludeItem={vi.fn()} />);
     expect(screen.getByRole("button", { name: "À traiter d'abord" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(within(screen.getByRole("table", { name: "Items exclus" })).getByRole("button", { name: "Réintégrer" }));
+    fireEvent.click(within(screen.getByRole("table", { name: "Lignes exclues" })).getByRole("button", { name: "Réintégrer" }));
 
     rerender(<ValidationReviewPanel items={[priority, { ...excluded, is_excluded: false, exclusion_reason: null }]}
       onIncludeItem={vi.fn()} />);
@@ -252,7 +253,7 @@ describe("ValidationReviewPanel", () => {
       verified_at: null, verified_by: null, is_excluded: true, exclusion_reason: "À vérifier" });
     const { rerender } = render(<ValidationReviewPanel items={[priority, excluded]} onIncludeItem={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Sans preuve" }));
-    fireEvent.click(within(screen.getByRole("table", { name: "Items exclus" })).getByRole("button", { name: "Réintégrer" }));
+    fireEvent.click(within(screen.getByRole("table", { name: "Lignes exclues" })).getByRole("button", { name: "Réintégrer" }));
 
     rerender(<ValidationReviewPanel items={[priority, { ...excluded, is_excluded: false, exclusion_reason: null }]}
       onIncludeItem={vi.fn()} />);
@@ -267,7 +268,7 @@ describe("ValidationReviewPanel", () => {
     const second = makeItem({ id: "free-b", designation: "Bouche sans preuve", evidence: null, ...excluded });
     const included = (item: ReviewItem) => ({ ...item, is_excluded: false, exclusion_reason: null });
     const { rerender } = render(<ValidationReviewPanel items={[first, second]} onIncludeItem={vi.fn()} />);
-    const reinstate = (designation: string) => fireEvent.click(within(within(screen.getByRole("table", { name: "Items exclus" }))
+    const reinstate = (designation: string) => fireEvent.click(within(within(screen.getByRole("table", { name: "Lignes exclues" }))
       .getByRole("row", { name: designation })).getByRole("button", { name: "Réintégrer" }));
     reinstate("Gaine 500x250");
     rerender(<ValidationReviewPanel items={[included(first), second]} onIncludeItem={vi.fn()} />);
@@ -277,6 +278,26 @@ describe("ValidationReviewPanel", () => {
     const exceptions = screen.getByRole("table", { name: "Exceptions à traiter" });
     expect(within(exceptions).getByRole("row", { name: "Gaine 500x250" })).toBeVisible();
     expect(within(exceptions).getByRole("row", { name: "Bouche sans preuve" })).toBeVisible();
+  });
+
+  it("offers the inclusion an awaiting line waits for, its proof and its setting aside in the line's menu", async () => {
+    const onOpenEvidencePanel = vi.fn();
+    const onExcludeItem = vi.fn();
+    const awaiting = makeItem({ id: "awaiting", designation: "Siphon de sol", is_verified: false, is_excluded: true, exclusion_reason: "À vérifier",
+      metadata: { arrival_review: { category: "count", reason: "À vérifier" } } });
+    render(<ValidationReviewPanel items={[awaiting]} onOpenEvidencePanel={onOpenEvidencePanel} onExcludeItem={onExcludeItem} onIncludeItem={vi.fn()} />);
+    const row = within(screen.getByRole("table", { name: "Ouvrages à confirmer" })).getByRole("row", { name: "Siphon de sol" });
+    expect(within(row).getByRole("button", { name: "Inclure" })).toBeEnabled();
+    // Nothing is vouched for while it waits.
+    expect(screen.queryByText(/Aucune exception à traiter/)).toBeNull();
+    expect(screen.queryByText(/Aucune ligne retenue/)).toBeNull();
+
+    fireEvent.click(within(row).getByRole("button", { name: "Actions pour Siphon de sol" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ouvrir les preuves" }));
+    expect(onOpenEvidencePanel).toHaveBeenCalledWith("awaiting");
+    fireEvent.click(within(row).getByRole("button", { name: "Actions pour Siphon de sol" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Écarter" }));
+    expect(onExcludeItem).toHaveBeenCalledWith("awaiting");
   });
 
   // The same review: « Revoir les écarts DPGF » had moved to the end of the aside, under both tables below 64rem.

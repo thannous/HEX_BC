@@ -5,9 +5,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Layers } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { callTakeoffApi, isTakeoffApiError, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { parseItemTemplateAgentRef } from "@/lib/assistant/item-template-contract";
 import { modalDialogOpen } from "@/lib/modal-dialog";
@@ -63,7 +64,7 @@ function TemplateOptions({ options, selected, onSelect, disabled }: {
       const active = selected && selected.source.kind === option.source.kind && keyOf(selected.source) === key;
       return <li key={key}>
         <Button type="button" variant="outline" aria-pressed={Boolean(active)} aria-label={option.title}
-          className="h-auto min-h-12 w-full justify-start gap-4 whitespace-normal px-4 py-2 text-left aria-pressed:border-primary aria-pressed:bg-primary/5"
+          className="h-auto min-h-12 w-full justify-start gap-4 whitespace-normal px-4 py-2 text-left"
           disabled={disabled} onClick={() => onSelect(option)}>
           <span className="min-w-0 flex-1 break-words">{option.title}</span>
           <span className="shrink-0 text-xs font-normal text-muted-foreground">Version {option.source.template_revision}</span>
@@ -90,9 +91,7 @@ function TemplatePreview({ preview }: { preview: ItemListTemplatePreview }) {
       segments={[{ value: count, tone: "ink", label: "À ajouter" }, { value: kept, tone: "soft", label: "Conservés" }]}
       barLabel="Postes ajoutés et conservés"
       details={[
-        // Whole, wrapping: before confirming, the member reads which template is applied.
-        { term: "Gabarit", value: <span className="break-words">{preview.source.title}</span>, mono: false },
-        { term: "Origine", value: preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise", mono: false },
+        // The template and whose it is are whole under the dialog's title.
         { term: "Version", value: String(preview.source.version) },
       ]} />
     {preview.sections.map((section, index) => <TaskSection key={index} id={`${sectionId}-${index}`} title={section.title}>
@@ -185,7 +184,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
       }
       setError(UNEXPECTED_RESULT);
     } catch (failure) {
-      const message = failure instanceof Error ? failure.message : "Impossible d’appliquer le gabarit.";
+      const message = userErrorMessage(failure, "Impossible d’appliquer le gabarit.");
       setError(message);
       if (isTakeoffApiError(failure) && [403, 404, 409].includes(failure.status)) {
         setPreview(null);
@@ -252,7 +251,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
       return { preview: result };
     } catch (failure) {
       if (!atRequestedView()) return cancelled;
-      return refuse(failure instanceof Error ? failure.message : "Impossible d’ouvrir l’aperçu du gabarit.");
+      return refuse(userErrorMessage(failure, "Impossible d’ouvrir l’aperçu du gabarit."));
     } finally {
       setRequestPending(false);
     }
@@ -272,11 +271,11 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
         title={preview ? "Aperçu de l’application" : "Appliquer un gabarit"}
         meta={preview
           ? <span className="min-w-0 break-words">{`${preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"} · ${preview.source.title}`}</span>
-          : <DialogDescription className="m-0">Choisissez les postes à reprendre dans cette affaire.</DialogDescription>}
+          : undefined}
         bodyLabel={preview ? "Postes du gabarit" : "Gabarits proposés"}
         footerNoteId={noteId}
         footerReassurance={preview
-          ? "Vérifiez les postes et les unités avant de confirmer. Les mesures, corrections et preuves de l’affaire sont conservées."
+          ? "Les mesures, corrections et preuves de l’affaire sont conservées."
           : undefined}
         footerAlert={error ? <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert> : undefined}
         actions={<>

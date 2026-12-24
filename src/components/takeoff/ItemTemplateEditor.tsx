@@ -3,16 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RegisterCard } from "@/components/ui/register-card";
-import { RegisterPageHeader } from "@/components/ui/register-page-header";
+import { PageHeader } from "@/components/layout/page-header";
 import { StateSign } from "@/components/ui/state-sign";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { ItemTemplateFamilies } from "./ItemTemplateFamilies";
 import { ItemTemplateFileActions } from "./ItemTemplateFileActions";
 import { itemTemplateImportedNotice } from "./ItemTemplateImportDialog";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   diffItemTemplateDefinitions,
   itemTemplateDefinitionSchema,
@@ -66,7 +68,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
     try {
       await action();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Le gabarit n’a pas pu être enregistré.");
+      setError(userErrorMessage(failure, "Le gabarit n’a pas pu être enregistré."));
     } finally {
       setPending(false);
     }
@@ -97,47 +99,35 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
     router.refresh();
   });
 
-  const draftState = revision > 0 ? `Brouillon enregistré (révision ${revision}).` : "Aucun brouillon enregistré.";
+  // « Publier » waits for a saved draft: the bar says what it lacks.
+  const draftState = dirty ? "Modifications non enregistrées." : revision > 0 ? "Brouillon enregistré." : "Aucune modification à publier.";
   const changes = diff.added.length + diff.removed.length + diff.changed.length;
   return (
-    <div className="space-y-6">
-      <RegisterPageHeader
-        meta="Administration · Métré"
+    <div className="space-y-4">
+      <PageHeader
+        breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Gabarit de postes"
-        tag={<span className="flex flex-wrap gap-2">
-          <Badge variant="neutral">Version {published.version} · publiée</Badge>
-          {revision > 0 && <Badge variant="warning">Brouillon en cours</Badge>}
-        </span>}
-        description="Les postes proposés aux affaires sans DPGF. Une nouvelle version vaut pour les prochaines affaires ; une affaire existante se voit proposer l’écart."
-      />
-      <div className="space-y-2">
-        <ItemTemplateFileActions definition={definition} company={companyIds} disabled={pending} onImport={(file) => {
-          const imported = file.definition;
-          setDefinition(imported);
+        tag={<Badge variant="neutral">Version {published.version} · publiée</Badge>}
+        description="Proposés aux affaires sans DPGF. Une affaire en cours se voit proposer l’écart."
+        actions={<ItemTemplateFileActions definition={definition} company={companyIds} disabled={pending} onImport={(file) => {
+          setDefinition(file.definition);
           setFormReset((reset) => reset + 1);
           setNotice(itemTemplateImportedNotice(file, "company", uiText));
-        }} />
-        {notice && <p role="status" className="text-sm">{notice}</p>}
-      </div>
+        }} />}
+      />
+      {notice && <Alert variant="info">{notice}</Alert>}
       <ItemTemplateFamilies key={formReset} definition={definition} setDefinition={setDefinition} usedLineIds={published.usedLineIds} />
-      <RegisterCard title="Aperçu de la publication" fact={`Version ${published.version + 1}`}>
-        <p className="text-sm">
-          Par rapport à la version {published.version} : {diff.added.length} ajouté{diff.added.length > 1 ? "s" : ""},{" "}
-          {diff.removed.length} retiré{diff.removed.length > 1 ? "s" : ""}, {diff.changed.length} modifié
-          {diff.changed.length > 1 ? "s" : ""}
-        </p>
-        {changes > 0 && <ul className="mt-2 divide-y divide-border-subtle border-t border-border-subtle text-sm">
+      {changes > 0 && <RegisterCard title="Aperçu de la publication">
+        <ul className="divide-y divide-border-subtle text-sm">
           {diff.added.map(({ line }) => <li className="py-2" key={`a-${line.id}`}>Ajouté : {line.label}</li>)}
           {diff.removed.map(({ line }) => <li className="py-2" key={`r-${line.id}`}>Retiré : {line.label}</li>)}
           {diff.changed.map(({ before, after }) => (
             <li className="py-2" key={`c-${after.id}`}>Modifié : {before.label === after.label ? after.label : `${before.label} → ${after.label}`}</li>
           ))}
-        </ul>}
-      </RegisterCard>
+        </ul>
+      </RegisterCard>}
       <StickyActionBar label="Publication du gabarit" status={<>
-        <p>
-          Version publiée : {published.version}{published.publishedAt ? "" : " (livrée avec l’application)"}.{" "}{draftState}
-        </p>
+        <p>{draftState}</p>
         {!validation.success && <p className="mt-1 flex items-center gap-2 text-foreground">
           <StateSign kind="proposed" /><span>{validation.error.issues[0]?.message}</span>
         </p>}

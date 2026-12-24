@@ -37,6 +37,8 @@
   --border-subtle: #eceae2;
   --border: #e0ddd2;
   --border-strong: #c9c6ba;
+  /* The edge of what is chosen on sand (a pressed button, a filter): 3.4:1 on the paper, so the choice reads without the fill. */
+  --border-chosen: #8a877b;
   --ring: #1e3a5f;
 
   --surface: var(--brand-canvas);
@@ -114,6 +116,9 @@
   --shell-safe-bottom: env(safe-area-inset-bottom, 0px);
   /* The ground left around each part of the shell from 64rem, where they are cards laid on it. */
   --shell-gutter: 0px;
+  /* The one space of a page: around it (the shell's gutter included) and between its blocks, one under the other or side
+     by side. Inside a block, its own insets. */
+  --page-gap: var(--space-4);
   /* Measures of the page template (page-layout.tsx): a document or detail, one column of fields. */
   --page-width-reading: 80rem;
   --page-width-form: 48rem;
@@ -349,7 +354,14 @@
    cell-edge    24 px: first and last column of a table that sits inside a card
    inset-card   24 px, 16 px compact or on a phone
    section      16 px block: the header band of a section (inline: the card inset)
-   page         24 px gutter, 16 px on a phone */
+   page         16 px around the page and between its blocks: --page-gap */
+/* A workspace panel folded to its heading keeps the 44 px its button takes under a finger. */
+@media (pointer: coarse) {
+  :root {
+    --workspace-panel-heading-block-size: 2.75rem;
+  }
+}
+
 :root,
 [data-density] {
   --inset-cell-y: var(--density-cell-py);
@@ -357,14 +369,12 @@
   --inset-cell-edge: var(--space-6);
   --inset-card: var(--density-card-p);
   --inset-section-y: var(--space-4);
-  --inset-page: var(--space-6);
 }
 
 @media (max-width: 639px) {
   :root,
   [data-density] {
     --inset-card: var(--space-4);
-    --inset-page: var(--space-4);
   }
 }
 
@@ -456,6 +466,7 @@
   --color-border-subtle: var(--border-subtle);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-border-chosen: var(--border-chosen);
   --color-ring: var(--ring);
   --color-surface: var(--surface);
   --color-surface-subtle: var(--surface-subtle);
@@ -538,7 +549,7 @@
   --spacing-cell-edge: var(--inset-cell-edge);
   --spacing-card: var(--inset-card);
   --spacing-section-y: var(--inset-section-y);
-  --spacing-page: var(--inset-page);
+  --spacing-page: calc(var(--page-gap) - var(--shell-gutter));
 
   /* The four brand radii are the only rounded-* utilities: rounded-tag, rounded-control,
      rounded-card, rounded-full (pill), plus rounded-none. */
@@ -631,6 +642,7 @@
   --danger-foreground: #0f172a;
 
   --border: #334155;
+  --border-chosen: #94a3b8;
   --ring: #93c5fd;
 
   --surface: #111827;
@@ -667,6 +679,51 @@
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+
+  /* A native fold wears the chevron of the kit's Disclosure instead of the browser's triangle, whatever role its summary
+     has. One that draws its own sign keeps it alone: an icon, or a mark hidden from assistive technologies (« + / − »). */
+  details > summary:not(:has(svg, [aria-hidden="true"])) {
+    list-style: none;
+    cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::before {
+      content: "";
+      display: inline-block;
+      inline-size: 1rem;
+      block-size: 1rem;
+      margin-inline-end: var(--space-2);
+      vertical-align: -0.2em;
+      background: currentColor;
+      opacity: 0.7;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    details[open] > &::before {
+      transform: rotate(90deg);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      &::before {
+        transition: transform 120ms ease-out;
+      }
+    }
+  }
+
+  /* Every native checkbox and radio: the brand's ink blue, 1rem, one text line tall with its margins, so it stands on
+     the first line of its label however the label is laid out. Any class or stylesheet of a screen wins over it. The
+     estimate editor's grid keeps its own (.estimate-line-checkbox). */
+  :where(input:is([type="checkbox"], [type="radio"]):not(.estimate-line-checkbox)) {
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin-block: max(0px, (1lh - 1rem) / 2);
+    flex-shrink: 0;
+    vertical-align: top;
+    accent-color: var(--primary);
   }
 
   .font-display {
@@ -713,21 +770,19 @@
   }
 
   .typo-h2 {
-    font-family: var(--font-display-family);
+    font-family: var(--font-body-family);
     font-size: var(--font-size-xl);
     font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-snug);
     letter-spacing: var(--tracking-heading);
-    font-feature-settings: "ss01" 1;
   }
 
   .typo-h3 {
-    font-family: var(--font-display-family);
+    font-family: var(--font-body-family);
     font-size: var(--font-size-lg);
     font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-snug);
     letter-spacing: var(--tracking-heading);
-    font-feature-settings: "ss01" 1;
   }
 
   .typo-body {

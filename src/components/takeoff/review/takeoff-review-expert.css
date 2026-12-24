@@ -66,7 +66,7 @@
 .review-facts-line .typo-data { color: var(--foreground); }
 
 /* Fields above a table (selects, a search, a view switch): one line that wraps, each at its content width, their
-   labels above them. Not the register's filter chips (.review-filters). */
+   labels above them. */
 .review-field-row {
   display: flex;
   flex-wrap: wrap;

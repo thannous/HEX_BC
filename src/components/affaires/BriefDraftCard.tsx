@@ -4,7 +4,7 @@ import { BriefDecisions } from "./BriefDecisions";
 import { decisionsPending } from "@/lib/affaires/brief-decisions";
 import { briefLotLabels } from "@/lib/affaires/brief-lots";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
@@ -41,6 +41,7 @@ import { BriefSectionEditor } from "./BriefSectionEditor";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 
 import type { BriefRegisterPoint } from "@/lib/affaires/register";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type BriefDraftCardProps = {
   briefPoints?: BriefRegisterPoint[];
@@ -229,7 +230,7 @@ export function BriefDraftCard({
         setAnnouncement("Modification enregistrée.");
         router.refresh();
       } catch (err) {
-        setError(actionErrorMessage(err, "Impossible d’enregistrer la modification."));
+        setError(userErrorMessage(err, "Impossible d’enregistrer la modification."));
       }
     });
   }
@@ -242,7 +243,7 @@ export function BriefDraftCard({
         toast.success({ title: "Plans marqués comme reçus. Vérifiez le brief avant confirmation." });
         router.refresh();
       } catch (err) {
-        toast.error({ title: "Impossible de mettre à jour le brief", description: actionErrorMessage(err, "Actualisez le dossier et réessayez.") });
+        toast.error({ title: "Impossible de mettre à jour le brief", description: userErrorMessage(err, "Actualisez le dossier et réessayez.") });
       }
     });
   }, [briefDraft, projectId, router, toast]);
@@ -278,7 +279,7 @@ export function BriefDraftCard({
       </header>
 
       {briefOutdated && (briefDraft?.decisionReview || briefPoints?.some(point => point.forBrief)) && (
-        <p className="brief-section-explanation">La prochaine synthèse permettra de revoir les décisions du registre et leurs motifs. Les réponses en attente restent ouvertes.</p>
+        <p className="brief-section-explanation">Vos décisions du registre seront relues à la prochaine synthèse.</p>
       )}
       {briefDraft?.decisionReview && !briefOutdated && (
         <BriefDecisions key={reviewKey} review={briefDraft.decisionReview}
@@ -294,7 +295,7 @@ export function BriefDraftCard({
       {briefDraft && isConfirmedBrief && !isEditing && (
         <div className="brief-reference-status">
           <strong>Brief de référence</strong>
-          {confirmationDate ? <span>Confirmé le {confirmationDate}</span> : null}
+          {confirmationDate ? <span>depuis le {confirmationDate}</span> : null}
           <span>Une modification nécessitera une nouvelle confirmation.</span>
         </div>
       )}
@@ -304,7 +305,6 @@ export function BriefDraftCard({
             variant="plain"
             icon={<FileIcon aria-hidden="true" />}
             title="Aucun brief généré"
-            description="Validez les pièces du dossier, puis préparez le brief."
           />
         </div>
       )}
@@ -336,10 +336,10 @@ export function BriefDraftCard({
       )}
 
       {briefDraft ? <footer className="brief-review-footer">
-        <p className="brief-confirmation-note"><InfoIcon size={19} aria-hidden="true" /><span>
-          {briefOutdated ? "Choisissez « Actualiser le brief » pour reprendre les pièces classées et les notes de chiffrage à jour."
+        {isConfirmedBrief ? null : <p className="brief-confirmation-note"><InfoIcon size={19} aria-hidden="true" /><span>
+          {briefOutdated ? "Le dossier a changé depuis ce brief."
             : "Le brief confirmé sert de référence au chiffrage."}
-        </span></p>
+        </span></p>}
         <div className="brief-review-actions">
           {onBackToDossier ? <button type="button" className="brief-text-action" onClick={onBackToDossier}>Retour au dossier</button> : null}
           {requiresConfirmation && !isReadOnly && !hideConfirmAction ? <div className="brief-confirm-action">
@@ -348,12 +348,12 @@ export function BriefDraftCard({
                 ? <>À relire · {outstanding.join(" · ")}</> : "Brief relu"}
             </span>
             {onPrepareTakeoff && (
-              <Button size="lg" onClick={() => confirmBrief("prepare", true)}
+              <Button onClick={() => confirmBrief("prepare", true)}
                 disabled={!canFinish || isEditing || isPending} aria-describedby={reviewCountId}>
                 Préparer le métré<ArrowRightIcon size={17} aria-hidden="true" />
               </Button>
             )}
-            <Button size="lg" variant={onPrepareTakeoff ? "outline" : "primary"} onClick={() => confirmBrief("alone", true)} disabled={!canFinish || isEditing}
+            <Button variant={onPrepareTakeoff ? "outline" : "primary"} onClick={() => confirmBrief("alone", true)} disabled={!canFinish || isEditing}
               aria-describedby={reviewCountId} loading={isPending}>
               {onPrepareTakeoff ? "Confirmer sans métré" : "Confirmer le brief"}
             </Button>

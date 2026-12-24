@@ -19,7 +19,7 @@ import { querySql } from "../local/calculation-gate-support";
 import { ownedTakeoffJobs } from "../critical/plans-support";
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "../../../src/lib/takeoff/hypothesis";
 import {
-  TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, expectLandedOnTakeoffLine, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend,
+  TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, expectFailedRule, expectLandedOnTakeoffLine, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend,
 } from "./fixtures";
 import { ownedWorkerJobOwner, signUpWorkerOwner, startOwnedWorker, type WorkerUi } from "./worker-support";
 import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
@@ -187,7 +187,7 @@ armyTest("TKR01 a run drawn on two zone plans warns with its reason and can be c
     // Kept after a reload: both lines read back settled, the correction persisted.
     await ui.browser.reload();
     // The reloaded editor gives its draft lock back and takes it again: applying before it holds it is refused (409).
-    await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+    await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
     const reread = (await readItems(ui, jobs.Z1)).find((item) => item.id === duplicate.id);
     expect(reread).toMatchObject({ quantity: 4, is_excluded: false });
     expect(zoneCode(reread)).toBe("ZONE_OVERLAP_RESOLVED");
@@ -260,7 +260,7 @@ armyTest("TI-766 keeps ambiguous pipe lengths in review and applies proven diame
     expect(zoneCode(adjusted.get(boundary.id))).toBe("ZONE_OVERLAP_RESOLVED");
 
     await browser.reload();
-    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
     expect((await readItems(ui, jobs.Z1)).find(item => item.id === unknown.id)).toMatchObject({ is_excluded: true, quantity: 3.25 });
     for (const job of [jobs.Z1, jobs.Z2]) {
       const applied = await applyWithLease(browser, ids.versionId, job, { strategy: "append", target_section_id: target.parent_id });
@@ -304,7 +304,7 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
       await patchItems(ui, jobs[zone], [{ item: valve!, fields: { is_excluded: false } }]);
       await ui.app.open(`${targeted(jobs[zone])}&line=${alternatives[zone].id}`);
       const candidate = screen.getByRole("region", "Décision sur la ligne", { exact: true });
-      await expect(candidate).toContainText("ZONE_OVERLAP_DUPLICATE");
+      await expectFailedRule(candidate, "Doublon entre zones", "ZONE_OVERLAP_DUPLICATE");
       await expect(candidate).toContainText("Longueur commune à comparer : 1,00 m");
       await expect(candidate.getByRole("button", /^Accepter/)).toBeDisabled();
       await expect(candidate.getByRole("button", /^Retirer/)).toHaveCount(0);
@@ -346,13 +346,13 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
     await expect(screen.getByRole("button", /^Règle en échec 2$/)).toBeVisible();
     const applyButton = screen.getByRole("button", TAKEOFF_SEND, { exact: true });
     await expect(applyButton).toBeEnabled();
-    await expect(screen.getByText("2 lignes à trancher avant l’application.", { exact: true })).toHaveCount(0);
+    await expect(screen.getByText("2 lignes à trancher avant l’envoi.", { exact: true })).toHaveCount(0);
 
     // The stub line names no network: excluded with its reason (E).
     await list.getByRole("option", /^ARMY worker pipe/).click();
-    await expect(screen.getByRole("region", "Décision sur la ligne", { exact: true })).toContainText("DN_NETWORK_NETWORK_MISSING");
+    await expectFailedRule(screen.getByRole("region", "Décision sur la ligne", { exact: true }), "DN et réseau", "DN_NETWORK_NETWORK_MISSING");
     await ui.browser.keyboard.press("e");
-    const dialog = screen.getByRole("dialog", "Exclure 1 item", { exact: true });
+    const dialog = screen.getByRole("dialog", "Exclure 1 ligne", { exact: true });
     await dialog.getByLabel("Motif d'exclusion (obligatoire)", { exact: true }).fill("Ligne du fournisseur fictif, sans réseau.");
     const excluded = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs.Z1}/items`);
     await dialog.getByRole("button", "Exclure", { exact: true }).click();
@@ -362,14 +362,14 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
     // The duplicate: its reason, the length counted twice and the Z2 line, the Z2 review one click away.
     const decision = screen.getByRole("region", "Décision sur la ligne", { exact: true });
     await list.getByRole("option", new RegExp(`^${ZONE_PLANS.designation}`)).click();
-    await expect(decision).toContainText("ZONE_OVERLAP_DUPLICATE");
+    await expectFailedRule(decision, "Doublon entre zones", "ZONE_OVERLAP_DUPLICATE");
     await expect(decision.getByText(/^Longueur comptée deux fois/)).toContainText("1,00 m");
     const others = decision.getByRole("list", "Lignes des autres zones", { exact: true });
     await expect(others).toContainText("Z2");
     await expect(others).toContainText(ZONE_PLANS.designation);
     await expect(others.getByRole("link", "Ouvrir Z2", { exact: true })).toHaveAttribute("href", new RegExp(`/takeoff/${jobs.Z2}/review/targeted\\?versionId=${ids.versionId}&line=`));
     await expect(decision.getByRole("button", /^Retirer 1,00 m/)).toBeVisible();
-    await expect(screen.getByText("1 ligne à trancher avant l’application.", { exact: true })).toHaveCount(0);
+    await expect(screen.getByText("1 ligne à trancher avant l’envoi.", { exact: true })).toHaveCount(0);
     // Tool layout (TI-658): the page never scrolls, only its panels, at 1440 × 900 and 1920 × 1080.
     const screenshots: string[] = [];
     for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]) {
@@ -406,12 +406,12 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
     expect(stateIds).toContain(z1Lines.find((item) => item.designation === "ARMY worker pipe")?.id);
     expect(stateIds.filter((id) => !z1Lines.some((item) => item.id === id))).toEqual([]);
     await expect(list.getByRole("option")).toHaveCount(0);
-    await expect(screen.getByText("Aucune recommandation affichée. Vérifiez aussi la couverture du périmètre attendu.", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Aucune recommandation. Vérifiez aussi la couverture du périmètre.", { exact: true })).toBeVisible();
     await expect(applyButton).toBeEnabled();
 
     // Kept after a reload: nothing left to settle, the line at 4.00 m on the server, both lines settled.
     await ui.browser.reload();
-    await expect(screen.getByText("Aucune recommandation affichée. Vérifiez aussi la couverture du périmètre attendu.", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Aucune recommandation. Vérifiez aussi la couverture du périmètre.", { exact: true })).toBeVisible();
     await expect(screen.getByRole("button", TAKEOFF_SEND, { exact: true })).toBeEnabled();
     const z1 = (await readItems(ui, jobs.Z1)).find((item) => item.designation === ZONE_PLANS.designation);
     expect(z1).toMatchObject({ quantity: 4, is_excluded: false });
@@ -465,7 +465,7 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
         .toMatchObject({ source_job_id: jobs[zone] });
       // Its targeted review, opened again, says it is in the estimate.
       await ui.app.open(targeted(jobs[zone]));
-      await expect(screen.getByText("Ce métré a déjà été appliqué au chiffrage.", { exact: true })).toBeVisible();
+      await expect(screen.getByText("Ce métré a déjà été envoyé au devis.", { exact: true })).toBeVisible();
     }
 
     // The estimate counts the shared metre once: 4.00 + 3.00 = 7.00 m, never 8.00 m.
@@ -491,9 +491,9 @@ armyTest("TKR03 corrects a weld unit without attesting its quantity and reopens 
       exclusion_reason: TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable });
     const target = `/dashboard/affaires/${ids.projectId}/takeoff/${jobs.Z1}/review/targeted?versionId=${ids.versionId}&line=${weld.id}`;
     await ui.app.open(target);
-    await expect(panel).toContainText("NON_OBSERVABLE_TO_ENTER");
     // The unit's button is server-rendered: a press before hydration opens nothing.
     await waitForHydration(ui.browser);
+    await expectFailedRule(panel, "Quantité à saisir", "NON_OBSERVABLE_TO_ENTER");
     const actions: string[] = [];
     const start = performance.now();
     const act = async (name: string, action: () => Promise<unknown>) => { await action(); actions.push(name); };
@@ -504,8 +504,8 @@ armyTest("TKR03 corrects a weld unit without attesting its quantity and reopens 
     await act("Enregistrer", () => unitDialog.getByRole("button", "Enregistrer", { exact: true }).click());
     await expect(unitDialog).toBeHidden();
 
-    await expect(panel).toContainText("NON_OBSERVABLE_TO_ENTER");
-    await expect(panel.getByRole("button", /^Accepter/)).toBeDisabled();
+    await expectFailedRule(panel, "Quantité à saisir", "NON_OBSERVABLE_TO_ENTER");
+    await expect(panel.getByRole("button", /^Accepter/)).toHaveCount(0);
     const saved = (await readItems(ui, jobs.Z1)).find((item) => item.id === weld.id)!;
     expect(saved).toMatchObject({ quantity: 2, unit: "u", is_verified: false });
     await recordEvidence(ui.army, "TKR03-unit", { actions, durationMs: Math.round(performance.now() - start),
@@ -534,7 +534,7 @@ armyTest("TKR03 corrects a weld unit without attesting its quantity and reopens 
 
     await list.getByRole("option", /^ARMY worker pipe/).click();
     await panel.getByRole("button", /^Exclure/).click();
-    const dialog = screen.getByRole("dialog", "Exclure 1 item", { exact: true });
+    const dialog = screen.getByRole("dialog", "Exclure 1 ligne", { exact: true });
     const exclude = dialog.getByRole("button", "Exclure", { exact: true });
     await expect(exclude).toBeDisabled();
     const motif = "Aucune canalisation supplémentaire sur le plan Z1.";
@@ -556,7 +556,7 @@ armyTest("TKR03 corrects a weld unit without attesting its quantity and reopens 
     await patchItems(ui, revised, [{ item: await ef(revised), fields: { is_excluded: false } }]);
     await ui.browser.reload();
     await list.getByRole("option", new RegExp(`^${ZONE_PLANS.designation}`)).click();
-    await expect(panel).toContainText("ZONE_OVERLAP_DUPLICATE");
+    await expectFailedRule(panel, "Doublon entre zones", "ZONE_OVERLAP_DUPLICATE");
     expect(await ef(jobs.Z1)).toMatchObject({ is_verified: false });
     await panel.getByRole("button", /^Retirer 1,00 m/).click();
     // The overlap is settled. The unrelated count still awaits its own inclusion decision.
@@ -606,7 +606,10 @@ armyTest("TKR04 complete review preserves an unchanged verification and never re
     };
     const b = await asReviewer("VRFB");
     await ui.screen.getByRole("tab", /^Assisté/).click();
-    await expect(ui.screen.getByText(/^Parcourez chaque item/)).toBeVisible();
+    // B sees the guided review with its decisions, and takes none.
+    await expect(ui.screen.getByRole("heading", "Revue guidée", { exact: true })).toBeVisible();
+    await expect(ui.screen.getByRole("article", "ARMY worker pipe", { exact: true })
+      .getByRole("button", "Rejeter", { exact: true })).toBeEnabled();
     await ui.screen.getByRole("tab", /^Production/).click();
     const row = ui.screen.getByRole("row").filter({ hasText: "ARMY worker pipe" });
     // Commit an unchanged cell as B. Saving another actual edit later must not transfer A's signature.
@@ -624,7 +627,7 @@ armyTest("TKR04 complete review preserves an unchanged verification and never re
     expect(await readPipe()).toMatchObject({ is_verified: true, verified_by: owner.userId, verified_at: original.verified_at });
     await expect(row.getByRole("button", "Exclure ARMY worker pipe", { exact: true })).toBeEnabled();
     await row.getByRole("button", "Exclure ARMY worker pipe", { exact: true }).click();
-    const dialog = ui.screen.getByRole("dialog", "Exclure 1 item", { exact: true });
+    const dialog = ui.screen.getByRole("dialog", "Exclure 1 ligne", { exact: true });
     const reason = "Absent du plan Z1.";
     await dialog.getByLabel("Motif d'exclusion (obligatoire)", { exact: true }).fill(reason);
     const saved = ui.browser.waitForResponse(`**/api/takeoff/jobs/${job}/items`);
@@ -641,7 +644,7 @@ armyTest("TKR04 complete review preserves an unchanged verification and never re
     expect(await readPipe()).toMatchObject({ is_excluded: false, exclusion_reason: null, is_verified: false, verified_by: null });
     await ui.app.open(targeted);
     const line = ui.screen.getByRole("region", "Décision sur la ligne", { exact: true });
-    await expect(line).toContainText("DN_NETWORK_NETWORK_MISSING");
+    await expectFailedRule(line, "DN et réseau", "DN_NETWORK_NETWORK_MISSING");
     const applyButton = ui.screen.getByRole("button", TAKEOFF_SEND, { exact: true });
     await expect(applyButton).toBeEnabled();
     const accepted = ui.browser.waitForResponse(`**/api/takeoff/jobs/${job}/items`);
@@ -755,7 +758,7 @@ armyTest("TKR06 a contradicted scale is accepted with a coded reason and what wa
 
     await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobs.Z1}/review/targeted?versionId=${ids.versionId}&line=${run.id}`);
     const panel = ui.screen.getByRole("region", "Décision sur la ligne", { exact: true });
-    await expect(panel).toContainText("SCALE_DIMENSION_MISMATCH");
+    await expectFailedRule(panel, "Échelle et cotes", "SCALE_DIMENSION_MISMATCH");
     await expect(panel).toContainText("Accepter (V) exige un motif.");
     await panel.getByRole("button", /^Accepter/).click();
     const dialog = ui.screen.getByRole("dialog");
@@ -799,7 +802,7 @@ armyTest("TKR07 the complete review sends a weld count to the targeted review, w
     await expect(screen.getByText("Une quantité à saisir se justifie dans la revue ciblée.", { exact: true })).toBeVisible();
     await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/affaires/${ids.projectId}/takeoff/${jobs.Z1}/review/targeted\\?`
       + `versionId=${ids.versionId}&line=${weld.id}$`));
-    await expect(panel).toContainText("NON_OBSERVABLE_TO_ENTER");
+    await expectFailedRule(panel, "Quantité à saisir", "NON_OBSERVABLE_TO_ENTER");
     expect((await readItems(ui, jobs.Z1)).find((item) => item.id === weld.id)).toMatchObject({ quantity: 2,
       updated_at: weld.updated_at, quantity_entry_category: null });
     await recordEvidence(ui.army, "TKR07-redirected", { ids, jobs, line: weld.id });
@@ -915,7 +918,7 @@ armyTest("TKR08 an estimate included with I, without entry, reaches the estimate
     // hand stay empty.
     await app.open(`/dashboard/estimates/${ids.versionId}/edit`);
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible({ timeout: 60_000 });
-    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
     const exportMenu = screen.getByRole("button", "Exporter", { exact: true });
     await expect(exportMenu).toBeEnabled({ timeout: 30_000 });
     await exportMenu.tap();

@@ -4,7 +4,9 @@ import Link from "next/link";
 import { LayoutTemplate, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useUserContext } from "@/lib/auth/user-context";
@@ -37,9 +39,7 @@ export function useOrderTemplate(data: CompanyBank | null, draft?: OrderTemplate
         </label>
       ) : <span role="alert">{draft && `Modèle actuel · ${draft.model.title}. `}Modèles indisponibles.</span>}
       <Link href="/dashboard/orders/templates" target="_blank" rel="noopener" className="text-primary underline">Voir les modèles</Link>
-      {draft
-        ? <IconButton type="button" label="Actualiser les modèles" icon={<RefreshCw aria-hidden="true" />} loading={refreshing} onClick={reload} />
-        : <Button type="button" size="sm" variant="ghost" disabled={refreshing} onClick={reload}>Actualiser les modèles</Button>}
+      <IconButton type="button" label="Actualiser les modèles" icon={<RefreshCw aria-hidden="true" />} loading={refreshing} onClick={reload} />
     </div>
   );
   return { picker, choice: refreshing ? null : choice, template };
@@ -56,7 +56,7 @@ export function DraftTemplatePicker({ library, tenantId, revision, orderId, temp
   const [failed, setFailed] = useState(false);
   if (!canEdit) return null;
   return (
-    <div className="no-print mt-4 min-w-0 space-y-2 rounded-card border border-border bg-surface px-4 py-4 shadow-card">
+    <Disclosure className="no-print mt-4" label={`Modèle : ${template.model.title} · Changer`} contentClassName="space-y-2">
       {picker}
       {choice && <Button type="button" disabled={pending} onClick={() => start(async () => {
         setFailed(false);
@@ -65,7 +65,7 @@ export function DraftTemplatePicker({ library, tenantId, revision, orderId, temp
           else setFailed(true);
         } catch { setFailed(true); }
       })}>Appliquer au brouillon</Button>}
-      {failed && <p role="alert">Le modèle n’a pas été appliqué. Rechargez le bon et vérifiez son état.</p>}
-    </div>
+      {failed && <Alert variant="danger">Le modèle n’a pas été appliqué. Rechargez le bon et vérifiez son état.</Alert>}
+    </Disclosure>
   );
 }

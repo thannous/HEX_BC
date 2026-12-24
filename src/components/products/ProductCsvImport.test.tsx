@@ -43,7 +43,7 @@ it.each([
   [{ code: "42501", message: 'new row violates row-level security policy for table "products"' },
     "L'ajout et la modification d'articles sont réservés aux administrateurs et aux ingénieurs."],
   [{ code: "23514", message: "PRODUCT_SUPPLY_TYPE_INVALID" }, "Cette famille n’existe pas dans votre référentiel."],
-  [{ code: "", message: "TypeError: Failed to fetch" }, "Impossible d’importer les produits. Réessayez."],
+  [{ code: "", message: "TypeError: Failed to fetch" }, "Connexion interrompue. L’enregistrement a peut-être eu lieu : vérifiez avant de recommencer."],
 ])("says in French why the articles were not added (%o)", async (error, message) => {
   insert.mockResolvedValue({ error });
   await pick("Référence;Désignation\r\nA-1;Tube\r\n");

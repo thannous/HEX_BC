@@ -479,14 +479,13 @@ export function DashboardShell({
               </div>
             ) : (
               <div hidden={showWorkbook}
-                className={cn(styles.content, "mx-auto w-full px-page pb-6 sm:pb-8",
-                  isProductionWorkspace ? "dashboard-workspace-content pt-0" : "py-6 sm:py-8")}
+                className={cn(styles.content, "mx-auto w-full p-page", isProductionWorkspace && "dashboard-workspace-content")}
               >
                 {page}
               </div>
             )}
             {hasAssistant && (showWorkbook || workbookVisited) ? (
-              <div hidden={!showWorkbook} className="mx-auto w-full px-page py-6 sm:py-8">
+              <div hidden={!showWorkbook} className="mx-auto w-full p-page">
                 <WorkbookImportWorkspace visible={showWorkbook} />
               </div>
             ) : null}

@@ -378,7 +378,7 @@ describe("TakeoffActivityCenter", () => {
       expect(step()).toBeVisible();
       const card = screen.getByRole("region", { name: "Métré de l’affaire" });
       expect(within(card).queryByRole("link")).toBeNull();
-      expect(card).toHaveTextContent("La revue s’ouvre depuis la lecture ci-dessous.");
+      expect(within(card).queryByRole("button")).toBeNull();
       expect(overviewProps.last?.reviewLeads).toBe(true);
     };
 

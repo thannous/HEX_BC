@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   analyzeMaterialRequestPhoto,
   fetchMaterialRequestFileBlob,
@@ -76,7 +77,7 @@ function usePhotoUrl(projectId: string, requestId: string, fileId: string | null
         setResource({
           fileId,
           url: null,
-          error: cause instanceof Error ? cause.message : "Impossible d’ouvrir cette photo.",
+          error: userErrorMessage(cause, "Impossible d’ouvrir cette photo."),
         });
       });
     return () => {
@@ -158,7 +159,7 @@ function OriginalFiles({ editor, onWorkbookImported }: Readonly<{ editor: Materi
           onError={setError}
           onWorkbookImported={onWorkbookImported}
         />
-      ) : (
+      ) : canWrite ? null : (
         <p className="rounded-control border border-dashed border-border bg-surface-subtle px-4 py-6 text-center text-sm text-muted-foreground">
           Aucune pièce jointe.
         </p>
@@ -217,7 +218,7 @@ function OriginalFiles({ editor, onWorkbookImported }: Readonly<{ editor: Materi
             <Paperclip aria-hidden="true" />
             Joindre des fichiers
           </Button>
-          <p className="text-xs text-muted-foreground">Photos, PDF ou Excel (.xlsx), jusqu’à 20 Mo par fichier.</p>
+          <p className="text-xs text-muted-foreground">Photos, PDF ou Excel (.xlsx) · 20 Mo max. par fichier</p>
           <p role="status" className="text-sm text-muted-foreground">
             {progress ? photoUploadStepLabel(progress) : null}
           </p>
@@ -507,7 +508,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
     const summary = mode === "replace"
       ? `${plural(created.length, "ligne", "lignes")} en brouillon, à la place ${expected.length > 1 ? `des ${expected.length} précédentes` : "de la précédente"}.`
       : `${plural(created.length, "ligne créée", "lignes créées")} en brouillon.`;
-    const remarks = [summary, `Relisez chaque ligne face à ${initialHasPdf ? "l’original" : "la photo"} avant de valider.`];
+    const remarks = [summary];
     if (doubtful > 0) {
       remarks.push(`${plural(doubtful, "quantité est", "quantités sont")} à vérifier sur l’original.`);
     }
@@ -576,10 +577,10 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
             {run.step === "writing"
               ? "Création des lignes…"
               : run.total > 1
-                ? `Lecture ${run.isPdf ? "du PDF" : "de la photo"} ${run.position} sur ${run.total}… Un original demande jusqu’à trois minutes.`
+                ? `Lecture ${run.isPdf ? "du PDF" : "de la photo"} ${run.position} sur ${run.total}… Trois minutes au plus par original.`
                 : run.isPdf
-                  ? "Lecture du PDF… Elle demande jusqu’à trois minutes."
-                  : "Lecture de la photo… Elle demande jusqu’à trois minutes."}
+                  ? "Lecture du PDF… Trois minutes au plus."
+                  : "Lecture de la photo… Trois minutes au plus."}
           </p>
           {run.step === "reading" ? (
             <Button type="button" variant="ghost" size="sm" onClick={() => reading.current?.abort()}>
@@ -592,7 +593,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
         <p id={hintId} className="text-xs text-muted-foreground">
           {ready ? (
             <>
-              {`L’IA lit ${several ? (hasPdf ? "chaque original" : "chaque photo") : (allPdf ? "le PDF" : "la photo")} et propose des lignes en brouillon${lines.length > 0 && !replaceable ? ", ajoutées à la suite des lignes existantes" : ""}. Elle ne valide rien : chaque ligne se relit face à l’original.`}
+              {`Crée des lignes en brouillon${lines.length > 0 && !replaceable ? ", à la suite des lignes existantes" : ""}, à relire face à l’original.`}
               {heavyFiles.length > 0
                 ? ` ${plural(heavyFiles.length, "original dépasse", "originaux dépassent")} ${MAX_ANALYSIS_MB} Mo et ${heavyFiles.length > 1 ? "seront ignorés" : "sera ignoré"}.`
                 : ""}
@@ -612,8 +613,8 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
           <AlertDescription>
             <p>
               {lines.length > 1
-                ? `La demande compte ${lines.length} lignes en brouillon. Les lignes lues sur ${several ? (hasPdf ? "les originaux" : "les photos") : (allPdf ? "le PDF" : "la photo")} peuvent s’ajouter à la suite, ou les remplacer avec ce qui y a été saisi : articles, fournisseurs, corrections.`
-                : `La demande compte une ligne en brouillon. Les lignes lues sur ${several ? (hasPdf ? "les originaux" : "les photos") : (allPdf ? "le PDF" : "la photo")} peuvent s’ajouter à la suite, ou la remplacer avec ce qui y a été saisi : article, fournisseur, corrections.`}
+                ? "Remplacer efface les articles, fournisseurs et corrections déjà saisis."
+                : "Remplacer efface l’article, le fournisseur et les corrections déjà saisis."}
             </p>
             {heavyFiles.length > 0 ? (
               <p className="mt-1">
@@ -642,8 +643,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
             </div>
             {editor.lineChanges.size > 0 ? (
               <p className="mt-2">
-                Une modification de ligne n’est pas enregistrée : le remplacement attend qu’elle le soit, ou qu’elle soit
-                abandonnée.
+                Enregistrez ou abandonnez la modification en cours avant de remplacer.
               </p>
             ) : null}
           </AlertDescription>
@@ -782,7 +782,7 @@ function OriginalFile({
         <DialogContent size="full" className="items-center">
           <DialogHeader className="self-stretch">
             <DialogTitle>{file.file_name}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className={count > 1 ? undefined : "sr-only"}>
               {isPdf ? `PDF ${position} sur ${count}, tel que reçu.` : `Photo ${position} sur ${count}, telle que reçue.`}
             </DialogDescription>
           </DialogHeader>
@@ -886,9 +886,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
       const doubtful = rows.filter((line) => line.quantity_doubtful).length;
       toast.success({
         title: plural(rows.length, "ligne créée", "lignes créées") + " en brouillon",
-        description: doubtful > 0
-          ? "Relisez les quantités signalées sur l’original."
-          : "Relisez chaque ligne avant de valider.",
+        description: doubtful > 0 ? "Relisez les quantités signalées sur l’original." : undefined,
       });
     } finally {
       writing.current = false;
@@ -920,7 +918,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
           className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           {sourceText}
         </p>
-      ) : (
+      ) : canWrite ? null : (
         <p className="text-sm text-muted-foreground">Pas de message collé.</p>
       )}
       {canWrite && draft === null ? (
@@ -998,7 +996,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
       {canWrite && draft === null && savedOverLines && !preview && !replacing ? (
         <p role="status" className="text-sm text-foreground">
           {replaceable
-            ? "Message enregistré. Les lignes ne suivent pas d’elles-mêmes : redécoupez le message pour les remplacer."
+            ? "Message enregistré."
             : "Message enregistré. Les lignes existantes sont conservées dans le tableau."}
         </p>
       ) : null}
@@ -1006,10 +1004,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
         <Alert variant="warning">
           <AlertDescription>
             <p>
-              {overflow.count + overflow.created} lignes lues dans ce message, {overflow.created} créées en brouillon : une demande en
-              compte {MATERIAL_REQUEST_MAX_LINES} au plus.{" "}
-              {overflow.count > 1 ? "Les " + overflow.count + " dernières sont à reprendre à la main" : "La dernière est à reprendre à la main"}
-              , à partir du message qui reste affiché ci-dessus.
+              {`${plural(overflow.created, "ligne créée", "lignes créées")} sur ${overflow.count + overflow.created} lues (${MATERIAL_REQUEST_MAX_LINES} au plus par demande). Reprenez ${overflow.count > 1 ? `les ${overflow.count} dernières` : "la dernière"} à la main.`}
             </p>
             <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setOverflow(null)}>Compris</Button>
           </AlertDescription>
@@ -1020,11 +1015,15 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
   );
 }
 
-export function MaterialRequestOriginalDialog({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) {
-  // Keep the first view and any ongoing edits across closes, without fetching a private file before the first open.
-  const [open, setOpen] = useState<boolean>();
+export function MaterialRequestOriginalDialog({ editor, open, onOpenChange }: Readonly<{
+  editor: MaterialRequestEditorApi;
+  /** Undefined until the first open: the view and any ongoing edits are then kept across closes, and no private file
+   *  is fetched before it. */
+  open: boolean | undefined;
+  onOpenChange: (open: boolean) => void;
+}>) {
   return (
-    <Dialog open={open === true} onOpenChange={setOpen}>
+    <Dialog open={open === true} onOpenChange={onOpenChange}>
       <DialogTrigger render={<Button type="button" variant="ghost" size="sm" />}>
         Voir l’original
       </DialogTrigger>
@@ -1033,9 +1032,9 @@ export function MaterialRequestOriginalDialog({ editor }: Readonly<{ editor: Mat
           <DialogTitle>Original de la demande</DialogTitle>
           <DialogDescription className="sr-only">Message et fichiers reçus du technicien.</DialogDescription>
         </DialogHeader>
-        <div className={editor.data.files.length ? "grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]" : "grid gap-6"}>
+        <div className={editor.data.files.length ? "grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]" : "grid gap-4"}>
           {open ? <SourceText editor={editor} /> : null}
-          {open !== undefined ? <OriginalFiles editor={editor} onWorkbookImported={() => setOpen(false)} /> : null}
+          {open !== undefined ? <OriginalFiles editor={editor} onWorkbookImported={() => onOpenChange(false)} /> : null}
         </div>
       </DialogContent>
     </Dialog>

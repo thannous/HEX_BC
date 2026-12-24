@@ -16,7 +16,15 @@ export type FilterOption = {
   label: string;
 };
 
-export type SelectFilterConfig = {
+/** Where a filter stands in the row: on its own, or folded in « Filtres » with the ones used now and then. */
+type FilterPlace = {
+  /** Folded in « Filtres »; once applied it also shows as its own control in the row, unless `shownElsewhere`. */
+  secondary?: boolean;
+  /** Its current choice already reads on the screen without opening anything: a pressed counter above the table. */
+  shownElsewhere?: boolean;
+};
+
+export type SelectFilterConfig = FilterPlace & {
   type: "select";
   key: string;
   label: string;
@@ -26,7 +34,7 @@ export type SelectFilterConfig = {
   emptyMessage?: string;
 };
 
-export type MultiSelectFilterConfig = {
+export type MultiSelectFilterConfig = FilterPlace & {
   type: "multi-select";
   key: string;
   label: string;
