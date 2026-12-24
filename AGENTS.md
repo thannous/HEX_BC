@@ -14,6 +14,9 @@ before acting on it.
   before pushing.
 - For a bug that is hard to reproduce, or a change to money, access, migrations
   or concurrency, check as much as you need to.
+- Change a SQL function from its current text in `supabase/current/functions/`,
+  never from an older migration unless its header says so, then read the diff
+  `supabase:types` gives it.
 - Benchmark only when the task is about performance: measure first, fix the
   biggest cause, keep a change only if it is clearly faster, give both times.
 - Treat the first version of a screen or document as a draft: look at the real

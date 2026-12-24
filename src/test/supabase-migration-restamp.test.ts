@@ -37,6 +37,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { FUNCTIONS_DIRECTORY } from "@/test/database-functions";
 import { renderDatabaseTypes, TYPE_FILE, verifiedDatabaseTypesBody } from "@/test/database-types";
 import { runSupabaseMigrationGitGuard } from "@/test/supabase-migration-git-guard";
 import {
@@ -443,6 +444,8 @@ describe("migration restamp on a Git checkout", () => {
             `-- ${second}\r\ncreate table public.second_table ();\r\n`,
           [`supabase/migrations/${third}`]:
             `-- needs ${FIRST}\ncreate table public.third_table ();\n`,
+          // The comment of a function the branch adds, as its generated file repeats it.
+          [`${FUNCTIONS_DIRECTORY}/private/first.sql`]: "-- since 20260809100000\r\n",
           "docs/plan.md": Buffer.concat([
             Buffer.from(
               `First \`supabase/migrations/${FIRST}\`, second 20260809110000.\r\n` +
@@ -541,6 +544,7 @@ describe("migration restamp on a Git checkout", () => {
           Buffer.from("\r\n"),
         ])
       );
+      expect(read(rootDirectory, `${FUNCTIONS_DIRECTORY}/private/first.sql`).toString("utf8")).toBe("-- since 20260810130000\r\n");
       expect(read(rootDirectory, "docs/status.md").toString("utf8")).toBe(
         "Pending: 20260810130000 (feature PR)\n"
       );

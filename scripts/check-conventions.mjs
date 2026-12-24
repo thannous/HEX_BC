@@ -256,7 +256,7 @@ export function runConventionChecks(root = process.cwd()) {
   }
 
   const sqlTests = files.filter((name) =>
-    name.startsWith("supabase/") && name.endsWith(".sql") && !name.startsWith("supabase/migrations/"));
+    name.startsWith("supabase/") && name.endsWith(".sql") && !/^supabase\/(?:migrations|current)\//u.test(name));
   const regression = "supabase/tests/database/devis-storage-isolation.test.sql";
   const migration = "supabase/migrations/20261113195311_drop_broad_devis_storage_policies.sql";
   if (!replaysStorageMigration(read(migration) ?? "", read(regression) ?? "")) {
