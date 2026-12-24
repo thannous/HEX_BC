@@ -72,7 +72,7 @@ describe("error reporting network boundary", () => {
       response.write("{");
     }, async (origin) => {
       vi.stubEnv("ERROR_REPORTING_DSN", origin + "/events");
-      await within(reportErrorAndWait({ error: new Error("fixture"), source: "fixture" }), 10_000);
+      await within(reportErrorAndWait({ error: new Error("fetch failed"), source: "fixture" }), 10_000);
       await within(closed, 5_000);
       expect(requested).toBe("POST /events");
       expect(console.error).toHaveBeenCalledTimes(status === 200 ? 0 : 1);
