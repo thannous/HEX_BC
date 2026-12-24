@@ -6,7 +6,7 @@ const local = vi.hoisted(() => vi.fn());
 const request = vi.hoisted(() => vi.fn());
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({ proposeTakeoffPageTriageAction: request, rankTakeoffSheetsAction: local }));
 
-import { TakeoffPageTriage } from "@/components/takeoff/TakeoffPageTriage";
+import { TakeoffPageTriage, TriagedPages } from "@/components/takeoff/TakeoffPageTriage";
 import type { TakeoffPageTriage as Triage } from "@/lib/takeoff/page-triage";
 import { createEmptyTakeoffPreparation, type TakeoffPreparation, type TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 
@@ -40,6 +40,12 @@ function show(value: TakeoffPreparation, onChange = vi.fn()) {
   return onChange;
 }
 
+/** The proposed pages of the plan, as its row of the register shows them. */
+function showPages(source: TakeoffPreparationSource, onUpdate = vi.fn()) {
+  render(<TriagedPages source={source} disabled={false} onUpdate={onUpdate} />);
+  return onUpdate;
+}
+
 afterEach(() => { cleanup(); request.mockReset(); local.mockReset(); });
 
 describe("TakeoffPageTriage", () => {
@@ -49,7 +55,7 @@ describe("TakeoffPageTriage", () => {
     value.sources.push({ ...value.sources[0], document_id: "file-b", document_name: "B.pdf", page_triage: null });
     request.mockResolvedValue({ ok: true, data: { state: { revision: 4 }, outcome: { message: "Tri proposé.", stop_reason: null } } });
     local.mockResolvedValue({ ok: true, data: { sheets: [], error: null } });
-    render(<TakeoffPageTriage projectId="p" draft={value} compact selectedIds={new Set(["file-b"])}
+    render(<TakeoffPageTriage projectId="p" draft={value} selectedIds={new Set(["file-b"])}
       availability={{ status: "available", message: "", model: "gpt-6-luna", max_pages: 60 }}
       onChange={vi.fn()} save={vi.fn().mockResolvedValue(3)} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} />);
     expect(screen.getByText(/Le tri porte sur 1 plan du lancement/)).toBeVisible();
@@ -94,7 +100,7 @@ describe("TakeoffPageTriage", () => {
     const onChange = vi.fn();
     const view = (current: TakeoffPreparation) => <TakeoffPageTriage projectId="p" draft={current} availability={null}
       selectedIds={new Set(current.sources.filter(s => s.active).map(s => s.document_id))}
-      onChange={onChange} save={vi.fn()} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} compact />;
+      onChange={onChange} save={vi.fn()} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} />;
     const { rerender } = render(view(value));
     expect(screen.queryByRole("button", { name: "Proposer le tri des pages" })).toBeNull();
     expect(screen.queryByText("Détails du tri")).toBeNull();
@@ -115,8 +121,8 @@ describe("TakeoffPageTriage", () => {
   });
 
   it("reads each proposed page as one row: page, type, proposal and status, with its retained box", () => {
-    show(draft());
-    const table = within(screen.getByRole("region", { name: "Tri des pages" })).getByRole("table", { name: `Tri proposé pour ${NAME}` });
+    showPages(draft().sources[0]);
+    const table = screen.getByRole("table", { name: `Tri proposé pour ${NAME}` });
     expect(within(table).getByRole("row", { name: /^Page 1\b.*Façade.*À écarter.*Proposée/ })).toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /^Page 3\b.*À vérifier.*À vérifier/ })).toBeInTheDocument();
     expect(screen.getByText("Proposition à accepter")).toBeInTheDocument();
@@ -124,12 +130,12 @@ describe("TakeoffPageTriage", () => {
   });
 
   it("writes nothing until the estimator accepts, then keeps every page but the one set aside", async () => {
-    const onChange = show(draft());
-    expect(onChange).not.toHaveBeenCalled();
+    const onUpdate = showPages(draft().sources[0]);
+    expect(onUpdate).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: `Accepter le tri de ${NAME}` }));
-    const accepted: TakeoffPreparation = onChange.mock.calls[0][0];
-    expect(accepted.sources[0].page_triage?.accepted).toBe(true);
-    expect(accepted.sources[0].pages).toEqual([2, 3]);
+    const accepted: TakeoffPreparationSource = onUpdate.mock.calls[0][0];
+    expect(accepted.page_triage?.accepted).toBe(true);
+    expect(accepted.pages).toEqual([2, 3]);
   });
 
   it("has its live region in the page before its first message, which it then announces", async () => {
@@ -177,7 +183,6 @@ describe("TakeoffPageTriage", () => {
     }
     render(<TakeoffPageTriage projectId="p" draft={value} availability={{ status: "available", message: "", model: "gpt-6-luna", max_pages: 60 }}
       onChange={vi.fn()} save={vi.fn().mockResolvedValue(3)} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} />);
-    expect(screen.getByText("Page à reprendre · 3")).toBeInTheDocument();
     expect(screen.getByText(/Quota épuisé/)).toBeVisible();
     expect(screen.getByText("5 réponses conservées · 1 page à reprendre · 1 document à traiter")).toBeVisible();
     expect(request).not.toHaveBeenCalled();
@@ -198,6 +203,7 @@ describe("TakeoffPageTriage", () => {
       ...proposal.pages[2], page: index + 1, reason: index === 0 ? "quota" : "stopped",
     }));
     show(value);
+    showPages(value.sources[0]);
     const action = screen.getByRole("button", { name: "Reprendre le tri" });
     expect(action).toHaveAccessibleDescription("API Decisions facturée séparément du forfait ChatGPT.");
     expect(screen.getByText(/100 pages à reprendre/)).toBeVisible();
@@ -215,10 +221,10 @@ describe("TakeoffPageTriage", () => {
   });
 
   it("turns a page the estimator unticks into his own correction", async () => {
-    const onChange = show(draft(true));
+    const onUpdate = showPages(draft(true).sources[0]);
     expect(screen.getByText("Tri accepté")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("checkbox", { name: `Retenir la page 2 de ${NAME}` }));
-    const corrected: TakeoffPreparation = onChange.mock.calls[0][0];
-    expect(corrected.sources[0].page_triage?.pages.find((page) => page.page === 2)?.status).toBe("corrected");
+    const corrected: TakeoffPreparationSource = onUpdate.mock.calls[0][0];
+    expect(corrected.page_triage?.pages.find((page) => page.page === 2)?.status).toBe("corrected");
   });
 });

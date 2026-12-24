@@ -6,8 +6,6 @@ export { fetchTakeoffLineEvidencePanel } from "@/lib/takeoff/line-evidence-serve
 
 export { getTakeoffPriceSuggestion, requestTakeoffPriceSuggestion, reviewTakeoffPriceSuggestion } from "@/lib/takeoff/price-suggestion-server";
 
-export { createTakeoffJobFromPlanSet, findTakeoffJobForPlanSetLaunch } from "@/lib/takeoff/job-creation-server";
-
 export {
   resubmitTakeoffJob,
   cancelTakeoffJob,

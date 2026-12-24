@@ -49,10 +49,10 @@ type MarkerRow = {
 } & Record<string, unknown>;
 
 /**
- * The two activations as a payload reads them itself (the zone does): not read again. The dispatch may still be on its
- * way, read beside the marker's own read.
+ * The activation of the dispatch plan by plan as a payload reads it itself (the zone does): not read again. It may still
+ * be on its way, read beside the marker's own read.
  */
-export type TakeoffKnownActivations = { launchActive: boolean; dispatchActive: boolean | Promise<boolean> };
+export type TakeoffKnownActivations = { dispatchActive: boolean | Promise<boolean> };
 
 /**
  * What the marker read that its payload would read again just after, handed over (a payload, never the marker route):
@@ -154,14 +154,14 @@ async function inTurn<T>(calls: ReadonlyArray<() => Promise<T>>): Promise<T[]> {
 
 type Functions = Database["public"]["Functions"];
 type ClockFunction = "takeoff_launch_request_action" | "takeoff_launch_request_can_start" | "takeoff_running_analysis_outside_request"
-  | "takeoff_launch_is_active" | "takeoff_plan_dispatch_is_active";
+  | "takeoff_plan_dispatch_is_active";
 
 /**
  * What the screens show that the database decides by its own clock, read from the database's own functions:
  * - the gesture it offers this member on the request shown (« Prendre en charge », « Reprendre »: 15 minutes after its
  *   last change while its Mac is awaited) and whether its automatic start can still begin;
  * - whether an analysis outside any request still runs (a programmed retry past the wait ceiling no longer does);
- * - the two activation switches, read again when this server's answer is 5 minutes old (ACTIVATION_REREAD_MS).
+ * - the activation of the dispatch plan by plan, read again when this server's answer is 5 minutes old (ACTIVATION_REREAD_MS).
  * Read only when it can matter: the first for an open request not admitted yet, the second while such an analysis
  * awaits its retry. At most TAKEOFF_MARKER_CONCURRENT_CALLS at once.
  */
@@ -176,7 +176,7 @@ async function readClockFacts(tenantId: string, projectId: string, userId: strin
     return data as unknown;
   };
   const now = Date.now();
-  const activation = async (name: "takeoff_launch_is_active" | "takeoff_plan_dispatch_is_active", handed: boolean | Promise<boolean> | undefined) => {
+  const activation = async (name: "takeoff_plan_dispatch_is_active", handed: boolean | Promise<boolean> | undefined) => {
     // Read by the payload (the zone reads them for itself): the same answer, kept as this server's.
     if (handed !== undefined) {
       const value = await handed;
@@ -189,14 +189,13 @@ async function readClockFacts(tenantId: string, projectId: string, userId: strin
     activations.set(name, { value, at: now });
     return value;
   };
-  const [action, canStart, unrequested, launch, dispatch] = await inTurn<unknown>([
+  const [action, canStart, unrequested, dispatch] = await inTurn<unknown>([
     async () => (gesture ? rpc("takeoff_launch_request_action", { p_request_id: shown.id, p_actor: userId }) : null),
     async () => (gesture ? rpc("takeoff_launch_request_can_start", { p_request_id: shown.id, p_actor: userId }) : null),
     async () => (retrying ? rpc("takeoff_running_analysis_outside_request", { p_tenant_id: tenantId, p_project_id: projectId }) : null),
-    () => activation("takeoff_launch_is_active", known?.launchActive),
     () => activation("takeoff_plan_dispatch_is_active", known?.dispatchActive),
   ]);
-  return { action, canStart, unrequested, launch, dispatch };
+  return { action, canStart, unrequested, dispatch };
 }
 
 async function digest(context: Pick<AuthenticatedTenantContext, "tenantId" | "userId" | "tenantRole">, projectId: string,

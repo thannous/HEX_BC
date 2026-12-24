@@ -8,12 +8,12 @@ import {
   apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyEstimate, type ArmyItem,
 } from "../critical/fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "../critical/plans-support";
-import { confirmPreparationStep, expectLaunchWithoutVersion, fillTakeoffPreparation, LAUNCH_TAKEOFF, openPreparationStep, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
+import { expectLaunchWithoutVersion, fillTakeoffPreparation, LAUNCH_TAKEOFF, openPreparationStep, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "./calculation-gate-support";
 import {
   ENGINE_UNAVAILABLE, TAKEOFF_V3_REASON,
-  callServerAction, captureScreen, chooseRounding, chooseTemplate, confirmTakeoffPreparationViaAction,
+  captureScreen, chooseRounding, chooseTemplate, confirmTakeoffPreparationViaAction,
   createAffaireFromOnboarding, createLaborRole, createTuyauteur, seedLegacyAffaire, seedLegacyVersionInAffaire, createV3Version,
   estimateFacts, fillLabelled, fillProjectStep, insertTemplateOracle, instantiateTemplate, linkDpgfThroughHub, nextStep,
   openPolicy3, openWizard, ownedProjectIdsNamed, policySnapshot, readPricingStep, saveTemplate, seedSupplyLine, seedLegacyLines,
@@ -421,8 +421,6 @@ armyTest("V3C08 the takeoff of an affaire on a v3 requires a local ChatGPT plan 
       await mkdir(path.dirname(csvPath), { recursive: true });
       await writeFile(csvPath, "designation;quantity;unit\nBloc beton;12;u");
       await confirmPreparedCsv(ui, estimate, csvPath, "auto");
-      // A rejected source launch must not insert even a temporary business
-      // version. The audit count catches a copy created then deleted as well.
       await openPlanPreparation();
       dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [plan.file_name] });
       // The uploaded CSV is not in the dossier: the options say so and keep it until the member takes it out. It is never
@@ -431,7 +429,7 @@ armyTest("V3C08 the takeoff of an affaire on a v3 requires a local ChatGPT plan 
       await expect(dialog.getByText("Fichier téléversé indisponible dans le dossier.", { exact: true })).toBeVisible();
       await dialog.getByRole("button", `Retirer ${csvName} de la préparation`, { exact: true }).click();
       await expect(dialog.getByText("Fichier téléversé indisponible dans le dossier.", { exact: true })).toHaveCount(0);
-      await confirmPreparationStep(dialog, "Mes documents");
+      await validateTakeoffPreparation(dialog);
       await saveTakeoffPreparation({ ...ui, army });
       const preparationRevision = async () => {
         const [row] = await querySql(`select revision from public.takeoff_preparations where project_id='${anchor.projectId}' and tenant_id='${owner.tenantId}' and current_user='postgres';`);
@@ -450,18 +448,9 @@ armyTest("V3C08 the takeoff of an affaire on a v3 requires a local ChatGPT plan 
       };
       const savedProcessing = await preparationProcessing();
       expect(savedProcessing).toEqual({ level: "C", provider: "chatgpt" });
+      // Nothing here may insert even a temporary business version: the audit count catches a copy created then deleted.
       const versionsBefore = await storedVersions(owner, anchor.projectId);
       const insertsBefore = await versionInsertsLogged(owner, anchor.projectId);
-      // The former command on a source version, sent by an old tab: refused before any copy of that version.
-      const action = await callServerAction(browser, await serverActionId("launchPreparedTakeoffFromSourceVersionPlanSetAction"),
-        { projectId: anchor.projectId, planSetId: planSet.id, sourceVersionId: versionId, level: "C", provider: "chatgpt", preparationRevision: await preparationRevision() });
-      expect(action).toEqual({ status: 200, digest: null, ok: false, errorStatus: 409, errorCode: "CONFLICT",
-        errorMessage: "Le métré de l’affaire se lance désormais depuis ses options, sans version : rechargez l’affaire et ouvrez « Options du métré »." });
-      const versionsAfter = await storedVersions(owner, anchor.projectId);
-      const fromSource = { status: action.status, masked: action.digest !== null,
-        versionsAdded: versionsAfter.length - versionsBefore.length,
-        versionsInserted: (await versionInsertsLogged(owner, anchor.projectId)) - insertsBefore,
-        jobLevels: (await jobs.list()).map((job) => job.level) };
       const priorJobs = await jobs.list();
       const beforeReopenRevision = await preparationRevision();
       const reopenedDialog = await openPlanPreparation();
@@ -476,19 +465,19 @@ armyTest("V3C08 the takeoff of an affaire on a v3 requires a local ChatGPT plan 
       const replayedJobs = await jobs.list();
       const reopen = {
         preparationRevisionPreserved,
-        versionsAdded: (await storedVersions(owner, anchor.projectId)).length - versionsAfter.length,
+        versionsAdded: (await storedVersions(owner, anchor.projectId)).length - versionsBefore.length,
+        versionsInserted: (await versionInsertsLogged(owner, anchor.projectId)) - insertsBefore,
         sameJobIds: JSON.stringify(replayedJobs.map((job) => job.id)) === JSON.stringify(priorJobs.map((job) => job.id)) };
       const written = await jobs.list();
       const observed = { proposal, dialog: { reasonShown, launchEnabled },
-        fromSource, reopen, jobLevels: written.map((job) => job.level),
+        reopen, jobLevels: written.map((job) => job.level),
         policyUnchanged: samePolicy(await policySnapshot(owner), policy) };
-      await recordEvidence(army, "v3c08", { owner, estimate, planSetId: planSet.id, action, written, observed, savedProcessing,
+      await recordEvidence(army, "v3c08", { owner, estimate, planSetId: planSet.id, written, observed, savedProcessing,
         replayBoundary: "Reopen preserves the detailed local ChatGPT preparation. No provider is connected in this production-mode campaign: neither job nor source-version copy may be created." });
       expect(observed).toEqual({
         proposal: { reasonShown: false, launchEnabled: true },
         dialog: { reasonShown: false, launchEnabled: true },
-        fromSource: { status: 200, masked: false, versionsAdded: 0, versionsInserted: 0, jobLevels: [] },
-        reopen: { preparationRevisionPreserved: true, versionsAdded: 0, sameJobIds: true },
+        reopen: { preparationRevisionPreserved: true, versionsAdded: 0, versionsInserted: 0, sameJobIds: true },
         jobLevels: [], policyUnchanged: true,
       });
     } finally {

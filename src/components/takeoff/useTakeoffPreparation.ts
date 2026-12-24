@@ -218,7 +218,7 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
     }
   }, []);
 
-  const confirm = useCallback(async (planFileIds: string[] | undefined, paymentChoice: TakeoffPaymentChoice | undefined, { combineIdenticalPlans }: { combineIdenticalPlans: boolean }) => {
+  const confirm = useCallback(async (planFileIds: string[] | undefined, paymentChoice: TakeoffPaymentChoice | undefined) => {
     const execution = paymentChoice
       ? unwrapTakeoffActionResult(await loadTakeoffExecutionPreviewAction({ projectId, paymentChoice })) : support?.chatGpt;
     const newPayment = paymentChoice && record?.confirmedAt && record.confirmedExecutionFingerprint !== execution?.fingerprint;
@@ -227,7 +227,6 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
     const result = await confirmTakeoffPreparationAction({
       projectId, expectedRevision: savedRevision, expectedExecutionFingerprint: execution?.fingerprint,
       ...(planFileIds ? { planFileIds } : {}),
-      ...(combineIdenticalPlans && { combineIdenticalPlans: true as const }),
       ...(paymentChoice && { paymentChoice }),
     });
     if (!result.ok && result.error.code === "TAKEOFF_CHATGPT_SELECTION_CHANGED") {
@@ -240,12 +239,11 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
    * « Confirmer sans lancer », to measure plans by hand: the same confirmation without any subscription or payment, and no
    * launch after it.
    */
-  const confirmForHand = useCallback(async (planFileIds: string[] | undefined, { combineIdenticalPlans }: { combineIdenticalPlans: boolean }) => {
+  const confirmForHand = useCallback(async (planFileIds: string[] | undefined) => {
     const savedRevision = await saveOptions();
     if (savedRevision === null) throw new Error("Enregistrez la préparation avant de confirmer.");
     return adoptConfirmation(unwrapTakeoffActionResult(await confirmTakeoffPreparationForHandMeasureAction({
       projectId, expectedRevision: savedRevision, ...(planFileIds ? { planFileIds } : {}),
-      ...(combineIdenticalPlans && { combineIdenticalPlans: true as const }),
     })));
   }, [adoptConfirmation, projectId, saveOptions]);
 

@@ -7,7 +7,6 @@ import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { WAITING_REQUEST_STATES } from "./analysis-preparation-server";
-import { isTakeoffLaunchActive } from "./launch-request-server";
 import { isTakeoffPlanDispatchActive } from "./local-dispatcher";
 import { isItemListSealable, loadAffaireItemList, type AffaireItemListView } from "./item-list-server";
 import type { ItemListPrepareReason } from "./item-list-sources-server";
@@ -56,10 +55,9 @@ function originOf(list: AffaireItemListView): string {
   return "Saisie à la main";
 }
 
-/** Whether the measuring order applies to a launch from the page now: launch, dispatch plan by plan and the order on. */
+/** Whether the measuring order applies to a launch from the page now: the dispatch plan by plan and the order on. */
 async function isItemListOrderActive(service: ReturnType<typeof createServiceRoleClient>) {
-  const [launch, dispatch] = await Promise.all([isTakeoffLaunchActive(service), isTakeoffPlanDispatchActive(service)]);
-  if (!launch || !dispatch) return false;
+  if (!(await isTakeoffPlanDispatchActive(service))) return false;
   const { data: active, error } = await service.rpc("takeoff_item_list_order_is_active");
   if (error) throw mapSupabaseError(error, "Impossible de lire l’activation de la liste des postes.");
   return active === true;

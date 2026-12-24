@@ -10,10 +10,10 @@ import { euroInputFromCents } from "@/lib/money";
 import type { TakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
 
 /** A custom amount belongs only to this launch and this read of the payer's profile. */
-export function usePreparationCeiling(payment: TakeoffPaymentSettings, asPage: boolean, planSetId: string | null | undefined) {
+export function usePreparationCeiling(payment: TakeoffPaymentSettings, planSetId: string | null | undefined) {
   const { data, choice } = payment;
   const [edit, setEdit] = useState<{ data: typeof data; planSetId: typeof planSetId; text: string | null; confirmed: boolean }>();
-  const defaultCost = asPage && payment.value.source === "personal_api_key" && data ? choice?.expectedMaxCostCents : undefined;
+  const defaultCost = payment.value.source === "personal_api_key" && data ? choice?.expectedMaxCostCents : undefined;
   const current = edit && edit.data === data && edit.planSetId === planSetId ? edit : undefined;
   const defaultEuros = defaultCost ? euroCentsForUsd(defaultCost) : 0;
   const text = current?.text ?? euroInputFromCents(defaultEuros);

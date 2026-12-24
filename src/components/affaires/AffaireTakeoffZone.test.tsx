@@ -23,7 +23,7 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   readTakeoffPaymentOptionsAction: payment,
 }));
 vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
-  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: { waiting?: { cancel?: ReactNode } }; launchRecovery?: ReactNode; launchTracking?: ReactNode;
+  LaunchMetreDialog: (props: { launchMode: { waiting?: { cancel?: ReactNode } }; launchRecovery?: ReactNode; launchTracking?: ReactNode;
     onRegisterSave?: (callback: typeof save | null) => void }) => {
     dialog(props);
     const { onRegisterSave } = props;
@@ -31,8 +31,8 @@ vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
       onRegisterSave?.(saveRegistration());
       return () => onRegisterSave?.(null);
     }, [onRegisterSave]);
-    return props.open && props.asPage ? <><p>Choisissez les documents</p>
-      <section aria-label="Vérifier et lancer">{props.launchRecovery}{props.launchTracking}{props.launchMode.waiting?.cancel}</section></> : null;
+    return <><p>Choisissez les documents</p>
+      <section aria-label="Vérifier et lancer">{props.launchRecovery}{props.launchTracking}{props.launchMode.waiting?.cancel}</section></>;
   },
 }));
 vi.mock("@/components/affaires/BriefTakeoffPreparation", () => ({ BriefTakeoffPreparation: () => null }));
@@ -50,7 +50,7 @@ const DIRECTOR = { tenantId: TENANT, userId: "55555555-5555-4555-8555-5555555555
 
 function blocked(overrides: Partial<NonNullable<AffaireTakeoffZoneData["request"]>> = {}): AffaireTakeoffZoneData {
   return {
-    active: true, canOperate: true, confirmedWithoutRequest: false, dossierChangedSinceAnalysis: null, latestJob: null, latestReview: null, latestEnd: null,
+    canOperate: true, confirmedWithoutRequest: false, dossierChangedSinceAnalysis: null, latestJob: null, latestReview: null, latestEnd: null,
     unrequestedRunning: false, viewer: OPERATOR,
     request: { id: requestId, origin: "automatic", state: "blocked", mandateRevision: 4, reason: "MANDATE_REQUIRED", pieces: [],
       hasPayer: false, payerIsViewer: false, createdAt: "2026-11-21T08:00:00.000Z", admittedAt: null, closedAt: null, outcome: null,
@@ -67,7 +67,7 @@ function ZoneWithNavigation(props: Omit<ComponentProps<typeof AffaireTakeoffZone
 function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn(), condensed = false) {
   render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
     <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate={canOperate}
-      currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
+      plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
       onAddDocuments={vi.fn()} onChanged={onChanged} condensed={condensed} />
   </SWRConfig>);
   return { onChanged };
@@ -81,7 +81,7 @@ function showAs(viewer: { tenantId: string; userId: string }, data: AffaireTakeo
   const zone = (shown: boolean) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache as never }}>
     <UserProvider initialUserEmail="membre@example.test" initialProfile={profile}>
       <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
-        currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
+        plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
         onAddDocuments={vi.fn()} onChanged={vi.fn()} onView={shown} />
     </UserProvider>
   </SWRConfig>;
@@ -389,7 +389,7 @@ describe("AffaireTakeoffZone", () => {
     const user = userEvent.setup();
     const zone = (revealRequest: number) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
       <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
-        currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
+        plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
         onAddDocuments={vi.fn()} onChanged={vi.fn()} condensed revealRequest={revealRequest}
         renderPlans={(inZone) => <p>{inZone?.saidCause?.includes(cause) ? "Plans, cause déjà dite" : "Plans seuls"}</p>} />
     </SWRConfig>;
@@ -419,7 +419,7 @@ describe("AffaireTakeoffZone", () => {
     await openPreparation();
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, asPage: true, launchMode: expect.objectContaining({ kind: "save_only" }) }));
+    expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: expect.objectContaining({ kind: "save_only" }) }));
     cleanup();
     // Launched and waiting for its list of items: the options say so, to lead the member to « Postes à mesurer ».
     const waiting = blocked({ reason: "ITEM_LIST_TO_PREPARE", action: "none" });
@@ -786,8 +786,8 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     read.mockImplementation(async () => ({ ok: true, data: ended() }));
     await advance(30_000);
     expect(read).not.toHaveBeenCalled();
-    const { onOpenChange } = dialog.mock.calls.at(-1)![0] as { onOpenChange: (open: boolean) => void };
-    act(() => onOpenChange(false));
+    const { onClose } = dialog.mock.calls.at(-1)![0] as { onClose: () => void };
+    act(() => onClose());
     await advance(1_000);
     expect(read).toHaveBeenCalledTimes(1);
     // Followed again: the next move reads it.
