@@ -308,71 +308,24 @@ const NUMERIC_FIELDS = new Set<ClipboardNumericField>([
   "hourly_rate",
 ]);
 
-function parseTsvLine(line: string): string[] {
-  const cells: string[] = [];
-  let current = "";
-  let inQuotes = false;
-
-  for (let index = 0; index < line.length; index += 1) {
-    const character = line[index];
-
-    if (character === "\"") {
-      if (inQuotes && line[index + 1] === "\"") {
-        current += "\"";
-        index += 1;
-        continue;
-      }
-      inQuotes = !inQuotes;
-      continue;
-    }
-
-    if (character === "\t" && !inQuotes) {
-      cells.push(current.trim());
-      current = "";
-      continue;
-    }
-
-    current += character;
-  }
-
-  cells.push(current.trim());
-  return cells;
-}
+// A quoted cell opens at the start of a field and closes right before a tab, a line break or the end, as in the
+// grid (`parseClipboardMatrix`). Any other quote is an ordinary character: an inch mark (1/2"), or one that never closes.
+const TSV_CELL = /(?:"([^"]*(?:""[^"]*)*)"|([^\t\n]*))(\t|\n|$)/g;
 
 /**
  * Records of a pasted sheet. Excel quotes a cell holding a line break (« Prix⏎Unitaire », « Prix⏎Total » in the
- * OPTIMA header): a line break inside a quoted cell, opened at the start of a field, stays in that cell (2.8 review).
- * A quote that never closes keeps the line-by-line reading, as before.
+ * OPTIMA header): a line break inside a quoted cell stays in that cell (2.8 review).
  */
-function splitTsvRecords(input: string): string[] {
-  const records: string[] = [];
-  let current = "";
-  let inQuotes = false;
-  let fieldStart = true;
-  for (let index = 0; index < input.length; index += 1) {
-    const character = input[index];
-    if (inQuotes) {
-      if (character === "\"" && input[index + 1] === "\"") {
-        current += "\"\"";
-        index += 1;
-        continue;
-      }
-      if (character === "\"") inQuotes = false;
-      current += character;
-      continue;
-    }
-    if (character === "\n") {
-      records.push(current);
-      current = "";
-      fieldStart = true;
-      continue;
-    }
-    if (character === "\"" && fieldStart) inQuotes = true;
-    fieldStart = character === "\t";
-    current += character;
+function readTsvRecords(input: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  for (const { 1: quoted, 2: plain, 3: end } of input.matchAll(TSV_CELL)) {
+    record.push((quoted?.replaceAll("\"\"", "\"") ?? plain).trim());
+    if (end === "\t") continue;
+    records.push(record);
+    record = [];
+    if (end === "") break;
   }
-  if (inQuotes) return input.split("\n");
-  records.push(current);
   return records;
 }
 
@@ -591,23 +544,10 @@ export function parseTsvMatrix(input: string): ClipboardTsvMatrix {
     };
   }
 
-  const rawLines = splitTsvRecords(normalizedInput);
-  while (rawLines.length > 0 && rawLines[0].trim().length === 0) {
-    rawLines.shift();
-  }
-  while (rawLines.length > 0 && rawLines[rawLines.length - 1]?.trim().length === 0) {
-    rawLines.pop();
-  }
-
-  if (rawLines.length === 0) {
-    return {
-      headers: [],
-      rows: [],
-      columnCount: 0,
-    };
-  }
-
-  const matrix = rawLines.map((line) => parseTsvLine(line));
+  // Blank lines around the sheet are not records.
+  const sheet = normalizedInput.replace(/^\s*\n/, "");
+  const blankTail = sheet.indexOf("\n", sheet.trimEnd().length);
+  const matrix = readTsvRecords(blankTail === -1 ? sheet : sheet.slice(0, blankTail));
   const columnCount = matrix.reduce((max, row) => Math.max(max, row.length), 0);
 
   if (columnCount === 0) {
