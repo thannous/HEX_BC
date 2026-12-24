@@ -58,7 +58,7 @@ function CandidateItem({
   const [busy, setBusy] = useState(false);
   return (
     <li className="rounded-control border border-border px-4 py-2">
-      <ArticleIdentity article={candidate.article} />
+      <ArticleIdentity article={candidate.article} draftExplained={candidate.warnings.length > 0} />
       <CandidateReasons candidate={candidate} warningsId={warningsId} />
       <Button
         type="button"
@@ -263,7 +263,7 @@ function ArticleCreationForm({
             {none ? (
               <p className="text-warning">
                 {offerCreation
-                  ? "Aucune famille n’existe encore. Créez-en une avec « Nouvelle famille »."
+                  ? "Aucune famille n’existe encore."
                   : "Aucune famille n’existe encore : un administrateur peut en créer une."}
               </p>
             ) : null}
@@ -429,7 +429,8 @@ export function MaterialRequestArticleSheet({
               </SheetDescription>
             </SheetHeader>
             <div className="space-y-6 px-4 pb-6">
-              {hold ? (
+              {/* The creation form says the hold beside its own button. */}
+              {hold ? view === "create" ? null : (
                 <Alert variant="warning">
                   <AlertDescription>{hold}</AlertDescription>
                 </Alert>
@@ -487,7 +488,7 @@ export function MaterialRequestArticleSheet({
                       <p className="text-sm text-muted-foreground">Recherche d’articles…</p>
                     ) : null}
                     {!searched && proposals?.status === "error" ? (
-                      <p className="text-sm text-muted-foreground">Propositions indisponibles : cherchez un article ci-dessus.</p>
+                      <p className="text-sm text-muted-foreground">Propositions indisponibles.</p>
                     ) : null}
                     {(current.result.status === "ready" || (!searched && proposals?.status === "ready")) && listed.length === 0 ? (
                       <p className="text-sm text-muted-foreground">
@@ -521,8 +522,7 @@ export function MaterialRequestArticleSheet({
                     ) : null}
                   </section>
 
-                  <div className="space-y-2 border-t border-border pt-4">
-                    <p className="text-sm text-muted-foreground">L’article n’est pas au catalogue ?</p>
+                  <div className="border-t border-border pt-4">
                     <Button type="button" variant="outline" onClick={() => setMode({ lineId: line.id, view: "create" })}>
                       <PackagePlus aria-hidden="true" />
                       Créer l’article

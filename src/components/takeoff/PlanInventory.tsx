@@ -76,7 +76,6 @@ export function PlanInventory({ projectId, sets, version }: {
     {files.length < 2 && <p>Ajoutez une autre version du plan pour comparer.</p>}
     {files.length > 1 && <>
       <h3 className="font-semibold">Comparer les dessins sans chiffrage</h3>
-      <p>Sans effet sur la référence vendue. Pour chiffrer un écart : « Comparer les jeux de plans ».</p>
       <div className="grid gap-2 sm:grid-cols-2">
         {choose("Plan de départ", first, second, setFirst)}
         {choose("Version de travail", second, first, setSecond)}

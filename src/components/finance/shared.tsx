@@ -71,22 +71,24 @@ export function date(day: string | null, full = false) {
   });
 }
 
-export type Help = { meaning: string; formula: string; detail?: string; source: string };
+export type Help = { meaning?: string; formula?: string; detail?: string; source?: string };
 export function Explain({ title, meaning, formula, detail, source, size }: Help & { title: string; size?: "sm" }) {
   return (
     <InfoPopover size={size} title={title} label={"Comprendre · " + title}>
-      <p>{meaning}</p>
-      <p>
-        <b className="block font-medium text-foreground">Calcul</b>
-        {formula}
-      </p>
+      {meaning && <p>{meaning}</p>}
+      {formula && (
+        <p>
+          <b className="block font-medium text-foreground">Calcul</b>
+          {formula}
+        </p>
+      )}
       {detail && (
         <p className="tabular-nums">
           <b className="block font-medium text-foreground">Détail</b>
           {detail}
         </p>
       )}
-      <p className="border-t border-border pt-2 text-xs">Source · {source}</p>
+      {source && <p className="border-t border-border pt-2 text-xs">Source · {source}</p>}
     </InfoPopover>
   );
 }
@@ -101,7 +103,8 @@ export function Figure({
 }: {
   label: string;
   value: string;
-  note: string;
+  /** Only what the page does not already say. */
+  note?: string;
   help: Help;
   alert?: boolean;
   onClick?: () => void;
@@ -171,4 +174,3 @@ export function Table({ title, headers, children }: { title: string; headers: He
 }
 
 export const muted = "text-sm leading-relaxed text-muted-foreground";
-export const companySource = "Situation renseignée dans « Données entreprise ».";

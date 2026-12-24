@@ -2,7 +2,6 @@
 
 import { useId, useState } from "react";
 
-import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -57,7 +56,7 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
   // A column pointed elsewhere reads the sheet anew: it waits for the preview of the latest change.
   const busy = editing || waiting;
   const headerRow = inspection.headerRow;
-  const effect = required ? "sans elle, le classeur ne peut pas être lu" : missingColumnEffect(column, inspection.layout);
+  const effect = required ? "le classeur ne peut pas être lu" : missingColumnEffect(column, inspection.layout);
   const name = nameOf(column);
   const competing = inspection.contested.find((entry) => entry.column === column)?.headers;
   // The header pointed becomes the column; those that competed for it are set aside.
@@ -185,15 +184,9 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
         <p className="text-sm text-muted-foreground">
           {headerRow === null
             ? "Aucune ligne d’en-têtes n’a été trouvée dans les dix premières lignes."
-            : `En-têtes lus à la ligne ${headerRow}. Le fichier Excel n’est pas modifié.`}
+            : `En-têtes lus à la ligne ${headerRow}.`}
         </p>
       </div>
-
-      {missingRequired.length > 0 ? (
-        <Alert variant="danger">
-          {`${missingRequired.length === 1 ? "Une colonne obligatoire manque" : "Des colonnes obligatoires manquent"} : ${missingRequired.map(nameOf).join(", ")}.`}
-        </Alert>
-      ) : null}
 
       {missing.length > 0 && unrecognised.length > 0 ? (
         <div className="space-y-1">

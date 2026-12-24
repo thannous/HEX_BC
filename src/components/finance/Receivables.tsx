@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import { sum } from "@/lib/finance/metrics";
 import { formatDay } from "@/lib/format/fr";
 import {
-  date,
   eur,
   Explain,
   Figure,
@@ -49,28 +48,26 @@ function InvoiceState({ invoice: i }: { invoice: View["metrics"]["invoices"][num
 
 export function Invoices({ metrics: m, plan, edit, numbers }: View) {
   const credited = sum(m.credits, (c) => c.value);
-  const source = "Situations, factures et avoirs saisis dans Finance au " + date(plan.company.day, true) + ".";
   const invoice = (id: string) => edit({ kind: "invoices", item: plan.invoices.find((i) => i.id === id) });
   const open = sum(m.open, (i) => i.outstanding);
   const draft = sum(m.drafts, (i) => i.ht);
   const overdue = sum(m.late, (i) => i.outstanding);
+  const disputed = sum(m.late.filter((i) => i.state === "dispute"), (i) => i.outstanding);
   return (
     <>
       <Figures>
         <Figure
           label="À facturer HT"
           value={eur(draft)}
-          note={m.drafts.length + (m.drafts.length === 1 ? " situation" : " situations")}
+          note={m.drafts.length ? m.drafts.length + (m.drafts.length === 1 ? " situation" : " situations") : undefined}
           help={{
             meaning: "Travaux à facturer, exclus de la prévision de trésorerie.",
             formula: "Somme des montants HT au statut « À facturer ».",
-            source,
           }}
         />
         <Figure
           label="Reste à encaisser"
           value={eur(open)}
-          note="Net des retenues, règlements et avoirs"
           help={{
             meaning: "Créances sur les factures émises, y compris les litiges.",
             formula: "Total TTC émis − retenues − règlements reçus − avoirs imputés.",
@@ -82,26 +79,17 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
               eur(sum(m.issued, (i) => i.paid)) +
               " − " +
               eur(credited),
-            source,
           }}
         />
         <Figure
           label="Dont en retard"
           value={eur(overdue)}
-          note={
-            eur(
-              sum(
-                m.late.filter((i) => i.state === "dispute"),
-                (i) => i.outstanding,
-              ),
-            ) + " en litige"
-          }
+          note={disputed ? eur(disputed) + " en litige" : undefined}
           alert={overdue > 0}
           help={{
             meaning: "Créances non soldées après leur échéance contractuelle.",
             formula:
               "Somme des restes à encaisser dont l’échéance précède la date de situation, même en cas de litige.",
-            source,
           }}
         />
       </Figures>
@@ -113,7 +101,7 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
           formula:
             "Après activation dans Nomenclature, chaque série suit le format entreprise – série – AAMM – compteur annuel. La situation SIT reste attachée à la facture FAC. Un avoir AVO s’impute sur son solde.",
           detail:
-            "L’enregistrement réserve un numéro. Les modifications conservent ce numéro et les codes de l’affaire et du client. L’exemple utilise des numéros fictifs.",
+            "Les modifications conservent ce numéro et les codes de l’affaire et du client. L’exemple utilise des numéros fictifs.",
           source: "Administration · Nomenclature · Numérotation",
         }}
         actions={
@@ -122,10 +110,7 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
           </Button>
         }
       >
-        <p className={muted}>
-          Finance n’émet aucun document. La prévision retient les factures émises, hors litige, avec un
-          encaissement à venir.
-        </p>
+        <p className={muted}>Finance n’émet aucun document.</p>
         {m.invoices.length > 0 && (
           <Table
             title="Factures clients"
@@ -181,7 +166,6 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
                           ? " · Avoirs imputés · " + eur(i.credited) + " · Solde · " + eur(i.outstanding)
                           : "")
                       }
-                      source={source}
                     />
                   </span>
                 </td>
@@ -229,7 +213,6 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
 }
 
 export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
-  const source = "Retenues sur factures émises et garanties ajoutées manuellement.";
   const confirmed = m.retained.filter(
     (g) => g.release === "confirmed" && g.releaseDay && g.releaseDay > plan.company.day,
   );
@@ -239,11 +222,10 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
         <Figure
           label="Retenues immobilisées"
           value={eur(sum(m.retained, (g) => g.value))}
-          note={m.retained.length + (m.retained.length === 1 ? " retenue en cours" : " retenues en cours")}
+          note={m.retained.length ? m.retained.length + (m.retained.length === 1 ? " retenue en cours" : " retenues en cours") : undefined}
           help={{
             meaning: "Sommes retenues par les clients qui restent à récupérer.",
             formula: "Retenues facturées et historiques, hors montants libérés et cautions.",
-            source,
           }}
         />
         <Figure
@@ -251,10 +233,8 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
           value={eur(sum(confirmed, (g) => g.value))}
           note="Confirmées et datées"
           help={{
-            meaning: "Restitutions qui disposent d’une date confirmée.",
             formula:
               "Somme des retenues confirmées après la date de situation. Seules celles à 91 jours ou moins figurent dans la prévision.",
-            source,
           }}
         />
         <Figure
@@ -263,8 +243,7 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
           note="Hors trésorerie"
           help={{
             meaning: "Engagements par signature en cours auprès des banques.",
-            formula: "Somme des cautions non libérées. Une levée de caution ne constitue pas un encaissement.",
-            source,
+            formula: "Somme des cautions non libérées.",
           }}
         />
       </Figures>
@@ -277,8 +256,7 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
         }
       >
         <p className={muted}>
-          Une retenue liée à une facture se modifie sur la facture. Vérifiez au contrat les réserves et la date de
-          libération.
+          Vérifiez au contrat les réserves et la date de libération.
         </p>
         {m.guarantees.length > 0 && (
           <Table title="Garanties" headers={["Affaire", "Nature", { label: "Montant", figure: true }, { label: "Libération", className: "ps-6" }, "Date", "Origine"]}>

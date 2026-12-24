@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Layers } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { userErrorMessage } from "@/lib/http/user-error-message";
@@ -91,9 +91,7 @@ function TemplatePreview({ preview }: { preview: ItemListTemplatePreview }) {
       segments={[{ value: count, tone: "ink", label: "À ajouter" }, { value: kept, tone: "soft", label: "Conservés" }]}
       barLabel="Postes ajoutés et conservés"
       details={[
-        // Whole, wrapping: before confirming, the member reads which template is applied.
-        { term: "Gabarit", value: <span className="break-words">{preview.source.title}</span>, mono: false },
-        { term: "Origine", value: preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise", mono: false },
+        // The template and whose it is are whole under the dialog's title.
         { term: "Version", value: String(preview.source.version) },
       ]} />
     {preview.sections.map((section, index) => <TaskSection key={index} id={`${sectionId}-${index}`} title={section.title}>
@@ -273,7 +271,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
         title={preview ? "Aperçu de l’application" : "Appliquer un gabarit"}
         meta={preview
           ? <span className="min-w-0 break-words">{`${preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"} · ${preview.source.title}`}</span>
-          : <DialogDescription className="m-0">Choisissez les postes à reprendre dans cette affaire.</DialogDescription>}
+          : undefined}
         bodyLabel={preview ? "Postes du gabarit" : "Gabarits proposés"}
         footerNoteId={noteId}
         footerReassurance={preview

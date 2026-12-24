@@ -15,6 +15,7 @@ export function EstimateApprovalReviewHistorySection({
   if (!latestReview) {
     return null;
   }
+  const decidedAt = formatDateTime(latestReview.decidedAt);
 
   return (
     <section className={APPROVAL_SECTION_CLASS}>
@@ -24,14 +25,14 @@ export function EstimateApprovalReviewHistorySection({
             Dernière décision
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Cycle {latestReview.cycleNumber} décidé le {formatDateTime(latestReview.decidedAt)}
+            Cycle {latestReview.cycleNumber} décidé le {decidedAt}
             {latestReview.deciderName ? ` par ${latestReview.deciderName}` : ""}.
           </p>
         </div>
         <DecisionBadge decision={latestReview.decision} />
       </div>
 
-      {latestReview.assignedReviewer ? (
+      {latestReview.assignedReviewer && latestReview.assignedReviewer.fullName !== latestReview.deciderName ? (
         <p className="mt-4 break-words text-sm text-foreground-secondary">
           Validateur assigné :{" "}
           <span className="font-medium text-foreground">
@@ -74,17 +75,20 @@ export function EstimateApprovalReviewHistorySection({
                       className="py-2"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <p className="min-w-0 break-words text-sm font-semibold text-foreground">
-                          {comment.scopeLabel}
-                        </p>
-                        <span className="text-xs text-muted-foreground">
-                          {formatDateTime(comment.createdAt)}
-                        </span>
+                        {/* The page already names the affaire. */}
+                        {comment.scopeType === "project" ? null : (
+                          <p className="min-w-0 break-words text-sm font-semibold text-foreground">
+                            {comment.scopeLabel}
+                          </p>
+                        )}
+                        {formatDateTime(comment.createdAt) === decidedAt ? null : (
+                          <span className="text-xs text-muted-foreground">{formatDateTime(comment.createdAt)}</span>
+                        )}
                       </div>
                       <p className="mt-1 break-words text-sm text-foreground-secondary">
                         {comment.comment}
                       </p>
-                      {comment.authorName ? (
+                      {comment.authorName && comment.authorName !== latestReview.deciderName ? (
                         <p className="mt-1 text-xs text-muted-foreground">
                           Par {comment.authorName}
                         </p>

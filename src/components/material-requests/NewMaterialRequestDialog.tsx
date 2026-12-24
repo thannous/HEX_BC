@@ -190,7 +190,6 @@ export function NewMaterialRequestDialog({
                   <>
                     <p className="font-semibold">La demande est créée, mais sans ses pièces jointes.</p>
                     <p>{createdWithWarnings.filesError}</p>
-                    <p>Ouvrez la demande pour les ajouter.</p>
                   </>
                 ) : <p className="font-semibold">La demande est créée.</p>}
                 {createdWithWarnings.unconfirmedLines.length > 0 ? (

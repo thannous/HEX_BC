@@ -96,10 +96,11 @@ function SubmissionSignalList({
                   key={entry.id}
                   className="py-2"
                 >
-                  <p className="break-words text-sm font-semibold text-foreground">
-                    {entry.label}
-                  </p>
-                  <p className="mt-1 break-words text-sm text-foreground-secondary">
+                  {/* A register point opens on its own name: its label would only repeat the group's. */}
+                  {entry.id.startsWith("register:") ? null : (
+                    <p className="mb-1 break-words text-sm font-semibold text-foreground">{entry.label}</p>
+                  )}
+                  <p className="break-words text-sm text-foreground-secondary">
                     {entry.message}
                   </p>
                   {action ? (
@@ -219,7 +220,7 @@ export function EstimateApprovalSubmissionPanel({
           <p className="mt-1 text-xs text-muted-foreground">
             {showSubmitPanel && summary.availableReviewers.length > 0 && !isResubmission
               ? "Le validateur peut recevoir un e-mail. Le client ne reçoit rien."
-              : "La demande reste interne. Le client ne reçoit rien."}
+              : "Le client ne reçoit rien."}
           </p>
         </div>
         <Button
@@ -358,6 +359,7 @@ export function EstimateApprovalSubmissionPanel({
               variant="primary"
               size="sm"
               disabled={confirmDisabled}
+              aria-describedby={isEmpty ? emptyHintId : undefined}
               onClick={onSubmit}
             >
               {isPending
@@ -366,11 +368,6 @@ export function EstimateApprovalSubmissionPanel({
                   ? "Confirmer la nouvelle soumission"
                   : "Confirmer la soumission"}
             </Button>
-            {isEmpty ? (
-              <p className="text-xs font-medium text-warning">
-                {EMPTY_ESTIMATE_MESSAGE}
-              </p>
-            ) : null}
             {!isResubmission && requestableReasonsCount === 0 ? (
               <p className="text-xs text-muted-foreground">
                 Aucune règle de validation déclenchée.

@@ -127,7 +127,6 @@ function GeneratedOuvrageDraftPickerSession({
           Actualiser la liste
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">Retrouvez vos propositions enregistrées pour ce devis.</p>
       {page.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">Chargement des brouillons…</p> : null}
       {page.status === "error" ? (
         <Alert variant="danger">
@@ -164,7 +163,6 @@ function GeneratedOuvrageDraftPickerSession({
       {page.status === "ready" && page.nextCursor !== null ? (
         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => requestPage(page.nextCursor)}>Charger la suite</Button>
       ) : null}
-      {page.status === "ready" && page.nextCursor === null && page.items.length > 0 ? <p className="text-xs text-muted-foreground">Tous les brouillons disponibles sont affichés.</p> : null}
     </section>
   );
 }

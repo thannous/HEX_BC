@@ -17,7 +17,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Disclosure } from "@/components/ui/disclosure";
 import type { MaterialRequestLineAlert } from "@/lib/material-requests/alerts";
 import type { MaterialRequestBlockedLine, MaterialRequestOrderLink } from "@/lib/material-requests/client";
 import type { MaterialRequestLine } from "@/lib/material-requests/contracts";
@@ -138,36 +137,10 @@ function bulkRetainReport(result: BulkRetainResult): string[] {
   return sentences;
 }
 
-/**
- * Why « Rattacher les références et noms connus » has nothing to do, in the office's words; null while it has, or
- * while the proposals are still read.
- */
-function linkHint(
-  drafts: readonly MaterialRequestLine[],
-  proposalsOf: MaterialRequestEditorApi["proposalsOf"],
-): string | null {
-  const unlinked = drafts.filter((line) => !line.product_id);
-  if (unlinked.length === 0) return "Toutes les lignes en brouillon ont un article.";
-  if (unlinked.some((line) => proposalsOf(line.id).status !== "ready")) return null;
-  return "Aucune référence connue : rattachez les articles ligne par ligne.";
-}
-
-/**
- * Why « Retenir les fournisseurs proposés » has nothing to do; null while it has, or while the proposals are read.
- * `missing` counts the linked lines without a supplier that no source proposes one for.
- */
-function supplierHint(lines: readonly MaterialRequestLine[], read: (lineId: string) => boolean): { text: string; missing: number } | null {
-  const linked = lines.filter((line) => line.product_id);
-  const without = linked.filter((line) => !line.supplier_id);
-  if (linked.length === 0) {
-    return { text: "Fournisseurs proposés une fois les articles rattachés.", missing: 0 };
-  }
-  if (without.length === 0) return { text: "Toutes les lignes rattachées ont un fournisseur.", missing: 0 };
-  if (!without.every((line) => read(line.id))) return null;
-  return {
-    text: `Aucun fournisseur proposé pour ${plural(without.length, "ligne", "lignes")} : choisissez-le sur la ligne ou par famille.`,
-    missing: without.length,
-  };
+/** The linked lines without a supplier that no source proposes one for; 0 while the proposals are read. */
+function linesWithoutProposal(lines: readonly MaterialRequestLine[], read: (lineId: string) => boolean): number {
+  const without = lines.filter((line) => line.product_id && !line.supplier_id);
+  return without.every((line) => read(line.id)) ? without.length : 0;
 }
 
 /** The column of the sheet that carries each field an alert names. */
@@ -323,12 +296,9 @@ export function MaterialRequestLines({
     [canWrite, lines, supplierProposalOf],
   );
   const articleLine = articleLineId ? (lines.find((line) => line.id === articleLineId) ?? null) : null;
-  // A button at zero says why, and what to do, instead of staying grey without a word (the owner's walk, 2026-11-14).
-  const linkNothing = canWrite && drafts.length > 0 && sureLinks.length === 0 ? linkHint(drafts, proposalsOf) : null;
-  const supplierNothing =
-    canWrite && lines.length > 0 && proposedSuppliers.length === 0 && editor.supplierProposalsStatus === "ready"
-      ? supplierHint(lines, editor.supplierReferenceKnown)
-      : null;
+  const supplierMissing =
+    canWrite && proposedSuppliers.length === 0 && editor.supplierProposalsStatus === "ready"
+    && linesWithoutProposal(lines, editor.supplierReferenceKnown) > 0;
   const chooseTypeSupplier = canWrite && canEditCatalogue ? () => setTypeSuppliersOpen(true) : null;
 
   const report = (result: SaveResult) => {
@@ -712,18 +682,10 @@ export function MaterialRequestLines({
       </div>
       </div>
       <div className="min-w-0 space-y-2 border-t border-border py-4 empty:hidden">
-        {!!supplierNothing?.missing && chooseTypeSupplier ? (
+        {supplierMissing && chooseTypeSupplier ? (
           <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={chooseTypeSupplier}>
-            Choisir les fournisseurs des types
+            Choisir les fournisseurs des familles
           </Button>
-        ) : null}
-        {linkNothing || (supplierNothing && (drafts.length > 0 || supplierNothing.missing > 0)) ? (
-          <Disclosure label="Détails des propositions">
-            <div className="space-y-1 text-sm text-muted-foreground">
-              {linkNothing ? <p>{linkNothing}</p> : null}
-              {supplierNothing ? <p>{supplierNothing.text}</p> : null}
-            </div>
-          </Disclosure>
         ) : null}
         {canWrite && linkReport ? (
           <div role="status" className="space-y-1 text-sm text-foreground">

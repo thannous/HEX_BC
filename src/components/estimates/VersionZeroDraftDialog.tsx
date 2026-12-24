@@ -334,8 +334,7 @@ export function VersionZeroDraftDialog({
       >
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-6 py-4 sm:px-6 sm:py-6">
           <DialogHeader className="min-w-0 flex-1 gap-2 pr-0">
-            <Badge variant="warning">IA · à vérifier</Badge>
-            <DialogTitle>Version zéro assistée</DialogTitle>
+            <DialogTitle>Version zéro assistée par l’IA</DialogTitle>
             <DialogDescription>
               Rien n’est appliqué sans votre validation.
             </DialogDescription>

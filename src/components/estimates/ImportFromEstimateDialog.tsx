@@ -262,7 +262,7 @@ export function ImportFromEstimateDialog({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <p id="import-estimate-sections-hint" className="text-sm text-foreground-secondary">
-                    Sélectionnez une ou plusieurs sections à importer.
+                    Sections à importer
                   </p>
                   <label className="inline-flex items-center gap-2 text-sm text-foreground-secondary">
                     <input

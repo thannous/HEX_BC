@@ -67,7 +67,7 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
             <p>{item.subject}</p>
             <p><strong>Votre motif</strong> · {item.reason}</p>
             {!manual && <p><strong>Interprétation</strong> · {item.effect}</p>}
-            {item.conflict && <p className="font-medium text-danger">À clarifier · {item.conflict}</p>}
+            {item.conflict && <p className="font-medium text-danger">{item.status === "rejected" && "À clarifier · "}{item.conflict}</p>}
             {canRetain(item) && (saved || readOnly
               ? <p>{review.accepted?.includes(item.id) ? "Retenu" : saved ? "Non retenu" : "En attente de validation"}</p>
               : <label className="flex items-center gap-2 font-medium">

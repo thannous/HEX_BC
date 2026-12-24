@@ -2,7 +2,6 @@
 
 import { deadlineFromInput, formatSubmissionDeadline } from "@/lib/affaires/submission-deadline";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
-import { PROJECT_ICONS } from "./ProjectIconPicker";
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -113,8 +112,7 @@ export function AffaireHubHeader({
         tag={overview.status ? <Badge variant={overview.status.variant}>{overview.status.label}</Badge> : null}
         context={addressee}
         facts={factsLine([
-          saved.reference.trim(), saved.clientName.trim(), saved.projectType && PROJECT_ICONS[saved.projectType].label,
-          saved.lotName || overview.scope,
+          saved.reference.trim(), saved.clientName.trim(), saved.lotName || overview.scope,
           saved.deadline ? <span key="deadline">Remise le <span className="typo-data">{formatSubmissionDeadline(deadlineFromInput(saved.deadline))}</span></span>
             : overview.deadline ? <span key="deadline">Remise à confirmer · {formatLongDay(overview.deadline)}</span> : "Remise à fixer",
           member ? <AffaireAssignment key="charge" projectId={projectId} /> : null,

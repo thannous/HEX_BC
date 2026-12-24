@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
 import { LabShellNote, LabTopRow } from "@/components/takeoff/lab/LabTop";
@@ -187,7 +187,6 @@ function BenchReports() {
         <SheetContent side="right" className="data-[side=right]:w-[min(720px,90vw)] data-[side=right]:sm:max-w-none">
           <SheetHeader>
             <SheetTitle>{open}</SheetTitle>
-            <SheetDescription>Lecture seule.</SheetDescription>
           </SheetHeader>
           <pre className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-micro leading-relaxed whitespace-pre-wrap break-words">{markdown ?? "Chargement…"}</pre>
         </SheetContent>
@@ -266,7 +265,7 @@ export function LabStatsScreen() {
               )}
             </RegisterCard>
             {groups.length > 0 ? (
-              <RegisterCard title={`Validation humaine selon les ${axis === "tokens" ? "jetons" : "latences"}`}
+              <RegisterCard title="Validation humaine"
                 actions={(
                   <fieldset className="m-0 flex items-center gap-4 border-0 p-0 text-xs">
                     <legend className="sr-only">Axe horizontal</legend>
@@ -278,7 +277,6 @@ export function LabStatsScreen() {
                     ))}
                   </fieldset>
                 )}>
-                <p className="m-0 pb-4 text-sm text-muted-foreground">En haut à gauche : moins coûteuse et mieux jugée.</p>
                 <ParetoChart groups={groups} axis={axis} />
               </RegisterCard>
             ) : null}

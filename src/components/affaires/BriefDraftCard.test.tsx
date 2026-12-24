@@ -467,7 +467,6 @@ it("shows one section at a time and allows keyboard navigation without approval"
   screen.getByRole("tab", { name: /^Périmètre/ }).focus();
   await user.keyboard("{ArrowDown}{Enter}");
   const assumptions = await screen.findByRole("region", { name: "Hypothèses" });
-  expect(assumptions).toHaveTextContent("Ce qu’on retient provisoirement pour chiffrer");
   expect(assumptions).toHaveTextContent("Travaux de nuit");
   expect(screen.getByText("À relire · Périmètre · Hypothèses")).toBeVisible();
 });
@@ -576,7 +575,7 @@ it.each(["confirme", "a_confirmer"] as const)("requires a refresh for an outdate
   expect(screen.getByText("À actualiser")).toBeVisible();
   expect(screen.getAllByRole("tab", { name: /à actualiser$/ })).toHaveLength(3);
   expect(screen.queryByRole("tab", { name: /validée$/ })).toBeNull();
-  expect(screen.getByText("Le dossier a changé : actualisez le brief.")).toBeVisible();
+  expect(screen.getByText("Le dossier a changé depuis ce brief.")).toBeVisible();
   expect(screen.queryByText(/^(Confirmé|Brief de référence|À confirmer)/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Confirmer|Préparer le métré|Valider la rubrique/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /périmètre/i })).not.toBeInTheDocument();

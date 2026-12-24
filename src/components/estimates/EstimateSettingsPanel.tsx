@@ -49,8 +49,6 @@ import { Loader2Icon } from "lucide-react";
 import { type DiscountMode, type EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
 
 type EstimateSettingsPanelProps = {
-  projectName: string;
-  versionNumber: number;
   settings: EstimateSettingsState;
   totals: EstimateTotals | null;
   isSaving: boolean;
@@ -94,7 +92,6 @@ const DEFAULT_TAX_BP = 2000;
 const GLOSSARY_DISMISSED_STORAGE_KEY = "est-glossary-dismissed";
 const NUMBER_INPUT_CLASS = cn(controlSurface, controlSizes.md, "w-full");
 const FIELD_CLASS = "flex min-w-0 flex-col gap-2";
-const READ_ONLY_INPUT_CLASS = "border-transparent bg-surface-subtle text-foreground-secondary shadow-none";
 const GROUP_TITLE_CLASS = "text-sm font-medium text-foreground";
 const SECTION_CLASS = "mt-8 space-y-6 border-t border-border pt-8";
 const SECTION_TITLE_CLASS = SETTINGS_SECTION_TITLE_CLASS;
@@ -128,8 +125,6 @@ function parseIntegerNumberInput(value: string) {
 }
 
 export function EstimateSettingsPanel({
-  projectName,
-  versionNumber,
   settings,
   totals,
   isSaving,
@@ -231,7 +226,7 @@ export function EstimateSettingsPanel({
         <div className={cn(FIELD_CLASS, "sm:col-span-2")}>
           <FieldLabel htmlFor="estimate-title">Titre</FieldLabel>
           <Input
-            id="estimate-title"
+            id={settingsAnchor("general", false)!}
             value={commonSettings.title}
             disabled={commonDisabled}
             onChange={(event) => changeCommon({ title: event.target.value })}
@@ -282,26 +277,6 @@ export function EstimateSettingsPanel({
             ))}
           </NativeSelect>
         </div>
-
-        <div className={cn(FIELD_CLASS, "sm:col-span-2")}>
-          <FieldLabel htmlFor="estimate-project-name">Projet</FieldLabel>
-          <Input
-            id={settingsAnchor("general", false)!}
-            className={READ_ONLY_INPUT_CLASS}
-            value={projectName}
-            readOnly
-          />
-        </div>
-
-        <div className={FIELD_CLASS}>
-          <FieldLabel htmlFor="estimate-version">Version</FieldLabel>
-          <Input
-            id="estimate-version"
-            className={READ_ONLY_INPUT_CLASS}
-            value={`V${versionNumber}`}
-            readOnly
-          />
-        </div>
       </div>
       </section>
 
@@ -329,16 +304,12 @@ export function EstimateSettingsPanel({
             </ul>
           </InfoPopover>
         </div>
-        <FieldDescription id="estimate-exclusions-hint" className="text-xs">
-          Prestations et limites propres à cette offre.
-        </FieldDescription>
         <Textarea
           id={settingsAnchor("exclusions", false)!}
           className="min-h-24 resize-y text-sm"
           value={limits}
           disabled={commonDisabled}
           maxLength={Math.max(0, OFFER_LIMITS_MAX_LENGTH + 1 - splitBasis(compose("x")).limits.length)}
-          aria-describedby="estimate-exclusions-hint"
           placeholder="Ex. : cordiste, DOE, équilibrage, calorifuge des robinetteries…"
           onChange={(event) => changeCommon({ exclusions: compose(event.target.value) })}
         />

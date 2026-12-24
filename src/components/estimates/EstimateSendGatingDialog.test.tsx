@@ -56,10 +56,11 @@ describe("traiter les points avant envoi", () => {
     return { onConfirm: vi.fn(), onForceConfirm: vi.fn(), onClose: vi.fn(), onOpenSettings: vi.fn(), onOpenVersionZero: vi.fn() };
   }
 
-  it("place le raccourci vers la version contrôlée près du compteur et conserve le blocage", () => {
+  it("place le raccourci vers la version contrôlée près du blocage, sans compter un point seul", () => {
     render(<EstimateSendGatingDialog {...props} {...handlers()} />);
     const link = screen.getByRole("link", { name: "Ouvrir la validation" });
-    expect(link.parentElement).toHaveTextContent("1 point à traiter");
+    expect(link.closest("li")).toHaveTextContent(/Règles métier non respectées.*Seuil dépassé/);
+    expect(screen.queryByText("1 point à traiter")).toBeNull();
     expect(link).toHaveAttribute("href", "/dashboard/estimates/version-1#approval");
     expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: /Forcer/ })).not.toBeInTheDocument();
@@ -195,11 +196,11 @@ describe("the lines of the send check", () => {
     }
 
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Calorifuge", "Vanne", "Tube cuivre", "Corriger dans l’éditeur",
+      "Calorifuge", "Vanne", "Tube cuivre",
     ]);
     expect(screen.getByText(/et 1 autre/)).toBeInTheDocument();
     expect(screen.queryByText(/foreign-id|line-1|Collier/)).not.toBeInTheDocument();
-    const correction = screen.getByRole("link", { name: "Corriger dans l’éditeur" });
+    const correction = screen.getByRole("link", { name: "Calorifuge" });
     expect(correction).toHaveAttribute("href", "/dashboard/estimates/version-1/edit?focusItemId=line-4");
     fireEvent.click(correction);
     expect(onShowLine).toHaveBeenCalledExactlyOnceWith("line-4");

@@ -169,10 +169,10 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
       <NumberedItems label="À arbitrer avant remise" items={shownCritical.map((entry) => ({
         id: entry.id,
         title: registerKindLabel(entry),
-        tag: <Badge variant="danger">Bloquant</Badge>,
         sentence: entry.text,
       }))} />
-      {criticalCount > shownCritical.length ? <p className="affaire-dossier-note">{plural(criticalCount, "point critique", "points critiques")} au registre.</p> : null}
+      {/* The shared dossier's fold already counts them all. */}
+      {!sharedDesk && criticalCount > shownCritical.length ? <p className="affaire-dossier-note">{plural(criticalCount, "point critique", "points critiques")} au registre.</p> : null}
     </div> : null}
     {!brief && briefPreparation}
     <div className="affaire-dossier-brief-actions">
@@ -192,7 +192,6 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
             <ClipboardList size={16} aria-hidden="true" />
             <strong>Brief de l’affaire</strong>
             {briefStatus}
-            <span className="dossier-client">{[clientName, customerContact && customerContactLabel(customerContact)].filter(Boolean).join(" · ")}</span>
             {criticalCount > 0 && <Badge variant="danger">{plural(criticalCount, "point critique", "points critiques")}</Badge>}
           </span>
         }>

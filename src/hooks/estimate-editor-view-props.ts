@@ -352,8 +352,6 @@ export type EstimateEditorDrawerProps = {
   hasUnsavedSettings: boolean;
   onDiscardSettings: () => void;
   onSaveBeforeClose: () => Promise<boolean>;
-  projectName: string;
-  versionNumber: number;
   settings: EstimateSettingsState;
   totals: EstimateTotals | null;
   isSavingSettings: boolean;

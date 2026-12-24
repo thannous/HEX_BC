@@ -15,7 +15,6 @@ import {
 import type { AffaireHubTimelineResult } from "@/lib/affaires/server";
 import type { EstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal";
 import type { AffaireTakeoffZoneData, AffaireTakeoffZoneJob } from "@/lib/takeoff/affaire-takeoff-zone";
-import { plural } from "@/lib/text/plural";
 
 import { AffaireVersionsTable } from "./AffaireVersionsTable";
 import { OverviewLink, pieceHref } from "./AffaireOverviewCards";
@@ -97,7 +96,7 @@ export function buildAffaireActivity(input: {
 /** « Activité »: the affaire's recent events in one table, each leading to where it happened. */
 export function OverviewActivityPanel({ events, pending }: { events: ActivityEvent[]; pending?: ReactNode }) {
   return (
-    <RegisterCard title="Activité récente" flush fact={events.length ? plural(events.length, "événement", "événements") : undefined}>
+    <RegisterCard title="Activité récente" flush>
       {pending ? <div className="px-6 pb-4">{pending}</div> : null}
       {events.length > 0 ? <RegisterTableScroll label="Activité récente">
         <table className="register-table" data-register="synthese" aria-label="Activité récente">

@@ -56,7 +56,6 @@ export function PlanFileRow({ file, onDelete, deleting }: PlanFileRowProps) {
       </td>
       <td data-figure className="plan-center-optional">{formatFileSize(file.file_size_bytes)}</td>
       <td className="plan-center-optional plan-center-date" title={formatRelativeTime(file.created_at)}>{formatDay(file.created_at)}</td>
-      <td />
       <td className="plan-center-actions">
         <IconButton label={`Bâtiment et niveau de ${displayName}`} icon={<MapPinIcon aria-hidden="true" />}
           className="pointer-coarse:size-11" onClick={() => setLocationOpen(true)} />

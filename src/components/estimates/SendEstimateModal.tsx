@@ -38,6 +38,7 @@ import {
   readPendingEstimateEmail,
   type PendingEstimateEmail,
 } from "@/lib/email/pending-estimate-email";
+import { readFlagExplanation } from "@/lib/estimates/send-blocker-remedies";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 
@@ -87,7 +88,8 @@ function SendConditions({ blocking, warnings }: Readonly<{ blocking: readonly Se
   const list = (flags: readonly SendFlag[]) => (
     <ul className="mt-1 space-y-1">
       {flags.map((flag) => (
-        <li key={flag.key}><strong><UiText value={flag.label} /></strong> — <UiText value={flag.description} /></li>
+        <li key={flag.key}><strong><UiText value={flag.label} /></strong>
+          {readFlagExplanation(flag) ? <> — <UiText value={flag.description} /></> : null}</li>
       ))}
     </ul>
   );
@@ -361,10 +363,7 @@ export function SendEstimateModal({
         toast.success(receipt.redirected === true ? {
           title: "Envoi de test",
           description: `Le devis est parti vers la boîte de test : ${pending.payload.to} n’a rien reçu.`,
-        } : {
-          title: "Devis envoyé",
-          description: "L'envoi du devis est confirmé.",
-        });
+        } : { title: "Devis envoyé" });
         onSent?.();
         closeModal();
       } catch (err) {
@@ -430,9 +429,6 @@ export function SendEstimateModal({
                 ) : (
                   <SendConditions blocking={gating.blockingFlags} warnings={gating.warningFlags} />
                 )}
-                <p className="text-sm text-muted-foreground">
-                  Préparez et relisez le PDF. Rien ne part avant votre confirmation.
-                </p>
                 <fieldset disabled={isSubmitting || pendingSubmission !== null} aria-label="Préparation du document PDF" className="min-w-0 border-0 p-0">
                   <EstimatePdfDownloadButton
                     versionId={versionId}

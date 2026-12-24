@@ -104,7 +104,7 @@ describe("new purchase order", () => {
     expect(screen.getByText("jean@example.test")).toBeVisible();
     fireEvent.change(suppliers, { target: { value: "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2" } });
     expect(screen.queryByText("jean@example.test")).toBeNull();
-    expect(screen.getByText("E-mail non renseigné")).toBeVisible();
+    expect(screen.getByText(/^Non renseigné : .*e-mail$/)).toBeVisible();
     fireEvent.change(screen.getByLabelText("Rattachement"), { target: { value: "overhead" } });
     fireEvent.click(screen.getByText("Utiliser un autre chantier"));
     const sites = screen.getByRole("combobox", { name: "Chantier de livraison" });

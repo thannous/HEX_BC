@@ -166,7 +166,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
           </div>
           <p className="text-sm text-muted-foreground">
             {sources.length > 0 ? `Prix ${sources.length === 1 ? "de l’onglet" : "des onglets"} ${sources.join(" et ")}. ` : ""}
-            Importez d’abord les articles.
+            {report ? "" : "Importez d’abord les articles."}
           </p>
         </div>
         <Button variant="outline" disabled={busy} loading={working === "preview"} onClick={() => void preview(sheets)}>
@@ -196,7 +196,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
             <li>{`${formatCount(report.to_import)} ${"prix à importer"}`}</li>
             {report.already_registered > 0 ? <li className="text-muted-foreground">{`${formatCount(report.already_registered)} déjà au catalogue pour la même date, laissés tels quels`}</li> : null}
             {report.duplicates > 0 ? <li className="text-muted-foreground">{`${formatCount(report.duplicates)} en double dans le classeur (même article, fournisseur et date) : le premier est gardé`}</li> : null}
-            {report.not_imported.length > 0 ? <li className="text-warning">{`${formatCount(report.not_imported.length)} non importés, détaillés ci-dessous`}</li> : null}
+            {report.not_imported.length > 0 ? <li className="text-warning">{`${formatCount(report.not_imported.length)} non importés`}</li> : null}
           </ul>
 
           {report.suppliers_to_resolve.length > 0 ? (
@@ -231,13 +231,6 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
                 ))}
               </ul>
             </div>
-          ) : null}
-
-          {report.not_suppliers.length > 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {`Ces libellés de la colonne « Fournisseur » ne désignent pas un fournisseur ; leurs prix ne sont pas importés : ${report.not_suppliers
-                .map(({ label, prices }) => `« ${label} » (${formatCount(prices)})`).join(", ")}.`}
-            </p>
           ) : null}
 
           {rounded.length > 0 ? (

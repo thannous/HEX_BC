@@ -172,10 +172,10 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
       await mutate();
       if (generation.current !== initiatingGeneration) return;
       if (action.action === "validate") {
-        setSuccess("Prix de référence validé. Les devis existants conservent leurs coûts.");
+        setSuccess("Prix de référence validé.");
         setManual(false); setManualPrice(""); setJustification("");
       } else if (action.action === "withdraw") {
-        setSuccess("Prix de référence retiré. Les devis existants conservent leurs coûts.");
+        setSuccess("Prix de référence retiré.");
       }
       if (action.action === "validate" || action.action === "withdraw") {
         void mutateHistory();
@@ -207,7 +207,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
         <h2 className="text-lg font-semibold text-foreground">Prix de référence</h2>
         <InfoPopover size="sm" label="Règle du prix de référence" title="Prix de référence">
           <p>Moyenne des dernières offres comparables, une par fournisseur, valables six mois au plus. Une offre éloignée des autres reste dans la moyenne.</p>
-          <p>Un prix de référence se valide à la main. Un nouveau tarif ne change ni ce prix ni les devis existants.</p>
+          <p>Un nouveau tarif ne change pas le prix de référence.</p>
         </InfoPopover>
       </div>
       {isLoading ? <LoadingState label="Calcul de la proposition…" className="justify-start py-2" /> : null}
@@ -239,14 +239,14 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
             <KeyFigure
               label={`Référence actuelle${proposal.offer_count === 0 && proposal.current_price_cents !== null ? " · à actualiser" : ""}`}
               value={proposal.current_price_cents === null
-                ? <span className="text-base font-normal text-muted-foreground">Prix de référence manquant</span>
+                ? <span className="text-base font-normal text-muted-foreground">Manquante</span>
                 : `${formatEUR(proposal.current_price_cents)} / ${unit}`}
               note={data.latest_validation
                 ? `${data.latest_validation.mode === "average" ? "Moyenne validée" : "Choix manuel justifié"} le ${new Date(data.latest_validation.validated_at).toLocaleString("fr-FR")}`
                 : proposal.current_price_cents !== null ? "Valeur antérieure conservée" : undefined}
             />
             <KeyFigure
-              label="Moyenne proposée · à valider"
+              label="Moyenne proposée"
               value={proposal.proposed_price_cents === null
                 ? <span className="text-base font-normal text-muted-foreground">Aucune offre comparable</span>
                 : `${formatEUR(proposal.proposed_price_cents)} / ${unit}`}
@@ -269,7 +269,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
             )}
           </Alert>
         ) : null}
-        <details className="rounded-control border border-border p-4" open>
+        {proposal.offers.length > 0 ? <details className="rounded-control border border-border p-4" open>
           <summary className="cursor-pointer rounded-tag text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Offres retenues et exclues ({proposal.offers.length})</summary>
           <div className="relative mt-4 overflow-x-auto" role="region" aria-label="Offres retenues et exclues" tabIndex={0}>
             <table className="sheet-table w-full text-left text-sm">
@@ -294,9 +294,9 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
               </tr>)}</tbody>
             </table>
           </div>
-        </details>
+        </details> : null}
         {data.can_validate ? <div className="space-y-4 border-t border-border pt-4">
-          <label className="flex min-h-9 items-center gap-2 pointer-coarse:min-h-11 text-sm text-foreground-secondary"><input type="checkbox" checked={manual} disabled={busy} onChange={(event) => setManual(event.target.checked)} />Choisir un prix manuel avec justification</label>
+          <label className="flex min-h-9 items-center gap-2 pointer-coarse:min-h-11 text-sm text-foreground-secondary"><input type="checkbox" checked={manual} disabled={busy} onChange={(event) => setManual(event.target.checked)} />Choisir un prix manuel</label>
           {manual ? <div className="grid gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-2 text-sm font-medium text-foreground-secondary">Prix choisi HT (€ / {unit})<Input value={manualPrice} inputMode="decimal" disabled={busy} onChange={(event) => setManualPrice(event.target.value)} /></label>
             <label className="flex flex-col gap-2 text-sm font-medium text-foreground-secondary">Justification obligatoire<Textarea className="min-h-20" value={justification} maxLength={2000} disabled={busy} onChange={(event) => setJustification(event.target.value)} /></label>

@@ -3,6 +3,8 @@
 import Link from "next/link";
 
 import { riskStateOf } from "@/lib/direction/risk";
+import { missingPricesLabel } from "@/components/affaires/missing-prices";
+import { NotFilled } from "@/components/ui/not-filled";
 import { formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import type { ApprovalQueueItem, ExceptionGroupKey, ReviewerState } from "@/lib/approvals/server";
@@ -68,7 +70,6 @@ function buildCardHref(item: ApprovalQueueItem): string {
 export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
   const href = buildCardHref(item);
   const visualState = VISUAL_STATE_BADGE[item.visualState];
-  const marginPercent = item.marginBp !== null ? formatPercent(item.marginBp / 100) : null;
 
   return (
     <article
@@ -98,10 +99,14 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
 
         <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground-secondary">
           <span className="tabular-nums">{formatEUR(item.amountHtCents)} HT</span>
-          {marginPercent !== null && (
-            <span className="tabular-nums">Marge {marginPercent}</span>
+          {item.marginBp !== null && (
+            <span className="tabular-nums">
+              Marge {item.missingPrices === 0 ? formatPercent(item.marginBp / 100) : <NotFilled label="Indisponible" />}
+              {item.missingPrices ? ` · ${missingPricesLabel(item.missingPrices)}` : null}
+            </span>
           )}
-          {item.exceptionCount > 0 && (
+          {/* The tags below already count them by kind. */}
+          {item.exceptionCount > 0 && item.exceptionGroups.length === 0 && (
             <span className="font-medium text-danger">
               {item.exceptionCount} exception{item.exceptionCount > 1 ? "s" : ""}
             </span>
@@ -133,22 +138,11 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
               >
                 Alerte
               </Badge>
-              <Badge
-                variant={
-                  item.syntheticAlerts[0]?.status === "to_process"
-                    ? "warning"
-                    : item.syntheticAlerts[0]?.status === "assumed"
-                      ? "success"
-                      : "neutral"
-                }
-                size="sm"
-              >
-                {item.syntheticAlerts[0]?.status === "to_process"
-                  ? "À traiter"
-                  : item.syntheticAlerts[0]?.status === "assumed"
-                    ? "Assumée"
-                    : "Fausse alerte"}
-              </Badge>
+              {item.syntheticAlerts[0]?.status !== "to_process" && (
+                <Badge variant={item.syntheticAlerts[0]?.status === "assumed" ? "success" : "neutral"} size="sm">
+                  {item.syntheticAlerts[0]?.status === "assumed" ? "Assumée" : "Fausse alerte"}
+                </Badge>
+              )}
             </div>
             <p className="mt-2 break-words text-xs font-semibold text-foreground">
               {item.syntheticAlerts[0]?.label}

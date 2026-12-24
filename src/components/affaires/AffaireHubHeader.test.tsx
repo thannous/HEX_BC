@@ -134,7 +134,7 @@ it("stands the hub's sections directly under its head", () => {
 // Every affaire page has the hub's frame: a review goes through « Métrés »; an affaire not read yet is left out.
 it("heads every affaire page with the same trail, through the pages between the affaire and it", () => {
   const { unmount } = render(<AffairePageHead projectId="project-1" projectName={NAME} parents={[{ label: "Métrés", href: "/metres" }]}
-    title="Revue de l’affaire" stage="Étude" sections={false} />);
+    title="Revue de l’affaire" sections={false} />);
   expect(trail().links).toEqual([["Affaires", "/dashboard/affaires"], [NAME, "/dashboard/affaires/project-1?view=overview"], ["Métrés", "/metres"]]);
   expect(trail().title).toHaveTextContent("Revue de l’affaire");
   unmount();

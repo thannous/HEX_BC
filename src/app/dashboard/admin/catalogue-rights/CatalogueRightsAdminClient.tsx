@@ -16,13 +16,11 @@ const CHOICES = [
     value: false,
     testId: "catalogue-rights-own-only",
     label: "Leurs ajouts seulement",
-    hint: "Ils ajoutent des fiches et ne modifient ou suppriment que les leurs.",
   },
   {
     value: true,
     testId: "catalogue-rights-shared",
     label: "Toute la base commune",
-    hint: "Ils modifient et suppriment aussi les fiches des autres.",
   },
 ] as const;
 
@@ -72,7 +70,7 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
         >
           <fieldset className="flex min-w-0 flex-col" disabled={isPending}>
             <legend id={`${groupId}-legend`} className="mb-2 text-lg leading-snug font-semibold text-foreground">
-              Les ingénieurs modifient
+              Les ingénieurs modifient et suppriment
             </legend>
             {CHOICES.map((option) => {
               const inputId = `${groupId}-${option.value ? "shared" : "own"}`;
@@ -88,18 +86,12 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
                     name={`${groupId}-choice`}
                     data-testid={option.testId}
                     checked={choice === option.value}
-                    aria-describedby={`${inputId}-hint`}
                     onChange={() => {
                       setChoice(option.value);
                       setStatus(null);
                     }}
                   />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-foreground">{option.label}</span>
-                    <span id={`${inputId}-hint`} className="mt-1 block text-sm text-muted-foreground">
-                      {option.hint}
-                    </span>
-                  </span>
+                  <span className="min-w-0 text-sm font-medium text-foreground">{option.label}</span>
                 </label>
               );
             })}

@@ -37,10 +37,11 @@ export function PlanSheetHeader({ plans, filter, sort, onFilter, onSort, activeB
     <header className="space-y-2 px-cell-edge">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 className="text-lg font-semibold" id="plans-metre-titre">Plans du métré</h2>
-        {plans.length > 0 && (
+        {/* Every plan analysed: each row says it with its date. */}
+        {analyzed < plans.length && (
           <div className="order-last flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground @[52rem]:order-none @[52rem]:basis-auto">
             <span className="inline-flex items-center gap-1">
-              <CircleCheck aria-hidden className={analyzed === plans.length ? "size-4 text-success" : "size-4"} />
+              <CircleCheck aria-hidden className="size-4" />
               <strong className="font-semibold tabular-nums text-foreground">{analyzed}/{plans.length}</strong>
               {plans.length === 1 ? "plan analysé" : "plans analysés"}
             </span>
@@ -81,7 +82,7 @@ export function PlanSheetHeader({ plans, filter, sort, onFilter, onSort, activeB
               const partial = key === "alerts" && (checking || Boolean(onRetry));
               return (
                 <Chip key={key} variant="filter" aria-pressed={filter === key} ref={filter === key ? activeButton : undefined}
-                  onClick={() => onFilter(key)} count={partial ? undefined : count}>
+                  onClick={() => onFilter(key)} count={partial || !count ? undefined : count}>
                   {text}
                   {partial && <>{" "}<span className="tabular-nums">{count ? `${count}+` : checking ? "…" : "—"}</span></>}
                 </Chip>

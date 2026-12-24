@@ -58,10 +58,10 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   const critical = register.getByRole("button", "Traiter DPGF manquant", { exact: true });
   const criticalCard = register.getByTestId("register-entry").filter({ hasText: texts[0] });
   await expect(critical).toHaveAttribute("aria-expanded", "false");
-  await expect(criticalCard.getByText("Décision à prendre", { exact: true })).not.toBeVisible();
+  await expect(criticalCard.getByRole("heading", texts[0], { exact: true })).not.toBeVisible();
   await critical.click();
   await expect(critical).toHaveAttribute("aria-expanded", "true");
-  await expect(criticalCard.getByText("Ce point concerne toute l'affaire Affaire ARMY.", { exact: true })).toBeVisible();
+  await expect(criticalCard.getByRole("heading", texts[0], { exact: true })).toBeVisible();
   await critical.click();
 
   await register.getByRole("button", "Bloquants 1", { exact: true }).click();
@@ -107,7 +107,7 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   // The whole row opens its point, as its one control does.
   await assumption.getByText(texts[3], { exact: true }).click();
   await expect(assumption.getByRole("button", "Traiter " + texts[3], { exact: true })).toHaveAttribute("aria-expanded", "true");
-  await assumption.getByRole("button", "Marquer comme traité Le point est considéré comme levé ou accepté.", { exact: true }).click();
+  await assumption.getByRole("button", "Marquer comme traité", { exact: true }).click();
   const dialog = ui.screen.getByRole("dialog", "Marquer ce point comme traité", { exact: true });
   // The dialog opens in its comment: the member types the reason at once.
   await expect(dialog.getByRole("textbox")).toBeFocused();
@@ -120,7 +120,7 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   await ui.browser.reload();
   await expect(register.getByTestId("register-open-count")).toHaveText("4 points ouverts");
   await assumption.getByRole("button", "Traiter " + texts[3], { exact: true }).click();
-  await assumption.getByRole("button", "Rouvrir le point Le point redevient actif dans le registre.", { exact: true }).click();
+  await assumption.getByRole("button", "Rouvrir le point", { exact: true }).click();
   const reopen = ui.screen.getByRole("dialog", "Rouvrir cette entrée", { exact: true });
   await reopen.getByRole("button", "Confirmer la réouverture", { exact: true }).click();
   await expect(reopen).toBeHidden();
@@ -245,7 +245,7 @@ armyTest("REG04 a motivated decision enters one review and the user chooses the 
   const register = screen.getByRole("region", "Points à traiter", { exact: true });
   const row = register.getByTestId("register-entry").filter({ hasText: texts[3] });
   await row.getByText(texts[3], { exact: true }).click();
-  await row.getByRole("button", "Marquer comme traité Le point est considéré comme levé ou accepté.", { exact: true }).click();
+  await row.getByRole("button", "Marquer comme traité", { exact: true }).click();
   const dialog = screen.getByRole("dialog", "Marquer ce point comme traité", { exact: true });
   const close = dialog.getByRole("button", "Marquer comme traité", { exact: true });
   await expect(close).toBeDisabled();

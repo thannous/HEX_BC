@@ -25,7 +25,7 @@ import { displayUnit } from "@/lib/units/display";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatCentsInput, formatEUR, parseEuroToCents } from "@/lib/money";
 import { computeLineTotals } from "@/lib/order-calculations";
-import { orderNextStep } from "@/lib/purchase-orders/next-step";
+import { orderNextStepTitle } from "@/lib/purchase-orders/next-step";
 import {
   formatOrderDay,
   formatPriceLot,
@@ -85,8 +85,6 @@ export type OrderLifecycleProps = {
   validation?: "required" | "done";
   sendAction?: ReactNode;
   sendHistory?: ReactNode;
-  /** The latest accepted send was redirected to the test mailbox: the supplier has nothing. */
-  sentAsTest?: boolean;
 };
 
 export function OrderLifecycle(props: OrderLifecycleProps) {
@@ -96,10 +94,9 @@ export function OrderLifecycle(props: OrderLifecycleProps) {
   // The proof once sent, kept while the page lives: a retry, even after closing the dialog, names it again.
   const [uploadedProof, setUploadedProof] = useState<UploadedProof | null>(null);
 
-  const step = orderNextStep(status, { validation: props.validation, sentAsTest: props.sentAsTest });
   return (
     <OrderNextStep
-      title={step.title}
+      title={orderNextStepTitle(status, props.validation === "required")}
       actions={
         <>
           {status === "draft" ? props.sendAction : null}
@@ -117,7 +114,6 @@ export function OrderLifecycle(props: OrderLifecycleProps) {
         </>
       }
     >
-      {status === "sent" && props.sentAsTest && <p className="text-sm text-warning">{step.detail}</p>}
       {props.sendHistory}
       {confirmation && (status === "confirmed" || status === "received") ? (
         <p className="text-sm text-muted-foreground">
@@ -259,7 +255,7 @@ function ConfirmationDialog({
         <DialogHeader>
           <DialogTitle>Confirmer la commande {reference}</DialogTitle>
           <DialogDescription>
-            Saisissez les prix confirmés et joignez la confirmation du fournisseur, obligatoire. Ensuite, le bon ne change plus.
+            La confirmation du fournisseur est obligatoire. Ensuite, le bon ne change plus.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-3">
@@ -304,14 +300,17 @@ function ConfirmationDialog({
             </tr>
           </thead>
           <tbody>
-            {priced.map(({ line, totalHt: lineTotal, pricePer }) => (
+            {priced.map(({ line, cents, totalHt: lineTotal, pricePer }) => (
               <tr key={line.id}>
                 <td className="py-1 whitespace-normal">
                   <span className="font-medium">{line.position}. {line.designation}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {line.fromRequest ? "Prix du devis" : "Prix du brouillon"} : {formatEUR(line.unitPriceHtCents)}
-                    {line.pricePer === 1 ? "" : ` ${formatPriceLot(line.pricePer)}`}
-                  </span>
+                  {/* The field starts at this price: it is said once the price typed differs. */}
+                  {cents === line.unitPriceHtCents && pricePer === line.pricePer ? null : (
+                    <span className="block text-xs text-muted-foreground">
+                      {line.fromRequest ? "Prix du devis" : "Prix du brouillon"} : {formatEUR(line.unitPriceHtCents)}
+                      {line.pricePer === 1 ? "" : ` ${formatPriceLot(line.pricePer)}`}
+                    </span>
+                  )}
                 </td>
                 <td data-figure>{line.quantity.toLocaleString("fr-FR")} {displayUnit(line.unit)}</td>
                 <td className="py-1">
@@ -397,7 +396,7 @@ function ReceptionDialog({ orderId, reference, editRevision, orderDate, today, o
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Réception de {reference}</DialogTitle>
-          <DialogDescription>Le bon entier passera à « Réceptionnée ». Notez ce qui manque.</DialogDescription>
+          <DialogDescription>Le bon entier passera à « Réceptionnée ».</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1">
           <Label htmlFor={`${fieldId}-day`}>Date de réception</Label>

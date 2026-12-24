@@ -149,7 +149,7 @@ export function RoleEditor({ tenantId, policy, history }: {
         </Disclosure>
       </div>
       {confirm && <div role="status" className="border-t border-border-subtle px-6 py-4 text-sm">
-        <h2 className="font-semibold">{policy.installed ? "Confirmer les changements pour toute l’organisation" : "Aperçu des changements"}</h2>
+        <h2 className="font-semibold">Aperçu des changements</h2>
         <ul className="mt-2 list-disc space-y-1 pl-6">
           {diff.map((line) => <li key={line}>{line}</li>)}
         </ul>

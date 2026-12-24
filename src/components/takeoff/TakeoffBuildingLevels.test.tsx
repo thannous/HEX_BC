@@ -65,7 +65,8 @@ describe("Niveaux du bâtiment", () => {
     const user = userEvent.setup();
     actions.load.mockResolvedValue(empty);
     await open(user);
-    expect(screen.getByText(/Aucun niveau enregistré\. Lisez les niveaux du dossier/)).toBeTruthy();
+    expect(screen.getByText("Aucun niveau enregistré.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Lire les niveaux du dossier" })).toHaveProperty("disabled", false);
   });
 
   it("reads the levels from the top down, lets the member correct one, add the étage courant in one gesture and save", async () => {

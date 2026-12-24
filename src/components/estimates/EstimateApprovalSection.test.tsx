@@ -116,7 +116,7 @@ describe("Accès à la validation depuis un blocage", () => {
     open();
     expect(screen.queryByText("Valider directement")).toBeNull();
     expect(screen.getByRole("region", { name: "Approbation du devis" })).toHaveFocus();
-    expect(screen.getByText(/Aucun prix à corriger/)).toBeVisible();
+    expect(screen.getByText(/dépasse le seuil de validation/)).toHaveTextContent(/7 000,00 € HT dépasse le seuil de validation de 5 000,00 €/);
     expect(screen.getByRole("combobox", { name: "Validateur" })).toHaveValue("reviewer");
     const message = screen.getByRole("textbox", { name: /Message de contexte/ });
     fireEvent.change(message, { target: { value: "À vérifier" } });
@@ -132,13 +132,15 @@ describe("Accès à la validation depuis un blocage", () => {
   it("reste replié hors ancre et traite un lien sur la même page", () => {
     open({}, "");
     expect(screen.queryByRole("combobox", { name: "Validateur" })).toBeNull();
-    render(<EstimateSendBlockerList versionId="test" versionStatus="draft" approvalReason={reason}
+    render(<EstimateSendBlockerList versionId="test" versionStatus="draft" approvalBelow
       flags={[
         { key: "rule_violation", label: "Règles métier", description: "Règle générique", target: null },
         { key: "rule_violation", label: "Règles métier", description: "Contrôle indisponible", target: null },
       ]} />);
     const blocker = within(screen.getByTestId("estimate-send-blockers"));
-    expect(blocker.getByText(reason)).toBeVisible();
+    // The card says the threshold; the blocker only leads to it.
+    expect(blocker.queryByText(/seuil/)).toBeNull();
+    expect(screen.getByRole("region", { name: "Approbation du devis" })).toHaveTextContent(/dépasse le seuil de validation/);
     expect(blocker.getByText("Contrôle indisponible")).toBeVisible();
     const link = blocker.getByRole("link", { name: "Voir la validation interne" });
     expect(link).toHaveAttribute("href", "#approval");

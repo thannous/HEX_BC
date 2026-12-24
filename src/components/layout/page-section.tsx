@@ -50,7 +50,8 @@ export function PageSection({
     >
       <div
         className={cn(
-          "flex flex-wrap items-start justify-between gap-4",
+          "flex flex-wrap justify-between gap-4",
+          description ? "items-start" : "items-center",
           isCard ? "border-b border-border-subtle px-card py-section-y" : "mb-4"
         )}
       >

@@ -68,8 +68,8 @@ export function AcceptMeasuredDialog({ scopeLabel, busy, onClose, total, eligibl
           <DialogTitle {...start.title}>Accepter les postes mesurés sans anomalie</DialogTitle>
           <DialogDescription>
             {scopeLabel} · {formatItemCount(eligible, "poste accepté", "postes acceptés")} sur{" "}
-            {formatItemCount(total, "poste sélectionné", "postes sélectionnés")}. Les postes incertains, non trouvés, à
-            vérifier ligne à ligne ou avec une hypothèse restent à vérifier. Rien n’est envoyé au devis.
+            {formatItemCount(total, "poste sélectionné", "postes sélectionnés")}. Les autres restent
+            à vérifier. Rien n’est envoyé au devis.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -108,7 +108,7 @@ export function SetAsideDialog({ scopeLabel, busy, onClose, total, eligible, ans
         </DialogHeader>
         <div className="flex flex-col gap-4" onKeyDown={confirmOnEnter(confirm)}>
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm font-medium">Motif, choisi une fois pour la sélection</legend>
+            <legend className="mb-1 text-sm font-medium">Motif</legend>
             {ITEM_SET_ASIDE_REASONS.map((value) => (
               <label key={value} className="flex items-center gap-2 text-sm">
                 <input type="radio" name="poste-set-aside-reason" value={value} checked={reason === value}
@@ -176,8 +176,7 @@ export function RemeasureDialog({ scopeLabel, busy, onClose, preview, loadError,
         <DialogHeader>
           <DialogTitle>Demander à l’IA de mesurer de nouveau la sélection</DialogTitle>
           <DialogDescription>
-            {scopeLabel}. Nouvelle analyse de ces postes sur ces plans, {viaKey ? "avec votre clé API OpenAI" : "sur votre forfait ChatGPT"}.
-            Leur acceptation ne passe pas à la nouvelle mesure.
+            {scopeLabel}. L’acceptation des postes ne passe pas à la nouvelle mesure.
           </DialogDescription>
         </DialogHeader>
         <TakeoffPaymentFields settings={payment} disabled={busy} stale={paymentStale} onReload={onReloadPayment} />
@@ -185,16 +184,15 @@ export function RemeasureDialog({ scopeLabel, busy, onClose, preview, loadError,
         {!preview && !loadError ? <p className="text-sm text-muted-foreground" role="status">Préparation de la demande…</p> : null}
         {preview ? (
           <div className="space-y-4 text-sm" data-testid="poste-remeasure-preview">
-            <p>
-              {viaKey ? `Clé API utilisée : ${preview.payer.name ? `celle de ${preview.payer.name}` : "la vôtre"}`
-                : `Forfait utilisé : ${preview.payer.name ? `celui de ${preview.payer.name}` : "le vôtre"}`} (vous confirmez la demande).
-            </p>
+            {/* The member's own is said by the button that confirms. */}
+            {preview.payer.name ? <p>
+              {viaKey ? `Clé API utilisée : celle de ${preview.payer.name}` : `Forfait utilisé : celui de ${preview.payer.name}`}
+            </p> : null}
             {ready && !payment.choice ? (
               <p>
                 Réglage de Mon profil : {ready.model} · effort{" "}
                 {ready.reasoningEffort ? CHATGPT_REASONING_EFFORT_LABELS[ready.reasoningEffort].toLocaleLowerCase("fr") : "par défaut"}.
                 {/* The Mac reads a request with its payer's profile as it is: no effort is offered for one request alone. */}
-                {" "}La demande l’utilise tel quel.
               </p>
             ) : !ready ? (
               <p className="text-danger" role="alert">{preview.subscription.state === "unavailable" ? preview.subscription.reason : null}</p>

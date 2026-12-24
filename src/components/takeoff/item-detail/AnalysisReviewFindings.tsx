@@ -369,7 +369,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
     const mine = attempt && attempt.from === from && attempt.indices.some((index) => indices.includes(index)) ? attempt : null;
     return mine?.state === "sending" ? "Ajout en cours…" : mine?.state === "retry" ? "Réessayer l’ajout" : addLabel(count);
   };
-  const retryNote = <p className="text-sm">L’ajout reste à confirmer. Réessayez pour renvoyer la même demande.</p>;
+  const retryNote = <p className="text-sm">L’ajout reste à confirmer.</p>;
 
   function rowActions(find: UnlistedFind, draft: FindDraft) {
     const mine = attempt?.from === "row" && attempt.indices.includes(find.index) ? attempt : null;
@@ -491,7 +491,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
       ) : null}
       {todo.length > 0 ? <>
         <p className="text-sm text-muted-foreground">
-          Vus sur ce plan, hors de la liste. Rien n’est ajouté sans vous.
+          Vus sur ce plan, hors de la liste.
         </p>
         {[...pages.values()].map((group) => (
           <section key={group[0].find.page} aria-label={`Page ${group[0].find.page}`} className="flex min-w-0 flex-col gap-1">

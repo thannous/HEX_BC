@@ -564,10 +564,6 @@ function PriceSuggestionPanelContent({
               <p className="text-sm font-medium text-foreground">
                 Aucune suggestion calculable pour cette ligne.
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Ni historique, ni bordereau fournisseur, ni ouvrage proche exploitable pour
-                l&apos;instant.
-              </p>
             </div>
           ) : null}
 
@@ -805,11 +801,7 @@ function PriceSuggestionPanelContent({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-border px-4 py-4">
-          <span className="text-micro text-muted-foreground">
-            Échap fermer
-          </span>
-
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-4 border-t border-border px-4 py-4">
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
               variant="outline"
@@ -831,11 +823,8 @@ function PriceSuggestionPanelContent({
               </Button>
             ) : null}
 
-            {isReviewed ? (
-              <Badge variant="success" size="sm">
-                Décision enregistrée
-              </Badge>
-            ) : (
+            {/* A recorded decision is said, with its price, at the top of the panel. */}
+            {isReviewed ? null : (
               <Button
                 variant="primary"
                 size="sm"

@@ -598,9 +598,9 @@ describe("TakeoffApplyWizard", () => {
         render(<TakeoffApplyWizard {...props} onConfirm={onConfirm} />);
         const panel = await screen.findByRole("region", { name: OVERWRITE });
         expect(within(panel).getByRole("listitem", { name: "Tube PVC" })).toHaveTextContent("« Tube PVC » : 17 ml → 10 ml");
-        expect(panel).toHaveTextContent("Choisissez une autre section de destination");
         await screen.findByRole("list", { name: LINES });
         expect(confirm()).toBeDisabled();
+        expect(confirm()).toHaveAccessibleDescription(/choisissez-en une autre/);
 
         fireEvent.change(select(), { target: { value: OTHER_SECTION_ID } });
         await waitFor(() => expect(confirm()).toBeEnabled());

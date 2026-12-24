@@ -17,10 +17,19 @@ it("names the reverse charge once instead of a tax rate that yields nothing", ()
   expect(screen.queryByText(/TVA 20 %/)).toBeNull();
 });
 
-it("keeps the base and the tax of each rate otherwise", () => {
+it("names the only rate without repeating the net total it applies to", () => {
   const summary = readStoredEstimateV3DraftSummary(
     { ...version, contractor_role: "principal", total_tax_cents: 2000, total_ttc_cents: 12000 }, [{ ...line, line_tax_cents: 2000 }]);
   render(<EstimateV3DraftTotals summary={summary} currency="EUR" />);
-  expect(screen.getByText(/TVA 20 % sur 100,00 €/).nextElementSibling).toHaveTextContent("20,00 €");
+  expect(screen.getByText("TVA 20 %").nextElementSibling).toHaveTextContent("20,00 €");
   expect(screen.queryByText("TVA en autoliquidation")).toBeNull();
+});
+
+it("keeps the base and the tax of each rate when there are several", () => {
+  const summary = readStoredEstimateV3DraftSummary(
+    { ...version, total_ht_cents: 30000, gross_ht_cents: 30000, contractor_role: "principal", total_tax_cents: 4000, total_ttc_cents: 34000 },
+    [{ ...line, line_tax_cents: 2000 }, { ...line, tax_rate_bp: 1000, line_total_ht_cents: 20000, line_tax_cents: 2000 }]);
+  render(<EstimateV3DraftTotals summary={summary} currency="EUR" />);
+  expect(screen.getByText(/TVA 20 % sur 100,00 €/).nextElementSibling).toHaveTextContent("20,00 €");
+  expect(screen.getByText(/TVA 10 % sur 200,00 €/).nextElementSibling).toHaveTextContent("20,00 €");
 });

@@ -55,7 +55,8 @@ describe("the company template corrected from a file", () => {
     expect(within(preview).getByText("Ajouté : Baignoire")).toBeVisible();
     expect(within(preview).getByText("Modifié : Lavabo")).toBeVisible();
     expect(statusSaying(document.body,
-      "2 postes repris de « bible.csv » (1 ajouté, 1 mis à jour) : vérifiez-les, puis enregistrez le brouillon.")).toHaveLength(1);
+      "2 postes repris de « bible.csv » (1 ajouté, 1 mis à jour).")).toHaveLength(1);
+    expect(screen.getByText("Modifications non enregistrées.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Enregistrer le brouillon" })).toBeEnabled();
   });
 });

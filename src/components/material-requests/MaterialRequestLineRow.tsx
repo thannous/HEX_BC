@@ -381,26 +381,23 @@ function UsualPackaging({
         </Button>
       ) : null}
       {undo ? (
-        <>
-          <span>· {amount(undo.from)} demandés avant l’arrondi</span>
-          <Button
-            ref={undoRef}
-            type="button"
-            variant="link"
-            size="xs"
-            aria-disabled={inactive || undefined}
-            aria-label={field(uiText("Revenir à {amount}").replace("{amount}", () => amount(undo.from)))}
-            onClick={() =>
-              void write(undo.from, () => {
-                setRoundedFrom(null);
-                focusNext.current = "round";
-                setSaid(`Quantité remise à ${amount(undo.from)}.`);
-              })
-            }
-          >
-            Revenir à {amount(undo.from)}
-          </Button>
-        </>
+        <Button
+          ref={undoRef}
+          type="button"
+          variant="link"
+          size="xs"
+          aria-disabled={inactive || undefined}
+          aria-label={field(uiText("Revenir à {amount}").replace("{amount}", () => amount(undo.from)))}
+          onClick={() =>
+            void write(undo.from, () => {
+              setRoundedFrom(null);
+              focusNext.current = "round";
+              setSaid(`Quantité remise à ${amount(undo.from)}.`);
+            })
+          }
+        >
+          Revenir à {amount(undo.from)}
+        </Button>
       ) : null}
       <span role="status" aria-live="polite" className="sr-only">
         {said}

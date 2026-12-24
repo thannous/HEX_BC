@@ -176,14 +176,12 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
 function MaterialRequestLineInspector(props: WorkbenchProps) {
   const { numbered, uiText } = useLineLabels(props.line.position);
   const { line, article, request, canWrite } = props;
-  const material = effectiveLineMaterial(line, { ...request, material_confirmed: request.material_confirmed && line.imputation === "project" });
   const ownSupplier = supplierName(props.supplierOptions, line.supplier_id);
   const inheritedSupplier = supplierFromRequest(request, props.supplierOptions);
+  // The row above already says the quantity, the size and the material.
   const values = [
     ["Article lié", line.product_id ? article ? article.reference ?? "Sans référence" : "Article rattaché" : "Non rattaché"],
     ["Libellé (source)", line.original_text ?? "Ligne ajoutée à la main"],
-    ["Quantité", line.quantity === null ? "Non renseignée" : `${formatQuantity(line.quantity)} ${line.unit ?? ""}`],
-    ["Dimension / matière", [line.dimension && line.dimension !== "-" ? line.dimension : line.no_dimension ? "Sans dimension" : null, material.material && material.material !== "-" ? `${material.material}${material.source === "presumed" ? " (demande)" : ""}` : null].filter(Boolean).join(" · ") || "Non renseignées"],
     ...(line.product_match && MATCH_LABELS[line.product_match] ? [["Rattachement", MATCH_LABELS[line.product_match]]] : []),
     ...(line.material_precision ? [["Précision / norme", line.material_precision]] : []),
     ...(line.reference ? [["Référence écrite", line.reference]] : []),

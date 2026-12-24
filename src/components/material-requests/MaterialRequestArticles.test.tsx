@@ -779,7 +779,7 @@ describe("linking request lines to catalogue articles", () => {
       const panel = await screen.findByRole("dialog", { name: "Article de la ligne" });
       await user.click(within(panel).getByRole("button", { name: "Créer l’article" }));
 
-      expect(await within(panel).findByText("Aucune famille n’existe encore. Créez-en une avec « Nouvelle famille ».")).toBeVisible();
+      expect(await within(panel).findByText("Aucune famille n’existe encore.")).toBeVisible();
       expect(within(panel).getByRole("button", { name: "Créer et rattacher" })).toBeDisabled();
       await user.click(within(panel).getByRole("button", { name: "Nouvelle famille" }));
       await user.type(within(panel).getByLabelText("Nom de la nouvelle famille"), "Fixation");
@@ -866,10 +866,8 @@ describe("linking request lines to catalogue articles", () => {
     const link = screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 1" });
     expect(link).toBeDisabled();
     expect(link).toHaveAccessibleDescription(expect.stringContaining("Une modification de cette ligne n’est pas enregistrée"));
-    // With nothing left to do the bulk action leaves the screen (it read (1) before the failure); the sentence that
-    // says why stays under « Détails des propositions » (TI-690).
+    // With nothing left to do the bulk action leaves the screen (it read (1) before the failure).
     expect(screen.queryByRole("button", { name: BULK })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Détails des propositions" })).toBeInTheDocument();
     expect(screen.getByLabelText("Repère, ligne 1")).toHaveValue("Chaufferie");
     expect(writes().map((call) => call.method)).toEqual(["PATCH"]);
   });

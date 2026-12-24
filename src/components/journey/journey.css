@@ -7,7 +7,6 @@
 .journey-page > .page-head-frame + * { margin-top: 0; }
 
 .journey-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
-.journey-tag { display: inline-flex; align-items: center; padding: calc(var(--space-1) / 2) var(--space-2); border-radius: var(--radius-tag); background: var(--info-light); color: var(--primary); font-size: var(--font-size-2xs); font-weight: 500; line-height: var(--line-height-tight); white-space: nowrap; }
 
 /* A section of the page under its Lora title: Geist 22/600, never larger than that title. The heading is its own
    container, so its actions go under the title when the column it sits in is narrow, whatever the viewport. */

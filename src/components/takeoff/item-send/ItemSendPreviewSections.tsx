@@ -73,13 +73,9 @@ export function ItemSendOutcome({ data, disabled, breakdownDisabled, onDestinati
         { term: "Devis", value: firstDraft ? "Nouveau devis" : version?.name ?? data.destination_label ?? "Brouillon choisi", mono: false },
         { term: "Statut", value: firstDraft ? "Créé à la confirmation" : version?.status ?? "Brouillon", mono: false },
       ] : undefined}>
+      {data.destination?.kind === "existing_draft"
+        ? <p className="m-0 text-xs text-muted-foreground">Seules les quantités de ce devis changent, jamais un prix.</p> : null}
       {data.destinations.length > 1 ? <ItemSendDestinationChoice data={data} disabled={disabled} onChange={onDestinationChange} /> : null}
-      {data.destination ? (
-        <p className="m-0 text-xs text-muted-foreground" data-testid="item-send-destination">
-          {firstDraft ? "La confirmation crée un brouillon de devis avec les postes de ce plan."
-            : `Les postes de ce plan alimentent ${data.destination_label ?? "le brouillon choisi"} : seules leurs quantités changent, jamais un prix.`}
-        </p>
-      ) : null}
       <ItemSendBreakdownChoice value={data.breakdown} disabled={breakdownDisabled} onChange={onBreakdownChange} />
     </TaskOutcome>
   );

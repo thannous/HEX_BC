@@ -58,25 +58,22 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
         {count > 0 ? (
           <>
             <p role="status" className="text-muted-foreground">
-              <span>{`${formatCount(count)} ${plural(count, "ligne écartée de l’import", "lignes écartées de l’import")}`}</span>
+              <span>
+                {`${formatCount(count)} ${plural(count, "ligne écartée de l’import", "lignes écartées de l’import")}`}
+                {hidden > 0 ? `, dont ${formatCount(hidden)} ${plural(hidden, "masquée ou filtrée", "masquées ou filtrées")} dans Excel` : ""}
+              </span>
               {journal ? "." : <>{". "}<span>{PAGE_ONLY_WORK}</span></>}
             </p>
-            <Button size="xs" variant="ghost" aria-expanded={open} onClick={() => setOpen((shown) => !shown)}>
-              {open ? "Masquer les lignes écartées" : "Voir les lignes écartées"}
+            <Button size="xs" variant="ghost" aria-expanded={open} aria-label={open ? "Masquer les lignes écartées" : "Voir les lignes écartées"}
+              onClick={() => setOpen((shown) => !shown)}>
+              {open ? "Masquer" : "Voir"}
             </Button>
             <Button size="xs" variant="outline" disabled={busy} onClick={() => onReinstate(null)}>
-              Réintégrer les lignes écartées
+              Tout réintégrer
             </Button>
           </>
         ) : null}
         {children}
-        {hidden > 0 ? (
-          <p role="status" className="basis-full text-muted-foreground">
-            {hidden === 1
-              ? "1 ligne masquée ou filtrée dans Excel, écartée de l’import."
-              : `${formatCount(hidden)} lignes masquées ou filtrées dans Excel, écartées de l’import.`}
-          </p>
-        ) : null}
       </div>
       {open && count > 0 ? (
         <>

@@ -282,12 +282,11 @@ export function IndicesManager() {
 
       <RegisterCard
         flush
-        title="Liste des indices"
+        aria-label="Liste des indices"
         aria-busy={isLoading}
-        actions={<Button leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>Ajouter un indice</Button>}
       >
         <FilterRow
-          count={isLoading ? undefined : pluralCount(items.length, "indice")}
+          count={isLoading || items.length === 0 ? undefined : pluralCount(items.length, "indice")}
           onClear={search ? () => setSearch("") : undefined}
         >
           <FilterSearch
@@ -296,6 +295,7 @@ export function IndicesManager() {
             placeholder="Code ou libellé…"
             isPending={isLoading || search.trim() !== activeSearch}
           />
+          <Button className="ms-auto" leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>Ajouter un indice</Button>
         </FilterRow>
         <TableScrollRegion label="Liste des indices">
           <table className="data-table">

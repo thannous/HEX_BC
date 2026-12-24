@@ -150,8 +150,11 @@ export function ArticleIdentity({
   inlineInSheet = false,
   explanation,
   tag,
+  draftExplained = false,
 }: Readonly<{
   article: MaterialRequestArticleSummary;
+  /** A warning beside it already says the article is a draft to validate: no badge repeats it. */
+  draftExplained?: boolean;
   /** What the article is to the line (« Proposé »), read before its reference in a folded row. */
   tag?: string;
   /** In a folded table row: the designation, then the reference and what describes the article on one line. */
@@ -159,7 +162,9 @@ export function ArticleIdentity({
   inlineInSheet?: boolean;
   explanation?: ReactNode;
 }>) {
-  const details = [article.product_type, article.material, article.dimensions, article.unit].filter(Boolean).join(" · ");
+  // A type that only repeats the designation is not read a second time under it.
+  const type = aliasKey(article.product_type) === aliasKey(article.designation) ? null : article.product_type;
+  const details = [type, article.material, article.dimensions, article.unit].filter(Boolean).join(" · ");
   return (
     <div className="min-w-0">
       {dense ? (
@@ -186,9 +191,11 @@ export function ArticleIdentity({
       )}
       {article.catalogue_status === "draft" && !dense ? (
         <div className="mt-1 flex flex-wrap gap-1">
-          <Badge variant="warning" size="sm">
-            Brouillon
-          </Badge>
+          {draftExplained ? null : (
+            <Badge variant="warning" size="sm">
+              Brouillon
+            </Badge>
+          )}
           {article.created_from_material_request ? (
             <Badge variant="info" size="sm">
               Nouveau
@@ -396,7 +403,8 @@ export function MaterialRequestArticleCell({
         </div>
       ) : null}
       {proposals.status === "ready" && !first ? (
-        <p className={cn("text-xs text-muted-foreground", dense && "sr-only")}>Aucun article proposé.</p>
+        // For the eye, « Chercher ou créer » says it.
+        <p className="sr-only">Aucun article proposé.</p>
       ) : null}
       {first ? (
         // A proposal is not an alert: its box stays neutral, and only what there is to check takes the warning colour.
@@ -408,7 +416,7 @@ export function MaterialRequestArticleCell({
           )}
         >
           {dense ? null : <p className={cn("text-micro font-semibold uppercase text-muted-foreground", wide && "sheet:sr-only")}>Proposé</p>}
-          <ArticleIdentity article={first.article} dense={dense} inlineInSheet={wide} tag={dense ? "Proposé" : undefined}
+          <ArticleIdentity article={first.article} dense={dense} inlineInSheet={wide} tag={dense ? "Proposé" : undefined} draftExplained={first.warnings.length > 0}
             explanation={dense ? undefined : <CandidateReasons candidate={first} warningsId={warningsId} inlineInSheet={wide} />} />
         </div>
       ) : null}

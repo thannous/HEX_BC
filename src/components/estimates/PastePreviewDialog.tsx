@@ -271,9 +271,6 @@ export function PastePreviewDialog({
               <h3 id="paste-preview-mapping-title" className="text-sm font-semibold text-foreground">
                 Mapping des colonnes
               </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Associez chaque colonne source à un champ cible.
-              </p>
             </div>
 
             {mapping.length === 0 ? (
@@ -360,9 +357,6 @@ export function PastePreviewDialog({
               <h3 id="paste-preview-rows-title" className="text-sm font-semibold text-foreground">
                 Aperçu des lignes
               </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Incluez ou excluez les lignes avant import.
-              </p>
             </div>
 
             {rows.length === 0 ? (

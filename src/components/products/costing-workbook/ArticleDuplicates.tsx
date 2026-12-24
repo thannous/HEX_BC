@@ -115,15 +115,17 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
     <section aria-labelledby="costing-workbook-duplicates-title" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="costing-workbook-duplicates-title" className="typo-h3">
-          {search
+          {found.length > 0
             ? `${formatCount(found.length)} ${plural(found.length, "brouillon ressemble", "brouillons ressemblent")} à un article du catalogue`
             : "Doublons possibles"}
         </h3>
         <ReviewPager page={current} total={found.length} onSelect={setPage} />
       </div>
-      <p className="text-sm text-muted-foreground">
-        Repère les articles déjà au catalogue sous une autre référence.
-      </p>
+      {search ? null : (
+        <p className="text-sm text-muted-foreground">
+          Repère les articles déjà au catalogue sous une autre référence.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <SuggestButton
           label={search ? "Chercher à nouveau" : "Chercher les doublons"}

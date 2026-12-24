@@ -67,8 +67,7 @@ export function articleImportRecap({ articles, withoutFamily, excludedRows, hidd
     confirmLabel: label,
     lines,
     filters: summary?.shown === null || summary?.shown === undefined ? null
-      : `Les filtres de l’aperçu ne changent pas l’import : ${articles === 1
-        ? "l’article proposé est importé" : `les ${formatCount(articles)} articles proposés sont importés`}.`,
+      : "Les filtres de l’aperçu ne changent pas l’import.",
     closing: `Les articles déjà au catalogue ne sont pas modifiés. ${UNDO}`,
   };
 }

@@ -19,7 +19,7 @@ const coord = (f: UnlistedFind) => `${f.jobId}/${f.index}`;
 export function FindSource({ find, decision }: { find: UnlistedFind; decision?: { projectId: string; id: string } }) {
   const query = decision && find.documentId ? `?${new URLSearchParams({ projectId: decision.projectId, decisionId: decision.id })}` : "";
   return <div className="min-w-0 space-y-1 whitespace-normal text-sm font-normal">
-    <p>{find.planName} · page {find.page}</p>
+    <p>{find.planName}</p>
     <p className="break-words text-muted-foreground">{find.evidence}</p>
     <a className="underline" target="_blank" rel="noreferrer"
       href={`/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}${query}#page=${find.page}`}>Voir le plan — page {find.page}</a>
@@ -41,10 +41,10 @@ function FindLine({ find, select, actions, planShown }: { find: UnlistedFind; se
         <strong className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{find.designation}</strong>
         {actions}
       </div>
-      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
-        <span className="min-w-0 [overflow-wrap:anywhere]">{planShown ? `${find.planName} · page ${find.page}` : `page ${find.page}`}</span>
-        <a className="shrink-0 text-primary underline underline-offset-2" target="_blank" rel="noreferrer"
-          aria-label={`Voir le plan — page ${find.page}`} href={planHref(find)}>Voir le plan</a>
+      <p className="text-sm">
+        <a className="text-primary underline underline-offset-2 [overflow-wrap:anywhere]" target="_blank" rel="noreferrer" href={planHref(find)}>
+          <span className="sr-only">Voir le plan —</span>{" "}{planShown ? `${find.planName} · page ${find.page}` : `page ${find.page}`}
+        </a>
       </p>
       <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{find.evidence}</p>
     </div>

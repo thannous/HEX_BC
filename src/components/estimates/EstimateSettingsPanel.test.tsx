@@ -30,8 +30,6 @@ function ControlledEstimateSettingsPanel({
 
   return (
     <EstimateSettingsPanel
-      projectName="Projet test"
-      versionNumber={1}
       settings={settings}
       totals={null}
       isSaving={false}
@@ -106,9 +104,6 @@ describe("EstimateSettingsPanel", () => {
     const exclusionsInput = screen.getByLabelText(
       "Précisions et exclusions particulières",
     );
-    expect(
-      screen.getByText(/limites propres à cette offre/i),
-    ).toBeInTheDocument();
     await user.type(exclusionsInput, "Peinture hors perimetre");
     expect((exclusionsInput as HTMLTextAreaElement).value).toBe(
       "Peinture hors perimetre"
@@ -141,8 +136,6 @@ describe("EstimateSettingsPanel", () => {
 
     render(
       <EstimateSettingsPanel
-        projectName="Projet test"
-        versionNumber={1}
         settings={{
           ...baseSettings,
           discount_mode: "cascade",

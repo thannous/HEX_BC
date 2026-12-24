@@ -432,9 +432,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   ];
   const info = (
     <PosteInfo state={infoState} onChange={setInfoState}
-      summary={<PosteSummary path={path.full} terms={terms} line={line} showPosteDecision={showPosteDecision} proofPage={proofPage}
-        selectedObservation={selectedObservation} plan={plan} documentState={documentState} lecture={lectureWords} proofTitle={proofTitle}
-        onProof={() => setInfoState({ open: true, tab: "preuve" })} onObservation={onObservation} onPage={onPage} />}
+      summary={<PosteSummary path={path.full} terms={terms} line={line} showPosteDecision={showPosteDecision}
+        plan={plan} documentState={documentState} lecture={lectureWords} />}
       proof={<PosteProof projectId={projectId} title={proofTitle} line={line} choice={choice} earlier={earlier} historical={historical}
         proof={proof} unavailable={unavailable} answer={answer} reading={reading} hand={hand} uncertainty={uncertainty}
         enter={canEnter.offered ? () => decide.onGesture("enter_quantity") : null} showPosteDecision={showPosteDecision}
@@ -507,7 +506,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         : reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
         `${countScope === "historical" ? "Comptage de l’ancien périmètre" : "Comptage vérifié"}${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
       {wholeEntry ? <p className="text-xs text-muted-foreground">Total pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
-        Il ne part avec aucun plan : rattachez-le à un plan ou retirez-le.</p> : null}
+        Il ne part avec aucun plan.</p> : null}
 
       {/* What was entered, and what the member may do with it or with the measure, stays in view. */}
       {!earlier && (reading?.entry || line.entry || entryScopeActions || measureRetention) ? (

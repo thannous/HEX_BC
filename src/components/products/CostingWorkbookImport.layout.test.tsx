@@ -176,7 +176,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     const table = await preview(user);
     expect(lastSent()).toEqual([ROWS[0], ROWS[1], [], ROWS[3], []]);
     const page = within(importPage());
-    expect(page.getByText("2 lignes écartées de l’import")).toBeInTheDocument();
+    expect(page.getByText("2 lignes écartées de l’import, dont 2 masquées ou filtrées dans Excel")).toBeInTheDocument();
 
     await user.click(page.getByRole("button", { name: "Voir les lignes écartées" }));
     const excluded = () => within(page.getByRole("table", { name: "Lignes écartées de l’import" }));
@@ -188,16 +188,14 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     // One row back: the others stay left out, and the counts follow the rows sent.
     await user.click(excluded().getByRole("button", { name: "Réintégrer la ligne 3" }));
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], ROWS[2], ROWS[3], []]));
-    expect(page.getByText("1 ligne écartée de l’import")).toBeInTheDocument();
-    expect(page.getByText("1 ligne masquée ou filtrée dans Excel, écartée de l’import."))
-      .toBeInTheDocument();
+    expect(page.getByText("1 ligne écartée de l’import, dont 1 masquée ou filtrée dans Excel")).toBeInTheDocument();
     expect(await recapLines(user, "Importer 3 articles en brouillon")).toContain("1 ligne écartée, dont 1 masquée ou filtrée dans Excel");
 
     // One row left out by hand, from its own line of the table.
     const coude = table.getByRole("row", { name: /COUDE-25/ });
     await user.click(within(coude).getByRole("button", { name: "Écarter cette ligne" }));
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], ROWS[2], [], []]));
-    expect(page.getByText("2 lignes écartées de l’import")).toBeInTheDocument();
+    expect(page.getByText("2 lignes écartées de l’import, dont 1 masquée ou filtrée dans Excel")).toBeInTheDocument();
     expect(excluded().getAllByRole("row").slice(1).map((row) => row.textContent)).toEqual([
       "4COUDE-25CoudeRéintégrer",
       "5COUDE-32CoudeMasquée dans ExcelRéintégrer",
@@ -211,7 +209,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     expect(await recapLines(user, "Importer 3 articles en brouillon")).toContain("1 ligne écartée");
 
     // All of them back at once, as before.
-    await user.click(page.getByRole("button", { name: "Réintégrer les lignes écartées" }));
+    await user.click(page.getByRole("button", { name: "Tout réintégrer" }));
     await waitFor(() => expect(lastSent()).toEqual(ROWS));
     expect(page.queryByText(/écartées? de l’import/)).not.toBeInTheDocument();
   });
@@ -237,7 +235,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     await user.click(question.getByRole("button", { name: "Rester" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(followed).toEqual([true, false]);
-    expect(within(importPage()).getByText("3 lignes écartées de l’import")).toBeInTheDocument();
+    expect(within(importPage()).getByText("3 lignes écartées de l’import, dont 2 masquées ou filtrées dans Excel")).toBeInTheDocument();
 
     await user.click(link);
     await user.click(within(await screen.findByRole("alertdialog", { name: LEAVE })).getByRole("button", { name: "Quitter" }));

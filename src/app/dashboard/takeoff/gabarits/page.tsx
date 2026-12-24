@@ -56,7 +56,7 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
       <PersonalItemTemplateList tenantId={context.tenantId} templates={templates} />
       <RegisterCard title="Gabarit de l’entreprise" fact={`${company.definition.title} · version ${company.version}`}>
         <div className="flex flex-wrap gap-2">
-          <Link href={path + "?action=dupliquer"} className={buttonVariants({ variant: "outline", size: "sm" })}>Dupliquer le gabarit d’entreprise</Link>
+          <Link href={path + "?action=dupliquer"} className={buttonVariants({ variant: "outline", size: "sm" })}>Dupliquer<span className="sr-only"> le gabarit d’entreprise</span></Link>
           {context.isTenantAdmin && <Link href="/dashboard/admin/takeoff/item-template"
             className={buttonVariants({ variant: "outline", size: "sm" })}>Gérer la publication</Link>}
         </div>

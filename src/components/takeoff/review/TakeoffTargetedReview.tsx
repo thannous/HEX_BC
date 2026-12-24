@@ -711,7 +711,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
 
   const strip = (
     <TargetedReviewStrip job={job ? { name: job.source_file_name ?? "Métré", version: job.version_number ?? null } : null}
-      counts={job ? { rejected: counts.all - counts.uncertain, uncertain: counts.uncertain } : null} pendingRetention={Boolean(pendingRetention)}
+      pendingRetention={Boolean(pendingRetention)}
       reviewHref={reviewHref} metresHref={`/dashboard/affaires/${projectId}/takeoff`}
       send={<TargetedReviewSend itemList={itemListSend.itemList} canSendItems={itemListSend.canSend} blocked={applyBlocker !== null}
         statusId={SEND_STATUS_ID} onSendItems={itemListSend.open} onSendTable={() => { apply.setError(null); setWizardOpen(true); }} />} />

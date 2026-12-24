@@ -104,7 +104,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
           </ul>
         </div>
       ) : null}
-      {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Total pour toute l’affaire : il ne part avec aucun plan. Rattachez-le à un plan ou retirez-le.</p>}
+      {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Total pour toute l’affaire : il ne part avec aucun plan.</p>}
       {line.entry ? (
         <div className="space-y-1">
           <EntryFacts entry={line.entry} names={names} projectId={projectId} />

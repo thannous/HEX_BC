@@ -36,7 +36,6 @@
 .plan-center tr[data-nested] > .plan-center-name { padding-inline-start: calc(var(--register-table-edge) + var(--space-6)); }
 .plan-center-file-name { font-size: var(--font-size-xs); }
 
-.plan-center-state { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--font-size-xs); }
 .plan-center-actions { text-align: end; }
 .plan-center-actions > * + * { margin-inline-start: var(--space-1); }
 

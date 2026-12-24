@@ -256,7 +256,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
         <p role="status" className="font-medium text-success">{review ? "Pages et calage confirmés." : "Calage confirmé pour ces deux pages."}</p>}
     </div>
     {search.status === "unavailable" ? <p role="status">Calage incertain. Placez deux repères communs pour vérifier les écarts.</p>
-      : !matched && !matrix && !anchors && !awaitingDecision && <p>Les cadres des pages diffèrent. Calez les plans pour les superposer.</p>}
+      : !matched && !matrix && !anchors && !awaitingDecision && <p>Les cadres des pages diffèrent.</p>}
     {proposal && shown === "diff" && <p role="status" className="font-medium">Vérifiez que les traits communs se superposent avant de confirmer.</p>}
     {anchors && <fieldset className="flex flex-wrap items-end gap-2">
       <legend>Repère {Math.floor(anchors.length / 2) + 1} sur le {MODES[shown].toLowerCase()}. Cliquez sur le plan ou saisissez sa position.</legend>
@@ -347,7 +347,7 @@ export function PlanRevisionComparison({ projectId, documentId, name, notice, ca
     <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{title}</Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent size="plan" className="overflow-auto"><DialogHeader><DialogTitle>{title}</DialogTitle>
-        <DialogDescription>Superposition des deux PDF déposés dans l’affaire.</DialogDescription></DialogHeader>
+        <DialogDescription className="sr-only">Superposition des deux PDF déposés dans l’affaire.</DialogDescription></DialogHeader>
         {copies.length>1&&<label>Plan de référence<NativeSelect value={selected.documentId} onChange={event=>setSelectedId(event.target.value)}>{copies.map(copy=><option value={copy.documentId} key={copy.documentId}>{caption(copy.name,copy.revision,copy.version)}</option>)}</NativeSelect></label>}
         {open && <PlanPdfComparison key={selected.documentId} previous={{ label: caption(selected.name, selected.revision, selected.version),
           url: affaireIntakeFileUrl(projectId, selected.documentId, "preview") }}

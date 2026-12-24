@@ -86,8 +86,6 @@ type Props = {
   /** The entry page uses the selected execution and its saved settings above the operating details. */
   analysisOverview?: { canManageTemplate: boolean; only?: boolean; emptyAction?: ReactNode };
   itemList?: ReactNode;
-  /** Folded explanations, at the foot of the « Repères ». */
-  help?: ReactNode;
   /** Beside the table of items: the affaire's analyses not read against its list (« Analyse antérieure »). */
   earlier?: ReactNode;
 };
@@ -197,7 +195,6 @@ function TakeoffActivityCenterView({
   header,
   analysisOverview,
   itemList,
-  help,
   earlier,
 }: Props) {
   const searchParams = useSearchParams();
@@ -667,10 +664,9 @@ function TakeoffActivityCenterView({
             ) : nextStep && !stepPending ? (
               <JourneyNext
                 title={nextStep.title}
-                description={<TakeoffReasonText message={nextStep.description} />}
-                action={reviewIsNext ? (
-                  <p className="text-sm text-muted-foreground">La revue s’ouvre depuis la lecture ci-dessous.</p>
-                ) : renderNextAction(nextStep.action)}
+                description={nextStep.description && <TakeoffReasonText message={nextStep.description} />}
+                // The review's one button is the reading card's, right below.
+                action={reviewIsNext ? null : renderNextAction(nextStep.action)}
               />
             ) : (
               <div className="journey-panel-body">
@@ -682,7 +678,6 @@ function TakeoffActivityCenterView({
 
         <JourneyFacts label="Repères des métrés" facts={facts}>
           <div className="journey-facts-actions">{plansLink}</div>
-          {help}
         </JourneyFacts>
       </div>
       {requestPanel}

@@ -482,7 +482,7 @@ export function ProductSuppliers({
               <SupplierFields
                 idPrefix={`${ids}-add`}
                 skuLabel="Référence chez ce fournisseur"
-                urlLabel="Lien vers l’article (facultatif)"
+                urlLabel="Lien vers l’article"
                 draft={draft}
                 onChange={setDraft}
                 onSubmit={() => void add()}

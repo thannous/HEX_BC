@@ -75,7 +75,9 @@ export function DataPreview({
   const hasArticle = rows.some((row) => row.mapped_row.hex_code != null);
   const hasFamily = rows.some((row) => row.mapped_row.supply_type != null);
   const hasMarkup = rows.some((row) => readMappedMajoration(row.mapped_row) != null);
-  const columnCount = 6 + [hasNumber, hasArticle, hasFamily, hasMarkup].filter(Boolean).length;
+  // Only a row to complete is marked: without one, the column would repeat the same word on every row.
+  const hasIncomplete = rows.some((row) => row.missing_required_fields.length > 0);
+  const columnCount = 5 + [hasNumber, hasArticle, hasFamily, hasMarkup, hasIncomplete].filter(Boolean).length;
   return (
     <RegisterCard
       flush
@@ -143,7 +145,7 @@ export function DataPreview({
               <th scope="col" className="text-right">Prix fourniture</th>
               {hasFamily && <th scope="col">Famille FO</th>}
               {hasMarkup && <th scope="col">Majoration MO</th>}
-              <th scope="col">État</th>
+              {hasIncomplete && <th scope="col">État</th>}
             </tr>
           </thead>
           <tbody aria-busy={isLoading || undefined}>
@@ -174,11 +176,9 @@ export function DataPreview({
                     <td className="text-right font-mono tabular-nums">{normalizeCell(row.mapped_row.unit_price_ht)}</td>
                     {hasFamily && <td>{normalizeCell(row.mapped_row.supply_type)}</td>}
                     {hasMarkup && <td>{normalizeCell(readMappedMajoration(row.mapped_row))}</td>}
-                    <td>
-                      <Badge variant={hasMissingRequired ? "warning" : "success"} size="sm">
-                        {hasMissingRequired ? "À compléter" : "Complète"}
-                      </Badge>
-                    </td>
+                    {hasIncomplete && (
+                      <td>{hasMissingRequired ? <Badge variant="warning" size="sm">À compléter</Badge> : null}</td>
+                    )}
                   </tr>
                 );
               })

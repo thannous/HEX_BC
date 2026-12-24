@@ -18,13 +18,11 @@ type Props = {
 };
 
 const STATUS_LABEL = {
-  to_process: "À traiter",
   assumed: "Assumée",
   false_positive: "Fausse alerte",
 } as const;
 
 const STATUS_VARIANT = {
-  to_process: "warning",
   assumed: "success",
   false_positive: "neutral",
 } as const;
@@ -68,9 +66,11 @@ export function RiskAlertBanner({ alerts }: Readonly<Props>) {
                 <div className="min-w-0 flex-1 basis-80">
                   <div className="flex flex-wrap items-center gap-2">
                     <RiskBadge state={ALERT_RISK_STATES[alert.level]} size="sm" />
-                    <Badge variant={STATUS_VARIANT[alert.status]} size="sm">
-                      {STATUS_LABEL[alert.status]}
-                    </Badge>
+                    {alert.status !== "to_process" && (
+                      <Badge variant={STATUS_VARIANT[alert.status]} size="sm">
+                        {STATUS_LABEL[alert.status]}
+                      </Badge>
+                    )}
                     <span className="text-xs font-medium text-muted-foreground">
                       {alert.projectName}
                     </span>

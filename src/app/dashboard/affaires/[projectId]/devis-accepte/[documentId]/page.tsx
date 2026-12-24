@@ -47,14 +47,11 @@ export default async function AcceptedQuotePage({ params }: {
       <section className="grid gap-4 rounded-card border bg-surface p-4">
         <h2 className="font-semibold text-success">Référence figée · {formatCurrency(frozen.total_ht_cents, currency)} HT</h2>
         {frozen.discountCents > 0 && <p>Remise globale HT de {formatCurrency(frozen.discountCents, currency)} déduite du total des postes. Les écarts seront valorisés aux prix unitaires avant remise.</p>}
-        {result.plansEnabled ? <>
-        <p>Choisissez les plans du devis et ceux d’exécution, puis confirmez les indices.</p>
-        <div className="flex flex-wrap items-center gap-4">
+        {result.plansEnabled ? <div className="flex flex-wrap items-center gap-4">
           <Link className="rounded-control bg-action-primary px-4 py-2 text-sm font-semibold text-action-primary-foreground"
             href={`${plans}/comparer?devis=${frozen.id}`}>Comparer les jeux de plans</Link>
           <Link className="text-sm text-primary underline" href={plans}>Ajouter ou organiser les plans</Link>
-        </div>
-        </> : <p>La comparaison des plans est désactivée pour cette entreprise.</p>}
+        </div> : <p>La comparaison des plans est désactivée pour cette entreprise.</p>}
       </section>
       {frozen.lines[0].scopeReview?.map(item => <p key={item.source} className="break-words text-sm">
         {item.source} · {item.text} · {item.target === null ? `Hors prestation · ${item.reason}` : `Poste ${item.target + 1}`}

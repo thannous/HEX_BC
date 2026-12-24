@@ -403,7 +403,6 @@ export default async function ProcurementResetPage({
                 id="procurement-reset-confirmation"
                 className="border-danger-border sm:max-w-xs"
                 name="confirmation"
-                placeholder={RESET_CONFIRMATION}
                 autoComplete="off"
                 required
               />

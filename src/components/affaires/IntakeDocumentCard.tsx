@@ -344,15 +344,10 @@ export function IntakeDocumentCard({
           <p className="mt-1 text-xs text-muted-foreground">
             Confiance : {formatPercent(proposal.confidence * 100, 0)} · Analyse du {new Date(proposal.analyzedAt).toLocaleString("fr-FR")}
           </p>
-          {proposal.category === doc.detectedCategory ? (
-            <p className="mt-2 text-xs">La proposition correspond à votre classement actuel.</p>
-          ) : (
-            <>
-              <p className="mt-2 text-xs">Votre classement « {CATEGORY_LABELS[savedCategory(doc)]} » reste en place tant que vous ne validez pas.</p>
-              {canManage && canClassify && <Button type="button" variant="primary" size="md" className="mt-2" disabled={isPending} onClick={applyProposal}>
-                Appliquer la catégorie proposée
-              </Button>}
-            </>
+          {proposal.category !== doc.detectedCategory && canManage && canClassify && (
+            <Button type="button" variant="primary" size="md" className="mt-2" disabled={isPending} onClick={applyProposal}>
+              Appliquer la catégorie proposée
+            </Button>
           )}
         </section>
       )}

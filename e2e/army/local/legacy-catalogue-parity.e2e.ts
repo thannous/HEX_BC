@@ -178,7 +178,6 @@ armyTest("LEGCAT02 the tracked BDC CSV is uploaded, decoded and previewed with e
     expect(canonical.data.id).toMatch(/^[0-9a-f-]{36}$/i);
     await expect(panel.getByText("Format BDC détecté", { exact: true })).toBeVisible();
     await expect(panel.getByRole("heading", "Colonnes", { exact: true })).toBeVisible();
-    await expect(panel.getByRole("heading", "Import", { exact: true })).toBeVisible();
     const summary = await ui.browser.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll("#price-csv-import-panel dt"))
       .map((label) => [label.textContent?.trim() ?? "", label.nextElementSibling?.textContent?.trim() ?? null])));
     // Both explicit corpora retain 539 nonempty rows; 127 carry

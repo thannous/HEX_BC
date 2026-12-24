@@ -265,29 +265,7 @@ export function GeneratedOuvrageCandidateCard({
 
           {nextStep === "parent" && (
             <div className={cn(GUIDANCE_CLASS, "border-warning-border bg-warning-subtle")}>
-              <p className="font-medium text-warning">
-                Cet ouvrage n&apos;est pas prêt à être inséré.
-              </p>
-              <p className="mt-1 text-foreground-secondary">
-                Il manque : {missingFieldsLabel}.
-              </p>
-              <p className="mt-1 text-foreground-secondary">
-                Cliquez sur &laquo;&nbsp;Compléter la ligne&nbsp;&raquo; ci-dessous.
-              </p>
-            </div>
-          )}
-          {nextStep === "subdetail" && (
-            <div className={cn(GUIDANCE_CLASS, "border-info-border bg-info-subtle")}>
-              <p className="font-medium text-info">
-                Ligne complète. Validez le sous-détail pour l’insérer.
-              </p>
-            </div>
-          )}
-          {nextStep === "select" && (
-            <div className={cn(GUIDANCE_CLASS, "border-success-border bg-success-subtle")}>
-              <p className="font-medium text-success">
-                Ouvrage prêt. Sélectionnez-le pour l&apos;ajouter au devis.
-              </p>
+              <p className="font-medium text-warning">Il manque : {missingFieldsLabel}.</p>
             </div>
           )}
 
@@ -529,9 +507,6 @@ function EditMode({
       data-testid={`candidate-card-${candidate.candidateId}`}
     >
       <div className="space-y-4">
-        <p className="text-xs font-medium text-foreground-secondary">
-          Complétez la ligne pour la sélectionner.
-        </p>
         <div className="space-y-2">
           <FieldLabel htmlFor={`${fieldId}-designation`} className="text-xs">
             Désignation
@@ -605,11 +580,7 @@ function EditMode({
           </NativeSelect>
         </div>
 
-        {parentReadiness.isReady ? (
-          <p className="rounded-control border border-success-border bg-success-subtle px-4 py-2 text-xs text-success">
-            Ligne complète. Validez pour passer à l&apos;étape suivante.
-          </p>
-        ) : (
+        {parentReadiness.isReady ? null : (
           <p className="rounded-control border border-warning-border bg-warning-subtle px-4 py-2 text-xs text-warning">
             Renseignez les champs marqués * pour compléter la ligne.
           </p>

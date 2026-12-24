@@ -456,13 +456,10 @@ function preparedFacts(projectId: string, prepared: TakeoffAnalysisPreparation) 
   return PREPARED_ROWS.filter(({ key }) => prepared[key] !== undefined).map(({ key, term, step, action }) => {
     const value = prepared[key];
     return { term, mono: false, value: value ?? (
-      <>
-        <span className="block">À choisir</span>
-        <Link className="journey-text-action pointer-coarse:min-h-11 [&>svg]:size-3.5" href={takeoffPreparationStepHref(projectId, step)}
-          prefetch={false}>
-          {action} <ArrowRight aria-hidden="true" />
-        </Link>
-      </>
+      <Link className="journey-text-action pointer-coarse:min-h-11 [&>svg]:size-3.5" href={takeoffPreparationStepHref(projectId, step)}
+        prefetch={false}>
+        {action} <ArrowRight aria-hidden="true" />
+      </Link>
     ) };
   });
 }
@@ -518,8 +515,10 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
             ) : null}
           </span>
         ) },
-        plans > 0 ? { term: "Plans retenus", value: `${plans} plan${plans === 1 ? "" : "s"}` }
-          : { term: "Plans retenus", mono: false, value: analysis.sourceName ?? "Périmètre non renseigné" },
+        // « Plans lus 3 / 11 », above, already counts them.
+        ...(pilotage && plans > 0 && analysis.progress ? [] : [plans > 0
+          ? { term: "Plans retenus", value: `${plans} plan${plans === 1 ? "" : "s"}` }
+          : { term: "Plans retenus", mono: false, value: analysis.sourceName ?? "Périmètre non renseigné" }]),
         ...(engine ? [{ term: "Moteur IA", value: engine }] : []),
       ]} />
       {error ? (

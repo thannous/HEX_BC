@@ -289,10 +289,7 @@ export function useEstimateApprovalActions({
           }
           toast.success({
             title: "Version soumise à validation",
-            description:
-              selectedReviewer
-                ? `Dossier transmis à ${selectedReviewer.fullName}.`
-                : "Dossier transmis à la validation.",
+            description: selectedReviewer ? `Dossier transmis à ${selectedReviewer.fullName}.` : undefined,
           });
           setShowSubmitPanel(false);
           setSubmissionMessage("");
@@ -337,7 +334,7 @@ export function useEstimateApprovalActions({
             title: DECISION_META[decision].successTitle,
             description:
               draftComments.length === 0
-                ? "Décision enregistrée."
+                ? undefined
                 : `${draftComments.length} commentaire${draftComments.length > 1 ? "s" : ""} enregistré${draftComments.length > 1 ? "s" : ""}.`,
           });
           setDraftComments([]);

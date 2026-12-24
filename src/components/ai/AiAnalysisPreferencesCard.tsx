@@ -101,8 +101,7 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
   const modelLabel = source === "chatgpt_plan" ? "Modèle ChatGPT" : "Modèle OpenAI";
   return (
     <div className="@container space-y-6">
-      <PageSection variant="plain" headingLevel={3} title="Réglages IA par défaut"
-        description="Utilisés par défaut pour toute demande IA ; certains écrans permettent d’en changer.">
+      <PageSection variant="plain" headingLevel={3} title="Réglages IA par défaut">
         <div className="grid gap-4 @md:grid-cols-2">
           <div className="min-w-0 space-y-2 @md:col-span-2">
             <FieldLabel htmlFor={`${id}-source`}>Source</FieldLabel>
@@ -147,7 +146,8 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
           <Button className="mt-4" type="button" variant="outline" disabled={busy}
             onClick={() => changeDefault(defaults, "Réglages par défaut rétablis.")}>Rétablir les réglages par défaut</Button>
         ) : null}
-        {!selectedModel ? (
+        {/* With models and none chosen, the list itself asks for one. */}
+        {models.length === 0 || (preferences && !selectedModel) ? (
           <p className="mt-4 text-sm text-muted-foreground">
             {models.length > 0 ? "Choisissez un modèle disponible."
               : source === "chatgpt_plan" ? "Connectez votre abonnement ChatGPT pour choisir ses modèles."
@@ -156,7 +156,7 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
         ) : null}
       </PageSection>
 
-      <PageSection variant="plain" headingLevel={3} title="Par usage" description="Remplace les réglages par défaut.">
+      <PageSection variant="plain" headingLevel={3} title="Par usage">
         <div className="space-y-4">
           {(Object.keys(AI_ANALYSIS_USAGES) as AiAnalysisUsage[]).map((usage) => {
             const label = AI_ANALYSIS_USAGES[usage];

@@ -154,10 +154,10 @@ describe("AffaireRegisterCard", () => {
     const toggle = screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     const group = pointGroup("Hauteur sous plafond");
-    expect(within(group).queryByText("Décision à prendre")).toBeNull();
+    expect(within(group).queryByRole("heading")).toBeNull();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(within(group).getByText("Ce point concerne toute l'affaire Affaire fictive.")).toBeVisible();
+    expect(within(group).getByRole("heading", { name: "Hauteur sous plafond du niveau 2 à confirmer" })).toBeVisible();
     expect(within(group).getByRole("group", { name: "Actions de statut" })).toBeVisible();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -176,7 +176,7 @@ describe("AffaireRegisterCard", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(toggle).toHaveFocus();
     // A press in the opened detail reads it, it does not close the point.
-    fireEvent.click(within(group).getByText("Ce point concerne toute l'affaire Affaire fictive."));
+    fireEvent.click(within(group).getByRole("heading"));
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(within(row).getAllByText("Hypothèse")[0]);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -203,7 +203,7 @@ describe("AffaireRegisterCard", () => {
     updateStatus.mockResolvedValue({});
     renderRegister();
     fireEvent.click(screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" }));
-    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité Le point est considéré comme levé ou accepté." }));
+    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité" }));
     const dialog = await screen.findByRole("dialog", { name: "Marquer ce point comme traité" });
     const outcome = within(dialog).getByRole("region", { name: "Ce que cela change" });
     expect(within(outcome).getByText("Validée")).toBeVisible();
@@ -218,7 +218,7 @@ describe("AffaireRegisterCard", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(updateStatus).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité Le point est considéré comme levé ou accepté." }));
+    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité" }));
     const again = await screen.findByRole("dialog", { name: "Marquer ce point comme traité" });
     fireEvent.change(within(again).getByRole("textbox"), { target: { value: "Vérifié sur la coupe fictive." } });
     fireEvent.click(within(again).getByRole("button", { name: "Marquer comme traité" }));
@@ -232,7 +232,7 @@ describe("AffaireRegisterCard", () => {
     updateStatus.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; })).mockResolvedValueOnce({});
     renderRegister();
     fireEvent.click(screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" }));
-    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité Le point est considéré comme levé ou accepté." }));
+    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité" }));
     const dialog = await screen.findByRole("dialog", { name: "Marquer ce point comme traité" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Vérifié sur la coupe fictive." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Marquer comme traité" }));
@@ -396,7 +396,6 @@ describe("AffaireRegisterCard", () => {
       expect(views.getByRole("button", { name })).toBeEnabled();
     }
     expect(screen.queryByTestId("register-open-count")).toBeNull();
-    expect(screen.queryByText(/Aucun blocage/)).toBeNull();
 
     const page = registerPage({ items: [POINTS[0]], summary: { ...SUMMARY, openMissingPieceCount: 0 } });
     rerender(<AffaireRegisterCard {...props} registerPage={page} />);
@@ -420,7 +419,8 @@ describe("AffaireRegisterCard", () => {
     expect(screen.queryByRole("button", { name: "Ajouter un point" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Consulter Hauteur sous plafond du niveau 2 à confirmer" }));
     expect(screen.queryByRole("group", { name: "Actions de statut" })).toBeNull();
-    expect(within(pointGroup("Hauteur sous plafond")).getByText("Décision à prendre")).toBeVisible();
+    expect(within(pointGroup("Hauteur sous plafond")).getByRole("heading", { name: "Hauteur sous plafond du niveau 2 à confirmer" })).toBeVisible();
+    expect(within(pointGroup("Hauteur sous plafond")).getAllByText("À confirmer")[0]).toBeVisible();
   });
 
   it("adds a point in place: its one forward action waits for a sentence, and closing gives the add action back", () => {

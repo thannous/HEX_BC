@@ -23,7 +23,6 @@ import {
 import {
   LevelSelector,
   PeriodSelector,
-  periodName,
 } from "@/components/takeoff/metrics/TakeoffMetricsDashboardControls";
 import {
   CorrectionByLevelTable,
@@ -123,8 +122,6 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
     );
   }
 
-  const terminalJobs = data.kpis.completedJobs + data.kpis.failedJobs + data.kpis.canceledJobs;
-
   return (
     <MetricsPage
       tag={<PilotStatusBadge killSwitchEnabled={data.pilot.killSwitchEnabled} />}
@@ -138,7 +135,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
     >
       <PilotDecisionCard data={data.pilot.goNoGo} satisfactionDefinition={data.pilot.satisfactionDefinition} />
 
-      <RegisterCard title="Chiffres de la période" fact={periodName(period)}>
+      <RegisterCard title="Chiffres de la période">
         <KeyFigureGrid>
           <KeyFigure
             label="Analyses"
@@ -148,7 +145,6 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
           <KeyFigure
             label="Taux de succès"
             value={formatPercent(data.kpis.successRate)}
-            note={`${plural(data.kpis.completedJobs, "complète")} sur ${terminalJobs}`}
             // A rate against its thresholds: its colour tells whether the analyses hold.
             tone={data.kpis.successRate >= 90 ? "success" : data.kpis.successRate >= 70 ? "warning" : "danger"}
           />
@@ -165,7 +161,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
           <KeyFigure
             label="Score automatique moyen"
             value={formatConfidence(data.kpis.avgConfidence)}
-            note="Signal automatique, pas une preuve de justesse"
+            note="Pas une preuve de justesse"
           />
           <KeyFigure
             label="Lignes / analyse"
@@ -184,7 +180,6 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
           <KeyFigure
             label="Sans retouche"
             value={formatNumber(data.corrections.kpis.untouchedSuccessfulJobs)}
-            note="Terminés sans correction"
           />
           <KeyFigure
             label="Événements de correction"

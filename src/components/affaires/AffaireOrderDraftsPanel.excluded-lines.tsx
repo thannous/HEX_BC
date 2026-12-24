@@ -38,7 +38,6 @@ export function renderBlockedLines({
           ))}
         </div>
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">{plural(preparation.summary.blockedLines, "ligne")} hors brouillon.</p>
 
       <ul className="mt-4 divide-y divide-border-subtle border-y border-border-subtle">
         {blockedLinesPreview.map((line) => (
@@ -77,8 +76,7 @@ export function renderTransferredLines(preparation: EstimatePurchaseOrderDraftPr
     <article className="mt-6 border-t border-border-subtle pt-6">
       <h4 className="text-md font-semibold">Lignes déjà transférées</h4>
       <p className="mt-1 text-sm text-muted-foreground">
-        Ces lignes restent rattachées à leur préparation. Une annulation
-        ou une suppression ne permet pas de les commander à nouveau ici.
+        Une annulation ou une suppression ne permet pas de les commander à nouveau ici.
       </p>
       <ul className="mt-4 divide-y divide-border-subtle border-y border-border-subtle">
         {preparation.transferredLines.map((line) => (
@@ -94,7 +92,7 @@ export function renderTransferredLines(preparation: EstimatePurchaseOrderDraftPr
               </p>
               {line.status === "canceled" ? (
                 <p className="text-muted-foreground">
-                  Commande annulée, hors engagements actifs.
+                  Hors engagements actifs.
                 </p>
               ) : null}
             </div>

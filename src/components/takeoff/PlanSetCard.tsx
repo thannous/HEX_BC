@@ -15,7 +15,6 @@ import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
 import { Spinner } from "@/components/ui/spinner";
-import { StateSign } from "@/components/ui/state-sign";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDay, formatLongDay } from "@/lib/format/fr";
 import { userErrorMessage } from "@/lib/http/user-error-message";
@@ -38,7 +37,7 @@ type PlanSetRowsProps = {
 };
 
 /** Columns of the plan center's table: name, plans or pages, size, date, state, gestures. */
-export const PLAN_CENTER_COLUMNS = 6;
+export const PLAN_CENTER_COLUMNS = 5;
 
 function toApiErrorMessage(payload: unknown, fallback: string) {
   if (isRecord(payload)) {
@@ -243,11 +242,6 @@ export function PlanSetRows({
             {planSet.total_size_bytes > 0 ? formatFileSize(planSet.total_size_bytes) : "—"}
           </td>
           <td className="plan-center-optional plan-center-date" title={formatRelativeTime(planSet.updated_at)}>{formatDay(planSet.updated_at)}</td>
-          <td>
-            {planSet.file_count > 0
-              ? <span className="plan-center-state"><StateSign kind="validated" />Prêt</span>
-              : <span className="plan-center-state text-muted-foreground"><StateSign kind="manual" />Vide</span>}
-          </td>
           <td className="plan-center-actions">
             {deletingSet ? <Spinner aria-label="Suppression…" className="inline-block" /> : (
               <RowActionsMenu label={`Actions du jeu "${planSet.name}"`} actions={[
@@ -330,9 +324,6 @@ export function PlanSetRows({
                   </Alert>
                 )}
                 {!files && !filesError ? <p role="status" className="plan-center-note">Chargement des fichiers…</p> : null}
-                {files && files.length === 0 && !filesError && (
-                  <p className="plan-center-note">Aucun fichier dans ce jeu.</p>
-                )}
                 <PlanFileUploadZone setId={planSet.id} onUploadsComplete={handleUploadsComplete} />
                 <div className="plan-center-detail-foot">
                   {/* The full dates and the description, which the compact row leaves out. */}

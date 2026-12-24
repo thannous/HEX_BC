@@ -87,8 +87,10 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
     {!choice ? <p role="status" className="text-sm text-muted-foreground">Choisissez une source IA disponible ou vérifiez vos réglages dans Mon profil.</p>
       : reviewByRules && !personalAi ? <p className="text-sm text-muted-foreground">Classement par règles, sans IA. Vérifiez la catégorie proposée.</p>
       : <p className="text-sm text-muted-foreground">
-      {data.decisionsSelected ? "Classement des pièces par Decisions. " : personalAi ? "Le classement des pièces utilise ces réglages. " : "Le classement s’appuie sur les règles du dossier. "}
-      {!driveOnly && (personalAi ? "La préparation du brief par ce lot utilise ces réglages. " : "La préparation du brief se fait sans source personnelle. ")}
+      {personalAi && !data.decisionsSelected && !driveOnly ? "Le classement des pièces et la préparation du brief par ce lot utilisent ces réglages. " : <>
+        {data.decisionsSelected ? "Classement des pièces par Decisions. " : personalAi ? "Le classement des pièces utilise ces réglages. " : "Le classement s’appuie sur les règles du dossier. "}
+        {!driveOnly && (personalAi ? "La préparation du brief par ce lot utilise ces réglages. " : "La préparation du brief se fait sans source personnelle. ")}
+      </>}
       {personalAi && transcriptionNotice}
     </p>}
     <Button type="button" disabled={disabled || !choice} onClick={() => { if (choice) onSubmit(choice); }}>{submitLabel}</Button>
@@ -112,7 +114,6 @@ export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstA
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{count === 1 ? `1 pièce à ${action}.` : `${count} pièces à ${action} avec les mêmes réglages.`}</DialogDescription>
       </DialogHeader>
-      {firstAnalysis && <p>Vous validerez les catégories proposées.</p>}
       <IntakeAiControls projectId={projectId} retry={!firstAnalysis || driveOnly} driveOnly={driveOnly} submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l’analyse"} onSubmit={onSubmit} />
     </DialogContent>
   </Dialog>;

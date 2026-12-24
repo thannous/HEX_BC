@@ -8,7 +8,6 @@ import {
 } from "@/app/dashboard/_actions/fo-coefficients";
 import { useUserContext } from "@/lib/auth/user-context";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
@@ -189,8 +188,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
           </p>
           <p>
             Pour un prix transport compris, le réglage Transport compris
-            remplace la base entreprise s’il est renseigné. Votre préférence
-            reste prioritaire.
+            remplace la base entreprise s’il est renseigné.
           </p>
         </InfoPopover>
       }
@@ -239,7 +237,6 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                   personal.changed ||
                   personal.invalid;
                 const applied = personal.value ?? company.value;
-                const mine = personal.value !== null;
                 return (
                   <tr
                     key={row.id}
@@ -251,8 +248,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                     >
                       {row.name}
                       <span className="mt-1 block text-xs font-normal text-muted-foreground sm:hidden">
-                        K FO de base {formatDecimalInput(applied)} ·{" "}
-                        {mine ? "ma préférence" : "entreprise"}
+                        K FO de base {formatDecimalInput(applied)}
                       </span>
                     </th>
                     <td data-figure>
@@ -305,10 +301,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                       />
                     </td>
                     <td data-figure className="hidden sm:table-cell">
-                      <span className="inline-flex items-center gap-2 font-semibold">
-                        {mine ? <Badge variant="info" size="sm">Ma préférence</Badge> : null}
-                        {formatDecimalInput(applied)}
-                      </span>
+                      <span className="font-semibold">{formatDecimalInput(applied)}</span>
                     </td>
                   </tr>
                 );

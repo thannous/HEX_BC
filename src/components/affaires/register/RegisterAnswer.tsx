@@ -63,7 +63,7 @@ export function RegisterAnswer({ projectId, versionId, briefContext, entry, sour
           ...(synced && { answerSource: synced }),
           comment: documents ? retained?.comment ?? null : answer.trim(), expectedUpdatedAt: entry.updatedAt,
         }));
-        toast.success({ title: "Réponse enregistrée", description: "Décision ajoutée à l’historique." });
+        toast.success({ title: "Réponse enregistrée" });
         router.refresh();
       } catch (cause) {
         setError(getErrorMessage(cause));
@@ -99,7 +99,7 @@ export function RegisterAnswer({ projectId, versionId, briefContext, entry, sour
         : "La pièce ne sera pas marquée reçue.")
         : synced?.kind === "takeoff" ? "Enregistré dans le métré. Confirmez pour clôturer."
         : synced?.kind === "client" && synced.name !== client ? "Le client de la fiche a changé. Reprenez sa valeur."
-        : tool === "client" ? "Pour changer le client, modifiez la fiche."
+        : tool === "client" ? briefContext?.onEditClient ? null : "Pour changer le client, modifiez la fiche."
         : entry.scopeType === "project" ? "Reprise à la prochaine synthèse du brief. Les mesures restent à valider."
         : null}
     </p>

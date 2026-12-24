@@ -118,16 +118,12 @@ function sourceText(plan: ItemDetailPlanView, state: ItemDetailDocumentState) {
 const heading = "pt-1 typo-meta";
 
 /** « Résumé »: the path, the terms, the state, the source and the reading's words, whole. */
-export function PosteSummary({ path, terms, line, showPosteDecision, proofPage, selectedObservation, plan, documentState, lecture,
-  proofTitle, onProof, onObservation, onPage }: {
+export function PosteSummary({ path, terms, line, showPosteDecision, plan, documentState, lecture }: {
   path: string | null; terms: DefinitionItem[]; line: ItemDetailLine; showPosteDecision: boolean;
-  proofPage: { page: number; observation: ItemDetailObservation | null } | null; selectedObservation: string | null;
-  plan: ItemDetailPlanView | null; documentState: ItemDetailDocumentState; lecture: string | null; proofTitle: string;
-  onProof: () => void; onObservation: (observation: ItemDetailObservation) => void; onPage: (page: number) => void;
+  plan: ItemDetailPlanView | null; documentState: ItemDetailDocumentState; lecture: string | null;
 }) {
   // A gap the member decided on is said in the terms above, no longer among what is to verify (N60).
   const reasons = itemGapToVerify(line) ? line.reasons : line.reasons.filter((reason) => reason !== "dpgf_gap");
-  const proofObservation = proofPage?.observation ?? null;
   return (
     <>
       {path ? <p className="text-xs text-foreground-secondary">{path}</p> : null}
@@ -137,16 +133,7 @@ export function PosteSummary({ path, terms, line, showPosteDecision, proofPage, 
         <p>{describeItemLineState(line)}{showPosteDecision && line.decision !== "none" ? ` · ${ITEM_DECISION_LABELS[line.decision]}` : ""}</p>
         <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
           {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
-        {proofObservation ? (
-          <Button variant="link" size="xs" className="h-auto p-0" aria-pressed={proofObservation.observationId === selectedObservation}
-            onClick={() => onObservation(proofObservation)}>Voir page {proofObservation.page}</Button>
-        ) : proofPage ? (
-          <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onPage(proofPage.page)}>Voir page {proofPage.page}</Button>
-        ) : null}
         {reasons.length ? <p className="text-xs">{[...new Set(reasons.map((reason) => itemLineReasonLabel(reason, line)))].join(" · ")}</p> : null}
-        <p className="text-xs text-muted-foreground">
-          Couverture : {line.coverage.answered}/{line.coverage.expected} plan{line.coverage.expected > 1 ? "s" : ""}
-        </p>
       </section>
       <section className="space-y-1" aria-label="Source">
         <h3 className={heading}>Source</h3>
@@ -163,7 +150,6 @@ export function PosteSummary({ path, terms, line, showPosteDecision, proofPage, 
           <p>{lecture}</p>
         </section>
       ) : null}
-      <Button variant="link" size="xs" className="h-auto p-0 text-start whitespace-normal" onClick={onProof}>{proofTitle}</Button>
     </>
   );
 }

@@ -96,7 +96,7 @@ describe("resolveTakeoffRequestStep", () => {
       title: "Premiers plans prêts à revoir",
       action: { kind: "href", label: "Revoir Plan A — niveau 1.pdf", href: `/dashboard/affaires/${FIXTURE_PROJECT}/takeoff/${fixtureJob("a")}/review` },
     });
-    expect(next?.description).toBe("1 plan lu sur 3 · 1 en lecture · 1 en attente. Les autres plans sont encore en lecture.");
+    expect(next?.description).toBe("1 plan lu sur 3 · 1 en lecture · 1 en attente.");
   });
 
   it("keeps the review of a read plan when a later plan failed", () => {

@@ -97,7 +97,7 @@ export function TechnicianHistorySheet({
     setCopyError(result.ok ? null : result.message);
     if (result.ok) {
       setCopied((done) => new Set(done).add(line.id));
-      toast.success({ title: "Ligne recopiée en brouillon", description: "Vérifiez sa quantité." });
+      toast.success({ title: "Ligne recopiée en brouillon" });
     }
   };
 

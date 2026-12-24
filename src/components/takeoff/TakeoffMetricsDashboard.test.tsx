@@ -59,6 +59,7 @@ describe("TakeoffMetricsDashboard", () => {
 
     expect(within(card).getByRole("heading", { name: "Décision du pilote" })).toBeInTheDocument();
     expect(within(card).getByText(payload.pilot.goNoGo.label, { ignore: "table *, script, style" })).toBeVisible();
-    expect(within(screen.getByRole("region", { name: "Chiffres de la période" })).getByText("30 jours")).toBeVisible();
+    // The period reads once, on its pressed chip.
+    expect(screen.getAllByText("30 jours")).toEqual([screen.getByRole("button", { name: "30 jours", pressed: true })]);
   });
 });

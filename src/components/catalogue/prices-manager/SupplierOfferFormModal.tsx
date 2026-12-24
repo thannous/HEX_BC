@@ -523,7 +523,9 @@ export function SupplierOfferFormModal({
           <DialogBody className="min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-6 sm:px-6">
             <section>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-foreground">Article</h3>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Article{productMode === "existing" ? <span aria-hidden="true"> *</span> : null}
+                </h3>
                 {!isEditing && !defaultProductId ? (
                   <Button
                     variant="outline"
@@ -552,7 +554,7 @@ export function SupplierOfferFormModal({
                 <Field className="gap-2">
                   <FieldLabel
                     htmlFor="offer-product-id"
-                    className="text-xs font-semibold text-foreground-secondary"
+                    className="sr-only"
                   >
                     Article *
                   </FieldLabel>
@@ -649,7 +651,9 @@ export function SupplierOfferFormModal({
 
             <section className="border-t border-border-subtle pt-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-foreground">Fournisseur</h3>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Fournisseur{supplierMode === "existing" ? <span aria-hidden="true"> *</span> : null}
+                </h3>
                 {!isEditing ? (
                   <Button
                     variant="outline"
@@ -678,7 +682,7 @@ export function SupplierOfferFormModal({
                 <Field className="gap-2">
                   <FieldLabel
                     htmlFor="offer-supplier-id"
-                    className="text-xs font-semibold text-foreground-secondary"
+                    className="sr-only"
                   >
                     Fournisseur *
                   </FieldLabel>

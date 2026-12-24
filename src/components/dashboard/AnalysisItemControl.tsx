@@ -204,7 +204,6 @@ function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, relo
           <p>{check.evidence}</p>
         </div>}
         {!address.answerId && !preview && <p className="text-muted-foreground">Aperçu indisponible. Vérifiez sur votre source.</p>}
-        {address.answerId && <p>Relevez la quantité sur le plan et indiquez votre source.</p>}
         <Field><FieldLabel htmlFor={id + "-quantity"}>Quantité retenue{original.unit && " (" + original.unit + ")"}</FieldLabel>
           <Input id={id + "-quantity"} inputMode="decimal" value={quantity} aria-invalid={Boolean(quantity) && !validQuantity}
             onChange={event => setQuantity(event.target.value)} />

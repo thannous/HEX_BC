@@ -208,7 +208,8 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
     settings.value = { ...reviewSettings(null), engines: [], preparation: { ...preparation, plans: null, method: null, points: null } };
     renderWaiting();
     const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
-    expect(within(reading).getAllByText("À choisir")).toHaveLength(4);
+    // Each missing value is its action alone.
+    expect(within(reading).queryByText("À choisir")).toBeNull();
     const step = (name: string) => within(reading).getByRole("link", { name }).getAttribute("href");
     const href = (etape: string) => `/dashboard/affaires/${FIXTURE_PROJECT}?view=takeoff&metreOptions=1&metreEtape=${etape}#metre`;
     expect(step("Choisir les plans")).toBe(href("plans"));

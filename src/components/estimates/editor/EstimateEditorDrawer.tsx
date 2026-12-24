@@ -33,8 +33,6 @@ export function EstimateEditorDrawer({
   hasUnsavedSettings,
   onDiscardSettings,
   onSaveBeforeClose,
-  projectName,
-  versionNumber,
   settings,
   totals,
   isSavingSettings,
@@ -173,8 +171,6 @@ export function EstimateEditorDrawer({
         <div className="flex-1 overflow-y-auto px-4 py-4 lg:px-6 lg:py-6 space-y-6">
           {recovery ? <EstimateMutationRecoveryAlert recovery={recovery} /> : null}
           <EstimateSettingsPanel
-            projectName={projectName}
-            versionNumber={versionNumber}
             settings={settings}
             totals={totals}
             isSaving={isSavingSettings}
@@ -234,7 +230,6 @@ export function EstimateEditorDrawer({
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <h2 className="text-sm font-semibold text-foreground">Audit admin</h2>
-                    <p className="text-xs text-muted-foreground">Dernières opérations journalisées sur cette version.</p>
                   </div>
                   <Button
                     type="button"

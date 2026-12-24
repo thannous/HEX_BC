@@ -193,9 +193,9 @@ function EstimateDeliveryPanel({
   clientEmail: string | null;
 }>) {
   // A rule violation alone can also be a margin or discount block. Only use confirmed workflow reasons.
-  const approvalReason = approvalSummary?.reasons.find((reason) =>
-    reason.approvalStatus === "missing" || reason.approvalStatus === "rejected" || reason.approvalStatus === "pending"
-  );
+  const approvalBelow = Boolean(approvalSummary?.reasons.some((reason) =>
+    reason.message && (reason.approvalStatus === "missing" || reason.approvalStatus === "rejected" || reason.approvalStatus === "pending")
+  ));
   const hasActions = canEditVersion && (version.status !== "archived" || Boolean(emailDispatch.problem));
   if (!hasActions && !emailDispatch.lastSend) return null;
 
@@ -203,7 +203,7 @@ function EstimateDeliveryPanel({
     <RegisterCard title="Envoi du devis">
       {hasActions ? (
         <EstimateStatusActions
-          approvalReason={approvalReason?.message}
+          approvalBelow={approvalBelow}
           preliminary={preliminaryOffer(version.exclusions).preliminary}
           initialBlockers={initialBlockers}
           versionId={version.id}
@@ -379,7 +379,7 @@ async function renderEstimateV3Detail(input: {
           </EstimateApprovalSection>
         </div>
         <div className={reading.lines}>
-          <EstimateV3DraftSummary items={items} currency={currency} issued={version.status !== "draft"} />
+          <EstimateV3DraftSummary items={items} currency={currency} />
         </div>
         <div className={reading.sidebar}>
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}

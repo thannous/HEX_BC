@@ -43,7 +43,6 @@ export function DashboardAffaires({ data, query, preparation = {} }: Readonly<{
       }
       footer={paginated ? <nav aria-label="Pagination des affaires" className="flex w-full flex-wrap items-center justify-between gap-2">
         {data.previousCursor ? <Link href={dashboardHref(query.view, { cursor: data.previousCursor, direction: "previous" })} prefetch={false} scroll={false} onNavigate={event => { event.preventDefault(); navigate(dashboardHref(query.view, { cursor: data.previousCursor!, direction: "previous" })); }} className={buttonVariants({ variant: "outline", size: "sm" })}><ArrowLeftIcon aria-hidden="true" /> Précédente</Link> : <span aria-disabled="true" className="text-xs text-muted-foreground">Première page</span>}
-        <span className="text-xs text-muted-foreground">20 par page</span>
         {data.nextCursor ? <Link href={dashboardHref(query.view, { cursor: data.nextCursor, direction: "next" })} prefetch={false} scroll={false} onNavigate={event => { event.preventDefault(); navigate(dashboardHref(query.view, { cursor: data.nextCursor!, direction: "next" })); }} className={buttonVariants({ variant: "outline", size: "sm" })}>Suivante <ArrowRightIcon aria-hidden="true" /></Link> : <span aria-disabled="true" className="text-xs text-muted-foreground">Fin de liste</span>}
       </nav> : undefined}
     >
@@ -56,7 +55,7 @@ export function DashboardAffaires({ data, query, preparation = {} }: Readonly<{
               query.view === view.value ? "border-brand-accent text-primary" : "border-transparent text-muted-foreground hover:bg-surface-subtle hover:text-foreground")}
           >
             {view.label}{" "}
-            {view.value !== "recent" ? <span className="typo-data">{counts[view.value].toLocaleString("fr-FR")}</span> : null}
+            {view.value !== "recent" && counts[view.value] ? <span className="typo-data">{counts[view.value].toLocaleString("fr-FR")}</span> : null}
           </Link>
         ))}
       </nav>

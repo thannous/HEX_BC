@@ -6,7 +6,7 @@ import {
 ProductFormModal
 } from "@/components/products/ProductFormModal";
 
-const TECHNICAL_DETAILS_SUMMARY = "Détails techniques (optionnel)";
+const TECHNICAL_DETAILS_SUMMARY = "Détails techniques";
 
 describe("ProductFormModal", () => {
   afterEach(() => {

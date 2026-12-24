@@ -159,7 +159,7 @@ function OriginalFiles({ editor, onWorkbookImported }: Readonly<{ editor: Materi
           onError={setError}
           onWorkbookImported={onWorkbookImported}
         />
-      ) : (
+      ) : canWrite ? null : (
         <p className="rounded-control border border-dashed border-border bg-surface-subtle px-4 py-6 text-center text-sm text-muted-foreground">
           Aucune pièce jointe.
         </p>
@@ -508,7 +508,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
     const summary = mode === "replace"
       ? `${plural(created.length, "ligne", "lignes")} en brouillon, à la place ${expected.length > 1 ? `des ${expected.length} précédentes` : "de la précédente"}.`
       : `${plural(created.length, "ligne créée", "lignes créées")} en brouillon.`;
-    const remarks = [summary, `Relisez chaque ligne face à ${initialHasPdf ? "l’original" : "la photo"} avant de valider.`];
+    const remarks = [summary];
     if (doubtful > 0) {
       remarks.push(`${plural(doubtful, "quantité est", "quantités sont")} à vérifier sur l’original.`);
     }
@@ -782,7 +782,7 @@ function OriginalFile({
         <DialogContent size="full" className="items-center">
           <DialogHeader className="self-stretch">
             <DialogTitle>{file.file_name}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className={count > 1 ? undefined : "sr-only"}>
               {isPdf ? `PDF ${position} sur ${count}, tel que reçu.` : `Photo ${position} sur ${count}, telle que reçue.`}
             </DialogDescription>
           </DialogHeader>
@@ -886,9 +886,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
       const doubtful = rows.filter((line) => line.quantity_doubtful).length;
       toast.success({
         title: plural(rows.length, "ligne créée", "lignes créées") + " en brouillon",
-        description: doubtful > 0
-          ? "Relisez les quantités signalées sur l’original."
-          : "Relisez chaque ligne avant de valider.",
+        description: doubtful > 0 ? "Relisez les quantités signalées sur l’original." : undefined,
       });
     } finally {
       writing.current = false;
@@ -920,7 +918,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
           className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           {sourceText}
         </p>
-      ) : (
+      ) : canWrite ? null : (
         <p className="text-sm text-muted-foreground">Pas de message collé.</p>
       )}
       {canWrite && draft === null ? (
@@ -998,7 +996,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
       {canWrite && draft === null && savedOverLines && !preview && !replacing ? (
         <p role="status" className="text-sm text-foreground">
           {replaceable
-            ? "Message enregistré. Redécoupez-le pour remplacer les lignes."
+            ? "Message enregistré."
             : "Message enregistré. Les lignes existantes sont conservées dans le tableau."}
         </p>
       ) : null}

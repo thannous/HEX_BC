@@ -278,7 +278,7 @@ export function TakeoffReviewFilters({
       </Popover>
 
       <span className="text-xs text-muted-foreground sm:ml-auto" role="status">
-        {filteredCount} / {totalCount} affiché{filteredCount > 1 ? "s" : ""}
+        {filteredCount === totalCount ? null : <>{filteredCount} / {totalCount} affiché{filteredCount > 1 ? "s" : ""}</>}
       </span>
     </div>
   );

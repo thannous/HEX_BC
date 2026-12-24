@@ -151,7 +151,6 @@ export function SelectedRowReviewAside({
     <aside className="dpgf-band-review">
       <div className="dpgf-review-card">
         <div>
-          <p className="typo-meta">Revue détaillée</p>
           <h3>{selectedRow.line_label}</h3>
           <OneLine as="p" className="mt-1 text-xs text-muted-foreground">
             {`Position ${selectedRow.dpgf.position}${selectedRow.dpgf.source_file_name ? ` · ${selectedRow.dpgf.source_file_name}` : ""}${
@@ -246,14 +245,8 @@ export function SelectedRowReviewAside({
               ? `${RISK_SEVERITY_LABELS[selectedRow.risk.severity]} · ${selectedRow.risk.score}/100`
               : "Aucun signal spécifique sur cette ligne"}
           </p>
-          <p className="review-note">
-            {selectedRow.risk?.causes.length
-              ? selectedRow.risk.causes.join(" · ")
-              : "Le radar complet reste visible dans la file À traiter."}
-          </p>
-          {selectedLineRiskItems.length === 0 ? (
-            <p className="review-note mt-2">Aucun signal de risque persistant sur cette ligne.</p>
-          ) : (
+          {selectedRow.risk?.causes.length ? <p className="review-note">{selectedRow.risk.causes.join(" · ")}</p> : null}
+          {selectedLineRiskItems.length === 0 ? null : (
             <div className="dpgf-entries mt-4">
               {selectedLineRiskItems.map((item) => (
                 <article key={item.alert_id} className="grid gap-2">

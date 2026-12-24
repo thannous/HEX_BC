@@ -165,7 +165,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   {
     id: "memberships",
     path: "/dashboard/memberships",
-    heading: "Membres de l’organisation",
+    heading: "Organisation et membres",
     tags: ["admin"],
   },
   { id: "profile", path: "/dashboard/profile", heading: "Mon profil", tags: ["account"] },

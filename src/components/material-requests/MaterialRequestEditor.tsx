@@ -189,7 +189,10 @@ function ReadyEditor({
     >
       {pageHeader ? requestHeader(pageHeader, headerActions, readOnlyTag)
         : <div className="mb-2 flex items-center justify-between gap-4">{readOnlyTag}<div className="ms-auto">{headerActions}</div></div>}
-      <MaterialRequestSummary editor={editor} technicianName={technician?.name ?? null} />
+      {/* While its fields are open under the steps, the request is read there: not a second time here. */}
+      {step === "lignes" && requestFieldsOpen ? null : (
+        <MaterialRequestSummary editor={editor} technicianName={technician?.name ?? null} />
+      )}
       <MaterialRequestSteps steps={model.steps} active={step} idBase={ids} />
       {/* Each step has the whole width of the page: the lines are a table, as in the estimate editor. */}
       <div className="min-w-0">

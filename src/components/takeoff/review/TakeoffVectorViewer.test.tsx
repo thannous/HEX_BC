@@ -264,10 +264,10 @@ describe("TakeoffVectorViewer, a page whose letters are drawn", () => {
     expect(within(networks).getByRole("link", { name: "Voir le dossier" })).toHaveAttribute("href", "/dashboard/affaires/affaire-fictive?view=dossier#intake");
     expect(screen.getAllByText(/non sélectionnable/)).toHaveLength(1);
     expect(screen.queryByText(/Aucun réseau mesuré|Échelle non vérifiée \(/)).toBeNull();
-    // Any other page without a measure keeps its sentences.
+    // Any other page without a scale says it, and that alone.
     fireEvent.change(screen.getByLabelText("Page lue"), { target: { value: pages[1].id } });
     await settle();
-    expect(networks).toHaveTextContent("Aucun réseau mesuré sur cette page.");
+    expect(screen.queryByRole("group", { name: "Réseaux" })).toBeNull();
     expect(screen.getByText("Échelle non vérifiée : ni longueur ni surface sur cette page.")).toBeInTheDocument();
     expect(screen.queryByText(/non sélectionnable/)).toBeNull();
   });

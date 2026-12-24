@@ -84,10 +84,11 @@ export function Review({
                 <p>
                   {!s.parts.length
                     ? "Présence confirmée, affaire à renseigner."
-                    : notation(s.parts) + " · Répartition à valider."}
+                    : notation(s.parts)}
                 </p>
                 <small>
-                  Présence {h(s.present)} · Imputé {h(hours(s.parts))} · Absence {h(s.absence)}
+                  Présence {h(s.present)} · Imputé {h(hours(s.parts))}
+                  {s.absence > 0 && " · Absence " + h(s.absence)}
                 </small>
               </div>
               <Button variant="outline" onClick={() => openDay(person, day)}>{s.parts.length ? "Contrôler" : "Compléter"}</Button>
@@ -316,7 +317,6 @@ export function Payroll({ week, review }: { week: Week; review: () => void }) {
         flush
         title={"Prépaie des " + people.length + " salariés"}
         actions={<ExportButton kind="paie" week={week} />}
-        footer={<span className="text-sm text-muted-foreground">Les intervenants en régie sont hors prépaie.</span>}
       >
         <RegisterTableScroll label="Prépaie par équipe">
           <table className={REPORT} data-register="atelier">

@@ -158,7 +158,6 @@ describe("CostingWorkbookImport", () => {
     for (const sentence of [
       "1 842 nouveaux articles en brouillon",
       "779 déjà au catalogue (inchangés)",
-      "31 sans famille",
     ]) {
       expect(within(preview).getByText(sentence)).toBeInTheDocument();
     }
@@ -414,10 +413,7 @@ describe("CostingWorkbookImport", () => {
     await showWorkbookPreview(user);
     await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
     expect(sentBodies()).toEqual([{ rows: [rows[0], rows[1], [], rows[3], []], confirm: false, layout: "costing" }]);
-    expect(within(importPage()).getByText("2 lignes écartées de l’import")).toBeInTheDocument();
-    expect(within(importPage()).getByText(
-      "2 lignes masquées ou filtrées dans Excel, écartées de l’import.",
-    )).toBeInTheDocument();
+    expect(within(importPage()).getByText("2 lignes écartées de l’import, dont 2 masquées ou filtrées dans Excel")).toBeInTheDocument();
     // The recap before the import says how many of the rows set aside the file hid itself.
     await user.click(screen.getByRole("button", { name: IMPORT_1842 }));
     const recap = within(await screen.findByRole("alertdialog", { name: `${IMPORT_1842} ?` }));
@@ -433,7 +429,7 @@ describe("CostingWorkbookImport", () => {
     await vi.waitFor(() => expect(sentBodies()).toHaveLength(2));
     expect(sentBodies().at(-1)).toEqual({ rows: [rows[0], rows[1], [], rows[3], []], confirm: false, layout: "costing" });
 
-    await user.click(screen.getByRole("button", { name: "Réintégrer les lignes écartées" }));
+    await user.click(screen.getByRole("button", { name: "Tout réintégrer" }));
     await vi.waitFor(() => expect(sentBodies().at(-1)).toEqual({ rows, confirm: false, layout: "costing" }));
     expect(within(importPage()).queryByText(/masquées ou filtrées dans Excel/)).not.toBeInTheDocument();
     expect(within(importPage()).queryByText(/écartées de l’import/)).not.toBeInTheDocument();
@@ -459,11 +455,10 @@ describe("CostingWorkbookImport", () => {
     await showWorkbookPreview(user);
     await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
     expect(sentBodies()).toEqual([{ rows: [rows[0], rows[1], rows[2], [], rows[4]], confirm: false, layout: "costing" }]);
-    expect(within(importPage()).getByText("1 ligne écartée de l’import")).toBeInTheDocument();
-    const sentence = "1 ligne masquée ou filtrée dans Excel, écartée de l’import.";
+    const sentence = "1 ligne écartée de l’import, dont 1 masquée ou filtrée dans Excel";
     expect(within(importPage()).getByText(sentence)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Réintégrer les lignes écartées" }));
+    await user.click(screen.getByRole("button", { name: "Tout réintégrer" }));
     await vi.waitFor(() => expect(sentBodies().at(-1)).toEqual({ rows, confirm: false, layout: "costing" }));
 
     // The office now leaves that same row out itself, by its reliability at zero.

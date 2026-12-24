@@ -38,7 +38,6 @@ function csvFile(name: string, text: string) {
 async function importFile(file: File) {
   fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));
   const dialog = await screen.findByRole("dialog", { name: "Importer un fichier" });
-  expect(within(dialog).getByText("Aucun fichier choisi")).toBeVisible();
   expect(within(dialog).getByRole("button", { name: "Fichier du gabarit Choisir un fichier" })).toBeVisible();
   fireEvent.change(pickerOf(dialog), { target: { files: [file] } });
   await within(dialog).findByTestId("item-template-import-reading");
@@ -85,15 +84,18 @@ describe("importing a file into the member's own template", () => {
     expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Code" })).toHaveValue("reference");
     expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Désignation" })).toHaveValue("label");
     expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Qté" })).toHaveValue("");
-    expect(within(dialog).getByText(/Quantités et prix sont ignorés\. Ignorées ici : Qté, PU HT\./)).toBeVisible();
+    for (const name of ["Qté", "PU HT"]) {
+      expect(within(dialog).getByRole("combobox", { name: `Contenu de la colonne ${name}` })).toHaveDisplayValue("Ignorée (quantité ou prix)");
+    }
     expect(within(dialog).getByTestId("item-template-import-reading")).toHaveTextContent(
-      "3 postes lus dans 2 familles. 1 ligne en erreur non reprise. 1 doublon regroupé.");
+      "3 postes lus dans 2 familles.");
+    expect(within(dialog).getByRole("region", { name: /^Doublons regroupés/ })).toHaveTextContent("1");
     expect(statusSaying(dialog,
       "2 postes ajoutés, 1 mis à jour, 0 retiré.")).toHaveLength(1);
     expect(within(within(dialog).getByRole("region", { name: /^Lignes non reprises/ })).getByText("Ligne 5 : Désignation manquante.")).toBeVisible();
     expect(within(dialog).getByText("Ligne 8 : Même poste que la ligne 7 : regroupé.")).toBeVisible();
     // A row in error would retire its line: « Remplacer » waits for a file without errors, « Ajouter » stays.
-    expect(within(dialog).getByRole("radio", { name: /Remplacer les postes \(indisponible\)/ })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: /^Remplacer les postes\s?Indisponible : / })).toBeDisabled();
     expect(within(dialog).getByText(/les postes des lignes en erreur seraient retirés/)).toBeVisible();
     expect(within(dialog).getByRole("radio", { name: /Ajouter aux postes/ })).toBeChecked();
 
@@ -142,7 +144,7 @@ describe("importing a file into the member's own template", () => {
     render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
     const dialog = await importFile(file);
     expect(within(dialog).getByText(/^Le fichier va au-delà de 1.200 lignes : seules les 1.200 premières ont été lues\.$/)).toBeVisible();
-    expect(within(dialog).getByRole("radio", { name: /Remplacer les postes \(indisponible\)/ })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: /^Remplacer les postes\s?Indisponible : / })).toBeDisabled();
     expect(within(dialog).getByText(/le fichier n’a peut-être pas été lu en entier/)).toBeVisible();
     expect(within(dialog).getByRole("radio", { name: /Ajouter aux postes/ })).toBeChecked();
     expect(within(dialog).getByRole("button", { name: "Reprendre 1 poste" })).toBeEnabled();
@@ -156,7 +158,7 @@ describe("importing a file into the member's own template", () => {
       "Réseaux;tube;Tube cuivre;m;Longueur hors raccords",
     ].join("\n")));
     expect(within(dialog).getByText("Ligne 3 : Même ID poste que la ligne 2 avec une autre définition.")).toBeVisible();
-    expect(within(dialog).getByRole("radio", { name: /Remplacer les postes \(indisponible\)/ })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: /^Remplacer les postes\s?Indisponible : / })).toBeDisabled();
 
     fireEvent.change(pickerOf(dialog), { target: { files: [csvFile("ouvert.csv", "Famille;Désignation;Unité\nRéseaux;Tube;m\nRéseaux;\"Vanne;u\nRéseaux;Coude;u\n")] } });
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
@@ -180,7 +182,7 @@ describe("importing a file into the member's own template", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));
     const reopened = await screen.findByRole("dialog", { name: "Importer un fichier" });
-    expect(within(reopened).getByText("Aucun fichier choisi")).toBeVisible();
+    expect(within(reopened).getByRole("button", { name: "Fichier du gabarit Choisir un fichier" })).toBeVisible();
     expect(within(reopened).queryByTestId("item-template-import-reading")).toBeNull();
     expect(within(reopened).getByRole("button", { name: "Reprendre les postes" })).toBeDisabled();
   });
@@ -189,7 +191,6 @@ describe("importing a file into the member's own template", () => {
     render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
     fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));
     const dialog = await screen.findByRole("dialog", { name: "Importer un fichier" });
-    expect(within(dialog).getByText("Pas encore de fichier ? Téléchargez le modèle à remplir.")).toBeVisible();
     const skeleton = within(dialog).getByRole("button", { name: "Télécharger le fichier à remplir (.xlsx)" });
     expect(skeleton).toBeVisible();
     fireEvent.click(skeleton);

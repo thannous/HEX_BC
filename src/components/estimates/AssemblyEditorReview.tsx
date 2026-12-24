@@ -95,8 +95,8 @@ function ReviewPanel({ assembly, dirty, panel, close, priceIssue, timeIssue, onS
       <DialogContent size="md" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>{panels[panel]}</DialogTitle>
-          <DialogDescription>{panel === "checks" ? "Seule la validation autorise l’utilisation en devis." :
-            panel === "score" ? "Cette appréciation est indépendante de la validation." : "Cette remarque reste interne à l’équipe."}</DialogDescription>
+          {panel === "note" ? null : <DialogDescription>{panel === "checks" ? "Seule la validation autorise l’utilisation en devis." :
+            "Cette appréciation est indépendante de la validation."}</DialogDescription>}
         </DialogHeader>
         {locked && <p className="text-sm text-muted-foreground">{locked}</p>}
         {panel === "checks" && !dirty && (

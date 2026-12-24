@@ -32,7 +32,8 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
   const status = workspace.launchRunning ? "Analyse en cours…"
     : waiting > 0 ? `${waiting} pièce${waiting > 1 ? "s" : ""} à classer`
     : review > 0 ? `${review} pièce${review > 1 ? "s" : ""} à valider`
-    : workspace.briefOutdated || workspace.briefPreparationDue ? (workspace.briefDraft ? "Brief à actualiser" : "Brief à préparer")
+    // The button names the brief's own step: only a member without it reads the state here.
+    : !showLaunch && (workspace.briefOutdated || workspace.briefPreparationDue) ? (workspace.briefDraft ? "Brief à actualiser" : "Brief à préparer")
     : null;
   const visibleStatus = placement === "panel" || (placement === "toolbar" && workspace.launchRunning) ? status : null;
   const submitLabel = phase === "classify" ? "Classer les pièces"

@@ -286,7 +286,6 @@ export function UnifiedImportFlow({
           versionId={confirmResult.versionId}
           onSkip={skipPlansStep}
           onContinue={finishPlansStep}
-          showSuccessBanner
           takeoffLaunchActive={takeoffLaunchActive}
         />
       )}

@@ -342,7 +342,7 @@ armyTest("TKQ05 the targeted review includes only the pending measurements from 
   ]));
 
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`);
-  await ui.screen.getByRole("link", "Revue ciblée · 2 lignes", { exact: true }).click();
+  await ui.screen.getByRole("link", "Revue ciblée", { exact: true }).click();
   const list = ui.screen.getByRole("listbox", "Lignes à trancher", { exact: true });
   const measurement = list.getByRole("option", /^Longueur de gaine proposée/);
   await expect(measurement).toContainText("Mesure lue par le modèle");

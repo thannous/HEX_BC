@@ -75,11 +75,10 @@ const isArmed = (state: State) => state.kind === "picking" || (state.kind === "r
 type Kept = { page: number; pageId: string; rows: UserCorrespondenceRow[] };
 
 export const COLOR_NETWORK_SENTENCES = {
-  how: "Sans légende ni étiquettes lisibles, indiquez la couleur du réseau : la lecture mesure ses traits.",
+  how: "La lecture mesure les traits de la couleur touchée.",
   pick: "Touchez un trait de la couleur du réseau sur le plan.",
   noPage: "Cette page n’a pas de lecture vectorielle : tracez la longueur à la main.",
   failed: "La lecture de la page n’a pas abouti. Réessayez.",
-  nothingKept: "Rien n’est enregistré tant que vous ne retenez pas la longueur.",
 } as const;
 
 /** The pen as the window names it: its colour swatch and its width. */
@@ -368,7 +367,7 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="couleur-reseau">
       <h3 id={headingId} className="typo-meta">Couleur du réseau</h3>
-      <p id={howId} className="text-xs text-foreground-secondary">{COLOR_NETWORK_SENTENCES.how}</p>
+      {picking ? null : <p id={howId} className="text-xs text-foreground-secondary">{COLOR_NETWORK_SENTENCES.how}</p>}
       <div className="flex items-end gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <label htmlFor={selectId} className="text-xs text-foreground-secondary">Réseau</label>
@@ -378,7 +377,7 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
             {USER_CORRESPONDENCE_NETWORKS.map((code) => <option key={code} value={code}>{networkChoiceLabel(code)}</option>)}
           </NativeSelect>
         </div>
-        <Button size="sm" variant="outline" className="pointer-coarse:h-11" aria-pressed={picking} aria-describedby={howId}
+        <Button size="sm" variant="outline" className="pointer-coarse:h-11" aria-pressed={picking} aria-describedby={picking ? undefined : howId}
           disabled={!network} onClick={() => { hand?.setTool(null); onArm(); }}>
           <Palette aria-hidden="true" />Toucher une couleur
         </Button>
@@ -400,9 +399,8 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
             {shown.result.added_m < shown.result.length_m ? `, dont ${formatHandQuantity(shown.result.added_m, "m")} de cette couleur` : ""}
             {` · échelle 1/${Math.round(shown.result.scale_denominator)}`}
           </p>
-          <p className="text-foreground-secondary">Traits surlignés sur le plan. {shown.result.kept
-            ? `Couleur déjà associée à ${NETWORKS[shown.result.network].label.toLowerCase()} par ${shown.result.kept.mine ? "vous" : "un membre"}.`
-            : COLOR_NETWORK_SENTENCES.nothingKept}</p>
+          {shown.result.kept ? <p className="text-foreground-secondary">
+            Couleur déjà associée à {NETWORKS[shown.result.network].label.toLowerCase()} par {shown.result.kept.mine ? "vous" : "un membre"}.</p> : null}
           {shown.result.previous ? <p role="note" className="text-warning">
             Lue jusqu’ici comme {shown.result.previous} : cette couleur la quitte sur cette page.</p> : null}
           {band ? <p className="text-foreground-secondary" data-testid="couleur-reseau-bande">{band.sentence}.</p> : null}

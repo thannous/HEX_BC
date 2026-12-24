@@ -110,7 +110,6 @@ export function EstimateChangelogView({
     return (
       <EmptyState
         title="Aucun changement détecté"
-        description="Contenu et totaux identiques."
         headingLevel={2}
         action={exportPdfHref ? <ExportPdfLink href={exportPdfHref} /> : undefined}
       />

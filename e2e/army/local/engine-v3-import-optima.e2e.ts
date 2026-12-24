@@ -238,7 +238,7 @@ async function importWorkbook(ui: Ui, army: ArmyState, projectId: string, lot: L
   await nextMapping.tap();
   // E4, E5: the preview proposes the workbook coefficients for the v3 and lists no control gap.
   await expect(screen.getByText("Coefficients du classeur proposés : FO 1,3 · MO 1,3", { exact: true })).toBeVisible({ timeout: 120_000 });
-  await expect(screen.getByText("Aucun écart supérieur à 0,5 c avec « Prix Unitaire »", { exact: true })).toBeVisible();
+  await expect(screen.getByText(/^Contrôle « Prix unitaire de vente » : \d+ lignes? vérifiées?, 0 écart supérieur à 0,5 c\.$/)).toBeVisible();
   // TI-534 : l'aperçu annonce le K FO 1,02 des lignes créées, que le contrôle (provision 1) ne voit pas.
   await expect(screen.getByText("K FO appliqué à la création. Sans famille, sa base 1,02 ajoute 2 % à la fourniture.", { exact: true })).toBeVisible();
   const nextPreview = screen.getByRole("button", "Suivant : Confirmation", { exact: true });

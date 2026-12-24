@@ -26,7 +26,7 @@ import { plural } from "@/lib/text/plural";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 import { OFFER_PROVISIONAL_QUANTITY_WARNING, OFFER_RESERVE_WARNING } from "@/lib/estimates/offer-choice";
 import { provisionalMentionsOverflowMessage } from "@/lib/estimates/provisional-quantity";
-import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction } from "@/lib/estimates/send-blocker-remedies";
+import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction, readFlagExplanation, readRegisterInstruction } from "@/lib/estimates/send-blocker-remedies";
 import { isNeverForcedSendBlocker, presentClientSendBlockerFlags, SEND_GATING_CLEAR_MESSAGE, sendBlockerLineIds, type SendBlockerLine } from "@/lib/estimates/send-blockers";
 import {
   ESTIMATE_STATUS_REASON_CODE_VALUES,
@@ -162,7 +162,7 @@ function renderFlagDetails(flag: EstimateSendGatingFlag) {
     ruleViolations.slice(0, 3).forEach((message, index) => {
       detailsLines.push({
         key: `rule-violation-${index}`,
-        text: `Règle : ${message}`,
+        text: message,
       });
     });
     if (ruleViolations.length > 3) {
@@ -173,11 +173,10 @@ function renderFlagDetails(flag: EstimateSendGatingFlag) {
     }
   }
   if (registerEntries.length > 0) {
-    const registerEntryPrefix = flag.category === "documents" ? "Documents" : "Registre";
     registerEntries.slice(0, 3).forEach((entry) => {
       detailsLines.push({
         key: entry.key,
-        text: `${registerEntryPrefix}: ${entry.label}`,
+        text: entry.label,
         href: entry.href,
       });
     });
@@ -461,6 +460,12 @@ function renderFlags(
           const target = presented[index]?.target;
           const lineTarget = target?.kind === "lines" ? target : null;
           const hasInlineTitles = !!(statusReason || reserves) && INLINE_LINE_DETAILS.has(flag.key);
+          const flagDetails = renderFlagDetails(flag);
+          // The reason's fields and the reserve's warning say it themselves, just below.
+          const saidBelow = hasInlineTitles && (flag.key === "offer_reserve_declared" ||
+            (flag.key === "excluded_without_reason" && !!statusReason));
+          const explanation = saidBelow ? null : readFlagExplanation(flag, flagDetails !== null);
+          const instruction = readRegisterInstruction(registerAction, hasFocusedRegisterLinks || registerHref !== null);
           const inlineLines = hasInlineTitles ? resolveInlineLines(flag, versionId, scope.lines) : [];
           return (
             <li
@@ -474,7 +479,7 @@ function renderFlags(
                   </span>
                 )}
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden">
-                  {untitled ? null : <span className="text-xs text-muted-foreground">{formatFlagCount(flag.count)}</span>}
+                  {untitled || flag.count === 1 ? null : <span className="text-xs text-muted-foreground">{formatFlagCount(flag.count)}</span>}
                   <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
                     disabled={isSubmitting} {...navigation} />
                   {category === "pdf" && !isSubmitting && (
@@ -484,10 +489,12 @@ function renderFlags(
                   )}
                 </div>
               </div>
-              <p className="mt-1 text-xs text-foreground-secondary">
-                <UiText value={flag.description} />
-              </p>
-              {renderFlagDetails(flag)}
+              {explanation ? (
+                <p className="mt-1 text-xs text-foreground-secondary">
+                  <UiText value={explanation} />
+                </p>
+              ) : null}
+              {flagDetails}
               {statusReason && flag.key === "excluded_without_reason"
                 ? renderStatusReasonEntries(inlineLines, statusReason.lines, statusReason.disabled, statusReason.onSave)
                 : null}
@@ -501,11 +508,9 @@ function renderFlags(
                   hasInlineTitles={hasInlineTitles}
                 />
               ) : null}
-              {registerAction ? (
+              {instruction || (registerAction && registerHref && !hasFocusedRegisterLinks) ? (
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                  <p className="text-xs text-foreground-secondary">
-                    {registerAction}
-                  </p>
+                  {instruction ? <p className="text-xs text-foreground-secondary">{instruction}</p> : null}
                   {registerHref && !hasFocusedRegisterLinks ? (
                     <Link
                       href={registerHref}
@@ -648,7 +653,7 @@ export function EstimateSendGatingDialog({
                 Revue de fin d’étude
               </Button>
               <span className="text-xs text-muted-foreground">
-                {reviewDisabled ? "Enregistrez le devis pour lancer la revue." : "Facultatif · aucun envoi au client"}
+                {reviewDisabled ? "Enregistrez le devis pour lancer la revue." : "Facultatif"}
               </span>
             </div>
           )}
@@ -679,9 +684,6 @@ export function EstimateSendGatingDialog({
               <h3 id="estimate-send-gating-warnings" className="mb-1 text-sm font-semibold text-warning">
                 Avertissements ({warningFlags.length})
               </h3>
-              <p className="mb-2 text-xs text-muted-foreground">
-                N’empêchent pas l’envoi.
-              </p>
               {renderFlags(warningFlags, lineScope, undefined, reserves)}
             </section>
           ) : null}

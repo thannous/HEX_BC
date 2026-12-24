@@ -81,8 +81,8 @@ const SHORT_MEASURES: Partial<Record<string, string>> = {
   compare_dpgf: "comparaison à la DPGF", prepare_purchase: "quantités d’achat",
 };
 const GEOMETRY_BASES = [
-  { value: "documentary_evidence", label: "Preuves du dossier, par ouvrage", help: "Mesures reprises des pièces du dossier." },
-  { value: "dimensioned", label: "Cotes et échelles des feuilles", help: "Échelle lue sur chaque feuille, à vérifier." },
+  { value: "documentary_evidence", label: "Preuves du dossier, par ouvrage", help: null },
+  { value: "dimensioned", label: "Cotes et échelles des feuilles", help: null },
   { value: "calibrated", label: "Échelle calculée à partir d’une cote", help: "Une cote connue, pointée sur une seule page." },
 ] as const;
 
@@ -574,7 +574,7 @@ export function TakeoffPreparationPage({
           {!scopeOpen && scopeSummary !== "Tous les ouvrages des plans retenus" ?
             <span className="line-clamp-1 min-w-0 flex-1 text-xs font-normal text-muted-foreground">{scopeSummary}</span> : null}
         </span>} className="takeoff-prep-scope-fields">
-        {!reviewing && <section className="takeoff-prep-scope" aria-labelledby={`${id}-scope-title`}>
+        {!reviewing && (scope.instruction || scopePreview) && <section className="takeoff-prep-scope" aria-labelledby={`${id}-scope-title`}>
           <h3 id={`${id}-scope-title`} className="flex items-center gap-2 text-sm font-semibold text-primary">
             <Scan className="size-4" aria-hidden />Périmètre retenu
           </h3>
@@ -582,8 +582,7 @@ export function TakeoffPreparationPage({
             <h4 className="text-xs font-medium text-muted-foreground">Consigne prioritaire du brief</h4>
             <p className="whitespace-pre-line wrap-anywhere font-medium">{scope.instruction.text}</p>
           </div>}
-          {scopeFilters && <p className="wrap-anywhere">{scopeFilters}</p>}
-          {scopeDetails}
+          {scopePreview}
         </section>}
         <fieldset id={ids.scope} tabIndex={-1} disabled={locked} className="min-w-0 space-y-4 pt-2 outline-none">
           <legend className="sr-only">Périmètre</legend>
@@ -644,7 +643,7 @@ export function TakeoffPreparationPage({
               <label className="mb-2 flex flex-wrap items-center gap-2 text-xs">
                 Référence du plan
                 <Input aria-label={`Référence du plan de ${source.document_name}`} value={getDeclaredPlanReference(source) ?? ""}
-                  className="h-8 max-w-sm" disabled={locked} placeholder="Commune à plusieurs indices" onChange={(event) => {
+                  className="h-8 max-w-sm" disabled={locked} onChange={(event) => {
                     const reference = event.target.value.trim() || null;
                     changeSource(source.document_id, { declared_logical_document_id: reference, logical_document_id: reference, inferred_logical_reference: false });
                   }} />
@@ -655,7 +654,7 @@ export function TakeoffPreparationPage({
             onUpdate={next => onChange({ ...draft, sources: draft.sources.map(s => s.document_id === next.document_id ? next : s) })} />}
           areas={selectedAreas} savedAreas={savedAreas} saveState={saveState}
           effectiveSources={sources} locked={locked} planChoice={planChoice} briefPlans={briefPlans} labelledBy={ids.plans} />
-          : <p className="takeoff-prep-note">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
+          : <p className="takeoff-prep-note">Aucune pièce disponible.</p>}
         {retainedPlans.length > 0 && advanced("plans",
           <><h4 className="font-medium">Références communes à plusieurs indices</h4>
             <p className="text-sm text-muted-foreground">Saisissez la même référence sur les plans retenus à comparer.</p></>)}
@@ -665,12 +664,12 @@ export function TakeoffPreparationPage({
     </>;
   }
 
-  function choiceRow(input: ReactNode, title: string, help: string, helpId: string) {
+  function choiceRow(input: ReactNode, title: string, help: string | null, helpId: string) {
     return <label className="takeoff-prep-choice">
       {input}
       <span className="takeoff-prep-choice-text">
         <span className="font-medium">{title}</span>
-        <span id={helpId} className="takeoff-prep-choice-help">{help}</span>
+        {help && <span id={helpId} className="takeoff-prep-choice-help">{help}</span>}
       </span>
     </label>;
   }
@@ -735,8 +734,7 @@ export function TakeoffPreparationPage({
           "Comptages à vérifier un par un ; longueurs et surfaces à relire.", `${id}-all-help`)}
           <div>
             {choiceRow(<input type="radio" name={`${id}-objective`} className="size-4 shrink-0" checked={mode === "pick"}
-              onChange={() => chooseObjective(null)} aria-describedby={`${id}-pick-help`} />,
-            "Choisir les mesures", "Limiter le relevé à certains types de quantités.", `${id}-pick-help`)}
+              onChange={() => chooseObjective(null)} />, "Choisir les mesures", null, `${id}-pick-help`)}
             {mode === "pick" && <div role="group" aria-label="Mesures à relever" className="takeoff-prep-measures">
               {MEASURES.map((value) => <label key={value} className="takeoff-prep-choice">
                 <input type="checkbox" className="size-4 shrink-0" checked={objectives.includes(value)}
@@ -818,7 +816,6 @@ export function TakeoffPreparationPage({
     return <>
       {body(<>
         {heading("questions", "Points à préciser")}
-        <p className="takeoff-prep-note">Vos réponses accompagnent la lecture ; une réserve est rappelée à l’envoi au devis.</p>
         {edits(<>
           {draft.unknowns.length > 0 ? <PreparationPoints draft={draft} onChange={onChange} projectId={projectId} availableSources={availableSources}
             orderedQuestionIds={orderedQuestionIds} effectiveSources={sources} />
@@ -849,7 +846,8 @@ export function TakeoffPreparationPage({
       value: calibrated ? measuredScale ? `Cote pointée 1:${formatDenominator(measuredScale.denominator)}, page ${pointedScale?.page}` : "Cote à pointer"
         : basis === "documentary_evidence" ? "Preuves du dossier" : basis === "documented" ? "Quantités du dossier" : "À choisir",
       detail: measuredScale && pointedScale ? `Longueur de référence de ${pointedScale.referenceLength} ${pointedScale.referenceUnit} sur la cote pointée.`
-        : basisHelp ?? (basis === "documented" ? TAKEOFF_OBJECTIVE_DETAILS.extract_quantities : "Choisissez la base de mesure des plans."),
+        : basisHelp ?? (basis === "documented" ? TAKEOFF_OBJECTIVE_DETAILS.extract_quantities
+          : basis === "unknown" ? "Choisissez la base de mesure des plans." : undefined),
     };
   const purchase = draft.conventions.purchase;
   const estimatesAllowed = estimate || draft.conventions.uncertainty_policy === "allow_estimates";
@@ -857,15 +855,16 @@ export function TakeoffPreparationPage({
   const edit = (target: TakeoffPageTarget) => () => goTo(target);
   // A launch on a version links the analysis to it; a launch request links none.
   const linkedToEstimate = !analysisOnly && Boolean(estimateVersionId);
+  const scopePreview = previewArea && previewPlan && step === "plans" &&
+    <TakeoffScopePreview key={`${previewArea.document_id}:${previewArea.page}:${previewArea.source_sha256}`}
+      projectId={projectId} area={previewArea} areas={selectedAreas} name={previewPlan.document_name}
+      onOpen={locked ? undefined : () => editArea(previewArea)} />;
+  // The recap's own detail: in « Plans et périmètre », the fields and the list of zones already say it.
   const scopeDetails = (retainedPlans.length > 0 || areas.length > 0) && (
     <div className="grid min-w-0 gap-2">
       {retainedPlans.length > 0 && <p className="text-xs text-muted-foreground">
         Page de mesure sans contour : lue en entier. Légendes et références : contrôle seulement.
       </p>}
-      {previewArea && previewPlan && step === "plans" &&
-        <TakeoffScopePreview key={`${previewArea.document_id}:${previewArea.page}:${previewArea.source_sha256}`}
-          projectId={projectId} area={previewArea} areas={selectedAreas} name={previewPlan.document_name}
-          onOpen={locked ? undefined : () => editArea(previewArea)} />}
       {selectedAreas.length > 0 && <Disclosure folds={selectedAreas.length > 1}
         label={`${plural(includedCount, "zone à mesurer", "zones à mesurer")} · ${plural(selectedAreas.length - includedCount, "exclusion", "exclusions")}`}>
         <ul aria-label="Contours retenus">
@@ -924,7 +923,8 @@ export function TakeoffPreparationPage({
 
   function currentStep() {
     return <>
-      {reviewing && heading("launch", "Vérifier et lancer")}
+      {/* The current step already shows this title: kept for the focus and for assistive technologies. */}
+      {reviewing && <h3 id={ids.launch} tabIndex={-1} className="sr-only">Vérifier et lancer</h3>}
       {renderDecisions()}
       {launch.errors}
       {reviewing && <>
@@ -932,8 +932,6 @@ export function TakeoffPreparationPage({
           <StateSign kind="proposed" />{scaleAlert}
           <Button variant="link" size="sm" type="button" onClick={edit("scale")}>Vérifier les échelles</Button>
         </div>}
-        {compact && <p className="text-sm">Sans liste, le métré cherche tous les ouvrages du périmètre. Vous contrôlez chaque quantité
-          avant le chiffrage.</p>}
       </>}
       <section aria-label={reviewing ? "Lancement" : undefined} className="takeoff-prep-launch">
         {reviewing && <>
@@ -948,8 +946,6 @@ export function TakeoffPreparationPage({
               {postesShown && <Button type="button" variant="link" className="h-auto! min-h-11 px-0 align-baseline sm:min-h-0"
                 onClick={() => goTo("postes")}>Choisir les postes</Button>}</span>
           </p> : waiting?.reason && waiting.reason !== launch.held ? <p className="takeoff-prep-sign-line"><StateSign kind="blocking" /><span>{waiting.reason}</span></p> : null}
-          {running && <p className="takeoff-prep-sign-line"><StateSign kind="proposed" />
-            <span>Un métré est en cours. Ce récapitulatif servira au prochain lancement.</span></p>}
           {launch.notices}
           {launch.recovery}
           {launch.destination && <div className="text-sm text-muted-foreground">{launch.destination}</div>}
@@ -965,7 +961,6 @@ export function TakeoffPreparationPage({
               confirmed && method.method ? { ...draft, measurement_method: method.method } : draft, retainedIds, confirmed));
           }} />
         {reviewing && launch.byHand}
-        {reviewing && estimate && <p className="takeoff-prep-note">Une estimation reste une hypothèse.</p>}
       </section>
       {reviewing ? newAnalysis && advanced("launch", newAnalysis) : foot(step)}
     </>;

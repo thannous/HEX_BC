@@ -246,7 +246,6 @@ armyTest(
     );
     const tubeRow = kfoSection.getByRole("row", /^Tube/);
     await expect(tubeRow).toContainText("1,15");
-    await expect(tubeRow).toContainText("Ma préférence");
     await expect(
       ui.screen.getByText("2 modifications non enregistrées", { exact: true }),
     ).toBeVisible();

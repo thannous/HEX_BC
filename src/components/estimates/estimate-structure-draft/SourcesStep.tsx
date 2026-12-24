@@ -66,7 +66,7 @@ export function SourcesStep({
                 </p>
               ) : null}
             </div>
-            {isAssemblyOnlyWeakMode ? (
+            {isAssemblyOnlyWeakMode && draft.nodes.length > 0 ? (
               <Alert variant="warning" className="mt-4">
                 Peu de sources : les lots tirés des seuls ouvrages ne sont pas cochés.
               </Alert>

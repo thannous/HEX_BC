@@ -163,20 +163,18 @@ describe("CostingWorkbookImport, what will be imported", () => {
     answers = [() => success(report()), () => success({ ...report(), confirmed: true, review_tenant_id: undefined })];
     renderImport();
     const page = await preview(user);
-    const notice = "« Importer 2 articles en brouillon » prend tous les articles proposés, filtrés ou non. "
-      + "Écartez les lignes à laisser.";
 
-    expect(page.queryByText(/articles proposés, filtrés ou non/)).not.toBeInTheDocument();
+    expect(page.queryByText(/l’import prend/)).not.toBeInTheDocument();
     expect(page.getByRole("button", { name: "Importer et valider les 2 articles affichés" })).toBeVisible();
 
     const search = page.getByRole("searchbox", { name: "Rechercher un article proposé" });
     await user.type(search, "COUDE");
-    expect(page.getByText(`1 article affiché sur 2. ${notice}`)).toBeVisible();
+    expect(page.getByText("1 article affiché sur 2 : l’import prend les 2.")).toBeVisible();
     // The admin's validation says it takes the rows shown, which a filter narrows.
     expect(page.getByRole("button", { name: "Importer et valider l’article affiché" })).toBeVisible();
 
     const recap = await openRecap(user);
-    expect(recap.getByText("Les filtres de l’aperçu ne changent pas l’import : les 2 articles proposés sont importés.")).toBeVisible();
+    expect(recap.getByText("Les filtres de l’aperçu ne changent pas l’import.")).toBeVisible();
     await user.click(recap.getByRole("button", { name: "Importer 2 articles en brouillon" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     // Every proposed article, whatever the table shows: no selection is sent with the main import.
@@ -191,9 +189,9 @@ describe("CostingWorkbookImport, what will be imported", () => {
 
     const search = page.getByRole("searchbox", { name: "Rechercher un article proposé" });
     await user.type(search, "TUBE");
-    expect(page.getByText(/^1 article affiché sur 2\./)).toBeVisible();
+    expect(page.getByText(/^1 article affiché sur 2 :/)).toBeVisible();
     await user.clear(search);
-    expect(page.queryByText(/affichés? sur 2\./)).not.toBeInTheDocument();
+    expect(page.queryByText(/affichés? sur 2/)).not.toBeInTheDocument();
 
     const recap = await openRecap(user);
     expect(recap.queryByText(/Les filtres de l’aperçu/)).not.toBeInTheDocument();
@@ -299,8 +297,8 @@ describe("CostingWorkbookImport, what will be imported", () => {
     renderImport();
 
     expect(within(importPage()).getByText("Seuls les administrateurs et les ingénieurs peuvent importer un classeur d’articles.")).toBeVisible();
-    // The invitation to choose a file is not said to whom the import is refused.
-    expect(within(importPage()).queryByText(/^L’import crée des brouillons/)).not.toBeInTheDocument();
+    // The import is not offered to whom it is refused.
+    expect(screen.queryByRole("tab", { name: "Articles en brouillon" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Choisir un fichier Excel" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Fichier Excel")).not.toBeInTheDocument();
   });
@@ -309,9 +307,8 @@ describe("CostingWorkbookImport, what will be imported", () => {
     role.current = "engineer";
     renderImport();
 
-    expect(within(importPage()).getByText(
-      "L’import crée des brouillons, sans toucher aux articles du catalogue.",
-    )).toBeVisible();
+    // The tab says what the import creates; the recap says, before the import, what it leaves as it is.
+    expect(screen.getByRole("tab", { name: "Articles en brouillon" })).toBeVisible();
     expect(within(importPage()).queryByText(/Seuls les administrateurs/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Choisir un fichier Excel" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Choisir un fichier Excel" })).toHaveAccessibleDescription(".xlsx ou .xlsm, 20 Mo max.");

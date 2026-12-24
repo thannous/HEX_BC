@@ -284,7 +284,6 @@ export default async function OrderPage({
               validation={naming.data ? needsValidation ? "required" : "done" : undefined}
               sendAction={sendAction}
               sendHistory={sendHistory}
-              sentAsTest={sends.find((send) => send.status === "sent")?.redirected === true}
             />
           ) : sends.length > 0 ? (
             <div className="mt-4">{sendHistory}</div>

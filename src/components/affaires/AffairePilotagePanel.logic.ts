@@ -69,9 +69,6 @@ export type AffairePilotageStructureMode =
     })
   | null;
 
-type ReadyToSendBlockingFlag =
-  NonNullable<AffaireHubFinishLineSummaryResult>["readyToSend"]["blockingFlags"][number];
-
 type SubmissionReadinessSnapshot =
   NonNullable<AffaireHubFinishLineSummaryResult["submissionReadiness"]>;
 
@@ -97,10 +94,6 @@ export function resolveSubmissionReadiness(
     stalePriceDays: readyToSend.stalePriceDays,
     errorMessage: readyToSend.errorMessage,
   };
-}
-
-export function isPdfFinishLineFlag(flag: ReadyToSendBlockingFlag) {
-  return flag.category === "pdf" || flag.key === "no_pdf_generated";
 }
 
 export function describeSubmissionCheck(flag: { key: string; count: number; label: string }) {

@@ -93,7 +93,7 @@ export function SelectionStep({
                   ) : null}
                   {isWeakSignalNode(node) ? (
                     <p className="mt-1 text-xs text-danger">
-                      Tiré des seuls ouvrages, non coché d’office.
+                      Tiré des seuls ouvrages.
                     </p>
                   ) : null}
                 </div>

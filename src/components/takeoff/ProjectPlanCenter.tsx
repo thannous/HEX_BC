@@ -8,7 +8,6 @@ import {
   createPlanSetAction,
   deletePlanSetAction,
 } from "@/app/dashboard/affaires/[projectId]/plans/_actions/plan-sets";
-import { JourneyTextLink } from "@/components/journey/JourneyPage";
 import { EmptyState } from "@/components/layout/empty-state";
 import { formatFileSize } from "@/components/takeoff/PlanFileCard";
 import { PlanInventory } from "./PlanInventory";
@@ -46,7 +45,6 @@ function PlanCenterHead() {
         <th scope="col" data-figure>Plans</th>
         <th scope="col" data-figure className="plan-center-optional">Taille</th>
         <th scope="col" className="plan-center-optional">Modifié</th>
-        <th scope="col">État</th>
         <th scope="col"><span className="sr-only">Gestes</span></th>
       </tr>
     </thead>
@@ -69,7 +67,6 @@ function PlanCenterSkeleton({ slow }: Readonly<{ slow: boolean }>) {
                 <td><Skeleton className="ml-auto h-4 w-12" /></td>
                 <td className="plan-center-optional"><Skeleton className="ml-auto h-4 w-14" /></td>
                 <td className="plan-center-optional"><Skeleton className="h-4 w-20" /></td>
-                <td><Skeleton className="h-4 w-14" /></td>
                 <td><Skeleton className="ml-auto h-4 w-12" /></td>
               </tr>
             ))}
@@ -193,7 +190,6 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
                 ...(totalSizeBytes > 0 ? [formatFileSize(totalSizeBytes)] : []),
               ].join(" · ") : null}
             </span>
-            {leadsToTakeoff ? null : <JourneyTextLink href={takeoffHref}>Suivre les métrés</JourneyTextLink>}
           </>
         }
       >

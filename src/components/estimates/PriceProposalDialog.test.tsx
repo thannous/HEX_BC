@@ -85,7 +85,9 @@ describe("PriceProposalDialog", () => {
     const elbow = screen.getAllByTestId("price-proposal-row").find((entry) => entry.dataset.lineId === id(11))!;
     expect(within(elbow).getByText(/Offre Négoce Fictif réf\. NF-20 du 30\/11\/2026/)).toBeInTheDocument();
     expect(screen.getByText(/Devis accepté « Résidence Fictive » v3/)).toBeInTheDocument();
-    expect(screen.getByText("Aucun prix comparable", { selector: "span, div" })).toBeInTheDocument();
+    const unpriced = screen.getAllByTestId("price-proposal-group").find((group) => group.dataset.group === "none")!;
+    expect(within(unpriced).getAllByText(/Aucun prix comparable/)).toHaveLength(1);
+    expect(within(elbow).queryByText(/Confiance/)).toBeNull();
     expect(onConfirm).not.toHaveBeenCalled();
   });
 

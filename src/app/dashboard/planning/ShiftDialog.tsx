@@ -79,7 +79,9 @@ export function ShiftDialog({
             {person.name} · {days[day]} décembre
           </DialogTitle>
           <DialogDescription>
-            {person.team} · Prévu {notation(shift.plan) || "aucun créneau"} · Présence nette {h(shift.present)}
+            {person.team} · Prévu {notation(shift.plan) || "aucun créneau"}
+            {/* While the hours are allocated, « Total attendu » says it. */}
+            {(plan || !canEdit) && " · Présence nette " + h(shift.present)}
             {shift.absence > 0 && " · Absence " + h(shift.absence)}
           </DialogDescription>
         </DialogHeader>

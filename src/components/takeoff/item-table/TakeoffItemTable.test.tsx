@@ -1108,10 +1108,9 @@ describe("TakeoffItemTable", () => {
     client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items: [fixturePoste(13, "Siphon de sol", { origin: "manual" })],
       listOrigin: "template", readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null))] }));
     renderTable();
-    // Said once, under the table's title, with the list's revision and the way to it.
+    // Said once, under the table's title, with the list's revision.
     const origin = await screen.findByTestId("poste-origine");
-    expect(origin).toHaveTextContent(/^Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer\. Révision \d+ · \d+ postes? · Voir la liste des postes$/);
-    expect(within(origin).getByRole("link", { name: "Voir la liste des postes" }).getAttribute("href")).toMatch(/postes=liste.*#postes-a-mesurer$/);
+    expect(origin).toHaveTextContent(/^Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer\. Révision \d+$/);
     expect(screen.getAllByText(/ne vient pas d’une DPGF/)).toHaveLength(1);
     await screen.findByRole("row", { name: /Siphon de sol/ });
     expect(screen.queryByText("Poste absent de la DPGF")).not.toBeInTheDocument();
@@ -1173,7 +1172,7 @@ describe("TakeoffItemTable", () => {
     expect(client.previewItemRemeasure).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, { kind: "affaire" }, [fixtureItemId(5)], seen);
     expect(preview).toHaveTextContent("Forfait utilisé : celui de Léa Martin");
     // The profile's setting, used as it is: no effort is offered for this request alone (the Mac would refuse another).
-    expect(preview).toHaveTextContent("Réglage de Mon profil : modele-a · effort moyen. La demande l’utilise tel quel.");
+    expect(preview).toHaveTextContent("Réglage de Mon profil : modele-a · effort moyen.");
     expect(within(preview).queryByRole("combobox")).not.toBeInTheDocument();
     expect(preview).toHaveTextContent("Plan RDC");
     expect(preview).toHaveTextContent("1 poste mesuré");

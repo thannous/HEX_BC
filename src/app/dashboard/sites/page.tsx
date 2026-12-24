@@ -28,7 +28,6 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -304,7 +303,6 @@ export default function SitesPage() {
         <DialogContent size="xl" initialFocus={nameFieldRef}>
           <DialogHeader>
             <DialogTitle>{editingId ? "Modifier le chantier" : "Ajouter un chantier"}</DialogTitle>
-            <DialogDescription>Seul le nom est obligatoire.</DialogDescription>
           </DialogHeader>
 
           <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>

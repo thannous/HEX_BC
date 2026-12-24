@@ -29,7 +29,7 @@ export function AffaireSubmissionSummary({ projectId, deadline, documents, onOpe
     { term: "Livrables à confirmer dans le règlement", mono: false, value: <span className="break-words">
       {schedules?.length
         ? `Bordereaux reçus · ${schedules.map((item) => item.fileName).slice(0, 2).join(", ")}${schedules.length > 2 ? ` (+${schedules.length - 2})` : ""}`
-        : "À vérifier dans le règlement"}
+        : "À vérifier"}
       {regulation ? <span className="block text-muted-foreground">{savedCategory(regulation) === "reglement" ? "Règlement" : "Règlement possible"} · {regulation.fileName}</span> : null}
     </span> },
     ...(pendingChecks?.length ? [{ term: "Avant envoi", mono: false, value: <ul>

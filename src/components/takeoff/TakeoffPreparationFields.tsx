@@ -353,7 +353,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
           ? <SourceOutOfDossier source={source} onRemove={() => onChange(removePreparationSource(draft, source.document_id))} />
           : <TakeoffPreparationSourcePreview projectId={projectId} documentId={source.document_id} name={source.document_name} page={source.pages[0]} kind={source.kind} />}
       </div>)}
-      {draft.sources.length === 0 && <p className="text-sm text-muted-foreground">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
+      {draft.sources.length === 0 && <p className="text-sm text-muted-foreground">Aucune pièce disponible.</p>}
       {retainedSources.length > 0 && <PreparationConfirmation label="Je confirme les documents et les pages à analyser"
         checked={retainedSources.every((source) => source.confirmed)} onChange={(confirmed) => {
           const ids = new Set(retainedSources.map((source) => source.document_id));
@@ -450,7 +450,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
             calibration: { ...base, reference_line, measured_span: dimensionSpan(reference_line.points), measured_span_unit: "pdf_points" } } });
           setPointingCalibration(false);
         }} onClose={() => setPointingCalibration(false)} />}
-      <p className="text-xs text-muted-foreground">Pointez la première cote pour la retrouver dans la revue. Vaut pour cette page et cette révision.</p>
+      <p className="text-xs text-muted-foreground">Vaut pour cette page et cette révision.</p>
     </fieldset>}
     {objectives.includes("prepare_purchase") && <PurchaseConventionsFields draft={draft} onChange={onChange} />}
     <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />

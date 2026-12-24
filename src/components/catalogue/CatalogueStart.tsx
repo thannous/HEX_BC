@@ -40,7 +40,7 @@ export function CatalogueStart({ prices, onTemplate, onCreate, workbookHref }: P
           <Button variant="outline" size="md" onClick={onTemplate}>Importer le modèle</Button>
         </Start>
         <Start title="Saisie manuelle" detail={prices ? "Article · fournisseur · tarif" : "Désignation · unité · famille"}>
-          <Button variant="outline" size="md" onClick={onCreate}>{prices ? "Saisir un tarif" : "Ajouter un produit"}</Button>
+          <Button variant="outline" size="md" onClick={onCreate}>{prices ? "Saisir un tarif" : "Ajouter un article"}</Button>
         </Start>
       </ul>
     </RegisterCard>

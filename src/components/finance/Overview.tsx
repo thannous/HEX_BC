@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { after, sum } from "@/lib/finance/metrics";
 import { Chart, cashHelp } from "./Cash";
 import {
-  companySource,
   date,
   eur,
   Figure,
@@ -89,7 +88,7 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
           label="Trésorerie minimale"
           value={eur(min)}
           onClick={() => go("cash")}
-          note={min === null ? "Solde à renseigner" : date(m.lowest.day, true) + " · 13 semaines"}
+          note={min === null ? undefined : date(m.lowest.day, true)}
           alert={gap !== null && gap < 0}
           help={cashHelp(c, m)}
         />
@@ -111,14 +110,9 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
             formula:
               "Résultat d’exploitation réalisé + résultat prévu sur le reste de l’exercice. L’écart compare ce total au budget annuel.",
             detail:
-              eur(c.realized) +
-              " + " +
-              eur(c.remaining) +
-              " · Budget " +
-              eur(c.target) +
-              " · Clôture " +
-              date(c.closing, true),
-            source: companySource,
+              m.result === null
+                ? undefined
+                : eur(c.realized) + " + " + eur(c.remaining) + " · Budget " + eur(c.target) + " · Clôture " + date(c.closing, true),
           }}
         />
         <Figure
@@ -131,7 +125,6 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
               "Part des ventes HT qui devrait rester après les coûts directs de toutes les affaires suivies, avant frais de structure.",
             formula:
               "Somme des marges prévues ÷ somme des ventes HT. Les affaires sont pondérées par leurs ventes.",
-            detail: m.sales ? eur(m.forecast) + " ÷ " + eur(m.sales) + " = " + percent(margin) : undefined,
             source: "Affaires du suivi Rentabilité, tous exercices confondus.",
           }}
         />
@@ -147,13 +140,13 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
                 " net"
               : m.jobs.length
                 ? "Aucune baisse prévue"
-                : "À renseigner"
+                : undefined
           }
           alert={m.decline > 0}
           help={{
             meaning: "Baisse de marge prévue sur les seules affaires en dérive, avant compensation par les gains.",
             formula:
-              "Pour chaque baisse, marge budgétée − marge prévue. Additionner uniquement les pertes. L’écart net inclut aussi les hausses.",
+              "Pour chaque baisse, marge budgétée − marge prévue. L’écart net inclut aussi les hausses.",
             detail: m.losses.length
               ? m.losses
                   .slice(0, 5)
@@ -162,19 +155,16 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
                 " · Gains " +
                 eur(m.forecast - m.budget + m.decline)
               : undefined,
-            source: "Budgets et prévisions HT du suivi Rentabilité.",
           }}
         />
       </Figures>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]">
-        <Chart metrics={m} company={c} more={() => go("cash")} />
+        <Chart metrics={m} company={c} compact />
         <Panel
           title="À examiner"
           help={{
-            meaning: "Points à vérifier à la date de situation.",
             formula:
               "Seuil franchi, soldes clients échus, plus forte baisse de marge, retenues à vérifier sous 30 jours ou sans date, situations à facturer.",
-            source: "Données de toutes les rubriques Finance.",
           }}
         >
           {priorities.length ? (
@@ -220,7 +210,6 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
             formula:
               "Heures signées planifiées ÷ heures productives disponibles, sur les mêmes 90 jours. La marge attendue est saisie séparément.",
             detail: m.load !== null ? num(c.signedHours!) + " h ÷ " + num(c.capacity!) + " h" : undefined,
-            source: companySource,
           }}
         />
         <Figure
@@ -250,8 +239,7 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
               "Le BFR mesure le financement absorbé par le cycle d’exploitation. Une hausse consomme de la trésorerie.",
             formula:
               "Stocks et travaux en cours + créances d’exploitation − dettes d’exploitation. Variation = BFR actuel − BFR précédent.",
-            detail: eur(c.capital) + " − " + eur(c.previousCapital),
-            source: companySource,
+            detail: m.change === null ? undefined : eur(c.capital) + " − " + eur(c.previousCapital),
           }}
         />
       </Figures>

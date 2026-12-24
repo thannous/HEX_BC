@@ -47,7 +47,7 @@ export function TakeoffSendContextNotice({ context, items, className, headingLev
       <div className="space-y-2">
         <Heading className="font-semibold">{SEND_CONTEXT_CHANGED_LABEL}</Heading>
         <p className="text-foreground-secondary">
-          Depuis l’envoi de ce plan au tableau de chiffrage, ce que ses contrôles entre plans ont comparé a changé : {plural(
+          {plural(
             context.item_ids.length, "ligne envoyée est concernée", "lignes envoyées sont concernées")}.{" "}
           {context.item_ids.length > 1 ? "Elles restent telles qu’envoyées." : "Elle reste telle qu’envoyée."}
         </p>

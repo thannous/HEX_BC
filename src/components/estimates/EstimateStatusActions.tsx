@@ -38,7 +38,8 @@ type EstimateEmailDispatchProblem = {
 type EstimateStatusActionsProps = {
   preliminary?: boolean;
   initialBlockers?: InitialDeliveryBlockers;
-  approvalReason?: string;
+  /** The approval card stands under this one and says which rule waits. */
+  approvalBelow?: boolean;
   versionId: string;
   currentStatus: EstimateStatus;
   /** updated_at réel de la version, utilisé comme jeton de concurrence (If-Match). */
@@ -69,7 +70,7 @@ const SEND_ICON = <SendIcon aria-hidden="true" />;
 export function EstimateStatusActions({
   preliminary = false,
   initialBlockers,
-  approvalReason,
+  approvalBelow = false,
   versionId,
   currentStatus,
   updatedAt,
@@ -88,7 +89,7 @@ export function EstimateStatusActions({
     versionId, updatedAt, currentStatus === "draft", initialBlockers
   );
   const displayedError = error ?? (refused
-    ? "Envoi refusé. Corrigez les points bloquants avant de marquer le devis envoyé."
+    ? "Envoi refusé."
     : null);
   const statusChangePendingRef = useRef(false);
 
@@ -371,7 +372,7 @@ export function EstimateStatusActions({
             <EstimateSendBlockerList
               dense
               flags={sendBlockers}
-              approvalReason={approvalReason}
+              approvalBelow={approvalBelow}
               versionId={versionId}
               versionStatus={currentStatus}
               projectId={projectId}

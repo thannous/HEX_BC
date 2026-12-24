@@ -28,6 +28,14 @@
   }
 }
 
+/* A shorter search leaves the chips, then « Effacer les filtres », on its own row: pressing a filter never moves the table. */
+@media (width >= 48rem) {
+  .register > :global(.table-filter-bar) :global(.table-filter-bar__search) {
+    flex-basis: 11rem;
+    min-inline-size: 0;
+  }
+}
+
 .queue {
   display: flex;
   flex-wrap: wrap;
@@ -35,6 +43,11 @@
   gap: var(--space-2) var(--space-4);
   padding: var(--space-2) var(--space-6);
   border-block-end: 1px solid var(--border-subtle);
+}
+
+/* No count was read: no chip can filter, and the note alone says why (« Effacer les filtres » undoes one already on). */
+.queue:not(:has(button > span)) > :not(.queueNote) {
+  display: none;
 }
 
 .queueNote {
@@ -68,9 +81,9 @@
   rotate: 90deg;
 }
 
-/* The name, its client and the favourite share one line: the cell's width bounds them, the client gives way first. */
+/* The name, its client under it, and the favourite beside them: the cell's width bounds them. */
 .nameCell {
-  inline-size: 50%;
+  inline-size: 100%;
   max-inline-size: 0;
 }
 
@@ -83,8 +96,7 @@
 
 .nameLink {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
+  flex-direction: column;
   min-inline-size: 0;
   color: var(--foreground);
   border-radius: var(--radius-tag);
@@ -101,14 +113,31 @@
 }
 
 .name {
-  flex: 0 1 auto;
   font-weight: var(--font-weight-medium);
 }
 
+/* Without a client under it, a long name takes the row's second line. */
+.nameLink > .name:only-child {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .client {
-  flex: 0 100 auto;
-  min-inline-size: 0;
+  font-size: var(--font-size-xs);
   color: var(--muted-foreground);
+}
+
+/* A favourite is the exception: its star is filled and in colour, the others stay quiet until they are pointed at. */
+.nameLine > button[aria-pressed="true"] {
+  border-color: transparent;
+  background: none;
+  color: var(--warning);
+}
+
+.nameLine > button[aria-pressed="false"]:not(:hover, :focus-visible) {
+  color: var(--border-chosen);
 }
 
 .reference,
@@ -124,11 +153,11 @@
 }
 
 .registerTable td.date {
-  padding-inline-start: var(--space-6);
+  padding-inline-start: var(--space-4);
 }
 
 .registerTable tr > th:nth-last-child(2) {
-  padding-inline-start: var(--space-6);
+  padding-inline-start: var(--space-4);
 }
 
 .foldedFacts {

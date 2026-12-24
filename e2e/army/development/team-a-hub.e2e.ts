@@ -70,7 +70,8 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     // The overview now shows the actual assumption in the points list and the plan action in the study tools.
     const points = page.getByRole("region", { name: "Points à traiter", exact: true });
     await expect(points.getByText("Prix fournisseurs à confirmer après la première passe de chiffrage.", { exact: true })).toBeVisible();
-    await expect(points.getByText("À trancher", { exact: true })).toBeVisible();
+    // It is to decide, like every point of the list; only a blocking one is marked.
+    await expect(points.getByText("Bloquant", { exact: true })).toHaveCount(0);
     await expect(studyPanel.getByRole("button", { name: "Voir l’état du métré", exact: true })).toBeVisible();
     // The contextual actions of the affaire are offered in « Chiffrage ».
     await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })

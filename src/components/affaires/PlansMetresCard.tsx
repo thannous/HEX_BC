@@ -55,11 +55,6 @@ const FE_STATUS_BADGE: Record<string, BadgeVariant> = {
 
 const TAKEOFF_CONTINUITY_PAGE_SIZE = 50;
 
-function planSetSentence(source: string | null | undefined, count: number) {
-  const plans = `${count} plan${count > 1 ? "s" : ""}`;
-  return isIntakeSyncedPlanSet(source) ? `${plans} repris du dossier.` : `${plans} disponible${count > 1 ? "s" : ""} pour le métré.`;
-}
-
 async function fetchTakeoffContinuityJobs(
   projectId: string,
   planSetId: string | null
@@ -146,7 +141,7 @@ export function PlansMetresCard({
     return (
       <RegisterCard title="Plans et métrés">
         <EmptyState variant="plain" headingLevel={3} icon={<PanelsTopLeftIcon aria-hidden="true" />}
-          title="Aucun plan" description="Importez des plans PDF pour lancer le métré."
+          title="Aucun plan"
           action={<Link href={`/dashboard/affaires/${projectId}/plans`} className={buttonVariants({ variant: "outline" })}>Ajouter les plans</Link>} />
       </RegisterCard>
     );
@@ -195,7 +190,7 @@ export function PlansMetresCard({
   const content = (
     <div className="space-y-4 text-sm">
       <div className="space-y-2">
-        <p>{planSetSentence(plans.defaultPlanSetSource, plans.defaultPlanSetFileCount ?? plans.planFileCount)}</p>
+        {isIntakeSyncedPlanSet(plans.defaultPlanSetSource) && <p>Plans repris du dossier.</p>}
         {latestJob && badgeVariant && (!inZone || cause) && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {inZone ? null : <Badge variant={badgeVariant}>{latestJob.label}</Badge>}
@@ -216,9 +211,10 @@ export function PlansMetresCard({
       {continuitySnapshot && (
         <div className="space-y-2 border-t border-border-subtle pt-4">
           <p className="font-medium">{continuitySnapshot.title}</p>
-          <p className="text-muted-foreground">{continuitySnapshot.description}</p>
+          {continuitySnapshot.description && <p className="text-muted-foreground">{continuitySnapshot.description}</p>}
           <p>
-            {continuitySnapshot.acquiredCount} acquis · {continuitySnapshot.waitingCount} en attente · {continuitySnapshot.actionRequiredCount} à corriger
+            {([[continuitySnapshot.acquiredCount, "acquis"], [continuitySnapshot.waitingCount, "en attente"], [continuitySnapshot.actionRequiredCount, "à corriger"]] as const)
+              .filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(" · ")}
           </p>
           <ol className="divide-y divide-border-subtle">
             {continuitySnapshot.history.map((entry) => (

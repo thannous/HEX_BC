@@ -43,7 +43,6 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [welcome, setWelcome] = useState(false);
 
   const reload = useCallback(async () => {
     let state = await loadChatGptConnection();
@@ -67,7 +66,6 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
     if (process.env.NODE_ENV === "production" && !isLocalRuntimeBuild()) return;
     setIsLocal(true);
     const query = new URLSearchParams(window.location.search);
-    const connected = query.get("chatgpt") === "connected";
     if (query.get("chatgpt") === "failed")
       setError(chatGptSignInErrorMessage(query.get("chatgpt_error")));
     if (query.has("chatgpt")) {
@@ -80,19 +78,6 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
       );
     }
     void reload()
-      .then((state) => {
-        if (connected && state?.sharing && state.selectedId) {
-          const key = `mergeone-chatgpt-welcome-${state.selectedId}`;
-          try {
-            if (!window.localStorage.getItem(key)) {
-              setWelcome(true);
-              window.localStorage.setItem(key, "shown");
-            }
-          } catch {
-            setWelcome(true);
-          }
-        }
-      })
       .catch(() =>
         setError(
           "Impossible de charger la connexion ChatGPT.",
@@ -132,7 +117,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
             variant="danger"
             action={
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run(reload)}>
-                Réessayer la connexion
+                Réessayer
               </Button>
             }
           >
@@ -185,38 +170,21 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
             {selected?.email || selected?.label || "Aucun compte connecté"}
           </p>
         </div>
-        <Badge
-          variant={connection.sharing ? "success" : "warning"}
-          role="status"
-        >
-          {connection.sharing
-            ? "Forfait activé"
-            : selected?.connected
-              ? "À autoriser"
-              : "Déconnecté"}
-        </Badge>
+        {/* Without an account, or before its plan is allowed, the text already says the state. */}
+        {connection.sharing || (selected && !selected.connected) ? (
+          <Badge
+            variant={connection.sharing ? "success" : "warning"}
+            role="status"
+          >
+            {connection.sharing ? "Forfait activé" : "Déconnecté"}
+          </Badge>
+        ) : null}
       </div>
-
-      {welcome && connection.sharing ? (
-        <Alert variant="success" className="mt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p>Votre forfait ChatGPT est activé.</p>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setWelcome(false)}
-            >
-              Compris
-            </Button>
-          </div>
-        </Alert>
-      ) : null}
 
       {!connection.sharing ? (
         <div className="mt-4 space-y-4">
           {selected?.connected ? (
-            <p className="text-sm text-muted-foreground">
+            <p role="status" className="text-sm text-muted-foreground">
               Autorisez l’utilisation du forfait pour activer ChatGPT.
             </p>
           ) : null}
@@ -252,7 +220,8 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
         className="mt-6 border-t border-border-subtle pt-2"
         contentClassName="space-y-4"
       >
-        {connection.profiles.length > 0 ? (
+        {/* One account, already active, leaves nothing to choose. */}
+        {connection.profiles.length > 1 || (connection.profiles.length === 1 && !selected) ? (
           <div className="space-y-2">
             <FieldLabel htmlFor={`${id}-account`}>Compte ChatGPT</FieldLabel>
             <NativeSelect
@@ -292,7 +261,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
                     const result = accepted(await testChatGptConnection());
                     if (result.success)
                       setMessage(
-                        `Connexion vérifiée avec ${result.model}. Cette vérification a utilisé votre forfait.`,
+                        `Connexion vérifiée avec ${result.model}.`,
                       );
                   })
                 }
@@ -355,7 +324,6 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
                 void run(async () => {
                   const result = accepted(await disconnectChatGpt());
                   await reload();
-                  setWelcome(false);
                   setMessage(
                     result.revocationConfirmed
                       ? "ChatGPT déconnecté. Les fonctions IA reprennent leur configuration habituelle."

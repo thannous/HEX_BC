@@ -1,24 +1,23 @@
 import { describe, expect, it } from "vitest";
 
 import { orderRequestOrigin } from "@/lib/purchase-orders/order-lines";
-import { orderNextStep } from "@/lib/purchase-orders/next-step";
+import { orderNextStepTitle } from "@/lib/purchase-orders/next-step";
 
 // TI-691 (owner's walkthrough of 14/11/2026): the order of an affaire says what comes next and leads back to its request.
-describe("orderNextStep", () => {
+describe("orderNextStepTitle", () => {
   it.each([
-    ["draft", "Envoyer le bon au fournisseur", ["current", "todo", "todo"]],
-    ["sent", "Confirmer la commande", ["done", "current", "todo"]],
-    ["confirmed", "Enregistrer la réception", ["done", "done", "current"]],
-    ["received", "Commande reçue", ["done", "done", "done"]],
-    ["canceled", "Bon annulé", ["todo", "todo", "todo"]],
-  ] as const)("names the step of a %s order", (status, title, states) => {
-    const model = orderNextStep(status);
-    expect([model.title, model.steps.map((step) => step.state)]).toEqual([title, states]);
+    ["draft", "Envoyer le bon au fournisseur"],
+    ["sent", "Confirmer la commande"],
+    ["confirmed", "Enregistrer la réception"],
+    ["received", "Commande reçue"],
+    ["canceled", "Bon annulé"],
+  ] as const)("names the step of a %s order", (status, title) => {
+    expect(orderNextStepTitle(status)).toBe(title);
   });
 
-  it("never says there is nothing left while a remainder is to come", () => {
-    expect(orderNextStep("received", { remaining: true }).detail).not.toContain("Rien d’autre");
-    expect(orderNextStep("sent", { sentAsTest: true }).detail).toMatch(/^Envoi de test : le fournisseur n’a rien reçu/);
+  it("asks for the internal validation first, on a draft only", () => {
+    expect(orderNextStepTitle("draft", true)).toBe("Valider le bon en interne");
+    expect(orderNextStepTitle("sent", true)).toBe("Confirmer la commande");
   });
 });
 

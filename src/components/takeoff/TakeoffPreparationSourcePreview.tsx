@@ -48,7 +48,6 @@ export function TakeoffPreparationSourcePreview({ projectId, documentId, name, p
           <iframe src={url} title={`Aperçu de ${preview.name}`} className="h-80 w-full rounded-tag border-0" />
         </PdfNavigation> :
       <iframe src={preview.url} title={`Aperçu de ${preview.name}${page ? `, page ${page}` : ""}`} className="h-80 w-full rounded-tag border-0" />}
-      {!scoped && <p className="text-xs text-muted-foreground">Les mesures restent à valider.</p>}
     </div>}
   </div>;
 }

@@ -440,7 +440,7 @@ export function DevisList({
         <CardTitle className="flex items-center gap-2 text-sm">
           <PaperclipIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           Documents joints
-          <Badge variant="neutral" size="sm">{items.length}</Badge>
+          {items.length ? <Badge variant="neutral" size="sm">{items.length}</Badge> : null}
         </CardTitle>
         {canManage ? uploadAction : <Badge variant="neutral"><LockIcon aria-hidden="true" />Lecture seule</Badge>}
       </CardHeader>

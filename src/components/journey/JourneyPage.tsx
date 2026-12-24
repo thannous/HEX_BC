@@ -5,17 +5,12 @@ import { ArrowRight } from "lucide-react";
 import { PageHead, type PageHeadProps, type PageTrailItem } from "@/components/layout/page-head";
 import { Disclosure } from "@/components/ui/disclosure";
 
-/** Stage of the affaire journey a screen belongs to, as named on the hub. */
-export type JourneyStageLabel = "Cadrage" | "Étude" | "Remise" | "Achats";
-
 /** A parent page in a head's trail, which always leads back to it. */
 export type JourneyTrailItem = PageTrailItem & { href: string };
 
-/** The head of a journey screen: the shared `PageHead`, with the stage of the journey beside the title. */
-export function JourneyPageHead({ stage, tag, ...head }: Readonly<Omit<PageHeadProps, "titleTestId" | "className"> & {
-  stage?: JourneyStageLabel;
-}>) {
-  return <PageHead {...head} tag={stage ? <><span className="journey-tag">{stage}</span>{tag}</> : tag} />;
+/** The head of a journey screen: the shared `PageHead`. */
+export function JourneyPageHead(head: Readonly<Omit<PageHeadProps, "titleTestId" | "className">>) {
+  return <PageHead {...head} />;
 }
 
 /**

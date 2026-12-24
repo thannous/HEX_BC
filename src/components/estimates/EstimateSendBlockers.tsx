@@ -14,7 +14,7 @@ import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import type { DisplaySendBlocker } from "@/lib/estimates/send-blocker-display";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 import { resolveEstimateReadinessCategoryFromGatingFlagKey } from "@/lib/estimates/readiness";
-import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction } from "@/lib/estimates/send-blocker-remedies";
+import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction, readFlagExplanation, readRegisterInstruction } from "@/lib/estimates/send-blocker-remedies";
 import { isNeverForcedSendBlocker, presentClientSendBlockerFlags, type SendBlockerLine } from "@/lib/estimates/send-blockers";
 import type { EstimateStatus } from "@/lib/estimates/status";
 
@@ -74,12 +74,13 @@ export function EstimateSendBlockers({ flags, lines, ...props }: Readonly<Estima
 
 type DisplayProps = Omit<EstimateSendBlockersProps, "flags" | "lines"> & {
   flags: readonly DisplaySendBlocker[];
-  approvalReason?: string;
+  /** The page's approval card, further down, says which rule waits: the list only leads to it. */
+  approvalBelow?: boolean;
 };
 
 export function EstimateSendBlockerList({
   flags,
-  approvalReason,
+  approvalBelow = false,
   versionId,
   versionStatus,
   projectId = null,
@@ -95,12 +96,8 @@ export function EstimateSendBlockerList({
   onPdfReady,
 }: Readonly<DisplayProps>) {
   const [open, setOpen] = useState(false);
-  const approval = approvalReason && flags.some(flag => flag.key === "rule_violation") ? (
-    <div className="space-y-1 text-xs">
-      <p>{approvalReason}</p>
-      <a href="#approval" className={LINK_CLASS}>Voir la validation interne</a>
-    </div>
-  ) : null;
+  const approval = approvalBelow && flags.some(flag => flag.key === "rule_violation")
+    ? <a href="#approval" className={LINK_CLASS}>Voir la validation interne</a> : null;
   if (dense) {
     return (
       <>
@@ -108,12 +105,13 @@ export function EstimateSendBlockerList({
         {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const { target } = flag;
+          const explanation = readFlagExplanation(flag);
           return (
             <li key={`${flag.key}-${index}`} data-blocker={flag.key}
               className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
               <div className="min-w-0 flex-1 basis-40">
                 <p className="text-sm font-medium text-foreground"><UiText value={flag.label} /></p>
-                <p className="mt-1 text-xs text-foreground-secondary"><UiText value={flag.description} /></p>
+                {explanation ? <p className="mt-1 text-xs text-foreground-secondary"><UiText value={explanation} /></p> : null}
               </div>
               {target?.kind === "lines" ? (
                 <EstimateSendBlockerLineScope target={target} versionId={versionId} onShowLine={onShowLine} />
@@ -152,13 +150,15 @@ export function EstimateSendBlockerList({
         {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const registerAction = formatSendBlockerRegisterAction(flag);
+          const instruction = readRegisterInstruction(registerAction, Boolean(projectId));
+          const explanation = readFlagExplanation(flag);
           const { target } = flag;
           return (
             <li key={`${flag.key}-${index}`} className="py-2 text-foreground">
               <p className="text-sm font-semibold">
                 <UiText value={flag.label} />
               </p>
-              <p className="mt-1 text-xs text-foreground-secondary"><UiText value={flag.description} /></p>
+              {explanation ? <p className="mt-1 text-xs text-foreground-secondary"><UiText value={explanation} /></p> : null}
               {category === "pdf" ? (
                 <div className="mt-2">
                   <EstimatePdfDownloadButton
@@ -173,7 +173,7 @@ export function EstimateSendBlockerList({
                 </div>
               ) : registerAction ? (
                 <div className="mt-2 space-y-1">
-                  <p className="text-xs font-medium text-primary">{registerAction}</p>
+                  {instruction ? <p className="text-xs text-foreground-secondary">{instruction}</p> : null}
                   {projectId ? (
                     <Link href={buildSendBlockerRegisterHref(projectId, flag)} className={LINK_CLASS}>
                       Registre de l’affaire

@@ -64,7 +64,6 @@ export function ExclusionReasonDialog({
             rows={3}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Indiquer le motif d'exclusion…"
             maxLength={500}
             required
           />

@@ -101,7 +101,7 @@ it("tells a validator how many ouvrages wait and opens the library on them", asy
     expect(markup).toContain("7 ouvrages attendent une validation");
     expect(markup).toContain("Tant qu’ils ne sont pas validés, ils ne peuvent pas entrer dans un devis.");
     expect(markup).toMatch(
-      /<a [^>]*href="\/dashboard\/estimates\/assemblies\?statut=a-valider"[^>]*>Ouvrir les ouvrages à valider<\/a>/,
+      /<a (?=[^>]*aria-label="Ouvrir les ouvrages à valider")[^>]*href="\/dashboard\/estimates\/assemblies\?statut=a-valider"[^>]*>Ouvrir<\/a>/,
     );
     listed.awaitingReview = 1;
     const single = await render();

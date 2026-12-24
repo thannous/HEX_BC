@@ -7,6 +7,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { dpgfSummary } from "@/lib/estimates/review/before-send-summary";
+import { readFlagExplanation } from "@/lib/estimates/send-blocker-remedies";
 import { studyCounts, type Study, type StudyRow } from "@/lib/estimates/review/study";
 import { readNote, saveNote, studyScope } from "./study-notes";
 import { StudySales } from "./StudySales";
@@ -46,7 +47,7 @@ function Finish({ study, result, focus, show, full }: Pick<Props, "study" | "res
       !study.blockers.length ? <p>Aucun blocage signalé lors de la dernière vérification.</p> :
       study.blockers.map(blocker => <div key={blocker.key} className="rounded-control border border-border p-2">
         <strong className="text-danger">{blocker.label}</strong>
-        <p>{blocker.description}</p>
+        {readFlagExplanation(blocker) && <p>{blocker.description}</p>}
         {blocker.target?.lines.length ? <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
           {blocker.target.lines.map(line => <Button key={line.id} variant="link" type="button"
             className="max-w-full whitespace-normal text-left underline" onClick={() => focus(line.id)}>{line.title}</Button>)}

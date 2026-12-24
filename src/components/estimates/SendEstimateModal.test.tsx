@@ -63,7 +63,7 @@ describe("SendEstimateModal", () => {
 
   // TI-691: a send redirected to the test mailbox must not read as a send to the client.
   it.each([
-    [false, { title: "Devis envoyé", description: "L'envoi du devis est confirmé." }],
+    [false, { title: "Devis envoyé" }],
     [true, { title: "Envoi de test", description: "Le devis est parti vers la boîte de test : client@test.com n’a rien reçu." }],
   ])("confirms a send redirected: %s as what the client received", async (redirected, toast) => {
     const user = userEvent.setup();

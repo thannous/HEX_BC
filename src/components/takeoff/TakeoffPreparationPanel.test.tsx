@@ -730,7 +730,7 @@ await waitFor(() => expect(actions.triage).toHaveBeenCalledWith(expect.objectCon
     await waitFor(() => expect(onLaunch).toHaveBeenLastCalledWith(5, 1));
     expect(actions.save).not.toHaveBeenCalled();
     expect(actions.confirm).toHaveBeenLastCalledWith({ projectId: PROJECT_ID, expectedRevision: 5, combineIdenticalPlans: true });
-    expect(screen.getByText("Conserve vos réponses et ouvre une nouvelle préparation.")).toBeInTheDocument();
+    expect(screen.getByText("Conserve vos réponses.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Préparer une nouvelle analyse" }));
     await waitFor(() => expect(actions.save).toHaveBeenCalledTimes(1));

@@ -6,13 +6,11 @@ import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
-import { NotFilled } from "@/components/ui/not-filled";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import type { AffaireHubMarginAnalysisResult, AffaireHubMarginCardData } from "@/lib/affaires/server";
 import { formatDecimal, formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
-
-import { missingPricesLabel } from "./missing-prices";
+import { cn } from "@/lib/utils";
 
 const MARGIN_THRESHOLDS = { good: 25, fair: 15 } as const;
 
@@ -33,16 +31,17 @@ function MarginGlobalSummary({
   global: NonNullable<AffaireHubMarginAnalysisResult>["global"];
   missingPrices: number;
 }) {
+  // Prices missing: « Résumé financier », above, says the margin is not shown and how many prices it waits for.
   const unknown = missingPrices > 0;
+  const adjusted = global.globalCoefficient !== 1 || global.discountCents > 0;
+  if (unknown && !adjusted) return null;
   return (
     <div className="space-y-4">
-      <KeyFigureGrid label="Marge globale">
-        <KeyFigure label="Marge globale" tone={TIER_TONE[getMarginTier(global.marginPercent)]}
-          value={unknown ? null : formatPercent(global.marginPercent)} note={unknown ? missingPricesLabel(missingPrices) : undefined} />
-        <KeyFigure label="Montant de marge" value={unknown ? null : formatEUR(global.marginEurCents)} />
-        {/* « ×1,000 » beside missing prices would read as no margin at all. */}
-        {unknown ? null : <KeyFigure label="Coeff. de marge" value={`×${formatDecimal(global.marginMultiplier, 3)}`} />}
-      </KeyFigureGrid>
+      {unknown ? null : <KeyFigureGrid label="Marge globale">
+        <KeyFigure label="Marge globale" tone={TIER_TONE[getMarginTier(global.marginPercent)]} value={formatPercent(global.marginPercent)} />
+        <KeyFigure label="Montant de marge" value={formatEUR(global.marginEurCents)} />
+        <KeyFigure label="Coeff. de marge" value={`×${formatDecimal(global.marginMultiplier, 3)}`} />
+      </KeyFigureGrid>}
 
       {/*
         EST-E26 (T6, étape 11) : coefficient global et remise affichés à part.
@@ -50,8 +49,8 @@ function MarginGlobalSummary({
         faisait lire comme de la marge. La « Vente HT » ci-dessous les inclut
         (elle est nette, donc égale au total du devis).
       */}
-      {global.globalCoefficient !== 1 || global.discountCents > 0 ? (
-        <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-border-subtle pt-4 text-xs text-muted-foreground">
+      {adjusted ? (
+        <div className={cn("flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground", !unknown && "border-t border-border-subtle pt-4")}>
           {global.globalCoefficient !== 1 ? (
             <span>
               Coefficient global{" "}
@@ -86,7 +85,8 @@ function MarginSectionTable({
   if (sections.length === 0) {
     return <p className="text-sm text-muted-foreground">Aucune section disponible.</p>;
   }
-  const cost = (value: string) => missingPrices > 0 ? <NotFilled label="Prix d’achat manquants" /> : value;
+  // Without every purchase price, a cost or a margin by lot would be false: the summary above says it once.
+  const known = missingPrices === 0;
 
   return (
     <div>
@@ -97,10 +97,10 @@ function MarginSectionTable({
           <thead>
             <tr>
               <th scope="col">Lot / Section</th>
-              <th scope="col" data-figure data-fold-below="48">Coût</th>
+              {known ? <th scope="col" data-figure data-fold-below="48">Coût</th> : null}
               <th scope="col" data-figure>Vente HT</th>
-              <th scope="col" data-figure data-fold-below="36">Marge €</th>
-              <th scope="col" data-figure>Marge %</th>
+              {known ? <th scope="col" data-figure data-fold-below="36">Marge €</th> : null}
+              {known ? <th scope="col" data-figure>Marge %</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -111,12 +111,10 @@ function MarginSectionTable({
                     {section.sectionTitle}
                   </Link>
                 </th>
-                <td data-figure data-fold-below="48">{cost(formatEUR(section.costCents))}</td>
+                {known ? <td data-figure data-fold-below="48">{formatEUR(section.costCents)}</td> : null}
                 <td data-figure>{formatEUR(section.saleCents)}</td>
-                <td data-figure data-fold-below="36">{cost(formatEUR(section.marginEurCents))}</td>
-                <td data-figure className={missingPrices > 0 ? undefined : TIER_TEXT[getMarginTier(section.marginPercent)]}>
-                  {cost(formatPercent(section.marginPercent))}
-                </td>
+                {known ? <td data-figure data-fold-below="36">{formatEUR(section.marginEurCents)}</td> : null}
+                {known ? <td data-figure className={TIER_TEXT[getMarginTier(section.marginPercent)]}>{formatPercent(section.marginPercent)}</td> : null}
               </tr>
             ))}
           </tbody>

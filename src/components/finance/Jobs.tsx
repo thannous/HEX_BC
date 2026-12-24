@@ -152,10 +152,7 @@ function Details({
         <Productivity key={JSON.stringify(job.production)} job={job} />
       ) : (
         <Panel title="Rendement de pose">
-          <p className={muted}>
-            Renseignez la production pour simuler une autre cadence.
-          </p>
-          <Button variant="link" className="mt-4" onClick={() => edit({ kind: "jobs", item: job, source })}>
+          <Button variant="link" onClick={() => edit({ kind: "jobs", item: job, source })}>
             Renseigner la production
           </Button>
         </Panel>
@@ -172,41 +169,36 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
   const options = sources?.filter(
     (s) => !tracked.has(s.id) && s.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const source = "Suivis renseignés dans Rentabilité. Un même chantier ne doit figurer qu’une fois.";
   return (
     <>
       <Figures>
         <Figure
           label="Marchés suivis HT"
           value={eur(m.sales || null)}
-          note={m.jobs.length + (m.jobs.length === 1 ? " affaire suivie" : " affaires suivies")}
+          note={m.jobs.length ? m.jobs.length + (m.jobs.length === 1 ? " affaire suivie" : " affaires suivies") : undefined}
           help={{
             meaning: "Valeur des ventes retenue pour le suivi des chantiers.",
             formula: "Somme des marchés HT suivis, avenants signés compris. Les devis non repris sont exclus.",
-            source,
           }}
         />
         <Figure
           label="Marge à terminaison"
           value={eur(m.sales ? m.forecast : null)}
-          note={"Budget · " + eur(m.sales ? m.budget : null)}
+          note={m.sales ? "Budget · " + eur(m.budget) : undefined}
           help={{
             meaning: "Résultat prévu des chantiers avant frais de structure.",
             formula: "Marchés suivis HT − coûts déjà réalisés et restant à engager, pour chaque poste.",
-            detail: eur(m.sales) + " − " + eur(m.sales - m.forecast),
-            source,
+            detail: m.sales ? eur(m.sales) + " − " + eur(m.sales - m.forecast) : undefined,
           }}
         />
         <Figure
           label="Écart de marge"
           value={m.sales ? signed(m.forecast - m.budget) : "—"}
-          note={m.sales ? eur(m.decline) + " de baisse avant compensation" : "Aucun budget saisi"}
+          note={m.sales ? eur(m.decline) + " de baisse avant compensation" : undefined}
           alert={m.budget > m.forecast}
           help={{
             meaning: "Écart net des affaires incluant les améliorations et les pertes.",
             formula: "Marge à terminaison − marge au budget initial ajusté des avenants signés.",
-            detail: eur(m.forecast) + " − " + eur(m.budget),
-            source,
           }}
         />
       </Figures>
@@ -218,10 +210,9 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
           </Button>
         }
         help={{
-          meaning: "Les plus fortes baisses figurent en premier. Sélectionnez une affaire pour ouvrir ses coûts.",
+          meaning: "Les plus fortes baisses figurent en premier. Un même chantier ne doit figurer qu’une fois.",
           formula:
             "Taux = marge divisée par ventes HT. Écart en points = variation de marge divisée par ventes HT, multipliée par 100.",
-          source,
         }}
       >
         {m.jobs.length ? (
@@ -251,7 +242,7 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
             ))}
           </Table>
         ) : (
-          <p className={muted}>Aucune affaire suivie.{sources?.length ? " Reprenez-en une ci-dessous." : ""}</p>
+          <p className={muted}>Aucune affaire suivie.</p>
         )}
       </Panel>
       {selected && (

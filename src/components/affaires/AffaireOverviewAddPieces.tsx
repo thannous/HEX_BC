@@ -22,11 +22,10 @@ export function AffaireOverviewAddPieces({ projectId, canAddPieces, manualEstima
 }) {
   const sources = useAffairePieceSources(projectId);
   if (!canAddPieces) {
-    return <div className="affaire-stage"><h3>Pièces du dossier</h3><p>Aucune pièce n’a encore été ajoutée à l’affaire.</p></div>;
+    return <div className="affaire-stage"><p>Aucune pièce n’a encore été ajoutée à l’affaire.</p></div>;
   }
   return (
-    <div className="affaire-stage affaire-overview-add" data-active={sources.dragActive || undefined} {...sources.dropTarget}>
-      <h3>Ajouter les pièces</h3>
+    <div role="group" aria-label="Ajouter les pièces" className="affaire-stage affaire-overview-add" data-active={sources.dragActive || undefined} {...sources.dropTarget}>
       <p>{sources.dragActive ? "Relâchez pour importer vos pièces." : "Glissez les pièces, un dossier ou un ZIP ici."}</p>
       <div className="affaire-stage-actions">
         <Button onClick={sources.openFilePicker}><Plus aria-hidden="true" />Ajouter des pièces</Button>

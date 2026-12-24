@@ -135,7 +135,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
   const found = result !== null && (result.proposals.length > 0 || result.questions.length > 0);
 
   return <section aria-labelledby={`${id}-title`} className="takeoff-prep-assist">
-    <h3 id={`${id}-title`} className="takeoff-prep-aside-title">Assistance au cadrage</h3>
+    <h3 id={`${id}-title`} className="sr-only">Assistance au cadrage</h3>
     <label className="grid gap-1 text-sm"><span className="font-medium">{draft.scope.instruction ? "Précision pour l’assistant" : "Consigne pour le métré"}</span>
       <Textarea maxLength={2000} value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Ex. Pas de locaux techniques."
         disabled={disabled || busy} className="min-h-20 px-4 py-2" /></label>

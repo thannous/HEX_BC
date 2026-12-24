@@ -23,8 +23,6 @@ export function PriceBookCsvImport(props: Readonly<PriceBookCsvImportProps>) {
         showProgress={workflow.showProgress}
         progress={workflow.progress}
         hasRows={workflow.hasRows}
-        rowsCount={workflow.rows.length}
-        autoMappedCount={workflow.autoMappedCount}
         sourceColumns={workflow.sourceColumns}
         mapping={workflow.mapping}
         canValidate={workflow.canValidate}

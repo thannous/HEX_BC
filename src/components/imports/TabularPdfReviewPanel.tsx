@@ -230,7 +230,7 @@ export function TabularPdfReviewPanel({
                       {table.title || `Tableau page ${table.source_page}`}
                     </p>
                     <Badge size="sm">
-                      p.{table.source_page} · tableau {table.table_index + 1}
+                      {table.title ? `p.${table.source_page} · ` : ""}tableau {table.table_index + 1}
                     </Badge>
                     <Badge size="sm">
                       {plural(table.row_count, "ligne", "lignes")}

@@ -89,12 +89,10 @@ describe("IntakeDocumentPreview", () => {
     render(<IntakeDocumentPreview projectId={PROJECT} document={dossierDocument("Réseaux.dxf", "image/vnd.dxf")} />);
     await screen.findByTestId("cad-preview");
     expect(cad.props?.canManage).toBe(false);
-    expect(screen.getByRole("button", { name: "Agrandir le document" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Agrandir" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Agrandir le document" })).toBeNull();
 
     act(() => cad.props?.onEnlargeableChange?.(true));
-    expect(screen.getByRole("button", { name: "Agrandir le document" })).toBeEnabled();
-    await userEvent.click(screen.getByRole("button", { name: "Agrandir" }));
+    await userEvent.click(screen.getByRole("button", { name: "Agrandir le document" }));
     expect(screen.getByTestId("cad-preview")).toHaveAttribute("data-expanded", "true");
     // The large view is the drawing's: the dialog of the other formats stays closed.
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -115,7 +113,7 @@ describe("IntakeDocumentPreview", () => {
     expect(fetchMock).toHaveBeenCalledWith(ENDPOINT, expect.objectContaining({ cache: "no-store" }));
     expect(screen.queryByTestId("cad-preview")).toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: "Agrandir" }));
+    await userEvent.click(screen.getByRole("button", { name: "Agrandir le document" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Aperçu de la pièce du dossier.");
   });
 });

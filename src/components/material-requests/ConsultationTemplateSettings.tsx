@@ -87,7 +87,6 @@ export function ConsultationTemplateSettings() {
     <PageSection
       id={CONSULTATION_TEMPLATE_ANCHOR}
       title="Message de consultation"
-      description="Vous seul voyez ce modèle."
       className="scroll-mt-20"
     >
       {load.status !== "ready" ? (

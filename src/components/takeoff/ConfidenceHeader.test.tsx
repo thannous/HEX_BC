@@ -21,7 +21,7 @@ describe("ConfidenceHeader", () => {
       is_excluded: true, exclusion_reason: "À vérifier" };
     render(<ConfidenceHeader items={[pending, line("y", 0.1, { outline_answer: "a" })]} />);
     expect(screen.getByRole("heading", { name: "Confiance de la lecture" })).toBeVisible();
-    expect(screen.getAllByText("1 ligne")).toHaveLength(2);
+    expect(screen.getAllByText("1 ligne")).toHaveLength(1);
     expect(screen.getByText("1 ouvrage ajouté en revue, sans niveau de confiance.")).toBeVisible();
   });
 

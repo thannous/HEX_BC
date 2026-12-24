@@ -938,7 +938,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
         workshop?.panels.set("settings", true);
       }} />}
     <div className="flex flex-wrap gap-2 empty:hidden">
-      {workshop || !scaleWarning ? <Badge variant={scaleStatus === "unverified" ? "warning" : "neutral"}>
+      {/* An unverified scale is said by its warning; the workshop's badge then only adds the ratio read. */}
+      {!scaleWarning || (workshop && geometryDenominator) ? <Badge variant={scaleStatus === "unverified" ? "warning" : "neutral"}>
         Échelle {geometryDenominator ? `1/${formatDenominator(geometryDenominator)} ` : ""}{SCALE_LABELS[scaleStatus]}
       </Badge> : null}
       {page?.reading.detection ? <Badge variant="info">Détection {Math.round(page.reading.detection * 100)} %</Badge> : null}
@@ -1150,7 +1151,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       {sourcePdf ?? <>
         <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto" : "flex min-w-0 flex-col gap-4"}>
           {settings}
-          {toggles(false)}
+          {/* No scale, no network: the scale's warning just above says why. */}
+          {scaleWarning && !drawnLetters && !networks.length && !surfaces.length ? null : toggles(false)}
           <p className="text-xs text-muted-foreground" aria-live="polite">{shownCount && `${shownCount} éléments affichés`}</p>
         </div>
         <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2"}>

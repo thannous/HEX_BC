@@ -21,7 +21,7 @@ import { registerSourceIds } from "@/lib/affaires/register-answer";
 import { RegisterDocumentActions } from "./RegisterDocumentActions";
 import type { AffaireRegisterCardProps, PendingTransition } from "./registerTypes";
 import {
-  formatDateTime, getEntryContextSummary, getEntryContextTags, getEntryStatusLabel,
+  formatDateTime, getEntryContextSummary, getEntryContextTags,
   getEntryStatusPanel, getEntryStatusActions, getRegisterEntryImpact,
 } from "./registerViewModel";
 
@@ -69,7 +69,7 @@ function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove,
       </div>
     </div>
     <h3 className="reg-title">{entry.text}</h3>
-    <p className="text-sm text-foreground-secondary">{getEntryContextSummary(entry)}</p>
+    {entry.scopeType !== "project" && <p className="text-sm text-foreground-secondary">{getEntryContextSummary(entry)}</p>}
     {sources?.map(source => <a key={source.documentId} className="block text-sm text-primary underline" href={intakeHref(projectId, source.documentId)}>
       {source.fileName}</a>)}
     {entry.priorEntryId && <a className="text-sm text-primary underline"
@@ -81,7 +81,6 @@ function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove,
       {briefContext?.assumptions?.length ? <ul className="list-disc pl-4">
         {briefContext.assumptions.map(text => <li key={text}>{text}</li>)}
       </ul> : <p>Aucune hypothèse dans le brief actuel.</p>}
-      <p>Indiquez dans la décision quelle formulation fait foi.</p>
     </div>}
     {entry.resolution && <div className="reg-evidence">
       <strong>Réponse retenue</strong>
@@ -104,11 +103,12 @@ function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove,
         : <p key={id}>Pièce à vérifier dans le dossier</p>)}
     </div>}
     {decideDocument && <Disclosure className="reg-rules" label="Vérifier les pièces exigées au règlement">
-      {briefContext?.documents ? <ConsultationRulesCheck projectId={projectId} documents={briefContext.documents} /> : <p>Inventaire indisponible.</p>}
+      {briefContext?.documents ? <ConsultationRulesCheck titled={false} projectId={projectId} documents={briefContext.documents} /> : <p>Inventaire indisponible.</p>}
     </Disclosure>}
-    {(!decideDocument || entry.status !== "open" || panel.note) &&
+    {/* The point's state alone is already said above its title. */}
+    {panel && (!decideDocument || entry.status !== "open" || panel.note) &&
       <div className="grid gap-1 text-sm"><strong>{panel.title}</strong>
-        {panel.description && <p className="text-foreground-secondary">{panel.description}</p>}
+        <p className="text-foreground-secondary">{panel.description}</p>
         {panel.note && <p><strong>{panel.note.label} · </strong>{panel.note.value}</p>}
       </div>}
     {!isReadOnly && <div role="group" aria-label="Actions de statut" className="grid gap-2">
@@ -124,14 +124,13 @@ function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove,
           action.key === "clarify_with_client" ? MessageSquare : RotateCcw;
         return <Button variant="ghost" key={action.key} type="button" className={decideDocument ? "reg-extra" : "reg-action"}
           data-action={action.key} disabled={isMutationPending} onClick={() => onOpenTransitionDialog(action.transition, answer)}>
-          <Icon aria-hidden /><span>{action.label}{" "}<small className={decideDocument ? "sr-only" : undefined}>{action.description}</small></span><ChevronRight aria-hidden />
+          <Icon aria-hidden /><span>{action.label}{action.description && <>{" "}<small className={decideDocument ? "sr-only" : undefined}>{action.description}</small></>}</span><ChevronRight aria-hidden />
         </Button>;
       })}
     </div>}
     <Disclosure className="reg-trace" label="Constat initial et traçabilité">
       <DefinitionList items={[
         { term: "Sévérité", value: AFFAIRE_REGISTER_SEVERITY_LABELS[entry.severity], mono: false },
-        { term: "Statut", value: getEntryStatusLabel(entry), mono: false },
         ...getEntryContextTags(entry).map(tag => ({ term: tag.label, value: <span className="inline-block max-w-[min(16rem,48cqi)] text-start wrap-anywhere">{tag.value}</span>, mono: false })),
         { term: "Mis à jour", value: formatDateTime(entry.updatedAt) },
         ...(entry.updatedByName ? [{ term: "Par", value: <span className="inline-block max-w-[min(16rem,48cqi)] wrap-anywhere">{entry.updatedByName}</span>, mono: false }] : []),

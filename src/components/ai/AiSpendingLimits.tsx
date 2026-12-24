@@ -63,24 +63,24 @@ export function AiSpendingLimits({ state, onSaved }: {
   }
 
   return <PageSection variant="plain" headingLevel={3} title="Plafonds de ma clé API"
-    description="Plafond par demande, en euros. Un lot partage le sien entre ses pièces ; les traitements en cours gardent le leur.">
+    description="Plafond par demande. Un lot partage le sien entre ses pièces ; les traitements en cours gardent le leur.">
     <div className="@container">
     <div className="grid grid-cols-2 gap-x-6 gap-y-4 @md:grid-cols-3">
       {kinds.map(kind => {
         const cents = parseCeilingCents(fields[kind]);
         const fieldId = `${id}-${kind}`;
+        // The conversion is said while an amount changes; its rate stays in the help.
+        const note = cents === null ? "Saisissez un montant positif en euros avec deux décimales au maximum."
+          : cents !== saved[kind] ? "Soit " + formatUsdCeiling(usdCentsForEuros(cents) * NANO_USD_PER_CENT) : null;
         return <div key={kind} className="min-w-0 space-y-2">
           <FieldLabel htmlFor={fieldId}>{labels[kind]}</FieldLabel>
           <div className="flex items-center gap-2">
             <Input id={fieldId} inputMode="decimal" disabled={busy || !offerId} className="w-full tabular-nums"
-              aria-invalid={cents === null} aria-describedby={fieldId + "-conversion"}
+              aria-invalid={cents === null} aria-describedby={note ? fieldId + "-conversion" : undefined}
               value={fields[kind]} onChange={event => change({ ...fields, [kind]: event.currentTarget.value })} />
             <span aria-hidden="true">€</span>
           </div>
-          <p id={fieldId + "-conversion"} className="text-xs text-muted-foreground tabular-nums">
-            {cents === null ? "Saisissez un montant positif en euros avec deux décimales au maximum."
-              : "Soit " + formatUsdCeiling(usdCentsForEuros(cents) * NANO_USD_PER_CENT)}
-          </p>
+          {note && <p id={fieldId + "-conversion"} className="text-xs text-muted-foreground tabular-nums">{note}</p>}
         </div>;
       })}
     </div>
@@ -96,7 +96,8 @@ export function AiSpendingLimits({ state, onSaved }: {
     </div>
     <div className="mt-4 flex flex-wrap items-center gap-4">
       <Button type="button" variant="outline" disabled={!valid || !dirty || busy} loading={busy} onClick={() => void save()}>Enregistrer les plafonds</Button>
-      <Button type="button" variant="ghost" disabled={busy || !offerId} onClick={() => change(valuesOf(DEFAULT_AI_CEILINGS))}>Rétablir 5 € partout</Button>
+      {kinds.some(kind => parseCeilingCents(fields[kind]) !== DEFAULT_AI_CEILINGS[kind]) &&
+        <Button type="button" variant="ghost" disabled={busy || !offerId} onClick={() => change(valuesOf(DEFAULT_AI_CEILINGS))}>Rétablir 5 € partout</Button>}
       {dirty && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setDraft(null); setError(null); }}>Annuler</Button>}
       {confirmed && <span role="status" className="text-sm">Plafonds enregistrés.</span>}
       {error && <span role="alert" className="text-sm text-danger">{error}</span>}

@@ -73,7 +73,7 @@ export function TakeoffPlanAreas({ projectId, plans, sources = plans, areas, dis
   });
   return <section className="space-y-4" aria-label="Zones délimitées sur plan">
     <h4 className="text-sm font-semibold">Zones délimitées sur plan</h4>
-    <p className="takeoff-prep-note">Un tracé ne limite que sa page ; les autres pages de mesure sont prises en entier, hors exclusions.</p>
+    {plans.length > 0 && <p className="takeoff-prep-note">Un tracé ne limite que sa page ; les autres pages de mesure sont prises en entier, hors exclusions.</p>}
     {areas.length > 0 && <ul className="space-y-2">
       {areas.map((area) => {
         const plan = plans.find((candidate) => candidate.document_id === area.document_id);
@@ -143,8 +143,7 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
     <DialogContent size="plan">
       <DialogHeader>
         <DialogTitle>Délimiter une zone sur le plan</DialogTitle>
-        <DialogDescription>{instruction && <strong className="block wrap-anywhere">{instruction.text}</strong>}
-          Placez les sommets, puis retenez le périmètre de cette page.</DialogDescription>
+        {instruction && <DialogDescription className="wrap-anywhere font-semibold">{instruction.text}</DialogDescription>}
       </DialogHeader>
       <div className="grid gap-4 sm:grid-cols-3">
         <label className="min-w-0 space-y-1 text-sm"><span>Plan</span>

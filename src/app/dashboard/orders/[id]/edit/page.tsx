@@ -387,7 +387,6 @@ export default function EditOrderPage() {
 
     if (response.status === 409) {
       setRevisionConflict(true);
-      setFormError("Cette commande a changé depuis votre ouverture. Rechargez-la et relisez les lignes avant de réappliquer vos modifications.");
       return;
     }
 
@@ -452,7 +451,7 @@ export default function EditOrderPage() {
           ) : null}
           {items.some((item) => item.fromRequest) ? (
             <p className="mb-4 text-sm text-muted-foreground">
-              Les prix viennent du devis retenu. Ajoutez ici le port ou une remise.
+              Les prix viennent du devis retenu.
             </p>
           ) : null}
           <OrderDocumentViewport className="max-w-[210mm]" label={`Bon de commande ${reference} en cours de modification`}>
@@ -506,7 +505,7 @@ export default function EditOrderPage() {
             <Alert variant="warning" className="mb-4" action={(
               <Button type="button" size="sm" variant="outline" onClick={() => window.location.reload()}>Recharger la commande</Button>
             )}>
-              <AlertTitle>Relecture nécessaire</AlertTitle>
+              <AlertTitle>Cette commande a changé depuis votre ouverture.</AlertTitle>
               <AlertDescription>
                 Recharger remplacera votre saisie par la dernière version enregistrée.
               </AlertDescription>

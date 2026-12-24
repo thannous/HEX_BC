@@ -657,8 +657,6 @@ export function AffaireHub({
     useDirectNavigation({
       projectId, activeSection, takeoffEnabled, liveDossier, isReadOnlyReview, showImportFlow, detailsOpen, takeoffDetails,
       hasContent: Boolean(takeoffContent), takeoffZone: takeoffZone ?? null, selectGuardedSection, takeoffZoneFocusRequest,
-      briefOutdated: Boolean(intakeWorkspace?.briefOutdated), hasWaitingPieces: waitingPieceNames.length > 0,
-      hasPlans: (plansSummary?.planFileCount ?? 0) > 0,
     });
   const toast = useToast();
   const { isExpert } = useUiMode();
@@ -719,6 +717,7 @@ export function AffaireHub({
     if (shownCreatedToastProjectIds.has(projectId)) return;
 
     shownCreatedToastProjectIds.add(projectId);
+    // The banner says itself that the affaire is created.
     if (
       shouldShowAffaireCreatedOnboardingBanner({
         showOnboardingBanner: true,
@@ -727,6 +726,7 @@ export function AffaireHub({
       })
     ) {
       setShowOnboardingBanner(true);
+      return;
     }
     toast.success({
       title: "Affaire créée !",
@@ -1311,7 +1311,8 @@ export function AffaireHub({
           }}
         />
       ) : null}
-      <IntakeUploadFeedback feedback={uploadFeedback} />
+      {/* The dossier's own list says each file being added. */}
+      {sharedDossier && !showImportFlow && activeSection === "dossier" && !detailsOpen ? null : <IntakeUploadFeedback feedback={uploadFeedback} />}
       <FolderInput.Provider value={canUseDeposits && isFreshStartState
         ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
       <AffaireWorkbench>
@@ -1338,7 +1339,6 @@ export function AffaireHub({
         ) : null}
         {!showImportFlow && ((isFreshStartState && activeSection === "register") || ((isFreshStartState || !summary.currentVersion) && activeSection === "submission")) ? <section aria-label={activeSection === "register" ? "Suivi du dossier" : "Préparation de la remise"}>
           <EmptyState variant="card" headingLevel={2} title={activeSection === "register" ? "Aucun point à traiter" : "Aucun devis à remettre"}
-            description={activeSection === "submission" ? "Le devis n’est pas encore chiffré." : undefined}
             action={<Button variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>} />
         </section> : null}
         {((briefDraft && !sharedDossier) || isFreshStartState || detailsOpen) && intakeAnalysis}

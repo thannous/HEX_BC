@@ -20,17 +20,16 @@ import type {
 const MATCH_TYPE_OPTIONS: Array<{
   value: TakeoffMappingRuleMatchType;
   label: string;
-  description: string;
+  /** Only what the label does not say. */
+  description?: string;
 }> = [
   {
     value: "contains",
     label: "Contient",
-    description: "Le texte apparaît n’importe où dans la désignation.",
   },
   {
     value: "exact",
     label: "Exact",
-    description: "La désignation est identique au texte.",
   },
   {
     value: "regex",
@@ -42,22 +41,20 @@ const MATCH_TYPE_OPTIONS: Array<{
 const ACTION_OPTIONS: Array<{
   value: TakeoffMappingRuleAction;
   label: string;
+  /** Only what the label, or the field it opens, does not say. */
   description?: string;
 }> = [
   {
     value: "rename",
     label: "Renommer",
-    description: "Remplace la désignation lue.",
   },
   {
     value: "set_price",
     label: "Fixer le prix",
-    description: "Impose le prix unitaire.",
   },
   {
     value: "set_category",
     label: "Fixer la catégorie",
-    description: "Range la ligne dans une catégorie.",
   },
   {
     value: "apply_assembly",
@@ -531,7 +528,7 @@ export function MappingRuleEditor({
               </option>
             ))}
           </NativeSelect>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground empty:hidden">
             {MATCH_TYPE_OPTIONS.find((option) => option.value === state.matchType)?.description}
           </p>
         </div>
@@ -593,7 +590,7 @@ export function MappingRuleEditor({
               </option>
             ))}
           </NativeSelect>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground empty:hidden">
             {ACTION_OPTIONS.find((option) => option.value === state.action)?.description}
           </p>
         </div>
@@ -665,7 +662,6 @@ export function MappingRuleEditor({
               setField("setPriceCents", event.target.value);
               clearError("setPriceCents");
             }}
-            placeholder="Ex. : 1890"
             disabled={isSubmitting}
           />
           {errors.setPriceCents ? (

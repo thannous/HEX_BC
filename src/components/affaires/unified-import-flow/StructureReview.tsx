@@ -132,15 +132,16 @@ export function StructureReview({
             Structure de la DPGF
           </h3>
           <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
+            {preview.candidates.length > 0 && "Confirmez les titres détectés. "}
             {notPricedRows > 0
-              ? "Confirmez les titres détectés. Les lignes sans PU de vente imposé seront créées « Non chiffrée », jamais à 0 €."
-              : "Confirmez les titres détectés. Les lignes ordinaires sans prix seront conservées avec une valeur de 0 €."}
+              ? "Les lignes sans PU de vente imposé seront créées « Non chiffrée », jamais à 0 €."
+              : "Les lignes ordinaires sans prix seront conservées avec une valeur de 0 €."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
-          <Badge variant="info">
+          {preview.summary.candidate_rows > 0 && <Badge variant="info">
             {plural(preview.summary.candidate_rows, "titre")}
-          </Badge>
+          </Badge>}
           {notPricedRows > 0 ? (
             <Badge variant="warning">
               {plural(notPricedRows, "ligne")} « Non chiffrée »
@@ -151,9 +152,9 @@ export function StructureReview({
               {plural(preview.summary.zero_price_rows, "ligne")} sans prix source
             </Badge>
           ) : null}
-          <Badge>
+          {preview.summary.ignored_footer_rows > 0 && <Badge>
             {plural(preview.summary.ignored_footer_rows, "pied ignoré", "pieds ignorés")}
-          </Badge>
+          </Badge>}
         </div>
       </div>
 

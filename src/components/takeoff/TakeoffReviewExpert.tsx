@@ -117,11 +117,13 @@ function SummaryFacts({
 
   const facts: Array<{ label: string; value: string | number }> = [
     ...(tablesCount > 0 ? [{ label: "Tables", value: tablesCount }] : []),
-    { label: "Total", value: total },
-    { label: "Inclus", value: included },
-    { label: "Exclus", value: total - included },
-    { label: "Vérifiés", value: verified },
-    { label: "Anomalies", value: withAnomalies },
+    // The « Lignes » tab counts them all; a count at zero says nothing.
+    ...[
+      { label: "Inclus", value: included },
+      { label: "Exclus", value: total - included },
+      { label: "Vérifiés", value: verified },
+      { label: "Anomalies", value: withAnomalies },
+    ].filter(({ value }) => value > 0),
     ...(isLevelC ? [{ label: "Couverture preuve", value: `${evidencePct} %` }] : []),
     ...(lowConfidenceCount > 0 ? [{ label: "Confiance faible", value: lowConfidenceCount }] : []),
   ];

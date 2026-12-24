@@ -166,7 +166,7 @@ export function ValidationItemsTable({
                   {/* A refused save and what to do about it are read whole, wrapping in the cell at every width. */}
                   {item._saving || item._error ? (
                     <span role="status" className={`block text-xs whitespace-normal wrap-anywhere ${item._error ? "text-danger" : "text-muted-foreground"}`}>
-                      {item._error ? item._error : "Sauvegarde en cours…"}
+                      {item._error ? item._error : "Enregistrement en cours…"}
                     </span>
                   ) : null}
                 </td>

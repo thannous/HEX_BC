@@ -21,17 +21,17 @@ import {
   type SupportedEstimateCurrency,
 } from "@/lib/money";
 import { useTableFilter } from "@/components/TableFilterBar/useTableFilter";
-import { FilterRow } from "@/components/TableFilterBar/FilterRow";
+import { FilterRow, FilterRowEnd } from "@/components/TableFilterBar/FilterRow";
 import { FilterSearch } from "@/components/TableFilterBar/FilterSearch";
 import { SortControl } from "@/components/TableFilterBar/SortControl";
-import { ResultCount } from "@/components/TableFilterBar/ResultCount";
 import { EstimateStatusChips } from "@/components/estimates/EstimateStatusChips";
 import type { SortOption } from "@/components/TableFilterBar/types";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { OneLine } from "@/components/ui/one-line";
 import { NativeSelect } from "@/components/ui/native-select";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Alert } from "@/components/ui/alert";
+import { Disclosure } from "@/components/ui/disclosure";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
@@ -259,7 +259,6 @@ export default function EstimatesPage() {
 
   const {
     filteredData,
-    totalCount,
     filteredCount,
     searchValue,
     setSearchValue,
@@ -280,8 +279,10 @@ export default function EstimatesPage() {
     initialSearchValue: initialQ,
   });
 
-  const filterCount = activeFilterCount + Number(selectedStatuses.length > 0) + Number(dateRange !== "all");
-  const filtered = searchValue.length > 0 || filterCount > 0;
+  const filtered = searchValue.length > 0 || activeFilterCount > 0 || selectedStatuses.length > 0 || dateRange !== "all";
+  // Read against every chiffrage, archived ones included: they leave the list until their chip is pressed.
+  const count = filteredCount === metrics.total ? String(metrics.total) : `${filteredCount} sur ${metrics.total}`;
+  const countNoun = metrics.total > 1 ? "chiffrages" : "chiffrage";
   const totalPages = Math.max(1, Math.ceil(filteredCount / pageSize));
 
   useEffect(() => {
@@ -295,15 +296,11 @@ export default function EstimatesPage() {
     return filteredData.slice(start, start + pageSize);
   }, [currentPage, pageSize, filteredData]);
 
-  // Conditional column visibility (based on full filtered dataset for consistency across pages)
-  const showDeviseColumn = useMemo(() => {
+  // The currency's code stands beside the amounts once the list holds several (read over every page).
+  const showCurrency = useMemo(() => {
     if (filteredData.length === 0) return false;
     const currencies = new Set(filteredData.map(resolveEstimateCurrency));
     return currencies.size > 1;
-  }, [filteredData]);
-
-  const showClientColumn = useMemo(() => {
-    return filteredData.some((e) => e.projectClient?.trim());
   }, [filteredData]);
 
   const prevSearchRef = useRef(searchValue);
@@ -383,6 +380,10 @@ export default function EstimatesPage() {
       <PageHeader
         className="mb-0"
         title="Chiffrages"
+        context={isLoading || metrics.total === 0 ? undefined : <>
+          {count}<span className="sr-only"> {countNoun}</span>
+          {metrics.expiringSoon > 0 ? <span className="text-warning"> · {metrics.expiringSoon} expiré{metrics.expiringSoon > 1 ? "s" : ""} ou expirant sous 7 jours</span> : null}
+        </>}
         actions={
           <>
             <DropdownMenu>
@@ -393,6 +394,11 @@ export default function EstimatesPage() {
                 <DropdownMenuItem render={<Link href="/dashboard/analytics" />}>Tableau de bord</DropdownMenuItem>
                 <DropdownMenuItem render={<Link href="/dashboard/estimates/templates" />}>Modèles de chiffrage</DropdownMenuItem>
                 <DropdownMenuItem render={<Link href="/dashboard/estimates/assemblies" />}>Ouvrages</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={isValidating} onSelect={() => void mutate()}>
+                  <RefreshCwIcon aria-hidden="true" />
+                  Actualiser les données
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
             <Link className={buttonVariants({ variant: "primary" })} href="/dashboard/estimates/new">
@@ -403,44 +409,39 @@ export default function EstimatesPage() {
       />
 
       {!isLoading && rawEstimates.length > 0 ? (
-        <KeyFigureGrid framed label="Synthèse des chiffrages">
-          <KeyFigure label="Devis" value={metrics.total} />
-          <KeyFigure
-            label="Total HT"
-            help={
-              <InfoPopover size="sm" label="Aide : total HT" title="Total HT">
-                Hors archivés, brouillons compris.
-              </InfoPopover>
-            }
-            value={metrics.totalHtByCurrency.length > 0
-              ? metrics.totalHtByCurrency.map((bucket) => (
-                <span key={bucket.currency} className="block whitespace-nowrap">
-                  {formatCurrency(bucket.totalHtCents, bucket.currency)}
-                </span>
-              ))
-              : formatCurrency(0, DEFAULT_CURRENCY)}
-          />
-          <KeyFigure
-            label="Taux d’acceptation"
-            help={
-              <InfoPopover size="sm" label="Aide : taux d’acceptation" title="Taux d’acceptation">
-                Acceptés ÷ (envoyés + acceptés), hors archivés.
-              </InfoPopover>
-            }
-            value={metrics.acceptanceRate !== null ? formatPercent(metrics.acceptanceRate) : null}
-          />
-          <KeyFigure
-            label="Expirés ou expirant"
-            note="sous 7 jours"
-            value={metrics.expiringSoon}
-            tone={metrics.expiringSoon > 0 ? "warning" : "default"}
-          />
-        </KeyFigureGrid>
+        <Disclosure label="Total HT et taux d’acceptation">
+          <KeyFigureGrid framed label="Synthèse des chiffrages">
+            <KeyFigure
+              label="Total HT"
+              help={
+                <InfoPopover size="sm" label="Aide : total HT" title="Total HT">
+                  Hors archivés, brouillons compris.
+                </InfoPopover>
+              }
+              value={metrics.totalHtByCurrency.length > 0
+                ? metrics.totalHtByCurrency.map((bucket) => (
+                  <span key={bucket.currency} className="block whitespace-nowrap">
+                    {formatCurrency(bucket.totalHtCents, bucket.currency)}
+                  </span>
+                ))
+                : formatCurrency(0, DEFAULT_CURRENCY)}
+            />
+            <KeyFigure
+              label="Taux d’acceptation"
+              help={
+                <InfoPopover size="sm" label="Aide : taux d’acceptation" title="Taux d’acceptation">
+                  Acceptés ÷ (envoyés + acceptés), hors archivés.
+                </InfoPopover>
+              }
+              value={metrics.acceptanceRate !== null ? formatPercent(metrics.acceptanceRate) : null}
+            />
+          </KeyFigureGrid>
+        </Disclosure>
       ) : null}
 
       {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
 
-      <RegisterCard flush aria-label="Liste des chiffrages" className={styles.panel}>
+      <RegisterCard flush data-rows="roomy" aria-label="Liste des chiffrages" className={styles.panel}>
         <FilterRow>
           <FilterSearch
             value={searchValue}
@@ -448,52 +449,30 @@ export default function EstimatesPage() {
             placeholder={SEARCH_LABEL}
             isPending={isSearchPending}
           />
-          <div className="flex items-center gap-2">
-            <SortControl
-              options={SORT_OPTIONS}
-              value={sortState}
-              onSortChange={setSort}
-              onDirectionToggle={toggleSortDirection}
-            />
-            <NativeSelect
-              size="sm"
-              wrapperClassName="w-auto"
-              aria-label="Période"
-              value={dateRange}
-              onChange={(e) => setDateRange(e.target.value as DateRange)}
-            >
-              {DATE_RANGE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </NativeSelect>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={isValidating}
-              onClick={() => void mutate()}
-              type="button"
-              aria-label="Actualiser les données"
-            >
-              <RefreshCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : ""} />
-            </Button>
-            <InfoPopover size="sm" label="Aide : liste des chiffrages" title="Une ligne par affaire">
-              Dernière version active de chaque affaire.
-            </InfoPopover>
-          </div>
+          <SortControl
+            options={SORT_OPTIONS}
+            value={sortState}
+            onSortChange={setSort}
+            onDirectionToggle={toggleSortDirection}
+          />
+          <NativeSelect
+            size="sm"
+            wrapperClassName="w-auto"
+            aria-label="Période"
+            value={dateRange}
+            onChange={(e) => setDateRange(e.target.value as DateRange)}
+          >
+            {DATE_RANGE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </NativeSelect>
           <EstimateStatusChips
             counts={statusCounts}
             selected={selectedStatuses}
             onChange={setSelectedStatuses}
           />
-          <ResultCount
-            filteredCount={filteredCount}
-            totalCount={totalCount}
-            totalInHeader={!isLoading && metrics.total > 0 && metrics.total === totalCount}
-            label="chiffrages"
-            activeFilterCount={filterCount}
-            searchValue={searchValue}
-            onClearAll={handleClearAll}
-          />
+          {/* The head shows the count, narrowed or not: the row only announces it, and offers the way back. */}
+          <FilterRowEnd count={isLoading ? undefined : `${count} ${countNoun}`} announcedOnly onClear={filtered ? handleClearAll : undefined} />
         </FilterRow>
 
         {loadError ? (
@@ -525,11 +504,15 @@ export default function EstimatesPage() {
                 <caption className="sr-only">Dernière version de chaque affaire</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Affaire et titre du devis</th>
-                    {showClientColumn ? <th data-fold-below="60" scope="col">Client</th> : null}
-                    <th scope="col">Version</th>
+                    <th scope="col">
+                      <span className="inline-flex items-center gap-1">
+                        Affaire
+                        <InfoPopover size="sm" label="Aide : liste des chiffrages" title="Une ligne par affaire">
+                          Dernière version active de chaque affaire.
+                        </InfoPopover>
+                      </span>
+                    </th>
                     <th scope="col">Statut</th>
-                    {showDeviseColumn ? <th data-fold-below="60" scope="col">Devise</th> : null}
                     <th scope="col" data-figure>Total net HT</th>
                     <th scope="col" className={styles.date}>Mise à jour</th>
                     <th scope="col"><span className="sr-only">Actions</span></th>
@@ -537,7 +520,12 @@ export default function EstimatesPage() {
                 </thead>
                 <tbody>
                   {paginatedEstimates.map((estimate) => {
-                    const title = additionalTitle(estimate);
+                    // The client, the devis's own title, and the version once it is not the first.
+                    const facts = [
+                      estimate.projectClient?.trim(),
+                      additionalTitle(estimate),
+                      estimate.versionNumber > 1 ? `V${estimate.versionNumber}` : null,
+                    ].filter(Boolean).join(" · ");
                     const expState = getExpirationState(estimate, new Date());
                     const currency = resolveEstimateCurrency(estimate);
 
@@ -562,29 +550,17 @@ export default function EstimatesPage() {
                           >
                             {estimate.projectName}
                           </Link>
-                          {title || estimate.projectClient ? (
-                            <span className="flex min-w-0 gap-2 text-xs text-muted-foreground">
-                              {title ? <OneLine>{title}</OneLine> : null}
-                              {estimate.projectClient ? (
-                                <span data-unfold-below="60" className="shrink-0">{title ? "· " : ""}{estimate.projectClient}</span>
-                              ) : null}
-                            </span>
-                          ) : null}
+                          {facts ? <OneLine className="text-xs text-muted-foreground">{facts}</OneLine> : null}
                         </td>
-                        {showClientColumn ? <td data-fold-below="60">{estimate.projectClient || "—"}</td> : null}
-                        <td>V{estimate.versionNumber}</td>
                         <td>
                           <div className="flex flex-wrap items-center gap-1">
                             <EstimateStatusBadge status={estimate.status} size="sm" />
                             <ExpirationBadge state={expState} />
                           </div>
                         </td>
-                        {showDeviseColumn ? <td data-fold-below="60">{currency}</td> : null}
                         <td data-figure>
                           {formatCurrency(estimate.totalHtCents, currency)}
-                          {showDeviseColumn ? (
-                            <span data-unfold-below="60" className="text-xs text-muted-foreground"> {currency}</span>
-                          ) : null}
+                          {showCurrency ? <span className="text-xs text-muted-foreground"> {currency}</span> : null}
                         </td>
                         <td className={`${styles.date} typo-data`}>{formatDay(estimate.updatedAt)}</td>
                         <td>
@@ -657,7 +633,7 @@ export default function EstimatesPage() {
                         <span className="font-semibold whitespace-nowrap tabular-nums">
                           {formatCurrency(estimate.totalHtCents, currency)}
                         </span>
-                        {showDeviseColumn ? <Badge size="sm">{currency}</Badge> : null}
+                        {showCurrency ? <Badge size="sm">{currency}</Badge> : null}
                         <span className="typo-data">{formatDay(estimate.updatedAt)}</span>
                         <span className="text-muted-foreground">V{estimate.versionNumber}</span>
                       </div>

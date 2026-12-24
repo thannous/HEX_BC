@@ -118,6 +118,7 @@ export function GoogleDriveConnectionCard() {
   const grant = account && `${account.id}:${account.grantVersion}`;
   const pickerRead = state?.pickerRead === true;
   const writingEnabled = Boolean(account?.writeEnabled && !pickerRead);
+  const canEnableWriting = Boolean(state?.writingAvailable && account?.status === "active" && !writingEnabled);
   const own = account
     ? { connectionId: account.id, grantVersion: account.grantVersion }
     : undefined;
@@ -264,7 +265,7 @@ export function GoogleDriveConnectionCard() {
                   </AlertDialogContent>
                 </AlertDialog>
               </div>
-              {!pickerRead && (
+              {!pickerRead && (writingEnabled || canEnableWriting) && (
                 <p className="text-sm text-muted-foreground">
                   Avec l’écriture, Google autorise aussi à modifier et supprimer les fichiers choisis, selon vos
                   droits. MergeOne se limite à les commenter et à les renommer.
@@ -302,8 +303,7 @@ export function GoogleDriveConnectionCard() {
                     Revenir à la lecture seule
                   </Button>
                 ) : (
-                  state.writingAvailable &&
-                  account.status === "active" && (
+                  canEnableWriting && (
                     <a
                       className={buttonVariants({ variant: "outline" })}
                       aria-disabled={busy}
@@ -314,11 +314,6 @@ export function GoogleDriveConnectionCard() {
                   )
                 )}
               </div>
-              {!pickerRead && !writingEnabled && !state.writingAvailable && (
-                <p className="text-sm text-muted-foreground">
-                  L’écriture n’est pas encore configurée.
-                </p>
-              )}
               {writingEnabled && state.enabled && (
                 <div className="space-y-4 border-t border-border-subtle pt-4">
                   <Button

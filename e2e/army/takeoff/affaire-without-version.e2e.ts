@@ -318,11 +318,11 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   const openSend = async () => {
     await ui.screen.getByRole("button", "Envoyer au tableau de chiffrage", { exact: true }).click();
     const dialog = ui.screen.getByRole("dialog", "Envoyer le métré au devis", { exact: true });
-    await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.getByRole("button", "Créer le devis et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
     return dialog;
   };
   let dialog = await openSend();
-  await expect(dialog.getByText("Section proposée : « Métré — Plans fictifs », créée à la confirmation.", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Métré — Plans fictifs (nouvelle)", { exact: true })).toBeVisible();
   await expect(dialog.getByText(/vérifiés pour ce nouveau devis, qui ne porte encore aucun autre métré/)).toBeVisible();
   await expect(dialog.getByRole("list", "Lignes envoyées", { exact: true })).toContainText("ARMY envoi vanne");
   // What the estimator confirms is what the estimate will hold: the tube measured 12.5 m enters as 13 m (a length is
@@ -369,7 +369,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   // A confirmation refused by the send itself, past every check of the server (its fingerprint matches), writes nothing
   // at all either: not the version nor its lines, nor the defaults. The refusal is forced at the send's last write, its
   // receipt, once.
-  await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", "Créer le devis et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
   const refusal = `army_send_refusal_${jobId.replaceAll("-", "")}`;
   await querySql(`create sequence public.${refusal}_seq;
     create function public.${refusal}() returns trigger language plpgsql set search_path = '' as $$
@@ -393,7 +393,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   expect(await defaults()).toEqual(defaultsBefore);
 
   // Confirmed on the new preview: the first draft uses engine 3, with its section and two unpriced lines.
-  await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", "Créer le devis et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
   await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ lignes?$/).click();
   await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit/, { timeout: 60_000 });
   expect(await state()).toEqual(["1", "2", "1"]);

@@ -74,11 +74,6 @@
 /* A step ends with its own way on, then its folded settings. */
 .takeoff-prep-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); padding-top: var(--space-2); }
 .takeoff-prep-advanced { border-top: 1px solid var(--border-subtle); }
-.takeoff-prep-advanced > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--font-size-xs); color: var(--muted-foreground); cursor: pointer; list-style: none; }
-.takeoff-prep-advanced > summary::-webkit-details-marker { display: none; }
-.takeoff-prep-advanced[open] > summary > svg { transform: rotate(180deg); }
-.takeoff-prep-advanced > summary:hover { color: var(--foreground); }
-.takeoff-prep-advanced > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-tag); }
 .takeoff-prep-advanced-body { display: grid; gap: var(--space-6); min-width: 0; padding-bottom: var(--space-4); }
 
 /* The plan and its scope stay on the same row. The open PDF gets the full width. */
@@ -165,7 +160,6 @@
 .takeoff-decision > span { min-width: 0; }
 .takeoff-decision small { color: var(--muted-foreground); display: block; margin-top: var(--space-1); }
 
-.takeoff-prep-aside-title { font-family: var(--font-mono-family); font-size: var(--font-size-micro); font-weight: 500; letter-spacing: var(--tracking-widest); text-transform: uppercase; color: var(--muted-foreground); }
 /* Assistance au cadrage */
 .takeoff-prep-assist { display: grid; gap: var(--space-4); min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
 

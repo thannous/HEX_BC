@@ -309,7 +309,7 @@ export default async function AdminRulesPage() {
                 id="rule-create-scope-id"
                 name="scope_id"
                 type="text"
-                placeholder="Identifiant, facultatif"
+                placeholder="Facultatif"
               />
             </Field>
 

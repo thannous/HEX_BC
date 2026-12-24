@@ -111,8 +111,8 @@ export default function RegisterPlanCheckDialog({ projectId, entry, pdfs, title,
         </div>
         {takeoff && <p className="text-xs text-muted-foreground">{check?.reason ??
           (!check ? (error ? "Métré indisponible." : "Lecture du métré…") : check.locked ? "Métré déjà confirmé. Sa préparation reste inchangée." : revision
-            ? "Seul l’indice du plan sera modifié. Confirmez ensuite la réponse au registre."
-            : "La consigne sera enregistrée dans les points du métré. Les zones et les quantités restent inchangées. Confirmez ensuite la réponse au registre.")}</p>}
+            ? "Seul l’indice du plan sera modifié."
+            : "La consigne sera enregistrée dans les points du métré. Les zones et les quantités restent inchangées.")}</p>}
         {answer.length > 320 && <p role="alert">Limitez la réponse à 320 caractères, indice compris.</p>}
         {error && <p className="text-danger" role="alert">{error}</p>}
       </div>

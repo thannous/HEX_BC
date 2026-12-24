@@ -320,10 +320,8 @@ export function BriefReviewPanel({
             <TabsContent key={group.key} value={group.key} className="brief-review-panel">
               <section aria-label={group.key === "scope" ? "Périmètre du brief" : group.label}
                 className="brief-section-card">
-                <header className={group.key === "scope" ? "sr-only" : undefined}>
-                  <h3>{group.label}</h3>
-                  {group.key === "assumptions" && <p className="brief-section-explanation">Ce qu’on retient provisoirement pour chiffrer.</p>}
-                </header>
+                {/* The selected tab already shows it. */}
+                <h3 className="sr-only">{group.label}</h3>
                 {group.key === "scope" && <>
                   {renderScopeText("project_object", briefDraft.projectObject)}
                   {briefDraft.summaryEdited && renderScopeText("summary", briefDraft.summary)}
@@ -338,7 +336,6 @@ export function BriefReviewPanel({
                       {proposal && <div className="grid gap-1">
                         <p className="font-medium">Synthèse IA des notes de chiffrage à valider</p>
                         <p className="whitespace-pre-line wrap-anywhere">{proposal}</p>
-                        <p className="brief-empty-text">Utilisée une fois la consigne enregistrée.</p>
                       </div>}
                       {(instruction || !proposal) && <p className="brief-empty-text">{instruction
                         ? "Consigne prioritaire. " + (instruction.mode === "areas" ? "Sans tracé, la page de mesure est prise en entier." : "Un filtre de métré est requis.")

@@ -20,9 +20,13 @@ export function EstimateStatusChips({ counts, selected, onChange }: EstimateStat
     }
   };
 
+  // A status nobody is in filters nothing: it shows only while it is pressed, so that it can be let go.
+  const shown = CHIPS.filter((status) => (counts[status] ?? 0) > 0 || selected.includes(status));
+  if (shown.length === 0) return null;
+
   return (
     <ChipRow label="Filtrer par statut">
-      {CHIPS.map((status) => (
+      {shown.map((status) => (
         <Chip key={status} variant="filter" count={counts[status] ?? 0} aria-pressed={selected.includes(status)} onClick={() => toggle(status)}>
           {estimateStatusLabel(status)}
         </Chip>

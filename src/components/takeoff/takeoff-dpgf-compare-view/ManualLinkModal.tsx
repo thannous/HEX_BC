@@ -181,7 +181,7 @@ export function ManualLinkModal({
           ) : (
             <div className="space-y-4">
               <p id="manual-link-hypothesis-hint" className="text-sm text-muted-foreground">
-                Expliquez votre hypothèse de quantité ou de périmètre. Elle est gardée avec les preuves de la ligne.
+                Elle est gardée avec les preuves de la ligne.
               </p>
               <Textarea
                 aria-label="Hypothèse manuelle"

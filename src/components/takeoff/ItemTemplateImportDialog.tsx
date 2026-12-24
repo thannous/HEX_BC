@@ -50,15 +50,16 @@ function headingCandidates(sheet: ItemTemplateSheet, current: number, empty: str
 /** What the editor receives: the merged definition, unsaved, and what the import did, already in the member's language. */
 export type ItemTemplateImported = { definition: ItemTemplateDefinition; lines: number; file: string; changes: string };
 
-/** What an editor says once a file filled it: what it took, then what the member does next, for each editor. */
+/** What an editor says once a file filled it: what it took, then what the member does next, unless the editor's own bar
+ * says it (the company's: « Modifications non enregistrées. »). */
 export function itemTemplateImportedNotice(imported: ItemTemplateImported, editor: "personal" | "company",
   uiText: (key: string) => string) {
   const many = imported.lines > 1;
   const key = editor === "personal"
     ? many ? uiText("{lines} postes repris de « {file} » ({changes}) : vérifiez-les, puis enregistrez votre gabarit.")
       : uiText("{lines} poste repris de « {file} » ({changes}) : vérifiez-le, puis enregistrez votre gabarit.")
-    : many ? uiText("{lines} postes repris de « {file} » ({changes}) : vérifiez-les, puis enregistrez le brouillon.")
-      : uiText("{lines} poste repris de « {file} » ({changes}) : vérifiez-le, puis enregistrez le brouillon.");
+    : many ? uiText("{lines} postes repris de « {file} » ({changes}).")
+      : uiText("{lines} poste repris de « {file} » ({changes}).");
   return fill(key, { lines: imported.lines, file: imported.file, changes: imported.changes });
 }
 
@@ -229,7 +230,6 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
   const lines = result?.read.families.reduce((sum, family) => sum + family.lines.length, 0) ?? 0;
   const merged = result && !("refusal" in result.merged) ? result.merged : null;
   const deducedBases = merged?.deducedBases ?? result?.read.deducedBases ?? 0;
-  const priced = columns.filter((column) => column.priced && column.role === null).map((column) => column.heading);
   function confirm() {
     if (!merged || !loaded || !result) return;
     const title = result.read.title && !definition.title.trim() ? result.read.title : definition.title;
@@ -289,20 +289,17 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
                 setRefusal(uiText("Choisissez un fichier .xlsx, .csv ou .json."));
               }}
               className={cn(controlSurface, "flex min-h-11 w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-2 py-2")}>
-              <FileInputTrigger aria-describedby={`${ids}-file-name`}
+              <FileInputTrigger aria-describedby={picked ? `${ids}-file-name` : undefined}
                 render={<Button type="button" variant="outline" className="pointer-coarse:h-11" leftIcon={<FileUp aria-hidden="true" />} />}>
                 {picked ? "Choisir un autre fichier" : "Choisir un fichier"}
               </FileInputTrigger>
-              <span id={`${ids}-file-name`} className={cn("min-w-0 break-all text-sm", !picked && "text-muted-foreground")}>
-                {picked ? picked.name : "Aucun fichier choisi"}
-              </span>
+              {picked && <span id={`${ids}-file-name`} className="min-w-0 break-all text-sm">{picked.name}</span>}
             </FileInput>
             {refusal && <p role="alert" className="text-sm text-danger">{refusal}</p>}
           </PickerField>
           {/* Outside the picker's field, whose label names its trigger alone. Built on the click, by the export itself: the
               file to fill always has the columns the import reads, and its code stays out of this page. */}
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            <span>Pas encore de fichier ? Téléchargez le modèle à remplir.</span>
+          <div>
             <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11" leftIcon={<FileDown aria-hidden="true" />}
               pendingAnnouncement={uiText("Préparation du fichier à remplir…")}
               onClick={async () => {
@@ -316,7 +313,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
               }}>
               Télécharger le fichier à remplir (.xlsx)
             </Button>
-          </p>
+          </div>
           {exampleError && <p role="alert" className="text-sm text-danger">{exampleError}</p>}
         </div>
 
@@ -360,7 +357,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
           <TaskSection id={`${ids}-columns`} title={uiText("Colonnes")} count={fill(columns.filter((column) => column.role).length > 1 ? uiText("{count} reprises") : uiText("{count} reprise"),
             { count: columns.filter((column) => column.role).length })}>
             <p className="text-sm text-muted-foreground">
-              Vérifiez ce que contient chaque colonne. Quantités et prix sont ignorés.{priced.length > 0 && <UiText before=" " values={{ list: priced.join(", ") }} value="Ignorées ici : {list}." />}
+              Vérifiez ce que contient chaque colonne.
             </p>
             <ColumnMapping columns={columns} examples={sheet.matrix.slice(headerIndex + 1, headerIndex + 1 + 20)}
               disabled={reading} onAssign={(index, role) => setColumns((current) => assignItemTemplateColumn(current, index, role))} />
@@ -376,7 +373,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
             {/* Each label and help is a literal of UiText: the catalogue reads them, the member reads them in their language. */}
             {([["add", <UiText key="label" value="Ajouter aux postes" />,
               <UiText key="help" value="Les postes de l’éditeur sont gardés ; ceux déjà présents sont mis à jour." />],
-              ["replace", <UiText key="label" value={result.read.errors.length || result.incomplete ? "Remplacer les postes (indisponible)" : "Remplacer les postes"} />,
+              ["replace", <UiText key="label" value="Remplacer les postes" />,
                 <UiText key="help" value={result.read.errors.length
                   ? "Indisponible : les postes des lignes en erreur seraient retirés du gabarit. Corrigez le fichier ou ajoutez les postes lus."
                   : result.incomplete
@@ -392,16 +389,13 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
                 </span>
               </label>)}
           </fieldset>
-          {/* The footer's note says what the editor becomes, and is announced; this says what the file gave. */}
+          {/* The footer's note says what the editor becomes, and is announced; this says what the file gave. The rows
+              left out and the duplicates are counted and listed below. */}
           {/* Whole sentences, one per count, so that each reads (and translates) with its own plural. */}
           <p className="text-sm" data-testid="item-template-import-reading">
             <UiText values={{ lines, families: result.read.families.length }} value={lines > 1
               ? result.read.families.length > 1 ? "{lines} postes lus dans {families} familles." : "{lines} postes lus dans {families} famille."
               : "{lines} poste lu dans {families} famille."} />
-            {result.read.errors.length > 0 && <UiText before=" " values={{ count: result.read.errors.length }}
-              value={result.read.errors.length > 1 ? "{count} lignes en erreur non reprises." : "{count} ligne en erreur non reprise."} />}
-            {result.read.collapsed.length > 0 && <UiText before=" " values={{ count: result.read.collapsed.length }}
-              value={result.read.collapsed.length > 1 ? "{count} doublons regroupés." : "{count} doublon regroupé."} />}
             {(result.read.unfiled ?? 0) > 0 && <UiText before=" " values={{ count: result.read.unfiled!, family: ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE }}
               value={result.read.unfiled! > 1 ? "{count} postes sans famille rangés dans « {family} »." : "{count} poste sans famille rangé dans « {family} »."} />}
             {/* The bases that go into the editor: a line the editor already holds keeps its own base where the file has none. */}

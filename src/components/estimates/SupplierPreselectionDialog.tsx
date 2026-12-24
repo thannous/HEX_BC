@@ -116,9 +116,6 @@ export function SupplierPreselectionDialog({
                 >
                   Cas simples proposés
                 </h3>
-                <p className="text-xs text-muted-foreground">
-                  Chaque ligne reste décochable avant application.
-                </p>
               </div>
               <label className="flex items-center gap-2 text-sm text-foreground-secondary">
                 <input

@@ -1,8 +1,8 @@
 "use client";
 
 import type { ImportSummary } from "@/components/catalogue/price-book-csv-import/types";
-import { formatNumber } from "@/components/catalogue/price-book-csv-import/utils";
 import { Button } from "@/components/ui/button";
+import { pluralCount } from "@/lib/text/plural";
 
 type PriceBookImportStepProps = {
   canSubmit: boolean;
@@ -26,12 +26,7 @@ export function PriceBookImportStep({
 }: Readonly<PriceBookImportStepProps>) {
   return (
     <div className="border-t border-border-subtle pt-4">
-      <h3 className="text-sm font-semibold text-foreground">Import</h3>
-      {correctionsLeft ? (
-        <p className="mt-1 text-xs text-muted-foreground">Les lignes à corriger ne seront pas importées.</p>
-      ) : null}
-
-      <div className="mt-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button
           variant="primary"
           size="md"
@@ -41,13 +36,18 @@ export function PriceBookImportStep({
         >
           Importer les lignes prêtes
         </Button>
+        {correctionsLeft ? (
+          <p className="text-xs text-muted-foreground">Les lignes à corriger ne seront pas importées.</p>
+        ) : null}
       </div>
 
       {importSummary ? (
-        <p className="mt-4 text-xs text-foreground-secondary" role="status">
-          Importées : {formatNumber(importSummary.imported)} · Ignorées (hors périmètre) :{" "}
-          {formatNumber(importSummary.ignored)} · À corriger : {formatNumber(importSummary.toFix)} ·
-          Déjà existantes : {formatNumber(importSummary.duplicatesSkipped)}
+        // The figures above already count the rows left out: only what the import did is said here.
+        <p className="mt-4 text-sm font-medium text-success" role="status">
+          Import terminé : {pluralCount(importSummary.imported, "ligne importée", "lignes importées")}
+          {importSummary.duplicatesSkipped > 0
+            ? `, ${pluralCount(importSummary.duplicatesSkipped, "déjà existante", "déjà existantes")}`
+            : null}.
         </p>
       ) : null}
     </div>

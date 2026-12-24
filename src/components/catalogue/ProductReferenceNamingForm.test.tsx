@@ -48,7 +48,7 @@ describe("ProductReferenceNamingForm", () => {
     expect(saveMock).toHaveBeenCalledWith({
       enabled: true, patterns: DEFAULT_PRODUCT_REFERENCE_PATTERNS, abbreviations: { multicouche: "MEC" },
     });
-    expect(await screen.findByText("Nomenclature enregistrée pour les prochaines fiches.")).toBeVisible();
+    expect(await screen.findByText("Nomenclature enregistrée.")).toBeVisible();
     expect(screen.queryByText(/Aucune nomenclature n’est enregistrée/)).not.toBeInTheDocument();
   });
 

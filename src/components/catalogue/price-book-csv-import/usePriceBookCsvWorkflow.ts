@@ -86,7 +86,6 @@ export function usePriceBookCsvWorkflow({
     hasValidation: validation !== null,
     canSubmit,
   });
-  const autoMappedCount = Object.keys(mapping).length;
 
   const unknownSuppliers = useMemo(() => {
     if (!validation) return [];
@@ -455,16 +454,10 @@ export function usePriceBookCsvWorkflow({
 
       setImportSummary({
         imported: result.created_count,
-        ignored: validation.ignoredRowsCount,
-        toFix: validation.rejectedRowsCount,
         duplicatesSkipped,
       });
 
       await onImported();
-
-      setSuccess(
-        `Import terminé : ${pluralCount(result.created_count, "ligne importée", "lignes importées")}, ${pluralCount(validation.ignoredRowsCount, "ignorée")}, ${validation.rejectedRowsCount} à corriger, ${pluralCount(duplicatesSkipped, "déjà existante", "déjà existantes")}.`
-      );
     } catch (submitError) {
       setError(userErrorMessage(submitError, "Impossible d'importer les lignes valides.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
@@ -533,7 +526,6 @@ export function usePriceBookCsvWorkflow({
     showProgress,
     canShowSummary,
     currentStep,
-    autoMappedCount,
     unknownSuppliers,
     unknownProducts,
     actionState,

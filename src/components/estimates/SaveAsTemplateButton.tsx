@@ -81,7 +81,6 @@ export function SaveAsTemplateButton({ versionId, className }: SaveAsTemplateBut
       setIsOpen(false);
       toast.success({
         title: "Modèle enregistré",
-        description: "Le modèle a été ajouté à vos modèles de chiffrage.",
       });
     } catch (error) {
       setIsSubmitting(false);

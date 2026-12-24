@@ -24,7 +24,7 @@ export function ConfidenceHeader({ items }: { items: ReviewItem[] }) {
   const levels = (["high", "medium", "low"] as const).map(level => ({
     level, value: counts[level], tone: TONES[level], label: CONFIDENCE_LEVEL_LABELS[level] }));
   return (
-    <RegisterCard title="Confiance de la lecture" fact={plural(included.length, "ligne")}>
+    <RegisterCard title="Confiance de la lecture">
       <StackedBar label="Lignes par niveau de confiance" segments={levels} />
       <dl className="m-0 flex flex-wrap gap-x-6 gap-y-2 pt-4 text-sm">
         {levels.filter(({ value }) => value > 0).map(({ level, value, tone, label }) => (

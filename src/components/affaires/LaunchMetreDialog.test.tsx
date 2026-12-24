@@ -11,8 +11,6 @@ import { LaunchMetreDialog } from "./LaunchMetreDialog";
 const launchTakeoffFromPlanSetMock = vi.hoisted(() => vi.fn());
 const launchTakeoffFromSourceVersionPlanSetMock = vi.hoisted(() => vi.fn());
 const relaunchTakeoffMock = vi.hoisted(() => vi.fn());
-const toastSuccessMock = vi.hoisted(() => vi.fn());
-const toastWarningMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   launchPreparedTakeoffFromPlanSetAction: launchTakeoffFromPlanSetMock,
@@ -23,14 +21,6 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
 vi.mock("@/components/takeoff/TakeoffPreparationPanel", () => ({
   TakeoffPreparationPanel: (props: import("@/components/takeoff/TakeoffPreparationPanel").TakeoffPreparationPanelProps) =>
     <div data-estimate-version={props.estimateVersionId ?? "none"} data-analysis-only={String(Boolean(props.analysisOnly))}>{props.documentControls}{props.destinationControls}{props.launchNotice ? <p>{props.launchNotice}</p> : null}<button type="button" disabled={props.disabled || props.launchDisabled} onClick={() => void props.onLaunch?.(7, 1)}>Confirmer et lancer le métré</button></div>,
-}));
-
-vi.mock("@/components/feedback/toast-provider", () => ({
-  useToast: () => ({
-    success: toastSuccessMock,
-    warning: toastWarningMock,
-    error: vi.fn(),
-  }),
 }));
 
 const defaultProps = {
@@ -124,10 +114,7 @@ describe("LaunchMetreDialog", () => {
     expect(
       await screen.findByText("Analyse créée, reprise à vérifier")
     ).toBeInTheDocument();
-    expect(screen.getByText(/Reprise non confirmée\. Réessayez depuis cette analyse, dans Métrés\./)).toBeInTheDocument();
-    expect(toastWarningMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Analyse créée, reprise à vérifier" })
-    );
+    expect(screen.getByText(/Réessayez depuis cette analyse, dans Métrés\./)).toBeInTheDocument();
   });
 
   it("reports the confirmed plan count instead of counting a discarded revision", async () => {
@@ -150,7 +137,6 @@ describe("LaunchMetreDialog", () => {
     render(<LaunchMetreDialog {...defaultProps} />);
     await userEvent.setup().click(await screen.findByRole("button", { name: "Confirmer et lancer le métré" }));
     expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(toastSuccessMock).not.toHaveBeenCalled();
     expect(screen.queryByText("Analyse transmise au traitement")).not.toBeInTheDocument();
   });
 

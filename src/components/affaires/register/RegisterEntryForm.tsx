@@ -21,7 +21,6 @@ type RegisterEntryFormProps = {
   versionId: string | null;
   isMutationPending: boolean;
   canCreateEntry: boolean;
-  formHint: string | null;
   formReadinessMessage: string | null;
   scopeHelpMessage: string | null;
   onToggleExpanded: (next: boolean) => void;
@@ -55,7 +54,6 @@ export function RegisterEntryForm({
   versionId,
   isMutationPending,
   canCreateEntry,
-  formHint,
   formReadinessMessage,
   scopeHelpMessage,
   onToggleExpanded,
@@ -69,10 +67,7 @@ export function RegisterEntryForm({
   return (
     <section aria-labelledby={headingId} className="border-t border-border-subtle">
       <div className="flex max-w-3xl flex-col gap-4 px-6 py-6">
-        <div>
-          <h3 id={headingId} className="text-sm font-semibold text-foreground">Ajouter un point manuel</h3>
-          {formHint && <p className="mt-1 text-sm text-muted-foreground">{formHint}</p>}
-        </div>
+        <h3 id={headingId} className="text-sm font-semibold text-foreground">Ajouter un point manuel</h3>
         <div className="grid gap-4 sm:grid-cols-3">
           <label className={FIELD_LABEL}>
             Type

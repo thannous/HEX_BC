@@ -295,7 +295,7 @@ export function BriefDraftCard({
       {briefDraft && isConfirmedBrief && !isEditing && (
         <div className="brief-reference-status">
           <strong>Brief de référence</strong>
-          {confirmationDate ? <span>Confirmé le {confirmationDate}</span> : null}
+          {confirmationDate ? <span>depuis le {confirmationDate}</span> : null}
           <span>Une modification nécessitera une nouvelle confirmation.</span>
         </div>
       )}
@@ -305,7 +305,6 @@ export function BriefDraftCard({
             variant="plain"
             icon={<FileIcon aria-hidden="true" />}
             title="Aucun brief généré"
-            description="Validez les pièces du dossier, puis préparez le brief."
           />
         </div>
       )}
@@ -337,10 +336,10 @@ export function BriefDraftCard({
       )}
 
       {briefDraft ? <footer className="brief-review-footer">
-        <p className="brief-confirmation-note"><InfoIcon size={19} aria-hidden="true" /><span>
-          {briefOutdated ? "Le dossier a changé : actualisez le brief."
+        {isConfirmedBrief ? null : <p className="brief-confirmation-note"><InfoIcon size={19} aria-hidden="true" /><span>
+          {briefOutdated ? "Le dossier a changé depuis ce brief."
             : "Le brief confirmé sert de référence au chiffrage."}
-        </span></p>
+        </span></p>}
         <div className="brief-review-actions">
           {onBackToDossier ? <button type="button" className="brief-text-action" onClick={onBackToDossier}>Retour au dossier</button> : null}
           {requiresConfirmation && !isReadOnly && !hideConfirmAction ? <div className="brief-confirm-action">

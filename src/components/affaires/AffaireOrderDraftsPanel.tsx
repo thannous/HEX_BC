@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PurchaseOrderDraftLinesTable } from "@/components/affaires/PurchaseOrderDraftLinesTable";
 import { Badge } from "@/components/ui/badge";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useToast } from "@/components/feedback/toast-provider";
 import {
   createEstimatePurchaseOrderDrafts,
   fetchEstimatePurchaseOrderDraftPreparation,
@@ -21,7 +20,7 @@ import type {
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { useUserContext } from "@/lib/auth/user-context";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -91,7 +90,6 @@ export function AffaireOrderDraftsPanel({
 }: Readonly<AffaireOrderDraftsPanelProps>) {
   const router = useRouter();
   const { tenantId } = useUserContext();
-  const toast = useToast();
   const versionId = currentVersion?.id ?? null;
   const activeVersionRef = useRef(versionId);
   const viewEpochRef = useRef(0);
@@ -362,15 +360,6 @@ export function AffaireOrderDraftsPanel({
         setRecoveryKey(null);
         setRecoveryNotice(null);
         setReviewConfirmed(false);
-        toast.success({
-          title: result.replayed
-            ? "Préparation déjà enregistrée"
-            : "Brouillons créés",
-          description:
-            result.summary.draftOrdersCreated > 1
-              ? `${result.summary.draftOrdersCreated} brouillons commandes sont prêts.`
-              : "Le brouillon commande est prêt.",
-        });
         router.refresh();
         await refreshPreparation();
       } catch (error) {
@@ -413,7 +402,7 @@ export function AffaireOrderDraftsPanel({
           setIsCreating(false);
       }
     },
-    [versionId, refreshPreparation, router, toast],
+    [versionId, refreshPreparation, router],
   );
 
   const handleCreateDrafts = async () => {
@@ -541,10 +530,8 @@ export function AffaireOrderDraftsPanel({
     <Alert variant="danger">{createError}</Alert>
   ) : creation ? (
     <Alert variant="success">
-      <AlertTitle>{creation.replayed ? "Préparation déjà enregistrée" : "Brouillons créés"}</AlertTitle>
-      <AlertDescription>
-        {plural(creation.summary.draftOrdersCreated, "brouillon créé", "brouillons créés")} pour {plural(creation.summary.draftLinesCreated, "ligne")}.
-      </AlertDescription>
+      {creation.replayed && "Préparation déjà enregistrée · "}
+      {plural(creation.summary.draftOrdersCreated, "brouillon créé", "brouillons créés")} pour {plural(creation.summary.draftLinesCreated, "ligne")}.
     </Alert>
   ) : null;
 
@@ -555,10 +542,7 @@ export function AffaireOrderDraftsPanel({
         <h3 id="finish-line-orders-title" className="text-lg font-semibold">Préparation des achats</h3>
         <Badge variant={getReadyBadgeVariant(readiness.status)}>{getReadyBadgeLabel(readiness.status)}</Badge>
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">{formatPurchaseOrderReadinessSummary(readiness)}</p>
-      {readiness.status === "prepared" ? (
-        <p className="mt-2 text-sm">Toutes les lignes sont déjà transférées.</p>
-      ) : null}
+      <p role={readiness.status === "checking" ? "status" : undefined} className="mt-2 text-sm text-muted-foreground">{formatPurchaseOrderReadinessSummary(readiness)}</p>
 
       {message ? <div className="mt-4">{message}</div> : null}
 
@@ -583,9 +567,7 @@ export function AffaireOrderDraftsPanel({
             Recharger la préparation
           </Button>
         </div>
-      ) : readiness.status === "checking" ? (
-        <p role="status" className="mt-4 text-sm text-muted-foreground">Préparation des brouillons fournisseurs…</p>
-      ) : preparation && preparation.versionId === versionId ? (
+      ) : readiness.status !== "checking" && preparation && preparation.versionId === versionId ? (
         <>
           {preparation.blockedLines.length > 0 ? (
             renderBlockedLines({
@@ -595,9 +577,7 @@ export function AffaireOrderDraftsPanel({
               projectId,
               versionHref,
             })
-          ) : (
-            <p className="mt-4 text-sm font-medium">Aucune ligne bloquante</p>
-          )}
+          ) : null}
 
           {preparation.transferredLines.length > 0 ? (
             renderTransferredLines(preparation)
@@ -721,9 +701,6 @@ export function AffaireOrderDraftsPanel({
                               </span>
                             </span>
                           </label>
-                          <Badge variant={isSelected ? "info" : "neutral"}>
-                            {isSelected ? "Inclus" : "Hors création"}
-                          </Badge>
                         </div>
 
                         <PurchaseOrderDraftLinesTable supplierName={group.supplierName} lines={group.lines} />
@@ -740,7 +717,7 @@ export function AffaireOrderDraftsPanel({
                     {formatEUR(selectedTotals.ttc)}
                   </p>
                   <p className="mt-1 text-muted-foreground">
-                    Seuls des brouillons sont créés. Les coûts du devis restent inchangés.
+                    Les coûts du devis restent inchangés.
                   </p>
                 </div>
 
@@ -774,9 +751,7 @@ export function AffaireOrderDraftsPanel({
                 </div>
               </fieldset>
             </article>
-          ) : (
-            <p className="mt-6 border-t border-border-subtle pt-6 text-sm">Aucun brouillon à créer pour l’instant</p>
-          )}
+          ) : null}
         </>
       ) : null}
     </section>

@@ -88,11 +88,11 @@ export function AffaireListRowDetails({
         <DefinitionList items={figures} />
         {!current && item.hasCurrentVersion ? <p className={styles.detailsNote}>Aucun chiffrage en cours</p> : null}
       </section>
-      <section aria-labelledby={`affaire-${projectId}-dpgf`}>
-        <h3 id={`affaire-${projectId}-dpgf`} className="typo-meta">Source DPGF</h3>
-        {dpgfSource && !expert ? (
-          <p className={styles.detailsNote}>DPGF importée</p>
-        ) : dpgfSource ? (
+      {!dpgfSource || !expert ? (
+        <p className={styles.detailsNote}>{dpgfSource ? "DPGF importée" : "Aucune DPGF importée"}</p>
+      ) : (
+        <section aria-labelledby={`affaire-${projectId}-dpgf`}>
+          <h3 id={`affaire-${projectId}-dpgf`} className="typo-meta">Source DPGF</h3>
           <DefinitionList
             items={[
               { term: "Fichier", value: dpgfSource.filename, mono: false },
@@ -111,10 +111,8 @@ export function AffaireListRowDetails({
               { term: "Importé le", value: formatAffaireListDate(dpgfSource.importedAt) },
             ]}
           />
-        ) : (
-          <p className={styles.detailsNote}>Aucune DPGF importée</p>
-        )}
-      </section>
+        </section>
+      )}
       {current ? (
         <div>
           <Link href={`/dashboard/estimates/${current.id}/print`} aria-label={`Exporter le chiffrage de ${projectName}`} className="journey-text-action">

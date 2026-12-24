@@ -177,12 +177,9 @@ function AssignmentOptions({ label, self, ownerRole, asValue = false, onAssign, 
       <span className="sr-only">Accès à l’affaire</span>
     </PopoverTrigger>
     <PopoverContent align="start" className="max-h-[80dvh] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto p-4">
-      <div>
-        <PopoverTitle>Qui peut ouvrir cette affaire ?</PopoverTitle>
-        <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">
-          Chargé d’affaires · {name}{self && " (vous)"}
-        </p>
-      </div>
+      <PopoverTitle>Qui peut ouvrir cette affaire ?</PopoverTitle>
+      {/* Only the account its button shortens: a name is already read there. */}
+      {shortName !== name && <p className="wrap-anywhere text-xs text-muted-foreground">{name}</p>}
       <AccessTable ownerRole={ownerRole} />
       {admin && <Link className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
         href="/dashboard/admin/roles">Gérer les rôles et permissions</Link>}

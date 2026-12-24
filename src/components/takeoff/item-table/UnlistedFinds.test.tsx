@@ -134,7 +134,7 @@ describe("UnlistedFinds", () => {
     expect(within(first).getByText("Plan fictif niveau 1.pdf · page 1")).toBeVisible();
     expect(within(first).getByText("Symbole repéré près de la gaine 1")).toBeVisible();
     expect(first.querySelector("[title]")).toBeNull();
-    expect(within(first).getByRole("link", { name: "Voir le plan — page 1" }).getAttribute("href"))
+    expect(within(first).getByRole("link", { name: "Voir le plan — Plan fictif niveau 1.pdf · page 1" }).getAttribute("href"))
       .toBe(`/api/takeoff/jobs/${JOB}/vector-plans/${FILE}#page=1`);
   });
 

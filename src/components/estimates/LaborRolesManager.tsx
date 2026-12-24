@@ -116,14 +116,9 @@ export function LaborRolesManager({
   return (
     <Card className="p-card">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-foreground">
-            Rôles main-d&apos;œuvre
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Gérer les rôles MO disponibles pour vos chiffrages.
-          </p>
-        </div>
+        <h2 className="min-w-0 text-lg font-semibold text-foreground">
+          Rôles main-d&apos;œuvre
+        </h2>
       </div>
 
       {error && (

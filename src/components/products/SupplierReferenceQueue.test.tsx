@@ -102,7 +102,7 @@ describe("SupplierReferenceQueue", () => {
 
     await waitFor(() => expect(reviews()).toEqual([{ action: "validate", ids: [reference(1).id, reference(2).id] }]));
     expect(await screen.findByText("2 références validées.")).toBeVisible();
-    await waitFor(() => expect(screen.getByText("1 référence à vérifier")).toBeVisible());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Valider la référence" })).toBeVisible());
   });
 
   it("validates every reference of the filter on screen, after a confirmation, and says what was left (2, 3)", async () => {

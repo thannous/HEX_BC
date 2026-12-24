@@ -170,7 +170,7 @@ export function TakeoffPagesAlreadyInEstimateBanner({ read, items, applied, jobH
       <p className="text-foreground-secondary">
         {/* TI-682: never a choice a page may not offer (the DPGF dead end, PR #259): the assistant says which, page by page. */}
         {!applied
-          ? "À l’envoi, l’écran dit ce que chaque page permet : remplacer la mesure précédente, garder les deux avec un motif, ou ce qui la débloque. Sans votre choix, une page n’entre qu’une fois au devis."
+          ? "Sans votre choix à l’envoi, une page n’entre qu’une fois au devis."
           : keptBoth.length === shown.pages.length
             ? `Mesures gardées toutes les deux à l’application : ${[...new Set(keptBoth)].join(", ")}.`
             : "Ce métré est déjà appliqué : ces pages sont au devis deux fois. Retirez du devis les lignes en double."}
@@ -208,7 +208,7 @@ export function TakeoffLaunchPagesNotice({ versionId, sources }: Readonly<{
   return (
     <Frame>
       <PageRows data={read.data} pages={read.data.pages} />
-      <p className="text-foreground-secondary">Vous pouvez lancer ce métré. À l’envoi, l’écran dira ce que chaque page permet : remplacer la mesure précédente, garder les deux, ou ce qui la débloque.</p>
+      <p className="text-foreground-secondary">Vous pouvez lancer ce métré. Sans votre choix à l’envoi, une page n’entre qu’une fois au devis.</p>
     </Frame>
   );
 }

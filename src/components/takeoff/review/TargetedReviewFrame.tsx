@@ -13,7 +13,6 @@ import {
   useWorkspacePanels, Workspace, WorkspaceFreeArea, WorkspacePanel, WorkspaceStrip, type WorkspaceEndResize,
   type WorkspacePanelControl,
 } from "@/components/workspace";
-import { plural } from "@/lib/text/plural";
 
 import styles from "./targeted-review.module.css";
 
@@ -83,10 +82,9 @@ export function TargetedReviewSend({ itemList, canSendItems, blocked, statusId, 
   );
 }
 
-/** The top end: back to the métrés, the screen's name and job, its counts, the complete review and the sending. */
-export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref, metresHref, send }: Readonly<{
+/** The top end: back to the métrés, the screen's name and job, the complete review and the sending. */
+export function TargetedReviewStrip({ job, pendingRetention, reviewHref, metresHref, send }: Readonly<{
   job: { name: string; version: number | null } | null;
-  counts: { rejected: number; uncertain: number } | null;
   pendingRetention: boolean;
   reviewHref: string;
   metresHref: string;
@@ -101,13 +99,7 @@ export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref,
       <Link href={metresHref} className={buttonVariants({ variant: "ghost", size: "sm", className: "order-first shrink-0" })}>
         <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">Métrés</span>
       </Link>
-      {/* Under 48rem the lines' panel counts the lines and the send's note what blocks; the post to retain stays named. */}
-      {counts ? (
-        <span className={styles.counts}>
-          {counts.rejected > 0 ? <Badge size="sm" variant="danger">{plural(counts.rejected, "rejetée")}</Badge> : null}
-          {counts.uncertain > 0 ? <Badge size="sm" variant="warning">{plural(counts.uncertain, "incertaine")}</Badge> : null}
-        </span>
-      ) : null}
+      {/* The lines' filters count them: « Règle en échec », « Incertaines ». */}
       {pendingRetention ? <Badge size="sm" variant="warning" className="shrink-0">1 poste à retenir</Badge> : null}
       {/* A phone reaches the complete review from the send's note when a blocker names it. */}
       <Link href={reviewHref} className={buttonVariants({ variant: "ghost", size: "sm", className: "shrink-0 max-sm:hidden" })}>Revue complète</Link>

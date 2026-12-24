@@ -161,7 +161,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     onTrackingChange(true);
     return () => onTrackingChange(false);
   }, [launchedJob, onTrackingChange]);
-  const [checkingOptions, setCheckingOptions] = useState<"options" | "relaunch" | null>(null);
+  const [checkingOptions, setCheckingOptions] = useState(false);
   const preparationTitle = useRef<HTMLHeadingElement>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const savePreparation = useRef<(() => Promise<number | null>) | null>(null);
@@ -213,7 +213,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   // reads itself when they close them, and a launch on a stale choice is answered by the server (« La sélection a été
   // actualisée »). Everything below renders from this answer alone, validated for this member.
   const { shown, error, mutate, isValidating, refreshForOptions } = useAffaireTakeoffZoneRead({ projectId, initialData: props.initialData,
-    hold: checkingOptions !== null || (optionsOpen && !launchedJob) || props.onView === false });
+    hold: checkingOptions || (optionsOpen && !launchedJob) || props.onView === false });
   const model: AffaireTakeoffZoneModel | null = useMemo(() => zoneOf(shown), [shown, zoneOf]);
   // A launch may be replayed. Never present an earlier request as the one that has just been accepted.
   const request = shown?.request;
@@ -231,10 +231,10 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
 
   // A run can start and finish between two markers, even while the screen
   // still says it is preparing. Refresh any live state before freezing the choices.
-  async function openOptions(fromButton: "options" | "relaunch") {
+  async function openOptions() {
     if (!model?.live) return props.onOpenOptions();
     const from = window.location.href;
-    setCheckingOptions(fromButton);
+    setCheckingOptions(true);
     try {
       const current = await refreshForOptions();
       if (window.location.href !== from) return;
@@ -243,7 +243,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     } catch {
       if (window.location.href === from) toast.error({ title: "État du métré indisponible. Réessayez." });
     } finally {
-      setCheckingOptions(null);
+      setCheckingOptions(false);
     }
   }
 
@@ -415,8 +415,9 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   ];
   const withheldPassages = (coverage?.referencesWithheld ?? []).filter((piece) => piece.passages > 0);
   const message = (model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message;
-  // The cause of a failure is said once: the end's reason repeats the one the message already gives.
-  const noticeReason = model.notice?.reason && !message?.includes(model.notice.reason) ? model.notice.reason : null;
+  // The cause of a failure is said once: the end's reason repeats the one the message or the plan's reading already gives.
+  const noticeReason = model.notice?.reason && !message?.includes(model.notice.reason) && !readings.some(({ reason }) => reason)
+    ? model.notice.reason : null;
   const unreadPages = (coverage?.referencesWithheld ?? []).filter((piece) => piece.unreadPages);
 
   const condensed = props.condensed === true;
@@ -468,10 +469,6 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
             {model.dossierChange.removed.length > 0 ? <li>Retirés : {model.dossierChange.removed.map((piece) => piece.name).join(", ")}</li> : null}
           </ul>
           <p className="mt-1 text-xs text-muted-foreground">L’analyse n’en tient pas compte tant que vous ne la relancez pas.</p>
-          {dialogMode ? <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0"
-            onClick={() => openOptions("relaunch")} loading={checkingOptions === "relaunch"} disabled={checkingOptions !== null}>
-            Relancer depuis les options
-          </Button> : null}
         </div>
       ) : null}
       {model.notice?.title ? (
@@ -511,7 +508,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       {dialogMode ? (
         <Button variant={condensed ? "outline" : "link"} size="md"
           className={condensed ? undefined : "min-h-11 px-2 text-muted-foreground hover:text-foreground sm:min-h-10"}
-          onClick={() => openOptions("options")} loading={checkingOptions === "options"} disabled={checkingOptions !== null}>
+          onClick={() => openOptions()} loading={checkingOptions} disabled={checkingOptions}>
           <SlidersHorizontalIcon aria-hidden="true" />
           Options du métré
         </Button>

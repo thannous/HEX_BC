@@ -42,8 +42,10 @@ const count = (value: number) => value.toLocaleString("fr-FR");
  * After an import of the products and prices template, what it brought and where to go next: its articles, those
  * without a reference price (the « Sans prix de référence » filter on this import), or its undo. Shown for the member's latest import still in place, until dismissed.
  */
-export function TemplateImportBanner({ latest, onUndone, onUndoFailed }: Readonly<{
+export function TemplateImportBanner({ latest, onScreen = false, onUndone, onUndoFailed }: Readonly<{
   latest: Latest;
+  /** The list already shows this import's articles: no link leads there again. */
+  onScreen?: boolean;
   /** The import was undone: the summary to show, and the page to read again. */
   onUndone: (summary: string) => void | Promise<void>;
   onUndoFailed: (message: string) => void;
@@ -99,7 +101,7 @@ export function TemplateImportBanner({ latest, onUndone, onUndoFailed }: Readonl
             </span>
             {latest.source_name ? <span className="text-muted-foreground">{` (${latest.source_name})`}</span> : null}
           </span>
-          <Link className={linkClass} href={importedArticlesHref(latest.id)}>Voir ces articles</Link>
+          {onScreen ? null : <Link className={linkClass} href={importedArticlesHref(latest.id)}>Voir ces articles</Link>}
           {latest.without_price > 0 ? (
             <Link className={linkClass} href={importedArticlesHref(latest.id, { reference_price: "missing" })}>
               {`Compléter les ${count(latest.without_price)} sans prix`}

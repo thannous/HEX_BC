@@ -196,7 +196,8 @@ describe("the affaire's overview, from the plan to the price", () => {
     const props = overviewProps({ intakeWorkspace: WORKSPACE, lineCount: 5, totalHtCents: 0 });
     expect(overviewStatus(buildAffaireJourney(props), props.currentVersion ?? null).label).toBe("Prix à vérifier");
     expect(screen.queryByText("À remettre")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Reprendre le devis" })).toBeVisible();
+    expect(isCurrent(steps()[5])).toBe(true);
+    expect(screen.getByRole("link", { name: "6. Devis V1" })).toBeVisible();
   });
 
   it("keeps the pricing alert after transfer and directs an outdated brief to the dossier", () => {
@@ -206,6 +207,8 @@ describe("the affaire's overview, from the plan to the price", () => {
     mount(<AffaireOverview {...props} />);
     expect(screen.getByRole("link", { name: "Actualiser le brief" })).toHaveAttribute("href", "#brief");
     expect(screen.queryByText("Confirmé")).toBeNull();
+    // Said once, by the button.
+    expect(occurrences(screen.getByRole("region", { name: "Du plan au prix" }), "ctualise")).toBe(1);
   });
 
   it.each(["blockingFlags", "warningFlags"])("marks a partial total in %s while the transferred brief awaits review", (group) => {
@@ -244,7 +247,6 @@ describe("the affaire's overview, from the plan to the price", () => {
     })} />);
     const card = screen.getByRole("region", { name: "Du plan au prix" });
     expect(within(card).getByRole("link", { name: "6. Devis V1" })).toHaveAttribute("href", "/dashboard/estimates/version-1/edit");
-    expect(within(card).getByRole("link", { name: "Reprendre le devis" })).toHaveAttribute("href", "/dashboard/estimates/version-1/edit");
     const total = screen.getByRole("region", { name: "Total HT" });
     expect(within(total).getByText(/1\s418,44\s€/)).toBeVisible();
     expect(within(total).getByRole("img", { name: "Répartition du total HT" })).toBeInTheDocument();
@@ -297,10 +299,9 @@ describe("the points to handle", () => {
     expect(card.queryByRole("button", { name: "Ajouter d’autres pièces" })).not.toBeInTheDocument();
   });
 
-  it("lists the register's open points one by one, the blocking first, counted as the affaire's column counts them", () => {
+  it("lists the register's open points one by one, the blocking first and the only one marked", () => {
     render(<AffaireOverview {...overviewProps({ registerSummary: REGISTER, registerEntries: ENTRIES })} />);
     const card = screen.getByRole("region", { name: "Points à traiter" });
-    expect(within(card).getByText(/2 décisions.*1 point critique/)).toBeVisible();
     const items = within(within(card).getByRole("list", { name: "Points à traiter" })).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("Échelle absente sur le sous-sol");
@@ -311,10 +312,30 @@ describe("the points to handle", () => {
     const inRegister = within(items[0]).getByRole("link", { name: "Échelle absente sur le sous-sol" });
     expect(inRegister).toHaveAttribute("href", `${HUB}?registerStatus=open&registerSeverity=critical&registerFocus=entry-blocking#register`);
     expect(inRegister).toHaveAttribute("data-navigation", "router");
-    expect(within(items[1]).getByText("À noter")).toBeVisible();
+    expect(items[1]).toHaveTextContent("Marque de robinetterie imposée");
+    expect(within(card).getAllByText("Bloquant")).toHaveLength(1);
     // Its one critical point is listed: the summary that counted it gives way to it.
     expect(within(card).queryByText(/à arbitrer/)).toBeNull();
     expect(within(card).getByRole("link", { name: "Ouvrir le registre" })).toHaveAttribute("href", `${HUB}?view=register`);
+  });
+
+  it("lists the first points and leads to all of them, with their count, by one link", () => {
+    const registerEntries = ["un", "deux", "trois", "quatre", "cinq"].map((name) => entry({ id: `entry-${name}`, text: `Point ${name}` }));
+    render(<AffaireOverview {...overviewProps({ registerEntries,
+      registerSummary: { ...REGISTER, criticalOpenCount: 0, clarifyWithClientCount: 0, openQuestionsCount: 7 } })} />);
+    const card = screen.getByRole("region", { name: "Points à traiter" });
+    expect(within(card).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(card).getByRole("link", { name: "Tous les points (7)" })).toHaveAttribute("href", `${HUB}?view=register`);
+    expect(within(card).queryByText(/au registre/)).toBeNull();
+  });
+
+  it("never says there is no point when the register counts some it could not list", () => {
+    render(<AffaireOverview {...overviewProps({ registerEntries: [],
+      registerSummary: { ...REGISTER, criticalOpenCount: 0, clarifyWithClientCount: 0, openQuestionsCount: 7 } })} />);
+    const card = screen.getByRole("region", { name: "Points à traiter" });
+    expect(within(card).getByText("7 points à traiter au registre")).toBeVisible();
+    expect(within(card).getAllByRole("link")).toHaveLength(1);
+    expect(within(card).queryByText(/Aucun point/)).toBeNull();
   });
 
   // The register is read by its latest changes: an older critical point may be outside the entries read.
@@ -335,8 +356,7 @@ describe("the points to handle", () => {
     const none = { openQuestionsCount: 0, criticalOpenCount: 0, nonCriticalOpenCount: 0, clarifyWithClientCount: 0, openAssumptionCount: 0, openMissingPieceCount: 0 };
     render(<AffaireOverview {...overviewProps({ registerSummary: none })} />);
     const card = screen.getByRole("region", { name: "Points à traiter" });
-    expect(within(card).queryByText("0 ouvert")).toBeNull();
-    expect(within(card).queryByText("0 décision")).toBeNull();
+    expect(card).not.toHaveTextContent(/\d/);
     expect(within(card).getByText("Aucun point ouvert dans le registre.")).toBeVisible();
   });
 
@@ -350,7 +370,8 @@ describe("the points to handle", () => {
     const props = overviewProps({ directionAlerts: [ALERT], onTabChange });
     const { rerender } = render(<AffaireOverview {...props} />);
     const point = within(screen.getByRole("list", { name: "Points à traiter" })).getByRole("listitem");
-    expect(within(point).getByText("À trancher")).toBeVisible();
+    expect(point).toHaveTextContent("Quantités hors tendance");
+    expect(within(point).queryByText("Bloquant")).toBeNull();
     rerender(<AffaireOverview {...props} focusAlertsRequest={1} />);
     expect(point).toHaveFocus();
     expect(onTabChange).toHaveBeenCalledWith("avancement");
@@ -367,11 +388,25 @@ describe("the dossier's pieces", () => {
       .toHaveAttribute("href", `${HUB}?view=overview&intakeDocument=doc-plan#intake`);
     expect(within(plan).getByText("Plans")).toBeVisible();
     expect(within(plan).getByText("B")).toBeVisible();
-    expect(within(plan).getByText("Validé")).toBeVisible();
+    // Every piece is validated: no column says so on each line.
+    expect(within(table).queryByRole("columnheader", { name: "État" })).toBeNull();
     const dossier = within(screen.getByRole("region", { name: "Pièces" })).getByRole("link", { name: "Tout le dossier" });
     expect(dossier).toHaveAttribute("href", `${HUB}?view=dossier`);
     await userEvent.click(dossier);
     expect(onSelectSection).toHaveBeenCalledWith("dossier");
+  });
+
+  it("puts the pieces that ask for something before the others, with their state, and counts those it leaves out", () => {
+    const documents = [...Array.from({ length: 6 }, (_, index) => piece({ documentId: `doc-${index}`, fileName: `Plan ${index}.pdf` })),
+      piece({ documentId: "doc-check", fileName: "A relire.pdf", classificationSource: "ai" }),
+      piece({ documentId: "doc-dpgf", fileName: "DPGF fictive.xlsx", detectedCategory: "dpgf" })];
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: { documents, missingPieces: [], briefDraft: null }, onImportDpgfPiece: vi.fn() })} />);
+    const card = within(screen.getByRole("region", { name: "Pièces" }));
+    const rows = card.getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toHaveTextContent(/A relire\.pdf.*À vérifier/);
+    expect(within(rows[1]).getByRole("button", { name: "Importer cette DPGF" })).toBeVisible();
+    expect(card.getByRole("link", { name: "Tout le dossier (8)" })).toBeVisible();
   });
 });
 
@@ -1043,8 +1078,8 @@ describe("an affaire without any piece, on its overview", () => {
       expect(isCurrent(step)).toBe(false);
       expect(within(step).getByText("à venir")).toBeVisible();
     }
-    // The step in small: a heading, the add action, Drive and the manual path; never the dossier's full step.
-    expect(within(card).getByRole("heading", { name: "Ajouter les pièces" })).toBeVisible();
+    // The step in small: its name, the add action, Drive and the manual path; never the dossier's full step.
+    expect(within(card).getByRole("group", { name: "Ajouter les pièces" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Ajoutez le dossier de consultation" })).toBeNull();
     expect(screen.queryByText(/^Étape 1 sur 6/)).toBeNull();
     await userEvent.click(within(card).getByRole("button", { name: "Ajouter des pièces" }));
@@ -1061,7 +1096,7 @@ describe("an affaire without any piece, on its overview", () => {
 
   it("takes files dropped on the step to the dossier's upload", () => {
     render(<AffaireOverview {...overviewProps({ canAddPieces: true, freshStart: true })} />);
-    const step = screen.getByRole("heading", { name: "Ajouter les pièces" }).parentElement!;
+    const step = screen.getByRole("group", { name: "Ajouter les pièces" });
     const file = new File(["fictif"], "Plan fictif.pdf", { type: "application/pdf" });
     fireEvent.drop(step, { dataTransfer: { files: [file] } });
     expect(requests().at(-1)).toEqual({ type: "cockpit-open-surface",
@@ -1070,13 +1105,13 @@ describe("an affaire without any piece, on its overview", () => {
 
   it("leaves an affaire that once held pieces to the documents, not the small step", () => {
     render(<AffaireOverview {...overviewProps({ canAddPieces: true })} />);
-    expect(screen.queryByRole("heading", { name: "Ajouter les pièces" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Ajouter les pièces" })).toBeNull();
   });
 
   it("only says the dossier is empty to a member who may not add pieces", () => {
     render(<AffaireOverview {...overviewProps({ readOnlyReview: true, canAddPieces: true, freshStart: true })} />);
     const card = screen.getByRole("region", { name: "Du plan au prix" });
-    expect(within(card).getByRole("heading", { name: "Pièces du dossier" })).toBeVisible();
+    expect(within(card).getByText("Aucune pièce n’a encore été ajoutée à l’affaire.")).toBeVisible();
     expect(within(card).queryByRole("button", { name: "Ajouter des pièces" })).toBeNull();
     expect(within(card).queryByRole("button", { name: "Choisir dans Drive" })).toBeNull();
     expect(within(card).queryByRole("link", { name: "Continuer en manuel" })).toBeNull();

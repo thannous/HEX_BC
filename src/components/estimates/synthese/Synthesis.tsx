@@ -58,10 +58,9 @@ function approvalReason(flags: Flag[], currency: Props["currency"]) {
   if (rule?.rule_type !== "require_approval") return null;
   if (currency && rule.metric_key === "total_ht_cents" && Number.isSafeInteger(rule.actual_value)
       && Number.isSafeInteger(rule.threshold_value) && rule.actual_value > rule.threshold_value) {
-    const status = rule.approval_status === "pending" ? "Une demande est déjà en attente."
-      : rule.approval_status === "rejected" ? "La dernière demande a été refusée."
-        : "Aucun prix à corriger pour lever ce blocage.";
-    return `Le montant de ${formatCurrency(rule.actual_value, currency)} HT dépasse le seuil de validation de ${formatCurrency(rule.threshold_value, currency)}. ${status}`;
+    const status = rule.approval_status === "pending" ? " Une demande est déjà en attente."
+      : rule.approval_status === "rejected" ? " La dernière demande a été refusée." : "";
+    return `Le montant de ${formatCurrency(rule.actual_value, currency)} HT dépasse le seuil de validation de ${formatCurrency(rule.threshold_value, currency)}.${status}`;
   }
   return typeof rule.message === "string" ? rule.message.trim() : null;
 }
@@ -92,7 +91,7 @@ function Controls({ versionId, projectId, checks, lines, review, currency, taxIs
           : blocked ? "Envoi bloqué" : "Aucun blocage détecté"}</h2>
         {points > 0 ? <Badge variant="danger">{plural(points, "point bloquant", "points bloquants")}</Badge> : null}
       </div>
-      {!checks && <p role="alert">Impossible de confirmer les contrôles de cette version. Actualisez la synthèse.</p>}
+      {!checks && <p role="alert">Impossible de confirmer les contrôles de cette version.</p>}
       <EstimateTaxRateIssues versionId={versionId} issues={taxIssues}/>
       {reason && <p>{reason}</p>}
       {!!checks?.blocking.length && !reason && details(checks.blocking)}
@@ -159,7 +158,7 @@ function Finance({ data, money, base, missingPrices }: {
       <div><dt>Marge brute {!partial && data.net > 0 && <Badge variant={margin < 0 ? "danger" : "success"} size="sm">
         {number(100 * margin / data.net, 1)} % du HT</Badge>}</dt><dd data-missing={partial || undefined}>{partial ? "—" : money(margin)}</dd></div>}
     </dl>
-    {!!data.lines.length && <Disclosure label="Détail des lignes" count={data.lines.length}>
+    {!!data.lines.length && <Disclosure label="Détail des lignes">
       <div className={styles.scroll}>
         <table className="register-table">
           <thead><tr><th>Désignation</th><th data-figure>Heures</th><th data-figure>{data.grossLines ? "Brut HT" : "Net HT"}</th></tr></thead>

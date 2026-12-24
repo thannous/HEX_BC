@@ -380,9 +380,9 @@ decimalTest("local decimal purchase preparation creates exact quantities and rep
   await expect(screen.getByText("La réponse de vérification est illisible. Vérifiez à nouveau la préparation.", { exact: true })).toBeVisible();
   expect(fixture.requests.filter((entry) => entry.pathname === endpoint && entry.method === "POST")).toHaveLength(1);
   await retry.tap();
-  await expect(screen.getByText("Préparation déjà enregistrée", { exact: true })).toBeVisible();
+  await expect(screen.getByText(/^Préparation déjà enregistrée · \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
   await browser.reload();
-  await expect(screen.getByText("Préparation déjà enregistrée", { exact: true })).toBeVisible();
+  await expect(screen.getByText(/^Préparation déjà enregistrée · \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
   expect(fixture.requests.filter((entry) => entry.pathname === endpoint && entry.method === "POST")).toHaveLength(1);
   expect(await items(browser, order.purchase_order_id)).toEqual(persisted);
   await recordEvidence(army, "decimal-recovery-and-reload", { order, persisted, requests: fixture.requests,

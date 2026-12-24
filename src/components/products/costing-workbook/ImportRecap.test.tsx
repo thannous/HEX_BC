@@ -63,9 +63,10 @@ describe("articleImportRecap", () => {
 
   it("says that the filters do not change the import while one is active", () => {
     expect(articleImportRecap({ ...base, summary: { toExamine: 0, duplicates: null, flaggedDuplicates: 0, shown: 120 } }).filters)
-      .toBe(`Les filtres de l’aperçu ne changent pas l’import : les ${NARROW(3000)} articles proposés sont importés.`);
-    expect(articleImportRecap({ ...base, articles: 1, summary: { toExamine: 0, duplicates: null, flaggedDuplicates: 0, shown: 0 } }).filters)
-      .toBe("Les filtres de l’aperçu ne changent pas l’import : l’article proposé est importé.");
+      .toBe("Les filtres de l’aperçu ne changent pas l’import.");
+    // The title above says how many are imported, whatever the table shows.
+    expect(articleImportRecap({ ...base, summary: { toExamine: 0, duplicates: null, flaggedDuplicates: 0, shown: 120 } }).title)
+      .toBe(`Importer ${NARROW(3000)} articles en brouillon ?`);
   });
 });
 
@@ -137,7 +138,6 @@ describe("ImportRecapDialog", () => {
     const dialog = within(screen.getByRole("alertdialog", { name: recap.title }));
     expect(within(dialog.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
       .toEqual(["2 lignes écartées", "Doublons possibles : non cherchés"]);
-    // Matched by its node: the matcher would see the narrow no-break space of « 3 000 » as a plain space.
     expect(dialog.getByText(/^Les filtres de l’aperçu ne changent pas l’import/).textContent).toBe(recap.filters);
     expect(dialog.getByText(recap.closing)).toBeVisible();
     await user.click(dialog.getByRole("button", { name: recap.confirmLabel }));

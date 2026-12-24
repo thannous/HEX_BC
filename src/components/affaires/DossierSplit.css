@@ -7,7 +7,6 @@
   border-radius: var(--radius-control);
 }
 .dossier-brief-line { display: flex; align-items: center; flex-wrap: wrap; gap: calc(var(--space-1) + var(--space-2)); color: var(--foreground); }
-.dossier-client { color: var(--muted-foreground); border-inline-start: 1px solid var(--border); padding-inline-start: calc(var(--space-1) + var(--space-2)); }
 .dossier-brief-summary .affaire-dossier-brief { padding: 0; display: flex; flex-flow: row wrap; gap: var(--space-6); align-items: start; }
 .dossier-brief-summary .affaire-dossier-brief > * { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
 .dossier-brief-summary .affaire-dossier-brief-actions { justify-content: flex-end; }

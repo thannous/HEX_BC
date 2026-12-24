@@ -545,7 +545,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
             <p className={`text-xs ${staleRead ? "text-warning" : "text-muted-foreground"}`} data-testid="takeoff-request-freshness">
               {staleRead
                 ? `Dernier état connu à ${formatClock(observedAt)} : la lecture suivante a échoué.`
-                : `Mise à jour automatique · état de ${formatClock(observedAt)}`}
+                : `État de ${formatClock(observedAt)}`}
             </p>
           ) : null}
           {current ? (

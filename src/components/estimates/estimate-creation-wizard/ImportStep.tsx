@@ -213,25 +213,9 @@ export function ImportStep({
             </dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Mode</dt>
-            <dd className="font-medium text-foreground">
-              {data.creationMode === "template"
-                ? "Depuis un modèle"
-                : "Nouveau (vide)"}
-            </dd>
-          </div>
-          <div>
             <dt className="text-muted-foreground">Famille de projet</dt>
             <dd className="font-medium text-foreground">
               {resolveProjectFamilyLabel(data.projectFamily)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Import DPGF</dt>
-            <dd className="font-medium text-foreground">
-              {data.dpgfImportMode === "source"
-                ? "Source DPGF à importer après création"
-                : "Aucun import au démarrage"}
             </dd>
           </div>
         </dl>

@@ -128,7 +128,7 @@ describe("US-6.2 - reprise apres attente, erreur ou echec partiel", { session: "
     // relaunch it. This seeded job names no provider, so it reads as the former one: only a new analysis remains.
     await expect(
       plansSection.getByText(
-        "Les analyses déjà acquises restent visibles. Ce fournisseur IA ne permet plus de relancer cette analyse. Préparez une nouvelle analyse depuis l’affaire."
+        "Ce fournisseur IA ne permet plus de relancer cette analyse. Préparez une nouvelle analyse depuis l’affaire."
       )
     ).toBeVisible();
     await expect(plansSection.getByText(/Corrigez ou relancez/)).toHaveCount(0);
@@ -204,11 +204,6 @@ describe("US-6.2 - reprise apres attente, erreur ou echec partiel", { session: "
     const plansSection = await openPlansSection(page, projectId);
 
     await expect(plansSection.getByText("Reprise en attente")).toBeVisible();
-    await expect(
-      plansSection.getByText(
-        "Les résultats déjà acquis restent disponibles pendant l'attente. Revenez ici pour suivre ou relancer seulement ce qui manque."
-      )
-    ).toBeVisible();
     await expect(plansSection.getByText("1 acquis")).toBeVisible();
     await expect(plansSection.getByText("1 en attente")).toBeVisible();
     await expect(plansSection.getByText("0 à corriger")).toBeVisible();

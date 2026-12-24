@@ -95,10 +95,9 @@ export function LocalSheetRanking({ projectId, sources, disabled, canEdit, retai
       </Button>
       {open && !busy && pending.length > 0 && <Button type="button" variant="outline" className="max-w-full whitespace-normal"
         disabled={disabled} onClick={() => void rank()}>Classer les plans restants ({pending.length})</Button>}
-      <p className="takeoff-prep-note">Lecture du texte et des cartouches dans MergeOne, sans appel facturé.</p>
     </div>
     {open && <>
-      <p role="status">{busy ? `Classement en cours · ${plural(pending.length, "document")} en attente` :
+      <p role="status">{busy ? `${plural(pending.length, "document")} en attente` :
         `${plural(rows.length, "feuille")} · ${rows.filter(({ sheet }) => sheet.uncertain).length} à vérifier`}</p>
       {results.map(({ id, error }) => error && <p className="text-warning" key={id}>{documents.get(id)?.document_name} · {error}</p>)}
       {rows.length > 0 && <>
@@ -111,7 +110,6 @@ export function LocalSheetRanking({ projectId, sources, disabled, canEdit, retai
             </optgroup>}
           </NativeSelect>
         </label>
-        <p className="takeoff-prep-note">Le lot change l’ordre des feuilles, pas la sélection.</p>
         {rows.length > PAGE_SIZE && <div className="flex flex-wrap items-center gap-2">
           <Button type="button" disabled={!offset} variant="outline" className="max-w-full whitespace-normal"
             onClick={() => setOffset(offset - PAGE_SIZE)}>Précédentes</Button>

@@ -212,7 +212,7 @@ export function ConsultationTemplateEditor({
                 Un champ entre accolades est remplacé par sa valeur ; {"{lignes}"} ne s’écrit qu’une fois. Le texte entre
                 crochets disparaît quand son champ est vide : <code className="text-foreground">[ (réf. {"{référence}"})]</code>.
               </p>
-              <p>Une ligne dont les champs sont vides disparaît. En concurrence, la référence reste vide.</p>
+              <p>Une ligne dont les champs sont vides disparaît.</p>
               <p>
                 {"{conditionnement}"} donne le nombre de colis ou de barres (« 3 barres de 6 ml ») quand il tombe juste.
               </p>
@@ -240,7 +240,7 @@ export function ConsultationTemplateEditor({
 
       {status ? (
         <Alert variant={status.kind}>
-          {status.kind === "danger" ? status.text : status.action === "reset" ? resetDone : uiText("Modèle enregistré. Il s’applique aux prochains messages.")}
+          {status.kind === "danger" ? status.text : status.action === "reset" ? resetDone : uiText("Modèle enregistré.")}
         </Alert>
       ) : null}
       {unchanged && !unavailable ? (

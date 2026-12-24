@@ -197,6 +197,27 @@ describe("fetchApprovalQueue", () => {
     ]);
   });
 
+  it("counts the missing purchase prices by the version's own check and ranks a margin it does not show last", async () => {
+    const rows = [["partial", 9_900], ["known", 2_000]].map(([id, margin_bp]) =>
+      approvalRow({ project_id: `project-${id}`, version_id: id, cycle_id: `cycle-${id}`, margin_bp }));
+    const line = (id: string, fields: Record<string, unknown>) =>
+      ({ id, version_id: "partial", item_type: "line", pricing_status: "priced", line_nature: "supply_only", unit_price_ht_cents: null, ...fields });
+    const items = [line("a", {}), line("b", { unit_price_ht_cents: 0 }),
+      // Neither an included line nor one of labour alone misses a price.
+      line("c", { pricing_status: "included" }), line("d", { version_id: "known", line_nature: "labor_only", h_mo: 2 })];
+    const { context } = createContext({ rpcResult: { data: rows, error: null } });
+    const builder = {
+      select: () => builder, eq: () => builder, in: () => builder, or: () => builder, order: () => builder, range: () => builder,
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: items, error: null, count: items.length }).then(resolve),
+    };
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ ...context, supabase: { ...context.supabase, from: () => builder } } as never);
+    vi.mocked(fetchDirectionProjectSignals).mockResolvedValue({ latestJobId: null, marginBp: null, alerts: [] } as never);
+
+    const result = await fetchApprovalQueue({ sortBy: "margin", sortDir: "desc", onlyExceptions: false });
+
+    expect(result.map((item) => [item.versionId, item.missingPrices])).toEqual([["known", 0], ["partial", 2]]);
+  });
+
   it("reverses the approval queue when the requested amount order differs from the database order", async () => {
     const rows = [
       approvalRow({ version_id: "version-high", amount_ht_cents: 150_000 }),
@@ -246,7 +267,8 @@ describe("fetchApprovalQueue", () => {
     expect(Object.fromEntries(result.map((item) => [item.projectId, item.latestJobReadsList])))
       .toEqual({ "project-1": true, "project-2": false, "project-3": true });
     expect(result.find((item) => item.projectId === "project-2")?.syntheticAlerts[0]).toMatchObject({ latestJobReadsList: true });
-    expect(reads).toEqual(["takeoff_jobs", "takeoff_launch_requests"]);
+    // And the lines without a purchase price, once too.
+    expect(reads.toSorted()).toEqual(["estimate_items", "takeoff_jobs", "takeoff_launch_requests"]);
     for (const call of vi.mocked(fetchDirectionProjectSignals).mock.calls) expect(call[2]).toBe(false);
   });
 
@@ -263,7 +285,8 @@ describe("fetchApprovalQueue", () => {
         const answer = failure === "rejects" ? Promise.reject(new Error("statement timeout"))
           : Promise.resolve({ data: null, error: { message: "canceling statement due to statement timeout", code: "57014" } });
         const builder = {
-          select: () => builder, eq: () => builder, in: () => builder, not: () => builder,
+          select: () => builder, eq: () => builder, in: () => builder, not: () => builder, or: () => builder,
+          order: () => builder, range: () => builder,
           then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => answer.then(resolve, reject),
         };
         return builder;

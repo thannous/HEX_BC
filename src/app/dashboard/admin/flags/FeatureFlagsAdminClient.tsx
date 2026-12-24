@@ -179,7 +179,8 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
       value: valueDraft,
       onChange: (event: ChangeEvent<HTMLInputElement>) =>
         setValueDrafts((current) => ({ ...current, [flag.flag_key]: event.target.value })),
-      placeholder: "Valeur facultative",
+      // The table's column names the value: an empty cell only shows that it is empty.
+      placeholder: inTable ? "—" : "Valeur facultative",
       disabled: isUpdating,
     };
 
@@ -256,7 +257,9 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
           >
             <FilterRow
               label="Filtres des fonctionnalités"
-              count={plural(filteredFlags.length, "résultat")}
+              count={filteredFlags.length > 0 ? plural(filteredFlags.length, "résultat")
+                // The empty list already says it on screen: announced only.
+                : <span className="sr-only">0 résultat</span>}
               // An empty result has the same way out in its place.
               onClear={hasFilters && filteredFlags.length > 0 ? resetFilters : undefined}
             >

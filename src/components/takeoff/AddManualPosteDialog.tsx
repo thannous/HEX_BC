@@ -8,7 +8,7 @@ import { useSWRConfig } from "swr";
 import { postItemListCommand } from "@/components/takeoff/TakeoffItemListActions";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -361,9 +361,6 @@ export function AddManualPosteDialog({
       <DialogContent size="lg" initialFocus={labelRef}>
         <DialogHeader>
           <DialogTitle id={titleId}>Ajouter un poste manuel au métré</DialogTitle>
-          <DialogDescription>
-            Le poste rejoint la liste du métré de l’affaire.
-          </DialogDescription>
         </DialogHeader>
 
         {loading ? (

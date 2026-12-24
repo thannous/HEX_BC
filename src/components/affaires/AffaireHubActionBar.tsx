@@ -106,7 +106,7 @@ export function AffaireHubActionBar({
           {showVersionZero ? (
             <DropdownMenuItem render={<Link href={`/dashboard/estimates/${currentVersion.id}/edit?openVersionZero=1`} />}>
               <SparklesIcon aria-hidden="true" />
-              {versionZeroSummary?.activeDraft ? "Revoir la V0 IA" : "Générer la V0"}
+              {versionZeroSummary?.activeDraft ? "Revoir la version zéro" : "Générer la version zéro"}
             </DropdownMenuItem>
           ) : null}
           {freshStart ? (

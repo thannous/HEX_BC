@@ -208,9 +208,9 @@ export function MaterialRequestOrders({
                     </tbody>
                   </table>
                 </div>
-              ) : <p className="mt-4 text-sm text-muted-foreground">{plural(selectedOrder.line_count, "ligne", "lignes")}</p>}
+              ) : null}
             </div> : null}
-          </MaterialRequestWorkspace> : <p className="rounded-control border border-dashed border-border p-4 text-sm text-muted-foreground">Aucun bon de commande pour le moment.</p>}
+          </MaterialRequestWorkspace> : (canWrite && ready > 0) || notReady.length > 0 ? null : <p className="rounded-control border border-dashed border-border p-4 text-sm text-muted-foreground">Aucun bon de commande pour le moment.</p>}
           {orders.createError ? <p role="alert" className="text-sm font-medium text-danger">{orders.createError}</p> : null}
           {status === "error" ? <div className="flex flex-wrap items-center gap-2 text-sm"><p>Les bons de commande n’ont pas pu être relus.</p><Button type="button" variant="outline" size="sm" aria-label="Recharger les bons de commande" onClick={orders.retry}>Réessayer</Button></div> : null}
           {notReady.length > 0 && !reminded ? <div className="space-y-2 rounded-control border border-dashed border-border p-4"><p className="text-sm font-medium">Pas encore à commander :</p><ul aria-label="Lignes pas encore à commander" className="list-disc space-y-1 pl-6 text-sm">{notReady.map((entry) => { const line = linesById.get(entry.line_id); return <li key={entry.line_id}>{line ? `${lineTitle(line)} : ${NOT_READY_REASONS[entry.reason] ?? entry.reason}` : "Une ligne qui n’est plus affichée : rechargez la page."}</li>; })}</ul>{stepLinks}</div> : null}

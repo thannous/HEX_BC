@@ -62,10 +62,7 @@ export function DecisionsCapabilityCard() {
             le serveur et consomme son propre budget API. Connecter votre
             forfait ne l’active pas.
           </p>
-          <p>
-            {capability?.message ??
-              "La disponibilité reste à vérifier. La préparation manuelle reste disponible."}
-          </p>
+          <p>La préparation manuelle reste disponible.</p>
         </InfoPopover>
       </>}
     >

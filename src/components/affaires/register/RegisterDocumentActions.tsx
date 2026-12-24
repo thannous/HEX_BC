@@ -87,7 +87,7 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
           expectedUpdatedAt: entry.updatedAt, comment: note.trim() || null,
         }));
         setDraft(null);
-        toast.success({ title: "Décision enregistrée", description: outcomes[status] });
+        toast.success({ title: "Décision enregistrée" });
         router.refresh();
       } catch (cause) {
         setError(getErrorMessage(cause));
@@ -98,7 +98,7 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
   return <>
     {!(grouped && !entry.documentDecision && entry.previousSchedules) && <>
     <Button variant="ghost" type="button" className="reg-action" aria-expanded={rejecting} onClick={() => setRejecting(!rejecting)}>
-      <X aria-hidden /><span>Écarter ce point<small>Document inexistant ou non fourni.</small></span><ChevronRight aria-hidden />
+      <X aria-hidden /><span>Écarter ce point</span><ChevronRight aria-hidden />
     </Button>
     {rejecting && <div className="flex flex-wrap gap-2">
       {(["absent", "not_supplied"] as const).map(reason =>
@@ -130,7 +130,6 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
           </Button>
         </>}>
         <p className="font-medium wrap-anywhere">{entry.text}</p>
-        {grouped && <p className="text-sm text-muted-foreground">Vérifiez les deux pièces avant de confirmer.</p>}
         {draft.map((choice, index) => <div key={slots[index]} className="grid gap-2">
           {grouped && <label className="grid gap-1">{slots[index]}
             <NativeSelect disabled={pending} value={choice.reason} onChange={event => change(index, choiceFor(event.target.value as DocumentReason))}>

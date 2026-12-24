@@ -371,7 +371,7 @@ function CadDrawingView({
                   <p className="document-cad-hint">
                     {tab ? "La feuille conserve son format, son cartouche et l’échelle de chaque fenêtre." : metresPerUnit === null
                       ? "Choisissez l’unité du dessin pour tracer à l’échelle."
-                      : "Les calques affichés sont tracés à l’échelle sur un PDF, que le métré sait relire."}
+                      : "Seuls les calques affichés sont tracés."}
                   </p>
                   <button
                     type="button"

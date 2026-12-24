@@ -184,7 +184,7 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div>
         <h2 id="plan-comparison-posts" className="text-lg font-semibold">Plus et moins par poste</h2>
-        <p className="text-sm text-muted-foreground" aria-live="polite">{totals.review} à vérifier · {totals.unpriced} à chiffrer</p>
+        <p className="text-sm text-muted-foreground" aria-live="polite">{rows.length > 0 && <>{totals.review} à vérifier · {totals.unpriced} à chiffrer</>}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {!readOnly && proof && !form ? <Button variant="outline" onClick={() => openForm(proof)}><Plus aria-hidden="true" />Relever un écart</Button> : null}
@@ -231,7 +231,7 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
           })}</tbody>
         </table>
       </div>
-    ) : <p className="text-sm text-muted-foreground">{proof && !readOnly ? "Relevez un écart sur les pages confirmées." : "Aucun écart relevé."}</p>}
+    ) : <p className="text-sm text-muted-foreground">Aucun écart relevé.</p>}
     <dl className="grid grid-cols-3 gap-4 rounded-card border bg-muted/40 p-4" aria-live="polite">
       {([
         ["Plus-values retenues", totals.plus], ["Moins-values retenues", totals.minus], ["Solde HT retenu", totals.net],

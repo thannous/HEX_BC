@@ -720,13 +720,13 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["Options du métré", "Relancer depuis les options"])("stays on the run if %s cannot refresh, then opens on retry", async (name) => {
+  it("stays on the run if the options cannot refresh, then opens on retry", async () => {
     showAs(OPERATOR, { ...running(), dossierChangedSinceAnalysis: {
       added: [{ id: "n02", name: "N02.pdf" }], removed: [], replaced: [],
     } }, new Map());
     await advance(1_000);
     read.mockRejectedValueOnce(new Error("réseau")).mockResolvedValueOnce({ ok: true, data: ended() });
-    const open = () => screen.getByRole("button", { name }).click();
+    const open = () => screen.getByRole("button", { name: "Options du métré" }).click();
     await act(async () => { open(); });
     expect(toast.error).toHaveBeenCalledWith({ title: "État du métré indisponible. Réessayez." });
     expect(screen.queryByRole("region", { name: "Préparer le métré" })).toBeNull();

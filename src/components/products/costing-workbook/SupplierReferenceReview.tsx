@@ -256,11 +256,14 @@ function CatalogueArticleLookup({ source, reason, layout }: Readonly<{
   );
 }
 
-/** What the catalogue holds against the cell: its own code, the records that share a name, the article to open. */
-function DecisionDetail({ decision }: Readonly<{ decision: SupplierDecision }>) {
+/**
+ * What the catalogue holds against the cell: its own code, the records that share a name, the article to open.
+ * `reasonInMenu`: the view shows one reason, named by the menu; the row does not repeat it on screen.
+ */
+function DecisionDetail({ decision, reasonInMenu }: Readonly<{ decision: SupplierDecision; reasonInMenu: boolean }>) {
   return (
     <div className="space-y-1">
-      <p className="text-muted-foreground">{WORKBOOK_CORRECTION_RULES[decision.reason].label}</p>
+      <p className={reasonInMenu ? "sr-only" : "text-muted-foreground"}>{WORKBOOK_CORRECTION_RULES[decision.reason].label}</p>
       {decision.reason === "different_existing_reference" ? (
         <p className="text-xs">
           Au catalogue : <span className="break-all font-mono font-medium">{decision.existing_supplier_sku || "aucun code"}</span>
@@ -303,7 +306,7 @@ function WorkbookSupplierComparisons({ title, comparisons, onKeep }: Readonly<{
       <h3 className="text-sm font-semibold">{title}</h3>
       {onKeep ? (
         <p className="text-xs text-muted-foreground">
-          Un seul code par article et par fournisseur : gardez celui du produit.
+          Un seul code par article et par fournisseur.
         </p>
       ) : null}
       <ul aria-label={title} className="grid gap-4 2xl:grid-cols-2">
@@ -387,19 +390,15 @@ function ProposedSupplierReferences({ proposed, sourceByCell, confirmed }: Reado
 
   return (
     <section className="space-y-4">
+      {/* The number reads in the views' menu, and in the main action or the result of the import. */}
+      <h3 className="sr-only">{title}</h3>
+      {confirmed ? null : <DoubtfulCodes proposed={proposed} sourceByCell={sourceByCell} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="typo-h3">{title}</h3>
+        <Button variant="outline" size="sm" leftIcon={<DownloadIcon aria-hidden="true" />} onClick={() => void exportList()}>
+          Exporter la liste
+        </Button>
         <ReviewPager page={current} total={proposed.length} onSelect={setPage} />
       </div>
-      {confirmed ? (
-        <p className="text-sm text-muted-foreground">
-          Références à vérifier : utilisées aux achats une fois validées.
-        </p>
-      ) : null}
-      {confirmed ? null : <DoubtfulCodes proposed={proposed} sourceByCell={sourceByCell} />}
-      <Button variant="outline" size="sm" leftIcon={<DownloadIcon aria-hidden="true" />} onClick={() => void exportList()}>
-        Exporter la liste
-      </Button>
       <div className="overflow-x-auto rounded-control border border-border">
         <table
           aria-label={confirmed ? "Références importées" : "Références proposées à l’import"}
@@ -466,9 +465,8 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
   const [working, setWorking] = useState<"create" | "associate" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [first] = group.entries;
-  const reasons = [...new Set(group.entries.map((entry) => entry.reason))];
   const archivedAlias = first.archived_supplier_alias;
-  const notFound = !archivedAlias && reasons.includes("supplier_not_found");
+  const notFound = !archivedAlias && group.entries.some(({ reason }) => reason === "supplier_not_found");
   const candidates = notFound && Array.isArray(directory) ? rankSupplierCandidates(group.label, directory) : [];
   // A change of the catalogue is followed by a new preview: it waits for that of the latest correction.
   const blocked = busy || waiting || working !== null;
@@ -508,7 +506,6 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                   {`· ${formatCount(group.entries.length)} ${plural(group.entries.length, "référence", "références")}`}
                 </span>
               </p>
-              <p className="text-xs text-muted-foreground">{reasons.map((reason) => WORKBOOK_CORRECTION_RULES[reason].label).join(" · ")}</p>
               {wait.note}
             </div>
             <IgnoreButton subject={`le fournisseur ${group.label}`} dismissed={dismissed} onClick={onDismiss} />
@@ -532,23 +529,21 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
             </div>
           ) : null}
           {!archivedAlias && first.candidates?.length ? (
-            <div className="space-y-2 text-xs text-muted-foreground">
-              <p>Plusieurs fournisseurs actifs portent ce nom. Dites lequel le classeur désigne :</p>
-              <div className="flex flex-wrap gap-2">
-                {first.candidates.map((candidate) => (
-                  <Button
-                    key={candidate.id}
-                    variant="outline"
-                    size="sm"
-                    disabled={blocked}
-                    aria-describedby={wait.describedBy}
-                    aria-label={`Associer ${group.label} à ${candidate.label}`}
-                    onClick={() => void associate(candidate.id)}
-                  >
-                    {`C’est ${candidate.label}`}
-                  </Button>
-                ))}
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {first.candidates.length > 1 ? <span className="text-sm">Plusieurs fournisseurs portent ce nom :</span> : null}
+              {first.candidates.map((candidate) => (
+                <Button
+                  key={candidate.id}
+                  variant="outline"
+                  size="sm"
+                  disabled={blocked}
+                  aria-describedby={wait.describedBy}
+                  aria-label={`Associer ${group.label} à ${candidate.label}`}
+                  onClick={() => void associate(candidate.id)}
+                >
+                  {`C’est ${candidate.label}`}
+                </Button>
+              ))}
             </div>
           ) : null}
           {notFound && suggestion ? (
@@ -571,7 +566,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                   </Button>
                 </>
               ) : (
-                <span className="text-muted-foreground">L’IA ne reconnaît aucun fournisseur du catalogue sous ce nom : créez-le, ou associez-le vous-même.</span>
+                <span className="text-muted-foreground">L’IA ne reconnaît aucun fournisseur du catalogue sous ce nom.</span>
               )}
             </p>
           ) : null}
@@ -925,9 +920,6 @@ export function SupplierReferenceReview({
             <h3 id="costing-workbook-to-create-title" className="typo-h3">
               {`${formatCount(toCreate.length)} ${plural(toCreate.length, "référence attend", "références attendent")} ${formatCount(articlesToCreate.length)} ${plural(articlesToCreate.length, "article à créer", "articles à créer")}`}
             </h3>
-            <p className="text-sm text-muted-foreground">
-              Importez d’abord ces articles : leurs références seront proposées ici ensuite.
-            </p>
             <span className="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" disabled={busy || waiting} aria-describedby={draftsWait.describedBy} onClick={onShowDrafts}>
                 Voir les articles à importer
@@ -1034,7 +1026,8 @@ export function SupplierReferenceReview({
               <h3 id="costing-workbook-decisions-title" aria-live="polite" className="text-sm font-semibold">
                 {formatCount(decisionCount) + " " + plural(decisionCount, "référence à examiner", "références à examiner")}
               </h3>
-              {groupKind !== "cell" && decisionCount > 0 ? (
+              {/* On several pages, the pager says how many. */}
+              {groupKind !== "cell" && decisionCount > 0 && groups.length <= DECISIONS_PER_PAGE ? (
                 <span className="text-xs text-muted-foreground">
                   {`${formatCount(groups.length)} ${plural(groups.length, groupNoun[0], groupNoun[1])}`}
                 </span>
@@ -1106,7 +1099,7 @@ export function SupplierReferenceReview({
                     <th scope="col">Article</th>
                     <th scope="col">Fournisseur</th>
                     <th scope="col">Référence fournisseur</th>
-                    <th scope="col" className="w-1/4">Motif</th>
+                    <th scope="col" className="w-1/4">{activeReason ? "Détail" : "Motif"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -1190,7 +1183,7 @@ export function SupplierReferenceReview({
                         <td><EditableValue row={entry.row} column={source?.supplier_name_column} empty="Sans nom" /></td>
                         <td><EditableValue row={entry.row} column={source?.column} /></td>
                         <td>
-                          <DecisionDetail decision={entry} />
+                          <DecisionDetail decision={entry} reasonInMenu={activeReason !== null} />
                           <div className="mt-1 -ml-2">
                             <IgnoreButton
                               subject={`la référence de la ligne ${entry.row}, fournisseur ${entry.slot}`}

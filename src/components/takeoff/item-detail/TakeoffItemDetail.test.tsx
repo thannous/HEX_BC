@@ -367,12 +367,12 @@ describe("TakeoffItemDetail, the states of an item", () => {
   });
 
   // TI-775: on a tablet, the detail says what the table says.
-  it("opens the proof's page from « Voir page », keeps an unreadable reading « À vérifier » and names an item absent from the DPGF", async () => {
+  it("opens the proof's page from the plan's name, keeps an unreadable reading « À vérifier » and names an item absent from the DPGF", async () => {
     const answer = basinLine.readings[0]!.answer!.answerId;
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, answerId: answer, observationId: "o-rdc-7" }));
     await settle();
     expect(rendered.at(-1)?.page).toBe(7);
-    fireEvent.click(details().getByRole("button", { name: "Voir page 2" }));
+    fireEvent.click(details().getByRole("button", { name: /· p\. 2$/ }));
     await settle();
     expect(rendered.at(-1)?.page).toBe(2);
     cleanup();
@@ -381,7 +381,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     open(address({ itemId: ITEMS.scan }), { items, listOrigin: "dpgf" });
     await settle();
     expect(stateQuantities().slice(0, 3)).toEqual(["Mesuré sur plan : À vérifier", "Prévu à la DPGF : 4 u", "Écart : —"]);
-    expect(details().queryByRole("button", { name: /^Voir page/ })).not.toBeInTheDocument();
+    expect(details().queryByRole("button", { name: /· p\. \d+$/ })).not.toBeInTheDocument();
     cleanup();
     open(address({ itemId: ITEMS.notFound }), { items, listOrigin: "dpgf" });
     await settle();

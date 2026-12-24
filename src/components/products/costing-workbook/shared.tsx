@@ -93,12 +93,12 @@ export type WorkbookEditor = {
 const WorkbookEditorContext = createContext<WorkbookEditor | null>(null);
 export const WorkbookEditorProvider = WorkbookEditorContext.Provider;
 
-/** Said where a button waits for the preview of the latest change. */
+/** Why a button waits: the preview of the latest change. */
 export const PREVIEW_UPDATING = "L’aperçu se met à jour.";
 
 /**
- * The note said next to buttons that wait for the preview, and the id they are described by: the buttons stay
- * natively disabled, the note visible beside them.
+ * Why a button waits for the preview, and the id it is described by. The page says it once, visibly, in its line of
+ * status: beside each button it is for assistive technologies only.
  */
 export function usePreviewWait(waiting: boolean) {
   const id = useId();
@@ -106,7 +106,7 @@ export function usePreviewWait(waiting: boolean) {
 }
 
 export function PreviewWaitNote({ waiting, id }: Readonly<{ waiting: boolean; id?: string }>) {
-  return waiting ? <span id={id} className="text-xs text-muted-foreground">{PREVIEW_UPDATING}</span> : null;
+  return waiting ? <span id={id} className="sr-only">{PREVIEW_UPDATING}</span> : null;
 }
 
 /**

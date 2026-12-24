@@ -142,7 +142,8 @@ export function TakeoffPlanSheet({
   const outlineRequest = sheet.held?.requestId ?? sheet.outlineRequestId;
   // A launch waiting on its payer is already prepared. The header still links to the settings.
   const waitingForProfile = Boolean(launchProfileAction(sheet.held?.reason?.code));
-  const showReadingHint = !waitingForProfile && !canLaunchPrepared && displayed.some(({ row, effective }) =>
+  // « Préparer le métré », above the table, already says what a member who can prepare has to do.
+  const showReadingHint = !sheet.canPrepare && !emptyAction && !waitingForProfile && !canLaunchPrepared && displayed.some(({ row, effective }) =>
     !effective && !row.attempts.some((attempt) => attempt.sendAction));
   const returned = search.get(PLAN_REVIEW_RETURN_JOB);
   const returnedFile = search.get(PLAN_REVIEW_RETURN_FILE);
@@ -210,7 +211,7 @@ export function TakeoffPlanSheet({
         <div className={styles.frame}>
           {showReadingHint && (
             <p id={readingHintId} className="px-cell-edge pb-2 text-sm text-muted-foreground">
-              {sheet.canPrepare || emptyAction ? "La lecture attend la préparation du métré." : "La lecture est réservée aux membres habilités."}
+              La lecture est réservée aux membres habilités.
             </p>
           )}
           <table ref={table} className="register-table table-fixed" data-register="synthese" aria-labelledby="plans-metre-titre"

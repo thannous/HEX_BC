@@ -130,9 +130,8 @@ function shownArticles(selected: number, shown: number) {
 
 /** Said while a filter or a search narrows the table: the main import still takes every proposed article. */
 export function filterNotice(shown: number, total: number) {
-  return `${formatCount(shown)} ${shown > 1 ? "articles affichés" : "article affiché"} sur ${formatCount(total)}. `
-    + `« ${importArticlesLabel(total)} » prend tous les articles proposés, filtrés ou non. `
-    + "Écartez les lignes à laisser.";
+  return `${formatCount(shown)} ${shown > 1 ? "articles affichés" : "article affiché"} sur ${formatCount(total)} : `
+    + `l’import prend ${total > 1 ? `les ${formatCount(total)}` : "l’article proposé"}.`;
 }
 
 /** The main import's button and its confirmation (« 0 article », as French counts nothing in the singular). */
@@ -407,21 +406,23 @@ export function ArticlePreview({
       >
         {active === "proposed" ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="typo-h3">
-                {newArticles === 0
-                  ? "Aucun nouvel article en brouillon"
-                  : `${formatCount(newArticles)} ${plural(newArticles, "nouvel article", "nouveaux articles")} en brouillon`}
-              </h3>
-              <div className="flex flex-wrap items-center gap-2">
+            {/* The views' menu and the main action already show the number: the heading is seen only when there is none. */}
+            <h3 className={newArticles === 0 ? "typo-h3" : "sr-only"}>
+              {newArticles === 0
+                ? "Aucun nouvel article en brouillon"
+                : `${formatCount(newArticles)} ${plural(newArticles, "nouvel article", "nouveaux articles")} en brouillon`}
+            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              {already > 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {`${formatCount(already)} déjà au catalogue (${plural(already, "inchangé", "inchangés")})`}
+                </p>
+              ) : null}
+              <div className="ms-auto flex flex-wrap items-center gap-2">
                 <WorkbookPreviewColumnPicker view={workbookColumns} disabled={editorDirty} onChange={changeColumns} />
                 {proposedAll.length > 0 ? pager : null}
               </div>
             </div>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              <li>{already === 0 ? "Aucun article déjà au catalogue" : `${formatCount(already)} déjà au catalogue (${plural(already, "inchangé", "inchangés")})`}</li>
-              {report.without_supply_type > 0 ? <li>{`${formatCount(report.without_supply_type)} sans famille`}</li> : null}
-            </ul>
             {codeMatches.length > 0 ? (
               <section aria-label="Articles reconnus par leur code d’import" className="space-y-1 rounded-control border border-border px-4 py-2">
                 <p className="text-sm">
@@ -566,17 +567,12 @@ export function ArticlePreview({
 
         {active === "supply-types" ? (
           <section aria-labelledby="costing-workbook-supply-types-title" className="space-y-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <h3 id="costing-workbook-supply-types-title" className="typo-h3">Familles des brouillons</h3>
-                <InfoPopover size="sm" label="À quoi sert la famille" title="Famille des brouillons">
-                  La famille fixe le coefficient FO des lignes de devis, une fois l’article validé.
-                </InfoPopover>
-              </div>
+            <div className="flex items-center gap-2">
+              <h3 id="costing-workbook-supply-types-title" className="typo-h3">Familles des brouillons</h3>
+              <InfoPopover size="sm" label="À quoi sert la famille" title="Famille des brouillons">
+                La famille fixe le coefficient FO des lignes de devis, une fois l’article validé.
+              </InfoPopover>
               {families.some(([, group]) => !group.family) ? familyWait.note : null}
-              <p className="text-sm text-muted-foreground">
-                {`Un choix vaut pour tous les brouillons ${inspection.layout === "costing" ? "du code" : "de la famille du fichier"}.`}
-              </p>
             </div>
             {companyTypes.length === 0 ? (
               <Alert variant="warning">
@@ -648,15 +644,15 @@ export function ArticlePreview({
 
         {active === "differences" ? (
           <section aria-labelledby="costing-workbook-differences-title" className="space-y-4">
+            <h3 id="costing-workbook-differences-title" className="sr-only">
+              {`${formatCount(differences.length)} ${plural(differences.length, "article du catalogue diffère", "articles du catalogue diffèrent")} du classeur`}
+            </h3>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id="costing-workbook-differences-title" className="typo-h3">
-                {`${formatCount(differences.length)} ${plural(differences.length, "article du catalogue diffère", "articles du catalogue diffèrent")} du classeur`}
-              </h3>
+              <p className="text-sm text-muted-foreground">
+                L’import ne modifie pas ces articles.
+              </p>
               {pager}
             </div>
-            <p className="text-sm text-muted-foreground">
-              L’import ne modifie pas ces articles.
-            </p>
             <ExportButton label="Exporter les écarts" onExport={exportDifferences} />
             <div className="overflow-x-auto rounded-control border border-border">
               <table aria-labelledby="costing-workbook-differences-title" className="sheet-table w-full min-w-160 text-left text-sm">
@@ -725,13 +721,13 @@ export function ArticlePreview({
 
         {active === "issues" ? (
           <>
+            <h3 className="sr-only">
+              {`${formatCount(report.issue_count)} ${plural(report.issue_count, "remarque", "remarques")} sur le classeur`}
+            </h3>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="typo-h3">
-                {`${formatCount(report.issue_count)} ${plural(report.issue_count, "remarque", "remarques")} sur le classeur`}
-              </h3>
+              <ExportButton label="Exporter les remarques" onExport={exportIssues} />
               {pager}
             </div>
-            <ExportButton label="Exporter les remarques" onExport={exportIssues} />
             <ul aria-label="Remarques sur le classeur" className="divide-y divide-border rounded-control border border-border px-4 text-sm">
               {issues.slice(start, start + DECISIONS_PER_PAGE).map((issue, index) => (
                 <li key={`${issue.row}-${index}`} className="break-words py-2">

@@ -370,7 +370,6 @@ export function WorkbookPreviewColumnDialog({ fileName, originalHeader, rows, in
             </table>
           </div>
         )}
-        <h3 className="text-sm font-semibold">Affichage de l’aperçu</h3>
         <div className="flex flex-wrap gap-2">
           <Button size="xs" variant="outline" disabled={view.visibleColumns.length === view.options.length}
             onClick={() => view.selectAll(true)}>Tout sélectionner</Button>

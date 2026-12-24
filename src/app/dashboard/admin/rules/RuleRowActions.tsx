@@ -105,7 +105,6 @@ export function RuleRowActions({ rule, typeLabel, scopeLabel, options, updateAct
         {editing ? (
           <TaskDialogContent
             title="Modifier la règle"
-            meta={name}
             bodyLabel="Réglages de la règle"
             actions={<>
               <Button variant="outline" disabled={pending} onClick={() => setEditing(false)}>Annuler</Button>
@@ -119,7 +118,7 @@ export function RuleRowActions({ rule, typeLabel, scopeLabel, options, updateAct
               {select("scope_type", "Portée", options.scopes)}
               <Field>
                 <FieldLabel htmlFor={`${id}-scope_id`}>Identifiant visé</FieldLabel>
-                <Input id={`${id}-scope_id`} name="scope_id" defaultValue={rule.scope_id} placeholder="Identifiant, facultatif" />
+                <Input id={`${id}-scope_id`} name="scope_id" defaultValue={rule.scope_id} placeholder="Facultatif" />
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${id}-threshold_value`}>Seuil</FieldLabel>

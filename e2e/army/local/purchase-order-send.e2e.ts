@@ -113,8 +113,7 @@ armyTest(
     await expect(dialog.getByText(new RegExp(`${army.runPrefix} Négoce sans adresse n’a pas d’adresse e-mail sur sa fiche\\.`))).toBeVisible();
     await dialog.getByLabel("Objet", { exact: true }).fill(subject);
     await dialog.getByRole("button", "Envoyer le bon", { exact: true }).tap();
-    await expect(dialog.getByRole("alert")).toHaveText(
-      `${army.runPrefix} Négoce sans adresse n’a pas d’adresse e-mail : saisissez le destinataire, ou renseignez l’adresse sur la fiche du fournisseur.`);
+    await expect(dialog.getByRole("alert")).toHaveText("Saisissez l’adresse e-mail du destinataire.");
     const refused = await sendThroughApi(browser, order.id, { expected_revision: 1, idempotency_key: randomUUID(), subject, message: "Bonjour" });
     expect([refused.status, refused.body.error?.code]).toEqual([422, "PURCHASE_ORDER_SEND_NO_RECIPIENT"]);
     expect(refused.body.error?.message).toBe(

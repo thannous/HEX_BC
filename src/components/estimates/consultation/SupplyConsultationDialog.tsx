@@ -363,7 +363,6 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     <fieldset disabled={locked} className="min-w-0 space-y-4">
       {inline && browsing && !batch && <div className="space-y-2 rounded-card border border-border bg-surface p-4">
         <h2 className="text-lg font-semibold">{tab === "drafts" ? "Aucune demande envoyée" : tab === "offers" ? "Aucune réponse reçue" : "Aucun prix à vérifier"}</h2>
-        <p className="text-sm text-muted-foreground">Préparez une demande pour cette consultation.</p>
         <Button type="button" variant="outline" onClick={() => setTab("prepare")}>Voir la préparation</Button>
       </div>}
       {savedSelection && !browsing && <RequestSelection key={index} batch={batch} rows={savedSelection} prepare={tab === "prepare"} />}

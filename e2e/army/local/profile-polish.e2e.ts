@@ -209,7 +209,7 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     expect(storedProfile.data).toMatchObject(fields);
     await expect(screen.getByRole("link", "Gérer les membres", { exact: true })).toHaveAttribute("href", "/dashboard/memberships");
 
-    for (const [label, title] of [["À quoi servent mes informations ?", "Votre profil sur les documents"], ["À propos de l’e-mail professionnel", "E-mail professionnel"], ["À propos du forfait ChatGPT", "Forfait ChatGPT dans MergeOne"], ["À propos du modèle ChatGPT", "Modèle ChatGPT"], ["À propos de l’effort de raisonnement", "Effort de raisonnement"]]) {
+    for (const [label, title] of [["À quoi servent mes informations ?", "Votre profil sur les documents"], ["À propos du forfait ChatGPT", "Forfait ChatGPT dans MergeOne"], ["À propos du modèle ChatGPT", "Modèle ChatGPT"], ["À propos de l’effort de raisonnement", "Effort de raisonnement"]]) {
       const help = screen.getByRole("button", label, { exact: true });
       await help.focus();
       await help.press("Enter");
@@ -244,7 +244,7 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     await effort.selectOption({ value: "max" });
     await expect(screen.getByText("Préférences ChatGPT enregistrées.", { exact: true })).toBeVisible();
     await screen.getByRole("button", "Tester la connexion", { exact: true }).tap();
-    await expect(screen.getByText("Connexion vérifiée avec gpt-6.1-terra. Cette vérification a utilisé votre forfait.", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Connexion vérifiée avec gpt-6.1-terra.", { exact: true })).toBeVisible();
     await setMode("connection-error");
     await screen.getByRole("button", "Tester la connexion", { exact: true }).tap();
     const connectionError = screen.getByRole("alert").getByText("ChatGPT limite les demandes. Réessayez plus tard ou consultez votre consommation dans Mon profil.", { exact: true });

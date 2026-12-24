@@ -8,7 +8,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { plural } from "@/lib/text/plural";
 import { describeTakeoffJobFailure, isTakeoffKeyStopMessage } from "@/lib/takeoff/visible-status";
 
-const READING_PLANS = "L’IA lit vos plans. Vous pouvez quitter cette page.";
+const LEAVE_PAGE = "Vous pouvez quitter cette page.";
 
 export type TakeoffNextStepAction =
   | { kind: "launch"; label: string }
@@ -17,7 +17,8 @@ export type TakeoffNextStepAction =
 /** The one thing the métreur should do now on the affaire's métrés page. */
 export type TakeoffNextStep = {
   title: string;
-  description: string;
+  /** What the title and the action do not say; null when they say it all. */
+  description: string | null;
   action: TakeoffNextStepAction | null;
 };
 
@@ -70,14 +71,14 @@ export function resolveTakeoffNextStep({
     }
     if (planSetCount > 0) {
       return {
-        title: "Ajouter des PDF aux plans",
-        description: "Vos jeux de plans sont vides.",
+        title: "Vos jeux de plans sont vides",
+        description: null,
         action: { kind: "href", label: "Ajouter des plans", href: plansHref },
       };
     }
     return {
       title: "Ajouter les plans de l’affaire",
-      description: "Créez un jeu de plans et déposez-y vos PDF.",
+      description: null,
       action: { kind: "href", label: "Ajouter un jeu de plans", href: plansHref },
     };
   }
@@ -87,7 +88,7 @@ export function resolveTakeoffNextStep({
   if (RUNNING.has(latestJob.statusRaw)) {
     return {
       title: "Analyse en cours",
-      description: READING_PLANS,
+      description: LEAVE_PAGE,
       action: null,
     };
   }
@@ -97,7 +98,7 @@ export function resolveTakeoffNextStep({
     const versionId = context?.reviewVersionId ?? latestJob.estimateVersionId;
     return {
       title: "Vérifier le métré proposé",
-      description: `${plural(latestJob.itemCount, "élément proposé", "éléments proposés")} pour ${source}, à contrôler avant le devis.`,
+      description: `${plural(latestJob.itemCount, "élément proposé", "éléments proposés")} pour ${source}.`,
       action: {
         kind: "href",
         label: "Ouvrir la revue",
@@ -109,7 +110,7 @@ export function resolveTakeoffNextStep({
   if (latestJob.technicalStatusRaw === "applied") {
     return {
       title: "Métré reporté au devis",
-      description: "Les quantités de la dernière analyse sont dans le devis.",
+      description: null,
       action: launchAgain,
     };
   }
@@ -134,7 +135,7 @@ export function resolveTakeoffNextStep({
 
   return {
     title: "Rien à traiter pour l’instant",
-    description: "Aucune analyse n’attend votre revue.",
+    description: null,
     action: launchAgain,
   };
 }
@@ -161,7 +162,8 @@ export function resolveTakeoffRequestStep({
       ? { title: "Lancement annulé", description: request.reason?.message ?? "Le métré n’a pas démarré.", action: launchAgain } : null;
   }
   const coverage = describeTakeoffRequestActivityCoverage(request);
-  const lead = coverage ? `${coverage}. ` : "";
+  const covered = coverage ? `${coverage}.` : null;
+  const lead = covered ? `${covered} ` : "";
   const jobs = new Map(request.jobs.map((job) => [job.jobId, job]));
   const readable = reviewableTakeoffRequestUnits(request);
   const first = readable.find((unit) => !jobs.get(unit.jobId)?.applied);
@@ -189,17 +191,17 @@ export function resolveTakeoffRequestStep({
     case "admitted":
       if (grouped) {
         return review
-          ? { title: "Vérifier le métré proposé", description: `${lead}Contrôlez-le avant de le reporter au devis.`, action: review }
-          : { title: "Analyse en cours", description: READING_PLANS, action: null };
+          ? { title: "Vérifier le métré proposé", description: covered, action: review }
+          : { title: "Analyse en cours", description: LEAVE_PAGE, action: null };
       }
-      if (review) return { title: "Premiers plans prêts à revoir", description: `${lead}Les autres plans sont encore en lecture.`, action: review };
-      return { title: "Analyse en cours", description: `${lead}L’IA lit vos plans un par un. Vous pouvez quitter cette page.`, action: null };
+      if (review) return { title: "Premiers plans prêts à revoir", description: covered, action: review };
+      return { title: "Analyse en cours", description: `${lead}${LEAVE_PAGE}`, action: null };
     case "closed": {
-      if (review) return { title: "Vérifier le métré proposé", description: `${lead}Contrôlez chaque plan avant de le reporter au devis.`, action: review };
+      if (review) return { title: "Vérifier le métré proposé", description: covered, action: review };
       if (readable.length > 0) {
         // Only what this member can establish: the plans they review are sent; the others are out of their reach.
         return readable.length === (request.units?.coverage.succeeded ?? 0)
-          ? { title: "Métré reporté au devis", description: "Les plans lus sont dans le devis.", action: launchAgain }
+          ? { title: "Métré reporté au devis", description: null, action: launchAgain }
           : { title: "Plans lus", description: `${lead}Les plans que vous pouvez revoir sont au devis ; les autres ne sont pas accessibles avec votre profil.`, action: launchAgain };
       }
       // Read plans whose analyses this member does not read: said as such, never as plans that could not be read.
@@ -210,7 +212,7 @@ export function resolveTakeoffRequestStep({
       const offersNew = request.jobs.some((job) => job.resume?.action === "new_analysis");
       return {
         title: request.outcome === "canceled" ? "Analyse arrêtée" : "Aucun plan n’a pu être lu",
-        description: `${lead}Le motif de chaque plan est indiqué ci-dessous.`,
+        description: covered,
         action: offersNew ? launchAgain : null,
       };
     }

@@ -675,6 +675,7 @@ export default function ProductsPage() {
         {latestTemplateImport ? (
           <TemplateImportBanner
             latest={latestTemplateImport}
+            onScreen={importBatchFilter === latestTemplateImport.id}
             onUndone={async (summary) => {
               setFormError(null);
               setSuccessMessage(summary);

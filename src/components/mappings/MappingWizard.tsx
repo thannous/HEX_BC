@@ -187,9 +187,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [autoMappedCount, setAutoMappedCount] = useState(0);
-  const [autoMappedColumns, setAutoMappedColumns] = useState<Array<{ source: string; target: string }>>([]);
   const [sampleValues, setSampleValues] = useState<Record<string, string[]>>({});
-  const [showAutoMapDetails, setShowAutoMapDetails] = useState(false);
   // UX2-010: confidence metadata
   const [confidenceBySource, setConfidenceBySource] = useState<
     Record<string, MappingSuggestionConfidence>
@@ -206,10 +204,8 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
     [mapping, sourceColumns]
   );
 
-  const isMappingValid = useMemo(() => {
+  const { isMappingValid, mappingHint } = useMemo(() => {
     const mappedValues = Object.values(visibleMapping);
-    if (mappedValues.length === 0) return false;
-
     const requiredFields = TARGET_FIELDS.filter((f) => "required" in f && f.required).map((f) => f.value);
     const mappedTargets = new Set(mappedValues);
     const hasAllRequired = requiredFields.every((r) => mappedTargets.has(r));
@@ -220,8 +216,13 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
     }
     const hasDuplicates = Array.from(targetCounts.values()).some((count) => count > 1);
 
-    return hasAllRequired && !hasDuplicates;
-  }, [visibleMapping]);
+    // Why the save waits, beside its button. Without a column, the table says there is none.
+    const hint = sourceColumns.length === 0 || (hasAllRequired && !hasDuplicates) ? null
+      : hasAllRequired ? "Corrigez les doublons pour enregistrer."
+        : hasDuplicates ? "Associez la Désignation et corrigez les doublons pour enregistrer."
+          : "Associez la Désignation pour enregistrer.";
+    return { isMappingValid: mappedValues.length > 0 && hasAllRequired && !hasDuplicates, mappingHint: hint };
+  }, [sourceColumns.length, visibleMapping]);
 
   const loadBaseData = useCallback(async () => {
     setIsLoading(true);
@@ -249,7 +250,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
         resolveSelectedImportId(importsData, preferredImportId, current)
       );
     } catch (loadError) {
-      setError(userErrorMessage(loadError, "Impossible de charger les données de mapping."));
+      setError(userErrorMessage(loadError, "Impossible de charger les imports et les modèles."));
     } finally {
       setIsLoading(false);
     }
@@ -268,12 +269,9 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
     setMapping((previousMapping) => {
       if (Object.keys(previousMapping).length > 0) return previousMapping;
       const suggestions = data.suggestions ?? {};
-      // M-15: Track auto-mapped columns count and details
+      // M-15: how many columns were associated without the person; the table below shows which.
       const count = Object.keys(suggestions).length;
       setAutoMappedCount(count);
-      setAutoMappedColumns(
-        Object.entries(suggestions).map(([source, target]) => ({ source, target }))
-      );
       return suggestions;
     });
   }, []);
@@ -333,7 +331,6 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
     setPreviewRows([]);
     setDuplicates(null);
     setAutoMappedCount(0);
-    setAutoMappedColumns([]);
     setSampleValues({});
     setConfidenceBySource({});
     setTemplateExactMatch(null);
@@ -419,39 +416,12 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
     <div className="space-y-6">
       {/* One notice: the template applied, else the columns associated by themselves (M-15, UX2-010). */}
       {templateExactMatch || autoMappedCount > 0 ? (
-        <Alert
-          variant="success"
-          action={autoMappedCount > 0 ? (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-expanded={showAutoMapDetails}
-              onClick={() => setShowAutoMapDetails((prev) => !prev)}
-            >
-              {showAutoMapDetails ? "Masquer le détail" : "Voir le détail"}
-            </Button>
-          ) : undefined}
-        >
+        <Alert variant="success">
           <p className="font-medium">
             {templateExactMatch
               ? `Colonnes associées avec le modèle « ${templateExactMatch.name} »${templateExactMatch.supplier_name ? ` (${templateExactMatch.supplier_name})` : ""}`
               : pluralCount(autoMappedCount, "colonne associée automatiquement", "colonnes associées automatiquement")}
           </p>
-          {showAutoMapDetails ? (
-            <ul className="mt-2 grid gap-x-6 gap-y-1 text-xs text-foreground-secondary sm:grid-cols-2 lg:grid-cols-3">
-              {autoMappedColumns.map(({ source, target }) => {
-                const targetLabel = TARGET_FIELDS.find((f) => f.value === target)?.label ?? target;
-                return (
-                  <li key={source} className="min-w-0 break-words">
-                    <span className="font-medium">{source}</span>
-                    <span aria-hidden="true"> → </span>
-                    <span className="sr-only"> associée à </span>
-                    <span>{targetLabel}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
         </Alert>
       ) : null}
 
@@ -560,6 +530,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
         sampleValues={sampleValues}
         confidenceBySource={confidenceBySource}
         onChange={setMapping}
+        showStatus={false}
         disabled={isLoading || !selectedImportId}
       />
 
@@ -573,9 +544,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
 
       <StickyActionBar
         label="Enregistrement des colonnes"
-        status={isMappingValid ? null : (
-          <span id="mapping-save-hint">Associez la Désignation et corrigez les doublons pour enregistrer.</span>
-        )}
+        status={mappingHint ? <span id="mapping-save-hint">{mappingHint}</span> : null}
       >
         <Link href="/dashboard/imports" className={buttonVariants({ variant: "outline" })}>
           <ArrowLeftIcon aria-hidden="true" />
@@ -587,7 +556,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
           onClick={() => void handleCreateMapping()}
           disabled={!selectedImportId || !isMappingValid}
           loading={isSubmitting}
-          aria-describedby={!isMappingValid ? "mapping-save-hint" : undefined}
+          aria-describedby={mappingHint ? "mapping-save-hint" : undefined}
         >
           Enregistrer les colonnes
         </Button>

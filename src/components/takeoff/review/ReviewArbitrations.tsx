@@ -73,7 +73,7 @@ export function ReviewArbitrations({ project, job, viewer, editable, messages, i
             <Button type="submit" variant="outline" size="sm" disabled={busy}>Confirmer la quantité</Button>
           </>}
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void submit(row, null)}>Écarter cet ouvrage</Button>
-        </form> : <p>Quantité à confirmer</p>}
+        </form> : null}
     </div>)}
     </RegisterCard>}
     {error && <Alert variant="danger">{error}</Alert>}

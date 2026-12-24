@@ -35,7 +35,8 @@ export function EstimateV3DraftTotals({
   const money = (cents: number) => formatCurrency(cents, currency);
   const discounted = summary.discountAppliedCents !== 0;
   const rounded = summary.commercialRoundingCents > 0;
-  // One line per fact: no gross total without a deduction, no total of VAT beside its only rate.
+  // One line per fact: no gross total without a deduction, no total of VAT beside its only rate, no base that is the
+  // net total just above.
   const rows: Array<{ label: string; value: string; primary?: boolean }> = [
     ...(discounted || rounded ? [{ label: "HT brut", value: money(summary.grossHtCents) }] : []),
     ...(discounted ? [{ label: "Remise commerciale", value: money(-summary.discountAppliedCents) }] : []),
@@ -46,7 +47,7 @@ export function EstimateV3DraftTotals({
       ? [{ label: "TVA en autoliquidation", value: money(summary.totalTaxCents) }]
       : [
         ...summary.taxByRate.map((row) => ({
-          label: `TVA ${formatEstimateV3TaxRate(row.rateBp)} % sur ${money(row.baseCents)}`,
+          label: `TVA ${formatEstimateV3TaxRate(row.rateBp)} %${row.baseCents === summary.totalHtCents ? "" : ` sur ${money(row.baseCents)}`}`,
           value: money(row.taxCents),
         })),
         ...(summary.taxByRate.length === 1 ? [] : [{ label: "TVA", value: money(summary.totalTaxCents) }]),
@@ -70,8 +71,7 @@ export function EstimateV3DraftTotals({
 export function EstimateV3DraftSummary({
   items,
   currency,
-  issued = false,
-}: Readonly<{ items: readonly Line[]; currency: SupportedEstimateCurrency; issued?: boolean }>) {
+}: Readonly<{ items: readonly Line[]; currency: SupportedEstimateCurrency }>) {
   const money = (cents: number | null) => (cents === null ? "—" : formatCurrency(cents, currency));
   const lines = items.filter((item) => item.item_type === "line").map((line): DraftLineText => ({
     title: line.title,
@@ -115,7 +115,6 @@ export function EstimateV3DraftSummary({
     <Card className={reading.linePanel} data-testid="estimate-v3-draft-summary">
       <div className={reading.panelHeading}>
         <h2 className={reading.panelTitle}>Lignes du devis</h2>
-        {issued ? <p className={reading.caption}>Montants figés à l’émission.</p> : null}
       </div>
       {large ? (
         <div

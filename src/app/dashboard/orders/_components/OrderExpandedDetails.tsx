@@ -87,7 +87,8 @@ function OrderedItems({ items }: { items: LazyRows<OrderItemRow> | undefined }) 
                 {lineKindOf(item.line_kind) === "discount"
                   ? formatEUR(signedLineAmount(item.unit_price_ht_cents, "discount"))
                   : formatLotPrice(item.unit_price_ht_cents, item.price_per)}
-                {(item.price_per ?? 1) > 1 ? null : (
+                {/* The column before already gives the unit: only another one, or none, is said here. */}
+                {(item.price_per ?? 1) > 1 || (item.price_unit && item.price_unit === item.unit) ? null : (
                   <p className="font-sans text-xs text-muted-foreground">
                     {item.price_unit ? `par ${item.price_unit}` : "Unité du prix à confirmer"}
                   </p>
@@ -104,9 +105,12 @@ function OrderedItems({ items }: { items: LazyRows<OrderItemRow> | undefined }) 
 
 function AttachedDevis({
   devis,
+  canAdd,
   onPreview,
 }: {
   devis: LazyRows<DevisItemRow> | undefined;
+  /** « Ajouter un document » stands above: an empty list needs no sentence. */
+  canAdd: boolean;
   onPreview: (devis: DevisItemRow) => void;
 }) {
   if (devis === undefined || devis === "loading") {
@@ -116,7 +120,7 @@ function AttachedDevis({
     return <Alert variant="danger">Erreur lors du chargement des documents.</Alert>;
   }
   if (devis.length === 0) {
-    return (
+    return canAdd ? null : (
       <EmptyState
         variant="compact"
         headingLevel={4}
@@ -216,8 +220,7 @@ export function OrderExpandedDetails({
         {order.status === "draft" ? (
           isUploaderOpen ? (
             <div>
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <h4 className="text-sm font-medium text-foreground-secondary">Ajouter des documents</h4>
+              <div className="mb-4 flex justify-end">
                 <Button variant="ghost" size="sm" onClick={onCloseUploader}>
                   Fermer
                 </Button>
@@ -231,7 +234,7 @@ export function OrderExpandedDetails({
           )
         ) : null}
 
-        <AttachedDevis devis={devis} onPreview={onPreview} />
+        <AttachedDevis devis={devis} canAdd={order.status === "draft"} onPreview={onPreview} />
       </div>
     </div>
   );

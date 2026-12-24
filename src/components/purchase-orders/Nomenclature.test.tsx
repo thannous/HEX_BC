@@ -19,7 +19,7 @@ describe("Nomenclature de l’entreprise", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Devis/ }));
     expect(screen.getByText(/Série DEV épuisée/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /Copier/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Compteur annuel/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "Numérotation" }));
     expect(screen.getByText("Série épuisée")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Simuler janvier prochain" }));
     expect(screen.getByText("ABCDE-DEV-2701-1")).toBeVisible();
@@ -65,7 +65,7 @@ describe("Nomenclature de l’entreprise", () => {
       expect(screen.getByText("XYZ-" + code + "-2612-1")).toBeVisible();
       expect(screen.getByText(/Aperçu du numéro de suivi interne/)).toBeVisible();
     }
-    fireEvent.click(screen.getByRole("button", { name: "Modifier le code" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Codes" }));
     fireEvent.change(screen.getByLabelText("Code entreprise"), { target: { value: "acm" } });
     fireEvent.click(screen.getByRole("tab", { name: "Documents" }));
     fireEvent.click(screen.getByRole("button", { name: /^Devis/ }));

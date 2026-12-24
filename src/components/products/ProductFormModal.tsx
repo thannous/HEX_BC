@@ -190,7 +190,7 @@ function ValidationHint({ field }: Readonly<{ field: ProductValidationField }>) 
       className="flex items-center gap-1 text-xs font-medium text-warning"
     >
       <AlertTriangleIcon aria-hidden="true" className="size-3.5 shrink-0" />
-      À renseigner pour valider l’article.
+      À renseigner{" "}<span className="sr-only">pour valider l’article.</span>
     </p>
   );
 }
@@ -503,7 +503,7 @@ export function ProductFormModal({
                   {supplyTypeOptions.length === 0 ? (
                     <FieldDescription id="product-supply-type-empty-hint" className="text-xs">
                       {canCreateSupplyType
-                        ? "Aucune famille n’existe encore. Créez-en une avec « Nouvelle famille »."
+                        ? "Aucune famille n’existe encore."
                         : "Aucune famille n’existe encore : un administrateur peut en créer une."}
                     </FieldDescription>
                   ) : null}
@@ -599,7 +599,7 @@ export function ProductFormModal({
                       readOnly={isEditing}
                       inputMode="decimal"
                       placeholder="0,00"
-                      aria-describedby="product-price-hint"
+                      aria-describedby={isEditing ? "product-price-hint" : undefined}
                       value={form.unit_price_euros}
                       onChange={(event) => setField("unit_price_euros", event.target.value)}
                     />
@@ -610,11 +610,11 @@ export function ProductFormModal({
                       €
                     </span>
                   </div>
-                  <FieldDescription id="product-price-hint" className="text-xs">
-                    {isEditing
-                      ? "Se modifie avec « Examiner le prix », dans la liste."
-                      : "Facultatif."}
-                  </FieldDescription>
+                  {isEditing ? (
+                    <FieldDescription id="product-price-hint" className="text-xs">
+                      Se modifie avec « Examiner le prix », dans la liste.
+                    </FieldDescription>
+                  ) : null}
                 </div>
               </div>
             </fieldset>
@@ -693,7 +693,7 @@ export function ProductFormModal({
             ) : null}
 
             <Disclosure
-              label="Détails techniques (optionnel)"
+              label="Détails techniques"
               open={showTechnicalDetails}
               onOpenChange={setShowTechnicalDetails}
               className="border-t border-border pt-2"

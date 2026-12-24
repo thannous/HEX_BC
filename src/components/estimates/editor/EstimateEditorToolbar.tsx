@@ -277,9 +277,6 @@ function MoreActionsDropdown({
         >
           {showAutoSaveControls ? (
             <div role="none">
-              <p className="px-4 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Synchronisation
-              </p>
               <button
                 type="button"
                 role="menuitemcheckbox"
@@ -289,12 +286,7 @@ function MoreActionsDropdown({
                 onClick={() => onAutoSaveEnabledChange(!isAutoSaveEnabled)}
                 data-testid="estimate-page-toolbar-autosave-toggle"
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block">Enregistrement automatique</span>
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {isAutoSaveEnabled ? "Activée" : "Désactivée"}
-                  </span>
-                </span>
+                <span className="min-w-0 flex-1">Enregistrement automatique</span>
                 <span
                   className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
                     isAutoSaveEnabled

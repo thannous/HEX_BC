@@ -34,10 +34,11 @@ const receiptDecision = {
   detach: "Part détachée sans recalcul",
 } satisfies Record<VerticalPreview["lines"][number]["action"], string>;
 
-function send<T>(project: string, action: string, body: unknown, schema: z.ZodType<T>, signal?: AbortSignal) {
+function send<T>(project: string, action: "preview" | "confirm", body: unknown, schema: z.ZodType<T>, signal?: AbortSignal) {
   return callTakeoffApi(`/api/affaires/${project}/takeoff/verticals/${action}`, {
     method: "POST", body: JSON.stringify(body), signal,
-  }, schema, "La réponse de l’envoi n’a pas été reçue.", TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
+  }, schema, action === "preview" ? "Impossible de lire l’aperçu de l’envoi." : "La réponse de l’envoi n’a pas été reçue.",
+  TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
 }
 
 export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectId: string; disabled: boolean; readOnly: boolean }) {

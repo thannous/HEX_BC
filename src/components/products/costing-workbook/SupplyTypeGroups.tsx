@@ -114,14 +114,9 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
   if (groups.length === 0) return null;
   return (
     <section aria-labelledby="costing-workbook-classify-title" className="space-y-4 border-t border-border pt-4">
-      <div className="space-y-1">
-        <h4 id="costing-workbook-classify-title" className="text-sm font-semibold">
-          {`${formatCount(articles.length)} ${plural(articles.length, "brouillon", "brouillons")} à classer, en ${formatCount(groups.length)} ${plural(groups.length, "type d’article", "types d’article")}`}
-        </h4>
-        <p className="text-xs text-muted-foreground">
-          Un choix vaut pour tous les brouillons du type.
-        </p>
-      </div>
+      <h4 id="costing-workbook-classify-title" className="text-sm font-semibold">
+        {`${formatCount(articles.length)} ${plural(articles.length, "brouillon", "brouillons")} à classer, en ${formatCount(groups.length)} ${plural(groups.length, "type d’article", "types d’article")}`}
+      </h4>
       <div className="flex flex-wrap items-center gap-2">
         <SuggestButton label="Proposer des familles" withAi loading={loading} disabled={busy || companyTypes.length === 0}
           describedBy={wait.describedBy} onClick={() => void suggest()} />

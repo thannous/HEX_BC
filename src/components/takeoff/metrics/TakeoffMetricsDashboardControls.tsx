@@ -11,11 +11,6 @@ const PERIOD_LABELS: Record<TakeoffMetricsPeriod, string> = {
   "90d": "90 jours",
 };
 
-/** A period's whole name, « 30 jours »: what the period's chips and the figures' card say. */
-export function periodName(period: TakeoffMetricsPeriod) {
-  return PERIOD_LABELS[period];
-}
-
 const LEVEL_FILTER_OPTIONS: Array<{ value: "all" | TakeoffLevel; label: string }> = [
   { value: "all", label: "Tous" },
   { value: "A", label: "Niveau A" },

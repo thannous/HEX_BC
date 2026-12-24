@@ -377,7 +377,7 @@ describe("ProductFormModal, supply type", () => {
 
     expect(screen.getByRole("button", { name: "Nouvelle famille" })).toBeInTheDocument();
     expect(screen.getByLabelText("Famille")).toHaveAccessibleDescription(
-      expect.stringContaining("Aucune famille n’existe encore. Créez-en une avec « Nouvelle famille »."),
+      expect.stringContaining("Aucune famille n’existe encore."),
     );
   });
 });

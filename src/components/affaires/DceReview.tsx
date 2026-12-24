@@ -528,7 +528,7 @@ export function DceReview({
         <div className="min-w-0 flex-1 basis-60">
           <h2 className="text-lg font-semibold">{positions && positions.at(-1)?.id !== positions[0]?.id ? "Dossier de travail" : "Tri des pièces"}</h2>
           <p className="mt-1 wrap-anywhere">
-            <strong>{lots.join(" · ")}</strong> · {rows.length} fichiers conservés
+            <strong>{lots.join(" · ")}</strong>
           </p>
           <Button type="button" variant="link" size="sm" onClick={onEdit}>
             Revoir les lots

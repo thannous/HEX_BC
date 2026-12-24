@@ -90,7 +90,6 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
             <CopyFacts copy={controller.review.activeReference} />
             <Button className="mt-4" variant="outline" disabled={busy} onClick={() => void controller.consult(controller.review.activeReference!.copyId)}>Consulter la copie</Button>
           </> : <p className="text-muted-foreground">Aucune référence confirmée</p>}
-          <p className="mt-4 text-sm text-muted-foreground">Préparer ou consulter une copie ne change pas la référence.</p>
         </section>
 
         <section aria-label="Copie préparée" className={reading.reviewPanel}>
@@ -99,7 +98,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
             <p className="mb-4 text-sm font-medium text-primary">{controller.prepared.state === "verified" ? "Copie prête à consulter" : "Copie en attente de vérification"}</p>
             <CopyFacts copy={controller.prepared} />
             {controller.prepared.state === "verified" ? <Button className="mt-4" variant="outline" disabled={busy} onClick={() => void controller.consult(controller.prepared!.copyId)}>Consulter la copie</Button> : null}
-          </> : <p className="text-muted-foreground">{interruptedPreparation ? "Préparation interrompue : reprenez-la pour connaître son résultat." : "Aucune copie préparée."}</p>}
+          </> : <p className="text-muted-foreground">{interruptedPreparation ? "Préparation interrompue : reprenez-la pour connaître son résultat." : "Aucune."}</p>}
           {controller.intent.preparation && (interruptedPreparation || controller.prepared?.state === "pending") && canReplay ? <Button className="mt-4" loading={controller.busy === "prepare"} disabled={busy || Boolean(controller.storageError)} onClick={() => void controller.prepare()}>Reprendre la préparation</Button> : null}
         </section>
       </div>

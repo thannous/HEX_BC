@@ -36,10 +36,9 @@ export function TakeoffReviewHeader({
   versionNumber,
   status,
   tableCount,
-  itemCount,
   modeSwitch,
   rulesRecovery,
-  targetedReview,
+  targetedReviewHref,
 }: Readonly<{
   projectId: string;
   takeoffHref: string;
@@ -48,31 +47,29 @@ export function TakeoffReviewHeader({
   versionNumber: number | null;
   status: string | null;
   tableCount: number;
-  itemCount: number;
   modeSwitch: ReactNode;
   rulesRecovery: ReactNode;
   /** Shown only when lines wait there and leaving would drop nothing. */
-  targetedReview: { href: string; count: number } | null;
+  targetedReviewHref: string | null;
 }>) {
   const plan = fileName ?? "Plan sans nom";
   const facts = [
     versionNumber !== null ? `V${versionNumber}` : null,
     tableCount > 0 ? plural(tableCount, "tableau", "tableaux") : null,
-    plural(itemCount, "ligne"),
   ].filter(Boolean).join(" · ");
 
   return (
     <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: <UiText value="Métrés" />, href: takeoffHref }]}
       title={TAKEOFF_REVIEW_TITLE}
       tag={status ? <Badge variant={STATUS_VARIANT[status] ?? "neutral"} size="sm">{getStatusLabel(status)}</Badge> : undefined}
-      context={`${plan} · ${facts}`}
+      context={[plan, facts].filter(Boolean).join(" · ")}
       actions={(
         <>
           {modeSwitch}
           {rulesRecovery}
-          {targetedReview ? (
-            <Link href={targetedReview.href} className={buttonVariants({ variant: "outline", size: "md" })}>
-              Revue ciblée · {plural(targetedReview.count, "ligne")}
+          {targetedReviewHref ? (
+            <Link href={targetedReviewHref} className={buttonVariants({ variant: "outline", size: "md" })}>
+              Revue ciblée
             </Link>
           ) : null}
         </>

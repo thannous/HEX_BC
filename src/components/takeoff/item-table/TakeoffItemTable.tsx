@@ -13,7 +13,6 @@ import { useAffaireFinds } from "./useAffaireFinds";
 import { UnlistedFinds } from "./UnlistedFinds";
 import { FindMeasureDialog, type FindMeasureSelection } from "./FindMeasureDialog";
 import { Alert } from "@/components/ui/alert";
-import { Disclosure } from "@/components/ui/disclosure";
 import { listMismatchesPlan } from "@/lib/takeoff/unlisted-finds";
 
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
@@ -610,7 +609,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
             action={<Link className={buttonVariants({ variant: "outline", size: "sm" })} href={listHref}>Voir la liste des postes</Link>} />
         ) : (
           <>
-            <ItemListOriginLine originLine={finds?.originLine} listOrigin={data.listOrigin} list={data.list} href={listHref}
+            <ItemListOriginLine originLine={finds?.originLine} listOrigin={data.listOrigin} list={data.list}
               hasReferences={data.hasDpgfReference ?? pageLines.some(({ reference }) => reference)} />
             {(findRead.error || (differentLists && !readingTable && !findRead.isValidating)) && (
               <Alert variant="warning" role="alert" action={
@@ -627,14 +626,8 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                 <a href="#ouvrages-hors-liste" className={buttonVariants({ variant: "outline", size: "sm" })}>Voir les ouvrages hors liste</a>}>
                 {mismatches.length === 1
                   ? `${mismatches[0].planName} ne correspond probablement pas à cette liste : ${mismatchFacts(mismatches[0])}.`
-                  : <>
-                    {mismatches.length} plans ne correspondent probablement pas à cette liste.
-                    <Disclosure label="Détail par plan">
-                      <ul className="space-y-1">
-                        {mismatches.map((notice) => <li key={notice.planKey}>{notice.planName} · {mismatchFacts(notice)}</li>)}
-                      </ul>
-                    </Disclosure>
-                  </>}
+                  // A plan's own figures are on its row in « Plans du métré », and here once the table is filtered on it.
+                  : `${mismatches.length} plans ne correspondent probablement pas à cette liste.`}
               </Alert>
             )}
             <ItemTableFilters data={data} address={address} hasFilter={hasFilter} navigate={navigate} />

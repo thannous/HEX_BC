@@ -37,7 +37,6 @@ type PlansStepProps = {
   versionId: string;
   onSkip: () => void;
   onContinue: () => void;
-  showSuccessBanner?: boolean;
   /**
    * Whether the automatic start is active (both cut-offs), as the affaire's page read it; null when unknown. Before, the
    * step launches on the draft the import created and the plan set that received the files; once active, every analysis
@@ -59,7 +58,7 @@ function PlansStepTakeoffLaunch({ projectId, versionId, planSet, planFileCount, 
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <p className="text-sm text-muted-foreground">
-        {launched ? <><span className="font-medium text-foreground">Demande d’analyse créée.</span> Suivez le traitement puis vérifiez les résultats.</>
+        {launched ? <span className="font-medium text-foreground">Demande d’analyse créée.</span>
           : "Rien n’est lancé avant votre confirmation."}
       </p>
       {launched ? (
@@ -90,7 +89,6 @@ export function PlansStep({
   versionId,
   onSkip,
   onContinue,
-  showSuccessBanner = false,
   takeoffLaunchActive = null,
 }: PlansStepProps) {
   const [planSet, setPlanSet] = useState<PlanSetListItem | null>(null);
@@ -217,10 +215,6 @@ export function PlansStep({
 
   return (
     <section aria-label="Ajouter les plans (optionnel)">
-      {showSuccessBanner && (
-        <Alert variant="success" className="mb-4">Chiffrage créé avec succès</Alert>
-      )}
-
       <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-foreground outline-none">Ajouter les plans</h2>
 
       {prepareError && (
@@ -268,8 +262,7 @@ export function PlansStep({
               ) : (
               /* Once the automatic start is active, the takeoff has one place on the affaire, its zone: this step leads
                  there and launches nothing. */
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <p className="text-sm text-muted-foreground">Prochaine étape suggérée</p>
+              <div className="flex justify-end">
                 <Link href={affaireTakeoffZoneHref(projectId)} className={buttonVariants({ variant: "outline" })}>
                   Voir l’état du métré
                 </Link>

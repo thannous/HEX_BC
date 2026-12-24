@@ -151,15 +151,16 @@ describe("LabEssaiScreen", () => {
   });
 
   // Redesign review: a reason that blocks a launch was cut to one line, whole only in a title nobody hovers on a tablet.
-  it("reads why a launch is blocked whole, beside « Lancer » and in the lab's warning, never in a title", async () => {
+  it("reads why a launch is blocked whole and once, in the lab's warning that describes « Lancer », never in a title", async () => {
     const reason = "Dataset non configuré : indiquez au serveur le dossier du jeu de données du labo, lisible par lui, "
       + "puis rechargez cette page pour lancer un essai.";
     shell.state = { ...STATE, configured: false, message: reason };
     render(<LabEssaiScreen />);
-    expect(await screen.findByRole("button", { name: /^Lancer/ })).toBeDisabled();
-    const shown = screen.getAllByText(reason);
-    expect(shown).toHaveLength(2);
-    for (const node of shown) expect(node.closest("[title]")).toBeNull();
+    const launch = await screen.findByRole("button", { name: /^Lancer/ });
+    expect(launch).toBeDisabled();
+    expect(launch).toHaveAccessibleDescription(reason);
+    expect(screen.getByText(reason).closest("[title]")).toBeNull();
+    expect(screen.queryByText("Dataset non configuré")).toBeNull();
     // The configuration is one landmark, placed in the frame's column as a panel.
     expect(screen.getAllByRole("region", { name: "Configuration" })).toHaveLength(1);
     expect(screen.queryAllByRole("complementary")).toHaveLength(0);

@@ -144,7 +144,8 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
         <div className="min-w-0 space-y-1">
           <h2 id="workbook-kits-title" className="typo-h3">Ouvrages (kits)</h2>
           <p className="text-sm text-muted-foreground">
-            {`${formatCount(kitCount)} ${plural(kitCount, "kit", "kits")}, ${formatCount(lineCount)} ${plural(lineCount, "ligne", "lignes")}. Importez d’abord les articles.`}
+            {`${formatCount(kitCount)} ${plural(kitCount, "kit", "kits")}, ${formatCount(lineCount)} ${plural(lineCount, "ligne", "lignes")}.`}
+            {report ? "" : " Importez d’abord les articles."}
           </p>
         </div>
         <Button variant="outline" disabled={busy} loading={working === "preview"} onClick={() => void preview(sheets, choices)}>
@@ -175,7 +176,7 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
             <li>{`${formatCount(report.to_create)} ${plural(report.to_create, "ouvrage à créer", "ouvrages à créer")}, ${formatCount(report.lines)} ${plural(report.lines, "ligne", "lignes")}`}</li>
             {report.linked_without_reference_price.articles > 0 ? <li className="text-warning">{`${formatCount(report.linked_without_reference_price.articles)} ${plural(report.linked_without_reference_price.articles, "article sans prix de référence", "articles sans prix de référence")} : ${formatCount(report.linked_without_reference_price.lines)} ${plural(report.linked_without_reference_price.lines, "ligne à 0 € jusqu’à sa validation", "lignes à 0 € jusqu’à leur validation")}`}</li> : null}
             {report.lines_without_price > 0 ? <li className="text-warning">{`${formatCount(report.lines_without_price)} ${plural(report.lines_without_price, "ligne sans article ni prix fournisseur", "lignes sans article ni prix fournisseur")}`}</li> : null}
-            {report.not_imported.length > 0 ? <li className="text-warning">{`${formatCount(report.not_imported.length)} ${plural(report.not_imported.length, "kit ou ligne non importé", "kits ou lignes non importés")}, détaillés ci-dessous`}</li> : null}
+            {report.not_imported.length > 0 ? <li className="text-warning">{`${formatCount(report.not_imported.length)} ${plural(report.not_imported.length, "kit ou ligne non importé", "kits ou lignes non importés")}`}</li> : null}
           </ul>
           {hasDetails ? (
             <Disclosure label="Détail de la comparaison">
@@ -192,7 +193,6 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
           {report.labor_types.length > 0 ? (
             <div className="space-y-2">
               <h3 className="font-medium">Main-d’œuvre des kits</h3>
-              <p className="text-sm text-muted-foreground">Choisissez le rôle qui paie chaque type d’heures.</p>
               <ul className="divide-y divide-border">
                 {report.labor_types.map((entry) => (
                   <li key={entry.code} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">

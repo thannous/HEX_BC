@@ -86,7 +86,6 @@ describe("ApiKeyAccessEntry", () => {
   it("sends the key once, empties the field and then shows only its masked description", async () => {
     render(<ApiKeyAccessEntry />);
     expect(await screen.findByText(/seront facturées sur votre compte API OpenAI/)).toBeTruthy();
-    expect(screen.getByText("Utilisée quand la clé API est la source choisie.")).toBeTruthy();
     await typeKey(KEY);
     fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
     expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeTruthy();
@@ -155,7 +154,7 @@ describe("ApiKeyAccessEntry", () => {
     await typeKey(KEY);
     fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
     // Review round 2, item J: never stated as a fact that the key lacks the permission (a 401 may mean it is invalid).
-    expect(await screen.findByText("Cette clé ne donne pas la liste des modèles : elle est peut-être restreinte ou invalide. Testez un modèle.")).toBeTruthy();
+    expect(await screen.findByText("Cette clé ne donne pas la liste des modèles : elle est peut-être restreinte ou invalide.")).toBeTruthy();
     expect(screen.queryByText(/refusé/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Tester le modèle et enregistrer" }));
     expect(await screen.findByText(/Clé enregistrée : le modèle a répondu. Coût estimé du test : moins de 0,01 \$ US./)).toBeTruthy();
@@ -181,7 +180,7 @@ describe("ApiKeyAccessEntry", () => {
     render(<ApiKeyAccessEntry />);
     fireEvent.click(await screen.findByRole("button", { name: "Retirer" }));
     fireEvent.click(screen.getByRole("button", { name: "Retirer la clé" }));
-    expect(await screen.findByText(/Clé retirée de MergeOne. Révoquez-la aussi dans votre compte OpenAI/)).toBeTruthy();
+    expect(await screen.findByText(/Clé retirée de MergeOne. Un appel déjà envoyé peut encore être facturé/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Révoquer la clé chez OpenAI" }).getAttribute("href")).toBe("https://platform.openai.com/api-keys");
     await waitFor(() => expect(screen.getByLabelText("Clé API OpenAI")).toBeTruthy());
   });

@@ -57,7 +57,6 @@ export function PlanningPreview({ initialWeek }: { initialWeek: Week }) {
   const header = (
     <PageHeader
       title="Planning et heures"
-      tag={<Badge>Aperçu</Badge>}
       description="Données fictives du 7 au 11 décembre 2026 · rien n’est enregistré"
       actions={
         <>
@@ -118,7 +117,6 @@ export function PlanningPreview({ initialWeek }: { initialWeek: Week }) {
             review={() => setView("review")}
             openDay={openDay}
             openTicket={openTicket}
-            count={count}
             update={(p, day, action) => setWeek((w) => changeShift(w, p.id, day, action))}
           />
         </TabsContent>

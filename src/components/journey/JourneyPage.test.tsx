@@ -14,7 +14,7 @@ describe("JourneyPageHead", () => {
   const trail = [{ label: "Affaires", href: "/dashboard/affaires" }, { label: "Affaire fictive", href: "/affaire" }];
 
   it("ends its trail on the page's title, its h1, after the parents that lead back, then its tag, context and actions", () => {
-    render(<JourneyPageHead trail={trail} title="Chiffrage" stage="Étude" context="V1 · Brouillon"
+    render(<JourneyPageHead trail={trail} title="Chiffrage" tag={<span>Étude</span>} context="V1 · Brouillon"
       actions={<button type="button">Action fictive</button>} below={<p>Sections fictives</p>} />);
     const nav = screen.getByRole("navigation", { name: "Fil d'Ariane" });
     const items = within(within(nav).getByRole("list")).getAllByRole("listitem");

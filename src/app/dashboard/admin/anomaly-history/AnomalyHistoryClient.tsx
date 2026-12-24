@@ -358,7 +358,9 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
         >
           <FilterRow
             label="Filtres des anomalies"
-            count={pagination ? plural(pagination.totalItems, "résultat") : undefined}
+            count={!pagination ? undefined : pagination.totalItems > 0 ? plural(pagination.totalItems, "résultat")
+              // The empty list already says it on screen: announced only.
+              : <span className="sr-only">0 résultat</span>}
             // An empty result has the same way out in its place.
             onClear={hasCurrentFilters && currentRows.length > 0 ? resetCurrentFilters : undefined}
           >
@@ -535,7 +537,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
                 <thead>
                   <tr>
                     <th scope="col">Type d’anomalie</th>
-                    <th scope="col" data-figure>Délai moyen (jours)</th>
+                    <th scope="col" data-figure>Jours</th>
                   </tr>
                 </thead>
                 <tbody>

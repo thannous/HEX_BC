@@ -107,19 +107,19 @@ describe("products column chooser", () => {
   it("shows the chosen column and remembers it at the next visit (1)", async () => {
     const user = userEvent.setup({ delay: null });
     const first = render(<Harness />);
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "Actions"]);
 
     const menu = await openChooser(user);
     await user.click(menu.getByRole("menuitemcheckbox", { name: "Matière" }));
     await user.click(menu.getByRole("menuitemcheckbox", { name: "Nuance" }));
 
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Matière", "Nuance", "Prix de référence", "État du prix", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Matière", "Nuance", "Prix de référence", "Actions"]);
     const row = within(screen.getByText(PRODUCT.designation).closest("tr")!);
     expect(row.getByText("304L")).toBeInTheDocument();
     expect(row.queryByText("Inox 304L")).not.toBeInTheDocument();
     expect(row.getByText("Tube · DN50")).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem(UNSCOPED_KEY)!)).toEqual({
-      columns: ["characteristics", "material", "grade", "price", "freshness"],
+      columns: ["characteristics", "material", "grade", "price"],
     });
 
     first.unmount();
@@ -152,14 +152,14 @@ describe("products column chooser", () => {
     await user.keyboard("{Escape}");
     menu = await openChooser(user);
     await user.click(menu.getByRole("menuitem", { name: "Rétablir les colonnes par défaut" }));
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "Actions"]);
     expect(window.localStorage.getItem(UNSCOPED_KEY)).toBeNull();
   });
 
   it("shows the default columns when the stored value is corrupted, and ignores unknown ids (2)", () => {
     window.localStorage.setItem(UNSCOPED_KEY, "{oops");
     const corrupted = render(<Harness />);
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "Actions"]);
     corrupted.unmount();
 
     window.localStorage.setItem(UNSCOPED_KEY, JSON.stringify({ columns: ["unit", "ghost-column"] }));
@@ -173,7 +173,7 @@ describe("products column chooser", () => {
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("SecurityError"); });
     const user = userEvent.setup({ delay: null });
     render(<Harness />);
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "Actions"]);
 
     const menu = await openChooser(user);
     await user.click(menu.getByRole("menuitemcheckbox", { name: "Unité" }));
@@ -201,12 +201,12 @@ describe("products column chooser", () => {
     window.localStorage.setItem(LEGACY_KEY, JSON.stringify({ columns: ["material", "referencePrice"] }));
     const user = userEvent.setup({ delay: null });
     render(<Harness />);
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Matière", "Prix de référence", "État du prix", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Matière", "Prix de référence", "Actions"]);
 
     const menu = await openChooser(user);
     await user.click(menu.getByRole("menuitemcheckbox", { name: "Unité" }));
     expect(JSON.parse(window.localStorage.getItem(UNSCOPED_KEY)!)).toEqual({
-      columns: ["characteristics", "material", "unit", "price", "freshness"],
+      columns: ["characteristics", "material", "unit", "price"],
     });
     expect(window.localStorage.getItem(LEGACY_KEY)).toBeNull();
   });

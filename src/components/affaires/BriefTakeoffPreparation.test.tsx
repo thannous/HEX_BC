@@ -67,7 +67,6 @@ describe("BriefTakeoffPreparation", () => {
     const notice = await screen.findByText(/« Réseau fictif\.pdf » reste à classer\./);
     expect(notice).toBeVisible();
     // The band above no longer says the brief can be confirmed, just over the piece that refuses it.
-    expect(screen.getByText("Classez ou retirez les pièces du dossier pour confirmer le brief.")).toBeVisible();
     expect(screen.queryByText("Le brief sera confirmé au lancement.")).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Ouvrir les documents" }));
     expect(onOpenDocuments).toHaveBeenCalledTimes(1);
@@ -126,7 +125,7 @@ describe("BriefTakeoffPreparation", () => {
 
   it("says the brief can be confirmed alone when no analysis can be launched with it", async () => {
     show(BRIEF_REVIEW_SECTIONS, vi.fn(), vi.fn(), false);
-    expect(screen.getByText("Le brief peut être confirmé sans lancer le métré.")).toBeVisible();
+    expect(screen.queryByText("Le brief sera confirmé au lancement.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirmer le brief sans lancer" })).toBeEnabled();
   });
 });

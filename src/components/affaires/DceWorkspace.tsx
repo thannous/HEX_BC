@@ -250,7 +250,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
             n += await applyDce(projectId, deposit, {lots: local.lots, decisions: local.decisions}, report);
         }
         // The count includes pieces that were already in the affaire: none of them is said to be new.
-        setNotice(`${plural(n, "pièce prête", "pièces prêtes")} dans le dossier. Classez-les, puis préparez le brief.`);
+        setNotice(`${plural(n, "pièce prête", "pièces prêtes")} dans le dossier.`);
         await loadFolder(ids);
         setExpanded(false);
       } catch (e) {
@@ -348,7 +348,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
           </>}
           <Button type="button" variant="outline" aria-expanded={expanded} disabled={refreshing} onClick={togglePanel}>
             <FolderOpen aria-hidden="true" />
-            {current || supplement ? "Gérer les dépôts" : expanded ? "Fermer le dépôt" : "Dossier ou ZIP · 2 Gio"}
+            {current || supplement ? "Gérer les dépôts" : expanded ? "Fermer le dépôt" : "Dossier ou ZIP"}
           </Button>
           <span className="text-xs text-muted-foreground">
             {supplement && sources.dragActive ? "Relâchez pour importer les pièces" : "ou glissez-les ici"}

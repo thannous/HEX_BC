@@ -55,7 +55,10 @@ export function EstimateSendBlockerLines({ target, versionId, onShowLine, disabl
           {target.more > 0 ? ` et ${target.more} ${target.more > 1 ? "autres" : "autre"}` : null}
         </p>
       ) : null}
-      <LineLink line={firstLine} versionId={versionId} onShowLine={onShowLine} disabled={disabled}>Corriger dans l’éditeur</LineLink>
+      {/* A title above is already the way to its line. */}
+      {hasInlineTitles ? (
+        <LineLink line={firstLine} versionId={versionId} onShowLine={onShowLine} disabled={disabled}>Corriger dans l’éditeur</LineLink>
+      ) : null}
     </div>
   );
 }

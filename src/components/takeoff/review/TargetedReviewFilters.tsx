@@ -80,7 +80,7 @@ export function TargetedReviewFilterBar({ filters, result, available, pricingPen
       <div className="flex flex-wrap items-center gap-1">
         {VIEWS.map(([value, label]) => (
           <Button key={value} size="xs" variant="ghost" aria-pressed={filters.view === value} onClick={() => onChange({ ...filters, view: value })}>
-            {label} {count(result.counts.view[value])}
+            {label}{result.counts.view[value] ? <> {count(result.counts.view[value])}</> : null}
           </Button>
         ))}
         {hasTargetedReviewFilters(filters) ? (

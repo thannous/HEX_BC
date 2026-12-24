@@ -122,9 +122,7 @@ armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage 
   await openTakeoffPreparation(ui);
   preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
   await openScopeFilters(preparation);
-  const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
-  await scope.getByRole("button", /1 zone à mesurer · 1 exclusion/).click();
-  const contours = scope.getByRole("list", "Contours retenus", { exact: true });
+  const contours = preparation.getByRole("region", "Zones délimitées sur plan", { exact: true }).getByRole("list");
   await expect(contours.getByRole("listitem")).toHaveCount(2);
   await expect(contours).toContainText(file.file_name);
   await expect(contours).toContainText("Atelier fictif · À mesurer");

@@ -911,8 +911,6 @@ export function CostingWorkbookImport({
     <section aria-labelledby="costing-workbook-title" className="w-full min-w-0">
       <PageHeader
         title={<span id="costing-workbook-title">Importer des articles depuis Excel</span>}
-        // Said only to whom may import: the others read the alert below, not an invitation.
-        description={canImport ? "L’import crée des brouillons, sans toucher aux articles du catalogue." : undefined}
         breadcrumbs={[
           { label: "Produits", href: phase === "importing" ? undefined : catalogueHref },
           { label: "Import du classeur" },

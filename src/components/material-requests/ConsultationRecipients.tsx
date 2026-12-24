@@ -53,7 +53,7 @@ export type SupplierConsultation = { sent: MaterialRequestQuote | null; busyElse
 
 const QUOTES_UNREAD: Record<Exclude<QuotesStatus, "ready">, string> = {
   loading: "Lecture des consultations déjà envoyées…",
-  error: "Les consultations déjà envoyées n’ont pas pu être lues : rechargez les devis plus bas.",
+  error: "Les consultations déjà envoyées n’ont pas pu être lues.",
 };
 
 export function consultationOf(
@@ -68,20 +68,6 @@ export function consultationOf(
   return lineIds.every((id) => asked.has(id))
     ? { sent: live, busyElsewhere: false, unread }
     : { sent: null, busyElsewhere: true, unread };
-}
-
-/** Where a supplier's consultation stands, in one sentence. */
-function quoteStage(quote: MaterialRequestQuote): string {
-  switch (quote.status) {
-    case "requested":
-      return `Consultation envoyée le ${formatDay(quote.requested_at)}.`;
-    case "received":
-      return `Devis reçu le ${formatDay(quote.received_at)}.`;
-    case "retained":
-      return `Devis retenu le ${formatDay(quote.retained_at)}.`;
-    case "closed":
-      return `Devis clos le ${formatDay(quote.closed_at)}.`;
-  }
 }
 
 /** Copy to the clipboard, as the message to the technician does; refused copies are said, not hidden. */
@@ -189,9 +175,8 @@ export function ConsultationMessageBlock({
           {copyState === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
           Copier
         </Button>
-        {consultation.sent ? (
-          <p className="text-sm font-medium text-foreground">{quoteStage(consultation.sent)}</p>
-        ) : consultation.busyElsewhere ? null : (
+        {/* Sent: the recipient's card and the quote say when. */}
+        {consultation.sent || consultation.busyElsewhere ? null : (
           <Button
             type="button"
             size="sm"
@@ -253,7 +238,7 @@ function shortDay(value: string | null): string {
 }
 
 /**
- * Where a recipient stands, in words on its card (its colour only repeats them): the stages of `quoteStage`, or why
+ * Where a recipient stands, in words on its card (its colour only repeats them): the stage of its quote, or why
  * nothing can be recorded for it yet.
  */
 function recipientStatus(consultation: SupplierConsultation): { label: string; variant: BadgeVariant } {
@@ -456,7 +441,7 @@ export function ConsultationRecipients({
                   )}
                 >
                   <span className="block min-w-0 break-words text-sm font-semibold text-foreground">{recipient.name}</span>
-                  <span className="mt-1 block text-xs text-muted-foreground">{`${kind} · ${lines}`}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">{kind}</span>
                   <Badge variant={status.variant} size="sm" className="mt-2">
                     {status.label}
                   </Badge>
@@ -479,12 +464,7 @@ export function ConsultationRecipients({
             className="flex w-full min-w-0 items-start gap-2 rounded-control border border-dashed border-border px-4 py-2 text-left transition-colors hover:border-primary/40 hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <Plus aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-foreground">Mettre en concurrence</span>
-              <span className="block text-xs text-muted-foreground">
-                {onCreateSupplier ? "Chercher ou créer un fournisseur" : "Chercher un fournisseur"}
-              </span>
-            </span>
+            <span className="min-w-0 text-sm font-semibold text-foreground">Mettre en concurrence</span>
           </button>
           {searching ? (
             <div id={searchBlockId} className="min-w-0 space-y-1 rounded-control border border-border bg-surface-subtle p-4">
@@ -492,7 +472,7 @@ export function ConsultationRecipients({
                 <p className="text-sm text-muted-foreground">Aucun autre fournisseur dans la liste.</p>
               ) : (
                 <>
-                  <label htmlFor={searchId} className="block text-xs text-muted-foreground">
+                  <label htmlFor={searchId} className="sr-only">
                     Ajouter un fournisseur
                   </label>
                   <Combobox
@@ -541,14 +521,10 @@ export function ConsultationRecipients({
               className="min-w-0 space-y-2"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <h4 className="break-words text-sm font-semibold text-foreground">{recipient.name}</h4>
-                  <p className="text-xs text-muted-foreground">
-                    {recipient.usual
-                      ? "Fournisseur habituel : références incluses."
-                      : "En concurrence : sans référence."}
-                  </p>
-                </div>
+                {/* The selected card beside it names the recipient and says which kind it is. */}
+                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                  {recipient.usual ? "Références incluses." : "Sans référence."}
+                </p>
                 {recipient.usual ? null : (
                   <Button
                     type="button"
@@ -568,12 +544,15 @@ export function ConsultationRecipients({
               ) : (
                 <>
                   {needType.length > 0 ? (
-                    <ul className="space-y-1 text-sm font-medium text-warning">
-                      {needType.map((line) => (
-                        // Such a line has no type to be named by: the technician's words name it, when it has some.
-                        <li key={line.id}>{`${line.original_text?.trim() ? lineTitle(line) : "Une ligne sans désignation"} : donnez-lui un type, à l’étape Lignes, avant de la mettre en concurrence.`}</li>
-                      ))}
-                    </ul>
+                    <div className="text-sm font-medium text-warning">
+                      <p>Avant la mise en concurrence, donnez un type à l’étape Lignes :</p>
+                      <ul className="mt-1 list-disc space-y-1 pl-6">
+                        {needType.map((line) => (
+                          // Such a line has no type to be named by: the technician's words name it, when it has some.
+                          <li key={line.id}>{line.original_text?.trim() ? lineTitle(line) : "Une ligne sans désignation"}</li>
+                        ))}
+                      </ul>
+                    </div>
                   ) : null}
                   <ConsultationMessageBlock
                     supplierName={recipient.name}

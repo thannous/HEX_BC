@@ -549,7 +549,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
 
     // Computed without a click, on the same screen: the impact, the provenance and the line sent with its page.
     const impact = dialog.getByRole("region", { name: "Aperçu d’impact" });
-    await expect(impact.getByText(`Source : ${takeoffFileName}`)).toBeVisible();
+    await expect(dialog.getByText(takeoffFileName, { exact: true }).first()).toBeVisible();
     await expect(impact.getByText("Écartées").first()).toBeVisible();
     const line = dialog.getByRole("list", { name: "Lignes envoyées" }).getByRole("listitem", { name: "Cloison BA13" });
     await expect(line).toContainText(`${takeoffFileName}, page 7`);
@@ -1001,7 +1001,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     await expect(page.getByRole("button", { name: /Cloison BA13/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /Moquette/i })).toHaveCount(0);
     await page.getByRole("button", { name: /Faux plafond acoustique/i }).click();
-    const shownLine = page.locator("aside").filter({ hasText: "Revue détaillée" }).getByRole("heading", "Faux plafond acoustique");
+    const shownLine = page.locator("aside").filter({ hasText: "Arbitrage humain" }).getByRole("heading", "Faux plafond acoustique");
     await expect(shownLine).toBeVisible();
     const reason = page.getByLabel("Justification humaine");
     await page.getByRole("button", { name: "Corriger manuellement" }).click();

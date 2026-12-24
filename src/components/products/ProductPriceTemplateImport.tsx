@@ -77,12 +77,12 @@ const currencyFormatter = new Intl.NumberFormat("fr-FR", {
   currency: "EUR",
 });
 
+/** The file picker above names the file: only what it is not, and the way to read it all the same. */
 function OpenSupplierWorkbook({ file, profile, onClose }: { file: File; profile: UserProfile; onClose: () => void }) {
   const router = useRouter();
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-semibold">Classeur libre · {file.name}</h3>
-      <p className="text-sm">Ce fichier ne suit pas le modèle MergeOne. Vérifiez ses colonnes dans l’aperçu des articles.</p>
+      <p className="text-sm">Ce fichier ne suit pas le modèle MergeOne.</p>
       <Button type="button" onClick={() => {
         const ticket = offerWorkbookFile(file, profile);
         if (!ticket) return;
@@ -517,6 +517,9 @@ function ProductsPreview({
   return (
     <section aria-labelledby="template-products-preview-title" className="space-y-2">
       <h3 id="template-products-preview-title" className="text-sm font-semibold">Aperçu des articles</h3>
+      {preview?.products.some((product) => product.price_proposal) ? (
+        <p className="text-xs text-muted-foreground">Un prix de référence proposé se valide depuis la fiche article.</p>
+      ) : null}
       <div className="overflow-x-auto rounded-control border border-border" role="region" tabIndex={0}
         aria-labelledby="template-products-preview-title">
         <table aria-labelledby="template-products-preview-title"
@@ -564,10 +567,9 @@ function ProductsPreview({
                       <p className="mt-1 text-xs text-muted-foreground">
                         Prix de référence proposé {formatEuro(change.price_proposal.proposed_cents)}.
                         {" "}Prix actuel {formatEuro(change.price_proposal.current_cents)}.
-                        {" "}À valider depuis la fiche article.
                       </p>
                     ) : null}
-                    {!change ? <span>{excluded.has(rowIndex) ? "Exclu" : "En attente de comparaison"}</span> : null}
+                    {!change ? <span>{excluded.has(rowIndex) ? "Exclu" : "—"}</span> : null}
                   </td>
                 </tr>
               );
@@ -642,7 +644,7 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
                         </span>
                         {change.message ? <div className="text-xs text-muted-foreground">{change.message}</div> : null}
                       </>
-                    ) : excluded.has(rowIndex) ? "Exclu" : "En attente de comparaison"}
+                    ) : excluded.has(rowIndex) ? "Exclu" : "—"}
                   </td>
                 </tr>
               );
@@ -679,11 +681,9 @@ function UnresolvedPreview({ preview, disabled, onCreate }: Readonly<{
   return (
     <section aria-labelledby="template-unresolved-title"
       className="space-y-2 rounded-control border border-warning-border bg-warning-subtle p-4">
-      <h3 id="template-unresolved-title" className="text-sm font-semibold text-warning">Lignes non importées</h3>
-      <p className="text-sm text-foreground">
-        {left} non {excludedProducts + excludedPrices === 1 ? "importé" : "importés"}, faute de famille ou de fournisseur.
-        {" "}Créez-les, ou confirmez sans ces lignes.
-      </p>
+      <h3 id="template-unresolved-title" className="text-sm font-semibold text-warning">
+        {left} non {excludedProducts + excludedPrices === 1 ? "importé" : "importés"}, faute de famille ou de fournisseur
+      </h3>
       {families.length > 0 ? (
         <UnresolvedNames
           title="Familles absentes du catalogue"

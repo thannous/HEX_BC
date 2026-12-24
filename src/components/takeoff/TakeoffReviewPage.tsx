@@ -628,7 +628,7 @@ export default function TakeoffReviewPage({
         });
       } else if (savedCount > 0) {
         toast.success({
-          title: "Sauvegarde automatique",
+          title: "Enregistrement automatique",
           durationMs: 2000,
         });
       }
@@ -640,13 +640,13 @@ export default function TakeoffReviewPage({
                 ...item,
                 _dirty: false,
                 _saving: false,
-                _error: "Sauvegarde non confirmée. Rechargez la revue pour vérifier la valeur enregistrée.",
+                _error: "Enregistrement non confirmé. Rechargez la revue pour vérifier la valeur enregistrée.",
               }
             : item
         )
       );
       toast.error({
-        title: "Erreur de sauvegarde",
+        title: "Erreur d’enregistrement",
         description: isTakeoffApiError(err) ? err.message : "Erreur inconnue.",
       });
     } finally {
@@ -972,7 +972,6 @@ export default function TakeoffReviewPage({
           versionNumber={jobVersionNumber}
           status={jobStatus}
           tableCount={file ? 0 : tables.length}
-          itemCount={visibleItems.length}
           // A reading of the list opens here only as its comparison, read only: another mode would render its old
           // editable review (the resolver sends those addresses to the table), so none is offered.
           modeSwitch={readsItemList || file ? null : <TakeoffReviewModeSwitch mode={currentReviewMode} onModeChange={setReviewMode} />}
@@ -989,8 +988,8 @@ export default function TakeoffReviewPage({
               }} />
           )}
           // Hidden while an edit is being saved: leaving would drop it.
-          targetedReview={!file && targetedReviewHref && targetedReviewCount > 0 && !hasAlreadyBeenApplied && !hasDirtyOrSaving
-            ? { href: targetedReviewHref, count: targetedReviewCount } : null}
+          targetedReviewHref={!file && targetedReviewHref && targetedReviewCount > 0 && !hasAlreadyBeenApplied && !hasDirtyOrSaving
+            ? targetedReviewHref : null}
         />}
         {plansNav}
       </div>

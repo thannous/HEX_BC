@@ -85,7 +85,7 @@ export function RegisterTransitionDialog({
             ? <TaskReason kind="blocking">Précisez le motif.</TaskReason>
             : isConfirmDisabled
             ? <TaskReason kind="blocking">Cochez au moins une étape à relancer.</TaskReason>
-            : "Rien n’est enregistré avant votre confirmation."}
+            : undefined}
           actions={
             <>
               <Button variant="outline" disabled={isMutationPending} onClick={onClose}>
@@ -105,7 +105,7 @@ export function RegisterTransitionDialog({
               // The point decided on, whole: it describes the dialog with its outcome. A sentence reads from its start.
               { term: "Point", value: <span className="block text-start [overflow-wrap:anywhere]">{pendingTransition.entry.text}</span>, mono: false },
               { term: "Statut actuel", value: AFFAIRE_REGISTER_STATUS_LABELS[pendingTransition.entry.status], mono: false },
-              ...(pendingTransition.entry.scopeLabel.trim()
+              ...(pendingTransition.entry.scopeType !== "project" && pendingTransition.entry.scopeLabel.trim()
                 ? [{ term: AFFAIRE_REGISTER_SCOPE_LABELS[pendingTransition.entry.scopeType], value: pendingTransition.entry.scopeLabel, mono: false }]
                 : []),
             ]}
@@ -159,8 +159,7 @@ export function RegisterTransitionDialog({
                 </label>
               </div>
               <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
-                <legend className="text-xs font-medium text-foreground-secondary">Étapes impactées à relancer</legend>
-                <p className="mt-1 mb-2 text-xs text-muted-foreground">Ciblez uniquement les étapes réellement rouvertes.</p>
+                <legend className="mb-2 text-xs font-medium text-foreground-secondary">Étapes impactées à relancer</legend>
                 {Object.entries(AFFAIRE_REGISTER_REVALIDATION_IMPACTED_STAGE_LABELS).map(([value, label]) => (
                   <label key={value}
                     className="flex min-h-11 cursor-pointer items-center gap-2 border-t border-border-subtle text-sm text-foreground-secondary">

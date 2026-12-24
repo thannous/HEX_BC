@@ -24,7 +24,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useToast } from "@/components/feedback/toast-provider";
 import type { TakeoffDocumentRecommendation } from "@/lib/takeoff/document-classifier";
 import {
   fetchPlanSetsForProject,
@@ -219,7 +218,6 @@ function LaunchMetreDialogContent({
   launchMode = { kind: "version" },
   launchRecovery,
 }: LaunchMetreDialogProps) {
-  const toast = useToast();
   const versionMode = launchMode.kind === "version";
   // The member of the page: a request launch whose answer is unknown (a timeout, a network failure, a server error) is kept
   // for them and the affaire, across reloads and tabs. A different named selection requires a new confirmation.
@@ -416,15 +414,8 @@ function LaunchMetreDialogContent({
         setChosenPlans(new Set());
         return;
       }
-      const label = "Sans devis : la destination se choisit à l’envoi";
-      const title = result.outcome === "already_running" ? "Une analyse de l’affaire est déjà en cours"
-        : result.outcome === "replayed" ? "Analyse existante retrouvée" : "Analyse transmise au traitement";
-      if (result.outcome === "already_running") {
-        toast.warning({ title, description: "Suivez-la depuis l’état du métré de l’affaire.", durationMs: 6000 });
-      } else {
-        toast.success({ title, description: `${label} — ${planFileCount} fichier${planFileCount > 1 ? "s" : ""} de plan.`, durationMs: 6000 });
-      }
-      setLaunchSuccessVersionLabel(label);
+      // The dialogue itself then says what was launched: no notification repeats it.
+      setLaunchSuccessVersionLabel("Sans devis : la destination se choisit à l’envoi");
       setLaunchPlanFileCount(result.outcome === "admitted" ? planFileCount : null);
       setLaunchQueuedForRecovery(false);
       setLaunchRecoveryUnconfirmed(false);
@@ -445,7 +436,7 @@ function LaunchMetreDialogContent({
       setIsSubmitting(false);
       wakeAnalysisProgress();
     }
-  }, [launchScope, onLaunched, projectId, toast]);
+  }, [launchScope, onLaunched, projectId]);
 
   const handleRequestLaunch = useCallback(async (preparationRevision: number, planFileCount: number, planFileIds?: string[], paymentChoice?: TakeoffPaymentChoice) => {
     if (!selectedPlanSet || !hasPlanFiles || launchMode.kind !== "request") return;
@@ -527,28 +518,6 @@ function LaunchMetreDialogContent({
         throw new Error("Impossible de lancer l'analyse.");
       }
 
-      const toastPayload = {
-        title: existingStatus
-          ? "Analyse existante retrouvée"
-          : recoveryUnconfirmed
-          ? "Analyse créée, reprise à vérifier"
-          : queuedForRecovery
-            ? "Analyse enregistrée, démarrage en attente"
-            : "Analyse transmise au traitement",
-        description: existingStatus
-          ? `${resolvedVersionLabel} · suivez cette analyse dans Métrés.`
-          : recoveryUnconfirmed
-          ? `${resolvedVersionLabel} · analyse créée, démarrage non confirmé. Réessayez depuis cette analyse, dans Métrés.`
-          : queuedForRecovery
-            ? `${resolvedVersionLabel} · démarrage en attente, reprise automatique.`
-            : `${resolvedVersionLabel} · ${planFileCount} plan${planFileCount > 1 ? "s" : ""}. Suivez l’analyse dans Métrés.`,
-        durationMs: 6000,
-      };
-      if (queuedForRecovery || recoveryUnconfirmed) {
-        toast.warning(toastPayload);
-      } else {
-        toast.success(toastPayload);
-      }
       setLaunchSuccessVersionLabel(resolvedVersionLabel);
       setLaunchPlanFileCount(existingStatus ? null : planFileCount);
       setLaunchQueuedForRecovery(queuedForRecovery);
@@ -574,7 +543,6 @@ function LaunchMetreDialogContent({
     projectId,
     selectedPlanSet,
     selectedVersionOption,
-    toast,
     versionLabel,
   ]);
 
@@ -599,14 +567,12 @@ function LaunchMetreDialogContent({
                 {launchSuccessVersionLabel ?? versionLabel ?? "Brouillon"}
                 {launchPlanFileCount !== null ? ` · ${launchPlanFileCount} plan${launchPlanFileCount > 1 ? "s" : ""}.` : "."}
                 {launchAlreadyRunning
-                  ? " Aucune autre analyse n’a été lancée. Suivez celle-ci dans l’état du métré."
-                  : launchExistingAnalysis
-                  ? " Suivez-la dans Métrés."
+                  ? " Aucune autre analyse n’a été lancée."
                   : launchRecoveryUnconfirmed
-                  ? " Reprise non confirmée. Réessayez depuis cette analyse, dans Métrés."
+                  ? " Réessayez depuis cette analyse, dans Métrés."
                   : launchQueuedForRecovery
                     ? " La demande est conservée et sera reprise automatiquement."
-                    : " Le traitement a accepté la demande."}
+                    : null}
               </p>
               {asPage && launchTracking}
               {launchedJob && !(asPage && launchTracking) && <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
@@ -615,13 +581,14 @@ function LaunchMetreDialogContent({
               </Link>}
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Fermer</Button>
-                <Link
+                {/* On the page, the tracking above already leads to this very analysis. */}
+                {asPage && launchTracking ? null : <Link
                   href={`/dashboard/affaires/${projectId}/takeoff`}
                   className={buttonVariants()}
                   onClick={() => onOpenChange(false)}
                 >
                   Voir dans Métrés
-                </Link>
+                </Link>}
               </div>
             </div>
           ) : (
@@ -681,7 +648,7 @@ function LaunchMetreDialogContent({
                     </NativeSelect>
                     {planSetsLoadError && <Alert variant="warning"><AlertDescription>La liste complète des jeux n’a pas pu être actualisée. <button type="button" className="underline" onClick={() => void reloadPlanSets()}>Réessayer</button></AlertDescription></Alert>}
                   </div>}
-                  destinationControls={!versionMode ? !asPage && <p className="text-sm text-muted-foreground">Sans devis pour l’instant : vous choisirez la version au moment d’envoyer les quantités.</p> : <div className="space-y-2">
+                  destinationControls={!versionMode ? undefined : <div className="space-y-2">
                     <label className="block text-sm font-medium" htmlFor="launch-metre-target-version">Version cible</label>
                     <NativeSelect id="launch-metre-target-version" value={selectedVersionOption?.id ?? ""} onChange={(event) => {
                       const next = event.target.value;
@@ -690,7 +657,6 @@ function LaunchMetreDialogContent({
                     }} disabled={pageNavigating || isSubmitting || !hasTargetVersion}>
                       {versionOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
                     </NativeSelect>
-                    <p className="text-xs text-muted-foreground">{selectedVersionOption?.helper ?? "Aucune version cible disponible."}</p>
                   </div>}
 
                 />

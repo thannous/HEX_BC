@@ -596,31 +596,18 @@ armyTest(
     ]);
     const first = (await read()).lines.map((line) => line.id);
 
-    // Bulk actions with nothing to do are not offered; the screen says why, and what to do.
+    // Bulk actions with nothing to do are not offered: each line keeps its own gesture.
     await original.getByRole("button", "Fermer", { exact: true }).tap();
-    const proposalDetails = screen.getByRole("button", "Détails des propositions", { exact: true });
-    await expect(proposalDetails).toBeVisible({ timeout: 30_000 });
+    await expect(screen.getByRole("button", "Chercher ou créer l’article, ligne 1", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(screen.getByRole("button", /^Rattacher les références et noms connus \(\d+\)$/)).toHaveCount(0);
     await expect(screen.getByRole("button", /^Retenir les fournisseurs proposés \(\d+\)$/)).toHaveCount(0);
-    await proposalDetails.tap();
-    await expect(screen.getByText(
-      "Aucune référence connue : rattachez les articles ligne par ligne.",
-      { exact: true },
-    )).toBeVisible({ timeout: 30_000 });
-    await expect(screen.getByText(
-      "Fournisseurs proposés une fois les articles rattachés.",
-      { exact: true },
-    )).toBeVisible();
 
     // The message is corrected: the lines do not follow by themselves, and splitting it again replaces them.
     await showOriginal.tap();
     await original.getByRole("button", "Modifier le message", { exact: true }).tap();
     await screen.getByLabel("Message reçu, tel quel", { exact: true }).fill("50 coudes DN50, 10 manchons DN15\n4 tés égaux DN50");
     await screen.getByRole("button", "Enregistrer le message", { exact: true }).tap();
-    await expect(screen.getByText(
-      "Message enregistré. Redécoupez-le pour remplacer les lignes.",
-      { exact: true },
-    )).toBeVisible({ timeout: 30_000 });
+    await expect(screen.getByText("Message enregistré.", { exact: true })).toBeVisible({ timeout: 30_000 });
     await screen.getByRole("button", "Redécouper le message", { exact: true }).tap();
     await screen.getByRole("button", "Remplacer les 2 lignes", { exact: true }).tap();
     await expect.poll(readLines, { timeout: 30_000 }).toEqual([

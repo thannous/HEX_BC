@@ -192,11 +192,7 @@ describe("AffaireFinishLineActions", () => {
     });
 
     const panel = within(screen.getByRole("region", { name: "Documents et envoi" }));
-    expect(panel.getByText("V1")).toBeInTheDocument();
-    expect(panel.getByText("Envoi en cours")).toBeInTheDocument();
-    expect(
-      screen.getAllByText(/Un envoi est déjà engagé/i).length
-    ).toBeGreaterThan(0);
+    expect(panel.getByText(/Un envoi est déjà engagé/i)).toBeInTheDocument();
 
     const resumeButton = within(
       getLatestByTestId("affaire-finish-line-email")

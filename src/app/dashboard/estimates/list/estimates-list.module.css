@@ -4,10 +4,15 @@
   gap: var(--space-4);
 }
 
-/* The search takes the row the state chips leave; the order, the period and the reload stay together. */
+/* The search takes the room the order, the period and the state chips leave on the one row. */
 .panel :global(.table-filter-bar__search) {
-  flex: 1 1 16rem;
+  flex: 1 1 11rem;
+  min-inline-size: 0;
   max-inline-size: none;
+}
+
+.panel :global([data-slot="native-select-wrapper"]) {
+  flex: none;
 }
 
 /* A date after an amount: the two never read as one figure. */

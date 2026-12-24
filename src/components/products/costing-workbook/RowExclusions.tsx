@@ -443,10 +443,8 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
             <div className="space-y-2">
               <p role="status" className="font-medium">
                 {formatCount(proposed.length)} {plural(proposed.length, "ligne proposée", "lignes proposées")} sur {formatCount(answer.analysed)} {plural(answer.analysed, "ligne analysée", "lignes analysées")}
+                {answer.analysed < answer.total ? `, ${formatCount(answer.total)} demandées` : ""}
               </p>
-              {answer.analysed < answer.total ? (
-                <p className="text-xs text-muted-foreground">L’analyse a couvert {formatCount(answer.analysed)} lignes sur les {formatCount(answer.total)} demandées.</p>
-              ) : null}
               {answer.status !== "available" ? <SuggestionStatus status={answer.status === "stopped" ? "partial" : answer.status} message={answer.message} /> : null}
               {proposed.length > 0 ? (
                 <>

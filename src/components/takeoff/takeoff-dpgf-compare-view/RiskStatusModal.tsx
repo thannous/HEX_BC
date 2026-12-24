@@ -51,10 +51,7 @@ export function RiskStatusModal({
         </DialogHeader>
         <DialogBody>
           <div className="rounded-card border border-border bg-surface-subtle p-4">
-            <p className="text-xs tracking-widest text-muted-foreground uppercase">
-              Signal ciblé
-            </p>
-            <p className="mt-2 text-sm font-semibold text-foreground">
+            <p className="text-sm font-semibold text-foreground">
               {riskActionTarget?.causeLabel ?? "Signal"}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">

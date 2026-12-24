@@ -667,7 +667,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     await expect(ui.browser).toHaveURL(`${takeoff}?posteLimit=25&anterieure=${earlierJob}`);
     const earlier = ui.locator('[data-testid="analyse-anterieure"]');
     await expect(earlier).toContainText("Liste demandée non enregistrée");
-    await expect(earlier).toContainText("Couverture inconnue");
+    await expect(earlier).toContainText(/Couverture\s*Inconnue/);
     const rows = screen.getByRole("table", /Contributions observées/);
     await expect(rows).toContainText("Lavabo ancien format");
     await expect(rows).toContainText("Doublon de la vanne du R+1 (fictif)");

@@ -576,7 +576,6 @@ export function SuggestionLearningAdminClient({
 
         <RegisterCard
           title="Réglages"
-          actions={<Badge variant={config.enabled ? "success" : "neutral"}>{config.enabled ? "Actif" : "Inactif"}</Badge>}
           footer={
             <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
               {isPurging ? <span role="status" className="text-sm text-muted-foreground">Suppression…</span> : null}

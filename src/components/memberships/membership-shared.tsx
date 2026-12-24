@@ -51,7 +51,7 @@ export function MemberIdentity({
   fullName: string;
   email: string | null;
   isSelf: boolean;
-  /** The organisation this member opens on. */
+  /** The organisation the person opens on: said on their own row, the only one they can change. */
   isDefault?: boolean;
 }) {
   return (

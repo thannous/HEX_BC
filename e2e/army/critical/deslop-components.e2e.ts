@@ -136,8 +136,8 @@ armyTest("DES01 canonical client name is displayed and the real search keeps onl
   const { apiRequests } = state;
   try {
     const table = screen.getByRole("table");
-    await expect(table.getByRole("cell", { name: "Client Canonique Alpha", exact: true })).toBeVisible();
-    await expect(table.getByRole("cell", { name: "Client Canonique Beta", exact: true })).toBeVisible();
+    await expect(table.getByText(/^Client Canonique Alpha/)).toBeVisible();
+    await expect(table.getByText(/^Client Canonique Beta/)).toBeVisible();
     const search = screen.getByRole("searchbox", { name: "Affaire ou client…" });
     await search.fill("Canonique Alpha");
     await expect(browser.locator("tbody tr")).toHaveCount(1);
@@ -157,15 +157,16 @@ armyTest("DES02 supported currencies normalize and invalid or absent currency fa
   const state = await mount(ui, "client");
   try {
     const rows = browser.locator("tbody tr");
-    await expect(rows.filter({ hasText: "Atelier Alpha" }).getByRole("cell", { name: "USD", exact: true })).toBeVisible();
-    await expect(rows.filter({ hasText: "Atelier Beta" }).getByRole("cell", { name: "GBP", exact: true })).toBeVisible();
-    await expect(rows.filter({ hasText: "Atelier Gamma" }).getByRole("cell", { name: "EUR", exact: true })).toBeVisible();
-    await expect(rows.filter({ hasText: "Atelier Delta" }).getByRole("cell", { name: "EUR", exact: true })).toBeVisible();
+    await expect(rows.filter({ hasText: "Atelier Alpha" }).getByText("USD", { exact: true })).toBeVisible();
+    await expect(rows.filter({ hasText: "Atelier Beta" }).getByText("GBP", { exact: true })).toBeVisible();
+    await expect(rows.filter({ hasText: "Atelier Gamma" }).getByText("EUR", { exact: true })).toBeVisible();
+    await expect(rows.filter({ hasText: "Atelier Delta" }).getByText("EUR", { exact: true })).toBeVisible();
     await expect(rows.filter({ hasText: "Atelier Alpha" })).toContainText("$1,200.00");
     await expect(rows.filter({ hasText: "Atelier Beta" })).toContainText("£320.00");
     await expect(rows.filter({ hasText: "Atelier Gamma" })).toContainText("640,00");
-    await expect(rows.filter({ hasText: "Atelier Gamma" }).getByRole("cell", { name: "—", exact: true })).toBeVisible();
-    await expect(rows.filter({ hasText: "Atelier Delta" }).getByRole("cell", { name: "—", exact: true })).toBeVisible();
+    // Without a client, the affaire's name stands alone.
+    await expect(rows.filter({ hasText: "Atelier Gamma" }).getByRole("cell", { name: "Atelier Gamma", exact: true })).toBeVisible();
+    await expect(rows.filter({ hasText: "Atelier Delta" }).getByRole("cell", { name: "Atelier Delta", exact: true })).toBeVisible();
   } finally {
     await finish(ui, state);
   }

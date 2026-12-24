@@ -79,13 +79,14 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await expect(dialog.getByRole("radio", /^Choisir les mesures/)).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "Compter les équipements", exact: true })).toBeChecked();
     await openScopeFilters(dialog);
-    await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true })).toContainText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2");
     await expect(dialog.getByLabel("Exclusions", { exact: true })).toHaveValue("RDC, Zone 2");
     await openAdvancedSettings(dialog);
     await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);
     await dialog.getByRole("button", /^Réglages IA /).click();
     await expect(dialog.getByRole("region", "Réglages IA", { exact: true }).getByRole("link", /Mon profil/)).toBeVisible();
-    await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })).toContainText("Comptages");
+    const launchRecap = dialog.getByRole("region", "Ce que vous lancez", { exact: true });
+    await expect(launchRecap).toContainText("Comptages");
+    await expect(launchRecap).toContainText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2");
     await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
     await expect(dialog.getByText(/forfait ChatGPT.*local/i).first()).toBeVisible();
@@ -157,8 +158,6 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await expect(dialog.getByRole("combobox", `Lecture de ${file.file_name}`, { exact: true })).toHaveValue("whole");
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
-  await openScopeFilters(dialog);
-  await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true })).toContainText("Tous les ouvrages des plans retenus");
   const before = await stored();
   await ui.browser.reload();
   const reopened = await openTakeoffPreparation(ui);
@@ -341,7 +340,7 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   await preview.getByRole("button", "Supprimer ce point", { exact: true }).click();
   await expect(secondPoint).toHaveCount(0);
   await expect(preview.getByRole("button", "Point 1", { exact: true })).toBeVisible();
-  await expect(preview.getByText("Pointez deux extrémités", { exact: true })).toBeVisible();
+  await expect(preview.getByText("Pointez la fin de la première cote.", { exact: true })).toBeVisible();
   await secondCanvas.press("Shift+ArrowRight");
   await secondCanvas.press("Enter");
   await expect(preview.getByText("0,353 m à 1/100", { exact: true })).toBeVisible();

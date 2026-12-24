@@ -333,7 +333,7 @@ export function PlanFileUploadZone({
             : "Glissez des PDF ici ou cliquez pour parcourir"}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          PDF uniquement — {PLAN_PDF_MAX_SIZE_LABEL} max par fichier
+          {PLAN_PDF_MAX_SIZE_LABEL} max par fichier
         </p>
         <span className="sr-only">Zone de dépôt PDF</span>
       </div>

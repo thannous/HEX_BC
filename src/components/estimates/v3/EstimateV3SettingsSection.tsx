@@ -264,10 +264,6 @@ export function EstimateV3SettingsSection({
                 <strong>TVA.</strong> Dans « Affichage », cochez « Afficher la TVA par ligne » pour voir les taux.
                 En autoliquidation, le devis affiche 0 % et conserve les taux initiaux.
               </p>
-              <p>
-                <strong>Arrondi.</strong> Le HT net est arrondi au palier inférieur ; l’écart est une remise HT
-                et la TVA est calculée après lui.
-              </p>
             </InfoPopover>
           </div>
           {headingAside}

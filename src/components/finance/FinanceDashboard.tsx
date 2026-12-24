@@ -4,7 +4,6 @@ import { useState } from "react";
 import { saveFinance } from "@/app/dashboard/finance/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { examplePlan } from "@/lib/finance/example";
@@ -54,7 +53,6 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
   const header = (
     <PageHeader
       title="Finance"
-      tag={<Badge variant="warning">Version de travail</Badge>}
       description={
         (example
           ? "Atelier Boréal · Données fictives au " + date(example.company.day, true) + " · Sans sauvegarde"

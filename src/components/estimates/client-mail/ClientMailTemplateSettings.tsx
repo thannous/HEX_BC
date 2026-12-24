@@ -45,7 +45,7 @@ function useTemplates() {
         if (current) setLoad(result.ok ? { status: "ready", templates: result.value } : { status: "error", message: result.message });
       },
       () => {
-        if (current) setLoad({ status: "error", message: "Les modèles de mail n’ont pas pu être lus." });
+        if (current) setLoad({ status: "error", message: "Les modèles d’e-mail n’ont pas pu être lus." });
       },
     );
     return () => {
@@ -87,7 +87,7 @@ export function ClientMailTemplateSettings() {
   return (
     <PageSection
       id={CLIENT_MAIL_SETTINGS_ANCHOR}
-      title="Mail client des devis"
+      title="E-mail client"
       description="Vous seul voyez ces textes."
       className="scroll-mt-20"
     >

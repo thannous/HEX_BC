@@ -176,7 +176,7 @@ export function OnlineBasket({ orderId, children }: Readonly<{
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>Panier en ligne</DialogTitle>
-          <DialogDescription>Copiez la liste, puis collez-la sur le site {checkout?.supplier ? `de ${checkout.supplier}` : "du fournisseur"}.</DialogDescription>
+          <DialogDescription>Liste à coller sur le site {checkout?.supplier ? `de ${checkout.supplier}` : "du fournisseur"}.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 overflow-y-auto">
           {phase === "loading" ? <p role="status">Chargement du panier…</p> : null}

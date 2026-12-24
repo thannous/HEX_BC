@@ -66,7 +66,7 @@ export function MaterialRequestWorkbookColumns({
                 if (row) onHeaderRowChange(row);
               }}
             >
-              {!headerKnown && <option value="">Choisissez la ligne des titres</option>}
+              {!headerKnown && <option value="">Choisir…</option>}
               {preview.first_rows.map((row) => <option key={row.row_number} value={row.row_number}>{rowSummary(row)}</option>)}
             </NativeSelect>
             {preview.header_detected && <p className="mt-1 text-xs text-muted-foreground">Reconnue automatiquement.</p>}
@@ -78,7 +78,7 @@ export function MaterialRequestWorkbookColumns({
         <>
           <Alert variant="info"><AlertDescription>
             {preview.first_rows.length > 0
-              ? "Titres non reconnus : choisissez leur ligne, puis la colonne de chaque information."
+              ? "Titres non reconnus : choisissez leur ligne."
               : "Cet onglet ne contient rien dans ses 50 premières lignes. Choisissez un autre onglet."}
           </AlertDescription></Alert>
           {preview.first_rows.length > 0 && (

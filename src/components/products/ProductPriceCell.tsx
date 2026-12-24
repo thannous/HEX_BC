@@ -26,7 +26,7 @@ function referencePriceSourceLabel(product: ProductView) {
   return `Dernier achat confirmé${source.length > 0 ? ` · ${source.join(" · ")}` : ""}`;
 }
 
-/** « État du prix » says it beside the dash. */
+/** The dash, named for assistive technologies. */
 function MissingPrice() {
   return (
     <>

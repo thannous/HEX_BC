@@ -333,8 +333,7 @@ describe("ProductPriceTemplateImport", () => {
     render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
     await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
 
-    const unresolved = await screen.findByRole("region", { name: "Lignes non importées" });
-    expect(within(unresolved).getByText(/1 article et 1 tarif non importés, faute de famille ou de fournisseur/)).toBeInTheDocument();
+    const unresolved = await screen.findByRole("region", { name: "1 article et 1 tarif non importés, faute de famille ou de fournisseur" });
     expect(within(unresolved).getByRole("list", { name: "Familles absentes du catalogue" })).toHaveTextContent("Pompes — 1 article");
     expect(within(unresolved).getByRole("list", { name: "Fournisseurs absents du catalogue" })).toHaveTextContent("ARCUS — 1 tarif");
     expect(screen.getByText("Fournisseur « ARCUS » absent du catalogue : tarif non importé.")).toBeInTheDocument();
@@ -370,7 +369,7 @@ describe("ProductPriceTemplateImport", () => {
     render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
     await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
 
-    const unresolved = await screen.findByRole("region", { name: "Lignes non importées" });
+    const unresolved = await screen.findByRole("region", { name: /non importés, faute de famille ou de fournisseur$/ });
     expect(within(unresolved).getByText("Seul un administrateur peut créer les familles.")).toBeInTheDocument();
     expect(within(unresolved).queryByRole("button")).not.toBeInTheDocument();
   });

@@ -31,7 +31,6 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -316,7 +315,6 @@ export default function SuppliersPage() {
             <DialogTitle>
               {editingId ? "Modifier le fournisseur" : "Ajouter un fournisseur"}
             </DialogTitle>
-            <DialogDescription>Seul le nom est obligatoire.</DialogDescription>
           </DialogHeader>
 
           <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>

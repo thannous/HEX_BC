@@ -168,7 +168,6 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
             { label: "Références à vérifier" },
           ]}
           title="Références fournisseur à vérifier"
-          context={data ? `${count(total)} ${plural(total, "référence à vérifier", "références à vérifier")}` : undefined}
           description="Une référence importée ne sert aux achats qu’une fois vérifiée."
         />
       )}
@@ -207,25 +206,24 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
           ) : null}
           <div className="ms-auto flex flex-wrap items-center gap-2">
             <p role="status" className="text-xs text-muted-foreground empty:hidden">
-              {[
-                importBatchId ? "Import sélectionné" : null,
-                selectedOnPage.length > 0 ? `${count(selectedOnPage.length)} ${plural(selectedOnPage.length, "sélectionnée", "sélectionnées")}` : null,
-              ].filter(Boolean).join(" · ")}
+              {selectedOnPage.length > 0 ? `${count(selectedOnPage.length)} ${plural(selectedOnPage.length, "sélectionnée", "sélectionnées")}` : null}
             </p>
             {selectedOnPage.length > 0 ? (
               <Button variant="outline" size="sm" disabled={busy || !ready} onClick={() => void withdrawSelection()}>
                 Retirer la sélection
               </Button>
             ) : null}
-            <Button
-              variant={selectedOnPage.length > 0 ? "outline" : "primary"}
-              size="sm"
-              loading={busy}
-              disabled={busy || !ready || total === 0}
-              onClick={() => void validateAll()}
-            >
-              {`Valider les ${count(total)} ${plural(total, "référence", "références")}`}
-            </Button>
+            {total > 0 ? (
+              <Button
+                variant={selectedOnPage.length > 0 ? "outline" : "primary"}
+                size="sm"
+                loading={busy}
+                disabled={busy || !ready}
+                onClick={() => void validateAll()}
+              >
+                {total === 1 ? "Valider la référence" : `Valider les ${count(total)} références`}
+              </Button>
+            ) : null}
             {selectedOnPage.length > 0 ? (
               <Button
                 size="sm"

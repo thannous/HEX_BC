@@ -641,10 +641,8 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await expect(page.getByText(/^us41-guided\.csv/)).toBeVisible();
 
     await page.getByRole("button", { name: "Analyser" }).first().click();
-    await expect(page.getByRole("heading", { name: "Charger le CSV", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Inconnus", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Import", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Fournisseurs inconnus : \d+ · Produits inconnus : \d+$/ })).toBeVisible();
     await expect(page.getByRole("cell", { name: /Fournisseur inconnu/i }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Importer les lignes prêtes/i })).toBeDisabled();
   });
@@ -745,7 +743,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await expect(page.getByText("Création assistée terminée : 1 fournisseur, 1 produit.", { exact: true })).toBeVisible();
     await expect(page.getByText(/^us41-create-missing\.csv/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
-    await expect(page.getByText("1 ligne · 4 colonnes associées", { exact: true })).toBeVisible();
+    await expectSummaryValue(page, "Total détecté", "1");
     await expect(page.getByText("Fournisseurs inconnus : 0 · Produits inconnus : 0", { exact: true })).toBeVisible();
     await expectSummaryValue(page, "Importables", "1");
     await expect(page.getByRole("button", { name: /Importer les lignes prêtes/i })).toBeEnabled();

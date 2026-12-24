@@ -129,7 +129,7 @@ function NoProposal({
       <p>
         {onChooseTypeSupplier
           ? `Aucun fournisseur proposé pour la famille « ${supplyTypeName} ».`
-          : `Aucun fournisseur proposé pour la famille « ${supplyTypeName} ». Choisissez-en un ci-dessus. Le fournisseur de la famille se règle par un administrateur ou un ingénieur (Référentiel › Produits › Familles).`}
+          : `Aucun fournisseur proposé pour la famille « ${supplyTypeName} ». Le fournisseur de la famille se règle par un administrateur ou un ingénieur (Référentiel › Produits › Familles).`}
       </p>
       {onChooseTypeSupplier ? (
         <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={onChooseTypeSupplier}>
@@ -196,11 +196,11 @@ export function MaterialRequestSupplierCell({
   if (!editable || line.price_quote_id) {
     if (layout === "inspector") {
       const values = [
-        ["Fournisseur", ownSupplier ?? requestSupplierLabel ?? "Non renseigné"],
+        // The row above already names the supplier.
         ...(reference?.supplier_sku ? [["Réf. fournisseur", reference.supplier_sku]] : []),
         ...(line.unit_price_ht_cents !== null ? [["Prix unitaire HT (devis retenu)", formatQuotedPrice(line.unit_price_ht_cents, line.price_per)]] : []),
       ];
-      return <div className="space-y-4"><dl className="space-y-4 text-sm">{values.map(([name, value]) => <div key={name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4"><dt className="text-muted-foreground">{name}</dt><dd className="min-w-0 break-words font-medium text-foreground">{value}</dd></div>)}</dl>{ownSupplier ? <ReferenceDetails reference={reference} supplierName={ownSupplier} showSku={false} /> : null}</div>;
+      return <div className="space-y-4 empty:hidden">{values.length > 0 ? <dl className="space-y-4 text-sm">{values.map(([name, value]) => <div key={name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4"><dt className="text-muted-foreground">{name}</dt><dd className="min-w-0 break-words font-medium text-foreground">{value}</dd></div>)}</dl> : null}{ownSupplier ? <ReferenceDetails reference={reference} supplierName={ownSupplier} showSku={false} /> : null}</div>;
     }
     return (
       <div className="min-w-0 space-y-1">
@@ -262,18 +262,13 @@ export function MaterialRequestSupplierCell({
           return onSave({ supplier_id });
         }}
       />
-      {/* Read once the line is unfolded: what it is bought from while it names no supplier, and the article's reference there. */}
-      {expanded && !line.supplier_id && requestSupplierLabel ? (
-        <p className="text-xs text-foreground-secondary">{`Acheté chez : ${requestSupplierLabel}`}</p>
-      ) : null}
       {expanded && line.supplier_id && ownSupplier ? <ReferenceDetails reference={reference} supplierName={ownSupplier} /> : null}
       {/*
         A supplier just created is a name: its address, contact and SIRET are filled on its sheet, in another tab.
         Read once the line is unfolded, as the rest of what is under the select: a folded row keeps its height.
       */}
       {expanded && created && line.supplier_id === created.id ? (
-        <p className="text-xs text-muted-foreground">
-          {"Nouveau fournisseur, connu par son nom seul. "}
+        <p className="text-xs">
           <a
             href={`/dashboard/suppliers?fiche=${encodeURIComponent(created.id)}`}
             target="_blank"

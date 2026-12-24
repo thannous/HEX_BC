@@ -25,7 +25,7 @@ import { plural } from "@/lib/text/plural";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 
 import { buildPilotageExceptions } from "./AffairePilotagePanel.logic";
-import { directionAlertPoint, SEVERITY_TAGS, useDirectionAlertFocus } from "./AffaireDirectionAlerts";
+import { directionAlertPoint, useDirectionAlertFocus } from "./AffaireDirectionAlerts";
 import { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 import {
   AffaireRemisePanel, JourneyAction, JourneyLink, JourneyStageContent, StageContent, StudyTools, type JourneyStageProps,
@@ -35,14 +35,13 @@ import {
   type OverviewPhrase, type OverviewReading, type OverviewStep, type OverviewTask, type OverviewVersion,
 } from "./AffaireOverview.model";
 import {
-  OverviewPiecesCard, OverviewPointsCard, OverviewTotalCard, registerPoints, registerSummaryListed, SectionLink,
+  BLOCKING_TAG, OverviewPiecesCard, OverviewPointsCard, OverviewTotalCard, registerPoints, registerSummaryListed, SectionLink,
 } from "./AffaireOverviewCards";
 import { AffaireNotesCard, type NotesExit } from "./AffaireNotesCard";
 import { AffaireOverviewAddPieces } from "./AffaireOverviewAddPieces";
 import { buildAffaireActivity, OverviewActivityPanel, OverviewVersionsPanel } from "./AffaireOverviewHistory";
 import { affaireManualEstimateHref } from "./useAffairePieceSources";
 import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
-import { criticalCountLabel } from "./affaire-page-navigation";
 import "./AffaireOverview.css";
 
 export type AffaireOverviewProps = JourneyStageProps & {
@@ -160,6 +159,11 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
       }
       return <JourneyStageContent stage="cadrage" journey={journey} underStep {...props} />;
     case "brief":
+      // The button says it all; an anchor of the page stays a plain link, for the page to hear its hash.
+      if (props.intakeWorkspace?.briefOutdated && !journey.waitingCount && !journey.reviewCount && !journey.processingCount) {
+        return <StageContent action={<a href="#brief" className={buttonVariants({ variant: "outline" })}>
+          Actualiser le brief<ArrowRight aria-hidden="true" /></a>} />;
+      }
       return <JourneyStageContent stage="cadrage" journey={journey} underStep {...props} />;
     case "preparation":
       // The row says the reading waits or did not start; the reason says why and what to do.
@@ -186,7 +190,9 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
         items={step.tasks?.length ? <StepTasks tasks={step.tasks} /> : undefined}
         action={step.href ? primary("Ouvrir la revue", step.href) : null} />;
     case "chiffrage":
-      return <JourneyStageContent stage="etude" journey={journey} underStep {...props} />;
+      // The page's head holds the action that opens the estimate (or creates it): never a second one here.
+      return props.plansError
+        ? <p role="alert" className="text-sm">Les métrés sont indisponibles. Rechargez la page avant de préparer la remise.</p> : null;
     case "remise":
       return <JourneyStageContent stage="remise" journey={journey} underStep {...props} />;
   }
@@ -309,6 +315,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
       isAffaireRegisterEntryResolved(point.status)));
   const listed = registerPoints(projectId, props.registerEntries, missingCategories, intakeWorkspace?.briefDraft?.assumptions);
   const critical = registerSummary?.criticalOpenCount ?? 0;
+  const openCount = Math.max(registerSummary?.openQuestionsCount ?? 0, listed.openCount);
   const criticalCategoryMissing = missingCategories.some((piece) => piece.severity === "critical");
   const hidden = new Set(props.hiddenExceptionIds ?? []);
   const exceptions = buildPilotageExceptions({ ...props, allowSurfaceActions: Boolean(props.onOpenSurface) })
@@ -317,44 +324,52 @@ export function AffaireOverview(props: AffaireOverviewProps) {
     .filter((item) => !registerSummaryListed(item.id, registerSummary, listed))
     // The hub hides the plan launch its dominant action outranks or already carries (getAffaireHubHiddenPilotageExceptionIds).
     .filter((item) => !(/^(takeoff|dpgf)/.test(item.id) && hidden.has(item.id)));
-  const points: NumberedItem[] = [
+  const blockingTag = (severity: "critical" | "warning" | "info") => severity === "critical" ? BLOCKING_TAG : undefined;
+  const allPoints: NumberedItem[] = [
     ...listed.items,
     ...(missingCategories.length > 0 && props.onOpenSurface && !listed.hasOpenMissingPiece && critical === 0 ? [{
       id: "missing-pieces",
       title: uiText("Pièces complémentaires"),
       sentence: criticalCategoryMissing ? uiText("Le dossier reste incomplet sur des pièces critiques.") : undefined,
-      tag: SEVERITY_TAGS[criticalCategoryMissing ? "critical" : "info"],
+      tag: criticalCategoryMissing ? BLOCKING_TAG : undefined,
       action: <JourneyAction action={{ kind: "surface", label: uiText("Ajouter d’autres pièces"), surfaceId: "intake-upload" }} onOpenSurface={props.onOpenSurface} />,
     }] : []),
     ...exceptions.map((item) => ({
-      id: item.id, title: item.title, sentence: item.summary, tag: SEVERITY_TAGS[item.severity],
+      id: item.id, title: item.title, sentence: item.summary, tag: blockingTag(item.severity),
       action: <JourneyAction action={item.action} onOpenSurface={props.onOpenSurface} />,
     })),
-    ...(props.directionAlerts ?? []).map((alert) => directionAlertPoint(alert, alertDecision)),
+    ...(props.directionAlerts ?? []).map((alert) => {
+      const point = directionAlertPoint(alert, alertDecision);
+      // Once decided, its tag says how (« Assumée », « Fausse alerte »).
+      return alert.status === "to_process" ? { ...point, tag: blockingTag(alert.level) } : point;
+    }),
   ];
-  const moreRegisterPoints = Math.max(registerSummary?.openQuestionsCount ?? 0, listed.openCount) - listed.items.length;
-
-  const decisions = Math.max(registerSummary?.openQuestionsCount ?? 0, listed.openCount);
-  const followUp = points.filter(point => !point.id.startsWith("register-")).length;
-  const pointCounts = [
-    plural(decisions, "décision", "décisions"),
-    followUp ? plural(followUp, "suivi", "suivis") : null,
-    critical > 0 ? criticalCountLabel(critical) : null,
-  ].filter(Boolean).join(" · ");
+  // What blocks comes first, wherever it comes from.
+  const blocks = (point: NumberedItem) => point.tag === BLOCKING_TAG;
+  const points = [...allPoints.filter(blocks), ...allPoints.filter((point) => !blocks(point))];
   const plansReceived = keptDocuments(documents).filter(doc => doc.detectedCategory === "plans").length;
   const plansReady = props.plansSummary?.planFileCount ?? 0;
   const importedLines = props.structureMode?.importedLineCount ?? 0;
-  const lines = plural(props.lineCount, "ligne", "lignes");
-  const statuses = [
-    ["Pièces", documents === null ? "Indisponibles" : journey.waitingCount ? `${journey.waitingCount} à classer`
-      : journey.reviewCount ? `${journey.reviewCount} à vérifier`
-      : journey.processingCount ? "En traitement" : plural(keptDocuments(documents).length, "reçue", "reçues")],
-    ["Brief", documents === null ? "Indisponible" : intakeWorkspace?.briefOutdated ? "À actualiser" : journey.briefConfirmed ? "Confirmé" : intakeWorkspace?.briefDraft ? "À relire" : "À préparer"],
-    [props.takeoffEnabled && reading.phase === "none" ? "Plans" : "Métré", !props.takeoffEnabled ? "Non utilisé" : props.plansError ? "Indisponible"
-      : reading.phase === "running" ? "En cours" : reading.phase === "done" ? "Lecture terminée"
-        : `${plansReceived} reçu${plansReceived > 1 ? "s" : ""} · ${plansReady} synchronisé${plansReady > 1 ? "s" : ""}`],
-    ["Devis", version ? `V${version.versionNumber} · ${lines}` : "À créer"],
-  ];
+  const received = plansReceived === plansReady ? (plansReceived ? plural(plansReceived, "reçu", "reçus") : "Aucun")
+    : [documents === null ? null : plural(plansReceived, "reçu", "reçus"), plural(plansReady, "synchronisé", "synchronisés")].filter(Boolean).join(" · ");
+  // Where the affaire stands, each fact once: what the current step's own action says, and what the total's card says
+  // (no estimate, no line), is left to them.
+  const current = steps[currentIndex]?.id;
+  const noPiece = documents !== null && keptDocuments(documents).length === 0;
+  const statuses = ([
+    noPiece && current === "pieces" ? null
+      : ["Pièces", documents === null ? "Indisponibles" : journey.waitingCount ? `${journey.waitingCount} à classer`
+        : journey.reviewCount ? `${journey.reviewCount} à vérifier`
+        : journey.processingCount ? "En traitement" : noPiece ? "Aucune" : plural(keptDocuments(documents).length, "reçue", "reçues")],
+    current === "brief" && (intakeWorkspace?.briefOutdated || !intakeWorkspace?.briefDraft) ? null
+      : ["Brief", documents === null ? "Indisponible" : intakeWorkspace?.briefOutdated ? "À actualiser" : journey.briefConfirmed ? "Confirmé"
+        : intakeWorkspace?.briefDraft ? "À relire" : "À préparer"],
+    noPiece && !plansReady && current === "pieces" ? null
+      : !props.takeoffEnabled ? ["Métré", "Non utilisé"] : props.plansError ? ["Métré", "Indisponible"]
+      : reading.phase === "running" ? ["Métré", "En cours"] : reading.phase === "done" ? ["Métré", "Lecture terminée"]
+        : ["Plans", documents === null && !plansReady ? "Indisponibles" : received],
+    version && props.lineCount > 0 ? ["Devis", plural(props.lineCount, "ligne", "lignes")] : null,
+  ] as const).filter((status) => status !== null);
   const stepRows: Step[] = steps.map((step, index) => {
     // A step the work went past with what is left to do on it (postes waiting) stays reachable, its tasks under it.
     const leftToDo = index !== currentIndex && step.state !== "skipped" && (step.tasks?.length ?? 0) > 0;
@@ -401,7 +416,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
               {detail ? "Vue synthétique" : "Détail du parcours"}
             </Button>}>
             {detail ? <Steps label="Du plan au prix" steps={stepRows} /> : <>
-              <dl className="mb-4 grid grid-cols-2 gap-4 text-sm @xl:grid-cols-4">
+              <dl className="mb-6 flex flex-wrap gap-x-12 gap-y-4 text-sm">
                 {statuses.map(([label, state]) => <div key={label} className="min-w-0">
                   <dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-semibold">{state}</dd>
                 </div>)}
@@ -422,12 +437,12 @@ export function AffaireOverview(props: AffaireOverviewProps) {
             <OverviewTotalCard version={version} provisional={provisional} missingPrices={journey.missingPrices}
               lineCount={props.lineCount} marginPercent={props.marginPercent} marginAnalysis={props.marginAnalysis} />
             <OverviewPointsCard
-              fact={!points.length && !registerSummary?.openQuestionsCount ? undefined : pointCounts}
               items={points}
               unavailable={registerSummary === null && points.length === 0}
-              footer={moreRegisterPoints > 0 || listed.items.length > 0
+              // One way to the register: this one, unless « N points à traiter au registre » stands for a list not read.
+              footer={openCount > 0 && !points.some((point) => point.id === "register-open")
                 ? <SectionLink projectId={projectId} section="register" onSelect={onSelectSection}>
-                  {moreRegisterPoints > 0 ? `Tous les points (${moreRegisterPoints} de plus)` : "Ouvrir le registre"}<ArrowRight size={14} aria-hidden="true" />
+                  {openCount > listed.items.length ? `Tous les points (${openCount})` : "Ouvrir le registre"}<ArrowRight size={14} aria-hidden="true" />
                 </SectionLink> : undefined}
             />
           </div>

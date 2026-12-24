@@ -448,7 +448,6 @@ describe("suppliers of request lines", () => {
 
     await user.click(screen.getByRole("button", { name: "Afficher les détails de la ligne 2" }));
     const details = screen.getByRole("complementary", { name: "Détails de la ligne 2" });
-    expect(within(details).getByText("Comptoir Bêta", { exact: true })).toBeVisible();
     expect(within(details).queryByText("Réf. fournisseur")).not.toBeInTheDocument();
     releaseReferences(proposals(
       { [LINE_A]: proposal() },
@@ -457,8 +456,8 @@ describe("suppliers of request lines", () => {
     expect(await within(details).findByText("Réf. fournisseur")).toBeVisible();
     expect(await within(details).findByText("CB-90-50", { exact: true })).toBeVisible();
     const rows = within(screen.getByRole("list", { name: "Lignes de la demande" })).getAllByRole("listitem", { name: /^Ligne \d+$/ });
-    // In the row's own cell, before the details opened under it.
-    expect(within(rows[1]).getAllByText("Comptoir Bêta")[0]).toBeVisible();
+    // In the row's own cell: the details opened under it do not say it again.
+    expect(within(rows[1]).getByText("Comptoir Bêta")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Retenir/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Négoce Alpha ·/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Fournisseur, ligne 1")).not.toBeInTheDocument();
@@ -503,11 +502,10 @@ describe("suppliers of request lines", () => {
       [`GET ${PROPOSALS}`]: proposals({}),
     });
     const row = within(screen.getByRole("list", { name: "Lignes de la demande" })).getByRole("listitem", { name: "Ligne 1" });
-    // In the row's own cell: the details under the row, read on request, say it too.
-    expect(within(row).getAllByText("Fournisseur retiré de la liste")[0]).toBeVisible();
+    expect(within(row).getByText("Fournisseur retiré de la liste")).toBeVisible();
     expect(within(row).queryByText("Comptoir Bêta (demande)")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Afficher les détails de la ligne 1" }));
-    expect(within(screen.getByRole("complementary", { name: "Détails de la ligne 1" })).getByText("Fournisseur retiré de la liste")).toBeVisible();
+    expect(within(row).queryByText("Comptoir Bêta (demande)")).not.toBeInTheDocument();
   });
 
   it("keeps the line as it was and says so when the save is refused (5)", async () => {

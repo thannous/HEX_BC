@@ -187,7 +187,7 @@ function Proposal({
   unsavedHelp: string;
   pendingLabel: string;
   confirmedLabel: string;
-  pendingHelp: string;
+  pendingHelp?: string;
   confirmedHelp: string;
   confirmAction: string;
   undoLabel: string;
@@ -223,9 +223,12 @@ function Proposal({
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={confirmed ? "success" : "warning"}>
-          {confirmed ? confirmedLabel : pendingLabel}
-        </Badge>
+        {/* For who may confirm, the button already says what waits. */}
+        {confirmed || !canWrite ? (
+          <Badge variant={confirmed ? "success" : "warning"}>
+            {confirmed ? confirmedLabel : pendingLabel}
+          </Badge>
+        ) : null}
         {canWrite && !confirmed ? (
           <Button
             type="button"
@@ -252,7 +255,9 @@ function Proposal({
           </Button>
         ) : null}
       </div>
-      <p className="mt-1 text-xs text-foreground-secondary">{confirmed ? confirmedHelp : pendingHelp}</p>
+      {confirmed || pendingHelp ? (
+        <p className="mt-1 text-xs text-foreground-secondary">{confirmed ? confirmedHelp : pendingHelp}</p>
+      ) : null}
       {unsaved && !confirmed ? (
         <p id={noteId} className="mt-1 text-xs font-medium text-warning">
           {unsavedHelp}
@@ -289,7 +294,7 @@ export function MaterialRequestSummary({ editor, technicianName }: Readonly<{
       ? { name: "Besoin", value: [request.needed_on && formatDateOnly(request.needed_on), request.is_urgent && "Urgent"].filter(Boolean).join(" · "), pending: request.is_urgent }
       : null,
     request.presumed_material ? {
-      name: request.material_confirmed ? "Matière de la demande" : "Matière proposée",
+      name: "Matière",
       value: request.material_confirmed ? request.presumed_material : `${request.presumed_material} (à confirmer)`,
       pending: !request.material_confirmed,
     } : null,
@@ -454,7 +459,6 @@ export function MaterialRequestHeader({
           <Proposal
             pendingLabel="Fournisseur à confirmer"
             confirmedLabel="Fournisseur confirmé"
-            pendingHelp="Lu en tête de demande, à confirmer."
             confirmedHelp="Proposé sur les lignes sans fournisseur."
             confirmAction="Confirmer le fournisseur"
             undoLabel="Annuler la confirmation du fournisseur"

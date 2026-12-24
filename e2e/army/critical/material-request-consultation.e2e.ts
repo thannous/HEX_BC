@@ -232,7 +232,7 @@ armyTest(
     expect(await quotes()).toEqual([]);
 
     await screen.getByRole("button", `Consultation envoyée à ${alphaName}`, { exact: true }).tap();
-    await expect(screen.getByText(/^Consultation envoyée le \d{2}\/\d{2}\/\d{4}\.$/)).toBeVisible({ timeout: 30_000 });
+    await expect(screen.getByText(/^Envoyée le \d{2}\/\d{2}$/)).toBeVisible({ timeout: 30_000 });
     const [alphaQuote] = await quotes();
     expect([alphaQuote.supplier_id, alphaQuote.status, alphaQuote.with_references, alphaQuote.message]).toEqual([
       alpha, "requested", true, withReferences,
@@ -309,7 +309,7 @@ armyTest(
       await messageTemplate.fill(personalTemplate.message_template);
       await screen.getByLabel("Modèle de chaque ligne", { exact: true }).fill(personalTemplate.line_template);
       await screen.getByRole("button", "Enregistrer le modèle", { exact: true }).tap();
-      await expect(screen.getByText("Modèle enregistré. Il s’applique aux prochains messages.", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(screen.getByText("Modèle enregistré.", { exact: true })).toBeVisible({ timeout: 30_000 });
       const stored = await apiRequest<Envelope<{ personal: typeof personalTemplate | null }>>(browser, "GET", templates);
       expect(stored.body.data.personal).toEqual(personalTemplate);
 
@@ -468,7 +468,7 @@ armyTest(
     await openStep(2);
     await expect(retain).toBeEnabled({ timeout: 30_000 });
     await retain.tap();
-    await expect(betaCard.getByText("Retenu", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(betaCard.getByText(/ · retenu le \d{2}\/\d{2}\/\d{4}$/)).toBeVisible({ timeout: 30_000 });
 
     // The lines are bought from the competitor at its prices; Alpha's quote is closed, readable and read-only.
     const priced = (await read()).lines;
@@ -503,7 +503,7 @@ armyTest(
     await openStep(2);
     await screen.getByRole("button", new RegExp(`^Consulter le devis ${alphaName} du`)).tap();
     const alphaCard = screen.getByRole("article", `Devis ${alphaName}`, { exact: true });
-    await expect(alphaCard.getByText("Clos", { exact: true })).toBeVisible();
+    await expect(alphaCard.getByText(/ · clos le \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
     await expect(alphaCard.getByLabel(`Prix unitaire HT, ligne 1, ${alphaName}`, { exact: true })).toHaveCount(0);
     const changed = await apiRequest<Envelope<never>>(browser, "PATCH", `${one}/quotes/${alphaQuote.id}`, {
       lines: [{ line_id: lineIds[0], unit_price_ht_cents: 999, price_per: 1 }],

@@ -378,7 +378,8 @@ export function PricesManager({
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
       {pageMenu}
-      {embedded ? (
+      {/* Open, the import card carries the title and its own « Fermer ». */}
+      {embedded && !isCsvOpen ? (
         <Button variant="outline" size="md" leftIcon={<FileSpreadsheetIcon aria-hidden="true" />} onClick={() => setIsCsvOpen(true)}>
           Importer un CSV de prix
         </Button>
@@ -429,7 +430,8 @@ export function PricesManager({
           id="price-csv-import-panel"
           title="Importer un CSV de prix"
           actions={
-            <Button variant="ghost" size="sm" leftIcon={<XIcon aria-hidden="true" />} onClick={() => setIsCsvOpen(false)}>
+            // The button that opened the import has left the header: the focus comes here.
+            <Button autoFocus={embedded} variant="ghost" size="sm" leftIcon={<XIcon aria-hidden="true" />} onClick={() => setIsCsvOpen(false)}>
               Fermer
             </Button>
           }

@@ -84,6 +84,7 @@ function formatPriceAge(days: number) {
 function getAlternativeBadgeLabels(input: {
   alternative: SupplierComparisonAlternative;
   isBestPrice: boolean;
+  retained: boolean;
 }) {
   const labels: string[] = [];
 
@@ -96,7 +97,8 @@ function getAlternativeBadgeLabels(input: {
   if (input.alternative.kind === "preferred_supplier") {
     labels.push("Fournisseur préféré");
   }
-  if (input.alternative.is_selected || input.alternative.kind === "selected_current") {
+  // The button of an offer kept as it is reads « Offre retenue ».
+  if (!input.retained && (input.alternative.is_selected || input.alternative.kind === "selected_current")) {
     labels.push("Sélection actuelle");
   }
   if (input.alternative.is_stale) {
@@ -157,11 +159,6 @@ export function SupplierComparisonPanel({
           <p className="text-xs text-muted-foreground">
             Coûts de fourniture HT avant coefficients FO et marge.
           </p>
-          {!isLoading && !error && typeof stalePriceDays === "number" && stalePriceDays > 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Prix ancien au-delà du {staleThresholdLabel}.
-            </p>
-          ) : null}
         </DialogHeader>
 
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-4 sm:px-6">
@@ -175,21 +172,21 @@ export function SupplierComparisonPanel({
             <EmptyState
               variant="compact"
               title="Aucune autre offre fournisseur"
-              description="Le catalogue ne contient pas d’autre prix pour cet article."
             />
           ) : null}
 
           {!isLoading && !error
             ? offers.map(({ offer: alternative, ineligibility, linePrice, totalCents }) => {
                 const isBestPrice = alternative === cheapest?.offer;
-                const badgeLabels = getAlternativeBadgeLabels({
-                  alternative,
-                  isBestPrice,
-                });
                 const retainedWithoutChange = alternative.is_selected && (
                   currentUnitPriceCents === undefined || currentUnitPriceCents === null ||
                   currentUnitPriceCents === linePrice.priceCents
                 );
+                const badgeLabels = getAlternativeBadgeLabels({
+                  alternative,
+                  isBestPrice,
+                  retained: retainedWithoutChange,
+                });
                 const ageDays = computePriceAgeDays(alternative.updated_at);
                 const ineligibilityId = `${idPrefix}-${alternative.supplier_price_id}-ineligible`;
 
@@ -262,10 +259,7 @@ export function SupplierComparisonPanel({
 
                     {alternative.is_stale ? (
                       <p className="text-xs text-warning">
-                        {ageDays !== null
-                          ? `Prix vieux de ${ageDays} jour${ageDays > 1 ? "s" : ""}`
-                          : "Prix ancien"}
-                        {" "}({staleThresholdLabel})  : à vérifier auprès du fournisseur.
+                        À vérifier auprès du fournisseur ({staleThresholdLabel}).
                       </p>
                     ) : null}
 
@@ -281,13 +275,10 @@ export function SupplierComparisonPanel({
                           <ExternalLinkIcon aria-hidden="true" className="size-3" />
                           <span className="sr-only">(nouvel onglet)</span>
                         </a>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          URL catalogue indisponible
-                        </span>
-                      )}
+                      ) : null}
                       <Button
                         type="button"
+                        className="sm:ml-auto"
                         variant="primary"
                         size="md"
                         onClick={() => onSelectAlternative(alternative)}

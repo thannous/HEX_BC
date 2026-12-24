@@ -524,7 +524,8 @@ export function MappingRulesManager() {
     focusBeforeQuestion.current?.focus();
   };
   const createDisabled = Boolean(editorState) || isEditorSubmitting || isReordering;
-  const ruleCount = search.trim() ? `${filteredRules.length} sur ${plural(sortedRules.length, "règle")}` : plural(sortedRules.length, "règle");
+  // An empty list already says it on screen: announced only.
+  const ruleCount = filteredRules.length === 0 ? <span className="sr-only">0 règle</span> : search.trim() ? `${filteredRules.length} sur ${plural(sortedRules.length, "règle")}` : plural(sortedRules.length, "règle");
 
   return (
     <div className="space-y-6">
@@ -549,7 +550,7 @@ export function MappingRulesManager() {
           </AlertDescription>
         </Alert>
       ) : null}
-      {assembliesLoadError ? (
+      {assembliesLoadError && !editorState ? (
         <Alert variant="danger">
           <AlertDescription>{assembliesErrorMessage(assembliesLoadError)}</AlertDescription>
         </Alert>
@@ -578,7 +579,7 @@ export function MappingRulesManager() {
               </DialogDescription>
             </DialogHeader>
             {assembliesLoadError ? (
-              // Repeated here: the action « Appliquer un ouvrage » offers no work while the list failed to load.
+              // Said here while the dialog covers the page: the action « Appliquer un ouvrage » offers no work while the list failed to load.
               <Alert variant="danger">
                 <AlertDescription>{assembliesErrorMessage(assembliesLoadError)}</AlertDescription>
               </Alert>
@@ -617,7 +618,7 @@ export function MappingRulesManager() {
 
       <RegisterCard
         flush
-        title="Règles"
+        aria-label="Règles de métrés"
         footer={hasPriorityChanges ? (
           <Button
             variant="outline"
@@ -638,7 +639,7 @@ export function MappingRulesManager() {
         ) : filteredRules.length === 0 ? (
           <EmptyState variant="plain" title={search.trim() ? "Aucun résultat" : "Aucune règle"} />
         ) : (
-          <RegisterTableScroll label="Règles de métrés">
+          <RegisterTableScroll label="Liste des règles de métrés">
             <table className="register-table" data-register="synthese">
               <thead>
                 <tr>

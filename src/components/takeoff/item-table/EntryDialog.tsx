@@ -172,7 +172,6 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
             {canSplit && <option value="individual">Chaque valeur sur son plan</option>}
             <option value="affaire" disabled={!canEnterWhole}>Total de toute l’affaire</option>
           </NativeSelect>
-          {selected === "individual" && <FieldDescription>Les valeurs sont enregistrées plan par plan.</FieldDescription>}
           {embedded && selected === "affaire" && <FieldDescription>Ce total reste à l’échelle de l’affaire.</FieldDescription>}
           {embedded && readingScopes && <FieldDescription role="status">Lecture des portées…</FieldDescription>}
           {loadError && <FieldDescription role="alert">{loadError}</FieldDescription>}

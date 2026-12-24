@@ -121,11 +121,16 @@ it("propose de préparer la première lecture et explique les actions en lecture
 
 it("explique une seule fois la lecture indisponible pour les plans affichés", () => {
   const rows = [fresh.rows[0], { ...fresh.rows[0], id: "copie-b", name: "Annexe", location: "Annexe" }];
-  const view = render(plans(rows));
-  const hint = "La lecture attend la préparation du métré.";
+  const reader = <TakeoffPlanSheet sheet={{ ...fresh, rows, canPrepare: false }} projectId="projet" viewerKey="tenant:member" canLaunch={false} />;
+  const view = render(reader);
+  const hint = "La lecture est réservée aux membres habilités.";
   expect(screen.getByText(hint)).toBeVisible();
   expect(screen.getByRole("table", { name: "Plans du métré" })).toHaveAccessibleDescription(hint);
   expect(screen.getByRole("rowheader", { name: "Annexe" })).toBeVisible();
+  // A member who can prepare has the action itself.
+  view.rerender(plans(rows));
+  expect(screen.queryByText(hint)).toBeNull();
+  expect(screen.getByRole("link", { name: "Préparer le métré" })).toBeVisible();
   view.rerender(plans(rows.map((row) => ({ ...row, confirmed: true }))));
   expect(screen.queryByText(hint)).toBeNull();
   expect(screen.getAllByRole("button", { name: "Analyser ce plan" })).toHaveLength(2);
@@ -169,12 +174,12 @@ it("garde les raccourcis nommés et distingue zéro poste d’un décompte incon
     expect(await screen.findByRole("menuitem", { name: action })).toBeVisible();
   }
   await user.keyboard("{Escape}");
-  expect(screen.getByRole("button", { name: "À vérifier 0" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "À vérifier" })).toBeVisible();
   view.rerender(display(7));
   expect(screen.getByRole("button", { name: "À vérifier 1" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "7" })).toBeVisible();
   view.rerender(display(null));
-  expect(screen.getByRole("button", { name: "À vérifier 0" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "À vérifier" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "Indéterminé" })).toBeVisible();
 });
 

@@ -428,21 +428,26 @@ export function EstimatePdfLayoutModal({
                 </div>
 
                 <dl className="grid min-w-0 flex-1 gap-4 text-sm sm:grid-cols-3">
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Contenu</dt>
-                    <dd className="mt-1 font-medium text-foreground">
-                      {describeVisibleContent(layout)}
-                      {layout.detailLevel === "lines" && configuration?.lineCount
-                        ? ` (${configuration.lineCount})`
-                        : ""}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Prix affichés</dt>
-                    <dd className="mt-1 font-medium text-foreground">
-                      {describeVisiblePrices(layout)}
-                    </dd>
-                  </div>
+                  {/* The chosen model says its content and prices itself; a personal layout has no model to say them. */}
+                  {activePreset ? null : (
+                    <>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">Contenu</dt>
+                        <dd className="mt-1 font-medium text-foreground">
+                          {describeVisibleContent(layout)}
+                          {layout.detailLevel === "lines" && configuration?.lineCount
+                            ? ` (${configuration.lineCount})`
+                            : ""}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">Prix affichés</dt>
+                        <dd className="mt-1 font-medium text-foreground">
+                          {describeVisiblePrices(layout)}
+                        </dd>
+                      </div>
+                    </>
+                  )}
                   <div>
                     <dt className="text-xs text-muted-foreground">Pages jointes</dt>
                     <dd className="mt-1 font-medium text-foreground">

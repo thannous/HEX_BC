@@ -133,7 +133,7 @@ describe("TakeoffScaleDialog", () => {
     const { dialog, point, onRetain } = await openCheck();
     await point("1");
 
-    expect(dialog.getByText(/Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille/)).toBeVisible();
+    expect(dialog.getByText(/Pour retenir l’échelle de cette feuille, vérifiez le rapport du cartouche/)).toBeVisible();
     expect(dialog.getByRole("button", { name: "Retenir cette échelle" })).toBeDisabled();
     expect(onRetain).not.toHaveBeenCalled();
   });
@@ -167,7 +167,7 @@ it("limits a printed suggestion to the preview and lets the user correct it", as
   expect(dialog.getByText("0,5 m à 1/50")).toBeVisible();
   const summary = dialog.getByRole("status", { name: "Mesure de la vue" });
   expect(summary).toHaveTextContent("Détail A");
-  expect(summary).toHaveTextContent("Longueur estimée. Vérifiez-la sur une cote connue.");
+  expect(summary).toHaveTextContent("Longueur estimée.");
   expect(dialog.queryByRole("button", { name: /Retenir cette échelle/ })).toBeNull();
   await declare("100");
   expect(dialog.getByText("1 m à 1/100")).toBeVisible();

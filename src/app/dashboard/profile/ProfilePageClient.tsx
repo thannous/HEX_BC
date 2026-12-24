@@ -286,19 +286,9 @@ export default function ProfilePageClient({ takeoffEnabled = false, children }: 
                 </div>
 
                 <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <FieldLabel htmlFor="profile-work-email">
-                      E-mail professionnel
-                    </FieldLabel>
-                    <InfoPopover
-                      label="À propos de l’e-mail professionnel"
-                      title="E-mail professionnel"
-                    >
-                      <p>
-                        Affichée sur vos bons de commande. Elle peut différer de l’e-mail de connexion.
-                      </p>
-                    </InfoPopover>
-                  </div>
+                  <FieldLabel htmlFor="profile-work-email">
+                    E-mail professionnel
+                  </FieldLabel>
                   <Input
                     id="profile-work-email"
                     name="work-email"
@@ -363,15 +353,15 @@ export default function ProfilePageClient({ takeoffEnabled = false, children }: 
               {canManageMemberships && (
                 <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-4">
                   <span className="text-sm font-medium">Logo et coordonnées</span>
-                  <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/dashboard/orders/templates?identite=1#identite">
-                    Modifier l’identité et le logo
+                  <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/dashboard/orders/templates?identite=1#identite" aria-label="Modifier l’identité et le logo">
+                    Modifier
                   </Link>
                 </li>
               )}
               <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 not-first:pt-4">
                 <span className="text-sm font-medium">Conditions générales de vente</span>
-                <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/dashboard/profile/cgv">
-                  {canManageMemberships ? "Gérer les CGV" : "Consulter les CGV"}
+                <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/dashboard/profile/cgv" aria-label={canManageMemberships ? "Gérer les CGV" : "Consulter les CGV"}>
+                  {canManageMemberships ? "Gérer" : "Consulter"}
                 </Link>
               </li>
             </ul>

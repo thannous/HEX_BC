@@ -80,7 +80,7 @@ export function QuoteImport({ batch, recipient, accept, source, attach }: {
   }
   return <fieldset className="min-w-0 space-y-2 text-sm" disabled={reading}>
       {source === "pdf" ? <>
-      <p className="text-xs">Enregistrez le PDF pour le retrouver ici. Seuls les prix confirmés rejoignent le comparatif.</p>
+      <p className="text-xs">Enregistrez le PDF pour le retrouver ici.</p>
       <label className="block">Devis PDF avec texte (10 Mo au plus)
         <Input type="file" accept=".pdf,application/pdf" onChange={e => {
           const input = e.target.files?.[0]; e.target.value = ""; if (input) void read(input);

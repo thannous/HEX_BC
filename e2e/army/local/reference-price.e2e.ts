@@ -101,7 +101,7 @@ armyTest("local reference price excludes zero while preserving human validation 
   );
   expect((await proposal()).proposal.current_price_cents).toBe(777);
   await screen.getByRole("button", "Valider la moyenne comme référence", { exact: true }).tap();
-  await expect(panel.getByText("Prix de référence validé. Les devis existants conservent leurs coûts.", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Prix de référence validé.", { exact: true })).toBeVisible();
   const validated = await proposal();
   expect(validated.proposal).toMatchObject({ current_price_cents: 1050, proposed_price_cents: 1050, zero_price_requires_review: true });
   expect(validated.latest_validation).toMatchObject({ unit_price_cents: 1050, mode: "average" });
@@ -148,7 +148,7 @@ armyTest("local reference price excludes zero while preserving human validation 
   await openPanel();
   await expect(panel.getByRole("alert").filter({ hasText: "Écart supérieur à 15 %" })).toBeVisible();
   await screen.getByRole("button", "Valider la moyenne comme référence", { exact: true }).tap();
-  await expect(panel.getByText("Prix de référence validé. Les devis existants conservent leurs coûts.", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Prix de référence validé.", { exact: true })).toBeVisible();
   const replacement = await proposal();
   expect(replacement.latest_validation?.unit_price_cents).toBe(1076);
   const historyEndpoint = `/api/catalogue/reference-price/history?product_id=${productId}`;
@@ -179,7 +179,7 @@ armyTest("local reference price excludes zero while preserving human validation 
 
   await withdrawButton.tap();
   await confirmation.getByRole("button", "Confirmer le retrait", { exact: true }).tap();
-  await expect(panel.getByText("Prix de référence manquant", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Manquante", { exact: true })).toBeVisible();
   await expect(panel.getByText("Retrait de la référence", { exact: true })).toBeVisible();
   const withdrawn = await proposal();
   expect(withdrawn.proposal).toMatchObject({ current_price_cents: null, validation_id: null, proposed_price_cents: 1076 });
@@ -192,7 +192,7 @@ armyTest("local reference price excludes zero while preserving human validation 
   expect(Number.isFinite(Date.parse(withdrawal.occurred_at))).toBe(true);
   expect(previousValidations).toEqual(beforeWithdrawal);
   await openPanel();
-  await expect(panel.getByText("Prix de référence manquant", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Manquante", { exact: true })).toBeVisible();
   await expect(panel.getByRole("button", "Retirer le prix de référence", { exact: true })).not.toBeVisible();
   expect((await readEstimate(browser, estimate.versionId)).items).toEqual(estimateBefore.items);
   expect((await readEstimate(browser, estimate.versionId)).version).toEqual(estimateBefore.version);
@@ -206,7 +206,7 @@ armyTest("local reference price excludes zero while preserving human validation 
   await screen.getByRole("button", "Calculer la moyenne", { exact: true }).tap();
   await expect(panel.getByText(/Les conditions de transport diffèrent/)).toBeVisible();
   await screen.getByRole("button", "Valider la moyenne comme référence", { exact: true }).tap();
-  await expect(panel.getByText("Prix de référence validé. Les devis existants conservent leurs coûts.", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Prix de référence validé.", { exact: true })).toBeVisible();
   const [unfiltered, ...past] = await history();
   expect(unfiltered).toMatchObject({ operation: "average", unit_price_cents: 1076, transport_mode: null });
   expect(unfiltered.offers.find(row => row.id === priceIds[0])).toMatchObject({ transport_mode: null, exclusion: null });

@@ -45,7 +45,7 @@ function testAnnouncement(model: string, state: ApiKeyAccessState | null) {
     return "Ce test dépasse votre plafond de question courte de " + formatAiCeiling(aiCeiling("shortQuestion", state)) + ".";
   }
   return bound.status === "priced"
-    ? `Le test envoie un petit appel facturable sur votre compte API OpenAI, au plus ${formatUsdCeiling(bound.nanoUsd)}, sans aucun document client.` + " Plafond de question courte de " + formatAiCeiling(aiCeiling("shortQuestion", state)) + "."
+    ? `Le test envoie un petit appel facturable sur votre compte API OpenAI, au plus ${formatUsdCeiling(bound.nanoUsd)}, sans aucun document client.`
     : "Le tarif de ce modèle n’est pas connu : le test n’est pas proposé.";
 }
 
@@ -142,7 +142,6 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
         <p>Le Trousseau fournit uniquement la clé de chiffrement. MergeOne ne lit aucune ancienne clé API du Trousseau.</p>
       ) : null}
       <p>MergeOne envoie la clé de ce profil uniquement à OpenAI.</p>
-      <p>La source et le modèle de vos analyses se choisissent dans les réglages IA.</p>
       <p>MergeOne n’utilise jamais la clé à la place d’un abonnement expiré, ni l’abonnement à la place d’une clé refusée.</p>
     </InfoPopover>
   );
@@ -178,7 +177,6 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
 
   return (
     <PageSection variant="plain" headingLevel={3} title={title} actions={<>{badge}{help}</>}>
-      <p className="text-sm text-muted-foreground">Utilisée quand la clé API est la source choisie.</p>
       {state.status === "empty" && state.notice ? <Alert variant="warning" className="mt-4">{state.notice}</Alert> : null}
 
       {saved ? (
@@ -221,7 +219,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
           {needsTest ? (
             <div className="space-y-2 border-t border-border-subtle pt-4">
               <p className="text-sm text-foreground">
-                Cette clé ne donne pas la liste des modèles : elle est peut-être restreinte ou invalide. Testez un modèle.
+                Cette clé ne donne pas la liste des modèles : elle est peut-être restreinte ou invalide.
               </p>
               <FieldLabel htmlFor={`${id}-candidate-model`}>Modèle à tester</FieldLabel>
               <ModelSelect id={`${id}-candidate-model`} models={needsTest} value={model} onChange={setModel} disabled={busy} />
@@ -260,7 +258,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
                   <Button type="button" variant="danger" disabled={busy} onClick={() => void run(async () => {
                     setState(await aiAccessApi.remove());
                     setConfirmRemove(false);
-                    setMessage({ text: "Clé retirée de MergeOne. Révoquez-la aussi dans votre compte OpenAI : un appel déjà envoyé peut encore être facturé.", revoke: true });
+                    setMessage({ text: "Clé retirée de MergeOne. Un appel déjà envoyé peut encore être facturé.", revoke: true });
                   })}>Retirer la clé</Button>
                   <Button type="button" variant="ghost" disabled={busy} onClick={() => setConfirmRemove(false)}>Annuler</Button>
                 </div>

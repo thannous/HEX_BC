@@ -35,7 +35,6 @@ import styles from "./planning.module.css";
 type Props = {
   week: Week;
   found: Finding[];
-  count: number;
   review: () => void;
   openDay: (p: Person, day: number, plan: boolean) => void;
   openTicket: (t: Ticket) => void;
@@ -160,7 +159,7 @@ function DayCell({
   );
 }
 
-export function WeekGrid({ week, found, count, review, openDay, openTicket, update }: Props) {
+export function WeekGrid({ week, found, review, openDay, openTicket, update }: Props) {
   const [mode, setMode] = useState("Vue 50");
   const [plan, setPlan] = useState(false);
   const [filter, setFilter] = useState("Tous");
@@ -181,6 +180,8 @@ export function WeekGrid({ week, found, count, review, openDay, openTicket, upda
       normalize(p.name + " " + p.team + " " + p.id).includes(normalize(query))
     );
   });
+  /** The chip pressed already counts its people: the number is said again only once they are narrowed further. */
+  const narrowed = matches.length < week.people.filter((p) => filter === "Tous" || p.supplier === (filter === "Régie")).length;
   const teams = Array.from(new Set(matches.map((p) => p.team)));
   const totals = summarize(matches);
   const shown = new Set(matches.map((p) => p.id));
@@ -344,7 +345,7 @@ export function WeekGrid({ week, found, count, review, openDay, openTicket, upda
             </option>
           ))}
         </NativeSelect>
-        <Chip variant="filter" count={count} aria-pressed={only} onClick={() => setOnly(!only)}>
+        <Chip variant="filter" aria-pressed={only} onClick={() => setOnly(!only)}>
           À traiter
         </Chip>
         {/* What the grid shows, together: on a tablet they take a second row, never one of them alone. */}
@@ -366,9 +367,11 @@ export function WeekGrid({ week, found, count, review, openDay, openTicket, upda
         </div>
       </FilterRow>
       <div className={styles.summary}>
-        <strong>
-          {matches.length} personne{matches.length === 1 ? "" : "s"}
-        </strong>
+        {narrowed && (
+          <strong>
+            {matches.length} personne{matches.length === 1 ? "" : "s"}
+          </strong>
+        )}
         <span>
           Prévu <b>{h(totals.planned)}</b>
         </span>
@@ -454,11 +457,7 @@ export function WeekGrid({ week, found, count, review, openDay, openTicket, upda
             Sélectionnez une case pour répartir les heures. En mode Personnes sur ordinateur, saisissez par exemple 4R
             3P.
           </p>
-          <p>
-            {plan
-              ? "Modifier le planning ne change pas les heures réalisées."
-              : "Les absences et les pauses sont exclues des heures à imputer."}
-          </p>
+          {!plan && <p>Les absences et les pauses sont exclues des heures à imputer.</p>}
         </InfoPopover>
       </div>
     </div>

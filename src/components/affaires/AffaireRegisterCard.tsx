@@ -85,7 +85,6 @@ export function AffaireRegisterCard({
             versionId={versionId}
             isMutationPending={controller.isMutationPending}
             canCreateEntry={controller.canCreateEntry}
-            formHint={controller.formHint}
             formReadinessMessage={controller.formReadinessMessage}
             scopeHelpMessage={controller.scopeHelpMessage}
             onToggleExpanded={controller.setIsFormExpanded}

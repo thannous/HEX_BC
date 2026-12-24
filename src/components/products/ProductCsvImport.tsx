@@ -191,7 +191,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
                     <h3 id="product-csv-preview-title" className="text-sm font-semibold text-foreground">
                       Aperçu des lignes valides
                     </h3>
-                    <span className="text-xs text-muted-foreground">10 premières lignes</span>
+                    {result.acceptedRows.length > 10 ? <span className="text-xs text-muted-foreground">10 premières lignes</span> : null}
                   </div>
                   <div
                     className="relative overflow-x-auto rounded-control border border-border"

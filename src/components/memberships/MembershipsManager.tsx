@@ -373,8 +373,7 @@ export function MembershipsManager() {
         </form>
       </PageSection>
 
-      <PageSection title="Membres existants" flush
-        actions={<span className="typo-meta">{memberships.length} {memberships.length === 1 ? "membre" : "membres"}</span>}>
+      <PageSection title="Membres existants" flush>
         <div
           role="region"
           aria-label="Liste des membres de l’organisation"
@@ -408,7 +407,7 @@ export function MembershipsManager() {
                           fullName={membership.user_full_name}
                           email={membership.user_work_email}
                           isSelf={isSelf}
-                          isDefault={membership.is_default}
+                          isDefault={isSelf && membership.is_default}
                         />
                       </td>
                       {showsJobTitle ? <td>{membership.user_job_title || <NotFilled />}</td> : null}

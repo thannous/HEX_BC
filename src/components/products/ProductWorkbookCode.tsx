@@ -99,9 +99,6 @@ export function ProductWorkbookCode({ productId, code: known, reference, canForg
           <p className="text-sm text-foreground-secondary">
             Code d’import : <span className="font-mono text-foreground">{code}</span>
           </p>
-          <p className="text-xs text-muted-foreground">
-            Les imports reconnaissent l’article par ce code.
-          </p>
           {canForget ? (
             <div>
               <Button variant="outline" size="sm" loading={forgetting} onClick={() => void forget()}>

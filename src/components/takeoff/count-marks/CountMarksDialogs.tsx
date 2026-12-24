@@ -104,7 +104,7 @@ function ReattributeDialog({ number, targets, onClose, onConfirm, fallback }: { 
         <DialogHeader>
           <DialogTitle>Affecter le repère {number} à un autre poste</DialogTitle>
           <DialogDescription>
-            Le repère passe au poste choisi : les deux décomptes changent.
+            Les deux décomptes changent.
           </DialogDescription>
         </DialogHeader>
         <fieldset className="flex max-h-64 flex-col gap-2 overflow-y-auto" onKeyDown={(event) => {
@@ -149,7 +149,6 @@ function AskedQuestion({ marks, numbers, question, fallback }: { marks: CountMar
           <DialogTitle>Même objet ou objet distinct ?</DialogTitle>
           <DialogDescription>
             {who.charAt(0).toUpperCase() + who.slice(1)} {near.length > 1 ? "sont retenus" : "est retenu"} pour ce poste à moins de 4 points.
-            Même objet, ou objet distinct ?
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2" data-testid="reperes-question">
@@ -222,7 +221,7 @@ function RefusedQuestionDialog({ marks, numbers }: { marks: CountMarksContextVal
         <DialogHeader>
           <DialogTitle>Même objet ou objet distinct ?</DialogTitle>
           <DialogDescription>
-            Déjà retenu pour ce poste à moins de 4 points : {neighbours.map(named).join(", ")}. Même objet, ou objet distinct ?
+            Déjà retenu pour ce poste à moins de 4 points : {neighbours.map(named).join(", ")}.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2" data-testid="reperes-question-refus">

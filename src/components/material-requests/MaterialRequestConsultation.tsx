@@ -236,18 +236,14 @@ function SupplierGroupCard({
 
   return (
     <div role="group" aria-labelledby={headingId} className="min-w-0 space-y-4 p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 id={headingId} className="min-w-0 break-words text-base font-semibold text-foreground">
-          {group.supplierName}
-        </h3>
+      {/* The choice beside it already names the supplier and counts the lines to ask. */}
+      <h3 id={headingId} className="sr-only">{group.supplierName}</h3>
+      {priced > 0 ? (
         <p className="text-sm text-muted-foreground">
-          {plural(group.lines.length, "ligne", "lignes")}
-          {priced > 0 ? ` · ${priced} au prix retenu` : ""}
+          {`${plural(group.lines.length, "ligne", "lignes")} · ${priced} au prix retenu`}
         </p>
-      </div>
-      {pending.length === 0 ? (
-        <p className="text-sm text-foreground">Toutes ses lignes ont leur prix retenu.</p>
-      ) : canWrite ? (
+      ) : null}
+      {canWrite ? (
         <>
           {referencesFailed ? (
             <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
@@ -353,11 +349,13 @@ function QuoteFiles({
 
   return (
     <div className="min-w-0 space-y-2">
-      {/* Without a file, said on the title's own line. */}
-      <p className="text-sm text-foreground">
-        <span className="font-semibold">Pièces du devis</span>
-        {quote.files.length === 0 ? <span className="text-muted-foreground"> · aucune pièce jointe</span> : null}
-      </p>
+      {/* Without a file, the button that joins one says enough. */}
+      {quote.files.length === 0 && editable ? null : (
+        <p className="text-sm text-foreground">
+          <span className="font-semibold">Pièces du devis</span>
+          {quote.files.length === 0 ? <span className="text-muted-foreground"> · aucune pièce jointe</span> : null}
+        </p>
+      )}
       {quote.files.length === 0 ? null : (
         <ul className="space-y-1">
           {quote.files.map((file) => (
@@ -700,9 +698,6 @@ function QuoteCard({
         <h4 id={titleId} className="min-w-0 break-words text-lg font-semibold text-foreground">
           Devis {supplier}
         </h4>
-        <Badge variant={STATUS_VARIANT[quote.status]}>
-          {MATERIAL_REQUEST_QUOTE_STATUS_LABELS[quote.status]}
-        </Badge>
         <span className="text-xs text-muted-foreground">{quote.with_references ? "avec références" : "mise en concurrence"}</span>
       </div>
       <p className="text-xs text-muted-foreground">{quoteDates(quote)}</p>
@@ -1006,7 +1001,6 @@ export function MaterialRequestConsultation({ editor, quotes, affaireName, headi
             </div>
           );
         })}
-        {groups.filter((group) => group.lines.length > 0 && group.lines.every((line) => line.price_quote_id)).map((group) => <div key={`priced:${group.supplierId}`} hidden={activeSupplierId !== group.supplierId} role="group" aria-label={group.supplierName} className="border-t border-border px-6 py-4 text-sm text-muted-foreground">Toutes ses lignes ont leur prix retenu.</div>)}
       </MaterialRequestWorkspace> : null}
       {without.length > 0 ? <div className="rounded-control border border-dashed border-border p-4"><p className="text-sm font-medium">Sans fournisseur :</p><ul className="mt-2 list-disc pl-6 text-sm">{without.map((line) => <li key={line.id}>{lineTitle(line)}</li>)}</ul>{canWrite && onGoToLines ? <Button type="button" variant="link" size="sm" onClick={onGoToLines}>Choisir les fournisseurs, à l’étape Lignes</Button> : null}</div> : null}
     </section>

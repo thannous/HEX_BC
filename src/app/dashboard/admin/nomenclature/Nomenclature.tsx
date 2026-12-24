@@ -170,7 +170,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
 
   const nextNumbers = [
     ...kinds.map(key => ({ key, title: key === "quote" ? "Devis ou avenant" : "Bon de commande",
-      note: key === "order" ? "Un brouillon ne prend pas de numéro." : null,
+      note: null,
       ...preview(key, draft, month, month === naming.month ? naming.counters : {}) })),
     ...financeKinds.map(key => ({ key, title: financeSeries[key].title, note: "Suivi interne",
       ...numberPreview(key, draft, month, month === naming.month ? naming.counters : {}) })),
@@ -220,25 +220,22 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
                 </Button>
               ))}
             </div>
-            <div className={styles.panel}>
+            {/* Once filled, the code reads in the reference beside and is edited under « Codes ». */}
+            {!draft.issuer && <div className={styles.panel}>
               <p className="typo-meta">Code entreprise</p>
               <p className="flex items-center justify-between gap-4">
-                <span className="typo-data">{draft.issuer || <NotFilled />}</span>
-                <Button type="button" variant="link" className="pointer-coarse:min-h-11" onClick={() => setTab("codes")}>Modifier le code</Button>
+                <NotFilled />
+                <Button type="button" variant="link" className="pointer-coarse:min-h-11" onClick={() => setTab("codes")}>Saisir le code</Button>
               </p>
-            </div>
+            </div>}
           </aside>
           {series && example ? <section className={styles.card}>
             <div className={styles.block}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2>{financeSeries[series].title}</h2>
-                <Button type="button" variant="link" onClick={() => setTab("numbering")}>Compteur annuel</Button>
-              </div>
+              <h2>{financeSeries[series].title}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{financeSeries[series].rule}</p>
               <div className={styles.preview}>
                 <p className="typo-meta">Aperçu du numéro de suivi interne</p>
                 <code className="my-2 block text-lg">{example.remaining ? example.parts.join("-") : "Série épuisée"}</code>
-                <p className="text-xs text-muted-foreground">Cet aperçu ne réserve aucun numéro.</p>
               </div>
             </div>
             <div className={styles.block}>
@@ -248,10 +245,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
             </div>
           </section> : <div className={styles.card}>
             <div className={styles.block}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2>{documentLabels[family]}</h2>
-                <Button type="button" variant="link" onClick={() => setTab("numbering")}>Compteur annuel</Button>
-              </div>
+              <h2>{documentLabels[family]}</h2>
               {family === "quote" && <ChoiceChips label="Réglages du devis" size="compact" className="mt-4" value={kind}
                 options={[{ value: "quote", label: "Devis initial" }, { value: "amendment", label: "Avenant" }]}
                 onValueChange={value => setKind(value as DocumentKind)} />}
@@ -388,7 +382,8 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
                           spellCheck={false} autoCorrect="off" className="font-mono" onChange={e => changeCode(e.target.value)} />
                         {duplicate && <span id={key + "-duplicate"} className="block pb-1 text-xs text-danger">Code déjà utilisé</span>}
                       </td>
-                      <td className="min-w-28 font-mono">{suggestion || <span className="font-sans text-muted-foreground">À saisir</span>}</td>
+                      <td className="min-w-28 font-mono">{suggestion ? value !== suggestion && suggestion
+                        : !value && <span className="font-sans text-muted-foreground">À saisir</span>}</td>
                       <td className="min-w-28 text-end">{suggestion && value !== suggestion ? <Button type="button" variant="outline" size="xs"
                         aria-label={"Appliquer la suggestion pour " + entity.name} onClick={() => changeCode(suggestion)}>Appliquer</Button> : null}</td>
                     </tr>;
@@ -421,7 +416,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
               </table>
             </RegisterTableScroll>
             <Disclosure label="Quelle longueur prévoir ?" className="border-t border-border-subtle px-6">
-              <p className="text-sm">Référence : 20 caractères. Nom de fichier : 80 au plus, .pdf compris. Objet : 20 conseillés, 35 au plus.</p>
+              <p className="text-sm">Référence : 20 caractères. Objet : 20 conseillés, 35 au plus.</p>
             </Disclosure>
           </RegisterCard>
         </TabsContent>

@@ -62,7 +62,8 @@ export function getRegisterEntryImpact(entry: AffaireRegisterEntry): {
 export type RegisterEntryWorkflowAction = {
   key: string;
   label: string;
-  description: string;
+  /** Only what the label does not say. */
+  description?: string;
   tone: "success" | "danger" | "brand" | "neutral";
   transition: PendingTransition;
 };
@@ -135,24 +136,12 @@ function buildRevalidationNote(entry: AffaireRegisterEntry) {
 
 type RegisterEntryStatusPanel = {
   title: string;
-  description?: string;
+  description: string;
   note: {
     label: string;
     value: string;
   } | null;
 };
-
-export function getEntryStatusLabel(entry: AffaireRegisterEntry) {
-  if (hasAcceptedContinuationDecision(entry)) {
-    return "Ouverte · continuation sous hypothèse";
-  }
-
-  if (hasRequiredRevalidation(entry)) {
-    return `${AFFAIRE_REGISTER_STATUS_LABELS[entry.status]} · revalidation requise`;
-  }
-
-  return AFFAIRE_REGISTER_STATUS_LABELS[entry.status];
-}
 
 export function buildDerivedSummary(
   items: AffaireRegisterEntry[]
@@ -253,7 +242,6 @@ export function resolveTransitionPrompt(transition: PendingTransition): Register
       impactTitle: "Ce que cela change",
       impactItems: [
         "La remise reste bloquée tant que les étapes cochées ne sont pas revues.",
-        "Seules les étapes cochées sont à reprendre.",
       ],
       outcome: { label: AFFAIRE_REGISTER_STATUS_LABELS.open, note: "Revalidation requise" },
     };
@@ -315,9 +303,10 @@ export function resolveTransitionPrompt(transition: PendingTransition): Register
   }
 }
 
+/** What the point's state label does not say: the hypothesis the study goes on with, or the steps to take again. */
 export function getEntryStatusPanel(
   entry: AffaireRegisterEntry
-): RegisterEntryStatusPanel {
+): RegisterEntryStatusPanel | null {
   if (hasAcceptedContinuationDecision(entry)) {
     return {
       title: "Continuation acceptée sous hypothèse",
@@ -346,28 +335,7 @@ export function getEntryStatusPanel(
     };
   }
 
-  switch (entry.status) {
-    case "open":
-      return {
-        title: "Décision à prendre",
-        note: null,
-      };
-    case "clarify_with_client":
-      return {
-        title: "En attente client",
-        note: null,
-      };
-    case "validated":
-      return {
-        title: "Point traité",
-        note: null,
-      };
-    case "rejected":
-      return {
-        title: "Point écarté",
-        note: null,
-      };
-  }
+  return null;
 }
 
 export function getEntryStatusActions(
@@ -378,7 +346,6 @@ export function getEntryStatusActions(
       {
         key: "reopen",
         label: "Rouvrir le point",
-        description: "Le point redevient actif dans le registre.",
         transition: {
           kind: "status",
           entry,
@@ -410,7 +377,6 @@ export function getEntryStatusActions(
       {
         key: "resume_internal",
         label: "Reprendre en interne",
-        description: "Le point revient dans les ouverts à traiter.",
         transition: {
           kind: "status",
           entry,
@@ -421,7 +387,6 @@ export function getEntryStatusActions(
       {
         key: "validate",
         label: "Marquer comme traité",
-        description: "La résolution est actée et historisée.",
         transition: {
           kind: "status",
           entry,
@@ -432,7 +397,6 @@ export function getEntryStatusActions(
       {
         key: "reject",
         label: "Écarter ce point",
-        description: "Le point sort du flux actif mais reste traçable.",
         transition: {
           kind: "status",
           entry,
@@ -447,7 +411,6 @@ export function getEntryStatusActions(
     {
       key: "validate",
       label: "Marquer comme traité",
-      description: "Le point est considéré comme levé ou accepté.",
       transition: {
         kind: "status",
         entry,
@@ -458,7 +421,6 @@ export function getEntryStatusActions(
     {
       key: "reject",
       label: "Écarter ce point",
-      description: "Le sujet n'est pas retenu dans ce flux et reste tracé.",
       transition: {
         kind: "status",
         entry,
@@ -499,29 +461,25 @@ export function getEntryStatusActions(
   return actions;
 }
 
-type RegisterFeedback = { toastTitle: string; toastDescription?: string };
+type RegisterFeedback = { toastTitle: string };
 
 function resolveStatusChangeFeedback(status: AffaireRegisterEntryStatus): RegisterFeedback {
   switch (status) {
     case "validated":
       return {
         toastTitle: "Point traité",
-        toastDescription: "La résolution a été enregistrée dans le registre.",
       };
     case "rejected":
       return {
         toastTitle: "Point écarté",
-        toastDescription: "Le point sort du flux actif tout en restant traçable.",
       };
     case "clarify_with_client":
       return {
         toastTitle: "Retour client demandé",
-        toastDescription: "Le point remonte désormais dans les clarifications client.",
       };
     case "open":
       return {
         toastTitle: "Point rouvert",
-        toastDescription: "La reprise du traitement a été enregistrée.",
       };
   }
 }

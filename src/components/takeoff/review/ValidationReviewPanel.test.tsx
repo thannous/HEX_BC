@@ -197,7 +197,7 @@ describe("ValidationReviewPanel", () => {
     const saving = screen.getByRole("row", { name: "Tube cuivre 14" });
     expect(within(saving).getByText("Confiance faible")).toBeVisible();
     expect(within(saving).getByText(/Aucune preuve liée/)).toBeVisible();
-    expect(within(saving).getByRole("status")).toHaveTextContent("Sauvegarde en cours…");
+    expect(within(saving).getByRole("status")).toHaveTextContent("Enregistrement en cours…");
     const failed = screen.getByRole("row", { name: "Tube cuivre 16" });
     expect(within(failed).getByText("Confiance faible")).toBeVisible();
     expect(within(failed).getByText(/Aucune preuve liée/)).toBeVisible();
@@ -290,7 +290,7 @@ describe("ValidationReviewPanel", () => {
     expect(within(row).getByRole("button", { name: "Inclure" })).toBeEnabled();
     // Nothing is vouched for while it waits.
     expect(screen.queryByText(/Aucune exception à traiter/)).toBeNull();
-    expect(screen.getByText("Confirmez ou écartez les ouvrages en attente.")).toBeVisible();
+    expect(screen.queryByText(/Aucune ligne retenue/)).toBeNull();
 
     fireEvent.click(within(row).getByRole("button", { name: "Actions pour Siphon de sol" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Ouvrir les preuves" }));

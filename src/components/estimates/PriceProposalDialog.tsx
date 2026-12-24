@@ -416,15 +416,16 @@ function ProposalRow({ line, row, disabled, money, onChange }: {
             <p className="font-medium text-foreground">{line.title}</p>
             {proposal ? (
               <>
-                <Badge size="sm" variant={CONFIDENCE_VARIANT[proposal.confidence]}>
-                  Confiance {CONFIDENCE_LABEL[proposal.confidence].toLowerCase()}
-                </Badge>
-                {proposal.explicit_choice_required
-                  ? <Badge size="sm" variant="warning">{SUPPLY_ONLY_WARNING}</Badge>
-                  : <Badge size="sm" variant="info">{SCOPE_LABEL[proposal.scope]}</Badge>}
+                {/* The group names the confidence of the best price: a row says its own only when another is chosen. */}
+                {proposal.confidence === groupOf(line) ? null : (
+                  <Badge size="sm" variant={CONFIDENCE_VARIANT[proposal.confidence]}>
+                    Confiance {CONFIDENCE_LABEL[proposal.confidence].toLowerCase()}
+                  </Badge>
+                )}
+                {proposal.explicit_choice_required ? null : <Badge size="sm" variant="info">{SCOPE_LABEL[proposal.scope]}</Badge>}
                 {proposal.is_stale ? <Badge size="sm" variant="warning">Prix ancien</Badge> : null}
               </>
-            ) : <Badge size="sm" variant="neutral">Aucun prix comparable</Badge>}
+            ) : null}
           </div>
           <p className="text-xs text-foreground-secondary">{context}</p>
           {line.proposals.length > 1 ? (
@@ -448,12 +449,7 @@ function ProposalRow({ line, row, disabled, money, onChange }: {
                 </p>
               ) : null}
               <p className="text-xs text-foreground-secondary empty:hidden">
-                {proposal.scope === "supply_only"
-                  // With a choice to make, the warning above already says it.
-                  ? proposal.explicit_choice_required ? "" : "Fourniture seule."
-                  : proposal.scope === "supply_and_labor" ? "Comprend la fourniture et la pose (heures reprises)."
-                    : proposal.scope === "labor_only" ? "Comprend la pose seule." : "Contenu du prix non précisé par sa source."}
-                {proposal.transport_mode === "included" ? " Transport inclus." : proposal.transport_mode === "excluded" ? " Transport non inclus." : ""}
+                {proposal.transport_mode === "included" ? "Transport inclus." : proposal.transport_mode === "excluded" ? "Transport non inclus." : ""}
               </p>
               {proposal.differences.map((difference) => <p key={difference} className="text-xs text-warning">{difference}</p>)}
             </>

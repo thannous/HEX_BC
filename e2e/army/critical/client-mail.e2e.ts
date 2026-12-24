@@ -107,7 +107,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
 
   // 4. The member's own signature in « Mon profil »; the company's subject is followed there.
   await open("/dashboard/profile#mail-client");
-  const section = screen.getByRole("region", "Mail client des devis", { exact: true });
+  const section = screen.getByRole("region", "E-mail client", { exact: true });
   await section.getByRole("tab", "Devis", { exact: true }).click();
   await expect(section.getByLabel("Objet", { exact: true })).toHaveValue("Société – {affaire}");
   await expect(section.getByText("De l’entreprise", { exact: true })).toBeVisible();

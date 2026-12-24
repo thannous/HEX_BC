@@ -42,14 +42,12 @@ export function AffaireCreatedOnboardingBanner({
             {
               id: "manual",
               title: "Continuer en manuel",
-              sentence: "Commencez le devis sans DPGF.",
               action: <Link href={manualEstimateHref} className="journey-text-action">Ouvrir le devis<ArrowRightIcon size={14} aria-hidden="true" /></Link>,
             },
             {
               id: "dpgf",
               title: "Importer la DPGF",
-              sentence: "Préremplissez la structure du devis.",
-              action: <Button type="button" variant="link" size="sm" onClick={onOpenImportFlow}>Importer la DPGF<ArrowRightIcon aria-hidden="true" /></Button>,
+              action: <Button type="button" variant="link" size="sm" aria-label="Importer la DPGF" onClick={onOpenImportFlow}>Importer<ArrowRightIcon aria-hidden="true" /></Button>,
             },
           ]}
         />

@@ -380,9 +380,6 @@ export function EstimateEditorCommandBar({
                   <p className="text-micro font-semibold uppercase tracking-widest text-muted-foreground">
                     Assistants optionnels
                   </p>
-                  <p className="mt-1 text-xs leading-reading text-muted-foreground">
-                    Proposent un contenu que vous gardez libre de valider.
-                  </p>
                 </div>
               ) : null}
               {onOpenEstimateStructureDraftDialog ? (
@@ -638,9 +635,6 @@ export function EstimateEditorCommandBar({
                     >
                       Contrôles avancés
                     </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      Réglages de détection et traitements groupés du chiffrage.
-                    </p>
                     <div className="mt-2 grid grid-cols-[minmax(0,1fr)_96px] gap-2">
                       <div>
                         <label

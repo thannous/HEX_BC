@@ -107,10 +107,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
       <PageHeader
         breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Gabarit de postes"
-        tag={<span className="flex flex-wrap gap-2">
-          <Badge variant="neutral">Version {published.version} · publiée</Badge>
-          {revision > 0 && <Badge variant="warning">Brouillon en cours</Badge>}
-        </span>}
+        tag={<Badge variant="neutral">Version {published.version} · publiée</Badge>}
         description="Proposés aux affaires sans DPGF. Une affaire en cours se voit proposer l’écart."
         actions={<ItemTemplateFileActions definition={definition} company={companyIds} disabled={pending} onImport={(file) => {
           setDefinition(file.definition);
@@ -120,13 +117,8 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
       />
       {notice && <Alert variant="info">{notice}</Alert>}
       <ItemTemplateFamilies key={formReset} definition={definition} setDefinition={setDefinition} usedLineIds={published.usedLineIds} />
-      {changes > 0 && <RegisterCard title="Aperçu de la publication" fact={`Version ${published.version + 1}`}>
-        <p className="text-sm">
-          Par rapport à la version {published.version} : {diff.added.length} ajouté{diff.added.length > 1 ? "s" : ""},{" "}
-          {diff.removed.length} retiré{diff.removed.length > 1 ? "s" : ""}, {diff.changed.length} modifié
-          {diff.changed.length > 1 ? "s" : ""}
-        </p>
-        <ul className="mt-2 divide-y divide-border-subtle border-t border-border-subtle text-sm">
+      {changes > 0 && <RegisterCard title="Aperçu de la publication">
+        <ul className="divide-y divide-border-subtle text-sm">
           {diff.added.map(({ line }) => <li className="py-2" key={`a-${line.id}`}>Ajouté : {line.label}</li>)}
           {diff.removed.map(({ line }) => <li className="py-2" key={`r-${line.id}`}>Retiré : {line.label}</li>)}
           {diff.changed.map(({ before, after }) => (

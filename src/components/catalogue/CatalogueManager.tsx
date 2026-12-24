@@ -17,7 +17,7 @@ import { isImportRead, statusLabel } from "@/components/imports/ImportHistoryTab
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { FilterRow, FilterSearch } from "@/components/TableFilterBar";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -378,11 +378,6 @@ export function CatalogueManager() {
     }
   }
 
-  const linkRate =
-    linkSummary && linkSummary.scanned_rows > 0
-      ? Math.round((linkSummary.linked_count / linkSummary.scanned_rows) * 100)
-      : null;
-
   return (
     <div className="space-y-6">
       {error ? <Alert variant="danger">{error}</Alert> : null}
@@ -405,7 +400,7 @@ export function CatalogueManager() {
         <TabsContent value="catalogue">
           <RegisterCard flush aria-label="Catalogue articles" aria-busy={isLoading}>
             <FilterRow
-              count={isLoading ? undefined : items.length < CATALOGUE_LIMIT ? pluralCount(items.length, "article")
+              count={isLoading || items.length === 0 ? undefined : items.length < CATALOGUE_LIMIT ? pluralCount(items.length, "article")
                 : `${CATALOGUE_LIMIT} premiers articles : précisez la recherche`}
               onClear={searchInput ? () => setSearchInput("") : undefined}
             >
@@ -587,9 +582,6 @@ export function CatalogueManager() {
                   <AlertTitle className="text-foreground">
                     {linkSummary.dry_run ? "Simulation terminée" : "Liaison terminée"}
                   </AlertTitle>
-                  <AlertDescription>
-                    {linkRate !== null ? `${linkRate} % des lignes liées` : "Aucune ligne analysée"}
-                  </AlertDescription>
                 </Alert>
 
                 <KeyFigureGrid label="Résultat de la liaison">

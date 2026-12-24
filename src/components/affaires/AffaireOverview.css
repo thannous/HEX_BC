@@ -9,10 +9,10 @@
 /* The kit's tabs, on the hairline that closes the head. */
 .affaire-overview-tabs { inline-size: 100%; border-block-end: var(--border-width-thin) solid var(--border); }
 
-.affaire-overview-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "steps" "aside" "pieces"; gap: var(--space-6); align-items: start; }
+.affaire-overview-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "steps" "aside" "pieces"; gap: var(--space-8); align-items: start; }
 .affaire-overview-steps { grid-area: steps; }
-.affaire-overview-aside { grid-area: aside; display: flex; flex-direction: column; gap: var(--space-6); min-inline-size: 0; }
-.affaire-overview-pieces-slot { grid-area: pieces; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+.affaire-overview-aside { grid-area: aside; display: flex; flex-direction: column; gap: var(--space-8); min-inline-size: 0; }
+.affaire-overview-pieces-slot { grid-area: pieces; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
 
 /* The steps keep 28rem at least beside the aside's 22.5rem: two columns from a 1280 px screen with the affaire's column, one at 1024 px. */
 @container affaire-overview (width >= 52rem) {
@@ -43,11 +43,12 @@
 .affaire-overview-pieces .affaire-piece-status { inline-size: 10rem; }
 .affaire-overview-pieces .affaire-piece-type { inline-size: 7rem; }
 .affaire-overview-pieces .affaire-overview-piece { display: flex; max-inline-size: 100%; }
-.affaire-overview-pieces .affaire-overview-piece-state button { display: flex; margin-inline: 0; padding-inline: 0; height: auto; white-space: normal; text-align: start; }
+.affaire-overview-pieces .affaire-piece-import { inline-size: 11rem; }
 @container (width < 36rem) {
   .affaire-overview-pieces { font-size: var(--font-size-xs); }
   .affaire-overview-pieces .affaire-piece-status { inline-size: 7rem; }
   .affaire-overview-pieces .affaire-piece-index { inline-size: 3rem; }
+  .affaire-overview-pieces .affaire-piece-import { inline-size: 9rem; }
 }
 .affaire-overview-piece-state > svg { display: inline-block; margin-inline-end: var(--space-2); vertical-align: -2px; }
 .affaire-overview-piece-state[data-tone="danger"] { color: var(--danger); }

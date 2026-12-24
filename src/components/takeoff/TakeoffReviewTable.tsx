@@ -696,6 +696,7 @@ export default function TakeoffReviewTable({
                         cell={{ rowId: item.id, columnKey: "quantity" }}
                         navigation={navigation}
                         value={item.quantity}
+                        formatDisplayValue={(value) => String(value ?? "").replace(".", ",")}
                         onChange={(val) => {
                           const num = parseFloat(val);
                           if (Number.isFinite(num)) {

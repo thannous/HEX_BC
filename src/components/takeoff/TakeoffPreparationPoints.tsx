@@ -129,7 +129,8 @@ export function PreparationPoints({ draft, onChange, projectId, availableSources
     return {
       id: unknown.id,
       title: unknown.question,
-      tag: <Badge variant={state.variant}>{state.label}</Badge>,
+      // Once decided, the pressed decision under the answer says it.
+      tag: unknown.status === "open" ? <Badge variant={state.variant}>{state.label}</Badge> : null,
       bodyProps: { role: "group", "aria-label": unknown.question },
       sentence: <>{origin(unknown)}{sourceName ? ` · ${sourceName}${unknown.page ? `, page ${unknown.page}` : ""}` : ""}
         {reach === "told" ? null : <span className="mt-1 block text-warning">{RESERVATION_NOT_TOLD[reach]}</span>}</>,

@@ -77,7 +77,7 @@ export function TakeoffReviewPolicyPanel({ items, providerMeta, context, error, 
       <li key={comparison.group}>
         <strong>Écart de lecture : {item.designation}</strong> · vectoriel {comparison.vector} {comparison.unit},
         ChatGPT {comparison.model} {comparison.unit} · écart {Math.abs(comparison.delta)} {comparison.unit}.
-        <span> {item.source_file_name}, page {item.source_page}. Contrôle recommandé.</span>
+        <span> {item.source_file_name}, page {item.source_page}.</span>
         <Button size="xs" variant="ghost" onClick={() => onFocusItem(item.id)}>Voir sur le plan</Button>
       </li>)}</ul> : null}
     {highlighted.length ? <ul data-coverage-point="posts" aria-label="Postes à contrôler" className="space-y-2">
@@ -98,7 +98,7 @@ export function TakeoffReviewPolicyPanel({ items, providerMeta, context, error, 
           </tr>)}</tbody>
         </table>
         </RegisterTableScroll>}
-      <p className="text-muted-foreground">Un poste repéré ne prouve pas que le métré est complet.</p>
+      {coverage.known ? <p className="text-muted-foreground">Un poste repéré ne prouve pas que le métré est complet.</p> : null}
     </Disclosure>
     {hasDestination && <p className="text-muted-foreground">Longueurs vendues : cumul par ligne de devis, puis arrondi unique au mètre supérieur.</p>}
   </section>;

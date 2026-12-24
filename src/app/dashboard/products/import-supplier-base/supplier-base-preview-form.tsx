@@ -5,7 +5,6 @@ import { useMemo, useState, type FormEvent } from "react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { FilePicker } from "@/components/ui/file-picker";
@@ -81,7 +80,8 @@ const FRAGILE_LABELS = {
 };
 const PRICE_ACTION_LABELS = {
   none: null,
-  add: "Prix à ajouter",
+  // The usual case: only what stands in the way is said on the row.
+  add: null,
   skip: "Date égale ou antérieure au prix existant",
   review: "Prix à vérifier",
   per_lot: "Prix pour 100 à confirmer",
@@ -197,7 +197,6 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
             {unit_mismatch && <div className="text-xs text-muted-foreground">Unité différente de celle du tarif</div>}
           </li>)}
         </ul> : null}
-        {row.fragile && <Badge variant="warning" size="sm" className="my-1">À vérifier</Badge>}
         {(gaps.length > 0 || row.issues.length > 0 || row.fragile) && (
           <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
             {row.fragile_reasons.map((reason) => <li key={reason}>{FRAGILE_LABELS[reason]}</li>)}

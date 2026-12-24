@@ -13,15 +13,12 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/feedback/toast-provider";
 import {
   describeSubmissionCheck,
-  isPdfFinishLineFlag,
   resolveSubmissionReadiness,
 } from "./AffairePilotagePanel.logic";
 import { Ban, TriangleAlert } from "lucide-react";
-import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { estimateStatusLabel } from "@/lib/estimates/status";
 import { userErrorMessage } from "@/lib/http/user-error-message";
-import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 type AffaireFinishLineActionsProps = {
@@ -91,7 +88,7 @@ function getSendActionState(
   if (submissionReadiness.status === "ready") {
     return {
       status: "ready" as const,
-      note: "L'e-mail joint le PDF de cette version. Vous confirmerez l'envoi à l'étape suivante.",
+      note: "L'e-mail joint le PDF de cette version.",
       disabled: false,
     };
   }
@@ -99,21 +96,16 @@ function getSendActionState(
   if (submissionReadiness.status === "warning") {
     return {
       status: "warning" as const,
-      note: `${plural(submissionReadiness.alerts.length, "point")} à vérifier avant l’envoi.`,
+      // The checks to review are listed under the badge.
+      note: null,
       disabled: false,
     };
   }
 
   if (submissionReadiness.status === "blocked") {
-    const hasOnlyPdfBlocker =
-      submissionReadiness.blockers.length > 0 &&
-      submissionReadiness.blockers.every((flag) => isPdfFinishLineFlag(flag));
-
     return {
       status: "blocked" as const,
-      note: hasOnlyPdfBlocker
-        ? "Générez d’abord le PDF."
-        : null,
+      note: null,
       disabled: true,
     };
   }
@@ -167,10 +159,6 @@ export function AffaireFinishLineActions({
     } catch (error) {
       const message = userErrorMessage(error, "Impossible d'exporter le BDC.");
       setBdcError(message);
-      toast.error({
-        title: "Export BDC indisponible",
-        description: message,
-      });
     } finally {
       setIsExportingBdc(false);
     }
@@ -178,15 +166,7 @@ export function AffaireFinishLineActions({
 
   return (
     <section id="finish-line-output" aria-labelledby="finish-line-output-title" className="mt-6 scroll-mt-24 border-t border-border-subtle pt-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 id="finish-line-output-title" className="text-lg font-semibold">Documents et envoi</h3>
-        {currentVersion ? (
-          <span className="flex items-center gap-2 text-sm">
-            <span className="typo-data">V{currentVersion.versionNumber}</span>
-            <EstimateStatusBadge status={currentVersion.status} />
-          </span>
-        ) : null}
-      </div>
+      <h3 id="finish-line-output-title" className="text-lg font-semibold">Documents et envoi</h3>
 
       {!currentVersion ? (
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -211,12 +191,7 @@ export function AffaireFinishLineActions({
                     processingLabel="Génération du PDF…"
                     showInlineError={false}
                     onSuccess={() => {
-                      const successMessage = `PDF prêt pour la version V${currentVersion.versionNumber}.`;
-                      setPdfFeedback({ tone: "success", message: successMessage });
-                      toast.success({
-                        title: "PDF prêt",
-                        description: successMessage,
-                      });
+                      setPdfFeedback({ tone: "success", message: `PDF prêt pour la version V${currentVersion.versionNumber}.` });
                       router.refresh();
                     }}
                     onError={(message) => {

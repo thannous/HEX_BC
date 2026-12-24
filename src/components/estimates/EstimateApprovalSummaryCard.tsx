@@ -154,7 +154,7 @@ export function EstimateApprovalSummaryCard({
       {threshold ? (
         <p className="mt-2 text-sm text-foreground">
           Le montant de <strong>{formatActualValue(threshold)} HT</strong> dépasse le seuil de validation
-          de <strong>{formatThresholdValue(threshold)}</strong>. Aucun prix à corriger pour ce seuil.
+          de <strong>{formatThresholdValue(threshold)}</strong>.
         </p>
       ) : summary.reasons.length === 0 ? (
         <p className="mt-2 text-sm text-foreground-secondary">Aucun seuil déclenché.</p>

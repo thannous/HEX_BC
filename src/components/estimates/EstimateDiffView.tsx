@@ -254,7 +254,6 @@ export function EstimateDiffView({
     return (
       <EmptyState
         title="Aucun changement détecté"
-        description="Contenu et totaux identiques."
         headingLevel={2}
       />
     );

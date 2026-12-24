@@ -15,7 +15,6 @@ import {
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import {
   TAKEOFF_NO_INCLUDED_LINE_MESSAGE,
-  TAKEOFF_READY_MESSAGE,
   type TakeoffApplyReadiness,
 } from "@/lib/takeoff/apply-readiness";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
@@ -168,14 +167,6 @@ function matchesFilter(flagged: FlaggedItem, filter: ValidationFilter): boolean 
 }
 
 
-/** What to do next where no send is offered (one plan of the reading): nothing to say when no line is left. */
-function reviewAdvice({ total, waiting, priority, flagged }: { total: number; waiting: number; priority: number; flagged: number }) {
-  if (waiting > 0) return "Confirmez ou écartez les ouvrages en attente.";
-  if (total === 0) return TAKEOFF_NO_INCLUDED_LINE_MESSAGE;
-  if (priority > 0) return "Commencez par les preuves manquantes, les sources incomplètes et la confiance faible.";
-  return flagged > 0 ? "Il reste des lignes à valider." : null;
-}
-
 export function ValidationReviewPanel({
   items,
   dpgfSummary = null,
@@ -283,11 +274,12 @@ export function ValidationReviewPanel({
   const controlRequired = pendingItems.length > 0 ||
     includedItems.some(item => !item.is_verified && interruptedControl(item.metadata));
   const isApplyReady = !controlRequired && readiness?.state === "ready";
+  // Why the send waits, or, where none is offered (one plan of the reading), that no line is kept. Ready, the button is
+  // the next step; the lines to settle are the tables beside it.
   const nextStep = controlRequired
     ? (pendingItems.length ? "Ouvrez « Suivi des analyses » pour reprendre les contrôles." : "Validez les quantités corrigées dans la revue.")
-    : isApplyReady ? TAKEOFF_READY_MESSAGE
-    : readiness?.message ?? reviewAdvice({ total: summary.total, waiting: awaiting.length, priority: summary.priorityCount,
-      flagged: summary.flaggedCount });
+    : isApplyReady ? null
+    : readiness?.message ?? (summary.total === 0 && awaiting.length === 0 ? TAKEOFF_NO_INCLUDED_LINE_MESSAGE : null);
   const nothingFlagged = summary.total > 0 && flaggedItems.length === 0;
 
   if (items.length === 0) {
@@ -346,7 +338,7 @@ export function ValidationReviewPanel({
               <h2 id="validation-control-heading">En attente de contrôle</h2>
               <span className="typo-meta">{plural(pendingItems.length, "ouvrage")}</span>
             </div>
-            <p className="review-note">Hors du chiffrage tant qu’ils ne sont pas vérifiés dans « Suivi des analyses ».</p>
+            <p className="review-note">Hors du chiffrage tant qu’ils ne sont pas vérifiés.</p>
             <ValidationItemsTable label="En attente de contrôle" rows={pendingItems.map(item => ({ item, issues: [] }))}
               onOpenEvidencePanel={onOpenEvidencePanel} requiresLocalizedProof={requiresLocalizedProof} />
           </section>
@@ -384,7 +376,6 @@ export function ValidationReviewPanel({
             { value: summary.priorityCount, tone: "danger", label: "Prioritaires" },
           ]} /> : null}
           <DefinitionList hideZeros items={[
-            { term: "Exclues", value: excludedItems.length },
             // A share of the included lines: nothing to say while none is.
             ...(summary.total > 0 ? [{ term: requiresLocalizedProof ? "Preuves localisées" : "Couverture preuve", value: `${summary.coveragePct} %`,
               tone: summary.coveragePct >= 80 ? "default" as const : summary.coveragePct >= 50 ? "warning" as const : "danger" as const }] : []),
@@ -409,7 +400,7 @@ export function ValidationReviewPanel({
           <div className="review-actions">
             {onOpenApplyWizard ? (
               <Button variant="primary" size="lg" className="w-full" onClick={onOpenApplyWizard}
-                disabled={controlRequired || !readiness?.canOpen} aria-describedby="validation-next-step">
+                disabled={controlRequired || !readiness?.canOpen} aria-describedby={nextStep ? "validation-next-step" : undefined}>
                 Envoyer au tableau de chiffrage
               </Button>
             ) : null}

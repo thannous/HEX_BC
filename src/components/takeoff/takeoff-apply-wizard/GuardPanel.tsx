@@ -170,8 +170,7 @@ export function GuardPanel({
           <StateSign kind="blocking" /> Lignes à trancher
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
-          {plural(guardResult.blocked_items.length, "ligne bloquée", "lignes bloquées")} : preuve absente, page introuvable,
-          restriction technique ou règles à recalculer.
+          {plural(guardResult.blocked_items.length, "ligne bloquée", "lignes bloquées")}
         </p>
         {onReturnToReview || targetedReviewHref ? (
           <div className="mt-4 flex flex-wrap gap-2">

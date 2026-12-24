@@ -28,8 +28,7 @@ export function DceMethod({ volume, extracts }: { volume: number; extracts: numb
         Fichiers identiques : un seul exemplaire est gardé dans le lot choisi. Vos classements passent avant.
       </p>
       <p>
-        « Principales » : pièces retenues jugées essentielles. Le signet corrige ce choix, l’étoile ajoute un
-        favori personnel. Aucune pièce n’est validée pour le devis.
+        « Principales » : pièces retenues jugées essentielles.
       </p>
       <p>« Pour information » : à consulter, hors métré et chiffrage.</p>
       <p>
@@ -55,6 +54,18 @@ export function DceSummary({
   saved?: "added" | "interrupted";
   open: () => void;
 }) {
+  // The proposed lots and the interrupted addition are already said beside this line and by the button.
+  const next = !lots.length
+    ? "Lots à définir"
+    : stats.review
+      ? stats.review + (stats.review === 1 ? " pièce à vérifier" : " pièces à vérifier")
+      : proposed || saved === "interrupted"
+        ? null
+        : saved === "added"
+          ? "Toutes les pièces sont classées"
+          : stats.keep
+            ? "Sélection à ajouter au dossier de travail"
+            : "Aucune pièce retenue";
   return (
     <div className="space-y-4 pb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -70,22 +81,8 @@ export function DceSummary({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1 basis-64">
-          <p className="text-sm font-semibold">
-            {!lots.length
-              ? "Lots à définir"
-              : stats.review
-                ? stats.review + (stats.review === 1 ? " pièce à vérifier" : " pièces à vérifier")
-                : proposed
-                  ? "Lots à confirmer"
-                  : saved === "interrupted"
-                    ? "Ajout à reprendre"
-                    : saved === "added"
-                      ? "Toutes les pièces sont classées"
-                      : stats.keep
-                        ? "Sélection à ajouter au dossier de travail"
-                        : "Aucune pièce retenue"}
-          </p>
-          <p className="mt-1 wrap-anywhere text-muted-foreground">
+          {next && <p className="mb-1 text-sm font-semibold">{next}</p>}
+          <p className="wrap-anywhere text-muted-foreground">
             {lots.length > 0 && (
               <>
                 <strong className="text-foreground">{lots.join(" · ")}</strong>

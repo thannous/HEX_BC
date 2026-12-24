@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
 import { StepsBar } from "@/components/ui/steps-bar";
-import { pluralCount } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 import type { PriceBookColumnMapping, PriceBookProfile } from "@/lib/catalogue/csv-import";
 import type { PriceBookValidationProgress } from "@/lib/catalogue/csv-import";
@@ -32,8 +31,6 @@ type PriceBookUploadStepProps = {
   showProgress: boolean;
   progress: PriceBookValidationProgress | null;
   hasRows: boolean;
-  rowsCount: number;
-  autoMappedCount: number;
   sourceColumns: string[];
   mapping: PriceBookColumnMapping;
   canValidate: boolean;
@@ -58,8 +55,6 @@ export function PriceBookUploadStep({
   showProgress,
   progress,
   hasRows,
-  rowsCount,
-  autoMappedCount,
   sourceColumns,
   mapping,
   canValidate,
@@ -87,8 +82,7 @@ export function PriceBookUploadStep({
       />
 
       <div>
-        <h3 className="text-sm font-semibold text-foreground">Charger le CSV</h3>
-        <div className="mt-4 flex flex-wrap items-end gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor="price-book-csv-input">Fichier CSV</FieldLabel>
             <FilePicker
@@ -162,7 +156,7 @@ export function PriceBookUploadStep({
               {isParsing ? "Analyse du fichier en cours…" : "Validation des lignes en cours…"}
             </span>
             <span className="text-muted-foreground">
-              {isParsing ? "Préparation…" : getProgressLabel(progress)}
+              {isParsing ? null : getProgressLabel(progress)}
             </span>
           </div>
 
@@ -181,10 +175,6 @@ export function PriceBookUploadStep({
       {hasRows ? (
         <div className="border-t border-border-subtle pt-4">
           <h3 className="text-sm font-semibold text-foreground">Colonnes</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {pluralCount(rowsCount, "ligne")} · {pluralCount(autoMappedCount, "colonne associée", "colonnes associées")}
-          </p>
-
           <div className="mt-4">
             <ColumnMapper
               sourceColumns={sourceColumns}
@@ -207,9 +197,11 @@ export function PriceBookUploadStep({
             >
               Mettre à jour l’aperçu
             </Button>
-            <span className="text-xs text-muted-foreground">
-              Champs requis : Fournisseur, Prix unitaire, et Référence ou Désignation produit.
-            </span>
+            {canValidate ? null : (
+              <span className="text-xs text-muted-foreground">
+                Associez le fournisseur, le prix unitaire et la référence ou la désignation.
+              </span>
+            )}
           </div>
         </div>
       ) : null}

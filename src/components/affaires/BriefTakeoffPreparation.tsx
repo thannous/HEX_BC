@@ -106,10 +106,9 @@ export function BriefTakeoffPreparation({
   return <div className="space-y-2">
     {/* The brief's own state, one quiet band above the preparation: what its confirmation waits for, and its links. */}
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1 text-sm text-muted-foreground">
-      <p className="min-w-0 flex-1 basis-56">{!canConfirm ? "Terminez la revue du brief avant de lancer le métré."
-        // Not said as confirmable while the documents hold a piece that refuses it (named just below).
-        : waiting ? "Classez ou retirez les pièces du dossier pour confirmer le brief."
-        : launchable ? "Le brief sera confirmé au lancement." : "Le brief peut être confirmé sans lancer le métré."}</p>
+      {/* Nothing while the documents hold a piece that refuses the confirmation (named just below). */}
+      <p className="min-w-0 flex-1 basis-56 empty:hidden">{!canConfirm ? "Terminez la revue du brief avant de lancer le métré."
+        : launchable && !waiting ? "Le brief sera confirmé au lancement." : null}</p>
       {canConfirm && <Button type="button" variant="link" className={linkClass} loading={confirming && !preparing} disabled={busy} onClick={confirmOnly}>Confirmer le brief sans lancer</Button>}
       <Button type="button" variant="link" className={linkClass} disabled={busy} onClick={onReviewBrief}>{canConfirm ? "Retour au brief" : "Revoir le brief"}</Button>
       <Disclosure label="Contenu du brief" className="data-open:basis-full" contentClassName="text-sm">

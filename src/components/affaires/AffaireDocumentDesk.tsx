@@ -280,6 +280,8 @@ function DeskContents({
     all: documents.length,
   };
   for (const document of documents) counts[dossierDocumentState(document)]++;
+  // The head says how many pieces there are: « Tous » does not say it again, and nothing counts to zero.
+  const chipCount = (value: string) => (value === "all" ? 0 : counts[value as keyof typeof counts]) || undefined;
   // A source link from the brief opens its document even when it is already valid.
   const focusedId = embedded ? null : params.get("intakeDocument");
   const filtered = documents.filter(
@@ -710,13 +712,13 @@ function DeskContents({
               <NativeSelect size="sm" wrapperClassName="desk-filter" aria-label="Filtrer les pièces" value={filter} disabled={busy}
                 onChange={event => chooseFilter(event.target.value)}>
                 {filters.map(([value, label]) => <option key={value} value={value}>
-                  {label} ({counts[value as keyof typeof counts]})
+                  {label}{chipCount(value) === undefined ? "" : ` (${chipCount(value)})`}
                 </option>)}
               </NativeSelect>
             ) : (
               <ChoiceChips variant="filter" label="Afficher les documents" value={filter} disabled={busy}
                 onValueChange={chooseFilter}
-                options={filters.map(([value, label]) => ({ value, label, count: counts[value as keyof typeof counts] }))} />
+                options={filters.map(([value, label]) => ({ value, label, count: chipCount(value) }))} />
             )}
             <label className="document-desk-search">
               <Search size={16} />
@@ -1033,7 +1035,7 @@ function DeskContents({
             <ListPagination label="Pagination des documents" page={currentPage + 1} totalPages={lastPage + 1}
               pageSize={PAGE_SIZE} total={filtered.length}
               onPageChange={next => { setPage(next - 1); setActiveId(null); }} />
-          ) : <footer className="document-desk-list-footer">{plural(filtered.length, "document")}</footer>}
+          ) : search ? <footer className="document-desk-list-footer">{plural(filtered.length, "document")}</footer> : null}
         </div>
         <aside
           ref={preview}
@@ -1063,7 +1065,7 @@ function DeskContents({
                 onQuoteCover={canManage && activeKey && !quoteCovers.has(activeKey) ? rememberCover : undefined}
               />
               {categoryFor(active) === "reglement" && <div className="document-desk-preview-actions">
-                <p className="text-sm"><strong>Règlement de consultation</strong> · Vérifiez la date de remise, la limite des questions et les livrables.</p>
+                <p className="text-sm">Vérifiez la date de remise, la limite des questions et les livrables.</p>
               </div>}
               {canManage && categoryFor(active) === "commercial_quote" && (
                 <div className="document-desk-preview-actions">

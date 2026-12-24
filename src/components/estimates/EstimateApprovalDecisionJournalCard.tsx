@@ -241,10 +241,7 @@ export function EstimateApprovalDecisionJournalCard({
                   decision:
                     (selectedDecision as EstimateApprovalDecisionFilter | "") || null,
                 });
-                toast.success({
-                  title: "Export prêt",
-                  description: "Le journal de décision a été exporté en CSV.",
-                });
+                toast.success({ title: "Export prêt" });
               } catch (downloadError) {
                 toast.error({
                   title: "Export impossible",
@@ -356,10 +353,6 @@ export function EstimateApprovalDecisionJournalCard({
                     </p>
                   </div>
 
-                  <div className="text-xs text-muted-foreground sm:text-right">
-                    <p>{plural(event.commentCount, "commentaire")}</p>
-                    <p>{plural(event.scopeCount, "portée")}</p>
-                  </div>
                 </div>
 
                 {event.rulesTriggered.length > 0 ? (
@@ -382,9 +375,11 @@ export function EstimateApprovalDecisionJournalCard({
                         key={`${event.id}-${comment.scopeType}-${comment.scopeId ?? "project"}-${index}`}
                       >
                         <p className="typo-meta">{SCOPE_LABELS[comment.scopeType]}</p>
-                        <p className="mt-1 break-words text-sm font-semibold text-foreground">
-                          {comment.scopeLabel}
-                        </p>
+                        {comment.scopeLabel === event.perimeterLabel ? null : (
+                          <p className="mt-1 break-words text-sm font-semibold text-foreground">
+                            {comment.scopeLabel}
+                          </p>
+                        )}
                         <p className="mt-2 break-words text-sm text-foreground-secondary">
                           {comment.comment}
                         </p>

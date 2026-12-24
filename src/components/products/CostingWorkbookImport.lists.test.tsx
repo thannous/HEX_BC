@@ -243,7 +243,10 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
       "Aucune colonne de référence ni de désignation n’a été reconnue dans l’onglet « Tarif 2026 ». Indiquez-les dans « Colonnes du classeur ».",
     )).toBeVisible();
     expect(screen.queryByText(/All_data|lignes envoyées/)).not.toBeInTheDocument();
-    expect(screen.getByText("Des colonnes obligatoires manquent : Référence, Désignation.")).toBeVisible();
+    // Each missing column says on its own line that the workbook cannot be read without it.
+    const absent = within(screen.getByRole("list", { name: "Colonnes absentes du classeur" }));
+    expect(absent.getAllByText("obligatoire")).toHaveLength(2);
+    expect(absent.getAllByText("Sans cette colonne, le classeur ne peut pas être lu.")).toHaveLength(2);
 
     await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Référence"), "A · Article");
     expect(await screen.findByText(

@@ -29,6 +29,7 @@
     --register-table-edge: var(--space-6);
     --register-table-row: var(--register-row-synthese);
     --register-table-head: 2.25rem;
+    --register-table-gap: var(--space-1);
     inline-size: 100%;
     border-collapse: collapse;
     font-size: var(--font-size-sm);
@@ -41,10 +42,25 @@
     font-size: var(--font-size-xs);
   }
 
-  /* 8 px between two cells: half on each side. */
+  /* data-rows="roomy", on the table or on the card around it: the table of a list where a person looks for one row (the
+     affaires, the chiffrages) rather than compares many. Rows of 56 px, with room for a second line, and only the
+     columns that help choose: a cell marked data-fold-below leaves at every width, and what it held shows where
+     data-unfold-below puts it (the row's details). An option: a table without it keeps its rows and its columns. */
+  :is(.register-table[data-rows="roomy"], [data-rows="roomy"] .register-table) {
+    --register-table-row: 3.5rem;
+    --register-table-head: 2.75rem;
+    --register-table-gap: var(--space-2);
+  }
+
+  /* Its one row of filters stands apart from the first line. */
+  [data-rows="roomy"] > .table-filter-bar {
+    padding-block: var(--space-4);
+  }
+
+  /* The room between two cells, half on each side: 8 px, 16 px in a roomy table. */
   .register-table :is(th, td) {
     padding-block: 0;
-    padding-inline: var(--space-1);
+    padding-inline: var(--register-table-gap);
     text-align: start;
     white-space: nowrap;
   }
@@ -138,6 +154,14 @@
 
   .register-table [data-unfold-below] {
     display: none;
+  }
+
+  :is(.register-table[data-rows="roomy"], [data-rows="roomy"] .register-table) [data-fold-below] {
+    display: none;
+  }
+
+  :is(.register-table[data-rows="roomy"], [data-rows="roomy"] .register-table) [data-unfold-below] {
+    display: revert;
   }
 
   @container (max-width: 59.99rem) {

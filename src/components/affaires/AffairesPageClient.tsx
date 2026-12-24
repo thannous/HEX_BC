@@ -26,10 +26,9 @@ import { RegisterCard } from "@/components/ui/register-card";
 import { ListPagination } from "@/components/catalogue/ListPagination";
 import { toggleAffaireFavoriteAction } from "@/app/dashboard/affaires/_actions/favorites";
 import { fetchAffaireManagerQueueSummaryAction } from "@/app/dashboard/affaires/_actions/manager-queue";
-import { FilterRow } from "@/components/TableFilterBar/FilterRow";
+import { FilterRow, FilterRowEnd } from "@/components/TableFilterBar/FilterRow";
 import { FilterSearch } from "@/components/TableFilterBar/FilterSearch";
 import { SortControl } from "@/components/TableFilterBar/SortControl";
-import { ResultCount } from "@/components/TableFilterBar/ResultCount";
 import { EstimateStatusChips } from "@/components/estimates/EstimateStatusChips";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
@@ -573,13 +572,17 @@ export function AffairesPageClient({
   const bulkArchive = useBulkArchiveAffaires({ onCompleted: handleBulkCompleted });
   const bulkDelete = useBulkDeleteAffaires({ onCompleted: handleBulkCompleted });
 
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (selectedStatuses.length > 0) count += selectedStatuses.length;
-    if (favoritesOnly) count += 1;
-    if (managerFilter !== "all") count += 1;
-    return count;
-  }, [favoritesOnly, managerFilter, selectedStatuses]);
+  const filtered = searchValue.length > 0 || selectedStatuses.length > 0 || favoritesOnly || managerFilter !== "all";
+  const { totalCount, filteredCount } = data.counters;
+  const count = filteredCount === totalCount ? String(totalCount) : `${filteredCount} sur ${totalCount}`;
+  const countNoun = totalCount > 1 ? "affaires" : "affaire";
+
+  // The follow-ups take a line only when there is one to do, when a filter on them is on, or when some could not be read.
+  const followUps = managerQueueSummary?.counts;
+  const showManagerQueue = isExpert && (managerFilter !== "all" ||
+    managerQueueSummaryState === "error" || managerQueueSummaryState === "unavailable" ||
+    (managerQueueSummary?.incompleteCount ?? 0) > 0 ||
+    (followUps ? followUps.followUp + followUps.reservations + followUps.revalidation > 0 : false));
 
   const hasPrevPage = cursorStack.length > 0;
   const hasNextPage = data.list.hasNextPage;
@@ -605,7 +608,7 @@ export function AffairesPageClient({
       <AffaireConfirmDialog {...bulkDelete.modalProps} />
       <PageHeader
         title="Affaires"
-        context={emptyVariant === "no-data" ? undefined : `${data.counters.totalCount} affaire${data.counters.totalCount > 1 ? "s" : ""}`}
+        context={emptyVariant === "no-data" ? undefined : <>{count}<span className="sr-only"> {countNoun}</span></>}
         actions={!canCreate || emptyVariant === "no-data" ? undefined : (
           <Link href="/dashboard/affaires/new" className={buttonVariants({ variant: "primary" })}>
             <PlusIcon aria-hidden="true" />
@@ -617,7 +620,7 @@ export function AffairesPageClient({
       {/* The table is the list's look from 768 px, its secondary columns folding with its width; a phone reads the same
           affaires as cards. Both render until hydration, the CSS showing the one that fits, so the server's HTML is
           already right. */}
-      <RegisterCard flush className={styles.register} aria-label="Liste des affaires" aria-busy={isSearchPending}>
+      <RegisterCard flush data-rows="roomy" className={styles.register} aria-label="Liste des affaires" aria-busy={isSearchPending}>
         <FilterRow label="Filtres des affaires">
           <FilterSearch
             value={searchValue}
@@ -645,20 +648,12 @@ export function AffairesPageClient({
               {allVisibleDraftsSelected ? "Désélectionner" : "Sélectionner"} les brouillons affichés ({visibleDraftIds.length})
             </Button>
           ) : null}
-          {/* The head already gives the total: the row shows the count when a filter or a search narrows the list. While
-              the list is refreshed, the loading state stands in its place and is the one announced. */}
+          {/* The head shows the count, narrowed or not: the row only announces it, and offers the way back. While the
+              list is refreshed, the loading state stands in its place and is the one announced. */}
           {isSearchPending ? (
             <LoadingState label="Actualisation des affaires…" className="ms-auto justify-start py-0" />
           ) : (
-            <ResultCount
-              filteredCount={data.counters.filteredCount}
-              totalCount={data.counters.totalCount}
-              label="affaires"
-              totalInHeader
-              activeFilterCount={activeFilterCount}
-              searchValue={searchValue}
-              onClearAll={handleClearAll}
-            />
+            <FilterRowEnd count={`${count} ${countNoun}`} announcedOnly onClear={filtered ? handleClearAll : undefined} />
           )}
         </FilterRow>
 
@@ -717,7 +712,7 @@ export function AffairesPageClient({
               } : undefined}
               expert={isExpert}
               managerQueue={
-                isExpert
+                showManagerQueue
                   ? {
                       filter: managerFilter,
                       onFilterChange: handleManagerFilterChange,

@@ -16,7 +16,7 @@ import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 export function describePreparationItemList(state: PreparationItemList, automatic = false) {
-  if (automatic) return "Métré automatique · Contrôle indépendant des écarts, oublis et doublons";
+  if (automatic) return "Métré automatique";
   return state.ready && state.current ? `${state.current.origin} · ${plural(state.current.itemCount, "poste", "postes")}` : "Liste de postes à choisir";
 }
 
@@ -38,6 +38,8 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId, select
     : "Aucun jeu de plans avec des fichiers.";
   const templateUnavailable = dpgf.state === "usable" ? "Une DPGF exploitable fournit déjà la liste."
     : "Réservé à qui peut modifier la liste des postes de l’affaire.";
+  // One reason holds both ways: it is said once.
+  const sameRefusal = !state.canProposeFromPlans && state.templateOptions === undefined && plansUnavailable === templateUnavailable;
   const listHref = `/dashboard/affaires/${projectId}/takeoff?postes=liste#postes-a-mesurer`;
 
   return <div className="takeoff-prep-items">
@@ -51,7 +53,7 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId, select
       <label className="takeoff-prep-choice">
         <input type="radio" name={id} checked={!automatic} onChange={() => onChoose(false)} />
         <span><span className="font-medium">Utiliser une liste de postes</span>
-          <span className="takeoff-prep-choice-help block">{current ? current.origin : "Appliquer un gabarit ou préparer une liste avant la mesure."}</span>
+          {automatic && current && <span className="takeoff-prep-choice-help block">{current.origin}</span>}
         </span>
       </label>
     </div>}
@@ -65,9 +67,8 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId, select
       </li>}
       <li className="takeoff-prep-way">
         <div className="takeoff-prep-way-text">
-          <span className="font-medium">Proposée depuis les plans</span>
-          <span className="takeoff-prep-choice-help">{state.canProposeFromPlans
-            ? "Facultatif. Vous vérifiez les postes proposés avant le lancement." : plansUnavailable}</span>
+          <span className="font-medium">{sameRefusal ? "Depuis les plans ou un gabarit" : "Proposée depuis les plans"}</span>
+          {!state.canProposeFromPlans && <span className="takeoff-prep-choice-help">{plansUnavailable}</span>}
         </div>
         {state.canProposeFromPlans && <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11"
           aria-expanded={proposing} aria-controls={`${id}-propose`} onClick={() => setProposing((open) => !open)}>
@@ -80,22 +81,21 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId, select
           {save && <Button type="button" variant="outline" size="sm" onClick={save}>Enregistrer la préparation</Button>}
         </div>}
       </li>
-      <li className="takeoff-prep-way">
+      {!sameRefusal && <li className="takeoff-prep-way">
         <div className="takeoff-prep-way-text">
           <span className="font-medium">Un gabarit</span>
-          <span className="takeoff-prep-choice-help">{state.templateOptions !== undefined
-            ? "Les postes d’un gabarit de l’entreprise ou des vôtres, sans appel à l’IA." : templateUnavailable}</span>
+          {state.templateOptions === undefined && <span className="takeoff-prep-choice-help">{templateUnavailable}</span>}
         </div>
         {state.templateOptions !== undefined && <ApplyItemTemplateDialog projectId={projectId} options={state.templateOptions}
           unavailable={state.templateOptionsUnavailable} />}
-      </li>
+      </li>}
     </ul>
-    <p className="takeoff-prep-sign-line">
+    {current && <p className="takeoff-prep-sign-line">
       <StateSign kind={state.ready ? "validated" : "blocking"} />
-      <span>{current ? <>Liste retenue : {current.origin} · {plural(current.itemCount, "poste", "postes")} · {" "}
-        <Link href={listHref} className="text-primary underline underline-offset-2">Voir la liste</Link></> : "Appliquez un gabarit ou validez une liste de postes."}
-        {current && !state.ready && <span className="block text-warning">Cette liste ne couvre pas tout le périmètre. Validez une liste adaptée.</span>}</span>
-    </p>
+      <span>Liste retenue : {current.origin} · {plural(current.itemCount, "poste", "postes")} · {" "}
+        <Link href={listHref} className="text-primary underline underline-offset-2">Voir la liste</Link>
+        {!state.ready && <span className="block text-warning">Cette liste ne couvre pas tout le périmètre. Validez une liste adaptée.</span>}</span>
+    </p>}
     </>}
   </div>;
 }

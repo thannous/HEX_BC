@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
-import { KeyFigure } from "@/components/ui/key-figure";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { workspaceContent } from "@/components/workspace";
@@ -113,10 +112,17 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
   // The list knows a line by what is left to settle; once accepted, that is what it is here.
   const state = item.is_verified ? { word: "Acceptée", sign: "validated" as const } : targetedLineState(line);
   const fieldLabel = equipped ? "Surface réellement équipée" : toEnter ? "Quantité à saisir" : "Quantité";
+  const category = line.arrival ? TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category] : null;
+  // While typing, « Enregistrer » shows its own key.
+  const hint = equipped ? "Saisissez la surface équipée et le document ou le calcul qui la justifie."
+    : toEnter ? "Quantité absente du plan : saisissez-la ou confirmez-la (Entrée), puis justifiez-la."
+      : item.rules_stale ? "Règles à recalculer : appuyez sur Entrée, même sans changement."
+        : draft !== null ? "Échap annule." : null;
   const facts: DefinitionItem[] = [
-    ...(line.arrival ? [{ term: "Catégorie", value: TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category], mono: false }] : []),
+    // Most reasons, under « Raisons », open with their category: said once.
+    ...(category && !line.arrival?.reason.startsWith(category) ? [{ term: "Catégorie", value: category, mono: false }] : []),
     ...(item.source_file_name ? [{ term: "Plan", value: <OneLine>{item.source_file_name}</OneLine> }] : []),
-    ...(item.source_page !== null ? [{ term: "Page", value: `p. ${item.source_page}` }] : []),
+    ...(item.source_page !== null ? [{ term: "Page", value: String(item.source_page) }] : []),
   ];
   return (
     <>
@@ -133,17 +139,15 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
               {confidenceReasons.map((reason) => <li key={reason}>{reason}</li>)}
             </ul>
           ) : null}
-          <KeyFigure size="atelier" label={fieldLabel} value={quantity === "" ? "À saisir" : quantityText(item.quantity)}
-            unit={quantity === "" ? undefined : item.unit}
-            note={item.quantity_entry_category ? `Saisie : ${quantityEntryLabel(item.quantity_entry_category, item.quantity_entry_note)}` : undefined} />
         </header>
 
-        {/* The figure above names the field: its label is read, not shown twice. */}
+        {/* The field shows the line's quantity: no figure above repeats it. */}
         <div className="flex flex-col gap-1">
-          <label htmlFor={`targeted-quantity-${item.id}`} className="sr-only">{fieldLabel}</label>
+          <label htmlFor={`targeted-quantity-${item.id}`} className="text-xs font-medium text-foreground-secondary">{fieldLabel}</label>
           <div className="flex flex-wrap items-center gap-2">
             <Input id={`targeted-quantity-${item.id}`} ref={quantityRef} size="sm" inputMode="decimal" className="w-32 font-mono tabular-nums"
-              value={draft ?? quantity} readOnly={draft === null || disabled} aria-describedby={`targeted-quantity-hint-${item.id}`}
+              value={draft ?? quantity} placeholder="À saisir" readOnly={draft === null || disabled}
+              aria-describedby={hint ? `targeted-quantity-hint-${item.id}` : undefined}
               onFocus={() => { if (draft === null && !disabled) onStartEntry(); }}
               onChange={(event) => onDraft(event.target.value)}
               onBlur={(event) => onLeaveEntry(event.currentTarget.value)}
@@ -163,15 +167,10 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
               </Button>
             ) : null}
           </div>
-          <p id={`targeted-quantity-hint-${item.id}`} className="m-0 text-xs text-muted-foreground">
-            {equipped
-              ? "Saisissez la surface équipée et le document ou le calcul qui la justifie."
-              : toEnter
-                ? "Quantité absente du plan : saisissez-la ou confirmez-la (Entrée), puis justifiez-la."
-                : item.rules_stale
-                  ? "Règles à recalculer : appuyez sur Entrée, même sans changement."
-                  : "Entrée enregistre, Échap annule."}
-          </p>
+          {item.quantity_entry_category ? (
+            <p className="m-0 text-xs text-muted-foreground">Saisie : {quantityEntryLabel(item.quantity_entry_category, item.quantity_entry_note)}</p>
+          ) : null}
+          {hint ? <p id={`targeted-quantity-hint-${item.id}`} className="m-0 text-xs text-muted-foreground">{hint}</p> : null}
         </div>
 
         <DefinitionList items={facts} />
@@ -182,6 +181,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
           </div>
         ) : null}
 
+        {/* A doubt alone is said by the confidence at the top. */}
+        {detailScaleWarnings?.length || line.arrival || hypothesis || alternative || otherReasons.length || line.rule_failures.length ? (
         <section aria-label="Raisons" className={workspaceContent.section}>
           <h4 className={workspaceContent.sectionTitle}>Raisons</h4>
           {detailScaleWarnings?.length ? (
@@ -198,8 +199,6 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
           ) : null}
           {line.arrival || hypothesis || alternative ? (
             <p className="m-0 text-sm text-foreground-secondary">{line.arrival?.reason ?? (item.exclusion_reason ? exclusionReasonText(item.exclusion_reason) : null)}</p>
-          ) : line.tier === "uncertain" && !detailScaleWarnings?.length ? (
-            <p className="m-0 text-sm text-foreground-secondary">Confiance moyenne : contrôlez, puis acceptez (V) ou corrigez.</p>
           ) : null}
           {otherReasons.map((reason) => (
             <p key={reason} className="m-0 text-sm text-foreground-secondary">{APPLY_GUARD_REASON_LABELS[reason]}</p>
@@ -222,7 +221,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
               ))}
             </ul>
           ) : null}
-        </section>
+        </section>) : null}
 
         {guidance && guidance.kind !== "resolved" ? (
           <DuplicateGuidance guidance={guidance} unit={item.unit} alternative={alternative} disabled={disabled} jobId={jobId}

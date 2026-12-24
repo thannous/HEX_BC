@@ -6,7 +6,6 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { RegisterCard } from "@/components/ui/register-card";
 import { ASSEMBLIES_AWAITING_REVIEW_HREF, assemblyReviewWords } from "@/lib/estimates/assembly-review";
@@ -55,7 +54,7 @@ export default async function NotificationsPage({
       {/* What waits now, not a dated notice: it leaves the page once the ouvrages are validated. */}
       {awaitingReview > 0 && (
         <Alert variant="warning" className="mb-4" action={
-          <Link href={ASSEMBLIES_AWAITING_REVIEW_HREF} className={linkClassName}>{awaitingWords.open}</Link>
+          <Link href={ASSEMBLIES_AWAITING_REVIEW_HREF} className={linkClassName} aria-label={awaitingWords.open}>Ouvrir</Link>
         }>
           <p className="font-semibold">{awaitingWords.waiting}</p>
           <p>{awaitingWords.consequence}</p>
@@ -92,14 +91,11 @@ export default async function NotificationsPage({
               <li key={notice.id} id={notice.id} className={styles.row}>
                 <Icon aria-hidden="true" size={16} className={cn("mt-1 shrink-0", color)} />
                 <div className={styles.content}>
-                  <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                    <span>
-                      {pending > 0 && notice.outcome === "success" ? "Contrôle partiel"
-                        : notice.outcome === "success" && notice.pendingControls === null ? "Lecture terminée · contrôles à consulter"
-                        : TAKEOFF_COMPLETION_LABELS[notice.outcome]}
-                      {" · "}{notice.project?.name ?? "Affaire"}
-                    </span>
-                    {!notice.read_at && <Badge variant="info" size="sm">Non lue</Badge>}
+                  <h2 className="text-sm font-semibold">
+                    {pending > 0 && notice.outcome === "success" ? "Contrôle partiel"
+                      : notice.outcome === "success" && notice.pendingControls === null ? "Lecture terminée · contrôles à consulter"
+                      : TAKEOFF_COMPLETION_LABELS[notice.outcome]}
+                    {" · "}{notice.project?.name ?? "Affaire"}
                   </h2>
                   {pending > 0 && <p className={styles.detail}>
                     {pending === 1 ? "1 ouvrage à vérifier" : pending + " ouvrages à vérifier"} dans « Suivi des analyses ».

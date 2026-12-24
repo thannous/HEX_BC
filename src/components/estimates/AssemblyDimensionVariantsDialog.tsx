@@ -278,7 +278,6 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
                 <p className="text-sm text-muted-foreground">« À choisir » : sans choix, la ligne reste à 0 €.</p>
                 <InfoPopover label="Légende" title="Légende">
                   <p>Chaque article est remplacé par le même article dans la dimension cochée.</p>
-                  <p>« À choisir » : aucun article sûr. Laissée sans choix, la ligne est libre et signalée « sans prix de référence ».</p>
                   <p>
                     « Article du modèle, autre dimension » : l’article du modèle est gardé, il n’est pas dans cette dimension
                     (réduction, robinet d’une autre dimension). Vérifiez la case.
@@ -452,7 +451,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
                   </h3>
                   {choosingCell?.status === "other_dimension" ? (
                     <p className="text-xs text-muted-foreground">
-                      {`Article du modèle en ${(modelArticle ? articleDimension(modelArticle)?.label : null) ?? "une autre dimension"}, pas en ${proposal?.model.dimension?.label ?? ""} : gardez-le ou changez-le.`}
+                      {`Article du modèle en ${(modelArticle ? articleDimension(modelArticle)?.label : null) ?? "une autre dimension"}, pas en ${proposal?.model.dimension?.label ?? ""}.`}
                     </p>
                   ) : null}
                   {choosingCell && choosingCell.candidate_ids.length > 0 ? (

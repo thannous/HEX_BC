@@ -63,7 +63,7 @@ describe("Gabarit de postes de l’entreprise", () => {
     await screen.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
     await expect(screen.getByText("Brouillon enregistré.", { exact: true })).toBeVisible();
     await screen.getByRole("button", "Abandonner le brouillon", { exact: true }).click();
-    await expect(screen.getByText("Brouillon en cours", { exact: true })).toHaveCount(0);
+    await expect(screen.getByRole("button", "Abandonner le brouillon", { exact: true })).toHaveCount(0);
     if (!(await synonyms.isVisible())) await lavaboDetails.click();
     await expect(synonyms).toHaveValue("Vasque, Lave-mains");
     await expect(screen.getByRole("textbox", "Désignation du poste lavabo", { exact: true })).toHaveValue("Lavabo");
@@ -777,7 +777,7 @@ describe("Gabarits personnels de postes", () => {
     await expect(dialog.getByText("Ligne 7 : Désignation manquante.", exact)).toBeVisible();
     await expect(dialog.getByText("Ligne 10 : Même poste que la ligne 9 : regroupé.", exact)).toBeVisible();
     // The file has no column of base de mesure: each poste takes the one its unit gives, and the dialog says so.
-    await expect(dialog.getByText("4 postes lus dans 2 familles. 1 ligne en erreur non reprise. 1 doublon regroupé. Base de mesure déduite de l’unité pour 4 postes.", exact)).toBeVisible();
+    await expect(dialog.getByText("4 postes lus dans 2 familles. Base de mesure déduite de l’unité pour 4 postes.", exact)).toBeVisible();
     await dialog.getByRole("button", "Reprendre 4 postes", exact).click();
     await expect(dialog).toHaveCount(0);
 

@@ -83,9 +83,7 @@ function OrderSendDialog({
     if (inFlight.current) return;
     setError(null);
     if (!recipient.trim()) {
-      setError(supplierName
-        ? `${supplierName} n’a pas d’adresse e-mail : saisissez le destinataire, ou renseignez l’adresse sur la fiche du fournisseur.`
-        : "Saisissez l’adresse e-mail du destinataire.");
+      setError("Saisissez l’adresse e-mail du destinataire.");
       return;
     }
     if (!subject.trim()) {
@@ -127,7 +125,8 @@ function OrderSendDialog({
         <DialogHeader>
           <DialogTitle>Envoyer le bon {reference} au fournisseur</DialogTitle>
           <DialogDescription>
-            Pièce jointe : {attachmentFilename}. Le bon passera à « Envoyée » dès l’acceptation du message.
+            Pièce jointe : {attachmentFilename}.
+            {routing === "unconfigured" ? null : " Le bon passera à « Envoyée » dès l’acceptation du message."}
           </DialogDescription>
         </DialogHeader>
         {routing === "redirect" ? (
@@ -182,7 +181,8 @@ export function OrderSendHistory({ sends }: Readonly<{ sends: PurchaseOrderSendR
     <ul aria-label="Envois au fournisseur" className="flex flex-col gap-1 text-sm text-muted-foreground">
       {sends.map((send) => (
         <li key={send.id} data-send-status={send.status}
-          className={send.status === "unconfirmed" || send.status === "failed" ? "text-warning" : undefined}>
+          // Whatever did not reach the supplier: refused, unconfirmed, or sent to the test mailbox.
+          className={send.status === "unconfirmed" || send.status === "failed" || send.redirected ? "text-warning" : undefined}>
           {describeSend(send)}
         </li>
       ))}

@@ -1227,9 +1227,9 @@ offerTest("PDFL7 interrupted post-freeze read blocks stale writes and recovers p
   expect(totals(before.version)).toEqual([2000, 400, 2400]);
   await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
   const toggle = ui.screen.getByTestId("estimate-page-toolbar-autosave-toggle");
-  const restoreAutoSave = !((await toggle.textContent()) ?? "").includes("Désactivée");
+  const restoreAutoSave = (await toggle.getAttribute("aria-checked")) === "true";
   if (restoreAutoSave) await toggle.click();
-  await expect(toggle).toContainText("Désactivée");
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
   await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
   const title = `${ui.army.runPrefix}-PDFL7-pending-title`;
   await ui.screen.getByTestId("estimate-line-title-input").fill(title);

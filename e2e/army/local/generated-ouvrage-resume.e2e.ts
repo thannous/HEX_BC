@@ -380,7 +380,6 @@ generatedTest("GR02 paginates all 21 owned drafts in stable order and rejects an
   await screen.getByRole("button", "Charger la suite", { exact: true }).tap();
   await expect(screen.getByTestId(/^generated-ouvrage-draft-/)).toHaveCount(21);
   expect(await listedIds(browser)).toEqual(generated.fixture.paginationOrder);
-  await expect(screen.getByText("Tous les brouillons disponibles sont affichés.", { exact: true })).toBeVisible();
   await expect(screen.getByRole("button", "Charger la suite", { exact: true })).toHaveCount(0);
   const next = await replayAction(browser, call, { versionId: s.versionId, cursor: first.result.data!.nextCursor });
   expect(idsFromPage(next.result)).toEqual(generated.fixture.paginationOrder.slice(20));
@@ -567,7 +566,7 @@ generatedTest("GR05 preserves received pages and retries real list and resume re
   await screen.getByRole("button", "Charger la suite", { exact: true }).tap();
   await expect.poll(() => intercepted.filter((entry) => entry.mode === "next503").length).toBe(1);
   expect(await listedIds(browser)).toEqual(generated.fixture.paginationOrder.slice(0, 20));
-  await expect(screen.getByText("Tous les brouillons disponibles sont affichés.", { exact: true })).toHaveCount(0);
+  await expect(screen.getByRole("button", "Réessayer", { exact: true })).toBeVisible();
   mode = "pass";
   await screen.getByRole("button", "Réessayer", { exact: true }).tap();
   await expect(screen.getByTestId(/^generated-ouvrage-draft-/)).toHaveCount(21);

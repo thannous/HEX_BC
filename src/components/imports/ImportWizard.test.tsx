@@ -219,6 +219,7 @@ describe("the header row of a workbook", () => {
       />,
     );
     expect(screen.getByLabelText("Ligne d’en-tête (ligne du tableau)")).toBeInTheDocument();
-    expect(screen.getByText(/numéro de la ligne du tableau qui contient les noms de colonnes/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Ligne d’en-tête (ligne du tableau)"))
+      .toHaveAccessibleDescription("Comptée depuis la première ligne remplie. Vide : détection automatique.");
   });
 });

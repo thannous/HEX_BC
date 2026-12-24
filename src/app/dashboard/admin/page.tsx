@@ -29,7 +29,8 @@ type HubCardProps = {
   href: string;
   icon: React.ReactNode;
   title: string;
-  description: string;
+  /** What the page holds, only where its title does not say it. */
+  description?: string;
   tone?: "default" | "danger";
 };
 
@@ -37,7 +38,7 @@ function HubCard({ href, icon, title, description, tone = "default" }: HubCardPr
   return (
     <Link
       href={href}
-      className="flex min-w-0 items-start gap-4 rounded-card border border-border bg-surface p-4 transition-colors duration-150 hover:bg-surface-subtle active:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+      className="flex min-w-0 items-center gap-4 rounded-card border border-border bg-surface p-4 transition-colors duration-150 hover:bg-surface-subtle active:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
     >
       <div
         aria-hidden="true"
@@ -50,7 +51,7 @@ function HubCard({ href, icon, title, description, tone = "default" }: HubCardPr
       </div>
       <div className="min-w-0">
         <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
       </div>
     </Link>
   );
@@ -96,19 +97,16 @@ export default async function AdminHubPage() {
             href="/dashboard/tenants"
             icon={<MonitorIcon strokeWidth={1.75} />}
             title="Organisation et membres"
-            description="Membres, rôles, organisation par défaut"
           />
           <HubCard
             href="/dashboard/admin/roles"
             icon={<ShieldCheckIcon strokeWidth={1.75} />}
             title="Rôles et permissions"
-            description="Droits des quatre profils sur les affaires"
           />
           <HubCard
             href="/dashboard/admin/currencies"
             icon={<CoinsIcon strokeWidth={1.75} />}
             title="Taux de change"
-            description="Parités des devis multidevises"
           />
           <HubCard
             href="/dashboard/admin/calc-policy"
@@ -132,7 +130,6 @@ export default async function AdminHubPage() {
             href="/dashboard/profile/cgv"
             icon={<FileTextIcon strokeWidth={1.75} />}
             title="Conditions générales de vente"
-            description="CGV jointes aux devis"
           />
           <HubCard
             href="/dashboard/admin/client-mail"
@@ -153,13 +150,11 @@ export default async function AdminHubPage() {
             href="/dashboard/admin/suggestion-learning"
             icon={<SparklesIcon strokeWidth={1.75} />}
             title="Apprentissage des suggestions"
-            description="Corrections retenues et seuils"
           />
           <HubCard
             href="/dashboard/admin/anomaly-history"
             icon={<ShieldAlertIcon strokeWidth={1.75} />}
             title="Historique des anomalies"
-            description="Devis concernés et résolution"
           />
           <HubCard
             href="/dashboard/admin/rules"
@@ -171,7 +166,6 @@ export default async function AdminHubPage() {
             href="/dashboard/admin/flags"
             icon={<FlagIcon strokeWidth={1.75} />}
             title="Fonctionnalités"
-            description="Modules actifs et réglages"
           />
         </HubSection>
 
@@ -193,7 +187,6 @@ export default async function AdminHubPage() {
               href="/dashboard/admin/takeoff/metrics"
               icon={<ChartLineIcon strokeWidth={1.75} />}
               title="Suivi des métrés"
-              description="Volumes, coûts et fiabilité"
             />
           </HubSection>
         ) : null}

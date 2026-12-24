@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { CircleCheckIcon, CloudUploadIcon, XIcon } from "lucide-react";
 
@@ -43,19 +43,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
   const [dragActive, setDragActive] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
-  const [successCount, setSuccessCount] = useState(0);
   const [announcement, setAnnouncement] = useState("");
-
-  const clearSuccess = useCallback(() => {
-    setSuccessCount(0);
-  }, []);
-
-  useEffect(() => {
-    if (successCount > 0) {
-      const timer = setTimeout(clearSuccess, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [successCount, clearSuccess]);
 
   function generateId() {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
@@ -215,7 +203,6 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
     setIsUploading(false);
 
     if (successfulUploads > 0) {
-      setSuccessCount(successfulUploads);
       setAnnouncement(`${plural(successfulUploads, "fichier envoyé", "fichiers envoyés")}.`);
       await mutate(apiUrl);
       onUploadComplete?.();
@@ -387,9 +374,6 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
                 </div>
 
                 <div className="flex items-center">
-                  {item.status === "success" ? (
-                    <CircleCheckIcon aria-hidden="true" className="size-5 text-success" />
-                  ) : null}
                   {item.status === "pending" || item.status === "error" ? (
                     <IconButton
                       label={`Retirer ${item.customName}`}
@@ -417,12 +401,6 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
             </Button>
           ) : null}
         </div>
-      ) : null}
-
-      {successCount > 0 ? (
-        <Alert variant="success" className="mt-6">
-          {successCount} fichier{successCount > 1 ? "s" : ""} ajouté{successCount > 1 ? "s" : ""} avec succès
-        </Alert>
       ) : null}
 
       {globalError ? (

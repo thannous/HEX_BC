@@ -50,7 +50,8 @@ export function ProductsQuickFilters({
         label: filter.label,
         count: counters ? filter.count(counters) : undefined,
         active: isQuickFilterActive(filter, filterValues[filter.key]),
-      }))}
+      // Nothing to show behind a zero; an active filter keeps its way out.
+      })).filter(({ count, active }) => count !== 0 || active)}
       onToggle={(id, active) => {
         const filter = QUICK_FILTERS.find((candidate) => `${candidate.key}:${candidate.value}` === id);
         if (filter) onToggle(filter, active);

@@ -170,12 +170,7 @@ export function ImportWizardFileStageSection({
             <FileStagePanel
               tone="primary"
               icon={<CheckIcon />}
-              title={
-                <>
-                  {selectedFile.name}
-                  <span className="ml-2 text-xs font-normal text-success">Format valide</span>
-                </>
-              }
+              title={selectedFile.name}
               status={
                 <p className="flex items-center gap-2 text-primary" role="status">
                   <Loader2Icon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
@@ -272,10 +267,7 @@ export function ImportWizardFileStageSection({
             >
               {detectedHeaders.length > 0 ? (
                 <div className="mt-4 border-t border-success-border pt-4">
-                  <p className="mb-2 text-xs font-medium text-foreground-secondary">
-                    Colonnes détectées :
-                  </p>
-                  <div className="flex flex-wrap gap-2">
+                  <div role="group" aria-label="Colonnes détectées" className="flex flex-wrap gap-2">
                     {detectedHeaders.slice(0, 12).map((header) => (
                       <Badge key={header} variant="outline" size="sm" className="max-w-full">
                         <span className="truncate">{header}</span>
@@ -313,8 +305,7 @@ export function ImportWizardFileStageSection({
             >
               <div className="mt-4 border-t border-warning-border pt-4">
                 <p id="header-row-hint" className="mb-2 text-xs text-foreground-secondary">
-                  Indiquez le numéro de la ligne du tableau qui contient les noms de colonnes, compté depuis la
-                  première ligne remplie. Vide : détection automatique.
+                  Comptée depuis la première ligne remplie. Vide : détection automatique.
                 </p>
                 <div className="flex flex-wrap items-end gap-4">
                   <div className="w-32">

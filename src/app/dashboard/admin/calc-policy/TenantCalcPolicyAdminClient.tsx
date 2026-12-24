@@ -30,7 +30,7 @@ const FIELD_ORDER: readonly { field: TenantCalcDefaultsField; suffix: string }[]
   { field: "changeReason", suffix: "reason" },
 ];
 
-const SAVED_MESSAGE = "Réglages enregistrés. Coefficients : prochains devis ; TVA : dès le prochain gel.";
+const SAVED_MESSAGE = "Réglages enregistrés.";
 
 const LAST_CHANGE_FORMAT = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "short",
@@ -108,7 +108,8 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
     const parsed = parseTenantCalcDefaultsForm(form);
     if (!parsed.ok) {
       showErrors(parsed.errors);
-      setStatus({ kind: "danger", message: "Corrigez les champs signalés." });
+      // Each refused field says why, and the first one takes the focus.
+      setStatus(null);
       return;
     }
     startTransition(async () => {
@@ -140,24 +141,18 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
 
         <form
           noValidate
-          aria-labelledby={`${fieldId}-defaults`}
+          aria-label="Coefficients par défaut et TVA autorisée"
           onSubmit={handleSubmit}
           data-slot="card" className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-surface p-card"
         >
-          <div>
-            <h2 id={`${fieldId}-defaults`} className="text-lg leading-snug font-semibold text-foreground">
-              Coefficients par défaut et TVA autorisée
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Pour les nouveaux devis ; les devis existants gardent leurs coefficients.
-            </p>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Pour les nouveaux devis ; les devis existants gardent leurs coefficients.
+          </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
               id={`${fieldId}-fo`}
               field="saleCoefficientFo"
               label="Coefficient de vente FO par défaut"
-              hint="Supérieur à 0, 10 au plus, 4 décimales au plus."
               value={form.saleCoefficientFo}
               error={errors.saleCoefficientFo}
               disabled={isPending}
@@ -167,7 +162,6 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
               id={`${fieldId}-mo`}
               field="saleCoefficientMo"
               label="Coefficient de vente MO par défaut"
-              hint="Supérieur à 0, 10 au plus, 4 décimales au plus."
               value={form.saleCoefficientMo}
               error={errors.saleCoefficientMo}
               disabled={isPending}

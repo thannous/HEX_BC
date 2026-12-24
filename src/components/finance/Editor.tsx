@@ -203,10 +203,8 @@ function InvoicePreview({ invoice }: { invoice: Invoice | undefined }) {
         <Field label="Retenue sur le TTC (%)" name="retention" value={invoice?.retention ?? 0} required />
         <Field label="Déjà encaissé hors retenue (€)" name="paid" value={invoice?.paid ?? 0} required />
       </Group>
-      <p className="mt-4 rounded-control bg-muted p-4 text-sm tabular-nums" aria-live="polite">
-        {a
-          ? "Net à payer · " + eur(a.gross) + " TTC − " + eur(a.retained) + " de retenue = " + eur(a.net)
-          : "Renseignez le montant HT et les taux."}
+      <p className="mt-4 rounded-control bg-muted p-4 text-sm tabular-nums empty:hidden" aria-live="polite">
+        {a && "Net à payer · " + eur(a.gross) + " TTC − " + eur(a.retained) + " de retenue = " + eur(a.net)}
       </p>
     </div>
   );
@@ -257,7 +255,7 @@ function Fields({ edit, plan, numbers }: { edit: Edit; plan: Plan; numbers: Docu
           <Field label="Montant déduit du solde TTC (€)" name="value" value={edit.item?.value} required />
         </Group>
         <p className={muted}>
-          Montant net imputé au solde client. La retenue et le marché signé ne changent pas.
+          La retenue et le marché signé ne changent pas.
         </p>
       </>
     );
@@ -303,7 +301,7 @@ function Fields({ edit, plan, numbers }: { edit: Edit; plan: Plan; numbers: Docu
       {edit.kind === "invoices" ? (
         <>
           <InvoicePreview invoice={edit.item} />
-          <Group title="Suivi du règlement · sans émission ni envoi">
+          <Group title="Suivi du règlement">
             <Choice
               label="État"
               name="state"
@@ -481,12 +479,9 @@ export function Editor({
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{titles[edit.kind]}</DialogTitle>
-          {(example || edit.kind === "company") && (
+          {edit.kind === "company" && (
             <DialogDescription>
-              {example
-                ? "Exemple fictif · Numéros simulés et modifications temporaires."
-                : "Données réservées aux administrateurs de votre société."}{" "}
-              {edit.kind === "company" ? "Laissez vides les données inconnues." : ""}
+              {example ? "" : "Données réservées aux administrateurs de votre société. "}Laissez vides les données inconnues.
             </DialogDescription>
           )}
         </DialogHeader>

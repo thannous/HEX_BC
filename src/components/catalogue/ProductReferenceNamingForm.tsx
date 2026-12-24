@@ -74,7 +74,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
       setStatus({
         kind: "success",
         message: result.naming.enabled
-          ? "Nomenclature enregistrée pour les prochaines fiches."
+          ? "Nomenclature enregistrée."
           : "Nomenclature enregistrée et désactivée : les nouvelles fiches reçoivent un numéro automatique.",
       });
     });
@@ -97,7 +97,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
             </InfoPopover>
           </div>
           <p className="text-sm text-muted-foreground">
-            Pour les nouveaux articles. Une référence déjà attribuée ne change jamais.
+            Une référence déjà attribuée ne change jamais.
           </p>
         </div>
         {!available ? (
@@ -146,16 +146,16 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
                     spellCheck={false}
                     maxLength={100}
                     aria-invalid={error ? true : undefined}
-                    aria-describedby={`${inputId}-hint`}
+                    aria-describedby={error || example ? `${inputId}-hint` : undefined}
                     value={naming.patterns[family]}
                     onChange={(event) => {
                       setNaming({ ...naming, patterns: { ...naming.patterns, [family]: event.currentTarget.value } });
                       setStatus(null);
                     }}
                   />
-                  <FieldDescription id={`${inputId}-hint`} className="text-xs">
-                    {error ?? (example ? <>Exemple : <span className="font-mono">{example}</span></> : "Corrigez ce qui est signalé pour voir un exemple.")}
-                  </FieldDescription>
+                  {error || example ? <FieldDescription id={`${inputId}-hint`} className="text-xs">
+                    {error ?? <>Exemple : <span className="font-mono">{example}</span></>}
+                  </FieldDescription> : null}
                 </div>
               );
             })}
@@ -176,7 +176,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
                     <thead>
                       <tr>
                         <th scope="col">{group.label}</th>
-                        <th scope="col" className="w-32">Abréviation</th>
+                        <th scope="col" className="w-32"><span className="sr-only">Abréviation</span></th>
                       </tr>
                     </thead>
                     <tbody>
@@ -212,7 +212,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
               </ul>
             ) : null}
             <p className="text-xs text-muted-foreground">
-              Chaque abréviation est unique dans son tableau. Une nuance d’inox (304L, 316L) s’écrit telle quelle.
+              Une nuance d’inox (304L, 316L) s’écrit telle quelle.
             </p>
           </div>
 

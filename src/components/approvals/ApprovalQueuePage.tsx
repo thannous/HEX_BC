@@ -115,9 +115,7 @@ export function ApprovalQueuePage({
   }, [initialOnlyExceptions, onlyExceptions, updateParams]);
 
   const count = initialData.length;
-  const countLabel = onlyExceptions
-    ? `${count} affaire${count !== 1 ? "s" : ""} avec exception en attente de revue`
-    : `${count} affaire${count !== 1 ? "s" : ""} en attente de revue`;
+  const countLabel = `${count} affaire${count !== 1 ? "s" : ""}`;
 
   return (
     <div>

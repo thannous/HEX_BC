@@ -290,7 +290,7 @@ export function ImportBatchesPanel({ batches, draftsHref, shown, bare = false }:
             <li key={batch.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
               <div className="min-w-0 flex-1 basis-64 space-y-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                  <span>{articles ? "Articles en brouillon" : "Références fournisseur"}</span>
+                  <span>{articles ? "Articles" : "Références fournisseur"}</span>
                   <span className="font-normal text-muted-foreground">{MOMENT.format(new Date(batch.created_at))}</span>
                   {batch.undone_at ? (
                     <Badge variant="neutral" size="sm">{batch.total > 0 ? `Annulé, ${formatCount(batch.total)} ${kept}` : "Annulé"}</Badge>
@@ -298,11 +298,17 @@ export function ImportBatchesPanel({ batches, draftsHref, shown, bare = false }:
                   {undoInProgress ? <Badge variant="neutral" size="sm">Annulation en cours</Badge> : null}
                 </p>
                 <p className="text-xs text-muted-foreground wrap-anywhere">
-                  {batch.source_name ? `${batch.source_name} · ` : ""}
-                  {`${formatCount(batch.total)} ${articles ? plural(batch.total, "article", "articles") : plural(batch.total, "référence", "références")}`}
-                  {batch.total > 0 && batch.open === batch.total
-                    ? (articles ? " en brouillon" : " à vérifier")
-                    : `, dont ${formatCount(batch.open)} ${articles ? "encore en brouillon" : "à vérifier"}`}
+                  {batch.source_name}
+                  {/* What an undone import kept reads in its badge. */}
+                  {batch.undone_at && batch.open === 0 ? null : (
+                    <>
+                      {batch.source_name ? " · " : ""}
+                      {`${formatCount(batch.total)} ${articles ? plural(batch.total, "article", "articles") : plural(batch.total, "référence", "références")}`}
+                      {batch.open === 0 ? "" : batch.open === batch.total
+                        ? (articles ? " en brouillon" : " à vérifier")
+                        : `, dont ${formatCount(batch.open)} ${articles ? "encore en brouillon" : "à vérifier"}`}
+                    </>
+                  )}
                 </p>
               </div>
               {batch.undone_at && batch.open === 0 ? null : (

@@ -188,7 +188,7 @@ armyTest("CAT05 the products table shows the columns a person chooses, keeps the
   await ui.screen.getByRole("button", "Colonnes", { exact: true }).click();
   await ui.screen.getByRole("menuitem", "Rétablir les colonnes par défaut", { exact: true }).click();
   await expect(table.getByRole("columnheader", "Matière", { exact: true })).toHaveCount(0);
-  for (const name of ["Prix de référence", "État du prix"]) await expect(table.getByRole("columnheader", name, { exact: true })).toHaveCount(1);
+  await expect(table.getByRole("columnheader", "Prix de référence", { exact: true })).toHaveCount(1);
   // A phone leaves the characteristics out so that the list fits its region; a wider screen shows them.
   await expect(table.getByRole("columnheader", "Caractéristiques", { exact: true })).toBeHidden();
   await ui.browser.setViewport({ width: 1280, height: 900 });

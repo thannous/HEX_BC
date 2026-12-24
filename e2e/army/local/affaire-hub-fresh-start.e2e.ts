@@ -17,7 +17,7 @@ import { switchToExpertMode } from "./engine-v3-editor-support";
 //      (`isAffaireFreshStartState`) : ni résumé financier, ni chronologie, ni registre, ni approbation.
 //  H2  Même démarrage quand la V2 vierge est une v3 : l'avis de sa marge indisponible (« … : V2. ») n'apparaît pas.
 // Gardes : sans ligne dans aucune version, le démarrage reste, même avec deux versions (HFS03) ; hors démarrage,
-// l'analyse de marge ne lit toujours que la version courante (H3, option C écartée) et le badge « Étape 1 sur 6 · Dossier »
+// l'analyse de marge ne lit toujours que la version courante (H3, option C écartée) et l'étape « Ajoutez le dossier de consultation »
 // suit les seuls documents (H4, non tranché). Chaque parcours utilise un propriétaire dédié en mode Expert,
 // qui affiche la carte de marge.
 // Parcours qui capturent : sans la session de campagne restaurée (engine-v3-creators.e2e.ts), une sélection faite
@@ -35,7 +35,7 @@ const pricedLine = (army: ArmyState) => ({
 
 /**
  * The hub's cards, the margin card's content and the timeline's count (`null` for an absent card), plus its entry
- * facts: the « Étape 1 sur 6 · Dossier » badge, the header's « Éditer Vn » link and the manual path's target version.
+ * facts: the « Ajoutez le dossier de consultation » step, the header's « Éditer Vn » link and the manual path's target version.
  */
 async function readHub(ui: Ui, projectId: string) {
   // The workbench shows one domain at a time: « Vue d’ensemble » holds the entry facts (its steps, the fresh start's
@@ -55,7 +55,7 @@ async function readHub(ui: Ui, projectId: string) {
       .find((node) => node.getClientRects().length > 0 && ["Continuer en manuel", "Ouvrir le chiffrage"].includes(text(node)));
     return {
       // The dossier's full first step, mounted out of sight behind the overview, only in the fresh start.
-      newAffaire: text(document.querySelector("main")).includes("Étape 1 sur 6 · Dossier"),
+      newAffaire: text(document.querySelector("main")).includes("Ajoutez le dossier de consultation"),
       manualVersionId: manualLink?.getAttribute("href")?.match(/\/estimates\/([0-9a-f-]{36})\//i)?.[1] ?? null,
     };
   });
@@ -119,7 +119,7 @@ type Versions = Awaited<ReturnType<typeof storedVersions>>;
 /** The pricing part of a hub read, asserted exactly. */
 const pricing = ({ cards, margin, versionCount, editLink }: HubRead) => ({ cards, margin, versionCount, editLink });
 
-/** A hub read with its entry facts: the « Étape 1 sur 6 · Dossier » badge and the version (1, 2) the manual path opens. */
+/** A hub read with its entry facts: the « Ajoutez le dossier de consultation » step and the version (1, 2) the manual path opens. */
 const withEntry = (read: HubRead, versions: Versions) => ({
   ...pricing(read), newAffaire: read.newAffaire,
   manual: versions.find((version) => version.id === read.manualVersionId)?.versionNumber ?? null,

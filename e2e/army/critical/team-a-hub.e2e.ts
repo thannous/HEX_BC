@@ -26,7 +26,7 @@ armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF",
   // The overview keeps its board: the pieces' step current, in small, never the dossier's full step.
   await app.open(`/dashboard/affaires/${estimate.projectId}?view=overview`);
   const board = screen.getByRole("region", "Du plan au prix", { exact: true });
-  await expect(board.getByRole("heading", "Ajouter les pièces", { exact: true })).toBeVisible();
+  await expect(board.getByRole("group", "Ajouter les pièces", { exact: true })).toBeVisible();
   await expect(board.getByRole("button", "Ajouter des pièces", { exact: true })).toBeVisible();
   await expect(board.getByRole("button", "Choisir dans Drive", { exact: true })).toBeVisible();
   await expect(board.getByRole("link", "Continuer en manuel", { exact: true }))
@@ -35,7 +35,7 @@ armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF",
   // The dossier holds the full step.
   await app.open(`/dashboard/affaires/${estimate.projectId}?view=dossier`);
   await expect(screen.getByRole("heading", "Ajoutez le dossier de consultation", { exact: true })).toBeVisible();
-  await expect(screen.getByText("Étape 1 sur 6 · Dossier", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("list", "Étapes de l'affaire", { exact: true }).getByRole("listitem")).toHaveCount(6);
   // Both sources sit side by side in the next step: no separate Drive block, no export of the empty V1 in the header.
   await expect(screen.getByRole("button", "Sélectionner les fichiers depuis l'ordinateur", { exact: true })).toBeVisible();
   await expect(screen.getByRole("button", "Choisir dans Drive", { exact: true })).toBeVisible();
@@ -219,12 +219,12 @@ async function pricedDraftWithoutPdf({ app, browser, army }: ArmyUi, label: stri
   return { estimate, projectName, blockingKeys };
 }
 
-/** The blockers a send-blocked list names: title, then description, for each. */
+/** The blockers a send-blocked list names: the title of each, then its description when it says more. */
 const namedBlockers = (browser: ArmyUi["browser"]) => browser.evaluate(() => Array.from(
   document.querySelectorAll("[aria-label='Points bloquant l’envoi'] > li"),
   (item) => Array.from(item.querySelectorAll("p"), (line) => line.textContent?.trim() ?? ""),
 ));
-const MISSING_PDF = ["PDF absent", "Générez le PDF avant l’envoi."];
+const MISSING_PDF = ["PDF absent"];
 
 /** Confirms the PDF layout dialog the blocker's « Générer le PDF » opens. */
 async function generatePdfFromDialog(screen: ArmyUi["screen"]) {

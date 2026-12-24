@@ -217,14 +217,6 @@ export function useAffaireRegisterCardController({
         form.scopeLabel.trim().length > 0) ||
       ((form.scopeType === "lot" || form.scopeType === "line") &&
         form.scopeId.trim().length > 0));
-  const formHint =
-    form.scopeType === "project"
-      ? null
-      : form.scopeType === "lot"
-        ? "Choisissez le lot concerné."
-        : form.scopeType === "line"
-          ? "Choisissez la ligne concernée."
-          : "Renseignez une référence et un libellé.";
   const formReadinessMessage =
     form.text.trim().length === 0
       ? "Décrivez le point."
@@ -241,7 +233,7 @@ export function useAffaireRegisterCardController({
   async function handleCreateEntry() {
     startMutationTransition(async () => {
       try {
-        const result = accepted(await createAffaireRegisterEntryAction({
+        accepted(await createAffaireRegisterEntryAction({
           projectId,
           versionId,
           kind: form.kind,
@@ -267,10 +259,7 @@ export function useAffaireRegisterCardController({
           sourceFileName: "",
         }));
         setIsFormExpanded(false);
-        toast.success({
-          title: "Entrée ajoutée",
-          description: `${AFFAIRE_REGISTER_KIND_LABELS[result.entry.kind]} enregistrée dans le registre.`,
-        });
+        toast.success({ title: "Entrée ajoutée" });
         router.refresh();
       } catch (error) {
         toast.error({
@@ -321,10 +310,7 @@ export function useAffaireRegisterCardController({
           }));
         }
         const feedback = resolveTransitionFeedback(transition);
-        toast.success({
-          title: feedback.toastTitle,
-          description: feedback.toastDescription,
-        });
+        toast.success({ title: feedback.toastTitle });
         resetTransitionDialog();
         router.refresh();
       } catch (error) {
@@ -441,7 +427,6 @@ export function useAffaireRegisterCardController({
     isFormExpanded,
     scopeHelpMessage,
     canCreateEntry,
-    formHint,
     formReadinessMessage,
     applyFilters,
     resetFilters,

@@ -187,7 +187,7 @@ if (!existsSync(liveProbePath)) test("MRIA01 the photo of a material request is 
     await openOriginal();
     const original = screen.getByRole("dialog", "Original de la demande", { exact: true });
     // No photo, no reading to offer.
-    await expect(original.getByText("Aucune pièce jointe.", { exact: true })).toBeVisible();
+    await expect(original.getByRole("button", "Joindre des fichiers", { exact: true })).toBeVisible();
     await expect(original.getByRole("button", "Analyser la photo avec l’IA", { exact: true })).toHaveCount(0);
 
     // A 1x1 PNG, generated here: no real photograph in a public repository.

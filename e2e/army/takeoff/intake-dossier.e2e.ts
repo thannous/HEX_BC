@@ -37,7 +37,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   };
   // An empty dossier's overview: its pieces' step in small, the dossier's upload (and its messages) beside it.
   await app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
-  await expect(screen.getByRole("region", "Du plan au prix", { exact: true }).getByRole("heading", "Ajouter les pièces", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("region", "Du plan au prix", { exact: true }).getByRole("group", "Ajouter les pièces", { exact: true })).toBeVisible();
   // The upload's input reads its files only once React handles it: an earlier choice is lost.
   await waitForHydration(browser);
   const upload = browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first();
@@ -209,7 +209,8 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   const filters = preparation.getByRole("button", /^Filtres, zones et exclusions/);
   if (await filters.getAttribute("aria-expanded") !== "true") await filters.click();
   const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
-  const retainedContour = scope.getByRole("list", "Contours retenus", { exact: true }).getByRole("listitem");
+  const zones = preparation.getByRole("region", "Zones délimitées sur plan", { exact: true });
+  const retainedContour = zones.getByRole("list").getByRole("listitem");
   await expect(retainedContour).toBeVisible();
   await expect(retainedContour).toContainText("Atelier · À mesurer");
   const thumbnail = scope.getByRole("button", /^Agrandir le tracé de Atelier/);
@@ -224,7 +225,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   }), { timeout: 45_000 }).toBe(true);
   await thumbnail.focus();
   await app.screenshot("intake-perimetre-retenu");
-  await scope.getByRole("button", "Voir le tracé de Atelier, page 1", { exact: true }).click();
+  await zones.getByRole("button", "Modifier la zone Atelier", { exact: true }).click();
   await expect(screen.getByRole("dialog", "Délimiter une zone sur le plan", { exact: true }).getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
   await browser.keyboard.press("Escape");
   await preparation.getByRole("button", "Revoir le brief", { exact: true }).click();

@@ -48,7 +48,6 @@ function ImposedPuSummary({ summary }: { summary: NonNullable<ImportFlowLinesPre
       <p className="text-foreground">
         {`${countLines(summary.imposedLines)} avec un PU imposé · ${countLines(summary.withoutPuLines)} sans PU, créée${
           summary.withoutPuLines > 1 ? "s" : ""} « Non chiffrée »`}
-        {summary.reserveLines > 0 ? ` · ${countLines(summary.reserveLines)} en réserve` : ""}
         {summary.statusLines > 0
           ? ` · ${countLines(summary.statusLines)} au statut lu dans le fichier (Inclus, PM, HL, SO ou NC)`
           : ""}
@@ -58,13 +57,11 @@ function ImposedPuSummary({ summary }: { summary: NonNullable<ImportFlowLinesPre
           {`Total HT des PU imposés : ${formatEurosFromCents(summary.imposedTotalHtCents)}`}
         </p>
         <InfoPopover size="sm" label="Aide : calcul du total" title="Calcul du total">
-          Quantité × PU imposé, arrondi au centime par ligne, avant remise et arrondi commercial. Une ligne sans PU reste
-          « Non chiffrée », jamais à 0 €.
+          Quantité × PU imposé, arrondi au centime par ligne, avant remise et arrondi commercial.
         </InfoPopover>
       </div>
       {summary.zeroPuLines > 0 ? (
         <Alert variant="warning">
-          <AlertTitle>PU à 0 lu comme vide</AlertTitle>
           <AlertDescription>
             {`${countLines(summary.zeroPuLines)} ${summary.zeroPuLines > 1 ? "portent" : "porte"} un PU de vente à 0 : ${
               summary.zeroPuLines > 1 ? "elles sont créées" : "elle est créée"} « Non chiffrée », pas à 0 €. Ligne${
@@ -274,9 +271,7 @@ export function ImportLinesPreview({
     >
       <div>
         <h2 id="import-lines-preview-title" className="text-sm font-semibold text-foreground">
-          {imposedPu
-            ? "Lignes importées : PU imposés, heures, paramètres et contrôles"
-            : "Lignes importées : heures, paramètres et contrôles"}
+          Lignes importées
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
           {preview.validLineCount} ligne{preview.validLineCount > 1 ? "s" : ""} prête
@@ -311,10 +306,10 @@ export function ImportLinesPreview({
           </h3>
           <p className="text-xs text-muted-foreground">
             {isV3
-              ? "Heures par unité : le total suit la quantité."
+              ? "Le total suit la quantité."
               : hours.convertedLines > 0
-                ? "Heures par unité multipliées par la quantité à l’import. Une quantité modifiée ensuite ne change pas les heures."
-                : "Heures totales de la ligne : elles ne changent pas avec la quantité."}
+                ? "Une quantité modifiée après l’import ne change pas les heures."
+                : "Elles ne changent pas avec la quantité."}
             {` Total : ${formatDecimal(hours.totalLineHours)} h sur ${hours.linesWithHours} ligne${hours.linesWithHours > 1 ? "s" : ""}.`}
           </p>
           <div className="table-scroll overflow-x-auto" role="region" aria-label="Heures MO importées" tabIndex={0}>
@@ -457,11 +452,6 @@ export function ImportLinesPreview({
             {unitPriceChecks.outOfTolerance.length > 1 ? "s" : ""} supérieur
             {unitPriceChecks.outOfTolerance.length > 1 ? "s" : ""} à {formatDecimal(unitPriceChecks.toleranceCents)} c.
           </p>
-          {isV3 && unitPriceChecks.outOfTolerance.length === 0 ? (
-            <p className="mt-1 text-success">
-              {`Aucun écart supérieur à ${formatDecimal(unitPriceChecks.toleranceCents)} c avec « Prix Unitaire »`}
-            </p>
-          ) : null}
           {/* TI-534 : le contrôle compare les colonnes du classeur ; le coefficient courant est appliqué à la création. */}
           {isV3 ? (
             <p className="mt-1 text-muted-foreground">

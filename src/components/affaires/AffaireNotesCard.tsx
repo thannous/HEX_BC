@@ -93,7 +93,7 @@ function NotesPanel(props: PanelProps) {
             : "Partagées avec l’équipe. Exclues de l’IA, du brief, des métrés, du devis et des exports."}
         </p>
         {kind === "pricing" && <InfoPopover size="sm" label="Usage des notes de chiffrage" title="Notes de chiffrage">
-          L’IA en tire votre consigne de chiffrage à la préparation du brief. Relisez-la avant de l’enregistrer. Les règles de prix et les contradictions passent en points de vigilance.
+          L’IA en tire votre consigne de chiffrage à la préparation du brief. Les règles de prix et les contradictions passent en points de vigilance.
         </InfoPopover>}
       </div>
       {!initial ? (
@@ -228,7 +228,7 @@ function NotesEditor(props: PanelProps & { initial: AffaireNotes; descriptionId:
     onBlockedNavigation: () => field.current?.focus(),
   });
 
-  const label = conflict ? "Modifications simultanées" : isSaving ? "Enregistrement…"
+  const label = conflict ? null : isSaving ? "Enregistrement…"
     : dirty ? (!isOnline ? "Hors ligne" : "Non enregistré")
       : status === "saved" ? "Enregistré" : "Enregistrement automatique";
 

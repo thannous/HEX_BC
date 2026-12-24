@@ -215,7 +215,6 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
             changeAll([...open]);
           }
         }} />}
-      {data.interrupted && !data.controls?.length && <p className="text-sm text-warning">Les plans interrompus restent à vérifier à la reprise.</p>}
       {data.limited && <p className="text-sm text-warning">Aperçu partiel : le reste arrive à la fin de la lecture.</p>}
       {!checksOnSheet && !!data.checks?.length && <Disclosure label="Repères à recouper entre les vues" count={data.checks.length}>
         <ul className="divide-y divide-border-subtle">

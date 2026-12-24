@@ -67,12 +67,11 @@ export function TargetedReviewBulkInclude({ displayed, estimated, withoutEstimat
             <DialogHeader>
               <DialogTitle>{result ? "Résultat de l’inclusion" : plan.selection === "estimate"
                 ? "Inclure toutes les quantités estimées" : displayedLabel(plan.items.length)}</DialogTitle>
-              <DialogDescription>
+              {/* The title already counts the lines shown, listed under it. */}
+              {result || plan.selection === "estimate" ? <DialogDescription>
                 {result ? result.error ?? `${plan.items.length - result.refused.length} sur ${plan.items.length} ont été incluses. Les lignes ci-dessous demandent une décision.`
-                  : plan.selection === "estimate"
-                    ? `Ce geste porte sur ${linesLabel(plan.items.length)}. Elles entreront au devis comme provisions lors de l’envoi. Les quantités à justifier restent à saisir.`
-                    : `${linesLabel(plan.items.length)} à inclure, selon les filtres actuels.`}
-              </DialogDescription>
+                  : `Ce geste porte sur ${linesLabel(plan.items.length)}. Elles entreront au devis comme provisions lors de l’envoi. Les quantités à justifier restent à saisir.`}
+              </DialogDescription> : null}
             </DialogHeader>
             {result?.refused.length ? (
               <ul aria-label="Lignes refusées" className="max-h-52 space-y-1 overflow-y-auto text-sm">

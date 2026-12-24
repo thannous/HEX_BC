@@ -96,6 +96,7 @@ export function ColumnMapper({
   sampleValues = EMPTY_SAMPLE_VALUES,
   confidenceBySource,
   disabled = false,
+  showStatus = true,
   onChange,
 }: {
   sourceColumns: string[];
@@ -104,6 +105,8 @@ export function ColumnMapper({
   sampleValues?: Record<string, string[]>;
   confidenceBySource?: Record<string, MappingSuggestionConfidence>;
   disabled?: boolean;
+  /** False when the page says itself what is left to associate, beside the button it blocks. */
+  showStatus?: boolean;
   onChange: (next: ColumnMapping) => void;
 }) {
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
@@ -211,7 +214,7 @@ export function ColumnMapper({
     <RegisterCard
       flush
       title="Correspondance des colonnes"
-      actions={(
+      actions={sourceColumns.length === 0 ? undefined : (
         <ChoiceChips
           variant="filter"
           label="Filtrer les colonnes"
@@ -228,11 +231,12 @@ export function ColumnMapper({
       <p className="sr-only" aria-live="polite">
         {conflictAnnouncement}
       </p>
-      <p className="px-6 pb-2 text-sm text-muted-foreground" role="status">
-        {duplicateTargetMap.size ? "Corrigez les associations en double" :
-          missingRequiredTargets.length ? `À associer · ${missingRequiredTargets.map(getTargetLabel).join(", ")}` :
-          "Champs obligatoires complets"}
-      </p>
+      {showStatus ? (
+        <p className="px-6 pb-2 text-sm text-muted-foreground empty:hidden" role="status">
+          {duplicateTargetMap.size ? "Corrigez les associations en double" :
+            missingRequiredTargets.length ? `À associer · ${missingRequiredTargets.map(getTargetLabel).join(", ")}` : null}
+        </p>
+      ) : null}
 
       {sourceColumns.length === 0 ? (
         <EmptyState variant="compact" title="Aucune colonne détectée" />

@@ -56,10 +56,12 @@ export function OrdersCardList({ orders, renderActions, empty }: OrdersCardListP
               <dt className="text-xs text-muted-foreground">Livraison prévue</dt>
               <dd className="mt-1 text-foreground-secondary"><OrderFact>{formatOrderDate(order.expected_delivery_date)}</OrderFact></dd>
             </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Documents</dt>
-              <dd className="mt-1 text-foreground-secondary">{order.devis_count} devis</dd>
-            </div>
+            {order.devis_count > 0 ? (
+              <div>
+                <dt className="text-xs text-muted-foreground">Documents</dt>
+                <dd className="mt-1 text-foreground-secondary">{order.devis_count}</dd>
+              </div>
+            ) : null}
           </dl>
 
           <div className="mt-4 flex items-end justify-between gap-4 border-t border-border-subtle pt-4">

@@ -599,7 +599,9 @@ export function CurrencyRatesAdminClient() {
         <RegisterCard flush title="Taux enregistrés">
           <FilterRow
             label="Filtres des taux"
-            count={data ? plural(items.length, "taux", "taux") : undefined}
+            count={!data ? undefined : items.length > 0 ? plural(items.length, "taux", "taux")
+              // The empty list already says it on screen: announced only.
+              : <span className="sr-only">0 taux</span>}
             onClear={hasFilters ? clearFilters : undefined}
           >
             {([["from", "Devise source"], ["to", "Devise cible"]] as const).map(([key, label]) => (

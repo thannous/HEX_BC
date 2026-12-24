@@ -25,7 +25,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   const {data:{project:{id:projectId}}}=await created.json() as {data:{project:{id:string}}};
   await page.app.open("/dashboard/affaires/"+projectId+"?view=dossier");
   await waitForHydration(page.browser);
-  await page.getByRole("button",{name:"Dossier ou ZIP · 2 Gio"}).click();
+  await page.getByRole("button",{name:"Dossier ou ZIP"}).click();
   const longName = "Plan_" + "Ventilation_".repeat(15) + "Rev02.txt";
   const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),["Lot 18_Ventilation/" + longName]:Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original"),
     "Lot 18_Ventilation/Copie.txt":Buffer.from("Alimentations sanitaires"),
@@ -329,7 +329,7 @@ test("DCE regroupe les formats et ouvre chaque original sans lier les décisions
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.app.open("/dashboard/affaires/" + id + "?view=dossier");
   await waitForHydration(page.browser);
-  await button("Dossier ou ZIP · 2 Gio").click();
+  await button("Dossier ou ZIP").click();
   await page.getByLabel("Archive du dossier").setInputFiles({
     name: "formats.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync(files)),
   });
@@ -386,7 +386,7 @@ test("DCE distingue les niveaux malgré la même adresse dans les cartouches PDF
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.app.open("/dashboard/affaires/" + id + "?view=dossier");
   await waitForHydration(page.browser);
-  await button("Dossier ou ZIP · 2 Gio").click();
+  await button("Dossier ou ZIP").click();
   await page.getByLabel("Archive du dossier").setInputFiles({
     name: "plans.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync(files)),
   });
@@ -466,7 +466,7 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await page.app.open(path);
   await waitForHydration(page.browser);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("Dossier ou ZIP · 2 Gio").click();
+  await button("Dossier ou ZIP").click();
   await page.getByLabel("Archive du dossier").setInputFiles({
     name: "exemple.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync(pieces)),
   });

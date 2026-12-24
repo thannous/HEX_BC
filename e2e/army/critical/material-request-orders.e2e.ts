@@ -205,7 +205,6 @@ armyTest(
     await expect(screen.getByText(/^Commandé : /)).toHaveCount(0);
     const requestInfo = browser.locator('dl[aria-label="Informations de la demande"]');
     await expect(requestInfo).toBeVisible();
-    await expect(screen.getByRole("button", "Détails des propositions", { exact: true })).toHaveCount(0);
     const linesScreenshot = await app.screenshot("material-request-lines-hierarchy");
     await openStep(2);
     await expect(requestInfo).toBeVisible();

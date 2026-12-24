@@ -25,7 +25,7 @@ import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/act
 import {
   addRun, addVertical, duplicateVertical, editableRegister, frenchHeight, frenchMetres, nextVerticalNumber, normalizeVerticalNature, parseVerticalMetres,
   refusedRoutes, registerPayloadBytes, registerQuantities, registerTableText, removeShaft, runCalculation, seriesLabel, setRunEnd, shaftName, storedRoutes, toRegisterPayload, updateRun, updateVertical,
-  usedSpellings, VERTICAL_LIMITS, VERTICAL_NATURES, VERTICAL_PAYLOAD_MAX_BYTES, VERTICAL_SERIES_MAX, VERTICAL_TEXT_MAX, verticalBuildings, verticalGroups, verticalLevelName,
+  usedSpellings, VERTICAL_LIMITS, VERTICAL_NATURES, VERTICAL_PAYLOAD_MAX_BYTES, VERTICAL_TEXT_MAX, verticalBuildings, verticalGroups, verticalLevelName,
   verticalLevelOptions, verticalName, verticalNatureLabel, verticalRegisterIssues, verticalSeriesNames,
   type EditableRegister, type EditableRun, type EditableVertical, type QuantityLine, type RunEnd, type RunQuantities, type StoredVerticalRegister,
   type VerticalLevel,
@@ -245,7 +245,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
           Ouvrir la préparation du métré
         </Link>}>
         <AlertTitle>Aucun niveau du bâtiment enregistré</AlertTitle>
-        Saisissez les hauteurs à la main, ou validez les niveaux dans la préparation du métré.
+        Sans eux, les hauteurs se saisissent à la main.
       </Alert>}
 
       <datalist id={`${id}-materials`}>{spellings.material.map((value) => <option key={value} value={value} />)}</datalist>
@@ -337,7 +337,6 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
         <p className={cn("text-xs", series.error ? "text-warning" : "text-muted-foreground")} aria-live="polite">
           {series.error ?? `Ajoutera ${seriesLabel(series.names)}${levels.length > 1 ? ", avec un tronçon proposé du niveau le plus bas au plus haut, à ajuster" : ""}.`}
         </p>
-        <p className="text-xs text-muted-foreground">Sans numéro, le premier libre est pris ; une série prend les suivants ({VERTICAL_SERIES_MAX} au plus).</p>
       </fieldset>
       </RegisterCard>}
 
@@ -361,7 +360,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
         {notice?.tone === "alert" && <Alert variant="warning" role="alert" className="basis-full" action={notice.reload && (
           <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void load()}>Abandonner mes modifications et recharger</Button>
         )}>
-          {notice.text}{notice.reload && " Recharger abandonne vos modifications."}
+          {notice.text}
         </Alert>}
         {markCounts && projectName && <VerticalExportMenu projectId={projectId} projectName={projectName} buildings={buildings}
           revision={loaded.revision} stackRevision={loaded.stackRevision} disabled={dirty || busy !== null || invalidTexts.length > 0} />}
@@ -483,7 +482,7 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
                   aria-invalid={Boolean(heightText.trim()) && parseVerticalMetres(heightText, HEIGHT) === null || undefined}
                   placeholder={computed ? frenchHeight(computed.mm) : "À saisir"} onChange={(event) => onMetres(run, "height", event.target.value)} />
                 <span className="block text-xs text-muted-foreground">
-                  {counted?.height?.typed ? "saisie" : computed ? `calculée${computed.hint ? ` — ${computed.hint}` : ""}` : "à compléter"}
+                  {counted?.height?.typed ? "saisie" : computed ? `calculée${computed.hint ? ` — ${computed.hint}` : ""}` : null}
                 </span>
               </td>
               <td><CellInput aria-label={`Complément ${of}`} inputMode="decimal" value={extraText} disabled={locked} placeholder="0,00"

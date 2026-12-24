@@ -121,7 +121,7 @@ armyTest("SC05 register validation and reopening invalidate only linked provisio
       await card.getByRole("button", "Enregistrer la réponse et traiter", { exact: true }).tap();
       await expect(field).toBeHidden();
     } else {
-      await card.getByRole("button", "Rouvrir le point Le point redevient actif dans le registre.", { exact: true }).tap();
+      await card.getByRole("button", "Rouvrir le point", { exact: true }).tap();
       const dialog = c.screen.getByRole("dialog", "Rouvrir cette entrée", { exact: true });
       await dialog.getByRole("textbox").fill(comment);
       await dialog.getByRole("button", "Confirmer la réouverture", { exact: true }).tap();

@@ -411,7 +411,8 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
   // lets only the reassurance give way to one).
   const note: ReactNode = receipt ? "Le devis s’ouvre sur la ligne écrite."
     : submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
-      : current?.error ? <TaskReason kind="blocking">L’aperçu n’a pas pu être calculé.</TaskReason>
+      // A failed first reading and a reading awaited are said in the body, with their way out.
+      : current?.error || (loading && !data) ? null
         : loading ? "Calcul de l’aperçu de l’envoi…"
           : current?.disagree ? <TaskReason kind="blocking">Relisez l’aperçu avant de confirmer.</TaskReason>
             : data?.blocked ? itemSendBlockedNote(data.blocked)
@@ -469,7 +470,6 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p className="min-w-0">
                   Le devis a changé pendant la lecture de l’aperçu : ce que montrent ses pages et ce que ferait l’envoi ne concordent pas.
-                  Rien ne peut être confirmé avant une nouvelle lecture.
                 </p>
                 <Button type="button" variant="outline" size="sm"
                   onClick={() => { disagreements.current = 0; update((currentAsk) => currentAsk, true); }}>Relire l’aperçu</Button>

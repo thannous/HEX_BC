@@ -8,7 +8,7 @@ import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { NotFilled } from "@/components/ui/not-filled";
 
-const COLUMN_COUNT = 7;
+const COLUMN_COUNT = 6;
 
 function statusBadge(status: string): { label: string; variant: NonNullable<BadgeProps["variant"]> } {
   if (status === "valid") return { label: "Valide", variant: "success" };
@@ -62,7 +62,6 @@ export function PriceBookPreviewTable({
               <th scope="col">Fournisseur</th>
               <th scope="col">Produit</th>
               <th scope="col">Prix</th>
-              <th scope="col">Devise</th>
               <th scope="col">Statut</th>
               <th scope="col">Motif</th>
             </tr>
@@ -85,9 +84,6 @@ export function PriceBookPreviewTable({
                       {supplierResolved ? (
                         <span className="inline-flex flex-wrap items-center gap-1 text-foreground">
                           {supplierResolved}
-                          <Badge variant="success" size="sm">
-                            OK
-                          </Badge>
                           {row.metadata?.autofilledSupplier ? (
                             <Badge variant="warning" size="sm">
                               Auto
@@ -102,12 +98,7 @@ export function PriceBookPreviewTable({
                     </td>
                     <td className="text-sm">
                       {productResolved ? (
-                        <span className="inline-flex flex-wrap items-center gap-1 text-foreground">
-                          {productResolved}
-                          <Badge variant="success" size="sm">
-                            OK
-                          </Badge>
-                        </span>
+                        <span className="text-foreground">{productResolved}</span>
                       ) : productCsv ? (
                         <span className="text-danger">{productCsv}</span>
                       ) : (
@@ -115,7 +106,6 @@ export function PriceBookPreviewTable({
                       )}
                     </td>
                     <td><PriceWithUnit row={row} /></td>
-                    <td>{row.values.currency || "EUR"}</td>
                     <td>
                       <Badge variant={badge.variant} size="sm">
                         {badge.label}

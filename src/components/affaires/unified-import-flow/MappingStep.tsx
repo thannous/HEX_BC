@@ -6,7 +6,6 @@ import { useEffect, useMemo, useState } from "react";
 import type { ColumnMapping } from "@/components/mappings/ColumnMapper";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import type {
-  MappingAutoValidation,
   MappingSuggestionConfidence,
   MappingTemplateExactMatch,
 } from "@/lib/mappings/server";
@@ -62,7 +61,6 @@ export function MappingStep({
   >({});
   const [templateExactMatch, setTemplateExactMatch] =
     useState<MappingTemplateExactMatch | null>(null);
-  const [autoValidation, setAutoValidation] = useState<MappingAutoValidation | null>(null);
   const [autoAdvanced, setAutoAdvanced] = useState(false);
   const [showMapping] = useState(forceShowMapping ?? false);
   const [isLoading, setIsLoading] = useState(true);
@@ -110,7 +108,6 @@ export function MappingStep({
         setMapping(hasInitialMapping ? (initialMapping ?? {}) : (data.suggestions ?? {}));
         setConfidenceBySource(data.confidence_by_source ?? {});
         setTemplateExactMatch(data.template_exact_match ?? null);
-        setAutoValidation(data.auto_validation ?? null);
 
         if (isSimplified && data.auto_validation?.can_auto_validate === true) {
           setAutoAdvanced(true);
@@ -179,19 +176,6 @@ export function MappingStep({
                 ({templateExactMatch.supplier_name})
               </span>
             )}
-          </p>
-        </div>
-      )}
-
-      {autoAdvanced && showMapping && autoValidation?.can_auto_validate && (
-        <div
-          className="rounded-card border border-info/20 bg-info/5 px-4 py-4 text-sm text-foreground-secondary"
-          role="status"
-          aria-label="Colonnes associées automatiquement"
-        >
-          <p className="font-medium">Colonnes associées automatiquement</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Ajustez les correspondances si nécessaire.
           </p>
         </div>
       )}

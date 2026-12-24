@@ -161,8 +161,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
     return (
       <EmptyState
         icon={<CircleAlertIcon aria-hidden="true" />}
-        title="Aucune exception"
-        description="Aucun signal de risque ne remonte pour cette version."
+        title="Aucun signal de risque pour cette version"
       />
     );
   }

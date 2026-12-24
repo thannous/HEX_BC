@@ -273,7 +273,7 @@ describe("VNEXT US-6.1 - import flow carry-over", { session: "army", tags: ["cri
       await openVersion.click();
     } else {
       await result.getByRole("button", { name: "Continuer", exact: true }).click();
-      await expect(page.getByText("Chiffrage créé avec succès", { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Ajouter les plans", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Ouvrir le chiffrage", exact: true }).click();
     }
     await expect(page.browser).toHaveURL(

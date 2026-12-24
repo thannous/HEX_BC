@@ -68,11 +68,9 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
         <h3 className="text-base font-semibold text-foreground">
           {suppliers.length ? "Prix des articles" : "Coefficients du devis"}
         </h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {suppliers.length
-            ? "Prix de référence, ou tarif fournisseur valable aujourd’hui."
-            : "Coefficients différents de l’ouvrage ; prix de référence conservés."}
-        </p>
+        {suppliers.length > 0 ? null : (
+          <p className="mt-1 text-sm text-muted-foreground">Coefficients différents de l’ouvrage ; prix de référence conservés.</p>
+        )}
 
         {suppliers.length > 0 && <div className="mt-4 grid max-w-xl gap-2">
           <FieldLabel htmlFor={`${idPrefix}-supplier`}>Prendre les prix chez</FieldLabel>

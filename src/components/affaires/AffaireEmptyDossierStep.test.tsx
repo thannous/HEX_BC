@@ -18,7 +18,6 @@ describe("an affaire without any piece", () => {
   it("names its first step among the affaire's steps and offers each source", async () => {
     render(<AffaireEmptyDossierStep projectId="project-1" manualEstimateHref="/dashboard/estimates/new?projectId=project-1" />);
     const card = screen.getByRole("region", { name: "Ajoutez le dossier de consultation" });
-    expect(within(card).getByText("Étape 1 sur 6 · Dossier")).toBeVisible();
     const steps = within(card).getAllByRole("listitem");
     expect(steps).toHaveLength(6);
     expect(steps[0]).toHaveAttribute("aria-current", "step");

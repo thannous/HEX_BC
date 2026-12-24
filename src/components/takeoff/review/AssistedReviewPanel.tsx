@@ -137,9 +137,6 @@ export function AssistedReviewPanel({
       <section className="review-card" aria-labelledby="assisted-review-heading">
         <div className="review-card-heading">
           <h2 id="assisted-review-heading">Revue guidée</h2>
-          <span className="review-card-fact typo-data">
-            {plural(items.length, "ligne")}
-          </span>
         </div>
         <ReviewProgressBar
           acceptedCount={acceptedCount}
@@ -147,10 +144,8 @@ export function AssistedReviewPanel({
           markedForReviewCount={markedForReviewCount}
           totalCount={items.length}
         />
-        <div className="review-actions justify-between">
-          <p className="review-note">
-            {readOnly ? "Lecture seule." : "Gardez ou écartez chaque ligne."}
-          </p>
+        <div className="review-actions justify-end empty:hidden">
+          {readOnly ? <p className="review-note mr-auto">Lecture seule.</p> : null}
           {!readOnly && pendingCount > 0 && (
             <Button variant="outline" size="lg" onClick={handleAcceptAll} loading={isPending}>
               Tout accepter ({pendingCount})

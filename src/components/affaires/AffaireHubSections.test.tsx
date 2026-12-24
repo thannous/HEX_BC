@@ -52,8 +52,10 @@ it("leaves the margin and its coefficient out of the analysis while purchase pri
     marginPercent: 0, marginEurCents: 0, marginMultiplier: 1, globalCoefficient: 1, discountCents: 0, costCents: 5000, saleCents: 5000,
   } } as unknown as Parameters<typeof MarginAnalysisWidget>[0]["data"];
   const view = render(<MarginAnalysisWidget data={data} missingPrices={3} />);
-  expect(screen.getByText("3 prix d’achat manquants")).toBeVisible();
+  // « Résumé financier » says why, once: no empty figure repeats it here.
+  expect(screen.queryByText("Marge globale")).toBeNull();
   expect(screen.queryByText("×1,000")).toBeNull();
   view.rerender(<MarginAnalysisWidget data={data} />);
+  expect(screen.getByText("Marge globale")).toBeVisible();
   expect(screen.getByText("×1,000")).toBeVisible();
 });

@@ -50,7 +50,6 @@ const COMPACT_HEADER_CLASS: Partial<Record<ProductColumnId, string>> = {
   designation: "w-[38%] sm:w-auto",
   characteristics: "hidden min-[700px]:table-cell",
   price: "w-[26%] text-right sm:w-36 md:w-44 xl:w-52",
-  freshness: "w-[20%] sm:w-32",
 };
 
 /** Columns read as amounts, aligned on the right. */
