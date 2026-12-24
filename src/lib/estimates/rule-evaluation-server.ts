@@ -228,7 +228,7 @@ async function readEstimateRulesWithApprovals(
 }
 
 // Per request, on the member's client, tenant and version. Safe for the whole render: a page render writes neither
-// estimate_rules nor estimate_approvals (its only writes are the approval projection and the V0 status refresh).
+// estimate_rules nor estimate_approvals (its only write is the approval projection).
 const readRequestEstimateRulesWithApprovals = requestMemo(readEstimateRulesWithApprovals);
 
 /**

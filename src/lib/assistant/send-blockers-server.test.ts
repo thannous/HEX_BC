@@ -12,15 +12,11 @@ vi.mock("@/lib/affaires/register-gate-server", () => ({
   fetchAffaireRegisterGateSummary: vi.fn(),
 }));
 vi.mock("@/lib/estimates/rule-evaluation-server", () => ({ evaluateRules: vi.fn() }));
-vi.mock("@/lib/estimates/version-zero-drafts", async (importOriginal) => ({
-  ...await importOriginal<object>(), fetchVersionZeroDraftSummary: vi.fn(),
-}));
 
 import { AssistantToolError } from "@/lib/assistant/loop";
 import { buildAssistantTools } from "@/lib/assistant/tools";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
 import { evaluateRules } from "@/lib/estimates/rule-evaluation-server";
-import { fetchVersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
 import { getFeatureFlagValueForTenant, getStalePriceDaysForTenant } from "@/lib/feature-flags";
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
 import type { AuthenticatedContext } from "@/lib/estimates/server-context";
@@ -85,7 +81,6 @@ describe("lire_blocages_envoi", () => {
   beforeEach(() => {
     vi.mocked(getFeatureFlagValueForTenant).mockResolvedValue(null);
     vi.mocked(getStalePriceDaysForTenant).mockResolvedValue(30);
-    vi.mocked(fetchVersionZeroDraftSummary).mockResolvedValue(null as never);
     vi.mocked(fetchAffaireRegisterGateSummary).mockResolvedValue({
       openQuestionsCount: 0, criticalOpenEntries: [], nonCriticalOpenEntries: [],
       clarifyWithClientEntries: [], openAssumptionEntries: [], openMissingPieceEntries: [],
@@ -118,6 +113,21 @@ describe("lire_blocages_envoi", () => {
     }))).toEqual(["0", "1000"].map((offset) => ({
       method: "GET", tenant: tenantId, version: versionId, offset, limit: "1000",
     })));
+  });
+
+  it("lets an estimate leave with an open version zero draft, and leaves the draft as it is", async () => {
+    const database = createInMemoryRestApi({
+      estimate_versions: [version()], estimate_projects: [version().estimate_projects as Row],
+      [ITEMS_RPC]: items.filter(({ id }) => id === "priced"),
+      estimate_documents: [{ id: "document-1", tenant_id: tenantId, version_id: versionId }],
+      estimate_version_zero_drafts: [{
+        id: "draft-1", tenant_id: tenantId, version_id: versionId, status: "ia_a_revoir",
+        selected_lots: ["CVC"], summary: {}, created_at: "2026-03-01T09:00:00.000Z", materialized_at: null,
+      }],
+    }, { [ITEMS_RPC]: (_url, rows) => rows });
+    member.current = { supabase: database.client, tenantId, userId: ownerId, tenantRole: "engineer" };
+    await expect(run()).resolves.toMatchObject({ brouillon: true, envoi_possible: true, bloquants: [] });
+    expect(database.requests.filter(({ table, method }) => table.includes("version_zero") || method !== "GET")).toEqual([]);
   });
 
   it("refuses a director who does not own the affaire, in one sentence, before any check", async () => {

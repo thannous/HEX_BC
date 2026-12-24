@@ -29,9 +29,7 @@ import {
   fetchProjectVersionList,
 } from "@/lib/affaires/server";
 import { readApprovalSummaryForPage } from "@/lib/estimates/approval-summary-page";
-import { fetchVersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
 import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
-import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import { fetchCockpitCommandPreferences } from "@/lib/cockpit/preferences";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
@@ -147,9 +145,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
         : Promise.resolve({ latestJobId: null, alerts: [] }),
       readAffaireHubRegisterPage(projectId, versionId, query),
       fetchAffaireRegisterScopeOptions({ projectId, versionId, check: { before: currentVersion, after: afterApproval } }),
-      versionId && currentVersion?.status === "draft" && isEstimateAiDraftEnabled()
-        ? fetchVersionZeroDraftSummary({ versionId })
-        : Promise.resolve(null),
     ]);
   });
   // TI-768: a resend proposes the interlocutor frozen in the issued copy (its failure, logged, proposes nothing); a
@@ -208,7 +203,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     directionSignalsResult,
     registerPageResult,
     registerScopeOptionsResult,
-    versionZeroSummaryResult,
   ] = supportingDataResult.value;
   const approvalSummary =
     approvalSummaryResult.status === "fulfilled" ? approvalSummaryResult.value : null;
@@ -240,10 +234,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     registerScopeOptionsResult.status === "fulfilled"
       ? registerScopeOptionsResult.value
       : { lots: [], lines: [] };
-  const versionZeroSummary =
-    versionZeroSummaryResult.status === "fulfilled"
-      ? versionZeroSummaryResult.value
-      : null;
   const cockpitPreferences =
     cockpitPreferencesResult.status === "fulfilled"
       ? cockpitPreferencesResult.value
@@ -316,7 +306,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   let effectiveSummary = summary;
   let effectiveIntakeWorkspace = intakeWorkspace;
   let effectivePlansSummary = plansSummary;
-  let effectiveVersionZeroSummary = versionZeroSummary;
   let effectiveRegisterPage = registerPage;
   let effectiveRegisterSummary = registerSummary;
   let effectiveRegisterTimeline = registerTimeline;
@@ -335,7 +324,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     effectiveSummary = overrides.summary;
     effectiveIntakeWorkspace = overrides.intakeWorkspace;
     effectivePlansSummary = overrides.plansSummary;
-    effectiveVersionZeroSummary = overrides.versionZeroSummary;
     effectiveRegisterSummary = overrides.registerSummary;
     effectiveRegisterPage = buildAffaireHubDevScenarioRegisterPage({
       scenario: devHubScenario,
@@ -366,7 +354,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     approvalSummary: effectiveApprovalSummary,
     hasIntakeWorkspaceError,
     intakeWorkspace: effectiveIntakeWorkspace ?? null,
-    versionZeroSummary: effectiveVersionZeroSummary,
     currentVersion: effectiveSummary.currentVersion
       ? {
           id: effectiveSummary.currentVersion.id,
@@ -404,7 +391,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       registerScopeOptions={effectiveRegisterScopeOptions}
       registerSummary={effectiveRegisterSummary}
       registerTimeline={effectiveRegisterTimeline}
-      versionZeroSummary={effectiveVersionZeroSummary}
       finishLineSummary={effectiveFinishLineSummary}
       sendRecipientEmail={await sendRecipientPromise}
       cockpitSuggestions={cockpitSuggestions}

@@ -1,6 +1,6 @@
 import { RegisterTableScroll } from "@/components/ui/register-card";
 import type { EstimatePurchaseOrderDraftPreparation } from "@/lib/estimates/purchase-order-draft-contracts";
-import { formatPercent } from "@/lib/format/fr";
+import { formatPercent, QUANTITY_FORMAT } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import { displayUnit } from "@/lib/units/display";
 
@@ -37,9 +37,9 @@ export function PurchaseOrderDraftLinesTable({
                 ) : null}
               </th>
               <td data-figure className="py-1">
-                {line.orderedQuantity} {line.orderedUnit}
+                {QUANTITY_FORMAT.format(line.orderedQuantity)} {line.orderedUnit}
                 {line.orderedUnit !== line.unit ? (
-                  <span className="block text-xs text-muted-foreground">soit {line.quantity} {displayUnit(line.unit)} au devis</span>
+                  <span className="block text-xs text-muted-foreground">soit {QUANTITY_FORMAT.format(line.quantity)} {displayUnit(line.unit)} au devis</span>
                 ) : null}
               </td>
               <td data-figure>{formatEUR(line.orderedUnitPriceHtCents)}</td>

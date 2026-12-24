@@ -549,8 +549,14 @@ export function TakeoffSourceBadge({
   }
 
   if (isVersionZeroDraft && versionZeroApplications.length === 0) {
-    return null;
+    return (
+      <span className="takeoff-source-badge" title="Ligne issue d’une version zéro">
+        <span className="takeoff-source-badge__trigger pointer-events-none inline-flex items-center" aria-hidden="true">V0</span>
+        <span className="sr-only">Ligne issue d’une version zéro</span>
+      </span>
+    );
   }
+
   const versionZeroFromBrief = isVersionZeroDraft &&
     versionZeroApplications.every((application) => application.generationOrigin === "brief");
   const versionZeroFromModel = isVersionZeroDraft &&

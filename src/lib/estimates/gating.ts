@@ -58,7 +58,6 @@ import { readAllEstimateItems, readEstimateGatingItems, readEstimateGatingTree }
 import { displaySendBlockers } from "./send-blockers";
 import { evaluateRules } from "./rule-evaluation-server";
 import type { EstimateRuleUnavailableSignal, EstimateRuleViolation } from "./approval-types";
-import { fetchVersionZeroDraftSummary } from "./version-zero-drafts";
 
 export {
   ESTIMATE_GATING_FLAG_KEYS,
@@ -282,7 +281,6 @@ async function loadSendGatingSources<T extends GatingItem>(
     marginTiersResult,
     documentsResult,
     registerSummary,
-    versionZeroSummary,
     stalePriceDays,
     blockingOverride,
     warningOverride,
@@ -305,7 +303,6 @@ async function loadSendGatingSources<T extends GatingItem>(
       projectId: project.id,
       versionId: version.id,
     }),
-    fetchVersionZeroDraftSummary({ versionId: version.id }).catch(() => null),
     getStalePriceDaysForTenant(tenantId, { supabase }),
     getFeatureFlagValueForTenant(tenantId, GATING_BLOCKING_FLAGS_KEY, {
       supabase,
@@ -334,7 +331,6 @@ async function loadSendGatingSources<T extends GatingItem>(
     marginTiers: (marginTiersResult.data ?? []) as MarginTierRow[],
     documents: (documentsResult.data ?? []) as Pick<EstimateDocumentRow, "id">[],
     registerSummary,
-    versionZeroSummary,
     stalePriceDays,
     severityByFlag: resolveSeverityByFlag({
       blockingOverride,
@@ -576,22 +572,20 @@ function flagOfferRecallAndDesignations(input: { version: EstimateGatingVersion;
   return itemIdsByFlag;
 }
 
-/** The version-wide conditions: tiered margin configured, budget ceiling kept, a PDF generated, no V0 left to review. */
+/** The version-wide conditions: tiered margin configured, budget ceiling kept and a PDF generated. */
 function flagVersionWideConditions(input: {
   version: EstimateGatingVersion;
   marginTiers: MarginTierRow[];
   budgetCeilingHtCents: number | null;
   documents: Pick<EstimateDocumentRow, "id">[];
-  versionZeroSummary: SendGatingSources["versionZeroSummary"];
 }) {
-  const { version, marginTiers, budgetCeilingHtCents, documents, versionZeroSummary } = input;
+  const { version, marginTiers, budgetCeilingHtCents, documents } = input;
   const itemIdsByFlag: FlaggedItemIds<
-    "margin_not_configured" | "total_exceeds_budget" | "no_pdf_generated" | "version_zero_review_pending"
+    "margin_not_configured" | "total_exceeds_budget" | "no_pdf_generated"
   > = {
     margin_not_configured: new Set(),
     total_exceeds_budget: new Set(),
     no_pdf_generated: new Set(),
-    version_zero_review_pending: new Set(),
   };
   if (version.margin_mode === "tiered" && marginTiers.length === 0) {
     itemIdsByFlag.margin_not_configured.add(version.id);
@@ -607,10 +601,6 @@ function flagVersionWideConditions(input: {
 
   if (documents.length === 0) {
     itemIdsByFlag.no_pdf_generated.add(version.id);
-  }
-
-  if (versionZeroSummary?.activeDraft) {
-    itemIdsByFlag.version_zero_review_pending.add(version.id);
   }
   return itemIdsByFlag;
 }
@@ -682,11 +672,10 @@ type GatingFlagDetailsContext = {
   marginTiers: MarginTierRow[];
   budgetCeilingHtCents: number | null;
   mentionsOverflow: number;
-  versionZeroSummary: SendGatingSources["versionZeroSummary"];
 };
 
 function buildGatingFlagDetails(key: EstimateGatingFlagKey, context: GatingFlagDetailsContext) {
-  const { version, stalePriceDays, marginTiers, budgetCeilingHtCents, mentionsOverflow, versionZeroSummary } = context;
+  const { version, stalePriceDays, marginTiers, budgetCeilingHtCents, mentionsOverflow } = context;
   const details: Record<string, unknown> = {};
 
   if (key === "supplier_price_outdated") {
@@ -702,11 +691,6 @@ function buildGatingFlagDetails(key: EstimateGatingFlagKey, context: GatingFlagD
   }
   if (key === "provisional_quantity_mention_missing" && mentionsOverflow > 0) {
     details.limits_overflow = { missing_characters: mentionsOverflow, limit: OFFER_LIMITS_MAX_LENGTH };
-  }
-  if (key === "version_zero_review_pending" && versionZeroSummary?.activeDraft) {
-    details.draft_id = versionZeroSummary.activeDraft.id;
-    details.pending_count = versionZeroSummary.activeDraft.counts.pending;
-    details.selected_lots = versionZeroSummary.activeDraft.selectedLots;
   }
   return details;
 }
@@ -984,7 +968,6 @@ async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, source
     marginTiers: sources.marginTiers,
     budgetCeilingHtCents,
     documents: sources.documents,
-    versionZeroSummary: sources.versionZeroSummary,
   });
 
   const itemIdsByFlag = mergeFlaggedItemIds(lineQuality.itemIdsByFlag, [
@@ -1006,7 +989,6 @@ async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, source
       marginTiers: sources.marginTiers,
       budgetCeilingHtCents,
       mentionsOverflow: offerLimits.mentionsOverflow,
-      versionZeroSummary: sources.versionZeroSummary,
     },
   });
   pushRuleGatingFlags({ blockingFlags, warningFlags, rulesEvaluation });

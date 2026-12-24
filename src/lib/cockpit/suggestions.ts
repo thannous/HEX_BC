@@ -10,8 +10,6 @@ import {
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
 import type { EstimateStructureModeSummary } from "@/lib/estimates/structure-mode";
-import type { VersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
-import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import { canLaunchNewTakeoffAnalysis } from "@/lib/takeoff/visible-status";
 import { takeoffDpgfExceptionsHref } from "@/lib/takeoff/review-href";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
@@ -69,7 +67,6 @@ export type ComputeCockpitSuggestionsInput = {
     AffaireIntakeWorkspace,
     "uploadId" | "documents" | "missingPieces" | "readiness" | "briefDraft" | "briefOutdated"
   > | null;
-  versionZeroSummary: Pick<VersionZeroDraftSummary, "canGenerate" | "activeDraft"> | null;
   currentVersion: { id: string; status: string } | null;
   structureMode?: Pick<
     EstimateStructureModeSummary,
@@ -206,7 +203,6 @@ export function computeCockpitSuggestions(
     approvalSummary,
     hasIntakeWorkspaceError = false,
     intakeWorkspace,
-    versionZeroSummary,
     currentVersion,
     structureMode = null,
     lineCount = 0,
@@ -324,37 +320,7 @@ export function computeCockpitSuggestions(
 
   if (
     currentVersion?.status === "draft" &&
-    isEstimateAiDraftEnabled() && versionZeroSummary &&
-    (versionZeroSummary.activeDraft || (!intakeWorkspace?.briefOutdated && versionZeroSummary.canGenerate)) &&
-    !isReadOnlyReview
-  ) {
-    const hasActiveDraft = Boolean(versionZeroSummary.activeDraft);
-    suggestions.push(
-      createSuggestion({
-        actionId: "generate-structure",
-        label: hasActiveDraft
-          ? "Revoir la structure du devis"
-          : "Générer la structure du devis",
-        intent: "generate_structure",
-        preview: hasActiveDraft
-          ? "Reprendre la revue de la V0 IA avant materialisation dans le devis."
-          : "Générer une V0 IA à partir du brief confirmé et des lots détectés.",
-        target: {
-          kind: "navigate",
-          href: `/dashboard/estimates/${currentVersion.id}/edit?openVersionZero=1`,
-        },
-        requiresConfirmation: false,
-        confirmTone: "info",
-        priority: 650,
-      }),
-    );
-  }
-
-  if (
-    currentVersion?.status === "draft" &&
     lineCount === 0 &&
-    !versionZeroSummary?.activeDraft &&
-    (!versionZeroSummary?.canGenerate || intakeWorkspace?.briefOutdated) &&
     preliminaryStructure.canOpen &&
     !isReadOnlyReview
   ) {

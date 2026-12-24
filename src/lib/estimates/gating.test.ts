@@ -21,11 +21,6 @@ vi.mock("@/lib/affaires/register-gate-server", () => ({
   fetchAffaireRegisterGateSummary: vi.fn(),
 }));
 
-vi.mock("@/lib/estimates/version-zero-drafts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/estimates/version-zero-drafts")>()),
-  fetchVersionZeroDraftSummary: vi.fn(),
-}));
-
 // The engine 3 calculation of the imposed-PU lines is covered by engine-v3/imposed-pu.test.ts; here, its result.
 vi.mock("@/lib/estimates/imposed-pu-review-server", () => ({
   readImposedPuLines: vi.fn(async () => new Map()),
@@ -49,7 +44,6 @@ import {
 } from "@/lib/feature-flags";
 import { evaluateRules } from "@/lib/estimates/rule-evaluation-server";
 import { readImposedPuLines } from "@/lib/estimates/imposed-pu-review-server";
-import { fetchVersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
 import { loadCanonicalFixedDiscountEvidence } from "@/lib/estimates/fixed-discount-evidence-server";
 import { resolveEstimateSendOverride } from "@/lib/estimates/version-lifecycle-plan";
 import { composeProvisionalQuantityMention, planProvisionalQuantityMentions } from "@/lib/estimates/provisional-quantity";
@@ -211,7 +205,6 @@ describe("estimate send gating", () => {
       warningViolations: [],
       unavailableSignals: [],
     });
-    vi.mocked(fetchVersionZeroDraftSummary).mockResolvedValue(null as never);
     vi.mocked(loadCanonicalFixedDiscountEvidence).mockResolvedValue(null);
   });
 
@@ -1522,10 +1515,6 @@ describe("estimate send gating", () => {
         log.push(`fetchAffaireRegisterGateSummary(${format([input.projectId, input.versionId])})`);
         return EMPTY_REGISTER;
       });
-      vi.mocked(fetchVersionZeroDraftSummary).mockImplementation(async (input) => {
-        log.push(`fetchVersionZeroDraftSummary(${format([input.versionId])})`);
-        return null as never;
-      });
       vi.mocked(getStalePriceDaysForTenant).mockImplementation(async (tenantId) => {
         log.push(`getStalePriceDaysForTenant(${format([tenantId])})`);
         return 90;
@@ -1572,7 +1561,6 @@ describe("estimate send gating", () => {
           + `.order("threshold_cents", {"ascending":true}).order("position", {"ascending":true})`,
         `from("estimate_documents").select("id").eq("tenant_id", "${TENANT_ID}").eq("version_id", "${VERSION_ID}").limit(1)`,
         `fetchAffaireRegisterGateSummary("${PROJECT_ID}", "${VERSION_ID}")`,
-        `fetchVersionZeroDraftSummary("${VERSION_ID}")`,
         `getStalePriceDaysForTenant("${TENANT_ID}")`,
         `getFeatureFlagValueForTenant("${TENANT_ID}", "ESTIMATE_GATING_BLOCKING_FLAGS")`,
         `getFeatureFlagValueForTenant("${TENANT_ID}", "ESTIMATE_GATING_WARNING_FLAGS")`,
@@ -1649,9 +1637,6 @@ describe("estimate send gating", () => {
 
     it("assembles every family of flags in a fixed order, with their categories, labels and details", async () => {
       vi.mocked(getStalePriceDaysForTenant).mockResolvedValue(30);
-      vi.mocked(fetchVersionZeroDraftSummary).mockResolvedValue({
-        activeDraft: { id: "draft-1", counts: { pending: 3 }, selectedLots: ["CVC", "PLB"] },
-      } as never);
       vi.mocked(evaluateRules).mockResolvedValue({
         violations: [violation("rule-block", "block"), violation("rule-warn", "warn")],
         blockingViolations: [violation("rule-block", "block")],
@@ -1708,9 +1693,6 @@ describe("estimate send gating", () => {
           { total_ht_cents: 10000, budget_ceiling_ht_cents: 8000 }),
         meta("no_pdf_generated", "blocking", "pdf", [VERSION_ID], "PDF absent",
           "Générez le PDF avant l’envoi."),
-        meta("version_zero_review_pending", "blocking", "estimate_quality", [VERSION_ID], "Version zéro à revoir",
-          "Une version zéro attend votre revue.",
-          { draft_id: "draft-1", pending_count: 3, selected_lots: ["CVC", "PLB"] }),
         meta("not_priced_unclassified", "blocking", "estimate_quality", ["line-not-priced"],
           "Lignes non chiffrées à classer", expect.any(String)),
         {
@@ -1888,15 +1870,6 @@ describe("estimate send gating", () => {
     it("leaves the margin alone when tiers exist or the margin is not tiered", async () => {
       expect(keys(await evaluate({ version: { margin_mode: "tiered" }, marginTiers: [{ id: "tier-1" }] })).blocking).toEqual([]);
       expect(keys(await evaluate({ version: { margin_mode: "fixed" }, marginTiers: [] })).blocking).toEqual([]);
-    });
-
-    it("waits for no V0 review once the draft is closed, and goes on when the V0 summary cannot be read", async () => {
-      vi.mocked(fetchVersionZeroDraftSummary).mockResolvedValueOnce({ activeDraft: null } as never);
-      expect(keys(await evaluate())).toEqual({ blocking: [], warning: [] });
-      vi.mocked(fetchVersionZeroDraftSummary).mockRejectedValueOnce(new Error("no request scope"));
-      const unreadable = await evaluate();
-      expect(unreadable.canSend).toBe(true);
-      expect(keys(unreadable)).toEqual({ blocking: [], warning: [] });
     });
 
     it.each([
