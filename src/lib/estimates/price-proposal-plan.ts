@@ -187,7 +187,7 @@ export function cataloguePriceProposals(input: {
   /** Ancienneté au-delà de laquelle un prix de référence de l'article est ancien (réglage de l'entreprise). */
   stalePriceDays: number;
   now: number;
-  /** Famille FO de l'article dans l'entreprise (catalogueFoTypeId), ou null. */
+  /** Famille FO de l'article dans l'entreprise (articleFoTypeId), ou null. */
   supplyTypeIdOf: (suggestion: CataloguePriceSuggestion) => string | null;
 }): PriceProposalCandidate[] {
   const { line } = input;
@@ -237,9 +237,9 @@ export function cataloguePriceProposals(input: {
       designation: suggestion.product_designation, hoursPerUnit: null, scope: "supply_only" as const,
       productReference: suggestion.product_reference,
     };
-    // As the line's menu writes it, without the designation: the line keeps its own wording and unit. Its FO family is
-    // only filled when it has none.
-    const supplyTypeId = line.supply_type_id ? null : input.supplyTypeIdOf(suggestion);
+    // As the line's menu writes it, without the designation: the line keeps its own wording and unit. The price
+    // comes with its complete origin, so the family of the article comes with it; without one, the line keeps its own.
+    const supplyTypeId = input.supplyTypeIdOf(suggestion);
     const supplyData: PriceProposalData = { pricing_status: "priced", product_id: suggestion.product_id,
       ...(supplyTypeId ? { supply_type_id: supplyTypeId } : {}) };
     for (const { supplierPriceId, offer, priceCents, conditions } of offers) {

@@ -772,7 +772,7 @@ export async function prepareEstimateBatch(input: {
           }
         }
         const next = perUnitLabor && current.item_type === "line"
-          ? await resolveFoPrice(proposed, current) : proposed;
+          ? await resolveFoPrice(proposed, current, operation.data.fo_price_origin === null) : proposed;
         // Derived values in old client buffers are never a pricing authority.
         for (const field of DERIVED_FIELDS) next[field] = current[field];
         // The same conversion defaults as commit_estimate_batch, so the projection prices what the database stores.

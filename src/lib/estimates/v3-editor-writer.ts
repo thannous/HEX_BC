@@ -8,6 +8,7 @@
  * (éléments, actions en lot, suggestions) les écritures v3 qu'ils délèguent : suppression, mise à jour de lignes,
  * recréation et recalcul après un changement de taux horaire. Contrat : docs/testing/estimate-engine-v3-2.6.md §11.
  */
+import type { EstimateBatchOperationResult } from "@/lib/estimates/batch-contracts";
 import { createEstimateBatchAttempt } from "@/lib/estimates/batch-intentions";
 import {
   batchEstimateOperations,
@@ -31,14 +32,27 @@ export async function commitEstimateV3Operations(
   operations: EstimateBatchOperation[],
   failureMessage: string
 ): Promise<EstimateVersionToken> {
+  return (await commitEstimateV3OperationsWithResults(versionId, updatedAt, operations, failureMessage)).versionToken;
+}
+
+/** Le même lot, avec la ligne stockée de chaque opération : ce que la base a déduit de l'écriture (famille, K FO). */
+export async function commitEstimateV3OperationsWithResults(
+  versionId: string,
+  updatedAt: string,
+  operations: EstimateBatchOperation[],
+  failureMessage: string
+): Promise<{ versionToken: EstimateVersionToken; results: EstimateBatchOperationResult[] }> {
   const result = await batchEstimateOperations(versionId, updatedAt, operations, { attempt: createEstimateBatchAttempt() });
   if (!result.committed) {
     const failed = result.results.find((entry) => entry.status === "error");
     throw new Error(failed?.status === "error" ? failed.message : failureMessage);
   }
-  return result.currentVersionToken?.updated_at === result.versionToken.updated_at
-    ? result.currentVersionToken
-    : result.versionToken;
+  return {
+    versionToken: result.currentVersionToken?.updated_at === result.versionToken.updated_at
+      ? result.currentVersionToken
+      : result.versionToken,
+    results: result.results,
+  };
 }
 
 type RestoredEstimateItem = OfferLineForDeletion & { id: string };

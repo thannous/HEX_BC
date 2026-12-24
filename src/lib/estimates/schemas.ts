@@ -472,7 +472,9 @@ const lineReferenceFields = {
   supply_type_id: nullableUuidSchema.optional(),
   product_id: nullableUuidSchema.optional(),
   selected_supplier_price_id: nullableUuidSchema.optional(),
-  fo_price_origin: foPriceOriginSchema.nullable().optional(),
+  fo_price_origin: foPriceOriginSchema.nullable().optional().describe(
+    "Origine du prix de fourniture (moteur 3). Une origine complète de l'article ou de l'offre de la ligne, ou null, dit tout de la fourniture : supply_type_id est pris tel qu'il est écrit, même vide. Sans ce champ, un article ou une offre nouvellement choisi donne son propre type de fourniture."
+  ),
 } as const;
 
 const createLineItemSchema = z.object({

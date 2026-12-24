@@ -7,7 +7,7 @@ import { useEstimateAutomaticKfo } from "@/components/estimates/hooks/useEstimat
 import { useEstimateAssistantSelection, useEstimateAssistantTools } from "@/components/estimates/hooks/useEstimateAssistantTools";
 import { EstimateAutomaticKfoNotice } from "@/components/estimates/components/EstimateAutomaticKfoNotice";
 import { catalogueSelectionOptions } from "@/lib/estimates/reference-quantity";
-import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
+import { articleFoTypeId, selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
 import { FormulaContext, useEstimateFormulas } from "./context/EstimateFormulas";
 import { GridViewContext, useGridViewPreference } from "./context/EstimateGridView";
@@ -1169,7 +1169,9 @@ export function EstimateEditorTable({
         // v3 (F26-26) : offre jugée dans unit_code, description jamais écrite ; refus nommé dans la fiche.
         const v3 = resolveEstimateV3ArticleAssociation(suggestion, itemById.get(articleSheet.itemId)?.unit_code);
         if (v3.ok) {
-          patchItemWithSuggestionTracking(articleSheet.itemId, { ...v3.patch, fo_price_origin: selectedFoPriceOrigin(suggestion) },
+          const familyId = articleFoTypeId({ supply_type_id: suggestion.product_supply_type_id, product_type: suggestion.product_type }, supplyTypes);
+          patchItemWithSuggestionTracking(articleSheet.itemId, { ...v3.patch, ...(familyId ? { supply_type_id: familyId } : {}),
+            fo_price_origin: selectedFoPriceOrigin(suggestion) },
             catalogueSelectionOptions(suggestion));
           setArticleSheet(null);
         }
@@ -1203,7 +1205,7 @@ export function EstimateEditorTable({
       );
       setArticleSheet(null);
     },
-    [articleSheet, isReadOnly, isV3Grid, itemById, unitDrafts, patchItemWithSuggestionTracking]
+    [articleSheet, isReadOnly, isV3Grid, itemById, unitDrafts, patchItemWithSuggestionTracking, supplyTypes]
   );
 
   const handleDetachArticle = useCallback(() => {

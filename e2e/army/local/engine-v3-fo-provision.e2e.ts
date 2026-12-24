@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "e2e";
-import { armyTest, readEstimate, recordEvidence, apiRequest, saveLineEditsWithShortcut } from "../critical/fixtures";
+import { armyTest, expectEditorSavedByShortcut, readEstimate, recordEvidence, apiRequest, saveLineEditsWithShortcut } from "../critical/fixtures";
 import { connectedApi } from "../extended/connected-support";
 import { type Ui, prepareV3Draft, seedLines, showStandardColumns, waitForDraftLease, lockVersion, releaseVersion } from "./engine-v3-editor-support";
 import { querySql } from "./calculation-gate-support";
@@ -45,13 +45,17 @@ armyTest("FO53401 catalogue families and transport are retained once before marg
       { ...base, title: `${ui.army.runPrefix} transport exclu`, product_id: product.id, selected_supplier_price_id: offers[1].id, supply_type_id: tube, unit_price_ht_cents: 9000 },
       { ...base, title: `${ui.army.runPrefix} tube sans offre`, supply_type_id: tube },
       { ...base, title: `${ui.army.runPrefix} sans type`, quantity: 1 },
+      // An API write that states its complete origin and no family: the line has none, although its article names one.
+      { ...base, title: `${ui.army.runPrefix} famille retirée`, product_id: product.id, selected_supplier_price_id: offers[1].id, supply_type_id: null,
+        unit_price_ht_cents: 9000, fo_price_origin: { selection_id: randomUUID(), kind: "supplier", source_id: offers[1].id, transport_mode: "excluded" } },
     ]);
     await recordEvidence(ui.army, "fo534-before-assertions", { product, offers, tube, rows });
     expect(rows.map(row => [row.supply_type_id, Number(row.k_fo), row.pu_ht_cents, row.line_total_ht_cents]))
-      .toEqual([[tube, 1.1, 16700, 167000], [tube, 1.13, 15621, 156210], [tube, 1.13, 17090, 170900], [null, 1.02, 15660, 15660]]);
+      .toEqual([[tube, 1.1, 16700, 167000], [tube, 1.13, 15621, 156210], [tube, 1.13, 17090, 170900], [null, 1.02, 15660, 15660],
+        [null, 1.02, 14334, 143340]]);
     await ui.app.open(`/dashboard/estimates/${draft.versionId}/edit`);
     await waitForDraftLease(ui);
-    const family = ui.screen.getByRole("button", "Famille FO à préciser", { exact: true });
+    const family = ui.screen.getByRole("button", "Famille FO à préciser", { exact: true }).first();
     await family.hover();
     await expect(ui.screen.getByRole("tooltip").filter({ hasText: "Famille FO à préciser" })).toBeVisible();
     await showStandardColumns(ui);
@@ -122,6 +126,29 @@ armyTest("FO53401 catalogue families and transport are retained once before marg
       return [selected?.k_fo, (selected?.fo_price_origin as { transport_mode?: string } | null)?.transport_mode];
     }).toEqual([1.1, "included"]);
 
+    // The same sheet gives a line without a family the one of its article.
+    await ui.screen.getByRole("button", `Plus d'actions pour ${rows[3].title}`, { exact: true }).click();
+    await ui.screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true }).click();
+    await ui.screen.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(designation);
+    await ui.browser.locator('[role="dialog"] button').filter({ hasText: designation }).click();
+    await expectEditorSavedByShortcut(ui);
+    const typed = (await readEstimate(ui.browser, draft.versionId)).items.find(item => item.id === rows[3].id);
+    expect([typed?.product_id, typed?.supply_type_id, typed?.unit_price_ht_cents]).toEqual([product.id, tube, 10000]);
+
+    // A deleted line comes back as it was, without the family its article names.
+    const withoutFamily = async () => (await readEstimate(ui.browser, draft.versionId)).items.filter(item => item.title === rows[4].title)
+      .map(item => [item.product_id, item.supply_type_id, item.k_fo, item.unit_price_ht_cents, item.fo_price_origin, item.line_total_ht_cents]);
+    const beforeDeletion = await withoutFamily();
+    await ui.screen.getByRole("button", `Plus d'actions pour ${rows[4].title}`, { exact: true }).click();
+    await ui.screen.getByRole("menuitem", "Supprimer", { exact: true }).click();
+    await ui.screen.getByRole("dialog", "Confirmer la suppression", { exact: true }).getByRole("button", "Supprimer", { exact: true }).click();
+    await expect.poll(withoutFamily, { timeout: 30_000 }).toEqual([]);
+    await ui.screen.getByTestId("estimate-editor-undo-button", { visible: true }).click();
+    await expect.poll(withoutFamily, { timeout: 30_000 }).toEqual(beforeDeletion);
+    // The undo also puts the lines back in order: the editor's notice follows both writes.
+    await expect(ui.screen.getByRole("status", "Historique des modifications", { exact: true }).filter({ hasText: "Suppression annulée." })).toBeVisible();
+    expect(beforeDeletion).toEqual([[product.id, null, 1.02, 9000, rows[4].fo_price_origin, 143340]]);
+
     await saveSettled(ui);
     await ui.app.open("/dashboard/affaires");
     await lockVersion(ui.browser, draft.versionId);
@@ -135,7 +162,7 @@ armyTest("FO53401 catalogue families and transport are retained once before marg
       h_mo_per_unit: 0.5, pu_ht_cents: 31780, line_total_ht_cents: 317800 });
     const duplicated = await apiRequest(ui.browser, "POST", `/api/estimates/${draft.versionId}/sections/${draft.sectionId}/duplicate`, {});
     expect(duplicated.status).toBe(201);
-    const manualCopies = (await readEstimate(ui.browser, draft.versionId)).items.filter(item => item.item_type === "line" && item.title === after.title);
+    const manualCopies = (await readEstimate(ui.browser, draft.versionId)).items.filter(item => item.item_type === "line" && item.title === after.title && item.quantity === 10);
     expect(manualCopies).toHaveLength(2);
     expect(manualCopies.map(item => [item.unit_price_ht_cents, item.k_fo, item.fo_price_origin]))
       .toEqual([[20000, 1.13, null], [20000, 1.13, null]]);

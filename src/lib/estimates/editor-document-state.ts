@@ -10,6 +10,7 @@ import {
   type EstimateVersionTotalsPatch,
 } from "@/lib/estimates/editor-items";
 import { reconcileCreatedItemWithLocalDraft } from "@/lib/estimates/editor-optimistic";
+import { readFoPriceOrigin, restatedSiteOrigin, sameFoPriceOrigin, sameSiteCost } from "@/lib/estimates/fo-price-origin";
 import { applyImposedPuStatusRule } from "@/lib/estimates/imposed-pu-rules";
 import { applyOfferChoiceRules } from "@/lib/estimates/offer-choice";
 import { applyStatusReasonRules } from "@/lib/estimates/status-reason";
@@ -128,6 +129,28 @@ function retainKitTariff(target: Record<string, unknown>, selection: EstimateIte
   if (selection?.selected_supplier_price_id && selection.unit_price_ht_cents != null) {
     target.selected_supplier_price_id = selection.selected_supplier_price_id;
     target.unit_price_ht_cents = selection.unit_price_ht_cents;
+  }
+}
+
+/** The fields that keep an unchanged site cost in a payload. */
+const SITE_COST_COMPANIONS = ["unit_price_ht_cents", "product_id", "selected_supplier_price_id", "supply_type_id"] as const;
+
+/**
+ * A line put back to a price without a catalogue origin (undo) says so with its article or offer: the origin the base
+ * already has would leave the payload, and the writer would take the article for a new choice and derive one. A site
+ * cost, which outlives a detached article, is named again when the article comes back: a new choice sends its own origin.
+ * Once nothing that would replace or clear it is sent, it leaves the payload: alone, it would derive the K FO again.
+ */
+function retainStatedOrigin(target: Record<string, unknown>, payload: EstimateItemUpdatePayload, expected: Record<string, unknown> | undefined) {
+  if (("product_id" in target || "selected_supplier_price_id" in target) && payload.fo_price_origin === null) {
+    target.fo_price_origin = null;
+  }
+  const origin = target.product_id ? readFoPriceOrigin(payload.fo_price_origin) : null;
+  if (origin?.kind === "site" && sameFoPriceOrigin(origin, expected?.fo_price_origin)) {
+    target.fo_price_origin = restatedSiteOrigin(origin);
+  }
+  if (!SITE_COST_COMPANIONS.some((key) => key in target) && sameSiteCost(target.fo_price_origin, expected?.fo_price_origin)) {
+    delete target.fo_price_origin;
   }
 }
 
@@ -578,12 +601,29 @@ export class EstimateEditorDocument {
         ...(receipt.version.content_revision === undefined ? {} : { content_revision: receipt.version.content_revision }) }, operation.scope);
       if (receipt.updates === undefined) this.acceptItemsOperation(operation);
       else {
+        this.retireConfirmedPreviews(operation, receipt.updates);
         this.acknowledgeItems(receipt.updates);
         this.releaseItemsOperation(operation);
       }
     });
     return true;
   };
+
+  /** The stored value replaces what this operation had shown in its place, unless a newer edit owns the field. */
+  private retireConfirmedPreviews(operation: EstimateEditorItemsOperation, entries: readonly ItemEntry[]) {
+    const changes = this.itemOperations.get(operation.id)?.changes;
+    for (const { id, updates } of entries) {
+      const change = changes?.get(id);
+      const existing = this.previews.get(id);
+      if (!change || !existing) continue;
+      const preview = { ...existing } as Record<string, unknown>;
+      for (const key of change.changedKeys) {
+        if (key in updates && change.revisions?.get(key) === this.fieldRevisions.get(id)?.get(key)) delete preview[key];
+      }
+      if (Object.keys(preview).length) this.previews.set(id, preview as Partial<EditorEstimateItem>);
+      else this.previews.delete(id);
+    }
+  }
 
   /** A local preview/queued edit is now owned by the journal, not a structural request. */
   releaseItemsOperation = (operation: EstimateEditorItemsOperation) => {
@@ -781,6 +821,7 @@ export class EstimateEditorDocument {
       if (sameValue(preview[key], value)) delete preview[key];
     }
     if ("k_fo" in next && typeof payload.k_fo_manual === "boolean") next.k_fo_manual = payload.k_fo_manual;
+    retainStatedOrigin(next, payload, expected);
     // Keep an explicit kit tariff and the displayed price as one choice, including across later unrelated edits.
     if (expected?.source_provider === "assembly_library") {
       if (keepKitTariff) retainKitTariff(next, payload);
@@ -860,8 +901,9 @@ export class EstimateEditorDocument {
       // K FO and its mode form one intention: omitting an unchanged false would
       // turn an automatic recalculation into an explicit manual edit at the writer.
       if ("k_fo" in next && typeof payload.k_fo_manual === "boolean") next.k_fo_manual = payload.k_fo_manual;
+      retainStatedOrigin(next, payload, expected);
       if (expected.source_provider === "assembly_library") retainKitTariff(next, payload);
-      if (Object.keys(next).length === Object.keys(payload).length) continue;
+      if (Object.keys(next).length === Object.keys(payload).length && next.fo_price_origin === payload.fo_price_origin) continue;
       changed = true;
       if (Object.keys(next).length) this.pending.set(id, next as EstimateItemUpdatePayload);
       else this.pending.delete(id);

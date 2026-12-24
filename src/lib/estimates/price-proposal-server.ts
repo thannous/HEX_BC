@@ -7,7 +7,7 @@ import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-versio
 import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggestions";
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { computeEstimateV3LinesAlone } from "@/lib/estimates/engine-v3";
-import { catalogueFoTypeId } from "@/lib/estimates/fo-price-origin";
+import { articleFoTypeId } from "@/lib/estimates/fo-price-origin";
 import {
   priceProposalApplySchema, priceProposalPreviewSchema, type PriceProposalApplyInput, type PriceProposalApplyResult,
   type PriceProposalPreview,
@@ -293,7 +293,7 @@ async function buildProposals(input: { context: Context; target: Access; targetI
     const found = search.byQuery.get(queryOf(line.title));
     const catalogue = found ? cataloguePriceProposals({
       line, suggestions: found.suggestions, conditions, currency, stalePriceDays: found.staleDays, now,
-      supplyTypeIdOf: (suggestion) => catalogueFoTypeId(suggestion.product_type, supplyTypes),
+      supplyTypeIdOf: (suggestion) => articleFoTypeId({ supply_type_id: suggestion.product_supply_type_id, product_type: suggestion.product_type }, supplyTypes),
     }) : [];
     const sourced = catalogue.map((candidate) => ({ ...candidate, originVersionId: null, soldPuHtCents: null }));
     const ranked = rankPriceProposalCandidates([...(previous.get(line.id) ?? []), ...sourced]).slice(0, PRICE_PROPOSAL_MAX_CANDIDATES);
