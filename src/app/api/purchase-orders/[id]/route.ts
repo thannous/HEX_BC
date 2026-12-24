@@ -45,7 +45,8 @@ export async function PUT(
   const header: Record<string, Json> = {};
   if (input.supplierId !== undefined) header.supplier_id = input.supplierId;
   if (input.manualDelivery) header.manual_delivery = input.manualDelivery;
-  if (input.deliverySiteId !== undefined) header.delivery_site_id = input.deliverySiteId;
+  // The database checks that a site sent is active: the order keeps its own, archived since, only if it is not sent.
+  if (input.deliverySiteId !== undefined && input.deliverySiteId !== order.delivery_site_id) header.delivery_site_id = input.deliverySiteId;
   if (input.expectedDeliveryDate !== undefined) header.expected_delivery_date = input.expectedDeliveryDate;
   if (input.notes !== undefined) header.notes = input.notes || null;
   try {

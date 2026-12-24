@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, type DeliverySiteFormState } from "@/components/delivery-site-form";
+import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, deliverySiteSaveError, type DeliverySiteFormState } from "@/components/delivery-site-form";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -86,7 +86,7 @@ export function DeliverySiteCreateModal({
     setIsSubmitting(false);
 
     if (error || !data) {
-      setFormError(error?.message ?? "Impossible de créer le chantier.");
+      setFormError(error ? deliverySiteSaveError(error, payload.project_code) : "Impossible de créer le chantier.");
       return;
     }
 

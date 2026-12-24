@@ -42,7 +42,7 @@ function mockTenantContext(supabase: unknown) {
 }
 
 function createPutSupabaseMock(
-  { orderTenantId = TENANT_ID }: { orderTenantId?: string } = {}
+  { orderTenantId = TENANT_ID, siteId = null }: { orderTenantId?: string; siteId?: string | null } = {}
 ) {
   const rpc = vi.fn().mockResolvedValue({ data: { id: ORDER_ID, edit_revision: 1 }, error: null });
 
@@ -51,6 +51,7 @@ function createPutSupabaseMock(
       id: ORDER_ID,
       tenant_id: orderTenantId,
       status: "draft",
+      delivery_site_id: siteId,
     },
     error: null,
   });
@@ -204,5 +205,27 @@ describe("purchase orders [id] route regressions", () => {
       p_header_patch: { expected_delivery_date: "TBD" },
       p_items: null,
     });
+  });
+
+  it("saves a draft that keeps its chantier, archived since, and lets the database check another one", async () => {
+    const kept = "66666666-6666-4666-8666-666666666666";
+    const chosen = "77777777-7777-4777-8777-777777777777";
+    const { supabase, rpc } = createPutSupabaseMock({ siteId: kept });
+    mockTenantContext(supabase);
+    const save = (deliverySiteId: string) => PUT(
+      new Request(`http://localhost/api/purchase-orders/${ORDER_ID}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedRevision: 0, deliverySiteId, notes: "Livrer le matin" }),
+      }),
+      { params: Promise.resolve({ id: ORDER_ID }) }
+    );
+
+    expect((await save(kept)).status).toBe(200);
+    // The database refuses an archived site it is sent, even the order's own.
+    expect(rpc.mock.calls[0]![1].p_header_patch).toEqual({ notes: "Livrer le matin" });
+
+    expect((await save(chosen)).status).toBe(200);
+    expect(rpc.mock.calls[1]![1].p_header_patch).toEqual({ notes: "Livrer le matin", delivery_site_id: chosen });
   });
 });
