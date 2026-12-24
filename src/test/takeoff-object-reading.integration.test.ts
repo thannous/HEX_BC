@@ -542,14 +542,21 @@ describe.runIf(enabled)("« Compter les objets »", () => {
   });
 
   it("waits when the provider is busy, pays nothing for it, and goes on one zone alone", async () => {
-    const { id } = await launch();
-    provider.answer = ({ nth }) => (provider.answered >= 4 && provider.answered < 10 && nth === 1 ? refusal(429, "rate_limit_exceeded", { "retry-after": "30" }) : undefined);
+    const { id } = await launch(), flyingAfterTheWait: number[] = [];
+    // Busy until the reading waits, not for a number of answers: how many zones leave before that depends on the database's pace.
+    provider.answer = () => {
+      if (provider.answered < 4) return undefined;
+      if (waits.length === 0) return refusal(429, "rate_limit_exceeded", { "retry-after": "30" });
+      flyingAfterTheWait.push(provider.flying);
+      return undefined;
+    };
     await readToTheEnd();
     const status = await accounted(id);
     expect([status.state, count(status, "read"), status.heldNanoUsd]).toEqual(["done", 22, 0]);
-    expect(waits.length).toBeGreaterThan(0);
-    expect(Math.min(...waits)).toBeGreaterThan(20_000);
-    expect(Math.max(...waits)).toBeLessThanOrEqual(60_000);
+    expect(waits).toHaveLength(1);
+    expect(waits[0]).toBeGreaterThan(20_000);
+    expect(waits[0]).toBeLessThanOrEqual(60_000);
+    expect(flyingAfterTheWait[0]).toBe(1);
   });
 
   it.each([
