@@ -677,7 +677,7 @@ describe("document-owned paste receipts", () => {
     const response = createDeferred<{ versionToken: { id: string; updated_at: string }; deletedIds: string[] }>();
     mocks.deleteEstimateItem.mockReturnValueOnce(response.promise);
     const command = readHistoryCommand(harness.pushHistoryCommand);
-    let completion!: Promise<void | boolean>;
+    let completion!: ReturnType<EstimateEditorHistoryCommand["undo"]>;
     act(() => { completion = command.undo(); });
     act(() => { reread(confirmedItems, "2026-10-28T10:00:00.123459Z"); });
     await act(async () => {

@@ -15,6 +15,13 @@ export class EstimateDeletionRecoveryError extends Error {
   }
 }
 
+/** The row that stands for `itemId` now, once its deletions were undone. */
+export function currentRowId(itemId: string, context?: EstimateEditorHistoryCommandContext) {
+  let current = itemId;
+  for (let next = context?.restoredIds?.get(current); next; next = context?.restoredIds?.get(current)) current = next;
+  return current;
+}
+
 export type RecreatedEstimateDeletionItems = {
   idMap: Map<string, string>;
   createdItems: EstimateItem[];
@@ -106,6 +113,7 @@ export function createEstimateDeletionRestorer(options: DeletionRestorerOptions)
           if (recreated.createdItems.length !== options.snapshots.length ||
               recreated.idMap.size !== options.snapshots.length) throw unconfirmed();
           creationConfirmed = true;
+          recreated.idMap.forEach((restoredId, deletedId) => context?.restoredIds?.set(deletedId, restoredId));
           publish();
         } catch (error) {
           creationFailure = unconfirmed(error);

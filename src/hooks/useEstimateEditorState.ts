@@ -54,7 +54,7 @@ import {
   useEstimateEditorAiImportCoordinator,
 } from "@/hooks/useEstimateEditorAiImportCoordinator";
 import { useEstimateEditorBulkController } from "@/hooks/useEstimateEditorBulkController";
-import type { EstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
+import { useTrackedGestures, type EstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
 import { useEstimateEditorImportController } from "@/hooks/useEstimateEditorImportController";
 import { useEstimateEditorItemsController } from "@/hooks/useEstimateEditorItemsController";
 import {
@@ -91,7 +91,7 @@ import {
   resolveEditorEngineContext, resolveEditorStoredMarginMultiplier,
 } from "@/lib/estimates/editor-engine";
 import {
-  convertEstimateV3Items, ESTIMATE_V3_EDITOR_WRITER,
+  convertEstimateV3Items, ESTIMATE_V3_EDITOR_WRITER, undoEstimateV3Insertion,
 } from "@/lib/estimates/v3-editor-writer";
 import {
   buildEstimateV3ItemUpdatePayload, buildEstimateV3SummaryView,
@@ -299,6 +299,7 @@ export function useEstimateEditorState({
   } = historyController.state;
   const {
     push: pushHistoryCommand,
+    trackGesture,
     clear: clearUndoRedoHistory,
     undo: handleUndo,
     redo: handleRedo,
@@ -984,7 +985,7 @@ export function useEstimateEditorState({
     previewItemPatch,
     recreateItemsFromSnapshots,
     applySiblingOrder,
-  } = itemsController.actions;
+  } = useTrackedGestures(itemsController.actions, trackGesture);
 
   const orderingController = useEstimateEditorOrderingController({
     ...editorMutationInput,
@@ -993,7 +994,7 @@ export function useEstimateEditorState({
   const {
     reorder: handleReorder,
     move: handleMoveItem,
-  } = orderingController.actions;
+  } = useTrackedGestures(orderingController.actions, trackGesture);
 
   const importController = useEstimateEditorImportController({
     document: editorDocument,
@@ -1369,7 +1370,7 @@ export function useEstimateEditorState({
     bulkMoveLines: handleBulkMoveLines,
     bulkSetCategory: handleBulkSetCategory,
     bulkSetLaborRole: handleBulkSetLaborRole,
-  } = bulkController.actions;
+  } = useTrackedGestures(bulkController.actions, trackGesture);
 
   const pasteController = useEstimateEditorPasteController({
     ...editorMutationInput,
@@ -1392,7 +1393,7 @@ export function useEstimateEditorState({
     insertLineBelow: handleInsertLineBelow,
     duplicateLineBelow: handleDuplicateLineBelow,
     insertSectionBelow: handleInsertSectionBelow,
-  } = pasteController.actions;
+  } = useTrackedGestures(pasteController.actions, trackGesture);
 
   const structureController = useEstimateEditorStructureController({
     ...editorMutationInput,
@@ -1407,6 +1408,7 @@ export function useEstimateEditorState({
     reloadItems: reloadItemsForStructuralMutation,
     onResizeConfirmed: reconcileEditorData,
     convertV3Items: isV3 ? convertEstimateV3Items : undefined,
+    undoV3Insertion: isV3 ? undoEstimateV3Insertion : undefined,
     clearHistory: clearUndoRedoHistory,
   });
   const {
@@ -1415,7 +1417,7 @@ export function useEstimateEditorState({
     insertTemplate: handleInsertTemplate,
     duplicateSection: handleDuplicateSection,
     convertItems: handleConvertItems,
-  } = structureController.actions;
+  } = useTrackedGestures(structureController.actions, trackGesture);
 
   const handleDuplicateSectionToVersion = useEstimateEditorSectionCopyToVersion({
     isReadOnly,

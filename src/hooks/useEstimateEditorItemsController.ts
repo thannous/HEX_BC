@@ -16,6 +16,7 @@ import {
 import type { EstimateEditorHistoryCommand } from "@/hooks/useEstimateEditorHistoryController";
 import {
   createEstimateDeletionRestorer,
+  currentRowId,
   type EstimateDeletionRecreationOptions,
 } from "@/hooks/estimate-editor-deletion-history";
 import { batchEstimateOperations } from "@/lib/estimates/batch-operations-client";
@@ -450,6 +451,7 @@ export function useEstimateEditorItemsController({
         undo: async (context) => {
           const versionSnapshot = getVersionSnapshot();
           if (!versionSnapshot) throw new Error("Version introuvable.");
+          currentItemId = currentRowId(currentItemId, context);
           const idsToRemove = collectSubtreeItemIds(getItemsSnapshot(), currentItemId);
           const undoOperation = beginItemsOperation((previous) =>
             previous.filter((item) => !idsToRemove.has(item.id))
