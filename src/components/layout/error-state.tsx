@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { reportError } from "@/lib/observability/error-reporter";
+import { useScreenErrorReport } from "@/lib/observability/screen-errors";
 import { cn } from "@/lib/utils";
 
 type ErrorStateProps = {
@@ -92,13 +91,7 @@ export function RouteError({
   homeHref?: string;
   reloadHome?: boolean;
 }) {
-  useEffect(() => {
-    reportError({
-      error,
-      source,
-      context: error.digest ? { digest: error.digest } : undefined,
-    });
-  }, [error, source]);
+  useScreenErrorReport(error, source);
 
   return (
     <ErrorState title={title} onRetry={retry} homeHref={homeHref} reloadHome={reloadHome} digest={error.digest} />

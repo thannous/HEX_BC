@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-
 import { ErrorState } from "@/components/layout/error-state";
-import { reportError } from "@/lib/observability/error-reporter";
+import { useScreenErrorReport } from "@/lib/observability/screen-errors";
 
 export default function PortalError({
   error,
@@ -12,13 +10,7 @@ export default function PortalError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  useEffect(() => {
-    reportError({
-      error,
-      source: "route.portal",
-      context: error.digest ? { digest: error.digest } : undefined,
-    });
-  }, [error]);
+  useScreenErrorReport(error, "route.portal");
 
   return (
     <div className="py-12">
