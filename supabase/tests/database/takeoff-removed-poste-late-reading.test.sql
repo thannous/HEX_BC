@@ -30,8 +30,6 @@ select pg_temp.f(n), 'late-poste-' || n || '@example.test', '{}'::jsonb, now() f
 update public.tenant_memberships set is_default = false where user_id::text like 'd6c00000-%';
 insert into public.tenants (id, name, slug) values (pg_temp.f(10), 'Entreprise A (fictive)', 'late-poste-a-test'),
   (pg_temp.f(11), 'Entreprise B (fictive)', 'late-poste-b-test');
-update public.feature_flags set enabled = true where tenant_id in (pg_temp.f(10), pg_temp.f(11))
-  and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at) values
   (pg_temp.f(10), pg_temp.f(1), 'engineer', true, '2020-01-01'),
   (pg_temp.f(10), pg_temp.f(2), 'engineer', true, '2020-01-01'),
@@ -47,6 +45,9 @@ insert into public.affaire_intake_uploads (id, project_id, created_by, status)
 values (pg_temp.f(30), pg_temp.f(20), pg_temp.f(1), 'ready');
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
 values (pg_temp.f(60), pg_temp.f(20), pg_temp.f(30), 'confirme', 'Résumé fictif', 'Objet fictif', now(), pg_temp.f(1));
+-- The module last: a brief confirmed while it is on reserves the affaire's automatic start, which refuses a command.
+update public.feature_flags set enabled = true where tenant_id in (pg_temp.f(10), pg_temp.f(11))
+  and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.plan_sets (id, tenant_id, project_id, name) values (pg_temp.f(40), pg_temp.f(10), pg_temp.f(20), 'Plans du dossier');
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
 values (pg_temp.f(100), pg_temp.f(10), pg_temp.f(40), 'plan-a.pdf',
@@ -122,10 +123,6 @@ insert into public.takeoff_preparations (tenant_id, project_id, revision, draft,
   updated_by)
 values (pg_temp.f(10), pg_temp.f(20), 1, pg_temp.snapshot() -> 'preparation', pg_temp.snapshot(), now(), pg_temp.f(1), pg_temp.f(1));
 set local session_replication_role = origin;
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
 select results_eq($$select outcome from public.launch_manual_takeoff_plan_request(pg_temp.f(10), pg_temp.f(20), pg_temp.f(1),
     pg_temp.f(500), 'initial', null, pg_temp.host(), pg_temp.selection(), pg_temp.manifest(), pg_temp.snapshot(),
     jsonb_build_array(jsonb_build_object('id', pg_temp.f(1001), 'plan_set_id', pg_temp.f(40),

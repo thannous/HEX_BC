@@ -13,7 +13,7 @@ import { prepareEstimate } from "../local/estimate-prerequisite";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "../takeoff/vector-plan-fixture";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { confirmPreparationStep, fillTakeoffPreparation, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
+import { confirmPreparationStep, expectLaunchWithoutVersion, fillTakeoffPreparation, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 type PreparationRow = {
@@ -22,6 +22,8 @@ type PreparationRow = {
   confirmed_at: string | null;
   confirmed_snapshot: { preparation_revision: number; preparation: TakeoffPreparation } | null;
 };
+/** What the « Devis » row of the recap says once unfolded. */
+const DESTINATION_DETAIL = "Après la revue, vous choisissez les quantités à envoyer au devis et confirmez la version destinataire.";
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-launch", "premetre"], timeout: 180_000 };
 
 async function setup(ui: Ui, caseId: string, fixturePath?: string) {
@@ -58,7 +60,7 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await dialog.getByRole("heading", "Plans à lire", { exact: true }).scrollIntoView();
     const documentsScreenshot = await ui.app.screenshot("HUB01-preparation-plans");
     await openAdvancedSettings(dialog);
-    await dialog.getByRole("heading", "Destination des résultats", { exact: true }).scrollIntoView();
+    await dialog.getByText(DESTINATION_DETAIL, { exact: true }).scrollIntoView();
     const questionsScreenshot = await ui.app.screenshot("HUB01-preparation-advanced");
     await launch.scrollIntoView();
     const summaryScreenshot = await ui.app.screenshot("HUB01-preparation-launch");
@@ -75,14 +77,14 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
 
     await ui.browser.reload();
     dialog = await openTakeoffPreparation(ui);
+    await retainPlan(dialog, file.file_name);
     await openPreparationStep(dialog, "Ce que je veux mesurer");
     await expect(dialog.getByRole("radio", /^Choisir les mesures/)).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "Compter les équipements", exact: true })).toBeChecked();
     await openScopeFilters(dialog);
     await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true })).toContainText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2");
     await expect(dialog.getByLabel("Exclusions", { exact: true })).toHaveValue("RDC, Zone 2");
-    await openAdvancedSettings(dialog);
-    await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);
+    await expectLaunchWithoutVersion(dialog);
     await dialog.getByRole("button", /^Réglages IA /).click();
     await expect(dialog.getByRole("region", "Réglages IA", { exact: true }).getByRole("link", /Mon profil/)).toBeVisible();
     await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })).toContainText("Comptages");
@@ -125,7 +127,7 @@ armyTest("PRE06 long inclusions and exclusions remain readable and survive a rel
     boundary: "Fictional long scope, persisted without launching or applying an estimate." });
 });
 
-armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confirmation before launch", options, async ({ app, screen, browser, army }) => {
+armyTest("PRE05 dossier defaults stay unsaved, retain no plan and require the recap's one confirmation before launch", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { estimate, file, jobs, dialog, client } = await setup(ui, "PRE05");
   const stored = async () => {
@@ -138,12 +140,18 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await expect(navigation.getByRole("button")).toHaveCount(await compact.isVisible() ? 2 : 3);
   await expect(navigation.getByRole("button", /Plans et périmètre$/)).toHaveAttribute("aria-current", "step");
   await app.screenshot("PRE05-synthese");
+  // The member says which plans to read: none is retained for them.
+  const reading = dialog.getByRole("combobox", `Lecture de ${file.file_name}`, { exact: true });
+  await expect(reading).toHaveValue("excluded");
+  await expect(dialog.getByRole("button", "Retenez au moins un plan à lire.", { exact: true })).toBeVisible();
+  expect(await stored()).toBeNull();
+  await retainPlan(dialog, file.file_name);
   // Only the confirmation is left: it is the last step's, so no earlier step waits for it.
   for (const title of await compact.isVisible() ? ["Plans et périmètre"] : ["Plans et périmètre", "Postes et mesures"]) {
-    await expect(dialog.getByRole("button", new RegExp(`${title}$`))).not.toContainText("À compléter");
+    await expect(navigation.getByRole("button", new RegExp(`${title}$`))).not.toContainText("À compléter");
   }
   await openPreparationStep(dialog, "Vérifier et lancer");
-  await expect(dialog.getByRole("heading", "Destination des résultats", { exact: true })).toBeHidden();
+  await expect(dialog.getByText(DESTINATION_DETAIL, { exact: true })).toBeHidden();
   await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })).toContainText("Tout mesurer");
   await expect(dialog.getByRole("button", /^Réglages IA /)).toBeVisible();
   await expect(dialog.getByRole("heading", /^À finaliser/)).toHaveCount(0);
@@ -154,17 +162,21 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await expect(dialog.getByRole("radio", "Standard", { exact: true })).toHaveCount(0);
   await expect(dialog.getByLabel("Fournisseur IA", { exact: true })).toHaveCount(0);
   await openPreparationStep(dialog, "Mes documents");
-  await expect(dialog.getByRole("combobox", `Lecture de ${file.file_name}`, { exact: true })).toHaveValue("whole");
+  await expect(reading).toHaveValue("whole");
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
   await openScopeFilters(dialog);
   await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true })).toContainText("Tous les ouvrages des plans retenus");
+  await saveTakeoffPreparation(ui);
   const before = await stored();
   await ui.browser.reload();
   const reopened = await openTakeoffPreparation(ui);
   await openPreparationStep(reopened, "Ce que je veux mesurer");
   await expect(reopened.getByRole("radio", /^Tout mesurer/)).toBeChecked();
   expect(await stored()).toEqual(before);
+  await retainPlan(reopened, file.file_name);
+  await saveTakeoffPreparation(ui);
+  const kept = await stored();
   await openPreparationStep(reopened, "Vérifier et lancer");
   const recap = reopened.getByRole("region", "Ce que vous lancez", { exact: true });
   await expect(recap).toContainText("Tout mesurer");
@@ -181,7 +193,7 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await expect(measuresRow).toHaveAttribute("aria-expanded", "true");
   await recap.getByRole("button", "Tout replier", { exact: true }).click();
   await expect(plansRow).toHaveAttribute("aria-expanded", "false");
-  expect(await stored()).toEqual(before);
+  expect(await stored()).toEqual(kept);
   await plansRow.click();
   await recap.getByRole("button", `Modifier le plan ${file.file_name}`, { exact: true }).click();
   await expect(reopened.getByRole("button", /Plans et périmètre$/)).toHaveAttribute("aria-current", "step");
@@ -190,7 +202,7 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await plansRow.click();
   await expect(plansRow).toHaveAttribute("aria-expanded", "false");
   await expect(plansRow).toContainText("1 plan");
-  expect(await stored()).toEqual(before);
+  expect(await stored()).toEqual(kept);
   await expect(launch).toBeDisabled();
   await confirmPreparationStep(reopened, "Vérifier et lancer");
   await expect(launch).toBeEnabled();
@@ -224,22 +236,21 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     await handed;
   });
   try {
-    holding = true;
+    // Filling the scope reads the list of items again at each character (https://github.com/thannous/HEX_BC/issues/1747),
+    // and the recap waits for those reads: nothing is held yet.
     const dialog = await fillTakeoffPreparation(ui, { sources: [file.file_name] });
-    holding = false;
-    expect(held).toEqual([]);
     await saveTakeoffPreparation(ui);
     const saved = await read();
     expect(saved.draft.scope.exclusions).toEqual(["RDC", "Zone 2"]);
     expect(saved.draft.processing).toEqual({ level: "C", provider: "chatgpt" });
     holding = true;
-    // Moving between the steps and closing and opening their disclosures sends nothing either. The assistance sits in
+    // Moving between the steps and closing and opening their disclosures sends nothing. The assistance sits in
     // the preparation below the fields, whichever step is open.
     await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
     const assistance = dialog.getByText("Assistance au cadrage", { exact: true });
     await expect(assistance).toBeVisible();
     await openStepContent(dialog, "Vérifier et lancer").getByRole("button", /^Devis /).click();
-    await expect(dialog.getByRole("heading", "Destination des résultats", { exact: true })).toBeHidden();
+    await expect(dialog.getByText(DESTINATION_DETAIL, { exact: true })).toBeHidden();
     await openScopeFilters(dialog);
     await dialog.getByText("Filtres, zones et exclusions", { exact: true }).click();
     await expect(dialog.getByLabel("Lots", { exact: true })).toBeHidden();
@@ -417,6 +428,7 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   expect(anchoredCalibration?.measured_span).toBeCloseTo(calibrationDimensionEnd(reference) - reference.x, 0);
   await browser.reload();
   dialog = await openTakeoffPreparation(ui);
+  await retainPlan(dialog, file.file_name);
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await expect(dialog.getByRole("button", "Retenue · " + file.file_name + " · page 1", { exact: true })).toBeVisible();
   await start().click();
@@ -473,6 +485,7 @@ armyTest("PRE02 purchase preparation retains unknown losses across reload and ac
   await ui.browser.reload();
   dialog = await openTakeoffPreparation(ui);
   await expect(dialog.getByRole("button", /Plans et périmètre$/)).toHaveAttribute("aria-current", "step");
+  await retainPlan(dialog, file.file_name);
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await expect(dialog.getByRole("button", /Postes et mesures$/)).toHaveAttribute("aria-current", "step");
   await expect(dialog.getByLabel("Pertes (%)", { exact: true })).toHaveValue("");

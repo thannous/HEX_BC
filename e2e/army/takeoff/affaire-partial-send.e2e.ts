@@ -9,9 +9,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 import { apiRequest, armyTest, recordEvidence } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
-import {
-  activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, readOwnedPlanJobs, runOwnedPlanDispatch, runOwnedTakeoffCommand, seedPlanDossier,
-} from "./plan-dispatch-support";
+import { readOwnedPlanJobs, runOwnedPlanDispatch, runOwnedTakeoffCommand, seedPlanDossier } from "./plan-dispatch-support";
 import { signUpWorkerOwner, type WorkerUi } from "./worker-support";
 
 // Lot 3, PR 5 (migration 20261122030312_takeoff_partial_send.sql): the send of one plan while the request's other plans
@@ -81,7 +79,6 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
     const ui = { app, screen, browser, army };
     await ui.app.open("/dashboard/affaires");
     const owner = await signUpWorkerOwner(ui, "TKPS1");
-    await activateOwnedPlanDispatch();
     const barrier = mkdtempSync(join(tmpdir(), "army-partial-send-"));
     const release = join(barrier, "release-b");
     let pass: ReturnType<typeof runOwnedPlanDispatch> | undefined;
@@ -241,7 +238,6 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
       writeFileSync(release, "released");
       // The worker still needs to see the release file and give back its host's slot if an assertion fails.
       await pass?.catch(() => undefined);
-      await deactivateOwnedPlanDispatch();
       rmSync(barrier, { recursive: true, force: true });
     }
   });

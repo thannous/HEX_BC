@@ -31,20 +31,20 @@ select is((select count(*) from public.list_due_durable_workflows(now(), 100)
 set local role service_role;
 select throws_ok($$update public.takeoff_jobs set status = 'processing'
   where id = '9c000000-0000-4000-8000-000000000021'$$,
-  '42501', 'TAKEOFF_LOCAL_CLAIM_REQUIRED', 'old service-role worker cannot claim a local job');
+  '42501', 'TAKEOFF_HOST_SLOT_REQUIRED', 'old service-role worker cannot claim a local job');
 select throws_ok($$update public.takeoff_jobs set execution_provider = 'gemini', execution_host_id = null
   where id = '9c000000-0000-4000-8000-000000000021'$$,
   '42501', 'TAKEOFF_EXECUTION_OWNER_IMMUTABLE', 'provider cannot change even with service_role');
-select is((select count(*) from public.claim_local_takeoff_job(
+select is((select count(*) from public.claim_observed_local_takeoff_job(
   '9c000000-0000-4000-8000-000000000021',
   (select tenant_id from public.takeoff_jobs where id = '9c000000-0000-4000-8000-000000000021'),
   'urn:uuid:9c000000-0000-4000-8000-000000000098', now(), gen_random_uuid(), now() + interval '10 minutes',
-  'plan-model', 'v1')), 0::bigint, 'other Mac cannot claim the job');
-select is((select count(*) from public.claim_local_takeoff_job(
+  'plan-model', 'v1', 'pending', 0)), 0::bigint, 'other Mac cannot claim the job');
+select is((select count(*) from public.claim_observed_local_takeoff_job(
   '9c000000-0000-4000-8000-000000000021',
   (select tenant_id from public.takeoff_jobs where id = '9c000000-0000-4000-8000-000000000021'),
   'urn:uuid:9c000000-0000-4000-8000-000000000099', now(), gen_random_uuid(), now() + interval '10 minutes',
-  'plan-model', 'v1')), 1::bigint, 'owning Mac claims exactly once');
+  'plan-model', 'v1', 'pending', 0)), 1::bigint, 'owning Mac claims exactly once');
 select is((select model from public.takeoff_jobs where id = '9c000000-0000-4000-8000-000000000021'),
   'plan-model', 'local claim persists the selected model');
 select is(current_setting('app.local_takeoff_claim_job', true), '', 'claim scope cleared before returning');
@@ -52,11 +52,11 @@ select lives_ok($$update public.takeoff_jobs set processing_lease_expires_at = n
   where id = '9c000000-0000-4000-8000-000000000021'$$, 'local processing lease can renew');
 update public.takeoff_jobs set status = 'failed', error_code = 'OUTCOME_UNKNOWN', next_retry_at = null
 where id = '9c000000-0000-4000-8000-000000000021';
-select is((select count(*) from public.claim_local_takeoff_job(
+select is((select count(*) from public.claim_observed_local_takeoff_job(
   '9c000000-0000-4000-8000-000000000021',
   (select tenant_id from public.takeoff_jobs where id = '9c000000-0000-4000-8000-000000000021'),
   'urn:uuid:9c000000-0000-4000-8000-000000000099', now(), gen_random_uuid(), now() + interval '10 minutes',
-  'plan-model', 'v1')), 1::bigint, 'manual recovery stays on owning Mac');
+  'plan-model', 'v1', 'failed', 0)), 1::bigint, 'manual recovery stays on owning Mac');
 select is((select retry_count from public.takeoff_jobs where id = '9c000000-0000-4000-8000-000000000021'),
   1, 'recovery increments retry count');
 select lives_ok($$update public.takeoff_jobs set status = 'canceled'

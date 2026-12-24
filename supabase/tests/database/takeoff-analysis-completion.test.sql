@@ -26,6 +26,8 @@ select '8f400000-0000-4000-8000-000000000011', 1, tenant_id,
   '8f400000-0000-4000-8000-000000000010', 1, 'draft'
 from completion_fixture;
 
+-- The first analyses of this file start, and some end, before the cut-off, as those of production's first days did.
+update private.takeoff_completion_activation set active_from = now() + interval '1 hour';
 insert into public.takeoff_jobs (
   id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id
 )
@@ -55,20 +57,21 @@ select count(*) from completion_fixture f cross join lateral public.claim_local_
 
 update public.takeoff_jobs set status = 'completed'
 where id = '8f400000-0000-4000-8000-000000000024';
-select is((select count(*) from public.takeoff_completion_notifications), 0::bigint, 'activation is opt-in');
+select is((select count(*) from public.takeoff_completion_notifications), 0::bigint,
+  'an analysis that ended before the cut-off announces nothing');
 
--- Replay pre-M3 writes with the activation row absent.
+-- Failures from before the cut-off, and an old job still waiting for its Mac.
 do $$
 declare
   suffix text;
   fixture_job_id uuid;
 begin
-  foreach suffix in array array['81','82','83','84','85','86','87','88','89'] loop
+  foreach suffix in array array['82','88','89'] loop
     fixture_job_id := ('8f400000-0000-4000-8000-0000000000' || suffix)::uuid;
     insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id)
     select fixture_job_id, tenant_id, '8f400000-0000-4000-8000-000000000011', 'A',
-      (case when suffix in ('81','82','84','89') then '8f400000-0000-4000-8000-000000000001'
-        else '8f400000-0000-4000-8000-000000000002' end)::uuid,
+      (case when suffix = '88' then '8f400000-0000-4000-8000-000000000002'
+        else '8f400000-0000-4000-8000-000000000001' end)::uuid,
       'chatgpt_local', 'urn:uuid:8f400000-0000-4000-8000-000000000099'
     from completion_fixture;
     if suffix <> '89' then
@@ -80,138 +83,14 @@ $$;
 update public.takeoff_jobs set created_at = now() - interval '20 minutes'
 where id = '8f400000-0000-4000-8000-000000000089';
 
-update public.takeoff_jobs set status = 'failed', next_retry_at = now() - interval '1 minute'
-where id = '8f400000-0000-4000-8000-000000000081';
-select set_config('request.jwt.claim.sub', '8f400000-0000-4000-8000-000000000001', true);
-set local role authenticated;
-select lives_ok($$update public.takeoff_jobs set status = 'pending', retry_count = retry_count + 1,
-    next_retry_at = null, last_error_at = null, started_at = null, completed_at = null,
-    token_count = null, cost_cents = null, duration_ms = null, error_code = null, error_message = null
-  where id = '8f400000-0000-4000-8000-000000000081'$$, 'before activation the old operator can reset an elapsed retry');
-reset role;
-update public.takeoff_jobs set status = 'failed', retry_count = 0, next_retry_at = now() + interval '1 hour'
-where id = '8f400000-0000-4000-8000-000000000081';
-select is((select count(*) from completion_fixture f cross join lateral public.claim_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000081', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture')), 1::bigint,
-  'before activation the claim RPC retains its old early-retry response');
-update public.takeoff_jobs set status = 'failed', retry_count = 3, next_retry_at = now() - interval '1 second',
-  processing_lease_token = null, processing_lease_expires_at = null
-where id = '8f400000-0000-4000-8000-000000000081';
-select is((select count(*) from completion_fixture f cross join lateral public.claim_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000081', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture')), 1::bigint,
-  'before activation the claim RPC retains its old exhausted-retry response');
-update public.takeoff_jobs set status = 'failed', next_retry_at = null,
-  processing_lease_token = null, processing_lease_expires_at = null
-where id = '8f400000-0000-4000-8000-000000000081';
-update public.takeoff_jobs set status = 'pending' where id = '8f400000-0000-4000-8000-000000000083';
-update public.takeoff_jobs set status = 'canceled', completed_at = now()
-where id = '8f400000-0000-4000-8000-000000000083';
-select lives_ok($$update public.takeoff_jobs set status = 'pending', completed_at = null
-  where id = '8f400000-0000-4000-8000-000000000083'$$, 'before activation the old operator can resubmit a canceled job');
-update public.takeoff_jobs set status = 'failed'
-where id = '8f400000-0000-4000-8000-000000000083' and status = 'pending';
-
-update public.takeoff_jobs set status = 'pending' where id = '8f400000-0000-4000-8000-000000000085';
-select count(*) from completion_fixture f cross join lateral public.claim_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000085', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now() - interval '2 hours', gen_random_uuid(), now() - interval '90 minutes', 'fixture', 'fixture');
--- The later active-recovery fixture has an expiry an hour ago.
-set local role service_role;
-select is((select job_id from public.recover_stale_local_takeoff_jobs(now() - interval '75 minutes')),
-  '8f400000-0000-4000-8000-000000000085'::uuid, 'before activation the existing recovery returns the old worker failure');
-reset role;
-select is((select error_message from public.takeoff_jobs where id = '8f400000-0000-4000-8000-000000000085'),
-  'Le worker a expire pendant un appel dont le resultat fournisseur est inconnu. Une reprise manuelle est requise.',
-  'before activation lost-worker recovery keeps the old diagnostic');
-select lives_ok($$update public.takeoff_jobs set status = 'pending', completed_at = null
-  where id = '8f400000-0000-4000-8000-000000000085'$$, 'before activation a recovered job can be resubmitted');
-update public.takeoff_jobs set status = 'failed' where id = '8f400000-0000-4000-8000-000000000085';
-
-update public.takeoff_jobs set status = 'pending' where id = '8f400000-0000-4000-8000-000000000086';
-select count(*) from completion_fixture f cross join lateral public.claim_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000086', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now() - interval '40 minutes', gen_random_uuid(), now() - interval '30 minutes', 'fixture', 'fixture');
-select lives_ok($$update public.takeoff_jobs set status = 'completed'
-  where id = '8f400000-0000-4000-8000-000000000086'$$, 'before activation the old worker can complete after expiry');
-
-update public.takeoff_jobs set status = 'pending' where id = '8f400000-0000-4000-8000-000000000087';
-select count(*) from completion_fixture f cross join lateral public.claim_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000087', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture');
-update public.takeoff_jobs set status = 'failed', error_code = 'AI_PROVIDER', processing_lease_token = null,
-  processing_lease_expires_at = null where id = '8f400000-0000-4000-8000-000000000087';
-select lives_ok($$update public.takeoff_jobs set last_error_at = now(), next_retry_at = null
-  where id = '8f400000-0000-4000-8000-000000000087'$$, 'before activation the old scheduler can write after failure');
--- Two callbacks of this application read the same row; one is stopped between
--- its read and its claim. The deployed claim would still accept the row. The
--- colleague creates these jobs: the requester's admission budget is spent.
+-- The colleague creates this job: the requester's admission budget is spent.
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id)
-select x.id, f.tenant_id, '8f400000-0000-4000-8000-000000000011', 'A', '8f400000-0000-4000-8000-000000000002',
-  'chatgpt_local', 'urn:uuid:8f400000-0000-4000-8000-000000000099'
-from completion_fixture f
-cross join (values ('8f400000-0000-4000-8000-000000000091'::uuid), ('8f400000-0000-4000-8000-000000000092'::uuid),
-  ('8f400000-0000-4000-8000-000000000093'::uuid)) as x(id);
+select '8f400000-0000-4000-8000-000000000093', tenant_id, '8f400000-0000-4000-8000-000000000011', 'A',
+  '8f400000-0000-4000-8000-000000000002', 'chatgpt_local', 'urn:uuid:8f400000-0000-4000-8000-000000000099'
+from completion_fixture;
 -- The worker's role reads the fixture's tenant like the processor reads its job.
 grant select on completion_fixture to service_role;
 set local role service_role;
-select throws_ok($$select * from public.claim_observed_local_takeoff_job('8f400000-0000-4000-8000-000000000091',
-    (select tenant_id from completion_fixture), 'urn:uuid:8f400000-0000-4000-8000-000000000099', now(), gen_random_uuid(),
-    now() + interval '1 hour', 'fixture', 'fixture', 'processing', 0)$$,
-  '22023', 'TAKEOFF_LOCAL_CLAIM_INVALID', 'a claim names the pending or failed state it observed');
-select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000091', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), 'aaaaaaaa-0000-4000-8000-000000000091', now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)), 1::bigint,
-  'the first callback claims the pending attempt it observed');
-select ok(public.record_local_takeoff_failure('8f400000-0000-4000-8000-000000000091', (select tenant_id from completion_fixture),
-  'aaaaaaaa-0000-4000-8000-000000000091', jsonb_build_object('completed_at', clock_timestamp(), 'duration_ms', 5,
-    'error_code', 'AI_PROVIDER', 'error_message', 'Fixture provider failure', 'analysis_outcome', 'failure',
-    'last_error_at', clock_timestamp(), 'next_retry_at', null),
-  '{"extracted_json": {}, "warnings": [], "tables": [], "provider_meta": {"status": "failed"}, "raw_response": {"fixture": true},
-    "token_count": 0, "cost_cents": 0, "duration_ms": 5}') is not null, 'the leased worker records its definitive failure');
-select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000091', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)), 0::bigint,
-  'a callback delayed after reading pending starts no attempt after a definitive failure');
-select results_eq($$select status::text, retry_count, error_code, processing_lease_token is null,
-    (select count(*) from public.takeoff_results r where r.job_id = j.id and r.provider_meta ->> 'status' = 'failed')
-  from public.takeoff_jobs j where j.id = '8f400000-0000-4000-8000-000000000091'$$,
-  $$values ('failed'::text, 0, 'AI_PROVIDER'::text, true, 1::bigint)$$,
-  'the failure, its diagnostic and the released lease commit together');
-
-select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000092', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), 'aaaaaaaa-0000-4000-8000-000000000092', now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)), 1::bigint,
-  'a callback claims a pending attempt');
-select ok(public.record_local_takeoff_failure('8f400000-0000-4000-8000-000000000092', (select tenant_id from completion_fixture),
-  'aaaaaaaa-0000-4000-8000-000000000092', jsonb_build_object('completed_at', clock_timestamp(), 'duration_ms', 5,
-    'error_code', 'AI_TIMEOUT', 'error_message', 'Fixture timeout', 'analysis_outcome', null,
-    'last_error_at', clock_timestamp(), 'next_retry_at', clock_timestamp() + interval '15 seconds')) is not null,
-  'the leased worker schedules its retry with its failure');
-select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000092', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)), 0::bigint,
-  'a callback delayed after reading pending cannot consume the scheduled retry early');
-reset role;
-update public.takeoff_jobs set next_retry_at = clock_timestamp() - interval '1 second'
-where id = '8f400000-0000-4000-8000-000000000092';
-set local role service_role;
-select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000092', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), 'aaaaaaaa-0000-4000-8000-000000000192', now() + interval '1 hour', 'fixture', 'fixture', 'failed', 0)), 1::bigint,
-  'the due retry is claimed from the attempt its callback observed');
-select ok(public.record_local_takeoff_failure('8f400000-0000-4000-8000-000000000092', (select tenant_id from completion_fixture),
-  'aaaaaaaa-0000-4000-8000-000000000192', jsonb_build_object('completed_at', clock_timestamp(), 'duration_ms', 5,
-    'error_code', 'AI_TIMEOUT', 'error_message', 'Fixture timeout', 'analysis_outcome', null,
-    'last_error_at', clock_timestamp(), 'next_retry_at', clock_timestamp() - interval '1 second')) is not null,
-  'the retried attempt fails again with a due schedule');
-select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
-  '8f400000-0000-4000-8000-000000000092', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture', 'failed', 0)), 0::bigint,
-  'a second callback of the same due retry cannot spend the next attempt');
-select is((select retry_count from public.takeoff_jobs where id = '8f400000-0000-4000-8000-000000000092'), 1,
-  'one due retry spends one attempt');
 
 -- A worker stopped after its failure renewal: the recovery closes it, the
 -- previous application relaunches the job and another worker succeeds.
@@ -279,10 +158,8 @@ select results_eq($$select j.status::text, (select array_agg(r.id::text) from pu
   $$values ('completed'::text, array[current_setting('app.completion_test_relaunch_result')], array['Ligne de la relance'::text])$$,
   'the later result and its lines survive the resumed worker');
 
-select is((select count(*) from public.takeoff_jobs where analysis_outcome is not null), 0::bigint,
-  'before activation no writer stamps a terminal outcome');
-
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
+-- The cut-off passes.
+update private.takeoff_completion_activation set active_from = now() - interval '1 minute';
 
 select throws_ok(
   $$update public.takeoff_jobs set status = 'completed' where id = '8f400000-0000-4000-8000-000000000022'$$,
@@ -335,9 +212,9 @@ select ok(exists (
 
 update public.takeoff_jobs set next_retry_at = clock_timestamp() - interval '1 second'
 where id = '8f400000-0000-4000-8000-000000000025';
-select count(*) from completion_fixture f cross join lateral public.claim_local_takeoff_job(
+select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
   '8f400000-0000-4000-8000-000000000025', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture');
+  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture', 'failed', 0);
 update public.takeoff_jobs set status = 'completed'
 where id = '8f400000-0000-4000-8000-000000000025' and status = 'processing';
 update public.takeoff_jobs set status = 'completed'
@@ -457,9 +334,9 @@ select is((select delivery_state from public.takeoff_completion_notifications wh
 update public.estimate_projects set is_archived = false where id = '8f400000-0000-4000-8000-000000000010';
 
 update public.takeoff_jobs set status = 'pending' where id = '8f400000-0000-4000-8000-000000000088';
-select count(*) from completion_fixture f cross join lateral public.claim_local_takeoff_job(
+select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
   '8f400000-0000-4000-8000-000000000088', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture');
+  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0);
 set local role service_role;
 select lives_ok($$
   select public.finalize_local_takeoff_result(id, tenant_id, processing_lease_token, clock_timestamp(), 'fixture', 'fixture',
@@ -500,9 +377,9 @@ select lives_ok($$update public.takeoff_jobs set status = 'pending', retry_count
 reset role;
 select is((select analysis_requested_by from public.takeoff_jobs where id = '8f400000-0000-4000-8000-000000000082'),
   '8f400000-0000-4000-8000-000000000001'::uuid, 'the accepted reset freezes the authenticated launcher as requester');
-select count(*) from completion_fixture f cross join lateral public.claim_local_takeoff_job(
+select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
   '8f400000-0000-4000-8000-000000000082', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture');
+  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture', 'pending', 1);
 update public.takeoff_jobs set status = 'completed' where id = '8f400000-0000-4000-8000-000000000082' and status = 'processing';
 select results_eq($$select n.recipient_user_id, n.recipient_email, j.created_by
   from public.takeoff_completion_notifications n join public.takeoff_jobs j on j.id = n.job_id
@@ -536,20 +413,16 @@ select f.tenant_id, '8f400000-0000-4000-8000-000000000010', 1, draft,
     'confirmed_at', '2026-11-20T00:00:00Z', 'readiness', '{"can_launch":true}'::jsonb, 'preparation', draft),
   '2026-11-20T00:00:00Z', '8f400000-0000-4000-8000-000000000002', '8f400000-0000-4000-8000-000000000002'
 from preparation cross join completion_fixture f;
-create temporary table versionless_admission as
-select jsonb_build_object('id', '8f400000-0000-4000-8000-000000000095', 'tenant_id', p.tenant_id, 'project_id', p.project_id,
-  'plan_set_id', '8f400000-0000-4000-8000-000000000014', 'level', 'C', 'created_by', '8f400000-0000-4000-8000-000000000002',
-  'execution_provider', 'chatgpt_local', 'execution_host_id', 'urn:uuid:8f400000-0000-4000-8000-000000000099',
-  'processing_strategy', 'sync', 'preparation_snapshot', p.confirmed_snapshot,
-  'classification', '{"recommended_level":"C"}'::jsonb, 'selection', '{"selected_level":"C"}'::jsonb) as job
+-- Launched before the automatic start was activated, outside any request: no writer creates such an analysis any more, so it
+-- is seeded without its triggers. It still ends, and announces its end.
+set local session_replication_role = replica;
+insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, created_by, execution_provider, execution_host_id,
+  processing_strategy, preparation_snapshot)
+select '8f400000-0000-4000-8000-000000000095', p.tenant_id, p.project_id, '8f400000-0000-4000-8000-000000000014', 'C',
+  '8f400000-0000-4000-8000-000000000002', 'chatgpt_local', 'urn:uuid:8f400000-0000-4000-8000-000000000099', 'sync',
+  p.confirmed_snapshot
 from public.takeoff_preparations p where p.project_id = '8f400000-0000-4000-8000-000000000010';
-grant select on versionless_admission to authenticated;
-select set_config('request.jwt.claim.sub', '8f400000-0000-4000-8000-000000000002', true);
-select set_config('request.jwt.claims', '{"role":"authenticated","sub":"8f400000-0000-4000-8000-000000000002"}', true);
-set local role authenticated;
-select lives_ok($$select * from public.admit_prepared_takeoff_job((select job from versionless_admission))$$,
-  'the administrator admits an analysis of the affaire without a version');
-reset role;
+set local session_replication_role = origin;
 set local role service_role;
 select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
   '8f400000-0000-4000-8000-000000000095', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
@@ -568,7 +441,7 @@ select results_eq($$select j.estimate_version_id, j.project_id, n.project_id, n.
     'success'::text)$$,
   'a versionless job publishes its end to its own affaire');
 
--- After activation the same writer publishes the definitive end it commits.
+-- The same writer publishes the definitive end it commits.
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id)
 select '8f400000-0000-4000-8000-000000000094', tenant_id, '8f400000-0000-4000-8000-000000000011', 'A',
   '8f400000-0000-4000-8000-000000000002', 'chatgpt_local', 'urn:uuid:8f400000-0000-4000-8000-000000000099'
@@ -580,12 +453,79 @@ select count(*) from completion_fixture f cross join lateral public.claim_observ
 select ok(public.record_local_takeoff_failure('8f400000-0000-4000-8000-000000000094', (select tenant_id from completion_fixture),
   'aaaaaaaa-0000-4000-8000-000000000094', jsonb_build_object('completed_at', clock_timestamp(), 'duration_ms', 5,
     'error_code', 'AI_PROVIDER', 'error_message', 'Fixture', 'analysis_outcome', 'failure', 'last_error_at', clock_timestamp(),
-    'next_retry_at', null)) is not null, 'an activated worker records its definitive failure');
+    'next_retry_at', null)) is not null, 'a worker records its definitive failure');
 reset role;
 select results_eq($$select j.analysis_outcome, n.outcome from public.takeoff_jobs j
   join public.takeoff_completion_notifications n on n.id = j.analysis_completion_event_id
   where j.id = '8f400000-0000-4000-8000-000000000094'$$, $$values ('failure'::text, 'failure'::text)$$,
   'the definitive failure and its notice commit with the worker write');
+
+-- Two callbacks of this application read the same row; one is stopped between
+-- its read and its claim. The deployed claim would still accept the row. The
+-- colleague creates these jobs: the requester's admission budget is spent.
+insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id)
+select x.id, f.tenant_id, '8f400000-0000-4000-8000-000000000011', 'A', '8f400000-0000-4000-8000-000000000002',
+  'chatgpt_local', 'urn:uuid:8f400000-0000-4000-8000-000000000099'
+from completion_fixture f
+cross join (values ('8f400000-0000-4000-8000-000000000091'::uuid), ('8f400000-0000-4000-8000-000000000092'::uuid)) as x(id);
+set local role service_role;
+select throws_ok($$select * from public.claim_observed_local_takeoff_job('8f400000-0000-4000-8000-000000000091',
+    (select tenant_id from completion_fixture), 'urn:uuid:8f400000-0000-4000-8000-000000000099', now(), gen_random_uuid(),
+    now() + interval '1 hour', 'fixture', 'fixture', 'processing', 0)$$,
+  '22023', 'TAKEOFF_LOCAL_CLAIM_INVALID', 'a claim names the pending or failed state it observed');
+select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
+  '8f400000-0000-4000-8000-000000000091', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
+  now(), 'aaaaaaaa-0000-4000-8000-000000000091', now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)), 1::bigint,
+  'the first callback claims the pending attempt it observed');
+select ok(public.record_local_takeoff_failure('8f400000-0000-4000-8000-000000000091', (select tenant_id from completion_fixture),
+  'aaaaaaaa-0000-4000-8000-000000000091', jsonb_build_object('completed_at', clock_timestamp(), 'duration_ms', 5,
+    'error_code', 'AI_PROVIDER', 'error_message', 'Fixture provider failure', 'analysis_outcome', 'failure',
+    'last_error_at', clock_timestamp(), 'next_retry_at', null),
+  '{"extracted_json": {}, "warnings": [], "tables": [], "provider_meta": {"status": "failed"}, "raw_response": {"fixture": true},
+    "token_count": 0, "cost_cents": 0, "duration_ms": 5}') is not null, 'the leased worker records its definitive failure');
+select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
+  '8f400000-0000-4000-8000-000000000091', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
+  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)), 0::bigint,
+  'a callback delayed after reading pending starts no attempt after a definitive failure');
+select results_eq($$select status::text, retry_count, error_code, processing_lease_token is null,
+    (select count(*) from public.takeoff_results r where r.job_id = j.id and r.provider_meta ->> 'status' = 'failed')
+  from public.takeoff_jobs j where j.id = '8f400000-0000-4000-8000-000000000091'$$,
+  $$values ('failed'::text, 0, 'AI_PROVIDER'::text, true, 1::bigint)$$,
+  'the failure, its diagnostic and the released lease commit together');
+
+select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
+  '8f400000-0000-4000-8000-000000000092', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
+  now(), 'aaaaaaaa-0000-4000-8000-000000000092', now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)), 1::bigint,
+  'a callback claims a pending attempt');
+select ok(public.record_local_takeoff_failure('8f400000-0000-4000-8000-000000000092', (select tenant_id from completion_fixture),
+  'aaaaaaaa-0000-4000-8000-000000000092', jsonb_build_object('completed_at', clock_timestamp(), 'duration_ms', 5,
+    'error_code', 'AI_TIMEOUT', 'error_message', 'Fixture timeout', 'analysis_outcome', null,
+    'last_error_at', clock_timestamp(), 'next_retry_at', clock_timestamp() + interval '15 seconds')) is not null,
+  'the leased worker schedules its retry with its failure');
+select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
+  '8f400000-0000-4000-8000-000000000092', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
+  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)), 0::bigint,
+  'a callback delayed after reading pending cannot consume the scheduled retry early');
+reset role;
+update public.takeoff_jobs set next_retry_at = clock_timestamp() - interval '1 second'
+where id = '8f400000-0000-4000-8000-000000000092';
+set local role service_role;
+select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
+  '8f400000-0000-4000-8000-000000000092', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
+  now(), 'aaaaaaaa-0000-4000-8000-000000000192', now() + interval '1 hour', 'fixture', 'fixture', 'failed', 0)), 1::bigint,
+  'the due retry is claimed from the attempt its callback observed');
+select ok(public.record_local_takeoff_failure('8f400000-0000-4000-8000-000000000092', (select tenant_id from completion_fixture),
+  'aaaaaaaa-0000-4000-8000-000000000192', jsonb_build_object('completed_at', clock_timestamp(), 'duration_ms', 5,
+    'error_code', 'AI_TIMEOUT', 'error_message', 'Fixture timeout', 'analysis_outcome', null,
+    'last_error_at', clock_timestamp(), 'next_retry_at', clock_timestamp() - interval '1 second')) is not null,
+  'the retried attempt fails again with a due schedule');
+select is((select count(*) from completion_fixture f cross join lateral public.claim_observed_local_takeoff_job(
+  '8f400000-0000-4000-8000-000000000092', f.tenant_id, 'urn:uuid:8f400000-0000-4000-8000-000000000099',
+  now(), gen_random_uuid(), now() + interval '1 hour', 'fixture', 'fixture', 'failed', 0)), 0::bigint,
+  'a second callback of the same due retry cannot spend the next attempt');
+select is((select retry_count from public.takeoff_jobs where id = '8f400000-0000-4000-8000-000000000092'), 1,
+  'one due retry spends one attempt');
+reset role;
 
 select * from finish();
 rollback;

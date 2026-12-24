@@ -13,8 +13,6 @@ update public.tenant_memberships set is_default=false where user_id in (pg_temp.
 insert into public.tenants(id,name,slug) values(pg_temp.f(10),'Fixture','receipt-recovery');
 insert into public.tenant_memberships(tenant_id,user_id,role,is_default) values
   (pg_temp.f(10),pg_temp.f(1),'engineer',true),(pg_temp.f(10),pg_temp.f(2),'admin',true);
-insert into private.takeoff_launch_activation(active_from) values (now()-interval '1 minute');
-insert into private.takeoff_completion_activation(active_from) values (now()-interval '1 minute');
 update public.feature_flags set enabled=true where tenant_id=pg_temp.f(10) and flag_key='TAKEOFF_MODULE_ENABLED';
 
 -- 20 loses its payer, 21 exhausts its claims, 22 finishes normally.

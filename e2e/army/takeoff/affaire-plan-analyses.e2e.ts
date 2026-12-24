@@ -14,7 +14,6 @@ import { armyTest, recordEvidence } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { acceptElsewhere, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
-import { activateOwnedPlanDispatch,deactivateOwnedPlanDispatch } from "./plan-dispatch-support";
 import { map, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
 import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
 import { ownedWorkerHostId, ownedWorkerSelection, signUpWorkerOwner } from "./worker-support";
@@ -199,8 +198,6 @@ commit;`);
     return route.fallback();
   });
   const count = (kind: (typeof reads)[number]["kind"]) => reads.filter((read) => read.kind === kind).length;
-  await activateOwnedPlanDispatch();
-  try {
   const table = ui.screen.getByRole("table", "Plans du métré", { exact:true });
   const row = (plan: Plan) => table.getByRole("row").filter({hasText:NAMES[plan]});
   const open = (plan: Plan) => row(plan).getByRole("link","Ouvrir le plan",{exact:true});
@@ -278,7 +275,6 @@ commit;`);
   await expect(ui.screen.getByText("Plan sélectionné", {exact:false})).toContainText(NAMES.b);
   expect(await auditCount()).toBe(auditsBefore);
   await recordEvidence(ui.army,"TKPA01-plan-analyses",{projectId,requestId, screenshots:[screenshotRunning,screenshotReview]});
-  } finally { await deactivateOwnedPlanDispatch(); }
 });
 
 armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultats de la lecture IA", {

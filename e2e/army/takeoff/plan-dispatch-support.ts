@@ -14,13 +14,9 @@ import { toPreparationIntakeSource, toPreparationPlanSource } from "@/lib/takeof
 import { querySql } from "../local/calculation-gate-support";
 import { ownedWorkerHostId, ownedWorkerSelection, workerCompileCache, type WorkerOwner, type WorkerUi } from "./worker-support";
 
-// One analysis per plan (lot 3, migration 20261121231238_takeoff_plan_dispatcher.sql) on the owned worker stack: its
-// activation for the duration of a journey, a fictional dossier of plans, a member's explicit command run by the server
-// (scripts/tester-army/takeoff-request-command.mjs) and a pass of the Mac's dispatcher with a controlled provider
-// (scripts/tester-army/takeoff-plan-dispatch.mjs). The takeoff journeys run one at a time (army-shards.json, suite
-// « takeoff »): the activation, a database singleton, is set aside again when the journey ends. A journey file of a
-// suite whose shards run several workers has a shard of its own when it activates it (army-shards.json, aloneInShard):
-// beside it, the journeys of another file would read the activation (HUB09 during AUTO02, campaign 46378624739).
+// One analysis per plan (lot 3, migration 20261121231238_takeoff_plan_dispatcher.sql) on the owned worker stack: a fictional
+// dossier of plans, a member's explicit command run by the server (scripts/tester-army/takeoff-request-command.mjs) and a
+// pass of the Mac's dispatcher with a controlled provider (scripts/tester-army/takeoff-plan-dispatch.mjs).
 const run = promisify(execFile);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -30,26 +26,12 @@ export function assertOwnedCampaign() {
   }
 }
 
-/** The automatic start's and the notices' cut-offs, and the activation of one analysis per plan. */
-export async function activateOwnedPlanDispatch() {
-  assertOwnedCampaign();
-  await querySql(`insert into private.takeoff_completion_activation (active_from) values (clock_timestamp()) on conflict do nothing;
-insert into private.takeoff_launch_activation (active_from) values (clock_timestamp()) on conflict do nothing;
-insert into private.takeoff_plan_dispatch_activation (active_from) values (clock_timestamp()) on conflict do nothing;`);
-}
-
-export async function deactivateOwnedPlanDispatch() {
-  assertOwnedCampaign();
-  await querySql("delete from private.takeoff_plan_dispatch_activation; delete from private.takeoff_launch_activation;");
-}
-
 /**
  * Gives the stack's Mac back before a journey whose own server serves the Mac's queue (chatGptLocalServer). The Mac is one
- * identity for the whole stack (ownedWorkerHostId), read one plan at a time, the oldest first once one analysis per plan
- * is active: an analysis another journey left unread would be read before this journey's, and one left in reading by a
- * stopped worker or server keeps the Mac until its lease lapses (30 minutes), the key's queue included. Each is stopped as
- * its member stops it, then the Mac is released as the stopped worker's own end releases it. The takeoff journeys run one
- * at a time (army-shards.json, suite « takeoff »): no other journey is reading here.
+ * identity for the whole stack (ownedWorkerHostId), read one plan at a time, the oldest first: an analysis another journey
+ * left unread would be read before this journey's, and one left in reading by a stopped worker or server keeps the Mac
+ * until its lease lapses (30 minutes), the key's queue included. Each is stopped as its member stops it, then the Mac is
+ * released as the stopped worker's own end releases it. The takeoff journeys run one at a time (army-shards.json, suite « takeoff »): no other journey is reading here.
  */
 export async function releaseOwnedHost() {
   assertOwnedCampaign();
@@ -87,13 +69,19 @@ export async function fictionalCctpPdf(title: string) {
 
 export type SeededPlan = { id: string; name: string; bytes: Buffer; hash: string; pages: number[] };
 
+type PlanPreparation = {
+  objective?: "estimate";
+  /** The affaire's list of items is measured; otherwise the automatic method, as the options seal it without a list. */
+  order?: "item_list";
+};
+
 /**
  * An affaire without a version, its plan set of fictional plans (each `{ name, pages, retained? }`: the pages a member
  * retained, empty for the whole plan; `inactive` set aside), a CCTP of its dossier, and the member's confirmed
  * preparation pinning the owned worker's ChatGPT selection.
  */
 export async function seedPlanDossier(ui: WorkerUi, owner: WorkerOwner, plans: Array<{ name: string; pages: number; retained?: number[];
-  inactive?: boolean; dossierPiece?: boolean }>, options: { objective?: "estimate" } = {}) {
+  inactive?: boolean; dossierPiece?: boolean }>, options: PlanPreparation = {}) {
   const backend = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
   const session = { auth: { persistSession: false, autoRefreshToken: false } };
   const setup: SupabaseClient = createClient(backend.origin, process.env.SUPABASE_SERVICE_ROLE_KEY!, session);
@@ -144,15 +132,16 @@ export async function seedPlanDossier(ui: WorkerUi, owner: WorkerOwner, plans: A
     storage_path: cctpPath, classification_status: "classified", document_kind: "cctp", mime_type: "application/pdf",
     size_bytes: cctp.length })).error) throw new Error("cctp row");
   const revision = await confirmPlanPreparation(setup, owner, projectId, planSetId, seeded, cctpId, createHash("sha256").update(cctp).digest("hex"), 1,
-    options.objective);
+    options);
   return { setup, projectId, planSetId, plans: seeded, cctpId, revision,
     confirm: (active: Array<SeededPlan & { inactive: boolean }>, next: number) =>
       confirmPlanPreparation(setup, owner, projectId, planSetId, active, cctpId, createHash("sha256").update(cctp).digest("hex"), next,
-        options.objective) };
+        options) };
 }
 
 async function confirmPlanPreparation(setup: SupabaseClient, owner: WorkerOwner, projectId: string, planSetId: string,
-  plans: Array<SeededPlan & { inactive: boolean }>, cctpId: string, cctpHash: string, revision: number, objective?: "estimate") {
+  plans: Array<SeededPlan & { inactive: boolean }>, cctpId: string, cctpHash: string, revision: number,
+  { objective, order }: PlanPreparation) {
   const files = await setup.from("plan_files").select("id,plan_set_id,file_path,file_name,file_size_bytes,file_hash,page_count,updated_at,metadata")
     .eq("plan_set_id", planSetId);
   const cctp = await setup.from("affaire_intake_documents").select("id,storage_path,file_name,mime_type,size_bytes,document_kind,updated_at,extracted_metadata")
@@ -170,6 +159,7 @@ async function confirmPlanPreparation(setup: SupabaseClient, owner: WorkerOwner,
   preparation.sources = preparation.sources.map((source) => sources.find((entry) => entry.document_id === source.document_id) ?? source);
   // An estimate the member chose, with the unit of its quantities and its conventions confirmed, as the options screen
   // records them.
+  if (!order) preparation.measurement_method = { kind: "automatic", list_revision: 0 };
   if (objective) {
     Object.assign(preparation, { objective, objective_confirmed: true, conventions: { ...preparation.conventions, unit_mode: undefined,
       unit: "u", measurement_basis: "documented", confirmed: true } });
@@ -202,10 +192,12 @@ export type CommandAnswer = { result?: { outcome: string; requestId?: string | n
   rejected?: string; status?: number | null; deferred: number };
 
 /** A member's explicit command, run by the server as from the affaire's options. */
-export async function runOwnedTakeoffCommand(owner: WorkerOwner, args: string[], reading?: {choices: PlanReadingChoices; expectedPlanRequests: Record<string, string | null>}) {
+export async function runOwnedTakeoffCommand(owner: WorkerOwner, args: string[], reading?: {choices: PlanReadingChoices; expectedPlanRequests: Record<string, string | null>},
+  signal?: AbortSignal) {
   if (!args.every((arg) => arg === "-" || /^[0-9a-z,:-]+$/i.test(arg))) throw new Error("Invalid command argument.");
   const { stdout, stderr } = await run(process.execPath, ["--conditions=react-server", "--import", "tsx",
-    "scripts/tester-army/takeoff-request-command.mjs", ...args], { env: childEnv(owner, reading ? {ARMY_PLAN_READING_COMMAND:JSON.stringify(reading)} : {}), timeout: 60_000 });
+    "scripts/tester-army/takeoff-request-command.mjs", ...args], { env: childEnv(owner, reading ? {ARMY_PLAN_READING_COMMAND:JSON.stringify(reading)} : {}), timeout: 60_000,
+    signal, killSignal: "SIGKILL" });
   const line = stdout.split("\n").find((entry) => entry.startsWith("ARMY_COMMAND "));
   if (!line) throw new Error(`Missing owned command result: ${stderr.slice(-1500)}`);
   return JSON.parse(line.slice("ARMY_COMMAND ".length)) as CommandAnswer;
@@ -219,6 +211,8 @@ export type DispatchAnswer = { event: "result"; pass: { ran: string[]; closed: s
     promptMarkers?: string[];
     /** The texts of `promptMarkers` its pieces contained: metadata, raw bytes, the text of each PDF page. */
     pieceMarkers?: string[]; pieceError?: string }>;
+  /** The jobs whose plan the automatic method counted a second time. */
+  controls: string[];
   maxInFlight: number };
 
 export type OwnedPlanLine = { designation: string; quantity: number; unit: string; source_page: number };

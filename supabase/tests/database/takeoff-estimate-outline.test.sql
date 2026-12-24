@@ -37,7 +37,11 @@ select is(public.takeoff_outline_draft(pg_temp.t(),pg_temp.f(2),pg_temp.f(4),'jo
 select is(public.takeoff_outline_alerts(pg_temp.t(),pg_temp.f(1)),null::jsonb,'Answer clears the pointer');
 select is(public.takeoff_outline_draft(pg_temp.t(),pg_temp.f(2),pg_temp.f(4),'job',pg_temp.f(1),3,
   '{"a":3}'),'4'::jsonb,'Update before handoff');
-update public.takeoff_jobs set processing_lease_token=pg_temp.f(7) where id=pg_temp.f(4);
+-- The reading fails for a while and the Mac reads the job again, under another lease.
+select public.record_local_takeoff_failure(pg_temp.f(4),pg_temp.t(),pg_temp.f(5),jsonb_build_object('completed_at',now(),'duration_ms',5,
+  'error_code','AI_TIMEOUT','error_message','Fixture failure','analysis_outcome',null,'last_error_at',now(),'next_retry_at',now()));
+select count(*) from public.claim_observed_local_takeoff_job(pg_temp.f(4),pg_temp.t(),
+  'urn:uuid:cb400000-0000-4000-8000-000000000099',now(),pg_temp.f(7),now()+interval '1 hour','fixture','fixture','failed',0);
 select is(public.takeoff_outline_preview(pg_temp.t(),pg_temp.f(2),pg_temp.f(4)),null::jsonb,'No stale preview after restart');
 select is(public.takeoff_outline_draft(pg_temp.t(),pg_temp.f(2),pg_temp.f(4),'job'),'{"revision":4,"outline":{"a":3}}'::jsonb,'Manual decisions preserved');
 select is((select count(*) from public.estimate_items where version_id=pg_temp.f(3)),0::bigint,'No quote changes');

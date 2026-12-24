@@ -72,7 +72,7 @@ export async function ownedWorkerHostId() {
 
 /**
  * The ChatGPT subscription a confirmation of these journeys pins: the « army » profile the admission script connects on the
- * worker host (scripts/tester-army/takeoff-admit.mjs), with that connection's authorization (a job pinned to none is
+ * worker host (scripts/tester-army/takeoff-request-command.mjs), with that connection's authorization (a job pinned to none is
  * refused, never run on the current connection).
  */
 export const OWNED_WORKER_AUTHORIZATION = "army-connexion";
@@ -98,7 +98,8 @@ export function startOwnedWorker(ui: WorkerUi, ids: OwnedEstimate | { projectId:
     trigger?: "retry"; mailCollector?: string;
     /** The affaire has no estimate version at all when the worker starts (the journeys of an affaire without one). */
     affaireWithoutVersion?: boolean;
-    providerItems?: Array<{ designation: string; quantity: number; unit: string; source_page: number; confidence: number; evidence: string }> } = {}) {
+    providerItems?: Array<{ designation: string; quantity: number; unit: string; source_page: number; confidence: number; evidence: string;
+      control_quantity?: number }> } = {}) {
   const ownsScope = ids.versionId === null
     ? ui.army.ownedTakeoffAffaires?.includes(ids.projectId)
     : ui.army.ownedEstimates.some((entry) => entry.projectId === ids.projectId && entry.versionId === ids.versionId);
@@ -323,7 +324,8 @@ export async function launchWorkerVectorUpload(ui: WorkerUi, calibrationDimensio
   const { client: authenticated } = await localTakeoffFixture(ui.army, ids, owner.email, owner.password);
   const uploaded = await authenticated.storage.from("takeoff-files").upload(sourcePath, bytes, { contentType: "application/pdf" });
   expect(uploaded.error).toBeNull();
-  const inserted = await authenticated.from("takeoff_jobs").insert({ id: jobId, tenant_id: tenantId, estimate_version_id: ids.versionId,
+  // A member inserts no job outside a launch: the analysis of an uploaded file, launched before requests, is seeded.
+  const inserted = await client.from("takeoff_jobs").insert({ id: jobId, tenant_id: tenantId, estimate_version_id: ids.versionId,
     created_by: userId, level: "C", status: "pending", source_file_name: fileName, source_file_path: sourcePath,
     source_file_type: "application/pdf", source_file_size_bytes: bytes.length, ...await ownedWorkerJobOwner(),
     preparation_snapshot: snapshot } as never).select("id,project_id").single();
@@ -333,7 +335,7 @@ export async function launchWorkerVectorUpload(ui: WorkerUi, calibrationDimensio
   expect(job).toMatchObject({ id: jobId, estimate_version_id: ids.versionId, status: "pending", level: "C", source_file_name: fileName });
   await recordEvidence(ui.army, `${journey}-vector-upload-created`, { ids, jobId, tenantId, owner: owner.userId, sha256: hash,
     calibration: preparation.conventions.calibration,
-    boundary: "The ordinary member uploads the fictional PDF before inserting the pending Level C job on the version. The insert omits the project ID." });
+    boundary: "The ordinary member uploads the fictional PDF; the pending Level C job is seeded on the version. The insert omits the project ID." });
   return { ids, jobId, fileName, tenantId, sourcePath, sha256: hash, client, owner };
 }
 

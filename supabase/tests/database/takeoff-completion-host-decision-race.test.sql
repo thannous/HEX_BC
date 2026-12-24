@@ -15,8 +15,7 @@ create temp table host_race_connection as select format('host=%s port=%s dbname=
 select is(extensions.dblink_connect(session.name, (select connection from host_race_connection)), 'OK', format('%s connected', session.name))
 from (values ('host_setup'), ('host_mac'), ('host_recovery')) as session(name);
 
--- One engineer, one draft, two jobs pending for an hour on a Mac that has been live and idle for two hours. The
--- cutoff was set two hours ago. Nothing else of this database is activated: the row is removed at the end.
+-- One engineer, one draft, two jobs pending for an hour on a Mac that has been live and idle for two hours.
 select is(extensions.dblink_exec('host_setup', $setup$
 begin;
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
@@ -39,7 +38,6 @@ update public.takeoff_jobs set created_at = now() - interval '1 hour'
 where id in ('c5f00000-0000-4000-8000-000000000021', 'c5f00000-0000-4000-8000-000000000022');
 insert into private.takeoff_local_host_activity (host_id, live_since, seen_at)
 values ('urn:uuid:c5f00000-0000-4000-8000-000000000099', now() - interval '2 hours', now());
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '2 hours');
 commit;
 $setup$), 'COMMIT', 'fixtures committed');
 
@@ -111,12 +109,10 @@ begin
 end
 $clean$;
 delete from private.takeoff_local_host_activity where host_id = 'urn:uuid:c5f00000-0000-4000-8000-000000000099';
-delete from private.takeoff_completion_activation;
 delete from public.profiles where id = 'c5f00000-0000-4000-8000-000000000001';
 delete from auth.users where id = 'c5f00000-0000-4000-8000-000000000001';
 commit;
-$cleanup$), 'COMMIT', 'synthetic fixtures and the cutoff cleaned');
-select is((select count(*)::integer from private.takeoff_completion_activation), 0, 'the database is left without a cutoff');
+$cleanup$), 'COMMIT', 'synthetic fixtures cleaned');
 select is(extensions.dblink_disconnect(session.name), 'OK', format('%s disconnected', session.name))
 from (values ('host_setup'), ('host_mac'), ('host_recovery')) as session(name);
 select * from finish();
