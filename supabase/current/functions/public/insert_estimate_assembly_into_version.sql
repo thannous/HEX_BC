@@ -135,12 +135,19 @@ begin
     and item.parent_id is not distinct from target_parent_id
   for update;
 
-  update public.estimate_items
-  set position = position + 1
-  where version_id = target_version.id
-    and tenant_id = target_version.tenant_id
-    and parent_id is not distinct from target_parent_id
-    and position >= target_position;
+  -- A place is unique, and checked row by row: moved by a single update, a row can reach a place its neighbour has not
+  -- left yet. reorder_estimate_items gives each row the place of its rank in the list, whatever holds it; the ranks up
+  -- to the end of the insertion are empty, so the rows before it stay as they are.
+  perform public.reorder_estimate_items(target_version.id, target_parent_id,
+    array_fill(null::uuid, array[target_position]) || (
+      select array_agg(item.id order by item.position)
+      from public.estimate_items item
+      where item.version_id = target_version.id
+        and item.tenant_id = target_version.tenant_id
+        and item.parent_id is not distinct from target_parent_id
+        and item.position >= target_position
+      having count(*) > 0
+    ));
 
   if target_version.calc_engine_version = 3 then
     -- 2.8 (M6): a v3 is written under its writer contract; its amounts come from the v3 engine.
