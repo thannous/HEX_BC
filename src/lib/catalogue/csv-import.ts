@@ -1163,11 +1163,12 @@ export async function validatePriceBookRows(
         metadata: candidate.metadata,
       });
 
-      if (!hasIssues) {
+      // A shifted row cannot be imported, but its unit can still contradict another offer.
+      if (!hasIssues || (isPastHeadings && resolvedSupplierId && resolvedProductId && parsedPriceCents !== null)) {
         const offerKey = [item.supplier_id, item.product_id, item.currency, item.unit_price_cents].join("|");
         const offers = offersByPrice.get(offerKey) ?? { units: new Set<string>(), entries: [] };
         offers.units.add(offerUnitKey(item.unit));
-        offers.entries.push({ item, candidate, values: { ...mappedValues, currency: rowCurrency }, preview });
+        if (!hasIssues) offers.entries.push({ item, candidate, values: { ...mappedValues, currency: rowCurrency }, preview });
         offersByPrice.set(offerKey, offers);
       }
     }
