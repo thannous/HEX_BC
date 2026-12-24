@@ -310,6 +310,9 @@ export async function confirmAffaireBrief(input: { projectId: string; expectedUp
   if (confirmed.outcome === "conflict") {
     throw conflict("Le brief a changé. Actualisez avant de le confirmer.");
   }
+  if (confirmed.outcome === "busy") {
+    throw conflict("Le dossier est en cours de mise à jour. Actualisez-le, puis confirmez à nouveau.");
+  }
   return {
     ok: true,
     status: "confirme",

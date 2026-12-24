@@ -281,7 +281,7 @@ describe("a payment choice sent by a member who may not pay the affaire's takeof
 
   it("is refused at brief confirmation, with no mandate and no confirmation", async () => {
     fixture.state.payer = false;
-    await expect(confirmAffaireBrief(brief)).rejects.toMatchObject(forbidden);
+    expect(await confirmAffaireBrief(brief)).toMatchObject({ ok: false, message: forbidden.message });
     expect(called()).not.toContain("seal_takeoff_api_mandate");
     expect(called()).not.toContain("confirm_affaire_brief_framing");
   });
