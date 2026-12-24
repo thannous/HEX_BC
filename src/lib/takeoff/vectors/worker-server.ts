@@ -44,11 +44,13 @@ import {
   type VectorPageDecisions,
   type VectorPageRecord,
 } from "@/lib/takeoff/vectors/persistence";
+import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { isScannedPage, prepareVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { readQuestions, type QuestionSheet } from "@/lib/takeoff/vectors/question-sheet";
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
+import { withoutOmittedViews } from "@/lib/takeoff/vectors/scale-regions";
 import type { PlanCorrespondences } from "@/lib/takeoff/vectors/user-correspondence-plan-server";
 import { pageAnchors, type PageAnchors } from "@/lib/takeoff/rules/registration";
 import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
@@ -220,8 +222,9 @@ function memberWord({ groups, networks }: VectorPageReading): Pick<VectorPageOut
   const dismissed = groups.filter((group) => group.source === "user" && group.class === "autre" && !marksNetwork(group)).length;
   return { ...(dismissed > 0 && { dismissed }), ...(networks?.settledNetworks && { settled: networks.settledNetworks }) };
 }
-function markedNetworks({ groups }: VectorPageReading): Pick<VectorPageOutcome, "marked"> {
-  const marked = new Set(groups.filter(isMarked).flatMap((group) => group.legendReviewNetworks ?? []));
+/** The networks marked in the views the page is measured on: a detail left out holds nothing. */
+function markedNetworks(measured: PageModel, { groups }: VectorPageReading): Pick<VectorPageOutcome, "marked"> {
+  const marked = new Set(groups.filter((group, index) => isMarked(group) && measured.groups[index].visibleLength_pt > 0).flatMap((group) => group.legendReviewNetworks ?? []));
   return marked.size > 0 ? { marked: [...marked].sort() } : {};
 }
 
@@ -580,7 +583,7 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
               dropped_images: render.dropped_images, ...(render.annotations_omitted && { annotations_omitted: true as const }),
             } } : {}),
             items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}),
-            ...(questions && { questions }), ...memberWord(reading), ...markedNetworks(reading) });
+            ...(questions && { questions }), ...memberWord(reading), ...markedNetworks(withoutOmittedViews(prepared.model, sheet), reading) });
         } catch (error) {
           if (run?.jobError) throw run.jobError.error;
           const reason = error instanceof VectorExtractionError ? error.reason : "reading_failed";
