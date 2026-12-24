@@ -12,8 +12,12 @@
 //   - in a list read as text (the two forms below, or a cast): whether the two relations are linked, by one key only, and
 //     whether a `!hint` names it. Its relations and its columns are read;
 //   - the rows given to `insert` and `update`: the compiler checks them, and the lint refuses the casts that hide them;
+//   - `match` on an object that spreads a record beside its own keys, and options changed after they are written;
+//   - `is(relation, null)` and `order("relation(column)")` that name an aliased relation by its table: PostgREST wants the
+//     alias there;
 //   - code outside `src`, and tests.
-// A name chosen at run time is never passed over: it is reported as unreadable, which an exception can answer.
+// Any other name chosen at run time is reported as unreadable, which an exception can answer. A `let` query is read as it
+// is first written: give another variable to a select that embeds more.
 //
 // Every list is read here too, down to the columns of each embedded relation. A result cast to another type hides the
 // compiler's answer, and two forms have none:
