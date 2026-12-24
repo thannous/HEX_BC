@@ -46,9 +46,11 @@ const ROLE_LABELS: Record<Profile["role"], string> = {
 
 const PAGE_TITLE = "Mon profil";
 
-export default function ProfilePageClient({ takeoffEnabled = false, children }: {
+export default function ProfilePageClient({ takeoffEnabled = false, claudeKey = false, children }: {
   /** The company has the takeoff: the header leads to the member's own item templates. */
   takeoffEnabled?: boolean;
+  /** The company reads with Claude, or the member still has a Claude key here: « Accès IA » shows it. */
+  claudeKey?: boolean;
   children?: ReactNode;
 }) {
   const {
@@ -369,7 +371,7 @@ export default function ProfilePageClient({ takeoffEnabled = false, children }: 
           <GoogleDriveConnectionCard key={`${contextProfile?.id}:${contextProfile?.tenant_id}`} />
         </div>
         <div className="grid min-w-0 gap-4">
-          <AiAccessCard />
+          <AiAccessCard claudeKey={claudeKey} />
           <DecisionsCapabilityCard />
         </div>
       </div>

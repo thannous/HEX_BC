@@ -156,6 +156,10 @@ describe("ApiKeyAccessEntry", () => {
     // Review round 2, item J: never stated as a fact that the key lacks the permission (a 401 may mean it is invalid).
     expect(await screen.findByText("Cette clé ne donne pas la liste des modèles : elle est peut-être restreinte ou invalide.")).toBeTruthy();
     expect(screen.queryByText(/refusé/)).toBeNull();
+    expect(screen.getByLabelText("Modèle à tester")).toHaveFocus();
+    // Enter never starts a test, which is billed.
+    fireEvent.keyDown(screen.getByLabelText("Clé API OpenAI"), { key: "Enter" });
+    expect(requests.filter(({ method }) => method === "PUT")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Tester le modèle et enregistrer" }));
     expect(await screen.findByText(/Clé enregistrée : le modèle a répondu. Coût estimé du test : moins de 0,01 \$ US./)).toBeTruthy();
     expect(requests.filter((request) => request.method === "PUT").at(-1)?.body).toMatchObject({ testModel: "gpt-6.1-terra" });
@@ -173,6 +177,18 @@ describe("ApiKeyAccessEntry", () => {
     fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
     expect(await screen.findByText("OpenAI a refusé cette clé. Remplacez-la dans Mon profil pour poursuivre.")).toBeTruthy();
     expect(screen.getByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeTruthy();
+  });
+
+  it("recognizes a Claude key typed here, which also begins with « sk- »", async () => {
+    render(<ApiKeyAccessEntry />);
+    await typeKey(`sk-ant-${"0".repeat(40)}`);
+    const code = "AI_KEY_FORMAT";
+    vi.mocked(fetch).mockImplementation(async () => reply({ code, message: apiKeyErrorMessage(code) }, 400));
+    fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^C’est une clé Claude, pas une clé OpenAI\.$/);
+    await typeKey("sk-court");
+    fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(apiKeyErrorMessage(code)));
   });
 
   it("removes the key and says to revoke it at OpenAI", async () => {

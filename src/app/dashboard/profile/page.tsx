@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { readFoCoefficientSettings } from "@/app/dashboard/_actions/fo-coefficients";
 import { FoCoefficientSettings } from "@/components/estimates/FoCoefficientSettings";
 import { LoadingState } from "@/components/layout/loading-state";
+import { claudeKeyOffered } from "@/lib/ai/access/claude-key-offer";
 import { getUserContext } from "@/lib/auth/server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import ProfilePageClient from "./ProfilePageClient";
@@ -19,10 +20,12 @@ async function Coefficients() {
 }
 
 export default async function ProfilePage() {
-  const { tenantId } = await getUserContext();
-  const takeoffEnabled = Boolean(tenantId && await isTakeoffEnabled(tenantId));
+  const { tenantId, profile } = await getUserContext();
+  const [takeoffEnabled, claudeKey] = tenantId && profile
+    ? await Promise.all([isTakeoffEnabled(tenantId), claudeKeyOffered({ userId: profile.id, tenantId })])
+    : [false, false];
   return (
-    <ProfilePageClient takeoffEnabled={takeoffEnabled}>
+    <ProfilePageClient takeoffEnabled={takeoffEnabled} claudeKey={claudeKey}>
       <Suspense fallback={<LoadingState label="Chargement des coefficients…" />}>
         <Coefficients />
       </Suspense>

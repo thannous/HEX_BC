@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { ExternalLinkIcon } from "lucide-react";
 
 import { aiAccessApi, AiAccessApiError, aiAccessErrorMessage, formatAccessDate } from "@/components/ai/ai-access-api";
+import { KEY_REMOVED, KeyField, keyLinkClass, KeyOutcome, KeySaveActions, ProviderLink, SavedKeyActions, useKeyRequest } from "@/components/ai/KeyEntryParts";
 import { currentPageUrl, isKeyEntryPage } from "@/components/ai/page-address";
 import { PageSection } from "@/components/layout/page-section";
 import { Alert } from "@/components/ui/alert";
@@ -11,7 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { InfoPopover } from "@/components/ui/info-popover";
-import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { ApiKeyAccessState, ApiKeyOfferedModel } from "@/lib/ai/access/contracts";
 import { apiKeyErrorMessage } from "@/lib/ai/access/api-key-errors";
@@ -31,8 +30,8 @@ import { isLocalRuntimeBuild } from "@/lib/local-runtime";
 
 const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
 const OPENAI_USAGE_URL = "https://platform.openai.com/usage";
-
-const linkClass = "inline-flex min-h-11 items-center gap-2 rounded-tag text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+/** Linked from other screens, whatever the title says. */
+const TITLE_ID = "section-cle-api";
 
 function canTest(model: string, state: ApiKeyAccessState | null) {
   const bound = boundModelTest(model);
@@ -60,7 +59,9 @@ function ModelSelect({ id, models, value, onChange, disabled }: {
   );
 }
 
-export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readonly<{
+export function ApiKeyAccessEntry({ besideClaude = false, state: managedState, onStateChange }: Readonly<{
+  /** The page also has a Claude key: this one is named after its provider. */
+  besideClaude?: boolean;
   state?: ApiKeyAccessState | null;
   onStateChange?: (state: ApiKeyAccessState) => void;
 }> = {}) {
@@ -80,13 +81,15 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
   const [candidate, setCandidate] = useState("");
   const [replacing, setReplacing] = useState(false);
   const [mismatchedId, setMismatchedId] = useState<string | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
   /** A key that may not list models: its explicit model test before saving. */
   const [needsTest, setNeedsTest] = useState<ApiKeyOfferedModel[] | null>(null);
   const [model, setModel] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ text: string; revoke?: boolean } | null>(null);
+  const { busy, error, message, setMessage, clear, run, focusNext } = useKeyRequest((cause) => {
+    if (!(cause instanceof AiAccessApiError)) return;
+    if (state?.status === "saved" && cause.code === "AI_KEY_PROFILE_MISMATCH") setMismatchedId(state.connection.connectionId);
+    // It does begin with « sk- », which the usual sentence asks for.
+    if (cause.code === "AI_KEY_FORMAT" && candidate.trim().startsWith("sk-ant-")) return "C’est une clé Claude, pas une clé OpenAI.";
+  });
 
   useEffect(() => {
     if (hosted) return;
@@ -100,28 +103,13 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
   const savedModel = models.find((entry) => entry.id === model) ?? models[0];
   const selectedModel = savedModel?.id ?? "";
 
-  async function run(effect: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      await effect();
-    } catch (cause) {
-      if (state?.status === "saved" && cause instanceof AiAccessApiError && cause.code === "AI_KEY_PROFILE_MISMATCH") {
-        setMismatchedId(state.connection.connectionId);
-      }
-      setError(aiAccessErrorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function save(candidateModel: string | null) {
     void run(async () => {
       const result = await aiAccessApi.save(candidate, candidateModel);
       if (result.outcome === "needs_model_test") {
         setNeedsTest(result.models);
         setModel(result.models[0]?.id ?? "");
+        focusNext(`${id}-candidate-model`);
         return;
       }
       setCandidate("");
@@ -131,7 +119,8 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
       setMessage({ text: candidateModel
         ? `Clé enregistrée : le modèle a répondu. Coût estimé du test : ${formatUsd(result.testCostNanoUsd)}.`
         : "Clé vérifiée par OpenAI et enregistrée dans votre profil local." });
-    });
+      focusNext(`${id}-outcome`);
+    }, `${id}-key`);
   }
 
   const placeLabel = state?.status === "saved" ? state.connection.placeLabel : state?.status === "empty" ? state.placeLabel : null;
@@ -145,19 +134,19 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
       <p>MergeOne n’utilise jamais la clé à la place d’un abonnement expiré, ni l’abonnement à la place d’une clé refusée.</p>
     </InfoPopover>
   );
-  const title = "Clé API";
+  const section = { variant: "plain", headingLevel: 3, id: TITLE_ID, title: besideClaude ? "Clé API OpenAI" : "Clé API" } as const;
 
   const unavailable = hosted ? apiKeyErrorMessage("AI_KEY_LOCAL_ONLY") : state?.status === "unavailable" ? state.message : null;
   if (unavailable !== null) {
     return (
-      <PageSection variant="plain" headingLevel={3} title={title} actions={<Badge variant="neutral" size="sm">{hosted ? "En local uniquement" : "Indisponible"}</Badge>}>
+      <PageSection {...section} actions={<Badge variant="neutral" size="sm">{hosted ? "En local uniquement" : "Indisponible"}</Badge>}>
         <p className="text-sm text-muted-foreground">{unavailable}</p>
       </PageSection>
     );
   }
   if (!state) {
     return (
-      <PageSection variant="plain" headingLevel={3} title={title}>
+      <PageSection {...section}>
         {loadError ? <Alert variant="danger">{loadError}</Alert>
           : <p role="status" className="text-sm text-muted-foreground">Chargement de la clé API…</p>}
       </PageSection>
@@ -176,7 +165,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
       </Badge>;
 
   return (
-    <PageSection variant="plain" headingLevel={3} title={title} actions={<>{badge}{help}</>}>
+    <PageSection {...section} actions={<>{badge}{help}</>}>
       {state.status === "empty" && state.notice ? <Alert variant="warning" className="mt-4">{state.notice}</Alert> : null}
 
       {saved ? (
@@ -199,23 +188,20 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
         <Alert variant="info" className="mt-4">
           <div className="space-y-1">
             <p>{apiKeyErrorMessage("AI_KEY_LOOPBACK_ONLY")}</p>
-            {pageAccess.profileUrl ? <a href={pageAccess.profileUrl} className={linkClass}>{pageAccess.profileUrl}</a> : null}
+            {pageAccess.profileUrl ? <a href={pageAccess.profileUrl} className={keyLinkClass}>{pageAccess.profileUrl}</a> : null}
           </div>
         </Alert>
       ) : null}
 
       {showForm ? (
         <div className="mt-4 space-y-4">
-          <div className="space-y-2">
-            <FieldLabel htmlFor={`${id}-key`}>Clé API OpenAI</FieldLabel>
-            <Input id={`${id}-key`} type="password" name="openai-api-key" autoComplete="off" spellCheck={false} placeholder="sk-…"
-              value={candidate} disabled={busy} aria-describedby={`${id}-key-billing`}
-              onChange={(event) => { setCandidate(event.target.value); setNeedsTest(null); }} />
-            <p id={`${id}-key-billing`} className="text-xs text-muted-foreground">
+          <KeyField id={`${id}-key`} name="openai-api-key" label={!besideClaude ? "Clé API OpenAI" : replacing ? "Nouvelle clé" : null} titleId={TITLE_ID}
+            placeholder="sk-…" value={candidate} disabled={busy} error={error} onEnter={needsTest ? undefined : () => save(null)}
+            onChange={(event) => { setCandidate(event.target.value); setNeedsTest(null); }}
+            help={<>
               La voix utilise la clé API enregistrée ici. Les demandes avec cette clé seront facturées sur votre compte API OpenAI.
               {replacing && !mismatch ? " La clé actuelle reste en service tant que la nouvelle n’est pas vérifiée." : ""}
-            </p>
-          </div>
+            </>} />
           {needsTest ? (
             <div className="space-y-2 border-t border-border-subtle pt-4">
               <p className="text-sm text-foreground">
@@ -227,10 +213,8 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
               <Button type="button" variant="outline" disabled={busy || !candidate.trim() || !canTest(model, state)} onClick={() => save(model)}>Tester le modèle et enregistrer</Button>
             </div>
           ) : (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={busy || !candidate.trim()} loading={busy} onClick={() => save(null)}>Vérifier et enregistrer</Button>
-              {replacing ? <Button type="button" variant="ghost" disabled={busy} onClick={() => { setReplacing(false); setCandidate(""); }}>Annuler</Button> : null}
-            </div>
+            <KeySaveActions busy={busy} typed={Boolean(candidate.trim())} onSave={() => save(null)}
+              onCancel={replacing ? () => { setReplacing(false); setCandidate(""); clear(); focusNext(`${id}-replace`); } : null} />
           )}
         </div>
       ) : null}
@@ -250,57 +234,25 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
             })}>Tester le modèle</Button>
           </div>
           {selectedModel ? <p className="text-xs text-muted-foreground">{testAnnouncement(selectedModel, state)}</p> : null}
-          {confirmRemove ? (
-            <Alert variant="warning">
-              <div className="space-y-2">
-                <p>Retirer la clé de MergeOne ? Aucun nouvel appel ne l’utilisera. Elle restera valable chez OpenAI tant que vous ne l’y révoquez pas.</p>
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="danger" disabled={busy} onClick={() => void run(async () => {
-                    setState(await aiAccessApi.remove());
-                    setConfirmRemove(false);
-                    setMessage({ text: "Clé retirée de MergeOne. Un appel déjà envoyé peut encore être facturé.", revoke: true });
-                  })}>Retirer la clé</Button>
-                  <Button type="button" variant="ghost" disabled={busy} onClick={() => setConfirmRemove(false)}>Annuler</Button>
-                </div>
-              </div>
-            </Alert>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => {
-                setState(await aiAccessApi.refreshModels());
-                setMismatchedId(null);
-                setMessage({ text: "Liste des modèles actualisée." });
-              })}>Actualiser les modèles</Button>
-              {keyEntryAllowed ? (
-                <Button type="button" variant="outline" disabled={busy} onClick={() => { setReplacing(true); setMessage(null); setError(null); }}>Remplacer</Button>
-              ) : null}
-              <Button type="button" variant="ghost" className="text-danger hover:text-danger" disabled={busy} onClick={() => setConfirmRemove(true)}>Retirer</Button>
-            </div>
-          )}
+          <SavedKeyActions provider="OpenAI" replaceId={`${id}-replace`} busy={busy}
+            onReplace={keyEntryAllowed ? () => { setReplacing(true); clear(); focusNext(`${id}-key`); } : null}
+            onRemove={() => void run(async () => {
+              setState(await aiAccessApi.remove());
+              setMessage(KEY_REMOVED);
+              focusNext(`${id}-outcome`);
+            })}>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => {
+              setState(await aiAccessApi.refreshModels());
+              setMismatchedId(null);
+              setMessage({ text: "Liste des modèles actualisée." });
+            })}>Actualiser les modèles</Button>
+          </SavedKeyActions>
         </div>
       ) : null}
 
-      {error ? <Alert variant="danger" className="mt-4">{error}</Alert> : null}
-      {message ? (
-        <Alert variant="info" className="mt-4">
-          <div className="space-y-1">
-            <p>{message.text}</p>
-            {message.revoke ? (
-              <a href={OPENAI_KEYS_URL} target="_blank" rel="noreferrer" className={linkClass}>
-                Révoquer la clé chez OpenAI
-                <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
-              </a>
-            ) : null}
-          </div>
-        </Alert>
-      ) : null}
+      <KeyOutcome id={`${id}-outcome`} error={showForm ? null : error} message={message} provider="OpenAI" keysUrl={OPENAI_KEYS_URL} />
 
-      {saved ? (
-        <a href={OPENAI_USAGE_URL} target="_blank" rel="noreferrer" className={`${linkClass} mt-2`}>
-          Consulter ma consommation OpenAI
-          <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
-        </a>
-      ) : null}
+      {saved ? <ProviderLink href={OPENAI_USAGE_URL} className="mt-2">Consulter ma consommation OpenAI</ProviderLink> : null}
     </PageSection>
   );
 }
