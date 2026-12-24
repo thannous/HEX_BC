@@ -69,7 +69,8 @@ function headerSpans(line: VisualLine, kind: PdfZoneTableKind): Array<Span & { t
   const spans: Array<Span & { text: string }> = [];
   for (const { str, x, w } of line.tokens) {
     const previous = spans.at(-1);
-    if (previous && x - previous.right <= line.height * 0.9) {
+    const separate = kind === "dpgf" && previous && dpgfColumnRole(previous.text) === "unit" && dpgfColumnRole(str) === "quantity";
+    if (previous && !separate && x - previous.right <= line.height * 0.9) {
       previous.text = cleaned(`${previous.text} ${str}`);
       previous.right = Math.max(previous.right, x + w);
     } else {
@@ -174,13 +175,46 @@ function cellIssue(text: string, column: Column, previous: Column | undefined, t
 }
 
 /** Cells only use their own physical column. Ambiguous fragments are reported separately from the cell value. */
+function numericBands(columns: Column[], lines: VisualLine[]) {
+  const unit = columns.findIndex(column => column.role === "unit");
+  const tail = columns.slice(unit);
+  if (unit < 1 || tail.length < 3 || !tail.slice(1).every(isNumeric)) return null;
+  // Only complete rows, anchored by an explicit unit. A missing amount or a split
+  // number must not move its neighbours on that row or establish a separator.
+  const rows: ZoneToken[][] = [];
+  for (const line of lines) {
+    const tokens = line.tokens.slice(-tail.length);
+    if (line.tokens.length <= tail.length || !UNIT.test(tokens[0].str.trim()) || tokens[0].x < tail[0].min) continue;
+    if (tokens.some((token, i) => token.clipped || (token.confidence ?? 1) < 0.93 ||
+      (i > 0 && (!NUMBER.test(token.str.trim()) || token.x - tokens[i - 1].x - tokens[i - 1].w <= line.height * 0.9)))) continue;
+    rows.push(tokens);
+  }
+  if (rows.length < 2) return null;
+  const bands = tail.map(() => ({ left: Infinity, right: -Infinity }));
+  for (const tokens of rows) tokens.forEach(({ x, w }, i) => {
+    bands[i].left = Math.min(bands[i].left, x);
+    bands[i].right = Math.max(bands[i].right, x + w);
+  });
+  // A separator must fit between the printed headings AND between the numbers.
+  const aligned = columns.map(column => ({ ...column }));
+  for (let i = 1; i < bands.length; i++) {
+    const left = Math.max(bands[i - 1].right, tail[i - 1].right);
+    const right = Math.min(bands[i].left, tail[i].left);
+    if (left >= right) return null;
+    aligned[unit + i - 1].max = aligned[unit + i].min = (left + right) / 2;
+  }
+  for (const [i, band] of bands.entries()) Object.assign(aligned[unit + i], band);
+  return aligned;
+}
+
 export function readDpgfZoneTable(tokens: readonly ZoneToken[], range: Span, kind: PdfZoneTableKind = "dpgf") {
   const lines = visualLines(tokens);
   const header = findColumns(lines, range, kind);
   if (!header) return null;
-  const { columns, index } = header;
-  const headers = columns.map(({ text }) => text);
-  const descriptionIndex = columns.findIndex(({ role }) => role === "description");
+  const { columns: original, index } = header;
+  const columns = kind === "dpgf" ? numericBands(original, lines.slice(index + 1)) ?? original : original;
+  const headers = original.map(({ text }) => text);
+  const descriptionIndex = original.findIndex(({ role }) => role === "description");
   const rows: string[][] = [];
   const uncertainCells: DpgfZoneUncertainty[] = [];
   let hasTabularRow = false;
@@ -222,6 +256,15 @@ export function readDpgfZoneTable(tokens: readonly ZoneToken[], range: Span, kin
       if (columns[column].role === "quantity" && issue === "invalid-value") return "";
       return text;
     });
+    // Without conclusive bands, a number joined to the unit may be the quantity.
+    // Do not silently import its neighbour (the price) as a quantity.
+    if (kind === "dpgf") {
+      const unit = columns.findIndex(column => column.role === "unit");
+      if (unit >= 0 && columns[unit + 1]?.role === "quantity" && /\s\d/u.test(row[unit]) && row[unit + 1]) {
+        uncertainty.push({ row: rows.length, column: unit + 1, reason: "boundary", text: row[unit + 1] });
+        row[unit + 1] = "";
+      }
+    }
     if (row.every((text) => !text) && !uncertainty.length) continue;
     if (row[descriptionIndex] && row.some((value, i) => i !== descriptionIndex && value)) hasTabularRow = true;
     rows.push(row);

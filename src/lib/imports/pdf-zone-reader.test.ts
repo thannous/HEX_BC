@@ -178,3 +178,37 @@ describe("PDF supplier tariff selection", () => {
     });
   });
 });
+
+describe("DPGF headings and values on opposite sides", () => {
+  const cells = (row: [string, number, number][], y: number) => row.map(([str, x, w]) => ({ str, x, w, y, h: 10 }));
+  it("does not take a price as the quantity when the unit already carries a number", () => {
+    const read = readDpgfZoneTable([
+      ...cells([["Désignation", 10, 60], ["U", 220, 6], ["Qté", 290, 16], ["PU", 370, 15], ["Total HT", 460, 38]], 10),
+      ...cells([["Tube", 10, 30], ["ml", 201, 10], ["12", 232, 11], ["25", 313, 11]], 30),
+    ], { left: 0, right: 510 });
+    expect(read?.rows[0][2]).toBe("");
+    expect(read?.uncertainCells).toContainEqual({ row: 0, column: 2, reason: "boundary", text: "25" });
+  });
+
+  it("keeps a lone price in its proven band even without a quantity", () => {
+    const read = readDpgfZoneTable([
+      ...cells([["Désignation", 10, 60], ["U", 220, 6], ["Qté", 290, 16], ["PU", 370, 15], ["Total HT", 460, 38]], 10),
+      ...[30, 50].flatMap(y => cells([["Tube", 10, 30], ["ml", 201, 10], ["12", 232, 11], ["25", 313, 11], ["300", 405, 17]], y)),
+      ...cells([["Coude", 10, 30], ["ml", 201, 10], ["25", 313, 11]], 70),
+    ], { left: 0, right: 510 });
+    expect(read?.rows[2]).toEqual(["Coude", "ml", "", "25", ""]);
+  });
+
+  it.each([
+    [200, 235, 320, 407, 200, 303, 383, 474],
+    [220, 290, 370, 460, 201, 232, 313, 405],
+    [220, 232, 320, 407, 220, 302, 383, 474],
+  ])("uses repeated complete numeric bands under U at %i and Qté at %i", (u, q, p, t, unitX, qtyX, priceX, totalX) => {
+    const read = readDpgfZoneTable([
+      ...cells([["Désignation", 10, 60], ["U", u, 6], ["Qté", q, 16], ["PU", p, 15], ["Total HT", t, 38]], 10),
+      ...[30, 50].flatMap(y => cells([["Tube", 10, 30], ["ml", unitX, 10], ["12", qtyX, 11], ["25", priceX, 11], ["300", totalX, 17]], y)),
+    ], { left: 0, right: 510 });
+    expect(read?.rows).toEqual(Array(2).fill(["Tube", "ml", "12", "25", "300"]));
+    expect(read?.uncertainCells ?? []).toEqual([]);
+  });
+});
