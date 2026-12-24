@@ -16,7 +16,7 @@ declare
   -- Mapping from template_item_id -> new estimate_item_id (for parent references)
   id_map jsonb := '{}'::jsonb;
   new_parent_id uuid;
-  root_min_position integer := 1;
+  root_count integer := 0;
   section_offset integer := 0;
   -- 2.8 (M6): engine 3 target.
   is_v3 boolean := false;
@@ -103,45 +103,34 @@ begin
       and i.parent_id is null;
   end if;
 
-  -- Count root-level template items to know how many positions to shift
-  -- and normalize root insertion positions relative to the first root.
-  select coalesce(min(ti.position), 1), count(*)::integer
-    into root_min_position, section_offset
+  -- Count root-level template items to know how many positions to shift.
+  select count(*)::integer
+    into section_offset
   from public.estimate_template_items ti
   where ti.template_id = source_template.id
     and ti.tenant_id = source_template.tenant_id
     and ti.parent_id is null;
 
-  -- Shift existing items to make room
-  if target_parent_id is null then
-    perform 1
-    from public.estimate_items i
-    where i.version_id = target_version.id
-      and i.tenant_id = target_version.tenant_id
-      and i.parent_id is null
-    for update;
+  perform 1
+  from public.estimate_items i
+  where i.version_id = target_version.id
+    and i.tenant_id = target_version.tenant_id
+    and i.parent_id is not distinct from target_parent_id
+  for update;
 
-    update public.estimate_items
-    set position = position + section_offset
-    where version_id = target_version.id
-      and tenant_id = target_version.tenant_id
-      and parent_id is null
-      and position >= target_position;
-  else
-    perform 1
-    from public.estimate_items i
-    where i.version_id = target_version.id
-      and i.tenant_id = target_version.tenant_id
-      and i.parent_id = target_parent_id
-    for update;
-
-    update public.estimate_items
-    set position = position + section_offset
-    where version_id = target_version.id
-      and tenant_id = target_version.tenant_id
-      and parent_id = target_parent_id
-      and position >= target_position;
-  end if;
+  -- A place is unique, and checked row by row: moved by a single update, a row can reach a place its neighbour has not
+  -- left yet. reorder_estimate_items gives each row the place of its rank in the list, whatever holds it; the ranks up
+  -- to the end of the insertion are empty, so the rows before it stay as they are.
+  perform public.reorder_estimate_items(target_version.id, target_parent_id,
+    array_fill(null::uuid, array[target_position + section_offset - 1]) || (
+      select array_agg(item.id order by item.position)
+      from public.estimate_items item
+      where item.version_id = target_version.id
+        and item.tenant_id = target_version.tenant_id
+        and item.parent_id is not distinct from target_parent_id
+        and item.position >= target_position
+      having count(*) > 0
+    ));
 
   -- Insert all template items in parent-first order so nested descendants
   -- keep their full hierarchy in the target version.
@@ -171,6 +160,7 @@ begin
   loop
     if tpl_item.parent_id is null then
       new_parent_id := target_parent_id;
+      root_count := root_count + 1;
     else
       new_parent_id := nullif(id_map ->> tpl_item.parent_id::text, '')::uuid;
       if new_parent_id is null then
@@ -218,7 +208,8 @@ begin
       tpl_item.item_type,
       case
         when tpl_item.parent_id is null
-          then target_position + greatest(tpl_item.position, 1) - root_min_position
+          -- One place after the other: a gap between two roots of the template would reach the following rows.
+          then target_position + root_count - 1
         else greatest(tpl_item.position, 1)
       end,
       tpl_item.title,
