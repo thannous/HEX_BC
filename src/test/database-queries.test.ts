@@ -38,17 +38,39 @@ const REFUSED = {
   ].map((filter) => [filter, `void client.from("plan_files").select("id, plan_sets!inner(id)").${filter};`])),
   "a filter on a request kept in a variable": 'const request = client.from("plan_files").select("id, set:plan_sets(id)"); void request.is("set.not_a_column", null);',
   "the columns of a conflict": 'void client.from("plan_sets").upsert(row, { onConflict: "id,not_a_column" });',
+  "a filter behind a narrowed column": 'void client.from("plan_sets").select("id").not("description", "is", null).order("not_a_column");',
+  "a list behind a narrowed column": 'parse(await client.from("plan_sets").update({}).not("description", "is", null).not("name", "is", null).select("id, not_a_column"));',
+  "a relation named by its key, when a view shows its table": 'parse(await client.from("plan_sets").select(flag ? "id" : "id, project:project_id(id, plan_logical_id)"));',
+  "a filter on a relation that is not selected": 'void client.from("plan_files").select("id").eq("plan_sets.id", "a");',
+  "an order of a relation that is not selected": 'void client.from("plan_files").select("id").order("reference", { referencedTable: "products" });',
+  "an order by a column of a relation": 'void client.from("plan_files").select("id, plan_sets(id)").order("plan_sets(not_a_column)");',
+  "the columns of a conflict given by their name": 'const onConflict = "id,not_a_column"; void client.from("plan_sets").upsert(row, { onConflict });',
+  "the columns of a conflict in a constant": 'const options = { onConflict: "not_a_column" }; void client.from("plan_sets").upsert(row, options);',
   "a client without its schema": 'void bare.from("plan_files").select("id");',
 };
 const UNREAD = {
   "a list known at run time": 'parse(await client.from("plan_files").select(anyText));',
   "a filter known at run time": 'void client.from("plan_files").select("id").in(anyText, []);',
+  "a match known at run time": 'void client.from("plan_files").select("id").match(record);',
+  "a match on a computed column": 'void client.from("plan_files").select("id").match({ [anyText]: "a" });',
+  "a conflict known at run time": 'void client.from("plan_sets").upsert(row, { onConflict: anyText });',
+  "options known at run time": 'void client.from("plan_sets").upsert(row, anyOptions);',
+  "a relation known at run time": 'void client.from("plan_files").select("id").order("id", { referencedTable: anyText });',
+  "a relation that a given list may hold": 'void ((columns: SelectList<"plan_files">) => client.from("plan_files").select(columns).eq("set.name", "a"));',
   "a run-time list given to a parameter": "void read(anyText);",
 };
 const ACCEPTED = {
   "a list, its relations and its aliases": 'parse(await client.from("plan_files").select("id, name:file_name, hash:metadata->>hash, *, set:plan_sets!inner(id, files:plan_files(count))").eq("set.id", "a").order("id", { referencedTable: "set.files" }));',
   "a relation named by its key": 'parse(await client.from("plan_files").select(flag ? "id, set:plan_set_id(id)" : "id"));',
   "a relation filtered by its name": 'void client.from("plan_files").select("id, set:plan_sets(id)").is("set", null);',
+  "a relation named by its key, beside a view": 'parse(await client.from("plan_sets").select("id, project:project_id(id, reference)").eq("project.reference", "a").order("reference", { referencedTable: "project" }));',
+  "a relation named by its constraint": 'parse(await client.from("plan_sets").select("id, project:plan_sets_project_id_fkey(id, reference)"));',
+  "a relation filtered by its table's name": 'void client.from("plan_files").select("id, set:plan_sets(id)").eq("plan_sets.id", "a");',
+  "an order by a column of a relation": 'void client.from("plan_files").select("id, set:plan_sets(name)").order("set(name)", { ascending: true });',
+  "a relation given by its name": 'const referencedTable = "plan_sets"; void client.from("plan_files").select("id, plan_sets(name)").order("name", { referencedTable });',
+  "options in a constant": 'const options = { referencedTable: "plan_sets", ascending: true }; void client.from("plan_files").select("id, plan_sets(name)").order("name", options);',
+  "options without a relation": 'const options = { ascending: true }; void client.from("plan_files").select("id").order("id", options);',
+  "a filter behind a narrowed column": 'void client.from("plan_sets").select("id").not("description", "is", null).order("name").is("name", null);',
   "a list of its table": 'parse(await client.from("plan_files").select(columnsOf<"plan_files">(["file_name"])));',
   "a list of the table a function returns": 'parse(await client.rpc("read_takeoff_apply_items", args).select(columnsOf<"takeoff_items">(["id"])));',
   "what is no query": 'void [1].filter(Boolean); void Array.from("not_a_column"); void view.select("not_a_column");',
@@ -63,6 +85,8 @@ declare const bare: SupabaseClient;
 declare const view: { select(id: string): void };
 declare const flag: boolean;
 declare const anyText: string;
+declare const record: Record<string, string>;
+declare const anyOptions: { onConflict?: string };
 declare const row: Database["public"]["Tables"]["plan_sets"]["Insert"];
 declare const args: Database["public"]["Functions"]["read_takeoff_apply_items"]["Args"];
 declare function parse(value: unknown): void;
@@ -107,6 +131,11 @@ describe("the queries read against the schema", () => {
 
   it.each(Object.entries(ACCEPTED))("accepts %s", (_name, code) => {
     expect(of(code)).toEqual([]);
+  });
+
+  it("names the relation of a column that does not exist", () => {
+    expect(of(REFUSED["a relation named by its key, when a view shows its table"])).toEqual([
+      expect.objectContaining({ message: "column 'plan_logical_id' does not exist on 'estimate_projects'" })]);
   });
 
   it("reports nothing outside the cases", () => {

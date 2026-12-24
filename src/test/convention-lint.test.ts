@@ -111,9 +111,17 @@ describe("convention lint rules", () => {
       ["the schema", 'supabase.schema("private" as never)'],
       ["a list of any type", 'query.in("id", ids as never[])'],
       ["a list of any type, read only", 'query.in("id", ids as readonly any[])'],
+      ["an update of a builder that a function returns", 'table().update(patch as never)'],
+      ["an insert into a builder kept in a property", 'input.table.insert(row as never)'],
+      ["a filter of a client kept in a property", 'input.query.in("id", ids as never)'],
       ["a filter further in the chain", 'supabase.from("products").select("id").filter("id", "eq", value as never)'],
     ])("are refused when a cast hides %s", async (_name, call) => {
       expect(await lint(`export const run = () => ${call};`)).toEqual([expect.stringContaining("Do not cast an argument of a database call")]);
+    });
+
+    it("are refused behind a function of the file that returns the query", async () => {
+      expect(await lint('const rows = () => client.from("products").select("id");\nexport const run = () => rows().in("id", ids as never);')).toHaveLength(1);
+      expect(await lint('function rows() { const from = 1; return client.from("products"); }\nexport const run = () => rows().select("id" as never);')).toHaveLength(1);
     });
 
     it("reports each cast of a chain once", async () => {
@@ -126,6 +134,8 @@ describe("convention lint rules", () => {
         "export const kept = rows.filter((row) => accepts(row as never));",
         "export const other = accepts(value as never);",
         "export const copied = [Array.from(rows as never), Buffer.from(bytes as never), Readable.from(parts as never)];",
+        'export const digest = createHash("sha256").update(bytes as never).digest("hex");',
+        "export const running = this.hash.update(bytes as never);",
         "export const same = Object.is(left, right as never);",
         "export const built = build(value as never).filter(Boolean);",
         "export const found = text.match(pattern as never);",

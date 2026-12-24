@@ -2,10 +2,18 @@
 //
 // supabase-js reports a wrong column in the type of the rows only: a list whose rows go to `unknown`, to a zod schema or
 // to a normalizer compiles whatever it names. `in`, `is`, `order`, `not`, `filter`, `match` and `onConflict` take any text
-// for a column. The compiler knows the answer all the same, so the queries are read through it: constants, templates, aliases and embedded
-// relations need nothing special in the code.
+// for a column. The compiler knows the answer all the same, so the queries are read through it: constants, templates,
+// aliases and embedded relations need nothing special in the code.
 //
-// Not read: the conditions of `or("...")`, and the keys inside a JSON path.
+// Not read, so a wrong name there passes:
+//   - the conditions of `or("...")`, the `referencedTable` of `or` and `limit`, and the keys inside a JSON path;
+//   - filters and orders of a helper that types its query by hand (LaneFilter, EmbedRequest, TQuery...), and calls written
+//     `query["order"](...)`;
+//   - in a list read as text (the two forms below, or a cast): whether the two relations are linked, by one key only, and
+//     whether a `!hint` names it. Its relations and its columns are read;
+//   - the rows given to `insert` and `update`: the compiler checks them, and the lint refuses the casts that hide them;
+//   - code outside `src`, and tests.
+// A name chosen at run time is never passed over: it is reported as unreadable, which an exception can answer.
 //
 // Every list is read here too, down to the columns of each embedded relation. A result cast to another type hides the
 // compiler's answer, and two forms have none:
@@ -17,6 +25,7 @@ const COLUMN_METHODS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "
   "ilikeAnyOf", "regexMatch", "regexIMatch", "is", "isDistinct", "in", "notIn", "contains", "containedBy", "rangeGt", "rangeGte",
   "rangeLt", "rangeLte", "rangeAdjacent", "overlaps", "textSearch", "not", "filter", "order", "match"]);
 const BUILDER = /^Postgrest\w*Builder$/u;
+const LIBRARY = /[\\/]postgrest-js[\\/]/u;
 /** Stands for the columns of a `SelectList<"table">` inside a text: `\u0000table`. */
 const LIST = "\u0000";
 const UNREADABLE = Symbol("unreadable");
@@ -46,21 +55,29 @@ export function readDatabaseQueries(program, files, databaseFile) {
 
   const columnsKey = (row) => checker.getPropertiesOfType(row).map(({ name }) => name).sort().join();
   let foreignKeys;
-  /** The row a foreign key column of this row points to: PostgREST embeds a relation by that column too. */
-  const rowBehind = (row, column) => {
-    foreignKeys ??= new Map(checker.getPropertiesOfType(propertyType(schema, "Tables")).flatMap(({ name }) => {
-      const relationships = propertyType(propertyType(propertyType(schema, "Tables"), name), "Relationships");
-      return checker.getTypeArguments(relationships).flatMap((relationship) => {
+  /**
+   * The table a relation names: its own name, or a foreign key, by its column or its constraint. The generated types list
+   * the views that show a key's table too: PostgREST never embeds one by a key.
+   */
+  const relationNamed = (row, name) => {
+    if (rowOf(name)) return name;
+    const tables = propertyType(schema, "Tables");
+    foreignKeys ??= new Map(checker.getPropertiesOfType(tables).flatMap(({ name: table }) =>
+      checker.getTypeArguments(propertyType(propertyType(tables, table), "Relationships")).flatMap((relationship) => {
+        const target = propertyType(relationship, "referencedRelation").value;
+        if (!has(tables, target)) return [];
+        const constraint = propertyType(relationship, "foreignKeyName").value;
         const columns = checker.getTypeArguments(propertyType(relationship, "columns"));
-        return columns.length === 1 ? [[`${columnsKey(rowOf(name))} ${columns[0].value}`, propertyType(relationship, "referencedRelation").value]] : [];
-      });
-    }));
-    const table = foreignKeys.get(`${columnsKey(row)} ${column}`);
-    return table && rowOf(table);
+        return [[`${columnsKey(rowOf(table))} ${constraint}`, target], [`${columnsKey(rowOf(target))} ${constraint}`, table],
+          ...columns.length === 1 ? [[`${columnsKey(rowOf(table))} ${columns[0].value}`, target]] : []];
+      })));
+    return foreignKeys.get(`${columnsKey(row)} ${name}`);
   };
 
   /** The builders of a receiver: the row of their table, and what is selected so far. */
-  const buildersOf = (node) => variants(checker.getTypeAtLocation(node)).flatMap((type) => {
+  const buildersOf = (node) => variants(baseOf(checker.getTypeAtLocation(node))).flatMap((type) => {
+    // `.not(column, "is", null)` answers a narrowed builder and the one it is called on, together.
+    if (type.isIntersection()) type = type.types.findLast((part) => BUILDER.test(part.symbol?.name ?? "")) ?? type;
     const name = type.symbol?.name ?? "";
     if (!BUILDER.test(name)) return [];
     const [, , third, result] = checker.getTypeArguments(type);
@@ -68,6 +85,8 @@ export function readDatabaseQueries(program, files, databaseFile) {
     // A client without `<Database>`, or a hand-written one, has rows of any shape.
     return row && !(row.flags & ts.TypeFlags.Any) && !checker.getIndexInfoOfType(row, ts.IndexKind.String) ? [{ row, result }] : [UNTYPED];
   });
+
+  const baseOf = (type) => checker.getBaseConstraintOfType(type) ?? type;
 
   /** The declaration behind a name, through imports. */
   const declarationOf = (node) => {
@@ -112,8 +131,7 @@ export function readDatabaseQueries(program, files, databaseFile) {
           .filter((texts) => texts?.length !== 0), separator);
       }
     }
-    const type = checker.getTypeAtLocation(node);
-    const types = variants(checker.getBaseConstraintOfType(type) ?? type);
+    const types = variants(baseOf(checker.getTypeAtLocation(node)));
     if (types.every((type) => type.isStringLiteral())) return types.map(({ value }) => value);
     const returned = ts.isCallExpression(node) && ts.isIdentifier(node.expression) ? returnedBy(declarationOf(node.expression)) : null;
     return returned ? textsOf(returned) : null;
@@ -142,8 +160,11 @@ export function readDatabaseQueries(program, files, databaseFile) {
     return node.body.statements.length === 1 && ts.isReturnStatement(statement) ? statement.expression ?? null : null;
   };
 
-  /** Reads a select list down to its embedded relations. `embeds` gets the row of each one, by the path a filter gives it. */
-  const readList = (text, row, report, embeds = new Map(), path = "") => {
+  /**
+   * Reads a select list down to its embedded relations. `embeds` gets the row of each one, by the paths a filter can give
+   * it: a relation keeps its name beside its alias.
+   */
+  const readList = (text, row, report, embeds = new Map(), paths = [""], on = "") => {
     for (const item of split(text)) {
       if (item.startsWith(LIST)) {
         if (!holds(row, item.slice(1))) report(`a list of '${item.slice(1)}' is given to another table`);
@@ -152,15 +173,16 @@ export function readDatabaseQueries(program, files, databaseFile) {
       const [, alias, name, inner] = /^(?:\.\.\.)?(?:([\w-]+)\s*:(?!:)\s*)?([\w*]+)(?:!\w+)*\s*(?:\((.*)\))?/su.exec(item) ?? [];
       if (name === undefined) report(`'${item}' cannot be read`, true);
       else if (inner === undefined) {
-        if (name !== "*" && name !== "count" && !has(row, name)) report(`column '${name}' does not exist`);
+        if (name !== "*" && name !== "count" && !has(row, name)) report(`column '${name}' does not exist${on}`);
       } else {
-        const embedded = rowOf(name) ?? rowBehind(row, name);
-        if (!embedded) {
-          report(`relation '${name}' does not exist`);
+        const table = relationNamed(row, name);
+        if (!table) {
+          report(`relation '${name}' does not exist${on}`);
           continue;
         }
-        embeds.set(path + (alias ?? name), embedded);
-        readList(inner, embedded, report, embeds, `${path}${alias ?? name}.`);
+        const names = paths.flatMap((path) => [path + (alias ?? name), path + name]);
+        for (const path of names) embeds.set(path, rowOf(table));
+        readList(inner, rowOf(table), report, embeds, names.map((path) => `${path}.`), ` on '${table}'`);
       }
     }
     return embeds;
@@ -197,33 +219,46 @@ export function readDatabaseQueries(program, files, databaseFile) {
     for (const { row } of buildersOf(call.expression.expression)) for (const text of texts) readList(text, row, report);
   };
 
-  /** The relations embedded by the select a filter is chained to, or that its variable holds; null when it is not found. */
+  /**
+   * The relations embedded by the select a filter is chained to, or that its variable holds. `whole` is false when that
+   * select is not found, or takes a `SelectList` that may embed others.
+   */
   const embedsOf = (receiver) => {
+    const embeds = new Map();
+    const unknown = { embeds, whole: false };
     let link = unwrap(receiver);
     for (;;) {
       if (ts.isIdentifier(link)) {
         const target = declarationOf(link);
-        if (!target || !ts.isVariableDeclaration(target) || !target.initializer) return null;
+        if (!target || !ts.isVariableDeclaration(target) || !target.initializer) return unknown;
         link = unwrap(target.initializer);
       } else if (ts.isCallExpression(link) && ts.isPropertyAccessExpression(link.expression)) {
         if (link.expression.name.text === "select") break;
         link = unwrap(link.expression.expression);
-      } else return null;
+      } else return unknown;
     }
     const texts = link.arguments[0] ? textsOf(link.arguments[0]) : [];
-    if (!texts) return null;
-    const embeds = new Map();
+    if (!texts) return unknown;
     for (const { row } of buildersOf(link.expression.expression)) for (const text of texts) readList(text, row, () => {}, embeds);
-    return embeds;
+    return { embeds, whole: !texts.some((text) => text.includes(LIST)) };
   };
 
-  const optionOf = (options, pattern) => options && ts.isObjectLiteralExpression(options)
-    ? options.properties.find((property) => ts.isPropertyAssignment(property) && pattern.test(property.name.getText())) : null;
+  /** The texts of an option, written in place or in a constant: null when they are not known, undefined without it. */
+  const optionTexts = (options, ...names) => {
+    if (!options) return undefined;
+    let source = unwrap(options);
+    const declaration = ts.isIdentifier(source) ? declarationOf(source) : null;
+    if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer) source = unwrap(declaration.initializer);
+    if (ts.isAsExpression(source)) source = source.expression;
+    const written = ts.isObjectLiteralExpression(source) && source.properties.find((property) => names.includes(property.name?.getText()));
+    if (written) return textsOf(written.initializer ?? written.name);
+    return variants(checker.getTypeAtLocation(options)).some((type) => names.some((name) => has(type, name))
+      || checker.getIndexInfoOfType(type, ts.IndexKind.String)) ? null : undefined;
+  };
 
   const inspectUpsert = (call, report) => {
-    const conflict = optionOf(call.arguments[1], /^onConflict$/u);
-    if (!conflict) return;
-    const texts = textsOf(conflict.initializer);
+    const texts = optionTexts(call.arguments[1], "onConflict");
+    if (texts === undefined) return;
     if (!texts) return report("the columns of onConflict are chosen at run time", true);
     for (const { row } of buildersOf(call.expression.expression)) for (const text of texts) readList(text, row, report);
   };
@@ -231,28 +266,33 @@ export function readDatabaseQueries(program, files, databaseFile) {
   const inspectColumn = (call, report) => {
     const [column, options] = call.arguments;
     const receiver = call.expression.expression;
-    const names = call.expression.name.text === "match"
-      ? checker.getPropertiesOfType(checker.getTypeAtLocation(column)).map(({ name }) => name) : textsOf(column);
+    const method = call.expression.name.text;
+    const names = method === "match" ? keysOf(checker.getTypeAtLocation(column)) : textsOf(column);
     if (!names) return report("the column is chosen at run time", true);
-    const referenced = optionOf(options, /^(?:referencedTable|foreignTable)$/u);
-    const relations = referenced ? textsOf(referenced.initializer) : [""];
-    if (!relations) return report("the relation is chosen at run time", true);
-    for (const text of names) for (const relation of relations) {
+    const relations = method === "order" ? optionTexts(options, "referencedTable", "foreignTable") : undefined;
+    if (relations === null) return report("the relation is chosen at run time", true);
+    const { embeds, whole } = embedsOf(receiver);
+    for (let text of names) for (const relation of relations ?? [""]) {
+      // `order("relation(column)")` sorts the rows by a column of what they embed.
+      if (method === "order") text = text.replace(/^([\w-]+)\((.+)\)$/u, "$1.$2");
       const path = [...relation.split("."), ...text.split("->")[0].split(".")].filter(Boolean);
       const name = path.pop();
       if (path.length === 0) {
-        for (const { row, result } of buildersOf(receiver)) {
+        for (const { row } of buildersOf(receiver)) {
           // A relation is filtered by its own name too: `.is("proof", null)` keeps the rows without one.
-          if (!has(row, name) && !(result && embedsOf(receiver)?.has(name))) report(`column '${name}' does not exist`);
+          if (!has(row, name) && !embeds.has(name)) report(`column '${name}' does not exist`, !whole && /^(?:is|not)$/u.test(method));
         }
         continue;
       }
-      const embeds = embedsOf(receiver);
-      const embedded = embeds?.get(path.join(".")) ?? (path.length === 1 ? rowOf(path[0]) : undefined);
-      if (!embedded) report(`relation '${path.join(".")}' is not selected in sight`, !embeds);
+      const embedded = embeds.get(path.join(".")) ?? (!whole && path.length === 1 ? rowOf(path[0]) : undefined);
+      if (!embedded) report(`relation '${path.join(".")}' is not selected in sight`, !whole);
       else if (!has(embedded, name)) report(`column '${name}' does not exist on '${path.join(".")}'`);
     }
   };
+
+  /** The keys of an object, or null when some are known at run time only. */
+  const keysOf = (type) => either(variants(baseOf(type)).map((part) => !(part.flags & ts.TypeFlags.Object) || checker.getIndexInfosOfType(part).length
+    ? null : checker.getPropertiesOfType(part).map(({ name }) => name)));
 
   /** What the code declares as `SelectList<"table">`, by name: the only calls and properties worth resolving. */
   const slots = new Map();
@@ -298,10 +338,16 @@ export function readDatabaseQueries(program, files, databaseFile) {
     if (!ts.isPropertyAccessExpression(node.expression)) return;
     const method = node.expression.name.text;
     const read = method === "select" ? inspectSelect : method === "upsert" ? inspectUpsert : COLUMN_METHODS.has(method) ? inspectColumn : null;
-    const builders = read ? buildersOf(node.expression.expression) : [];
-    if (!builders.length || !node.arguments.length) return;
-    queries += 1;
+    if (!read || !node.arguments.length) return;
+    const builders = buildersOf(node.expression.expression);
     const reportHere = report(node.expression.name, method, node.arguments[0]);
+    if (!builders.length) {
+      // Nothing of supabase-js is passed over because its type is written in a form that this file does not know.
+      const declaration = checker.getResolvedSignature(node)?.declaration;
+      if (declaration && LIBRARY.test(declaration.getSourceFile().fileName)) reportHere("the query cannot be read", true);
+      return;
+    }
+    queries += 1;
     if (builders.includes(UNTYPED)) reportHere("the client is not typed with the schema");
     else read(node, reportHere);
   };

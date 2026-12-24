@@ -456,14 +456,22 @@ const QUERY_METHODS = new Set([
   "regexIMatch", "isDistinct", "notIn", "containedBy", "overlaps", "rangeGt", "rangeGte", "rangeLt", "rangeLte", "rangeAdjacent",
   "textSearch",
 ]);
-/**
- * Names that arrays, strings, hashes, schemas and elements have too: a query only when the chain starts at a client, or
- * at a variable that its name calls a query (a filter helper receives one as a parameter).
- */
-const QUERY_NAME = /(?:query|request|builder|client|supabase)$/iu;
+/** Names that arrays, strings, schemas and elements have too: a query only when the chain starts at a client. */
 const SHARED_QUERY_METHODS = new Set([
-  "select", "insert", "update", "gt", "gte", "lt", "lte", "is", "in", "contains", "match", "not", "or", "filter", "order", "limit", "range",
+  "select", "gt", "gte", "lt", "lte", "is", "in", "contains", "match", "not", "or", "filter", "order", "limit", "range",
 ]);
+/** A variable or a property that its name calls a query: a filter helper receives one as a parameter. */
+const QUERY_NAME = /(?:query|request|builder|client|supabase)$/iu;
+/** The two that write a row are always queries, except on a hash. */
+const ROW_WRITES = new Set(["insert", "update"]);
+const HASH = /^(?:\w+\.)*\w*(?:hash|hmac)\b/iu;
+
+/** What a function of this file returns: `const table = () => client.from("products")`. */
+const returnedBy = (definition) => {
+  const fn = definition?.type === "FunctionName" ? definition.node : definition?.type === "Variable" ? definition.node.init : null;
+  if (!fn || !FUNCTIONS.has(fn.type)) return null;
+  return fn.body.type === "BlockStatement" ? fn.body.body.findLast(({ type }) => type === "ReturnStatement")?.argument : fn.body;
+};
 
 /**
  * `as never` and `as any` accept every table, column, payload or argument: the generated types of the database no longer
@@ -509,12 +517,19 @@ const noUncheckedQueryArgument = {
         return QUERY_NAME.test(node.name)
           || definition?.type === "Variable" && definition.node.id.type === "Identifier" && startsAtClient(definition.node.init, seen);
       }
-      if (node.type !== "CallExpression" || node.callee.type !== "MemberExpression") return false;
+      if (node.type === "MemberExpression") return !node.computed && QUERY_NAME.test(node.property.name);
+      if (node.type !== "CallExpression") return false;
+      if (node.callee.type === "Identifier") {
+        const [definition] = variableNamed(context.sourceCode.getScope(node), node.callee.name)?.defs ?? [];
+        return startsAtClient(returnedBy(definition), seen);
+      }
+      if (node.callee.type !== "MemberExpression") return false;
       return isFrom(node.callee) || node.callee.property.name === "rpc" || startsAtClient(node.callee.object, seen);
     };
     const isQueryCall = ({ callee }) => {
       if (callee.type !== "MemberExpression" || callee.computed) return false;
       const { name } = callee.property;
+      if (ROW_WRITES.has(name)) return !HASH.test(context.sourceCode.getText(callee.object));
       return QUERY_METHODS.has(name) || isFrom(callee) || SHARED_QUERY_METHODS.has(name) && startsAtClient(callee.object);
     };
     return {
