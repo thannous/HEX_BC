@@ -13,8 +13,8 @@ beforeEach(() => { vi.stubGlobal("fetch", network.mockReset()); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("asks the price by its own word, and launches exactly what was shown", async () => {
-  const url = `/api/takeoff/jobs/${JOB}/drawing-checks`, launch = { vectorPageId: PAGE, intentKey: INTENT, expectedConnectionId: KEY, ceilingEuroCents: 100, hasCheck: true };
-  answers({ connectionId: KEY, estimateEuroCents: 45, ceilingEuroCents: 100, hasCheck: true });
+  const url = `/api/takeoff/jobs/${JOB}/drawing-checks`, launch = { vectorPageId: PAGE, intentKey: INTENT, expectedConnectionId: KEY, ceilingEuroCents: 100, lastCheckId: INTENT };
+  answers({ connectionId: KEY, estimateEuroCents: 45, ceilingEuroCents: 100, lastCheckId: INTENT });
   await previewDrawingCheck(JOB, PAGE);
   answers({ id: INTENT }, 202);
   expect(await launchDrawingCheck(JOB, launch)).toEqual({ id: INTENT });

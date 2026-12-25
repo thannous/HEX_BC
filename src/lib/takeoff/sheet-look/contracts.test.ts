@@ -27,14 +27,14 @@ describe("what is said to the person", () => {
 
 describe("what may be asked", () => {
   const id = "11111111-1111-4111-8111-111111111111", at = { planFileId: id, page: 1 };
-  const launch = { action: "launch", ...at, intentKey: id, expectedConnectionId: id, ceilingEuroCents: 80, hasCard: false };
+  const launch = { action: "launch", ...at, intentKey: id, expectedConnectionId: id, ceilingEuroCents: 80, lastCardId: id };
   const accepts = (value: unknown) => sheetLookRequestSchema.safeParse(value).success;
 
   it("is the price of three sheets at most, or the card of one", () => {
     expect([1, 3].map((count) => accepts({ action: "preview", sheets: Array(count).fill(at) }))).toEqual([true, true]);
-    expect(accepts(launch)).toBe(true);
+    expect([accepts(launch), accepts({ ...launch, lastCardId: null })]).toEqual([true, true]);
     for (const wrong of [{ action: "preview", sheets: [] }, { action: "preview", sheets: Array(4).fill(at) }, { action: "preview", sheets: [{ ...at, page: 0 }] }, { ...launch, page: 1.5 },
-      { ...launch, ceilingEuroCents: 0 }, { ...launch, ceilingEuroCents: 1e15 }, { ...launch, expectedConnectionId: null }, { ...launch, hasCard: undefined }, { ...launch, force: true }, { ...launch, action: "resend" }]) {
+      { ...launch, ceilingEuroCents: 0 }, { ...launch, ceilingEuroCents: 1e15 }, { ...launch, expectedConnectionId: null }, { ...launch, lastCardId: undefined }, { ...launch, lastCardId: true }, { ...launch, force: true }, { ...launch, action: "resend" }]) {
       expect(accepts(wrong), JSON.stringify(wrong)).toBe(false);
     }
   });

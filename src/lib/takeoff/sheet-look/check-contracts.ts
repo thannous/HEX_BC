@@ -7,15 +7,15 @@ import { CHECK_OBJECTS, DOUBT_KINDS } from "./reader";
 
 /** The check of a measured drawing, as the server and the screen exchange it. Apart from the card's: its screen loads none of this. */
 
-/** The price of one page of a finished reading, or its check, for the key and the ceiling that were shown. `hasCheck`, as it was shown: true pays for another one. */
+/** The price of one page of a finished reading, or its check, for the key and the ceiling that were shown. `lastCheckId`, as it was shown: one that ended well since is not paid for again. */
 export const drawingCheckRequestSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("preview"), vectorPageId: uuid }),
-  z.strictObject({ action: z.literal("launch"), vectorPageId: uuid, intentKey: uuid, expectedConnectionId: uuid, ceilingEuroCents: euroCents, hasCheck: z.boolean() }),
+  z.strictObject({ action: z.literal("launch"), vectorPageId: uuid, intentKey: uuid, expectedConnectionId: uuid, ceilingEuroCents: euroCents, lastCheckId: uuid.nullable() }),
 ]);
 export type DrawingCheckLaunch = Omit<Extract<z.infer<typeof drawingCheckRequestSchema>, { action: "launch" }>, "action">;
 
-/** `connectionId`: the member's Claude key, null without one. A page without a price is a refusal, with its sentence. */
-export const drawingCheckPreviewSchema = z.strictObject({ connectionId: uuid.nullable(), estimateEuroCents: euroCents, ceilingEuroCents: euroCents, hasCheck: z.boolean() });
+/** `connectionId`: the member's Claude key, null without one. `lastCheckId`: the last check of the page that ended well, the one the list says. A page without a price is a refusal, with its sentence. */
+export const drawingCheckPreviewSchema = z.strictObject({ connectionId: uuid.nullable(), estimateEuroCents: euroCents, ceilingEuroCents: euroCents, lastCheckId: uuid.nullable() });
 export type DrawingCheckPreview = z.infer<typeof drawingCheckPreviewSchema>;
 
 const metres = z.number().nonnegative();
@@ -28,12 +28,13 @@ const drawingDoubtSchema = z.strictObject({
 });
 export type DrawingDoubtView = z.infer<typeof drawingDoubtSchema>;
 
-/** The last check asked of a page of the reading. `found`: what the last one that ended well still says today, even if another is under way or failed since. */
+/** The last check asked of a page of the reading. `found`: what the last one that ended well, `lastCheckId`, still says today, even if another is under way or failed since. */
 export const drawingCheckViewSchema = z.strictObject({
   id: uuid, vectorPageId: uuid,
   state: z.enum(["preparing", "sent", "done", "failed"]),
   failure: lookFailureSchema.nullable(),
   costEuroCents: count.nullable(),
+  lastCheckId: uuid.nullable(),
   found: z.strictObject({
     doubts: z.array(drawingDoubtSchema),
     /** More than half of the length is still in doubt: nothing is listed, `changed` and `waiting` are 0, and `others` is every doubt. */

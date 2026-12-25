@@ -20,11 +20,11 @@ export const euroCents = z.number().int().positive().max(MAX_CEILING_CENTS);
 
 /**
  * What is asked: the price of three sheets at most, or the card of one, for the key and the ceiling that were shown.
- * `intentKey`: a request sent again is the same card, asked once. `hasCard`, as it was shown: true pays for another card.
+ * `intentKey`: a request sent again is the same card, asked once. `lastCardId`, as it was shown: one that ended well since is not paid for again.
  */
 export const sheetLookRequestSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("preview"), sheets: z.array(z.strictObject(sheet)).min(1).max(3) }),
-  z.strictObject({ action: z.literal("launch"), ...sheet, intentKey: uuid, expectedConnectionId: uuid, ceilingEuroCents: euroCents, hasCard: z.boolean() }),
+  z.strictObject({ action: z.literal("launch"), ...sheet, intentKey: uuid, expectedConnectionId: uuid, ceilingEuroCents: euroCents, lastCardId: uuid.nullable() }),
 ]);
 export type SheetLookRequest = z.infer<typeof sheetLookRequestSchema>;
 export type SheetCardLaunch = Omit<Extract<SheetLookRequest, { action: "launch" }>, "action">;
@@ -33,11 +33,11 @@ export type SheetCardLaunch = Omit<Extract<SheetLookRequest, { action: "launch" 
 const SHEET_CARD_HOLDS = ["nothing", "scanned", "left_out", "masked", "over_company_maximum"] as const;
 export type SheetCardHold = (typeof SHEET_CARD_HOLDS)[number];
 
-/** `connectionId`: the member's Claude key, null without one. `leftOut`: the pens past the most a card asks. `hasCard`: these very bytes already have one. */
+/** `connectionId`: the member's Claude key, null without one. `leftOut`: the pens past the most a card asks. `lastCardId`: the last card of these very bytes that ended well. */
 export const sheetCardPreviewSchema = z.strictObject({
   connectionId: uuid.nullable(),
   sheets: z.array(z.discriminatedUnion("status", [
-    z.strictObject({ ...sheet, status: z.literal("ready"), pens: count, leftOut: count, estimateEuroCents: euroCents, ceilingEuroCents: euroCents, hasCard: z.boolean() }),
+    z.strictObject({ ...sheet, status: z.literal("ready"), pens: count, leftOut: count, estimateEuroCents: euroCents, ceilingEuroCents: euroCents, lastCardId: uuid.nullable() }),
     z.strictObject({ ...sheet, status: z.enum(SHEET_CARD_HOLDS) }),
   ])),
 });
