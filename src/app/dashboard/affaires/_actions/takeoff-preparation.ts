@@ -1,11 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
-
-import { assertLocalChatGptHost } from "@/lib/ai/chatgpt-local-auth";
-import { requireAffaireAccess } from "@/lib/affaires/access-server";
-import { mayOperate } from "@/lib/takeoff/count-marks-server";
-import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 
 import {
@@ -15,15 +9,7 @@ import {
 import type { TakeoffPreparation, TakeoffPreparationProfile } from "@/lib/takeoff/preparation";
 import { loadTakeoffPreparationProfiles, saveTakeoffPreparationProfile } from "@/lib/takeoff/preparation-profiles-server";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
-import { sheetCardOffered } from "@/lib/takeoff/sheet-look/offered-server";
-
-/** Whether the AI card of a sheet can be asked here: the member's own machine, a company that has it, their right to ask. The route decides again. */
-async function offersSheetCard(projectId: string) {
-  const asked = await headers();
-  assertLocalChatGptHost(asked.get("host"), asked.get("x-forwarded-proto"));
-  const { tenantId } = await getAuthenticatedTakeoffContext();
-  return await sheetCardOffered(tenantId) && mayOperate(await requireAffaireAccess(projectId, "read"));
-}
+import { offersSheetLook } from "@/lib/takeoff/sheet-look/access-server";
 
 /**
  * Everything the preparation panel reads, in one request when it opens: the preparation, the business profiles,
@@ -38,7 +24,7 @@ export async function loadTakeoffPreparationPanelAction(projectId: string, planS
     runSafeTakeoffAction(() => loadTakeoffPreparationProfiles()),
     runSafeTakeoffAction(() => getTakeoffPageTriageAvailability(projectId)),
     loadTakeoffExecutionPreview().catch(() => null),
-    offersSheetCard(projectId).catch(() => false),
+    offersSheetLook(projectId, "card").catch(() => false),
   ]);
   return { preparation, profiles, pageTriage, chatGpt, sheetCard };
 }

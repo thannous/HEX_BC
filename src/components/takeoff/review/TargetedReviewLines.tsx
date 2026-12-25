@@ -15,15 +15,15 @@ import { cn } from "@/lib/utils";
 
 import styles from "./targeted-review.module.css";
 
-/** Why a line is to review: its arrival's category and reason, else its first failed rule, else its doubt. */
-function lineReasons(line: TargetedLine, detailScale: boolean): string[] {
+/** Why a line is to review: its arrival's category and reason, else its first failed rule, else its doubt (`opened`: one of the drawing check). */
+function lineReasons(line: TargetedLine, detailScale: boolean, opened: boolean): string[] {
   const first = line.rule_failures[0];
   const category = line.arrival ? TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category] : "";
   // Most reasons open with their category: said once.
   const reasons = line.arrival ? line.arrival.reason.startsWith(category) ? [line.arrival.reason] : [category, line.arrival.reason]
     : first ? [TAKEOFF_RULE_LABELS[first.rule]]
       : isUndecidedHypothesis(line.item) ? ["Hypothèse non présélectionnée"]
-        : line.tier === "uncertain" ? [detailScale ? "Échelle du plan de détail" : "Confiance moyenne"]
+        : line.tier === "uncertain" ? [detailScale ? "Échelle du plan de détail" : opened ? "Contrôle du dessin" : "Confiance moyenne"]
           : [line.reasons.map((entry) => APPLY_GUARD_REASON_LABELS[entry]).join(" · ")];
   return line.rule_failures.length > 1 ? [...reasons, `+ ${line.rule_failures.length - 1}`] : reasons;
 }
@@ -33,6 +33,8 @@ export type TargetedReviewLinesProps = {
   selectedId: string | null;
   /** The line kept in the list outside the filters (being edited, or opened on purpose). */
   keptId: string | null;
+  /** The line opened from a doubt of the drawing check. */
+  openedId: string | null;
   saving: ReadonlySet<string>;
   contextChangedIds: ReadonlySet<string>;
   detailScaleIds: ReadonlySet<string>;
@@ -53,7 +55,7 @@ export type TargetedReviewLinesProps = {
  * being cut), the quantity in data type at the end, the state as its sign and its word with why, under it. The list
  * is a listbox the keys act from (↑ ↓, E, Q or F2, V, I, a digit); its active line follows the focus.
  */
-export function TargetedReviewLines({ lines, selectedId, keptId, saving, contextChangedIds, detailScaleIds, status, listRef, onListKeyDown, onChoose, filters,
+export function TargetedReviewLines({ lines, selectedId, keptId, openedId, saving, contextChangedIds, detailScaleIds, status, listRef, onListKeyDown, onChoose, filters,
   tools }: Readonly<TargetedReviewLinesProps>) {
   const active = status === "pricing" ? null : lines.find((line) => line.item.id === selectedId) ?? null;
   return (
@@ -79,7 +81,7 @@ export function TargetedReviewLines({ lines, selectedId, keptId, saving, context
           const marks = [
             ...(line.item.id === keptId ? ["Hors filtres"] : []),
             ...(contextChangedIds.has(line.item.id) ? [SEND_CONTEXT_CHANGED_LABEL] : []),
-            ...lineReasons(line, detailScaleIds.has(line.item.id)),
+            ...lineReasons(line, detailScaleIds.has(line.item.id), line.item.id === openedId),
           ];
           return (
             <li key={line.item.id} id={`targeted-line-${line.item.id}`} role="option" aria-selected={line.item.id === selectedId}

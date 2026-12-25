@@ -17,7 +17,7 @@ import { openWholeSheet } from "./sheet-server";
 
 const PAGE_FAILURE = "Impossible de lire les feuilles de ce métré.";
 const NO_SEALED_PLAN = "MergeOne ne sait plus quelle version du plan ce métré a lue : sa feuille ne peut pas être contrôlée.";
-const NOTHING = "Rien à contrôler sur cette feuille : Claude ne contrôle que les tracés sans taille d’au moins 1 m.";
+const NOTHING = "Rien à contrôler sur cette feuille : Claude ne contrôle que les tracés sans diamètre d’au moins 1 m.";
 
 /** A page of this very reading, and what tells its checks from those of another reading of the sheet: their `reader` names it. */
 async function pageOfReading({ context: { supabase, tenantId }, jobId }: DrawingCheckAccess, vectorPageId: string) {

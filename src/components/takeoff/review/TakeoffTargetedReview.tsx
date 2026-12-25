@@ -129,10 +129,12 @@ function canTakeFocus(element: HTMLElement) {
     && (typeof element.checkVisibility !== "function" || element.checkVisibility());
 }
 
-export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = true, viewerKey = "" }: Readonly<{
+export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = true, viewerKey = "", drawingCheck = false }: Readonly<{
   jobId: string; versionId: string | null; projectId: string; canEdit?: boolean;
   /** The member and their tenant: the activity of this analysis's request is theirs alone. */
   viewerKey?: string;
+  /** Whether « Contrôle du dessin » is offered here: the company has it, and this member may ask. */
+  drawingCheck?: boolean;
 }>) {
   const titles = useTargetedPanelTitles();
   const toast = useToast();
@@ -170,6 +172,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const [focusRevision, setFocusRevision] = useState(0);
   // A line opened on purpose (its link, a partner, a post): listed while in focus, even when the filters drop it.
   const [pinnedId, setPinnedId] = useState<string | null>(addressedLine);
+  /** The line opened from a doubt of the drawing check, which the list may not hold: it does while in focus, until it is accepted. */
+  const [openedId, setOpenedId] = useState<string | null>(null);
   // Where the line in focus was last seen in the list: its index and the line that followed it (or preceded it, last).
   const [position, setPosition] = useState<{ index: number; nextId: string | null }>({ index: 0, nextId: null });
   const [exclusion, setExclusion] = useState<{ itemId: string; reason: string; key: number; expectedEvaluation?: string | null } | null>(null);
@@ -277,8 +281,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     return byItem;
   }, [items, reviewContext.context]);
   const detailScaleIds = useMemo(() => new Set(scaleWarnings.keys()), [scaleWarnings]);
-  const review = useMemo(() => targetedReviewLines(items, threshold, level, [...importantIds, ...scaleWarnings.keys()]),
-    [items, level, threshold, importantIds, scaleWarnings]);
+  const review = useMemo(() => targetedReviewLines(items, threshold, level, [...importantIds, ...scaleWarnings.keys()], openedId),
+    [items, level, threshold, importantIds, scaleWarnings, openedId]);
   const counts = useMemo(() => ({
     all: review.lines.length,
     uncertain: review.lines.filter((line) => line.tier === "uncertain").length,
@@ -319,7 +323,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // with their focus: an effect ran after they were shown and replaced a line clicked meanwhile (TI-719).
   const selectedIndex = visible.findIndex((line) => line.item.id === selectedId);
   if (job && selectedIndex >= 0) {
-    const nextId = visible[selectedIndex + 1]?.item.id ?? visible[selectedIndex - 1]?.item.id ?? null;
+    // From a doubt, a line of its sheet is next if there is one: the other doubts are there.
+    const { item: chosen } = visible[selectedIndex], beside = chosen.id === openedId && visible.find(({ item }) => item !== chosen
+      && item.source_page === chosen.source_page && item.source_file_name === chosen.source_file_name);
+    const nextId = (beside || visible[selectedIndex + 1] || visible[selectedIndex - 1])?.item.id ?? null;
     if (position.index !== selectedIndex || position.nextId !== nextId) setPosition({ index: selectedIndex, nextId });
   } else if (job && !pricingPending && !(selectedId && saving.has(selectedId))) {
     const next = (visible.some((line) => line.item.id === position.nextId) ? position.nextId : null)
@@ -360,9 +367,12 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   }, [filters, job, pricingPending, selectedId]);
   // A line opened on purpose stays listed while it is in focus, not once the focus left it.
   if (pinnedId !== null && job && selectedId !== pinnedId && !pricingPending) setPinnedId(null);
+  if (openedId !== null && selectedId !== openedId) setOpenedId(null);
   const current: TargetedLine | null = review.lines.find((line) => line.item.id === selectedId) ?? null;
   const guidance = current ? zoneOverlapGuidance(current.item) : null;
-  const acceptance = current ? acceptanceOf(current.item, level) : null;
+  // Accepted before the check, a line whose doubt is wrong is accepted again: nothing else would answer it.
+  const isDoubted = current !== null && current.item.id === openedId;
+  const acceptance = current ? acceptanceOf(isDoubted ? { ...current.item, is_verified: false } : current.item, level) : null;
   const justifiedItem = justification ? items.find((item) => item.id === justification.itemId) ?? null : null;
   const enteredItem = pendingEntry ? items.find((item) => item.id === pendingEntry.itemId) ?? null : null;
 
@@ -407,6 +417,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       } else {
         toast.success({ title: done, durationMs: 2000 });
         setDpgfRead((value) => value + 1);
+        // Another doubt may have been opened while this line was being saved: it keeps its own.
+        if (fields.is_verified) setOpenedId((opened) => (opened === item.id ? null : opened));
       }
       return result?.success === true;
     } catch (error) {
@@ -579,6 +591,22 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     if (fromDeduction) setSelectedId(itemId);
     else chooseReviewLine(itemId);
     setPinnedId(itemId);
+  }
+
+  /** A doubt of the drawing check opens its line: nothing is filled in nor saved, the member decides it as any other. */
+  function openDoubtedLine(itemId: string) {
+    // Decided since the doubt was read, here or by a colleague, the line has no place in this review: the focus would fall on another one.
+    if (!targetedReviewLines(items, threshold, level, [], itemId).lines.some(({ item }) => item.id === itemId)) {
+      toast.info({ title: "Cette ligne a été décidée depuis.", description: "Si son doute reste affiché, rechargez la page." });
+      return false;
+    }
+    focusPlanItem(itemId);
+    setOpenedId(itemId);
+    // Under 64rem, its sheet gives the plan back; wider, the decision is beside it.
+    if (panels.layout === "overlay") setPanel("check", false);
+    else setPanel("poste", true);
+    requestFocusList();
+    return true;
   }
 
   // The line the keys now act on, said once: the list says it itself while it holds the focus (its active option);
@@ -825,7 +853,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   );
 
   const lines = (
-    <TargetedReviewLines lines={visible} selectedId={selectedId} keptId={filtered.kept} saving={saving} contextChangedIds={contextChangedIds}
+    <TargetedReviewLines lines={visible} selectedId={selectedId} keptId={filtered.kept} openedId={openedId} saving={saving} contextChangedIds={contextChangedIds}
       detailScaleIds={detailScaleIds} listRef={attachList} onListKeyDown={onListKeyDown}
       status={!job ? "job" : pricingPending ? "pricing" : visible.length > 0 ? null : counts.all === 0 ? "empty" : "filtered"}
       onChoose={(itemId) => {
@@ -849,7 +877,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   );
 
   const decision = <>
-    <TargetedReviewDecision line={current} loaded={loaded} fromMeasure={!!answerId && !!contribution} level={level} guidance={guidance}
+    <TargetedReviewDecision line={current} loaded={loaded} fromMeasure={!!answerId && !!contribution} isDoubted={isDoubted} level={level} guidance={guidance}
       acceptance={acceptance} detailScaleWarnings={current ? scaleWarnings.get(current.item.id) : undefined}
       busy={busy} readOnly={readOnly} showSourceEvidence={versionId === null} error={current ? lineErrors[current.item.id] ?? null : null} jobId={jobId}
       draft={current && draft?.itemId === current.item.id ? draft.text : null} quantityRef={quantityRef}
@@ -950,6 +978,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                 poste: { title: titles.poste, landmark: "complementary" } },
               startPanels: [{ panelKey: "coverage", title: titles.coverage, count: coverageCount, control: panels.control("coverage"),
                 children: coverage }],
+              // Under 64rem, the first column has the height for its headings only: the check stands beside them, over the decision.
+              check: drawingCheck && !readOnly ? { title: titles.check, open: panels.open.check, atEnd: panels.layout === "overlay", control: panels.control("check"), itemList: itemListSend.itemList, openLine: openDoubtedLine } : undefined,
               questions: { open: panels.open.questions, control: panels.control("questions"), postsHref: itemListSend.itemList ? reviewHref : null, asked: questionsAsked === null ? undefined : { aside: questionsAsked === "ecartes", sheet: searchParams.get("feuille") } } }} />
         </Suspense>
       ) : ownFrame(job ? "Pas de tracé pour ce niveau : la preuve est dans le panneau de décision." : null, true)}

@@ -47,6 +47,8 @@ export type TargetedReviewDecisionProps = {
   /** Nothing loaded yet: the panel stays empty. */
   loaded: boolean;
   fromMeasure: boolean;
+  /** Opened from a doubt of the drawing check: even accepted before, the line is to decide again. */
+  isDoubted: boolean;
   level: string | null;
   guidance: ZoneOverlapGuidance | null;
   acceptance: ReturnType<typeof acceptanceOf> | null;
@@ -90,7 +92,7 @@ export function TargetedReviewDecision(props: Readonly<TargetedReviewDecisionPro
   );
 }
 
-function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailScaleWarnings, busy, readOnly, showSourceEvidence, error, jobId,
+function LineDecision({ line, fromMeasure, isDoubted, level, guidance, acceptance, detailScaleWarnings, busy, readOnly, showSourceEvidence, error, jobId,
   draft, quantityRef, onDraft, onCancelEntry, onLeaveEntry, onSaveUnit, onCommit, onStartEntry, onExclude, onAccept, onInclude, onReduce,
   onSelectPartner, partnerListed, partnerHref }: Readonly<TargetedReviewDecisionProps & { line: TargetedLine }>) {
   const { item } = line;
@@ -113,7 +115,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
   const confidenceReasons = confidence.reasons.filter(reason => !line.rule_failures.some(failure => failure.reason === reason)
     && !item.rule_results?.some(failure => failure.code === "AREA_PRINTED_BASIS_TO_DECLARE" && failure.reason === reason));
   // The list knows a line by what is left to settle; once accepted, that is what it is here.
-  const state = item.is_verified ? { word: "Acceptée", sign: "validated" as const } : targetedLineState(line);
+  const state = item.is_verified && !isDoubted ? { word: "Acceptée", sign: "validated" as const } : targetedLineState(line);
   const fieldLabel = equipped ? "Surface réellement équipée" : toEnter ? "Quantité à saisir" : "Quantité";
   const category = line.arrival ? TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category] : null;
   // While typing, « Enregistrer » shows its own key.
@@ -135,6 +137,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
           <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-foreground-secondary">
             <span className="inline-flex items-center gap-1"><StateSign kind={state.sign} />{state.word}</span>
             <span aria-hidden="true">·</span>
+            {isDoubted ? <><span>Contrôle du dessin</span><span aria-hidden="true">·</span></> : null}
             <span>Confiance {CONFIDENCE_WORDS[confidence.level]}</span>
           </p>
           {confidenceReasons.length > 0 ? (
