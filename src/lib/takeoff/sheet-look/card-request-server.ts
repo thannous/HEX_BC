@@ -1,7 +1,7 @@
 import "server-only";
 
-import type { ClaudePart, ClaudeRequest } from "@/lib/ai/access/claude-api";
-import { boundClaudeRequest, CLAUDE_IMAGE, claudeImageTokens, costOfClaudeUsage, fitClaudeImage } from "@/lib/ai/access/claude-pricing";
+import type { ClaudePart } from "@/lib/ai/access/claude-api";
+import { fitClaudeImage } from "@/lib/ai/access/claude-pricing";
 import type { PdfPageCrop } from "@/lib/pdf/page-render-server";
 import { drawPictures, OBJECT_RENDER_LIMITS } from "@/lib/takeoff/object-reading/pictures";
 import { PIPE_NETWORK_CODES, type PipeNetworkCode } from "@/lib/takeoff/trade-keys";
@@ -15,6 +15,7 @@ import type { prepareVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { layerHoldsNoPipe } from "@/lib/takeoff/vectors/vocabulary";
 import { buildCardEvidence, type CardEvidence } from "./card-evidence";
 import { CARD_ANSWER_SCHEMA, CARD_BRIEF } from "./card-prompt";
+import { filledParts, labelled, pricedRequest, writtenFact, type PlannedRequest } from "./planned-request";
 import { SHEET_CARD } from "./reader";
 
 /**
@@ -33,25 +34,16 @@ const OVERLAP = 0.02;
 const MAX_LEGENDS = 2;
 /** The facts, in characters, and what the page's own may take of them: the rest is the pens'. */
 const MAX_FACTS = 60_000, MAX_PAGE_FACTS = 20_000;
-/** « 1M tokens is roughly 2.5M Unicode characters »: https://platform.claude.com/docs/en/about-claude/models/overview */
-const TOKENS_PER_CHARACTER = 0.4;
 
 /** A pen as it is asked, its group in the reading, and the networks the reader would take for it. The last two never leave. */
 export type CardPen = { alias: string; id: string; networks: readonly PipeNetworkCode[] };
-/** A part to send, in order. A picture has its size before it is drawn, never a smaller one than its own. */
-type PlannedPart = { type: "text"; text: string } | { type: "image"; width: number; height: number };
-export type CardPlan = {
+export type CardPlan = PlannedRequest & {
   pens: CardPen[];
   /** The pens left out of the request, shorter than those asked. */
   leftOut: number;
-  request: Omit<ClaudeRequest, "parts">;
-  parts: PlannedPart[];
   /** How the pictures of `parts` are drawn, in their order: the sheet and its larger parts, then the legends and the pens. */
   sheet: Array<Pick<PdfPageCrop, "box" | "frame" | "scale">>;
   evidence: EvidenceImagePlan;
-  /** The most the request can cost, and what it should. */
-  boundNanoUsd: number;
-  expectedNanoUsd: number;
 };
 
 const sizeOf = (box: Box) => ({ width: box.x1 - box.x0, height: box.y1 - box.y0 });
@@ -78,8 +70,7 @@ const ownLayerName = (name: string) => name.split(/\||\$\d+\$/).at(-1);
 
 /** The facts that quote a text read on the sheet. */
 const QUOTES = new Set(["legende", "codes_du_plan", "libelles_relies_par_rappel", "textes_proches", "lignes_de_legende_de_meme_couleur"]);
-/** No text of the plan can close the mark the facts stand in. */
-const written = (value: unknown, quoted: boolean) => JSON.stringify(value, (key, fact) => (quoted || !QUOTES.has(key) ? fact : undefined)).replaceAll("<", "\\u003c");
+const written = (value: unknown, quoted: boolean) => writtenFact(value, (key, fact) => (quoted || !QUOTES.has(key) ? fact : undefined));
 
 /**
  * What the reader knows of the page and of its pens, as many as there is room for. The layers of the file are not listed: only
@@ -106,8 +97,6 @@ function factsOf(evidence: CardEvidence, quoted: boolean) {
   }
   return { page: page(), pens };
 }
-
-const textTokens = (text: string) => Math.ceil(text.length * TOKENS_PER_CHARACTER);
 
 /**
  * What would be asked of a sheet, at what price, without drawing nor sending anything. `answered`: the pens a member answered
@@ -150,19 +139,15 @@ export function planCard({ model, reading, withoutMember, openToCard }: Pick<Ret
   const legends = images.legends.map(({ box, scale }, index) => ({ ...pictureOf(box, scale), label: `Légende b${enlarged[index]}, agrandie.` }));
   const panels = 2 * GROUP_EVIDENCE_IMAGES.panelPx, pens = shared.map((together) => ({ width: panels, height: panels,
     label: together.length > 1 ? `Stylos ${together.map(({ alias }) => alias).join(", ")}, ensemble.` : `Stylo ${together[0].alias}.` }));
-  const parts: PlannedPart[] = [
-    ...[...sheet, ...legends, ...pens].flatMap(({ label, width: w, height: h }): PlannedPart[] => [{ type: "text", text: label }, { type: "image", width: w, height: h }]),
-    { type: "text", text: `<faits>\n{"feuille":${facts.page},"stylos":[${facts.pens.join(",")}]}\n</faits>\n\nRends la fiche de ces ${asked.length} stylos, un objet par stylo.` },
+  const parts = [
+    ...labelled([...sheet, ...legends, ...pens]),
+    { type: "text" as const, text: `<faits>\n{"feuille":${facts.page},"stylos":[${facts.pens.join(",")}]}\n</faits>\n\nRends la fiche de ces ${asked.length} stylos, un objet par stylo.` },
   ];
   const request = { effort: SHEET_CARD.effort, system: CARD_BRIEF, schema: CARD_ANSWER_SCHEMA, maxTokens: SHEET_CARD.maxTokens };
-  const input = parts.reduce((sum, part) => sum + (part.type === "text" ? textTokens(part.text) : claudeImageTokens(part)),
-    textTokens(request.system) + textTokens(JSON.stringify(request.schema)));
   return {
-    pens: candidates.slice(0, asked.length).map(({ alias, id, networks }) => ({ alias, id, networks })), leftOut: open.length - asked.length, request, parts,
+    pens: candidates.slice(0, asked.length).map(({ alias, id, networks }) => ({ alias, id, networks })), leftOut: open.length - asked.length, ...pricedRequest(request, parts, SHEET_CARD.expectedOutput),
     sheet: sheet.map(({ box, frame, scale }) => ({ box, frame, scale })),
     evidence: { ...images, groups, legends: legends.map(({ box, scale }) => ({ box, scale })) },
-    boundNanoUsd: boundClaudeRequest({ ...request, parts: parts.map((part) => (part.type === "text" ? part : { ...part, mimeType: "image/png", data: "" })) }),
-    expectedNanoUsd: costOfClaudeUsage({ input, cacheRead: 0, cacheWrite: 0, output: SHEET_CARD.expectedOutput, region: null }),
   };
 }
 
@@ -179,17 +164,5 @@ export async function drawCard(bytes: Uint8Array, plan: CardPlan): Promise<Claud
   if (!sheet || sheet.droppedImages > 0) return null;
   // What a legend or a pen lacks of a very large image, the sheet has shown. A heavy sheet goes past the minute pens usually have.
   const { legends, groups } = await startGroupEvidenceRender(bytes, page, { timeoutMs: OBJECT_RENDER_LIMITS.timeoutMs }).draw(plan.evidence);
-  const pictures = [...sheet.images, ...legends, ...groups];
-  const parts: ClaudePart[] = [];
-  for (const part of plan.parts) {
-    if (part.type === "text") {
-      parts.push(part);
-      continue;
-    }
-    const picture = pictures.shift();
-    if (!picture || picture.data.length > CLAUDE_IMAGE.maxBase64) return null;
-    const { mimeType, data, width, height } = picture;
-    parts.push({ type: "image", mimeType, data, width, height });
-  }
-  return parts;
+  return filledParts(plan.parts, [...sheet.images, ...legends, ...groups]);
 }

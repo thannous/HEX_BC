@@ -22,6 +22,28 @@ export const SHEET_CARD = {
   accepted: 0.85,
 } as const;
 
+/**
+ * The look of Claude at the drawing once it is measured: the counted strokes that seem to be no pipe, counted twice or of another
+ * network. It asks a member, it changes no quantity. Same provider and model as the card.
+ */
+export const DRAWING_CHECK = {
+  effort: "medium",
+  maxTokens: 32_000,
+  /** What a check should write, thinking included: a guess, no check has been billed yet. */
+  expectedOutput: 14_000,
+  promptVersion: "check-2",
+  /** The pieces asked about, and the shortest: a stroke of 10 points has 3.5 mm on the sheet. */
+  maxPieces: 200,
+  minPiece_pt: 10,
+  /** The places of the sheet shown from close by. */
+  maxPlaces: 12,
+  /** From how sure an answer makes a doubt. */
+  accepted: 0.7,
+  /** The doubts listed, and the least a doubt may weigh: the sheet's others are counted, not listed. */
+  maxDoubts: 3,
+  minDoubt_m: 1,
+} as const;
+
 /** Why a look brought nothing. The database says some of them itself (send_takeoff_sheet_look). */
 export type LookFailure = "LAPSED" | "LOST" | "DISABLED" | "PAYER_NOT_ELIGIBLE" | "PLAN_REPLACED" | "MASKED" | "LEFT_OUT" | "OVER_CEILING" | "KEY"
   | "CREDIT" | "RETENTION" | "BUSY" | "REJECTED" | "NOT_DRAWN" | "CUT" | "REFUSED" | "INVALID" | "FAILED";

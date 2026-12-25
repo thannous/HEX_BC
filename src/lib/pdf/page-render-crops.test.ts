@@ -9,7 +9,8 @@ import { renderPdfPages, type PdfPageCrop } from "@/lib/pdf/page-render-server";
 // - a turned page or an offset of the wrong sign shows another place; what lies outside the page's own box is shown;
 // - a mask misses its edge, or is painted after the ink is counted, so an empty zone is paid for;
 // - the outline covers a symbol that touches the frame, the veil reaches inside it, the code is not printed;
-// - a page whose picture was left out is taken for a page without object.
+// - a page whose picture was left out is taken for a page without object;
+// - strokes drawn over a page change the pictures that have none, colour the page printed below, or are lost when they are many.
 
 const SPAWN = { timeout: 90_000 } as const;
 const limits = { timeoutMs: 60_000, maxHeapMb: 384 };
@@ -132,6 +133,29 @@ describe("pictures of the crops mode", () => {
     expect(result.pages[0].droppedImages).toBeGreaterThan(0);
   });
 
+  it("draws strokes and their labels over the greyed page, and the same page untouched below", SPAWN, async () => {
+    const bytes = await twoSquares(), box = { x0: 50, y0: 0, x1: 350, y1: 200 }, crop: PdfPageCrop = { box, scale: 2, frame: box };
+    const overlay = { strokes: [{ color: "#0057ff", widthPx: 6, lines: [{ x0: 60, y0: 100, x1: 340, y1: 100 }, { x0: 330, y0: 150, x1: 330, y1: 260 }] }],
+      labels: [{ text: "88", color: "#008a2e", box: { x0: 250, y0: 20, x1: 290, y1: 40 }, to: { x: 270, y: 100 } }] };
+    const [[plain], [seen, beside]] = [await pictures(bytes, [crop]), await pictures(bytes, [{ ...crop, overlay }, crop])];
+    // What has no overlay is what it always was, byte for byte, whatever is drawn beside it.
+    expect(beside.data).toBe(plain.data);
+    expect([seen.width, seen.height]).toEqual([600, 800]);
+    const grey = seen.at(200, 150);
+    expect([Math.max(...grey) - Math.min(...grey), grey[0] > 120, grey[0] < 235]).toEqual([0, true, true]);
+    expect([seen.at(40, 200), seen.at(200, 200), seen.at(440, 130), seen.at(400, 60), seen.at(560, 60)]).toEqual([[0, 0x57, 255], [0, 0x57, 255], [0, 0x8a, 0x2e], [0, 0x8a, 0x2e], WHITE]);
+    expect(seen.dark(404, 44, 72, 32)).toBeGreaterThan(100);
+    // Below its first line, which parts the two views, the page is the one printed, even under a stroke that leaves the view.
+    for (const [x, y] of [[560, 60], [40, 200], [200, 150], [200, 200], [440, 130], [440, 60]]) expect(seen.at(x, 400 + y)).toEqual(plain.at(x, y));
+    expect(seen.inkPixels).toBe(plain.inkPixels);
+  });
+
+  it("draws more strokes than an argument may carry", SPAWN, async () => {
+    const box = { x0: 0, y0: 0, x1: 300, y1: 200 }, lines = Array.from({ length: 6_000 }, (_, at) => ({ x0: 1.123456, y0: 1 + at / 50, x1: 99.123456, y1: 1 + at / 50 }));
+    const [seen] = await pictures(await twoSquares(), [{ box, scale: 1, frame: box, overlay: { strokes: [{ color: "#0057ff", widthPx: 2, lines }], labels: [] } }]);
+    expect([seen.at(50, 3), seen.at(50, 118), seen.at(50, 125)]).toEqual([[0, 0x57, 255], [0, 0x57, 255], WHITE]);
+  });
+
   it("refuses a request it cannot draw", async () => {
     const crop: PdfPageCrop = { box: { x0: 0, y0: 0, x1: 100, y1: 100 }, scale: 1, frame: { x0: 10, y0: 10, x1: 90, y1: 90 } };
     const bytes = await twoSquares();
@@ -139,6 +163,7 @@ describe("pictures of the crops mode", () => {
       { mode: "crops" as const, crops: [] },
       { mode: "crops" as const, crops: Array.from({ length: 9 }, () => crop) },
       { mode: "crops" as const, crops: [{ ...crop, scale: 40 }] },
+      { mode: "crops" as const, crops: [{ ...crop, scale: 20, overlay: { strokes: [], labels: [] } }] },
       { mode: "crops" as const, crops: [{ ...crop, code: "A'B" }] },
       { mode: "crops" as const, crops: [{ ...crop, parts: [{ x0: 5, y0: 5, x1: 5, y1: 9 }] }] },
       { mode: "crops" as const, crops: [crop], masks: [{ x0: 0, y0: 0, x1: Number.NaN, y1: 1 }] },
