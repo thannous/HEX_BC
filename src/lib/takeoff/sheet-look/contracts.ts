@@ -16,7 +16,7 @@ import type { LookFailure } from "./reader";
 
 const page = z.number().int().min(1).max(100_000);
 const sheet = { planFileId: uuid, page };
-const euroCents = z.number().int().positive().max(MAX_CEILING_CENTS);
+export const euroCents = z.number().int().positive().max(MAX_CEILING_CENTS);
 
 /**
  * What is asked: the price of three sheets at most, or the card of one, for the key and the ceiling that were shown.
@@ -43,15 +43,15 @@ export const sheetCardPreviewSchema = z.strictObject({
 });
 export type SheetCardPreview = z.infer<typeof sheetCardPreviewSchema>;
 
-/** Why a card brought nothing: the sentence the person reads. */
+/** Why a look brought nothing, card or check: the sentence the person reads. */
 export const SHEET_LOOK_FAILURES: Record<LookFailure, string> = {
   LAPSED: "La demande s’est interrompue avant l’envoi. Rien n’a été facturé.",
   LOST: "Réponse perdue : cet appel a pu être facturé. MergeOne ne l’a pas renvoyé.",
   DISABLED: "La lecture par Claude vient d’être fermée pour votre entreprise.",
   PAYER_NOT_ELIGIBLE: "Votre rôle ne permet plus de payer ce métré.",
-  PLAN_REPLACED: "Le plan a été remplacé. Redemandez la fiche sur la nouvelle version.",
+  PLAN_REPLACED: "Le plan a été remplacé. Recommencez sur la nouvelle version.",
   MASKED: "Des zones de plans sont masquées dans cette affaire : ses feuilles ne sont pas envoyées à Claude.",
-  LEFT_OUT: "Cette feuille n’est pas lue en entier par le métré : pas de fiche.",
+  LEFT_OUT: "Cette feuille n’est pas lue en entier par le métré : elle n’est pas envoyée à Claude.",
   OVER_CEILING: "Le prix dépasserait le montant annoncé. Rien n’a été envoyé : redemandez le prix.",
   // Refused by Claude, or never sent: replaced since, or behind a locked Keychain.
   KEY: "Votre clé Claude n’a pas pu servir. Rien n’a été facturé. Vérifiez-la dans Mon profil.",
@@ -81,21 +81,21 @@ export type SheetLookView = z.infer<typeof sheetLookViewSchema>;
 /** Why nothing was started: the sentence the person reads. The first part is raised by the database, the second says a sheet without a price. */
 export const SHEET_LOOK_REFUSALS = {
   TAKEOFF_LOOKS_DISABLED: "La lecture par Claude n’est pas ouverte pour votre entreprise.",
-  TAKEOFF_LOOKS_FORBIDDEN: "Vous ne pouvez pas demander de fiche dans cette affaire.",
+  TAKEOFF_LOOKS_FORBIDDEN: "Vous ne pouvez rien demander à Claude dans cette affaire.",
   TAKEOFF_LOOKS_INVALID: "Cette demande n’est plus valable : rechargez la page.",
   TAKEOFF_LOOKS_PLAN_REPLACED: SHEET_LOOK_FAILURES.PLAN_REPLACED,
   TAKEOFF_LOOKS_MASKED: SHEET_LOOK_FAILURES.MASKED,
-  TAKEOFF_LOOKS_RUNNING: "Une fiche est déjà demandée pour cette feuille.",
-  TAKEOFF_LOOKS_INTENT_CONFLICT: "Cette fiche a déjà été demandée avec d’autres réglages : rechargez la page.",
+  TAKEOFF_LOOKS_RUNNING: "Une demande est déjà en cours pour cette feuille.",
+  TAKEOFF_LOOKS_INTENT_CONFLICT: "Cette demande a déjà été faite avec d’autres réglages : rechargez la page.",
   TAKEOFF_LOOKS_NOTHING: "Rien à demander : la lecture nomme déjà les traits.",
   TAKEOFF_LOOKS_SCANNED: "Cette feuille est une image : la fiche ne peut pas l’aider.",
   TAKEOFF_LOOKS_LEFT_OUT: SHEET_LOOK_FAILURES.LEFT_OUT,
   TAKEOFF_LOOKS_OVER_COMPANY_MAXIMUM: "Cette feuille dépasse le montant maximal de votre entreprise.",
   TAKEOFF_LOOKS_PLAN_UNKNOWN: "Ce plan n’est pas dans cette affaire.",
   TAKEOFF_LOOKS_PRICE_CHANGED: "Le prix de cette feuille a changé : affichez-le de nouveau.",
-  TAKEOFF_LOOKS_CARD_ARRIVED: "Cette feuille a reçu sa fiche entre-temps : affichez de nouveau le prix.",
-  TAKEOFF_LOOKS_NOT_LOCAL: "Ouvrez MergeOne sur votre ordinateur pour demander une fiche.",
-  TAKEOFF_LOOKS_KEY_REQUIRED: "Ajoutez votre clé Claude dans Mon profil pour demander une fiche.",
+  TAKEOFF_LOOKS_CARD_ARRIVED: "Claude a répondu pour cette feuille entre-temps : affichez de nouveau le prix.",
+  TAKEOFF_LOOKS_NOT_LOCAL: "Ouvrez MergeOne sur votre ordinateur pour demander à Claude.",
+  TAKEOFF_LOOKS_KEY_REQUIRED: "Ajoutez votre clé Claude dans Mon profil.",
 } as const satisfies Record<string, string> & Record<`TAKEOFF_LOOKS_${Uppercase<SheetCardHold>}`, string>;
 export type SheetLookRefusal = keyof typeof SHEET_LOOK_REFUSALS;
 

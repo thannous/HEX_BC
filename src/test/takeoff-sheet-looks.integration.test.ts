@@ -9,6 +9,7 @@ import { PDFDocument } from "pdf-lib";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as follow, POST as ask } from "@/app/api/affaires/[projectId]/takeoff/sheet-looks/route";
+import { GET as followChecks, POST as askCheck } from "@/app/api/takeoff/jobs/[jobId]/drawing-checks/route";
 import { defaultAiAccessDirectory } from "@/lib/ai/access/api-key-store";
 import { claudeKeyAccess } from "@/lib/ai/access/claude-api";
 import { CLAUDE_PRICES, costOfClaudeUsage } from "@/lib/ai/access/claude-pricing";
@@ -23,13 +24,21 @@ import { loadPreparedPlanSource } from "@/lib/takeoff/preparation-source-loader"
 import { changePlanScope } from "@/lib/takeoff/plan-scope";
 import { getPreparationPlanSourceVersion } from "@/lib/takeoff/preparation-sources";
 import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-utils";
+import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { sha256Hex } from "@/lib/takeoff/sha256";
 import { CARD_BRIEF } from "@/lib/takeoff/sheet-look/card-prompt";
+import type { CheckResult } from "@/lib/takeoff/sheet-look/check-answer";
+import type { DrawingCheckPreview, DrawingCheckView } from "@/lib/takeoff/sheet-look/check-contracts";
+import { readStoredLines } from "@/lib/takeoff/sheet-look/check-lines-server";
+import { CHECK_ANSWER_SCHEMA, CHECK_BRIEF } from "@/lib/takeoff/sheet-look/check-prompt";
+import { drawCheck, planCheck } from "@/lib/takeoff/sheet-look/check-request-server";
 import type { SheetCardPreview, SheetLookView } from "@/lib/takeoff/sheet-look/contracts";
 import { keptCardsOfJob } from "@/lib/takeoff/sheet-look/kept-cards-server";
-import { SHEET_CARD } from "@/lib/takeoff/sheet-look/reader";
+import { DRAWING_CHECK, SHEET_CARD } from "@/lib/takeoff/sheet-look/reader";
+import { VECTOR_ITEM_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives";
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
 import { penId } from "@/lib/takeoff/vectors/review-questions.test-utils";
+import { buildTakeoffVectorPersistence } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { readTakeoffVectorPages, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 import type { Database } from "@/types/database";
 import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
@@ -102,6 +111,28 @@ vi.mock("@/lib/takeoff/sheet-look/card-request-server", async (original) => {
   };
   return { ...real, drawCard };
 });
+vi.mock("@/lib/takeoff/sheet-look/check-request-server", async (original) => {
+  const real = await original<typeof import("@/lib/takeoff/sheet-look/check-request-server")>(), inputs = new Map<string, Parameters<typeof real.drawCheck>>();
+  const draw = once((key) => real.drawCheck(...inputs.get(key)!));
+  const drawCheck: typeof real.drawCheck = async (bytes, plan) => {
+    const key = `${sha256Hex(bytes)}:${sha256Hex(JSON.stringify([plan.parts, plan.views]))}`;
+    inputs.set(key, [bytes, plan]);
+    drawing.most = Math.max(drawing.most, drawing.now += 1);
+    try {
+      return await draw(key);
+    } finally {
+      drawing.now -= 1;
+    }
+  };
+  return { ...real, drawCheck };
+});
+
+/** What is read in the answer of a check, when a test decides it. */
+const kept: { result: CheckResult | null } = { result: null };
+vi.mock("@/lib/takeoff/sheet-look/check-answer", async (original) => {
+  const real = await original<typeof import("@/lib/takeoff/sheet-look/check-answer")>();
+  return { ...real, readCheckAnswer: (...said: Parameters<typeof real.readCheckAnswer>) => kept.result ?? real.readCheckAnswer(...said) };
+});
 
 function psql(sql: string) {
   return execFileSync(process.env.E2E_ARMY_LOCAL_PSQL!, ["-X", "-v", "ON_ERROR_STOP=1", "-qAt", "-d", process.env.E2E_ARMY_LOCAL_DB_URL!], { input: sql, encoding: "utf8" }).trim();
@@ -125,6 +156,8 @@ const sent: Asked[] = [];
 /** What the database was asked, what it answered with an error, and the functions whose next answer is lost once they have run. */
 const requests: string[] = [], refusals: string[] = [];
 const lost: Array<{ rpc: string; then?: () => void }> = [];
+/** The reads that also asked for a count or skipped rows: the member's right is asked again to the lines they do not give. */
+const twice: string[] = [];
 /** What happens just before the next read or call of this name, and the reads the database cannot answer. */
 const meanwhile: Array<{ name: string; happens: () => Promise<unknown> }> = [];
 let unread: string | null = null;
@@ -223,6 +256,7 @@ beforeAll(async () => {
       const due = meanwhile.findIndex(({ name }) => url.pathname.endsWith(`/${name}`));
       if (due !== -1) await meanwhile.splice(due, 1)[0].happens();
       requests.push(url.pathname);
+      if (url.searchParams.has("offset") || new Headers(init?.headers).get("prefer")?.includes("count=")) twice.push(url.pathname);
       const response = await fetchLocal(input, init), at = lost.findIndex(({ rpc }) => url.pathname.endsWith(`/rpc/${rpc}`));
       if (!response.ok) refusals.push(await response.clone().text());
       if (at === -1) return response;
@@ -789,6 +823,399 @@ insert into takeoff_internal.vector_correspondences (id, tenant_id, plan_file_id
     await launch();
     await run();
     await same("a later card that names nothing");
+  });
+
+  // The check of the drawing ------------------------------------------------------------------------------------------
+
+  describe("The check of its drawing, once the takeoff has measured it", () => {
+    const MEASURED = randomUUID(), NAME = "mesure-fictive.pdf";
+    let bytes: Uint8Array, outcome: VectorPageOutcome, snapshot: object, draft: TakeoffPreparation;
+    type Said = Record<string, string>;
+    type Fact = { n: number; reseau: string; longueur_m: number; longe_m?: number; vues: number[] };
+    const contentOf = ({ body }: Pick<Asked, "body">) => (JSON.parse(body) as { messages: [{ content: Array<{ text?: string }> }] }).messages[0].content;
+    /** What Claude says of the numbers of each network: the others are pipes. */
+    const review = (said: Said = { EU: "cadre", ECS: "compté plusieurs fois" }) => (asked: Asked) => {
+      const { numeros } = JSON.parse(/<faits>\n(.*)\n<\/faits>/.exec(contentOf(asked).at(-1)!.text!)![1]) as { numeros: Fact[] };
+      return stream(JSON.stringify({ convention: CONVENTION, avis: numeros.map(({ n, reseau }) => ({ n: [n], reponse: said[reseau] ?? "tuyau", sur: 0.9, pourquoi: "légende fictive" })) }));
+    };
+
+    /** Cold water with its size, then what has none: two waste pipes, rain water, and hot water drawn twice. A pen no rule names. */
+    const drawnToMeasure = () => renderSheetPdf({ title: "Fictif", subject: "Fictif", draw(page: Sheet) {
+      page.rectangle(10, 10, 400, 277, { stroke: { color: "#404040", width: 1 } });
+      const pipes = (layer: string, color: string, ...lines: Array<[x0: number, x1: number, y: number]>) =>
+        page.layer(layer, () => lines.forEach(([x0, x1, y]) => page.polylines([[[x0, y], [x1, y]]], { color, width: 1.2 })));
+      pipes("PLB_EF", "#0000ff", [30, 390, 250], [30, 390, 235]);
+      for (const y of [252, 237]) page.text("EF Cuivre Ø22", [100, y], 8);
+      pipes("PLB_EU", "#804000", [30, 180, 200], [30, 170, 190]);
+      pipes("PLB_EP", "#008000", [220, 300, 200]);
+      pipes("PLB_ECS", "#ff0000", [30, 130, 100], [30, 125, 101]);
+      page.polylines([[[250, 60], [350, 60], [350, 90]]], { color: PENS.open, width: 1.2 });
+    } });
+
+    /** As the takeoff's own writes would be, without their triggers: the state is what matters here. */
+    const quietly = (sql: string) => psql(`begin; set local session_replication_role = replica; ${sql}; commit;`);
+    const insert = (table: string, all: object[]) => {
+      const columns = Object.keys(all[0]).join(",");
+      return `insert into public.${table} (${columns}) select ${columns} from jsonb_populate_recordset(null::public.${table}, $json$${JSON.stringify(all)}$json$);`;
+    };
+    /** A finished takeoff of the invented sheet, as the worker keeps it. `lines`: the id of the line of each network, page by page. */
+    function measure(pages: Array<Partial<VectorPageOutcome>> = [{}], job: object = {}) {
+      const built = buildTakeoffVectorPersistence(pages.map((page) => ({ ...outcome, ...page })), []), own = { tenant_id: ids.tenant, job_id: randomUUID() }, result_id = randomUUID();
+      quietly([insert("takeoff_jobs", [{ id: own.job_id, tenant_id: ids.tenant, project_id: ids.project, plan_set_id: ids.planSet, level: "C", status: "completed", preparation_snapshot: snapshot, ...job }]),
+        insert("takeoff_results", [{ id: result_id, ...own, extracted_json: {} }]), insert("takeoff_vector_pages", built.pages.map((page) => ({ ...page, ...own, result_id }))),
+        insert("takeoff_items", built.items.map((item) => ({ ...item, ...own, result_id }))), insert("takeoff_item_geometries", built.geometries.map((one) => ({ ...one, ...own })))].join("\n"));
+      const lines = built.pages.map(({ id }) => Object.fromEntries(built.geometries.filter((one) => one.vector_page_id === id).map((one) => [one.geometry.network!, one.takeoff_item_id])));
+      return { job: own.job_id, page: built.pages[0].id, pages: built.pages.map(({ id }) => id), line: lines[0], lines, built };
+    }
+    const setLine = (id: string, to: string) => quietly(`update public.takeoff_items set ${to} where id = '${id}'`);
+    const setCheck = (from: "now()" | "null", where = `tenant_id = '${ids.tenant}'`) => psql(`update private.takeoff_sheet_look_activation set check_from = ${from} where ${where}`);
+
+    async function checks<T = DrawingCheckView[]>(job: string, body?: object) {
+      const response = await (body ? askCheck : followChecks)(new Request(`http://${HOST}/api/takeoff/jobs/${job}/drawing-checks`, body && { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
+        { params: Promise.resolve({ jobId: job }) });
+      const text = await response.text(), json = JSON.parse(text) as { data: T; error?: { code: string; message: string } };
+      told.push(text);
+      return { status: response.status, data: json.data, code: json.error?.code, message: json.error?.message };
+    }
+    const price = (job: string, vectorPageId: string) => checks<DrawingCheckPreview>(job, { action: "preview", vectorPageId });
+    async function shownCheck({ job, page }: { job: string; page: string }) {
+      const { status, data: shown, code } = await price(job, page);
+      expect([status, code]).toEqual([200, undefined]);
+      return { shown, body: { action: "launch", vectorPageId: page, intentKey: randomUUID(), expectedConnectionId: shown.connectionId, ceilingEuroCents: shown.ceilingEuroCents, hasCheck: shown.hasCheck } };
+    }
+    async function launchCheck(at: { job: string; page: string }) {
+      const { shown, body } = await shownCheck(at), { status, data } = await checks<{ id: string }>(at.job, body);
+      expect([status, Object.keys(data), afterwards.length]).toEqual([202, ["id"], 1]);
+      return { id: data.id, shown, body };
+    }
+    const checked = async (at: { job: string; page: string }) => { const one = await launchCheck(at); await run(); return one; };
+    const lastOf = async ({ job, page }: { job: string; page: string }) => (await checks(job)).data.find(({ vectorPageId }) => vectorPageId === page)!;
+
+    beforeAll(async () => {
+      const pdf = await PDFDocument.load(await drawnToMeasure());
+      // The same sheet three times again: what its takeoff kept of it says what is asked.
+      for (let copy = 0; copy < 3; copy += 1) pdf.addPage((await pdf.copyPages(pdf, [0]))[0]);
+      bytes = await pdf.save();
+      psql(planRow(MEASURED, ids.planSet, NAME));
+      const service = createServiceRoleClient(), sha256 = sha256Hex(bytes);
+      const { data: file } = await service.from("plan_files").select("id,plan_set_id,file_path,file_name,file_size_bytes,file_hash,page_count,updated_at,metadata").eq("id", MEASURED).single();
+      expect((await service.storage.from("plan-files").upload(file!.file_path, bytes, { contentType: "application/pdf" })).error).toBeNull();
+      const source = takeoffPreparationSourceSchema.parse({ document_id: MEASURED, document_name: NAME, kind: "plan", revision: "A", source_version: getPreparationPlanSourceVersion(file as never), pages: [], active: true, confirmed: true,
+        plan_set_id: ids.planSet, file_path: file!.file_path, page_count: 4, content_hash: sha256, sheet_scales: { sha256, pages: [{ page: 1, denominator: 50, basis: "confirmed" }] } });
+      draft = { ...preparation, sources: [...preparation.sources, source] };
+      snapshot = createTakeoffPreparationSnapshot({ preparation: { ...draft, sources: [{ ...source, pages: [1] }], scope: { ...draft.scope, plan_areas: undefined } }, confirmedBy: ids.user, confirmedAt: new Date().toISOString(), revision: 1 });
+      const job = { id: randomUUID(), tenant_id: ids.tenant, project_id: ids.project, plan_set_id: ids.planSet, estimate_version_id: null } as TakeoffJobProcessingRow;
+      [outcome] = await readTakeoffVectorPages(await loadPreparedPlanSource({ supabase: service, job, snapshot: snapshot as never, maxPages: 50 }), { extract: extractVectorPage });
+      expect(outcome.items.map(({ geometry: { network, dn } }) => [network, dn])).toEqual([["EF", 22], ["EU", null], ["ECS", null], ["EP", null]]);
+    }, 60_000);
+    beforeEach(() => {
+      writeDraft(draft);
+      switchOn();
+      setCheck("now()");
+      answer = review();
+      kept.result = null;
+    });
+    afterAll(() => { if (enabled) writeDraft(); });
+
+    it("shows a price that sends and writes nothing, seals it, asks once, and says which strokes to look at", { timeout: 60_000 }, async () => {
+      const reading = measure(), { job, page, line } = reading;
+      expect(await checks(job)).toMatchObject({ status: 200, data: [] });
+      requests.length = 0;
+      const { shown, body } = await shownCheck(reading);
+      expect(shown).toEqual({ connectionId: expect.any(String), estimateEuroCents: expect.any(Number), ceilingEuroCents: expect.any(Number), hasCheck: false });
+      expect([shown.ceilingEuroCents % 10, shown.estimateEuroCents < shown.ceilingEuroCents]).toEqual([0, true]);
+      expect([rows(), left(), requests.filter((one) => /(start|send|finish)_takeoff/.test(one))]).toEqual([[], 0, []]);
+
+      const { status, data } = await checks<{ id: string }>(job, body);
+      expect([status, data]).toEqual([202, { id: expect.any(String) }]);
+      expect(await checks(job, body)).toMatchObject({ status: 202, data });
+      expect((await checks(job, { ...body, intentKey: randomUUID() })).code).toBe("TAKEOFF_LOOKS_RUNNING");
+      expect((await checks(job)).data).toEqual([{ id: data.id, vectorPageId: page, state: "preparing", failure: null, costEuroCents: null, found: null }]);
+      expect([afterwards.length, left()]).toEqual([1, 0]);
+
+      await run();
+      expect(left()).toBe(1);
+      expect(rowOf(data.id)).toMatchObject({ kind: "check", state: "done", plan_file_id: MEASURED, page: 1, plan_content_sha256: sha256Hex(bytes), ceiling_nano_usd: usdCentsForEuros(shown.ceilingEuroCents) * 10_000_000, cost_nano_usd: BILL,
+        tokens: USAGE.input + USAGE.output, reader: { provider: SHEET_CARD.provider, model: CLAUDE_PRICES.model, effort: DRAWING_CHECK.effort, promptVersion: DRAWING_CHECK.promptVersion, vectorPageId: page } });
+      // EF 36 m, EU 14.5 m, ECS 9.75 m, EP 4 m: the frames first, then a length to look at that no figure is told of.
+      const metres = (value: number) => expect.closeTo(value, 2);
+      const found = { doubts: [{ kind: "not_pipe", seen: ["cadre"], lines: [{ id: line.EU, metres: metres(14.5), strokes: [0, 1] }] }, { kind: "repeated", lines: [{ id: line.ECS, metres: null, strokes: [1] }] }],
+        tooMany: false, changed: 0, waiting: 0, others: { count: 0, metres: 0 }, lengths: { shown: metres(64.25), asked: metres(28.25), unsure: 0 } };
+      expect((await checks(job)).data).toEqual([{ id: data.id, vectorPageId: page, state: "done", failure: null, costEuroCents: 16, found }]);
+      expect((await price(job, page)).data.hasCheck).toBe(true);
+      // Its takeoff was sent to the estimate since: a lost answer asked again is still the check that was paid.
+      quietly(`update public.takeoff_jobs set status = 'applied' where id = '${job}'`);
+      expect(await checks(job, body)).toMatchObject({ status: 202, data });
+      expect([afterwards.length, left()]).toEqual([0, 1]);
+      // No other request of the affaire sees it: the cards of its sheets are as they were.
+      expect(await looks()).toEqual([]);
+    });
+
+    it("sends the very request that was planned, byte for byte, and no name of a line, the company, the affaire, the plan nor the member", async () => {
+      const reading = measure(), { built } = reading;
+      quietly(`update public.takeoff_items set designation = 'Appellation fictive du membre' where job_id = '${reading.job}'`);
+      // A line a member set aside is neither drawn nor asked about.
+      setLine(reading.line.EP, "exclusion_reason = 'Hors de notre lot'");
+      await checked(reading);
+      const plan = planCheck({ page: 1, reading: outcome.record!, lines: built.geometries.filter((one) => one.takeoff_item_id !== reading.line.EP).map(({ takeoff_item_id: id, geometry }) => ({ id, item: built.items.find((item) => item.id === id)!, geometry })) });
+      if (plan === "nothing") throw new Error("Expected a request.");
+      const { effort, maxTokens, system, schema } = plan.request, { body } = sent.at(-1)!;
+      expect([system, schema, effort]).toEqual([CHECK_BRIEF, CHECK_ANSWER_SCHEMA, DRAWING_CHECK.effort]);
+      const content = (await drawCheck(bytes, plan))!.map((part) => (part.type === "text" ? part
+        : { type: "image", source: { type: "base64", media_type: part.mimeType, data: part.data }, transformations: { oversized_image: "error" } }));
+      expect(content.filter(({ type }) => type === "image").length).toBeGreaterThan(1);
+      expect(body === JSON.stringify({ model: CLAUDE_PRICES.model, max_tokens: maxTokens, stream: true, system, messages: [{ role: "user", content }], output_config: { effort, format: { type: "json_schema", schema } } })).toBe(true);
+      for (const secret of [...Object.values(ids), ...Object.values(PLANS), ...Object.values(NAMES), ...Object.values(reading.line), MEASURED, NAME, reading.job, reading.page, sha256Hex(bytes), "Appellation fictive", "example.test", ...keys]) expect(body).not.toContain(secret);
+    });
+
+    it("draws the strokes only on the plan that was measured, whole, and only for a finished takeoff that nobody sent", async () => {
+      const reading = measure(), { body } = await shownCheck(reading), wrong = "0".repeat(64);
+      const stranger = measure([{ page: 2 }]), upload = measure([{ document: { kind: "takeoff_job", job_id: randomUUID() } as never }]), sized = measure([{ page: 3, items: outcome.items.filter(({ geometry }) => geometry.dn !== null) }]);
+      const refused = async (why: string, at: { job: string; page: string }, status: number, code: string, message?: string) => {
+        for (const asked of [{ action: "preview", vectorPageId: at.page }, { ...body, intentKey: randomUUID(), vectorPageId: at.page }]) {
+          expect(await checks(at.job, asked), `${why}, ${asked.action}`).toMatchObject({ status, code: `TAKEOFF_LOOKS_${code}`, ...(message && { message: expect.stringMatching(message) }) });
+        }
+      };
+      const until = async (happens: string, back: string, why: string, status: number, code: string, message?: string) => { quietly(happens); await refused(why, reading, status, code, message); quietly(back); };
+      const job = (set: string) => `update public.takeoff_jobs set ${set} where id = '${reading.job}'`, sealed = JSON.stringify(snapshot);
+      await refused("a page of another takeoff", { job: reading.job, page: stranger.page }, 422, "INVALID");
+      for (const status of ["processing", "applied", "failed"]) await until(job(`status = '${status}'`), job("status = 'completed'"), status, 422, "INVALID");
+      await refused("a file that is in no plan of the affaire", upload, 404, "PLAN_UNKNOWN", "^MergeOne ne sait plus quelle version du plan");
+      await until(job("preparation_snapshot = null"), job(`preparation_snapshot = $json$${sealed}$json$`), "an old takeoff", 404, "PLAN_UNKNOWN", "^MergeOne ne sait plus quelle version du plan");
+      await until(job(`preparation_snapshot = $json$${sealed.replaceAll(sha256Hex(bytes), wrong)}$json$`), job(`preparation_snapshot = $json$${sealed}$json$`), "other bytes than those measured", 409, "PLAN_REPLACED");
+      await refused("only lines that have their size", sized, 422, "NOTHING", "^Rien à contrôler sur cette feuille");
+      writeDraft({ ...draft, scope: { ...draft.scope, plan_areas: [{ ...draft.scope.plan_areas![0], document_id: MEASURED, source_sha256: sha256Hex(bytes), page: 1 }] } });
+      await refused("a contour", reading, 422, "LEFT_OUT");
+      writeDraft(draft);
+      mask();
+      await refused("a mask", reading, 422, "MASKED");
+      unmask();
+      expect([rows(), left(), afterwards.length]).toEqual([[], 0, 0]);
+      // Nothing of this was the sheet's own: it can be asked.
+      expect(await checks(reading.job, body)).toMatchObject({ status: 202 });
+    });
+
+    it("refuses what the person was not shown: another price, another key, more than the company allows, another machine", async () => {
+      const reading = measure(), { job } = reading, { body, shown: { ceilingEuroCents } } = await shownCheck(reading);
+      for (const wrong of [{ ...body, hasCheck: undefined }, { ...body, planFileId: MEASURED }, { ...body, vectorPageId: "1" }, { action: "preview" }]) expect((await checks(job, wrong)).status).toBe(400);
+      for (const ceiling of [ceilingEuroCents - 10, ceilingEuroCents + 10]) expect(await checks(job, { ...body, ceilingEuroCents: ceiling })).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_PRICE_CHANGED" });
+      vi.stubEnv("TAKEOFF_LEVEL_C_MAX_COST_CENTS", "10");
+      for (const asked of [body, { action: "preview", vectorPageId: reading.page }]) expect(await checks(job, asked)).toMatchObject({ status: 422, code: "TAKEOFF_LOOKS_OVER_COMPANY_MAXIMUM" });
+      vi.stubEnv("TAKEOFF_LEVEL_C_MAX_COST_CENTS", "2000");
+      await saveKey();
+      expect((await checks(job, body)).status).toBe(409);
+      await claudeKeyAccess().remove({ userId: ids.user, tenantId: ids.tenant });
+      expect(await checks(job, body)).toMatchObject({ status: 422, code: "TAKEOFF_LOOKS_KEY_REQUIRED" });
+      expect((await price(job, reading.page)).data.connectionId).toBeNull();
+      await saveKey();
+      opened.on = "mergeone.example.test";
+      for (const asked of [body, { action: "preview", vectorPageId: reading.page }]) expect(await checks(job, asked)).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_NOT_LOCAL" });
+      expect([rows(), left(), afterwards.length]).toEqual([[], 0, 0]);
+    });
+
+    it.each<[reason: string, happens: string, change: (page: string) => unknown, back: () => unknown]>([
+      ["LEFT_OUT", "its takeoff is deleted", (page) => psql(`delete from public.takeoff_vector_pages where id = '${page}'`), () => undefined],
+      ["LEFT_OUT", "its takeoff is sent to the estimate", (page) => quietly(`update public.takeoff_jobs set status = 'applied' where id = (select job_id from public.takeoff_vector_pages where id = '${page}')`), () => undefined],
+      ["LEFT_OUT", "a contour is drawn on it", () => writeDraft({ ...draft, scope: { ...draft.scope, plan_areas: [{ ...draft.scope.plan_areas![0], document_id: MEASURED, source_sha256: sha256Hex(bytes), page: 1 }] } }), () => undefined],
+      ["MASKED", "something is hidden on a plan of the affaire", mask, unmask],
+      ["DISABLED", "the check is closed, the card is not", () => setCheck("null"), () => undefined],
+      ["PLAN_REPLACED", "the plan is gone", () => psql(`delete from public.plan_files where id = '${MEASURED}'`), () => psql(planRow(MEASURED, ids.planSet, NAME))],
+    ])("says %s, sends nothing and costs nothing when, while the sheet is drawn, %s", async (reason, _, happens, back) => {
+      const reading = measure(), { id } = await launchCheck(reading);
+      happens(reading.page);
+      try {
+        await run();
+      } finally {
+        back();
+      }
+      expect(left()).toBe(0);
+      expect(rowOf(id)).toMatchObject({ state: "failed", failure: reason, cost_nano_usd: reason === "LEFT_OUT" ? 0 : null, sent_at: null });
+    });
+
+    it("pays once for one reading, whoever asks and whenever", async () => {
+      const mine = session, theirs = await someone("admin"), reading = measure(), { job } = reading, { body } = await shownCheck(reading), other = { ...body, intentKey: randomUUID() };
+      session = theirs;
+      const { body: admin } = await shownCheck(reading);
+      session = mine;
+      const asked = await Promise.all([checks<{ id: string }>(job, body), checks<{ id: string }>(job, other)]);
+      expect(asked.map(({ status, code }) => code ?? status).sort()).toEqual([202, "TAKEOFF_LOOKS_RUNNING"]);
+      await run();
+      // It came since the price was shown: neither another tab nor another member pays for it again without having seen it.
+      const late = asked[0].status === 202 ? other : body;
+      expect(await checks(job, late)).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_CARD_ARRIVED" });
+      session = theirs;
+      expect(await checks(job, admin)).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_CARD_ARRIVED" });
+      session = mine;
+      expect([left(), rows().length, afterwards.length]).toEqual([1, 1, 0]);
+      expect(await checks(job, { ...late, hasCheck: true })).toMatchObject({ status: 202 });
+    });
+
+    it("does not pay for a check that came while its own start was lost, and shows that check", async () => {
+      const reading = measure(), { job } = reading, { body } = await shownCheck(reading);
+      meanwhile.push({ name: "start_takeoff_sheet_look", happens: async () => { await checks(job, { ...body, intentKey: randomUUID() }); await run(); throw new TypeError("fetch failed"); } });
+      for (const time of ["asked", "sent again"]) expect(await checks(job, body), time).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_CARD_ARRIVED" });
+      expect([left(), rows().map(({ state, failure }) => failure ?? state), afterwards.length]).toEqual([1, ["done", "CARD_ARRIVED"], 0]);
+      expect((await checks(job)).data).toEqual([expect.objectContaining({ id: rows()[0].id, state: "done", found: expect.anything() })]);
+    });
+
+    it("answers a paid launch although nothing of the takeoff can be read any more, and does not ask it again", async () => {
+      const reading = measure(), { body } = await shownCheck(reading);
+      meanwhile.push({ name: "start_takeoff_sheet_look", happens: async () => { unread = "takeoff_items"; } });
+      const { status, data } = await checks<{ id: string }>(reading.job, body);
+      expect(status).toBe(202);
+      await run();
+      expect(await checks(reading.job)).toMatchObject({ status: 500, code: "INTERNAL_ERROR" });
+      unread = null;
+      expect(await lastOf(reading)).toMatchObject({ id: data.id, state: "done" });
+      expect(left()).toBe(1);
+    });
+
+    it("keeps two readings of one sheet apart, one asked at a time, and a card and a check of that sheet together", async () => {
+      const [first, second] = [measure(), measure()], { id } = await launchCheck(first), { body } = await shownCheck(second);
+      // Not « a check came »: another reading is being checked.
+      expect(await checks(second.job, body)).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_RUNNING" });
+      const theCard = await call<SheetLookView>((await shownOf({ planFileId: MEASURED, page: 1 })).body);
+      expect([theCard.status, afterwards.length]).toEqual([202, 2]);
+      drawing.most = 0;
+      answer = (asked) => (asked.aliases.length ? card(asked) : review()(asked));
+      await Promise.all(afterwards.splice(0).map((task) => task()));
+      expect([drawing.most, left()]).toEqual([1, 2]);
+      expect([(await looks()).map((one) => one.id), (await checks(first.job)).data.map((one) => one.id), (await checks(second.job)).data]).toEqual([[theCard.data.id], [id], []]);
+      // The intention of one is not that of the other.
+      expect(await checks(second.job, { ...body, intentKey: rows().find((row) => row.id === id)!.intent_key })).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_INTENT_CONFLICT" });
+      expect(await checks(second.job, body)).toMatchObject({ status: 202 });
+    });
+
+    it("says what still holds as the takeoff is worked on, and nothing of another reading", async () => {
+      const reading = measure([{}, { page: 2 }]), { job, line } = reading, { id } = await checked(reading);
+      const kinds = async () => { const { found } = await lastOf(reading); return [found!.doubts.map(({ kind }) => kind), found!.changed]; };
+      expect(await kinds()).toEqual([["not_pipe", "repeated"], 0]);
+      setLine(line.EU, "is_excluded = false, exclusion_reason = null");
+      expect(await kinds()).toEqual([["not_pipe", "repeated"], 0]);
+      setLine(line.EU, "is_verified = true, verified_at = now()");
+      expect(await kinds()).toEqual([["repeated"], 1]);
+      setLine(line.ECS, "exclusion_reason = 'Hors de notre lot'");
+      expect(await kinds()).toEqual([[], 2]);
+      setLine(line.ECS, `exclusion_reason = '${VECTOR_ITEM_EXCLUSION_REASON}', designation = 'Autre appellation fictive'`);
+      expect(await kinds()).toEqual([[], 2]);
+      setLine(line.EU, "is_verified = false, verified_at = null");
+      expect(await kinds()).toEqual([["not_pipe"], 1]);
+
+      // What was paid for stays while another check is under way, and once it has failed.
+      const again = await launchCheck(reading);
+      expect(again.shown.hasCheck).toBe(true);
+      expect(await lastOf(reading)).toMatchObject({ id: again.id, state: "preparing", found: { doubts: [{ kind: "not_pipe" }] } });
+      answer = refuse(529);
+      await run();
+      expect(await lastOf(reading)).toMatchObject({ id: again.id, state: "failed", failure: "BUSY", costEuroCents: 0, found: { doubts: [{ kind: "not_pipe" }] } });
+      // The other page was never asked about: it is not in the list.
+      expect((await checks(job)).data.map(({ vectorPageId }) => vectorPageId)).toEqual([reading.page]);
+      // Accepted since the first check, a line stays answered when the next one says it again. Only that first check knows it was asked.
+      setLine(line.EU, "is_verified = true, verified_at = now()");
+      answer = review();
+      const next = await checked(reading), unreadable = `result = '{"schema_version":2}'`;
+      expect(await kinds()).toEqual([["repeated"], 1]);
+      change(id, unreadable);
+      expect(await kinds()).toEqual([["not_pipe", "repeated"], 0]);
+      // Written by a version that is not this one, it fails as what the server cannot read, not as a wrong request.
+      change(next.id, unreadable);
+      expect(await checks(job)).toMatchObject({ status: 500, code: "INTERNAL_ERROR" });
+    });
+
+    it("reads a sheet of more lines than the database gives at once, whole, and no line of it twice", { timeout: 30_000 }, async () => {
+      const large = measure([{ items: Array.from({ length: 1001 }, () => outcome.items[1]) }]);
+      twice.length = 0;
+      const lines = await readStoredLines({ context: { supabase: session, tenantId: ids.tenant } } as never, large.page);
+      expect([lines.map(({ id }) => id).sort(), twice]).toEqual([large.built.items.map(({ id }) => id).sort(), []]);
+    });
+
+    it("no longer says a pipe is counted twice once the other line is set aside, whichever line that is", async () => {
+      const rain = outcome.items.find(({ geometry }) => geometry.network === "EP")!, [[x0, y, x1]] = rain.geometry.segments_m;
+      // The same pipe drawn a second time, with its size: another line of the takeoff, that the stored result does not name.
+      const sized = { ...rain, geometry: { ...rain.geometry, dn: 100, segments_m: [[x0, y + 0.02, x1, y + 0.02] as [number, number, number, number]] } };
+      const reading = measure([{ items: [...outcome.items, sized] }]), [plain, twin] = [null, 100].map((dn) => reading.built.geometries.find(({ geometry }) => geometry.network === "EP" && geometry.dn === dn)!.takeoff_item_id);
+      answer = review({ EP: "compté plusieurs fois" });
+      await checked(reading);
+      const said = async () => { const { found } = await lastOf(reading); return [found!.doubts.flatMap(({ lines }) => lines), found!.changed]; };
+      expect(await said()).toEqual([[{ id: plain, metres: null, strokes: [0] }], 0]);
+      setLine(reading.line.EU, "exclusion_reason = 'Hors de notre lot'");
+      expect(await said()).toEqual([[{ id: plain, metres: null, strokes: [0] }], 0]);
+      setLine(twin, "exclusion_reason = 'Hors de notre lot'");
+      expect(await said()).toEqual([[], 1]);
+    });
+
+    it("lists ten doubts for a whole takeoff, and the next ones as they are settled", { timeout: 60_000 }, async () => {
+      const reading = measure([1, 2, 3, 4].map((page) => ({ page }))), sheets = reading.pages.map((page) => ({ job: reading.job, page }));
+      answer = review({ EU: "cadre", ECS: "bâtiment", EP: "flèche" });
+      for (const at of sheets) await checked(at);
+      const total = async () => (await checks(reading.job)).data.map((one) => one.found!).reduce(([listed, waiting, changed], one) => [listed + one.doubts.length, waiting + one.waiting, changed + one.changed], [0, 0, 0]);
+      expect(await total()).toEqual([10, 2, 0]);
+      setLine(reading.lines[2].EU, "exclusion_reason = 'Hors de notre lot'");
+      expect(await total()).toEqual([10, 1, 1]);
+    });
+
+    it("records a result as heavy as the database takes, and what a heavier one cost", async () => {
+      // One doubt about some 45,000 strokes, a dozen lines of a diagram: read so of a small sheet, for the time it takes to draw them.
+      const strokes = (count: number) => Array.from({ length: count }, (_, at) => at);
+      const heavy = (last: number): CheckResult => ({ schema_version: 1, doubts: [{ kind: "not_pipe", seen: ["schéma"], lines: [...Array<number>(11).fill(4000), last].map((count) => ({ id: randomUUID(), print: "0".repeat(64), metres: count / 32, strokes: strokes(count) })) }],
+        others: { count: 0, metres: 0 }, lengths: { counted: 4000, asked: 4000, unsure: 0 } });
+      // Six bytes a stroke here: its place, a comma and a space.
+      let last = 4000 - Math.floor((jsonbTextBytes(heavy(4000)) - 262_144) / 6);
+      while (jsonbTextBytes(heavy(last)) > 262_144) last -= 1;
+      const reading = measure();
+      kept.result = heavy(last);
+      const { id } = await checked(reading);
+      expect(rowOf(id)).toMatchObject({ state: "done", cost_nano_usd: BILL });
+      expect(Number(psql(`select octet_length(result::text) from public.takeoff_sheet_looks where id = '${id}'`))).toBe(jsonbTextBytes(kept.result));
+      expect((await lastOf(reading)).found).toMatchObject({ doubts: [], changed: 1 });
+      kept.result = heavy(last + 1);
+      expect(rowOf((await checked(reading)).id)).toMatchObject({ state: "failed", failure: "INVALID", cost_nano_usd: BILL, tokens: USAGE.input + USAGE.output, result: null });
+    });
+
+    it("is read by who sees the affaire, asked by who operates it", async () => {
+      const mine = session, reading = measure(), { body } = await launchCheck(reading), { job, page } = reading;
+      const asks = () => Promise.all([price(job, page), checks(job, { ...body, intentKey: randomUUID() }), checks(job, body)]);
+      try {
+        for (const stranger of [await someone("engineer", randomUUID()), await someone("viewer"), await someone("engineer")]) {
+          setCheck("now()", "true");
+          session = stranger;
+          expect([await checks(job), ...await asks()].map(({ status, code }) => `${status} ${code}`)).toEqual(Array(4).fill("404 NOT_FOUND"));
+        }
+        session = await someone("director");
+        expect(await checks(job)).toMatchObject({ status: 200, data: [{ vectorPageId: page, state: "preparing" }] });
+        expect((await asks()).map(({ status, code }) => `${status} ${code}`)).toEqual(Array(3).fill("403 TAKEOFF_LOOKS_FORBIDDEN"));
+      } finally {
+        session = mine;
+      }
+      expect([rows().length, afterwards.length]).toEqual([1, 1]);
+    });
+
+    it("has its own switch: closed, it reads nothing of the takeoff nor of the request, and the card keeps its own", async () => {
+      const { job, page } = measure(), closed = new Set(["/rest/v1/tenant_memberships", "/rest/v1/feature_flags", "/rest/v1/rpc/takeoff_sheet_look_is_active"]);
+      const read = () => new Set(requests.filter((one) => !one.startsWith("/auth/")));
+      setCheck("null");
+      requests.length = 0;
+      for (const asked of [undefined, { action: "preview", vectorPageId: page }, { nonsense: true }]) expect(await checks(job, asked)).toMatchObject({ status: 404, code: "TAKEOFF_LOOKS_DISABLED" });
+      expect(read()).toEqual(closed);
+      expect((await call()).status).toBe(200);
+      psql(`update private.takeoff_sheet_look_activation set card_from = null, check_from = now() where tenant_id = '${ids.tenant}'`);
+      try {
+        expect([(await call()).code, (await checks(job)).status, (await price(job, page)).status]).toEqual(["TAKEOFF_LOOKS_DISABLED", 200, 200]);
+        vi.stubEnv("VERCEL", "1");
+        requests.length = 0;
+        for (const asked of [undefined, { action: "preview", vectorPageId: page }]) expect(await checks(job, asked)).toMatchObject({ status: 404, code: "NOT_FOUND" });
+        expect(read()).toEqual(new Set(["/rest/v1/tenant_memberships", "/rest/v1/feature_flags"]));
+      } finally {
+        vi.stubEnv("VERCEL", "");
+        psql(`update private.takeoff_sheet_look_activation set card_from = now() where tenant_id = '${ids.tenant}'`);
+      }
+    });
+
+    it("has written no brief, picture, answer, print of a line nor token of a process anywhere", () => {
+      const everything = told.join("\n"), checksSent = sent.filter(({ aliases }) => aliases.length === 0);
+      expect([checksSent.length > 5, tokens.size > 20]).toEqual([true, true]);
+      for (const secret of [...tokens, ...keys, ...checksSent.flatMap(({ pictures }) => pictures.map((data) => data.slice(0, 200))), CONVENTION, CHECK_BRIEF.slice(0, 60), "légende fictive", "\"print\""]) expect(everything).not.toContain(secret);
+    });
   });
 
   // Last ------------------------------------------------------------------------------------------------------------

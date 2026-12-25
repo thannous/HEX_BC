@@ -2,15 +2,12 @@ import { z } from "zod";
 
 import { PIPE_NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { NETWORK_CODES_BRIEF } from "./card-prompt";
+import { CHECK_OBJECTS } from "./reader";
 
 /**
  * What Claude is told of a drawing to check, and the shape of its answer. The same for every sheet: nothing of a plan goes in.
  * A word that changes here changes DRAWING_CHECK.promptVersion.
  */
-
-/** What is taken for a pipe, as the answer names it. « autre » and « je ne sais pas » bring no doubt. */
-export const CHECK_OBJECTS = ["cadre", "trait de rappel", "flèche", "axe ou coupe", "gaine d’air", "bâtiment", "appareil", "légende", "schéma"] as const;
-export type CheckObject = (typeof CHECK_OBJECTS)[number];
 
 export const CHECK_BRIEF = `MergeOne lit des plans PDF de plomberie et de chauffage et mesure les longueurs de tuyau par réseau. Il a compté des traits de cette feuille. Certains ne sont pas des tuyaux, certains tuyaux sont comptés deux fois, quelques-uns sont dans le mauvais réseau. Tu regardes ce qu’il a compté, dessiné sur le plan, et tu dis ce qu’est chaque numéro. Un métreur relira les plus longs de tes doutes : peu de doutes, et justes, valent mieux que beaucoup.
 

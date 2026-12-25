@@ -5,10 +5,10 @@ import { PIPE_NETWORK_CODES, type PipeNetworkCode } from "@/lib/takeoff/trade-ke
 import { includedDesignation } from "@/lib/takeoff/vectors/alternatives";
 import { networksJoin } from "@/lib/takeoff/vectors/legend";
 import { VECTOR_GEOMETRY_LIMITS } from "@/lib/takeoff/vectors/persistence";
-import { CHECK_OBJECTS, checkAnswerSchema, type CheckObject } from "./check-prompt";
+import { checkAnswerSchema } from "./check-prompt";
 import type { CheckPlan } from "./check-request-server";
 import type { CountedLine, CountedStroke, Piece } from "./pieces";
-import { DRAWING_CHECK } from "./reader";
+import { CHECK_OBJECTS, DOUBT_KINDS, DRAWING_CHECK, type CheckObject } from "./reader";
 
 /**
  * What MergeOne keeps of a checked drawing: a few questions for the member, each with the strokes to light. None changes a quantity,
@@ -17,8 +17,7 @@ import { DRAWING_CHECK } from "./reader";
  */
 const metres = z.number().nonnegative();
 const doubtSchema = z.strictObject({
-  /** Is it a pipe? Is it counted several times? Is it of this other network? */
-  kind: z.enum(["not_pipe", "repeated", "other_network"]),
+  kind: z.enum(DOUBT_KINDS),
   /** What it seems to be, the longest first: only of what is no pipe. */
   seen: z.array(z.enum(CHECK_OBJECTS)).max(CHECK_OBJECTS.length).optional(),
   network: z.enum(PIPE_NETWORK_CODES).optional(),
@@ -64,7 +63,7 @@ type Said = z.infer<typeof checkAnswerSchema>["avis"][number];
 type Verdict = "pipe" | "unsure" | "unnamed" | { kind: "not_pipe"; seen: CheckObject } | { kind: "repeated" } | { kind: "other_network"; network: PipeNetworkCode };
 
 /** A stroke that another one mostly counts already. */
-const isRepeated = ({ metres: length, repeated_m }: CountedStroke) => 2 * repeated_m > length;
+export const isRepeated = ({ metres: length, repeated_m }: CountedStroke) => 2 * repeated_m > length;
 
 function verdictOf({ reponse, sur }: Said, { network, strokes }: Piece): Verdict {
   if (reponse === "je ne sais pas" || sur < DRAWING_CHECK.accepted || sur > 1) return "unsure";

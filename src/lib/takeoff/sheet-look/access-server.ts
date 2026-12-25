@@ -8,7 +8,8 @@ import { mayOperate } from "@/lib/takeoff/count-marks-server";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import type { TakeoffPaymentScope } from "@/lib/takeoff/payment-mandate-server";
 import { SHEET_LOOK_REFUSALS, sheetLookRefusal, type SheetLookRefusal } from "./contracts";
-import { sheetCardOpen } from "./offered-server";
+import { sheetLookOpen } from "./offered-server";
+import type { LookKind } from "./reader";
 
 /** 409 for the others: the plan, the price or the look is not in the state the person saw. */
 const STATUS: Partial<Record<SheetLookRefusal, 403 | 404 | 422>> = {
@@ -36,14 +37,32 @@ export function sheetLookFailure(error: { code?: string; message: string }, mess
 export type SheetLookAccess = AffaireAccess & { service: ReturnType<typeof createServiceRoleClient>; scope: TakeoffPaymentScope };
 
 /**
- * Where every verb starts: who asks, whether their company has the card, then the affaire. Switched off, or on a hosted MergeOne,
+ * Where every verb starts: who asks, whether their company has this look, then the affaire. Switched off, or on a hosted MergeOne,
  * which has no member's key, nothing of the request nor of the affaire is read. The database checks the right to write again.
  */
-export async function openSheetLooks(projectId: string, mode: "read" | "write"): Promise<SheetLookAccess> {
-  const { tenantId, userId } = await getAuthenticatedTakeoffContext();
+async function openToCompany(kind: LookKind) {
+  const context = await getAuthenticatedTakeoffContext();
   if (!isLocalChatGptEnabled()) throw notFound("Ressource introuvable.");
-  if (!await sheetCardOpen(tenantId)) throw sheetLookError("TAKEOFF_LOOKS_DISABLED");
+  if (!await sheetLookOpen(context.tenantId, kind)) throw sheetLookError("TAKEOFF_LOOKS_DISABLED");
+  return context;
+}
+
+type Mode = "read" | "write";
+async function openAffaire({ tenantId, userId }: Pick<TakeoffPaymentScope, "tenantId" | "userId">, projectId: string, mode: Mode): Promise<SheetLookAccess> {
   const access = await requireAffaireAccess(projectId, "read");
   if (mode === "write" && !mayOperate(access)) throw sheetLookError("TAKEOFF_LOOKS_FORBIDDEN");
   return { ...access, service: createServiceRoleClient(), scope: { tenantId, userId, projectId: access.project.id } };
+}
+
+/** The cards of an affaire. */
+export const openSheetLooks = async (projectId: string, mode: Mode) => openAffaire(await openToCompany("card"), projectId, mode);
+
+export type DrawingCheckAccess = SheetLookAccess & { jobId: string };
+/** The checks of a reading, by its takeoff: its affaire decides who sees them and who asks. */
+export async function openDrawingChecks(jobId: string, mode: Mode): Promise<DrawingCheckAccess> {
+  const context = await openToCompany("check");
+  const { data: job, error } = await context.supabase.from("takeoff_jobs").select("id, project_id").eq("id", jobId).eq("tenant_id", context.tenantId).maybeSingle();
+  if (error) throw sheetLookFailure(error, "Impossible de lire ce métré.");
+  if (!job) throw notFound("Métré introuvable.");
+  return { ...await openAffaire(context, job.project_id, mode), jobId: job.id };
 }

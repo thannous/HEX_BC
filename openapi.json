@@ -37946,6 +37946,219 @@
         }
       }
     },
+    "/api/takeoff/jobs/{jobId}/drawing-checks": {
+      "get": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Suivre les contrôles du dessin d’un métré",
+        "description": "Lecteurs de l’affaire, module Métré actif. Fermé pour l’entreprise, ou sur une installation hébergée, tout répond 404 avant toute autre lecture. Pour chaque feuille contrôlée, le dernier contrôle demandé, par n’importe quel membre : son état, ce qu’il a coûté ou pourquoi il n’a rien donné. Un coût nul (null) sur un contrôle échoué veut dire qu’il n’est pas connu. « found » dit ce que le dernier contrôle réussi signale encore aujourd’hui, même si un autre est en cours ou a échoué depuis : les lignes corrigées, écartées ou acceptées depuis n’y sont plus. Chaque doute donne ses lignes et la place de leurs traits dans la géométrie de la ligne. Dix doutes au plus pour tout le métré, les plus longs ; aucun pour une feuille dont plus de la moitié de la longueur est en doute (« tooMany »). « metres » est nul (null) pour ce qui semble compté plusieurs fois : la longueur retenue serait trop forte. N’écrit rien et n’envoie rien.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "description": "Métré cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ListTakeoffJobDrawingChecksJobIdParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Les contrôles, un au plus par feuille du métré.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffDrawingChecksResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Annoncer le prix du contrôle d’une feuille ou le demander",
+        "description": "Opérateur du métré de l’affaire, module Métré actif, contrôle ouvert pour l’entreprise et MergeOne installé sur l’ordinateur du membre (sinon 404). « preview » relit sur cette machine les tracés d’une feuille d’un métré terminé et pas encore envoyé au devis, et annonce le prix attendu et le plafond ; rien n’est écrit ni envoyé. « launch » demande ce contrôle pour la clé et le plafond annoncés, et refuse si l’un d’eux a changé, ou si un premier contrôle est arrivé depuis (« hasCheck » répète ce que l’annonce disait : vrai, il en paie un autre) ; il se paie avec la clé API Claude du membre, part une seule fois et continue après la réponse. La même clé d’intention rend le même contrôle sans en demander un second. Juste avant l’envoi, l’ouverture du contrôle, la personne qui paie, la version du plan, les contours, les zones masquées, le plafond et l’état du métré sont vérifiés de nouveau. Un contrôle ne change jamais une quantité : le membre décide.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "description": "Métré cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AskTakeoffJobDrawingCheckJobIdParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "La feuille lue par ce métré (« vectorPageId »), et pour la demander la clé et le plafond annoncés, en centimes d’euro, et si l’annonce lui montrait déjà un contrôle.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskTakeoffJobDrawingCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Le prix du contrôle de la feuille.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffDrawingCheckPreviewResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Le contrôle demandé : son identifiant seul, son état se lit dans la liste.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffDrawingCheckLaunchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Contrôle fermé (TAKEOFF_LOOKS_DISABLED) ou MergeOne hébergé, métré introuvable, ou plan qui n’est plus dans l’affaire ou dont MergeOne ne sait plus quelle version ce métré a lue (TAKEOFF_LOOKS_PLAN_UNKNOWN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "MergeOne ouvert ailleurs que sur l’ordinateur du membre, clé ou prix changé depuis l’annonce, plan remplacé depuis la mesure, demande déjà en cours pour cette feuille, premier contrôle arrivé depuis l’annonce, ou même intention avec une autre feuille ou un autre plafond : rien n’est envoyé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Feuille d’un autre métré, métré en cours ou déjà envoyé au devis, rien à contrôler sur cette feuille, feuille non lue en entier par le métré, zones masquées dans l’affaire, plafond au-delà du maximum de l’entreprise, ou clé Claude absente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/takeoff/jobs/{jobId}/item-send/confirm": {
       "post": {
         "tags": [
@@ -161012,6 +161225,443 @@
             },
             "required": [
               "links"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ListTakeoffJobDrawingChecksJobIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ApiTakeoffDrawingChecksResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "vectorPageId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "preparing",
+                    "sent",
+                    "done",
+                    "failed"
+                  ]
+                },
+                "failure": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "LAPSED",
+                        "LOST",
+                        "DISABLED",
+                        "PAYER_NOT_ELIGIBLE",
+                        "PLAN_REPLACED",
+                        "MASKED",
+                        "LEFT_OUT",
+                        "OVER_CEILING",
+                        "KEY",
+                        "CREDIT",
+                        "RETENTION",
+                        "BUSY",
+                        "REJECTED",
+                        "NOT_DRAWN",
+                        "CUT",
+                        "INVALID",
+                        "REFUSED",
+                        "FAILED"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "costEuroCents": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "found": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "doubts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "not_pipe",
+                                  "repeated",
+                                  "other_network"
+                                ]
+                              },
+                              "seen": {
+                                "minItems": 1,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "cadre",
+                                    "trait de rappel",
+                                    "flèche",
+                                    "axe ou coupe",
+                                    "gaine d’air",
+                                    "bâtiment",
+                                    "appareil",
+                                    "légende",
+                                    "schéma"
+                                  ]
+                                }
+                              },
+                              "network": {
+                                "type": "string",
+                                "enum": [
+                                  "EF",
+                                  "EFA",
+                                  "ECS",
+                                  "RECS",
+                                  "EU",
+                                  "EV",
+                                  "EUV",
+                                  "EUG",
+                                  "EUH",
+                                  "EUR",
+                                  "EP",
+                                  "CS",
+                                  "COND",
+                                  "VP",
+                                  "GAZ",
+                                  "RIA",
+                                  "SPK",
+                                  "CHW",
+                                  "CHW-S",
+                                  "CHW-R",
+                                  "HW",
+                                  "HW-S",
+                                  "HW-R",
+                                  "GLY",
+                                  "GLY-S",
+                                  "GLY-R",
+                                  "HRC",
+                                  "HRC-S",
+                                  "HRC-R",
+                                  "CW",
+                                  "CW-S",
+                                  "CW-R"
+                                ]
+                              },
+                              "lines": {
+                                "minItems": 1,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "metres": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "strokes": {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "metres",
+                                    "strokes"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "lines"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "tooMany": {
+                          "type": "boolean"
+                        },
+                        "changed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "waiting": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "others": {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "metres": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "metres"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "lengths": {
+                          "type": "object",
+                          "properties": {
+                            "shown": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "asked": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "unsure": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "shown",
+                            "asked",
+                            "unsure"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "doubts",
+                        "tooMany",
+                        "changed",
+                        "waiting",
+                        "others",
+                        "lengths"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "vectorPageId",
+                "state",
+                "failure",
+                "costEuroCents",
+                "found"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "AskTakeoffJobDrawingCheckJobIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "AskTakeoffJobDrawingCheckRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "preview"
+              },
+              "vectorPageId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "action",
+              "vectorPageId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "launch"
+              },
+              "vectorPageId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "intentKey": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "expectedConnectionId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "ceilingEuroCents": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 832458341
+              },
+              "hasCheck": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "action",
+              "vectorPageId",
+              "intentKey",
+              "expectedConnectionId",
+              "ceilingEuroCents",
+              "hasCheck"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ApiTakeoffDrawingCheckPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "connectionId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "estimateEuroCents": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 832458341
+              },
+              "ceilingEuroCents": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 832458341
+              },
+              "hasCheck": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "connectionId",
+              "estimateEuroCents",
+              "ceilingEuroCents",
+              "hasCheck"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ApiTakeoffDrawingCheckLaunchResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "id"
             ],
             "additionalProperties": false
           }
