@@ -250,12 +250,13 @@ async function resolveSealIntegrity(
 }
 
 /** The head of the page, the same for every engine: the version's state, its client, how long it holds, its actions. */
-function EstimateHead({ version, versionId, seal, canEditVersion, canCompare, canPrepareMail }: Readonly<{
+function EstimateHead({ version, versionId, seal, canEditVersion, canCompare, canStudy, canPrepareMail }: Readonly<{
   version: EstimateVersion;
   versionId: string;
   seal: { state: SealIntegrityState; hashPrefix: string | null };
   canEditVersion: boolean;
   canCompare: boolean;
+  canStudy: boolean;
   canPrepareMail: boolean;
 }>) {
   const project = resolveEmbeddedOne(version.estimate_projects);
@@ -298,7 +299,7 @@ function EstimateHead({ version, versionId, seal, canEditVersion, canCompare, ca
           {draft ? null : edit}
           <NativePdfActions versionId={versionId} revision={version.content_revision} emphasis={draft ? "outline" : "primary"}>
             <EstimateDetailActions versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion}
-              canCompare={canCompare} canPrepareMail={canPrepareMail} canOpenReference={canPrepareMail} />
+              canCompare={canCompare} canStudy={canStudy} canPrepareMail={canPrepareMail} canOpenReference={canPrepareMail} />
           </NativePdfActions>
           {draft ? edit : null}
         </>
@@ -350,7 +351,7 @@ async function renderEstimateV3Detail(input: {
   return (
     <div className={reading.page}>
       <EstimateHead version={version} versionId={versionId} seal={seal} canEditVersion={input.canEditVersion}
-        canCompare={input.canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={input.canPrepareClientMail} />
+        canStudy={input.canCompareVersions} canCompare={input.canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={input.canPrepareClientMail} />
       {preliminaryOffer(version.exclusions).preliminary && <div className="[&>*]:my-0"><PreliminaryNotice /></div>}
       <EstimateV3DraftTotals summary={summary} currency={currency} />
       <div className={reading.detail}><div className={reading.detailColumns}>
@@ -540,7 +541,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
   return (
     <div className={reading.page}>
       <EstimateHead version={version} versionId={versionId} seal={seal} canEditVersion={canEditVersion}
-        canCompare={canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={canPrepareClientMail} />
+        canStudy={false} canCompare={canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={canPrepareClientMail} />
       <div className={reading.detail}><div className={reading.detailColumns}>
         <div className={reading.actions}>
           <EstimateDeliveryPanel version={version} approvalSummary={approvalSummary} initialBlockers={initialBlockers} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
