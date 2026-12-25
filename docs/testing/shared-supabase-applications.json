@@ -2569,6 +2569,20 @@
         "Aucune ligne réécrite. Aucune entreprise n'a encore réglé ses rôles : personne ne voit de différence aujourd'hui.",
         "Fonction non exécutée sur la base partagée, aucun test métier en écriture et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-25",
+      "title": "Base partagée · l'accès aux plans suit les rôles réglés par l'entreprise (#1833)",
+      "migrations": [
+        "20261224214000_plan_access_follows_company_roles"
+      ],
+      "checks": [
+        "Après fusion dans main (3563e921f). Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 646 à 647 entrées, version distante 20261225125857. Taille et SHA-256 du SQL enregistré identiques au fichier Git : 3059 octets, 7fc1a676571c524cec70cbaf81fd336cd1e57650b184038b6b2d4392d41a879a.",
+        "public.can_access_takeoff_project et public.can_access_takeoff_estimate_version étaient celles du dépôt juste avant. Leur nouveau texte est celui du fichier ; elles gardent leurs droits (postgres, authenticated et service_role), leurs signatures et leur search_path.",
+        "Aucune ligne réécrite. Aucune entreprise n'a encore réglé ses rôles : personne ne voit de différence aujourd'hui.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }
