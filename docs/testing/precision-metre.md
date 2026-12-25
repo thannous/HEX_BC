@@ -293,18 +293,17 @@ corrigée : ne pas comparer ces taux aux tableaux du dessus.
 
 ### Lecture 46
 
-Notée sur les mêmes 26 pages, après 10 réponses. Chaque règle est mesurée seule
-contre la lecture 45.
+Sur les mêmes 26 pages, après 10 réponses, chaque règle seule contre la lecture
+45.
 
 **Juger des feuilles entières.** Treize pages n’étaient jugées que sur des
-morceaux choisis près des tuyaux. Relevées en entier, elles montrent ce que les
-morceaux cachaient : la même lecture 45 passe de 9,9 à 68,0 % de faux. Deux plans
-extérieurs en font 86 %, surtout le dessin du terrain compté comme du tuyau. Ne
-pas comparer aux tableaux du dessus.
+morceaux choisis près des tuyaux. Relevées en entier, la même lecture 45 passe de
+9,9 à 68,0 % de faux. Deux plans extérieurs en font 86 %, surtout le dessin du
+terrain compté comme du tuyau. Ne pas comparer aux tableaux du dessus.
 
 | Ce qui change | Bon réseau | Faux ou en double | Faux, moyenne par bureau |
 | --- | --- | --- | --- |
-| Une étiquette cherche son tuyau dans son encre ; le grès et le béton ont leur vraie largeur (`tubes/`) | 91,8 → 88,8 | 68,0 → 13,6 | 33,5 → 20,2 |
+| Une étiquette cherche son tuyau dans son encre ; le grès et le béton ont leur vraie largeur (`tubes/`) | 91,8 → 88,8 | 68,0 → 13,7 | 33,5 → 20,2 |
 | Un trait à tête, dessiné comme trois flèches de la feuille, est une flèche (`riser-arrows.ts`) | 91,8 → 91,8 | 68,0 → 67,9 | 33,5 → 31,8 |
 | Un calque sans nom de réseau, en deux couleurs : deux questions (`layer-tints.ts`) | 91,8 → 92,2 | 68,0 → 67,6 | 33,5 → 33,1 |
 | Les trois | 91,8 → 89,2 | 68,0 → 13,2 | 33,5 → 18,1 |
@@ -313,37 +312,38 @@ pas comparer aux tableaux du dessus.
   dont 31 plans extérieurs, aucun mètre compté ne change et aucune étiquette de
   grès ou de béton n’est reconnue. Ici, chaque règle gagne sur une ou deux feuilles.
 - Le bon réseau baisse avec la première règle : ces tuyaux passent « à vérifier »,
-  aucun ne disparaît.
-- Un vide de plus de 2 m entre deux bouts de tuyau n’est compté que si un nom
-  écrit en texte le remplit. Couvert par autre chose, il attend une vérification :
-  un nom dessiné en traits ressemble au sol entre deux ouvrages.
+  avec le terrain compté avant. Sur deux plans, il y pèse autant que le vrai tuyau.
+- Un tuyau d’une autre encre est lu si deux étiquettes, et la moitié de celles
+  restées sans tuyau, l’y trouvent. Sinon le tronçon étiqueté est « à vérifier ».
+- Un vide de plus de 2 m (4 diamètres dès Ø500) n’est compté que si un nom écrit
+  en texte le remplit. Couvert par autre chose, il est « à vérifier ».
 - Le grès suit les diamètres de la charge normale (catalogue KERA de
   Steinzeug-Keramo, norme EN 295). La charge renforcée reste « à vérifier ».
 - Les deux couleurs, sur 13 autres bureaux : 7 fois à raison, 2 fois deux
-  questions pour un même réseau, 4 fois une question inutile. Un calque qui a déjà
-  une réponse reste entier.
+  questions pour un même réseau, 4 fois une question inutile.
 
-Essayé et écarté. Taux de faux après 10 réponses, au total sauf mention contraire :
+Essayé et écarté. Taux de faux après 10 réponses, au total sauf mention :
 
 | Voie | Constat |
 | --- | --- |
 | Plein et tirets d’un même stylo noir : deux questions | 68,0 → 67,6 ici. Ailleurs, à raison dans 1 bureau sur 8, inutile dans 4, et de l’eau pluviale enterrée sort des questions. Lecture jusqu’à deux fois plus longue |
 | Grès et béton sans la règle de l’encre | 68,0 → 70,5 |
-| Règle de l’encre sans issue pour un tuyau aux bords noirs, ou un vide de plus de 2 m | Du vrai tuyau disparaît sans être dit |
+| Règle de l’encre sans issue pour un tuyau noir, ou un vide de plus de 2 m | Du vrai tuyau disparaît sans être dit |
+| Lire tout stylo qui dessine peu | Faux d’un plan : 10,5 → 24,8 à 40,2 |
 | « Schéma de principe » reconnu à son titre | De vrais plans s’appellent « plan de principe ». Il faudrait un signe du dessin ; au mieux 33,5 → 31,8 par bureau |
 | Deux légendes, projet et existant | 68,0 → 65,2, un seul bureau. Une deuxième légende du même projet envoie tous ses mètres en question |
 | Calques non déclarés, groupés par dessin, couleur et largeur | Un seul bureau, 33,5 → 30,7 en moyenne. Un réseau en trois largeurs est demandé trois fois |
-| Grilles barrées | 3 bureaux touchés : un y gagne, deux y perdent |
+| Grilles barrées | 3 bureaux : un y gagne, deux y perdent |
 | Miettes plus courtes que deux largeurs de tuyau | Efface de vraies branches courtes |
 | Peinture d’un calque : retenir ce qui est posé dessus | 68,0 → 30,0, un seul bureau. Un tuyau sur la bande peinte de sa tranchée est retenu aussi |
 | Mot de travaux après le code du calque | Plus aucun gain dès que le membre répond |
 | Trait de rappel parti de la marge d’un cadre | Un seul bureau, et un vrai tuyau effacé |
 | Étiquette d’un autre réseau contre la réponse du membre | Contredit ce que le membre a dit |
-| Deux bords et un axe, même ouverts | Efface de vrais tuyaux pour un gain faible |
-| Échantillon de légende dessiné en contour | 0,3 point au mieux, sur une feuille |
+| Deux bords et un axe, même ouverts | Efface de vrais tuyaux |
+| Échantillon de légende dessiné en contour | 0,3 point au mieux |
 
 Restent sans règle : des gaines d’air comptées à tort dans deux bureaux, des
-flèches de montée encore comptées dans quatre.
+flèches de montée comptées dans quatre.
 
 ### À faire, dans l’ordre
 

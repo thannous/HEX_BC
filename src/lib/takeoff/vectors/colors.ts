@@ -80,13 +80,16 @@ export function hueOf(color: string): number | null {
 /** Two colours of one name are closer than this on the wheel, in degrees: two greens, a brown and an orange. */
 const FRANK_HUES = 30;
 
-/** Whether two pens' colours are told apart at first sight, whatever their shades. */
-export function areFrankColors(one: string, other: string) {
+/** How far two colours are on the wheel, in degrees: 0 from a grey, which stands nowhere on it. */
+export function hueGap(one: string, other: string) {
   const left = hueOf(one), right = hueOf(other);
-  if (left === null || right === null) return false;
+  if (left === null || right === null) return 0;
   const turn = Math.abs(left - right);
-  return Math.min(turn, 360 - turn) >= FRANK_HUES;
+  return Math.min(turn, 360 - turn);
 }
+
+/** Whether two pens' colours are told apart at first sight, whatever their shades. */
+export const areFrankColors = (one: string, other: string) => hueGap(one, other) >= FRANK_HUES;
 
 /** The least difference between the channels of a colour that tells a pen, over 255. */
 const VIVID = 64;

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 import { prepareVectorPage, readVectorPage } from "@/lib/takeoff/vectors/pipeline";
+import { readQuestions } from "@/lib/takeoff/vectors/question-sheet";
 import { officeQuestions, reviewPlan, type ReviewAnswer } from "@/lib/takeoff/vectors/review-questions";
 import { HEAVY, sheet, WALLS, written, type Drawn } from "@/lib/takeoff/vectors/review-questions.test-utils";
 import { previewUserCorrespondence } from "@/lib/takeoff/vectors/user-correspondence";
@@ -61,6 +62,28 @@ describe("the two colours of a layer whose name tells no network", () => {
     expect(preview).toMatchObject({ kind: "preview", pen: { group_id: "oc:L1", colors: [BLUE, RED] } });
   });
 
+  it("keep the answer of the layer for the colour that has none of its own", () => {
+    const drawn = [pipe(BLUE, 600, 2), pipe(RED, 640)], said = { "oc:L1": "EU", [`oc:L1|${RED}`]: "ECS" } as const;
+    expect(metres(drawn, said)).toEqual([["EU", 10], ["ECS", 5]]);
+    const prepared = prepareVectorPage(sheet([walls, ...drawn]), options(said));
+    expect(readQuestions(prepared.withoutMember(), prepared.reading.groups, new Map(Object.entries(said)))!.list.counted).toEqual(said);
+  });
+
+  it("take each the shades of their own colour", () => {
+    const shade: Drawn = { ...pipe("#990000", 680), lines: [[100, 680, 180, 680]] };
+    expect(metres([pipe(BLUE, 600, 3), pipe(RED, 640), shade], { [`oc:L1|${BLUE}`]: "EF", [`oc:L1|${RED}`]: "ECS" })).toEqual([["EF", 15], ["ECS", 6]]);
+  });
+
+  it("leave its own question to a sheet that draws the layer in more colours, whatever greys come first", () => {
+    const greys = ["#808080", "#606060", "#a0a0a0"].map((color, row): Drawn => ({ ...pipe(color, 500 + 10 * row), lines: [[100, 500 + 10 * row, 160, 500 + 10 * row]] }));
+    const plans = [[pipe(BLUE, 600, 2), pipe(RED, 640)], [...greys, pipe(BLUE, 600, 2), pipe(RED, 640), pipe("#00a000", 680)]].map((drawn, page) => {
+      const prepared = prepareVectorPage(sheet([walls, ...drawn]), options()), { list } = readQuestions(prepared.withoutMember(), prepared.reading.groups)!;
+      return { page: page + 1, questions: list.questions, aside: list.aside, pens: list.pens };
+    });
+    expect(officeQuestions(plans).questions.map(({ convention, sheets }) => [convention, sheets.map(({ page }) => page)]).sort()).toEqual([
+      [`calque:PLOMBERIE ${BLUE}`, [1]], [`calque:PLOMBERIE ${RED}`, [1]], ["calque:PLOMBERIE", [2]]]);
+  });
+
   it("are both asked, however little each draws, where the layer alone would be", () => {
     // A thousandth of this sheet is some 900 pt, half a hundredth of its pipe some 1 100 pt of a pen without a sign.
     const main: Drawn = { color: "#00a000", width: 1, layer: "TUYAUTERIE", lines: Array.from({ length: 50 }, (_, k) => [20, 570 + 0.8 * k, 1160, 570 + 0.8 * k]) };
@@ -76,6 +99,10 @@ describe("the two colours of a layer whose name tells no network", () => {
     const zones: ZoneSheet = { page: 1, width: 1190.55, height: 841.89, zones: [{ bounds: { x0: 40, y0: 40, x1: 1100, y1: 550 }, ratio: 50, include: true, reference },
       { bounds: { x0: 40, y0: 600, x1: 1100, y1: 800 }, ratio: 20, include: false }] };
     expect(planOf([pipe(BLUE, 440, 2), pipe(RED, 480), pipe(RED, 700, 3)], {}, zones).questions.map(({ ids }) => ids)).toEqual([[`oc:L1|${BLUE}`], [`oc:L1|${RED}`]]);
+    // Told apart by what the whole sheet draws, they weigh together what the layer does in this view.
+    const background: Drawn = { ...walls, lines: Array.from({ length: 700 }, (_, row) => [60, 50 + 0.7 * row, 1090, 50 + 0.7 * row]) };
+    const small = (color: string, y: number, length: number): Drawn => ({ ...pipe(color, y), lines: [[100, y, 100 + length, y]] });
+    expect(planOf([background, small(BLUE, 300, 600), small(RED, 340, 500), pipe(BLUE, 640, 3), pipe(RED, 700, 3)], {}, zones).questions.map(({ ids }) => ids)).toEqual([[`oc:L1|${BLUE}`], [`oc:L1|${RED}`]]);
   });
 
   it.each<[string, readonly Drawn[]]>([

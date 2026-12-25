@@ -1,7 +1,7 @@
 import { isGrey, isNearWhite } from "@/lib/takeoff/vectors/colors";
 import type { VectorGroupKey, VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { SegmentIndex, emptyBox, extendBox, polylineLength, type Box, type Segment, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
-import { layerTints, type LayerTints } from "@/lib/takeoff/vectors/layer-tints";
+import { layerTints, tintOf, type LayerTints } from "@/lib/takeoff/vectors/layer-tints";
 import { edgeAt, RevisionSegmentIndex, visibleLayout } from "@/lib/takeoff/vectors/visible-strokes";
 
 // Groups of one extracted page (TI-662 step 1): a group is a layer (OCG) when
@@ -65,6 +65,12 @@ export function groupId(key: VectorGroupKey) {
   return key.layer !== null ? `oc:${key.layer}` : `c:${key.color}|w:${key.width}|d:${key.dash ?? ""}`;
 }
 
+/** The answers of a page by group: what was said of a whole layer holds for each of its two colours without an answer of its own. */
+export function answersByGroup<One>({ groups }: Pick<PageModel, "groups">, answers: ReadonlyMap<string, One>): ReadonlyMap<string, One> {
+  const halves = groups.filter(({ id, key, tint }) => tint && !answers.has(id) && answers.has(groupId(key)));
+  return halves.length === 0 ? answers : new Map([...answers, ...halves.map(({ id, key }) => [id, answers.get(groupId(key))!] as const)]);
+}
+
 // Only pages still waiting for a full set of stroke objects have an entry.
 const deferredEnds = new WeakMap<PageModel, Uint32Array>();
 
@@ -109,7 +115,7 @@ export function buildPageModel(extraction: VectorPageExtraction, options?: { def
   const byId = new Map<string, number>();
   const groups: GroupStats[] = [];
   const groupOf = extraction.groups.map((key) => {
-    const pair = key.layer === null ? undefined : tints.get(key.layer), tint = pair && pair[key.color === pair[1] ? 1 : 0];
+    const pair = key.layer === null ? undefined : tints.get(key.layer), tint = pair && tintOf(key.color, pair);
     const id = tint ? `${groupId(key)}|${tint}` : groupId(key);
     const known = byId.get(id);
     if (known !== undefined) {

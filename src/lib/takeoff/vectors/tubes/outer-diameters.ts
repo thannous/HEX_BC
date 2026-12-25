@@ -40,7 +40,7 @@ const CLAY = new Map([[100, 131], [125, 159], [150, 186], [200, 242], [250, 299]
 const CLAY_SYSTEM: SizeSystem = { id: "clay", outerDiameter: (dn) => CLAY.get(dn) ?? null, sizes: [...CLAY].map(([dn, outer]) => ({ dn, outer })) };
 
 /** Concrete, or the strength class that stands for it (« Ø300 135A »); never the end of « Ø60A » nor « 60 A POSER », nor what a pipe goes through (« sous dalle béton »). */
-const CONCRETE = /(?<!\b(?:dalle|voile|mur|poutre|radier|massif|regard|chambre|fourreau)[sx]?\s+(?:en\s+)?)\bb[eé]ton\b|(?<![Øø⌀∅N]\s?)\b(?:60|90|135|165|200)A\b/i;
+const CONCRETE = /(?<!\b(?:dall(?:e|age)|enrob(?:[eé]e?|age)|voile|mur|poutre|radier|massif|regard|chambre|fourreau)[sx]?\s+(?:(?:en|de)\s+)?)\bb[eé]ton\b|(?<![Øø⌀∅N]\s?)\b(?:60|90|135|165|200)A\b/i;
 /** The material of a sewer pipe the nomenclature does not know, by the words of its label. */
 export function sewerMaterial({ label, text }: Pick<LabelBlock, "label" | "text">): "clay" | "concrete" | null {
   return label.material !== null ? null : /\bgr[eè]s\b/i.test(text) ? "clay" : CONCRETE.test(text) ? "concrete" : null;

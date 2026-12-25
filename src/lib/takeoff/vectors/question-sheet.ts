@@ -4,6 +4,7 @@ import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { cutToCodeUnits } from "@/lib/text-cut";
 import { isAirNetwork, NETWORK_CODES, PIPE_NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isNetworkClass } from "@/lib/takeoff/vectors/classify";
+import { areFrankColors, isPen } from "@/lib/takeoff/vectors/colors";
 import { segmentLength, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
@@ -57,6 +58,11 @@ export type QuestionStrokes = z.infer<typeof questionStrokesSchema>;
 export type QuestionSheet = z.infer<typeof questionSheetSchema>;
 
 const cut = (text: string, most: number) => cutToCodeUnits(text.replaceAll("\0", ""), most);
+/** The colours a pen is listed with, those told apart at first sight first: cut, a layer that draws in two never looks as if it drew in one. */
+function tellingColors(colors: readonly string[]) {
+  const pens = colors.filter(isPen), apart = pens.reduce<string[]>((kept, color) => (kept.every((known) => areFrankColors(known, color)) ? [...kept, color] : kept), []);
+  return [...new Set([...apart, ...pens, ...colors])].slice(0, 4);
+}
 const round = (value: number) => Math.round(value * 100) / 100;
 const pipes = (networks: readonly (NetworkCode | null)[]) => networks.flatMap((one) => (one === null || isAirNetwork(one) ? [] : [one]));
 const storable = (group: string) => id.safeParse(group).success && group.isWellFormed() && !group.includes("\0");
@@ -64,11 +70,12 @@ const storable = (group: string) => id.safeParse(group).success && group.isWellF
 /** The answers a reading took: the network it measured a pen, or its unnamed strokes, as; or a pen it left out. */
 function countedAnswers(groups: VectorPageReading["groups"], said: ReadonlyMap<string, VectorClass>): QuestionList["counted"] {
   return Object.fromEntries(groups.flatMap((group) => {
-    const answer = reviewAnswerSchema.safeParse(said.get(group.id));
+    // The answer of a whole layer is told as it was given, by the colour that took it (page-model.ts answersByGroup).
+    const id = group.tint && !said.has(group.id) ? `oc:${group.layer}` : group.id, answer = reviewAnswerSchema.safeParse(said.get(id));
     if (!answer.success) return [];
     // « Pas du tuyau » said of a wall changes nothing, and holds.
     const taken = group.source === "user" ? group.class ?? group.rest : group.class === null || isNetworkClass(group.class) ? null : "autre";
-    return taken === answer.data ? [[group.id, answer.data]] : [];
+    return taken === answer.data ? [[id, answer.data]] : [];
   }));
 }
 
@@ -130,7 +137,7 @@ function sheetWithin(model: PageModel, { questions, aside, strokes: runs }: Revi
   const list: QuestionList = {
     pens: [...kept].map((pen) => {
       const group = byId.get(pen)!, { colors, width, dash, layerName } = group;
-      return { id: pen, convention: cut(conventionOf(group), 400), colors: colors.slice(0, 4).map((color) => cut(color, 16)), width: round(width),
+      return { id: pen, convention: cut(conventionOf(group), 400), colors: tellingColors(colors).map((color) => cut(color, 16)), width: round(width),
         dash: dash === null ? null : cut(dash, 120), layer: layerName === null ? null : cut(layerName, 200), length_pt: round(group.visibleLength_pt) };
     }),
     questions: questions.flatMap((question) => {
@@ -140,7 +147,7 @@ function sheetWithin(model: PageModel, { questions, aside, strokes: runs }: Revi
     }),
     aside: aside.flatMap((pen) => (kept.has(pen.id) ? [{ ...pen, convention: cut(pen.convention, 400), reason: cut(pen.reason, 300), length_pt: round(pen.length_pt),
       ...(pen.existing && { existing: pen.existing.slice(0, SIGNS) }) }] : [])),
-    counted: Object.fromEntries(Object.entries(countedAnswers(groups, said)).filter(([pen]) => kept.has(pen))),
+    counted: Object.fromEntries(Object.entries(countedAnswers(groups, said)).filter(([pen]) => kept.has(pen) || !byId.has(pen))),
     read,
     left_out: ranked.length - kept.size,
   };

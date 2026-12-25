@@ -1,12 +1,14 @@
 import { NETWORK_CODES, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { boxContains, distance, distanceToSegment, MM_PER_POINT, SegmentIndex, type SegmentGrid, type Box, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { isMarked, isMeasuredNetwork, isModelSource, isNetworkClass, type GroupClass } from "@/lib/takeoff/vectors/classify";
+import { inkOf } from "@/lib/takeoff/vectors/label-pens";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
-import { axisPoint, pairOf, PARALLEL_COS, RailIndex, railsOf, type Pen, type Rail, type RailPair, type Strokes } from "@/lib/takeoff/vectors/tubes/rails";
+import { axisPoint, pairOf, RailIndex, railsOf, strokesAlong, strokesBetween, type Interval, type Pen, type Rail, type RailPair, type Strokes } from "@/lib/takeoff/vectors/tubes/rails";
 import { sizesDrawn, type DrawnWidth } from "@/lib/takeoff/vectors/tubes/drawn-sizes";
 import { chooseSizeSystems, fluidOf, GAP_MAX_PT, GAP_MIN_PT, isHalfTube, matchingPairs, OVERLAP_MIN_PT, readPipeDrawing, readPrintedNames, roundingOf, widthTolerance, type LabelledPair, type PrintedName, type SizedLabel } from "@/lib/takeoff/vectors/tubes/tube-labels";
 import type { Ring } from "@/lib/takeoff/vectors/tubes/rings";
+import { isBare, pensOfStrays, type Match } from "@/lib/takeoff/vectors/tubes/stray-pens";
 import type { SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
 
 /** What a label prints of a tube. */
@@ -38,9 +40,14 @@ export type Tube = Size & {
 
 /** A label and where its leader ends in a tube of its size. */
 export type TubeLanding = { label: SizedLabel; pen: number; outer: number; tip: Point };
+/** Two edges as wide apart as the label beside them prints, in another ink than its own. */
+export type StrayPipe = { label: LabelBlock; network: NetworkCode; outer: number; segment: Segment };
 export type TubeReading = {
   tubes: Tube[];
   landings: TubeLanding[];
+  /** The pens read on the word of labels of another ink alone, and what labels point at in such an ink, read in the end or not. */
+  strayPens: ReadonlySet<number>;
+  strays: StrayPipe[];
   pens: Array<{ pen: Pen; sizes: Size[] }>;
   /** The networks the labels of a pen share it between. */
   shared: ReadonlyMap<number, readonly NetworkCode[]>;
@@ -161,6 +168,22 @@ function castVotes(ballots: readonly Vote[][], said: ReadonlyMap<number, Readonl
   });
 }
 
+/** What the labels point at in another ink than theirs, whatever comes of it (tube-runs.ts `straysBeside`). `isRead`: the pens that proved to draw pipes. */
+function strayPipes(matches: readonly Match[], isRead: (pen: number) => boolean): Array<StrayPipe & { pair: RailPair }> {
+  // A label that prints a size alone carries what those of its ink name most.
+  const named = new Map<string | null, Map<NetworkCode, number>>();
+  for (const { label: { block } } of matches) if (block.label.network) named.set(inkOf(block), tally(named.get(inkOf(block)) ?? new Map(), block.label.network));
+  return matches.flatMap(({ label: { block }, outer, pairs, strays }) => {
+    const network = fluidOf(block) === null ? leading(named.get(inkOf(block)) ?? new Map<NetworkCode, number>())?.key ?? null : block.label.network;
+    // Where the label found its pipe, two edges with other strokes between them are the ground's.
+    const found = pairs.length > 0 || strays.some(({ pen }) => isRead(pen));
+    return network === null ? [] : strays.filter((stray) => !found || isBare(stray)).map((stray) => {
+      const pair = stray.pair as RailPair, from = axisPoint(pair, pair.from), to = axisPoint(pair, pair.to);
+      return { label: block, network, outer, pair, segment: { x0: from.x, y0: from.y, x1: to.x, y1: to.y } };
+    });
+  });
+}
+
 const SAID_LABELS_MIN = 3;
 
 /**
@@ -256,23 +279,7 @@ function readPenSizes(pens: readonly Pen[], labels: readonly SizedLabel[], votes
   return { sizes: result, shared };
 }
 
-/** Closer strokes are one drawn twice. */
-const HATCH_STEP_PT = 0.15;
-
 type Candidate = { pen: number; pair: RailPair; size: Size; error: number; length: number };
-
-/** How far across a rail strokes run along it, between two distances: one drawn twice counted once. */
-function strokesAlong({ x0, y0, ux, uy }: Rail, [from, to]: Interval, [low, high]: Interval, around: readonly Rail[]) {
-  const met: number[] = [];
-  for (const rail of around) {
-    if (Math.abs(rail.ux * ux + rail.uy * uy) < PARALLEL_COS) continue;
-    const across = ((rail.y0 + rail.y1) / 2 - y0) * ux - ((rail.x0 + rail.x1) / 2 - x0) * uy;
-    if (across < low || across > high || met.some((known) => Math.abs(known - across) < HATCH_STEP_PT)) continue;
-    const t0 = (rail.x0 - x0) * ux + (rail.y0 - y0) * uy, t1 = (rail.x1 - x0) * ux + (rail.y1 - y0) * uy;
-    if (Math.min(to, Math.max(t0, t1)) - Math.max(from, Math.min(t0, t1)) >= 0.7 * (to - from)) met.push(across);
-  }
-  return met;
-}
 
 /** Within the width of a small tube on both sides, more strokes than two of them would have. */
 const HATCH_MM = 20, HATCH_STROKES = 7;
@@ -305,8 +312,8 @@ const LADDER_STROKES = 8;
  * Between its edges a tube has its axis at most: with three strokes along it, a pair is a hatch or a jacket. With fewer,
  * it is one of a hatch when the strokes go on at the same step past its edges.
  */
-function isHatched({ a, gap, from, to }: RailPair, around: readonly Rail[], index: RailIndex, aside: number) {
-  const between = strokesAlong(a, [from, to], gap > 0 ? [HATCH_STEP_PT, gap - HATCH_STEP_PT] : [gap + HATCH_STEP_PT, -HATCH_STEP_PT], around).length;
+function isHatched(pair: RailPair, around: readonly Rail[], index: RailIndex, aside: number) {
+  const { a, gap, from, to } = pair, between = strokesBetween(pair, around).length;
   if (between >= 3) return true;
   const step = gap / (between + 1), middle = (from + to) / 2;
   const goesOn = (by: number) => strokesAlong(a, [from, to], [by - aside, by + aside],
@@ -435,7 +442,6 @@ function withoutJackets(candidates: readonly Candidate[]) {
   });
 }
 
-type Interval = readonly [number, number];
 function freeParts(taken: readonly Interval[] | undefined, from: number, to: number): Interval[] {
   let parts: Interval[] = [[from, to]];
   for (const [start, end] of taken ?? []) {
@@ -702,15 +708,21 @@ export function readTubes(input: {
   printedNetworks(names, strokes.pens).forEach((network, pen) => { if (!denied.has(pen)) said.set(pen, new Set([network])); });
   if (!labels.length && !said.size) return null;
   const { systems } = chooseSizeSystems(labels, denominator, strokes.grid);
-  const votes = castVotes(labels.flatMap((label): Vote[][] => {
-    const match = matchingPairs(label, systems.of(label), denominator, strokes.grid);
-    // One vote per pen: a label's leaders may cross several strokes of its tube.
-    const pairs = match?.pairs.filter(({ pen }) => !denied.has(pen)) ?? [];
-    return match && pairs.length ? [[...new Map(pairs.map((pair) => [pair.pen, pair])).values()].map((pair) => ({ pen: pair.pen, outer: match.outer, label, pair }))] : [];
-  }), said);
+  const mm = MM_PER_POINT * denominator, rounding = roundingOf(denominator, strokes.grid);
+  const matches = labels.flatMap((label): Match[] => {
+    const match = matchingPairs(label, systems.of(label), denominator, strokes.grid), isAllowed = ({ pen }: LabelledPair) => !denied.has(pen);
+    return match ? [{ label, outer: match.outer, pairs: match.pairs.filter(isAllowed), strays: match.strays.filter(isAllowed) }] : [];
+  });
+  // A member's answer opens such a pen too, not the name of its layer, where kerbs are drawn as well; never the ink of other labels.
+  const answered = strokes.penOfStyle.filter((pen, style) => pen >= 0 && ["user", "document"].includes(input.classes?.[input.model.groupOf[style]]?.source ?? ""));
+  const inks = new Set(labels.flatMap(({ block, strays }) => (strays ? [inkOf(block)] : [])));
+  const strayPens = new Set([...answered, ...pensOfStrays(matches, strokes.pens)]
+    .filter((pen) => !inks.has(strokes.pens[pen].color)));
+  // One vote per pen: a label's leaders may cross several strokes of its tube.
+  const votes = castVotes(matches.map(({ label, outer, pairs, strays }): Vote[] =>
+    [...new Map([...pairs, ...strays.filter(({ pen }) => strayPens.has(pen))].map((pair) => [pair.pen, pair])).values()].map((pair) => ({ pen: pair.pen, outer, label, pair }))), said);
   const votedPens = new Set([...votes.map(({ pen }) => pen), ...said.keys()]);
   if (!votedPens.size) return null;
-  const mm = MM_PER_POINT * denominator, rounding = roundingOf(denominator, strokes.grid);
   const axes = railsOf(strokes, votedPens, true), rails = new Map([...railsOf(strokes, votedPens)].map(([pen, index]) => [pen, withoutHatches(index, mm)]));
   // Does this office draw the axis of its tubes? Then a pair without one is no tube.
   const known = votes.filter(({ pen, pair }) => pair.pair && !strokes.pens[pen].neutral);
@@ -720,15 +732,13 @@ export function readTubes(input: {
     || drawsAxes([...said.keys()].filter((pen) => !strokes.pens[pen].neutral).map((pen) => ({ edges: rails.get(pen)!.rails, tubes: drawn(pen) })), mm));
   const { sizes, shared } = readPenSizes(strokes.pens, labels, votes, systems, said, axisDrawn ? drawn : null, rounding);
   let candidates = [...sizes].flatMap(([pen, own]) => pairRails(pen, own, rails.get(pen)!, axisDrawn ? axes.get(pen)! : null, denominator, rounding));
-  if (input.excluded?.length) {
-    candidates = candidates.filter(({ pair }) => {
-      const middle = axisPoint(pair, (pair.from + pair.to) / 2);
-      return !input.excluded!.some((box) => boxContains(box, middle));
-    });
-  }
+  const isExcluded = (pair: RailPair) => input.excluded?.some((box) => boxContains(box, axisPoint(pair, (pair.from + pair.to) / 2))) ?? false;
+  if (input.excluded?.length) candidates = candidates.filter(({ pair }) => !isExcluded(pair));
   candidates = withoutJackets(candidates);
   const spaces = spacesBetween(candidates, votes.map(({ pair }) => pair.pair), labels.some(({ block }) => block.label.insulated));
-  const tubes = withoutCrumbs(assignRails(candidates, strokes.pens, rails, spaces, mm), mm);
+  const tubes = withoutCrumbs(assignRails(candidates, strokes.pens, rails, spaces, mm), mm), byOwn = new Set(matches.flatMap(({ pairs }) => pairs.map(({ pen }) => pen)));
   return { tubes: [...tubes, ...bridgeTubes(tubes, ({ pen }) => axes.get(pen)!, rings, { strokes, texts: input.model.extraction.texts }, mm)],
-    landings: votes.map(({ label, pen, outer, pair }) => ({ label, pen, outer, tip: pair.tip })), pens: [...sizes].map(([pen, own]) => ({ pen: strokes.pens[pen], sizes: own })), shared, labels, axisDrawn, strokes, rings };
+    landings: votes.map(({ label, pen, outer, pair }) => ({ label, pen, outer, tip: pair.tip })),
+    strayPens: new Set([...strayPens].filter((pen) => !said.has(pen) && !byOwn.has(pen))),
+    strays: strayPipes(matches, (pen) => strayPens.has(pen)).filter(({ pair }) => !isExcluded(pair)), pens: [...sizes].map(([pen, own]) => ({ pen: strokes.pens[pen], sizes: own })), shared, labels, axisDrawn, strokes, rings };
 }

@@ -1,4 +1,4 @@
-import { measureTubes, runsBesideTubes } from "@/lib/takeoff/vectors/tubes/tube-runs";
+import { measureTubes, runsBesideTubes, straysBeside } from "@/lib/takeoff/vectors/tubes/tube-runs";
 import { retainedExistingSegments } from "./retained-existing";
 import { attachBareSizes } from "@/lib/takeoff/vectors/bare-sizes";
 import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
@@ -189,10 +189,11 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // where it runs beside the first (hot-water-returns.ts), the small strokes that touch no pipe (loose-pieces.ts). A length so
 // held keeps its insulation, held with it.
 // 33: where the pipes are drawn at their true width, a label looks for its two edges in its own ink where the page writes its labels
-// so, then in one that draws almost nothing else there (tubes/tube-labels.ts); clay is as wide as its maker says, concrete as the
-// page draws it (tubes/outer-diameters.ts). A passage longer than a manhole, which may be the ground between two works, waits for
-// review unless the name of the pipe fills it (tubes/read-tubes.ts), as does what the pipes leave of a stroke, the end of a branch
-// at its manhole and small strokes whose ink touches (tubes/tube-runs.ts).
+// so. In an ink that writes none, they are a pipe where the labels that find none in theirs mostly point at it, else held
+// (tubes/read-tubes.ts); clay is as wide as its maker says, concrete as the page draws it (tubes/outer-diameters.ts). A passage
+// longer than a manhole, which may be the ground between two works, waits for review unless the name of the pipe fills it
+// (tubes/read-tubes.ts), as does what the pipes leave of a stroke, the end of a branch at its manhole and small strokes whose ink
+// touches (tubes/tube-runs.ts).
 // Also in 33: an arrow drawn as the others of its sheet is no pipe, whatever its ends touch (riser-arrows.ts).
 export const MEASURE_RULE_VERSION = 33;
 
@@ -641,7 +642,9 @@ export function measureNetworks(input: {
   const beside = byWidth && runsBesideTubes(strokeRuns.map((run, id) => ({ run, styles: runs[origins[id]].styles, pipe: runs[origins[id]].drawnSize != null })), byWidth, input.denominator as number);
   if (beside) excluded += beside.dropped;
   // The small pieces that touch no pipe, neither a new one nor what is there already, are to be checked (loose-pieces.ts).
-  const allRuns = byWidth && beside ? [...byWidth.runs, ...beside.runs] : strokeRuns;
+  const drawnRuns = byWidth && beside ? [...byWidth.runs, ...beside.runs] : strokeRuns;
+  // What a label points at in an ink that writes none is told where nothing else is read.
+  const allRuns = byWidth ? [...drawnRuns, ...straysBeside(byWidth.strays, drawnRuns, input.denominator as number)] : drawnRuns;
   const isAside = (id: number) => (retained.has(id) || faded.has(model.segmentStyle[id]) || isMarked(classes[model.segmentGroup[id]])) && !model.segmentNearWhite[id];
   const aside = retained.size > 0 || faded.size > 0 || classes.some(isMarked) ? model.segments.filter((_, id) => isAside(id)) : [];
   const loose = loosePieces(allRuns, width, input.denominator, aside);

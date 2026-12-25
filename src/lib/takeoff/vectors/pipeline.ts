@@ -9,7 +9,7 @@ import { LEGEND_RULE_VERSION, networksJoin, readLegend, type PageLegend } from "
 import { classifyByLabels, measureNetworks, type NetworkMeasure, type ReviewExtent } from "@/lib/takeoff/vectors/measure";
 import { namePageCodes } from "@/lib/takeoff/vectors/page-codes";
 import { isRasterExtraction, isScannedPage } from "@/lib/takeoff/vectors/page-images";
-import { buildPageModel, pageStrokes, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
+import { answersByGroup, buildPageModel, pageStrokes, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import { readPageScale, scaleProvenByPipes, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { ZoneSheet } from "../sheet-zones";
@@ -154,13 +154,14 @@ export function readVectorPage(extraction: VectorPageExtraction, options: ReadOp
  * Keep the model and the inputs that precede decisions. The index of its strokes
  * lives only for the reading, never across an asynchronous classifier call.
  */
-export function prepareVectorPage(extraction: VectorPageExtraction, options: ReadOptions = {}) {
-  const clock = options.clock ?? (() => performance.now());
+export function prepareVectorPage(extraction: VectorPageExtraction, given: ReadOptions = {}) {
+  const clock = given.clock ?? (() => performance.now());
   const startedAt = clock();
   // Large plans can have hundreds of thousands of strokes but only a
   // few eligible networks. Keep hand-picked measurements sparse.
-  const named = new Set([options.correspondences, options.decisions, options.card].flatMap((answers) => [...answers?.keys() ?? []]));
+  const { correspondences, decisions: classified, card } = given, named = new Set([correspondences, classified, card].flatMap((answers) => [...answers?.keys() ?? []]));
   const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000, named });
+  const options: ReadOptions = { ...given, correspondences: correspondences && answersByGroup(model, correspondences), decisions: classified && answersByGroup(model, classified), card: card && answersByGroup(model, card) };
   const index = pageStrokes(model);
   const context = pageContext(model, options, index), page = classifyPage(context, options);
   // Count both local passes before rounding, leaving the classifier's wait out.
@@ -194,7 +195,7 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
     const { groups, networks } = measureDrawing(classifyPage(context, options), options, index);
     return { groups, networks };
   };
-  return { before: read(before), after: read(after) };
+  return { before: read(answersByGroup(model, before)), after: read(answersByGroup(model, after)) };
 }
 
 /** The risers of a page whose labels prove that its pipes are drawn at their true width (tubes/risers.ts); none elsewhere. */
