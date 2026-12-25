@@ -8,6 +8,39 @@ import { PIPE_NETWORK_CODES } from "@/lib/takeoff/trade-keys";
  * SHEET_CARD.promptVersion.
  */
 
+/** The codes a network is said with, and what a plan calls them. */
+export const NETWORK_CODES_BRIEF = `Eau du bâtiment (plomberie) :
+- EF : eau froide. On lit souvent EF, EFS, AEP, eau potable, alimentation générale, eau froide d’arrosage.
+- EFA : eau froide adoucie. EFA, EF adoucie, sortie d’adoucisseur.
+- ECS : eau chaude sanitaire. ECS, eau chaude des lavabos, douches, éviers.
+- RECS : retour (bouclage) d’eau chaude sanitaire. Bouclage, BECS, RECS, recyclage, retour ECS.
+
+Évacuations (écoulement gravitaire, gros diamètres, pentes) :
+- EU : eaux usées. EU, eaux ménagères : lavabo, douche, évier, siphon de sol.
+- EV : eaux vannes. EV : WC et urinoirs.
+- EUV : eaux usées et vannes dans un même tuyau. EU/EV, EU-EV, EU+EV, UNI ou unitaire, collecteur, chute unique.
+- EUG : eaux usées grasses. EG de cuisine, eaux grasses, vers bac à graisse.
+- EUH : eaux usées hydrocarbures. Parking, vers séparateur à hydrocarbures.
+- EUR : eaux usées relevées (refoulement). Sortie de pompe de relevage.
+- EP : eaux pluviales. EP, descente, DEP, chéneau, toiture.
+- COND : condensats. Condensats de climatiseurs ou de chaudière.
+- VP : ventilation primaire. Prolongement d’une chute jusqu’en toiture (de l’air, mais c’est un tuyau d’évacuation).
+
+Chauffage et froid (l’eau tourne en boucle : un départ et un retour) :
+- HW-S : chauffage, départ (aller). CH départ, aller, souvent rouge.
+- HW-R : chauffage, retour. CH retour, souvent bleu.
+- HW : chauffage, départ et retour confondus. Le même trait pour les deux, ou un sens qu’on ne peut pas dire ; vers les radiateurs, plancher chauffant ; réseau réversible chaud/froid (« change over »), faute de code propre.
+- CHW-S, CHW-R, CHW : eau glacée, départ, retour, confondus. EG, eau glacée, climatisation à eau.
+- GLY-S, GLY-R, GLY : eau glycolée, départ, retour, confondus. Glycol, capteurs, groupe extérieur.
+- HRC-S, HRC-R, HRC : récupération de chaleur, départ, retour, confondus. Boucle de récupération.
+- CW-S, CW-R, CW : eau de condensation (tour, dry), départ, retour, confondus. Tour de refroidissement, dry-cooler.
+
+Gaz et incendie :
+- GAZ : gaz.
+- CS : colonne sèche.
+- RIA : robinets d’incendie armés.
+- SPK : sprinkler.`;
+
 /** The brief lists the networks one by one: card-prompt.test.ts says when one is missing. */
 export const CARD_BRIEF = `MergeOne lit des plans PDF de plomberie et de chauffage et mesure les longueurs de tuyau par réseau. Le lecteur mesure par la géométrie. Ses règles laissent des stylos sans réseau : tu regardes la feuille ENTIÈRE avant la mesure, et tu dis ce que dessine chacun des stylos demandés. Un stylo réunit les traits d’une même couleur, épaisseur et tiret, ou d’un même calque.
 
@@ -38,37 +71,7 @@ Regarde TOUTES les images, d’abord la feuille entière et la légende, puis le
 
 Réponds avec ces codes, et eux seuls. Majuscules et tirets exactement comme ici.
 
-Eau du bâtiment (plomberie) :
-- EF : eau froide. On lit souvent EF, EFS, AEP, eau potable, alimentation générale, eau froide d’arrosage.
-- EFA : eau froide adoucie. EFA, EF adoucie, sortie d’adoucisseur.
-- ECS : eau chaude sanitaire. ECS, eau chaude des lavabos, douches, éviers.
-- RECS : retour (bouclage) d’eau chaude sanitaire. Bouclage, BECS, RECS, recyclage, retour ECS.
-
-Évacuations (écoulement gravitaire, gros diamètres, pentes) :
-- EU : eaux usées. EU, eaux ménagères : lavabo, douche, évier, siphon de sol.
-- EV : eaux vannes. EV : WC et urinoirs.
-- EUV : eaux usées et vannes dans un même tuyau. EU/EV, EU-EV, EU+EV, UNI ou unitaire, collecteur, chute unique.
-- EUG : eaux usées grasses. EG de cuisine, eaux grasses, vers bac à graisse.
-- EUH : eaux usées hydrocarbures. Parking, vers séparateur à hydrocarbures.
-- EUR : eaux usées relevées (refoulement). Sortie de pompe de relevage.
-- EP : eaux pluviales. EP, descente, DEP, chéneau, toiture.
-- COND : condensats. Condensats de climatiseurs ou de chaudière.
-- VP : ventilation primaire. Prolongement d’une chute jusqu’en toiture (de l’air, mais c’est un tuyau d’évacuation).
-
-Chauffage et froid (l’eau tourne en boucle : un départ et un retour) :
-- HW-S : chauffage, départ (aller). CH départ, aller, souvent rouge.
-- HW-R : chauffage, retour. CH retour, souvent bleu.
-- HW : chauffage, départ et retour confondus. Le même trait pour les deux, ou un sens qu’on ne peut pas dire ; vers les radiateurs, plancher chauffant ; réseau réversible chaud/froid (« change over »), faute de code propre.
-- CHW-S, CHW-R, CHW : eau glacée, départ, retour, confondus. EG, eau glacée, climatisation à eau.
-- GLY-S, GLY-R, GLY : eau glycolée, départ, retour, confondus. Glycol, capteurs, groupe extérieur.
-- HRC-S, HRC-R, HRC : récupération de chaleur, départ, retour, confondus. Boucle de récupération.
-- CW-S, CW-R, CW : eau de condensation (tour, dry), départ, retour, confondus. Tour de refroidissement, dry-cooler.
-
-Gaz et incendie :
-- GAZ : gaz.
-- CS : colonne sèche.
-- RIA : robinets d’incendie armés.
-- SPK : sprinkler.
+${NETWORK_CODES_BRIEF}
 
 \`autre\` : mur, cloison, reste de l’architecture, mobilier, cotation, texte même dessiné, hachure, cadre, cartouche, ligne de rappel, symbole, équipement, appareil et le serpentin ou la boucle dessiné dedans (radiateur, panneau rayonnant), calorifuge, tuyau tracé seulement dans un schéma de principe hors échelle, à côté du plan (un « plan de principe » est un plan), gaine d’air, fluide absent de la liste (liaison frigorifique, air comprimé, eau mitigée). Aucun mètre n’en est compté.
 

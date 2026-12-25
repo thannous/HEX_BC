@@ -1,6 +1,6 @@
 import "server-only";
 
-import { PDF_CROP_LIMITS, renderPdfPages, type PdfCropImage } from "@/lib/pdf/page-render-server";
+import { PDF_CROP_LIMITS, renderPdfPages, type PdfCropImage, type PdfCropOverlay } from "@/lib/pdf/page-render-server";
 import type { Box } from "@/lib/takeoff/vectors/geometry";
 import type { PageSize, TilePicture } from "./grid";
 import { OBJECT_READER } from "./reader";
@@ -16,9 +16,9 @@ export const OBJECT_RENDER_LIMITS = { maxInputBytes: 128 * 1024 * 1024, maxPages
  * `masks` in points of the displayed page. `droppedImages` above 0: the page embeds an image that could not be drawn,
  * anywhere on it, so no zone of the page may be read as empty (`zoneState`).
  */
-export async function drawPictures(pdf: Uint8Array, page: number, pictures: ReadonlyArray<{ picture: Pick<TilePicture, "box" | "frame" | "scale">; code?: string; parts?: readonly Box[] }>,
+export async function drawPictures(pdf: Uint8Array, page: number, pictures: ReadonlyArray<{ picture: Pick<TilePicture, "box" | "frame" | "scale">; code?: string; parts?: readonly Box[]; overlay?: PdfCropOverlay }>,
   masks: readonly Box[]) {
-  const crops = pictures.map(({ picture: { box, frame, scale }, code, parts }) => ({ box, frame, scale, ...(code ? { code } : {}), ...(parts ? { parts: [...parts] } : {}) }));
+  const crops = pictures.map(({ picture: { box, frame, scale }, code, parts, overlay }) => ({ box, frame, scale, ...(code ? { code } : {}), ...(parts ? { parts: [...parts] } : {}), ...(overlay && { overlay }) }));
   const images: PdfCropImage[] = [];
   let droppedImages = 0;
   for (let from = 0; from < crops.length; from += PDF_CROP_LIMITS.count) {
