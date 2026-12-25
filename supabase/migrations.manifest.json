@@ -592,6 +592,7 @@
     "20261224092000_radar_scope_triggers_read_once.sql": "38c932874a066ac7870ca0c8ed21474d47c6108c5010c6f5167ec0b2ef4e993f",
     "20261224094000_insert_between_estimate_rows.sql": "fdff2ab8c9370434630c54b7656caa8e4d2d65a8a108b3b32ff74fb521ac148a",
     "20261224155000_takeoff_sheet_looks.sql": "999b6ac03662897a3d9751a2f0dc1e2e33e8ca699944c248111aa181e04fb8f9",
-    "20261224204500_takeoff_access_follows_company_roles.sql": "814258c3fcb9df21d42a76b4b8b538c8c82ea2bdac8814e56b9b35f77df19ca4"
+    "20261224204500_takeoff_access_follows_company_roles.sql": "814258c3fcb9df21d42a76b4b8b538c8c82ea2bdac8814e56b9b35f77df19ca4",
+    "20261224214000_plan_access_follows_company_roles.sql": "7fc1a676571c524cec70cbaf81fd336cd1e57650b184038b6b2d4392d41a879a"
   }
 }
