@@ -5,7 +5,7 @@ import { preparationMethod } from "@/lib/takeoff/preparation-method";
 
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { DirectChoices } from "./direct-choices";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import useSWR from "swr";
 
@@ -34,6 +34,9 @@ import { TakeoffPreparationHandAnalysis } from "./TakeoffPreparationHandAnalysis
 import { TakeoffPreparationPage, type TakeoffAssistancePlace, type TakeoffPageMissing,
   type TakeoffPreparationPageProps } from "./TakeoffPreparationPage";
 import { useTakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
+
+// Loaded only where the company has it. Without its code there is no offer, and the launch goes on.
+const SheetCardOffer = lazy(() => import("./sheet-look/SheetCardOffer").then(module => ({ default: module.SheetCardOffer }), () => ({ default: () => null })));
 
 const PLAN_STATE_LABELS: Record<RelaunchPlanState, string> = {
   analysed: describeTakeoffRequestUnitState({ state: "succeeded", retryAt: null }, null),
@@ -501,6 +504,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
       } : undefined}
     assistance={assistance} profiles={profiles} triage={triage} triageDisabled={locked || saveState === "error"}
     aiSettings={preparationAiRow({ ...paymentProps, notice: payer, ceiling: ceiling.field })}
+    beforeLaunch={support.sheetCard && <Suspense><SheetCardOffer projectId={projectId} preparation={effective} sources={displayedSources} takeoffRunning={Boolean(launchWaiting?.running)} /></Suspense>}
     newAnalysis={record?.confirmedAt && !briefConfirmation ? <div className="space-y-1">
       <Button type="button" variant="outline" size="sm" disabled={locked || saveState === "saving"} onClick={() => void prepareNewAnalysis()}>Préparer une nouvelle analyse</Button>
       <p className="text-xs text-muted-foreground">Conserve vos réponses.</p>

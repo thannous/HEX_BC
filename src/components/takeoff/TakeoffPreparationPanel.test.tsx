@@ -36,12 +36,15 @@ vi.mock("@/lib/takeoff/client", async (importOriginal) => ({
   fetchPlanSetsForProject: async () => [],
 }));
 
+const sheetLooks = vi.hoisted(() => ({ fetchSheetLooks: vi.fn(), previewSheetCards: vi.fn(), launchSheetCard: vi.fn() }));
+vi.mock("@/lib/takeoff/sheet-look/client", () => sheetLooks);
+
 // Each part of the panel's one read has its own mock, as each part fails on its own on the server.
-const actions = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), confirm: vi.fn(), assist: vi.fn(), profiles: vi.fn(), saveProfile: vi.fn(), preview: vi.fn(), triageAvailability: vi.fn(), chatGpt: vi.fn(), triage: vi.fn() }));
+const actions = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), confirm: vi.fn(), assist: vi.fn(), profiles: vi.fn(), saveProfile: vi.fn(), preview: vi.fn(), triageAvailability: vi.fn(), chatGpt: vi.fn(), sheetCard: vi.fn(), triage: vi.fn() }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({
   loadTakeoffPreparationPanelAction: async (projectId: string) => {
     const [preparation, profiles, pageTriage, chatGpt] = await Promise.all([actions.load(projectId), actions.profiles(), actions.triageAvailability(projectId), actions.chatGpt()]);
-    return { preparation, profiles, pageTriage, chatGpt };
+    return { preparation, profiles, pageTriage, chatGpt, sheetCard: actions.sheetCard() };
   },
   loadTakeoffExecutionPreviewAction: actions.chatGpt,
   saveTakeoffPreparationAction: actions.save,
@@ -90,6 +93,8 @@ beforeEach(() => {
   storedConfirmedAt = null;
   availableSources = [SOURCE];
   actions.chatGpt.mockResolvedValue(null);
+  actions.sheetCard.mockReturnValue(false);
+  for (const mock of Object.values(sheetLooks)) mock.mockReset();
   actions.load.mockImplementation(async () => success(state()));
   actions.save.mockImplementation(async ({ draft, expectedRevision }) => {
     if (expectedRevision !== storedRevision) throw new Error("La préparation a changé.");
@@ -665,6 +670,108 @@ describe("TakeoffPreparationPanel", () => {
     await waitFor(() => expect(registered()).resolves.not.toThrow());
     validate();
     await waitFor(() => expect(launchButton()).toBeEnabled());
+  });
+});
+
+describe("the AI card of a sheet, before the launch", () => {
+  const offer = () => screen.queryByRole("button", { name: /^Fiche de l’IA/ });
+
+  it("draws and reads nothing where the company does not have it", async () => {
+    render(<SWRConfig value={{ provider: () => new Map() }}><TakeoffPreparationPanel {...props} onLaunch={vi.fn()} /></SWRConfig>);
+    await steps();
+    validate();
+    expect(launchButton()).toBeEnabled();
+    // Its code would have come by now: the other cases wait for it.
+    await act(async () => { await import("./sheet-look/SheetCardOffer"); });
+    expect(offer()).toBeNull();
+    expect(sheetLooks.fetchSheetLooks).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["none was asked", [], null],
+    ["one is under way", [{ id: PREDECESSOR_ID, planFileId: SOURCE.document_id, page: 1, state: "sent", failure: null, named: null, held: null, costEuroCents: null, finishedAt: null }], null],
+    ["its price is being computed", [], () => new Promise(() => undefined)],
+    ["its price could not be computed", [], () => Promise.reject(new Error("offline"))],
+  ] as const)("never holds the launch: %s", async (_state, looks, price) => {
+    actions.sheetCard.mockReturnValue(true);
+    sheetLooks.fetchSheetLooks.mockResolvedValue(looks);
+    const onLaunch = vi.fn().mockResolvedValue(undefined);
+    render(<SWRConfig value={{ provider: () => new Map() }}><TakeoffPreparationPanel {...props} onLaunch={onLaunch} /></SWRConfig>);
+    await steps();
+    expect(offer()).toBeNull();
+    validate();
+    const line = await screen.findByRole("button", { name: /^Fiche de l’IA/ });
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    if (price) {
+      sheetLooks.previewSheetCards.mockImplementation(price);
+      fireEvent.click(line);
+      fireEvent.click(await screen.findByRole("button", { name: "Voir le prix" }));
+      expect(sheetLooks.previewSheetCards).toHaveBeenCalledOnce();
+    }
+    expect(launchButton()).toBeEnabled();
+    fireEvent.click(launchButton());
+    await waitFor(() => expect(onLaunch).toHaveBeenCalledOnce());
+  });
+
+  it("keeps what is under way when the person goes back a step", async () => {
+    actions.sheetCard.mockReturnValue(true);
+    sheetLooks.fetchSheetLooks.mockResolvedValue([]);
+    sheetLooks.previewSheetCards.mockReturnValue(new Promise(() => undefined));
+    render(<SWRConfig value={{ provider: () => new Map() }}><TakeoffPreparationPanel {...props} onLaunch={vi.fn()} /></SWRConfig>);
+    await steps();
+    expect(sheetLooks.fetchSheetLooks).not.toHaveBeenCalled();
+    openStep("Vérifier et lancer");
+    fireEvent.click(await screen.findByRole("button", { name: /^Fiche de l’IA/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Voir le prix" }));
+    openStep("Plans et périmètre");
+    expect(offer()).toBeNull();
+    openStep("Vérifier et lancer");
+    expect(screen.getByRole("button", { name: /^Calcul du prix/ })).toBeVisible();
+    expect(sheetLooks.previewSheetCards).toHaveBeenCalledOnce();
+  });
+
+  it("offers only the plans this launch reads", async () => {
+    actions.sheetCard.mockReturnValue(true);
+    sheetLooks.fetchSheetLooks.mockResolvedValue([]);
+    stored.sources = availableSources = [SOURCE, SECOND_PLAN];
+    render(<SWRConfig value={{ provider: () => new Map() }}><TakeoffPreparationPanel {...props} planChoice="required" relaunchPlans={{ ...relaunchPlans, defaultIds: [SECOND_PLAN.document_id] }} onLaunch={vi.fn()} /></SWRConfig>);
+    await steps();
+    openStep("Vérifier et lancer");
+    fireEvent.click(await screen.findByRole("button", { name: /^Fiche de l’IA/ }));
+    expect(within(screen.getByRole("list", { name: "Feuilles" })).getAllByRole("listitem").map((sheet) => sheet.textContent)).toEqual(["Plan plomberie R+2"]);
+  });
+
+  it("says that the card is for the next launch while a takeoff runs", async () => {
+    actions.sheetCard.mockReturnValue(true);
+    sheetLooks.fetchSheetLooks.mockResolvedValue([{ id: PREDECESSOR_ID, planFileId: SOURCE.document_id, page: 1, state: "sent", failure: null, named: null, held: null, costEuroCents: null, finishedAt: null }]);
+    render(<SWRConfig value={{ provider: () => new Map() }}><TakeoffPreparationPanel {...props} onLaunch={vi.fn()} launchDisabled
+      launchWaiting={{ label: "En cours", itemList: false, reason: null, running: { progress: null } }} /></SWRConfig>);
+    await steps();
+    openStep("Vérifier et lancer");
+    expect(await screen.findByText(/La fiche servira au prochain métré/)).toBeVisible();
+  });
+
+  it("asks for its code only where the company has it, and launches without it when it does not come", async () => {
+    vi.resetModules();
+    const code = vi.fn(() => { throw new Error("offline"); });
+    vi.doMock("./sheet-look/SheetCardOffer", code);
+    try {
+      const { TakeoffPreparationPanel: Panel } = await import("./TakeoffPreparationPanel");
+      for (const offered of [false, true]) {
+        actions.sheetCard.mockReturnValue(offered);
+        render(<SWRConfig value={{ provider: () => new Map() }}><Panel {...props} onLaunch={vi.fn()} /></SWRConfig>);
+        await steps();
+        validate();
+        if (!offered) expect(code).not.toHaveBeenCalled();
+        // The panel asked for it just now: it hears in here that it does not come.
+        else await act(() => expect(import("./sheet-look/SheetCardOffer")).rejects.toThrow());
+        expect(launchButton()).toBeEnabled();
+        cleanup();
+      }
+    } finally {
+      vi.doUnmock("./sheet-look/SheetCardOffer");
+      vi.resetModules();
+    }
   });
 });
 
