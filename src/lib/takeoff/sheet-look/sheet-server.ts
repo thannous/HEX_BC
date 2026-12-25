@@ -17,7 +17,8 @@ import type { SheetCardHold } from "./contracts";
 
 type SheetAt = { planFileId: string; page: number };
 /** `isLeftOut`: whether the takeoff would leave out the sheet, whole or in part, by the preparation as it is saved when asked. */
-export type CardSheet = { pdf: Uint8Array; sha256: string; card: CardPlan; isLeftOut: () => Promise<boolean> };
+type WholeSheet = { pdf: Uint8Array; sha256: string; isLeftOut: () => Promise<boolean> };
+export type CardSheet = WholeSheet & { card: CardPlan };
 type OpenedPlan = { pdf: Uint8Array; sha256: string; fileName: string };
 /** The plans of one gesture: each is downloaded once, whatever its sheets. */
 export type OpenedPlans = Map<string, Promise<OpenedPlan | null>>;
@@ -58,18 +59,24 @@ async function preparationOf({ context, project }: Pick<SheetLookAccess, "contex
   return { preparation, plan, sheet, leftOut };
 }
 
-/**
- * A sheet read as its takeoff would read it, and what its card would ask, or why it has none. The plan is read on this machine:
- * nothing is sent, nothing is written.
- */
-export async function openSheetForCard(access: SheetLookAccess, at: SheetAt, plans: OpenedPlans = new Map()): Promise<CardSheet | Exclude<SheetCardHold, "masked" | "over_company_maximum">> {
-  const { planFileId, page } = at, opening = plans.get(planFileId) ?? openPlan(access, planFileId);
+/** A sheet that may be shown whole, with its plan as the preparation has it today, or « left_out ». Nothing is sent, nothing is written. */
+export async function openWholeSheet(access: SheetLookAccess, at: SheetAt, plans: OpenedPlans = new Map()): Promise<WholeSheet & Pick<Awaited<ReturnType<typeof preparationOf>>, "preparation" | "plan" | "sheet"> | "left_out"> {
+  const { planFileId } = at, opening = plans.get(planFileId) ?? openPlan(access, planFileId);
   plans.set(planFileId, opening);
   const opened = await opening;
   if (!opened) return "left_out";
-  const { pdf, sha256 } = opened, { preparation, plan, sheet, leftOut } = await preparationOf(access, at, opened);
+  const { leftOut, ...prepared } = await preparationOf(access, at, opened);
   if (leftOut) return "left_out";
+  // Asked once the request is answered: with the server's rights, the member's session may be over by then.
+  const later = { project: access.project, context: { ...access.context, supabase: access.service } };
+  return { pdf: opened.pdf, sha256: opened.sha256, ...prepared, isLeftOut: async () => (await preparationOf(later, at, opened)).leftOut };
+}
 
+/** A sheet read as its takeoff would read it, and what its card would ask, or why it has none. The plan is read on this machine. */
+export async function openSheetForCard(access: SheetLookAccess, at: SheetAt, plans?: OpenedPlans): Promise<CardSheet | Exclude<SheetCardHold, "masked" | "over_company_maximum">> {
+  const { planFileId, page } = at, opened = await openWholeSheet(access, at, plans);
+  if (opened === "left_out") return opened;
+  const { pdf, sha256, isLeftOut, preparation, plan, sheet } = opened;
   const extraction = await extractVectorPage(pdf, page).catch((error: unknown) => {
     // The takeoff reads the page with the same limits: it will not have it either.
     if (error instanceof VectorExtractionError) return null;
@@ -82,8 +89,5 @@ export async function openSheetForCard(access: SheetLookAccess, at: SheetAt, pla
     ? preparationCalibration({ preparation: { ...preparation, sources: [plan] } }, planFileId, page) : null,
     ...(said?.size && { correspondences: said, correspondenceSource: "user" }) });
   const card = planCard(prepared, new Set(said?.keys()));
-  if (typeof card === "string") return card;
-  // Asked once the request is answered: with the server's rights, the member's session may be over by then.
-  const later = { project: access.project, context: { ...access.context, supabase: access.service } };
-  return { pdf, sha256, card, isLeftOut: async () => (await preparationOf(later, at, opened)).leftOut };
+  return typeof card === "string" ? card : { pdf, sha256, card, isLeftOut };
 }

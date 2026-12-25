@@ -23,5 +23,5 @@ export async function inDatabase<T>(call: () => PromiseLike<{ data: T; error: { 
     // Its answer, not a fault: asked again, it would be the same.
     if (sheetLookRefusal(error.message)) break;
   }
-  throw sheetLookFailure(failure, "La demande de fiche n’a pas pu être enregistrée. Réessayez : rien ne sera payé deux fois.");
+  throw sheetLookFailure(failure, "La demande n’a pas pu être enregistrée. Réessayez : rien ne sera payé deux fois.");
 }
