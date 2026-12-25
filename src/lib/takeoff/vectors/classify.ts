@@ -57,7 +57,7 @@ export type GroupClass = {
   legendReview?: LegendReviewReason;
   /** Networks the legend, or the layer, associates with the ink in review. */
   legendReviewNetworks?: NetworkCode[];
-  /** The layer has a word of status, but of a place or of works (« EU bâtiment existant »): asked, never set aside. */
+  /** The layer or the legend has a word of status, but of a place or of works (« EU bâtiment existant »), or a code that may mean something else (« EU DEP »): asked, never set aside. */
   unclearStatus?: true;
   /** A group left « à revoir » with what the classification proposes in words (TI-704 « hors_liste »). */
   proposal?: string;
@@ -199,13 +199,13 @@ export function isClassified(entry: GroupClass) {
 }
 
 export function classifyByKeywords(model: PageModel, legend: PageLegend): GroupClass[] {
-  const legendMatches = matchLegendGroups(legend, model);
+  const legendMatches = matchLegendGroups(legend, model), layers = model.extraction.layers.map(({ name }) => name);
   return model.groups.map((group, id) => {
     const none: GroupClass = { class: null, source: null, confidence: null, candidates: [] };
     if (group.hidden) return none;
     if (group.layer !== null) {
       const found = group.layerName ? classOfLayerName(group.layerName) : null;
-      const said = group.layerName && !group.nearWhite && (found === null || isNetworkClass(found)) ? statusOfLayer(group.layerName) : null;
+      const said = group.layerName && !group.nearWhite && (found === null || isNetworkClass(found)) ? statusOfLayer(group.layerName, layers) : null;
       if (said && (said.status === "out" || said.networks.some((network) => !isAirNetwork(network)))) {
         return { ...none, source: "keyword", legendReview: "non_project", legendReviewNetworks: said.networks, ...(said.status === "unclear" && { unclearStatus: true }) };
       }
@@ -215,7 +215,7 @@ export function classifyByKeywords(model: PageModel, legend: PageLegend): GroupC
     if (group.nearWhite || group.grey) return none;
     const entry = legendMatches[id];
     if (!entry) return none;
-    if (entry.review) return { ...none, source: "legend", legendReview: entry.review, legendReviewNetworks: entry.candidates };
+    if (entry.review) return { ...none, source: "legend", legendReview: entry.review, legendReviewNetworks: entry.candidates, ...(entry.asked && { unclearStatus: true }) };
     if (entry.network) return { class: entry.network, source: "legend", confidence: null, candidates: [] };
     return { ...none, candidates: entry.candidates };
   });

@@ -56,9 +56,9 @@ describe("a network drawn in the grey of the background", () => {
 
   describe("under or beside a new pipe in colour", () => {
     /** The background's grey and its symbols on one layer, and the new pipe on another. */
-    const under = (y = 300): Drawn => ({ color: GREY, layer: "EF EXI", lines: lines(y) }), above = (y: number, x1 = 667, width = 0.5): Drawn => ({ color: "#0060c0", width, layer: "EF", lines: lines(y, x1) });
+    const under = (y = 300): Drawn => ({ color: GREY, layer: "EF PLAN", lines: lines(y) }), above = (y: number, x1 = 667, width = 0.5): Drawn => ({ color: "#0060c0", width, layer: "EF", lines: lines(y, x1) });
     const label = [written("EF DN 40", 300, 298)];
-    const both = (one: Drawn, other: Drawn, texts = label) => measured(read([...proof, one, symbols("EF EXI", 500), other], texts))
+    const both = (one: Drawn, other: Drawn, texts = label) => measured(read([...proof, one, symbols("EF PLAN", 500), other], texts))
       .filter(([network, dn, metres]) => network === "EF" && !(dn === null && metres === 4)).sort((left, right) => left.length - right.length);
 
     it("leaves the new one counted, whichever is drawn first", () => {
@@ -160,7 +160,10 @@ describe("a layer that says its network is not to lay", () => {
 
   it.each([["EU HORS PROJET", "EU"], ["2-ZZ-RES-EU EXISTANT", "EU"], ["ZZ_EU_EXISTANT", "EU"], ["EAU FROIDE EXISTANTE", "EF"], ["PLB_EU_EXISTANT", "EU"], ["EU A DEPOSER", "EU"], ["EU CONSERVE", "EU"], ["XREF$0$EU HORS LOT 2", "EU"],
     ["EAU CHAUDE SANITAIRE EXISTANTE", "ECS"], ["EU PVC DN100 EXISTANT", "EU"], ["EU ENTERRE EXISTANT", "EU"], ["EU EXISTANT SOUS DALLAGE", "EU"],
-    ["EU ENTERREES EXISTANTES", "EU"], ["EU GRAVITAIRES EXISTANTES", "EU"], ["RESEAU ALIMENTATION EF EXISTANT", "EF"], ["ALIMENTATIONS EF EXISTANTES", "EF"]])(
+    ["EU ENTERREES EXISTANTES", "EU"], ["EU GRAVITAIRES EXISTANTES", "EU"], ["RESEAU ALIMENTATION EF EXISTANT", "EF"], ["ALIMENTATIONS EF EXISTANTES", "EF"],
+    // As offices shorten them, where the short word means nothing else.
+    ["EU_EXI", "EU"], ["ZZ_EU_EXI", "EU"], ["EXI-EU", "EU"], ["EAUX USEES EXI.", "EU"], ["EU_EXST", "EU"], ["EU EXISTING", "EU"], ["EU_DEMO", "EU"], ["EU_DEMOL", "EU"], ["EU_SUPPR", "EU"],
+    ["EU_CONSERV", "EU"], ["EU EXISTANT NON REMPLACE", "EU"], ["EU NON REMPLACE", "EU"], ["EU EXI SOUS DALLAGE", "EU"]])(
     "sets %s aside, with its reason and the network it names", (layer, network) => {
       expect(measured(read([pipe("EF", 200), pipe(layer, 400, "#a05000")]))).toEqual([["EF", null, 10]]);
       const { questions, aside } = plan(layer);
@@ -172,17 +175,39 @@ describe("a layer that says its network is not to lay", () => {
   it.each(["EU BATIMENT EXISTANT", "DEV EU EXISTANT", "EU ZZ EXISTANT", "EU EXISTANT BATIMENT B", "EF DEPOSE-REPOSE", "EF DEPOSE & REPOSE", "EF DEPOSE PUIS REPOSE", "EF DEPOSE POUR REPOSE", "EU EXTENSION EXISTANT",
     "EF REPRISE EXISTANT", "EU NIVEAU EXISTANT", "EU R+1 EXISTANT", "EU SOUS DALLAGE EXISTANT", "EU DEVIATION EXISTANT", "DEVIATION EU EXISTANT", "EU PROLONGEMENT EXISTANT", "PROLONGEMENT EU EXISTANT",
     "EU REFECTION EXISTANT", "REFECTION EU EXISTANT", "EU EXISTANT A REFAIRE", "EU SANITAIRES EXISTANTS", "SANITAIRES EXISTANTS EU", "EF ALIMENTATION SANITAIRES EXISTANTS", "EF VANNES EXISTANTES",
-    "ALIMENTATION EF DU RESEAU EXISTANT", "EF ALIMENTATION RESEAU EXISTANT", "EU BRANCHEMENT EXISTANT", "BRANCHEMENT EU EXISTANT", "EF LIAISON EXISTANTE", "EU EXISTANT VERS REGARD", "EU EXISTANT SUR RUE", "EU RACCORDEMENT A CONSERVER"])("asks about %s, which may be to lay", (layer) => {
+    "ALIMENTATION EF DU RESEAU EXISTANT", "EF ALIMENTATION RESEAU EXISTANT", "EU BRANCHEMENT EXISTANT", "BRANCHEMENT EU EXISTANT", "EF LIAISON EXISTANTE", "EU EXISTANT VERS REGARD", "EU EXISTANT SUR RUE", "EU RACCORDEMENT A CONSERVER",
+    "EU_BATIMENT_EXI", "EU_RACCORD EXI", "EU_EXI_DEP",
+    // A code that means something else as often: « départ », « descente », « extraction », « consommation », a height.
+    "EU_DEP", "DEP_EU", "PLB_EU_DEP.", "EU_DEP_01", "EU DEP R+1", "EAUX USEES DEP", "EU_EX", "EX_EU", "EU_ZONE EX", "EF_CONS", "EU_DEM", "EU_HL", "EU_H.L.", "EU (HL)", "EF_HS", "ZZ_EF_HS",
+    // After the word it may stand for, as a status does.
+    "EU_CHUTE_DEP", "EU_DESCENTE_DEP"])("asks about %s, which may be to lay", (layer) => {
     expect(measured(read([pipe("EF", 200), pipe(layer, 400, "#a05000")]))).toEqual([["EF", null, 10]]);
     const { questions, aside } = plan(layer);
     expect(aside).toEqual([]);
-    expect(questions).toMatchObject([{ proposal: { network: /\bEF\b/.test(layer) ? "EF" : "EU" } }]);
+    expect(questions).toMatchObject([{ proposal: { network: /EF(?![A-Z])/.test(layer) ? "EF" : "EU" } }]);
     expect(signSentences(questions[0].proposal!.evidence.map((sign) => ({ ...sign, pages: [1] }))).map(({ text }) => text)).toContain("Le nom du calque ne dit pas clairement si ce réseau est à poser");
   });
 
   it.each(["EU raccord sur existant", "EU raccordement à l'existant", "EU RACCORDEMENT AU RESEAU EXISTANT", "EU SUR EU EXISTANT", "EU VERS EXISTANT", "EU EXISTANT A REMPLACER", "EU NEUF BATIMENT EXISTANT",
-    "EU PROJET", "EU CONSERVATOIRE", "EU DEPOSITOIRE"])("counts %s: a word of new work, or of connection, is said of it", (layer) => {
+    "EU PROJET", "EU CONSERVATOIRE", "EU DEPOSITOIRE", "EU RACCORDEMENT SUR EXI", "EU_EXI A REMPLACER", "EU_NEUF_DEP", "EU_DEPART", "EU_DEPOT", "EU_CONSOLE", "EU_EXE", "EU_HSP", "EU_EXTENSION",
+    // The name says what its code means.
+    "DEP - DESCENTE EU", "DESCENTES EU (DEP)"])("counts %s: a word of new work, or of connection, is said of it, or no status at all", (layer) => {
     expect(measured(read([pipe("EF", 200), pipe(layer, 400, "#a05000")]))).toEqual([["EF", null, 10], ["EU", null, 10]]);
+  });
+
+  it("asks once for a layer drawn with several pens, whatever its labels say", () => {
+    const { model, reading } = prepareVectorPage(sheet([pipe("EF", 200), pipe("EU_DEP", 400, "#a05000"), pipe("EU_DEP", 460, "#208020"), { ...pipe("EU_DEP", 520, "#a05000"), width: 2 }],
+      [written("EU DN 100", 200, 398), written("EU DN 100", 400, 398), written("EU DN 100", 550, 398)]));
+    expect(reviewPlan({ model, reading }).questions.map(({ ids, proposal }) => [proposal?.network, ids.length])).toEqual([["EU", 1]]);
+    expect(measured(reading).filter(([network]) => network === "EU")).toEqual([]);
+  });
+
+  it("counts the « départ » of a loop whose « retour » is on the sheet, and of a loop only", () => {
+    const counted = (...layers: string[]) => measured(read(layers.map((layer, at) => pipe(layer, 200 + 60 * at, `#a0500${at}`)))).reduce((sum, [, , metres]) => sum + Number(metres), 0);
+    expect([counted("CHF_DEP", "CHF_RET"), counted("PLB_ECS_DEP", "PLB_ECS_RETOUR")]).toEqual([20, 20]);
+    expect([counted("CHF_DEP", "EG_RET"), counted("CHF_EXI_DEP", "CHF_RET"), counted("EU_DEP", "EU_RET")]).toEqual([10, 10, 10]);
+    // Both ways on one layer; « RET_DEP » may be a return taken away.
+    expect([counted("CHF_DEP-RET"), counted("CVC_EG_DEP/RET"), counted("CHF_DEP", "CHF_RET", "CHF_RET_DEP")]).toEqual([10, 10, 20]);
   });
 
   /** A label above the pipe drawn at 200, its leader ending at `tip`. */
@@ -280,6 +305,13 @@ describe("who may name a pen the plan says is there already", () => {
     expect(measured(answered("autre"))).toEqual([["EF", null, 10]]);
     expect(groupOf(answered("autre"), "EU EXISTANT")).toMatchObject({ class: "autre", source: "user", legendReview: "non_project" });
   });
+
+  it.each(["EU_EXI", "EU_DEP"])("does as the member says of %s too", (layer) => {
+    const drawn = [pipe("EF", 200), pipe(layer, 400, "#a05000")], pen = groupOf(read(drawn), layer).id;
+    const said = (answer: VectorClass) => measured(read(drawn, [], { correspondences: new Map([[pen, answer]]), correspondenceSource: "user" }));
+    expect(said("EU")).toEqual([["EF", null, 10], ["EU", null, 10]]);
+    expect(said("autre")).toEqual([["EF", null, 10]]);
+  });
 });
 
 describe("a legend row that says its network is not to lay", () => {
@@ -300,5 +332,80 @@ describe("a legend row that says its network is not to lay", () => {
 
   it("counts a row of new work", () => {
     expect(legendOf("Eaux usées à créer").measured).toEqual([["EF", null, 10], ["EU", null, 10]]);
+  });
+
+  it.each(["Eaux usées exi.", "Eaux usées existantes non remplacées"])("sets « %s » aside as well", (words) => {
+    const { measured: lengths, questions, aside } = legendOf(words);
+    expect([lengths, questions]).toEqual([[["EF", null, 10]], []]);
+    expect(aside.filter(({ existing }) => existing)).toMatchObject([{ reason: "dit par la légende", existing: ["EU"] }]);
+  });
+
+  describe("in the colour of a network to lay", () => {
+    // « Eaux usées » in one line, and the row under it in dashes of its colour, or in its width: both are on the plan.
+    const EU = "#a05000", DASH = "6,4@0";
+    const beside = (words: string, pen: Partial<Drawn> = { dash: DASH }, { color = EU, texts = [] as VectorText[] } = {}) => {
+      const sample = (y: number, drawn: Partial<Drawn>, to: number): Drawn => ({ color: EU, ...drawn, lines: [[40, y - 4, 80, y - 4], ...lines(to)] });
+      const drawings = [sample(60, { color: "#0060c0" }, 300), sample(84, {}, 400), sample(108, { color, ...pen }, 500)];
+      const said = [written("Eau froide", 88, 60), written("Eaux usées", 88, 84), ...(words ? [written(words, 88, 108)] : []), ...texts];
+      const { model, reading } = prepareVectorPage(sheet([...drawings, { color: "#808080", lines: across(20, 600) }], said)), { questions, aside } = reviewPlan({ model, reading });
+      return { measured: measured(read(drawings, said)), aside: aside.filter(({ existing }) => existing), questions: questions.map(({ proposal }) => [proposal?.network, signSentences(proposal!.evidence.map((sign) => ({ ...sign, pages: [1] })))[0]?.text]) };
+    };
+    const HELD = [["EF", null, 10], ["EU", null, 10]], ALL = [["EU", null, 20], ["EF", null, 10]], UNCLEAR = "La légende ne dit pas clairement si ce réseau est à poser";
+
+    it.each(["Branchement EU existant", "Branchement existant", "Liaison EU existante", "Liaison existante", "Réseau existant", "Existant", "Eaux usées dép.", "EU DEP", "EU EX", "EU (H.L.)", "Canalisation EU PVC existante"])(
+      "asks about « %s » once, and counts the network to lay", (words) => {
+        expect(beside(words)).toMatchObject({ measured: HELD, questions: [["EU", UNCLEAR]], aside: [] });
+      });
+
+    it.each([["Branchement EU", "existant"], ["Liaison", "existante"], ["Eaux usées", "dép. exi."]])("asks about « %s » and « %s », printed in two texts", (words, status) => {
+      expect(beside(words, undefined, { texts: [written(status, 92 + 4.4 * words.length, 108)] })).toMatchObject({ measured: HELD, questions: [["EU", UNCLEAR]], aside: [] });
+    });
+
+    it.each(["Branchement EU à créer", "Raccordement EU sur existant", "Mur existant", "Regard EU existant", "Local EU existant", "VMC ex.", "Notes"])("leaves the pipes to lay alone for « %s »", (words) => {
+      expect(beside(words).measured).toEqual(ALL);
+    });
+
+    it("tells its row by its width, and holds nothing of the network to lay when both are drawn alike", () => {
+      expect(beside("Branchement existant", { width: 2 })).toMatchObject({ measured: HELD, questions: [["EU", UNCLEAR]] });
+      expect(beside("Branchement existant", {}).measured).toEqual(ALL);
+    });
+
+    it("asks whatever its labels say of its size, and names no network for a row of its own colour that says none", () => {
+      expect(beside("EU DEP", undefined, { texts: [written("EU DN 100", 200, 498), written("EU DN 100", 400, 498), written("EU DN 100", 550, 498)] }).measured).toEqual(HELD);
+      expect(beside("Branchement existant", {}, { color: "#208020" })).toMatchObject({ measured: HELD, questions: [[null, "Le plan ne dit pas clairement si ce réseau est à poser"]] });
+      expect(beside("Branchement EU existant", {}, { color: "#208020" })).toMatchObject({ measured: HELD, questions: [["EU", UNCLEAR]] });
+    });
+
+    it("holds nothing of a network for a round symbol of its colour, nor for a code the row spells out", () => {
+      const circle = (x: number, y: number, r: number) => Array.from({ length: 12 }, (_, at): Line => [at, at + 1].flatMap((step) => [x + r * Math.cos((step * Math.PI) / 6), y + r * Math.sin((step * Math.PI) / 6)]) as unknown as Line);
+      const rows = (words: string, sample: readonly Line[]) => measured(read([{ color: "#0060c0", lines: [[40, 56, 80, 56], ...lines(300)] }, { color: EU, lines: [[40, 80, 80, 80], ...lines(400), ...sample] }],
+        [written("Eau froide", 88, 60), written("Eaux usées", 88, 84), written(words, 88, 108)])).map(([network]) => network).sort();
+      const line: Line[] = [[40, 104, 80, 104]], NEW = ["EF", "EU"];
+      expect(["Descente EU existante", "EU DEP"].map((words) => rows(words, circle(60, 104, 5)))).toEqual([NEW, NEW]);
+      expect(["DEP : Descente EU", "Descente EU (DEP)", "Ex. : EU PVC Ø100"].map((words) => rows(words, line))).toEqual([NEW, NEW, NEW]);
+      // Letters or end caps on a line make no symbol of it.
+      const caps = [40, 58, 62, 80].map((x): Line => [x, 101, x, 107]);
+      expect([rows("EU DEP", line), rows("EU DEP", [...line, ...caps]), rows("Descente EU DEP", line)]).toEqual(Array(3).fill(["EF"]));
+    });
+
+    it("reads « dép. » as a loop's supply over its « ret. »", () => {
+      const loop = (first: string, second: string) => measured(read(["#0060c0", "#a05000", "#208020", "#c000c0"].map((color, at) => ({ color, lines: [[40, 56 + 24 * at, 80, 56 + 24 * at], ...lines(300 + 60 * at)] })),
+        [...["Eau froide", "Eaux usées", "Chauffage", "Chauffage"].map((words, at) => written(words, 88, 60 + 24 * at)), written(first, 132, 108), written(second, 132, 132)])).find(([network]) => network === "HW")?.[2];
+      expect([loop("dép.", "ret."), loop("dép.", "neuf"), loop("dép. exi.", "ret.")]).toEqual([20, 10, 10]);
+    });
+
+    it("takes no row of the column beside for its own status", () => {
+      // The samples after their texts, and another column, its own samples in black.
+      const legend = (words: string, x: number, sample = true) => measured(read([["#0060c0", 60], [EU, 84], ["#208020", 108]].map(([color, y], at): Drawn => ({ color: String(color), lines: [[60, Number(y) - 4, 100, Number(y) - 4], ...lines(300 + 100 * at)] }))
+        .concat(sample ? [{ color: "#000000", dash: DASH, lines: [[x + 90, 80, x + 130, 80]] }] : []), [written("EF", 40, 60), written("EU", 40, 84), written("EP", 40, 108), written(words, x, 84)])).map(([network]) => network).sort();
+      for (const words of ["Réseau existant", "Branchement existant", "DEP", "Tuyauterie déposée"]) expect(legend(words, 130)).toEqual(["EF", "EP", "EU"]);
+      expect(legend("Branchement EP existant", 110)).toEqual(["EF", "EP", "EU"]);
+      expect([legend("DEP", 110, false), legend("branchement existant", 110, false)]).toEqual([["EF", "EP"], ["EF", "EP"]]);
+    });
+
+    it("makes no legend by itself: « EU DEP » beside a drop of the plan is a label", () => {
+      const texts = [written("EU DEP", 88, 404)], drawn: Drawn[] = [{ color: EU, layer: undefined, lines: [[40, 400, 80, 400], ...lines(400)] }];
+      expect(prepareVectorPage(sheet(drawn, texts)).reading.groups.map(({ legendReview }) => legendReview ?? null)).toEqual([null]);
+    });
   });
 });

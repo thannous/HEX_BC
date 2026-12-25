@@ -9,7 +9,7 @@ import { commonNetwork, isTintOrShade, networksJoin } from "@/lib/takeoff/vector
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { besideName } from "@/lib/takeoff/vectors/pipe-names";
-import { networksNamedAnywhere, normalizeToken, ownLayer, saysNotToLay } from "@/lib/takeoff/vectors/vocabulary";
+import { airMayBePipes, networksNamedAnywhere, normalizeToken, ownLayer, saysNotToLay } from "@/lib/takeoff/vectors/vocabulary";
 
 // What a member is asked of a sheet, and in what order: the pens (or layers) the reading leaves without a network. The
 // member's answer is a correspondence (user-correspondence.ts): a group of the page, and its network, or « Ne pas compter ».
@@ -230,7 +230,7 @@ function layerSays(name: string | null): "pipe" | "none" | "air" | null {
   if (name === null) return null;
   const own = ownLayer(name), whole = normalizeToken(name).replace(/[_\-./|$]+/g, " ");
   if (BESIDE_PIPE_WORDS.test(own)) return "none";
-  if (AIR_WORDS.test(own)) return "air";
+  if (AIR_WORDS.test(own) && !airMayBePipes(own)) return "air";
   if (PIPE_WORDS.test(own) || networksNamedAnywhere(own).length > 0) return "pipe";
   return BUILDING_WORDS.test(own) || BESIDE_PIPE_WORDS.test(whole) || BUILDING_WORDS.test(whole) ? "none" : null;
 }
@@ -307,8 +307,8 @@ function readPen(reading: ReviewedSheet["reading"], group: number, evidence: Evi
   const named = [...evidence.named, ...evidence.led, ...evidence.written], labels = evidence.labelled ? agreed(named) : null;
   // A label may both lie along the pen, or in its line, and point at it: it is one label.
   const saying = (networks: readonly NetworkCode[]) => networks.filter((other) => labels !== null && networksJoin(labels, other)).length;
-  const words = pen.layerName !== null && says === "pipe" ? networksNamedAnywhere(ownLayer(pen.layerName)) : [];
-  const layer = agreed(words), legend = agreed(pen.candidates), tint = pen.legendReview === "detached_tint" ? agreed(pen.legendReviewNetworks ?? []) : null;
+  const words = pen.unclearStatus ? pen.legendReviewNetworks ?? [] : pen.layerName !== null && says === "pipe" ? networksNamedAnywhere(ownLayer(pen.layerName)) : [];
+  const byLayer = pen.source === "keyword", layer = agreed(words), legend = agreed(pen.unclearStatus && !byLayer ? words : pen.candidates), tint = pen.legendReview === "detached_tint" ? agreed(pen.legendReviewNetworks ?? []) : null;
   const same = pen.grey ? null : agreed(reading.groups.flatMap((other, id) => (id !== group && isMeasuredNetwork(other) && !other.grey
     && pen.colors.some((own) => other.colors.includes(own) || other.colors.some((color) => isTintOrShade(own, color))) ? [other.class] : [])));
   const proofs = [
@@ -338,7 +338,7 @@ function readPen(reading: ReviewedSheet["reading"], group: number, evidence: Evi
   else if (!pen.grey && evidence.straight < SYMBOLS_BELOW * pen.length_pt) Object.assign(kept, { chance: 0, aside: "petits traits et symboles, aucun tracé droit" });
   // The legend gives a colour to the pipes already there; the pen of that colour that prints the sizes of pipes to lay may
   // draw them (« Réseau EP existant » in thick dashes, « Réseau EP à créer » by its two edges, both blue). A layer has one name.
-  const byLayer = pen.source === "keyword", existing = isMarked(pen) && !pen.unclearStatus && (byLayer || evidence.sized === 0);
+  const existing = isMarked(pen) && !pen.unclearStatus && (byLayer || evidence.sized === 0);
   const mark = byLayer ? ASIDE_REASONS.layer : ASIDE_REASONS.legend;
   const reason = readByLabels(reading, { group }) ? ASIDE_REASONS.labels : filtered && filtered !== "grey" ? FILTERED[filtered]
     : says === "air" ? `calque « ${pen.layerName} » : gaine d’air` : existing ? mark
@@ -638,7 +638,7 @@ export function signSentences(signs: readonly OfficeSign[]): Array<{ text: strin
     .sort((left, right) => rank(left) - rank(right) || right.count - left.count);
   return [...Map.groupBy(sorted, ({ kind, network }) => `${kind} ${kind === "labels" || kind === "few" ? network : network !== null}`).values()].slice(0, SENTENCES).map((alike) => {
     const [{ kind, count }] = alike, network = alike[0].network && AND.format(alike.flatMap((sign) => sign.network ?? []).sort(byTrade));
-    const text = kind === "status" ? "Le nom du calque ne dit pas clairement si ce réseau est à poser" : kind === "labels" || kind === "few" ? `${count} étiquette${count > 1 ? "s" : ""} ${network ?? "de tuyau"}${kind === "few" ? ", à vérifier" : " le long de ces traits"}`
+    const text = kind === "status" ? `${network === null ? "Le plan" : signs.some((sign) => sign.kind === "legend") ? "La légende" : "Le nom du calque"} ne dit pas clairement si ce réseau est à poser` : kind === "labels" || kind === "few" ? `${count} étiquette${count > 1 ? "s" : ""} ${network ?? "de tuyau"}${kind === "few" ? ", à vérifier" : " le long de ces traits"}`
       : kind === "layer" ? network ? `Le nom du calque dit ${network}` : "Le nom du calque parle de tuyaux"
       : kind === "legend" ? `Même couleur que ${network} dans la légende`
       : kind === "tint" ? `Couleur proche de celle de ${network} dans la légende` : `Même couleur que des traits ${network} déjà reconnus`;
