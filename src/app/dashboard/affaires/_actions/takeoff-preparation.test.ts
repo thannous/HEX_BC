@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const server = vi.hoisted(() => ({ headers: vi.fn(), context: vi.fn(), offered: vi.fn(), access: vi.fn(), preparation: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: server.headers }));
 vi.mock("@/lib/takeoff/job-read-server", () => ({ getAuthenticatedTakeoffContext: server.context }));
-vi.mock("@/lib/takeoff/sheet-look/offered-server", () => ({ sheetCardOffered: server.offered }));
+vi.mock("@/lib/takeoff/sheet-look/offered-server", () => ({ sheetLookOpen: server.offered }));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: server.access }));
 vi.mock("@/lib/takeoff/preparation-profiles-server", () => ({ loadTakeoffPreparationProfiles: async () => [], saveTakeoffPreparationProfile: vi.fn() }));
 vi.mock("@/lib/takeoff/preparation-server", () => ({
@@ -29,7 +29,7 @@ beforeEach(() => {
 describe("whether the AI card of a sheet is offered before the launch", () => {
   it("is on the member's own machine, for a company that has it", async () => {
     expect((await loadTakeoffPreparationPanelAction(PROJECT)).sheetCard).toBe(true);
-    expect(server.offered).toHaveBeenCalledExactlyOnceWith("tenant");
+    expect(server.offered).toHaveBeenCalledExactlyOnceWith("tenant", "card");
     expect(server.access).toHaveBeenCalledExactlyOnceWith(PROJECT, "read");
   });
 
@@ -37,6 +37,7 @@ describe("whether the AI card of a sheet is offered before the launch", () => {
     ["the switch is closed", 2, () => server.offered.mockResolvedValue(false)],
     ["the installation is hosted", 0, () => { vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("VERCEL", "1"); }],
     ["the page comes from another address", 0, () => server.headers.mockResolvedValue(new Headers({ host: "mergeone.example" }))],
+    ["the switch cannot be read", 2, () => server.offered.mockRejectedValue(new Error("offline"))],
     ["the session cannot be read", 1, () => server.context.mockRejectedValue(new Error("offline"))],
     ["the affaire cannot be read", 3, () => server.access.mockRejectedValue(new Error("offline"))],
     ["the member may not launch in this affaire", 3, () => server.access.mockResolvedValue(access("engineer", { user_id: "another" }))],

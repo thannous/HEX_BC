@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
@@ -56,9 +56,15 @@ import { fitScale, fittedOrigin, FITTED, type TakeoffVectorViews, type View, vie
 import { PlanBroughtOutline } from "../item-detail/PlanBroughtOutline";
 import { useWorkshopBring, type WorkshopAim } from "./useWorkshopBring";
 import { usePlanSearch } from "./plan-search/usePlanSearch";
+import type { OpenedDoubt } from "./drawing-check/opened-doubt";
+import { QuestionStrokesLayer } from "./questions/QuestionStrokesLayer";
+import { strokesBox } from "./questions/review-questions-model";
 import { useQuestionList } from "./questions/useQuestionList";
 import { useReviewQuestions } from "./questions/useReviewQuestions";
 import { vectorPagePdfUrl } from "./vector-page-pdf";
+
+/** Loaded where the company has the check: no other plan pays for it, and none waits for it. */
+const DrawingCheckPanel = lazy(() => import("./drawing-check/DrawingCheckPanel").then((module) => ({ default: module.DrawingCheckPanel }), () => ({ default: () => null })));
 
 export type { TakeoffVectorViews } from "./AtelierVectorViews";
 export type { RoomOutlineReportPayload, RoomOutlineReportTarget };
@@ -133,6 +139,10 @@ type Workshop = {
     postsHref: string | null;
     /** What the address asked for: the strokes set aside or what is to name, and the sheet they were counted on. */
     asked?: { aside: boolean; sheet: string | null } };
+  /** The targeted review's « Contrôle du dessin », under its own panels, or over the decision (`atEnd`): a doubt of the sheet shown opens its line. */
+  check?: { title: string; open: boolean; atEnd: boolean; control: WorkspacePanelControl; itemList: boolean;
+    /** Whether it could: a line that was decided since stays where it is. */
+    openLine: (itemId: string) => boolean };
 };
 type PlanDrag = { x: number; y: number; pointerId: number; moved: boolean; itemId?: string };
 
@@ -221,6 +231,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   // In the workshop, a focus the member asked for (a post, a sheet, a point of an analysis, a line of the targeted review)
   // is brought into view on its page, unless the member comes back to a view they already had of it.
   const [aimed, setAimed] = useState<WorkshopAim | null>(null);
+  /** The doubt whose strokes alone are shown, on the sheet and for the focus it was opened with. */
+  const [doubt, setDoubt] = useState<(OpenedDoubt & { pageId: string; revision: number }) | null>(null);
+  const dropDoubt = useCallback(() => setDoubt(null), []);
   const [newReports, setNewReports] = useState<ReadonlyMap<string, SurfaceDeductionReport>>(() => new Map());
   const [readRevision, setReadRevision] = useState(0);
   const [sheets, setSheets] = useState<readonly VectorPage[]>([]);
@@ -264,7 +277,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
         .map((id) => reading.pages.find((entry) => entry.items.some((item) => item.takeoff_item_id === id))).find(Boolean);
       if (target && target.id !== pageId) setPageId(target.id);
       if (workshop && target && focusKey && (focusRequested || views.get(target.id)?.broughtFor !== focusKey)) {
-        setAimed({ pageId: target.id, focusKey });
+        const box = doubt?.revision === focusRevision ? strokesBox(doubt.at) : null;
+        setAimed(box ? { pageId: target.id, focusKey: `doute:${doubt?.key}`, box, lit: true } : { pageId: target.id, focusKey });
       }
       if (target && fromItemDetail && target.items.some((item) => item.takeoff_item_id === fromItemDetail)) {
         setSelection({ pageId: target.id, itemId: fromItemDetail, zoneId: null });
@@ -541,7 +555,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     blocked: roomBusy ? "room" : trace.active ? "trace" : editor.draft || editor.pending ? "surface" : capture ? "scale" : null, movedSince });
   // Every other part of the screen waits behind them, mounted: a search asked meanwhile (Ctrl+F) shows again.
   const questionsAlone = questions.active && !search.panels.some(({ control }) => control.choice && !control.frameFolded);
-  const selectionMode = contextual && !panMode && !planBusy && !questions.active;
+  // Another line, another sheet or another gesture on the plan ends it.
+  const isDoubtShown = doubt !== null && doubt.pageId === pageId && doubt.revision === focusRevision && doubt.line === focusItemIds?.[0] && !planBusy && !questions.active;
+  if (doubt && !isDoubtShown) setDoubt(null);
+  const selectionMode = contextual && !panMode && !planBusy && !questions.active && !isDoubtShown;
   const blocksNavigation = workshop?.blocksNavigation;
   useLayoutEffect(() => {
     if (!blocksNavigation) return;
@@ -1087,7 +1104,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
         <canvas ref={canvas} aria-hidden className="block" />
         <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
         {base ? (
-          <svg aria-label="Géométrie mesurée" role={workshop ? "group" : "img"} className={`absolute left-0 top-0 ${questions.active ? "invisible" : ""}`} width={base.width * scale} height={base.height * scale}>
+          <svg aria-label="Géométrie mesurée" role={workshop ? "group" : "img"} className={`absolute left-0 top-0 ${questions.active || isDoubtShown ? "invisible" : ""}`} width={base.width * scale} height={base.height * scale}>
             {pageScale?.zones?.map((part, i) => part.bounds_pt && <rect key={i} x={part.bounds_pt.x0 * scale} y={part.bounds_pt.y0 * scale}
               width={(part.bounds_pt.x1 - part.bounds_pt.x0) * scale} height={(part.bounds_pt.y1 - part.bounds_pt.y0) * scale}
               fill="none" stroke="var(--color-info)" strokeDasharray="6 3"><title>{part.title} · 1/{part.denominator}</title></rect>)}
@@ -1172,6 +1189,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
           </svg>
         ) : null}
         {base && questions.layer({ width: base.width * scale, height: base.height * scale })}
+        {base && isDoubtShown && <QuestionStrokesLayer at={doubt.at} colour="var(--brand-accent)" width={2} clear={Math.max(16, 24 * scale)} label="Traits en doute"
+          size={{ width: base.width * scale, height: base.height * scale }} />}
         {selectedSurface && <SurfaceDeductionHandles key={selectedSurface.itemId} editor={editor}
           toScreen={toScreen} pointAt={pointAt} clampToPage={clampToPage} />}
         {page && <RoomOutlineHandles key={"room-handles-" + page.id} editor={roomEditor}
@@ -1217,6 +1236,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const planNotes: WorkspaceNotesEntry[] = [
     ...(readingStatus && !sourcePdf ? [error && !reading ? { key: "reading", kind: "error" as const, tone: "danger" as const, content: readingStatus }
       : { key: "reading", kind: "info" as const, content: readingStatus }] : []),
+    // Toned: the way back to every stroke stays in « Plan seul ». The doubt is said here once its own panel is folded.
+    ...(isDoubtShown ? [{ key: "doubt", kind: "contribution" as const, tone: "warning" as const, content: <>
+      <span className="min-w-0">{workshop.check?.open ? "Seuls les traits en doute sont montrés." : doubt.said}</span>
+      <Button size="xs" variant="outline" className="shrink-0" onClick={dropDoubt}>Revoir tous les tracés</Button>
+    </> }] : []),
     ...(!planShown ? [] : [
       ...(missingLocation && !drawnLetters ? [{ key: "location", kind: "info" as const, content: workshop.noLocation ?? ATELIER_NO_LOCATION }] : []),
       ...(drawnLetters ? [{ key: "letters", kind: "info" as const, tone: "warning" as const, content: drawnLetters }] : []),
@@ -1231,7 +1255,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   // post and the picked element in the end column, the tools and the page under the plan. Escape cancels a trace, else
   // cancels a room outline draft, else folds the panel it is pressed in, else closes the inspector; while the page is
   // fullscreen the browser takes it to leave fullscreen.
-  const { panels, names } = workshop;
+  const { panels, names, check } = workshop;
   const panelProps = (name: AtelierPanelName) => atelierPanelProps(name, panels, trace.active);
   const titles = {
     posts: names?.posts?.title ?? uiText("Liste des postes"), poste: names?.poste?.title ?? uiText("Poste sélectionné"),
@@ -1271,6 +1295,14 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
         panels.set("settings", true);
       }
     : undefined;
+  const checkPanel = check && planShown && page && <Suspense fallback={<WorkspacePanel panelKey="check" title={check.title} control={check.control}>
+    <p className={workspaceContent.body}>Chargement…</p></WorkspacePanel>}>
+    <DrawingCheckPanel jobId={jobId} page={page} pages={pages} onTurn={setPageId} items={surfaceLabels} title={check.title} control={check.control} itemList={check.itemList} isPlanHeld={planBusy}
+      opened={isDoubtShown ? doubt.key : null} onDropped={dropDoubt} onOpen={(opened) => {
+        // The line's own focus comes with it: one motion, to the strokes of the doubt.
+        if (check.openLine(opened.line)) setDoubt({ ...opened, pageId: page.id, revision: focusRevision + 1 });
+      }} />
+  </Suspense>;
   return (
     <section data-workshop-viewer aria-label="Lecture vectorielle du plan" className={styles.viewer} onKeyDown={(event) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.fullscreenElement) return;
@@ -1278,7 +1310,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       const section = target?.closest<HTMLElement>("[data-workspace-panel]");
       const panelKey = section?.dataset.workspacePanel;
       const name = ATELIER_PANEL_NAMES.find((key) => key === panelKey);
-      const hostPanel = [...hostPanels, questions.panel].find((entry) => entry && entry.panelKey === panelKey);
+      const hostPanel = [...hostPanels, questions.panel, check && { panelKey: "check", control: check.control }].find((entry) => entry && entry.panelKey === panelKey);
       if (cancelGesture()) {
         event.stopPropagation();
       } else if (section && ((name && panels.open[name]) || (hostPanel?.control.choice && !hostPanel.control.frameFolded))) {
@@ -1305,6 +1337,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
           </WorkspacePanel>
           {hostPanels.map((entry) => <WorkspacePanel key={entry.panelKey} panelKey={entry.panelKey} title={entry.title} count={entry.count}
             control={entry.control}>{entry.children}</WorkspacePanel>)}
+          {!check?.atEnd && checkPanel}
           {planShown && <WorkspacePanel title={titles.networks} {...panelProps("networks")}
             count={shownCount ? <span aria-live="polite">{shownCount}<span className="sr-only"> éléments affichés</span></span> : undefined}>
             <div className={workspaceContent.body}>{toggles(true)}</div>
@@ -1317,7 +1350,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
         </>}
         end={<>
           {questions.panel && <WorkspacePanel {...questions.panel} />}
-          {workshop.poste && <div hidden={questionsAlone} className={questionsAlone ? undefined : "contents"}><WorkspacePanel title={titles.poste} count={names?.poste?.count} landmark={names?.poste?.landmark}
+          {workshop.poste && <div hidden={questionsAlone} className={questionsAlone ? undefined : "contents"}>
+            {/* One sheet at a time there: while « Décision » is open, the heading of the check would only take its height. Mounted, it keeps its request. */}
+            {check?.atEnd && checkPanel && <div hidden={panels.open.poste} className={panels.open.poste ? undefined : "contents"}>{checkPanel}</div>}
+            <WorkspacePanel title={titles.poste} count={names?.poste?.count} landmark={names?.poste?.landmark}
             footer={workshop.posteFooter} {...panelProps("poste")}>
             {workshop.poste}
           </WorkspacePanel></div>}

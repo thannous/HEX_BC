@@ -2,7 +2,7 @@
 
 import { ScanSearch } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import useSWR from "swr";
 
@@ -10,33 +10,22 @@ import { useToast } from "@/components/feedback/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Spinner } from "@/components/ui/spinner";
-import { userErrorMessage } from "@/lib/http/user-error-message";
-import { euroInputFromCents } from "@/lib/money";
-import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffPreparation, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { fetchSheetLooks, launchSheetCard, previewSheetCards } from "@/lib/takeoff/sheet-look/client";
 import { SHEET_LOOK_FAILURES, SHEET_LOOK_REFUSALS, type SheetCardHold, type SheetCardPreview, type SheetLookView } from "@/lib/takeoff/sheet-look/contracts";
 import { cn } from "@/lib/utils";
+import { amountText, euros, isClosed, isRefused, isRunning, PROFILE, Said, sentence, useAmountRead } from "./look-price";
 import { sheetKey, sheetsToRead } from "./sheets-to-read";
 
 /** How often a card under way is asked for: it takes minutes. */
 const FOLLOW_MS = 5_000;
 /** The most sheets of one gesture (sheetLookRequestSchema). */
 const MAX_SHEETS = 3;
-/** How long the amount stays on screen before a press pays: an impatient second press comes sooner, a person who read it later. */
-const READ_MS = 800;
 /** How long a refusal stays in a notice, when its line is gone: a few names and a sentence to read. */
 const GONE_MS = 15_000;
 
 /** `seen`: the card this screen showed when the price was asked. */
 type Price = SheetCardPreview["sheets"][number] & { seen?: string };
-const PROFILE = "/dashboard/profile#section-cle-api-claude";
-const isRunning = (look?: SheetLookView) => look?.state === "preparing" || look?.state === "sent";
-const isClosed = (error: unknown) => isTakeoffApiError(error) && error.status === 404;
-/** Refused, the prices shown no longer hold. Without an answer, they still do. */
-const isRefused = (error: unknown) => isTakeoffApiError(error) && error.status >= 400 && error.status < 500;
-const sentence = (error: unknown) => userErrorMessage(error, "La réponse n’est pas arrivée : réessayez.");
-const euros = (cents: number) => `${euroInputFromCents(cents)}\u00a0€`;
 const penTypes = (count: number) => (count > 1 ? `${count} types de traits` : "1 type de trait");
 
 /** What the last card of a sheet became. The pens it names are not counted: the takeoff may still set one aside. */
@@ -51,46 +40,12 @@ function lookText(look: SheetLookView) {
 /** What the price adds, on one line: the row keeps room for no more. `beside`: the amount is beside the button, which asks for this sheet alone. */
 function priceText(price: Price, look: SheetLookView | undefined, isAsked: boolean, beside: boolean) {
   if (price.status !== "ready") return SHEET_LOOK_REFUSALS[`TAKEOFF_LOOKS_${price.status.toUpperCase() as Uppercase<SheetCardHold>}`];
-  return [price.hasCard && look?.state !== "done" && "Cette feuille a déjà sa fiche.", !beside && `Environ ${euros(price.estimateEuroCents)}, ${euros(price.ceilingEuroCents)} au plus.`,
+  return [price.hasCard && look?.state !== "done" && "Cette feuille a déjà sa fiche.", !beside && amountText(price.estimateEuroCents, price.ceilingEuroCents),
     isAsked && price.leftOut > 0 && `${penTypes(price.pens)} sur ${price.pens + price.leftOut}, les plus présents.`].filter(Boolean).join(" ");
 }
 
 /** The sheets of a press whose card was never asked. */
 const unaskedText = (sheets: ReadonlyArray<{ name: string }>) => sheets.length > 0 && `${sheets.map(({ name }) => name).join(", ")} : ${sheets.length > 1 ? "fiches pas encore demandées" : "fiche pas encore demandée"}.`;
-
-/** « Mon profil » leads there, in the sentence that sends to it. */
-function Said({ text }: { text: string }) {
-  const [before, after] = text.split("Mon profil");
-  // The hit area grows on touch, the line does not.
-  return after === undefined ? text : <>{before}<Link href={PROFILE} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2 pointer-coarse:py-2">
-    Mon profil<span className="sr-only"> (nouvel onglet)</span></Link>{after}</>;
-}
-
-/**
- * Whether the amount was on screen long enough to be read when the button was pressed, `at`. Pressed too soon, it counts from
- * there at the latest, whatever the observer said: a member who insists is served as soon as one who waited. Read once, it stays read.
- */
-function useAmountRead(amount: string | null, place: RefObject<HTMLElement | null>) {
-  /** Since when it is on screen: Infinity while it is not, -Infinity once read. */
-  const since = useRef(Infinity);
-  const isRead = useCallback((shown: boolean, at = Infinity) => {
-    // A press handled late, the page being busy, is no older for it.
-    const now = performance.now(), read = Math.min(at, now) - since.current >= READ_MS;
-    since.current = read ? -Infinity : shown ? Math.min(since.current, now) : Infinity;
-    return read;
-  }, []);
-  useEffect(() => {
-    since.current = Infinity;
-    if (!amount || !place.current) return;
-    // Behind the bar along the bottom edge, it is not on screen.
-    const bar = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0;
-    // Three quarters of its line hold all its text.
-    const observer = new IntersectionObserver((entries) => isRead(entries.at(-1)!.intersectionRatio >= 0.75), { threshold: 0.75, rootMargin: `0px 0px -${bar}px` });
-    observer.observe(place.current);
-    return () => observer.disconnect();
-  }, [amount, place, isRead]);
-  return isRead;
-}
 
 /**
  * « Fiche de l’IA »: a look of Claude at whole sheets before the launch, asked and paid by the member. One closed line, drawn

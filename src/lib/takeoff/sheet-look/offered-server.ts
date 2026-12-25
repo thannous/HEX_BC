@@ -10,6 +10,3 @@ export async function sheetLookOpen(tenantId: string, kind: LookKind): Promise<b
   return data === true;
 }
 export const sheetCardOpen = (tenantId: string) => sheetLookOpen(tenantId, "card");
-
-/** Whether the card is offered on a screen: no answer offers none, and the page that asks never fails for it. */
-export const sheetCardOffered = (tenantId: string): Promise<boolean> => sheetCardOpen(tenantId).catch(() => false);

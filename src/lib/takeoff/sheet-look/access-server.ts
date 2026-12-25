@@ -1,7 +1,9 @@
 import "server-only";
 
+import { headers } from "next/headers";
+
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
-import { isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
+import { assertLocalChatGptHost, isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
 import { ApiError, notFound } from "@/lib/http/api-error";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { mayOperate } from "@/lib/takeoff/count-marks-server";
@@ -45,6 +47,14 @@ async function openToCompany(kind: LookKind) {
   if (!isLocalChatGptEnabled()) throw notFound("Ressource introuvable.");
   if (!await sheetLookOpen(context.tenantId, kind)) throw sheetLookError("TAKEOFF_LOOKS_DISABLED");
   return context;
+}
+
+/** Whether a screen offers this look: the member's own machine, a company that has it, their right to ask. Throws as its reads do; the routes decide again. */
+export async function offersSheetLook(projectId: string, kind: LookKind): Promise<boolean> {
+  const asked = await headers();
+  assertLocalChatGptHost(asked.get("host"), asked.get("x-forwarded-proto"));
+  const { tenantId } = await getAuthenticatedTakeoffContext();
+  return await sheetLookOpen(tenantId, kind) && mayOperate(await requireAffaireAccess(projectId, "read"));
 }
 
 type Mode = "read" | "write";
