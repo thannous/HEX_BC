@@ -2583,6 +2583,20 @@
         "Aucune ligne réécrite. Aucune entreprise n'a encore réglé ses rôles : personne ne voit de différence aujourd'hui.",
         "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-25",
+      "title": "Base partagée · l'accès au dossier d'une affaire suit les rôles réglés par l'entreprise (#1834)",
+      "migrations": [
+        "20261224214500_affaire_file_access_follows_company_roles"
+      ],
+      "checks": [
+        "Après fusion dans main (de53c8477). Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 647 à 648 entrées, version distante 20261225131017. Taille et SHA-256 du SQL enregistré identiques au fichier Git : 2765 octets, e7903c40a11f58f5f431e3ac09c8f23a87788396f2bd79e3b505e92c4e0dc32d.",
+        "public.can_read_affaire_intake_project et public.can_access_affaire_intake_project étaient celles du dépôt juste avant. Leur nouveau texte est celui du fichier ; elles gardent leurs droits (postgres, authenticated et service_role), leurs signatures, leur valeur par défaut et leur search_path.",
+        "Aucune ligne réécrite. Aucune entreprise n'a encore réglé ses rôles : personne ne voit de différence aujourd'hui.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }
