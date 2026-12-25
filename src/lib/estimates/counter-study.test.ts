@@ -95,6 +95,19 @@ const file: StudyFile = {
 };
 
 describe("counter-study", () => {
+  it("distinguishes a fully discounted priced line from a zero quantity and a missing price", () => {
+    const discounted = {
+      ...estimate,
+      total: 0,
+      items: estimate.items.map((row) => (row.id === base.id ? { ...row, line_total_ht_cents: 0 } : row)),
+    };
+    const rows = studyRows(discounted, parseStudyFile(file, discounted));
+    expect(rows.find((row) => row.id === base.id)).toMatchObject({ kind: "priced", price: 500, base: 0 });
+    expect(summarize(rows, new Map())).toMatchObject({ priced: 1, missing: 2, delta: 726, open: 1, base: 0 });
+    const zeroQuantity = { ...base, parent_id: null, quantity: 0, line_total_ht_cents: 0 };
+    expect(studyRows({ ...estimate, items: [zeroQuantity] })[0].kind).toBe("check");
+  });
+
   it("counts the saved line, not the parent, and keeps previously sold and unresolved work outside the scenario", () => {
     const snapshot = structuredClone(estimate);
     const rows = studyRows(estimate, parseStudyFile(file, estimate));

@@ -127,8 +127,9 @@ const nonBillable = {
 function lineKind(item: Item): StudyKind {
   if (item.pricing_status === "not_priced") return "missing";
   if (item.pricing_status !== "priced") return "memo";
-  if (item.line_total_ht_cents) return "priced";
-  // A positive unit price with a zero quantity is not a missing tariff.
+  // The saved total is net. A discount can consume the whole amount without removing the gross PU.
+  if (item.line_total_ht_cents || (item.line_total_ht_cents === 0 && item.pu_ht_cents && (item.quantity ?? 0) > 0))
+    return "priced";
   return item.pu_ht_cents ? "check" : "missing";
 }
 
