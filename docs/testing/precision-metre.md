@@ -343,7 +343,7 @@ Essayé et écarté. Taux de faux après 10 réponses, au total sauf mention :
 | Échantillon de légende dessiné en contour | 0,3 point au mieux |
 
 Restent sans règle : des gaines d’air comptées à tort dans deux bureaux, des
-flèches de montée comptées dans quatre.
+flèches comptées dans au moins cinq.
 
 ### À faire, dans l’ordre
 

@@ -16,24 +16,24 @@ const AXIS_ASIDE = 0.05;
 export const isBare = ({ pair, around }: LabelledPair) => strokesBetween(pair as RailPair, around).every((across) => Math.abs(across / (pair as RailPair).gap - 0.5) <= AXIS_ASIDE);
 
 /**
- * The pens that draw pipes on the word of labels of another ink, the most pointed at first. A label that found its pipe
- * searches no more: it says nothing against the next pen. Layers of one colour draw together what its labels search.
+ * The pens that draw pipes on the word of labels of another ink. A label that found its pipe searches no more: it says
+ * nothing against the next pen. Pens the same labels point at are read together: a wall takes no label from the pipe
+ * beside it. Layers of one colour draw together what its labels search; an ink that writes labels has them speak for it.
  */
 export function pensOfStrays(matches: readonly Match[], pens: readonly Pen[]): ReadonlySet<number> {
-  const read = new Set<number>();
-  let searching = matches.flatMap(({ label, pairs, strays }) =>
-    !label.strays || pairs.length ? [] : [{ ink: inkOf(label.block), found: new Set(strays.filter(isBare).map(({ pen }) => pen)) }]);
+  const read = new Set<number>(), written = new Set(matches.flatMap(({ label }) => (label.strays ? [inkOf(label.block)] : [])));
+  let searching = matches.flatMap(({ label, pairs, strays }) => !label.strays || pairs.length ? []
+    : [{ ink: inkOf(label.block), found: new Set(strays.filter((stray) => !written.has(pens[stray.pen].color) && isBare(stray)).map(({ pen }) => pen)) }]);
   for (;;) {
     const counts = new Map<number, number>();
     for (const { found } of searching) for (const pen of found) counts.set(pen, (counts.get(pen) ?? 0) + 1);
-    const drawsPipes = ([pen, count]: [number, number]) => {
+    const next = [...counts].filter(([pen, count]) => {
       if (count < STRAYS.labels) return false;
       const finding = searching.filter(({ found }) => [...found].some((other) => pens[other].color === pens[pen].color)), inks = new Set(finding.map(({ ink }) => ink));
       return finding.length >= STRAYS.share * searching.filter(({ ink }) => inks.has(ink)).length;
-    };
-    const [best] = [...counts].filter(drawsPipes).sort((left, right) => right[1] - left[1]);
-    if (!best) return read;
-    read.add(best[0]);
-    searching = searching.filter(({ found }) => !found.has(best[0]));
+    }).map(([pen]) => pen);
+    if (!next.length) return read;
+    for (const pen of next) read.add(pen);
+    searching = searching.filter(({ found }) => !next.some((pen) => found.has(pen)));
   }
 }

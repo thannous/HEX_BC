@@ -66,8 +66,9 @@ export function proveScale(labels: readonly SizedLabel[], printed: number | null
     });
     return { denominator, found, heard, matched: found.length, weight: found.reduce((sum, { weight }) => sum + weight, 0) };
   }).sort((left, right) => right.weight - left.weight);
-  const [best, next] = read;
-  if (best.matched < (printed === null ? UNPRINTED_LABELS_MIN : PRINTED_LABELS_MIN) || best.weight < LEAD * next.weight) return null;
+  const [best, next] = read, least = printed === null ? UNPRINTED_LABELS_MIN : PRINTED_LABELS_MIN;
+  // The ground alone, whose pairs weigh nothing, proves no scale: as much is needed as from the fewest labels, all in black.
+  if (best.matched < least || best.weight < NEUTRAL_WEIGHT * least || best.weight < LEAD * next.weight) return null;
   if (printed !== null && best.denominator !== printed) return null;
   // One size alone may be a habit of the drawing, not a pipe.
   if (new Set(best.found.map(({ dn }) => dn)).size < 2 || best.matched < SHARE_MIN * best.heard) return null;

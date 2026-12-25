@@ -500,6 +500,8 @@ describe("sewers of a site plan drawn at their true width", () => {
     }
   });
 
+  /** The waste drains of the same site, in their own ink. */
+  const PLASTIC_WASTE = [160, 200].flatMap((dn, row) => [tube(BROWN, dn / 10, [0, 12_000 + 2_000 * row], [12_000, 12_000 + 2_000 * row]), ...[3_000, 9_000].map((x) => named(`EU - PVC Ø${dn}`, BROWN, [x, 12_000 + 2_000 * row]))]);
   /** A pipe drawn in black, named in the ink of its network. */
   const black = (name: string, outer: number, y: number, xs: readonly number[] = [3_000, 9_000]): readonly Part[] =>
     [{ strokes: edges(BLACK, outer / 2, [0, y], [12_000, y]) }, ...xs.map((x) => named(name, GREEN, [x, y]))];
@@ -526,11 +528,28 @@ describe("sewers of a site plan drawn at their true width", () => {
     expect(more(...black("EP - PVC Ø250", 25, 6_000, [1_000, 3_000, 5_000, 7_000, 9_000, 11_000]), ...second)).toEqual([["EP Ø 125: 12", "EP Ø 250: 12"], []]);
   });
 
+  it.each<[string, readonly Part[], readonly string[]]>([
+    ["a wall", [tube(GREY, 25, [0, 5_950], [12_000, 5_950])], ["EP Ø 250: 12"]],
+    ["the pipe of another network, in its ink", [...PLASTIC_WASTE, tube(BROWN, 25, [0, 5_940], [12_000, 5_940]), ...[4_000, 8_000].map((x) => named("EU - PVC Ø250", BROWN, [x, 5_940]))], ["EU Ø 160: 12", "EU Ø 200: 12", "EU Ø 250: 12"]],
+    ["a second pipe in another dark ink", [tube(GREY, 25, [0, 5_950], [12_000, 5_950]), ...[4_000, 8_000].map((x) => named("EP - PVC Ø250", GREEN, [x, 5_950]))], ["EP Ø 250: 12"]],
+  ])("still counts a black pipe beside a drawing as wide as it: %s", (_, beside, others) => {
+    // Drawn first, or last: neither takes the labels of the other.
+    for (const parts of [[...black("EP - PVC Ø250", 25, 6_000), ...beside], [...beside, ...black("EP - PVC Ø250", 25, 6_000)]]) expect(more(...parts)).toEqual([[...others, "EP Ø 250: 12"].sort(), []]);
+  });
+
   it("proves the scale of a sheet whose labels name as many pipes of another ink as of their own", () => {
     const own = ([[200, 0], [200, 80], [250, 2_000]] as const).flatMap(([dn, y], row) => [tube(GREEN, dn / 10, [0, y], [12_000, y]), named(`EP - PVC Ø${dn}`, GREEN, [3_000 + 3_000 * row, y])]);
     const reading = read([titleBlock("1/500"), ...own, ...black("EP - PVC Ø160", 16, 4_000), ...black("EP - PVC Ø315", 31.5, 6_000)]);
     expect(reading.scale).toMatchObject({ status: "verified", denominator: 500 });
     expect(pipes(reading)).toEqual(["EP Ø 160: 12", "EP Ø 200: 12", "EP Ø 200: 12", "EP Ø 250: 12", "EP Ø 315: 12"]);
+  });
+
+  it("proves no scale by the ground alone, even the printed one", () => {
+    // Five kerbs of five inks, each as wide apart as the label beside it prints at the scale of the title block, where labels find no pipe of theirs.
+    const kerbs = ["#111111", "#333333", "#555555", "#777777", "#999999"].map((color, row): Part =>
+      ({ ...tube(color, 16 + 4 * (row % 2), [0, 2_000 * row], [12_000, 2_000 * row]), ...named(`EP - PVC Ø${160 + 40 * (row % 2)}`, GREEN, [6_000, 2_000 * row]) }));
+    const own = kerbs.map((_, row) => tube(GREEN, 60, [5_000, 2_000 * row], [7_000, 2_000 * row]));
+    expect(read([titleBlock("1/500"), ...kerbs, ...own]).scale).toMatchObject({ status: "unverified", denominator: null });
   });
 
   it("holds for review what too little proves in an ink that writes no label, until a member names it", () => {
@@ -542,8 +561,7 @@ describe("sewers of a site plan drawn at their true width", () => {
     expect(more(...few)).toEqual([[], [12]]);
     expect(answered(few)).toEqual([["EP Ø 250: 12"], []]);
     // A pipe drawn in the ink of another network's labels, at a size none of them prints.
-    const foreign = [160, 200].flatMap((dn, row) => [tube(BROWN, dn / 10, [0, 6_000 + 2_000 * row], [12_000, 6_000 + 2_000 * row]), ...[3_000, 9_000].map((x) => named(`EU - PVC Ø${dn}`, BROWN, [x, 6_000 + 2_000 * row]))]);
-    expect(more(...foreign, tube(BROWN, 25, [0, 10_000], [12_000, 10_000]), ...[3_000, 9_000].map((x) => named("EP - PVC Ø250", GREEN, [x, 10_000])))).toEqual([["EU Ø 160: 12", "EU Ø 200: 12"], [12]]);
+    expect(more(...PLASTIC_WASTE, tube(BROWN, 25, [0, 10_000], [12_000, 10_000]), ...[3_000, 9_000].map((x) => named("EP - PVC Ø250", GREEN, [x, 10_000])))).toEqual([["EU Ø 160: 12", "EU Ø 200: 12"], [12]]);
     // A black pipe that no label names, on a sheet where labels name others.
     const branch = [...black("EP - PVC Ø250", 25, 6_000), ...black("EP - PVC Ø250", 25, 8_000, [])];
     expect(more(...branch)).toEqual([["EP Ø 250: 12"], [12]]);
