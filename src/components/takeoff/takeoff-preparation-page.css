@@ -115,6 +115,8 @@
 .takeoff-prep-choice:has(input:disabled) { cursor: not-allowed; }
 .takeoff-prep-choice-text { display: flex; flex-direction: column; min-width: 0; }
 .takeoff-prep-choice-help { display: block; min-width: 0; font-size: var(--font-size-xs); color: var(--muted-foreground); }
+/* A sheet ticked for a card keeps room, half above its name and half below, for the line its price brings. */
+.takeoff-sheet-card-room::before, .takeoff-sheet-card-room::after { content: ""; block-size: 0.5lh; font-size: var(--font-size-xs); }
 .takeoff-prep-measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); padding: 0 var(--space-4) var(--space-2) calc(var(--space-4) * 2); }
 
 /* One row per measured sheet. On a narrow workspace keep the ratio beside its action. */
@@ -148,6 +150,9 @@
 .takeoff-prep-launch { display: grid; gap: var(--space-4); }
 .takeoff-prep-launch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4) var(--space-6); }
 .takeoff-prep-launch-button > button { height: 2.5rem; }
+/* While a sheet's card is asked for, the page stays where it is: the browser would follow a sheet that goes to the top of its
+   list. Set on the block alone, the launch row is held instead; on the root alone, Chromium still holds the page at times. */
+:is(html, body):has(.takeoff-prep-recap .takeoff-sheet-card > [data-open]) { overflow-anchor: none; }
 
 .takeoff-prep-decisions h3 { display: flex; align-items: center; gap: var(--space-2); }
 .takeoff-prep-decisions li { border-top: 1px solid var(--border-subtle); }

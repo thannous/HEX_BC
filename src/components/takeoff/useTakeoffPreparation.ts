@@ -32,6 +32,8 @@ export type TakeoffPreparationSupport = {
   profilesError: string | null;
   pageTriage: TakeoffPageTriageAvailability | null;
   chatGpt: PanelLoad["chatGpt"];
+  /** Whether the AI card of a sheet is offered before the launch. */
+  sheetCard: boolean;
 };
 
 function toSupport(loaded: PanelLoad): TakeoffPreparationSupport {
@@ -40,6 +42,7 @@ function toSupport(loaded: PanelLoad): TakeoffPreparationSupport {
     profilesError: loaded.profiles.ok ? null : loaded.profiles.error.message,
     pageTriage: loaded.pageTriage.ok ? loaded.pageTriage.data : null,
     chatGpt: loaded.chatGpt,
+    sheetCard: loaded.sheetCard,
   };
 }
 

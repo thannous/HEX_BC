@@ -169,6 +169,8 @@ export type TakeoffPreparationPageProps = {
   triage: ReactNode;
   aiSettings: RecapRows["ai"];
   newAnalysis: ReactNode;
+  /** The AI card of a sheet, where the company has it: just above the launch, which it never holds. */
+  beforeLaunch?: ReactNode;
   /** How many launches the server refused: each brings the focus back to the plans. */
   refusals?: number;
   /**
@@ -221,7 +223,7 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
 export function TakeoffPreparationPage({
   projectId, draft, sources, availableSources, onChange, locked, orderedQuestionIds, saveState, savedAreas = [], unsaved = false,
   onSaveNow, briefPlans, documentControls, planChoice, blockers, extraMissing, pageEntries, onPageEntry, launchDisabled, paymentReady, ceilingConfirmation, plansNotices,
-  documentFraming, assistance, profiles, triage, triageDisabled, aiSettings, newAnalysis, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
+  documentFraming, assistance, profiles, triage, triageDisabled, aiSettings, newAnalysis, beforeLaunch, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
 }: TakeoffPreparationPageProps) {
   const id = useId();
   const ids = {
@@ -932,7 +934,7 @@ export function TakeoffPreparationPage({
           {launch.recovery}
         </>}
         <TakeoffPreparationRecap id={`${id}-recap`} rows={recap} step={step} expanded={expanded}
-          onEdit={goTo} onExpand={setExpanded} assistance={assistance(goToPlace)}
+          onEdit={goTo} onExpand={setExpanded} assistance={assistance(goToPlace)} beforeLaunch={beforeLaunch}
           action={running ? <Badge variant="info" size="md">Métré en cours</Badge> : launch.button}
           locked={locked || Boolean(ceilingConfirmation?.invalid) || (itemListExpected && itemList === undefined)}
           confirmed={!ceilingConfirmation && !method.needsConfirmation && isPreparationConfirmed(draft, retainedIds)}

@@ -1,5 +1,11 @@
 "use server";
 
+import { headers } from "next/headers";
+
+import { assertLocalChatGptHost } from "@/lib/ai/chatgpt-local-auth";
+import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import { mayOperate } from "@/lib/takeoff/count-marks-server";
+import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 
 import {
@@ -9,22 +15,32 @@ import {
 import type { TakeoffPreparation, TakeoffPreparationProfile } from "@/lib/takeoff/preparation";
 import { loadTakeoffPreparationProfiles, saveTakeoffPreparationProfile } from "@/lib/takeoff/preparation-profiles-server";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
+import { sheetCardOffered } from "@/lib/takeoff/sheet-look/offered-server";
+
+/** Whether the AI card of a sheet can be asked here: the member's own machine, a company that has it, their right to ask. The route decides again. */
+async function offersSheetCard(projectId: string) {
+  const asked = await headers();
+  assertLocalChatGptHost(asked.get("host"), asked.get("x-forwarded-proto"));
+  const { tenantId } = await getAuthenticatedTakeoffContext();
+  return await sheetCardOffered(tenantId) && mayOperate(await requireAffaireAccess(projectId, "read"));
+}
 
 /**
  * Everything the preparation panel reads, in one request when it opens: the preparation, the business profiles,
  * the page triage availability and the ChatGPT selection. Next.js sends a page's Server Actions one at a time, so a
  * read sent later by a step (they used to read when they appeared) went in front of the save, the assistance or the
  * page triage the person asked for, and kept « Enregistrement… » on screen for as long as it took (TI-720).
- * Each part fails on its own; an unavailable ChatGPT selection reads as none.
+ * Each part fails on its own; an unavailable ChatGPT selection reads as none, and so does the AI card.
  */
 export async function loadTakeoffPreparationPanelAction(projectId: string, planSetId?: string) {
-  const [preparation, profiles, pageTriage, chatGpt] = await Promise.all([
+  const [preparation, profiles, pageTriage, chatGpt, sheetCard] = await Promise.all([
     runSafeTakeoffAction(() => loadTakeoffPreparation(projectId, planSetId)),
     runSafeTakeoffAction(() => loadTakeoffPreparationProfiles()),
     runSafeTakeoffAction(() => getTakeoffPageTriageAvailability(projectId)),
     loadTakeoffExecutionPreview().catch(() => null),
+    offersSheetCard(projectId).catch(() => false),
   ]);
-  return { preparation, profiles, pageTriage, chatGpt };
+  return { preparation, profiles, pageTriage, chatGpt, sheetCard };
 }
 
 export async function saveTakeoffPreparationAction(input: {

@@ -1,6 +1,7 @@
 "use client";
 
 import { Bot, ChevronsDownUp, ChevronsUpDown, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -40,14 +41,17 @@ export function confirmPreparation(draft: TakeoffPreparation, retainedIds: Reado
  * The launch summarises earlier decisions and takes the reader back to the original fields.
  * Keep them mounted so unfinished input, scale readings and document previews survive navigation.
  */
-export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, onEdit, confirmed, onConfirm, locked, assistance, action }: {
+export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, onEdit, confirmed, onConfirm, locked, assistance, beforeLaunch, action }: {
   id: string; rows: RecapRows; step: keyof typeof stepOrder | "launch";
   onEdit: (key: SummarizedTarget) => void;
   expanded: RecapTarget[]; onExpand: (next: RecapTarget[]) => void;
   confirmed: boolean; onConfirm: (confirmed: boolean) => void; locked: boolean;
-  assistance: React.ReactNode; action?: React.ReactNode;
+  assistance: React.ReactNode; beforeLaunch?: React.ReactNode; action?: React.ReactNode;
 }) {
   const reviewing = step === "launch";
+  // From the launch step on: its code is not asked for before, and its requests under way outlive a step back.
+  const [reached, setReached] = useState(reviewing);
+  if (reviewing && !reached) setReached(true);
   const visible: readonly RecapTarget[] = reviewing ? recapOrder : stepOrder[step];
   const order = reviewing ? recapOrder : [...visible, ...recapOrder.filter(key => !visible.includes(key))];
   // At the launch, a row leads back to its step (« Modifier »); the AI and the estimate, which have none, open on their
@@ -96,6 +100,7 @@ export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, on
     </span>} contentClassName="border-t-0 pt-0 pb-4">
       {assistance}
     </Disclosure>
+    {reached && beforeLaunch && <div hidden={!reviewing} className="empty:hidden">{beforeLaunch}</div>}
     {reviewing && <div className="takeoff-prep-launch-row">
       <label className="takeoff-prep-choice px-0!">
         <input type="checkbox" className="size-4 shrink-0" checked={confirmed} disabled={locked}
