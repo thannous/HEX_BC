@@ -344,10 +344,16 @@ describe("SheetCardOffer", () => {
     priced([{ planFileId: id(1), page: 1, status }]);
     await priceOf(2, 1);
     await waitFor(() => expect(box(1)).toHaveAccessibleDescription(SHEET_LOOK_REFUSALS[`TAKEOFF_LOOKS_${code}`]));
-    expect(box(1)).toBeDisabled();
     expect(box(1)).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Voir le prix" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText(/Anthropic/).parentElement).not.toHaveClass("invisible");
+    // What refused it was being saved, for one: ticked again, its price is asked again.
+    priced([price(1)]);
+    await userEvent.click(box(1));
+    expect(box(1)).not.toHaveAccessibleDescription();
+    await press("Voir le prix");
+    expect(await screen.findByRole("button", { name: "Demander la fiche" })).toBeEnabled();
+    expect(api.previewSheetCards).toHaveBeenCalledTimes(2);
   });
 
   it("gives no price in an affaire with masked zones, and says it once", async () => {

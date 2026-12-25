@@ -236,8 +236,12 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
             return <li key={key}><label className="takeoff-prep-choice">
               {isRunning(look) ? <Spinner aria-hidden="true" className="shrink-0 text-muted-foreground" />
                 : <input type="checkbox" className="size-4 shrink-0" aria-label={name} aria-describedby={became || cost ? `${id}-${key}` : undefined} checked={isAsked}
-                  disabled={busy !== null || (price && price.status !== "ready") || (ticked.length >= MAX_SHEETS && !isAsked)}
-                  onChange={(event) => pick(event.target.checked ? [...ticked, key] : ticked.filter((other) => other !== key))} />}
+                  disabled={busy !== null || (ticked.length >= MAX_SHEETS && !isAsked)}
+                  onChange={(event) => {
+                    pick(event.target.checked ? [...ticked, key] : ticked.filter((other) => other !== key));
+                    // What refused a sheet may be gone, saved since for one: ticked again, its price is asked again.
+                    if (price && price.status !== "ready") setPrices(new Map([...prices].filter(([other]) => other !== key)));
+                  }} />}
               <span className={cn("takeoff-prep-choice-text", isAsked && !cost && "takeoff-sheet-card-room")}><span className="wrap-anywhere">{name}</span>
                 {(became || cost) && <span id={`${id}-${key}`} className="takeoff-prep-choice-help">
                   {became && <span className={cn("block", look.state === "failed" && "text-warning")}><Said text={became} /></span>}{became && cost && " "}{cost && <span className="block">{cost}</span>}</span>}</span>
