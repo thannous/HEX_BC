@@ -2,7 +2,7 @@ import type { NetworkCode, PipeNetworkCode } from "@/lib/takeoff/trade-keys";
 import { isAirNetwork, NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { candidateFilterReasons, type CandidateFilterReason } from "@/lib/takeoff/vectors/candidate-filter";
 import { acceptedConfidence, dismissedGroups, isMarked, isMeasuredNetwork, LABEL_AGREEMENT, undecidedGroups } from "@/lib/takeoff/vectors/classify";
-import { isGrey, parseHexColor } from "@/lib/takeoff/vectors/colors";
+import { areFrankColors, hueOf, isGrey, isPen } from "@/lib/takeoff/vectors/colors";
 import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, polylineLength, SegmentIndex, segmentLength, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readMergedLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, networksJoin } from "@/lib/takeoff/vectors/legend";
@@ -279,11 +279,8 @@ const USUAL_COLOURS: Array<{ from: number; to: number; networks: NetworkCode[] }
   { from: 170, to: 250, networks: ["EF"] },
 ];
 function usualNetworks(color: string): NetworkCode[] {
-  const rgb = parseHexColor(color);
-  if (!rgb || isGrey(color)) return [];
-  const { r, g, b } = rgb, top = Math.max(r, g, b), spread = top - Math.min(r, g, b);
-  const sixth = top === r ? ((g - b) / spread + 6) % 6 : top === g ? (b - r) / spread + 2 : (r - g) / spread + 4, hue = sixth * 60;
-  return USUAL_COLOURS.find(({ from, to }) => (hue >= from && hue < to) || (hue + 360 >= from && hue + 360 < to))?.networks ?? [];
+  const hue = isGrey(color) ? null : hueOf(color);
+  return hue === null ? [] : USUAL_COLOURS.find(({ from, to }) => (hue >= from && hue < to) || (hue + 360 >= from && hue + 360 < to))?.networks ?? [];
 }
 
 function mostNamed(networks: readonly NetworkCode[]) {
@@ -378,11 +375,11 @@ function smallPens({ model, reading }: ReviewedSheet, open: readonly number[]) {
 /** Words of a layer that say how its pipes are drawn, not what they carry. */
 const DRAWING_WORDS = /\b(?:TUBES?|TUBOS?|TUBULURES?|TUYAUX?|CANALISATIONS?|RESEAUX?|SECTIONS?|SECAO|DETAILS?|DETALHE|CONTOURS?|AXES?|TRAITS?|GENERAL|\d+)\b/g;
 
-/** The office's convention of a group: its pen, or its layer whatever the referenced drawing it comes from. */
-export function conventionOf(pen: Pick<VectorPageReading["groups"][number], "id" | "layer" | "layerName" | "colors" | "width" | "dash">) {
+/** The office's convention of a group: its pen, or its layer whatever the referenced drawing it comes from, with its colour where the layer draws in two. */
+export function conventionOf(pen: Pick<VectorPageReading["groups"][number], "id" | "layer" | "layerName" | "tint" | "colors" | "width" | "dash">) {
   if (pen.layerName !== null) {
     const own = ownLayer(pen.layerName) || pen.id, bare = layerSays(pen.layerName) === "pipe" ? own.replace(DRAWING_WORDS, " ").replace(/\s+/g, " ").trim() : "";
-    return `calque:${bare || own}`;
+    return `calque:${[bare || own, pen.tint].filter(Boolean).join(" ")}`;
   }
   if (pen.layer !== null) return `calque:${pen.id}`;
   const dash = pen.dash?.split("@", 1)[0] ?? "";
@@ -483,8 +480,11 @@ export function reviewPlan({ model, reading }: ReviewedSheet): ReviewPlan {
     asked.set(key, [...(asked.get(key) ?? []), pen]);
   }
   const least = TAIL_SHARE * total(usual, (pen) => (pen.aside === null ? pen.probable : 0));
+  // The two colours of a layer (layer-tints.ts) are worth asking when the layer is.
+  const halves = Map.groupBy(pens.filter(({ group, aside }) => aside === null && model.groups[group].tint), ({ group }) => model.groups[group].layer);
+  const worth = (list: readonly Pen[]) => total([...new Set(list.flatMap((pen) => (model.groups[pen.group].tint && halves.get(model.groups[pen.group].layer)) || [pen]))], (pen) => pen.probable);
   // A pen that carries a label stays a question, however little it draws.
-  const tail = new Set([...asked.values()].filter((list) => total(list, (pen) => pen.probable) < least && !list.some(({ evidence: { spoken } }) => spoken)));
+  const tail = new Set([...asked.values()].filter((list) => worth(list) < least && !list.some(({ evidence: { spoken } }) => spoken)));
   const little = new Set([...onlyWide, ...[...tail].flat().map(({ group }) => group)]);
   // The colour of the pipes the plan reads is more than a logo's.
   const drawsRead = (group: number) => reading.groups.some((other, id) => id !== group && isMeasuredNetwork(other) && other.colors.some((color) => reading.groups[group].colors.includes(color)));
@@ -554,6 +554,25 @@ function draw(sheets: Sheets, page: number, ids: readonly string[]) {
 
 const asideKey = ({ convention, reason, answerable, existing }: Pick<ReviewAside, "convention" | "reason" | "answerable" | "existing">) => `${convention}§${reason}§${answerable}§${existing ?? ""}`;
 
+/** What a sheet asks and sets aside; `pens`: the colours of its groups, by id. */
+type AskedSheet = { page: number; questions: readonly ReviewQuestion[]; aside: readonly ReviewAside[]; pens?: ReadonlyArray<{ id: string; colors: readonly string[] }> };
+
+/** A layer that one sheet draws in two colours (layer-tints.ts) is asked by its colour where another sheet draws it in that one alone. */
+function withTints(sheets: readonly AskedSheet[]): readonly AskedSheet[] {
+  const halves = [...new Set(sheets.flatMap(({ questions, aside }) => [...questions, ...aside].map(({ convention }) => convention)))]
+    .flatMap((convention) => { const [, layer, color] = /^(calque:.*) (#[0-9a-f]{6})$/.exec(convention) ?? []; return layer ? [{ convention, layer, color }] : []; });
+  if (halves.length === 0) return sheets;
+  return sheets.map((sheet) => {
+    const inks = new Map(sheet.pens?.map(({ id, colors }) => [id, colors.filter(isPen)]));
+    const named = <One extends { convention: string }>(one: One, ids: readonly string[]): One => {
+      const own = ids.flatMap((id) => inks.get(id) ?? []);
+      const same = halves.filter(({ layer, color }) => layer === one.convention && own.length > 0 && own.every((ink) => !areFrankColors(ink, color)));
+      return same.length === 1 ? { ...one, convention: same[0].convention } : one;
+    };
+    return { ...sheet, questions: sheet.questions.map((one) => named(one, one.ids)), aside: sheet.aside.map((one) => named(one, [one.id])) };
+  });
+}
+
 /**
  * One question for all the sheets of a file that draw one convention: the same pen, or the same layer. Two sheets whose
  * evidence proves different networks stay two questions: a pen may change its meaning from a sheet to another. A sheet
@@ -563,9 +582,8 @@ const asideKey = ({ convention, reason, answerable, existing }: Pick<ReviewAside
  * its own, and so do those that labels name, were it one label, but with the widths they name alike: the same red may be hot
  * water and a fire wall.
  */
-export function officeQuestions(sheets: ReadonlyArray<{ page: number; questions: readonly ReviewQuestion[]; aside: readonly ReviewAside[] }>): {
-  questions: OfficeQuestion[]; aside: OfficeAside[];
-} {
+export function officeQuestions(given: readonly AskedSheet[]): { questions: OfficeQuestion[]; aside: OfficeAside[] } {
+  const sheets = withTints(given);
   const questions: OfficeQuestion[] = [], alone = new Set<OfficeQuestion>(), aside = new Map<string, OfficeAside>(), drawn = new Map<string, number>();
   const setAside = (page: number, ids: readonly string[], pen: Omit<ReviewAside, "id">) => {
     const key = asideKey(pen), known = aside.get(key);

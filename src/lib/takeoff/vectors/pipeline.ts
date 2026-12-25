@@ -9,7 +9,7 @@ import { LEGEND_RULE_VERSION, networksJoin, readLegend, type PageLegend } from "
 import { classifyByLabels, measureNetworks, type NetworkMeasure, type ReviewExtent } from "@/lib/takeoff/vectors/measure";
 import { namePageCodes } from "@/lib/takeoff/vectors/page-codes";
 import { isRasterExtraction, isScannedPage } from "@/lib/takeoff/vectors/page-images";
-import { buildPageModel, pageStrokes, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
+import { answersByGroup, buildPageModel, pageStrokes, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import { readPageScale, scaleProvenByPipes, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { ZoneSheet } from "../sheet-zones";
@@ -98,10 +98,14 @@ import { saysNotToLay, statusOfText, type VectorClass } from "@/lib/takeoff/vect
 // beside a word that only speaks of pipes name no duct (vocabulary.ts airNetworkOfLayerSegments). The ways offices shorten « existant », « déposé » or
 // « hors lot » are read on a layer and in a legend (pipe-status.ts, legend rule 11): set aside where they can mean nothing else
 // (« EXI »), asked about where they can (« DEP », « EX »), as the row « Branchement existant » of a legend is.
-export const VECTOR_READING_VERSION = 45;
+// 46: on a plan of sewers drawn at their true width, a label written in the ink of its pipe speaks of that ink first, and clay and
+// concrete have the widths of their makers (measure rule 33, tubes/).
+// Also in 46: a layer whose name tells no network and that draws in two frank colours is two groups, each with its own question,
+// unless the layer already has an answer (layer-tints.ts).
+export const VECTOR_READING_VERSION = 46;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
-export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
+export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "tint" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
   length_pt: number;
   bbox: [number, number, number, number] | null;
 } & GroupClass;
@@ -150,12 +154,14 @@ export function readVectorPage(extraction: VectorPageExtraction, options: ReadOp
  * Keep the model and the inputs that precede decisions. The index of its strokes
  * lives only for the reading, never across an asynchronous classifier call.
  */
-export function prepareVectorPage(extraction: VectorPageExtraction, options: ReadOptions = {}) {
-  const clock = options.clock ?? (() => performance.now());
+export function prepareVectorPage(extraction: VectorPageExtraction, given: ReadOptions = {}) {
+  const clock = given.clock ?? (() => performance.now());
   const startedAt = clock();
   // Large plans can have hundreds of thousands of strokes but only a
   // few eligible networks. Keep hand-picked measurements sparse.
-  const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000 });
+  const { correspondences, decisions: classified, card } = given, named = new Set([correspondences, classified, card].flatMap((answers) => [...answers?.keys() ?? []]));
+  const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000, named });
+  const options: ReadOptions = { ...given, correspondences: correspondences && answersByGroup(model, correspondences), decisions: classified && answersByGroup(model, classified), card: card && answersByGroup(model, card) };
   const index = pageStrokes(model);
   const context = pageContext(model, options, index), page = classifyPage(context, options);
   // Count both local passes before rounding, leaving the classifier's wait out.
@@ -189,7 +195,7 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
     const { groups, networks } = measureDrawing(classifyPage(context, options), options, index);
     return { groups, networks };
   };
-  return { before: read(before), after: read(after) };
+  return { before: read(answersByGroup(model, before)), after: read(answersByGroup(model, after)) };
 }
 
 /** The risers of a page whose labels prove that its pipes are drawn at their true width (tubes/risers.ts); none elsewhere. */
@@ -240,7 +246,7 @@ function answeredClasses({ model, mode, classes }: ReturnType<typeof classifyPag
 
 function groupReadings(model: PageModel, classes: readonly GroupClass[]): VectorGroupReading[] {
   return model.groups.map((group, position) => ({
-    id: group.id, layer: group.layer, layerName: group.layerName, colors: group.colors, width: group.width, dash: group.dash,
+    id: group.id, layer: group.layer, layerName: group.layerName, ...(group.tint && { tint: group.tint }), colors: group.colors, width: group.width, dash: group.dash,
     paths: group.paths, segments: group.segments, closed: group.closed, nearWhite: group.nearWhite, grey: group.grey,
     length_pt: round(group.length_pt),
     bbox: Number.isFinite(group.bbox.x0) ? [round(group.bbox.x0), round(group.bbox.y0), round(group.bbox.x1), round(group.bbox.y1)] : null,

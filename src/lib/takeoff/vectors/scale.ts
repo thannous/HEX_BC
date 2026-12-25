@@ -4,7 +4,7 @@ import {
   MM_PER_POINT, type SegmentGrid, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
 } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
+import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/visible-strokes";
 
 // Scale of a page (TI-662 step 2): the cartouche scale, checked by a cote.
 // - Cartouche: a « 1/n » or « 1 : n » text labelled by « Échelle » / « Scale »
@@ -64,7 +64,8 @@ import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 // 8: an oblique tick may consist of two strokes meeting exactly on the dimension.
 // 9: a page drawing its pipes at their true width proves its scale by the diameters its labels print.
 // 10: the views AutoCAD left in the file deny a printed scale that nothing proves.
-export const SCALE_RULE_VERSION = 10;
+// 11: a label written in the ink of its pipe looks for its edges in that ink first, and clay is as wide as its maker says (tubes/tube-labels.ts).
+export const SCALE_RULE_VERSION = 11;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;

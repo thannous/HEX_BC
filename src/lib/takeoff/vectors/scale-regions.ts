@@ -78,7 +78,7 @@ export function withoutOmittedViews(model: PageModel, sheet: ZoneSheet | undefin
     Math.abs(sheet.width - extraction.width) > .02 || Math.abs(sheet.height - extraction.height) > .02) return model;
   const frames = sheet.zones.map(zone => zone.bounds), omitted = (zone: number) => sheet.zones[zone - 1]?.include === false;
   return buildPageModel({ ...extraction, texts: extraction.texts.filter(text => !omitted(zoneAt(frames, textCentre(text)))),
-    paths: extraction.paths.filter((path, id) => model.pathSegment[id] < 0 || path.count < 2 || !omitted(pathZone(model, frames, path, model.pathSegment[id]))) });
+    paths: extraction.paths.filter((path, id) => model.pathSegment[id] < 0 || path.count < 2 || !omitted(pathZone(model, frames, path, model.pathSegment[id]))) }, { whole: model });
 }
 
 /** A second measure, with the groups a card names (measure.ts `proposed`), in the views the first one read. */
@@ -135,7 +135,7 @@ export function measureAtLocalScales(input: {
     // Keep zone zero and unresolved included frames for the partial-coverage check.
     if (excluded(i)) return [];
     const texts = input.sheet ? model.extraction.texts.filter(t => zoneAt(frames, textCentre(t)) === i) : model.extraction.texts;
-    const localModel = buildPageModel({ ...model.extraction, paths: paths[i], texts });
+    const localModel = buildPageModel({ ...model.extraction, paths: paths[i], texts }, { whole: model });
     const denominator = zone.status === "verified" ? zone.denominator : null;
     if (surfaces) {
       for (const room of readRoomSurfaces(localModel.extraction, denominator, { model: localModel, classes })) {

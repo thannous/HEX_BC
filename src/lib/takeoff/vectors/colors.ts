@@ -68,6 +68,29 @@ export function isPaleColor(color: string) {
   return lightness > PALE.lightness || (lightness > PALE.lightnessLow && saturation < PALE.saturation);
 }
 
+/** Where a colour stands on the wheel, in degrees; null for a grey, or no colour. */
+export function hueOf(color: string): number | null {
+  const rgb = parseHexColor(color);
+  if (!rgb) return null;
+  const { r, g, b } = rgb, top = Math.max(r, g, b), spread = top - Math.min(r, g, b);
+  if (spread === 0) return null;
+  return 60 * (top === r ? ((g - b) / spread + 6) % 6 : top === g ? (b - r) / spread + 2 : (r - g) / spread + 4);
+}
+
+/** Two colours of one name are closer than this on the wheel, in degrees: two greens, a brown and an orange. */
+const FRANK_HUES = 30;
+
+/** How far two colours are on the wheel, in degrees: 0 from a grey, which stands nowhere on it. */
+export function hueGap(one: string, other: string) {
+  const left = hueOf(one), right = hueOf(other);
+  if (left === null || right === null) return 0;
+  const turn = Math.abs(left - right);
+  return Math.min(turn, 360 - turn);
+}
+
+/** Whether two pens' colours are told apart at first sight, whatever their shades. */
+export const areFrankColors = (one: string, other: string) => hueGap(one, other) >= FRANK_HUES;
+
 /** The least difference between the channels of a colour that tells a pen, over 255. */
 const VIVID = 64;
 

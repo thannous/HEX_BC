@@ -299,7 +299,9 @@ export function undecidedGroups(model: PageModel, classes: readonly GroupClass[]
   return model.groups.flatMap((group, index) => {
     const entry = classes[index];
     if (group.hidden || group.nearWhite || marksNetwork(entry) || (entry.candidates.length > 0 && !entry.sharedLabelStyle)) return [];
-    if (group.visibleLength_pt / model.visibleLength_pt < DECISIONS_MIN_SHARE) return [];
+    // The two colours of a layer (layer-tints.ts) weigh what the layer does.
+    const drawn = !group.tint ? group.visibleLength_pt : model.groups.reduce((sum, half) => sum + (half.tint && half.layer === group.layer ? half.visibleLength_pt : 0), 0);
+    if (group.visibleLength_pt === 0 || drawn / model.visibleLength_pt < DECISIONS_MIN_SHARE) return [];
     return entry.class === null || !accepted(entry) ? [index] : [];
   });
 }

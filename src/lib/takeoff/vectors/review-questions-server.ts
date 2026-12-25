@@ -117,7 +117,7 @@ function questionsView(sheets: readonly Sheet[], said: ReadonlyMap<string, Said>
   const ranked = <Item>(items: Array<[number, Item]>) => items.sort(([left], [right]) => right - left).map(([, item]) => item);
   for (const file of new Set(sheets.map((sheet) => sheet.plan_file_id))) {
     const own = sheets.filter((sheet) => sheet.plan_file_id === file), idOf = new Map(own.map(({ page, id }) => [page, id]));
-    const office = officeQuestions(own.flatMap(({ page, list }) => (list ? [{ page, questions: list.questions, aside: list.aside }] : [])));
+    const office = officeQuestions(own.flatMap(({ page, list }) => (list ? [{ page, questions: list.questions, aside: list.aside, pens: list.pens }] : [])));
     // What the document already reads, the longest first.
     const read = new Map<string, number>();
     for (const { list } of own) for (const [network, length] of Object.entries(list?.read ?? {})) read.set(network, (read.get(network) ?? 0) + length);

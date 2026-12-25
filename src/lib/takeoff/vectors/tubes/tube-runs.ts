@@ -5,7 +5,7 @@ import type { PipeBridge } from "@/lib/takeoff/vectors/pipe-gaps";
 import { familyOf, fittingReach, readTubes, type Tube, type TubeIdentity, type TubeLanding, type TubeReading } from "@/lib/takeoff/vectors/tubes/read-tubes";
 import type { Ring } from "@/lib/takeoff/vectors/tubes/rings";
 import { PRINTED_LABELS_MIN, proveScale } from "@/lib/takeoff/vectors/tubes/scale-proof";
-import { fluidOf } from "@/lib/takeoff/vectors/tubes/tube-labels";
+import { fluidOf, pointsAtPair } from "@/lib/takeoff/vectors/tubes/tube-labels";
 import { isRectangularNotation, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // The tubes of a page as the runs of its measure, in place of the runs read from the strokes of the same pipes.
@@ -216,6 +216,22 @@ function nearestAlongPipes(some: readonly number[], chains: readonly Chain[], li
   return nearest;
 }
 
+/** The passages held for review, as far as the fittings of the two pipes facing each other leave them, each with the longest of the two. */
+function heldPassages(chains: readonly Chain[], tubes: readonly Tube[]): Segment[][] {
+  const held: Segment[][] = chains.map(() => []), index = new SegmentIndex(chains.map(({ segment }) => segment), 1);
+  for (const { bridge, pen, outer, segment } of tubes) {
+    if (bridge !== "held") continue;
+    const { x0, y0, x1, y1 } = segment, length = segmentLength(segment), ux = (x1 - x0) / length, uy = (y1 - y0) / length;
+    const [before, after] = [{ x: x0, y: y0 }, { x: x1, y: y1 }]
+      .map((end) => index.near(end, TOUCH_PT).filter((id) => chains[id].tube.pen === pen && chains[id].tube.outer === outer && distanceToSegment(end, chains[id].segment) <= TOUCH_PT));
+    const along = (id: number) => { const own = chains[id].segment; return [(own.x0 - x0) * ux + (own.y0 - y0) * uy, (own.x1 - x0) * ux + (own.y1 - y0) * uy]; };
+    const from = Math.max(0, ...before.flatMap(along)), to = Math.min(length, ...after.flatMap(along)), beside = [...before, ...after];
+    if (!beside.length || to - from <= TOUCH_PT) continue;
+    held[beside.reduce((longest, id) => (chains[id].length > chains[longest].length ? id : longest))].push({ x0: x0 + ux * from, y0: y0 + uy * from, x1: x0 + ux * to, y1: y0 + uy * to });
+  }
+  return held;
+}
+
 /** What the labels ending in a run print of it, among what its pen draws at that size. */
 function printedIdentities(tube: Tube, landings: readonly TubeLanding[]): TubeIdentity[] {
   return landings.flatMap(({ label: { block } }) => {
@@ -226,6 +242,8 @@ function printedIdentities(tube: Tube, landings: readonly TubeLanding[]): TubeId
 
 export type TubeRuns = {
   runs: NetworkRun[];
+  /** What a label points at in an ink that writes none, for review where nothing else is read (`straysBeside`). */
+  strays: NetworkRun[];
   labels: Set<LabelBlock>;
   /** The pen of each run. */
   pens: number[];
@@ -234,9 +252,9 @@ export type TubeRuns = {
   edgeStyles: ReadonlyArray<readonly number[]>;
 };
 
-export function tubeRuns({ tubes, landings, shared, rings, strokes: { penOfStyle, edgeStyles } }: TubeReading, denominator: number): TubeRuns {
+export function tubeRuns({ tubes, landings, strayPens, strays, shared, rings, strokes: { penOfStyle, edgeStyles } }: TubeReading, denominator: number): TubeRuns {
   const mm = MM_PER_POINT * denominator;
-  const chains = joinFittings(chainTubes(tubes), rings, mm), own = landingsOf(chains, landings, mm), links = connections(chains, mm);
+  const chains = joinFittings(chainTubes(tubes.filter(({ bridge }) => bridge !== "held")), rings, mm), held = heldPassages(chains, tubes), own = landingsOf(chains, landings, mm), links = connections(chains, mm);
   const labels = new Set(own.flat().map(({ label }) => label.block));
   const printed = chains.map(({ tube }, id) => printedIdentities(tube, own[id]));
   /** The one network the labels of a run name; null without any, or when they disagree. */
@@ -261,15 +279,18 @@ export function tubeRuns({ tubes, landings, shared, rings, strokes: { penOfStyle
     // A fluid the estimate has no network for waits for the document or a member to give it one, as its labels do.
     if (network === null && !sharing.length) return [];
     const near = own[id][0] ?? alongPipes(id, `${outer}`, (other) => chains[other].tube.outer === outer ? own[other][0] ?? null : null);
-    // No label prints this size on these pipes: they keep the sub-network of the labels they carry.
+    // No label prints this size on these pipes: they keep the sub-network of the labels they carry. Without any, in an ink
+    // that draws the ground as well, they wait for review.
     const block = (near ?? alongPipes(id, "label", (other) => own[other][0] ?? null))?.label.block ?? null;
     const run: NetworkRun = { network, candidates: network === null ? [...sharing] : [], segment, length_pt: length, width_pt: outer / mm,
       dn: same.dn, notation: same.notation, material: same.material, insulated: near ? near.label.block.label.insulated : false,
       label: near ? near.label.block.text : subNetworkOfLabel(block?.text, network), attached: own[id].length ? "label" : "propagated",
-      ...(bridges.length && { bridges }) };
-    return [{ run, pen }];
+      ...(bridges.length && { bridges }), ...(strayPens.has(pen) && block === null && { reviewExtent: true }) };
+    return [run, ...held[id].map((over): NetworkRun => ({ ...run, bridges: undefined, reviewExtent: true, segment: over, length_pt: segmentLength(over) }))].map((one) => ({ run: one, pen }));
   });
-  return { runs: read.map(({ run }) => run), labels, pens: read.map(({ pen }) => pen), penOfStyle, edgeStyles };
+  return { runs: read.map(({ run }) => run), labels, pens: read.map(({ pen }) => pen), penOfStyle, edgeStyles,
+    strays: strays.map(({ label: { text, label }, network, outer, segment }) => ({ network, candidates: [], segment, length_pt: segmentLength(segment), width_pt: outer / mm,
+      dn: label.dn, notation: label.notation, material: label.material, insulated: label.insulated, label: text, attached: "label", reviewExtent: true })) };
 }
 
 /**
@@ -279,7 +300,7 @@ export function tubeRuns({ tubes, landings, shared, rings, strokes: { penOfStyle
 export function measureTubes(input: Parameters<typeof readTubes>[0]) {
   const reading = readTubes(input);
   if (!reading) return null;
-  const silent = reading.axisDrawn && reading.labels.filter(({ pairs }) => pairs.length).length < PRINTED_LABELS_MIN;
+  const silent = reading.axisDrawn && reading.labels.filter(pointsAtPair).length < PRINTED_LABELS_MIN;
   return silent || proveScale(reading.labels, input.denominator, reading.strokes) ? tubeRuns(reading, input.denominator) : null;
 }
 
@@ -287,6 +308,8 @@ const COVER_STEP_PT = 3;
 const COVER_ANGLE = 0.2;
 /** Smaller, what a pen draws beside its tubes is a piece of fitting or of symbol. */
 const BESIDE_MIN_MM = 500;
+/** As far apart as those of a tube, within this share: the two edges of a short piece are the end of a branch at its manhole. */
+const STUB_WIDTH = 0.05;
 /** Half an insulation, and the fittings around a tube. */
 const COVER_MARGIN_MM = 60;
 
@@ -296,13 +319,16 @@ const sharesNetwork = (run: NetworkRun, tube: NetworkRun) => {
   return own.some((network) => other.some((code) => familyOf(code) === familyOf(network)));
 };
 
+/** Two strokes this near touch on paper by the width of their ink. */
+const INK_TOUCH_PT = 1;
+
 /** The size of each group of touching segments: its longest side. */
 function extents(segments: readonly Segment[], together: (left: number, right: number) => boolean) {
   const index = new SegmentIndex(segments, 1), group = segments.map((_, id) => id);
   const root = (id: number): number => (group[id] === id ? id : (group[id] = root(group[id])));
   segments.forEach(({ x0, y0, x1, y1 }, id) => {
-    for (const end of [{ x: x0, y: y0 }, { x: x1, y: y1 }]) for (const other of index.near(end, TOUCH_PT)) {
-      if (other !== id && together(id, other) && distanceToSegment(end, segments[other]) <= TOUCH_PT) group[root(id)] = root(other);
+    for (const end of [{ x: x0, y: y0 }, { x: x1, y: y1 }]) for (const other of index.near(end, INK_TOUCH_PT)) {
+      if (other !== id && together(id, other) && distanceToSegment(end, segments[other]) <= INK_TOUCH_PT) group[root(id)] = root(other);
     }
   });
   const boxes = new Map<number, [number, number, number, number]>();
@@ -332,6 +358,35 @@ function facesTwin(runs: ReadonlyArray<{ run: NetworkRun; pen: number }>, mm: nu
   });
 }
 
+/** The stretches of a run where nothing stands, step by step along it, that are longer than a piece of fitting: for review. */
+function bareStretches(run: NetworkRun, mm: number, isCovered: (at: Point) => boolean): NetworkRun[] {
+  const { x0, y0, x1, y1 } = run.segment, steps = Math.max(1, Math.round(segmentLength(run.segment) / COVER_STEP_PT)), bare: Array<[number, number]> = [];
+  const point = (step: number) => ({ x: x0 + ((x1 - x0) * step) / steps, y: y0 + ((y1 - y0) * step) / steps });
+  for (let step = 0; step < steps; step += 1) {
+    if (isCovered(point(step + 0.5))) continue;
+    if (bare.at(-1)?.[1] === step) bare.at(-1)![1] = step + 1;
+    else bare.push([step, step + 1]);
+  }
+  return bare.map(([from, to]) => [point(from), point(to)]).filter(([from, to]) => distance(from, to) * mm >= BESIDE_MIN_MM).map(([from, to]) => (
+    { ...run, bridges: undefined, reviewExtent: true as const, segment: { x0: from.x, y0: from.y, x1: to.x, y1: to.y }, length_pt: distance(from, to) }));
+}
+
+/** What labels point at in an ink that writes none, where no run of the page lies already, nor another of them. */
+export function straysBeside(strays: readonly NetworkRun[], runs: readonly NetworkRun[], denominator: number): NetworkRun[] {
+  if (!strays.length) return [];
+  const known = [...runs], all = [...runs, ...strays], index = new SegmentIndex(all.map(({ segment }) => segment), 1), widest = all.reduce((most, { width_pt }) => Math.max(most, width_pt), 0);
+  return strays.flatMap((stray) => {
+    const { x0, y0, x1, y1 } = stray.segment;
+    const left = bareStretches(stray, MM_PER_POINT * denominator, (at) => index.near(at, widest).some((id) => {
+      if (id >= known.length) return false;
+      const { segment, width_pt } = known[id], cross = (x1 - x0) * (segment.y1 - segment.y0) - (y1 - y0) * (segment.x1 - segment.x0);
+      return Math.abs(cross) <= COVER_ANGLE * stray.length_pt * segmentLength(segment) && distanceToSegment(at, segment) <= (width_pt + stray.width_pt) / 2;
+    }));
+    known.push(stray);
+    return left;
+  });
+}
+
 /**
  * The runs read from single strokes that no tube accounts for. Where a network's pipes are drawn at their true width, a
  * stroke of it alone is most often a fitting, an equipment or the edge of something else, even where a label ends on it:
@@ -344,37 +399,44 @@ export function runsBesideTubes(strokes: ReadonlyArray<{ run: NetworkRun; styles
   const index = new SegmentIndex(tubes.map(({ segment }) => segment), 1);
   const widest = tubes.reduce((most, { width_pt }) => Math.max(most, width_pt), 0) / 2 + COVER_MARGIN_MM / mm;
   const drawing = new Set(pens), families = new Set(tubes.flatMap(({ network }) => (network ? [familyOf(network)] : [])));
-  const isCovered = (run: NetworkRun, own: ReadonlySet<number>) => {
+  /**
+   * What the tubes leave of a run: all of it, or, along a tube, the stretches it does not account for that are longer than a
+   * piece of fitting, for review: past its end, or beside it when the two edges of the run do not both lie on it.
+   */
+  const leftOf = (run: NetworkRun, own: ReadonlySet<number>): NetworkRun[] => {
     const { x0, y0, x1, y1 } = run.segment, length = segmentLength(run.segment);
-    const steps = Math.max(1, Math.round(length / COVER_STEP_PT));
-    let covered = 0;
-    for (let step = 0; step < steps; step += 1) {
-      const t = (step + 0.5) / steps, at = { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t };
-      if (index.near(at, widest).some((id) => {
+    let along = 0, steps = 0;
+    const bare = bareStretches(run, mm, (at) => {
+      const beside = index.near(at, widest).filter((id) => {
         const { segment, width_pt } = tubes[id], other = segmentLength(segment);
         const cross = ((x1 - x0) * (segment.y1 - segment.y0) - (y1 - y0) * (segment.x1 - segment.x0)) / (length * other || 1);
-        const away = distanceToSegment(at, segment);
         // A stroke whose own label prints another size than the tube beside it is that of another pipe.
-        if (away > width_pt / 2 + (run.attached === "label" && run.dn !== null && run.dn !== tubes[id].dn ? 0.5 : COVER_MARGIN_MM / mm)) return false;
+        if (distanceToSegment(at, segment) > width_pt / 2 + (run.attached === "label" && run.dn !== null && run.dn !== tubes[id].dn ? 0.5 : COVER_MARGIN_MM / mm)) return false;
         return (Math.abs(cross) <= COVER_ANGLE || length <= 2 * width_pt + (2 * COVER_MARGIN_MM) / mm) && (own.has(pens[id]) || sharesNetwork(run, tubes[id]));
-      })) covered += 1;
-    }
-    return covered >= 0.5 * steps;
+      });
+      steps += 1;
+      if (beside.length) along += 1;
+      return beside.some((id) => distanceToSegment(at, tubes[id].segment) <= Math.abs(tubes[id].width_pt - run.width_pt) / 2 + COVER_MARGIN_MM / mm);
+    });
+    return along < 0.5 * steps ? [run] : bare;
   };
   const left = strokes.flatMap(({ run, styles, pipe }) => {
     const own = new Set(styles.map((style) => penOfStyle[style]));
     const wide = [...own].some((pen) => drawing.has(pen)) || (run.network !== null && families.has(familyOf(run.network)));
-    return isCovered(run, own) ? [] : [{ run, pen: penOfStyle[styles[0]], wide, pipe }];
+    return leftOf(run, own).map((one) => ({ run: one, pen: penOfStyle[styles[0]], wide, pipe }));
   });
   const twins = facesTwin(left, mm);
   const alone = left.filter(({ run, wide, pipe }, id) => !pipe && (wide || twins[id]) && !(run.dn !== null && isRectangularNotation(run.notation)));
   const sizes = extents(alone.map(({ run }) => run.segment), (one, other) => alone[one].pen === alone[other].pen);
   const extent = new Map(alone.map(({ run }, id) => [run, sizes[id]]));
+  const drawn = new Map<number, Set<number>>();
+  tubes.forEach(({ width_pt }, id) => drawn.set(pens[id], (drawn.get(pens[id]) ?? new Set()).add(width_pt)));
+  const isStub = (run: NetworkRun, pen: number) => [...drawn.get(pen) ?? []].some((width) => Math.abs(run.width_pt - width) <= STUB_WIDTH * width);
   let dropped = 0;
-  const runs = left.flatMap(({ run }): NetworkRun[] => {
+  const runs = left.flatMap(({ run, pen }): NetworkRun[] => {
     const size = extent.get(run);
     if (size === undefined) return [run];
-    if (size * mm < BESIDE_MIN_MM) {
+    if (size * mm < BESIDE_MIN_MM && !isStub(run, pen)) {
       dropped += 1;
       return [];
     }

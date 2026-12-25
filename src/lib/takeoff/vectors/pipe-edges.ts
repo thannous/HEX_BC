@@ -97,7 +97,7 @@ function printedSizes(model: PageModel, labels: readonly LabelBlock[]): Size[] {
   const sizes: Size[] = labels.flatMap((block) => {
     const { label } = block;
     if (!isTubeSize(label)) return [];
-    const outers = sizeSystems(label.material).flatMap((system) => system.outerDiameter(label.dn) ?? []);
+    const outers = sizeSystems(block).flatMap((system) => system.outerDiameter(label.dn) ?? []);
     return [{ at: block.centre, angle: block.angle, height: block.height, dn: label.dn, notation: label.notation, outers, network: label.network }];
   });
   for (const text of model.extraction.texts) {

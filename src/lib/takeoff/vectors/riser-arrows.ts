@@ -15,6 +15,8 @@ import { wideLines } from "@/lib/takeoff/vectors/pipe-outlines";
 // The symbol is only sure as a habit of the sheet: ARROW_TWINS arrows at least share its direction and its length, and the
 // network's other strokes hardly run that way. A single slanted pipe with an arrow, a wing whose pipes are slanted, or the
 // branches of a drain, each as long as its place asks, their size written at their end, are kept.
+// Once the symbol is known, a stroke with a head as long and as slanted as ARROW_TWINS of its arrows is one of them, whatever
+// its ends happen to touch, unless its own ink goes on from both: it is then the leg of a pipe, with its flow arrow.
 // Its strokes are left out of the measure; its shaft still leads the name written along it to the pipe (label-leaders.ts).
 
 /** The name past an arrow is written along it, to this much: the barbs of its head, read alone, open about it by 14°. */
@@ -42,6 +44,8 @@ const TIP_STROKES = 6;
 const PAST_MIN_PT = 5, PAST_ANGLE = Math.PI / 9;
 /** Arrows sharing one direction (within ARROW_ANGLE) and one length (within this share) that make it the sheet's symbol, apart from one another. */
 const ARROW_TWINS = 3, ARROW_APART_PT = 6, ARROW_LENGTH = 0.1;
+/** A symbol is drawn at one length: its copies differ by the rounding of the sheet alone, over their length. */
+const COPY_LENGTH = 0.02;
 const ARROW_ANGLE = (1.5 * Math.PI) / 180;
 /** The twin arrows of a direction are at least this many times longer, in all, than the other strokes running that way. */
 const ARROW_SHARE = 3;
@@ -218,20 +222,20 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
     return undefined;
   };
 
-  const arrows: Shaft[] = [], slanting: Array<{ id: number; angle: number; length: number }> = [];
+  const arrows: Shaft[] = [], slanting: Shaft[] = [];
   for (const id of slants) {
     const segment = at(id), length = segmentLength(segment), angle = orientation(segment), [a, b] = endsOf(segment);
     const tipped = length > ARROW_MAX_PT ? [] : ([[a, b], [b, a]] as const).flatMap(([end, start]) => {
       const head = halvesAt(id, end) ?? triangleAt(id, end) ?? barbsAt(id, end);
       return head ? [{ head, end, start }] : [];
     });
-    const heads = tipped.map(({ head }) => head);
+    const heads = tipped.map(({ head }) => head), shaft = { id, middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, angle, length, heads };
     // The head of a riser may point at its pipe too, but then its shaft is a few heads long: on a longer one it tells the flow.
     const flows = tipped.every(({ head, end, start }) => resumes(id, head, end, start)
       || (length >= FLOW_SHAFT_RATIO * distance(head.base, head.tip) && goesOn(id, end, start, false, heads)));
     if (heads.length > 0 ? !flows && !(goesOn(id, a, b, false, heads) && goesOn(id, b, a, false, heads)) : length <= ARROW_MAX_PT && !wide.has(id) && (namedAt(id, a, b) || namedAt(id, b, a))) {
-      arrows.push({ id, middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, angle, length, heads });
-    } else slanting.push({ id, angle, length });
+      arrows.push(shaft);
+    } else slanting.push(shaft);
   }
   /** The strokes of an arrow's head: those that lie in its triangle. */
   const headStrokes = ({ id, heads }: Shaft) => heads.flatMap((head) => ink.near(head.base, HEAD_MAX_PT).filter((other) =>
@@ -259,10 +263,18 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
     });
     return new Set(twins.length >= TWIN_SHARE * along.length && ARROW_SHARE * total(others.filter(alike)) <= total(twins) ? twins : []);
   };
-  for (const arrow of arrows) {
-    const key = Math.round(arrow.angle / ARROW_ANGLE), habit = habits.get(key) ?? habitOf(key);
+  /** The arrows of the sheet's habit in the direction of a stroke. */
+  const habitAlong = ({ angle }: Shaft) => {
+    const key = Math.round(angle / ARROW_ANGLE), habit = habits.get(key) ?? habitOf(key);
     habits.set(key, habit);
-    if (!habit.has(arrow)) continue;
+    return habit;
+  };
+  const isCopy = (stroke: Shaft) => {
+    const { id, heads, angle, length } = stroke, [a, b] = endsOf(at(id));
+    if (!heads.length || (goesOn(id, a, b, true, heads) && goesOn(id, b, a, true, heads))) return false;
+    return [...habitAlong(stroke)].filter((arrow) => orientationGap(arrow.angle, angle) <= ARROW_ANGLE && Math.abs(arrow.length - length) <= COPY_LENGTH * length).length >= ARROW_TWINS;
+  };
+  for (const arrow of [...arrows.filter((one) => habitAlong(one).has(one)), ...slanting.filter(isCopy)]) {
     shafts.add(arrow.id);
     for (const id of wide.get(arrow.id)?.segments ?? [arrow.id]) strokes.add(id);
     for (const id of headStrokes(arrow)) strokes.add(id);
