@@ -94,7 +94,11 @@ import { saysNotToLay, statusOfText, type VectorClass } from "@/lib/takeoff/vect
 // 44: what may not be the pipe it is counted as waits for review, one line for each network, sub-network and reason (measure
 // rule 32): the surfaces as wide as a duct, the second colour of the hot water beside the first, the small strokes away from
 // the pipes.
-export const VECTOR_READING_VERSION = 44;
+// 45: « neuf » on a layer of the heating or of the plumbing is new work, no fresh air, and « reprise », « rejet » or « soufflage »
+// beside a word that only speaks of pipes name no duct (vocabulary.ts airNetworkOfLayerSegments). The ways offices shorten « existant », « déposé » or
+// « hors lot » are read on a layer and in a legend (pipe-status.ts, legend rule 11): set aside where they can mean nothing else
+// (« EXI »), asked about where they can (« DEP », « EX »), as the row « Branchement existant » of a legend is.
+export const VECTOR_READING_VERSION = 45;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
 export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {

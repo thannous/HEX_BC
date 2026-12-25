@@ -59,6 +59,18 @@ describe("a pen that carries one label", () => {
   });
 });
 
+describe("a layer whose words of air may be said of pipes", () => {
+  const PIPES: Drawn = { color: "#0060c0", layer: "EF", lines: [[100, 200, 667, 200]] };
+  const layered = (layer: string) => planOf([PIPES, { color: "#a05000", layer, lines: [[100, 400, 667, 400]] }]);
+  it.each([["CVC_NEUF", null], ["CVC_CHAUFFAGE_REPRISE", "HW"], ["CVC_EAU GLACEE_REPRISE", "CHW"], ["CVC_TUYAUTERIE_NEUF", null], ["PLB_REPRISE", null], ["PLB_EAU FROIDE_REPRISE", "EF"], ["PLB_GAINE", null]])("asks about %s", (layer, network) => {
+    expect(layered(layer).aside).toEqual([]);
+    expect(layered(layer).questions).toMatchObject([{ proposal: { network } }]);
+  });
+  it.each(["GAINES", "CVC_GAINE_RETOUR", "PLB_SOUFFLAGE", "PLB_EXTRACTION"])("leaves the ducts of %s aside", (layer) => {
+    expect(layered(layer)).toMatchObject({ questions: [], aside: [{ reason: `calque « ${layer} » : gaine d’air` }] });
+  });
+});
+
 describe("a pen of the colour the legend gives to the pipes already there", () => {
   // The legend: « Réseau EP existant » in thick blue dashes, and another network. On the plan, the same blue draws those
   // dashes, and thin pairs of edges.
