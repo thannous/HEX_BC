@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 
+import { requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { CounterStudy } from "@/components/estimates/counter-study/CounterStudy";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { readEditorVersionAccess } from "@/lib/estimates/request-version-access";
@@ -17,7 +18,7 @@ export default async function CounterStudyPage({ params }: { params: Promise<{ v
   if (!access) notFound();
   const { version, project } = access;
   // Match the saved draft summary on the detail page. Legacy drafts use live amounts.
-  if (version.status !== "draft" || version.calc_engine_version !== 3)
+  if (version.status !== "draft" || !usesSaleCoefficients(requireEstimateEngineVersion(version)))
     redirect(`/dashboard/estimates/${version.id}`);
   const currency = normalizeEstimateCurrency(version.currency);
   if (!currency) notFound();

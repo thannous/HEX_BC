@@ -1,6 +1,10 @@
 import { useId, useState, type FormEvent } from "react";
-import { ChevronRight, X } from "lucide-react";
+import { Disclosure } from "@/components/ui/disclosure";
+import { X } from "lucide-react";
 import { statuses, type StudyFile, type StudyRow } from "@/lib/estimates/counter-study";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import css from "./study.module.css";
 
 type RecordInput = StudyFile["records"][number];
@@ -13,21 +17,26 @@ export function StudyEvidence({ row, plans }: { row: StudyRow; plans?: StudyFile
   const trace = plan && plan.traces.find((t) => t.key === ref);
   const height = plan ? 1000 / (plan.aspect ?? 1.25) : 800;
   return (
-    <details className={css.evidence} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>
-        <ChevronRight size={14} />
-        {row.references?.length ? `${row.references.length} repère${row.references.length > 1 ? "s" : ""} · ` : ""}
-        Source et limites
-      </summary>
+    <Disclosure
+      className={css.evidence}
+      open={open}
+      onOpenChange={setOpen}
+      label="Source et limites"
+      count={
+        row.references?.length
+          ? String(row.references.length) + (row.references.length > 1 ? " repères" : " repère")
+          : undefined
+      }
+    >
       <div>
         {row.note && <p>{row.note}</p>}
         <small>{row.source}</small>
         {row.references?.length ? (
           <div className={css.refs}>
             {row.references.map((r) => (
-              <button type="button" key={r} aria-pressed={ref === r} onClick={() => setRef(r)}>
+              <Button variant="outline" type="button" key={r} aria-pressed={ref === r} onClick={() => setRef(r)}>
                 {r}
-              </button>
+              </Button>
             ))}
           </div>
         ) : null}
@@ -41,7 +50,7 @@ export function StudyEvidence({ row, plans }: { row: StudyRow; plans?: StudyFile
                   <polyline
                     key={t.key}
                     points={t.points.map(([x, y]) => [x * 1000, y * height].join(",")).join(" ")}
-                    stroke={t.key === ref ? "#d96a00" : "#1757d7"}
+                    stroke={t.key === ref ? "var(--warning)" : "var(--info)"}
                     vectorEffect="non-scaling-stroke"
                     fill="none"
                     strokeWidth={t.key === ref ? 4 : 2}
@@ -54,7 +63,7 @@ export function StudyEvidence({ row, plans }: { row: StudyRow; plans?: StudyFile
           </figure>
         )}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -102,29 +111,36 @@ export function NewFinding({
     <form onSubmit={submit} className={css.panel}>
       <div className={css.bar}>
         <h2>Nouvel écart local</h2>
-        <button type="button" onClick={cancel} aria-label="Fermer">
+        <Button variant="outline" type="button" onClick={cancel} aria-label="Fermer">
           <X size={17} />
-        </button>
+        </Button>
       </div>
       <div className={css.form}>
         <label>
           Repère unique
-          <input name="key" required maxLength={100} />
+          <Input size="sm" name="key" required maxLength={100} />
         </label>
         <label>
           Traitement
-          <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+          <NativeSelect size="sm" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
             {(["add", "sold", "excluded", "check"] as const).map((k) => (
               <option key={k} value={k}>
                 {statuses[k]}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         {(["level", "network"] as const).map((k) => (
           <label key={k}>
             {k === "level" ? "Niveau" : "Réseau"}
-            <input name={k} defaultValue={k === "level" ? level : network} list={id + k} required maxLength={120} />
+            <Input
+              size="sm"
+              name={k}
+              defaultValue={k === "level" ? level : network}
+              list={id + k}
+              required
+              maxLength={120}
+            />
             <datalist id={id + k}>
               {[...new Set(rows.map((r) => r[k]))].map((v) => (
                 <option key={v} value={v} />
@@ -134,19 +150,19 @@ export function NewFinding({
         ))}
         <label>
           Prestation
-          <input required name="title" maxLength={400} />
+          <Input size="sm" required name="title" maxLength={400} />
         </label>
         <label>
           Source et limites
-          <input required name="source" maxLength={450} />
+          <Input size="sm" required name="source" maxLength={450} />
         </label>
         <label>
           {kind === "add" ? "Quantité supplémentaire" : "Quantité"}
-          <input name="quantity" required={kind === "add"} inputMode="decimal" maxLength={14} />
+          <Input size="sm" name="quantity" required={kind === "add"} inputMode="decimal" maxLength={14} />
         </label>
         <label>
           Unité
-          <input name="unit" required={kind === "add"} maxLength={12} />
+          <Input size="sm" name="unit" required={kind === "add"} maxLength={12} />
         </label>
       </div>
       <div className={css.bar}>
@@ -157,9 +173,9 @@ export function NewFinding({
         ) : (
           <span>Seuls les compléments alimentent la simulation.</span>
         )}
-        <button className={css.primary} type="submit">
+        <Button className={css.primary} type="submit">
           Ajouter au relevé
-        </button>
+        </Button>
       </div>
     </form>
   );

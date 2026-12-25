@@ -30,6 +30,9 @@ import {
   type StudyRow,
 } from "@/lib/estimates/counter-study";
 import { StudyEvidence, NewFinding } from "./StudyEvidence";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import css from "./study.module.css";
 
 const dimensions = { level: "Par niveau", network: "Par réseau" } as const;
@@ -208,17 +211,18 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
             <FolderOpen size={16} /> Charger un relevé
             <input type="file" accept=".json,application/json" onChange={load} disabled={loading || creating} />
           </label>
-          <button
+          <Button
+            variant="outline"
             type="button"
             onClick={exportFile}
             aria-label="Exporter le relevé local"
             title="Exporter le relevé local"
           >
             <Download size={16} />
-          </button>
-          <button type="button" className={css.primary} disabled={loading} onClick={() => setCreating(!creating)}>
+          </Button>
+          <Button type="button" className={css.primary} disabled={loading} onClick={() => setCreating(!creating)}>
             <Plus size={16} /> Ajouter un écart
-          </button>
+          </Button>
         </div>
       </header>
       {error && (
@@ -292,50 +296,55 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
         </p>
       )}
       <nav className={css.nav} aria-label="Axe de lecture">
-        <button type="button" aria-pressed={!detail} onClick={() => choose("level")}>
+        <Button variant="outline" type="button" aria-pressed={!detail} onClick={() => choose("level")}>
           <Layers />
           Vue globale
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="outline"
           type="button"
           aria-pressed={axis === "level" && !!selected}
           onClick={() => choose("level", groupRows(rows, "level", edits)[0]?.label)}
         >
           <FileText />
           Par niveau
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="outline"
           type="button"
           aria-pressed={axis === "network" && !!selected}
           onClick={() => choose("network", groupRows(rows, "network", edits)[0]?.label)}
         >
           <Network />
           Par réseau
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="outline"
           type="button"
           aria-pressed={!selected && filter === "check"}
           onClick={() => choose(axis, "", "check")}
         >
           À vérifier ({all.open})
-        </button>
+        </Button>
         {all.sold > 0 && (
-          <button
+          <Button
+            variant="outline"
             type="button"
             aria-pressed={!selected && filter === "sold"}
             onClick={() => choose(axis, "", "sold")}
           >
             Vendu · {file?.soldReference ?? "Périmètre"}
-          </button>
+          </Button>
         )}
-        <button
+        <Button
+          variant="outline"
           type="button"
           aria-pressed={!selected && filter === "scenario"}
           onClick={() => choose("level", "", "scenario")}
         >
           <Calculator />
           Simulation
-        </button>
+        </Button>
       </nav>
       {!detail ? (
         <section className={css.panel}>
@@ -343,9 +352,9 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
             <h2>{axis === "level" ? "Niveaux et postes communs" : "Réseaux et prestations"}</h2>
             <div className={css.switcher}>
               {(Object.keys(dimensions) as Axis[]).map((k) => (
-                <button key={k} type="button" aria-pressed={axis === k} onClick={() => choose(k)}>
+                <Button variant="outline" key={k} type="button" aria-pressed={axis === k} onClick={() => choose(k)}>
                   {dimensions[k]}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -361,7 +370,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
               <span />
             </div>
             {groups.map((g) => (
-              <button type="button" key={g.label} onClick={() => choose(axis, g.label)}>
+              <Button variant="outline" type="button" key={g.label} onClick={() => choose(axis, g.label)}>
                 <span>
                   {g.label}
                   {g.sold > 0 && (
@@ -381,26 +390,27 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                 <span>{g.open || "·"}</span>
                 <span className={css.accent}>{g.delta ? "+ " + money(g.delta) : "—"}</span>
                 <ChevronRight size={15} />
-              </button>
+              </Button>
             ))}
           </div>
           {!groups.length && <p className={css.none}>Ce devis est vide. Ajoutez un écart pour commencer.</p>}
           <div className={css.bar}>
             <span>{all.empty} rubriques vides · Les postes à vérifier restent hors projection.</span>
-            <button type="button" onClick={() => choose(axis, "", "empty")}>
+            <Button variant="outline" type="button" onClick={() => choose(axis, "", "empty")}>
               Voir les rubriques <ChevronRight size={14} />
-            </button>
+            </Button>
           </div>
         </section>
       ) : (
         <section className={css.panel}>
           <div className={css.bar}>
-            <button type="button" onClick={() => choose(axis)}>
+            <Button variant="outline" type="button" onClick={() => choose(axis)}>
               <ArrowLeft size={15} /> Ensemble
-            </button>
+            </Button>
             {selected ? (
               <div className={css.tools}>
-                <select
+                <NativeSelect
+                  size="sm"
                   aria-label={dimensions[axis]}
                   value={selected}
                   onChange={(e) => choose(axis, e.target.value)}
@@ -408,8 +418,9 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                   {groups.map((g) => (
                     <option key={g.label}>{g.label}</option>
                   ))}
-                </select>
-                <select
+                </NativeSelect>
+                <NativeSelect
+                  size="sm"
                   aria-label={dimensions[opposite]}
                   value={cross}
                   onChange={(e) => {
@@ -422,7 +433,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                   {alternatives.map((g) => (
                     <option key={g.label}>{g.label}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             ) : (
               <h2>{filter === "scenario" ? "Prix à simuler" : "Contrôle du devis"}</h2>
@@ -450,19 +461,21 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
           <div className={css.bar}>
             <label className={css.query}>
               <Search size={16} />
-              <input
+              <Input
+                size="sm"
                 aria-label="Rechercher un poste ou un repère"
                 value={search}
                 placeholder="Poste, réseau, repère…"
                 onChange={(e) => setSearch(e.target.value)}
               />
               {search && (
-                <button type="button" aria-label="Effacer" onClick={() => setSearch("")}>
+                <Button variant="outline" type="button" aria-label="Effacer" onClick={() => setSearch("")}>
                   <X size={15} />
-                </button>
+                </Button>
               )}
             </label>
-            <select
+            <NativeSelect
+              size="sm"
               value={filter}
               aria-label="État des postes"
               onChange={(e) => setFilter(e.target.value as typeof filter)}
@@ -474,7 +487,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                   {name} ({filtered.filter((r) => r.kind === v).length})
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className={css.sub}>
             {shown.length} poste{shown.length > 1 ? "s" : ""} · Le filtre de lignes ne modifie pas les totaux du
@@ -505,7 +518,8 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                     {r.id.startsWith("record:") && reviewable.has(r.section) && (
                       <label className={css.review}>
                         Décision locale
-                        <select
+                        <NativeSelect
+                          size="sm"
                           value={r.kind}
                           onChange={(e) => classify(r, e.target.value as StudyFile["records"][number]["kind"])}
                         >
@@ -513,7 +527,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                           {r.quantity && r.unit && <option value="add">Simuler en complément</option>}
                           <option value="sold">Déjà vendu</option>
                           <option value="excluded">Écarter</option>
-                        </select>
+                        </NativeSelect>
                       </label>
                     )}
                   </div>
@@ -521,7 +535,8 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                   <div>
                     {editable(r) && r.quantity && r.quantity > 0 ? (
                       <>
-                        <input
+                        <Input
+                          size="sm"
                           aria-label={"PU simulé " + r.title}
                           inputMode="decimal"
                           maxLength={11}
