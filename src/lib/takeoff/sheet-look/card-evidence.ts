@@ -388,7 +388,7 @@ export function buildCardEvidence(model: PageModel, reading: VectorPageReading, 
   const layout = cardLayout(model, reading, candidates), evidence = buildGroupEvidence(model, reading, candidates, unclassed, layout);
   const another = namesAnother(layout.lines, layout.networkColors);
   const told = evidence.candidates.map((candidate) => {
-    const colors = tellingColors(candidate.keyColors), own = ({ text }: { text: string }) => !another(text, colors), pointed = candidate.pointed_labels.filter(own);
+    const colors = tellingColors(model.groups[candidate.group].colors.filter(keyColor)), own = ({ text }: { text: string }) => !another(text, colors), pointed = candidate.pointed_labels.filter(own);
     return { ...candidate, pointed_labels: pointed, texts: candidate.texts.filter(own), focus: layout.viewOf(candidate.group, pointed.map(({ text }) => text)),
       legend_matches: candidate.legend_matches.filter(({ exact }) => exact && colors.length > 0) };
   });

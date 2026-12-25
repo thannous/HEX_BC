@@ -188,7 +188,13 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // along it without its network or the elbows of a round one in it (symbol-strokes.ts), the second colour of a hot-water layer
 // where it runs beside the first (hot-water-returns.ts), the small strokes that touch no pipe (loose-pieces.ts). A length so
 // held keeps its insulation, held with it.
-export const MEASURE_RULE_VERSION = 32;
+// 33: where the pipes are drawn at their true width, a label looks for its two edges in its own ink where the page writes its labels
+// so, then in one that draws almost nothing else there (tubes/tube-labels.ts); clay is as wide as its maker says, concrete as the
+// page draws it (tubes/outer-diameters.ts). A passage longer than a manhole, which may be the ground between two works, waits for
+// review unless the name of the pipe fills it (tubes/read-tubes.ts), as does what the pipes leave of a stroke, the end of a branch
+// at its manhole and small strokes whose ink touches (tubes/tube-runs.ts).
+// Also in 33: an arrow drawn as the others of its sheet is no pipe, whatever its ends touch (riser-arrows.ts).
+export const MEASURE_RULE_VERSION = 33;
 
 /**
  * Why a length is only to be checked: strokes no pipe explains (true), or a reason its line gives (items.ts), one line for

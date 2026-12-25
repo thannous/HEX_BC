@@ -1,10 +1,13 @@
 import { isGrey, isNearWhite } from "@/lib/takeoff/vectors/colors";
 import type { VectorGroupKey, VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
-import { SegmentGrid, SegmentIndex, emptyBox, extendBox, polylineLength, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { SegmentIndex, emptyBox, extendBox, polylineLength, type Box, type Segment, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
+import { layerTints, type LayerTints } from "@/lib/takeoff/vectors/layer-tints";
+import { edgeAt, RevisionSegmentIndex, visibleLayout } from "@/lib/takeoff/vectors/visible-strokes";
 
 // Groups of one extracted page (TI-662 step 1): a group is a layer (OCG) when
 // the page has layers and the stroke lies in one, otherwise a colour, width and
-// dash. Statistics per group, near-white and grey flags, and the segments of
+// dash. A layer that draws two networks in two colours makes two groups
+// (layer-tints.ts). Statistics per group, near-white and grey flags, and the segments of
 // the page with their group, for the scale, legend, label and measure passes.
 // A near-white stroke stays near-white inside a layer of other colours: it is
 // never measured nor counted in the detection badge. A layer hidden by the
@@ -19,6 +22,8 @@ export type GroupStats = {
   /** Layer id, or null for a colour group. */
   layer: string | null;
   layerName: string | null;
+  /** The colour that tells it from the other group of its layer (layer-tints.ts). */
+  tint?: string;
   colors: string[];
   width: number;
   dash: string | null;
@@ -37,6 +42,7 @@ export type GroupStats = {
 
 export type PageModel = {
   extraction: VectorPageExtraction;
+  tints: LayerTints;
   /** One entry per group of the extraction, merged by layer when the page has layers. */
   groups: GroupStats[];
   /** Index in `groups` of each extraction group. */
@@ -57,51 +63,6 @@ export type PageModel = {
 /** Id of an extraction group: its layer, else its colour, width and dash. */
 export function groupId(key: VectorGroupKey) {
   return key.layer !== null ? `oc:${key.layer}` : `c:${key.color}|w:${key.width}|d:${key.dash ?? ""}`;
-}
-
-type StrokeGeometry = Pick<VectorPageExtraction, "layers" | "groups" | "paths" | "points">;
-
-function visibleLayout(extraction: StrokeGeometry) {
-  const hiddenLayers = new Set(extraction.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
-  const keyHidden = extraction.groups.map((key) => key.layer !== null && hiddenLayers.has(key.layer));
-  let count = 0;
-  for (const path of extraction.paths) if (!keyHidden[path.group]) count += path.count - 1;
-  return { hiddenLayers, keyHidden, count };
-}
-
-function edgeAt(points: Float32Array, index: number): Segment {
-  return { x0: points[2 * index - 2], y0: points[2 * index - 1], x1: points[2 * index], y1: points[2 * index + 1] };
-}
-
-// Ordered by visible path, then by vertex, exactly as buildPageModel.
-function visibleEnds(extraction: StrokeGeometry) {
-  const { keyHidden, count } = visibleLayout(extraction);
-  const ends = new Uint32Array(count);
-  let next = 0;
-  for (const path of extraction.paths) {
-    if (keyHidden[path.group]) continue;
-    for (let index = path.start + 1; index < path.start + path.count; index++) ends[next++] = index;
-  }
-  return ends;
-}
-
-/** One end-point id per visible stroke instead of a second copy of the geometry. */
-export class RevisionSegmentIndex extends SegmentGrid {
-  private readonly points: Float32Array;
-  private readonly ends: Uint32Array;
-
-  constructor(extraction: StrokeGeometry, ends: Uint32Array = visibleEnds(extraction)) {
-    const { points } = extraction;
-    super(ends.length, emit => {
-      for (let id = 0; id < ends.length; id++) emit(edgeAt(points, ends[id]), id);
-    });
-    this.points = points;
-    this.ends = ends;
-  }
-
-  at(id: number) {
-    return edgeAt(this.points, this.ends[id]);
-  }
 }
 
 // Only pages still waiting for a full set of stroke objects have an entry.
@@ -140,13 +101,16 @@ export function pageStrokes(model: PageModel): PageStrokes {
   return () => index ??= pageScaleIndex(model);
 }
 
-export function buildPageModel(extraction: VectorPageExtraction, options?: { deferSegments?: boolean }): PageModel {
+/** `whole`: the page these strokes are a part of, whose groups they keep. `named`: the ids of the groups that have an answer (layer-tints.ts). */
+export function buildPageModel(extraction: VectorPageExtraction, options?: { deferSegments?: boolean; whole?: PageModel; named?: ReadonlySet<string> }): PageModel {
+  const tints = options?.whole?.tints ?? layerTints(extraction, options?.named);
   const layerNames = new Map(extraction.layers.map((layer) => [layer.id, layer.name]));
   const { hiddenLayers, keyHidden, count } = visibleLayout(extraction);
   const byId = new Map<string, number>();
   const groups: GroupStats[] = [];
   const groupOf = extraction.groups.map((key) => {
-    const id = groupId(key);
+    const pair = key.layer === null ? undefined : tints.get(key.layer), tint = pair && pair[key.color === pair[1] ? 1 : 0];
+    const id = tint ? `${groupId(key)}|${tint}` : groupId(key);
     const known = byId.get(id);
     if (known !== undefined) {
       const group = groups[known];
@@ -156,7 +120,7 @@ export function buildPageModel(extraction: VectorPageExtraction, options?: { def
     byId.set(id, groups.length);
     groups.push({
       id, index: groups.length, key, layer: key.layer, layerName: key.layer === null ? null : layerNames.get(key.layer) ?? null,
-      colors: [key.color], width: key.width, dash: key.dash, paths: 0, segments: 0, length_pt: 0, closed: 0, bbox: emptyBox(),
+      ...(tint && { tint }), colors: [key.color], width: key.width, dash: key.dash, paths: 0, segments: 0, length_pt: 0, closed: 0, bbox: emptyBox(),
       nearWhite: false, grey: false, visibleLength_pt: 0, hidden: key.layer !== null && hiddenLayers.has(key.layer),
     });
     return groups.length - 1;
@@ -196,7 +160,7 @@ export function buildPageModel(extraction: VectorPageExtraction, options?: { def
     group.grey = group.colors.every((color) => isGrey(color) || isNearWhite(color));
     if (!group.hidden) visibleLength += group.visibleLength_pt;
   }
-  const layout = { extraction, groups, groupOf, pathSegment, segmentGroup, segmentStyle, segmentNearWhite,
+  const layout = { extraction, tints, groups, groupOf, pathSegment, segmentGroup, segmentStyle, segmentNearWhite,
     visibleLength_pt: visibleLength };
   if (!(strokes instanceof Uint32Array)) return { ...layout, segments: strokes };
 

@@ -32,8 +32,8 @@ export type Tube = Size & {
   segment: Segment;
   pen: number;
   color: string;
-  /** Bridged under a wall or a symbol: nothing is drawn there. */
-  bridge?: true;
+  /** Bridged under a wall or a symbol: nothing is drawn there. « held »: it may as well be the ground between two pipes. */
+  bridge?: true | "held";
 };
 
 /** A label and where its leader ends in a tube of its size. */
@@ -569,19 +569,22 @@ export const fittingReach = (outer: number) => 2 * outer + 60;
  * its own pen between them is a fitting, whose length is not the tube's.
  */
 const BRIDGE_PT = { min: 0.5, max: 60 } as const;
-type Passage = { tube: Tube; from: Point; to: Point };
+type Passage = { tube: Tube; from: Point; to: Point; held?: true };
 
 /** What hides a pipe may be drawn this much narrower than the gap it leaves in it. */
 const HIDDEN_MARGIN_PT = 12;
+/** A manhole is the widest thing a pipe passes under, in millimetres. */
+const HIDDEN_MM = 2000;
 
 /**
  * The passages something else is drawn over, as wide as they are: with nothing there, or a thin line across, two pipes
- * face each other and nothing says they are one.
+ * face each other and nothing says they are one. Longer than a manhole, one may be the ground between two works: a text
+ * written along the pipe fills it, and it is held for review otherwise, a name drawn in strokes looking like any ground.
  */
 function hiddenPassages(passages: readonly Passage[], { strokes, texts }: { strokes: Strokes; texts: PageModel["extraction"]["texts"] }, mm: number): Passage[] {
   const cell = 24, cells = new Map<number, number[]>();
-  /** From where to where along each passage something is drawn over it. */
-  const covered = passages.map(({ from, to }) => ({ start: Infinity, end: -Infinity, length: distance(from, to) }));
+  /** From where to where along each passage something is drawn over it, and the parts of it texts fill. */
+  const covered = passages.map(({ from, to }) => ({ start: Infinity, end: -Infinity, written: [] as Interval[], length: distance(from, to) }));
   const key = (x: number, y: number) => Math.floor(y / cell) * 2097152 + Math.floor(x / cell);
   passages.forEach(({ from, to }, id) => {
     for (let x = Math.min(from.x, to.x) - cell; x < Math.max(from.x, to.x) + 2 * cell; x += cell) {
@@ -612,11 +615,17 @@ function hiddenPassages(passages: readonly Passage[], { strokes, texts }: { stro
       if (start > end) continue;
       over.start = Math.min(over.start, start);
       over.end = Math.max(over.end, end);
+      if (half > 0) over.written.push([Math.min(...ends), Math.max(...ends)]);
     }
   };
   for (let id = 0; id < strokes.penOf.length; id += 1) cover(strokes.at(id), 0, strokes.penOf[id]);
   for (const { x, y, width, height, angle } of texts) cover({ x0: x, y0: y, x1: x + width * Math.cos(angle), y1: y + width * Math.sin(angle) }, height, -1);
-  return passages.filter((_, id) => covered[id].length <= covered[id].end - covered[id].start + HIDDEN_MARGIN_PT);
+  return passages.flatMap((passage, id) => {
+    const { start, end, written, length } = covered[id];
+    if (length > end - start + HIDDEN_MARGIN_PT) return [];
+    const bare = length * mm <= HIDDEN_MM ? 0 : freeParts(written, 0, length).reduce((sum, [from, to]) => sum + to - from, 0);
+    return [bare <= HIDDEN_MARGIN_PT ? passage : { ...passage, held: true as const }];
+  });
 }
 
 function bridgeTubes(tubes: readonly Tube[], inkOf: (tube: Tube) => SegmentGrid, rings: readonly Ring[], page: Parameters<typeof hiddenPassages>[1], mm: number): Tube[] {
@@ -673,7 +682,7 @@ function bridgeTubes(tubes: readonly Tube[], inkOf: (tube: Tube) => SegmentGrid,
       passages.push({ tube, from, to });
     }
   });
-  return (passages.length ? hiddenPassages(passages, page, mm) : []).map(({ tube, from, to }) => ({ ...tube, bridge: true, segment: { x0: from.x, y0: from.y, x1: to.x, y1: to.y } }));
+  return (passages.length ? hiddenPassages(passages, page, mm) : []).map(({ tube, from, to, held }) => ({ ...tube, bridge: held ? "held" : true, segment: { x0: from.x, y0: from.y, x1: to.x, y1: to.y } }));
 }
 
 export function readTubes(input: {

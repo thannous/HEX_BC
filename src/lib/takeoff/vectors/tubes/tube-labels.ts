@@ -1,7 +1,8 @@
 import { distance, MM_PER_POINT, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
 import { darkLeaderIndex, traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
+import { inkOf, provenPens } from "@/lib/takeoff/vectors/label-pens";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
-import { isTubeSize, sizeSystems, type SizeSystem } from "@/lib/takeoff/vectors/tubes/outer-diameters";
+import { isTubeSize, PRINTED, sewerMaterial, sizeSystems, type SizeSystem } from "@/lib/takeoff/vectors/tubes/outer-diameters";
 import { axisPoint, pairOf, PARALLEL_ANGLE, PARALLEL_COS, RailIndex, readPenStrokes, type Rail, type RailPair, type Strokes } from "@/lib/takeoff/vectors/tubes/rails";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { readRings, type Ring } from "@/lib/takeoff/vectors/tubes/rings";
@@ -59,7 +60,8 @@ export const fluidOf = ({ label }: LabelBlock) => label.network ?? label.unliste
 
 /** What a label points at: a tube seen from above (its two edges) or from its end (its circle, without a pair). */
 export type LabelledPair = { pen: number; gap: number; pair: RailPair | null; tip: Point };
-export type SizedLabel = { block: LabelBlock; /** The size its tube is drawn at. */ dn: number; pairs: LabelledPair[]; /** Where a leader that carries on from the text ends. */ tips: Point[] };
+export type SizedLabel = { block: LabelBlock; /** The size its tube is drawn at. */ dn: number; pairs: LabelledPair[]; /** Where a leader that carries on from the text ends. */ tips: Point[];
+  /** Its pairs are of an ink that writes no label, on a sheet that writes them in the ink of their pipe. */ strays?: true };
 
 const RISER = { angle: (2 * Math.PI) / 180, aside: 1.5, start: -2, end: 6, length: 6 } as const;
 
@@ -239,7 +241,35 @@ export function readPipeDrawing(model: PageModel, blocks: readonly LabelBlock[])
     } };
     drawings.set(model, drawing);
   }
-  return { strokes: drawing.strokes, rings: drawing.rings, labels: drawing.read(blocks) };
+  const { strokes, rings } = drawing;
+  return { strokes, rings, labels: pairsOfTheirInk(drawing.read(blocks), provenPens(model, blocks), strokes) };
+}
+
+/** The least share of an ink's labels pointing at two edges of that ink where it draws the edges of its pipes, not only their axis. */
+const EDGED_SHARE = 1 / 3;
+/** A pen that draws more widths than this where a label points draws no pipe there, but the ground. */
+const LONE_WIDTHS = 3;
+
+/**
+ * Where the sheet writes its labels in the ink of their pipe and draws the edges of its pipes in it, a label speaks of the
+ * pairs of its ink alone: kerbs, banks and gravel are as wide apart as many a pipe. Without any, its pipe may be drawn in an
+ * ink that writes no label, in black for one: the pairs of a pen that draws almost nothing else there.
+ */
+function pairsOfTheirInk(labels: readonly SizedLabel[], proven: ReadonlySet<string>, { pens }: Strokes): SizedLabel[] {
+  const inks = labels.map(({ block, pairs }) => { const ink = inkOf(block); return ink !== null && proven.has(ink) && pairs.length ? ink : null; });
+  const edged = new Set([...proven].filter((ink) => {
+    const written = labels.filter((_, id) => inks[id] === ink);
+    return written.filter(({ pairs }) => pairs.some(({ pen }) => pens[pen].color === ink)).length >= EDGED_SHARE * written.length;
+  }));
+  return labels.map((label, id) => {
+    const ink = inks[id];
+    if (ink === null || !edged.has(ink)) return label;
+    const own = label.pairs.filter(({ pen }) => pens[pen].color === ink);
+    if (own.length) return { ...label, pairs: own };
+    const widths = new Map<number, Set<number>>();
+    for (const { pen, gap } of label.pairs) widths.set(pen, (widths.get(pen) ?? new Set()).add(Math.round(gap / SAME_GAP_PT)));
+    return { ...label, strays: true, pairs: label.pairs.filter(({ pen }) => !proven.has(pens[pen].color) && widths.get(pen)!.size <= LONE_WIDTHS) };
+  });
 }
 
 /** The pairs of a label whose spacing is its size read by a system. */
@@ -251,8 +281,31 @@ export function matchingPairs({ dn, pairs }: SizedLabel, system: SizeSystem, den
 }
 
 /** Labels sharing one way of printing sizes: those of a material, or of a fluid when the plan prints none it knows. */
-const seriesOf = ({ block }: Pick<SizedLabel, "block">) => block.label.material ?? `fluid:${fluidOf(block)}`;
+const seriesOf = ({ block }: Pick<SizedLabel, "block">) => block.label.material ?? sewerMaterial(block) ?? `fluid:${fluidOf(block)}`;
 export type SizeSystems = { of: (label: Pick<SizedLabel, "block">) => SizeSystem };
+
+/** The wall of a concrete pipe, and the labels of one size that tell it. */
+const CONCRETE_WALL = { least: 0.98, most: 1.5, labels: 3 } as const;
+/** Concrete drawn at its printed number, for the sizes whose labels point at that width: another concrete pipe may be as wide outside. */
+function printedConcrete(labels: readonly SizedLabel[], denominator: number, grid: number): SizeSystem {
+  const drawn = new Set(labels.filter((label) => matchingPairs(label, PRINTED, denominator, grid)?.pairs.length).map(({ dn }) => dn));
+  return { ...PRINTED, outerDiameter: (dn) => (drawn.has(dn) ? dn : null) };
+}
+/** Concrete has no outer diameters common to its makers: the width at least half of the labels of a size point at is this sheet's. */
+function drawnSystem(labels: readonly SizedLabel[], denominator: number, grid: number): SizeSystem {
+  const mm = MM_PER_POINT * denominator, outer = new Map<number, number>();
+  for (const dn of new Set(labels.map((label) => label.dn))) {
+    const own = labels.filter((label) => label.dn === dn && label.pairs.length)
+      .map(({ pairs }) => pairs.map(({ gap }) => gap * mm).filter((width) => width >= CONCRETE_WALL.least * dn && width <= CONCRETE_WALL.most * dn));
+    const alike = (at: number) => own.flatMap((widths) => {
+      const near = widths.filter((width) => Math.abs(width - at) <= widthTolerance(at, roundingOf(denominator, grid)));
+      return near.length ? [near.reduce((best, width) => (Math.abs(width - at) < Math.abs(best - at) ? width : best))] : [];
+    });
+    const best = own.flat().map(alike).sort((left, right) => right.length - left.length)[0] ?? [];
+    if (best.length >= CONCRETE_WALL.labels && best.length >= own.length / 2) outer.set(dn, best.reduce((sum, width) => sum + width, 0) / best.length);
+  }
+  return { id: "drawn", outerDiameter: (dn) => outer.get(dn) ?? null, sizes: [...outer].map(([dn, width]) => ({ dn, outer: width })) };
+}
 
 /** For each series of labels, the size system most of them agree with at this scale. */
 export function chooseSizeSystems(labels: readonly SizedLabel[], denominator: number, grid: number): { systems: SizeSystems; matched: number } {
@@ -266,7 +319,7 @@ export function chooseSizeSystems(labels: readonly SizedLabel[], denominator: nu
   let matched = 0;
   for (const [key, list] of bySeries) {
     let best = -1;
-    for (const system of sizeSystems(list[0].block.label.material)) {
+    for (const system of sewerMaterial(list[0].block) === "concrete" ? [printedConcrete(list, denominator, grid), drawnSystem(list, denominator, grid)] : sizeSystems(list[0].block)) {
       const hits = list.reduce((sum, label) => sum + ((matchingPairs(label, system, denominator, grid)?.pairs.length ?? 0) > 0 ? 1 : 0), 0);
       if (hits > best) {
         best = hits;

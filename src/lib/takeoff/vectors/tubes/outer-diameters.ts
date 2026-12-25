@@ -1,4 +1,5 @@
 import { DIAMETER_FAMILIES, DIAMETER_TABLE, type DiameterEntry } from "@/lib/takeoff/diameters";
+import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { isRectangularNotation, type PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // The outer diameter a label's size stands for. A plan prints « DN 100 » for a 110 mm cast iron tube, « DN 54 » for a
@@ -14,7 +15,7 @@ export type SizeSystem = {
 };
 type SizedLabel = Pick<PipeLabel, "dn" | "notation" | "material">;
 
-const PRINTED: SizeSystem = { id: "printed", outerDiameter: (dn) => dn, sizes: [] };
+export const PRINTED: SizeSystem = { id: "printed", outerDiameter: (dn) => dn, sizes: [] };
 
 function series(id: string, entries: readonly DiameterEntry[], sizeOf: (entry: DiameterEntry) => number | null): SizeSystem | null {
   const outer = new Map<number, number>();
@@ -34,8 +35,21 @@ const SYSTEMS = Object.entries(DIAMETER_FAMILIES).map(([family, info]) => {
   ].filter((system) => system !== null) };
 });
 
-/** Every way the plan may mean a size of this material; the printed number itself first, for a tie. */
-export function sizeSystems(material: PipeLabel["material"]): readonly SizeSystem[] {
+/** The outer diameters of vitrified clay pipes (EN 295) of normal load, as the KERA.Base catalogue of Steinzeug-Keramo gives them. */
+const CLAY = new Map([[100, 131], [125, 159], [150, 186], [200, 242], [250, 299], [300, 355], [350, 417], [400, 486], [500, 581], [600, 687]]);
+const CLAY_SYSTEM: SizeSystem = { id: "clay", outerDiameter: (dn) => CLAY.get(dn) ?? null, sizes: [...CLAY].map(([dn, outer]) => ({ dn, outer })) };
+
+/** Concrete, or the strength class that stands for it (« Ø300 135A »); never the end of « Ø60A » nor « 60 A POSER », nor what a pipe goes through (« sous dalle béton »). */
+const CONCRETE = /(?<!\b(?:dalle|voile|mur|poutre|radier|massif|regard|chambre|fourreau)[sx]?\s+(?:en\s+)?)\bb[eé]ton\b|(?<![Øø⌀∅N]\s?)\b(?:60|90|135|165|200)A\b/i;
+/** The material of a sewer pipe the nomenclature does not know, by the words of its label. */
+export function sewerMaterial({ label, text }: Pick<LabelBlock, "label" | "text">): "clay" | "concrete" | null {
+  return label.material !== null ? null : /\bgr[eè]s\b/i.test(text) ? "clay" : CONCRETE.test(text) ? "concrete" : null;
+}
+
+/** Every way the plan may mean a size of this label's material; the printed number itself first, for a tie. */
+export function sizeSystems(block: Pick<LabelBlock, "label" | "text">): readonly SizeSystem[] {
+  if (sewerMaterial(block) === "clay") return [PRINTED, CLAY_SYSTEM];
+  const { material } = block.label;
   const own = SYSTEMS.filter(({ materials }) => material !== null && materials.includes(material));
   return [PRINTED, ...(own.length ? own : SYSTEMS).flatMap(({ systems }) => systems)];
 }

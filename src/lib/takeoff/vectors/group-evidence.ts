@@ -619,11 +619,11 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
     const group = model.groups[candidate.group];
     const { lengthAll, lengthInLegend, focus: candidateFocus } = focus.get(candidate.group) ?? evidenceLayout(model, reading, [candidate]).focus.get(candidate.group)!;
     const visible = group.colors.filter((color) => !isNearWhite(color));
-    const keyColors = visible.filter((color) => !isGrey(color));
-    // Every key colour a network's: one colour of a layer shared with a network does not make the layer that network.
+    // Every key colour a network's: one colour of a layer shared with a network does not make the layer that network, even set apart (layer-tints.ts).
+    const own = visible.filter((color) => !isGrey(color)), keyColors = [...(group.tint && model.tints.get(group.layer!)) || own];
     const same = keyColors.length > 0 && keyColors.every((color) => colourNetworks.has(color))
-      ? [...new Set(keyColors.flatMap((color) => colourNetworks.get(color) ?? []))] : [];
-    const tint = [...new Set(keyColors.flatMap((color) => [...colourNetworks.entries()]
+      ? [...new Set(own.flatMap((color) => colourNetworks.get(color) ?? []))] : [];
+    const tint = [...new Set(own.flatMap((color) => [...colourNetworks.entries()]
       .filter(([base]) => base !== color && isTintOrShade(color, base)).flatMap(([, networks]) => networks)))];
     const legendMatches = blocks.flatMap((block, b) => block.rows.flatMap((row, r) => (row.samples.some((sample) => visible.includes(sample.color))
       ? [{ block: b + 1, row: r + 1, texts: row.texts, exact: true }]

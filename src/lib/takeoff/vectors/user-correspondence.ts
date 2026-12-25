@@ -145,7 +145,7 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   stored?: ReadonlyMap<string, VectorClass | null>;
 }): UserCorrespondencePreview | UserCorrespondenceRefusal {
   if (isScannedPage(extraction)) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.raster };
-  const model = buildPageModel(extraction);
+  const model = buildPageModel(extraction, { named: new Set([...input.kept.keys(), ...("groupId" in input.target ? [input.target.groupId] : [])]) });
   const group = "groupId" in input.target
     ? model.groups.find((entry) => entry.id === (input.target as { groupId: string }).groupId) ?? null
     : penFromModel(model, input.target.point, input.target.tolerancePt);

@@ -98,10 +98,14 @@ import { saysNotToLay, statusOfText, type VectorClass } from "@/lib/takeoff/vect
 // beside a word that only speaks of pipes name no duct (vocabulary.ts airNetworkOfLayerSegments). The ways offices shorten « existant », « déposé » or
 // « hors lot » are read on a layer and in a legend (pipe-status.ts, legend rule 11): set aside where they can mean nothing else
 // (« EXI »), asked about where they can (« DEP », « EX »), as the row « Branchement existant » of a legend is.
-export const VECTOR_READING_VERSION = 45;
+// 46: on a plan of sewers drawn at their true width, a label written in the ink of its pipe speaks of that ink first, and clay and
+// concrete have the widths of their makers (measure rule 33, tubes/).
+// Also in 46: a layer whose name tells no network and that draws in two frank colours is two groups, each with its own question,
+// unless the layer already has an answer (layer-tints.ts).
+export const VECTOR_READING_VERSION = 46;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
-export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
+export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "tint" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
   length_pt: number;
   bbox: [number, number, number, number] | null;
 } & GroupClass;
@@ -155,7 +159,8 @@ export function prepareVectorPage(extraction: VectorPageExtraction, options: Rea
   const startedAt = clock();
   // Large plans can have hundreds of thousands of strokes but only a
   // few eligible networks. Keep hand-picked measurements sparse.
-  const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000 });
+  const named = new Set([options.correspondences, options.decisions, options.card].flatMap((answers) => [...answers?.keys() ?? []]));
+  const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000, named });
   const index = pageStrokes(model);
   const context = pageContext(model, options, index), page = classifyPage(context, options);
   // Count both local passes before rounding, leaving the classifier's wait out.
@@ -240,7 +245,7 @@ function answeredClasses({ model, mode, classes }: ReturnType<typeof classifyPag
 
 function groupReadings(model: PageModel, classes: readonly GroupClass[]): VectorGroupReading[] {
   return model.groups.map((group, position) => ({
-    id: group.id, layer: group.layer, layerName: group.layerName, colors: group.colors, width: group.width, dash: group.dash,
+    id: group.id, layer: group.layer, layerName: group.layerName, ...(group.tint && { tint: group.tint }), colors: group.colors, width: group.width, dash: group.dash,
     paths: group.paths, segments: group.segments, closed: group.closed, nearWhite: group.nearWhite, grey: group.grey,
     length_pt: round(group.length_pt),
     bbox: Number.isFinite(group.bbox.x0) ? [round(group.bbox.x0), round(group.bbox.y0), round(group.bbox.x1), round(group.bbox.y1)] : null,

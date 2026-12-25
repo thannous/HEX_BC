@@ -174,7 +174,8 @@ export function pageAnchors(extraction: Pick<VectorPageExtraction, "texts" | "pa
   const hidden = new Set(extraction.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
   const building = extraction.groups.map((key) => {
     if (key.layer !== null && hidden.has(key.layer)) return false;
-    const cls = classes.get(groupId(key));
+    // One of the two colours of a layer has a class of its own (vectors/layer-tints.ts).
+    const cls = classes.get(groupId(key)) ?? classes.get(`${groupId(key)}|${key.color}`);
     return (cls !== undefined && cls !== null && BUILDING_CLASSES.has(cls)) || isBuildingColour(key.color);
   });
   const minLength = denominator === null ? 1 : REGISTRATION.minLineLength_m;

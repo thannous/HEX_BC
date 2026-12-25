@@ -1,6 +1,7 @@
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { sewerMaterial } from "@/lib/takeoff/vectors/tubes/outer-diameters";
 import type { Strokes } from "@/lib/takeoff/vectors/tubes/rails";
 import { parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 import { chooseSizeSystems, DENOMINATOR_MIN, matchingPairs, readPipeDrawing, roundingOf, type SizedLabel } from "@/lib/takeoff/vectors/tubes/tube-labels";
@@ -18,10 +19,10 @@ const NEUTRAL_WEIGHT = 0.5;
 /**
  * Nearly every label of a page of tubes agrees with its scale; among single lines side by side, less than half do by chance.
  * A size without a sign (« PVC 125 ») may be something else, and is read since label-writings.ts only: it speaks for a
- * scale it agrees with, not against one.
+ * scale it agrees with, not against one, as do a concrete pipe, whose width is the maker's, and strokes of a stray ink.
  */
 const SHARE_MIN = 0.6;
-const isSure = ({ block }: SizedLabel) => parsePipeLabel(block.text).dn !== null;
+const isSure = ({ block, strays }: SizedLabel) => !strays && parsePipeLabel(block.text).dn !== null && sewerMaterial(block) !== "concrete";
 /**
  * A sheet printed « to fit » is a few percent smaller than its title block says, still within the rounding of each width.
  * All of them together tell: how far their mean may be from the scale, and how well it must be known.
@@ -49,7 +50,7 @@ export function proveScale(labels: readonly SizedLabel[], printed: number | null
     const { systems } = chooseSizeSystems(pointed, denominator, grid);
     let heard = 0;
     const found = pointed.flatMap((label) => {
-      const match = matchingPairs(label, systems.of(label), denominator, grid);
+      const system = systems.of(label), match = system.id === "drawn" ? null : matchingPairs(label, system, denominator, grid);
       if (match?.pairs.length || isSure(label)) heard += 1;
       if (!match?.pairs.length) return [];
       const drawn = match.pairs.map(({ gap }) => gap * MM_PER_POINT * denominator);
