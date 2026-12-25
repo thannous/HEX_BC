@@ -550,6 +550,9 @@ describe("sewers of a site plan drawn at their true width", () => {
       ({ ...tube(color, 16 + 4 * (row % 2), [0, 2_000 * row], [12_000, 2_000 * row]), ...named(`EP - PVC Ø${160 + 40 * (row % 2)}`, GREEN, [6_000, 2_000 * row]) }));
     const own = kerbs.map((_, row) => tube(GREEN, 60, [5_000, 2_000 * row], [7_000, 2_000 * row]));
     expect(read([titleBlock("1/500"), ...kerbs, ...own]).scale).toMatchObject({ status: "unverified", denominator: null });
+    // Nor do two of them give three pipes of one size the labels and the second size a proof needs.
+    const pipesOf = [0, 1, 2].flatMap((row) => [tube(GREEN, 20, [0, 12_000 + 2_000 * row], [12_000, 12_000 + 2_000 * row]), named("EP - PVC Ø200", GREEN, [6_000, 12_000 + 2_000 * row])]);
+    expect(read([titleBlock("1/500"), ...kerbs.filter((_, row) => row % 2 === 0).slice(0, 2), ...pipesOf]).scale).toMatchObject({ status: "unverified", denominator: null });
   });
 
   it("holds for review what too little proves in an ink that writes no label, until a member names it", () => {

@@ -1,5 +1,5 @@
 import { areFrankColors, hueGap, isNearWhite, isPaleColor, isPen } from "@/lib/takeoff/vectors/colors";
-import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
+import type { VectorGroupKey, VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { polylineLength } from "@/lib/takeoff/vectors/geometry";
 import { classOfLayerName } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -16,8 +16,11 @@ const SECOND_MIN_PT = 57, SECOND_SHARE = 0.1, SECOND_SHEET_SHARE = 0.001;
 type Tints = readonly [first: string, second: string];
 export type LayerTints = ReadonlyMap<string, Tints>;
 
-/** Which of the two a stroke of the layer goes with: the one its pen is a shade of. Black and greys go with the first. */
-export const tintOf = (color: string, [first, second]: Tints) => (isPen(color) && hueGap(color, second) < hueGap(color, first) ? second : first);
+/** Which of the two colours of its layer a stroke goes with, if it has two: the one its pen is a shade of. Black and greys go with the first. */
+export function tintOf({ layer, color }: Pick<VectorGroupKey, "layer" | "color">, tints: LayerTints): string | undefined {
+  const pair = layer === null ? undefined : tints.get(layer);
+  return pair && (isPen(color) && hueGap(color, pair[1]) < hueGap(color, pair[0]) ? pair[1] : pair[0]);
+}
 
 /** The visible layers whose name tells nothing and that draw in two frank colours, by id. `named`: the ids of the groups that have an answer. */
 export function layerTints({ layers, groups, paths, points }: Pick<VectorPageExtraction, "layers" | "groups" | "paths" | "points">, named: ReadonlySet<string> = new Set()): LayerTints {

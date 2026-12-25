@@ -273,7 +273,7 @@ export const pointsAtPair = ({ pairs, strays = [] }: SizedLabel) => pairs.length
 const pairsAmong = ({ pairs, strays = [] }: SizedLabel, isWide: (pair: LabelledPair) => boolean) => ({ pairs: pairs.filter(isWide), strays: strays.filter(isWide) });
 
 /** Those that tell the width of its pipe: of its ink, else of the others. */
-export const widthPairs = ({ pairs, strays }: ReturnType<typeof pairsAmong>) => pairs.length ? pairs : strays;
+const widthPairs = ({ pairs, strays }: ReturnType<typeof pairsAmong>) => pairs.length ? pairs : strays;
 
 /** The pairs of a label whose spacing is its size read by a system. */
 export function matchingPairs(label: SizedLabel, system: SizeSystem, denominator: number, grid: number) {

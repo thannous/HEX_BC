@@ -5,7 +5,7 @@ import { sewerMaterial } from "@/lib/takeoff/vectors/tubes/outer-diameters";
 import type { Strokes } from "@/lib/takeoff/vectors/tubes/rails";
 import { pensOfStrays } from "@/lib/takeoff/vectors/tubes/stray-pens";
 import { parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
-import { chooseSizeSystems, DENOMINATOR_MIN, matchingPairs, pointsAtPair, readPipeDrawing, roundingOf, widthPairs, type SizedLabel } from "@/lib/takeoff/vectors/tubes/tube-labels";
+import { chooseSizeSystems, DENOMINATOR_MIN, matchingPairs, pointsAtPair, readPipeDrawing, roundingOf, type SizedLabel } from "@/lib/takeoff/vectors/tubes/tube-labels";
 
 // The scale a plan's own pipes prove: at the right one, the edges a size label points at are spaced by the outer
 // diameter of that size, whatever the size. A sheet printed on another format than its title block says, without any
@@ -53,22 +53,21 @@ export function proveScale(labels: readonly SizedLabel[], printed: number | null
       const system = systems.of(label), match = system.id === "drawn" ? null : matchingPairs(label, system, denominator, grid);
       return match && { label, ...match };
     });
-    // Two strokes of an ink that writes no label may be the ground's: they tell one scale from another where that ink draws pipes.
+    // Two strokes of an ink that writes no label may be the ground's: they speak for a scale only where that ink draws pipes.
     const piped = pensOfStrays(matches.filter((match) => match !== null), pens);
     let heard = 0;
     const found = matches.flatMap((match, id) => {
-      const pairs = match ? widthPairs(match) : [];
+      const pairs = match ? match.pairs.length ? match.pairs : match.strays.filter(({ pen }) => piped.has(pen)) : [];
       if (pairs.length || isSure(pointed[id])) heard += 1;
       if (!match || !pairs.length) return [];
       const drawn = pairs.map(({ gap }) => gap * MM_PER_POINT * denominator);
       return [{ dn: match.label.dn, outer: match.outer, drawn: drawn.reduce((best, width) => Math.abs(width - match.outer) < Math.abs(best - match.outer) ? width : best),
-        weight: !match.pairs.length && !pairs.some(({ pen }) => piped.has(pen)) ? 0 : pairs.some(({ pen }) => !pens[pen].neutral) ? 1 : NEUTRAL_WEIGHT }];
+        weight: pairs.some(({ pen }) => !pens[pen].neutral) ? 1 : NEUTRAL_WEIGHT }];
     });
     return { denominator, found, heard, matched: found.length, weight: found.reduce((sum, { weight }) => sum + weight, 0) };
   }).sort((left, right) => right.weight - left.weight);
-  const [best, next] = read, least = printed === null ? UNPRINTED_LABELS_MIN : PRINTED_LABELS_MIN;
-  // The ground alone, whose pairs weigh nothing, proves no scale: as much is needed as from the fewest labels, all in black.
-  if (best.matched < least || best.weight < NEUTRAL_WEIGHT * least || best.weight < LEAD * next.weight) return null;
+  const [best, next] = read;
+  if (best.matched < (printed === null ? UNPRINTED_LABELS_MIN : PRINTED_LABELS_MIN) || best.weight < LEAD * next.weight) return null;
   if (printed !== null && best.denominator !== printed) return null;
   // One size alone may be a habit of the drawing, not a pipe.
   if (new Set(best.found.map(({ dn }) => dn)).size < 2 || best.matched < SHARE_MIN * best.heard) return null;

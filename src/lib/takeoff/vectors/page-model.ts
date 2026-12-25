@@ -115,7 +115,7 @@ export function buildPageModel(extraction: VectorPageExtraction, options?: { def
   const byId = new Map<string, number>();
   const groups: GroupStats[] = [];
   const groupOf = extraction.groups.map((key) => {
-    const pair = key.layer === null ? undefined : tints.get(key.layer), tint = pair && tintOf(key.color, pair);
+    const tint = tintOf(key, tints);
     const id = tint ? `${groupId(key)}|${tint}` : groupId(key);
     const known = byId.get(id);
     if (known !== undefined) {
