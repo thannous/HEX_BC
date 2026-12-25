@@ -436,6 +436,13 @@ function MoreActionsDropdown({
               {versionZeroActionLabel}
             </button>
           ) : null}
+          {onStudy && !isConsultationOnly && (
+            <Link role="menuitem" className={menuItemClass}
+              target="_blank" rel="noopener" prefetch={false}
+              href={`/dashboard/estimates/${versionId}/contre-etude`} onClick={close}>
+              Contre-étude du devis enregistré
+            </Link>
+          )}
           {onStudy && <Button type="button" role="menuitem" variant="ghost" className={menuItemClass + " justify-start"}
             disabled={reviewDisabled} title={reviewDisabled ? "Enregistrez le brouillon pour le contrôler." : undefined}
             onClick={() => { close(); onStudy(); }}>Revue de fin d’étude</Button>}

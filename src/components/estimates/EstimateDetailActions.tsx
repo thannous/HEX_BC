@@ -27,10 +27,11 @@ const LINK_ITEM = buttonVariants({ variant: "ghost", size: "md", className: ITEM
  * their own dialogs, which must stay mounted while they are in use. The mail panel (TI-859) stands outside it and stays
  * mounted once opened, so a text retouched by hand is still there if it is closed by mistake.
  */
-export function EstimateDetailActions({ versionId, versionStatus, canEditVersion, canCompare, canPrepareMail, canOpenReference }: Readonly<{
+export function EstimateDetailActions({ versionId, versionStatus, canEditVersion, canCompare, canStudy, canPrepareMail, canOpenReference }: Readonly<{
   versionId: string;
   versionStatus: EstimateStatus;
   canEditVersion: boolean;
+  canStudy?: boolean;
   /** Another version of the affaire exists and the member may read it. */
   canCompare: boolean;
   canPrepareMail: boolean;
@@ -57,6 +58,11 @@ export function EstimateDetailActions({ versionId, versionStatus, canEditVersion
           Plus d&apos;actions
         </PopoverTrigger>
         <PopoverContent align="end" className="w-64 gap-1 p-2 pointer-coarse:[&_:is(a,button)]:min-h-11" aria-label="Autres actions sur la version">
+          {canStudy && canEditVersion && versionStatus === "draft" ? (
+            <Link className={LINK_ITEM} href={`${base}/contre-etude`} prefetch={false}>
+              <GitCompareArrowsIcon aria-hidden="true" />Contre-étude
+            </Link>
+          ) : null}
           {canCompare ? (
             <Link className={LINK_ITEM} href={`${base}/diff`}><GitCompareArrowsIcon aria-hidden="true" />Comparer</Link>
           ) : null}
