@@ -1,26 +1,35 @@
 # Précision du métré : ce qui a été essayé
 
 À lire avant d’améliorer la lecture des plans : résultats des essais des 22 au
-24 décembre 2026, voies écartées et pièges de mesure.
+25 décembre 2026, voies écartées et pièges de mesure.
 
 L’objectif est de 95 % sur les longueurs et sur les objets comptés.
-**Aucun des deux n’est prouvé.** Sauf mention contraire, les taux viennent
-d’un seul bâtiment, qui a aussi servi à régler le lecteur de tuyaux. Ce sont
-des meilleurs cas, pas ce qu’un nouveau plan donnera.
+**Aucun des deux n’est atteint.** Sur des plans jamais vus, la lecture seule
+met 41 % des mètres dans le bon réseau : voir
+[la note](#note-sur-des-plans-jamais-vus). Sauf mention contraire, les autres
+taux viennent d’un seul bâtiment, qui a aussi servi à régler le lecteur de
+tuyaux. Ce sont des meilleurs cas, pas ce qu’un nouveau plan donnera.
 
 Les chemins partent de `src/lib/takeoff/`.
 
 ## Par où commencer
 
-1. Demander au métreur ses règles : mesurer jusqu’à l’axe de la colonne ?
-   Compter à part les petites vannes d’un mitigeur ?
-2. Obtenir un second bâtiment, avec un métré fait à la main. Figer les règles
-   avant d’ouvrir ses plans.
-3. Prendre ensuite les lignes « À faire » des tableaux, pas les « Écarté ».
+1. Faire confirmer au métreur les règles retenues par défaut : mesurer jusqu’à
+   l’axe de la colonne, compter les petites vannes avec leur mitigeur.
+2. Obtenir des plans français neufs, avec un métré fait à la main. Figer les
+   règles avant de les ouvrir : tous les lots actuels ont déjà servi.
+3. Essayer pour de vrai les [deux étapes de Claude](#deux-étapes-lues-par-claude),
+   construites et éteintes. Cet essai est payant et envoie des plans : demander
+   d’abord l’accord du propriétaire. Une règle de plus rapporte peu sur les
+   autres bureaux.
+4. Prendre ensuite la [liste « À faire »](#à-faire-dans-lordre), pas les
+   « Écarté ».
 
 Mettre un modèle de vision en production demande l’accord du propriétaire :
-fournisseur, plans envoyés, dépense. Les scripts d’essai et le correcteur sont
-dans les fichiers privés du projet, dossier `metre-comptage-vision`.
+fournisseur, plans envoyés, dépense. Dans les fichiers privés du projet,
+`metre-comptage-vision` garde les scripts d’essai et le correcteur des objets,
+`metre-precision-95/juge-autres-bureaux` celui des longueurs sur les plans
+d’autres bureaux. Le banc ci-dessous ne juge que le premier bâtiment.
 
 ## Juger un changement
 
@@ -72,7 +81,7 @@ est le vrai diamètre extérieur, ce qui prouve l’échelle et le diamètre san
 | Apprendre REC, EUR et ses variantes (`vectors/vocabulary.ts`) | +3,5 points de mètres justes | Fait |
 | Prolonger un tuyau jusqu’à l’axe de la colonne (`TO_THE_AXIS`) | +1 point | Fait, à confirmer par le métreur |
 | Colonnes verticales, par les ronds étiquetés en haut et en bas (`vectors/tubes/risers.ts`) | 87 % des mètres proposés d’office sont réels, mais cela couvre 16 % des verticales : 81 % des ronds lus n’ont qu’une étiquette et restent sans hauteur. 69 % des niveaux sont à 10 % près avec les altitudes, 52 % avec 3,50 m par défaut | Fait, le métreur confirme |
-| Mesurer par les traits, nommer par un modèle de vision | 92 % des mètres, contre 84 % pour le lecteur seul et 89 % pour l’image seule. 16 morceaux d’un seul bureau d’études, clé des couleurs fournie | À essayer sur les réseaux douteux |
+| Mesurer par les traits, nommer par un modèle de vision | 92 % des mètres, contre 84 % pour le lecteur seul et 89 % pour l’image seule. 16 morceaux d’un seul bureau d’études, clé des couleurs fournie | Construit et éteint : [la fiche](#deux-étapes-lues-par-claude) |
 | Décider tous les réseaux et diamètres par un calcul global | +0,4 point, impossible à distinguer de zéro | Écarté |
 | Lire les teintes et les fluides absents de la légende | Prend l’intérieur d’un clapet pour un tuyau | Écarté |
 
@@ -87,7 +96,85 @@ est le vrai diamètre extérieur, ce qui prouve l’échelle et le diamètre san
 - Juger ligne par ligne sur chaque feuille ne peut pas atteindre 95 % avec le
   PDF seul : des tuyaux de la maquette n’y sont pas dessinés.
 - La bande commune à deux feuilles est déjà traitée par « Compter une seule
-  fois ». Cas restant : [#1673](https://github.com/thannous/HEX_BC/issues/1673).
+  fois », même quand une feuille a été relue.
+
+## Note sur des plans jamais vus
+
+Donnée une seule fois, le 24 décembre 2026, à la version de lecture 41 :
+17 feuilles de 14 bureaux jamais ouverts avant. Les versions 42 à 45, venues
+après, n’ont pas été notées sur des plans neufs. **Ne jamais régler sur ces
+feuilles ni les noter de nouveau.** La prochaine note demande d’autres plans.
+
+Le membre répond à 0, 5 ou 10 questions de MergeOne sur les réseaux douteux. Ses
+réponses sont simulées et toujours justes. Une réponse nomme tous les traits d’un
+même stylo, donc parfois des faux en plus. La fiche et le contrôle du dessin sont
+les [deux étapes de Claude](#deux-étapes-lues-par-claude), dans une première
+version.
+
+| % des mètres vrais dans le bon réseau | 0 réponse | 5 réponses | 10 réponses |
+| --- | --- | --- | --- |
+| Version en ligne avant ces travaux | 28 | non noté | non noté |
+| Lecture 41 seule | 41 | 52 | 61 |
+| Avec la fiche | 62 | 66 | 66 |
+| Avec la fiche et le contrôle du dessin | 65 | 70 | 70 |
+
+| Mètres faux ou en double, en % des vrais | 0 réponse | 5 réponses | 10 réponses |
+| --- | --- | --- | --- |
+| Version en ligne avant ces travaux | 26 | non noté | non noté |
+| Lecture 41 seule | 18 | 23 | 27 |
+| Avec la fiche | 27 | 27 | 27 |
+| Avec la fiche et le contrôle du dessin | 11 | 6 | 6 |
+
+- Le pire bureau est à 0 %, le meilleur à 100 %. Un bureau fait près de la
+  moitié du gain de la fiche.
+- **Des tuyaux existants comptés comme neufs s’ajoutent à ces faux.** Sans
+  réponse, ils font 7 % pour la lecture seule, 74 % avec la fiche et 54 % avec
+  le contrôle, presque tous dans un seul bureau. Sans ce bureau, faux et
+  existants ensemble font 25, 31 et 16 %.
+- 28 % des mètres vrais sont perdus sans être dits, avec ou sans Claude, contre
+  24 % dans la version en ligne d’avant. Une seule feuille en porte plus de la
+  moitié.
+- **Les deux étapes de cet essai ne sont pas celles de MergeOne.** La fiche
+  comptait ses tuyaux d’office, pouvait contredire la lecture et ne cherchait
+  pas l’existant. Le contrôle retirait lui-même les faux. Dans MergeOne, l’une
+  ajoute des lignes à vérifier, l’autre pose des questions : sans geste du
+  membre, le métré reste celui de la lecture seule.
+- La vérité a été relevée par un modèle, pas par un métreur. Chaque fiche a été
+  écrite une seule fois : une autre lecture peut donner une note bien
+  différente.
+
+## Deux étapes lues par Claude
+
+Construites les 24 et 25 décembre 2026, **fermées pour toutes les entreprises**
+(`sheet-look/`). Même ouvertes, elles ne marchent que dans un MergeOne installé
+en local : le site hébergé les refuse. Aucune n’a encore appelé Claude pour de
+vrai : les réponses des essais viennent d’agents qui lisaient la demande du
+produit. Le membre paie avec sa clé et voit un prix et un plafond. Il demande
+jusqu’à trois fiches d’un geste, ou le contrôle d’une feuille.
+
+| | Fiche, avant la mesure | Contrôle du dessin, après |
+| --- | --- | --- |
+| Demande | Le réseau des stylos que les règles laissent ouverts. Un stylo réunit les traits de même couleur, épaisseur et tirets, ou d’un même calque | Si les tracés sans diamètre sont du tuyau, comptés une fois, du bon réseau |
+| Effet | Ajoute des lignes « Proposé par l’IA, à vérifier ». Tout le reste est identique à l’octet près | Trois doutes au plus par feuille. Ne change aucune quantité |
+| Essai, sans réponse du membre | 13 feuilles de réglage : bon réseau de 81,0 à 89,5 %, faux ou en double de 8,6 à 9,9 % | 14 feuilles de réglage : 24 doutes justes sur 25, dont 11 jugés à l’œil par un agent. 63 % des mètres faux ou en double repérés |
+| Limite | Une seule feuille fait la moitié du gain | En moyenne par bureau, 36 % seulement des mètres faux sont repérés. Un quart n’est jamais demandé |
+| Prix estimé | 0,30 à 0,41 $ par feuille | 0,36 à 0,62 $ par feuille |
+
+- **Résultats optimistes** : la fiche et le contrôle ont été réglés sur ces
+  feuilles.
+- **La demande du contrôle est figée.** Changer une phrase ou une image demande
+  une nouvelle lecture par des agents qui n’ont rien vu, avec des limites
+  écrites avant.
+- Rejouer des réponses enregistrées prouve que le code marche, pas que Claude
+  répond bien. Avant d’ouvrir, faire l’essai payant sur les feuilles de réglage,
+  puis sur des plans jamais vus.
+- Ouvrir une étape demande l’accord du propriétaire : dépense, clé, feuille
+  entière envoyée à Anthropic, cartouche compris, avec ses textes même
+  invisibles pour la fiche. Anthropic garde tout 30 jours aux États-Unis, plus
+  longtemps en cas de signalement.
+- **Ne pas laisser un modèle retirer des mètres.** Sur les 23 pages de choix,
+  lues avec la fiche, les faux et doubles passent de 21 à 8 %, mais 1,55 point
+  de vrai tuyau disparaît, pour une limite de 1 fixée avant.
 
 ## Plans d’autres bureaux d’études
 
@@ -120,7 +207,7 @@ autres ne sont notées que sur quelques couloirs, pas sur la feuille.
 
 Ce que chaque règle apporte, coupée seule : points de « juste avec son diamètre,
 moins faux » sur le total du réglage, moyenne sans aide et après 10 réponses.
-Mesuré avant les deux derniers contrôles, qui ont peu changé ces pages.
+Mesuré avant les deux dernières relectures, qui ont peu changé ces pages.
 Bureaux aidés : au réglage ou sur 24 autres feuilles.
 
 | Premier groupe | Gain |
@@ -144,7 +231,7 @@ Bureaux aidés : au réglage ou sur 24 autres feuilles.
 | « 225Ø », « Ø = 600 mm » (`label-writings.ts`) | 0 ici ; deux feuilles étrangères passent de 0 et 2 % à 74 et 37 % de bons diamètres | 2 |
 | Gris étiqueté, petits stylos : demandés ou dits, plus jetés (`review-questions.ts`) | 0,4 | 2 |
 
-Deux contrôles ont relu des feuilles entières et des plans pièges inventés. Ils
+Deux relectures ont repris des feuilles entières et des plans pièges inventés. Elles
 ont trouvé des fautes que les notes ne montraient pas : existant accepté,
 tuyaux parallèles ou encadrés effacés, feuille dense lue 70 fois plus lentement.
 Chacune a son test (`kept-pipes.test.ts`, `misleading-drawings.test.ts`).
@@ -164,6 +251,11 @@ Chacune a son test (`kept-pipes.test.ts`, `misleading-drawings.test.ts`).
 
 Pièges de mesure :
 
+- **Regarder ce que le correcteur laisse de côté.** Il écartait en silence les
+  tuyaux existants comptés comme neufs : la fiche paraissait meilleure.
+- Écrire les limites avant la première réponse, et faire relire par quelqu’un
+  qui n’a rien vu. Donner aussi le résultat d’un lecteur parfait et celui d’un
+  lecteur qui doute de tout.
 - Couper chaque règle une à une, dans l’ensemble réuni : deux règles bonnes
   seules peuvent se gêner. Retirer aussi chaque bureau tour à tour.
 - Le banc tolère 0,3 mm autour d’un tiret : remplir un blanc court y compte en
@@ -171,7 +263,35 @@ Pièges de mesure :
 - Les fautes hors des zones notées ne se voient qu’à l’œil. Comparer aussi les
   mètres acceptés de la feuille entière.
 
-À faire, dans l’ordre :
+### Lectures 42 à 45
+
+Notées sur les 26 pages de réglage, après 10 réponses. **Ces 95 % ne sont pas
+l’objectif atteint** : les règles ont été réglées sur ces pages, et le diamètre
+n’est pas compté. Le correcteur a aussi changé. L’existant compté comme neuf est
+une faute, les questions sont posées une seule fois et une vérité en double est
+corrigée : ne pas comparer ces taux aux tableaux du dessus.
+
+| Lecture | Ce qui change | Bon réseau | Faux ou en double |
+| --- | --- | --- | --- |
+| 42 | Le gris du fond et les mots « existant », « à déposer », « hors lot » ne sont plus comptés comme du neuf (`pipe-status.ts`) | 95,0 → 95,0 | 15,3 → 12,0 |
+| 43 | Un tuyau plein, dessiné à sa vraie largeur, est demandé au lieu d’être écarté | 95,0 → 95,2 | 12,0 → 12,0 |
+| 44 | Petits traits isolés, deuxième couleur d’eau chaude, bords d’une surface aussi large qu’une gaine : « à vérifier » | 95,2 → 95,2 | 12,0 → 9,9 |
+| 45 | « NEUF » veut dire à poser, sauf à côté d’un mot de gaine. EXI, SUPPR, DEMOL écartés ; EX, DEP, DEM, CONS, HL, HS demandés | inchangé | inchangé |
+
+- **Chaque gain tient à une ou deux feuilles.** Sur 23 pages d’autres bureaux,
+  la lecture 44 ne retire que 0,3 point de faux.
+- Aucun plan de réglage n’écrit ses calques comme le veut la lecture 45. Elle a
+  été éprouvée en ajoutant ces mots à de vrais noms de calques.
+- Choix par défaut, à confirmer un jour : « EP_DEP » est demandé ; un bureau dont
+  les initiales sont EX, HL ou HS reçoit une question par calque.
+
+| Écarté | Constat |
+| --- | --- |
+| Même signe à quatre endroits | Retient les vraies branches répétées des logements et des chambres |
+| Relier les échantillons de légende à leur texte | Les faux montent sur les 23 autres pages |
+| Flèches évasées, notes encadrées | Aucun effet, et des mètres enlevés sans le dire |
+
+### À faire, dans l’ordre
 
 - mètres perdus sans être dits, surtout sur des plans jamais vus ;
 - deux tuyaux, deux bords ou un axe, quand rien ne tranche : poser la question ;
@@ -263,7 +383,7 @@ pièce relit toute la page.
   (`plan-traces/drawn-strokes-pdf.ts`) a encore ce défaut.
 - Les textes restent lus par pdf.js : sur des plans nouveaux, 5 % de ceux de
   PDFium diffèrent, et une page y change de 8 % en mètres.
-- Le nom d’un crayon (couleur, épaisseur, tirets) garde l’arrondi de pdf.js :
+- Le nom d’un stylo (couleur, épaisseur, tirets) garde l’arrondi de pdf.js :
   les réponses des membres sont rangées sous ce nom.
 - Une page légère lue seule coûte 0,1 s de plus : deux moteurs à charger.
 
