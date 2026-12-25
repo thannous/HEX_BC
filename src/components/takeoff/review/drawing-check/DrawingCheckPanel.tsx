@@ -20,7 +20,9 @@ import type { OpenedDoubt } from "./opened-doubt";
 /** How often a check under way is asked for: it takes minutes, and drawing it alone can take two. */
 const FOLLOW_MS = 15_000;
 
-/** What was asked for a sheet from here. It holds while the sheet shows the check it had then, `seen`: another one since, asked here or not, ends it. */
+/** What a sheet shows: its last check, and the last that ended well. The second may change alone: an answer given up for lost can still come. */
+const seenOf = (view?: DrawingCheckView) => view && `${view.id}:${view.lastCheckId}`;
+/** What was asked for a sheet from here. It holds while the sheet shows what it did then, `seen`: another check since, asked here or not, ends it. */
 type Ask = { seen: string | undefined; busy?: "price" | "launch" | "started"; price?: DrawingCheckPreview; refusal?: string };
 /** By sheet, ceiling and check shown, until it is answered, be it by a refusal: sent again after a lost answer, a request is the same
  *  check. For the life of the page: a tablet that is turned lays the panel out anew. */
@@ -59,12 +61,12 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
   const row = useRef<HTMLDivElement>(null), amountAt = useRef<HTMLParagraphElement>(null), note = useRef<HTMLParagraphElement>(null), progress = useRef<HTMLParagraphElement>(null);
 
   const view = data?.find(({ vectorPageId }) => vectorPageId === page.id), found = view?.found ?? null, isLost = error !== undefined;
-  const held = asks.get(page.id), ask = held && held.seen === view?.id ? held : undefined;
+  const held = asks.get(page.id), ask = held && held.seen === seenOf(view) ? held : undefined;
   // A price ends when the sheet turns: what is still asked of the other sheets, or was refused there, stays.
   if ([...asks].some(([id, { price }]) => price && id !== page.id)) {
     setAsks(new Map([...asks].flatMap(([id, one]) => (id === page.id ? [[id, one] as const] : one.busy || one.refusal ? [[id, { ...one, price: undefined }] as const] : []))));
   }
-  const isFollowed = Boolean(data?.some(isRunning)) || [...asks].some(([id, one]) => one.busy === "started" && data?.find(({ vectorPageId }) => vectorPageId === id)?.id === one.seen);
+  const isFollowed = Boolean(data?.some(isRunning)) || [...asks].some(([id, one]) => one.busy === "started" && seenOf(data?.find(({ vectorPageId }) => vectorPageId === id)) === one.seen);
   if (isFollowed !== follows) setFollows(isFollowed);
 
   // A line saved since may have settled a doubt.
@@ -85,7 +87,7 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
   const isAmountRead = useAmountRead(control.choice && !control.frameFolded ? amount : null, amountAt, data);
   if (isGone) return null;
 
-  const { id: pageId } = page, seen = view?.id;
+  const { id: pageId } = page, seen = seenOf(view);
   const put = (next: Omit<Ask, "seen"> | null) => setAsks((now) => {
     const others = new Map(now);
     if (next) others.set(pageId, { seen, ...next });
@@ -105,8 +107,8 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
     for (const place of [note, row]) place.current?.scrollIntoView({ block: "nearest" });
     try {
       const priced = await previewDrawingCheck(jobId, pageId);
-      // A check this screen does not show yet is read, not paid for again.
-      if (priced.hasCheck && !found) {
+      // A price is only for what is shown: a check this screen does not know yet is read first.
+      if (priced.lastCheckId !== (view?.lastCheckId ?? null)) {
         await mutate();
         return put(null);
       }
@@ -128,17 +130,11 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
       amountAt.current?.scrollIntoView({ block: "nearest" });
       return;
     }
-    const { ceilingEuroCents, hasCheck } = shown, intent = `${pageId}:${ceilingEuroCents}:${seen ?? ""}`, intentKey = intents.get(intent) ?? crypto.randomUUID();
+    const { ceilingEuroCents, lastCheckId } = shown, intent = `${pageId}:${ceilingEuroCents}:${seen ?? ""}`, intentKey = intents.get(intent) ?? crypto.randomUUID();
     intents.set(intent, intentKey);
     put({ busy: "launch", price: shown });
     try {
-      // The server refuses to pay for a first check that came meanwhile, not for one more: a colleague's newer one is read here instead.
-      if (hasCheck) {
-        const now = await fetchDrawingChecks(jobId);
-        await mutate(now, { revalidate: false });
-        if (now.find(({ vectorPageId }) => vectorPageId === pageId)?.id !== seen) return put(null);
-      }
-      await launchDrawingCheck(jobId, { vectorPageId: pageId, intentKey, expectedConnectionId, ceilingEuroCents, hasCheck });
+      await launchDrawingCheck(jobId, { vectorPageId: pageId, intentKey, expectedConnectionId, ceilingEuroCents, lastCheckId });
       intents.delete(intent);
       flushSync(() => put({ busy: "started" }));
       goTo(progress);

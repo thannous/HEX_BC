@@ -82,9 +82,11 @@ export async function isMasked({ context, project }: SheetLookAccess) {
 /** Which looks: `about` tells those of one sheet apart, and is kept in their `reader`. {} for a card, which every look holds. */
 type LookOf = { kind: LookKind; about: Record<string, string>; planFileId: string; page: number };
 /** The looks asked of these very bytes of a sheet, by whoever. */
-export const looksOn = (client: SheetLookAccess["service"], { tenantId, projectId }: SheetLookAccess["scope"], { kind, about, planFileId, page }: LookOf, sha256: string) =>
-  client.from("takeoff_sheet_looks").select("state, expires_at")
+const looksOn = (client: SheetLookAccess["service"], { tenantId, projectId }: SheetLookAccess["scope"], { kind, about, planFileId, page }: LookOf, sha256: string) =>
+  client.from("takeoff_sheet_looks").select("id, state, expires_at")
     .match({ tenant_id: tenantId, project_id: projectId, kind, plan_file_id: planFileId, page, plan_content_sha256: sha256 }).contains("reader", about);
+/** The last asked of those that ended well. In the order of the lists, not of the answers: the screen must know the one it is told. */
+export const lastDoneOn = (...of: Parameters<typeof looksOn>) => looksOn(...of).eq("state", "done").order("created_at", { ascending: false }).limit(1).maybeSingle();
 
 const CARD = { kind: "card", about: {} } as const;
 
@@ -106,9 +108,9 @@ export async function previewSheetCards(access: SheetLookAccess, asked: Readonly
       sheets.push({ ...at, status: "over_company_maximum" });
       continue;
     }
-    const known = await looksOn(context.supabase, scope, { ...at, ...CARD }, sha256).eq("state", "done").limit(1).maybeSingle();
+    const known = await lastDoneOn(context.supabase, scope, { ...at, ...CARD }, sha256);
     if (known.error) throw sheetLookFailure(known.error, READ_FAILURE);
-    sheets.push({ ...at, status: "ready", pens: card.pens.length, leftOut: card.leftOut, ...price, hasCard: known.data !== null });
+    sheets.push({ ...at, status: "ready", pens: card.pens.length, leftOut: card.leftOut, ...price, lastCardId: known.data?.id ?? null });
   }
   return { connectionId, sheets };
 }
@@ -116,8 +118,8 @@ export async function previewSheetCards(access: SheetLookAccess, asked: Readonly
 type LookLaunch = LookOf & Pick<SheetCardLaunch, "intentKey" | "expectedConnectionId" | "ceilingEuroCents"> & {
   /** What the look is made with, recorded with it. */
   reader: { provider: string; model: string; effort: string; promptVersion: string };
-  /** Whether the person was shown that the sheet already has one, and pays for another. */
-  again: boolean;
+  /** The last one that ended well, as the person was shown it: they pay for another. Null when they were shown none. */
+  last: string | null;
   /** The sheet read on this machine, its price, and what asks it once it is started. Throws the refusal of a sheet that has no price. */
   open: () => Promise<{ sha256: string; price: Pick<CardPlan, "expectedNanoUsd" | "boundNanoUsd">; run: (look: StartedLook, reader: SheetLookReader) => Promise<void> }>;
 };
@@ -127,12 +129,14 @@ type LookLaunch = LookOf & Pick<SheetCardLaunch, "intentKey" | "expectedConnecti
  * nothing, whatever changed in between: it is already being asked and paid. With another sheet or ceiling, the database refuses it.
  */
 export async function launchSheetLook(access: SheetLookAccess, launch: LookLaunch): Promise<StoredLook> {
-  const { service, scope } = access, { kind, about, again } = launch;
+  const { service, scope } = access, { kind, about, last } = launch;
   const answered = (look: StoredLook) => {
-    // Stopped for a card that had come: refused again in the same words, or as another request once the person was shown that card.
-    if (look.failure === CARD_ARRIVED) throw sheetLookError(again ? "TAKEOFF_LOOKS_INTENT_CONFLICT" : "TAKEOFF_LOOKS_CARD_ARRIVED");
+    // Stopped for one that had come: refused again in the same words. A screen drops an intention once it is refused.
+    if (look.failure === CARD_ARRIVED) throw sheetLookError("TAKEOFF_LOOKS_CARD_ARRIVED");
     return look;
   };
+  /** Whether the last one that ended well came since the price: it is shown before one more is paid. With none left, nothing came. */
+  const isUnseen = (done: { id: string } | null | undefined) => done != null && done.id !== last;
   const known = await service.from("takeoff_sheet_looks").select(VIEW_COLUMNS).match({ tenant_id: scope.tenantId, project_id: scope.projectId, kind, intent_key: launch.intentKey,
     created_by: scope.userId, plan_file_id: launch.planFileId, page: launch.page, ceiling_nano_usd: sealedNanoUsd(launch.ceilingEuroCents) }).contains("reader", about).maybeSingle();
   if (known.error) throw sheetLookFailure(known.error, READ_FAILURE);
@@ -147,10 +151,10 @@ export async function launchSheetLook(access: SheetLookAccess, launch: LookLaunc
   if (cardPrice(price).ceilingEuroCents !== launch.ceilingEuroCents) throw sheetLookError("TAKEOFF_LOOKS_PRICE_CHANGED");
   // A sheet whose card came since the price was shown would be paid twice. The start below refuses one still awaited, but by then
   // it may have come: refused here too. The same intention is not another card: it may have been asked while this plan was opened.
-  const others = await looksOn(service, scope, launch, sha256).neq("intent_key", launch.intentKey).neq("state", "failed"), now = Date.now();
+  const others = await looksOn(service, scope, launch, sha256).neq("intent_key", launch.intentKey).neq("state", "failed").order("created_at", { ascending: false }), now = Date.now();
   if (others.error) throw sheetLookFailure(others.error, READ_FAILURE);
   if (others.data.some((one) => one.state !== "done" && Date.parse(one.expires_at) > now)) throw sheetLookError("TAKEOFF_LOOKS_RUNNING");
-  if (!again && others.data.some((one) => one.state === "done")) throw sheetLookError("TAKEOFF_LOOKS_CARD_ARRIVED");
+  if (isUnseen(others.data.find((one) => one.state === "done"))) throw sheetLookError("TAKEOFF_LOOKS_CARD_ARRIVED");
 
   const runToken = randomUUID();
   const [started] = await inDatabase(() => service.rpc("start_takeoff_sheet_look", {
@@ -162,12 +166,12 @@ export async function launchSheetLook(access: SheetLookAccess, launch: LookLaunc
     const look = { lookId: started.look_id, runToken };
     // Another card may have been asked and finished since the check above. Now nobody else can start this sheet: what is there is final.
     // When it cannot be read, nothing is asked and the look is closed: left open, it would hold the sheet for twenty minutes.
-    const arrived = again ? null : await looksOn(service, scope, launch, sha256).eq("state", "done").limit(1);
-    if (arrived?.error) {
+    const arrived = await lastDoneOn(service, scope, launch, sha256);
+    if (arrived.error) {
       after(() => endSheetLook(look, { p_failure: "LAPSED", p_cost: 0 }));
       throw sheetLookFailure(arrived.error, READ_FAILURE);
     }
-    if (arrived?.data.length) {
+    if (isUnseen(arrived.data)) {
       await endSheetLook(look, { p_failure: CARD_ARRIVED, p_cost: 0 });
       throw sheetLookError("TAKEOFF_LOOKS_CARD_ARRIVED");
     }
@@ -179,8 +183,8 @@ export async function launchSheetLook(access: SheetLookAccess, launch: LookLaunc
   return answered(data);
 }
 
-export async function launchSheetCard(access: SheetLookAccess, { hasCard, ...launch }: SheetCardLaunch): Promise<SheetLookView> {
-  const look = await launchSheetLook(access, { ...launch, ...CARD, again: hasCard,
+export async function launchSheetCard(access: SheetLookAccess, { lastCardId, ...launch }: SheetCardLaunch): Promise<SheetLookView> {
+  const look = await launchSheetLook(access, { ...launch, ...CARD, last: lastCardId,
     reader: { provider: SHEET_CARD.provider, model: SHEET_CARD.model, effort: SHEET_CARD.effort, promptVersion: SHEET_CARD.promptVersion },
     open: async () => {
       const sheet = await openSheetForCard(access, launch);

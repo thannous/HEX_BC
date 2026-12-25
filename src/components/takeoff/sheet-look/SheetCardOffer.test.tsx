@@ -8,7 +8,8 @@ import { createEmptyTakeoffPreparation, takeoffPreparationSourceSchema } from "@
 import { SHEET_LOOK_FAILURES, SHEET_LOOK_REFUSALS, type SheetCardPreview, type SheetLookView } from "@/lib/takeoff/sheet-look/contracts";
 
 // The card of a sheet, on invented plans, the server and the browser's layout replaced. Ways it could mislead or cost: a card paid
-// before its price is read, or twice after a lost answer, another price than the one confirmed, a failure or a card under way kept quiet.
+// before its price is read, or twice after a lost answer, or once more beside another card than the last one, another price than the one
+// confirmed, a failure or a card under way kept quiet.
 
 const api = vi.hoisted(() => ({ fetchSheetLooks: vi.fn(), previewSheetCards: vi.fn(), launchSheetCard: vi.fn() }));
 vi.mock("@/lib/takeoff/sheet-look/client", () => api);
@@ -24,7 +25,7 @@ const look = (n: number, more: Partial<SheetLookView> = {}): SheetLookView => ({
 const done = (more: Partial<SheetLookView> = {}) => ({ state: "done" as const, named: 3, held: 0, costEuroCents: 31, finishedAt: "2026-01-05T08:00:00.000Z", ...more });
 const failed = (failure: SheetLookView["failure"], costEuroCents: number | null = 0) => ({ state: "failed" as const, failure, costEuroCents, finishedAt: "2026-01-05T08:00:00.000Z" });
 type Ready = Extract<SheetCardPreview["sheets"][number], { status: "ready" }>;
-const price = (n: number, more: Partial<Ready> = {}): Ready => ({ planFileId: id(n), page: 1, status: "ready", pens: 9, leftOut: 0, estimateEuroCents: 34, ceilingEuroCents: 90, hasCard: false, ...more });
+const price = (n: number, more: Partial<Ready> = {}): Ready => ({ planFileId: id(n), page: 1, status: "ready", pens: 9, leftOut: 0, estimateEuroCents: 34, ceilingEuroCents: 90, lastCardId: null, ...more });
 const priced = (sheets: SheetCardPreview["sheets"], connectionId: string | null = KEY) => api.previewSheetCards.mockResolvedValueOnce({ connectionId, sheets } satisfies SheetCardPreview);
 const refused = (code: keyof typeof SHEET_LOOK_REFUSALS, status = 409) => new TakeoffApiError(SHEET_LOOK_REFUSALS[code], status, null, code);
 const LOST = new TakeoffApiError("La réponse n’est pas arrivée. Réessayez : rien ne sera payé deux fois.", 0, null, null);
@@ -126,7 +127,7 @@ describe("SheetCardOffer", () => {
     expect(box(1)).not.toHaveAccessibleDescription();
     expect(screen.getByText(/Anthropic/)).toBeVisible();
     await ask();
-    expect(api.launchSheetCard).toHaveBeenCalledExactlyOnceWith(PROJECT, { planFileId: id(1), page: 1, intentKey: expect.any(String), expectedConnectionId: KEY, ceilingEuroCents: 90, hasCard: false });
+    expect(api.launchSheetCard).toHaveBeenCalledExactlyOnceWith(PROJECT, { planFileId: id(1), page: 1, intentKey: expect.any(String), expectedConnectionId: KEY, ceilingEuroCents: 90, lastCardId: null });
     expect(sheet(1)).toHaveTextContent("Claude regarde la feuille…");
     expect(within(sheet(1)).queryByRole("checkbox")).toBeNull();
     // Read out where the keyboard is, beside the launch.
@@ -365,14 +366,49 @@ describe("SheetCardOffer", () => {
   });
 
   it("unticks a sheet whose file already has its card, which may be asked again", async () => {
-    priced([price(1, { hasCard: true, leftOut: 3 })]);
+    priced([price(1, { lastCardId: id(60), leftOut: 3 })]);
     await priceOf(2, 1);
     await waitFor(() => expect(box(1)).toHaveAccessibleDescription(euros("Cette feuille a déjà sa fiche. Environ 0,34 €, 0,90 € au plus.")));
     expect(box(1)).not.toBeChecked();
     await userEvent.click(box(1));
     api.launchSheetCard.mockResolvedValueOnce(look(1));
     await ask();
-    expect(api.launchSheetCard).toHaveBeenCalledExactlyOnceWith(PROJECT, expect.objectContaining({ planFileId: id(1), hasCard: true }));
+    expect(api.launchSheetCard).toHaveBeenCalledExactlyOnceWith(PROJECT, expect.objectContaining({ planFileId: id(1), lastCardId: id(60) }));
+  });
+
+  it.each<[knew: string, before: SheetLookView]>([["an earlier one", look(1, done())], ["the same one, as lost", look(1, { id: id(60), ...failed("LOST", null) })]])(
+    "reads the cards again when a sheet has one this screen does not show, and pays for no other one meanwhile: it knew %s", async (_, before) => {
+      api.fetchSheetLooks.mockResolvedValueOnce([before]).mockResolvedValue([look(1, done({ id: id(60), costEuroCents: 28 }))]);
+      priced([price(1, { lastCardId: id(60) }), price(2)]);
+      await priceOf(3, 1, 2);
+      await waitFor(() => expect(box(1)).toHaveAccessibleDescription(new RegExp(`^${euros("Fiche prête \\(0,28 €\\)\\.")}`)));
+      expect([box(1), box(2)].map((one) => (one as HTMLInputElement).checked)).toEqual([false, true]);
+      expect(sheet(1)).not.toHaveTextContent("a déjà sa fiche");
+      api.launchSheetCard.mockResolvedValueOnce(look(2));
+      await ask();
+      expect(api.launchSheetCard).toHaveBeenCalledExactlyOnceWith(PROJECT, expect.objectContaining({ planFileId: id(2), lastCardId: null }));
+    });
+
+  it("gives no price beside an earlier card when the one that came since cannot be read, and shows it once it can", async () => {
+    api.fetchSheetLooks.mockResolvedValueOnce([look(1, done())]).mockRejectedValueOnce(LOST).mockResolvedValue([look(1, done({ id: id(60), costEuroCents: 28 }))]);
+    priced([price(1, { lastCardId: id(60) })]);
+    await priceOf(2, 1);
+    expect(await screen.findByRole("alert")).toHaveTextContent(LOST.message);
+    expect(box(1)).toHaveAccessibleDescription(euros("Fiche prête (0,31 €)."));
+    expect(screen.queryByText(/Environ/)).toBeNull();
+    priced([price(1, { lastCardId: id(60) })]);
+    await press("Voir le prix");
+    await waitFor(() => expect(box(1)).toHaveAccessibleDescription(euros("Fiche prête (0,28 €).")));
+    expect(screen.queryByText(/Environ/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says that a sheet has its card when the last one asked failed", async () => {
+    api.fetchSheetLooks.mockResolvedValue([look(1, failed("BUSY"))]);
+    priced([price(1, { lastCardId: id(60) })]);
+    await priceOf(2, 1);
+    await waitFor(() => expect(box(1)).toHaveAccessibleDescription(`${SHEET_LOOK_FAILURES.BUSY} ${euros("Cette feuille a déjà sa fiche. Environ 0,34 €, 0,90 € au plus.")}`));
+    expect(box(1)).not.toBeChecked();
   });
 
   it.each([["failed", failed("BUSY"), SHEET_LOOK_FAILURES.BUSY], ["done", done(), euros("Fiche prête (0,31 €).")]] as const)("asks for another card of a sheet whose last one is %s", async (_state, end, said) => {
@@ -387,7 +423,7 @@ describe("SheetCardOffer", () => {
     expect(box(1)).toHaveAccessibleDescription(said);
     expect(box(1)).not.toBeChecked();
     await userEvent.click(box(1));
-    priced([price(1, { hasCard: end.state === "done" })]);
+    priced([price(1, { lastCardId: end.state === "done" ? id(51) : null })]);
     await press("Voir le prix");
     expect(await screen.findByText("Environ 0,34 €, 0,90 € au plus.")).toBeVisible();
     // Shown here already, it stays ticked, and what the last one became stays said.
@@ -395,6 +431,7 @@ describe("SheetCardOffer", () => {
     expect(box(1)).toHaveAccessibleDescription(said);
     await ask();
     await waitFor(() => expect(new Set(intents()).size).toBe(2));
+    expect(api.launchSheetCard).toHaveBeenLastCalledWith(PROJECT, expect.objectContaining({ lastCardId: end.state === "done" ? id(51) : null }));
   });
 
   it("says a card that came from elsewhere, and drops the price and the tick made before it", async () => {
@@ -483,6 +520,22 @@ describe("SheetCardOffer", () => {
     expect(screen.queryByRole("checkbox", { name: "Niveau 1", checked: true })).toBeNull();
   });
 
+  it.each([["one more", [look(1, done())], id(51)], ["the first", [], null]])("still says that a card came when a failure since hides it: asked for %s", async (_, before, lastCardId) => {
+    api.fetchSheetLooks.mockResolvedValueOnce(before).mockResolvedValue([look(1, { id: id(61), ...failed("BUSY") })]);
+    priced([price(1, { lastCardId })]);
+    api.launchSheetCard.mockRejectedValueOnce(refused("TAKEOFF_LOOKS_CARD_ARRIVED"));
+    await priceOf(2, 1);
+    await ask();
+    expect(await screen.findByRole("alert")).toHaveTextContent(SHEET_LOOK_REFUSALS.TAKEOFF_LOOKS_CARD_ARRIVED);
+    expect(box(1)).toHaveAccessibleDescription(SHEET_LOOK_FAILURES.BUSY);
+    expect(box(1)).not.toBeChecked();
+    await userEvent.click(box(1));
+    priced([price(1, { lastCardId: id(60) })]);
+    await press("Voir le prix");
+    await waitFor(() => expect(box(1)).toHaveAccessibleDescription(`${SHEET_LOOK_FAILURES.BUSY} ${euros("Cette feuille a déjà sa fiche. Environ 0,34 €, 0,90 € au plus.")}`));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("asks for another card once the one whose answer was lost has failed, and no longer says that nothing came", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     api.fetchSheetLooks.mockResolvedValue([look(2)]);
@@ -510,12 +563,12 @@ describe("SheetCardOffer", () => {
     await priceOf(2, 1);
     await ask();
     expect(await screen.findByRole("alert")).toHaveTextContent(SHEET_LOOK_REFUSALS.TAKEOFF_LOOKS_CARD_ARRIVED);
-    priced([price(1, { hasCard: true })]);
+    priced([price(1, { lastCardId: id(60) })]);
     await press("Voir le prix");
     await waitFor(() => expect(box(1)).toHaveAccessibleDescription(/^Cette feuille a déjà sa fiche/));
     await userEvent.click(box(1));
     await ask();
-    expect(api.launchSheetCard).toHaveBeenLastCalledWith(PROJECT, expect.objectContaining({ hasCard: true }));
+    expect(api.launchSheetCard).toHaveBeenLastCalledWith(PROJECT, expect.objectContaining({ lastCardId: id(60) }));
     expect(new Set(intents()).size).toBe(2);
   });
 

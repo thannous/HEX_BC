@@ -9,7 +9,7 @@ import type { DrawingCheckLaunch, DrawingCheckPreview, DrawingCheckView } from "
 import { linesThatCount, rereadCheck, tenOfReading } from "./check-holds";
 import { readStoredLines } from "./check-lines-server";
 import { planCheck } from "./check-request-server";
-import { assertAskedHere, isMasked, launchSheetLook, lookEnd, looksOn, READ_FAILURE, VIEW_COLUMNS } from "./look-server";
+import { assertAskedHere, isMasked, lastDoneOn, launchSheetLook, lookEnd, READ_FAILURE, VIEW_COLUMNS } from "./look-server";
 import { cardPrice, offerSheetLookPayment, sealedNanoUsd } from "./payment-server";
 import { CARD_ARRIVED, DRAWING_CHECK, SHEET_CARD } from "./reader";
 import { runDrawingCheck } from "./run-server";
@@ -61,15 +61,15 @@ export async function previewDrawingCheck(access: DrawingCheckAccess, vectorPage
   if (await isMasked(access)) throw sheetLookError("TAKEOFF_LOOKS_MASKED");
   const page = await pageOfReading(access, vectorPageId), { check, sha256 } = await openCheck(access, page), price = cardPrice(check);
   if (sealedNanoUsd(price.ceilingEuroCents) > maximumNanoUsd) throw sheetLookError("TAKEOFF_LOOKS_OVER_COMPANY_MAXIMUM");
-  const known = await looksOn(access.context.supabase, access.scope, page.of, sha256).eq("state", "done").limit(1).maybeSingle();
+  const known = await lastDoneOn(access.context.supabase, access.scope, page.of, sha256);
   if (known.error) throw sheetLookFailure(known.error, READ_FAILURE);
-  return { connectionId, ...price, hasCheck: known.data !== null };
+  return { connectionId, ...price, lastCheckId: known.data?.id ?? null };
 }
 
 /** Asks the check that was shown, once. Its id alone is told: it is paid, whether or not the list of the checks can be read. */
-export async function launchDrawingCheck(access: DrawingCheckAccess, { vectorPageId, hasCheck, ...shown }: DrawingCheckLaunch): Promise<{ id: string }> {
+export async function launchDrawingCheck(access: DrawingCheckAccess, { vectorPageId, lastCheckId, ...shown }: DrawingCheckLaunch): Promise<{ id: string }> {
   const page = await pageOfReading(access, vectorPageId);
-  const { id } = await launchSheetLook(access, { ...shown, ...page.of, again: hasCheck,
+  const { id } = await launchSheetLook(access, { ...shown, ...page.of, last: lastCheckId,
     reader: { provider: SHEET_CARD.provider, model: SHEET_CARD.model, effort: DRAWING_CHECK.effort, promptVersion: DRAWING_CHECK.promptVersion },
     open: async () => {
       const { sha256, ...opened } = await openCheck(access, page);
@@ -94,8 +94,8 @@ export async function readDrawingChecks(access: DrawingCheckAccess): Promise<Dra
     const own = latest.filter(({ vectorPageId }) => vectorPageId === id);
     if (!own.length) continue;
     const { state, failure, costEuroCents } = lookEnd(own[0], now);
-    views.push({ id: own[0].id, vectorPageId: id, state, failure, costEuroCents });
-    const [done, ...earlier] = own.filter((look) => look.state === "done").map(({ result, finished_at }) => ({ result: checkResultSchema.safeParse(result).data, finishedAt: finished_at! }));
+    const [done, ...earlier] = own.filter((look) => look.state === "done").map((look) => ({ id: look.id, result: checkResultSchema.safeParse(look.result).data, finishedAt: look.finished_at! }));
+    views.push({ id: own[0].id, vectorPageId: id, state, failure, costEuroCents, lastCheckId: done?.id ?? null });
     if (!done) continue;
     const { result, finishedAt } = done, drawn = VectorPageRecordSchema.shape.scale.safeParse(scale);
     if (!result || !drawn.success) throw sheetLookFailure({ message: "" }, READ_FAILURE);

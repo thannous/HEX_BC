@@ -25,10 +25,10 @@ export const takeoffSheetLookContracts: RouteContract[] = [
     method: "post",
     path,
     summary: "Annoncer le prix d’une fiche ou la demander",
-    description: "Opérateur du métré de l’affaire, module Métré actif, fiche ouverte pour l’entreprise et MergeOne installé sur l’ordinateur du membre (sinon 404). « preview » lit une à trois feuilles sur cette machine et annonce, pour chacune, le nombre de traits demandés, le prix attendu et le plafond, ou pourquoi elle n’a pas de fiche ; rien n’est écrit ni envoyé. « launch » demande la fiche d’une feuille pour la clé et le plafond annoncés, et refuse si l’un d’eux a changé, ou si une fiche est arrivée depuis (« hasCard » répète ce que l’annonce disait) ; elle se paie avec la clé API Claude du membre, part une seule fois et continue après la réponse. La même clé d’intention rend la même fiche sans en demander une seconde. Juste avant l’envoi, l’ouverture de la fiche, la personne qui paie, la version du plan, les contours, les zones masquées et le plafond sont vérifiés de nouveau.",
+    description: "Opérateur du métré de l’affaire, module Métré actif, fiche ouverte pour l’entreprise et MergeOne installé sur l’ordinateur du membre (sinon 404). « preview » lit une à trois feuilles sur cette machine et annonce, pour chacune, le nombre de traits demandés, le prix attendu et le plafond, ou pourquoi elle n’a pas de fiche ; rien n’est écrit ni envoyé. « launch » demande la fiche d’une feuille pour la clé et le plafond annoncés, et refuse si l’un d’eux a changé, ou si une autre fiche a réussi depuis (« lastCardId » répète ce que l’annonce disait : la dernière fiche réussie, nul (null) sans aucune) ; elle se paie avec la clé API Claude du membre, part une seule fois et continue après la réponse. La même clé d’intention rend la même fiche sans en demander une seconde. Juste avant l’envoi, l’ouverture de la fiche, la personne qui paie, la version du plan, les contours, les zones masquées et le plafond sont vérifiés de nouveau.",
     tags: ["Takeoff"],
     pathParameters: [projectParameter],
-    body: { schema: sheetLookRequestSchema, description: "Les feuilles à annoncer, ou la feuille demandée avec la clé et le plafond annoncés, en centimes d’euro, et si l’annonce lui montrait déjà une fiche." },
+    body: { schema: sheetLookRequestSchema, description: "Les feuilles à annoncer, ou la feuille demandée avec la clé et le plafond annoncés, en centimes d’euro, et la dernière fiche réussie que l’annonce disait." },
     success: [
       { status: "200", description: "Le prix de chaque feuille, ou pourquoi elle n’a pas de fiche.", schema: {
         schemaName: "ApiTakeoffSheetCardPreviewResponse", schema: z.object({ ok: z.literal(true), data: sheetCardPreviewSchema }), io: "output",
@@ -38,7 +38,7 @@ export const takeoffSheetLookContracts: RouteContract[] = [
       } },
     ],
     extraErrors: [
-      { status: "409", description: "MergeOne ouvert ailleurs que sur l’ordinateur du membre, clé ou prix changé depuis l’annonce, plan remplacé, fiche de cette feuille déjà en cours ou arrivée depuis l’annonce, ou même intention avec une autre feuille ou un autre plafond : rien n’est envoyé." },
+      { status: "409", description: "MergeOne ouvert ailleurs que sur l’ordinateur du membre, clé ou prix changé depuis l’annonce, plan remplacé, fiche de cette feuille déjà en cours ou réussie depuis l’annonce, ou même intention avec une autre feuille ou un autre plafond : rien n’est envoyé." },
       { status: "422", description: "Rien à demander sur cette feuille, feuille scannée ou non lue en entier par le métré, zones masquées dans l’affaire, plafond au-delà du maximum de l’entreprise, ou clé Claude absente." },
     ],
   },

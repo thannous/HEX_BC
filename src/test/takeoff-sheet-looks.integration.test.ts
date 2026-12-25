@@ -46,6 +46,7 @@ import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
 // The card of a sheet, from its route to the reading that uses it: a real PostgreSQL, PostgREST and Storage, the real adapter
 // of the member's key, and a provider that answers here. Ways it could lie:
 // - a request sent twice or without its last checks: a double click, two people, a lost answer of the database, a slow drawing;
+// - one more paid for beside another than the last one, which ended after the price was shown;
 // - a cost that is not the bill: 0 for what may have been billed, a bill for what never left;
 // - another price sealed than the one shown, or paid with another key;
 // - a sheet that leaves although part of it was hidden, set aside, or belongs to someone else;
@@ -341,7 +342,7 @@ const preview = async (...sheets: Array<typeof SHEET>) => (await call<SheetCardP
 async function shownOf(at = SHEET) {
   const { connectionId, sheets: [shown] } = await preview(at);
   if (shown.status !== "ready") throw new Error(`No price: ${shown.status}`);
-  return { shown, body: { action: "launch", ...at, intentKey: randomUUID(), expectedConnectionId: connectionId, ceilingEuroCents: shown.ceilingEuroCents, hasCard: shown.hasCard } };
+  return { shown, body: { action: "launch", ...at, intentKey: randomUUID(), expectedConnectionId: connectionId, ceilingEuroCents: shown.ceilingEuroCents, lastCardId: shown.lastCardId } };
 }
 async function launch(at = SHEET) {
   const { shown, body } = await shownOf(at), { status, data } = await call<SheetLookView>(body);
@@ -355,7 +356,7 @@ describe.runIf(enabled)("The card of a sheet", () => {
   it("shows a price that sends and writes nothing, seals it, asks once and says what it brought and cost", { timeout: 120_000 }, async () => {
     expect(await call()).toMatchObject({ status: 200, data: [] });
     const { shown, body } = await shownOf();
-    expect(shown).toMatchObject({ ...SHEET, pens: 2, leftOut: 0, hasCard: false });
+    expect(shown).toMatchObject({ ...SHEET, pens: 2, leftOut: 0, lastCardId: null });
     expect(shown.ceilingEuroCents % 10).toBe(0);
     expect(shown.estimateEuroCents).toBeLessThan(shown.ceilingEuroCents);
     expect([rows(), left(), requests.filter((one) => /(start|send|finish)_takeoff/.test(one))]).toEqual([[], 0, []]);
@@ -377,7 +378,7 @@ describe.runIf(enabled)("The card of a sheet", () => {
     expect(row.bound_nano_usd).toBeLessThanOrEqual(row.ceiling_nano_usd);
     // In euros and never below the bill: 0.17 $ is 0.157 €.
     expect(await looks()).toEqual([{ id, ...SHEET, state: "done", failure: null, named: 1, held: 1, costEuroCents: 16, finishedAt: expect.any(String) }]);
-    expect(await preview(SHEET)).toMatchObject({ sheets: [{ status: "ready", hasCard: true }] });
+    expect(await preview(SHEET)).toMatchObject({ sheets: [{ status: "ready", lastCardId: id }] });
     expect(await call<SheetLookView>(body)).toMatchObject({ status: 202, data: { id, state: "done" } });
     expect([afterwards.length, left()]).toEqual([0, 1]);
     // Neither a mandate nor a line of the takeoff's ledger.
@@ -555,15 +556,34 @@ describe.runIf(enabled)("The card of a sheet", () => {
     expect(await call(later)).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_CARD_ARRIVED" });
     expect([left(), rows().length, afterwards.length]).toEqual([1, 1, 0]);
     const again = await launch();
-    expect(again.shown.hasCard).toBe(true);
+    const [{ id: lastCardId }] = rows();
+    expect(again.shown.lastCardId).toBe(lastCardId);
     // One still awaited is not either, even if it arrives before the start is recorded.
     meanwhile.push({ name: "start_takeoff_sheet_look", happens: run });
-    expect(await call({ ...later, hasCard: true })).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_RUNNING" });
+    expect(await call({ ...later, lastCardId })).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_RUNNING" });
     // A process that ended without a word holds nobody.
     change(again.id, "expires_at = now() - interval '1 second'");
     meanwhile.length = 0;
-    expect(await call({ ...later, hasCard: true })).toMatchObject({ status: 202 });
+    expect(await call({ ...later, lastCardId })).toMatchObject({ status: 202 });
     expect(left()).toBe(1);
+  });
+
+  /** When someone else's look ends once the price of one more was shown: before it is asked, or once the server has looked for one. */
+  const SINCE: Array<[when: string, rpc: string | null]> = [["before it is asked", null], ["between the last look for one and its start", "start_takeoff_sheet_look"]];
+  it.each(SINCE)("does not pay for one more card when someone else's comes %s, and shows that one", async (_, rpc) => {
+    const mine = session, theirs = await someone("admin"), { id: first } = await launch();
+    await run();
+    const { shown, body } = await shownOf();
+    expect(shown.lastCardId).toBe(first);
+    const colleague = async () => { session = theirs; await launch(); await run(); session = mine; };
+    if (rpc) meanwhile.push({ name: rpc, happens: colleague });
+    else await colleague();
+    for (const time of ["asked", "sent again"]) expect(await call(body), time).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_CARD_ARRIVED" });
+    const [, { id: newer }, ...stopped] = rows();
+    expect([left(), afterwards.length, stopped.map(({ failure, cost_nano_usd: cost, sent_at: at }) => [failure, cost, at])]).toEqual([2, 0, rpc ? [["CARD_ARRIVED", 0, null]] : []]);
+    expect(await looks()).toEqual([expect.objectContaining({ id: newer, state: "done" })]);
+    // Shown that card, the person may pay for another one.
+    expect((await launch()).shown.lastCardId).toBe(newer);
   });
 
   it("does not pay again for a card that came while its own start was lost and asked again, and shows that card", async () => {
@@ -577,8 +597,8 @@ describe.runIf(enabled)("The card of a sheet", () => {
     expect(stopped).toMatchObject({ state: "failed", failure: "CARD_ARRIVED", cost_nano_usd: 0, sent_at: null });
     expect(await looks()).toEqual([expect.objectContaining({ id: ready.id, state: "done" })]);
     // Shown that card, the person may pay for another one, with another intention.
-    expect(await call({ ...body, hasCard: true })).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_INTENT_CONFLICT" });
-    expect(await call({ ...body, hasCard: true, intentKey: randomUUID() })).toMatchObject({ status: 202, data: { state: "preparing" } });
+    expect(await call({ ...body, lastCardId: ready.id })).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_CARD_ARRIVED" });
+    expect(await call({ ...body, lastCardId: ready.id, intentKey: randomUUID() })).toMatchObject({ status: 202, data: { state: "preparing" } });
   });
 
   it("starts nothing, and holds nobody, when it cannot look again for a card that came", async () => {
@@ -597,7 +617,7 @@ describe.runIf(enabled)("The card of a sheet", () => {
 
   it("refuses what the person was not shown: another price, another key, another sheet, more than the company allows", async () => {
     const { body, shown: { ceilingEuroCents } } = await shownOf();
-    for (const wrong of [{ action: "preview", sheets: [SHEET, SHEET, SHEET, SHEET] }, { ...body, ceilingEuroCents: undefined }, { ...body, hasCard: undefined }, { ...body, resend: true }]) expect((await call(wrong)).status).toBe(400);
+    for (const wrong of [{ action: "preview", sheets: [SHEET, SHEET, SHEET, SHEET] }, { ...body, ceilingEuroCents: undefined }, { ...body, lastCardId: undefined }, { ...body, lastCardId: true }, { ...body, resend: true }]) expect((await call(wrong)).status).toBe(400);
     for (const ceiling of [ceilingEuroCents - 10, ceilingEuroCents + 10]) {
       expect(await call({ ...body, ceilingEuroCents: ceiling })).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_PRICE_CHANGED" });
     }
@@ -881,7 +901,7 @@ insert into takeoff_internal.vector_correspondences (id, tenant_id, plan_file_id
     async function shownCheck({ job, page }: { job: string; page: string }) {
       const { status, data: shown, code } = await price(job, page);
       expect([status, code]).toEqual([200, undefined]);
-      return { shown, body: { action: "launch", vectorPageId: page, intentKey: randomUUID(), expectedConnectionId: shown.connectionId, ceilingEuroCents: shown.ceilingEuroCents, hasCheck: shown.hasCheck } };
+      return { shown, body: { action: "launch", vectorPageId: page, intentKey: randomUUID(), expectedConnectionId: shown.connectionId, ceilingEuroCents: shown.ceilingEuroCents, lastCheckId: shown.lastCheckId } };
     }
     async function launchCheck(at: { job: string; page: string }) {
       const { shown, body } = await shownCheck(at), { status, data } = await checks<{ id: string }>(at.job, body);
@@ -922,7 +942,7 @@ insert into takeoff_internal.vector_correspondences (id, tenant_id, plan_file_id
       expect(await checks(job)).toMatchObject({ status: 200, data: [] });
       requests.length = 0;
       const { shown, body } = await shownCheck(reading);
-      expect(shown).toEqual({ connectionId: expect.any(String), estimateEuroCents: expect.any(Number), ceilingEuroCents: expect.any(Number), hasCheck: false });
+      expect(shown).toEqual({ connectionId: expect.any(String), estimateEuroCents: expect.any(Number), ceilingEuroCents: expect.any(Number), lastCheckId: null });
       expect([shown.ceilingEuroCents % 10, shown.estimateEuroCents < shown.ceilingEuroCents]).toEqual([0, true]);
       expect([rows(), left(), requests.filter((one) => /(start|send|finish)_takeoff/.test(one))]).toEqual([[], 0, []]);
 
@@ -930,7 +950,7 @@ insert into takeoff_internal.vector_correspondences (id, tenant_id, plan_file_id
       expect([status, data]).toEqual([202, { id: expect.any(String) }]);
       expect(await checks(job, body)).toMatchObject({ status: 202, data });
       expect((await checks(job, { ...body, intentKey: randomUUID() })).code).toBe("TAKEOFF_LOOKS_RUNNING");
-      expect((await checks(job)).data).toEqual([{ id: data.id, vectorPageId: page, state: "preparing", failure: null, costEuroCents: null, found: null }]);
+      expect((await checks(job)).data).toEqual([{ id: data.id, vectorPageId: page, state: "preparing", failure: null, costEuroCents: null, lastCheckId: null, found: null }]);
       expect([afterwards.length, left()]).toEqual([1, 0]);
 
       await run();
@@ -941,8 +961,8 @@ insert into takeoff_internal.vector_correspondences (id, tenant_id, plan_file_id
       const metres = (value: number) => expect.closeTo(value, 2);
       const found = { doubts: [{ kind: "not_pipe", seen: ["cadre"], lines: [{ id: line.EU, metres: metres(14.5), strokes: [0, 1] }] }, { kind: "repeated", lines: [{ id: line.ECS, metres: null, strokes: [1] }] }],
         tooMany: false, changed: 0, waiting: 0, others: { count: 0, metres: 0 }, lengths: { shown: metres(64.25), asked: metres(28.25), unsure: 0 } };
-      expect((await checks(job)).data).toEqual([{ id: data.id, vectorPageId: page, state: "done", failure: null, costEuroCents: 16, found }]);
-      expect((await price(job, page)).data.hasCheck).toBe(true);
+      expect((await checks(job)).data).toEqual([{ id: data.id, vectorPageId: page, state: "done", failure: null, costEuroCents: 16, lastCheckId: data.id, found }]);
+      expect((await price(job, page)).data.lastCheckId).toBe(data.id);
       // Its takeoff was sent to the estimate since: a lost answer asked again is still the check that was paid.
       quietly(`update public.takeoff_jobs set status = 'applied' where id = '${job}'`);
       expect(await checks(job, body)).toMatchObject({ status: 202, data });
@@ -997,7 +1017,7 @@ insert into takeoff_internal.vector_correspondences (id, tenant_id, plan_file_id
 
     it("refuses what the person was not shown: another price, another key, more than the company allows, another machine", async () => {
       const reading = measure(), { job } = reading, { body, shown: { ceilingEuroCents } } = await shownCheck(reading);
-      for (const wrong of [{ ...body, hasCheck: undefined }, { ...body, planFileId: MEASURED }, { ...body, vectorPageId: "1" }, { action: "preview" }]) expect((await checks(job, wrong)).status).toBe(400);
+      for (const wrong of [{ ...body, lastCheckId: undefined }, { ...body, lastCheckId: true }, { ...body, planFileId: MEASURED }, { ...body, vectorPageId: "1" }, { action: "preview" }]) expect((await checks(job, wrong)).status).toBe(400);
       for (const ceiling of [ceilingEuroCents - 10, ceilingEuroCents + 10]) expect(await checks(job, { ...body, ceilingEuroCents: ceiling })).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_PRICE_CHANGED" });
       vi.stubEnv("TAKEOFF_LEVEL_C_MAX_COST_CENTS", "10");
       for (const asked of [body, { action: "preview", vectorPageId: reading.page }]) expect(await checks(job, asked)).toMatchObject({ status: 422, code: "TAKEOFF_LOOKS_OVER_COMPANY_MAXIMUM" });
@@ -1047,7 +1067,36 @@ insert into takeoff_internal.vector_correspondences (id, tenant_id, plan_file_id
       expect(await checks(job, admin)).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_CARD_ARRIVED" });
       session = mine;
       expect([left(), rows().length, afterwards.length]).toEqual([1, 1, 0]);
-      expect(await checks(job, { ...late, hasCheck: true })).toMatchObject({ status: 202 });
+      expect(await checks(job, { ...late, lastCheckId: rows()[0].id })).toMatchObject({ status: 202 });
+    });
+
+    it.each(SINCE)("does not pay for one more check when a colleague's ends %s, and shows that one", async (_, rpc) => {
+      const mine = session, theirs = await someone("admin"), reading = measure(), { job } = reading, { id: first } = await checked(reading), { shown, body } = await shownCheck(reading);
+      expect([shown.lastCheckId, (await lastOf(reading)).lastCheckId]).toEqual([first, first]);
+      const colleague = async () => { session = theirs; await checked(reading); session = mine; };
+      if (rpc) meanwhile.push({ name: rpc, happens: colleague });
+      else await colleague();
+      for (const time of ["asked", "sent again"]) expect(await checks(job, body), time).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_CARD_ARRIVED" });
+      const [, { id: newer }, ...stopped] = rows();
+      expect([left(), afterwards.length, stopped.map(({ failure, cost_nano_usd: cost, sent_at: at }) => [failure, cost, at])]).toEqual([2, 0, rpc ? [["CARD_ARRIVED", 0, null]] : []]);
+      expect((await checks(job)).data).toEqual([expect.objectContaining({ id: newer, state: "done", lastCheckId: newer })]);
+      // Shown that check, the member may pay for another one.
+      expect((await launchCheck(reading)).shown.lastCheckId).toBe(newer);
+    });
+
+    it("pays for one more check when nothing better came since: one that failed, or the answer of an earlier one", async () => {
+      const reading = measure(), { job } = reading, { id: first } = await checked(reading), { id: second } = await checked(reading), { body } = await shownCheck(reading);
+      answer = refuse(529);
+      const { id: failed } = await checked(reading);
+      // The answer of the first came after the second had ended: the list and the price still say the second.
+      change(first, "finished_at = now() + interval '1 minute'");
+      expect([body.lastCheckId, (await price(job, reading.page)).data.lastCheckId]).toEqual([second, second]);
+      expect(await lastOf(reading)).toMatchObject({ id: failed, state: "failed", lastCheckId: second });
+      expect(await checks(job, body)).toMatchObject({ status: 202 });
+      await run();
+      // None is left on these bytes: none came.
+      psql(`delete from public.takeoff_sheet_looks where id in ('${first}', '${second}')`);
+      expect(await checks(job, { ...body, intentKey: randomUUID() })).toMatchObject({ status: 202 });
     });
 
     it("does not pay for a check that came while its own start was lost, and shows that check", async () => {
@@ -1103,11 +1152,11 @@ insert into takeoff_internal.vector_correspondences (id, tenant_id, plan_file_id
 
       // What was paid for stays while another check is under way, and once it has failed.
       const again = await launchCheck(reading);
-      expect(again.shown.hasCheck).toBe(true);
-      expect(await lastOf(reading)).toMatchObject({ id: again.id, state: "preparing", found: { doubts: [{ kind: "not_pipe" }] } });
+      expect(again.shown.lastCheckId).toBe(id);
+      expect(await lastOf(reading)).toMatchObject({ id: again.id, state: "preparing", lastCheckId: id, found: { doubts: [{ kind: "not_pipe" }] } });
       answer = refuse(529);
       await run();
-      expect(await lastOf(reading)).toMatchObject({ id: again.id, state: "failed", failure: "BUSY", costEuroCents: 0, found: { doubts: [{ kind: "not_pipe" }] } });
+      expect(await lastOf(reading)).toMatchObject({ id: again.id, state: "failed", failure: "BUSY", costEuroCents: 0, lastCheckId: id, found: { doubts: [{ kind: "not_pipe" }] } });
       // The other page was never asked about: it is not in the list.
       expect((await checks(job)).data.map(({ vectorPageId }) => vectorPageId)).toEqual([reading.page]);
       // Accepted since the first check, a line stays answered when the next one says it again. Only that first check knows it was asked.

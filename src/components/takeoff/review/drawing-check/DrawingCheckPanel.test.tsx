@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspacePanels } from "@/components/workspace";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import type { DrawingCheckPreview, DrawingCheckView } from "@/lib/takeoff/sheet-look/check-contracts";
-import { SHEET_LOOK_REFUSALS } from "@/lib/takeoff/sheet-look/contracts";
+import { SHEET_LOOK_FAILURES, SHEET_LOOK_REFUSALS } from "@/lib/takeoff/sheet-look/contracts";
 import { across, check, doubt, found, invented, lineId, sheetId } from "./drawing-check.test-utils";
 
 // The check of a drawing, on invented sheets, the server and the browser's layout replaced. Ways it could mislead or cost: a check paid
-// before its price is read, or twice after a lost answer, or again when a colleague has just paid for one; the price of a sheet kept for
-// another; a doubt left on screen once its line was decided, or when nothing can say so any more; a failure, a part of the sheet that was
+// before its price is read, or twice after a lost answer, or again when a colleague has just paid for one; a price beside another check
+// than the last one, or kept for another sheet; a doubt left on screen once its line was decided, or when nothing can say so any more; a failure, a part of the sheet that was
 // not looked at, or what was found on another sheet kept quiet.
 
 const api = vi.hoisted(() => ({ fetchDrawingChecks: vi.fn(), previewDrawingCheck: vi.fn(), launchDrawingCheck: vi.fn() }));
@@ -22,7 +22,7 @@ import { DrawingCheckPanel } from "./DrawingCheckPanel";
 const JOB = "11111111-1111-4111-8111-111111111111", KEY = "99999999-1111-4111-8111-111111111111";
 const lines = [1, 2].map((n) => ({ id: lineId(n), network: n === 1 ? "EU" : "EF", segments: [across(100 * n), across(100 * n + 50)] }));
 const pages = [invented(1, lines), invented(2, []), { ...invented(3, []), plan_file_id: lineId(7), source_file_name: "Étage fictif.pdf" }];
-const price = (more: Partial<DrawingCheckPreview> = {}): DrawingCheckPreview => ({ connectionId: KEY, estimateEuroCents: 45, ceilingEuroCents: 100, hasCheck: false, ...more });
+const price = (more: Partial<DrawingCheckPreview> = {}): DrawingCheckPreview => ({ connectionId: KEY, estimateEuroCents: 45, ceilingEuroCents: 100, lastCheckId: null, ...more });
 const refused = (code: keyof typeof SHEET_LOOK_REFUSALS, status = 409) => new TakeoffApiError(SHEET_LOOK_REFUSALS[code], status, null, code);
 const LOST = new TakeoffApiError("La réponse n’est pas arrivée. Réessayez : rien ne sera payé deux fois.", 0, null, null);
 const UNREAD = new TakeoffApiError("Impossible de suivre le contrôle : vérifiez votre connexion.", 0, null, null);
@@ -84,7 +84,7 @@ describe("the price", () => {
     expect(screen.getByText("Environ 0,45 €, 1,00 € au plus.")).toHaveFocus();
     expect(api.previewDrawingCheck).toHaveBeenCalledExactlyOnceWith(JOB, sheetId(1));
     await pay();
-    expect(api.launchDrawingCheck).toHaveBeenCalledExactlyOnceWith(JOB, { vectorPageId: sheetId(1), intentKey: expect.any(String), expectedConnectionId: KEY, ceilingEuroCents: 100, hasCheck: false });
+    expect(api.launchDrawingCheck).toHaveBeenCalledExactlyOnceWith(JOB, { vectorPageId: sheetId(1), intentKey: expect.any(String), expectedConnectionId: KEY, ceilingEuroCents: 100, lastCheckId: null });
     expect(await screen.findByText(/^Claude regarde la feuille…/)).toHaveFocus();
     expect(within(panel()).queryByRole("button", { name: /prix|Contrôler/ })).toBeNull();
     expect(heading()).toHaveAccessibleDescription("en cours");
@@ -117,7 +117,7 @@ describe("the price", () => {
     const now = (length: number) => listed(check(1, { found: found(Array.from({ length }, () => doubt("repeated"))) }), check(2));
     now(1);
     api.launchDrawingCheck.mockResolvedValue({ id: lineId(9) });
-    await priced({ hasCheck: true }, "Contrôler de nouveau");
+    await priced({ lastCheckId: check(1).id }, "Contrôler de nouveau");
     await button("Contrôler cette feuille");
     ahead += 1_000;
     now(doubts);
@@ -166,14 +166,34 @@ describe("the price", () => {
     expect(await button("Voir le prix")).toBeEnabled();
   });
 
-  it("is not for a check this screen did not know: it is read instead", async () => {
+  it.each<[knew: string, before: DrawingCheckView[], ask: string]>([
+    ["none", [], "Voir le prix"],
+    ["one before it", [check(1, { id: lineId(8) })], "Contrôler de nouveau"],
+    ["one before it, and one that failed", [check(1, { id: lineId(7), state: "failed", failure: "BUSY", lastCheckId: lineId(8) })], "Contrôler de nouveau"],
+    ["the same one, as lost", [check(1, { state: "failed", failure: "LOST", found: null })], "Voir le prix"],
+  ])("is not given for a check this screen does not show: it is read instead, when it knew %s", async (_, before, ask) => {
+    listed(...before);
     show();
-    await button("Voir le prix");
+    await button(ask);
     listed(check(1, { found: found([doubt("repeated")]) }));
-    api.previewDrawingCheck.mockResolvedValueOnce(price({ hasCheck: true }));
-    await press("Voir le prix");
+    api.previewDrawingCheck.mockResolvedValue(price({ lastCheckId: check(1).id }));
+    await press(ask);
     expect(await screen.findByRole("heading", { name: "En double ?" })).toBeVisible();
     expect(screen.queryByText(/au plus/)).toBeNull();
+    // Shown, it may be paid for once more.
+    await press("Contrôler de nouveau");
+    expect(await button("Contrôler cette feuille")).toBeVisible();
+  });
+
+  it("ends when the answer given up for lost comes after all", async () => {
+    listed(check(1, { state: "failed", failure: "LOST", found: null }));
+    await priced();
+    await button("Contrôler cette feuille");
+    listed(check(1, { found: found([doubt("repeated")]) }));
+    put({ items: 2 });
+    expect(await screen.findByRole("heading", { name: "En double ?" })).toBeVisible();
+    expect(screen.queryByText(/au plus/)).toBeNull();
+    expect(await button("Contrôler de nouveau")).toBeVisible();
   });
 
   it("warns that ten doubts already wait, unless this check would replace some of them", async () => {
@@ -183,7 +203,7 @@ describe("the price", () => {
     expect(await screen.findByText(/^Ce métré montre déjà 10 doutes : ceux de cette feuille attendront s’ils sont plus courts\./)).toBeVisible();
     cleanup();
     listed(check(1, { found: many(3) }), check(2, { found: many(7) }));
-    await priced({ hasCheck: true }, "Contrôler de nouveau");
+    await priced({ lastCheckId: check(1).id }, "Contrôler de nouveau");
     expect(await screen.findByText(/^Le contrôle se paie avec/)).toBeVisible();
     expect(screen.queryByText(/montre déjà/)).toBeNull();
   });
@@ -215,20 +235,45 @@ describe("a launch", () => {
     expect(again).toBe(first);
   });
 
-  it("of one more check is told so, and is not sent when a newer one came since the price", async () => {
-    listed(check(1));
-    api.launchDrawingCheck.mockResolvedValue({ id: lineId(9) });
-    await priced({ hasCheck: true }, "Contrôler de nouveau");
-    await pay();
-    expect(api.launchDrawingCheck).toHaveBeenCalledExactlyOnceWith(JOB, expect.objectContaining({ hasCheck: true }));
-    cleanup();
-    await priced({ hasCheck: true }, "Contrôler de nouveau");
+  it.each<[which: string, before: DrawingCheckView, ask: string]>([
+    ["another one came since", check(1), "Contrôler de nouveau"],
+    ["the one given up for lost came after all", check(1, { id: lineId(8), state: "failed", failure: "LOST", found: null }), "Voir le prix"],
+  ])("names the check that was shown, and once refused because %s, shows that one and no price", async (_, before, ask) => {
+    listed(before);
+    await priced({ lastCheckId: before.lastCheckId }, ask);
     await button("Contrôler cette feuille");
-    listed(check(1, { id: lineId(8), found: found([doubt("repeated")]) }));
+    const reads = api.fetchDrawingChecks.mock.calls.length, newer = check(1, { id: lineId(8), found: found([doubt("repeated")]) });
+    api.launchDrawingCheck.mockImplementationOnce(async () => {
+      // The server decides: nothing is read before it.
+      expect(api.fetchDrawingChecks).toHaveBeenCalledTimes(reads);
+      listed(newer);
+      throw refused("TAKEOFF_LOOKS_CARD_ARRIVED");
+    }).mockResolvedValueOnce({ id: lineId(9) });
     await pay();
+    expect(api.launchDrawingCheck).toHaveBeenCalledExactlyOnceWith(JOB, expect.objectContaining({ lastCheckId: before.lastCheckId }));
     expect(await screen.findByRole("heading", { name: "En double ?" })).toBeVisible();
     expect(screen.queryByText(/au plus/)).toBeNull();
-    expect(api.launchDrawingCheck).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Shown that one, the member may pay for another.
+    api.previewDrawingCheck.mockResolvedValueOnce(price({ lastCheckId: newer.id }));
+    await press("Contrôler de nouveau");
+    await pay();
+    expect(api.launchDrawingCheck).toHaveBeenLastCalledWith(JOB, expect.objectContaining({ lastCheckId: newer.id }));
+  });
+
+  it("refused because a check came meanwhile is dropped, even when the list cannot say which: asked again, it is another one", async () => {
+    api.launchDrawingCheck.mockImplementationOnce(async () => { api.fetchDrawingChecks.mockRejectedValue(UNREAD); throw refused("TAKEOFF_LOOKS_CARD_ARRIVED"); }).mockResolvedValueOnce({ id: lineId(9) });
+    await priced();
+    await pay();
+    expect(await screen.findByText(UNREAD.message)).toBeVisible();
+    expect(screen.queryByText(/au plus/)).toBeNull();
+    listed();
+    await press("Réessayer");
+    api.previewDrawingCheck.mockResolvedValueOnce(price());
+    await press("Voir le prix");
+    await pay();
+    const [first, second] = api.launchDrawingCheck.mock.calls.map(([, { intentKey }]) => intentKey);
+    expect(second).not.toBe(first);
   });
 
   it("whose answer alone was lost shows the check it started", async () => {
@@ -263,6 +308,24 @@ describe("a launch", () => {
     expect(screen.getByRole("heading", { name: "Est-ce le bon réseau ?" })).toBeVisible();
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(api.fetchDrawingChecks).toHaveBeenCalledTimes(before + 1);
+  });
+
+  it("that fails is not waited for any more, and leaves the check before it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    listed(check(1, { found: found([doubt("repeated")]) }));
+    await priced({ lastCheckId: check(1).id }, "Contrôler de nouveau");
+    const after = (more: Partial<DrawingCheckView>) => check(1, { id: lineId(9), lastCheckId: check(1).id, found: found([doubt("repeated")]), ...more });
+    api.launchDrawingCheck.mockImplementationOnce(async () => { listed(after({ state: "preparing", costEuroCents: null })); return { id: lineId(9) }; });
+    await button("Contrôler cette feuille");
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await press("Contrôler cette feuille");
+    expect(await screen.findByText(/^Claude regarde la feuille…/)).toBeVisible();
+    listed(after({ state: "failed", failure: "BUSY", costEuroCents: 0 }));
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    expect(screen.getByText(SHEET_LOOK_FAILURES.BUSY)).toBeVisible();
+    expect(screen.queryByText(/^Claude regarde la feuille…/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "En double ?" })).toBeVisible();
+    expect(await button("Contrôler de nouveau")).toBeVisible();
   });
 
   it("is followed from another sheet, which says where it stands, then what it found, and leads there", async () => {

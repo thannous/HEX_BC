@@ -10,6 +10,7 @@ import { useToast } from "@/components/feedback/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Spinner } from "@/components/ui/spinner";
+import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffPreparation, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { fetchSheetLooks, launchSheetCard, previewSheetCards } from "@/lib/takeoff/sheet-look/client";
 import { SHEET_LOOK_FAILURES, SHEET_LOOK_REFUSALS, type SheetCardHold, type SheetCardPreview, type SheetLookView } from "@/lib/takeoff/sheet-look/contracts";
@@ -37,10 +38,13 @@ function lookText(look: SheetLookView) {
     held > 1 ? ` ${penTypes(held)} semblent existants ou d’un autre lot : ils restent en question.` : held ? ` ${penTypes(held)} semble existant ou d’un autre lot : il reste en question.` : ""}`;
 }
 
+/** The last card of the sheet that ended well is not the one its line shows. */
+const hasUnseen = (price: Price, look: SheetLookView | undefined) => price.status === "ready" && price.lastCardId !== null && !(look?.state === "done" && look.id === price.lastCardId);
+
 /** What the price adds, on one line: the row keeps room for no more. `beside`: the amount is beside the button, which asks for this sheet alone. */
 function priceText(price: Price, look: SheetLookView | undefined, isAsked: boolean, beside: boolean) {
   if (price.status !== "ready") return SHEET_LOOK_REFUSALS[`TAKEOFF_LOOKS_${price.status.toUpperCase() as Uppercase<SheetCardHold>}`];
-  return [price.hasCard && look?.state !== "done" && "Cette feuille a déjà sa fiche.", !beside && amountText(price.estimateEuroCents, price.ceilingEuroCents),
+  return [hasUnseen(price, look) && "Cette feuille a déjà sa fiche.", !beside && amountText(price.estimateEuroCents, price.ceilingEuroCents),
     isAsked && price.leftOut > 0 && `${penTypes(price.pens)} sur ${price.pens + price.leftOut}, les plus présents.`].filter(Boolean).join(" ");
 }
 
@@ -119,11 +123,15 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
       const priced = await previewSheetCards(projectId, asked.map(({ planFileId, page }) => ({ planFileId, page })));
       // Of the whole affaire: no sheet of it has a price.
       if (priced.sheets.some(({ status }) => status === "masked")) return setRefusal({ text: SHEET_LOOK_REFUSALS.TAKEOFF_LOOKS_MASKED });
+      // Read first, a card this screen did not show ends the price of its sheet. The cards once shown and not read again, there is no price.
+      // One that a failure followed is only said beside it, and so is one where no card could ever be read.
+      const isUnseen = (sheet: Price) => hasUnseen(sheet, looks.get(sheetKey(sheet)));
+      if (priced.sheets.some(isUnseen)) await (data ? mutate(fetchSheetLooks(projectId), { revalidate: false }) : mutate());
       flushSync(() => {
         setConnectionId(priced.connectionId);
         setPrices(new Map([...prices, ...priced.sheets.map((sheet) => [sheetKey(sheet), { ...sheet, seen: looks.get(sheetKey(sheet))?.id }] as const)]));
         // A sheet without a price is not asked for, nor again, without a word, one whose card this screen did not show.
-        pick(priced.sheets.filter((sheet) => sheet.status === "ready" && (!sheet.hasCard || looks.get(sheetKey(sheet))?.state === "done")).map(sheetKey));
+        pick(priced.sheets.filter((sheet) => sheet.status === "ready" && !isUnseen(sheet)).map(sheetKey));
       });
       read(answer);
     } catch (error) {
@@ -145,17 +153,19 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
     }
     setBusy("launch");
     setRefusal(null);
-    for (const [index, { key, name, planFileId, page, ceilingEuroCents, hasCard, seen }] of offered.entries()) {
+    for (const [index, { key, name, planFileId, page, ceilingEuroCents, lastCardId, seen }] of offered.entries()) {
       const intent = `${key}:${ceilingEuroCents}:${seen ?? ""}`, intentKey = intents.current.get(intent) ?? crypto.randomUUID();
       intents.current.set(intent, intentKey);
       try {
-        const look = await launchSheetCard(projectId, { planFileId, page, intentKey, expectedConnectionId, ceilingEuroCents, hasCard });
+        const look = await launchSheetCard(projectId, { planFileId, page, intentKey, expectedConnectionId, ceilingEuroCents, lastCardId });
         await mutate((now = []) => [look, ...now.filter((other) => sheetKey(other) !== key)], { revalidate: false });
       } catch (error) {
         // Its answer may be all that was lost, or a colleague asked first: a card that came since is what was wanted.
         // The cards are read again through this line, or without it once it is gone.
         const now = await (isThere.current ? mutate() : fetchSheetLooks(projectId).catch(() => undefined)), came = now?.find((look) => sheetKey(look) === key);
-        if (!came || !(isRunning(came) || (data && came.id !== seen))) {
+        // Not a failure asked after it, which hides the card this was refused for: the refusal says it.
+        const isHidden = came?.state === "failed" && isTakeoffApiError(error) && error.code === "TAKEOFF_LOOKS_CARD_ARRIVED";
+        if (!came || isHidden || !(isRunning(came) || (data && came.id !== seen))) {
           const text = `${offered.length > 1 ? `${name} : ` : ""}${sentence(error)}`, rest = offered.slice(index + 1);
           // Nobody would read it on a line that is gone.
           if (!isThere.current) toast.error({ title: "Fiche de l’IA : demande arrêtée", description: [text, unaskedText(rest)].filter(Boolean).join(" "), durationMs: GONE_MS });

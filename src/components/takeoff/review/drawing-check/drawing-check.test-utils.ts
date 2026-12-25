@@ -23,5 +23,8 @@ export const doubt = (kind: DrawingDoubtView["kind"], more: Partial<DrawingDoubt
   ({ kind, lines: [{ id: lineId(1), metres: kind === "repeated" ? null : 12.44, strokes: [0] }], ...more });
 export const found = (doubts: DrawingDoubtView[] = [], more: Partial<DrawingFound> = {}): DrawingFound =>
   ({ doubts, tooMany: false, changed: 0, waiting: 0, others: { count: 0, metres: 0 }, lengths: { shown: 80, asked: 80, unsure: 0 }, ...more });
-export const check = (n: number, more: Partial<DrawingCheckView> = {}): DrawingCheckView =>
-  ({ id: `6666666${n}-6666-4666-8666-666666666666`, vectorPageId: sheetId(n), state: "done", failure: null, costEuroCents: 42, found: found(), ...more });
+/** What was found before a check that is not done comes from an earlier one. */
+export const check = (n: number, more: Partial<DrawingCheckView> = {}): DrawingCheckView => {
+  const view = { id: `6666666${n}-6666-4666-8666-666666666666`, vectorPageId: sheetId(n), state: "done" as const, failure: null, costEuroCents: 42, found: found(), ...more };
+  return { lastCheckId: view.found && (view.state === "done" ? view.id : `4444444${n}-4444-4444-8444-444444444444`), ...view };
+};
