@@ -1051,7 +1051,19 @@ export async function runLocalSupabaseCi(
     startAttempted = true;
     checkpoint("start local stack");
     // Postgres starts eagerly; Auth and the Data API start on their first request.
-    dependencies.supabase(withWorkdir(["start", "--runtime", "native"]), true);
+    const start = () => dependencies.supabase(withWorkdir(["start", "--runtime", "native"]), true);
+    try {
+      start();
+    } catch (error) {
+      // Parallel pgTAP projects briefly share the CLI registry. Never retry a migration or a test.
+      if (!(error instanceof SupabaseCliCommandError) ||
+        !/(?:Stack registry|The schema-writers record) is locked by another operation; retry shortly/u.test(error.capturedOutput)) throw error;
+      dependencies.log("Native Supabase registry busy, retrying start once.");
+      await new Promise(resolve => setTimeout(resolve, randomInt(250, 501)));
+      if (interrupted) throw new Error(`Interrupted by ${interrupted} before retrying stack start`);
+      checkpoint("start local stack");
+      start();
+    }
     dependencies.log("Local Supabase stack started.");
     if (dependencies.onStackStarted) {
       checkpoint("read local status");
