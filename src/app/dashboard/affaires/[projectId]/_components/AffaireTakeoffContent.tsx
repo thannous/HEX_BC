@@ -150,7 +150,8 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
 
   return (
     <TakeoffActivityCenter projectId={projectId} planDispatch={planDispatch} viewerKey={viewerKey}
-      header={header} analysisOverview={{ canManageTemplate: viewerRole === "admin", only: overviewOnly, emptyAction }}
+      header={header} analysisOverview={{ canManageTemplate: viewerRole === "admin", only: overviewOnly, emptyAction,
+        optionsHref: canOpenOptions ? takeoffOptionsHref : undefined }}
       itemList={itemList}
       earlier={overviewOnly ? null : (
         <Suspense>

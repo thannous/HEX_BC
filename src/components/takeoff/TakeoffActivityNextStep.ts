@@ -12,6 +12,10 @@ const LEAVE_PAGE = "Vous pouvez quitter cette page.";
 
 export type TakeoffNextStepAction = { label: string; href: string };
 
+function preparationLink(href?: string): TakeoffNextStepAction | null {
+  return href ? { label: "Paramètres du métré", href } : null;
+}
+
 /** The one thing the métreur should do now on the affaire's métrés page. */
 export type TakeoffNextStep = {
   title: string;
@@ -42,23 +46,26 @@ export function resolveTakeoffNextStep({
   projectId,
   latestJob,
   latestJobContext,
+  optionsHref,
   firstUsablePlanSetName,
   planSetCount,
 }: {
   projectId: string;
   latestJob: TakeoffActivityCenterJobRow | null;
   latestJobContext: TakeoffLatestJobContext | null;
+  optionsHref?: string;
   firstUsablePlanSetName: string | null;
   planSetCount: number;
 }): TakeoffNextStep {
   const plansHref = `/dashboard/affaires/${projectId}/plans`;
+  const launchAgain: TakeoffNextStepAction | null = preparationLink(optionsHref);
 
   if (!latestJob) {
     if (firstUsablePlanSetName) {
       return {
         title: "Préparer le premier métré",
         description: `Confirmez le périmètre : l’IA lit ensuite « ${firstUsablePlanSetName} » et propose les quantités.`,
-        action: null,
+        action: preparationLink(optionsHref),
       };
     }
     if (planSetCount > 0) {
@@ -102,7 +109,7 @@ export function resolveTakeoffNextStep({
     return {
       title: "Métré reporté au devis",
       description: null,
-      action: null,
+      action: launchAgain,
     };
   }
 
@@ -119,14 +126,14 @@ export function resolveTakeoffNextStep({
     return {
       title: canceled ? "Analyse annulée" : decision?.reason === "retry_scheduled" ? "Reprise programmée" : "Analyse à reprendre",
       description: next ? `${lead} ${next}` : lead,
-      action: null,
+      action: decision?.action === "new_analysis" ? launchAgain : null,
     };
   }
 
   return {
     title: "Rien à traiter pour l’instant",
     description: null,
-    action: null,
+    action: launchAgain,
   };
 }
 
@@ -138,15 +145,18 @@ export function resolveTakeoffNextStep({
 export function resolveTakeoffRequestStep({
   projectId,
   request,
+  optionsHref,
 }: {
   projectId: string;
   request: TakeoffRequestActivity | null;
+  optionsHref?: string;
 }): TakeoffNextStep | null {
   if (!request) return null;
-  // A launch canceled before it started says so. One set aside by a relaunch has no step.
+  const launchAgain: TakeoffNextStepAction | null = preparationLink(optionsHref);
+  // A launch canceled before it started: the takeoff's options launch again. One set aside by a relaunch has no step.
   if (request.state === "superseded") {
     return isTakeoffLaunchRequestCanceled(request.state, request.reason?.code)
-      ? { title: "Lancement annulé", description: request.reason?.message ?? "Le métré n’a pas démarré.", action: null } : null;
+      ? { title: "Lancement annulé", description: request.reason?.message ?? "Le métré n’a pas démarré.", action: launchAgain } : null;
   }
   const coverage = describeTakeoffRequestActivityCoverage(request);
   const covered = coverage ? `${coverage}.` : null;
@@ -187,7 +197,7 @@ export function resolveTakeoffRequestStep({
       if (readable.length > 0) {
         // Only what this member can establish: the plans they review are sent; the others are out of their reach.
         return readable.length === (request.units?.coverage.succeeded ?? 0)
-          ? { title: "Métré reporté au devis", description: null, action: null }
+          ? { title: "Métré reporté au devis", description: null, action: launchAgain }
           : { title: "Plans lus", description: `${lead}Les plans que vous pouvez revoir sont au devis ; les autres ne sont pas accessibles avec votre profil.`, action: null };
       }
       // Read plans whose analyses this member does not read: said as such, never as plans that could not be read.
@@ -198,7 +208,7 @@ export function resolveTakeoffRequestStep({
       return {
         title: request.outcome === "canceled" ? "Analyse arrêtée" : "Aucun plan n’a pu être lu",
         description: covered,
-        action: null,
+        action: request.jobs.some((job) => job.resume?.action === "new_analysis") ? launchAgain : null,
       };
     }
   }

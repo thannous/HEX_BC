@@ -80,7 +80,7 @@ type Props = {
   /** The page heading, above the next step. */
   header?: ReactNode;
   /** The entry page uses the selected execution and its saved settings above the operating details. */
-  analysisOverview?: { canManageTemplate: boolean; only?: boolean; emptyAction?: ReactNode };
+  analysisOverview?: { canManageTemplate: boolean; only?: boolean; emptyAction?: ReactNode; optionsHref?: string };
   itemList?: ReactNode;
   /** Beside the table of items: the affaire's analyses not read against its list (« Analyse antérieure »). */
   earlier?: ReactNode;
@@ -503,12 +503,13 @@ function TakeoffActivityCenterView({
   const currentRequest = !linked || lightData?.currentIsLatest ? lightData?.current ?? null : null;
   const requestLeads = currentRequest !== null && (!latestJob || latestJob.launchRequestId != null
     || Date.parse(latestJob.createdAt) <= Date.parse(currentRequest.createdAt));
-  const requestStep = requestLeads ? resolveTakeoffRequestStep({ projectId, request: currentRequest }) : null;
+  const requestStep = requestLeads ? resolveTakeoffRequestStep({ projectId, request: currentRequest, optionsHref: analysisOverview?.optionsHref }) : null;
   const nextStep = requestStep ?? (summaryData
     ? resolveTakeoffNextStep({
         projectId,
         latestJob: summaryData.jobs[0] ?? null,
         latestJobContext,
+        optionsHref: analysisOverview?.optionsHref,
         firstUsablePlanSetName: firstUsablePlanSet?.name ?? null,
         planSetCount: planSets.length,
       })
