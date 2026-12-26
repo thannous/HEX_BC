@@ -9,6 +9,7 @@ import { takeHistoryPlace, type EstimateEditorHistoryCommand } from "@/hooks/use
 import type { EstimateEditorItemPatch } from "@/hooks/useEstimateEditorItemsController";
 import {
   createEstimateDeletionRestorer,
+  currentRowId,
   type EstimateDeletionRecreationOptions,
   type RecreatedEstimateDeletionItems,
 } from "@/hooks/estimate-editor-deletion-history";
@@ -284,11 +285,17 @@ export function useEstimateEditorBulkController({
       const place = takeHistoryPlace();
       try {
         if (!(await applyBulkLineState(after, messages.apply, undefined, buildUpdate))) return false;
+        const replay = (lines: EstimateItem[], message: string): EstimateEditorHistoryCommand["redo"] => (context) =>
+          applyBulkLineState(lines.map((line) => ({
+            ...line,
+            id: currentRowId(line.id, context),
+            parent_id: line.parent_id ? currentRowId(line.parent_id, context) : null,
+          })), message, context?.isCurrentScope, buildUpdate);
         pushHistoryCommand({
           label,
           place,
-          undo: (context) => applyBulkLineState(before, messages.undo, context?.isCurrentScope, buildUpdate),
-          redo: (context) => applyBulkLineState(after, messages.redo, context?.isCurrentScope, buildUpdate),
+          undo: replay(before, messages.undo),
+          redo: replay(after, messages.redo),
         });
         return true;
       } catch {
@@ -473,6 +480,7 @@ export function useEstimateEditorBulkController({
             if (context && !context.isCurrentScope()) return false;
             const currentVersion = getVersionSnapshot();
             if (!currentVersion || currentVersion.id !== targetVersionId) return false;
+            currentDeletedLineIds = currentDeletedLineIds.map((id) => currentRowId(id, context));
             const toDelete = new Set(currentDeletedLineIds);
             const redoOperation = beginItemsOperation((previous) =>
               previous.filter((item) => !toDelete.has(item.id))
