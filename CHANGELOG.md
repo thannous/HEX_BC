@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.11.0](https://github.com/thannous/HEX_BC/compare/v0.10.0...v0.11.0) (2026-12-25)
+
+
+### Features
+
+* **takeoff:** calques multi-postes et pièces mesurées sur le plan ([#1107](https://github.com/thannous/HEX_BC/issues/1107)) ([7d34c9d](https://github.com/thannous/HEX_BC/commit/7d34c9dd5480c3ce05479bb5799340bfde793138))
+* **takeoff:** détection en lot, édition et retrait des contours de pièces ([#1094](https://github.com/thannous/HEX_BC/issues/1094)) ([22391e0](https://github.com/thannous/HEX_BC/commit/22391e0ae0e5f00837f333d5a8f005cc3dc5f8ac))
+
+
+### Bug Fixes
+
+* **deps:** unzipper 0.12.5 under exceljs for GHSA-2756-j7rr-9464 ([#1106](https://github.com/thannous/HEX_BC/issues/1106)) ([#1112](https://github.com/thannous/HEX_BC/issues/1112)) ([fb4cd93](https://github.com/thannous/HEX_BC/commit/fb4cd93f5f2a964c3136cd806d46fa37ebbf3268))
+* **dossier:** agrandir les plans PDF, distinguer défilement et zoom et afficher le type ([#1391](https://github.com/thannous/HEX_BC/issues/1391)) ([11a2e6b](https://github.com/thannous/HEX_BC/commit/11a2e6b0eba401f9a55137a47d68b69bc2df2c1d))
+* **metre:** les parcours choisis par le contrôle ne suivent plus le comptage d'objets (closes [#1695](https://github.com/thannous/HEX_BC/issues/1695)) ([#1696](https://github.com/thannous/HEX_BC/issues/1696)) ([b7bc670](https://github.com/thannous/HEX_BC/commit/b7bc67023af73eda065e738f0bf1aa82d616a766))
+* **takeoff:** le refus de relecture d’une analyse ne suit pas le membre dans un autre périmètre ([#1120](https://github.com/thannous/HEX_BC/issues/1120)) ([4f04d50](https://github.com/thannous/HEX_BC/commit/4f04d50cff74c3353236725d162494c9adf0b929)), refs [#1119](https://github.com/thannous/HEX_BC/issues/1119)
+* **workspace:** une mesure de l'aire libre inchangée ne relance plus de rendu ([#1148](https://github.com/thannous/HEX_BC/issues/1148)) ([2910219](https://github.com/thannous/HEX_BC/commit/29102193e7b0124bd3ba8665866d73fc2318a2fe))
+
+
+### Performance Improvements
+
+* accélérer la comparaison du métré avec la maquette et limiter les données transférées ([#1414](https://github.com/thannous/HEX_BC/issues/1414)) ([46176d6](https://github.com/thannous/HEX_BC/commit/46176d6a0530fce349c0fbbe3bb422ab4c4b257f))
+* accélérer les métrés et réduire les transferts des DCE et commandes ([#1380](https://github.com/thannous/HEX_BC/issues/1380)) ([e9733db](https://github.com/thannous/HEX_BC/commit/e9733db517c6afe27d904274788c9f7f2e4246ec))
+* accélérer les relevés CAO, les déplacements sur plan et les exports de maquettes ([#1412](https://github.com/thannous/HEX_BC/issues/1412)) ([13a3424](https://github.com/thannous/HEX_BC/commit/13a34247780ba5eaaf785ea4aace8e7140a903e3))
+* alléger les commandes et les demandes, stabiliser le profil et partager les lectures PDF ([#1411](https://github.com/thannous/HEX_BC/issues/1411)) ([51840dd](https://github.com/thannous/HEX_BC/commit/51840dd46322d3c6c1974ce5fcf07445a6b3e631))
+* **devis:** accélérer l’ouverture et alléger l’affichage des grandes affaires ([#1472](https://github.com/thannous/HEX_BC/issues/1472)) ([008bdcc](https://github.com/thannous/HEX_BC/commit/008bdccc697b1ceb3d3702e2b01fdfbce0ec21b9))
+* **devis:** accélérer la saisie et réduire la mémoire du calcul des grandes grilles ([#1477](https://github.com/thannous/HEX_BC/issues/1477)) ([80eb887](https://github.com/thannous/HEX_BC/commit/80eb887708a6d327f2394b9d5730847b45f74866))
+* **devis:** afficher sans attente la navigation des devis d'au moins 1 000 lignes ([#1482](https://github.com/thannous/HEX_BC/issues/1482)) ([9183237](https://github.com/thannous/HEX_BC/commit/91832378cdbecd5dd0eda1b761532367c2c2f2e2))
+* **devis:** charger les postes volumineux par blocs autorisés ([#1468](https://github.com/thannous/HEX_BC/issues/1468)) ([e02e7d8](https://github.com/thannous/HEX_BC/commit/e02e7d89f9671c62aca126d578c7f8c2228942d6))
+* **devis:** lire par blocs les gros devis pour l'impression, le PDF et les exports ([#1487](https://github.com/thannous/HEX_BC/issues/1487)) ([5074720](https://github.com/thannous/HEX_BC/commit/5074720b0701150a7f1920e7a3e9284fd668614a))
+* **devis:** ouvrir l’éditeur sans attente intermédiaire et alléger ses contrôles ([#1479](https://github.com/thannous/HEX_BC/issues/1479)) ([cdd5398](https://github.com/thannous/HEX_BC/commit/cdd5398cd653b6a9ae6bfcd773471124e9afab21))
+* **métré:** accélérer la lecture des PDF et retrouver les symboles décalés ([#1480](https://github.com/thannous/HEX_BC/issues/1480)) ([f0d58d3](https://github.com/thannous/HEX_BC/commit/f0d58d39a92b7ec43cfe286441858b6213147488))
+* réduire le coût des enregistrements et du contrôle d’envoi des devis ([#1410](https://github.com/thannous/HEX_BC/issues/1410)) ([0f8a198](https://github.com/thannous/HEX_BC/commit/0f8a198c3f51dcc4a74e2f9ceb713eaa8b997ea0))
+* réduire les lectures de paiement, la compilation et les archives de tests ([#1408](https://github.com/thannous/HEX_BC/issues/1408)) ([4082b7e](https://github.com/thannous/HEX_BC/commit/4082b7ef1e23d3f420b0b8d4ef55070f90eac5a0))
+
 ## [0.10.0](https://github.com/thannous/HEX_BC/compare/v0.9.0...v0.10.0) (2026-12-01)
 
 
