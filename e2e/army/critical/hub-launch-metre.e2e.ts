@@ -218,12 +218,17 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
   const held: string[] = [];
   const forwarded: Promise<void>[] = [];
   let holding = false;
+  let waitingForSave = false;
   let release: () => void = () => undefined;
   const released = new Promise<void>((resolve) => { release = resolve; });
   await ui.browser.route(serverActions, async (route) => {
     const action = Object.entries(route.request.headers).find(([name]) => name.toLowerCase() === "next-action")?.[1];
     // An autosave is the person's own write (its arguments carry the draft): it goes through.
     const save = route.request.postData?.includes('"draft":') ?? false;
+    if (waitingForSave && action && save && route.request.postData?.includes("Bouclage ECS")) {
+      waitingForSave = false;
+      holding = false;
+    }
     if (!holding || route.request.method !== "POST" || !action || save) return route.fallback();
     held.push(route.request.postData?.slice(0, 80) ?? "");
     // The campaign's own route (restrictCriticalBrowser) still decides once the request is released.
@@ -232,8 +237,7 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     await handed;
   });
   try {
-    // Filling the scope reads the list of items again at each character (https://github.com/thannous/HEX_BC/issues/1747),
-    // and the recap waits for those reads: nothing is held yet.
+    // Selecting the plans and saving the initial scope both need their own list.
     const dialog = await fillTakeoffPreparation(ui, { sources: [file.file_name] });
     await saveTakeoffPreparation(ui);
     const saved = await read();
@@ -263,6 +267,18 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     expect(held).toEqual([]);
     expect((await read()).draft).toEqual(saved.draft);
     expect(await jobs.list()).toEqual([]);
+    // A draft scope must not put a read ahead of its own save (#1747). The final saved scope can read again.
+    await openScopeFilters(dialog);
+    const exclusions = dialog.getByLabel("Exclusions", { exact: true });
+    holding = true;
+    waitingForSave = true;
+    await exclusions.fill("Bouclage ECS");
+    await expect(exclusions).toHaveValue("Bouclage ECS");
+    expect(held).toEqual([]);
+    await saveTakeoffPreparation(ui);
+    expect(waitingForSave).toBe(false);
+    expect(held).toEqual([]);
+    expect((await read()).draft.scope.exclusions).toEqual(["Bouclage ECS"]);
     await recordEvidence(ui.army, "PRE07-steps-send-no-request", { estimate, savedRevision: saved.revision, heldStepRequests: held.length, assistanceVisibleInPreparation: true,
       screenshot: await ui.app.screenshot("PRE07-scope-assistance"),
       boundary: "Server Actions sent while the disclosures were opened are held in the browser; the save and the assistance answer without them." });
