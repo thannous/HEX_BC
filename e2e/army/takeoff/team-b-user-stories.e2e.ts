@@ -29,7 +29,7 @@ function createEstimateViaWizard(page: Page, options: Parameters<typeof createWi
 async function openAffairePriceImport(page: Page, projectId: string) {
   const pricesListed = page.browser.waitForResponse(/\/api\/prices\?/, { timeout: 60_000 });
   await page.goto(`/dashboard/affaires/${projectId}/prices`);
-  await expect(page.getByRole("heading", { name: "Prix fournisseurs", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Prix fournisseurs de l’entreprise", exact: true })).toBeVisible();
   // The client reads this list after hydration: the button then responds.
   expect((await pricesListed).status).toBe(200);
   await page.getByRole("button", { name: "Importer un CSV de prix", exact: true }).click();
