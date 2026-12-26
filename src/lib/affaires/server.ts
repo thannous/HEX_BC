@@ -115,6 +115,7 @@ export type AffaireListPageResult<
   items: AffaireListItem[];
   pageSize: TPageSize;
   nextCursor: string | null;
+  previousCursor?: string | null;
   hasNextPage: boolean;
 };
 
@@ -630,6 +631,7 @@ function paginateAffaireItems(
     throw badRequest("Curseur de pagination invalide.", undefined, "BAD_REQUEST");
   }
 
+  const beforePrevious = items[cursorIndex - query.size];
   const remainingItems = items.slice(cursorIndex + 1);
   const pageItems = remainingItems.slice(0, query.size);
   const lastItem = pageItems[pageItems.length - 1] ?? null;
@@ -641,6 +643,7 @@ function paginateAffaireItems(
 
   return {
     items: pageItems,
+    previousCursor: beforePrevious ? encodeAffaireCursor(createAffaireCursorPayload(beforePrevious, query.sort)) : null,
     pageSize: query.size,
     nextCursor,
     hasNextPage,
@@ -1993,10 +1996,16 @@ export async function fetchAffairePageData(
     return fetchAffaireManagerFilteredPageDataWithContext(context, query);
   }
 
-  const [list, counters] = await Promise.all([
+  // The incoming cursor is the last row of the preceding page. The RPC excludes that row,
+  // reversing both the sort and the project-id tie-break. Its Nth row precedes that page.
+  // Read the cursor from the RPC values before display-only currency masking.
+  const [list, counters, reverse] = await Promise.all([
     fetchAffaireListWithContext(context, query),
     fetchAffaireCountersWithContext(context, query),
+    query.cursor ? fetchAffaireListRowsWithContext(context, { ...query, dir: query.dir === "asc" ? "desc" : "asc" }) : null,
   ]);
+  const beforePrevious = reverse?.items[query.size - 1];
+  list.previousCursor = beforePrevious ? encodeAffaireCursor(createAffaireCursorPayload(beforePrevious, query.sort)) : null;
 
   return {
     list,
