@@ -22,9 +22,12 @@ const TITLE_BLOCK = ["ECHELLE 1/100ème", "FORMAT A3", "Lot 3 : sanitaires"];
 let directory = "";
 
 /** An A3 landscape sheet whose title block is set in a font coded by glyph index named `font`. */
-async function sheet(font: string) {
+async function sheet(font: string, ratio?: number) {
   const doc = await PDFDocument.create();
   const page = doc.addPage([1190.55, 841.89]);
+  if (ratio) page.node.set(PDFName.of("VP"), doc.context.obj([{
+    Type: "Viewport", BBox: [0, 0, 1190, 841], Measure: { Type: "Measure", X: [{ C: ratio * 25.4 / 72 }] },
+  }]));
   const f1 = registerGlyphIndexFont(doc, font, { contours: contoursFor(TITLE_BLOCK.join(""), 241) });
   page.node.set(PDFName.of("Resources"), doc.context.obj({ Font: doc.context.obj({ F1: f1 }) }));
   page.node.set(PDFName.of("Contents"), doc.context.register(doc.context.stream(
@@ -56,6 +59,16 @@ describe("plan-pdf-client", () => {
       const info = await inspectPlanPage(page, task);
       expect(info).toMatchObject({ denominator: 100, candidates: [100], multiple: false, kind: "plan" });
       expect(info.words).toBe(TITLE_BLOCK.join(" "));
+    } finally {
+      await task.destroy();
+    }
+  });
+
+  it("does not propose a printed scale contradicted by the PDF viewport", async () => {
+    const task = await openPlanPdf(await sheet("ABCDEF+ArialMT", 77));
+    try {
+      const page = await (await task.promise).getPage(1);
+      expect(await inspectPlanPage(page, task)).toMatchObject({ denominator: null, candidates: [], denied: true });
     } finally {
       await task.destroy();
     }
