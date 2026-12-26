@@ -494,6 +494,29 @@ describe("persisted preparation server boundary", () => {
     expect(snapshot.preparation.sources.find(({ document_id }) => document_id === attachment.id)).toMatchObject({ kind, active: true });
   });
 
+  it.each(["Coupe A.pdf", "Plan du toit.pdf"])("rechecks the outline of a previously skipped plan when relaunching another — %s", async (name) => {
+    const f = fixture();
+    const other = { ...f.file, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", file_name: name, file_path: `${M3_TENANT_ID}/other.pdf` };
+    f.files.push(other);
+    const hash = "a".repeat(64);
+    f.ready.sources[0].content_hash = "b".repeat(64);
+    f.ready.sources.push({ ...toPreparationPlanSource(other), active: false, selected_in_plan_set: true, confirmed: false });
+    f.ready.scope.plan_areas = [{ id: "88888888-8888-4888-8888-888888888888", document_id: other.id, source_sha256: hash,
+      page: 1, mode: "include", label: "Atelier", outline: [{ x: 0.1, y: 0.1 }, { x: 0.8, y: 0.1 }, { x: 0.8, y: 0.6 }] }];
+    const timestamp = "2026-10-29T00:00:00.000Z";
+    const saved = createTakeoffPreparationSnapshot({ preparation: f.ready, confirmedBy: M3_USER_ID, confirmedAt: timestamp, revision: 2 });
+    f.seedRecord({ revision: 2, draft: saved.preparation, confirmed_at: timestamp, confirmed_by: M3_USER_ID, confirmed_snapshot: saved });
+    const restored = structuredClone(saved);
+    const candidate = restored.preparation.sources[1];
+    delete candidate.selected_in_plan_set;
+    Object.assign(candidate, { active: true, confirmed: true, content_hash: hash });
+    vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: vi.fn().mockResolvedValue({ data: restored, error: null }) } as never);
+    const result = await assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, preparationRevision: 2,
+      planReading: true, planSetId: M3_PLAN_SET_ID });
+    expect(result.preparation.sources[0]).toEqual(saved.preparation.sources[0]);
+    expect(result.preparation.sources[1]).toEqual(name.startsWith("Coupe") ? saved.preparation.sources[1] : candidate);
+  });
+
   it("reads the historic upload format before adapting it to a dossier", async () => {
     const f = fixture();
     const hash = "a".repeat(64);
