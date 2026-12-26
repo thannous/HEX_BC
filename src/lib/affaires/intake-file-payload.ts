@@ -35,6 +35,8 @@ export async function buildSpreadsheetSnippet(fileName: string, bytes: ArrayBuff
   const XLSX = await import("xlsx");
   const workbook = XLSX.read(Buffer.from(withReadableCsvEncoding(bytes)), {
     type: "buffer",
+    // Keep CSV fields as entered, including decimal commas and leading zeros.
+    raw: true,
     // SheetNames still covers the complete workbook for the sheet budget.
     sheets: [0, 1, 2],
     sheetRows: SPREADSHEET_MAX_ROWS_PER_SHEET,
