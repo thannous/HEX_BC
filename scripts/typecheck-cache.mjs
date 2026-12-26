@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { release, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { ciTypecheckContext, publishTypecheckProof, QUALITY_WORKFLOW_PATH, readMainTypecheckProof } from "./typecheck-ci.mjs";
@@ -42,6 +42,7 @@ function identifyProgram(path, compiler, config, toolchain, runnerImage) {
   const revision = createHash("sha256");
   const observedPaths = new Map();
   const programs = new Map();
+  const root = process.cwd();
   function recordRevision(path) {
     const recorded = observedPaths.get(path);
     if (recorded) return recorded;
@@ -51,7 +52,10 @@ function identifyProgram(path, compiler, config, toolchain, runnerImage) {
     // The full compiler may traverse an intermediate link that is absent
     // from its program listing. Use a fresh check for paths through links.
     if (stat.isSymbolicLink()) throw new Error("Untracked symbolic-link resolution");
-    revision.update(JSON.stringify([path, String(stat.dev), String(stat.ino), String(stat.ctimeNs)]));
+    // Unrelated activity in an ancestor (notably HOME) must not invalidate a successful check.
+    // Keep its identity, and still track every input file, including external dependencies.
+    const ancestor = stat.isDirectory() && path !== root && root.startsWith(path.endsWith(sep) ? path : path + sep);
+    revision.update(JSON.stringify([path, String(stat.dev), String(stat.ino), ancestor ? null : String(stat.ctimeNs)]));
     observedPaths.set(path, stat);
     return stat;
   }
@@ -79,7 +83,8 @@ function identifyProgram(path, compiler, config, toolchain, runnerImage) {
     let directory = dirname(file);
     for (;;) {
       try {
-        recordRevision(directory);
+        const stat = recordRevision(directory);
+        revision.update(JSON.stringify([directory, String(stat.ctimeNs)]));
         break;
       } catch (error) {
         if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
