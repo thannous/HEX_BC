@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  priceBookSourceCell,
   suggestPriceBookColumnMapping,
   UNIT_CONFLICT_MESSAGE,
   validatePriceBookRows,
@@ -390,22 +389,20 @@ describe("price book csv import validation with lookups", () => {
   it("reads the unit in the file's designation, never in the name of the article it was resolved to", async () => {
     const mapping: PriceBookColumnMapping = { fournisseur: "supplier_name", libelle: "product_designation", prix: "unit_price" };
     const lookups: PriceBookLookups = { ...TEST_LOOKUPS, products: [{ id: PRODUCT_ID_1, reference: null, designation: "Tube acier (ml)" }] };
-    // As applyAutomaticResolutions leaves the row: the catalogue's name over the column, the file's designation kept.
     const result = await validatePriceBookRows(
-      [{ fournisseur: "CEDEO", libelle: "Tube acier (ml)", prix: "24,00", [priceBookSourceCell("libelle")]: "Tube acier galva" }],
+      [{ fournisseur: "CEDEO", libelle: "Tube acier galva", prix: "24,00" }],
       mapping,
-      { lookups },
+      { lookups, resolvedProducts: new Map([["Tube acier galva", PRODUCT_ID_1]]) },
     );
     expect(result.acceptedItems.map((item) => [item.product_id, item.unit])).toEqual([[PRODUCT_ID_1, null]]);
   });
 
-  it("names in the rows to fix the article of the mapped column as the file has it, whatever a resolution wrote there", async () => {
-    // As applyAutomaticResolutions leaves the rows, « NF-1 » and « NF-2 » resolved to the same article.
-    const row = (reference: string, unite: string) => ({ fournisseur: "CEDEO", ref_fournisseur: "TUBE-INOX-28",
-      [priceBookSourceCell("ref_fournisseur")]: reference, ref_interne: "INT-7", unite, prix: "24,00" });
+  it("names in the rows to fix the article of the mapped column as the file has it, even after resolution", async () => {
+    const row = (reference: string, unite: string) => ({ fournisseur: "CEDEO", ref_fournisseur: reference, ref_interne: "INT-7", unite, prix: "24,00" });
     const rows = [row("NF-1", "u"), row("NF-2", "ml")];
     const read = async (column: string) => (await validatePriceBookRows(rows,
-      { fournisseur: "supplier_name", [column]: "product_reference", unite: "unit", prix: "unit_price" }, { lookups: TEST_LOOKUPS }))
+      { fournisseur: "supplier_name", [column]: "product_reference", unite: "unit", prix: "unit_price" },
+      { lookups: TEST_LOOKUPS, resolvedProducts: new Map([["NF-1", PRODUCT_ID_1], ["NF-2", PRODUCT_ID_1]]) }))
       .rejectedRows.map((rejected) => [rejected.errorCode, rejected.rawReference]);
     expect(await read("ref_fournisseur")).toEqual([["UNIT_CONFLICT", "NF-1"], ["UNIT_CONFLICT", "NF-2"]]);
     expect(await read("ref_interne")).toEqual([["PRODUCT_UNKNOWN", "INT-7"], ["PRODUCT_UNKNOWN", "INT-7"]]);

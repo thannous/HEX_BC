@@ -32,7 +32,7 @@ import type {
 } from "@/components/catalogue/price-book-csv-import/types";
 import {
   ATOMIC_BULK_BATCH_SIZE,
-  applyAutomaticResolutions,
+  applySupplierResolutions,
   buildUniqueValues,
   createCanonicalPriceImport,
   downloadBlob,
@@ -53,6 +53,7 @@ export function usePriceBookCsvWorkflow({
   const [selectedFile, setSelectedFileState] = useState<File | null>(null);
   const [rows, setRows] = useState<ParsedImportRow[]>([]);
   const [rowLineNumbers, setRowLineNumbers] = useState<number[]>([]);
+  const resolvedProducts = useRef(new Map<string, string>());
   const pastHeadings = useRef<PastHeadings | undefined>(undefined);
   const [sourceColumns, setSourceColumns] = useState<string[]>([]);
   const [mapping, setMappingState] = useState<PriceBookColumnMapping>({});
@@ -125,6 +126,7 @@ export function usePriceBookCsvWorkflow({
   );
 
   const resetWorkflowState = useCallback(() => {
+    resolvedProducts.current.clear();
     setRows([]);
     setRowLineNumbers([]);
     setSourceColumns([]);
@@ -185,6 +187,7 @@ export function usePriceBookCsvWorkflow({
           chunkSize: 200,
           rowLineNumbers: nextRowLineNumbers,
           pastHeadings: pastHeadings.current,
+          resolvedProducts: resolvedProducts.current,
           lookups: nextLookups ?? lookups,
           sourceImportId: nextSourceImportId ?? sourceImportId,
           onProgress: (nextProgress) => {
@@ -232,6 +235,7 @@ export function usePriceBookCsvWorkflow({
       }
 
       const nextRowLineNumbers = parsed.rowLineNumbers;
+      resolvedProducts.current.clear();
       pastHeadings.current = parsed.pastHeadings;
       const nextSourceColumns = extractPriceBookSourceColumns(nextRows);
       if (nextSourceColumns.length === 0) {
@@ -315,14 +319,15 @@ export function usePriceBookCsvWorkflow({
       const supplierReplacements = new Map<string, string>();
       const productReplacements = new Map<string, string>();
 
+      const productIds = new Set(lookups.products.map(product => product.id));
       result.suggestions.forEach((suggestion) => {
         const bestMatch = suggestion.matches[0];
-        if (!bestMatch || bestMatch.confidence < 0.75) return;
+        if (!bestMatch || bestMatch.confidence < 0.75 || suggestion.matches[1]?.confidence === bestMatch.confidence) return;
 
         if (suggestion.type === "supplier") {
           supplierReplacements.set(suggestion.input, bestMatch.value);
-        } else {
-          productReplacements.set(suggestion.input, bestMatch.value);
+        } else if (productIds.has(bestMatch.id) && unknownProducts.includes(suggestion.input)) {
+          productReplacements.set(suggestion.input, bestMatch.id);
         }
       });
 
@@ -331,12 +336,12 @@ export function usePriceBookCsvWorkflow({
         return;
       }
 
-      const nextRows = applyAutomaticResolutions({
+      productReplacements.forEach((id, text) => resolvedProducts.current.set(text, id));
+      const nextRows = applySupplierResolutions({
         rows,
         detectedProfile,
         mapping,
         supplierReplacements,
-        productReplacements,
       });
 
       setRows(nextRows);
@@ -349,6 +354,7 @@ export function usePriceBookCsvWorkflow({
     }
   }, [
     detectedProfile,
+    lookups.products,
     mapping,
     rowLineNumbers,
     rows,
@@ -519,7 +525,12 @@ export function usePriceBookCsvWorkflow({
     unknownProducts,
     actionState,
     setSelectedFile,
-    setMapping: setMappingState,
+    setMapping: nextMapping => {
+      resolvedProducts.current.clear();
+      setValidation(null);
+      setSuccess(null);
+      setMappingState(nextMapping);
+    },
     analyzeFile,
     refreshPreview,
     resolveAutomatically,
