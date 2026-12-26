@@ -521,6 +521,11 @@ describe("persisted preparation server boundary", () => {
     await expect(confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! })).rejects.toMatchObject({
       readiness: { can_launch: false },
     });
+    const request = { ...confirmation, expectedRevision: saved.revision!, planFileIds: [f.file.id] };
+    const selected = await confirmTakeoffPreparation(request);
+    expect(selected.retainedPlanFileIds).toEqual([f.file.id]);
+    expect(selected.draft.sources.find(({ document_id }) => document_id === upload.document_id)).toMatchObject({ active: false, pages: [3] });
+    expect((await confirmTakeoffPreparation(request)).revision).toBe(selected.revision);
   });
 
   it("keeps a declared index when the title-block text is only a finish description", async () => {
