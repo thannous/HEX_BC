@@ -90,10 +90,13 @@ const FLAG_TYPE_FILTER: MultiSelectFilterConfig = {
     { value: "missing_quantity", label: "Quantité manquante" },
     { value: "missing_labor_time", label: "Temps de main-d’œuvre manquant" },
     { value: "missing_labor_role", label: "Rôle de main-d’œuvre manquant" },
+    { value: "line_nature_mismatch", label: "Nature de ligne incohérente" },
     { value: "supplier_price_outdated", label: "Prix fournisseur obsolète" },
     { value: "labor_split_incomplete", label: "Répartition MO incomplète" },
     { value: "price_outlier", label: "Prix atypique" },
     { value: "quantity_outlier", label: "Quantité atypique" },
+    { value: "imposed_pu_below_computed", label: "PU imposé sous le PU calculé" },
+    { value: "imposed_pu_below_cost", label: "PU imposé sous le déboursé" },
   ],
 };
 
