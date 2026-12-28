@@ -44,7 +44,7 @@ function InternalSources({ batch }: { batch: Batch }) {
       // Only link a Gmail message permalink whose id matches the recorded reference.
       const mail = /Gmail ([0-9a-f]{16}) (https:\/\/mail\.google\.com\/mail\/u\/\?authuser=[\w.%+-]+#all\/\1)$/i.exec(source);
       return <p key={source} className="break-words">
-        {markers.length !== batch.lines.length && <strong>{markers.join(", ")} · </strong>}
+        {markers.length !== batch.lines.length && <strong>{markers.join(", ")} - </strong>}
         {mail ? <>{source.slice(0, mail.index)}<a href={mail[2]} target="_blank" rel="noopener noreferrer"
           className="text-brand-blue underline" aria-label={"Ouvrir dans Gmail " + source.slice(0, mail.index).trim()}>
           Ouvrir dans Gmail</a></> : source}
@@ -58,7 +58,7 @@ function SentRequest({ batch, recipient }: { batch: Batch; recipient: Recipient 
   return <section className="space-y-2 rounded-card border border-border p-4 text-sm">
     <div>
       <h3 className="font-semibold">Demande envoyée à {recipient.supplier}</h3>
-      <p className="break-words">{[recipient.subject, recipient.address].filter(Boolean).join(" · ")}</p>
+      <p className="break-words">{[recipient.subject, recipient.address].filter(Boolean).join(" - ")}</p>
       <p className="text-muted-foreground">{due ? "Réponse souhaitée le " + due : "Aucune échéance précisée dans la demande."}</p>
     </div>
     {recipient.intro && <p>{recipient.intro}</p>}
@@ -66,7 +66,7 @@ function SentRequest({ batch, recipient }: { batch: Batch; recipient: Recipient 
       {batch.lines.map((line, i) => {
         const article = recipient.articles[i];
         return !article.excluded && <li key={line.key} className="flex items-baseline justify-between gap-2 py-2">
-          <span className="min-w-0 break-words">{[article.title, article.details, article.ref].filter(Boolean).join(" · ")}</span>
+          <span className="min-w-0 break-words">{[article.title, article.details, article.ref].filter(Boolean).join(" - ")}</span>
           <strong className="shrink-0 tabular-nums">{article.unitOnly ? "PU / " : formatDecimalInput(line.quantity) + " "}{displayUnit(line.unit)}</strong>
         </li>;
       })}
@@ -142,8 +142,8 @@ function SupplierResponse({ batch, recipient: r, editable, today, patch, scope, 
         onChange={e => patch({ conditions: e.target.value })} /></label>
     {editable && <div className="flex flex-wrap items-center justify-between gap-1">
       <Button type="button" variant="ghost" size="xs" className="px-1" aria-controls={detailsId} aria-expanded={details}
-        aria-label={"Détails de l’offre de " + r.supplier} onClick={() => setDetails(!details)}>
-        Détails de l’offre <ChevronDown aria-hidden="true" className={details ? "rotate-180" : ""} />
+        aria-label={"Détails de l'offre de " + r.supplier} onClick={() => setDetails(!details)}>
+        Détails de l&apos;offre <ChevronDown aria-hidden="true" className={details ? "rotate-180" : ""} />
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button size="sm" type="button" variant="outline" className="px-2 text-xs"
@@ -159,20 +159,20 @@ function SupplierResponse({ batch, recipient: r, editable, today, patch, scope, 
     </div>}
     <div id={detailsId} hidden={editable && !details}>
     <div className="grid gap-2 pb-1 @min-[19rem]/supplier:grid-cols-2 @min-[29rem]/supplier:grid-cols-3">
-      <label className="col-span-full min-w-0 text-xs @min-[29rem]/supplier:col-span-1">Référence de l’offre
-        <Input size="sm" className="mt-1 px-2" maxLength={120} aria-label={"Référence de l’offre de " + r.supplier}
+      <label className="col-span-full min-w-0 text-xs @min-[29rem]/supplier:col-span-1">Référence de l&apos;offre
+        <Input size="sm" className="mt-1 px-2" maxLength={120} aria-label={"Référence de l'offre de " + r.supplier}
           value={r.reference} onChange={e => patch({ reference: e.target.value })} /></label>
-      <label className="min-w-0 text-xs">Date de l’offre
-        <Input size="sm" className="mt-1 px-2" type="date" aria-label={"Date de l’offre de " + r.supplier} max={today}
+      <label className="min-w-0 text-xs">Date de l&apos;offre
+        <Input size="sm" className="mt-1 px-2" type="date" aria-label={"Date de l'offre de " + r.supplier} max={today}
           value={r.date} onChange={e => patch({ date: e.target.value })} /></label>
-      <label className="min-w-0 text-xs">Valable jusqu’au
+      <label className="min-w-0 text-xs">Valable jusqu&apos;au
         <Input size="sm" className="mt-1 px-2" type="date" min={r.date} aria-label={"Validité de " + r.supplier}
           value={r.validUntil ?? ""} onChange={e => patch({ validUntil: e.target.value })} /></label>
     </div>
     </div>
     {editable && <div hidden={!source} className="relative border-t border-border py-2">
       <Button type="button" size="icon-xs" variant="ghost" className="absolute right-0 top-1"
-        aria-label={"Fermer l’import de " + r.supplier} onClick={() => { setSource(null); importTrigger.current?.focus(); }}>
+        aria-label={"Fermer l'import de " + r.supplier} onClick={() => { setSource(null); importTrigger.current?.focus(); }}>
         <X aria-hidden="true" />
       </Button>
       <div hidden={source !== "pdf"} className="pr-8"><QuoteImport source="pdf" attach={attach} batch={batch} recipient={r} accept={accept} /></div>
@@ -267,7 +267,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
         </NativeSelect>
         <Button type="button" variant="outline" disabled={!!(recipient.intro || recipient.signature)}
           onClick={async () => { setLoading(true); try { await loadSavedText(); } finally { setLoading(false); } }}>
-          Utiliser mon modèle ou celui de l’entreprise
+          Utiliser mon modèle ou celui de l&apos;entreprise
         </Button>
         <label className="block text-xs">Salutation<Input placeholder="Bonjour," maxLength={160}
           value={recipient.greeting ?? ""} onChange={e => patch(index, { greeting: e.target.value })} /></label>
@@ -298,7 +298,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
           <Input type="date" min={today} value={recipient.deadline} onChange={e => patch(index, { deadline: e.target.value })} /></label>
         {batch.lines.map((l, n) => <div key={l.key} className="space-y-1">
           <label className="text-sm"><input type="checkbox" checked={!recipient.articles[n].excluded}
-            onChange={e => article(index, n, { excluded: !e.target.checked })} /> {l.marker ?? "A" + (n + 1)} · {l.title} {l.provisional && "· Provisoire"}</label>
+            onChange={e => article(index, n, { excluded: !e.target.checked })} /> {l.marker ?? "A" + (n + 1)} - {l.title} {l.provisional && "- Provisoire"}</label>
           {!recipient.articles[n].excluded && <>
           <label className="block text-xs"><input type="checkbox" checked={!!recipient.articles[n].unitOnly}
             onChange={e => article(index, n, { unitOnly: e.target.checked })} /> Prix unitaire seul</label>
@@ -318,13 +318,13 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
       {(!recipient.requested || doc) && <Disclosure label="Aperçu et exports" folds={!!recipient.requested} className="self-start">
       <section className="min-w-0 space-y-4 rounded-card border border-border bg-surface p-4">
         <h3 className="font-semibold">Aperçu fournisseur</h3>
-        <p className="text-xs text-muted-foreground">À copier dans votre messagerie : rien n’est envoyé d’ici.</p>
+        <p className="text-xs text-muted-foreground">À copier dans votre messagerie : rien n&apos;est envoyé d&apos;ici.</p>
         {doc && <><p className="break-words font-medium">{doc.subject}</p>
           {doc.address && <p className="break-all text-sm">À {doc.address}</p>}
           <Button type="button" variant="ghost" disabled={!editable} onClick={async () => {
             try { await navigator.clipboard.writeText(doc.subject); setCopied("Objet copié."); }
-            catch { setCopied("Sélectionnez l’objet dans l’aperçu."); }
-          }}>Copier l’objet</Button></>}
+            catch { setCopied("Sélectionnez l'objet dans l'aperçu."); }
+          }}>Copier l&apos;objet</Button></>}
         {doc ? <pre className="whitespace-pre-wrap break-words rounded-control border border-border p-4 font-sans"
           data-testid="supply-consultation-preview">{doc.parts.map((line, i) =>
             <span key={i}>{i > 0 && "\n"}{doc.headings.includes(i) ? <u>{line}</u> : line}</span>)}</pre>
@@ -340,9 +340,9 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
               })]);
             } else await navigator.clipboard.writeText(message);
             setCopied("Brouillon copié."); }
-          catch { setCopied("Copie indisponible. Sélectionnez le texte de l’aperçu."); }
+          catch { setCopied("Copie indisponible. Sélectionnez le texte de l'aperçu."); }
         }}>Copier le brouillon</Button>
-        {doc && !doc.token && <p role="status">Ancien brouillon : confirmez une nouvelle version dans Besoins pour l’exporter.</p>}
+        {doc && !doc.token && <p role="status">Ancien brouillon : confirmez une nouvelle version dans Besoins pour l&apos;exporter.</p>}
         <Button type="button" variant="outline" disabled={!doc?.token || !message || !editable || recipient.deadline < today}
           onClick={() => void excel()}>Exporter Excel</Button>
         <Button type="button" variant="outline" disabled={!doc || !editable || recipient.deadline < today}
@@ -353,7 +353,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
         <input type="checkbox" checked={!!recipient.requested} disabled={!doc && !recipient.requested}
           onChange={e => update({ ...batch, recipients: batch.recipients.map((r, i) =>
             i === index ? { ...r, requested: e.target.checked } : r) })} />
-        J’ai envoyé cette demande depuis ma messagerie
+        J&apos;ai envoyé cette demande depuis ma messagerie
       </label>}
       {copied && <p role="status">{copied}</p>}
     </div>

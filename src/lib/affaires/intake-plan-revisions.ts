@@ -27,11 +27,11 @@ export type IntakePlanRevisionImpact = {
 };
 
 export function formatIntakePlanRevisionNotice(notice: IntakePlanRevisionNotice) {
-  if (notice.kind === "dalux_version") return `Version Dalux ${notice.currentRevision} au dépôt · « ${notice.previousName} » est en version ${notice.previousRevision}.`;
-  const filename = notice.inferredFromName ? " · d’après le nom du fichier" : "";
+  if (notice.kind === "dalux_version") return `Version Dalux ${notice.currentRevision} au dépôt - « ${notice.previousName} » est en version ${notice.previousRevision}.`;
+  const filename = notice.inferredFromName ? " - d'après le nom du fichier" : "";
   return notice.kind === "new_revision"
-    ? `Indice ${notice.currentRevision} au dépôt · « ${notice.previousName} » est à l’indice ${notice.previousRevision}${filename}`
-    : `Même plan et même indice que « ${notice.previousName} » · réexport probable${filename}. Vérifiez avant de chiffrer.`;
+    ? `Indice ${notice.currentRevision} au dépôt - « ${notice.previousName} » est à l'indice ${notice.previousRevision}${filename}`
+    : `Même plan et même indice que « ${notice.previousName} » - réexport probable${filename}. Vérifiez avant de chiffrer.`;
 }
 
 type PlanDocument = { id: string; created_at: string; file_name: string; document_kind: string; upload_status: string;

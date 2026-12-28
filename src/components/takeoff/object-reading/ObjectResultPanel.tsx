@@ -61,12 +61,12 @@ export function ObjectResultPanel({ projectId, jobId, status, signs, chosen, pos
           {reading ? <p className="text-xs text-muted-foreground">{status.mine ? "Vous pouvez fermer cette page, pas MergeOne." : "Lecture lancée par un collègue."}</p> : null}
         </div>
       ) : null}
-      {status.state === "interrupted" ? <Alert variant="warning" hideIcon>La lecture s’est interrompue.</Alert>
+      {status.state === "interrupted" ? <Alert variant="warning" hideIcon>La lecture s&apos;est interrompue.</Alert>
         : status.state === "stopped" ? <Alert variant="warning" hideIcon>
           {/* The other reasons speak to who pays. */}
           <p>{OBJECT_READING_STOPS[status.stopReason && status.mine ? status.stopReason : "PERSON"]}</p>
           {status.stopReason === "KEY_REFUSED" && status.mine ? <Link href={KEY_HREF} className={buttonVariants({ size: "sm", className: `mt-2 ${TOUCH}` })}>Voir ma clé</Link> : null}</Alert> : null}
-      {status.nothing && ended ? <Alert variant="warning" hideIcon>Rien n’a été vu : ce n’est pas un zéro. Encadrez des exemples, puis relisez la feuille.</Alert> : null}
+      {status.nothing && ended ? <Alert variant="warning" hideIcon>Rien n&apos;a été vu : ce n&apos;est pas un zéro. Encadrez des exemples, puis relisez la feuille.</Alert> : null}
       {unread.length > 0 && !reading ? (
         <div className="flex items-center gap-2">
           <Button variant="ghost" onClick={onUnread} className="h-auto min-h-11 min-w-0 flex-1 shrink justify-start px-1 text-start font-normal whitespace-normal text-foreground">
@@ -76,7 +76,7 @@ export function ObjectResultPanel({ projectId, jobId, status, signs, chosen, pos
             </span>
           </Button>
           {again.length > 0 ? (
-            <Button variant="outline" className={TOUCH} loading={busy === "reread"} onClick={() => onReread(again.map(({ tile }) => tile))}>Relire{price === null ? "" : ` · ${aboutEuros(price)}`}</Button>
+            <Button variant="outline" className={TOUCH} loading={busy === "reread"} onClick={() => onReread(again.map(({ tile }) => tile))}>Relire{price === null ? "" : ` - ${aboutEuros(price)}`}</Button>
           ) : null}
         </div>
       ) : null}
@@ -95,7 +95,7 @@ export function ObjectResultPanel({ projectId, jobId, status, signs, chosen, pos
         </ul>
       ) : null}
       {ended && !status.nothing && missing.length > 0 && status.tiles.some(({ state }) => state === "read") ? <p className="text-xs text-muted-foreground">Rien vu{unread.length > 0 ? " dans les zones lues" : ""} : {missing.map(({ label }) => label).join(", ")}.</p> : null}
-      {ended && status.mine && paidEuroCents(status) > 0 ? <p className="text-xs text-muted-foreground">Coût : {euroInputFromCents(paidEuroCents(soFar ? { ...status, heldNanoUsd: 0 } : status))} €{status.heldNanoUsd === 0 ? "" : soFar ? " pour l’instant" : " au plus"}</p> : null}
+      {ended && status.mine && paidEuroCents(status) > 0 ? <p className="text-xs text-muted-foreground">Coût : {euroInputFromCents(paidEuroCents(soFar ? { ...status, heldNanoUsd: 0 } : status))} €{status.heldNanoUsd === 0 ? "" : soFar ? " pour l'instant" : " au plus"}</p> : null}
     </>
   );
 }
@@ -129,7 +129,7 @@ function FoundRow({ kind, sign, open, asked, ended, onChoose, children }: {
         <KindSign sign={sign} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{kind.label}</span>
-          {says.length > 0 ? <span className="block truncate text-xs text-muted-foreground">{says.map((part, index) => <span key={index}>{index > 0 ? " · " : ""}{part}</span>)}</span> : null}
+          {says.length > 0 ? <span className="block truncate text-xs text-muted-foreground">{says.map((part, index) => <span key={index}>{index > 0 ? " - " : ""}{part}</span>)}</span> : null}
         </span>
         <span className="text-lg font-semibold tabular-nums">{kind.objects}</span>
         <ChevronRight aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")} />

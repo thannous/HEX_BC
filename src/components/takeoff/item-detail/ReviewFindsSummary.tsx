@@ -37,10 +37,10 @@ export function ReviewFindsSummary({ planName, rows, toMeasure, canWrite, busy, 
         <h3 ref={headingRef} tabIndex={-1}
           className="flex min-w-0 items-center gap-2 text-sm font-medium [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-ring">
           <StateSign kind="validated" />
-          {rows.length === 1 ? `L’ouvrage de ${planName} est trié` : `Les ${rows.length} ouvrages de ${planName} sont triés`}
+          {rows.length === 1 ? `L'ouvrage de ${planName} est trié` : `Les ${rows.length} ouvrages de ${planName} sont triés`}
         </h3>
         <KeyFigure size="atelier" value={String(addedPostes)} unit={addedPostes > 1 ? "postes ajoutés" : "poste ajouté"}
-          note={toMeasure > 0 ? `Une lecture ciblée de ${planName} pour ${toMeasure > 1 ? `ces ${toMeasure} postes` : "ce poste"}, sur votre forfait. Vous confirmez le prix avant l’envoi.` : undefined} />
+          note={toMeasure > 0 ? `Une lecture ciblée de ${planName} pour ${toMeasure > 1 ? `ces ${toMeasure} postes` : "ce poste"}, sur votre forfait. Vous confirmez le prix avant l'envoi.` : undefined} />
         {canWrite && toMeasure > 0 ? (
           <Button type="button" className="w-fit pointer-coarse:h-11" disabled={busy} onClick={onMeasure}>
             {toMeasure > 1 ? `Mesurer les ${toMeasure} postes` : "Mesurer le poste"}
@@ -55,7 +55,7 @@ export function ReviewFindsSummary({ planName, rows, toMeasure, canWrite, busy, 
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   {row.find.designation}
                   <span className="block text-xs text-muted-foreground">
-                    {[plural(row.postes, "poste"), row.decision ? `${row.decision.author} · ${when(row.decision.date)}` : null].filter(Boolean).join(" · ")}
+                    {[plural(row.postes, "poste"), row.decision ? `${row.decision.author} - ${when(row.decision.date)}` : null].filter(Boolean).join(" - ")}
                   </span>
                 </span>
                 {row.toMeasure ? <span className="flex shrink-0 items-center gap-1 text-xs"><StateSign kind="proposed" />à mesurer</span> : null}
@@ -72,12 +72,12 @@ export function ReviewFindsSummary({ planName, rows, toMeasure, canWrite, busy, 
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   {find.designation}
                   <span className="block text-xs text-muted-foreground">
-                    {decision.reason ? FIND_REASONS[decision.reason] : "Sans motif"}{decision.detail ? ` · ${decision.detail}` : ""} · {decision.author} · {when(decision.date)}
+                    {decision.reason ? FIND_REASONS[decision.reason] : "Sans motif"}{decision.detail ? ` - ${decision.detail}` : ""} - {decision.author} - {when(decision.date)}
                   </span>
                 </span>
                 {canWrite ? (
                   <Button type="button" variant="link" size="sm" className="shrink-0 pointer-coarse:min-h-11" disabled={busy}
-                    aria-label={`Annuler la mise à l’écart de « ${find.designation} »`} onClick={() => onUndo(decision.id, find.designation)}>
+                    aria-label={`Annuler la mise à l'écart de « ${find.designation} »`} onClick={() => onUndo(decision.id, find.designation)}>
                     Annuler
                   </Button>
                 ) : null}

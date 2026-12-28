@@ -48,7 +48,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       // The affaire has one plan: each find says its page, not the plan's name again.
       await expect(row(finds[0].designation)).toContainText("page 2");
       await expect(row(finds[0].designation)).not.toContainText("ventilation.pdf");
-      await expect(block).toContainText("ventilation.pdf · liste incomplète : la lecture a vu d’autres ouvrages.");
+      await expect(block).toContainText("ventilation.pdf - liste incomplète : la lecture a vu d'autres ouvrages.");
       await expect(ui.screen.getByText(/2 postes sur 3 non trouvés et 3 ouvrages vus hors liste/)).toBeVisible();
       await expect(ui.screen.getByText(/Aucun DPGF dans le dossier : liste issue du gabarit Plomberie, version 2 \(3 postes\)/)).toHaveCount(2);
     }
@@ -58,7 +58,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
     await ui.screen.getByRole("menuitem","Écarter",{ exact: true }).click();
     await ui.screen.getByLabel("Motif",{ exact: true }).selectOption({ value: "other" });
     await ui.screen.getByLabel("Précisez le motif").fill("Lot entretien fictif");
-    await button("Confirmer la mise à l’écart").click();
+    await button("Confirmer la mise à l'écart").click();
     await expect(block).toContainText("Écartés 1");
     const ownerCookies = await ui.browser.cookies();
     const reader = await signUpWorkerOwner(ui,"TF2");
@@ -78,7 +78,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
     const pdf = await readPdf((await directorProof.getAttribute("href"))!);
     expect(pdf).toEqual({ status: 200, hash: plan.hash });
     await expect(block.getByRole("button","Ajouter à la liste",{ exact: true })).toHaveCount(0);
-    await expect(block.getByRole("button","Annuler la mise à l’écart",{ exact: true })).toHaveCount(0);
+    await expect(block.getByRole("button","Annuler la mise à l'écart",{ exact: true })).toHaveCount(0);
     expect((await apiRequest(ui.browser,"POST",`/api/affaires/${project}/takeoff/items/finds`,{ kind: "dismiss",
       intentKey: randomUUID(),jobId: initial.id,index: 0,reason: "outside_scope" })).status).toBe(403);
     const directorCookies = await ui.browser.cookies();
@@ -93,16 +93,16 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await fields.getByLabel("Section",{ exact: true }).selectOption({ value: "new" });
       await fields.getByLabel("Nom de la nouvelle section").fill("Ventilation");
     }
-    await button("Confirmer l’ajout").click();
+    await button("Confirmer l'ajout").click();
     await expect.poll(async () => (await dossier.setup.from("takeoff_find_decisions").select("item_id")
       .eq("project_id",project).not("item_id","is",null)).data?.length).toBe(2);
-    await expect(ui.screen.getByText("5 postes · révision 2", { exact: false })).toBeVisible();
+    await expect(ui.screen.getByText("5 postes - révision 2", { exact: false })).toBeVisible();
     await ui.screen.getByText("Ajouter un poste", { exact: true }).click();
     const manual = ui.screen.getByRole("form", "Ajouter un poste", { exact: true });
     await manual.getByRole("textbox", "Désignation", { exact: true }).fill("Poste manuel témoin");
     await manual.getByLabel("Section", { exact: true }).selectOption({ label: "Ventilation" });
     await manual.getByRole("button", "Ajouter le poste", { exact: true }).click();
-    await expect(ui.screen.getByText("6 postes · révision 3", { exact: false })).toBeVisible();
+    await expect(ui.screen.getByText("6 postes - révision 3", { exact: false })).toBeVisible();
     expect(await readOwnedPlanJobs(project)).toHaveLength(1);
     // Check the actual selection before the preview. Newly added items may have no reading on the plan yet.
     const openRemeasure = async (click: () => Promise<unknown>, count: number) => {
@@ -158,7 +158,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
     await expect(block).toContainText("Ouvrages vus sur le plan, hors liste (1)");
     await expect(block).toContainText(splitFind);
     await block.getByRole("button","Écartés 1",{ exact: true }).click();
-    await button("Annuler la mise à l’écart").click();
+    await button("Annuler la mise à l'écart").click();
     await expect(block).toContainText("Ouvrages vus sur le plan, hors liste (2)");
     await expect(block).toContainText(changed[2].designation);
 
@@ -247,7 +247,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
     await row(finds[2].designation).getByRole("button", `Actions pour ${finds[2].designation}`, { exact: true }).click();
     await ui.screen.getByRole("menuitem", "Écarter", { exact: true }).click();
     await ui.screen.getByLabel("Motif", { exact: true }).selectOption({ value: "outside_scope" });
-    await button("Confirmer la mise à l’écart").click();
+    await button("Confirmer la mise à l'écart").click();
     await expect(block).toContainText("Écartés 1");
     const deletion = await pieceDossier.setup.from("takeoff_jobs").delete().eq("id", pieceJob.id).select("id").single();
     expect(deletion.error).toBeNull();

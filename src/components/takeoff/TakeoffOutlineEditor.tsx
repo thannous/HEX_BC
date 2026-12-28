@@ -44,7 +44,7 @@ export function TakeoffOutlineEditor({ edit, sections, save, open, close }: {
   const [destination, setDestination] = useState(edit.kind === "line" ? edit.parent : group?.parent ?? "");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const heading = edit.kind === "line" ? "Déplacer l’ouvrage" : edit.kind === "section" ? "Organiser la rubrique"
+  const heading = edit.kind === "line" ? "Déplacer l'ouvrage" : edit.kind === "section" ? "Organiser la rubrique"
     : edit.parent ? "Nouveau sous-chapitre" : "Nouveau chapitre";
   const description = edit.kind === "line" ? edit.title : edit.kind === "section" ? edit.node.title
     : edit.parent?.title ?? "Structure provisoire du devis";

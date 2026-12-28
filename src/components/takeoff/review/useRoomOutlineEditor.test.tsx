@@ -133,7 +133,7 @@ describe("useRoomOutlineEditor sticky finish_tag and chained room capture", () =
     expect(editorRef.current!.draft?.finishTag).toBe("LVT-1");
     expect(editorRef.current!.draft?.designation).toBe("");
     expect(editorRef.current!.draft?.note).toBe("");
-    expect(screen.getByText(/Cliquez à l’intérieur de la pièce/i)).toBeVisible();
+    expect(screen.getByText(/Cliquez à l'intérieur de la pièce/i)).toBeVisible();
     expect(screen.getByText(/Repère de finition prérempli/i)).toHaveTextContent("LVT-1");
 
     // Click inside second room -> edit mode preserves sticky LVT-1

@@ -66,10 +66,10 @@ describe("supplier deletion", () => {
 
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: "Supprimer « Comptoir Bêta » ?",
-      description: expect.stringMatching(/^Suppression définitive, sauf s’il est encore cité ailleurs .*: il sera alors archivé\./u),
+      description: expect.stringMatching(/^Suppression définitive, sauf s'il est encore cité ailleurs .*: il sera alors archivé\./u),
     })));
     expect(await screen.findByText(
-      "« Comptoir Bêta » a été archivé et retiré de la liste active : il est encore référencé ailleurs, rien n’a été supprimé.",
+      "« Comptoir Bêta » a été archivé et retiré de la liste active : il est encore référencé ailleurs, rien n'a été supprimé.",
     )).toBeInTheDocument();
     expect(screen.queryByText(/a été supprimé du référentiel/)).not.toBeInTheDocument();
     expect(deletions).toEqual([{ action: "delete", id: SUPPLIER.id }]);

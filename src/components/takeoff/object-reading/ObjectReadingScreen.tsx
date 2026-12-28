@@ -207,8 +207,8 @@ function CountedSheet({ projectId, sheet, plan: recorded, page, trail, onPage }:
         ) : null}
         {drawing && frame.overlay ? createPortal(
           <div className="pointer-events-auto">
-            <WorkspaceCanvasBar label={drawing === "mask" ? "Masquer une zone" : drawing === "scale" ? "Indiquer l’échelle" : "Encadrer un exemple"} area={frame.free}
-              status={drawing === "mask" ? "Encadrez ce qui ne doit pas partir : cartouche, légende, noms." : drawing === "scale" ? "Glissez d’un bout à l’autre d’une cote." : `Zoomez, puis encadrez un seul objet : ${exampleOf?.label ?? ""}.`}>
+            <WorkspaceCanvasBar label={drawing === "mask" ? "Masquer une zone" : drawing === "scale" ? "Indiquer l'échelle" : "Encadrer un exemple"} area={frame.free}
+              status={drawing === "mask" ? "Encadrez ce qui ne doit pas partir : cartouche, légende, noms." : drawing === "scale" ? "Glissez d'un bout à l'autre d'une cote." : `Zoomez, puis encadrez un seul objet : ${exampleOf?.label ?? ""}.`}>
               <WorkspaceCanvasBarButton onClick={stopDrawing}>{drawing === "mask" ? "Terminé" : "Annuler"}</WorkspaceCanvasBarButton>
             </WorkspaceCanvasBar>
           </div>, frame.overlay) : null}

@@ -88,7 +88,7 @@ const retainable = (suggestion: SupplierSuggestion | undefined): suggestion is S
 
 /** A code with a space or without a digit is more often a note than a supplier's code. */
 const looksDoubtful = (sku: string) => /\s/.test(sku) || !/\d/.test(sku);
-const CODE_KIND_LABELS = { price_source: "une source de prix, pas un code", none: "l’absence de code" } as const;
+const CODE_KIND_LABELS = { price_source: "une source de prix, pas un code", none: "l'absence de code" } as const;
 
 /**
  * Proposed codes that look like notes, read by the AI source chosen: it says which name a price source or no
@@ -134,7 +134,7 @@ function DoubtfulCodes({ proposed, sourceByCell }: Readonly<{ proposed: Proposed
       setOutcome({ status: answer.status, message: answer.message });
     } catch (failure) {
       setUnanswered(values.length);
-      setError(catalogueErrorMessage(failure, "Les codes n’ont pas pu être vérifiés."));
+      setError(catalogueErrorMessage(failure, "Les codes n'ont pas pu être vérifiés."));
     } finally {
       release();
       setLoading(false);
@@ -144,19 +144,19 @@ function DoubtfulCodes({ proposed, sourceByCell }: Readonly<{ proposed: Proposed
   return (
     <div className="space-y-2 rounded-control border border-border bg-surface-subtle p-4 text-sm">
       <p>
-        {`${formatCount(values.length)} ${plural(values.length, "code proposé ressemble", "codes proposés ressemblent")} à une note plus qu’à un code (un espace, ou aucun chiffre).`}
+        {`${formatCount(values.length)} ${plural(values.length, "code proposé ressemble", "codes proposés ressemblent")} à une note plus qu'à un code (un espace, ou aucun chiffre).`}
       </p>
       {provider ? (
         <SuggestButton label="Vérifier ces codes" withAi loading={loading} disabled={busy} onClick={() => void check()} />
       ) : (
-        <p className="text-xs text-muted-foreground">Choisissez une source d’IA pour les vérifier, ou corrigez-les dans le tableau.</p>
+        <p className="text-xs text-muted-foreground">Choisissez une source d&apos;IA pour les vérifier, ou corrigez-les dans le tableau.</p>
       )}
       {currentAnswer && error ? <p role="alert" className="text-xs font-medium text-danger">{error}</p> : null}
       {currentAnswer && outcome ? <SuggestionStatus status={outcome.status} message={outcome.message} /> : null}
       {currentAnswer && unanswered ? <p className="text-xs text-muted-foreground">
         {`${formatCount(unanswered)} ${plural(unanswered, "code reste", "codes restent")} à vérifier.`}
       </p> : null}
-      {currentAnswer && answers?.length === 0 && unanswered === 0 ? <p className="text-xs text-muted-foreground">L’IA lit chacun comme un code de produit.</p> : null}
+      {currentAnswer && answers?.length === 0 && unanswered === 0 ? <p className="text-xs text-muted-foreground">L&apos;IA lit chacun comme un code de produit.</p> : null}
       {currentAnswer && answers && answers.length > 0 ? (
         <ul aria-label="Codes à écarter" className="divide-y divide-border">
           {answers.map(({ value, kind, confidence }) => {
@@ -164,7 +164,7 @@ function DoubtfulCodes({ proposed, sourceByCell }: Readonly<{ proposed: Proposed
             return (
               <li key={value} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
                 <span className="min-w-0 wrap-anywhere">
-                  « <span className="font-medium">{value}</span> » : l’IA y lit {CODE_KIND_LABELS[kind]} ({confidenceLabel(confidence)}).
+                  « <span className="font-medium">{value}</span> » : l&apos;IA y lit {CODE_KIND_LABELS[kind]} ({confidenceLabel(confidence)}).
                 </span>
                 <Button
                   variant="outline"
@@ -230,7 +230,7 @@ function CorrectionCell({ decision, source }: Readonly<{ decision: SupplierDecis
 }
 
 function articleContext(source: Source | undefined) {
-  return [...new Set([source?.article_wording, source?.article_material, source?.article_dimension].filter(Boolean))].join(" · ");
+  return [...new Set([source?.article_wording, source?.article_material, source?.article_dimension].filter(Boolean))].join(" - ");
 }
 
 function CatalogueArticleLookup({ source, reason, layout }: Readonly<{
@@ -312,7 +312,7 @@ function WorkbookSupplierComparisons({ title, comparisons, onKeep }: Readonly<{
       <ul aria-label={title} className="grid gap-4 2xl:grid-cols-2">
         {comparisons.map((comparison) => {
           const { key, articleReference, supplierName, values } = comparison;
-          const pair = `${articleReference} · ${supplierName}`;
+          const pair = `${articleReference} - ${supplierName}`;
           return (
             <li key={key} aria-label={pair} className="space-y-2 rounded-control border border-border bg-surface p-4">
               <p className="break-all text-sm font-medium">{pair}</p>
@@ -320,7 +320,7 @@ function WorkbookSupplierComparisons({ title, comparisons, onKeep }: Readonly<{
                 {values.map((value) => (
                   <div key={value.supplier_sku} className="min-w-0 rounded-tag border border-border px-2 py-2 text-xs">
                     <p className="text-muted-foreground">
-                      {value.price_source_kind ? `Source de prix · ${PRICE_SOURCE_LABELS[value.price_source_kind]}` : "Référence produit"}
+                      {value.price_source_kind ? `Source de prix - ${PRICE_SOURCE_LABELS[value.price_source_kind]}` : "Référence produit"}
                     </p>
                     <p className="break-all font-medium">{value.supplier_sku}</p>
                     {value.locations.slice(0, 2).map((location) => <WorkbookCell key={`${location.row}-${location.slot}`} {...location} />)}
@@ -401,7 +401,7 @@ function ProposedSupplierReferences({ proposed, sourceByCell, confirmed }: Reado
       </div>
       <div className="overflow-x-auto rounded-control border border-border">
         <table
-          aria-label={confirmed ? "Références importées" : "Références proposées à l’import"}
+          aria-label={confirmed ? "Références importées" : "Références proposées à l'import"}
           className="sheet-table w-full min-w-120 table-fixed text-left text-sm"
         >
           <thead className="border-b border-border text-xs">
@@ -433,7 +433,7 @@ function ProposedSupplierReferences({ proposed, sourceByCell, confirmed }: Reado
                   </td>
                   <td>{entry.supplier_name}</td>
                   <td>
-                    <p>{source?.supplier_sku || "—"}</p>
+                    <p>{source?.supplier_sku || "-"}</p>
                     {entry.product_url_omitted ? <p className="text-xs text-warning">{OMITTED_PRODUCT_URL}</p> : null}
                   </td>
                 </tr>
@@ -484,14 +484,14 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
     }
   }
   const associate = (supplierId: string) =>
-    change("associate", () => rememberSupplierAlias(supplierId, group.label), "Ce nom n’a pas pu être associé au fournisseur.");
+    change("associate", () => rememberSupplierAlias(supplierId, group.label), "Ce nom n'a pas pu être associé au fournisseur.");
   function create() {
     const name = group.label.trim();
     if (name.length > 255) {
       setError("Le nom du fournisseur ne peut pas dépasser 255 caractères. Corrigez-le avant de créer le fournisseur.");
       return;
     }
-    return change("create", () => createCatalogueSupplier(name), "Le fournisseur n’a pas pu être créé.");
+    return change("create", () => createCatalogueSupplier(name), "Le fournisseur n'a pas pu être créé.");
   }
 
   return (
@@ -503,7 +503,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
               <p className="font-medium wrap-anywhere">
                 {group.label}{" "}
                 <span className="text-xs font-normal text-muted-foreground">
-                  {`· ${formatCount(group.entries.length)} ${plural(group.entries.length, "référence", "références")}`}
+                  {`- ${formatCount(group.entries.length)} ${plural(group.entries.length, "référence", "références")}`}
                 </span>
               </p>
               {wait.note}
@@ -520,12 +520,12 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                   disabled={blocked}
                   aria-describedby={wait.describedBy}
                   loading={working === "remove"}
-                  aria-label={`Retirer l’association de ${group.label}`}
-                  onClick={() => void change("remove", () => forgetSupplierAlias(archivedAlias.id), "Cette association n’a pas pu être retirée.")}
+                  aria-label={`Retirer l'association de ${group.label}`}
+                  onClick={() => void change("remove", () => forgetSupplierAlias(archivedAlias.id), "Cette association n'a pas pu être retirée.")}
                 >
-                  Retirer l’association
+                  Retirer l&apos;association
                 </Button>
-              ) : <p>Seul l’auteur ou un administrateur peut retirer cette association.</p>}
+              ) : <p>Seul l&apos;auteur ou un administrateur peut retirer cette association.</p>}
             </div>
           ) : null}
           {!archivedAlias && first.candidates?.length ? (
@@ -541,7 +541,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                   aria-label={`Associer ${group.label} à ${candidate.label}`}
                   onClick={() => void associate(candidate.id)}
                 >
-                  {`C’est ${candidate.label}`}
+                  {`C'est ${candidate.label}`}
                 </Button>
               ))}
             </div>
@@ -566,7 +566,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                   </Button>
                 </>
               ) : (
-                <span className="text-muted-foreground">L’IA ne reconnaît aucun fournisseur du catalogue sous ce nom.</span>
+                <span className="text-muted-foreground">L&apos;IA ne reconnaît aucun fournisseur du catalogue sous ce nom.</span>
               )}
             </p>
           ) : null}
@@ -583,7 +583,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                   aria-label={`Associer ${group.label} à ${candidate.label}`}
                   onClick={() => void associate(candidate.id)}
                 >
-                  {`C’est ${candidate.label}`}
+                  {`C'est ${candidate.label}`}
                 </Button>
               ))}
               <div className="min-w-48 flex-1 sm:max-w-64">
@@ -629,7 +629,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                     <CorrectionCell decision={entry} source={cell} />
                     <span>{cell?.article_reference || "Sans ID"}</span>
                     <EditableValue row={entry.row} column={cell?.supplier_name_column} empty="Sans nom" />
-                    <span className="break-all">{cell?.supplier_sku || "—"}</span>
+                    <span className="break-all">{cell?.supplier_sku || "-"}</span>
                   </li>
                 );
               })}
@@ -726,7 +726,7 @@ export function SupplierReferenceReview({
         setAliases((previous) => previous.filter((entry) => entry.id !== alias.id));
       });
     } catch (failure) {
-      setAliasError(catalogueErrorMessage(failure, "Cette association n’a pas pu être retirée."));
+      setAliasError(catalogueErrorMessage(failure, "Cette association n'a pas pu être retirée."));
     }
   }
 
@@ -772,7 +772,7 @@ export function SupplierReferenceReview({
     .sort((a, b) => (countsByReason.get(b) ?? 0) - (countsByReason.get(a) ?? 0)
       || WORKBOOK_CORRECTION_RULES[a].label.localeCompare(WORKBOOK_CORRECTION_RULES[b].label, "fr"));
   const waitingViews: ReviewChoice[] = toCreate.length
-    ? [{ id: "to-create", label: "Articles à créer d’abord", count: articlesToCreate.length, tone: "warning" }] : [];
+    ? [{ id: "to-create", label: "Articles à créer d'abord", count: articlesToCreate.length, tone: "warning" }] : [];
   // Kept while cells are set aside: the list is where the office takes them back.
   const decisionViews: ReviewChoice[] = decisions.length || dismissedCount
     ? [{ id: "all", label: "Toutes à examiner", count: decisions.length }] : [];
@@ -784,7 +784,7 @@ export function SupplierReferenceReview({
   if (report.confirmed ? proposed.length > 0 : report.to_import > 0) {
     resultViews.push(report.confirmed
       ? { id: "proposed", label: "Importées, à vérifier", count: proposed.length }
-      : { id: "proposed", label: "Proposées à l’import", count: report.to_import });
+      : { id: "proposed", label: "Proposées à l'import", count: report.to_import });
   }
   if (conflicts.length > 0) resultViews.push({ id: "conflicts", label: "Codes fournisseur à départager", count: conflicts.length });
   if (priceSources.length || priceComparisons.length) {
@@ -839,7 +839,7 @@ export function SupplierReferenceReview({
       }] as const] : []))));
       setSuggestionOutcome({ status: answer.status, message: answer.message });
     } catch (failure) {
-      setSuggestionError(catalogueErrorMessage(failure, "Les propositions de fournisseurs n’ont pas pu être demandées."));
+      setSuggestionError(catalogueErrorMessage(failure, "Les propositions de fournisseurs n'ont pas pu être demandées."));
     } finally {
       release();
       setSuggesting(null);
@@ -855,7 +855,7 @@ export function SupplierReferenceReview({
         try {
           for (const { name, supplierId } of retained) await rememberSupplierAlias(supplierId, name);
         } catch (failure) {
-          setSuggestionError(catalogueErrorMessage(failure, "Une proposition n’a pas pu être retenue."));
+          setSuggestionError(catalogueErrorMessage(failure, "Une proposition n'a pas pu être retenue."));
         }
       });
     } finally {
@@ -881,7 +881,7 @@ export function SupplierReferenceReview({
   return (
     <section aria-labelledby="costing-workbook-supplier-report" className="min-w-0 space-y-4">
       <h2 id="costing-workbook-supplier-report" className="sr-only">
-        {report.confirmed ? "Résultat de l’import" : "Aperçu de l’import"}
+        {report.confirmed ? "Résultat de l'import" : "Aperçu de l'import"}
       </h2>
       {report.confirmed ? (
         <Alert variant="success">
@@ -927,7 +927,7 @@ export function SupplierReferenceReview({
               {draftsWait.note}
             </span>
             <ReviewPager page={toCreatePage} total={articlesToCreate.length} onSelect={(page) => onReviewChange({ ...review, page })} />
-            <ul aria-label="Articles à créer d’abord" className="divide-y divide-border rounded-control border border-border px-4 text-sm">
+            <ul aria-label="Articles à créer d'abord" className="divide-y divide-border rounded-control border border-border px-4 text-sm">
               {articlesToCreate.slice(toCreateStart, toCreateStart + DECISIONS_PER_PAGE).map((group) => {
                 const source = sourceByCell.get(decisionCellKey(group.entries[0]));
                 const context = articleContext(source);
@@ -935,7 +935,7 @@ export function SupplierReferenceReview({
                   <li key={group.key} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
                     <span className="min-w-0 wrap-anywhere">
                       <span className="font-mono text-xs">{source?.article_reference}</span>
-                      {context ? <span className="text-muted-foreground">{` · ${context}`}</span> : null}
+                      {context ? <span className="text-muted-foreground">{` - ${context}`}</span> : null}
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {`${formatCount(group.entries.length)} ${plural(group.entries.length, "référence", "références")}`}
@@ -983,7 +983,7 @@ export function SupplierReferenceReview({
                     size="xs"
                     disabled={busy || waiting}
                     aria-describedby={aliasWait.describedBy}
-                    aria-label={`Retirer l’association de ${alias.alias}`}
+                    aria-label={`Retirer l'association de ${alias.alias}`}
                     onClick={() => void forgetAlias(alias)}
                   >
                     Retirer
@@ -1087,7 +1087,7 @@ export function SupplierReferenceReview({
               ) : null}
             </div>
             {exportError ? (
-              <Alert variant="danger">Le fichier Excel n’a pas pu être téléchargé. Réessayez.</Alert>
+              <Alert variant="danger">Le fichier Excel n&apos;a pas pu être téléchargé. Réessayez.</Alert>
             ) : null}
             {activeReason === "supplier_not_found" && suggestionError ? <p role="alert" className="text-xs font-medium text-danger">{suggestionError}</p> : null}
             {activeReason === "supplier_not_found" && suggestionOutcome ? <SuggestionStatus {...suggestionOutcome} /> : null}
@@ -1138,7 +1138,7 @@ export function SupplierReferenceReview({
                             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                               <details className="min-w-0 flex-1">
                                 <summary className="cursor-pointer font-medium">
-                                  {source?.article_reference} <span className="text-xs text-muted-foreground">· {formatCount(entries.length)} occurrences</span>
+                                  {source?.article_reference} <span className="text-xs text-muted-foreground">- {formatCount(entries.length)} occurrences</span>
                                   {context ? <span className="block text-xs font-normal text-muted-foreground">{context}</span> : null}
                                 </summary>
                                 <ul className="mt-2 divide-y divide-border">
@@ -1151,7 +1151,7 @@ export function SupplierReferenceReview({
                                         <CorrectionCell decision={occurrence} source={cell} />
                                         <EditableValue row={occurrence.row} column={cell?.article_column} mono empty="Sans ID" />
                                         <span>{cell?.supplier_name || "Sans nom"}</span>
-                                        <span>{cell?.supplier_sku || "—"}</span>
+                                        <span>{cell?.supplier_sku || "-"}</span>
                                         {contextAtCell && contextAtCell !== context ? (
                                           <div className="sm:col-span-full">
                                             <p className="text-xs text-muted-foreground">{contextAtCell}</p>
@@ -1165,7 +1165,7 @@ export function SupplierReferenceReview({
                               </details>
                               <div className="flex flex-col items-end gap-1">
                                 <CatalogueArticleLookup source={source} reason={entry.reason} layout={layout} />
-                                <IgnoreButton subject={`l’article ${source?.article_reference ?? ""}`} dismissed={isDismissed} onClick={toggleDismissed} />
+                                <IgnoreButton subject={`l'article ${source?.article_reference ?? ""}`} dismissed={isDismissed} onClick={toggleDismissed} />
                               </div>
                             </div>
                           </td>

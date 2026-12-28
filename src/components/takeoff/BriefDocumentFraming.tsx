@@ -113,15 +113,15 @@ export function BriefDocumentFraming({ options, visible, children }: {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button type="button" size="sm" variant="outline" aria-describedby={hint}
         disabled={disabled || busy || Boolean(hold)} onClick={propose}>
-        {busy ? "Lecture du brief…" : "Proposer les rôles avec l’IA"}
+        {busy ? "Lecture du brief…" : "Proposer les rôles avec l'IA"}
       </Button>
       <p id={hint} className="min-w-0 flex-1 basis-64 text-xs text-muted-foreground">
-        {hold || "Le brouillon est enregistré avant l’analyse du brief et des informations sur les pièces. Aucun PDF envoyé. Appel facturé si votre profil utilise une clé API."}
+        {hold || "Le brouillon est enregistré avant l'analyse du brief et des informations sur les pièces. Aucun PDF envoyé. Appel facturé si votre profil utilise une clé API."}
       </p>
     </div>
     <div role="status">
       {stale ? "La sélection ou le périmètre a changé. Redemandez une proposition."
-        : notice || (proposal ? "Proposition à relire. Aucun rôle n’a encore été appliqué." : "")}
+        : notice || (proposal ? "Proposition à relire. Aucun rôle n'a encore été appliqué." : "")}
     </div>
     {preview && proposal && <fieldset className="grid min-w-0 gap-2" disabled={disabled || busy}>
       <legend className="mb-1 font-semibold">Rôle des documents pour ce métré</legend>

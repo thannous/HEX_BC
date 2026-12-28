@@ -15,7 +15,7 @@ import type { ConversationMessage } from "./use-conversation-store";
 export type ConversationItem = { key: string; assistant: boolean; node: ReactNode; answer?: boolean };
 
 /** Said beside « Réessayer » for a question sent with files: a retry does not send them again. */
-export const RETRY_WITHOUT_FILES = "« Réessayer » repose la question sans ses fichiers joints. Pour qu’ils soient lus, posez-la de nouveau en les joignant avec « Joindre des fichiers ».";
+export const RETRY_WITHOUT_FILES = "« Réessayer » repose la question sans ses fichiers joints. Pour qu'ils soient lus, posez-la de nouveau en les joignant avec « Joindre des fichiers ».";
 
 /**
  * The conversation's messages and cards, in order: each card after the message it followed (before any message when
@@ -55,13 +55,13 @@ export function conversationItems({ messages, cards, full, failed, workbook, onW
           <Button type="button" variant="outline" size="sm"
             className="mt-1 self-start whitespace-normal rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)"
             onClick={() => onWorkbookExclusion(workbook.snapshot, workbook.criterion)}>
-            Préparer l’analyse du classeur
+            Préparer l&apos;analyse du classeur
           </Button>
         ) : null}
         {message.status === "interrupted" ? <p className="m-0 text-xs text-(--workbook-composer-muted)">
           {message.errorCode === "AI_KEY_CEILING" ? ASSISTANT_CEILING_MESSAGE : "Réponse interrompue."}
         </p> : null}
-        {message.status === "failed" && !failed ? <p className="m-0 text-xs text-(--workbook-composer-muted)">Cette réponse n’a pas abouti.</p> : null}
+        {message.status === "failed" && !failed ? <p className="m-0 text-xs text-(--workbook-composer-muted)">Cette réponse n&apos;a pas abouti.</p> : null}
       </div>
     ) });
     items.push(...cards.filter(({ after, trailing }) => !trailing && after === message.id));

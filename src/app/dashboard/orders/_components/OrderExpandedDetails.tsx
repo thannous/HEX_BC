@@ -144,7 +144,7 @@ function AttachedDevis({
               {item.originalFilename.trim() !== item.name.trim() ? (
                 <>
                   <span className="truncate font-mono">{item.originalFilename}</span>
-                  <span aria-hidden="true">·</span>
+                  <span aria-hidden="true">-</span>
                 </>
               ) : null}
               <span className="shrink-0">{formatFileSize(item.fileSizeBytes)}</span>

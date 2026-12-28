@@ -156,7 +156,7 @@ export function matchRevisions(rows: Source[]) {
       if (s.pdf && latest) {
         const current = s === latest;
         result.set(s.row.index, { members, latest: latest.row.index, kind: current ? "current" : "previous",
-          reason: current ? "Dernier indice vérifié · " + s.index : "Remplacé par l’indice " + latest.index });
+          reason: current ? "Dernier indice vérifié - " + s.index : "Remplacé par l'indice " + latest.index });
       } else if (s.pdf && formats && !conflict && s.block?.revision) {
         result.set(s.row.index, { members, kind: "companion", reason: "Indice du DWG à contrôler" });
       } else {
@@ -171,7 +171,7 @@ export function matchRevisions(rows: Source[]) {
     const refs = new Set(pdfs.map(s => s.ref));
     const members = group.filter(s => refs.has(s.ref)).map(s => s.row.index);
     for (const index of members) result.set(index, { members, kind: "check",
-      reason: "Émetteurs différents · remplacement à confirmer" });
+      reason: "Émetteurs différents - remplacement à confirmer" });
   }
   return result;
 }

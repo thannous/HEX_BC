@@ -78,7 +78,7 @@ describe("« Tracer puis choisir »", () => {
   it("writes nothing before the choice, offers the postes in metres, the first chosen, and announces what « Ajouter et retenir » retains", async () => {
     const { state, dialog } = await traceAndFinish();
     expect(state.commands).toHaveLength(0);
-    expect(within(dialog).getByText("Rien n’est enregistré avant votre choix.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Rien n'est enregistré avant votre choix.")).toBeInTheDocument();
     const radios = await within(dialog).findAllByRole("radio");
     expect(radios.map((radio) => radio.closest("label")?.textContent))
       .toEqual(["Réseau EF fictif (m)", `${OTHER_ITEM_LABEL} (m)`, "Réseau non trouvé fictif (ml)"]);
@@ -135,7 +135,7 @@ describe("« Tracer puis choisir »", () => {
     vi.mocked(client.read).mockRejectedValueOnce(new Error("Réseau fictif indisponible"))
       .mockRejectedValueOnce(new Error("Réseau fictif indisponible"));
     fireEvent.click(await within(dialog).findByRole("button", { name: "Ajouter et retenir" }));
-    expect(await within(dialog).findByTestId("tracer-choisir-partiel")).toHaveTextContent("Tracé ajouté à « Réseau EF fictif », mais rien n’est retenu");
+    expect(await within(dialog).findByTestId("tracer-choisir-partiel")).toHaveTextContent("Tracé ajouté à « Réseau EF fictif », mais rien n'est retenu");
     expect(entry.retain).not.toHaveBeenCalled();
     const reads = vi.mocked(client.read).mock.calls.length;
     fireEvent.click(within(dialog).getByRole("button", { name: "Réessayer de retenir" }));
@@ -157,7 +157,7 @@ describe("« Tracer puis choisir »", () => {
     await waitFor(() => expect(within(dialog).getByTestId("tracer-choisir-retenir")).toHaveTextContent("Retenir 3,53 m"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Ajouter et retenir" }));
     expect(await within(dialog).findByTestId("tracer-choisir-partiel")).toHaveTextContent(
-      "Tracé ajouté à « Réseau EF fictif ». Une nouvelle réponse de l’analyse vise ce poste sur ce plan depuis l’annonce");
+      "Tracé ajouté à « Réseau EF fictif ». Une nouvelle réponse de l'analyse vise ce poste sur ce plan depuis l'annonce");
     expect(entry.retain).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ seenAnswerId: SHOWN }));
     expect(onDone).not.toHaveBeenCalled();
     // The member's new gesture goes to the answer now shown (the database still refuses one of another copy).
@@ -171,7 +171,7 @@ describe("« Tracer puis choisir »", () => {
     const { onDone, dialog } = await traceAndFinish();
     fireEvent.click(await within(dialog).findByRole("button", { name: "Ajouter et retenir" }));
     expect(await within(dialog).findByTestId("tracer-choisir-partiel")).toHaveTextContent(
-      "Tracé ajouté à « Réseau EF fictif ». Une saisie de 18,00 m a été enregistrée entre-temps sur ce plan : rien n’est encore retenu. "
+      "Tracé ajouté à « Réseau EF fictif ». Une saisie de 18,00 m a été enregistrée entre-temps sur ce plan : rien n'est encore retenu. "
       + "Remplacer la saisie de 18,00 m par 3,53 m ?");
     expect(onDone).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Remplacer la saisie" }));
@@ -189,7 +189,7 @@ describe("« Tracer puis choisir »", () => {
     });
     fireEvent.click(await within(dialog).findByRole("button", { name: "Ajouter et retenir" }));
     expect(await within(dialog).findByTestId("tracer-choisir-partiel"))
-      .toHaveTextContent("Les tracés de ce plan ont changé pendant l’enregistrement : rien n’est encore retenu.");
+      .toHaveTextContent("Les tracés de ce plan ont changé pendant l'enregistrement : rien n'est encore retenu.");
     expect(onDone).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Retenir 7,06 m" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ retained: "7,06 m" })));
@@ -208,7 +208,7 @@ describe("« Tracer puis choisir »", () => {
         { name: "Z2", key: null, outline: null }] }] }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Ajouter et retenir" }));
     expect(await within(dialog).findByTestId("tracer-choisir-partiel"))
-      .toHaveTextContent("Le total de ce poste sur ce plan a changé depuis l’annonce : rien n’est encore retenu.");
+      .toHaveTextContent("Le total de ce poste sur ce plan a changé depuis l'annonce : rien n'est encore retenu.");
     expect(entry.retain).not.toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Retenir 1,76 m" }));
@@ -225,7 +225,7 @@ describe("« Tracer puis choisir »", () => {
     state.pages.push(page({ page: 2, revision: 1, traces: [trace(9, [at(100, 100), at(300, 100)], { createdBy: COLLEAGUE })] }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Ajouter et retenir" }));
     expect(await within(dialog).findByTestId("tracer-choisir-partiel"))
-      .toHaveTextContent("Le total de ce poste sur ce plan a changé depuis l’annonce : rien n’est encore retenu.");
+      .toHaveTextContent("Le total de ce poste sur ce plan a changé depuis l'annonce : rien n'est encore retenu.");
     expect(entry.retain).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Retenir 7,06 m" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ retained: "7,06 m" })));
@@ -267,7 +267,7 @@ describe("« Tracer puis choisir »", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Créer un poste…" }));
     expect(within(dialog).getByRole("radio", { name: "m" })).toBeChecked();
     expect(within(dialog).getByRole("radio", { name: "ml" })).not.toBeChecked();
-    expect(within(dialog).getByLabelText("Désignation du poste")).toHaveAttribute("placeholder", "Désignation de l’ouvrage");
+    expect(within(dialog).getByLabelText("Désignation du poste")).toHaveAttribute("placeholder", "Désignation de l'ouvrage");
     fireEvent.change(within(dialog).getByLabelText("Désignation du poste"), { target: { value: "Évacuation fictive" } });
     await waitFor(() => expect(within(dialog).getByTestId("tracer-choisir-retenir")).toHaveTextContent("Retenir 3,53 m (1 tracé sur ce plan)"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Créer et retenir" }));
@@ -283,10 +283,10 @@ describe("« Tracer puis choisir »", () => {
     const { state, onDone, dialog } = await traceAndFinish();
     fireEvent.click(within(dialog).getByRole("button", { name: "Créer un poste…" }));
     fireEvent.change(within(dialog).getByLabelText("Désignation du poste"), { target: { value: "Évacuation fictive" } });
-    state.answer = async () => { throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null); };
+    state.answer = async () => { throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null); };
     fireEvent.click(await within(dialog).findByRole("button", { name: "Créer" }));
     expect(await within(dialog).findByTestId("tracer-choisir-erreur"))
-      .toHaveTextContent("Le poste « Évacuation fictive » est créé, mais le tracé n’y est pas ajouté");
+      .toHaveTextContent("Le poste « Évacuation fictive » est créé, mais le tracé n'y est pas ajouté");
     state.answer = null;
     fireEvent.click(within(dialog).getByRole("button", { name: "Réessayer" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ itemId: NEW_ITEM, label: "Évacuation fictive", created: true, retained: null }));
@@ -305,7 +305,7 @@ describe("« Tracer puis choisir »", () => {
 
   it("resumes a creation the server accepted but could not read back under the same intention, creating one poste", async () => {
     creation.create.mockResolvedValueOnce({ ok: false, decided: false, written: "accepted",
-      message: "Le poste est ajouté à la liste, mais il n’a pas pu être relu. Réessayez : il ne sera pas créé deux fois." })
+      message: "Le poste est ajouté à la liste, mais il n'a pas pu être relu. Réessayez : il ne sera pas créé deux fois." })
       .mockResolvedValueOnce({ ok: true, itemId: NEW_ITEM, answered: false });
     const { state, onDone, dialog } = await traceAndFinish();
     fireEvent.click(within(dialog).getByRole("button", { name: "Créer un poste…" }));
@@ -326,7 +326,7 @@ describe("« Tracer puis choisir »", () => {
     const { state, onDone, dialog } = await traceAndFinish();
     fireEvent.click(within(dialog).getByRole("button", { name: "Créer un poste…" }));
     fireEvent.change(within(dialog).getByLabelText("Désignation du poste"), { target: { value: "Évacuation fictive" } });
-    state.answer = async () => { throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null); };
+    state.answer = async () => { throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null); };
     fireEvent.click(await within(dialog).findByRole("button", { name: "Créer" }));
     await within(dialog).findByTestId("tracer-choisir-erreur");
     fireEvent.click(within(dialog).getByRole("button", { name: "Effacer" }));
@@ -358,9 +358,9 @@ describe("« Tracer puis choisir »", () => {
     rights.allowed.mockRejectedValueOnce(new Error("Réseau coupé (fictif)."));
     const { dialog } = await traceAndFinish();
     fireEvent.click(within(dialog).getByRole("button", { name: "Créer un poste…" }));
-    expect(await within(dialog).findByTestId("tracer-choisir-analyse")).toHaveTextContent("L’analyse du plan n’a pas pu être lue");
+    expect(await within(dialog).findByTestId("tracer-choisir-analyse")).toHaveTextContent("L'analyse du plan n'a pas pu être lue");
     expect(within(dialog).getByRole("button", { name: "Créer" })).toBeDisabled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Relire l’analyse" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Relire l'analyse" }));
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Créer" })).toBeEnabled());
     expect(rights.allowed).toHaveBeenCalledTimes(2);
   });
@@ -382,7 +382,7 @@ describe("« Tracer puis choisir » on a page without a scale", () => {
         canReview createJob="job-rdc" onDone={() => undefined} /> });
     fireEvent.click(await screen.findByRole("button", { name: "Tracer puis choisir" }));
     await waitFor(() => expect(state.probes).toEqual([1]));
-    await waitFor(() => expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue."));
+    await waitFor(() => expect(card()).toHaveTextContent("Cette page n'a pas d'échelle utilisable : posez-la d'abord sur une cote connue."));
     expect(within(card()).queryByRole("button", { name: "Tracer sans échelle" })).not.toBeInTheDocument();
     expect(state.commands).toHaveLength(0);
   });

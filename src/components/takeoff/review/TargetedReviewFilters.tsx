@@ -38,15 +38,15 @@ const FLAG_LABELS = Object.fromEntries(FLAGS) as Record<TargetedReviewFlag, stri
 export function targetedReviewValueLabel(facet: TargetedReviewFacet, value: string, lots: ReadonlyMap<string, string>,
   subNetworks: ReadonlyMap<string, string> = new Map()) {
   if (facet === "network") {
-    if (value.startsWith(LOT_VALUE_PREFIX)) return `Lot · ${lots.get(value.slice(LOT_VALUE_PREFIX.length)) ?? "inconnu"}`;
-    if ((NETWORK_CODES as readonly string[]).includes(value)) return `${value} · ${NETWORKS[value as NetworkCode].label}`;
+    if (value.startsWith(LOT_VALUE_PREFIX)) return `Lot - ${lots.get(value.slice(LOT_VALUE_PREFIX.length)) ?? "inconnu"}`;
+    if ((NETWORK_CODES as readonly string[]).includes(value)) return `${value} - ${NETWORKS[value as NetworkCode].label}`;
     // A sub-network as its plan labels print it (targetedReviewSubNetworkNames): « EF · EF-Nord ».
     return subNetworks.get(value) ?? value;
   }
   if (facet === "category") return TARGETED_REVIEW_CATEGORY_LABELS[value as keyof typeof TARGETED_REVIEW_CATEGORY_LABELS] ?? value;
   const [first, second] = value.split("|");
-  if (facet === "location") return [first, second].filter(Boolean).join(" · ") || value;
-  return second ? `${first} · indice ${second}` : first;
+  if (facet === "location") return [first, second].filter(Boolean).join(" - ") || value;
+  return second ? `${first} - indice ${second}` : first;
 }
 
 const count = (value: number) => <span className="tabular-nums text-muted-foreground">{value}</span>;

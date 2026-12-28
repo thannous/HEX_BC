@@ -9,7 +9,7 @@ import { readOwnedEntries } from "./item-table-support";
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 240_000 };
 const label = "Robinet laiton";
 const attach = "Rattacher cette saisie à un plan";
-const withdraw = "Retirer la saisie de l’affaire";
+const withdraw = "Retirer la saisie de l'affaire";
 
 async function storedPlan(project: string) {
   return (await querySql(`select plan_logical_id from public.takeoff_item_entries where project_id='${project}'`)).at(-1);
@@ -69,7 +69,7 @@ test("POSTE-PORTEE02 rattache le total, puis envoie sa quantité sur le plan", o
   const f = await prepare(ui, ["sanitaires.pdf"]);
   await f.entry("4");
   await expect(f.scope).toHaveValue(f.seeded.plans[0].fileId);
-  await f.scope.selectOption({ label: "Total de toute l’affaire" });
+  await f.scope.selectOption({ label: "Total de toute l'affaire" });
   await f.save();
   await f.expand();
   await f.button(attach).click();
@@ -90,7 +90,7 @@ test("POSTE-PORTEE03 la collision présente la saisie en place avant un remplace
   await f.save();
   await f.open();
   await f.entry("4");
-  await f.scope.selectOption({ label: "Total de toute l’affaire" });
+  await f.scope.selectOption({ label: "Total de toute l'affaire" });
   await f.save();
   await f.expand();
   await f.button(attach).click();
@@ -118,7 +118,7 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await f.dialog.getByRole("button", "Continuer").click();
   await f.dialog.getByLabel("Source de la quantité").selectOption({ value: "site_survey" });
   await expect(f.scope).toHaveValue(f.seeded.plans[0].fileId);
-  await f.scope.selectOption({ label: "Total de toute l’affaire" });
+  await f.scope.selectOption({ label: "Total de toute l'affaire" });
   await f.dialog.getByRole("button", "Enregistrer", { exact: true }).click();
   await expect(ui.screen.getByTestId("poste-detail-decision")).toContainText("Poste saisi.");
   await f.button(withdraw).click();
@@ -127,15 +127,15 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await expect(f.dialog).toContainText("La saisie a changé");
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([expect.objectContaining({ quantity: 5 })]);
   await f.button("Revenir au poste").click();
-  await expect(ui.screen.getByText(/Total pour toute l’affaire · 5 u/)).toBeVisible();
+  await expect(ui.screen.getByText(/Total pour toute l'affaire - 5 u/)).toBeVisible();
   await f.button(withdraw).click();
   await expect(f.dialog).toContainText("5 u");
   await f.dialog.getByRole("button", "Retirer", { exact: true }).click();
   // Said where the last gesture's outcome is said, over the plan, at once (a success goes after a few seconds); then the
   // history, in « Détails du poste » (ⓘ in the window's heading) under « Historique », opened to read the recorded withdrawal.
-  await expect(ui.screen.getByTestId("poste-detail-decision")).toContainText("Saisie de l’affaire retirée.");
+  await expect(ui.screen.getByTestId("poste-detail-decision")).toContainText("Saisie de l'affaire retirée.");
   await openPosteDetails(ui.browser, "Historique");
-  await f.told("Saisie de l’affaire retirée", null);
+  await f.told("Saisie de l'affaire retirée", null);
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([]);
 });
 
@@ -217,14 +217,14 @@ test("POSTE-PORTEE07 une autre portée présente la saisie exacte avant de la re
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([expect.objectContaining({ quantity: 4 })]);
   await f.open();
   await f.entry("0,0005");
-  await f.scope.selectOption({ label: "Total de toute l’affaire" });
+  await f.scope.selectOption({ label: "Total de toute l'affaire" });
   await f.save();
   await f.entry("3");
   await f.scope.selectOption({ label: "destination.pdf" });
-  await expect(f.dialog).toContainText("Le total de l’affaire garde la priorité");
+  await expect(f.dialog).toContainText("Le total de l'affaire garde la priorité");
   await f.button("Annuler").click();
   await f.expand();
-  await expect(ui.screen.getByText(/Total pour toute l’affaire : il ne part avec aucun plan/)).toBeVisible();
+  await expect(ui.screen.getByText(/Total pour toute l'affaire : il ne part avec aucun plan/)).toBeVisible();
   await f.button(attach).click();
   await f.dialog.getByLabel("Plan de destination").selectOption({ label: "destination.pdf" });
   await f.dialog.getByRole("button", "Rattacher", { exact: true }).click();
@@ -301,15 +301,15 @@ for (const lost of [false, true]) {
     }
     await dialog.getByRole("button", "Enregistrer", { exact: true }).click();
     const receipt = dialog.getByRole("list", "Résultat des saisies");
-    await expect(receipt).toContainText("Robinet A · 2 u · RDC.pdf · Enregistré");
-    await expect(receipt).toContainText(`Vanne B · 3 u · Etage.pdf · ${lost ? "État inconnu" : "Refusé · Écran périmé"}`);
-    await expect(receipt).toContainText("Receveur C · 4 u · Sous-sol.pdf · Non envoyé");
+    await expect(receipt).toContainText("Robinet A - 2 u - RDC.pdf - Enregistré");
+    await expect(receipt).toContainText(`Vanne B - 3 u - Etage.pdf - ${lost ? "État inconnu" : "Refusé - Écran périmé"}`);
+    await expect(receipt).toContainText("Receveur C - 4 u - Sous-sol.pdf - Non envoyé");
     const stored = async () => Object.fromEntries((await readOwnedEntries(seeded.projectId)).map(e => [e.item_id, e.quantity]));
     const first = { [seeded.items[labels[0]]]: 2, [seeded.items[labels[1]]]: lost ? 3 : 9 };
     expect(await stored()).toEqual(first);
     await dialog.getByRole("button", lost ? "Réessayer la même saisie" : "Envoyer les valeurs non envoyées").click();
     await expect(dialog).toHaveCount(0);
-    await expect(ui.screen.getByRole("list", "Résultat des saisies")).toContainText("Receveur C · 4 u · Sous-sol.pdf · Enregistré");
+    await expect(ui.screen.getByRole("list", "Résultat des saisies")).toContainText("Receveur C - 4 u - Sous-sol.pdf - Enregistré");
     expect(await stored()).toEqual({ ...first, [seeded.items[labels[2]]]: 4 });
     if (!lost) await expect(ui.screen.getByLabel("Quantité saisie pour « Vanne B »")).toHaveValue("3");
   });

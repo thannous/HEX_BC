@@ -92,7 +92,7 @@ describe("takeoffApplyReadiness", () => {
       canOpen: false,
       blockers: [],
       message:
-        "2 lignes à contrôler avant l’envoi : preuve à compléter ou règle à trancher.",
+        "2 lignes à contrôler avant l'envoi : preuve à compléter ou règle à trancher.",
       guidance: null,
       comparisonDeferred: false,
     });

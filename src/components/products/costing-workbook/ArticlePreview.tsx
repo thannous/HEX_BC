@@ -117,7 +117,7 @@ function ExportButton({ label, onExport }: Readonly<{ label: string; onExport: (
       >
         {label}
       </Button>
-      {state === "failed" ? <span role="alert" className="text-xs text-danger">Le fichier Excel n’a pas pu être téléchargé.</span> : null}
+      {state === "failed" ? <span role="alert" className="text-xs text-danger">Le fichier Excel n&apos;a pas pu être téléchargé.</span> : null}
     </span>
   );
 }
@@ -125,13 +125,13 @@ function ExportButton({ label, onExport }: Readonly<{ label: string; onExport: (
 /** « les 3 articles affichés », or « 2 des 3 articles affichés » when some shown are not selected. */
 function shownArticles(selected: number, shown: number) {
   if (selected < shown) return `${formatCount(selected)} des ${formatCount(shown)} articles affichés`;
-  return selected === 1 ? "l’article affiché" : `les ${formatCount(selected)} articles affichés`;
+  return selected === 1 ? "l'article affiché" : `les ${formatCount(selected)} articles affichés`;
 }
 
 /** Said while a filter or a search narrows the table: the main import still takes every proposed article. */
 export function filterNotice(shown: number, total: number) {
   return `${formatCount(shown)} ${shown > 1 ? "articles affichés" : "article affiché"} sur ${formatCount(total)} : `
-    + `l’import prend ${total > 1 ? `les ${formatCount(total)}` : "l’article proposé"}.`;
+    + `l'import prend ${total > 1 ? `les ${formatCount(total)}` : "l'article proposé"}.`;
 }
 
 /** The main import's button and its confirmation (« 0 article », as French counts nothing in the singular). */
@@ -384,7 +384,7 @@ export function ArticlePreview({
 
   return (
     <section aria-labelledby="costing-workbook-preview-title" className="min-w-0 space-y-4">
-      <h2 id="costing-workbook-preview-title" className="sr-only">Aperçu de l’import</h2>
+      <h2 id="costing-workbook-preview-title" className="sr-only">Aperçu de l&apos;import</h2>
       {columnWarnings.length > 0 && active !== "columns" ? (
         <Alert
           variant="warning"
@@ -396,7 +396,7 @@ export function ArticlePreview({
         >
           {columnWarnings.length === 1
             ? `Colonne « ${columnName(columnWarnings[0].column)} » introuvable : ${columnWarnings[0].effect}.`
-            : `${formatCount(columnWarnings.length)} colonnes introuvables (${columnWarnings.map(({ column: name }) => columnName(name)).join(", ")}) : l’import en tiendrait compte.`}
+            : `${formatCount(columnWarnings.length)} colonnes introuvables (${columnWarnings.map(({ column: name }) => columnName(name)).join(", ")}) : l'import en tiendrait compte.`}
         </Alert>
       ) : null}
       <WorkbookReviewLayout
@@ -424,9 +424,9 @@ export function ArticlePreview({
               </div>
             </div>
             {codeMatches.length > 0 ? (
-              <section aria-label="Articles reconnus par leur code d’import" className="space-y-1 rounded-control border border-border px-4 py-2">
+              <section aria-label="Articles reconnus par leur code d'import" className="space-y-1 rounded-control border border-border px-4 py-2">
                 <p className="text-sm">
-                  {`${formatCount(codeMatches.length)} ${plural(codeMatches.length, "ligne déjà au catalogue l’est", "lignes déjà au catalogue le sont")} par le code d’import d’un article renommé depuis.`}
+                  {`${formatCount(codeMatches.length)} ${plural(codeMatches.length, "ligne déjà au catalogue l'est", "lignes déjà au catalogue le sont")} par le code d'import d'un article renommé depuis.`}
                 </p>
                 <ul className="space-y-1">
                   {codeMatches.slice(0, CODE_MATCHES_SHOWN).map(({ row, code, product_id, reference, designation }) => (
@@ -442,7 +442,7 @@ export function ArticlePreview({
             ) : null}
             {notImported > 0 ? (
               <p className="text-xs text-muted-foreground">
-                {`${formatCount(notImported)} ${plural(notImported, "référence fournisseur", "références fournisseur")} à reprendre dans l’onglet `}
+                {`${formatCount(notImported)} ${plural(notImported, "référence fournisseur", "références fournisseur")} à reprendre dans l'onglet `}
                 <Button variant="link" size="xs" className="align-baseline font-medium" disabled={busy || waiting}
                   aria-describedby={tabWait.describedBy} onClick={onShowSupplierReferences}>
                   Références fournisseur
@@ -451,7 +451,7 @@ export function ArticlePreview({
             ) : null}
             {proposedAll.length > 0 ? (
               <>
-                <FilterRow label="Filtres de l’aperçu">
+                <FilterRow label="Filtres de l'aperçu">
                   <Input
                     type="search"
                     size="sm"
@@ -469,10 +469,10 @@ export function ArticlePreview({
                       filterBy(undefined);
                     }}>
                     <option value="">{inspection.layout === "costing" ? "Tous les codes" : "Toutes les familles"}</option>
-                    {family && !familyGroups.has(family) ? <option value={family}>Code sélectionné · 0</option> : null}
+                    {family && !familyGroups.has(family) ? <option value={family}>Code sélectionné - 0</option> : null}
                     {families.map(([key, group]) => (
                       <option key={key} value={key}>
-                        {`${familyLabel(group.family, [...group.kinds][0])} · ${formatCount(group.rows.length)} · ${formatCount(group.ready)} ${canValidate ? "prêts" : "sans remarque"} · ${formatCount(group.rows.length - group.ready)} à examiner`}
+                        {`${familyLabel(group.family, [...group.kinds][0])} - ${formatCount(group.rows.length)} - ${formatCount(group.ready)} ${canValidate ? "prêts" : "sans remarque"} - ${formatCount(group.rows.length - group.ready)} à examiner`}
                       </option>
                     ))}
                   </NativeSelect>
@@ -484,10 +484,10 @@ export function ArticlePreview({
                     }}>
                       <option value="">Toutes les unités</option>
                       {unitSourceActive && !units.has(sourceUnit.slice(1))
-                        ? <option value={sourceUnit}>{sourceUnit.slice(1) || "Unité absente"} · 0</option>
+                        ? <option value={sourceUnit}>{sourceUnit.slice(1) || "Unité absente"} - 0</option>
                         : null}
                       {[...units].map(([unit, count]) => (
-                        <option key={unit} value={`:${unit}`}>{`${unit || "Unité absente"} · ${formatCount(count)}`}</option>
+                        <option key={unit} value={`:${unit}`}>{`${unit || "Unité absente"} - ${formatCount(count)}`}</option>
                       ))}
                     </NativeSelect>
                   ) : null}
@@ -529,7 +529,7 @@ export function ArticlePreview({
                     </label>
                     <Button size="sm" variant="outline" disabled={validationLocked || !canCorrectUnits}
                       aria-describedby={unitWait.describedBy} onClick={applyUnitCorrection}>
-                      {`Corriger l’unité de ${formatCount(proposed.length)} ${plural(proposed.length, "ligne", "lignes")}`}
+                      {`Corriger l'unité de ${formatCount(proposed.length)} ${plural(proposed.length, "ligne", "lignes")}`}
                     </Button>
                     {unitWait.note}
                     <p className="basis-full text-xs text-muted-foreground">Le prix actuel sera appliqué à la nouvelle unité. Vérifiez le conditionnement des lignes affichées.</p>
@@ -571,13 +571,13 @@ export function ArticlePreview({
             <div className="flex items-center gap-2">
               <h3 id="costing-workbook-supply-types-title" className="typo-h3">Familles des brouillons</h3>
               <InfoPopover size="sm" label="À quoi sert la famille" title="Famille des brouillons">
-                La famille fixe le coefficient FO des lignes de devis, une fois l’article validé.
+                La famille fixe le coefficient FO des lignes de devis, une fois l&apos;article validé.
               </InfoPopover>
               {families.some(([, group]) => !group.family) ? familyWait.note : null}
             </div>
             {companyTypes.length === 0 ? (
               <Alert variant="warning">
-                Aucune famille : les brouillons ne pourront pas être validés. Un administrateur en crée depuis la fiche d’un article.
+                Aucune famille : les brouillons ne pourront pas être validés. Un administrateur en crée depuis la fiche d&apos;un article.
               </Alert>
             ) : null}
             <div className="overflow-x-auto rounded-control border border-border">
@@ -586,7 +586,7 @@ export function ArticlePreview({
                   <tr className="[&>th]:px-4 [&>th]:py-2">
                     <th scope="col">{inspection.layout === "costing" ? "Code famille lu dans le classeur" : "Famille lue dans le fichier"}</th>
                     <th scope="col" className="text-right">Brouillons</th>
-                    <th scope="col">Famille de l’entreprise</th>
+                    <th scope="col">Famille de l&apos;entreprise</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -650,7 +650,7 @@ export function ArticlePreview({
             </h3>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">
-                L’import ne modifie pas ces articles.
+                L&apos;import ne modifie pas ces articles.
               </p>
               {pager}
             </div>
@@ -691,7 +691,7 @@ export function ArticlePreview({
                           ) : null}
                         </td>
                         <td className={`text-right tabular-nums ${priceDiffers ? "font-semibold" : "text-muted-foreground"}`}>
-                          {article.unit_price_cents === 0 ? "—" : `${formatEUR(article.unit_price_cents)}/${measurementUnitSymbol(article.unit)}`}
+                          {article.unit_price_cents === 0 ? "-" : `${formatEUR(article.unit_price_cents)}/${measurementUnitSymbol(article.unit)}`}
                           {deducedUnit ? <span className="block text-xs font-normal text-muted-foreground">{deducedUnit}</span> : null}
                         </td>
                         <td className="text-right tabular-nums">
@@ -732,7 +732,7 @@ export function ArticlePreview({
             <ul aria-label="Remarques sur le classeur" className="divide-y divide-border rounded-control border border-border px-4 text-sm">
               {issues.slice(start, start + DECISIONS_PER_PAGE).map((issue, index) => (
                 <li key={`${issue.row}-${index}`} className="break-words py-2">
-                  {`Ligne ${issue.row}${issue.reference ? ` · ${issue.reference}` : ""} : ${issue.message}`}
+                  {`Ligne ${issue.row}${issue.reference ? ` - ${issue.reference}` : ""} : ${issue.message}`}
                 </li>
               ))}
             </ul>
@@ -749,7 +749,7 @@ export function ArticlePreview({
           <AlertDialogTitle>Valider les articles sélectionnés ?</AlertDialogTitle>
           <AlertDialogDescription>
             {pending?.rows.length === 1
-              ? "L’article sélectionné sera ajouté au catalogue et validé."
+              ? "L'article sélectionné sera ajouté au catalogue et validé."
               : `Les ${formatCount(pending?.rows.length ?? 0)} articles sélectionnés seront ajoutés au catalogue et validés.`}
           </AlertDialogDescription>
           {pending && !pendingValid ? (

@@ -48,7 +48,7 @@ export function ItemTemplateFileActions({ definition, onImport, company, disable
         <DropdownMenuContent align="end" className="w-auto min-w-40">
           <DropdownMenuItem onSelect={() => {
             setError("");
-            downloadItemTemplateWorkbook(definition).catch(() => setError("L’export Excel a échoué. Réessayez."));
+            downloadItemTemplateWorkbook(definition).catch(() => setError("L'export Excel a échoué. Réessayez."));
           }}>
             Excel (.xlsx)
           </DropdownMenuItem>

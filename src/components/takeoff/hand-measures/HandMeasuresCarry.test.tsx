@@ -37,11 +37,11 @@ describe("a poste chosen in « Postes compatibles »", () => {
   it("opens with « Suivre un trait » on and the same run selected, never taken", async () => {
     const { state, client } = double({ pages: [page()] });
     const { onCarried, again } = mount(client, carry());
-    await waitFor(() => expect(card()).toHaveTextContent("Trait sélectionné · 8,82 m"));
+    await waitFor(() => expect(card()).toHaveTextContent("Trait sélectionné - 8,82 m"));
     expect(onCarried).toHaveBeenCalledWith("report-1");
     // Shown again (the detail draws again before it lets the carry go): applied once, nothing sent.
     again(carry());
-    await waitFor(() => expect(card()).toHaveTextContent("Trait sélectionné · 8,82 m"));
+    await waitFor(() => expect(card()).toHaveTextContent("Trait sélectionné - 8,82 m"));
     expect(onCarried).toHaveBeenCalledTimes(1);
     expect(state.commands).toEqual([]);
   });

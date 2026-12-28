@@ -165,7 +165,7 @@ describe("importing a file into the member's own template", () => {
     const dialog = await importFile(file);
     expect(within(dialog).getByText(/^Le fichier va au-delà de 1.200 lignes : seules les 1.200 premières ont été lues\.$/)).toBeVisible();
     expect(within(dialog).getByRole("radio", { name: /^Remplacer les postes\s?Indisponible : / })).toBeDisabled();
-    expect(within(dialog).getByText(/le fichier n’a peut-être pas été lu en entier/)).toBeVisible();
+    expect(within(dialog).getByText(/le fichier n'a peut-être pas été lu en entier/)).toBeVisible();
     expect(within(dialog).getByRole("radio", { name: /Ajouter aux postes/ })).toBeChecked();
     expect(within(dialog).getByRole("button", { name: "Reprendre 1 poste" })).toBeEnabled();
   });
@@ -229,7 +229,7 @@ describe("importing a file into the member's own template", () => {
     fireEvent.change(pickerOf(dialog), { target: { files: [file] } });
     expect(await within(dialog).findByTestId("item-template-import-reading")).toHaveTextContent(/^0 poste lu dans 0 famille\.$/);
     expect(within(dialog).getByRole("combobox", { name: "Feuille" })).toHaveDisplayValue("Gabarit");
-    expect(within(dialog).getByText("L’onglet « Gabarit » est vide : collez-y votre liste, puis importez de nouveau.")).toBeVisible();
+    expect(within(dialog).getByText("L'onglet « Gabarit » est vide : collez-y votre liste, puis importez de nouveau.")).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Reprendre les postes" })).toBeDisabled();
     expect(savePersonalTemplateAction).not.toHaveBeenCalled();
   });
@@ -239,7 +239,7 @@ describe("importing a file into the member's own template", () => {
     const dialog = await importFile(csvFile("liste-nue.csv",
       "Famille;Désignation;Unité\n;Tube PER Ø16;\n;Nourrice 4 départs;\nChauffage;Radiateur acier;u\n;Robinet thermostatique;u\n"));
     expect(within(dialog).getByTestId("item-template-import-reading")).toHaveTextContent(
-      "4 postes lus dans 2 familles. 2 postes sans famille rangés dans « Postes ». Base de mesure déduite de l’unité pour 2 postes.");
+      "4 postes lus dans 2 familles. 2 postes sans famille rangés dans « Postes ». Base de mesure déduite de l'unité pour 2 postes.");
     expect(within(dialog).queryByRole("region", { name: /^Lignes non reprises/ })).toBeNull();
     expect(within(dialog).getByRole("radio", { name: /^Remplacer les postes/ })).toBeEnabled();
   });

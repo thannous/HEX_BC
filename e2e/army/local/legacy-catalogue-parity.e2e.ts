@@ -92,9 +92,9 @@ armyTest("LEGCAT01 owned prices retain real search, CSV collapse, accented histo
     await ui.app.open(`/dashboard/prices?product_id=${product.id}`);
     await expect(ui.screen.getByRole("heading", "Prix fournisseurs", { exact: true })).toBeVisible();
     // Same presentation as Produits: counts under the title, imports and JSON mode in the « Plus » menu.
-    await expect(ui.screen.getByText("1 tarif · 1 fournisseur", { exact: true })).toBeVisible();
+    await expect(ui.screen.getByText("1 tarif - 1 fournisseur", { exact: true })).toBeVisible();
     await expect(ui.screen.getByText("État du tarif", { exact: true }).first()).toBeVisible();
-    const pageMenu = ui.screen.getByRole("button", "Plus · Actions des prix fournisseurs", { exact: true });
+    const pageMenu = ui.screen.getByRole("button", "Plus - Actions des prix fournisseurs", { exact: true });
     const panel = ui.browser.locator("#price-csv-import-panel");
     await expect(panel).toHaveCount(0);
     await pageMenu.click();
@@ -164,7 +164,7 @@ armyTest("LEGCAT02 the tracked BDC CSV is uploaded, decoded and previewed with e
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     expect(sha256).toBe(corpus.bdc.sha256);
     await ui.app.open("/dashboard/prices");
-    await ui.screen.getByRole("button", "Plus · Actions des prix fournisseurs", { exact: true }).click();
+    await ui.screen.getByRole("button", "Plus - Actions des prix fournisseurs", { exact: true }).click();
     await ui.screen.getByRole("menuitem", "Importer un CSV de prix", { exact: true }).click();
     const panel = ui.browser.locator("#price-csv-import-panel");
     await panel.getByLabel("Fichier CSV", { exact: true }).setInputFiles(fixture);
@@ -281,7 +281,7 @@ armyTest("LEGCAT03 settings create a real labor role and suggestion rule; explic
     const persisted: ArmyItem = after.items.find((item) => item.id === line.id)!;
     expect(persisted).toMatchObject(expected);
     expect(after.items.filter((item) => item.item_type === "line").map((item) => item.id)).toEqual([line.id]);
-    await expect(ui.browser.locator(`[data-cell-id="${line.id}::unit"] input`)).toHaveValue("m2 — mètre carré");
+    await expect(ui.browser.locator(`[data-cell-id="${line.id}::unit"] input`)).toHaveValue("m2 - mètre carré");
     const reopened = await connectedApi<EditorData>(ui, "GET", `/api/estimates/${ids.versionId}`);
     const appliedRule = reopened.suggestion_rules.find((item) => item.id === rule!.id);
     expect(appliedRule).toBeDefined();
@@ -389,7 +389,7 @@ armyTest("LEGCAT04 real stale catalogue alternatives and the nonoptimal supplier
     await waitForDraftLease(ui);
     const row = ui.browser.locator(`[data-estimate-item-id="${line.id}"]`);
     const comparisonResponse = ui.browser.waitForResponse(`**/api/estimates/${ids.versionId}/supplier-comparisons`);
-    await row.getByRole("button", `Changer d’offre pour ${designation}`, { exact: true }).click();
+    await row.getByRole("button", `Changer d'offre pour ${designation}`, { exact: true }).click();
     const response = await comparisonResponse;
     expect(response.status).toBe(200);
     const comparison = await response.json<Envelope<{ comparisons: Array<{
@@ -423,7 +423,7 @@ armyTest("LEGCAT04 real stale catalogue alternatives and the nonoptimal supplier
       quantity: 3, unit_code: "u", k_fo: 1.02, k_fo_manual: false, fo_provision: 1, line_total_ht_cents: 4773,
     });
     expect(after.version.total_ht_cents).toBe(4773);
-    await row.getByRole("button", `Changer d’offre pour ${designation}`, { exact: true }).click();
+    await row.getByRole("button", `Changer d'offre pour ${designation}`, { exact: true }).click();
     await expect(costlier.getByRole("button", "Offre retenue", { exact: true })).toBeDisabled();
     await expect(cheaper.getByText("Meilleur prix", { exact: true })).toBeVisible();
     await dialog.getByRole("button", "Fermer", { exact: true }).click();

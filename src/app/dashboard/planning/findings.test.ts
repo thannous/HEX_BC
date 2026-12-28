@@ -59,7 +59,7 @@ describe("planning slots", () => {
 describe("planning findings", () => {
   it("explains every overlap and unassigned hour of the fictional week", () => {
     expect(list()).toEqual([
-      ["Malik Benali", 3, "prévu", "overlap", 3, "École des Pins et l’absence se chevauchent de 13 h à 16 h (3 h)."],
+      ["Malik Benali", 3, "prévu", "overlap", 3, "École des Pins et l'absence se chevauchent de 13 h à 16 h (3 h)."],
       ["Hugo Lima", 4, "réel", "unassigned", 7, "Présence confirmée sans affaire renseignée (7 h)."],
       [
         "Robin Faure",
@@ -73,7 +73,7 @@ describe("planning findings", () => {
       ["Maxime Aubry", 2, "réel", "cancelled", 7, "Intervention annulée, 7 h hors bon de régie."],
     ]);
     const found = findings(previewWeek());
-    expect(findingsSummary(found.filter((f) => f.plan))).toBe("2 chevauchements · 1 h non affectée");
+    expect(findingsSummary(found.filter((f) => f.plan))).toBe("2 chevauchements - 1 h non affectée");
     expect(findingsSummary(found.filter((f) => !f.plan))).toBe("7 h non affectées");
     expect(findingsSummary([])).toBe("");
   });

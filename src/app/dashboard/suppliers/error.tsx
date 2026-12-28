@@ -9,5 +9,5 @@ export default function DashboardSuppliersError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="Les fournisseurs n’ont pas pu être chargés" source="route.suppliers" />;
+  return <RouteError error={error} retry={retry} title="Les fournisseurs n'ont pas pu être chargés" source="route.suppliers" />;
 }

@@ -48,8 +48,8 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
   const needsFile = draft?.some(c => c.reason === "found" && !files.some(f => f.documentId === c.documentId));
   const outcomes = {
     rejected: "Le point sera écarté, motif conservé.",
-    clarify_with_client: "La remise reste bloquée jusqu’à la décision. Aucun message n’est envoyé.",
-    open: "Le point restera ouvert tant qu’une pièce reste à vérifier.",
+    clarify_with_client: "La remise reste bloquée jusqu'à la décision. Aucun message n'est envoyé.",
+    open: "Le point restera ouvert tant qu'une pièce reste à vérifier.",
     validated: draft?.some(choice => choice.reason === "answered") ? "Le point sera traité avec les réponses indiquées."
       : "Le point sera traité avec cette pièce. Son classement ne change pas.",
   };
@@ -126,7 +126,7 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
         actions={<>
           <Button variant="outline" disabled={pending} onClick={() => setDraft(null)}>Annuler</Button>
           <Button loading={pending} disabled={Boolean(unchanged || needsFile || needsAnswer)} onClick={confirm}>
-            {grouped ? "Enregistrer" : status === "rejected" ? "Écarter le point" : status === "validated" ? "Confirmer la pièce" : "Confirmer l’attente"}
+            {grouped ? "Enregistrer" : status === "rejected" ? "Écarter le point" : status === "validated" ? "Confirmer la pièce" : "Confirmer l'attente"}
           </Button>
         </>}>
         <p className="font-medium wrap-anywhere">{entry.text}</p>
@@ -136,14 +136,14 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
               {Object.entries(documentReasons).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
             </NativeSelect>
           </label>}
-          {choice.reason === "answered" && <label className="grid gap-1">Réponse · {slots[index]}
+          {choice.reason === "answered" && <label className="grid gap-1">Réponse - {slots[index]}
             <Textarea disabled={pending} rows={2} maxLength={320} value={choice.answer}
               onChange={event => change(index, {reason:"answered", answer:event.target.value})} />
           </label>}
-          {choice.reason === "found" && <label className="grid gap-1">Pièce du dossier {grouped ? "· " + slots[index] : ""}
+          {choice.reason === "found" && <label className="grid gap-1">Pièce du dossier {grouped ? "- " + slots[index] : ""}
             <NativeSelect disabled={pending} value={choice.documentId} onChange={event => change(index, {reason:"found", documentId:event.target.value})}>
               <option value="">{files.length ? "Choisir la pièce" : "Aucune pièce disponible"}</option>
-              {files.map(file => <option key={file.documentId} value={file.documentId}>{file.fileName} · {dossierLabels[savedCategory(file)]}</option>)}
+              {files.map(file => <option key={file.documentId} value={file.documentId}>{file.fileName} - {dossierLabels[savedCategory(file)]}</option>)}
             </NativeSelect>
           </label>}
         </div>)}

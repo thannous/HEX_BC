@@ -72,7 +72,7 @@ describe("V3PuCell", () => {
       pu_ht_cents: 3444, computed_pu_ht_cents: 3444, gross_ht_cents: 3444, gross_mo_ht_cents: 500, cost_ht_cents: 2764 };
     const { input, save } = renderCell(mixed, { ...supplyGrid, lines: new Map([[mixed.id, preview]]) }, true);
     expect(input).toHaveValue("34,44");
-    expect(input.getAttribute("title")).toContain("Part fourniture · Achat HT × provision 1,075 × K FO 1,02 × vente 1,30");
+    expect(input.getAttribute("title")).toContain("Part fourniture - Achat HT × provision 1,075 × K FO 1,02 × vente 1,30");
     expect(input.getAttribute("title")).not.toContain("Pose à confirmer");
     type(input, "42");
     expect(screen.queryByText(/Part fourniture/u)).toBeNull();

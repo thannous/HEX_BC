@@ -65,18 +65,18 @@ export function TargetedReviewBulkInclude({ displayed, estimated, withoutEstimat
           <DialogContent size="sm" showCloseButton={!disabled && !result} aria-busy={disabled}
             finalFocus={() => opener.current?.isConnected ? opener.current : fallbackFocus() ?? true}>
             <DialogHeader>
-              <DialogTitle>{result ? "Résultat de l’inclusion" : plan.selection === "estimate"
+              <DialogTitle>{result ? "Résultat de l'inclusion" : plan.selection === "estimate"
                 ? "Inclure toutes les quantités estimées" : displayedLabel(plan.items.length)}</DialogTitle>
               {/* The title already counts the lines shown, listed under it. */}
               {result || plan.selection === "estimate" ? <DialogDescription>
                 {result ? result.error ?? `${plan.items.length - result.refused.length} sur ${plan.items.length} ont été incluses. Les lignes ci-dessous demandent une décision.`
-                  : `Ce geste porte sur ${linesLabel(plan.items.length)}. Elles entreront au devis comme provisions lors de l’envoi. Les quantités à justifier restent à saisir.`}
+                  : `Ce geste porte sur ${linesLabel(plan.items.length)}. Elles entreront au devis comme provisions lors de l'envoi. Les quantités à justifier restent à saisir.`}
               </DialogDescription> : null}
             </DialogHeader>
             {result?.refused.length ? (
               <ul aria-label="Lignes refusées" className="max-h-52 space-y-1 overflow-y-auto text-sm">
                 {result.refused.map(({ id, error }) => (
-                  <li key={id}><strong>{plan.items.find((item) => item.id === id)?.designation}</strong> · {error}</li>
+                  <li key={id}><strong>{plan.items.find((item) => item.id === id)?.designation}</strong> - {error}</li>
                 ))}
               </ul>
             ) : !result ? (
@@ -86,7 +86,7 @@ export function TargetedReviewBulkInclude({ displayed, estimated, withoutEstimat
             ) : null}
             <DialogFooter>
               <Button size="sm" variant="outline" disabled={disabled} onClick={close}>{result ? "Fermer" : "Annuler"}</Button>
-              {result ? null : <Button size="sm" disabled={disabled} onClick={() => void confirm()}>Confirmer l’inclusion</Button>}
+              {result ? null : <Button size="sm" disabled={disabled} onClick={() => void confirm()}>Confirmer l&apos;inclusion</Button>}
             </DialogFooter>
           </DialogContent>
         ) : null}

@@ -25,7 +25,7 @@ export function PageActionsMenu({ label, showText = false, size = "md", children
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={showText ? `Plus · ${label}` : label}
+        aria-label={showText ? `Plus - ${label}` : label}
         className={showText
           ? buttonVariants({ variant: "outline", size, className: "pointer-coarse:min-h-11" })
           : buttonVariants({ variant: "outline", size: "icon", className: "pointer-coarse:size-11" })}

@@ -213,7 +213,7 @@ decimalTest("local decimal purchase note-only editing preserves line identity an
       source_estimate_item_id: fixture.lines[0].lineId }) });
   await app.open(`/dashboard/orders/${fixture.noteOrderId}`);
   await screen.getByText("Historique des lignes", { exact: true }).tap();
-  await expect(screen.getByRole("heading", `Ligne modifiée — ${fixture.prefix} note witness`, { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", `Ligne modifiée - ${fixture.prefix} note witness`, { exact: true })).toBeVisible();
   await expect(screen.getByRole("row", /Avant 2 ml 12,00/)).toBeVisible();
   await expect(screen.getByRole("row", /Après 12,5 ml 1,23/)).toBeVisible();
 
@@ -323,7 +323,7 @@ decimalTest("local decimal purchase preparation creates exact quantities and rep
     expect(reviewed.review_fingerprint).toMatch(/^[a-f0-9]{64}$/);
   }
   await screen.getByLabel("Chantier de livraison", { exact: true }).selectOption({ value: fixture.deliverySiteId });
-  const review = screen.getByRole("checkbox", "J’ai vérifié les lignes, les montants et la livraison.", { exact: true });
+  const review = screen.getByRole("checkbox", "J'ai vérifié les lignes, les montants et la livraison.", { exact: true });
   const create = screen.getByRole("button", "Créer le brouillon", { exact: true });
   await expect(create).toBeDisabled();
   for (const line of lines) {
@@ -361,7 +361,7 @@ decimalTest("local decimal purchase preparation creates exact quantities and rep
     return true;
   }, endpoint);
   await create.tap();
-  await expect(screen.getByText("Le résultat de la préparation reste à vérifier. Reprenez cette même demande avant d’en préparer une autre.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Le résultat de la préparation reste à vérifier. Reprenez cette même demande avant d'en préparer une autre.", { exact: true })).toBeVisible();
   const probe = await browser.evaluate(() => (window as typeof window & { __decimalRecovery: {
     count: number; request: { idempotency_key: string; reviewed_lines: Array<{ item_id: string; review_fingerprint: string }> };
     result: { status: number; body: Envelope<Created> }; receiptReads: number;
@@ -380,9 +380,9 @@ decimalTest("local decimal purchase preparation creates exact quantities and rep
   await expect(screen.getByText("La réponse de vérification est illisible. Vérifiez à nouveau la préparation.", { exact: true })).toBeVisible();
   expect(fixture.requests.filter((entry) => entry.pathname === endpoint && entry.method === "POST")).toHaveLength(1);
   await retry.tap();
-  await expect(screen.getByText(/^Préparation déjà enregistrée · \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
+  await expect(screen.getByText(/^Préparation déjà enregistrée - \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
   await browser.reload();
-  await expect(screen.getByText(/^Préparation déjà enregistrée · \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
+  await expect(screen.getByText(/^Préparation déjà enregistrée - \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
   expect(fixture.requests.filter((entry) => entry.pathname === endpoint && entry.method === "POST")).toHaveLength(1);
   expect(await items(browser, order.purchase_order_id)).toEqual(persisted);
   await recordEvidence(army, "decimal-recovery-and-reload", { order, persisted, requests: fixture.requests,
@@ -637,7 +637,7 @@ decimalTest("local oversized purchase refuses truncated editing detail print and
 }, async ({ app, screen, browser, fixture, army }) => {
   const id = fixture.oversizedOrderId;
   if (!id || fixture.oversized?.itemCount !== 1001) throw new Error("A new 1001-line ARMY direct-write witness is required.");
-  const message = "Lecture incomplète. Consultez l’export complet depuis la liste des commandes.";
+  const message = "Lecture incomplète. Consultez l'export complet depuis la liste des commandes.";
   await app.open(`/dashboard/orders/${id}/edit`);
   const before = await items(browser, id);
   expect(before).toHaveLength(1001);

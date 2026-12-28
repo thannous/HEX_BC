@@ -139,7 +139,7 @@ export default function EstimateTemplatesPage() {
       <div className="flex flex-col gap-4 empty:hidden">
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
-        {loadError ? <Alert variant="danger">{userErrorMessage(loadError, "Les modèles n’ont pas été lus.")}</Alert> : null}
+        {loadError ? <Alert variant="danger">{userErrorMessage(loadError, "Les modèles n'ont pas été lus.")}</Alert> : null}
       </div>
 
       <RegisterCard flush aria-label="Bibliothèque de modèles">

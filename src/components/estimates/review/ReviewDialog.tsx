@@ -106,7 +106,7 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
       if (result.facts && !more) {
         for (const file of files) {
           const document = await extractOffer(file, signal);
-          for (const card of checkOffer(result.facts, document)) extra.push({ ...card, titre: file.name + " · " + card.titre });
+          for (const card of checkOffer(result.facts, document)) extra.push({ ...card, titre: file.name + " - " + card.titre });
         }
       }
       if (signal.aborted) return;
@@ -133,7 +133,7 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
   }
   async function copy() {
     try {
-      await navigator.clipboard.writeText([guides[theme][0] + " · " + token, ...(report?.limites ?? []), ...relevant.map(c =>
+      await navigator.clipboard.writeText([guides[theme][0] + " - " + token, ...(report?.limites ?? []), ...relevant.map(c =>
         [c.titre, c.constat, c.proposition].filter(Boolean).join("\n"))].join("\n\n"));
       setCopied(true);
     } catch { setError("Copie indisponible dans ce navigateur."); }
@@ -149,17 +149,17 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
       </NativeSelect></label>}
       {(theme === "pose" || theme === "decision") && <label>Ligne à simuler<NativeSelect value={inputs.line ?? ""} onChange={e => update("line", e.target.value)}>
         <option value="">{theme === "pose" ? "Comparer toutes les cadences" : "Lister les incidences sans simulation"}</option>
-        {lines.map((l,i) => <option key={l.id} value={l.id}>{i+1} · {l.title}</option>)}
+        {lines.map((l,i) => <option key={l.id} value={l.id}>{i+1} - {l.title}</option>)}
       </NativeSelect></label>}
       {theme === "decision" && field("quantity", "Nouvelle quantité (facultatif)", true)}
       {(theme === "pose" || theme === "detail") && field("hours", theme === "pose" ? "Nouvelle cadence (h/unité)" : "Pose du tube (h/m)", true)}
       {theme === "detail" && <>
-        {field("bar", "Longueur d’une barre (m)", true)}
+        {field("bar", "Longueur d'une barre (m)", true)}
         {field("spacing", "Entraxe maximal des supports (m)", true)}
         <label><input type="checkbox" checked={inputs.wrap === "oui"} onChange={e => update("wrap", e.target.checked ? "oui" : "non")} /> Prévoir le calorifuge</label>
       </>}
       {theme === "offre" && <label className="grid gap-1 sm:col-span-2" data-agent-hidden="">
-        PDF et Excel client · 4 fichiers, 20 Mo chacun
+        PDF et Excel client - 4 fichiers, 20 Mo chacun
         <Input type="file" accept=".xlsx,.pdf" multiple onChange={e => {
           reset(); const selected = Array.from(e.currentTarget.files ?? []);
           if (selected.length > 4 || selected.some(f => f.size > 20*1024*1024)) {
@@ -174,7 +174,7 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
     {error && <p role="alert" className="text-danger">{error}</p>}
     {report && <>
       <div className="grid gap-1 rounded-control bg-surface-subtle p-4 text-sm" role="status">
-        <strong>{plural(report.total + local.length, "élément")} · {report.devise}</strong>
+        <strong>{plural(report.total + local.length, "élément")} - {report.devise}</strong>
         {report.limites.map((note, i) => <p key={i}>{note}</p>)}
         {dirty && <p className="font-semibold text-danger">Les conditions ont changé. Recalculez les paniers.</p>}
         {theme === "offre" && <p>Relisez sur les originaux : images, coordonnées, logo, indices, pagination.</p>}
@@ -197,7 +197,7 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
             <h3 className="font-semibold">{card.titre}</h3>
           </div>
           <p className="whitespace-pre-line text-sm">{card.constat}</p>
-          {card.proposition && <p className="whitespace-pre-line rounded-control bg-surface-subtle p-4">Proposition à confirmer · {card.proposition}</p>}
+          {card.proposition && <p className="whitespace-pre-line rounded-control bg-surface-subtle p-4">Proposition à confirmer - {card.proposition}</p>}
           {supplier ? <fieldset className="grid gap-2 sm:grid-cols-3" disabled={busy} data-agent-confirm="">
             {(["port","franco","remise"] as const).map(key => <label key={key}>{key === "remise" ? "Remise (%)" : key === "port" ? "Port HT" : "Franco HT"}
               <Input inputMode="decimal" value={terms[supplier]?.[key] ?? ""} onChange={e => editSupplier(supplier, { [key]: e.target.value })} /></label>)}
@@ -207,13 +207,13 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
               setChecked(e.target.checked ? [...checked,i] : checked.filter(n => n !== i)); setCopied(false);
             }} /> Retenir pour la revue</label>
             {card.ligne && <Button variant="link" size="sm" onClick={() => focus(card.ligne!)}>Voir la ligne</Button>}
-            {href && <Link href={href} className="underline">{card.exigence ? "Voir l’exigence" : "Voir le métré"}</Link>}
+            {href && <Link href={href} className="underline">{card.exigence ? "Voir l'exigence" : "Voir le métré"}</Link>}
           </div>}
         </article>;
       })}
       {report.suite != null && !dirty && <Button variant="outline" disabled={busy} onClick={() => void run(true)}>Afficher la suite</Button>}
       <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface py-2" data-agent-confirm="">
-        <span className="text-xs text-muted-foreground">Sélection temporaire · {plural(checked.length, "retenu")}</span>
+        <span className="text-xs text-muted-foreground">Sélection temporaire - {plural(checked.length, "retenu")}</span>
         <Button variant="outline" size="sm" disabled={!checked.length || dirty || busy} onClick={() => void copy()}>
           {copied ? <Check /> : <ClipboardList />}{copied ? "Copié" : "Copier la sélection"}
         </Button>
@@ -235,12 +235,12 @@ export function ReviewDialog(props: Props) {
       {props.beforeSend && <Button type="button" variant="outline" className="self-start" onClick={() => {
         props.close();
         props.beforeSend?.();
-      }}>Revue de fin d’étude</Button>}
+      }}>Revue de fin d&apos;étude</Button>}
       <Tabs value={String(phase)} onValueChange={value => {
         if (typeof value === "string" && phases[Number(value)]) setTheme(phases[Number(value)][1][0]);
       }}>
         <TabsList aria-label="Phases de la revue" className="w-full flex-wrap group-data-horizontal/tabs:h-auto">
-          {phases.map(([title], i) => <TabsTrigger key={title} value={String(i)}>{i+1} · {title}</TabsTrigger>)}
+          {phases.map(([title], i) => <TabsTrigger key={title} value={String(i)}>{i+1} - {title}</TabsTrigger>)}
         </TabsList>
         {phases.map(([title, group], i) => <TabsContent key={title} value={String(i)} className="grid gap-4">
           {i === phase && <>

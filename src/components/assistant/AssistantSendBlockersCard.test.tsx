@@ -13,14 +13,14 @@ afterEach(cleanup);
 
 function draw(reading: SendBlockersReading) {
   render(<AssistantSendBlockersCard reading={reading} />);
-  return screen.getByRole("article", { name: "Contrôle d’envoi" });
+  return screen.getByRole("article", { name: "Contrôle d'envoi" });
 }
 
 it("lists the blockers then the warnings of the response, with their lines, the register and whether each can be forced", () => {
   const card = draw({
     draft: true, versionId, checkedAt: "2026-12-01T13:05:00.000Z",
     blocking: [
-      { key: "missing_price", label: "Prix à saisir (libellé de l’entreprise)", description: "Une ligne sans prix part à 0 €.", severity: "blocking",
+      { key: "missing_price", label: "Prix à saisir (libellé de l'entreprise)", description: "Une ligne sans prix part à 0 €.", severity: "blocking",
         count: 5, forcing: "admin", target: { kind: "lines", lines: [line(4), line(5), line(6)], more: 2 } },
       { key: "excluded_without_reason", label: "Motif à saisir", description: "Le motif reste interne.", severity: "blocking",
         count: 1, forcing: "never", target: { kind: "lines", lines: [line(7)], more: 0 } },
@@ -36,7 +36,7 @@ it("lists the blockers then the warnings of the response, with their lines, the 
   const blocking = within(card).getByRole("region", { name: "Bloquants (2)" });
   const items = within(blocking).getAllByRole("listitem");
   expect(items.map((item) => item.textContent)).toEqual([
-    "Prix à saisir (libellé de l’entreprise)Une ligne sans prix part à 0 €.Peut être forcé par un administrateurLigne fictive 4, Ligne fictive 5, Ligne fictive 6 et 2 autres",
+    "Prix à saisir (libellé de l'entreprise)Une ligne sans prix part à 0 €.Peut être forcé par un administrateurLigne fictive 4, Ligne fictive 5, Ligne fictive 6 et 2 autres",
     "Motif à saisirLe motif reste interne.Ne peut pas être forcéLigne fictive 7",
   ]);
   expect(within(items[0]).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual(
@@ -66,8 +66,8 @@ it("says the version can be sent when nothing blocks and nothing warns, and that
   expect(draw({ draft: true, versionId, checkedAt: "2026-12-01T13:05:00.000Z", blocking: [], warnings: [] }).textContent)
     .toContain("Aucun point bloquant ni avertissement : la version peut être envoyée.");
   cleanup();
-  const issued = draw({ draft: false, message: "Ce devis n’est plus un brouillon : le contrôle d’envoi ne concerne que les brouillons." });
-  expect(issued.textContent).toBe("Contrôle d’envoiCe devis n’est plus un brouillon : le contrôle d’envoi ne concerne que les brouillons.");
+  const issued = draw({ draft: false, message: "Ce devis n'est plus un brouillon : le contrôle d'envoi ne concerne que les brouillons." });
+  expect(issued.textContent).toBe("Contrôle d'envoiCe devis n'est plus un brouillon : le contrôle d'envoi ne concerne que les brouillons.");
   expect(within(issued).queryByRole("region")).toBeNull();
 });
 

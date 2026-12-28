@@ -401,9 +401,9 @@ function OrderFormOrLegacyDocument({
                   <p className="text-muted-foreground">Non renseigné : {supplierMissing.join(", ")}</p>
                 ) : null}
                 {(supplier.siret || supplier.vat_number || supplier.payment_terms) && <div>
-                  {supplier.siret && <p>SIRET · {supplier.siret}</p>}
-                  {supplier.vat_number && <p>TVA · {supplier.vat_number}</p>}
-                  {supplier.payment_terms && <p>Règlement · {supplier.payment_terms}</p>}
+                  {supplier.siret && <p>SIRET - {supplier.siret}</p>}
+                  {supplier.vat_number && <p>TVA - {supplier.vat_number}</p>}
+                  {supplier.payment_terms && <p>Règlement - {supplier.payment_terms}</p>}
                 </div>}
                 <Link href="/dashboard/suppliers" target="_blank" rel="noopener" className="inline-block text-xs font-semibold text-primary hover:underline">
                   Gérer les fournisseurs ↗
@@ -691,7 +691,7 @@ function OrderFormOrLegacyDocument({
                           {item.origin.label}
                         </Link>
                       ) : null}
-                      {item.imputation ? <span>{item.imputation}</span> : null}
+                      {item.imputation ? <span>{item.imputation.replaceAll(" · ", " - ")}</span> : null}
                     </p>
                   ) : null}
                   {editable && item.validationError ? (
@@ -718,7 +718,7 @@ function OrderFormOrLegacyDocument({
                 </td>
                 <td className="w-24 px-3 py-4 text-center text-sm print:w-12 print:px-2">
                   {amountKind ? (
-                    <span className="text-muted-foreground">—</span>
+                    <span className="text-muted-foreground">-</span>
                   ) : editable && !item.unitReadOnly ? (
                     <input
                       type="text"
@@ -776,7 +776,7 @@ function OrderFormOrLegacyDocument({
                         value={item.taxRateInput}
                         onChange={(event) => onItemChange?.(item.key, "taxRateInput", event.target.value)}
                       />
-                    ) : taxRate ? `${taxRate} %` : "—"}
+                    ) : taxRate ? `${taxRate} %` : "-"}
                   </td>
                 ) : null}
                 <td className="w-32 px-4 py-4 text-right font-bold print:w-28 print:px-2">
@@ -852,7 +852,7 @@ function OrderFormOrLegacyDocument({
                   Total HT
                 </span>
                 <span className="text-xl font-bold text-white">
-                  {totalsPending ? "—" : formatEUR(totalHtCents)}
+                  {totalsPending ? "-" : formatEUR(totalHtCents)}
                 </span>
               </div>
               <div className="flex justify-between items-center px-5 py-2 bg-surface-subtle border-b border-border print:py-1">
@@ -860,7 +860,7 @@ function OrderFormOrLegacyDocument({
                   TVA
                 </span>
                 <span className="text-sm font-medium text-slate-600">
-                  {totalsPending ? "—" : formatEUR(totalTaxCents)}
+                  {totalsPending ? "-" : formatEUR(totalTaxCents)}
                 </span>
               </div>
               <div className="flex justify-between items-center px-5 py-2 bg-surface-subtle print:py-1">
@@ -868,7 +868,7 @@ function OrderFormOrLegacyDocument({
                   Total TTC
                 </span>
                 <span className="text-sm font-semibold text-slate-600">
-                  {totalsPending ? "—" : formatEUR(totalTtcCents)}
+                  {totalsPending ? "-" : formatEUR(totalTtcCents)}
                 </span>
               </div>
             </div>

@@ -59,7 +59,7 @@ type Proposal = {
 const BATCH_SIZE = COSTING_WORKBOOK_SUGGESTION_LIMITS.rowExclusions;
 /** Above this many requests, an analysis is long and, with a personal key, paid: the office confirms it first. */
 const LONG_ANALYSIS_REQUESTS = 10;
-const INTERRUPTED = "L’analyse a été interrompue parce que le classeur a changé. Relancez-la.";
+const INTERRUPTED = "L'analyse a été interrompue parce que le classeur a changé. Relancez-la.";
 
 function batchesOf(rows: CostingWorkbookRows, headerRow: number | null): number[][] {
   if (headerRow === null) return [];
@@ -82,7 +82,7 @@ function describeRows(rows: CostingWorkbookRows, { found, unrecognised }: Costin
     const description = fields.flatMap(({ index: column, column: label }) => {
       const value = workbookCellText(rows, row, column).slice(0, 160);
       return value ? [`${label}: ${value}`] : [];
-    }).join(" · ").slice(0, COSTING_WORKBOOK_ROW_DESCRIPTION_MAX_LENGTH).trim();
+    }).join(" - ").slice(0, COSTING_WORKBOOK_ROW_DESCRIPTION_MAX_LENGTH).trim();
     return { row, description: description || "Aucune valeur dans les colonnes nommées." };
   };
 }
@@ -119,7 +119,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
   const requests = activeScope === "all" ? batches : scopedBatch ? [scopedBatch] : [];
   const total = requests.reduce((sum, lines) => sum + lines.length, 0);
   const sheetLines = batches.reduce((sum, lines) => sum + lines.length, 0);
-  const wholeSheet = `tout l’onglet (${formatCount(sheetLines)} ${plural(sheetLines, "ligne", "lignes")})`;
+  const wholeSheet = `tout l'onglet (${formatCount(sheetLines)} ${plural(sheetLines, "ligne", "lignes")})`;
   const answer = proposal?.rows === rows ? proposal : null;
   const loading = answer?.status === "running";
   const useReliabilityFilter = isZeroReliabilityCriterion(criterion);
@@ -167,9 +167,9 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
     setProposal({
       rows, total: rowNumbers.length, analysed: column ? rowNumbers.length : 0, proposed,
       status: column ? "deterministic" : "unavailable",
-      message: column ? "Filtre basé sur les valeurs de la colonne « Fiabilité (/10) » dans le fichier Excel d’origine."
-        : headerRow === null ? "Associez les colonnes requises pour afficher l’aperçu."
-          : "Associez la colonne « Fiabilité (/10) » pour afficher l’aperçu.",
+      message: column ? "Filtre basé sur les valeurs de la colonne « Fiabilité (/10) » dans le fichier Excel d'origine."
+        : headerRow === null ? "Associez les colonnes requises pour afficher l'aperçu."
+          : "Associez la colonne « Fiabilité (/10) » pour afficher l'aperçu.",
     });
     setPage(0);
     setSelected(new Set());
@@ -225,7 +225,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
       }
     } catch (error) {
       status = "failed";
-      message = userErrorMessage(error, "L’analyse n’a pas abouti. Réessayez.");
+      message = userErrorMessage(error, "L'analyse n'a pas abouti. Réessayez.");
     } finally {
       pending.current = null;
       releaseSettings();
@@ -242,8 +242,8 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
 
   const selection = proposed.filter(({ row }) => selected.has(row)).map(({ row }) => row);
   const triggerLabel = answer?.status === "running"
-    ? `Analyse IA en cours · ${formatCount(answer.analysed)} / ${formatCount(answer.total)}`
-    : "Consulter les résultats de l’analyse IA";
+    ? `Analyse IA en cours - ${formatCount(answer.analysed)} / ${formatCount(answer.total)}`
+    : "Consulter les résultats de l'analyse IA";
   const resultAvailable = answer !== null && !loading;
   const statusLabel = answer ? triggerLabel : "Écarter des lignes";
   useEffect(() => {
@@ -293,20 +293,20 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
   else if (total === 0) scopeHelp = "Aucune ligne à analyser.";
   else if (useReliabilityFilter) scopeHelp = null;
   else if (sourceOptions && !provider) scopeHelp = "Choisissez une source dans Réglages IA pour analyser les lignes.";
-  else if (!payerReady) scopeHelp = "Actualisez les sources IA pour vérifier la clé avant de lancer l’analyse.";
+  else if (!payerReady) scopeHelp = "Actualisez les sources IA pour vérifier la clé avant de lancer l'analyse.";
   else if (ceiling) {
     scopeHelp = requests.length === 1 ? `${ceiling} au plus pour cette demande.`
-      : `Jusqu’à ${formatCount(requests.length)} demandes et ${ceiling} au total.`;
-  } else if (requests.length > 1) scopeHelp = `Jusqu’à ${formatCount(requests.length)} demandes successives.`;
+      : `Jusqu'à ${formatCount(requests.length)} demandes et ${ceiling} au total.`;
+  } else if (requests.length > 1) scopeHelp = `Jusqu'à ${formatCount(requests.length)} demandes successives.`;
 
   const composer = (
     <form aria-label="Assistant du classeur"
           className="pointer-events-auto mx-auto max-w-5xl rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) p-2 text-(--workbook-composer-text) shadow-xl focus-within:border-(--workbook-composer-muted) sm:rounded-card sm:p-4"
           onSubmit={(event) => { event.preventDefault(); submit(); }}>
-          <FieldLabel htmlFor={`${id}-criterion`} className="sr-only">Quelles lignes souhaitez-vous écarter de l’import ?</FieldLabel>
+          <FieldLabel htmlFor={`${id}-criterion`} className="sr-only">Quelles lignes souhaitez-vous écarter de l&apos;import ?</FieldLabel>
           <Textarea ref={criterionInput} id={`${id}-criterion`} aria-describedby={`${id}-criterion-help`}
             value={criterion} maxLength={COSTING_WORKBOOK_ROW_CRITERION_MAX_LENGTH}
-            placeholder="Décrivez les lignes à écarter de l’import…"
+            placeholder="Décrivez les lignes à écarter de l'import…"
             className="min-h-16 max-h-40 resize-none border-0 bg-transparent px-4 py-2 leading-relaxed text-(--workbook-composer-text) placeholder:text-(--workbook-composer-muted) focus-visible:ring-0 disabled:bg-transparent sm:min-h-20 sm:px-4"
             disabled={loading}
             onChange={(event) => changeCriterion(event.target.value)}
@@ -356,7 +356,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                     <span className="block truncate">{activeModel ?? sourceLabel ?? "Réglages IA"}</span>
                     {activeModel && sourceLabel ? (
                       <span className="block truncate text-xs font-normal text-(--workbook-composer-muted)">
-                        {sourceLabel} · {activeEffort ? CHATGPT_REASONING_EFFORT_LABELS[activeEffort] : "Automatique"}
+                        {sourceLabel} - {activeEffort ? CHATGPT_REASONING_EFFORT_LABELS[activeEffort] : "Automatique"}
                       </span>
                     ) : null}
                   </span>
@@ -377,7 +377,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                           <span className="sr-only"> (nouvel onglet)</span>
                         </a>
                         <Button type="button" size="xs" variant="ghost" disabled={settingsLocked} onClick={() => loadProviders(true)}>
-                          Actualiser les sources d’IA
+                          Actualiser les sources d&apos;IA
                         </Button>
                       </div>
                     </>
@@ -409,19 +409,19 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
       {/* « Réduire l'analyse » returns to the scope; a launched analysis sends the focus to its result (above). */}
       <AlertDialogContent finalFocus={() => launching.current ? resultTrigger.current ?? criterionInput.current : scopeSelect.current}>
         <AlertDialogHeader>
-          <AlertDialogTitle>Analyser tout l’onglet ?</AlertDialogTitle>
+          <AlertDialogTitle>Analyser tout l&apos;onglet ?</AlertDialogTitle>
           <AlertDialogDescription>
             {`${formatCount(total)} ${plural(total, "ligne", "lignes")}, en ${formatCount(requests.length)} demandes successives${ceiling ? `, ${ceiling} au plus` : ""}.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Réduire l’analyse</AlertDialogCancel>
+          <AlertDialogCancel>Réduire l&apos;analyse</AlertDialogCancel>
           <Button disabled={!canAnalyse} onClick={() => {
             launching.current = true;
             followLaunch.current = true;
             setConfirmLong(false);
             void analyse();
-          }}>Lancer l’analyse</Button>
+          }}>Lancer l&apos;analyse</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -433,7 +433,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
       )}
       <DialogContent size="lg" finalFocus={() => resultTrigger.current?.isConnected ? resultTrigger.current : criterionInput.current ?? true}>
         <DialogHeader>
-          <DialogTitle>{useReliabilityFilter ? "Lignes dont la fiabilité Excel est à zéro" : "Écarter des lignes avec l’IA"}</DialogTitle>
+          <DialogTitle>{useReliabilityFilter ? "Lignes dont la fiabilité Excel est à zéro" : "Écarter des lignes avec l'IA"}</DialogTitle>
           <DialogDescription className="sr-only">Vérifiez les propositions puis choisissez les lignes à écarter de cet import.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -480,13 +480,13 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
             </div>
           ) : null}
           <DialogFooter>
-            {loading ? <Button variant="ghost" onClick={stopAnalysis}>Arrêter l’analyse</Button> : null}
+            {loading ? <Button variant="ghost" onClick={stopAnalysis}>Arrêter l&apos;analyse</Button> : null}
             {waiting ? <span id={resultWaitId} className="self-center text-xs text-muted-foreground">{PREVIEW_UPDATING}</span> : null}
             <DialogClose render={<Button variant="outline" />}>Fermer les résultats</DialogClose>
             <Button disabled={!visible || disabled || loading || selection.length === 0} aria-describedby={waiting ? resultWaitId : undefined} onClick={() => {
               if (onApply(selection)) setOpen(false);
             }}>
-              {selection.length > 0 ? `Écarter ${formatCount(selection.length)} ${plural(selection.length, "ligne", "lignes")} de l’import` : "Écarter les lignes sélectionnées"}
+              {selection.length > 0 ? `Écarter ${formatCount(selection.length)} ${plural(selection.length, "ligne", "lignes")} de l'import` : "Écarter les lignes sélectionnées"}
             </Button>
           </DialogFooter>
         </div>

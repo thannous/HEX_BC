@@ -204,7 +204,7 @@ export function AffairesDenseTable({
                           onClick={() => handleToggleExpand(item.projectId)}
                           aria-controls={detailsId}
                           aria-expanded={expanded}
-                          aria-label={`${expanded ? "Replier" : "Déplier"} les détails de l’affaire ${item.projectName}`}
+                          aria-label={`${expanded ? "Replier" : "Déplier"} les détails de l'affaire ${item.projectName}`}
                         >
                           <ChevronRightIcon aria-hidden="true" />
                         </Button>
@@ -274,7 +274,7 @@ export function AffairesDenseTable({
                               <>
                               <p data-unfold-below="60" className={styles.foldedFacts}>
                                 {[item.projectReference && `Référence ${item.projectReference}`,
-                                  hasCurrentVersion && `Version ${currentAndAcceptedVersionLabel(item)}`].filter(Boolean).join(" · ")}
+                                  hasCurrentVersion && `Version ${currentAndAcceptedVersionLabel(item)}`].filter(Boolean).join(" - ")}
                               </p>
                               <AffaireListRowDetails
                                 data={cached}

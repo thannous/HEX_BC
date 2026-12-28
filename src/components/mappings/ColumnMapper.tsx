@@ -234,7 +234,7 @@ export function ColumnMapper({
       {showStatus ? (
         <p className="px-6 pb-2 text-sm text-muted-foreground empty:hidden" role="status">
           {duplicateTargetMap.size ? "Corrigez les associations en double" :
-            missingRequiredTargets.length ? `À associer · ${missingRequiredTargets.map(getTargetLabel).join(", ")}` : null}
+            missingRequiredTargets.length ? `À associer - ${missingRequiredTargets.map(getTargetLabel).join(", ")}` : null}
         </p>
       ) : null}
 
@@ -272,7 +272,7 @@ export function ColumnMapper({
                     className={hasDuplicateConflict ? "bg-warning-light" : undefined}
                   >
                     <td>
-                      <span className="sr-only">{isMapped ? "Associée · " : "Ignorée · "}</span>
+                      <span className="sr-only">{isMapped ? "Associée - " : "Ignorée - "}</span>
                       <span className="font-medium text-foreground">{sourceColumn}</span>
                     </td>
                     <td>
@@ -281,7 +281,7 @@ export function ColumnMapper({
                           {samples.join(", ")}
                         </span>
                       ) : (
-                        <span className="text-xs text-subtle-foreground">—</span>
+                        <span className="text-xs text-subtle-foreground">-</span>
                       )}
                     </td>
                     {showConfidence && (
@@ -289,7 +289,7 @@ export function ColumnMapper({
                         {isMapped && confidence && confidence.band !== "high" ? (
                           <ConfidenceBadge confidence={confidence} />
                         ) : (
-                          <span className="text-xs text-subtle-foreground">—</span>
+                          <span className="text-xs text-subtle-foreground">-</span>
                         )}
                       </td>
                     )}

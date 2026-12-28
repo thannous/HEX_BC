@@ -36,14 +36,14 @@ export function PipeConversationResult({
       className="mx-2 grid gap-2 rounded-card border p-4 text-sm"
     >
       <strong>
-        {reading.reseau} DN{reading.dn_lu} · page {reading.page}
+        {reading.reseau} DN{reading.dn_lu} - page {reading.page}
       </strong>
       <p>
         {reading.dn_demande && reading.dn_demande !== reading.dn_lu
           ? `Vous cherchiez du DN${reading.dn_demande}. `
           : ""}
         Le plan indique DN{reading.dn_lu}
-        {reading.materiau ? ` · ${MATERIALS[reading.materiau].label}` : ""}
+        {reading.materiau ? ` - ${MATERIALS[reading.materiau].label}` : ""}
         {reading.calorifuge_indique ? " avec calorifuge" : ""}.{" "}
         {reading.longueur_en_plan_m === null
           ? "Échelle à vérifier."

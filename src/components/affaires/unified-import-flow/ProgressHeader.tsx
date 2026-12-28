@@ -13,7 +13,7 @@ export function ProgressHeader({ currentStep, steps }: ProgressHeaderProps) {
 
   return (
     <StepsBar
-      label="Étapes de l’import"
+      label="Étapes de l'import"
       steps={steps.map((step, index) => ({
         id: step,
         title: step === "plans" ? `${STEP_LABELS[step]} (facultatif)` : STEP_LABELS[step],

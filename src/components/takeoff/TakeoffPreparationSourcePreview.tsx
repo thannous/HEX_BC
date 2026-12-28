@@ -36,13 +36,13 @@ export function TakeoffPreparationSourcePreview({ projectId, documentId, name, p
   if (documentId.startsWith("upload:")) return null;
   const url = preview && (preview.url.split("#")[0] + (page ? "#page=" + page : ""));
   return <div className={inList ? "takeoff-source-preview" : "space-y-2"}>
-    <button type="button" className={buttonVariants({ variant: inList ? "link" : "ghost", size: "sm" })} disabled={busy} aria-label={`Voir ${noun} ${name}${page ? ` — page ${page}` : ""}`} onClick={() => void openPreview()}>
+    <button type="button" className={buttonVariants({ variant: inList ? "link" : "ghost", size: "sm" })} disabled={busy} aria-label={`Voir ${noun} ${name}${page ? ` - page ${page}` : ""}`} onClick={() => void openPreview()}>
       {inList && <Eye aria-hidden="true" />}
-      {busy ? "Ouverture de la source…" : `Voir ${noun}${page && !inList ? ` — page ${page}` : ""}`}
+      {busy ? "Ouverture de la source…" : `Voir ${noun}${page && !inList ? ` - page ${page}` : ""}`}
     </button>
     {error && <p role="status" className="text-xs text-warning">{error}</p>}
     {preview && url && <div className="space-y-2 rounded-control border border-border bg-surface p-2">
-      <div className="flex items-center justify-between gap-2 text-xs"><a href={url} target="_blank" rel="noreferrer" className="text-primary underline">Ouvrir {preview.name}{page ? ` — page ${page}` : ""} dans un onglet{scoped && " (PDF sans tracé)"}</a><button type="button" className="text-muted-foreground underline" onClick={() => setPreview(null)}>Fermer l&apos;aperçu</button></div>
+      <div className="flex items-center justify-between gap-2 text-xs"><a href={url} target="_blank" rel="noreferrer" className="text-primary underline">Ouvrir {preview.name}{page ? ` - page ${page}` : ""} dans un onglet{scoped && " (PDF sans tracé)"}</a><button type="button" className="text-muted-foreground underline" onClick={() => setPreview(null)}>Fermer l&apos;aperçu</button></div>
       {kind === "plan" || /\.pdf$/i.test(preview.name) ?
         <PdfNavigation scope={scoped && areas ? { documentId, areas } : undefined} url={url} name={preview.name} page={page} initialPlan={kind === "plan"}>
           <iframe src={url} title={`Aperçu de ${preview.name}`} className="h-80 w-full rounded-tag border-0" />

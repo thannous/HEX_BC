@@ -37,12 +37,12 @@ import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
  */
 
 export const HAND_TRACE_TRANSFER_SENTENCES = {
-  transferable: "Intact — reportable",
+  transferable: "Intact - reportable",
   alreadyPresent: "Déjà présent sur le nouvel indice",
   frozen: "Poste déjà envoyé au devis",
   outOfFrame: "Tracé hors du nouveau cadre.",
   changedRegion: "Modification sur le tracé ou dans la zone.",
-  unverifiedScale: "L’échelle physique du nouvel indice reste à vérifier.",
+  unverifiedScale: "L'échelle physique du nouvel indice reste à vérifier.",
 } as const;
 
 export type HandTraceTransferStatus = "transferable" | "already_present" | "frozen" | "review";

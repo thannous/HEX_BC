@@ -203,7 +203,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
         const draft = cells[cellKey(line.model_item_id, dimension.key)];
         const quantity = readQuantity(draft?.quantity ?? formatQuantity(line.quantity));
         if (!quantity.ok) {
-          setSubmitError(`La quantité de la ligne ${index + 1} en ${dimension.label} n’est pas un nombre positif.`);
+          setSubmitError(`La quantité de la ligne ${index + 1} en ${dimension.label} n'est pas un nombre positif.`);
           return;
         }
         kitLines.push({ model_item_id: line.model_item_id, product_id: draft ? draft.productId : line.product_id, quantity: quantity.quantity });
@@ -255,11 +255,11 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
     >
       <DialogContent size="full" className="gap-0 overflow-hidden p-0 sm:max-w-6xl sm:p-0">
         <DialogHeader className="shrink-0 border-b border-border px-card py-section-y pr-(--reserve-dialog-close)">
-          <DialogTitle>Décliner sur d’autres dimensions</DialogTitle>
+          <DialogTitle>Décliner sur d&apos;autres dimensions</DialogTitle>
           <DialogDescription>
             {proposal?.model.dimension
               ? `« ${assembly.name} » est en ${proposal.model.dimension.label}. Chaque dimension cochée crée un kit indépendant.`
-              : `Créer les kits de « ${assembly.name} » dans d’autres dimensions.`}
+              : `Créer les kits de « ${assembly.name} » dans d'autres dimensions.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -269,7 +269,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
             <p role="status" className="text-sm text-muted-foreground">Recherche des articles dans les autres dimensions…</p>
           ) : null}
           {proposal && !available ? (
-            <Alert variant="info">{proposal.unavailable_reason ?? "Aucune autre dimension n’est proposée pour ce kit."}</Alert>
+            <Alert variant="info">{proposal.unavailable_reason ?? "Aucune autre dimension n'est proposée pour ce kit."}</Alert>
           ) : null}
 
           {available ? (
@@ -279,8 +279,8 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
                 <InfoPopover label="Légende" title="Légende">
                   <p>Chaque article est remplacé par le même article dans la dimension cochée.</p>
                   <p>
-                    « Article du modèle, autre dimension » : l’article du modèle est gardé, il n’est pas dans cette dimension
-                    (réduction, robinet d’une autre dimension). Vérifiez la case.
+                    « Article du modèle, autre dimension » : l&apos;article du modèle est gardé, il n&apos;est pas dans cette dimension
+                    (réduction, robinet d&apos;une autre dimension). Vérifiez la case.
                   </p>
                   <p>Une quantité modifiée est surlignée.</p>
                 </InfoPopover>
@@ -350,7 +350,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
                           <th scope="row" className="sticky left-0 z-1 border-r border-b border-border bg-surface px-2 py-2 text-left font-normal">
                             <span className="block font-medium text-foreground">{`${index + 1}. ${line.title}`}</span>
                             <span className="block text-xs text-muted-foreground">
-                              {[lineArticle?.reference, lineArticle ? articleDimension(lineArticle)?.label : null, `Qté ${formatQuantity(line.quantity) || "—"}`].filter(Boolean).join(" · ")}
+                              {[lineArticle?.reference, lineArticle ? articleDimension(lineArticle)?.label : null, `Qté ${formatQuantity(line.quantity) || "-"}`].filter(Boolean).join(" - ")}
                             </span>
                           </th>
                           {line.cells.map((cell) => {
@@ -394,7 +394,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
                                     size="xs"
                                     className="px-0 text-xs"
                                     disabled={isSubmitting}
-                                    aria-label={`${article ? "Changer" : "Choisir"} l’article, ${label}`}
+                                    aria-label={`${article ? "Changer" : "Choisir"} l'article, ${label}`}
                                     onClick={() => {
                                       setChoosing({ lineId: line.model_item_id, dimension: cell.dimension });
                                       setSearch("");
@@ -462,7 +462,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
                         return (
                           <li key={id}>
                             <Button variant="outline" size="sm" onClick={() => chooseArticle(candidate)}>
-                              {`${candidate.designation}${candidate.reference ? ` (${candidate.reference})` : ""} · ${candidate.unit ?? ""} · ${formatEUR(candidate.unit_price_cents)}`}
+                              {`${candidate.designation}${candidate.reference ? ` (${candidate.reference})` : ""} - ${candidate.unit ?? ""} - ${formatEUR(candidate.unit_price_cents)}`}
                             </Button>
                           </li>
                         );
@@ -478,7 +478,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
                   <div className="flex flex-wrap gap-2">
                     {modelArticle ? (
                       <Button variant="outline" size="sm" onClick={() => chooseArticle(modelArticle)}>
-                        {`Garder l’article du modèle${modelArticle.reference ? ` (${modelArticle.reference})` : ""}`}
+                        {`Garder l'article du modèle${modelArticle.reference ? ` (${modelArticle.reference})` : ""}`}
                       </Button>
                     ) : null}
                     <Button variant="ghost" size="sm" onClick={() => chooseArticle(null)}>

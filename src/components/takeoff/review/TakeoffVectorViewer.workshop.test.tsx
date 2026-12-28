@@ -263,11 +263,11 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
     await settle();
     const toolbar = screen.getByRole("toolbar", { name: "Zoom du plan" });
-    expect(within(toolbar).getByText("Page 1 · 1 / 2 pages lues")).toBeInTheDocument();
+    expect(within(toolbar).getByText("Page 1 - 1 / 2 pages lues")).toBeInTheDocument();
     expect(within(toolbar).getByRole("button", { name: "Page précédente" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(within(toolbar).getByRole("button", { name: "Page suivante" }));
     await settle();
-    expect(within(toolbar).getByText("Page 4 · 2 / 2 pages lues")).toBeInTheDocument();
+    expect(within(toolbar).getByText("Page 4 - 2 / 2 pages lues")).toBeInTheDocument();
     expect(within(toolbar).getByRole("button", { name: "Page suivante" })).toHaveAttribute("aria-disabled", "true");
     // The settings no longer choose it: the toolbar's reading does, and only it.
     expect(screen.getAllByLabelText("Page lue")).toHaveLength(1);
@@ -282,11 +282,11 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     const toolbar = screen.getByRole("toolbar", { name: "Zoom du plan" });
     const choice = within(toolbar).getByRole("combobox", { name: "Page lue" });
     expect(within(choice).getAllByRole("option").map((option) => option.textContent))
-      .toEqual(["Plan fictif R+1.pdf · page 1", "Plan fictif R+2.pdf · page 4", "Plan fictif R+1.pdf · page 7"]);
-    expect(choice).toHaveAccessibleDescription("Page 1 · 1 / 3 pages lues");
+      .toEqual(["Plan fictif R+1.pdf - page 1", "Plan fictif R+2.pdf - page 4", "Plan fictif R+1.pdf - page 7"]);
+    expect(choice).toHaveAccessibleDescription("Page 1 - 1 / 3 pages lues");
     fireEvent.change(choice, { target: { value: page(3, 7).id } });
     await settle();
-    expect(within(toolbar).getByText("Page 7 · 3 / 3 pages lues")).toBeInTheDocument();
+    expect(within(toolbar).getByText("Page 7 - 3 / 3 pages lues")).toBeInTheDocument();
     expect(within(toolbar).getByRole("button", { name: "Page suivante" })).toHaveAttribute("aria-disabled", "true");
   });
 
@@ -295,7 +295,7 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} sourcePage={2} sourceName="Plan fictif R+1.pdf" workshop={workshop()} />);
     await settle();
     const toolbar = screen.getByRole("toolbar", { name: "Zoom du plan" });
-    expect(within(toolbar).getByText("Page 2 · page de la feuille")).toBeInTheDocument();
+    expect(within(toolbar).getByText("Page 2 - page de la feuille")).toBeInTheDocument();
     expect(within(toolbar).queryByRole("button", { name: /^Page/ })).not.toBeInTheDocument();
   });
 
@@ -439,7 +439,7 @@ describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picke
     await settle();
     expect(toggle("Poste sélectionné")).toHaveAttribute("aria-expanded", "false");
     expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "false");
-    const list = () => screen.getByRole("table", { name: "Postes affichés dans l’atelier" });
+    const list = () => screen.getByRole("table", { name: "Postes affichés dans l'atelier" });
     within(list()).getByRole("button", { name: "Poste fictif 2" }).focus();
     fireEvent.click(within(list()).getByRole("button", { name: "Poste fictif 2" }));
     // The reading answers after the frame is mounted: the settings and the networks come then.
@@ -540,7 +540,7 @@ describe("TakeoffVectorViewer in the workshop: direct room tool and grouped fini
     expect(roomButton).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Sélectionner" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Panoramique" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByText(/Cliquez à l’intérieur de la pièce/i)).toBeVisible();
+    expect(screen.getByText(/Cliquez à l'intérieur de la pièce/i)).toBeVisible();
 
     // Escape cancels room capture and returns focus to the toolbar button
     fireEvent.keyDown(screen.getByRole("region", { name: "Lecture vectorielle du plan" }), { key: "Escape" });
@@ -591,7 +591,7 @@ describe("TakeoffVectorViewer in the workshop: a room measure asked for on arriv
     const room = screen.getByRole("button", { name: "Mesurer une pièce" });
     expect(room).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Réglages et preuves" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText(/Cliquez à l’intérieur de la pièce/i)).toBeVisible();
+    expect(screen.getByText(/Cliquez à l'intérieur de la pièce/i)).toBeVisible();
     expect(onSettled).toHaveBeenCalledTimes(1);
     // Left by the member: the ask is spent, the tool stays off.
     fireEvent.keyDown(screen.getByRole("region", { name: "Lecture vectorielle du plan" }), { key: "Escape" });
@@ -617,7 +617,7 @@ describe("TakeoffVectorViewer in the workshop: a room measure asked for on arriv
     const room = screen.getByRole("button", { name: "Mesurer une pièce" });
     expect(room).toHaveAttribute("aria-pressed", "false");
     expect(room).toHaveAttribute("aria-disabled", "true");
-    expect(screen.queryByText(/Cliquez à l’intérieur de la pièce/i)).toBeNull();
+    expect(screen.queryByText(/Cliquez à l'intérieur de la pièce/i)).toBeNull();
     expect(readOnly).toHaveBeenCalledTimes(1);
   });
 });
@@ -664,7 +664,7 @@ describe("TakeoffVectorViewer in a workshop, brought to the post picked", () => 
     const mark = { kind: "diamond", label: "WC", box: { x0: 0.2, y0: 0.5, x1: 0.3, y1: 0.7 } } as const;
     expect(tools.read().planMark?.owner).toBe(tools.read().atelierPlan);
     act(() => { expect(tools.read().planMark?.preview(mark)).toBe(true); });
-    const overlay = () => screen.getByRole("img", { name: "Repère temporaire · WC" });
+    const overlay = () => screen.getByRole("img", { name: "Repère temporaire - WC" });
     const sheet = container.querySelector("[data-workshop-sheet]")!;
     expect(sheet).toContainElement(overlay());
     expect(sheet).not.toContainElement(screen.getByRole("group", { name: "Aperçu du repère" }));
@@ -738,10 +738,10 @@ describe("TakeoffVectorViewer in a workshop, « Rechercher dans les plans »", (
     fireEvent.change(field, { target: { value: "cs esc b1" } });
     await settle();
     expect(screen.getByText("3 feuilles lues", { exact: false })).toBeInTheDocument();
-    const sheet = screen.getByRole("region", { name: "Plan fictif R+1 · page 2" });
+    const sheet = screen.getByRole("region", { name: "Plan fictif R+1 - page 2" });
     expect(within(sheet).getByText("Niveau R+1")).toBeInTheDocument();
     expect(within(sheet).getByText("1 résultat")).toBeInTheDocument();
-    expect(screen.getByText("Plan fictif R+1 · page 3 — Feuille sans texte lisible")).toBeInTheDocument();
+    expect(screen.getByText("Plan fictif R+1 - page 3 - Feuille sans texte lisible")).toBeInTheDocument();
 
     fireEvent.click(within(sheet).getByRole("button", { name: "CS-ESC B1" }));
     await settle();
@@ -753,7 +753,7 @@ describe("TakeoffVectorViewer in a workshop, « Rechercher dans les plans »", (
     expect(mark).not.toBeNull();
     expect(Number.parseFloat(mark.style.left)).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "Revenir à Plan fictif R+1 · page 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revenir à Plan fictif R+1 - page 1" }));
     await settle();
     expect(screen.queryByText("Feuille ouverte depuis la recherche, en lecture seule.")).toBeNull();
     expect(container.querySelector("[data-plan-search-hit]")).toBeNull();

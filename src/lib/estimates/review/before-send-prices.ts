@@ -27,7 +27,7 @@ function progression(points: Point[], cards: Card[], money: Money, related: Map<
     const tier = groups.get(dn)!.sort((a, b) => a.line.id.localeCompare(b.line.id));
     return tier.some(p => p.cents !== tier[0].cents) ? null : tier[0];
   });
-  const label = (p: Point) => "DN " + figure(p.dn) + " · " + money(p.cents) + "/" + p.unit;
+  const label = (p: Point) => "DN " + figure(p.dn) + " - " + money(p.cents) + "/" + p.unit;
   const compared = new Set<number>();
   let pairs = 0;
   for (let i = 1; i < series.length; i++) {
@@ -45,10 +45,10 @@ function progression(points: Point[], cards: Card[], money: Money, related: Map<
     const peers = series.slice(Math.max(0, i - 4), i + 4).filter(p => p !== null);
     for (const right of groups.get(next.dn)!) {
       const card: Card = {
-        titre: (delta < 0 ? "Baisse" : "Hausse inhabituelle") + " du PU HT · " + right.line.name,
+        titre: (delta < 0 ? "Baisse" : "Hausse inhabituelle") + " du PU HT - " + right.line.name,
         niveau: "controle", ligne: right.line.id, lignes: peers.map(p => p === next ? right.line.id : p.line.id),
         impactHtCentimes: grossDifference(right.line.qty, delta),
-        constat: right.scope + " · " + peers.map(label).join(" → ") + "\n" +
+        constat: right.scope + " - " + peers.map(label).join(" → ") + "\n" +
           label(left) + " → " + label(right) + " (" + variation + "). " +
           (delta < 0 ? "Le PU baisse quand le diamètre augmente." : "La hausse atteint le seuil de 50 %.") +
           (right.line.qty ? " Écart indicatif avant remise sur " + figure(right.line.qty) + " " + right.unit +
@@ -86,11 +86,11 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
     const missingRate = missingRates.has(line.id);
     const withoutPrice = line.status === "not_priced" || (line.priced && (isLineWithoutPrice(item) || !line.pu));
     if (missingRate || withoutPrice) {
-      const card: Card = { titre: (missingRate ? "Taux horaire manquant" : "Prix manquant ou nul") + " · " + line.name,
+      const card: Card = { titre: (missingRate ? "Taux horaire manquant" : "Prix manquant ou nul") + " - " + line.name,
         ligne: line.id, niveau: "alerte",
         constat: [(line.qty == null ? "Quantité absente" : figure(line.qty) + " " + line.unit),
-          "PU HT " + amount(line.pu), path(item).join(" › ")].filter(Boolean).join(" · ") +
-          (missingRate ? ". Complétez le taux de main-d’œuvre avant de comparer ce prix." :
+          "PU HT " + amount(line.pu), path(item).join(" › ")].filter(Boolean).join(" - ") +
+          (missingRate ? ". Complétez le taux de main-d'œuvre avant de comparer ce prix." :
             line.qty === 0 ? ". Confirmez la quantité ou le statut du poste." : ". Vérifiez le prix ou le statut.") };
       cards.push(card);
       if (withoutPrice && line.qty === 0) prices.set(card, "zero");
@@ -106,20 +106,20 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
         : lineNatureExpectsLabor(nature) && !(Number(line.cadence) > 0) ? "Temps de pose manquant" : null;
       if (missing) {
         incomplete.add(line.id);
-        cards.push({ titre: missing + " · " + line.name, ligne: line.id, niveau: "alerte",
-          constat: ESTIMATE_LINE_NATURE_LABELS[nature] + " · PU HT incomplet. Vérifiez la nature du poste et complétez le chiffrage." });
+        cards.push({ titre: missing + " - " + line.name, ligne: line.id, niveau: "alerte",
+          constat: ESTIMATE_LINE_NATURE_LABELS[nature] + " - PU HT incomplet. Vérifiez la nature du poste et complétez le chiffrage." });
         continue;
       }
     }
     if (item.pu_ht_cents !== line.pu || item.line_total_ht_cents !== line.net) {
-      cards.push({ titre: "Montant HT à rapprocher · " + line.name, ligne: line.id, niveau: "alerte",
+      cards.push({ titre: "Montant HT à rapprocher - " + line.name, ligne: line.id, niveau: "alerte",
         constat: "PU HT enregistré " + amount(item.pu_ht_cents) + ", recalculé " + amount(line.pu) +
           ". Pour " + (line.qty ?? "?") + " " + line.unit + ", brut " + amount(line.gross) +
           ", net recalculé " + amount(line.net) + ", net enregistré " + amount(item.line_total_ht_cents) + ".",
         impactHtCentimes: item.line_total_ht_cents == null || line.net == null ? undefined : Math.abs(item.line_total_ht_cents - line.net) });
     }
     if (line.net != null && line.cost != null && line.cost > line.net) cards.push({
-      titre: "Vente sous le déboursé · " + line.name, niveau: "alerte", ligne: line.id,
+      titre: "Vente sous le déboursé - " + line.name, niveau: "alerte", ligne: line.id,
       constat: "Vente nette HT " + money(line.net) + " pour " + money(line.cost) + " de déboursé.",
       impactHtCentimes: line.cost - line.net,
     });
@@ -130,7 +130,7 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
   for (const group of duplicates.values()) {
     if (group.length < 2) continue;
     const first = group[0];
-    cards.push({ titre: "Doublon possible · " + first.name, niveau: "controle", ligne: first.id,
+    cards.push({ titre: "Doublon possible - " + first.name, niveau: "controle", ligne: first.id,
       lignes: group.slice(0, 24).map(l => l.id),
       constat: group.length + " lignes de " + first.qty + " " + first.unit + " dans la même rubrique. Vérifiez le cumul et les variantes." });
     related.set(cards.at(-1)!, group.map(l => l.id));
@@ -141,9 +141,9 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
   const gapCards = new Map<PriceGap, Card>();
   for (const gap of gaps) {
     const rows = gap.occurrences.slice(0, 24);
-    const card: Card = { titre: "PU différents à DN identique · " + gap.title, niveau: "controle", ligne: rows[0].id,
-      lignes: rows.map(r => r.id), constat: gap.occurrences.length + " lignes · " +
-        rows.map(r => [r.path.at(-1), money(r.cents) + "/" + gap.unit].filter(Boolean).join(" · ")).join(" / ") };
+    const card: Card = { titre: "PU différents à DN identique - " + gap.title, niveau: "controle", ligne: rows[0].id,
+      lignes: rows.map(r => r.id), constat: gap.occurrences.length + " lignes - " +
+        rows.map(r => [r.path.at(-1), money(r.cents) + "/" + gap.unit].filter(Boolean).join(" - ")).join(" / ") };
     cards.push(card);
     gapCards.set(gap, card);
     related.set(card, gap.occurrences.map(row => row.id));
@@ -155,10 +155,10 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
     ambiguous += checked.ambiguous;
     outside += checked.outside;
   }
-  const checks = [lines.length + " lignes examinées · prix, cumuls possibles et montants HT avec les remises du devis.",
-    pairs + " paires de DN voisins sur " + (points.length - outside) + " lignes comparées · toute baisse et toute hausse d’au moins 50 % du PU HT avant remise.",
+  const checks = [lines.length + " lignes examinées - prix, cumuls possibles et montants HT avec les remises du devis.",
+    pairs + " paires de DN voisins sur " + (points.length - outside) + " lignes comparées - toute baisse et toute hausse d'au moins 50 % du PU HT avant remise.",
     "Même prestation, matière, caractéristiques, unité et conditions de pose ou de transport renseignées. Un Ø seul ne donne pas le DN."];
-  for (const [reason, count] of excluded) notes.push(count + " ligne(s) à DN non comparables · " + reason + ".");
+  for (const [reason, count] of excluded) notes.push(count + " ligne(s) à DN non comparables - " + reason + ".");
   if (ambiguous) notes.push(ambiguous + " DN à plusieurs prix. Aucune progression déduite à partir de ces prix.");
   if (outside) notes.push(outside + " ligne(s) sans autre diamètre comparable à prix unique.");
   if (incomplete.size > missingRates.size) notes.push("Coût de fourniture ou temps de pose manquant. Le prix calculé est incomplet. Les lignes concernées sont exclues des comparaisons de prix.");

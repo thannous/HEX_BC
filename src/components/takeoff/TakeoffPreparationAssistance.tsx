@@ -100,7 +100,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
   }
 
   function sources(ids: string[]) {
-    return ids.map((sourceId) => draft.sources.find((source) => source.document_id === sourceId)?.document_name ?? "Source à revoir").join(" · ") || "Aucune source établie";
+    return ids.map((sourceId) => draft.sources.find((source) => source.document_id === sourceId)?.document_name ?? "Source à revoir").join(" - ") || "Aucune source établie";
   }
 
   function addExclusion() {
@@ -115,7 +115,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
       ...draft.scope, exclusions: [...draft.scope.exclusions, value], confirmed: false,
     });
     if (!scope.success) {
-      setManualNotice("Impossible d’ajouter cette exclusion. Vérifiez la taille de la liste des exclusions.");
+      setManualNotice("Impossible d'ajouter cette exclusion. Vérifiez la taille de la liste des exclusions.");
       return;
     }
     const next = { ...draft, scope: scope.data };
@@ -131,12 +131,12 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
 
   const display = (proposal: Assistance["proposals"][number]) => (proposal.field === "objective"
     ? proposal.values.map((value) => value in TAKEOFF_PREPARATION_OBJECTIVES ? TAKEOFF_PREPARATION_OBJECTIVES[value as keyof typeof TAKEOFF_PREPARATION_OBJECTIVES] : value)
-    : proposal.values).join(" · ");
+    : proposal.values).join(" - ");
   const found = result !== null && (result.proposals.length > 0 || result.questions.length > 0);
 
   return <section aria-labelledby={`${id}-title`} className="takeoff-prep-assist">
     <h3 id={`${id}-title`} className="sr-only">Assistance au cadrage</h3>
-    <label className="grid gap-1 text-sm"><span className="font-medium">{draft.scope.instruction ? "Précision pour l’assistant" : "Consigne pour le métré"}</span>
+    <label className="grid gap-1 text-sm"><span className="font-medium">{draft.scope.instruction ? "Précision pour l'assistant" : "Consigne pour le métré"}</span>
       <Textarea maxLength={2000} value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Ex. Pas de locaux techniques."
         disabled={disabled || busy} className="min-h-20 px-4 py-2" /></label>
     {offer && <p className="text-sm text-muted-foreground">{offer.notice}</p>}
@@ -151,7 +151,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
         disabled={disabled || busy} placeholder="Ex. Locaux techniques" onChange={(event) => setEditingExclusion({ ...exclusionEditor, text: event.target.value })}
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addExclusion(); } }} /></label>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" className={TOUCH} onClick={addExclusion} disabled={disabled || busy || !exclusionEditor.text.trim()}>Ajouter l’exclusion au métré</Button>
+        <Button type="button" size="sm" className={TOUCH} onClick={addExclusion} disabled={disabled || busy || !exclusionEditor.text.trim()}>Ajouter l&apos;exclusion au métré</Button>
         <Button type="button" size="sm" variant="ghost" className={TOUCH} onClick={() => setEditingExclusion(null)}>Annuler</Button>
       </div>
     </div>}
@@ -162,7 +162,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
         {result.status !== "available" ? <p className={result.status === "failed" ? "text-xs text-warning" : "text-xs text-muted-foreground"}>
           {result.message} <Link href="/dashboard/profile" className={`text-primary underline ${TOUCH_TEXT}`}>Mon profil</Link>
         </p> : result.capabilities.writing.billing && <p className="text-xs text-muted-foreground">{WRITING_BILLING[result.capabilities.writing.billing]}</p>}
-        {stale && found && <p className="text-xs text-warning">Consigne ou cadrage modifié : relancez l’analyse.</p>}
+        {stale && found && <p className="text-xs text-warning">Consigne ou cadrage modifié : relancez l&apos;analyse.</p>}
         {!stale && !found && result.status === "available" && !manualNotice && <p className="text-xs text-muted-foreground">
           {submittedInstruction ? "Aucune proposition pour cette consigne." : "Aucune proposition de cadrage."}</p>}
         {!stale && result.proposals.length > 0 && <ul aria-label="Propositions de cadrage" className="grid gap-2">
@@ -172,7 +172,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
             const next = applyTakeoffPreparationProposal(draft, proposal);
             const label = display(proposal);
             return <li key={proposal.id} className="grid gap-2 rounded-control border border-border bg-surface px-4 py-2 text-sm">
-              <p className="wrap-anywhere"><span className="text-muted-foreground">{FIELD_LABELS[proposal.field]} · </span><span className="font-medium">{label}</span></p>
+              <p className="wrap-anywhere"><span className="text-muted-foreground">{FIELD_LABELS[proposal.field]} - </span><span className="font-medium">{label}</span></p>
               {applied ? <p className="text-xs text-success">Ajouté</p> : <div className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" className={TOUCH} aria-label={`Ajouter « ${label} »`} disabled={disabled || next === draft} onClick={() => adopt(proposal.id, next)}>Ajouter</Button>
                 {exclusion && proposal.values.length === 1 && <Button type="button" size="sm" variant="ghost" className={TOUCH} aria-label={`Corriger « ${label} »`}
@@ -201,7 +201,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
           <ul aria-label="Propositions de classement des pièces" className="mt-2 grid gap-2">
             {result.decisions.document_classifications.map((classification) => <li key={classification.document_id} className="grid">
               <span className="min-w-0 wrap-anywhere">{sources([classification.document_id])}</span>
-              <span className="text-xs text-muted-foreground">{classification.status === "proposed" && classification.document_kind ? `${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[classification.document_kind]} · À confirmer` : "À classer"}</span>
+              <span className="text-xs text-muted-foreground">{classification.status === "proposed" && classification.document_kind ? `${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[classification.document_kind]} - À confirmer` : "À classer"}</span>
             </li>)}
           </ul>
         </Disclosure>}

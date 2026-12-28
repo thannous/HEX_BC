@@ -40,7 +40,7 @@ describe("Supprimer un poste ajouté à la main", () => {
     await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
     await removeButton.click();
     await expect(confirmation).toBeVisible();
-    await expect(confirmation.getByText("Retirez d’abord la quantité retenue.", { exact: true })).toBeVisible();
+    await expect(confirmation.getByText("Retirez d'abord la quantité retenue.", { exact: true })).toBeVisible();
     await expect(confirmation.getByRole("button", "Supprimer", { exact: true })).toBeDisabled();
     await confirmation.getByRole("button", "Garder ce poste", { exact: true }).click();
     await expect(confirmation).toHaveCount(0);
@@ -50,7 +50,7 @@ describe("Supprimer un poste ajouté à la main", () => {
     await expect(evidence.getByRole("heading", LABELS[1], { exact: true })).toBeVisible();
     await removeButton.click();
     await expect(confirmation.getByText("« Vanne DN32 (fictive) » sera retiré de la liste des postes.", { exact: false })).toBeVisible();
-    await expect(confirmation.getByText("Aucun tracé ni repère n’est rattaché à ce poste.", { exact: true })).toBeVisible();
+    await expect(confirmation.getByText("Aucun tracé ni repère n'est rattaché à ce poste.", { exact: true })).toBeVisible();
     const shot = await app.screenshot("poste-suppression-confirmation");
     await confirmation.getByRole("button", "Supprimer", { exact: true }).click();
     await expect(confirmation).toHaveCount(0);

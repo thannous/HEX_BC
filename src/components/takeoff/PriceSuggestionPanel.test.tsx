@@ -143,11 +143,11 @@ describe("PriceSuggestionPanel write recovery and scope", () => {
     const user = userEvent.setup();
     const input = props();
     vi.mocked(ensureTakeoffApplyDraftLock).mockResolvedValueOnce({
-      acquired: false, shouldRelease: false, errorMessage: "Le serveur n’a pas répondu à temps.", acquireAttempted: true, acquisition: 4,
+      acquired: false, shouldRelease: false, errorMessage: "Le serveur n'a pas répondu à temps.", acquireAttempted: true, acquisition: 4,
     });
     render(<PriceSuggestionPanel {...input} />);
     await selectTarget(user);
-    await screen.findByText("Le serveur n’a pas répondu à temps.");
+    await screen.findByText("Le serveur n'a pas répondu à temps.");
     expect(reviewTakeoffPriceSuggestion).not.toHaveBeenCalled();
     expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION, { acquisition: 4 });
     await user.click(screen.getByRole("button", { name: "Fermer" }));

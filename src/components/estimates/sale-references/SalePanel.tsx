@@ -63,7 +63,7 @@ export default function SalePanel(props: Props) {
         </SheetDescription>
       </SheetHeader>
       <div className="grid gap-4 p-4">
-        {!subject ? <p role="status">Vérifiez le lien au catalogue, l’unité, la quantité et les composants chiffrés de cette ligne.</p>
+        {!subject ? <p role="status">Vérifiez le lien au catalogue, l&apos;unité, la quantité et les composants chiffrés de cette ligne.</p>
           : result === undefined ? <p role="status">Recherche des prix…</p>
           : !current ? <div className="grid gap-2"><p role="alert">Historique indisponible. Vérifiez que le devis est enregistré.</p>
             <Button type="button" variant="outline" onClick={refresh}>Réessayer</Button></div>
@@ -115,7 +115,7 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
   return <>
     {saved && <p role="status">Référence enregistrée. Le devis reste inchangé.</p>}
     <div className="flex flex-wrap items-center justify-between gap-2">
-      {incomplete ? <Badge variant="warning"><CircleAlert /> Coût incomplet</Badge> : <Badge>Déboursé · {money(cost)}</Badge>}
+      {incomplete ? <Badge variant="warning"><CircleAlert /> Coût incomplet</Badge> : <Badge>Déboursé - {money(cost)}</Badge>}
       <NativeSelect size="sm" wrapperClassName="w-auto" aria-label="Filtrer les références" disabled={busy} value={filter}
         onChange={e => { choose(); setFilter(e.target.value); }}>
         <option value="">Toutes</option>
@@ -123,7 +123,7 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
       </NativeSelect>
     </div>
     <div className="grid gap-1">
-      <h3 className="mb-1 font-semibold">Références · PU HT avant remise</h3>
+      <h3 className="mb-1 font-semibold">Références - PU HT avant remise</h3>
       {result.partial && <p role="status" className="text-warning">Recherche partielle.{!result.canRecord && " Saisie indisponible."}</p>}
       {!rows.length && <p className="text-muted-foreground">Aucune référence disponible pour cette sélection.</p>}
       <RecentSales key={filter} rows={rows} onPage={() => choose()}>{row => {
@@ -138,7 +138,7 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
               <span className="block truncate">{row.project}</span>
               <span className="flex flex-wrap items-center gap-1 text-xs font-normal text-muted-foreground">
                 {row.visibility === "personal" && <LockKeyhole className="size-3" />}
-                {frenchDateOnly(row.date)} · {QUANTITY_FORMAT.format(row.quantity)} {displayUnit(row.unit)}
+                {frenchDateOnly(row.date)} - {QUANTITY_FORMAT.format(row.quantity)} {displayUnit(row.unit)}
               </span>
             </span>
             <span className="grid max-w-[50%] justify-items-end gap-1 text-right tabular-nums wrap-anywhere">{money(row.cents)} / {displayUnit(row.unit)}
@@ -150,7 +150,7 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
           </Button>
           {active && <div className="grid gap-1 px-2 pb-2 text-xs wrap-anywhere">
             {row.link ? <a href={row.link} className="underline" target="_blank" rel="noreferrer">{row.source}</a>
-              : <span>Saisie · {row.visibility === "personal" ? "Moi uniquement" : "Entreprise"} · {row.source}</span>}
+              : <span>Saisie - {row.visibility === "personal" ? "Moi uniquement" : "Entreprise"} - {row.source}</span>}
             <span>{row.note}</span>
             {!row.comparable && <span className="text-warning">Unité, composition ou pose différentes ou non confirmées : consultation seule.</span>}
           </div>}
@@ -161,12 +161,12 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
       <div className="flex justify-between gap-2">
         <div>Quantité du devis<strong className="block">{QUANTITY_FORMAT.format(subject.quantity)} {displayUnit(subject.unit)}</strong></div>
         <div className="text-right">Total HT simulé<strong className="block text-xl tabular-nums" aria-live="polite">
-          {selected?.comparable && total ? money(total) : "—"}</strong></div>
+          {selected?.comparable && total ? money(total) : "-"}</strong></div>
       </div>
       {incomplete && <span className="text-xs text-muted-foreground">Marge inconnue</span>}
       {selected?.comparable && total && cost > total && <p className="text-warning">Vente inférieure aux coûts connus.</p>}
       {formula ? <p>PU calculé par une formule : modifiez-la dans la grille.</p> :
-        !available ? <p>Attendez le calcul de la ligne avant d’appliquer un prix.</p> :
+        !available ? <p>Attendez le calcul de la ligne avant d&apos;appliquer un prix.</p> :
         selected?.comparable && !patches && <p>Répartition impossible. Vérifiez les quantités et les PU des composants.</p>}
       {error && <p role="alert">Modification refusée. Rouvrez les prix de vente.</p>}
       {confirm ? <>

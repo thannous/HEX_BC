@@ -86,7 +86,7 @@ function PrintedScaleNotice({ previous, current }: { previous: PDFPageProxy; cur
       }));
       if (!active || new Set(ratios.flat()).size < 2) return;
       const label = (values: number[]) => values.length ? values.map(n => "1:" + n).join(", ") : "indéterminée";
-      setNotice("Échelles imprimées à vérifier · " + label(ratios[0]) + " → " + label(ratios[1]) +
+      setNotice("Échelles imprimées à vérifier - " + label(ratios[0]) + " → " + label(ratios[1]) +
         ". Placez les deux repères dans la même vue. Le calage visuel ne valide pas les longueurs des autres zones.");
     }
     void read().catch(() => undefined);
@@ -114,7 +114,7 @@ export function PlanPdfComparison({ previous, current, transfer, review }: { pre
     {ready && old.pdfPage && next.pdfPage && <PrintedScaleNotice key={[previous.url, before, current.url, after].join("/")}
       previous={old.pdfPage} current={next.pdfPage} />}
     <canvas hidden ref={oldCanvas} /><canvas hidden ref={newCanvas} />
-    {old.currentFailure || next.currentFailure ? <p role="alert">Impossible d’ouvrir le PDF de {old.currentFailure ? previous.label : current.label}.</p>
+    {old.currentFailure || next.currentFailure ? <p role="alert">Impossible d&apos;ouvrir le PDF de {old.currentFailure ? previous.label : current.label}.</p>
       : ready && oldCanvas.current && newCanvas.current
         ? <RevisionOverlay key={[previous.url, before, current.url, after].join("/")} older={oldCanvas.current} newer={newCanvas.current}
           matched={!!sameFrame(old.geometry, next.geometry)}
@@ -132,7 +132,7 @@ export function PlanPdfSingle({ pdf, page, onPage, onConfirm, framing }: {
   const read = useRevision(pdf, page, canvas);
   return <div className="grid gap-4">
     <PageNumber label={pdf.label} value={page} total={read.pageCount} set={onPage} />
-    {read.currentFailure ? <p role="alert">Impossible d’ouvrir le PDF de {pdf.label}.</p>
+    {read.currentFailure ? <p role="alert">Impossible d&apos;ouvrir le PDF de {pdf.label}.</p>
       : !read.painted ? <p role="status">Lecture de la page…</p> : null}
     <PlanViewport label={pdf.label} framing={framing && { ...framing, ready: read.painted }}>
       <canvas hidden={!read.painted} ref={canvas} role="img" aria-label={pdf.label} className="h-auto! w-full!" />
@@ -250,7 +250,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
           {manual}
           {matched && <Button size="sm" variant="ghost" onClick={() => {
             setPlaced(null); reset(); setMode("diff");
-          }}>Revenir aux cadres d’origine</Button>}
+          }}>Revenir aux cadres d&apos;origine</Button>}
         </> : !hasAlignment ? <>{auto}{manual}</> : null}
       {!awaitingDecision && result && (review?.confirmed || (!review && search.status === "confirmed")) &&
         <p role="status" className="font-medium text-success">{review ? "Pages et calage confirmés." : "Calage confirmé pour ces deux pages."}</p>}
@@ -269,14 +269,14 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <p role="status">{error ? null : result ? result.zones.length ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution." : "Comparaison en cours…"}</p>
         {transformed && <span className="text-muted-foreground">
-          {registrationNumber.format(Math.atan2(matrix[1], matrix[0]) * 180 / Math.PI)}° · {registrationNumber.format(Math.hypot(matrix[0], matrix[1]) * 100)} % · {raw ? "Écarts bruts" : "Bords atténués"}
+          {registrationNumber.format(Math.atan2(matrix[1], matrix[0]) * 180 / Math.PI)}° - {registrationNumber.format(Math.hypot(matrix[0], matrix[1]) * 100)} % - {raw ? "Écarts bruts" : "Bords atténués"}
         </span>}
       </div>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span><span className="font-semibold text-success">Vert</span> · ajouté</span>
-        <span><span className="font-semibold text-brand-orange">Orange</span> · retiré</span>
-        <span><span className="font-semibold text-violet">Violet</span> · couleur modifiée</span>
-        <span>Gris · commun</span>
+        <span><span className="font-semibold text-success">Vert</span> - ajouté</span>
+        <span><span className="font-semibold text-brand-orange">Orange</span> - retiré</span>
+        <span><span className="font-semibold text-violet">Violet</span> - couleur modifiée</span>
+        <span>Gris - commun</span>
       </p>
     </>}
     {error && <p role="alert">{error}</p>}
@@ -303,7 +303,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
       {result.zones.map(zone => <Button key={`${zone.row}-${zone.column}`} size="sm" variant="outline" aria-pressed={selectedZone === zone}
         onClick={() => setSelectedZone(selectedZone === zone ? null : zone)}>
         {[["Haut gauche", "Haut centre", "Haut droit"], ["Milieu gauche", "Centre", "Milieu droit"], ["Bas gauche", "Bas centre", "Bas droit"]][zone.row][zone.column]}
-        {" · "}{[zone.additions && "ajout", zone.removals && "retrait", zone.recolored && "couleur"].filter(Boolean).join(", ")}
+        {" - "}{[zone.additions && "ajout", zone.removals && "retrait", zone.recolored && "couleur"].filter(Boolean).join(", ")}
       </Button>)}
     </fieldset>
     </Disclosure>}
@@ -312,7 +312,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
     {!anchors && hasAlignment && search.status !== "working" && search.status !== "unavailable" &&
       <Disclosure label="Réglages du calage" contentClassName="grid gap-2 pt-2">
         {shown === "diff" && transformed && <p className="text-muted-foreground">
-          La rotation et la taille ne changent que l’affichage. Les écarts bruts incluent les décalages d’un pixel au bord des traits.
+          La rotation et la taille ne changent que l&apos;affichage. Les écarts bruts incluent les décalages d&apos;un pixel au bord des traits.
         </p>}
         <div className="flex flex-wrap gap-2">
           {visibleAnchors && shown === "diff" && <Button size="sm" variant="outline" aria-pressed={showLandmarks}
@@ -337,8 +337,8 @@ export function PlanRevisionComparison({ projectId, documentId, name, notice, ca
 }) {
   const [open, setOpen] = useState(false);
   const versionOnly = notice.kind === "dalux_version";
-  const caption = (name: string, index: string, version?: string) => name + (versionOnly ? "" : " · indice " + index)
-    + (version ? " · version Dalux " + version : "");
+  const caption = (name: string, index: string, version?: string) => name + (versionOnly ? "" : " - indice " + index)
+    + (version ? " - version Dalux " + version : "");
   const [selectedId,setSelectedId]=useState(notice.previousDocumentId);
   const copies=[{documentId:notice.previousDocumentId,name:notice.previousName,revision:notice.previousRevision,version:notice.dalux?.previousVersion},...(notice.previousCopies??[])];
   const selected=copies.find(copy=>copy.documentId===selectedId)??copies[0];
@@ -347,7 +347,7 @@ export function PlanRevisionComparison({ projectId, documentId, name, notice, ca
     <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{title}</Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent size="plan" className="overflow-auto"><DialogHeader><DialogTitle>{title}</DialogTitle>
-        <DialogDescription className="sr-only">Superposition des deux PDF déposés dans l’affaire.</DialogDescription></DialogHeader>
+        <DialogDescription className="sr-only">Superposition des deux PDF déposés dans l&apos;affaire.</DialogDescription></DialogHeader>
         {copies.length>1&&<label>Plan de référence<NativeSelect value={selected.documentId} onChange={event=>setSelectedId(event.target.value)}>{copies.map(copy=><option value={copy.documentId} key={copy.documentId}>{caption(copy.name,copy.revision,copy.version)}</option>)}</NativeSelect></label>}
         {open && <PlanPdfComparison key={selected.documentId} previous={{ label: caption(selected.name, selected.revision, selected.version),
           url: affaireIntakeFileUrl(projectId, selected.documentId, "preview") }}

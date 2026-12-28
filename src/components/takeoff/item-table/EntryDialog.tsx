@@ -92,6 +92,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
   const proposedById = useId();
   const noteId = useId();
   const [category, setCategory] = useState<QuantityEntryCategory | "">(dpgf ? "dpgf_cctp" : surveyNote ? "documented_calculation" : start?.category ?? "");
+  // The database verifies this literal against the DPGF proposal. Only the read-only display changes.
   const provenance = dpgf?.reference ? "Source DPGF · " + dpgf.reference : "Source DPGF";
   const [note, setNote] = useState(dpgf ? provenance : surveyNote ?? start?.note ?? "");
   const text = noteText(note);
@@ -124,7 +125,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
     setBusy(true);
     let batch: EntryBatch = pending ?? {
       rows: rows.map(({ item, key, value }) => ({ id: value.line.itemId, label: value.line.label, quantity: value.quantity, unit: value.unit,
-        destination: key === "affaire" ? "Toute l’affaire" : item.plans.find(p => p.key === key)?.name ?? "Brouillon sans portée",
+        destination: key === "affaire" ? "Toute l'affaire" : item.plans.find(p => p.key === key)?.name ?? "Brouillon sans portée",
         state: "Non envoyé" })),
       remaining: groupEntryCommands(rows.flatMap(({ destination, value }) =>
         destination ? [{ destination, quantity: value.quantity, unit: value.unit }] : []), entry!)
@@ -170,9 +171,9 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
             <option value="">Choisir une portée…</option>
             {plans.map(plan => <option key={plan.key} value={plan.key}>{plan.name}</option>)}
             {canSplit && <option value="individual">Chaque valeur sur son plan</option>}
-            <option value="affaire" disabled={!canEnterWhole}>Total de toute l’affaire</option>
+            <option value="affaire" disabled={!canEnterWhole}>Total de toute l&apos;affaire</option>
           </NativeSelect>
-          {embedded && selected === "affaire" && <FieldDescription>Ce total reste à l’échelle de l’affaire.</FieldDescription>}
+          {embedded && selected === "affaire" && <FieldDescription>Ce total reste à l&apos;échelle de l&apos;affaire.</FieldDescription>}
           {embedded && readingScopes && <FieldDescription role="status">Lecture des portées…</FieldDescription>}
           {loadError && <FieldDescription role="alert">{loadError}</FieldDescription>}
         </Field>
@@ -196,17 +197,17 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
                 <NativeSelect id={scopeId + id} value={row.key} onChange={e => setPerItem({ ...perItem, [id]: e.target.value })}>
                   <option value="">Choisir…</option>
                   {row.eligible.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}
-                  {!row.eligible.length && (row.item.wholeEligible ? <option value="affaire">Total de toute l’affaire</option>
+                  {!row.eligible.length && (row.item.wholeEligible ? <option value="affaire">Total de toute l&apos;affaire</option>
                     : <option value="draft">Garder cette valeur en brouillon</option>)}
                 </NativeSelect>
                 {!row.eligible.length && !row.item.wholeEligible && <FieldDescription>Aucune portée admissible pour ce poste.</FieldDescription>}
               </Field>}
-              {ineligible.map(p => <p key={p.key}>{p.name} · {p.reason ?? "Plan non admissible"}</p>)}
-            {existing && <p>La saisie en place sera remplacée, avec sa catégorie et sa note : {formatEntryQuantity(existing.quantity, existing.unit)} · {QUANTITY_ENTRY_CATEGORIES[existing.category]} · {existing.author}, le {date.format(new Date(existing.at))}{existing.note && <> · <BimSurveyEvidenceLink projectId={projectId} note={existing.note} /></>}</p>}
+              {ineligible.map(p => <p key={p.key}>{p.name} - {p.reason ?? "Plan non admissible"}</p>)}
+            {existing && <p>La saisie en place sera remplacée, avec sa catégorie et sa note : {formatEntryQuantity(existing.quantity, existing.unit)} - {QUANTITY_ENTRY_CATEGORIES[existing.category]} - {existing.author}, le {date.format(new Date(existing.at))}{existing.note && <> - <BimSurveyEvidenceLink projectId={projectId} note={existing.note} /></>}</p>}
               {replacesVertical && <p>{part
                 ? `Ce total remplace aussi la part des liaisons verticales (${formatEntryQuantity(part.quantity, part.unit)}) : elle ne sera plus comptée.`
                 : "Si ce poste porte une part de liaisons verticales, ce total la remplace aussi : elle ne sera plus comptée."}</p>}
-              {keepsWhole && <p>Le total de l’affaire garde la priorité : ce poste ne part qu’une fois ce total rattaché à un plan ou retiré.</p>}
+              {keepsWhole && <p>Le total de l&apos;affaire garde la priorité : ce poste ne part qu&apos;une fois ce total rattaché à un plan ou retiré.</p>}
             </li>;
           })}
         </ul>
@@ -222,10 +223,10 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
         </Field>
         {surveyNote ? <p><BimSurveyEvidenceLink projectId={projectId} note={surveyNote} /></p> : <Field>
           <FieldLabel htmlFor={noteId}>{category === "hypothesis" ? "Ce qui est supposé (obligatoire)" : "Note (facultative)"}</FieldLabel>
-          <Textarea id={noteId} rows={2} value={note} maxLength={2000} required={category === "hypothesis"}
+          <Textarea id={noteId} rows={2} value={dpgf ? note.replace(/^Source DPGF · /, "Source DPGF - ") : note} maxLength={2000} required={category === "hypothesis"}
             readOnly={!!dpgf || !!fixedPlan} onChange={e => setNote(e.target.value)} />
           {!dpgf && category === "hypothesis" && <FieldDescription>
-            {`${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères. Une hypothèse saisie ne compte qu’une fois incluse${seen.length > 1 ? ", poste par poste" : ""}.`}
+            {`${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères. Une hypothèse saisie ne compte qu'une fois incluse${seen.length > 1 ? ", poste par poste" : ""}.`}
           </FieldDescription>}
           {!dpgf && category !== "hypothesis" && seen.length > 1 && <FieldDescription>
             Cette note sera écrite sur chaque poste.
@@ -260,7 +261,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
     <DialogContent size="md">
       <DialogHeader>
         <DialogTitle>Enregistrer les quantités saisies</DialogTitle>
-        <DialogDescription>{formatItemCount(pending?.rows.length ?? seen.length, "valeur", "valeurs")}. Un total pour toute l’affaire ne part avec aucun plan.</DialogDescription>
+        <DialogDescription>{formatItemCount(pending?.rows.length ?? seen.length, "valeur", "valeurs")}. Un total pour toute l&apos;affaire ne part avec aucun plan.</DialogDescription>
       </DialogHeader>
       {fields}
       <DialogFooter>

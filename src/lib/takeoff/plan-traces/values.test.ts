@@ -70,7 +70,7 @@ describe("the value of a tracé", () => {
   it("says it rests on a scale posed by hand", () => {
     const hand: PlanTraceHandScale = { from: at(100, 700), to: at(300, 700), length: (200 * MM_PER_POINT * 50) / 1000, unit: "m" };
     const value = planTraceValue(run, { scale: null, hand, size })!;
-    expect(describePlanTraceValue(value)).toBe("50,00 m, échelle posée à la main · 1/50");
+    expect(describePlanTraceValue(value)).toBe("50,00 m, échelle posée à la main - 1/50");
   });
 
   it("follows a stroke in progress at the scale asked at its start", () => {
@@ -93,7 +93,7 @@ describe("the sum of a set of tracés", () => {
   it("says when it mixes scales of different provenance, and which", () => {
     const sum = sumPlanTraceValues([page, hand]);
     expect(sum).toMatchObject({ mixed: true });
-    expect((sum as { note: string }).note).toMatch(/^Somme de mesures à des échelles différentes : page vérifiée · 1\/50 ; échelle posée à la main/);
+    expect((sum as { note: string }).note).toMatch(/^Somme de mesures à des échelles différentes : page vérifiée - 1\/50 ; échelle posée à la main/);
   });
 
   it("leaves out and counts the tracés without value", () => {

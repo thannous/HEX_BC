@@ -55,7 +55,7 @@ export function useVerticalLinksCounts(projectId: string, enabled: boolean) {
 
 type Loaded = { register: StoredVerticalRegister; qualifiers: PosteVerticalQualifiers };
 
-const READ_FAILED = "Impossible de lire les liaisons verticales de l’affaire.";
+const READ_FAILED = "Impossible de lire les liaisons verticales de l'affaire.";
 
 /** The scope a command names: the affaire, a gaine by its identifier, or « hors gaine ». */
 const commandScope = (scope: RubricScope): Extract<PosteVerticalPartCommand, { gesture: "set" }>["scope"] | null =>
@@ -176,7 +176,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
       if (live.current) onWritten(result);
     } catch (error) {
       if (!live.current) return;
-      const message = userErrorMessage(error, "Impossible d’enregistrer les liaisons verticales du poste.");
+      const message = userErrorMessage(error, "Impossible d'enregistrer les liaisons verticales du poste.");
       if (message !== SAY.refusals.stale && message !== SAY.refusals.posteChanged) {
         setProblem(message);
         return;
@@ -206,7 +206,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
 
   const figure = (value: number) => {
     const quantity = rubricQuantity(value, shownMeasure, poste.unit);
-    return quantity === null ? "—" : formatRubricQuantity(quantity, shownMeasure, poste.unit);
+    return quantity === null ? "-" : formatRubricQuantity(quantity, shownMeasure, poste.unit);
   };
   const measureWord = shownMeasure === "length" ? "longueur" : "dalles traversées";
   const shown = facts ? formatRubricQuantity(facts.quantity, facts.measure, facts.unit) : null;
@@ -218,7 +218,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
           <DialogTitle id={titleId}>{SAY.title}</DialogTitle>
           <DialogDescription>
             « {label} » : {shownMeasure === "length" ? "la longueur" : "les dalles traversées"} des lignes cochées, en {poste.unit.trim()}.
-            {shownMeasure === "length" ? " Elle s’ajoute" : " Elles s’ajoutent"} aux mesures des plans dans le total du poste.
+            {shownMeasure === "length" ? " Elle s'ajoute" : " Elles s'ajoutent"} aux mesures des plans dans le total du poste.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -249,7 +249,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
                 <ul className="flex flex-col divide-y divide-border-subtle border-y border-border-subtle">
                   {lines.map((line) => {
                     const leftOut = shownMeasure === "length" ? line.left_out_of_length : line.left_out_of_slabs;
-                    const name = `${line.nature} · ${line.material} · ${line.diameter}`;
+                    const name = `${line.nature} - ${line.material} - ${line.diameter}`;
                     return (
                       <li key={line.key}>
                         <label className="flex min-h-11 cursor-pointer items-center gap-2 py-2">
@@ -259,7 +259,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
                             <span className="block font-medium">{name}</span>
                             <span className="block text-xs text-foreground-secondary">
                               {plural(line.verticalKeys.size, "liaison", "liaisons")}
-                              {leftOut ? <span className="text-warning"> · {plural(leftOut, "tronçon à compléter", "tronçons à compléter")}</span> : null}
+                              {leftOut ? <span className="text-warning"> - {plural(leftOut, "tronçon à compléter", "tronçons à compléter")}</span> : null}
                             </span>
                           </span>
                           <span className="typo-data shrink-0">{figure(shownMeasure === "length" ? line.length_m : line.slabs)}</span>
@@ -271,7 +271,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
               </fieldset>
               <p className="font-medium" aria-live="polite" data-testid="poste-liaisons-total">
                 {selection.lines.length
-                  ? `Total : ${figure(selection.total)} · ${plural(selection.verticals, "verticale", "verticales")}`
+                  ? `Total : ${figure(selection.total)} - ${plural(selection.verticals, "verticale", "verticales")}`
                   : `Aucune ligne cochée : rien à ajouter en ${measureWord}.`}
               </p>
               {selection.leftOut > 0 ? (
@@ -441,9 +441,9 @@ export function PosteVerticalPartSection({ projectId, itemId, line, wholeAffaire
       data-testid="poste-liaisons-part">
       <p className="text-sm">
         <span className="font-medium">Liaisons verticales</span>
-        {" · "}<span className="typo-data">{formatRubricQuantity(active.quantity, active.measure, active.unit)}</span>
-        {" · "}{plural(active.verticals, "verticale", "verticales")} ({partSelectionText(active)})
-        {" · "}rubrique du {PARIS_SHORT_DAY_FORMAT.format(new Date(active.setAt))}
+        {" - "}<span className="typo-data">{formatRubricQuantity(active.quantity, active.measure, active.unit)}</span>
+        {" - "}{plural(active.verticals, "verticale", "verticales")} ({partSelectionText(active)})
+        {" - "}rubrique du {PARIS_SHORT_DAY_FORMAT.format(new Date(active.setAt))}
       </p>
       {total ? <p className={cn(active.status === "counted" ? "text-foreground-secondary" : "text-warning")} data-testid="poste-liaisons-somme">
         {total}</p> : null}

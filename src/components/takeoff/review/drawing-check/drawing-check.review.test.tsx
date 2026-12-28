@@ -148,7 +148,7 @@ describe("a doubt of the drawing", () => {
     await open(0);
     expect((await heading()).closest("[data-workspace-slot]")).toBe(button("Décision").closest("[data-workspace-slot]"));
     for (const name of ["Contrôle du dessin", "Lignes à revoir", "Décision"]) expect(button(name)).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText(/^12,4\sm sur les 20\sm mesurés de la ligne EU ressemblent à des cadres d’étiquettes\.$/, { selector: "span" })).toBeVisible();
+    expect(screen.getByText(/^12,4\sm sur les 20\sm mesurés de la ligne EU ressemblent à des cadres d'étiquettes\.$/, { selector: "span" })).toBeVisible();
     fireEvent.click(button("Revoir tous les tracés"));
     expect(lit()).toBeNull();
     // Beside an open « Décision », its heading would take the height of the buttons.
@@ -209,7 +209,7 @@ describe("a doubt of the drawing", () => {
     const before = asked();
     fireEvent.click(button(/^Exclure/));
     const reason = within(await screen.findByRole("dialog"));
-    fireEvent.change(reason.getByRole("textbox"), { target: { value: "Cadres d’étiquettes" } });
+    fireEvent.change(reason.getByRole("textbox"), { target: { value: "Cadres d'étiquettes" } });
     fireEvent.click(reason.getByRole("button", { name: /^Exclure/ }));
     await waitFor(() => expect(client.patchTakeoffItems).toHaveBeenCalledOnce());
     await waitFor(() => expect(within(screen.getByRole("list", { name: "Doutes" })).getAllByRole("listitem")).toHaveLength(1));

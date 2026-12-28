@@ -49,7 +49,7 @@ export function TakeoffReviewErrorHeader({ projectId, takeoffHref, projectName, 
       context={<span role="alert">{message}</span>}
       actions={(
         <Link href={takeoffHref} className={buttonVariants({ variant: "outline", size: "md" })}>
-          Métrés de l’affaire
+          Métrés de l&apos;affaire
         </Link>
       )}
     />

@@ -79,9 +79,9 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
       if (files.length) {
         const failures: string[] = [];
         for (const [index, file] of files.entries()) {
-          setProgress(`Dépôt ${index + 1} / ${files.length} · ${file.name}`);
+          setProgress(`Dépôt ${index + 1} / ${files.length} - ${file.name}`);
           const upload = await addFileToDossier(result.projectId, file).catch(() => ({ ok: false as const, message: "Vérifiez la connexion." }));
-          if (!upload.ok) failures.push(`${file.name} — ${upload.message}`);
+          if (!upload.ok) failures.push(`${file.name} - ${upload.message}`);
         }
         if (failures.length) {
           setIncomplete({ url: dossierUrl, failures });
@@ -111,7 +111,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
         <ul>{incomplete.failures.map((item, index) => <li key={index} className="wrap-anywhere">{item}</li>)}</ul>
       </AlertDescription>
     </Alert>
-    <Button onClick={() => router.push(incomplete.url)}>Ouvrir l’affaire</Button>
+    <Button onClick={() => router.push(incomplete.url)}>Ouvrir l&apos;affaire</Button>
   </div>;
   return (
     <div className="animate-fade-in">
@@ -137,7 +137,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
             <FolderUp aria-hidden className="size-8 text-primary" />
             <div>
               <h2 className="text-sm font-semibold">{files.length ? "Pièces à déposer" : "Déposez vos pièces ici"}</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Plans, CCTP, DPGF ou autres pièces · {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} par fichier</p>
+              <p className="mt-1 text-xs text-muted-foreground">Plans, CCTP, DPGF ou autres pièces, {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} par fichier</p>
             </div>
             <input ref={fileInput} hidden aria-label="Pièces à déposer" type="file" multiple disabled={saveBusy}
               accept={AFFAIRE_INTAKE_ALLOWED_EXTENSIONS.map(ext => "." + ext).join(",")}
@@ -196,7 +196,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
               disabled={!hasProjectName || saveBusy}
               loading={saveBusy}
             >
-              {files.length ? "Créer et déposer les pièces" : "Créer l’affaire"}
+              {files.length ? "Créer et déposer les pièces" : "Créer l'affaire"}
             </Button>
           </>
         }

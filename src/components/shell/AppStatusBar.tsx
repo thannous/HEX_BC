@@ -70,7 +70,7 @@ export function AppStatusBar({ agentScope, appVersion, appBuildId, devVersion = 
           className={styles.statusText}
           aria-label={`Version de l'application ${appVersion}${appBuildId ? `, build ${appBuildId}` : ""}`}
         >
-          {`v${appVersion}${appBuildId ? ` · ${appBuildId}` : ""}`}
+          {`v${appVersion}${appBuildId ? ` - ${appBuildId}` : ""}`}
         </p>}
       </div>
     </footer>
@@ -109,9 +109,9 @@ function StatusTrail({ items, onBack }: Readonly<{ items: readonly PageTrailItem
   );
 }
 
-/** Between two facts: the board's middle dot, a comma for a screen reader. */
+/** Between two facts: a short dash, a comma for a screen reader. */
 function Separator() {
-  return <><span aria-hidden="true" className={styles.statusSeparator}>·</span><span className="sr-only">, </span></>;
+  return <><span aria-hidden="true" className={styles.statusSeparator}>-</span><span className="sr-only">, </span></>;
 }
 
 /**

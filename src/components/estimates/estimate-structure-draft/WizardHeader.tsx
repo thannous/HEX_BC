@@ -20,7 +20,7 @@ export function WizardHeader({ step, onClose, isSubmitting }: WizardHeaderProps)
         </Button>
       </div>
       <StepsBar
-        label="Étapes de l’assistant"
+        label="Étapes de l'assistant"
         className="mt-2"
         steps={WIZARD_STEPS.map((wizardStep) => ({
           id: String(wizardStep.step),

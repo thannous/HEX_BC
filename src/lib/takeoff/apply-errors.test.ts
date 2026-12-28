@@ -16,15 +16,15 @@ describe("mapApplyTakeoffRpcError, alternative sources", () => {
     const error = conflict('{"scope": "page", "dimension": "length", "source_page": 3, "source_file_name": "plan-fictif.pdf"}');
     expect(error).toMatchObject({ status: 422, code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED, retryable: false, jobId: JOB_ID });
     expect(error.message).toBe("Une mesure vectorielle et une ligne lue sur le plan de la page 3 de « plan-fictif.pdf » sont retenues ensemble. "
-      + "Conservez une seule lecture par page : excluez l’une des deux dans la revue. "
-      + "Seuls un comptage ou une mesure d’une autre nature, dans une unité connue, restent à côté d’une mesure.");
+      + "Conservez une seule lecture par page : excluez l'une des deux dans la revue. "
+      + "Seuls un comptage ou une mesure d'une autre nature, dans une unité connue, restent à côté d'une mesure.");
     expect(error.details).toMatchObject({ guard: "quantity_sources", scope: "page", dimension: "length", source_page: 3,
       source_file_name: "plan-fictif.pdf" });
   });
 
   it("names what the guard named, and nothing more", () => {
     expect(conflict('{"scope": "page", "source_page": null, "source_file_name": null}').message)
-      .toContain("une ligne lue sur le plan d’une même page sont retenues ensemble");
+      .toContain("une ligne lue sur le plan d'une même page sont retenues ensemble");
   });
 
   it.each([
@@ -52,7 +52,7 @@ describe("mapApplyTakeoffRpcError, a page already in the estimate", () => {
     const error = page("TAKEOFF_PAGE_ALREADY_APPLIED", "23514", named);
     expect(error).toMatchObject({ status: 422, code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED, retryable: false });
     expect(error.message).toBe("La page 2 de « plan-fictif.pdf » est déjà au devis par un autre métré (3 lignes). "
-      + "Choisissez à l’étape « Pages déjà au devis » de remplacer sa mesure ou de garder les deux.");
+      + "Choisissez à l'étape « Pages déjà au devis » de remplacer sa mesure ou de garder les deux.");
     expect(error.details).toMatchObject({ guard: "page_already_applied", source_page: 2, line_count: 3,
       earlier_job_ids: ["11111111-1111-4111-8111-111111111111"] });
   });
@@ -80,12 +80,12 @@ describe("mapApplyTakeoffRpcError, a page already in the estimate", () => {
   });
 
   it.each([
-    ["remove_other_pages", "porte aussi d’autres pages"],
+    ["remove_other_pages", "porte aussi d'autres pages"],
     ["assembly_line", "ouvrage"],
-    ["nothing_replaced", "Rien n’est remplacé"],
-    ["dpgf_not_replaced", "n’est pas alimentée par ce métré"],
+    ["nothing_replaced", "Rien n'est remplacé"],
+    ["dpgf_not_replaced", "n'est pas alimentée par ce métré"],
     ["take_required", "Une quantité de ligne a été modifiée à la main"],
-    ["dpgf_keep_both", "Garder les deux mesures n’est pas possible sur une page qui alimente une ligne DPGF"],
+    ["dpgf_keep_both", "Garder les deux mesures n'est pas possible sur une page qui alimente une ligne DPGF"],
     ["ambiguous_document", "deux plans de même nom"],
     ["unit_mismatch", "même unité"],
     ["strategy_replace", "« Remplacer la section »"],
@@ -122,9 +122,9 @@ describe("mapApplyTakeoffRpcError, a DPGF part whose share per page is unknown (
     expect(error).toMatchObject({ status: 422, code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED, retryable: false, jobId: JOB_ID });
     expect(error.details).toMatchObject({ guard: "page_decision", reason: "dpgf_part_unknown", estimate_item_id: LINE_ID,
       designation: "EF cuivre DN 22", quantity: 16, earlier_job_id: EARLIER });
-    expect(error.message).toBe("La ligne DPGF « EF cuivre DN 22 » (16 ml) tient la mesure d’un métré appliqué avant le cumul, "
+    expect(error.message).toBe("La ligne DPGF « EF cuivre DN 22 » (16 ml) tient la mesure d'un métré appliqué avant le cumul, "
       + "qui mêle les pages 1 et 2 de « plan-fictif.pdf » sans la part de chacune : elle ne sort pas avec la page 1 de « plan-fictif.pdf » seule. "
-      + "Rien n’est appliqué. Recommandé : relancez le métré en lisant aussi la page 2 de « plan-fictif.pdf », puis remplacez ces pages "
+      + "Rien n'est appliqué. Recommandé : relancez le métré en lisant aussi la page 2 de « plan-fictif.pdf », puis remplacez ces pages "
       + "ensemble : la mesure précédente sort alors entière. Sinon, gardez les deux mesures de la page 1 de « plan-fictif.pdf » : la page "
       + "comptera deux fois sur cette ligne, à corriger à la main.");
   });
@@ -156,8 +156,8 @@ describe("mapApplyTakeoffRpcError, a DPGF part whose share per page is unknown (
   it("keeps both ways out when the database does not name the line (a detail written before TI-716)", () => {
     const error = refusal({});
     expect(error.details).toMatchObject({ guard: "page_decision", reason: "dpgf_part_unknown" });
-    expect(error.message).toBe("Une ligne DPGF tient la mesure d’un métré appliqué avant le cumul, qui mêle plusieurs pages sans la part "
-      + "de chacune : elle ne sort pas avec une seule d’entre elles. Rien n’est appliqué. Recommandé : relancez le métré en lisant aussi "
+    expect(error.message).toBe("Une ligne DPGF tient la mesure d'un métré appliqué avant le cumul, qui mêle plusieurs pages sans la part "
+      + "de chacune : elle ne sort pas avec une seule d'entre elles. Rien n'est appliqué. Recommandé : relancez le métré en lisant aussi "
       + "ses autres pages, puis remplacez ces pages ensemble : la mesure précédente sort alors entière. Sinon, gardez les deux mesures de "
       + "la page : la page comptera deux fois au devis, à corriger à la main.");
   });
@@ -184,8 +184,8 @@ describe("mapApplyTakeoffRpcError, a line « Fusionner » sends onto a DPGF line
     expect(error.details).toMatchObject({ guard: "dpgf_quantities", reason: "merged_outside_reconciliation",
       takeoff_item_id: "00000000-0000-4000-8000-000000000101" });
     expect(error.message).toBe("La fusion par désignation enverrait « EF cuivre DN 22 » (3 ml) de ce métré sur la ligne DPGF « Réseau EF "
-      + "cuivre DN 22 », à laquelle le rapprochement ne la relie pas : la ligne DPGF tient la somme de ce qui l’alimente et effacerait cette "
-      + "mesure. Rien n’est appliqué. Reliez cette ligne à la ligne DPGF dans le rapprochement, ou excluez-la à la revue du métré, puis "
+      + "cuivre DN 22 », à laquelle le rapprochement ne la relie pas : la ligne DPGF tient la somme de ce qui l'alimente et effacerait cette "
+      + "mesure. Rien n'est appliqué. Reliez cette ligne à la ligne DPGF dans le rapprochement, ou excluez-la à la revue du métré, puis "
       + "appliquez à nouveau.");
   });
 
@@ -195,12 +195,12 @@ describe("mapApplyTakeoffRpcError, a line « Fusionner » sends onto a DPGF line
     const error = conflictOf(JSON.stringify({ reason: "merged_outside_reconciliation", dpgf_title: "EF cuivre DN 22", designation: "EF cuivre DN 22",
       quantity: 3, unit: "ml", fed: false, linked: true }));
     expect(error.message).toBe("La fusion par désignation enverrait « EF cuivre DN 22 » (3 ml) de ce métré, que le rapprochement relie à "
-      + "une autre ligne DPGF, aussi sur la ligne DPGF « EF cuivre DN 22 » : la somme de cette ligne effacerait la mesure. Rien n’est "
+      + "une autre ligne DPGF, aussi sur la ligne DPGF « EF cuivre DN 22 » : la somme de cette ligne effacerait la mesure. Rien n'est "
       + "appliqué. Vérifiez les rattachements DPGF de cette ligne dans le rapprochement, puis appliquez à nouveau.");
   });
 
   it("keeps the general message without a detail", () => {
-    expect(conflictOf(null).message).toBe("Vérifiez les quantités et les rattachements DPGF avant l’application. Une même prestation doit "
+    expect(conflictOf(null).message).toBe("Vérifiez les quantités et les rattachements DPGF avant l'application. Une même prestation doit "
       + "conserver une base et un chiffrage cohérents.");
   });
 
@@ -215,8 +215,8 @@ describe("mapApplyTakeoffRpcError, a line « Fusionner » sends onto a DPGF line
     expect(error.details).toMatchObject({ guard: "dpgf_quantities", reason: "merged_outside_reconciliation", composed: false,
       estimate_item_id: "00000000-0000-4000-8000-000000000302", takeoff_item_id: "00000000-0000-4000-8000-000000000102" });
     expect(error.message).toBe("La fusion par désignation enverrait « Calorifuge DN 22 » (9 ml) de ce métré sur la ligne DPGF "
-      + "« Calorifuge DN 22 » (8 ml), que ce métré n’alimente pas : la fusion en ferait une ligne de métré ordinaire, sans sa quantité du DPGF "
-      + "ni sa composition. Rien n’est appliqué. Reliez cette ligne à la ligne DPGF dans le rapprochement : elle l’alimentera, sa quantité "
+      + "« Calorifuge DN 22 » (8 ml), que ce métré n'alimente pas : la fusion en ferait une ligne de métré ordinaire, sans sa quantité du DPGF "
+      + "ni sa composition. Rien n'est appliqué. Reliez cette ligne à la ligne DPGF dans le rapprochement : elle l'alimentera, sa quantité "
       + "du DPGF gardée. Sinon, excluez-la à la revue du métré. Puis appliquez à nouveau.");
   });
 
@@ -224,8 +224,8 @@ describe("mapApplyTakeoffRpcError, a line « Fusionner » sends onto a DPGF line
     const error = conflictOf(JSON.stringify({ reason: "merged_outside_reconciliation", dpgf_title: "EF cuivre DN 22", dpgf_quantity: 4,
       dpgf_unit: "ml", designation: "EF cuivre DN 22", quantity: 8, unit: "ml", fed: false, composed: false, linked: true }));
     expect(error.message).toBe("La fusion par désignation enverrait « EF cuivre DN 22 » (8 ml) de ce métré, que le rapprochement relie à "
-      + "une autre ligne DPGF, aussi sur la ligne DPGF « EF cuivre DN 22 » (4 ml), que ce métré n’alimente pas : la fusion en ferait une ligne "
-      + "de métré ordinaire, sans sa quantité du DPGF ni sa composition. Rien n’est appliqué. Vérifiez les rattachements DPGF de cette "
+      + "une autre ligne DPGF, aussi sur la ligne DPGF « EF cuivre DN 22 » (4 ml), que ce métré n'alimente pas : la fusion en ferait une ligne "
+      + "de métré ordinaire, sans sa quantité du DPGF ni sa composition. Rien n'est appliqué. Vérifiez les rattachements DPGF de cette "
       + "ligne dans le rapprochement, puis appliquez à nouveau.");
   });
 
@@ -233,7 +233,7 @@ describe("mapApplyTakeoffRpcError, a line « Fusionner » sends onto a DPGF line
   it("reads a detail without `composed` as a DPGF line the application composes", () => {
     const error = conflictOf(JSON.stringify({ reason: "merged_outside_reconciliation", dpgf_title: "EF cuivre DN 22", designation: "EF cuivre DN 22",
       quantity: 3, unit: "ml", fed: false, linked: false }));
-    expect(error.message).toContain("à laquelle le rapprochement ne la relie pas : la ligne DPGF tient la somme de ce qui l’alimente");
+    expect(error.message).toContain("à laquelle le rapprochement ne la relie pas : la ligne DPGF tient la somme de ce qui l'alimente");
   });
 });
 
@@ -258,7 +258,7 @@ describe("mapApplyTakeoffRpcError, « Remplacer la section » over DPGF lines (T
       section_id: "00000000-0000-4000-8000-000000000201" });
     expect(error.message).toBe("« Remplacer la section » supprimerait le contenu de la section « Lot fictif », dont 2 lignes DPGF : "
       + "« EF cuivre DN 22 » (20 ml) et « Robinet de puisage » (6 u). Une ligne DPGF ne sort jamais du devis sans un geste qui la nomme : "
-      + "rien n’est appliqué. Choisissez « Fusionner » : les lignes DPGF restent en place. Si une ligne de ce métré mesure l’une d’elles, "
+      + "rien n'est appliqué. Choisissez « Fusionner » : les lignes DPGF restent en place. Si une ligne de ce métré mesure l'une d'elles, "
       + "reliez-les dans le rapprochement : la ligne DPGF en recevra la mesure, sa quantité du DPGF gardée. Puis appliquez à nouveau.");
   });
 
@@ -267,7 +267,7 @@ describe("mapApplyTakeoffRpcError, « Remplacer la section » over DPGF lines (T
     expect(replaceOf(detail([line("EF cuivre DN 22", 10, "ml", true, 1), line("Calorifuge DN 22", 8, "ml", false, 2),
       line("Robinet de puisage", 6, "u", false, 3)])).message).toBe("« Remplacer la section » supprimerait le contenu de la section "
       + "« Lot fictif », dont 3 lignes DPGF : « EF cuivre DN 22 » (10 ml), « Calorifuge DN 22 » (8 ml) et « Robinet de puisage » (6 u). "
-      + "Une ligne DPGF ne sort jamais du devis sans un geste qui la nomme : rien n’est appliqué. Choisissez « Fusionner » : les lignes "
+      + "Une ligne DPGF ne sort jamais du devis sans un geste qui la nomme : rien n'est appliqué. Choisissez « Fusionner » : les lignes "
       + "DPGF restent en place, et celles que le rapprochement relie déjà à ce métré en recevront la mesure, leur quantité du DPGF "
       + "gardée. Si une ligne de ce métré en mesure une autre, reliez-les dans le rapprochement. Puis appliquez à nouveau.");
     expect(replaceOf(detail([line("EF cuivre DN 22", 10, "ml", true)])).message).toContain("Choisissez « Fusionner » : la ligne DPGF "
@@ -278,7 +278,7 @@ describe("mapApplyTakeoffRpcError, « Remplacer la section » over DPGF lines (T
   it("speaks of one DPGF line in the singular", () => {
     expect(replaceOf(detail([line("Robinet de puisage", 6, "u")])).message).toBe("« Remplacer la section » supprimerait le contenu de la "
       + "section « Lot fictif », dont la ligne DPGF « Robinet de puisage » (6 u). Une ligne DPGF ne sort jamais du devis sans un geste qui "
-      + "la nomme : rien n’est appliqué. Choisissez « Fusionner » : la ligne DPGF reste en place. Si une ligne de ce métré la mesure, "
+      + "la nomme : rien n'est appliqué. Choisissez « Fusionner » : la ligne DPGF reste en place. Si une ligne de ce métré la mesure, "
       + "reliez-les dans le rapprochement : la ligne DPGF en recevra la mesure, sa quantité du DPGF gardée. Puis appliquez à nouveau.");
   });
 
@@ -320,6 +320,6 @@ describe("mapApplyTakeoffRpcError, « Fusionner » onto an ordinary line (lot 2 
     expect(error).toMatchObject({ status: 422, code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED, retryable: false });
     expect(error.details).toMatchObject({ guard: "ordinary_line_overwrite", estimate_item_id: "00000000-0000-4000-8000-000000000301" });
     expect(error.message).toBe("La fusion par désignation écraserait « Lavabo » (9 u), qui ne vient pas de ce métré, par « Lavabo » (4 u). "
-      + "Une quantité saisie n’est jamais remplacée sans votre choix : rien n’est appliqué. Choisissez une autre section.");
+      + "Une quantité saisie n'est jamais remplacée sans votre choix : rien n'est appliqué. Choisissez une autre section.");
   });
 });

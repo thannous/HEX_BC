@@ -72,8 +72,8 @@ const PRESET_OPTIONS: Array<{
   },
   {
     value: "fo_mo",
-    label: "Fournitures + main-d’œuvre",
-    description: "Sépare les prix de vente fournitures et main-d’œuvre.",
+    label: "Fournitures + main-d'œuvre",
+    description: "Sépare les prix de vente fournitures et main-d'œuvre.",
   },
 ];
 
@@ -103,13 +103,13 @@ function matchesPreset(
 function describeVisibleContent(layout: EstimatePdfLayoutOptions) {
   if (layout.detailLevel === "lines") return "Lignes détaillées";
   if (layout.detailLevel === 1) return "Chapitres de niveau 1";
-  return `Chapitres jusqu’au niveau ${layout.detailLevel}`;
+  return `Chapitres jusqu'au niveau ${layout.detailLevel}`;
 }
 
 function describeVisiblePrices(layout: EstimatePdfLayoutOptions) {
   if (layout.priceMode === "total_only") return "Total HT";
   if (layout.priceMode === "fo_mo_and_total") {
-    return "Fournitures + main-d’œuvre + total";
+    return "Fournitures + main-d'œuvre + total";
   }
   return "Prix unitaires + total HT";
 }
@@ -173,7 +173,7 @@ export function EstimatePdfLayoutModal({
       if (intervalId !== undefined) window.clearInterval(intervalId);
       if (!active) return;
       setOwnsDraftLock(false);
-      setDraftLockError(userErrorMessage(error, "Ce devis n’est pas disponible pour préparer un PDF."));
+      setDraftLockError(userErrorMessage(error, "Ce devis n'est pas disponible pour préparer un PDF."));
     };
     const renew = () => {
       if (!active || !leaseReady) return;
@@ -368,7 +368,7 @@ export function EstimatePdfLayoutModal({
           <div className="space-y-4">
             <fieldset>
               <legend className="text-sm font-semibold text-foreground">
-                Quel niveau d’information transmettre ?
+                Quel niveau d&apos;information transmettre ?
               </legend>
               <div className="mt-4 grid gap-4 sm:grid-cols-3">
                 {PRESET_OPTIONS.map((preset) => {
@@ -533,8 +533,8 @@ export function EstimatePdfLayoutModal({
                       {termsRequired
                         ? "Obligatoire pour votre organisation. Version " + configuration?.terms.version + "."
                         : termsAvailable
-                          ? `${configuration?.terms.title ?? "CGV"}, version ${configuration?.terms.version ?? "—"}`
-                          : "Aucun modèle validé n’est configuré."}
+                          ? `${configuration?.terms.title ?? "CGV"}, version ${configuration?.terms.version ?? "-"}`
+                          : "Aucun modèle validé n'est configuré."}
                     </span>
                   </span>
                 </label>}
@@ -565,8 +565,8 @@ export function EstimatePdfLayoutModal({
                     >
                       <option value="1">Chapitres niveau 1</option>
                       <option value="2">Chapitres niveaux 1 et 2</option>
-                      <option value="3">Chapitres jusqu’au niveau 3</option>
-                      <option value="4">Chapitres jusqu’au niveau 4</option>
+                      <option value="3">Chapitres jusqu&apos;au niveau 3</option>
+                      <option value="4">Chapitres jusqu&apos;au niveau 4</option>
                       <option value="lines">Toutes les lignes</option>
                     </NativeSelect>
                   </div>
@@ -587,7 +587,7 @@ export function EstimatePdfLayoutModal({
                       <option value="total_only">Total HT uniquement</option>
                       <option value="unit_and_total">Prix unitaires + total HT</option>
                       <option value="fo_mo_and_total">
-                        Fournitures + main-d’œuvre + total
+                        Fournitures + main-d&apos;œuvre + total
                       </option>
                     </NativeSelect>
                   </div>

@@ -40,7 +40,7 @@ describe("the composition of a DPGF line in the reconciliation", () => {
         double_counted: [] } } as unknown as TakeoffDpgfComparisonRow;
     render(<DpgfCompositionNote row={outOfScope} />);
     expect(screen.getByRole("group", { name: "Composition de EF cuivre DN 22" }))
-      .toHaveTextContent("Hors périmètre : tant que ce métré ne l’alimente pas, la ligne garde 12 u des autres métrés ; "
-        + "le total ci-dessus est celui qu’elle tiendrait alimentée.");
+      .toHaveTextContent("Hors périmètre : tant que ce métré ne l'alimente pas, la ligne garde 12 u des autres métrés ; "
+        + "le total ci-dessus est celui qu'elle tiendrait alimentée.");
   });
 });

@@ -51,7 +51,7 @@ function sameCountUnit(measure: CountMarksMeasure, summary: TakeoffCountMarkSumm
 function measureNote(measure: CountMarksMeasure | null, summary: TakeoffCountMarkSummary, empty: boolean) {
   if (!measure || !sameCountUnit(measure, summary)) return null;
   const measured = formatItemQuantity(measure.quantity, summary.unit ?? measure.unit);
-  if (empty) return `L’analyse a mesuré ${measured} sur ce plan sans poser de repère.`;
+  if (empty) return `L'analyse a mesuré ${measured} sur ce plan sans poser de repère.`;
   const review = marksToReview(summary);
   const held = summary.retained + review;
   if (held === measure.quantity) return null;
@@ -59,7 +59,7 @@ function measureNote(measure: CountMarksMeasure | null, summary: TakeoffCountMar
     : review === 0 ? plural(held, "repère retenu", "repères retenus")
       : plural(held, "repère retenu ou à relire", "repères retenus ou à relire");
   const gap = formatItemQuantity(Math.abs(held - measure.quantity), null);
-  return `L’analyse a mesuré ${measured} : ${words}, c’est ${gap} de ${held > measure.quantity ? "plus" : "moins"}.`;
+  return `L'analyse a mesuré ${measured} : ${words}, c'est ${gap} de ${held > measure.quantity ? "plus" : "moins"}.`;
 }
 
 /** The unit the poste is measured in, for the sentence of a poste whose marks only locate objects. */
@@ -105,7 +105,7 @@ export function CountMarksSummary({ marks, sent, symbolReview, confirmationHref,
   const review = marksToReview(summary);
   const settled = summary.state === "verified" || summary.state === "no_mark_retained";
   const eyebrow = unconfirmed ? "Périmètre du comptage à confirmer"
-    : historicalCount ? (summary.state === "verified" ? "Repères vérifiés sur l’ancien périmètre" : "Quantité de l’ancien périmètre")
+    : historicalCount ? (summary.state === "verified" ? "Repères vérifiés sur l'ancien périmètre" : "Quantité de l'ancien périmètre")
       : settled && review === 0 ? takeoffCountMarkSummaryLabel(summary) : "Retenus sur ce plan";
   const pagesLeft = summary.scopePages - summary.verifiedPages;
   const chip: { label: ReactNode; tone: "warning" | "success" | "neutral" } | null = review > 0
@@ -117,13 +117,13 @@ export function CountMarksSummary({ marks, sent, symbolReview, confirmationHref,
             ? { label: plural(pagesLeft, "page à vérifier", "pages à vérifier"), tone: "warning" } : null;
   const unit = summary.counted && summary.unit ? summary.unit : summary.retained > 1 ? "repères" : "repère";
   const detailed = settled || !marks.canEdit;
-  const quantity = unconfirmed || summary.quantity === null ? "—" : formatItemQuantity(summary.quantity, summary.unit);
+  const quantity = unconfirmed || summary.quantity === null ? "-" : formatItemQuantity(summary.quantity, summary.unit);
   const note = measureNote(measured, summary, false);
   const preview = Boolean(marks.draft?.entries.length);
   const sentence = unconfirmed ? "Relisez les repères pour confirmer les feuilles et les révisions retenues."
     : historicalCount ? "La recherche sur les feuilles retenues donne le comptage du périmètre actuel."
       : summary.counted && sent ? "Comptage corrigé : confirmez pour modifier ce devis."
-        : summary.counted && summary.quantity !== null ? "Comptage vérifié : repris au devis à l’acceptation du poste."
+        : summary.counted && summary.quantity !== null ? "Comptage vérifié : repris au devis à l'acceptation du poste."
           : null;
   const confirm = confirmationHref && symbolReview && marks.canEdit && summary.quantity !== null && !preview && !unconfirmed
     && !historicalCount;
@@ -154,7 +154,7 @@ export function CountMarksSummary({ marks, sent, symbolReview, confirmationHref,
           { term: "Pages vérifiées", value: `${summary.verifiedPages} sur ${summary.scopePages}` },
           { term: "Retenus", value: summary.retained },
           { term: "Retirés", value: summary.removed },
-          { term: historicalCount ? "Quantité de l’ancien périmètre" : "Quantité comptée",
+          { term: historicalCount ? "Quantité de l'ancien périmètre" : "Quantité comptée",
             value: <span data-testid="reperes-quantite">{quantity}</span> },
         ]} />
       ) : summary.scopePages > 0 ? (

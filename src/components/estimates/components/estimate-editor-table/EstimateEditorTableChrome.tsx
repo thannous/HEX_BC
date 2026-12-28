@@ -78,7 +78,7 @@ function ColumnResizeHandle({
       type="button"
       className="estimate-column-resize-handle"
       aria-label={`Ajuster la largeur de la colonne ${label}`}
-      title="Faire glisser pour ajuster · Double-cliquer pour réinitialiser"
+      title="Faire glisser pour ajuster - Double-cliquer pour réinitialiser"
       onPointerDown={(event) => onColumnResizeStart(columnId, event)}
       onKeyDown={(event) => onColumnResizeKeyDown(columnId, event)}
       onDoubleClick={() => onColumnResizeReset(columnId)}
@@ -676,7 +676,7 @@ export function EstimateEditorTableChrome({
                 <dd>{amount(versionSaleSplit.foTotal)}</dd>
               </div>
               <div>
-                <dt>Main d’œuvre</dt>
+                <dt>Main d&apos;œuvre</dt>
                 <dd>{amount(versionSaleSplit.moTotal)}</dd>
               </div>
             </dl>

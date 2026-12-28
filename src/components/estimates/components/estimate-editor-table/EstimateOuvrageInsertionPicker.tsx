@@ -17,7 +17,7 @@ type Props = {
 /** The captured insertion anchor survives focus changes while the picker is open. */
 export function EstimateOuvrageInsertionPicker({ versionId, isReadOnly, anchorItemId, items, onClose, onInsert }: Props) {
   const label = anchorItemId
-    ? `${resolveActiveLineBreadcrumb(anchorItemId, items, items) ?? "Chiffrage"} — après « ${items.get(anchorItemId)?.title ?? "la ligne sélectionnée"} »`
+    ? `${resolveActiveLineBreadcrumb(anchorItemId, items, items) ?? "Chiffrage"} - après « ${items.get(anchorItemId)?.title ?? "la ligne sélectionnée"} »`
     : "à la fin du devis";
   return <AssemblyPicker isOpen isReadOnly={isReadOnly} anchorItemId={anchorItemId}
     anchorLabel={label} onClose={onClose} onInsert={(id, priceChoices) => onInsert(id, anchorItemId, priceChoices)}

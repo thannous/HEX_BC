@@ -86,7 +86,7 @@ export function CadRuns({ runs, hint }: { runs: readonly SurveyRun[]; hint?: str
           <Disclosure key={network} label={network} count={`${approximate ? "≈ " : ""}${formatCadQuantity(length)} m`}>
             <ul className="document-cad-counts">
               {own.map((run) => (
-                <li key={`${run.nature}|${run.size}`}><span>{run.nature} · {run.size || "diamètre inconnu"}</span><span>{run.approximate && "≈ "}{formatCadQuantity(run.length)} m</span></li>
+                <li key={`${run.nature}|${run.size}`}><span>{run.nature} - {run.size || "diamètre inconnu"}</span><span>{run.approximate && "≈ "}{formatCadQuantity(run.length)} m</span></li>
               ))}
             </ul>
           </Disclosure>

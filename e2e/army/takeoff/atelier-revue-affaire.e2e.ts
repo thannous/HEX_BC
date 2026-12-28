@@ -135,9 +135,9 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(row).toContainText("6 m");
     await expect(row).toContainText("Écart à arbitrer");
     // TI-854: each post's gap to the DPGF on its row, the witness 10 m planned and 9 m measured included.
-    const pipeGap = "1 m de moins · -14,29 %";
+    const pipeGap = "1 m de moins, soit -14,29 %";
     await expect(row.getByText(pipeGap, { exact: true })).toBeVisible();
-    await expect(screen.getByRole("row", new RegExp(insulation)).getByText("1 m de moins · -10 %", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("row", new RegExp(insulation)).getByText("1 m de moins, soit -10 %", { exact: true })).toBeVisible();
     await app.screenshot("01-revue");
     // On a tablet and on a phone the gap stays on the post's row.
     for (const [width, height] of [[820, 1180], [390, 844]] as const) {
@@ -152,7 +152,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const follow = viewer.getByRole("button", "Suivre cette conduite", { exact: true });
     const panel = viewer.getByRole("region", "Suivi de conduite", { exact: true });
     const inspector = screen.getByRole("complementary", "Élément sélectionné", { exact: true });
-    const posts = screen.getByRole("table", "Postes affichés dans l’atelier", { exact: true });
+    const posts = screen.getByRole("table", "Postes affichés dans l'atelier", { exact: true });
     // Each floating panel folds from the button of its heading, named as the panel.
     const postsToggle = viewer.getByRole("button", "Postes par système", { exact: true });
     const settings = viewer.getByRole("button", "Réglages et preuves", { exact: true });
@@ -163,9 +163,9 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     };
     const select = viewer.getByRole("button", "Sélectionner", { exact: true });
     const pan = viewer.getByRole("button", "Panoramique", { exact: true });
-    const geometry = viewer.getByRole("button", new RegExp("^Réseau EF · " + pipe));
+    const geometry = viewer.getByRole("button", new RegExp("^Réseau EF - " + pipe));
     const fit = viewer.getByRole("button", "Ajuster", { exact: true });
-    const closeInspector = viewer.getByRole("button", "Replier l’inspecteur", { exact: true });
+    const closeInspector = viewer.getByRole("button", "Replier l'inspecteur", { exact: true });
     const fullscreen = screen.getByRole("button", "Plein écran", { exact: true });
     const expectFocus = async (label: string) => {
       await expect.poll(() => browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null)).toBe(label);
@@ -180,9 +180,9 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         await browser.keyboard.press("Tab");
         const active = await browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? "");
         steps.push(active);
-        if (active === "Réseau EF · " + pipe) break;
+        if (active === "Réseau EF - " + pipe) break;
       }
-      await expectFocus("Réseau EF · " + pipe);
+      await expectFocus("Réseau EF - " + pipe);
       return steps;
     };
     const planState = () => browser.evaluate(() => {
@@ -232,12 +232,12 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     // The review's gap, on the whole affaire; the sheet's own count apart, beside the variant never added to it.
     await expect(postePanel.getByText(pipeGap, { exact: true })).toBeVisible();
     await expect(postePanel).toContainText("Affaire entière");
-    await expect(postePanel.getByText("6 m · à décider", { exact: true })).toBeVisible();
+    await expect(postePanel.getByText("6 m - à décider", { exact: true })).toBeVisible();
     await expect(postePanel).toContainText("Variante non retenue");
     await expect(postePanel.getByRole("link", "Ouvrir le poste de métré", { exact: true })).toBeVisible();
-    await expect(screen.getByRole("group", "Résidence des Tilleuls · Dossier témoin · Métré", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("group", "Résidence des Tilleuls · Dossier témoin - Métré", { exact: true })).toBeVisible();
     await expect(screen.getByRole("tablist", "Feuilles du poste", { exact: true })
-      .getByRole("tab", `${PIPE_SHEET.name} · page ${PIPE_SHEET.page}`, { exact: true })).toHaveAttribute("aria-selected", "true");
+      .getByRole("tab", `${PIPE_SHEET.name} - page ${PIPE_SHEET.page}`, { exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(inspector).toBeHidden();
     await expect(ui.locator(map + " g[data-focus]")).toHaveCount(1);
     await setPanel(posteToggle, false);
@@ -247,10 +247,10 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await focusTitle();
     const keyboardSteps = await tabToGeometry();
     // The workshop's own trail, at every width, holds its way back; from the title, the keyboard reaches the plan first.
-    const trail = screen.getByRole("navigation", "Fil d’Ariane de l’Atelier", { exact: true });
+    const trail = screen.getByRole("navigation", "Fil d'Ariane de l'Atelier", { exact: true });
     await expect(trail.getByRole("link", "Affaires", { exact: true })).toBeVisible();
     await expect(trail.getByRole("link", "Résidence des Tilleuls · Dossier témoin", { exact: true })).toBeVisible();
-    const back = trail.getByRole("link", "Revenir à la revue de l’affaire", { exact: true });
+    const back = trail.getByRole("link", "Revenir à la revue de l'affaire", { exact: true });
     await expect(back).toHaveText("Revue");
     expect(keyboardSteps.every(step => /^(Réseau|Surface)/.test(step)), keyboardSteps.join(" | ")).toBe(true);
     await expect(inspector).toBeHidden();
@@ -335,7 +335,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       if (width === 320) {
         // The strip's fullscreen button keeps beside the sheet's tab, without covering it.
         expect(await browser.evaluate(() => {
-          const tab = document.querySelector('[role="tab"][aria-label$=" · page 2"]')!.getBoundingClientRect();
+          const tab = document.querySelector('[role="tab"][aria-label$=" - page 2"]')!.getBoundingClientRect();
           const button = document.querySelector('button[aria-label="Plein écran"]')!.getBoundingClientRect();
           return button.width > 0 && (button.left >= tab.right || button.top >= tab.bottom || button.bottom <= tab.top);
         })).toBe(true);
@@ -397,7 +397,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       }
       await browser.keyboard.press("Escape");
       await expect(inspector).toBeHidden();
-      await expectFocus("Réseau EF · " + pipe);
+      await expectFocus("Réseau EF - " + pipe);
       // Closing the inspector releases its column or sheet and restores the fitted plan exactly.
       await waitFitted();
       await expect.poll(planState).toEqual({ ...shown, selected: picked.selected });
@@ -408,7 +408,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
 
     // The sheet's page is said in the plan's toolbar, fixed: no page to choose in « Réglages et preuves ».
     const planToolbar = viewer.getByRole("toolbar", "Zoom du plan", { exact: true });
-    await expect(planToolbar).toContainText("Page 2 · page de la feuille");
+    await expect(planToolbar).toContainText("Page 2 - page de la feuille");
     await expect(planToolbar.getByRole("button", "Page suivante", { exact: true })).toHaveCount(0);
     await settings.click();
     await expect(viewer.getByLabel("Page lue")).toHaveCount(0);
@@ -439,7 +439,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(inspector).toBeVisible();
     await expect(closeInspector).toBeFocused();
     await browser.keyboard.press("Escape");
-    await expectFocus("Réseau EF · " + pipe);
+    await expectFocus("Réseau EF - " + pipe);
     await browser.keyboard.press("Space");
     await expect(inspector).toBeVisible();
 
@@ -554,7 +554,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       // itself as well as the absence of a spurious selection after the pinch.
       await expect.poll(() => touchPage.evaluate(() => Array.from(document.querySelectorAll('[role="dialog"]'))
         .filter(node => node.getClientRects().length > 0).map(node => node.querySelector("h2")?.textContent))).toEqual([]);
-      const closeTouchInspector = touchInspector.getByRole("button", { name: "Replier l’inspecteur" });
+      const closeTouchInspector = touchInspector.getByRole("button", { name: "Replier l'inspecteur" });
       if (androidCdp) await tapControl(closeTouchInspector);
       else await closeTouchInspector.tap({ timeout: 5000 });
       await touchInspector.waitFor({ state: "hidden", timeout: 5000 });
@@ -611,13 +611,13 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         await expect.poll(() => page.evaluate(panelStates)).toMatchObject({ sheets: true, posts: false, poste: false });
         await expect.poll(() => page.evaluate(planOnCanvas)).toMatchObject({ fillsCanvas: true, clearOfPanels: true });
         const sheets = await page.evaluate(panelStates);
-        await page.getByRole("button", { name: new RegExp("^Réseau EF · " + pipe) }).press("Enter");
+        await page.getByRole("button", { name: new RegExp("^Réseau EF - " + pipe) }).press("Enter");
         const zoomedInspector = page.getByRole("complementary", { name: "Élément sélectionné", exact: true });
         await zoomedInspector.waitFor();
-        await page.getByRole("button", { name: "Replier l’inspecteur", exact: true }).click();
+        await page.getByRole("button", { name: "Replier l'inspecteur", exact: true }).click();
         await zoomedInspector.waitFor({ state: "hidden" });
         await page.getByRole("button", { name: "Zoom avant", exact: true }).click();
-        await page.getByRole("button", { name: "125 % · Rétablir le zoom à 100 %", exact: true }).waitFor();
+        await page.getByRole("button", { name: "125 % - Rétablir le zoom à 100 %", exact: true }).waitFor();
         const destination = join(".e2e/army/critical/artifacts", "atelier-zoom-navigateur-200.png");
         const cdp = await context.newCDPSession(page);
         const viewport = await cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true });
@@ -647,7 +647,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       const params = new URLSearchParams(location.search);
       return { post: params.get("ligne"), sheet: params.get("feuille") };
     })).toEqual({ post: affaire.items[insulation], sheet: String(PIPE_SHEET.page) });
-    const sheetMarker = ui.locator(`[aria-label="${PIPE_SHEET.name} · page ${PIPE_SHEET.page}"]`);
+    const sheetMarker = ui.locator(`[aria-label="${PIPE_SHEET.name} - page ${PIPE_SHEET.page}"]`);
     await expect(sheetMarker).toBeVisible();
     await expect(sheetMarker).toContainText(`p. ${PIPE_SHEET.page}`);
     await waitFitted();
@@ -717,14 +717,14 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(posts).toBeVisible();
     await expect(settings).toHaveAttribute("aria-expanded", "false");
     await settings.click();
-    await expect(receipts).toContainText("EF · 7 m");
-    await expect(receipts).toContainText("Révision B · page 2");
+    await expect(receipts).toContainText("EF - 7 m");
+    await expect(receipts).toContainText("Révision B - page 2");
     await expect(receipts).toContainText(reason);
     await expect(follow).toBeEnabled();
     // The visit brought the post into view; the trace is compared on the whole sheet, as it was chosen.
     await fit.click();
     await expect.poll(() => drawnSegments("data-validated-segment")).toEqual(chosen);
-    await expect(viewer).toContainText("Réseau EF détecté · 9 m");
+    await expect(viewer).toContainText("Réseau EF détecté - 9 m");
 
     await settings.click();
     await expect(posts.getByRole("rowheader", new RegExp(pipe))).toBeVisible();
@@ -842,7 +842,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const missing = "Conduite secondaire · feuille sans lecture";
     const pipe = "Conduite principale EF";
     const affaire = await seedItemSendAffaire(owner, {
-      name: "Dossier fictif · lectures de l’atelier",
+      name: "Dossier fictif · lectures de l'atelier",
       labels: [missing, pipe], unit: "m", dpgfLabels: [missing, pipe],
       referenceQuantities: { [missing]: 4, [pipe]: 7 },
       plans: [
@@ -859,7 +859,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await openAffaireReview(screen);
     await expect(browser).toHaveURL(/revue=affaire/);
     const pins = screen.getByRole("button", "Postes par système", { exact: true });
-    const posts = screen.getByRole("table", "Postes affichés dans l’atelier", { exact: true });
+    const posts = screen.getByRole("table", "Postes affichés dans l'atelier", { exact: true });
     const reading = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
     const fullscreen = screen.getByRole("button", "Plein écran", { exact: true });
     const exit = screen.getByRole("button", "Quitter le plein écran", { exact: true });
@@ -891,7 +891,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const enlarged = await frameFit();
     expect(enlarged).toMatchObject({ fullscreen: true, fitted: false });
     await fit.click();
-    await expect(reading.getByRole("button", "100 % · Rétablir le zoom à 100 %", { exact: true })).toBeVisible();
+    await expect(reading.getByRole("button", "100 % - Rétablir le zoom à 100 %", { exact: true })).toBeVisible();
     const adjusted = await frameFit();
     await recordEvidence(army, "ATELIER03-ajuster", { windowed, enlarged, adjusted });
     expect(adjusted.width).toBeGreaterThanOrEqual(windowed.width);
@@ -901,7 +901,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await browser.keyboard.press("Escape");
     await expectFullscreenFocus();
     await expect.poll(frameFit).toMatchObject({ fullscreen: false, fitted: true });
-    await screen.getByRole("link", "Revenir à la revue de l’affaire", { exact: true }).click();
+    await screen.getByRole("link", "Revenir à la revue de l'affaire", { exact: true }).click();
 
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
@@ -947,7 +947,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await browser.unroute(missingRoute);
     await browser.route(missingRoute, route => route.fulfill({ status: 503, json: { error: "Indisponibilité fictive" } }));
     await choose(missing);
-    await expect(source.getByText(/La lecture vectorielle n’a pas pu être chargée/)).toBeVisible();
+    await expect(source.getByText(/La lecture vectorielle n'a pas pu être chargée/)).toBeVisible();
     await expect(source.getByRole("img", "P-202-indice-C.pdf, page 7", { exact: true })).toBeVisible();
     await expect(follow).toHaveCount(0);
     await choose(pipe);
@@ -1004,7 +1004,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await open.click();
     const source = screen.getByRole("region", "PDF source de la preuve", { exact: true });
     // The way back is in the trail: the shell's header from 64rem, the workshop's own line under it.
-    const back = screen.getByRole("link", "Revenir à la revue de l’affaire", { exact: true });
+    const back = screen.getByRole("link", "Revenir à la revue de l'affaire", { exact: true });
     const verifyReturn = async () => {
       await back.click();
       await expect(lot).toHaveValue("Plomberie");
@@ -1020,7 +1020,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const vectorPages = await apiRequest<{ data?: { pages: unknown[] } }>(browser, "GET", `/api/takeoff/jobs/${affaire.plans[0].jobId}/vector-pages`);
     expect(vectorPages.status).toBe(200);
     expect(vectorPages.body.data?.pages).toEqual([]);
-    await expect(screen.getByLabel(`${name} · page 2`, { exact: true })).toBeVisible();
+    await expect(screen.getByLabel(`${name} - page 2`, { exact: true })).toBeVisible();
     await expect(source.getByRole("img", name + ", page 2", { exact: true })).toBeVisible();
     await expect.poll(centrePixel).toEqual([0, 0, 255, 255]);
     await browser.reload();
@@ -1049,7 +1049,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const replaced = await storage.update(path, await makePlan(true), { contentType: "application/pdf" });
     if (replaced.error) throw replaced.error;
     await open.click();
-    await expect(source).toContainText("Impossible d’ouvrir la copie d’origine de cette analyse.");
+    await expect(source).toContainText("Impossible d'ouvrir la copie d'origine de cette analyse.");
     expect(await centrePixel()).not.toEqual([255, 0, 0, 255]);
     await app.screenshot("atelier02-copie-indisponible");
     await verifyReturn();

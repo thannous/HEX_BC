@@ -250,10 +250,10 @@ export function ImportWizardFileStageSection({
                     {detectedHeaderRow && detectedHeaderRow > 1
                       ? ` (ligne du tableau ${detectedHeaderRow})`
                       : ""}
-                    {" "}— {detectedHeaders.length} colonnes trouvées
+                    {" "}- {detectedHeaders.length} colonnes trouvées
                   </p>
                 ) : (
-                  <p className="text-success">Fichier prêt pour l’import</p>
+                  <p className="text-success">Fichier prêt pour l&apos;import</p>
                 )
               }
               actions={
@@ -313,7 +313,7 @@ export function ImportWizardFileStageSection({
                       htmlFor="header-row-input"
                       className="mb-1 block text-xs font-medium text-foreground-secondary"
                     >
-                      Ligne d’en-tête (ligne du tableau)
+                      Ligne d&apos;en-tête (ligne du tableau)
                     </label>
                     <Input
                       id="header-row-input"

@@ -47,7 +47,7 @@ describe("the sentences of an OpenAI key", () => {
       AI_KEY_RESERVATION_EXCEEDS: "OpenAI a annoncé un montant pour les configurations précédentes ; la suivante réserve jusqu’à sa borne, ce qui dépasserait votre plafond. Elle n’a pas été lancée.",
       AI_KEY_RESPONSE_LOST: "La réponse n’a pas été reçue. Cet appel a pu être facturé : consommation à confirmer. MergeOne ne l’a pas renvoyé.",
       AI_KEY_SPEND_LIMIT: "Votre compte API a atteint sa limite de dépense. Les résultats déjà obtenus sont conservés.",
-      AI_KEY_UNEXPECTED: "La demande n’a pas abouti. Réessayez ; si cela persiste, relancez MergeOne.",
+      AI_KEY_UNEXPECTED: "La demande n'a pas abouti. Réessayez ; si cela persiste, relancez MergeOne.",
       AI_KEY_UNREACHABLE: "Cette installation de MergeOne ne parvient pas à joindre OpenAI. Aucun appel n’a été envoyé.",
     });
     // With the amounts and the time MergeOne computed, where a sentence shows them.

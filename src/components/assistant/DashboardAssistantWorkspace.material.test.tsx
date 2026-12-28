@@ -46,12 +46,12 @@ vi.mock("./AssistantConversation", () => ({
     // Drawing the card in another conversation: a new element where it ends, so the card is mounted again.
     const [drawing, setDrawing] = useState(0);
     return <div hidden={!visible}>
-      <button type="button" onClick={onCollapse}>Réduire l’assistant</button>
+      <button type="button" onClick={onCollapse}>Réduire l&apos;assistant</button>
       <div role="log" aria-label="Conversation">
         <p>Question précédente</p>
         <div key={drawing} ref={harness.slotless ? undefined : slot} />
       </div>
-      <textarea aria-label="Votre message à l’assistant" />
+      <textarea aria-label="Votre message à l'assistant" />
       <button type="button" onClick={() => setDrawing((count) => count + 1)}>Changer de conversation</button>
       <button type="button" onClick={() => setOpened(String(interaction?.showWorkflow({
         ...dictated, projectId: window.location.pathname.split("/")[3] ?? projectId,
@@ -106,7 +106,7 @@ it("keeps the member's corrections when the chatbox folds and reopens, and refus
   await user.clear(quantity);
   await user.type(quantity, "8");
 
-  await user.click(screen.getByRole("button", { name: "Réduire l’assistant" }));
+  await user.click(screen.getByRole("button", { name: "Réduire l'assistant" }));
   expect(chatbox).not.toBeVisible();
   await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
   expect(within(draft).getByRole("button", { name: /^Ligne 2 :/ })).toHaveTextContent("68u");
@@ -118,11 +118,11 @@ it("keeps the member's corrections when the chatbox folds and reopens, and refus
 
   await user.click(within(draft).getByRole("button", { name: "Abandonner" }));
   expect(draft).not.toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l'assistant" })).toHaveFocus());
 });
 
 const DRAFT = { name: "Brouillon de demande de matériel" };
-const PENDING = "Votre nouvelle demande n’a pas été ouverte : un enregistrement précédent attend. Retrouvez la demande ou abandonnez l’enregistrement d’abord.";
+const PENDING = "Votre nouvelle demande n'a pas été ouverte : un enregistrement précédent attend. Retrouvez la demande ou abandonnez l'enregistrement d'abord.";
 
 it("opens an earlier save left unresolved instead of a new dictation, says so, and lets the member abandon it", async () => {
   const user = userEvent.setup();
@@ -144,7 +144,7 @@ it("opens an earlier save left unresolved instead of a new dictation, says so, a
   expect(within(draft).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Manchon cuivre4u"]);
   expect(screen.getByRole("status", { name: "Dictée ouverte" })).toHaveTextContent("false");
 
-  await user.click(within(draft).getByRole("button", { name: "Abandonner l’enregistrement" }));
+  await user.click(within(draft).getByRole("button", { name: "Abandonner l'enregistrement" }));
   expect(draft).not.toBeInTheDocument();
   expect(sessionStorage.getItem(key)).toBeNull();
   await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
@@ -220,7 +220,7 @@ describe("an earlier save left unresolved, its card gone", () => {
     lines: [{ productType: "Manchon cuivre", quantity: 4, unit: "u", dimension: null }],
   };
   const workspace = () => <DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Page /></DashboardAssistantWorkspace>;
-  const resumeGestures = (card: HTMLElement) => ["Retrouver la demande", "Réessayer l’enregistrement", "Abandonner l’enregistrement"]
+  const resumeGestures = (card: HTMLElement) => ["Retrouver la demande", "Réessayer l'enregistrement", "Abandonner l'enregistrement"]
     .map((name) => within(card).queryByRole("button", { name }) !== null);
 
   it("comes back on its own after a reload, with its gestures, and sends nothing without one", async () => {
@@ -257,7 +257,7 @@ describe("an earlier save left unresolved, its card gone", () => {
     expect(screen.getByRole("status", { name: "Dictée ouverte" })).toHaveTextContent("false");
     expect(within(card).getByRole("status")).toHaveTextContent(PENDING);
 
-    await user.click(within(card).getByRole("button", { name: "Abandonner l’enregistrement" }));
+    await user.click(within(card).getByRole("button", { name: "Abandonner l'enregistrement" }));
     expect(screen.queryByRole("form", DRAFT)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
     expect(await screen.findByRole("form", DRAFT)).toBeInTheDocument();
@@ -328,7 +328,7 @@ it("sends a request once, and shows it saved, when the card is drawn in another 
 
   await user.click(screen.getByRole("button", { name: "Changer de conversation" }));
   expect(await screen.findByRole("link", { name: "Ouvrir la demande" })).toHaveAttribute("href", expect.stringMatching(new RegExp(`/${id}$`)));
-  expect(screen.queryByRole("button", { name: /Enregistrer le brouillon|Réessayer l’enregistrement/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Enregistrer le brouillon|Réessayer l'enregistrement/ })).not.toBeInTheDocument();
   expect(vi.mocked(saveAssistantMaterialFromPage).mock.calls.map(([, form]) => (form as { id: string }).id)).toEqual([id]);
 });
 
@@ -357,10 +357,10 @@ describe("a correction of the open draft", () => {
   it("changes the line the member saw, marks it, says what changed, keeps the focus where it was and saves nothing", async () => {
     const user = userEvent.setup();
     const draft = await openDraft(user);
-    expect(within(draft).getByText("Dites « la deuxième, c’est 8 » pour corriger, « ajoute… » pour une ligne de plus.")).toBeVisible();
+    expect(within(draft).getByText("Dites « la deuxième, c'est 8 » pour corriger, « ajoute… » pour une ligne de plus.")).toBeVisible();
     const seen = view();
     expect(seen.lines.map(({ productType }) => productType)).toEqual(["Coude cuivre", "Vanne à sphère"]);
-    const composer = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+    const composer = screen.getByRole("textbox", { name: "Votre message à l'assistant" });
     composer.focus();
 
     expect(deliver(correction(seen, [{ type: "modify", lineId: seen.lines[1].id, quantity: { value: 8, check: "found" } }]))).toBe(true);
@@ -368,7 +368,7 @@ describe("a correction of the open draft", () => {
     expect(second).toHaveAccessibleName("Ligne 2 : Vanne à sphère, modifiée");
     expect(second).toHaveTextContent("Vanne à sphèreModifiéeDN 5068u");
     expect(within(draft).getByRole("button", { name: /^Ligne 1 :/ })).toHaveAccessibleName("Ligne 1 : Coude cuivre");
-    expect(report(draft)).toBe("Correction appliquée — ligne 2 : quantité 8.");
+    expect(report(draft)).toBe("Correction appliquée - ligne 2 : quantité 8.");
     expect(composer).toHaveFocus();
     // Said in digits, the 8 is the member's: the save waits for nothing.
     expect(within(draft).getByRole("button", { name: "Enregistrer le brouillon" })).toBeEnabled();
@@ -392,7 +392,7 @@ describe("a correction of the open draft", () => {
     expect(deliver(correction(seen, [{ type: "modify", lineId: seen.lines[1].id, quantity: { value: 8, check: "found" } }]))).toBe(false);
     expect(quantity).toHaveFocus();
     expect(quantity).toHaveValue("7");
-    expect(report(draft)).toBe("Rien n’a changé : la ligne 2 est ouverte en modification. Refermez-la, puis redites la correction.");
+    expect(report(draft)).toBe("Rien n'a changé : la ligne 2 est ouverte en modification. Refermez-la, puis redites la correction.");
   });
 
   it("refuses a correction asked before the member removed a line, and one arriving while the draft saves", async () => {
@@ -406,7 +406,7 @@ describe("a correction of the open draft", () => {
     await user.click(within(draft).getByRole("button", { name: /^Ligne 1 :/ }));
     await user.click(within(draft).getByRole("button", { name: "Retirer la ligne" }));
     expect(deliver(correction(seen, [{ type: "modify", lineId: seen.lines[1].id, quantity: { value: 8, check: "found" } }]))).toBe(false);
-    expect(report(draft)).toBe("Rien n’a changé : le brouillon a changé depuis la demande. Redites la correction.");
+    expect(report(draft)).toBe("Rien n'a changé : le brouillon a changé depuis la demande. Redites la correction.");
     expect(within(draft).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Vanne à sphèreÀ vérifierDN 506u"]);
 
     const now = view();
@@ -421,7 +421,7 @@ describe("a correction of the open draft", () => {
     expect(await screen.findByRole("link", { name: "Ouvrir la demande" })).toBeVisible();
     // Saved, the card says the correction is not in the request, and points to no gesture it no longer has.
     expect([...document.querySelectorAll("[data-correction-report]")].map((zone) => zone.textContent)).toEqual([
-      "La dernière correction demandée n’a pas été appliquée : la demande enregistrée ne la contient pas. Pour la faire, ouvrez la demande.",
+      "La dernière correction demandée n'a pas été appliquée : la demande enregistrée ne la contient pas. Pour la faire, ouvrez la demande.",
     ]);
     expect(vi.mocked(saveAssistantMaterialFromPage).mock.calls.map(([, form]) => (form as { lines: unknown[] }).lines)).toEqual([[
       { productType: "Vanne à sphère", quantity: 6, unit: "u", dimension: "DN 50" },
@@ -442,7 +442,7 @@ describe("a correction of the open draft", () => {
     } }]))).toBe(true);
     expect(within(draft).getByRole("button", { name: /^Ligne 3 :/ })).toHaveAccessibleName("Ligne 3 : Té cuivre, à vérifier, ajoutée");
     expect(within(draft).getByRole("button", { name: "Enregistrer le brouillon" })).toBeDisabled();
-    expect(within(draft).getByText("Avant d’enregistrer : 1 ligne à vérifier.")).toBeVisible();
+    expect(within(draft).getByText("Avant d'enregistrer : 1 ligne à vérifier.")).toBeVisible();
     expect(saveAssistantMaterialFromPage).not.toHaveBeenCalled();
   });
 
@@ -509,7 +509,7 @@ describe("a correction of the open draft", () => {
     expect(deliver(correction(seen, [{ type: "remove", lineId: seen.lines[0].id }]))).toBe(true);
     await waitFor(() => expect(within(draft).getByRole("button", { name: /^Ligne 1 :/ })).toHaveFocus());
     expect(within(draft).getByRole("button", { name: /^Ligne 1 :/ })).toHaveAccessibleName("Ligne 1 : Vanne à sphère, à vérifier");
-    expect(report(draft)).toBe("Correction appliquée — ligne 1 retirée : Coude cuivre.");
+    expect(report(draft)).toBe("Correction appliquée - ligne 1 retirée : Coude cuivre.");
   });
 
   it("tells who follows the page when the draft it would correct changes, opens or is settled", async () => {

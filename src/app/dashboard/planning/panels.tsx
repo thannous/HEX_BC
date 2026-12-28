@@ -79,7 +79,7 @@ export function Review({
             <div key={person.id + day} className={styles.row}>
               <div>
                 <strong>
-                  {person.name} · {days[day]} décembre
+                  {person.name} - {days[day]} décembre
                 </strong>
                 <p>
                   {!s.parts.length
@@ -87,8 +87,8 @@ export function Review({
                     : notation(s.parts)}
                 </p>
                 <small>
-                  Présence {h(s.present)} · Imputé {h(hours(s.parts))}
-                  {s.absence > 0 && " · Absence " + h(s.absence)}
+                  Présence {h(s.present)} - Imputé {h(hours(s.parts))}
+                  {s.absence > 0 && " - Absence " + h(s.absence)}
                 </small>
               </div>
               <Button variant="outline" onClick={() => openDay(person, day)}>{s.parts.length ? "Contrôler" : "Compléter"}</Button>
@@ -103,13 +103,13 @@ export function Review({
             <div className={styles.row} key={t.ref}>
               <div>
                 <strong>
-                  {t.team} · {t.ref}
+                  {t.team} - {t.ref}
                 </strong>
                 <p>
-                  {t.work} · {sites[t.site].name}
+                  {t.work} - {sites[t.site].name}
                 </p>
                 <small>
-                  {h(observed)} constatées · {h(claimed)} au bon
+                  {h(observed)} constatées - {h(claimed)} au bon
                 </small>
               </div>
               <Badge size="sm" variant={accepted(t) ? "success" : "warning"}>
@@ -125,7 +125,7 @@ export function Review({
       <RegisterCard
         title="Chevauchements et heures non affectées"
         actions={
-          <InfoPopover label="Hypothèses de l’aperçu" title="Hypothèses de l’aperçu">
+          <InfoPopover label="Hypothèses de l'aperçu" title="Hypothèses de l'aperçu">
             Journée de 8 h à 12 h puis de 13 h à 16 h. Absence partielle en fin de journée.
           </InfoPopover>
         }
@@ -134,7 +134,7 @@ export function Review({
         {[...groups.values()].map((notes) => {
           const { person, day } = notes[0];
           const s = person.shifts[day];
-          const title = person.name + " · " + days[day];
+          const title = person.name + " - " + days[day];
           return (
             <div key={person.id + day} className={styles.row}>
               <div>
@@ -143,15 +143,15 @@ export function Review({
                   <p key={note.text}>{note.text}</p>
                 ))}
                 <small>
-                  {person.supplier ? "Régie · " : ""}
-                  {person.team} · Prévu {notation(s.plan) || "aucun créneau"}
-                  {s.absence > 0 && " · Absence " + h(s.absence)}
+                  {person.supplier ? "Régie - " : ""}
+                  {person.team} - Prévu {notation(s.plan) || "aucun créneau"}
+                  {s.absence > 0 && " - Absence " + h(s.absence)}
                 </small>
               </div>
               {!person.supplier && s.present > 0 && (
                 <Button
                   variant="outline"
-                  aria-label={(notes[0].plan ? "Corriger le planning · " : "Imputer les heures · ") + title}
+                  aria-label={(notes[0].plan ? "Corriger le planning - " : "Imputer les heures - ") + title}
                   onClick={() => openDay(person, day, notes[0].plan)}
                 >
                   {notes[0].plan ? "Corriger le planning" : "Imputer les heures"}
@@ -178,15 +178,15 @@ export function Tickets({
         <ChoiceChips
           variant="filter"
           label="Bon de régie"
-          options={week.tickets.map((item) => ({ value: item.ref, label: item.team + " · " + tickLabels[item.stage] }))}
+          options={week.tickets.map((item) => ({ value: item.ref, label: item.team + " - " + tickLabels[item.stage] }))}
           value={t.ref}
           onValueChange={(ref) => openTicket(week.tickets.find((item) => item.ref === ref)!)}
         />
         <ExportButton kind="regie" week={week} />
       </div>
-      <RegisterCard title={sites[t.site].name + " · " + t.work}>
+      <RegisterCard title={sites[t.site].name + " - " + t.work}>
         <p className="mb-4 text-sm text-muted-foreground">
-          {t.ref} · V{t.disputed && !added ? 2 : 1} · Contrat {t.contract} · Plafond {h(t.limit)}
+          {t.ref} - V{t.disputed && !added ? 2 : 1} - Contrat {t.contract} - Plafond {h(t.limit)}
         </p>
         <RegisterTableScroll label="Heures du bon" className="-mx-6">
           <table className={REPORT} data-register="atelier">
@@ -237,7 +237,7 @@ export function Tickets({
         </RegisterTableScroll>
         {added ? (
           <p className={"my-4 text-sm " + styles.warn}>
-            Lina Vasseur · 8 h déclarées mercredi pour 7 h constatées. Écart de 50 € HT à corriger avant le visa.
+            Lina Vasseur - 8 h déclarées mercredi pour 7 h constatées. Écart de 50 € HT à corriger avant le visa.
           </p>
         ) : (
           <p className="my-4 text-sm">
@@ -260,8 +260,8 @@ export function Tickets({
         <div className={"mt-4 " + styles.row}>
           <p className="text-sm">
             {t.stage === "matched"
-              ? "Facture " + t.invoice + " rapprochée · coût inchangé."
-              : "Simulation : rien n’est envoyé au prestataire."}
+              ? "Facture " + t.invoice + " rapprochée - coût inchangé."
+              : "Simulation : rien n'est envoyé au prestataire."}
           </p>
           <Button disabled={t.stage === "matched"} onClick={step}>
             {tickAction[t.stage]}
@@ -310,7 +310,7 @@ export function Payroll({ week, review }: { week: Week; review: () => void }) {
             </Button>
           }
         >
-          Export suspendu jusqu’à validation de chaque journée.
+          Export suspendu jusqu&apos;à validation de chaque journée.
         </Alert>
       )}
       <RegisterCard
@@ -361,10 +361,10 @@ export function Finance({ week }: { week: Week }) {
       )}
       <RegisterCard
         flush
-        title="Coûts directs par affaire · HT"
+        title="Coûts directs par affaire - HT"
         actions={
           <InfoPopover label="Hypothèses de calcul" title="Hypothèses de calcul">
-            Hypothèses fictives · {euro(rate)}/h en interne, tarif contractuel en régie, prix de vente et autres coûts
+            Hypothèses fictives - {euro(rate)}/h en interne, tarif contractuel en régie, prix de vente et autres coûts
             constants.
           </InfoPopover>
         }
@@ -377,7 +377,7 @@ export function Finance({ week }: { week: Week }) {
         <div className="border-y border-border-subtle px-6">
           <KeyFigureGrid label="Coûts directs">
             <KeyFigure label="Budget" value={euro(sum("budget"))} />
-            <KeyFigure label="Main-d’œuvre" value={euro(sum("labor"))} />
+            <KeyFigure label="Main-d'œuvre" value={euro(sum("labor"))} />
             <KeyFigure label="Sous-traitance" value={euro(sum("supplier"))} />
             <KeyFigure label="Effet sur la marge" value={ready ? euro(sum("delta")) : "En attente"} />
           </KeyFigureGrid>
@@ -387,7 +387,7 @@ export function Finance({ week }: { week: Week }) {
             <thead>
               <tr>
                 <th scope="col">Affaire</th>
-                {["Budget", "Heures internes", "Main-d’œuvre", "Régie visée", "Coût retenu", "Effet marge"].map((label) => (
+                {["Budget", "Heures internes", "Main-d'œuvre", "Régie visée", "Coût retenu", "Effet marge"].map((label) => (
                   <th key={label} scope="col" data-figure>
                     {label}
                   </th>

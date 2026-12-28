@@ -96,7 +96,7 @@ export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, on
       })}
     </div>
     <Disclosure label={<span className="flex items-center gap-4 font-medium text-primary">
-      <Bot className="size-4" aria-hidden="true" />Ouvrir l’assistant
+      <Bot className="size-4" aria-hidden="true" />Ouvrir l&apos;assistant
     </span>} contentClassName="border-t-0 pt-0 pb-4">
       {assistance}
     </Disclosure>

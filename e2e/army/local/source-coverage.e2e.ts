@@ -54,7 +54,7 @@ armyTest("SC01-03 eight explicit requirements use real applied work and register
   await c.screen.getByLabel("Justification du lien", { exact: true }).fill("Même cible tentée une seconde fois.");
   await c.screen.getByRole("button", "Rechercher les cibles", { exact: true }).tap();
   await c.screen.getByTestId(`coverage-target-${prepared.lines.L3.id}`).getByRole("button", "Lier cette cible", { exact: true }).tap();
-  await expect(c.screen.getByText("Cette cible est déjà liée à l’exigence.", { exact: true })).toBeVisible();
+  await expect(c.screen.getByText("Cette cible est déjà liée à l'exigence.", { exact: true })).toBeVisible();
   expect((await workspace(c, e3.id)).selectedRequirement!.links).toEqual(beforeDuplicate);
   await c.browser.reload(); expect((await workspace(c)).counts).toEqual(s1Counts);
   await exportsAt(c, "s1"); await financial(c, "nominal-final");
@@ -73,7 +73,7 @@ armyTest("SC04 activating B invalidates seven decisions and only a newly verifie
   await c.screen.getByRole("button", "Préparer la décision", { exact: true }).tap();
   await c.screen.getByLabel("Traitement", { exact: true }).selectOption({ value: "priced" });
   await c.screen.getByLabel("Motif de décision", { exact: true }).fill("L’ancienne citation A ne suffit pas sous B.");
-  await c.screen.getByLabel("J’ai examiné les faits et le traitement proposé", { exact: true }).check();
+  await c.screen.getByLabel("J'ai examiné les faits et le traitement proposé", { exact: true }).check();
   await expect(c.screen.getByRole("button", "Confirmer le traitement", { exact: true })).toBeDisabled();
   await c.screen.getByRole("button", "Ajouter une citation de la référence actuelle", { exact: true }).tap();
   const newest = c.browser.locator('[data-testid^="coverage-citation-"]').last();
@@ -86,7 +86,7 @@ armyTest("SC04 activating B invalidates seven decisions and only a newly verifie
   const bCitation = current.citations.find((citation) => citation.copyId === changed.activeCopyId)!;
   await c.screen.getByTestId(`coverage-citation-${bCitation.id}`).getByRole("button", "Consulter le passage", { exact: true }).tap();
   const consultation = c.screen.getByRole("region", "Consultation du passage cité", { exact: true });
-  await consultation.getByLabel("J’ai vérifié ce passage dans cette copie", { exact: true }).check();
+  await consultation.getByLabel("J'ai vérifié ce passage dans cette copie", { exact: true }).check();
   await consultation.getByRole("button", "Vérifier la citation", { exact: true }).tap();
   await expect.poll(async () => Boolean((await workspace(c, current.id)).selectedRequirement?.citations.find((citation) => citation.id === bCitation.id)?.verification)).toBe(true);
   await expect(consultation).toBeHidden();
@@ -148,7 +148,7 @@ for (const mutation of [
   { name: "l2_quantity", line: "L2", label: "Quantité", value: "5", totals: [73000, 14600, 87600], hours: 8.25, stale: ["E3"] },
   { name: "l1_quantity", line: "L1", label: "Quantité", value: "12", totals: [79000, 15800, 94800], hours: 9, stale: ["E1"] },
   { name: "l4_quantity", line: "L4", label: "Quantité", value: "7", totals: [74000, 14800, 88800], hours: 8.25, stale: [] },
-  { name: "l2_price", line: "L2", label: "Prix d’achat unitaire HT", value: "12", totals: [71800, 14360, 86160], hours: 8, stale: [] },
+  { name: "l2_price", line: "L2", label: "Prix d'achat unitaire HT", value: "12", totals: [71800, 14360, 86160], hours: 8, stale: [] },
 ] as const) {
   armyTest(`SC06 ${mutation.name} preserves unrelated decisions and exact stored amounts`, options, async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
@@ -200,7 +200,7 @@ armyTest("SC08 committed decision response lost then reload replays the same eve
   await c.screen.getByRole("button", "Préparer la décision", { exact: true }).tap();
   await c.screen.getByLabel("Traitement", { exact: true }).selectOption({ value: "excluded" });
   await c.screen.getByLabel("Motif de décision", { exact: true }).fill("Hors du lot dans le corpus, clause C4 — nouvelle revue explicite.");
-  await c.screen.getByLabel("J’ai examiné les faits et le traitement proposé", { exact: true }).check();
+  await c.screen.getByLabel("J'ai examiné les faits et le traitement proposé", { exact: true }).check();
   await c.screen.getByRole("button", "Confirmer le traitement", { exact: true }).tap();
   await expect.poll(async () => await c.browser.evaluate(() => Boolean((window as Window & { __coverageLost?: unknown }).__coverageLost))).toBe(true);
   const lost = JSON.parse(await c.browser.evaluate(() => JSON.stringify((window as Window & { __coverageLost?: unknown }).__coverageLost))) as { request: CoverageDecisionMutation; status: number; body: { ok: boolean; data: CoverageMutationResult }; discarded: boolean };
@@ -208,7 +208,7 @@ armyTest("SC08 committed decision response lost then reload replays the same eve
   expect(lost.status).toBe(201); expect(lost.body.ok).toBe(true);
   const before = await workspace(c, id); const count = posts.length;
   await c.browser.reload();
-  const resume = c.screen.getByRole("button", "Reprendre l’enregistrement", { exact: true });
+  const resume = c.screen.getByRole("button", "Reprendre l'enregistrement", { exact: true });
   await expect(resume).toBeEnabled(); const afterReloadPosts = posts.length; expect(afterReloadPosts).toBe(count);
   const response = c.browser.waitForResponse(new URL(`${base(c.scenario)}/${id}/decisions`, c.app.baseUrl!).href);
   await resume.tap(); const actual = await response; const body = JSON.parse(await actual.text());
@@ -244,7 +244,7 @@ armyTest("SC09 unavailable workspace never becomes an empty or current coverage 
   await prepare.tap();
   await c.screen.getByLabel("Traitement", { exact: true }).selectOption({ value: "excluded" });
   await c.screen.getByLabel("Motif de décision", { exact: true }).fill("Aperçu réel ouvert avant la panne de lecture.");
-  await c.screen.getByLabel("J’ai examiné les faits et le traitement proposé", { exact: true }).check();
+  await c.screen.getByLabel("J'ai examiné les faits et le traitement proposé", { exact: true }).check();
   await expect(confirm).toBeEnabled();
   for (const fault of ["503", "malformed"] as const) {
     mode = fault;
@@ -295,7 +295,7 @@ armyTest("SC02 technical edits require a new human completeness declaration befo
   await c.screen.getByRole("button", "Préparer la décision", { exact: true }).tap();
   await c.screen.getByLabel("Traitement", { exact: true }).selectOption({ value: "priced" });
   await c.screen.getByLabel("Motif de décision", { exact: true }).fill("Aucune nouvelle déclaration de complétude encore donnée.");
-  await c.screen.getByLabel("J’ai examiné les faits et le traitement proposé", { exact: true }).check();
+  await c.screen.getByLabel("J'ai examiné les faits et le traitement proposé", { exact: true }).check();
   await expect(c.screen.getByRole("button", "Confirmer le traitement", { exact: true })).toBeDisabled();
   await financial(c, "form-change-finances"); await recordEvidence(c.army, "form-change-partial", { before, changed });
 });

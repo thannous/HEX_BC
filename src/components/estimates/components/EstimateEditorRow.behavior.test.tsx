@@ -271,7 +271,7 @@ describe("EstimateEditorRow behavior", () => {
     );
 
     const natureSelect = screen.getByRole("combobox", {
-      name: "Fournitures seules — nature de ligne pour Litière sur mesure",
+      name: "Fournitures seules - nature de ligne pour Litière sur mesure",
     });
     expect(natureSelect.closest("label")).toHaveTextContent("Fournitures seules");
     expect(natureSelect).toHaveAttribute(
@@ -294,7 +294,7 @@ describe("EstimateEditorRow behavior", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("textbox", {
-        name: "Heures de main-d’œuvre pour Litière sur mesure",
+        name: "Heures de main-d'œuvre pour Litière sur mesure",
       }),
     ).toBeInTheDocument();
     expect(

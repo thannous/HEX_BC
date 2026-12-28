@@ -47,8 +47,8 @@ const SIPHON = finding(3, "Siphon de sol", 1, "Le schéma du local ménage repè
 const INSULATED = finding(5, "Collecteur EP en fonte DN 150 calorifugé", 1, "Annotations « EP – Fonte SMU DN 150 » suivies de « + calo ».");
 const PIPE = finding(7, "Conduite secondaire", 2,
   "La coupe 2 montre une conduite secondaire qui longe la façade nord jusqu’au regard, sans repère de diamètre ni de matériau.");
-const OTHER_PLAN = { ...finding(8, "Robinet d’un autre plan", 1, "Ailleurs."), planKey: "10000000-0000-4000-8000-000000000006" };
-const OTHER_JOB = { ...finding(9, "Vanne d’une autre analyse", 1, "Avant."), jobId: "10000000-0000-4000-8000-000000000007" };
+const OTHER_PLAN = { ...finding(8, "Robinet d'un autre plan", 1, "Ailleurs."), planKey: "10000000-0000-4000-8000-000000000006" };
+const OTHER_JOB = { ...finding(9, "Vanne d'une autre analyse", 1, "Avant."), jobId: "10000000-0000-4000-8000-000000000007" };
 const FOUND: FindsView = { canWrite: true, revisionId: FIRST_REVISION, revision: 4, originLine: null,
   sections: [{ itemId: SECTION, name: "Évacuations" }, { itemId: "10000000-0000-4000-8000-000000000009", name: "Postes ajoutés" }], finds: [SIPHON, INSULATED, PIPE, OTHER_PLAN, OTHER_JOB], decisions: [], notices: [] };
 
@@ -71,7 +71,7 @@ function decide(command: FindCommand) {
     if (replayed) return replayed;
     if (command.expectedRevision !== current.revision) throw new TakeoffApiError("La liste a changé.", 409, null, "CONFLICT");
     if (command.entries.some((entry) => !current.finds.some((find) => find.jobId === entry.jobId && find.index === entry.index))) {
-      throw new TakeoffApiError("Cet ouvrage a déjà fait l’objet d’une décision. Actualisez la liste.", 409, null, "CONFLICT");
+      throw new TakeoffApiError("Cet ouvrage a déjà fait l'objet d'une décision. Actualisez la liste.", 409, null, "CONFLICT");
     }
     const itemIds = command.entries.map(() => fixtureItemId(server.nextItem++));
     const decided = new Set(command.entries.map(({ index }) => index));
@@ -143,8 +143,8 @@ describe("the finds to sort", () => {
   it("lists this reading's finds by page, each with its whole evidence, and counts those left to sort", async () => {
     await openFindings();
     expect(panel().getByText("Vus sur ce plan, hors de la liste.")).toBeVisible();
-    expect(panel().getByRole("region", { name: "Page 1" })).toHaveTextContent("Page 1 · 2");
-    expect(panel().getByRole("region", { name: "Page 2" })).toHaveTextContent("Page 2 · 1");
+    expect(panel().getByRole("region", { name: "Page 1" })).toHaveTextContent("Page 1 - 2");
+    expect(panel().getByRole("region", { name: "Page 2" })).toHaveTextContent("Page 2 - 1");
     // The whole sentence, never cut nor kept in a tooltip.
     expect(rowOf(PIPE).getByText(PIPE.evidence)).toBeVisible();
     expect(panel().queryByText(OTHER_PLAN.designation)).not.toBeInTheDocument();
@@ -163,7 +163,7 @@ describe("the finds to sort", () => {
     expect(panel().getByText(new RegExp(`21 postes sur 23 non trouvés sur ${PLAN_NAME}`))).toBeVisible();
     expect(panel().getByRole("link", { name: "Voir la liste des postes" }))
       .toHaveAttribute("href", `/dashboard/affaires/${FIXTURE_ITEM_PROJECT}/takeoff?postes=liste`);
-    expect(panel().getByText("Liste incomplète : la lecture a vu d’autres ouvrages.")).toBeVisible();
+    expect(panel().getByText("Liste incomplète : la lecture a vu d'autres ouvrages.")).toBeVisible();
   });
 
   it("shows the finds without a tick or a gesture to a member who may only read", async () => {
@@ -177,7 +177,7 @@ describe("the finds to sort", () => {
     expect(rowOf(SIPHON).getByRole("link", { name: `Ouvrir le PDF de ${PLAN_NAME}, page 1, dans un nouvel onglet` })).toBeVisible();
     expect(rowOf(SIPHON).queryByRole("button", { name: /Ajouter|Écarter/ })).not.toBeInTheDocument();
     expect(rowOf(SIPHON).queryByRole("textbox")).not.toBeInTheDocument();
-    expect(panel().getByText("Écarté · Existant conservé")).toBeVisible();
+    expect(panel().getByText("Écarté - Existant conservé")).toBeVisible();
     expect(panel().queryByRole("button", { name: /Annuler/ })).not.toBeInTheDocument();
   });
 });
@@ -208,7 +208,7 @@ describe("adding a find as postes", () => {
       { jobId: JOB, index: INSULATED.index, article: 2, label: "Calorifuge – Collecteur EP en fonte DN 150", unit: "m", section,
         qualifiers: expect.objectContaining({ diameter: "DN 150" }) },
     ] }]);
-    expect(await panel().findByText("Ajouté au métré · 2 postes · à mesurer")).toBeVisible();
+    expect(await panel().findByText("Ajouté au métré - 2 postes - à mesurer")).toBeVisible();
     expect(screen.getByRole("status", { name: "Ouvrages à trier" })).toHaveTextContent("2");
   });
 
@@ -264,8 +264,8 @@ describe("adding a find as postes", () => {
 
   it("adds the ticked finds together from the footer, each edited in place, in one command", async () => {
     const { user } = await openFindings();
-    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${SIPHON.designation} »` }));
-    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${INSULATED.designation} »` }));
+    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${SIPHON.designation} »` }));
+    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${INSULATED.designation} »` }));
     await user.click(panel().getByRole("button", { name: "Ajouter au métré (2)" }));
     expect(rowOf(SIPHON).getByRole("textbox", { name: "Désignation" })).toHaveValue(SIPHON.designation);
     expect(rowOf(INSULATED).getAllByRole("textbox", { name: "Désignation" })).toHaveLength(2);
@@ -283,8 +283,8 @@ describe("adding a find as postes", () => {
       expect.objectContaining({ index: INSULATED.index, article: 1, label: "Collecteur EP en fonte DN 150" }),
       expect.objectContaining({ index: INSULATED.index, article: 2, label: "Calorifuge – Collecteur EP en fonte DN 150" }),
     ] }]);
-    expect(await panel().findByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
-    expect(panel().getByText("Ajouté au métré · 2 postes · à mesurer")).toBeVisible();
+    expect(await panel().findByText("Ajouté au métré - 1 poste - à mesurer")).toBeVisible();
+    expect(panel().getByText("Ajouté au métré - 2 postes - à mesurer")).toBeVisible();
     expect(panel().getByText("3 postes ajoutés, pas encore mesurés")).toBeVisible();
   });
 
@@ -293,7 +293,7 @@ describe("adding a find as postes", () => {
     await user.click(panel().getByRole("button", { name: SIPHON.designation }));
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Unité" })).getByRole("button", { name: "u" }));
     await user.click(rowOf(SIPHON).getByRole("button", { name: "Ajouter au métré" }));
-    expect(await panel().findByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
+    expect(await panel().findByText("Ajouté au métré - 1 poste - à mesurer")).toBeVisible();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(view.measure).not.toHaveBeenCalled();
     // The next find to sort takes the focus.
@@ -326,7 +326,7 @@ describe("adding a find as postes", () => {
     expect(client.sendFindDecision).toHaveBeenCalledTimes(1);
     expect(sentCommands()[0]).toMatchObject({ expectedRevision: FOUND.revision });
     await user.click(rowOf(SIPHON).getByRole("button", { name: "Ajouter au métré" }));
-    expect(await panel().findByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
+    expect(await panel().findByText("Ajouté au métré - 1 poste - à mesurer")).toBeVisible();
     const [first, second] = sentCommands() as Extract<FindCommand, { kind: "add" }>[];
     expect(second.expectedRevision).toBe(6);
     expect(second.intentKey).not.toBe(first.intentKey);
@@ -347,7 +347,7 @@ describe("adding a find as postes", () => {
 
   it("keeps an add whose answer never came locked, and sends the same command again, even after another plan", async () => {
     let refused = true;
-    server.fail = (command) => command.kind === "add" && refused ? (refused = false, new Error("La réponse n’est pas arrivée.")) : null;
+    server.fail = (command) => command.kind === "add" && refused ? (refused = false, new Error("La réponse n'est pas arrivée.")) : null;
     const { user, showPlan } = await openFindings();
     await user.click(panel().getByRole("button", { name: SIPHON.designation }));
     const designation = rowOf(SIPHON).getByRole("textbox", { name: "Désignation" });
@@ -355,24 +355,24 @@ describe("adding a find as postes", () => {
     await user.type(designation, "Siphon inox témoin");
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Unité" })).getByRole("button", { name: "u" }));
     await user.click(rowOf(SIPHON).getByRole("button", { name: "Ajouter au métré" }));
-    expect(await rowOf(SIPHON).findByText("La réponse n’est pas arrivée.")).toBeVisible();
-    expect(rowOf(SIPHON).getByText("L’ajout reste à confirmer.")).toBeVisible();
+    expect(await rowOf(SIPHON).findByText("La réponse n'est pas arrivée.")).toBeVisible();
+    expect(rowOf(SIPHON).getByText("L'ajout reste à confirmer.")).toBeVisible();
     expect(rowOf(SIPHON).getByRole("textbox", { name: "Désignation" })).toBeDisabled();
     // Folded, the window says what still waits.
     await user.click(panel().getByRole("button", { name: SIPHON.designation }));
-    expect(panel().getByText("L’ajout reste à confirmer.")).toBeVisible();
-    expect(panel().getByRole("button", { name: "Reprendre l’ajout" })).toBeVisible();
+    expect(panel().getByText("L'ajout reste à confirmer.")).toBeVisible();
+    expect(panel().getByRole("button", { name: "Reprendre l'ajout" })).toBeVisible();
 
     showPlan(OTHER_PLAN.planKey);
-    expect(panel().queryByRole("button", { name: "Reprendre l’ajout" })).not.toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: "Reprendre l'ajout" })).not.toBeInTheDocument();
     await user.click(await panel().findByRole("button", { name: OTHER_PLAN.designation }));
     expect(rowOf(OTHER_PLAN).getByRole("textbox", { name: "Désignation" })).toBeEnabled();
 
     showPlan(PLAN);
-    await user.click(panel().getByRole("button", { name: "Reprendre l’ajout" }));
+    await user.click(panel().getByRole("button", { name: "Reprendre l'ajout" }));
     expect(rowOf(SIPHON).getByRole("textbox", { name: "Désignation" })).toHaveValue("Siphon inox témoin");
-    await user.click(rowOf(SIPHON).getByRole("button", { name: "Réessayer l’ajout" }));
-    expect(await panel().findByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
+    await user.click(rowOf(SIPHON).getByRole("button", { name: "Réessayer l'ajout" }));
+    expect(await panel().findByText("Ajouté au métré - 1 poste - à mesurer")).toBeVisible();
     expect(client.sendFindDecision).toHaveBeenCalledTimes(2);
     expect(sentCommands()[1]).toEqual(sentCommands()[0]);
     expect(sentCommands()[0]).toMatchObject({ entries: [{ label: "Siphon inox témoin", unit: "u" }] });
@@ -387,14 +387,14 @@ describe("an add whose answer was lost", () => {
       if (command.kind !== "add" || !lost) return null;
       lost = false;
       if (recorded) decide(command);
-      return new Error("La réponse n’est pas arrivée.");
+      return new Error("La réponse n'est pas arrivée.");
     };
     const opened = await openFindings();
     await opened.user.click(panel().getByRole("button", { name: SIPHON.designation }));
     await opened.user.click(within(rowOf(SIPHON).getByRole("group", { name: "Unité" })).getByRole("button", { name: "u" }));
     await opened.user.click(rowOf(SIPHON).getByRole("button", { name: "Ajouter au métré" }));
-    expect(await rowOf(SIPHON).findByText("La réponse n’est pas arrivée.")).toBeVisible();
-    expect(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${PIPE.designation} »` })).toBeDisabled();
+    expect(await rowOf(SIPHON).findByText("La réponse n'est pas arrivée.")).toBeVisible();
+    expect(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${PIPE.designation} »` })).toBeDisabled();
     return opened;
   }
 
@@ -404,9 +404,9 @@ describe("an add whose answer was lost", () => {
     expect(await panel().findByText("Ajouté au métré")).toBeVisible();
     // Nothing is taken for this add's before the server says so: no measure yet, the retry still offered.
     expect(panel().queryByRole("button", { name: /Mesurer/ })).not.toBeInTheDocument();
-    expect(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${PIPE.designation} »` })).toBeEnabled();
-    await user.click(panel().getByRole("button", { name: "Reprendre l’ajout" }));
-    expect(await panel().findByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
+    expect(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${PIPE.designation} »` })).toBeEnabled();
+    await user.click(panel().getByRole("button", { name: "Reprendre l'ajout" }));
+    expect(await panel().findByText("Ajouté au métré - 1 poste - à mesurer")).toBeVisible();
     expect(sentCommands()[1]).toEqual(sentCommands()[0]);
     await user.click(panel().getByRole("button", { name: "Mesurer (1)" }));
     expect(await screen.findByRole("dialog", { name: "Mesure des ouvrages ajoutés" })).toBeVisible();
@@ -419,9 +419,9 @@ describe("an add whose answer was lost", () => {
       entries: [{ jobId: JOB, index: SIPHON.index, label: "Siphon d’un collègue", unit: "u", section: { kind: "default" } }] });
     await user.click(screen.getByRole("button", { name: "Relire ailleurs" }));
     expect(await panel().findByText("Ajouté au métré")).toBeVisible();
-    await user.click(panel().getByRole("button", { name: "Reprendre l’ajout" }));
-    expect(await panel().findByText("Cet ouvrage a été décidé entre-temps : rien n’a été ajouté.")).toBeVisible();
-    expect(panel().queryByRole("button", { name: /Reprendre l’ajout|Mesurer/ })).not.toBeInTheDocument();
+    await user.click(panel().getByRole("button", { name: "Reprendre l'ajout" }));
+    expect(await panel().findByText("Cet ouvrage a été décidé entre-temps : rien n'a été ajouté.")).toBeVisible();
+    expect(panel().queryByRole("button", { name: /Reprendre l'ajout|Mesurer/ })).not.toBeInTheDocument();
     expect(panel().queryByText(/à mesurer/)).not.toBeInTheDocument();
     expect(sentCommands()[1]).toEqual(sentCommands()[0]);
   });
@@ -434,12 +434,12 @@ describe("an add whose answer was lost", () => {
     await user.click(await panel().findByRole("button", { name: PIPE.designation }));
     await user.click(within(rowOf(PIPE).getByRole("group", { name: "Unité" })).getByRole("button", { name: "m" }));
     await user.click(rowOf(PIPE).getByRole("button", { name: "Ajouter au métré" }));
-    expect(await panel().findByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
+    expect(await panel().findByText("Ajouté au métré - 1 poste - à mesurer")).toBeVisible();
     expect(sentCommands()[1]).toMatchObject({ kind: "add", entries: [{ index: PIPE.index, label: PIPE.designation, unit: "m" }] });
     expect(sentCommands()[1]).not.toEqual(sentCommands()[0]);
-    expect(rowOf(PIPE).getByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
+    expect(rowOf(PIPE).getByText("Ajouté au métré - 1 poste - à mesurer")).toBeVisible();
     expect(panel().queryByText(/décidé entre-temps/)).not.toBeInTheDocument();
-    expect(panel().getByRole("button", { name: "Reprendre l’ajout" })).toBeVisible();
+    expect(panel().getByRole("button", { name: "Reprendre l'ajout" })).toBeVisible();
   });
 
   it("survives another find's add refused before sending, then resends its own command", async () => {
@@ -449,8 +449,8 @@ describe("an add whose answer was lost", () => {
     await user.click(rowOf(PIPE).getByRole("button", { name: "Ajouter au métré" }));
     expect(rowOf(PIPE).getByText("Renseignez une désignation et une unité pour chaque poste.")).toBeVisible();
     expect(client.sendFindDecision).toHaveBeenCalledTimes(1);
-    await user.click(panel().getByRole("button", { name: "Reprendre l’ajout" }));
-    expect(await rowOf(SIPHON).findByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
+    await user.click(panel().getByRole("button", { name: "Reprendre l'ajout" }));
+    expect(await rowOf(SIPHON).findByText("Ajouté au métré - 1 poste - à mesurer")).toBeVisible();
     expect(sentCommands()[1]).toEqual(sentCommands()[0]);
   });
 
@@ -463,7 +463,7 @@ describe("an add whose answer was lost", () => {
     await user.click(rowOf(PIPE).getByRole("button", { name: "Ajouter au métré" }));
     expect(await rowOf(PIPE).findByText("Réseau coupé.")).toBeVisible();
     await user.click(panel().getByRole("button", { name: PIPE.designation }));
-    expect(panel().getAllByRole("button", { name: "Reprendre l’ajout" })).toHaveLength(2);
+    expect(panel().getAllByRole("button", { name: "Reprendre l'ajout" })).toHaveLength(2);
   });
 
   it("waits for an add in flight on another plan of the affaire before adding", async () => {
@@ -491,7 +491,7 @@ describe("an add whose answer was lost", () => {
     await panel().findByText(/sont triés|est trié/);
     showPlan(PLAN);
     await user.click(rowOf(SIPHON).getByRole("button", { name: "Ajouter au métré" }));
-    expect(await panel().findByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
+    expect(await panel().findByText("Ajouté au métré - 1 poste - à mesurer")).toBeVisible();
     expect(sentCommands().map((command) => command.kind === "add" && command.expectedRevision)).toEqual([4, 5]);
     expect(panel().queryByText(/La liste a changé/)).not.toBeInTheDocument();
   });
@@ -512,9 +512,9 @@ describe("dismissing a find", () => {
 
     expect(sentCommands()).toEqual([{ kind: "dismiss", jobId: JOB, index: SIPHON.index, intentKey: expect.any(String),
       reason: "other", detail: "Lot entretien fictif" }]);
-    expect(await panel().findByText("Écarté · Autre · Lot entretien fictif")).toBeVisible();
+    expect(await panel().findByText("Écarté - Autre - Lot entretien fictif")).toBeVisible();
     expect(toSort()).toHaveAccessibleDescription("2 à trier");
-    await user.click(panel().getByRole("button", { name: `Annuler la mise à l’écart de « ${SIPHON.designation} »` }));
+    await user.click(panel().getByRole("button", { name: `Annuler la mise à l'écart de « ${SIPHON.designation} »` }));
     expect(sentCommands()[1]).toEqual({ kind: "undo", decisionId: expect.any(String) });
     expect(await panel().findByRole("button", { name: SIPHON.designation })).toBeVisible();
     expect(toSort()).toHaveAccessibleDescription("3 à trier");
@@ -523,8 +523,8 @@ describe("dismissing a find", () => {
   it("dismisses the ticked finds from the footer in one tap, and says which one failed", async () => {
     server.fail = (command) => command.kind === "dismiss" && command.index === PIPE.index ? new Error("Refus fictif") : null;
     const { user } = await openFindings();
-    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${SIPHON.designation} »` }));
-    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${PIPE.designation} »` }));
+    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${SIPHON.designation} »` }));
+    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${PIPE.designation} »` }));
     await user.click(panel().getByRole("button", { name: "Écarter (2)…" }));
     expect(panel().getByText("Pourquoi écarter ces 2 ouvrages ?")).toBeVisible();
     await user.click(within(panel().getByRole("group", { name: "Motif" })).getByRole("button", { name: "Hors de mon lot" }));
@@ -532,8 +532,8 @@ describe("dismissing a find", () => {
     expect(sentCommands()).toEqual([SIPHON, PIPE].map(({ index }) =>
       ({ kind: "dismiss", jobId: JOB, index, intentKey: expect.any(String), reason: "outside_scope" })));
     expect(await panel().findByText("1 ouvrage écarté sur 2. Pas encore écarté : « Conduite secondaire » (Refus fictif).")).toBeVisible();
-    expect(panel().getByText("Écarté · Hors de mon lot")).toBeVisible();
-    expect(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${PIPE.designation} »` })).toBeChecked();
+    expect(panel().getByText("Écarté - Hors de mon lot")).toBeVisible();
+    expect(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${PIPE.designation} »` })).toBeChecked();
   });
 });
 
@@ -547,7 +547,7 @@ describe("dismissing again", () => {
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Motif" })).getByRole("button", { name: "Hors de mon lot" }));
     expect(await panel().findByText("Réseau coupé.")).toBeVisible();
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Motif" })).getByRole("button", { name: "Hors de mon lot" }));
-    expect(await panel().findByText("Écarté · Hors de mon lot")).toBeVisible();
+    expect(await panel().findByText("Écarté - Hors de mon lot")).toBeVisible();
     const [first, second] = sentCommands();
     expect(second).toEqual(first);
   });
@@ -557,15 +557,15 @@ describe("dismissing again", () => {
       if (command.kind !== "dismiss" || command.index !== PIPE.index) return null;
       server.fail = () => null;
       decide(command);
-      return new Error("La réponse n’est pas arrivée.");
+      return new Error("La réponse n'est pas arrivée.");
     };
     const { user } = await openFindings();
-    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${SIPHON.designation} »` }));
-    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${PIPE.designation} »` }));
+    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${SIPHON.designation} »` }));
+    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${PIPE.designation} »` }));
     await user.click(panel().getByRole("button", { name: "Écarter (2)…" }));
     await user.click(within(panel().getByRole("group", { name: "Motif" })).getByRole("button", { name: "Hors de mon lot" }));
-    expect(await panel().findAllByText("Écarté · Hors de mon lot")).toHaveLength(2);
-    expect(panel().queryByText(/Pas encore écarté|La réponse n’est pas arrivée/)).not.toBeInTheDocument();
+    expect(await panel().findAllByText("Écarté - Hors de mon lot")).toHaveLength(2);
+    expect(panel().queryByText(/Pas encore écarté|La réponse n'est pas arrivée/)).not.toBeInTheDocument();
   });
 });
 
@@ -576,15 +576,15 @@ describe("dismissing, read back from the list", () => {
       server.fail = () => null;
       decide({ kind: "add", intentKey: "30000000-0000-4000-8000-000000000002", expectedRevision: server.view.revision,
         entries: [{ jobId: JOB, index: PIPE.index, label: "Conduite d’un collègue", unit: "m", section: { kind: "default" } }] });
-      return new TakeoffApiError("Cet ouvrage a déjà fait l’objet d’une décision. Actualisez la liste.", 409, null, "CONFLICT");
+      return new TakeoffApiError("Cet ouvrage a déjà fait l'objet d'une décision. Actualisez la liste.", 409, null, "CONFLICT");
     };
     const { user } = await openFindings();
-    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${SIPHON.designation} »` }));
-    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l’ouvrage « ${PIPE.designation} »` }));
+    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${SIPHON.designation} »` }));
+    await user.click(panel().getByRole("checkbox", { name: `Sélectionner l'ouvrage « ${PIPE.designation} »` }));
     await user.click(panel().getByRole("button", { name: "Écarter (2)…" }));
     await user.click(within(panel().getByRole("group", { name: "Motif" })).getByRole("button", { name: "Hors de mon lot" }));
     expect(await panel().findByText("Décidé entre-temps, non écarté : « Conduite secondaire ».")).toBeVisible();
-    expect(panel().getAllByText("Écarté · Hors de mon lot")).toHaveLength(1);
+    expect(panel().getAllByText("Écarté - Hors de mon lot")).toHaveLength(1);
     expect(panel().queryByText(/Pas encore écarté/)).not.toBeInTheDocument();
   });
 
@@ -603,11 +603,11 @@ describe("dismissing, read back from the list", () => {
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Motif" })).getByRole("button", { name: "Hors de mon lot" }));
     expect(await panel().findByText("Réseau coupé.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Relire ailleurs" }));
-    await user.click(await panel().findByRole("button", { name: `Annuler la mise à l’écart de « ${SIPHON.designation} »` }));
+    await user.click(await panel().findByRole("button", { name: `Annuler la mise à l'écart de « ${SIPHON.designation} »` }));
     await user.click(await panel().findByRole("button", { name: SIPHON.designation }));
     await user.click(rowOf(SIPHON).getByRole("button", { name: "Écarter…" }));
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Motif" })).getByRole("button", { name: "Hors de mon lot" }));
-    expect(await panel().findByText("Écarté · Hors de mon lot")).toBeVisible();
+    expect(await panel().findByText("Écarté - Hors de mon lot")).toBeVisible();
     const dismissals = sentCommands().filter((command) => command.kind === "dismiss");
     expect(dismissals).toHaveLength(2);
     expect(dismissals[1].intentKey).not.toBe(dismissals[0].intentKey);
@@ -620,7 +620,7 @@ describe("nothing left to sort", () => {
     await user.click(panel().getByRole("button", { name: SIPHON.designation }));
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Unité" })).getByRole("button", { name: "u" }));
     await user.click(rowOf(SIPHON).getByRole("button", { name: "Ajouter au métré" }));
-    await panel().findByText("Ajouté au métré · 1 poste · à mesurer");
+    await panel().findByText("Ajouté au métré - 1 poste - à mesurer");
     await user.click(panel().getByRole("button", { name: PIPE.designation }));
     await user.click(rowOf(PIPE).getByRole("button", { name: "Écarter…" }));
     await user.click(within(rowOf(PIPE).getByRole("group", { name: "Motif" })).getByRole("button", { name: "Hors de mon lot" }));
@@ -629,15 +629,15 @@ describe("nothing left to sort", () => {
     expect(panel().getByRole("heading", { name: `Les 2 ouvrages de ${PLAN_NAME} sont triés` })).toHaveFocus();
     expect(toSort()).toHaveAccessibleDescription("trié");
     expect(panel().getByText("poste ajouté")).toBeVisible();
-    expect(panel().getByText(/Une lecture ciblée de .* pour ce poste, sur votre forfait\. Vous confirmez le prix avant l’envoi\./)).toBeVisible();
+    expect(panel().getByText(/Une lecture ciblée de .* pour ce poste, sur votre forfait\. Vous confirmez le prix avant l'envoi\./)).toBeVisible();
     expect(panel().getByRole("button", { name: /Ajoutés/ })).toHaveTextContent("1 poste de 1 ouvrage");
     expect(panel().getByRole("button", { name: /Écartés/ })).toHaveTextContent("1");
-    expect(panel().getByText(/Hors de mon lot · Camille Exemple · 08\/12\/2026/)).toBeVisible();
+    expect(panel().getByText(/Hors de mon lot - Camille Exemple - 08\/12\/2026/)).toBeVisible();
 
     await user.click(panel().getByRole("button", { name: "Mesurer le poste" }));
     expect(await screen.findByRole("dialog", { name: "Mesure des ouvrages ajoutés" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Fermer la mesure" }));
-    await user.click(panel().getByRole("button", { name: `Annuler la mise à l’écart de « ${PIPE.designation} »` }));
+    await user.click(panel().getByRole("button", { name: `Annuler la mise à l'écart de « ${PIPE.designation} »` }));
     expect(await panel().findByRole("button", { name: PIPE.designation })).toBeVisible();
     expect(toSort()).toHaveAccessibleDescription("1 à trier");
   });

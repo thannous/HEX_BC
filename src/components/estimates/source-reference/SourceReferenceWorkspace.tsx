@@ -23,7 +23,7 @@ function CopyFacts({ copy }: { copy: SourceReferenceCopy }) {
       <p className="break-words font-semibold">{copy.fileName}</p>
       <p className="text-muted-foreground">Conservée le {sourceReferenceDate(copy.createdAt)}</p>
       {copy.state === "verified" ? <>
-        <p>{copy.pageCount} pages · {formatFileSize(copy.byteSize)}</p>
+        <p>{copy.pageCount} pages - {formatFileSize(copy.byteSize)}</p>
         <details>
           <summary className="cursor-pointer text-muted-foreground">Empreinte {copy.sha256.slice(0, 12)}…</summary>
           <p className="mt-2 break-all font-mono text-xs">{copy.sha256}</p>
@@ -61,7 +61,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
   return (
     <div className={reading.reviewStack}>
       {controller.storageError ? <Alert variant="danger"><p>{controller.storageError}</p>
-        <p className="mt-2">Abandonner ne supprime aucune copie et n’annule aucune confirmation.</p>
+        <p className="mt-2">Abandonner ne supprime aucune copie et n&apos;annule aucune confirmation.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy} onClick={() => void controller.refresh()}>Réessayer la reprise</Button>
           <Button variant="outline" disabled={busy} onClick={() => void controller.discardStoredIntent()}>Abandonner la demande et actualiser</Button>
@@ -115,7 +115,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
               onChange={(event) => setDocumentId(event.target.value)}>
               <option value="">Choisir un document</option>
               {documents.items.map((document) => <option key={document.id} value={document.id} data-testid={`source-reference-document-${document.id}`}>
-                {document.fileName} · {sourceReferenceDate(document.createdAt)} · {formatFileSize(document.byteSize)}
+                {document.fileName} - {sourceReferenceDate(document.createdAt)} - {formatFileSize(document.byteSize)}
               </option>)}
             </NativeSelect>
           </div>
@@ -123,7 +123,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
             onClick={() => void controller.prepare(documentId)}>Préparer une copie</Button>
         </div> : <p>Aucun CCTP en PDF dans le dossier.</p>}
         <div className={reading.reviewActions}>
-          <a href={affaireSectionHref(controller.review.projectId, "dossier")} className={buttonVariants({ variant: "link" })}>Ouvrir le dossier de l’affaire</a>
+          <a href={affaireSectionHref(controller.review.projectId, "dossier")} className={buttonVariants({ variant: "link" })}>Ouvrir le dossier de l&apos;affaire</a>
           {documents.page > 1 ? <a href={`?documentsPage=${documents.page - 1}`} className={buttonVariants({ variant: "outline" })}>Documents précédents</a> : null}
           {documents.hasNext && documents.page < 9999 ? <a href={`?documentsPage=${documents.page + 1}`} className={buttonVariants({ variant: "outline" })}>Documents suivants</a> : null}
         </div>
@@ -134,7 +134,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
           <h2 ref={viewerHeading} tabIndex={-1} className={reading.panelTitle}>Consultation du CCTP</h2>
           <Button variant="outline" onClick={controller.closeViewer}>Fermer la consultation</Button>
         </div>
-        <p className="mb-4 break-words text-sm">{controller.viewer.fileName} — copie conservée vérifiée</p>
+        <p className="mb-4 break-words text-sm">{controller.viewer.fileName} - copie conservée vérifiée</p>
         <PdfNavigation url={controller.viewer.url} name={controller.viewer.fileName}>
           <iframe src={controller.viewer.url} title="Copie conservée du CCTP" className="h-[65vh] min-h-80 w-full rounded-control border border-border" />
         </PdfNavigation>
@@ -147,7 +147,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
         <label className="mt-4 flex items-start gap-2 text-sm">
           <input type="checkbox" checked={controller.humanReviewed} disabled={busy || !reviewedPreparedCopy || Boolean(pendingConfirmation) || !canPrepare || isCurrentCopy}
             onChange={(event) => controller.setHumanReviewed(event.target.checked)} />
-          <span>J’ai consulté cette copie</span>
+          <span>J&apos;ai consulté cette copie</span>
         </label>
         <label htmlFor="source-reference-reason" className="mb-2 mt-4 block text-sm font-medium">Motif de confirmation</label>
         <Textarea id="source-reference-reason" value={reasonValue} onChange={(event) => setReason(event.target.value)}
@@ -164,7 +164,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
           {history.map((entry) => <li key={entry.id} data-testid={`source-reference-event-${entry.id}`} className="py-4 first:pt-0">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">{sourceReferenceDate(entry.occurredAt)} · {entry.actorName || "Auteur non renseigné"}</p>
+                <p className="text-sm font-medium">{sourceReferenceDate(entry.occurredAt)} - {entry.actorName || "Auteur non renseigné"}</p>
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm">{entry.reason}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{entry.copyId === controller.review.activeReference?.copyId && entry.revision === controller.review.revision ? "Référence actuelle" : "Ancienne confirmation"}</p>
               </div>

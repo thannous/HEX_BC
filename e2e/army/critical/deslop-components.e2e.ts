@@ -177,7 +177,7 @@ armyTest("DES03 le dialogue vivant refuse une ligne vide puis transmet nom, quan
   const state = await mount(ui, "assembly");
   const { events } = state;
   try {
-    await expect(screen.getByRole("heading", { name: "Ouvrage — fixture locale", exact: true })).toBeVisible();
+    await expect(screen.getByRole("heading", { name: "Ouvrage - fixture locale", exact: true })).toBeVisible();
     await screen.getByRole("button", { name: "Créer un ouvrage", exact: true }).click();
     const dialog = screen.getByRole("dialog", { name: "Nouvel ouvrage", exact: true });
     await expect(dialog).toBeVisible();
@@ -213,7 +213,7 @@ armyTest("DES04 la revue assistée vivante confirme acceptation et rejet puis d�
   const state = await mount(ui, "review");
   const { events } = state;
   try {
-    await expect(screen.getByRole("heading", { name: "Revue assistée — fixture locale", exact: true })).toBeVisible();
+    await expect(screen.getByRole("heading", { name: "Revue assistée - fixture locale", exact: true })).toBeVisible();
     const applyButton = screen.getByRole("button", { name: "Envoyer au tableau de chiffrage", exact: true });
     await expect(applyButton).toBeDisabled();
     await screen.getByRole("button", { name: "Accepter", exact: true }).nth(0).click();
@@ -239,7 +239,7 @@ armyTest("DES05 tout accepter réintègre la ligne exclue et conserve le marquag
   const state = await mount(ui, "review");
   const { events } = state;
   try {
-    await expect(screen.getByRole("heading", { name: "Revue assistée — fixture locale", exact: true })).toBeVisible();
+    await expect(screen.getByRole("heading", { name: "Revue assistée - fixture locale", exact: true })).toBeVisible();
     await screen.getByRole("button", { name: "À revoir", exact: true }).nth(0).click();
     await expect(screen.getByRole("button", { name: "Marqué à revoir", exact: true })).toHaveCount(1);
     await expectNotStruckThrough(ui, "Tube PVC");

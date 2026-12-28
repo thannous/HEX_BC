@@ -19,6 +19,12 @@ const BASE_PROPS = {
 afterEach(cleanup);
 
 describe("PortalHeader", () => {
+  it("uses simple punctuation for the heading without rewriting project references", () => {
+    render(<PortalHeader {...BASE_PROPS} projectName="L’école — bâtiment A · Toiture" projectReference="B–3" />);
+    expect(screen.getByRole("heading")).toHaveTextContent("L'école - bâtiment A, Toiture");
+    expect(screen.getByText("B–3")).toBeInTheDocument();
+  });
+
   it("shows the HT amount under reverse charge", () => {
     render(<PortalHeader {...BASE_PROPS} vatReverseCharge />);
 

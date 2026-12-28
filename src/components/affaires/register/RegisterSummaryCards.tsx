@@ -6,7 +6,7 @@ export function RegisterOpenCount({ summary }: Readonly<{ summary: AffaireRegist
   return (
     <span data-testid="register-open-count">
       {plural(summary.openQuestionsCount, "point ouvert", "points ouverts")}
-      {summary.clarifyWithClientCount > 0 ? <> · {summary.clarifyWithClientCount} en attente client</> : null}
+      {summary.clarifyWithClientCount > 0 ? <> - {summary.clarifyWithClientCount} en attente client</> : null}
     </span>
   );
 }
@@ -21,7 +21,7 @@ export function RegisterNonSupplied({ items, projectId }: Readonly<{
       {items.map(item => (
         <a key={item.id} className="text-sm text-primary underline wrap-anywhere"
           href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: item.id })}>
-          Sans {item.label} · Voir la décision
+          Sans {item.label} - Voir la décision
         </a>
       ))}
     </div>

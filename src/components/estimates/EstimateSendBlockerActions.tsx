@@ -52,7 +52,7 @@ export function EstimateSendBlockerActions({
   return (
     <>
       {targets.has("approval") && !validationShown && link(`/dashboard/estimates/${versionId}#approval`, "Ouvrir la validation")}
-      {targets.has("takeoff") && projectId && link(`/dashboard/affaires/${projectId}?view=takeoff`, "Métrés de l’affaire")}
+      {targets.has("takeoff") && projectId && link(`/dashboard/affaires/${projectId}?view=takeoff`, "Métrés de l'affaire")}
       {targets.has("margin") && onOpenSettings && (
         <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onOpenSettings("margin")}>
           Revoir les prix

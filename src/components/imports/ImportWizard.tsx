@@ -128,8 +128,8 @@ export function ImportWizard() {
           rightIcon={<ChevronDownIcon aria-hidden="true" />}
         >
           {imports.length > 0
-            ? `Voir l’historique (${imports.length} import${imports.length > 1 ? "s" : ""})`
-            : "Voir l’historique"}
+            ? `Voir l'historique (${imports.length} import${imports.length > 1 ? "s" : ""})`
+            : "Voir l'historique"}
         </Button>
       ) : null}
 
@@ -154,7 +154,7 @@ export function ImportWizard() {
               <IconButton
                 variant="outline"
                 size="icon-sm"
-                label="Actualiser l’historique"
+                label="Actualiser l'historique"
                 onClick={() => void refreshImports()}
                 disabled={isLoadingImports || isRefreshing}
                 icon={(

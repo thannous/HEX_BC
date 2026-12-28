@@ -27,7 +27,7 @@ export default async function PortalExpiredPage({ params }: PortalExpiredPagePro
         La période de validité de ce devis est dépassée ou le lien a été remplacé.
         {issuer
           ? " Contactez votre interlocuteur ci-dessous pour obtenir un devis actualisé ou un nouveau lien."
-          : " Contactez l’entreprise qui vous l’a envoyé pour obtenir un devis actualisé ou un nouveau lien."}
+          : " Contactez l'entreprise qui vous l'a envoyé pour obtenir un devis actualisé ou un nouveau lien."}
       </p>
       <PortalContactBlock issuer={issuer} />
     </div>

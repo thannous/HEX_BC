@@ -73,7 +73,7 @@ function ModelSurvey({ model, url, identity, poste, onSheet, onReload }: {
   if (waiting) return error
     ? <div role="alert" className="space-y-2"><p>{error}</p><Button type="button" size="sm" variant="outline" onClick={choice.reload}>Réessayer</Button></div>
     : <p role="status">Lecture des réseaux gardés…</p>;
-  if (outdated) return <p role="alert">Les réseaux gardés sont ceux d’une autre version. Ouvrez la maquette dans le dossier pour les choisir.</p>;
+  if (outdated) return <p role="alert">Les réseaux gardés sont ceux d&apos;une autre version. Ouvrez la maquette dans le dossier pour les choisir.</p>;
   return <Survey survey={survey} poste={poste} onSheet={onSheet}
     warnings={model.truncated.rows ? ["Trop de types différents : les derniers sont regroupés sans leur nom."] : undefined} />;
 }
@@ -93,7 +93,7 @@ export function DossierModelSurvey({ projectId, document, poste, onSheet }: { pr
     return <ModelSurvey model={state.original.model} identity={state.original.identity} url={affaireIntakeFileUrl(projectId, documentId, "ifc-selection")}
       poste={poste} onSheet={onSheet} onReload={retry} />;
   }
-  const message = state.status === "error" ? state.message : state.notice ?? "Le dessin de ce fichier n’a pas pu être lu.";
+  const message = state.status === "error" ? state.message : state.notice ?? "Le dessin de ce fichier n'a pas pu être lu.";
   return (
     <div role="alert" className="space-y-2">
       <p>{message}</p>

@@ -188,12 +188,12 @@ export function EstimateApprovalSubmissionPanel({
       className="rounded-control border border-warning-border bg-warning-subtle px-2"
       label={<span className="font-medium text-warning">
         {summary.submissionReadiness.alerts.length === 1
-          ? `1 alerte · ${alertGroups[0].label}`
+          ? `1 alerte - ${alertGroups[0].label}`
           : `${summary.submissionReadiness.alerts.length} alertes`}
       </span>}
     >
       <p className="text-xs text-foreground-secondary">
-        Sans effet sur la validation interne ; certaines bloquent l’envoi au client.
+        Sans effet sur la validation interne ; certaines bloquent l&apos;envoi au client.
       </p>
       <SubmissionSignalList projectId={projectId} groups={alertGroups} tone="warning" />
     </Disclosure>
@@ -215,7 +215,7 @@ export function EstimateApprovalSubmissionPanel({
           </Button>
         </div>
         <p id={directHintId} className="text-xs text-muted-foreground">
-          Décision inscrite à l’historique, sans e-mail.
+          Décision inscrite à l&apos;historique, sans e-mail.
         </p>
       </section>
     );
@@ -347,10 +347,10 @@ export function EstimateApprovalSubmissionPanel({
                 value={submissionOverview.openAssumptionCount === null ? null : formatCount(submissionOverview.openAssumptionCount)}
                 note={submissionOverview.openMissingPieceCount === null || submissionOverview.clarifyWithClientCount === null ? (
                   <>
-                    Registre de l’affaire indisponible.{" "}
+                    Registre de l&apos;affaire indisponible.{" "}
                     <Link href={`/dashboard/affaires/${projectId}?registerStatus=open`} className={INLINE_LINK_CLASS}>Ouvrir le registre</Link>
                   </>
-                ) : `Pièces manquantes : ${formatCount(submissionOverview.openMissingPieceCount)} · À clarifier avec le client : ${formatCount(submissionOverview.clarifyWithClientCount)}`}
+                ) : `Pièces manquantes : ${formatCount(submissionOverview.openMissingPieceCount)} - À clarifier avec le client : ${formatCount(submissionOverview.clarifyWithClientCount)}`}
               />
               <KeyFigure
                 label="Marge"

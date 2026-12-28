@@ -51,7 +51,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   });
   const { count, top: railTop } = await railBounds();
   expect(count).toBe(1);
-  const owner = screen.getByRole("button", /Chargé d’affaires.*Accès à l’affaire/);
+  const owner = screen.getByRole("button", /Chargé d'affaires.*Accès à l'affaire/);
   const rights = screen.getByRole("table", "Accès à cette affaire par profil", { exact: true });
   await expect(owner).toBeVisible();
   await expect(rights).not.toBeVisible();
@@ -86,13 +86,13 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   const preview = screen.getByRole("complementary", "Aperçu de la pièce sélectionnée", { exact: true });
   await expect(preview).toBeVisible();
   await expect(screen.getByRole("dialog", "Documents du dossier", { exact: true })).not.toBeVisible();
-  await screen.getByRole("button", /Brief de l’affaire/).click();
+  await screen.getByRole("button", /Brief de l'affaire/).click();
   const brief = screen.getByRole("region", "Brief affaire", { exact: true });
   await expect(brief).not.toBeVisible();
   await screen.getByRole("button", "Consulter le brief", { exact: true }).click();
   await expect(brief).toBeVisible();
   await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).toBeVisible();
-  await expect(brief.getByRole("heading", "Objet de l’étude", { exact: true })).toBeVisible();
+  await expect(brief.getByRole("heading", "Objet de l'étude", { exact: true })).toBeVisible();
   await expect(brief.getByRole("region", "Pièces et rôles par lot", { exact: true })).toBeVisible();
   await expect(brief.getByRole("region", "Pièces reçues", { exact: true })).toBeVisible();
   await expect(brief.getByRole("region", "Hypothèses", { exact: true })).not.toBeVisible();
@@ -129,7 +129,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await browser.setViewport({ width: 390, height: 844 });
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await navigation.getByRole("link", "Dossier", { exact: true }).click();
-  await screen.getByRole("button", /Brief de l’affaire/).click();
+  await screen.getByRole("button", /Brief de l'affaire/).click();
   await expect(screen.getByRole("button", "Consulter le brief", { exact: true })).toBeVisible();
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect.poll(() => browser.evaluate(() => {
@@ -149,7 +149,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   });
   const dossier = navigation.getByRole("link", "Dossier", { exact: true });
   const submission = navigation.getByRole("link", "Remise", { exact: true });
-  await navigation.getByRole("link", "Vue d’ensemble", { exact: true }).focus();
+  await navigation.getByRole("link", "Vue d'ensemble", { exact: true }).focus();
   await browser.keyboard.press("Tab");
   await browser.keyboard.press("Enter");
   await navigation.getByRole("link", "Points à traiter", { exact: true }).focus();
@@ -157,7 +157,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await browser.keyboard.press("Enter");
   await expect(submission).toHaveAttribute("aria-current", "page");
   // This affaire has no line: nothing to send yet, but the remise says what is left and leads to the purchases.
-  await expect(screen.getByRole("region", "Préparation de l’offre client", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("region", "Préparation de l'offre client", { exact: true })).toBeVisible();
   await expect(screen.getByRole("link", "Consulter les commandes existantes", { exact: true })).toBeVisible();
   await submission.focus();
   await expect.poll(currentIsVisible).toBe(true);
@@ -206,7 +206,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(screen.getByRole("heading", "Points à traiter", { level: 1, exact: true })).toBeVisible();
   await expect(screen.getByRole("heading", "Consultations", { exact: true })).not.toBeVisible();
   expect(await sameDocument()).toBe(true);
-  await navigation.getByRole("link", "Vue d’ensemble", { exact: true }).tap();
+  await navigation.getByRole("link", "Vue d'ensemble", { exact: true }).tap();
   await owner.tap();
   await expect(rights).toBeVisible();
   await expect.poll(() => browser.evaluate(() => {
@@ -319,7 +319,7 @@ armyTest("An administrator confirms a profile change and the affaire reflects it
   const director = screen.getByLabel("Nom du profil Directeur", { exact: true });
   await expect(director).toHaveValue("Directeur");
   await director.fill("Pilotage");
-  const assignment = screen.getByLabel("Affecter le chiffrage · Pilotage", { exact: true });
+  const assignment = screen.getByLabel("Affecter le chiffrage - Pilotage", { exact: true });
   await expect(assignment).not.toBeChecked();
   await assignment.click();
   await screen.getByRole("button", "Voir les changements", { exact: true }).click();
@@ -330,7 +330,7 @@ armyTest("An administrator confirms a profile change and the affaire reflects it
   await expect(director).toHaveValue("Pilotage");
   await expect(assignment).toBeChecked();
   await screen.getByRole("button", "Historique des modifications", { exact: true }).click();
-  await expect(screen.getByText("Pilotage · Affecter le chiffrage · autorisé", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Pilotage - Affecter le chiffrage - autorisé", { exact: true })).toBeVisible();
 
   const created = await apiRequest<{ data: { project: { id: string }; version: { id: string } } }>(
     browser, "POST", "/api/estimates", {
@@ -340,7 +340,7 @@ armyTest("An administrator confirms a profile change and the affaire reflects it
   const { project, version } = created.body.data;
   ownEstimate(army, { projectId: project.id, versionId: version.id });
   await app.open(`/dashboard/affaires/${project.id}?view=overview`);
-  await screen.getByRole("button", /Chargé d’affaires.*Accès à l’affaire/).click();
+  await screen.getByRole("button", /Chargé d'affaires.*Accès à l'affaire/).click();
   const table = screen.getByRole("table", "Accès à cette affaire par profil", { exact: true });
   await expect(table.getByRole("row", /Pilotage\s*Oui\s*Non\s*Oui/)).toBeVisible();
 });

@@ -23,7 +23,7 @@ describe("the sheet of a poste", () => {
     const sheet = itemSheetSummary(line, answer.answerId, 2)!;
     expect(sheet.counted).toEqual([{ quantity: 9, unit: "m" }]);
     expect(sheet.alternatives).toEqual([{ quantity: 9, unit: "m" }]);
-    expect(describeSheetCounted(sheet)).toBe("9 m · à décider");
+    expect(describeSheetCounted(sheet)).toBe("9 m - à décider");
     expect(describeSheetAlternatives(sheet)).toBe("9 m");
     // The affaire observes the counted proof alone.
     expect(line.observed).toEqual({ quantity: 9, unit: "m", partial: false });
@@ -38,10 +38,10 @@ describe("the sheet of a poste", () => {
         { quantity: 7, unit: "m", isVerified: true, isExcluded: true })] });
     const line = lineOf([1, "plan-rdc", first], [1, "plan-r1", second, { kind: "accepted", revision: 1, actorId: FIXTURE_MEMBER, at: "2026-11-22T09:00:00.000Z" }]);
     expect(line.observed?.quantity).toBe(18);
-    expect(describeSheetCounted(itemSheetSummary(line, second.answerId, 3)!)).toBe("4 m · acceptée");
+    expect(describeSheetCounted(itemSheetSummary(line, second.answerId, 3)!)).toBe("4 m - acceptée");
     // A proof a member excluded since counts no more; a page the answer did not read holds nothing.
     expect(describeSheetCounted(itemSheetSummary(line, second.answerId, 4)!)).toBe("Acceptée");
-    expect(describeSheetCounted(itemSheetSummary(line, first.answerId, 1)!)).toBe("14 m · à décider");
+    expect(describeSheetCounted(itemSheetSummary(line, first.answerId, 1)!)).toBe("14 m - à décider");
     expect(itemSheetSummary(line, "00000000-0000-4000-b000-999999999999", 1)).toBeNull();
   });
 
@@ -49,14 +49,14 @@ describe("the sheet of a poste", () => {
     const answer = fixtureAnswer("measured", 9, { quantity: { quantity: 9, unit: "m" },
       observations: [proof("c1", "contribution", 9, 2, { quantity: 6, unit: "m", isVerified: true, isExcluded: false })] });
     const line = lineOf([1, "plan-rdc", answer, { kind: "accepted", revision: 1, actorId: FIXTURE_MEMBER, at: "2026-11-22T09:00:00.000Z" }]);
-    expect(describeSheetCounted(itemSheetSummary(line, answer.answerId, 2)!)).toBe("6 m · acceptée");
+    expect(describeSheetCounted(itemSheetSummary(line, answer.answerId, 2)!)).toBe("6 m - acceptée");
   });
 
   it("says an uncertain answer's value as a proposal, never as a measure", () => {
     const answer = fixtureAnswer("uncertain", null, { candidate: { quantity: 4, unit: "u" } });
     const sheet = itemSheetSummary(lineOf([1, "plan-rdc", answer]), answer.answerId, 1)!;
     expect(sheet.counted).toEqual([]);
-    expect(describeSheetCounted(sheet)).toBe("4 u en proposition · à décider");
+    expect(describeSheetCounted(sheet)).toBe("4 u en proposition - à décider");
     expect(describeSheetAlternatives(sheet)).toBeNull();
   });
 });

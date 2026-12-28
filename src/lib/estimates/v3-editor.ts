@@ -295,15 +295,15 @@ export function readEstimateV3LineMargin(line: EstimateV3ShownLine | null, isFro
  * (`ESTIMATE_V3_ITEM_CONVERSION_UNAVAILABLE`), qui renvoie au lot de l'écrivain v3 que l'éditeur envoie.
  */
 export const ESTIMATE_V3_ITEM_CONVERSION_REASON =
-  "Sur un devis au moteur de calcul 3, la conversion ligne ↔ section passe par un lot (POST /batch) qui supprime l’élément puis le recrée à la même place.";
+  "Sur un devis au moteur de calcul 3, la conversion ligne ↔ section passe par un lot (POST /batch) qui supprime l'élément puis le recrée à la même place.";
 
 /** Ce que la confirmation dit avant d'envoyer le lot (la conversion change l'identifiant de l'élément). */
 export const ESTIMATE_V3_LINE_TO_SECTION_NOTICE =
   "Chaque ligne est recréée en section vide à sa place : prix, quantité, unité, statut et heures ne sont pas gardés, " +
-  "ni ce qui est rattaché à la ligne (métré, justificatifs, détail d’import).";
+  "ni ce qui est rattaché à la ligne (métré, justificatifs, détail d'import).";
 export const ESTIMATE_V3_SECTION_TO_LINE_NOTICE =
   "La section est recréée en ligne à sa place, en fourniture seule, à Q 1 et PR FO 0, sans unité : saisissez-la avant " +
-  "le gel. Ce qui est rattaché à la section n’est pas gardé.";
+  "le gel. Ce qui est rattaché à la section n'est pas gardé.";
 
 /** Deux opérations par élément, dans la limite d'un lot (`ESTIMATE_BATCH_MAX_OPERATIONS`, 1 000). */
 const ESTIMATE_V3_CONVERSION_MAX_ITEMS = 500;
@@ -337,9 +337,9 @@ export function planEstimateV3ItemConversion(
     const item = itemById.get(id);
     if (!item) return { ok: false, message: "Élément introuvable." };
     if (item.item_type === target) {
-      return { ok: false, message: target === "section" ? "L’élément est déjà une section." : "L’élément est déjà une ligne." };
+      return { ok: false, message: target === "section" ? "L'élément est déjà une section." : "L'élément est déjà une ligne." };
     }
-    if (id.startsWith("tmp:")) return { ok: false, message: "L’élément est en cours d’enregistrement : réessayez dans un instant." };
+    if (id.startsWith("tmp:")) return { ok: false, message: "L'élément est en cours d'enregistrement : réessayez dans un instant." };
     if (target === "line" && items.some((child) => child.parent_id === id)) {
       return { ok: false, message: "La section contient des lignes ou des sous-sections." };
     }
@@ -407,11 +407,11 @@ export function resolveEstimateV3ArticleAssociation(
 
 const UNIT_BY_CODE = new Map(MEASUREMENT_UNITS.filter((unit) => unit.active).map((unit) => [unit.code, unit]));
 
-/** « ml — mètre linéaire » (contrat d'écran §4.2) ; vide sans unité. */
+/** « ml - mètre linéaire » (contrat d'écran §4.2) ; vide sans unité. */
 export function formatEstimateV3UnitLabel(unitCode: string | null | undefined): string {
   if (!unitCode) return "";
   const unit = UNIT_BY_CODE.get(unitCode);
-  return unit ? `${unit.code} — ${unit.label.toLocaleLowerCase("fr-FR")}` : unitCode;
+  return unit ? `${unit.code} - ${unit.label.toLocaleLowerCase("fr-FR")}` : unitCode;
 }
 
 export type EstimateV3UnitInputResolution =

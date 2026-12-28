@@ -201,7 +201,7 @@ describe("TakeoffApplyWizard", () => {
           submitError={null} onOpenChange={() => undefined} onConfirm={onConfirm} />
       );
       await waitFor(() => expect(previewTakeoffConversion).toHaveBeenCalledTimes(1));
-      expect(screen.getByRole("region", { name: "Aperçu d’impact" })).toHaveTextContent("Calcul de l’aperçu d’impact…");
+      expect(screen.getByRole("region", { name: "Aperçu d'impact" })).toHaveTextContent("Calcul de l'aperçu d'impact…");
       fireEvent.change(screen.getByLabelText("Section cible"), { target: { value: OTHER_SECTION_ID } });
       await waitFor(() => expect(previewTakeoffConversion).toHaveBeenCalledTimes(2));
       expect(previewTakeoffConversion).toHaveBeenLastCalledWith(JOB_ID, { strategy: "append", target_section_id: OTHER_SECTION_ID });
@@ -291,10 +291,10 @@ describe("TakeoffApplyWizard", () => {
         <TakeoffApplyWizard open jobId={JOB_ID} versionId={VERSION_ID} includedCount={1} isSubmitting={false}
           submitError={null} onOpenChange={() => undefined} onConfirm={vi.fn()} />
       );
-      const status = () => within(screen.getByRole("region", { name: "Aperçu d’impact" })).getByRole("status");
-      await waitFor(() => expect(status()).toHaveTextContent("Aperçu d’impact à jour pour « Section A » : 1 ligne retenue."));
+      const status = () => within(screen.getByRole("region", { name: "Aperçu d'impact" })).getByRole("status");
+      await waitFor(() => expect(status()).toHaveTextContent("Aperçu d'impact à jour pour « Section A » : 1 ligne retenue."));
       fireEvent.change(select(), { target: { value: OTHER_SECTION_ID } });
-      await waitFor(() => expect(status()).toHaveTextContent("Aperçu d’impact à jour pour « Section B » : 1 ligne retenue."));
+      await waitFor(() => expect(status()).toHaveTextContent("Aperçu d'impact à jour pour « Section B » : 1 ligne retenue."));
     });
 
     // The administrator's mapping rules apply silently: the estimator reads what each rule did, in French, with its
@@ -361,7 +361,7 @@ describe("TakeoffApplyWizard", () => {
       expect(dialog.textContent).not.toMatch(UUID);
       expect(dialog.textContent).not.toMatch(/4250|set_price|apply_assembly|skip|rename|Override|preview|apply\b/i);
       // The counts the preview computed, in words.
-      const impact = screen.getByRole("region", { name: "Aperçu d’impact" });
+      const impact = screen.getByRole("region", { name: "Aperçu d'impact" });
       expect(impact).toHaveTextContent("Lignes retenues6");
       expect(impact).toHaveTextContent("Écartées3");
       expect(impact).toHaveTextContent("Ouvrages1");
@@ -502,7 +502,7 @@ describe("TakeoffApplyWizard", () => {
       vi.mocked(previewTakeoffConversion).mockReturnValueOnce(preview.promise);
       vi.mocked(fetchTakeoffPageReplacement).mockReturnValueOnce(pages.promise);
       rerender(<TakeoffApplyWizard {...props} jobId={JOB_ID} onConfirm={onConfirm}
-        submitError="Le métré ou le devis a changé depuis l’aperçu. Rechargez la revue avant d’appliquer." submitErrorGuard="atomic_mapping_stale" />);
+        submitError="Le métré ou le devis a changé depuis l'aperçu. Rechargez la revue avant d'appliquer." submitErrorGuard="atomic_mapping_stale" />);
       expect(confirm()).toBeDisabled();
       await waitFor(() => expect(fetchEstimateItemsForVersion).toHaveBeenCalledTimes(2));
       await waitFor(() => expect(previewTakeoffConversion).toHaveBeenCalledTimes(3));
@@ -665,7 +665,7 @@ describe("TakeoffApplyWizard", () => {
       vi.mocked(previewTakeoffConversion).mockReturnValueOnce(preview.promise);
       vi.mocked(fetchTakeoffPageReplacement).mockReturnValueOnce(pages.promise);
       rerender(<TakeoffApplyWizard {...props} onConfirm={onConfirm}
-        submitError="La validation DPGF a expiré ou n’est plus valable. Relancez l’application pour recalculer les contrôles."
+        submitError="La validation DPGF a expiré ou n'est plus valable. Relancez l'application pour recalculer les contrôles."
         submitErrorGuard="dpgf_authorization" />);
       expect(confirm()).toBeDisabled();
       await waitFor(() => expect(fetchEstimateItemsForVersion).toHaveBeenCalledTimes(2));
@@ -706,7 +706,7 @@ describe("TakeoffApplyWizard", () => {
         summary: { ...PREVIEW_RESPONSE.summary, total_count: 4, included_count: 2, excluded_by_mapping_count: 1 } });
       render(<TakeoffApplyWizard {...props} onConfirm={vi.fn()} />);
       await reachConfirmation();
-      expect(screen.getByRole("region", { name: "Aperçu d’impact" })).toHaveTextContent("Écartées3");
+      expect(screen.getByRole("region", { name: "Aperçu d'impact" })).toHaveTextContent("Écartées3");
     });
 
     // Finding 7: the zero-count case above also has a blocking guard, so it held even if the normal confirmation lost its
@@ -838,7 +838,7 @@ describe("TakeoffApplyWizard", () => {
       expect(panel).toHaveTextContent("plan.pdf, page 1");
       expect(panel).toHaveTextContent("Déjà au devis par le métré du 10/11/2026 (niveau C), 2 lignes.");
       expect(within(panel).getByRole("radio", { name: "Remplacer la mesure précédente (recommandé)" })).toBeChecked();
-      expect(panel).toHaveTextContent("Réseau chiffré : 13 → 16 (+3) — titre, prix et catégorie gardés");
+      expect(panel).toHaveTextContent("Réseau chiffré : 13 → 16 (+3) - titre, prix et catégorie gardés");
       expect(panel).not.toHaveTextContent(/« Ajouter »|« Fusionner »/);
       expect(screen.getByRole("dialog")).toHaveTextContent("une page déjà mesurée met à jour ses lignes à leur place");
       await waitFor(() => expect(vi.mocked(previewTakeoffConversion).mock.calls.map(([, request]) => request.strategy))
@@ -983,7 +983,7 @@ describe("TakeoffApplyWizard", () => {
       renderWizard();
       const panel = await screen.findByRole("region", { name: "Pages déjà au devis" });
       expect(within(within(panel).getByLabelText("Choix pour Vanne d’arrêt")).getByRole("option", { name: /Retirer du devis/ })).toBeDisabled();
-      expect(within(panel).getByRole("listitem", { name: "Vanne d’arrêt" })).toHaveTextContent("Retirer n’est pas possible : elle porte aussi des pages que ce métré ne relit pas");
+      expect(within(panel).getByRole("listitem", { name: "Vanne d’arrêt" })).toHaveTextContent("Retirer n'est pas possible : elle porte aussi des pages que ce métré ne relit pas");
       fireEvent.change(within(panel).getByLabelText("Choix pour Vanne d’arrêt"), { target: { value: "remove" } });
       expect(within(panel).getByLabelText("Choix pour Vanne d’arrêt")).toHaveValue("");
       await screen.findByRole("list", { name: "Lignes envoyées" });
@@ -1001,7 +1001,7 @@ describe("TakeoffApplyWizard", () => {
       fireEvent.click(within(panel).getByRole("button", { name: "Garder les 2 lignes absentes" }));
       await screen.findByRole("list", { name: "Lignes envoyées" });
       expect(confirm()).toBeDisabled();
-      expect(within(panel).getByRole("status")).toHaveTextContent("rien n’y est remplacé");
+      expect(within(panel).getByRole("status")).toHaveTextContent("rien n'y est remplacé");
     });
 
     // TI-682 D4: keeping both is no longer refused where the page feeds a DPGF line another takeoff fed (it sums both);
@@ -1014,7 +1014,7 @@ describe("TakeoffApplyWizard", () => {
           fed: [{ item_id: ITEM_ID, quantity: 10.2, protective: 0, printed_gap: 0, source_file_name: "plan.pdf", source_page: 2 }] }] });
       renderWizard();
       const panel = await screen.findByRole("region", { name: "Lignes DPGF" });
-      expect(panel).toHaveTextContent("EF cuivre DN 22 (DPGF) : 20 → 23 (+3) — alimentée par 2 métrés");
+      expect(panel).toHaveTextContent("EF cuivre DN 22 (DPGF) : 20 → 23 (+3) - alimentée par 2 métrés");
       expect(screen.queryByRole("region", { name: "Pages déjà au devis" })).toBeNull();
     });
 
@@ -1046,16 +1046,16 @@ describe("TakeoffApplyWizard", () => {
         isSubmitting: false, onOpenChange: () => undefined, onConfirm: vi.fn().mockResolvedValue(undefined) };
       const { rerender } = render(<TakeoffApplyWizard {...props} submitError={null} />);
       await reachConfirmation();
-      expect(screen.getByText("Rien n’est écrit dans le devis avant votre confirmation.")).toBeVisible();
+      expect(screen.getByText("Rien n'est écrit dans le devis avant votre confirmation.")).toBeVisible();
       // Another reviewer excluded the last line: the refusal arrives, and the preview read again retains none.
       vi.mocked(previewTakeoffConversion).mockResolvedValue({ ...PREVIEW_RESPONSE, summary: { ...PREVIEW_RESPONSE.summary, included_count: 0 } });
-      rerender(<TakeoffApplyWizard {...props} submitError="Le métré ou le devis a changé depuis l’aperçu. Rechargez la revue avant d’appliquer."
+      rerender(<TakeoffApplyWizard {...props} submitError="Le métré ou le devis a changé depuis l'aperçu. Rechargez la revue avant d'appliquer."
         submitErrorGuard="atomic_mapping_stale" />);
       await waitFor(() => expect(screen.getByText(/Aucune ligne retenue à envoyer/)).toBeVisible());
-      expect(screen.getByRole("alert")).toHaveTextContent("Le métré ou le devis a changé depuis l’aperçu.");
-      expect(screen.queryByText("Rien n’est écrit dans le devis avant votre confirmation.")).toBeNull();
+      expect(screen.getByRole("alert")).toHaveTextContent("Le métré ou le devis a changé depuis l'aperçu.");
+      expect(screen.queryByText("Rien n'est écrit dans le devis avant votre confirmation.")).toBeNull();
       expect(confirm()).toBeDisabled();
-      expect(confirm()).toHaveAccessibleDescription(/a changé depuis l’aperçu.*Aucune ligne retenue à envoyer/);
+      expect(confirm()).toHaveAccessibleDescription(/a changé depuis l'aperçu.*Aucune ligne retenue à envoyer/);
     });
 
     it("says no line is written when every retained line is left aside by a rule, rather than « 0 ligne »", async () => {

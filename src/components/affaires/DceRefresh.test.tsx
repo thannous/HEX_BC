@@ -73,7 +73,7 @@ function app(mounted = true, scope = "tenant/person") {
     {mounted && <DceWorkspace projectId="demo" projectName="Site exemple" view="dossier" navigate={vi.fn()} onReload={vi.fn()} />}
   </DceRefreshProvider>;
 }
-const refresh = "Actualiser l’analyse des pièces";
+const refresh = "Actualiser l'analyse des pièces";
 const follow = () => screen.getByRole("button", { name: "Suivi des analyses" });
 
 afterEach(() => {
@@ -87,7 +87,7 @@ it("keeps the dossier readable, follows progress across navigation and reloads t
   const view = render(app());
   expect(screen.getByText("Chargement du dossier de travail…")).toBeVisible();
   await user.click(await screen.findByRole("button", { name: refresh }));
-  expect(await screen.findByText("90 % · 10 / 11 pièces")).toBeVisible();
+  expect(await screen.findByText("90 % - 10 / 11 pièces")).toBeVisible();
   expect(screen.getByRole("searchbox")).toBeEnabled();
   expect(screen.queryByRole("button", { name: refresh })).toBeNull();
   view.rerender(app(false));
@@ -113,7 +113,7 @@ it("keeps the active search and marks while a new import and unavailable marks a
   const mock = simulate();
   render(app());
   await userEvent.click(await screen.findByRole("button", { name: refresh }));
-  await screen.findByText("90 % · 10 / 11 pièces");
+  await screen.findByText("90 % - 10 / 11 pièces");
   await userEvent.type(screen.getByRole("searchbox"), "Plan");
   mock.addDeposit();
   await act(async () => mock.finish());
@@ -129,7 +129,7 @@ it("retains the last good list and blocks approval after a failed reread even wh
   const mock = simulate();
   render(app());
   await userEvent.click(await screen.findByRole("button", { name: refresh }));
-  await screen.findByText("90 % · 10 / 11 pièces");
+  await screen.findByText("90 % - 10 / 11 pièces");
   mock.interruptRead();
   await act(async () => mock.finish());
   await screen.findByText(/Dossier partiel/);
@@ -143,7 +143,7 @@ it.each(["empty", "503"] as const)("blocks approval after an unconfirmed directo
   const mock = simulate();
   render(app());
   await userEvent.click(await screen.findByRole("button", { name: refresh }));
-  await screen.findByText("90 % · 10 / 11 pièces");
+  await screen.findByText("90 % - 10 / 11 pièces");
   mock.failList(mode);
   await act(async () => mock.finish());
   await screen.findByText(/Dossier partiel/);
@@ -187,7 +187,7 @@ it("cancels the request and removes the indicator on a change of account", async
   const mock = simulate();
   const view = render(app());
   await userEvent.click(await screen.findByRole("button", { name: refresh }));
-  await screen.findByText("90 % · 10 / 11 pièces");
+  await screen.findByText("90 % - 10 / 11 pièces");
   view.rerender(app(false, "tenant/other"));
   expect(mock.signal()?.aborted).toBe(true);
   await act(async () => mock.finish());

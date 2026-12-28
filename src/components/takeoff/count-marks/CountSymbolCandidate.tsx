@@ -15,12 +15,12 @@ import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
 type Proposal = TakeoffCountMark["proposals"][number];
 
 const MATCH_REASONS: Record<string, string> = {
-  symbol_vector: "Le tracé vectoriel correspond au symbole d’exemple.",
-  symbol_raster: "La forme sur le scan correspond au motif du symbole d’exemple.",
-  symbol_keypoints: "Les points caractéristiques correspondent au symbole d’exemple.",
+  symbol_vector: "Le tracé vectoriel correspond au symbole d'exemple.",
+  symbol_raster: "La forme sur le scan correspond au motif du symbole d'exemple.",
+  symbol_keypoints: "Les points caractéristiques correspondent au symbole d'exemple.",
 };
 /** A copy the vector search doubted (symbol-doubts.ts): proposed as a question, never counted until retained. */
-const DOUBTFUL_REASON = "Le tracé a le contour du symbole d’exemple, mais un écart reste à vérifier.";
+const DOUBTFUL_REASON = "Le tracé a le contour du symbole d'exemple, mais un écart reste à vérifier.";
 
 
 export function CountSymbolCandidate({ markId, proposal, name, large = false }: {
@@ -40,7 +40,7 @@ export function CountSymbolCandidate({ markId, proposal, name, large = false }: 
   if (!marks || !sheet) return null;
   return (
     <Button size="xs" variant="outline" className="h-auto flex-col gap-1 p-1" data-testid="symbol-review-candidate"
-      aria-label={`Voir sur le plan · ${name}`} onClick={(event) => {
+      aria-label={`Voir sur le plan - ${name}`} onClick={(event) => {
         event.stopPropagation();
         marks.select(markId, { centre: false });
         marks.centreOn(marks.page, proposal);
@@ -110,36 +110,36 @@ export function CountSymbolEvidence({ proposal }: { proposal: Proposal }) {
   return (
     <dl className="min-w-0 space-y-1 text-xs" data-testid="symbol-proof">
       <div>
-        <dt className="inline font-medium">Repère sur le plan</dt>{" · "}
+        <dt className="inline font-medium">Repère sur le plan</dt>{" - "}
         <dd className="inline">{target?.planName ?? search?.planName ?? "Feuille affichée"}, page {marks?.page}
-          {revision ? ` · indice ${revision}` : null}</dd>
+          {revision ? ` - indice ${revision}` : null}</dd>
       </div>
       {reference ? <div>
-        <dt className="inline font-medium">Poste recherché</dt>{" · "}<dd className="inline">{reference.itemLabel}</dd>
+        <dt className="inline font-medium">Poste recherché</dt>{" - "}<dd className="inline">{reference.itemLabel}</dd>
       </div> : null}
       {example ? <div className="flex flex-wrap items-center gap-x-1">
-        <dt className="font-medium">{reference?.inLegend ? "Entrée de légende" : "Symbole d’exemple"}</dt>
+        <dt className="font-medium">{reference?.inLegend ? "Entrée de légende" : "Symbole d'exemple"}</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-1">
           <span>{reference?.planName ? `${reference.planName}, ` : ""}page {example.page}
-            {reference?.revision ? ` · indice ${reference.revision}` : null}</span>
+            {reference?.revision ? ` - indice ${reference.revision}` : null}</span>
           {sheet ? <canvas ref={preview} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden="true"
             className="h-[2.625rem] w-[3.9375rem] rounded-tag bg-paper" /> : null}
           {canOpenHere ? <Button size="xs" variant="ghost" onClick={openExample}>
-            {reference?.inLegend ? "Voir la légende" : "Voir l’exemple"}
+            {reference?.inLegend ? "Voir la légende" : "Voir l'exemple"}
           </Button> : null}
           {originalSheet ? <a href={originalSheet} target="_blank" rel="noopener noreferrer"
-            className={buttonVariants({ variant: "ghost", size: "xs" })}>Ouvrir la feuille d’origine</a> : null}
+            className={buttonVariants({ variant: "ghost", size: "xs" })}>Ouvrir la feuille d&apos;origine</a> : null}
         </dd>
       </div> : null}
       {countSymbolSimilarity(proposal) ? <div>
-        <dt className="inline font-medium">Ressemblance à l’exemple</dt>{" · "}<dd className="inline">{countSymbolSimilarity(proposal)}</dd>
+        <dt className="inline font-medium">Ressemblance à l&apos;exemple</dt>{" - "}<dd className="inline">{countSymbolSimilarity(proposal)}</dd>
       </div> : null}
       <div>
-        <dt className="inline font-medium">Rapprochement</dt>{" · "}
+        <dt className="inline font-medium">Rapprochement</dt>{" - "}
         <dd className="inline">{doubts.length ? DOUBTFUL_REASON : MATCH_REASONS[proposal.method] ?? "Recherche par exemple."}</dd>
       </div>
       {doubts.length ? <div data-testid="symbol-doubts">
-        <dt className="inline font-medium">À vérifier</dt>{" · "}<dd className="inline">{symbolDoubtPhrase(doubts)}</dd>
+        <dt className="inline font-medium">À vérifier</dt>{" - "}<dd className="inline">{symbolDoubtPhrase(doubts)}</dd>
       </div> : null}
     </dl>
   );

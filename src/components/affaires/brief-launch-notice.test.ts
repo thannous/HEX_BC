@@ -12,24 +12,24 @@ describe("briefLaunchNotice — why the takeoff cannot be launched with the brie
   // Dogfood N32: one sentence, « Aucun plan n’est actuellement disponible… », stood for every cause and blamed the plan.
   it("never blames the plans for a launch that is not open", () => {
     expect(briefLaunchNotice({ ...base, plans: [], unavailable: "plan_launch_inactive" }))
-      .toBe("Le lancement par plan est indisponible pour l’instant. Les plans du dossier ne sont pas en cause.");
-    expect(briefLaunchNotice({ ...base, plans: [], unavailable: "takeoff_disabled" })).toBe("Le métré n’est pas activé pour cette entreprise.");
+      .toBe("Le lancement par plan est indisponible pour l'instant. Les plans du dossier ne sont pas en cause.");
+    expect(briefLaunchNotice({ ...base, plans: [], unavailable: "takeoff_disabled" })).toBe("Le métré n'est pas activé pour cette entreprise.");
     expect(briefLaunchNotice({ ...base, plans: undefined, hold: "analysis_running" }))
       .toBe("Une analyse de cette affaire est déjà en cours : attendez sa fin pour lancer le métré.");
-    expect(briefLaunchNotice({ ...base, plans: undefined, hold: "unread" })).toBe("L’état du métré de cette affaire n’est pas encore connu.");
+    expect(briefLaunchNotice({ ...base, plans: undefined, hold: "unread" })).toBe("L'état du métré de cette affaire n'est pas encore connu.");
   });
 
   it("keeps the sentence about the plans for a dossier with no plan file, where it is true", () => {
     expect(briefLaunchNotice({ ...base, plans: undefined, hold: "no_plan" }))
-      .toBe("Aucun plan n’est actuellement disponible pour un lancement avec le brief.");
+      .toBe("Aucun plan n'est actuellement disponible pour un lancement avec le brief.");
   });
 
   it("says what the plans' own state is when none is left to launch", () => {
     expect(briefLaunchNotice({ ...base, plans: [{ state: "analysed" }, { state: "analysed" }] }))
-      .toBe("Tous les plans du dossier ont déjà été lus : aucun n’est à lancer avec le brief.");
+      .toBe("Tous les plans du dossier ont déjà été lus : aucun n'est à lancer avec le brief.");
     expect(briefLaunchNotice({ ...base, plans: [{ state: "analysed" }, { state: "in_progress" }] }))
-      .toBe("Les plans du dossier sont déjà lus ou en cours de lecture : aucun n’est à lancer avec le brief.");
-    expect(briefLaunchNotice({ ...base, plans: [] })).toBe("Aucun plan n’est actuellement disponible pour un lancement avec le brief.");
+      .toBe("Les plans du dossier sont déjà lus ou en cours de lecture : aucun n'est à lancer avec le brief.");
+    expect(briefLaunchNotice({ ...base, plans: [] })).toBe("Aucun plan n'est actuellement disponible pour un lancement avec le brief.");
   });
 
   it("keeps the brief's own reasons first", () => {

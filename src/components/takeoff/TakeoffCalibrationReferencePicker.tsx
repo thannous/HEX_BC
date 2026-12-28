@@ -106,7 +106,7 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
         const hash = await planFingerprint(pdfDocument);
         const info = await inspectPlanPage(pdfPage, loan.task).catch(() => null);
         if (disposed) return;
-        if (!info) setError("Cartouche illisible. Vérifiez les vues et saisissez l’échelle indiquée sur le plan.");
+        if (!info) setError("Cartouche illisible. Vérifiez les vues et saisissez l'échelle indiquée sur le plan.");
         setHash(hash);
         report({ hash, viewKind: info?.viewKind ?? undefined, ...(!info && { unreadable: true }), pageCount: pdfDocument.numPages, candidates: info?.candidates ?? [],
           denominator: info?.denominator ?? null, multiple: info?.multiple ?? false });
@@ -256,7 +256,7 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
       const source_sha256 = await plan.contentHash();
       if (active.current) commit.current({ points: [first, second], source_sha256 });
     } catch {
-      if (active.current) setError("Impossible d’identifier la révision du PDF. Rouvrez l’aperçu pour reprendre le pointage.");
+      if (active.current) setError("Impossible d'identifier la révision du PDF. Rouvrez l'aperçu pour reprendre le pointage.");
     } finally {
       if (active.current) setSaving(false);
     }
@@ -275,7 +275,7 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
           className="px-2 text-xs data-open:basis-full" contentClassName="py-1">
           <ul className="flex max-h-24 flex-wrap gap-x-4 gap-y-1 overflow-auto px-2 py-1">
             {(view ? [view] : reading.views).map((item, index) => <li key={index} className="wrap-anywhere">
-              {item.ocr ? "Lecture OCR" : "Texte PDF"} · {item.title} · {item.issue ?? "1/" + item.ratio}
+              {item.ocr ? "Lecture OCR" : "Texte PDF"} - {item.title} - {item.issue ?? "1/" + item.ratio}
             </li>)}
           </ul>
         </Disclosure>}
@@ -296,7 +296,7 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
       {multiplePages ? "Ce PDF contient plusieurs pages. Retenez la page à calibrer dans les options du métré." :
         plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." :
         second ? (valid ? "La première cote est pointée." : "Pointez deux extrémités distinctes.") :
-        reading && !readingScales && !reading.views.length ? "Aucun cadre identifié. Vérifiez l’échelle sur une cote connue." :
+        reading && !readingScales && !reading.views.length ? "Aucun cadre identifié. Vérifiez l'échelle sur une cote connue." :
         first ? "Pointez la fin de la première cote." : "Pointez le début de la première cote."}
     </p>}
     <PlanNavigationControls navigation={navigation} label={embedded ? "le plan" : "le plan de calibration"} step={2}

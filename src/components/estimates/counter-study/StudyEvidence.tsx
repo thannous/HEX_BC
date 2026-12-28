@@ -42,7 +42,7 @@ export function StudyEvidence({ row, plans }: { row: StudyRow; plans?: StudyFile
         ) : null}
         {plan && trace && (
           <figure>
-            <svg viewBox={"0 0 1000 " + height} role="img" aria-label={plan.name + " · " + ref}>
+            <svg viewBox={"0 0 1000 " + height} role="img" aria-label={plan.name + " - " + ref}>
               <image href={plan.image} width="1000" height={height} preserveAspectRatio="none" />
               {plan.traces
                 .filter((t) => row.references?.includes(t.key))
@@ -58,7 +58,7 @@ export function StudyEvidence({ row, plans }: { row: StudyRow; plans?: StudyFile
                 ))}
             </svg>
             <figcaption>
-              {plan.name} · {ref} · {trace.length.toLocaleString("fr-FR", { maximumFractionDigits: 5 })} m
+              {plan.name} - {ref} - {trace.length.toLocaleString("fr-FR", { maximumFractionDigits: 5 })} m
             </figcaption>
           </figure>
         )}

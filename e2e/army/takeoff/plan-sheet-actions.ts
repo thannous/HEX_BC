@@ -23,15 +23,15 @@ export async function planHistory(screen: Screen, filename?: string) {
   return screen.getByRole("dialog", "Historique du plan", { exact: true });
 }
 
-/** « Revue de l’affaire » from Métrés: the page's first action once its list is accepted, else in « Plus ». */
+/** « Revue de l'affaire » from Métrés: the page's first action once its list is accepted, else in « Plus ». */
 export async function openAffaireReview(screen: Screen) {
-  const more = screen.getByRole("button", /^Plus · Autres actions du métré$/);
+  const more = screen.getByRole("button", /^Plus - Autres actions du métré$/);
   await expect(more).toBeVisible();
-  const action = screen.getByRole("link", "Revue de l’affaire", { exact: true });
+  const action = screen.getByRole("link", "Revue de l'affaire", { exact: true });
   if (await action.count()) {
     await action.click();
     return;
   }
   await more.click();
-  await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
+  await screen.getByRole("menuitem", "Revue de l'affaire", { exact: true }).click();
 }

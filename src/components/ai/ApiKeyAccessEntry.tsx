@@ -45,7 +45,7 @@ function testAnnouncement(model: string, state: ApiKeyAccessState | null) {
   }
   return bound.status === "priced"
     ? `Le test envoie un petit appel facturable sur votre compte API OpenAI, au plus ${formatUsdCeiling(bound.nanoUsd)}, sans aucun document client.`
-    : "Le tarif de ce modèle n’est pas connu : le test n’est pas proposé.";
+    : "Le tarif de ce modèle n'est pas connu : le test n'est pas proposé.";
 }
 
 function ModelSelect({ id, models, value, onChange, disabled }: {
@@ -54,7 +54,7 @@ function ModelSelect({ id, models, value, onChange, disabled }: {
   return (
     <NativeSelect id={id} value={value} disabled={disabled || models.length === 0} onChange={(event) => onChange(event.target.value)}>
       {models.length === 0 ? <option value="">Aucun modèle proposé</option> : null}
-      {models.map((model) => <option key={model.id} value={model.id}>{model.name}{model.verified ? "" : " · non vérifié"}</option>)}
+      {models.map((model) => <option key={model.id} value={model.id}>{model.name}{model.verified ? "" : " - non vérifié"}</option>)}
     </NativeSelect>
   );
 }
@@ -88,7 +88,7 @@ export function ApiKeyAccessEntry({ besideClaude = false, state: managedState, o
     if (!(cause instanceof AiAccessApiError)) return;
     if (state?.status === "saved" && cause.code === "AI_KEY_PROFILE_MISMATCH") setMismatchedId(state.connection.connectionId);
     // It does begin with « sk- », which the usual sentence asks for.
-    if (cause.code === "AI_KEY_FORMAT" && candidate.trim().startsWith("sk-ant-")) return "C’est une clé Claude, pas une clé OpenAI.";
+    if (cause.code === "AI_KEY_FORMAT" && candidate.trim().startsWith("sk-ant-")) return "C'est une clé Claude, pas une clé OpenAI.";
   });
 
   useEffect(() => {
@@ -126,12 +126,12 @@ export function ApiKeyAccessEntry({ besideClaude = false, state: managedState, o
   const placeLabel = state?.status === "saved" ? state.connection.placeLabel : state?.status === "empty" ? state.placeLabel : null;
   const help = (
     <InfoPopover label="À propos de la clé API" title="Clé API dans MergeOne">
-      <p>{placeLabel}, MergeOne chiffre la clé saisie ici et l’enregistre dans votre profil pour ce compte et cette entreprise.</p>
+      <p>{placeLabel}, MergeOne chiffre la clé saisie ici et l&apos;enregistre dans votre profil pour ce compte et cette entreprise.</p>
       {placeLabel === "Sur ce Mac" ? (
         <p>Le Trousseau fournit uniquement la clé de chiffrement. MergeOne ne lit aucune ancienne clé API du Trousseau.</p>
       ) : null}
       <p>MergeOne envoie la clé de ce profil uniquement à OpenAI.</p>
-      <p>MergeOne n’utilise jamais la clé à la place d’un abonnement expiré, ni l’abonnement à la place d’une clé refusée.</p>
+      <p>MergeOne n&apos;utilise jamais la clé à la place d&apos;un abonnement expiré, ni l&apos;abonnement à la place d&apos;une clé refusée.</p>
     </InfoPopover>
   );
   const section = { variant: "plain", headingLevel: 3, id: TITLE_ID, title: besideClaude ? "Clé API OpenAI" : "Clé API" } as const;
@@ -170,11 +170,11 @@ export function ApiKeyAccessEntry({ besideClaude = false, state: managedState, o
 
       {saved ? (
         <div className="mt-4 space-y-4">
-          <p className="break-all font-mono text-sm font-medium text-foreground">OpenAI · •••• {saved.suffix} · {saved.placeLabel}</p>
+          <p className="break-all font-mono text-sm font-medium text-foreground">OpenAI - •••• {saved.suffix} - {saved.placeLabel}</p>
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Dernier test</dt>
-              <dd className="mt-1 text-foreground">{saved.lastTest ? `${formatAccessDate(saved.lastTest.at)} · ${lastTestedModel}` : "Aucun test"}</dd>
+              <dd className="mt-1 text-foreground">{saved.lastTest ? `${formatAccessDate(saved.lastTest.at)} - ${lastTestedModel}` : "Aucun test"}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Dernière utilisation dans MergeOne</dt>
@@ -200,7 +200,7 @@ export function ApiKeyAccessEntry({ besideClaude = false, state: managedState, o
             onChange={(event) => { setCandidate(event.target.value); setNeedsTest(null); }}
             help={<>
               La voix utilise la clé API enregistrée ici. Les demandes avec cette clé seront facturées sur votre compte API OpenAI.
-              {replacing && !mismatch ? " La clé actuelle reste en service tant que la nouvelle n’est pas vérifiée." : ""}
+              {replacing && !mismatch ? " La clé actuelle reste en service tant que la nouvelle n'est pas vérifiée." : ""}
             </>} />
           {needsTest ? (
             <div className="space-y-2 border-t border-border-subtle pt-4">

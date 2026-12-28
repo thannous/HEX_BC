@@ -34,20 +34,20 @@ armyTest(
     await expect(grid).toBeVisible();
 
     // 1. Grid PR FO cell: "1.250" is ambiguous, refused and never saved (green since d484c5a1).
-    const price = screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true });
+    const price = screen.getByLabel(`Prix d'achat unitaire HT pour ${title}`, { exact: true });
     await price.fill("1.250");
     await price.press("Tab");
     await expect(price).toHaveAttribute("aria-invalid", "true");
     const refusal = (await price.getAttribute("title")) ?? "";
     expect(refusal).toMatch(/^Prix invalide/);
-    await expect.poll(() => describedReason(byLabel(`Prix d’achat unitaire HT pour ${title}`))).toBe(refusal);
+    await expect.poll(() => describedReason(byLabel(`Prix d'achat unitaire HT pour ${title}`))).toBe(refusal);
     await price.fill("=10/0");
     await price.press("Tab");
     await expect(price).toHaveAttribute("aria-invalid", "true");
     const finalise = screen.getByTestId("estimate-page-toolbar-send-button");
     await finalise.click();
     await expect(price).toHaveValue("=10/0");
-    await expect(screen.getByText("Corrigez ou annulez la saisie en erreur avant d’ouvrir la synthèse.")).toBeVisible();
+    await expect(screen.getByText("Corrigez ou annulez la saisie en erreur avant d'ouvrir la synthèse.")).toBeVisible();
     expect((await lineOf())?.unit_price_ht_cents).toBe(1000);
     await price.fill("=2*5");
     await price.press("Tab");
@@ -58,7 +58,7 @@ armyTest(
     await finalise.click();
     await expect(imposed).toHaveAttribute("aria-invalid", "true");
     await expect(imposed).toHaveValue(previousSale);
-    await expect(screen.getByText("Corrigez ou annulez la saisie en erreur avant d’ouvrir la synthèse.")).toBeVisible();
+    await expect(screen.getByText("Corrigez ou annulez la saisie en erreur avant d'ouvrir la synthèse.")).toBeVisible();
     await imposed.press("Escape");
     await expect(imposed).not.toHaveAttribute("aria-invalid", "true");
     await finalise.click();
@@ -73,7 +73,7 @@ armyTest(
     await screen.getByTestId("estimate-editor-display-button", { visible: true }).click();
     // Precondition, as in numeric-entry.e2e.ts: the shared account keeps its default Simplifié mode,
     // without which the Expert-only « Contrôles avancés » push the settings button out of the viewport.
-    const displayMenu = screen.getByRole("dialog", "Options d’affichage du chiffrage", { exact: true });
+    const displayMenu = screen.getByRole("dialog", "Options d'affichage du chiffrage", { exact: true });
     await expect(displayMenu).toBeVisible();
     expect(await displayMenu.getByRole("region", "Contrôles avancés", { exact: true }).count(),
       "Precondition: the shared campaign account must be in Simplifié mode; a journey switched profiles.ui_mode").toBe(0);
@@ -100,7 +100,7 @@ armyTest(
     const help = screen.getByTestId("estimate-columns-help-panel");
     await expect(help).toBeVisible();
     await expect(help).toContainText("Qté × h MO / u");
-    await screen.getByRole("button", "Fermer l’aide des colonnes", { exact: true }).click();
+    await screen.getByRole("button", "Fermer l'aide des colonnes", { exact: true }).click();
     await expect(help).toBeHidden();
 
     // 4. Paste uses the numeric parser, while direct price entry also accepts formulas.
@@ -292,7 +292,7 @@ armyTest("NUMNAV01 invalid estimate numbers release focus without saving and rec
     await app.open(`/dashboard/estimates/${draft.versionId}/edit`);
     await waitForDraftLease(ui);
     await showStandardColumns(ui);
-    const priceLabel = `Prix d’achat unitaire HT pour ${title}`;
+    const priceLabel = `Prix d'achat unitaire HT pour ${title}`;
     const coefficientLabel = `Coefficient fourniture K FO pour ${title}`;
     const price = screen.getByLabel(priceLabel, { exact: true });
     const coefficient = screen.getByLabel(coefficientLabel, { exact: true });

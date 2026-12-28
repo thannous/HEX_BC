@@ -20,7 +20,7 @@ export function briefLaunchHold(zone: { hasOptions: boolean; analysisRunning: bo
  * The one line said above the preparation's steps while the launch with the brief is held, by its own cause: the brief,
  * the affaire's takeoff, the launch by plan, then the plans themselves. A launch that is not open never blames the plans.
  */
-const NO_PLAN = "Aucun plan n’est actuellement disponible pour un lancement avec le brief.";
+const NO_PLAN = "Aucun plan n'est actuellement disponible pour un lancement avec le brief.";
 
 export function briefLaunchNotice(input: {
   canConfirm: boolean;
@@ -32,19 +32,19 @@ export function briefLaunchNotice(input: {
 }): string | null {
   if (!input.canConfirm) return "Terminez la revue du brief avant de lancer le métré.";
   if (input.choicesError) return "Les plans et la mention de paiement doivent être relus avant le lancement.";
-  if (input.hold === "unread") return "L’état du métré de cette affaire n’est pas encore connu.";
+  if (input.hold === "unread") return "L'état du métré de cette affaire n'est pas encore connu.";
   if (input.hold === "no_plan") return NO_PLAN;
   if (input.hold === "analysis_running") return "Une analyse de cette affaire est déjà en cours : attendez sa fin pour lancer le métré.";
-  if (input.unavailable === "takeoff_disabled") return "Le métré n’est pas activé pour cette entreprise.";
+  if (input.unavailable === "takeoff_disabled") return "Le métré n'est pas activé pour cette entreprise.";
   if (input.unavailable === "plan_launch_inactive") {
-    return "Le lancement par plan est indisponible pour l’instant. Les plans du dossier ne sont pas en cause.";
+    return "Le lancement par plan est indisponible pour l'instant. Les plans du dossier ne sont pas en cause.";
   }
   const plans = input.plans ?? [];
   if (plans.some(({ state }) => state === "not_analysed" || state === "unverified")) return null;
   if (!plans.length) return NO_PLAN;
   return plans.every(({ state }) => state === "analysed")
-    ? "Tous les plans du dossier ont déjà été lus : aucun n’est à lancer avec le brief."
-    : "Les plans du dossier sont déjà lus ou en cours de lecture : aucun n’est à lancer avec le brief.";
+    ? "Tous les plans du dossier ont déjà été lus : aucun n'est à lancer avec le brief."
+    : "Les plans du dossier sont déjà lus ou en cours de lecture : aucun n'est à lancer avec le brief.";
 }
 
 const NAMED_PIECES = 3;

@@ -106,7 +106,7 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "hr
             setFocus({ id: area.id, page: area.page });
           }}>
           <Scan aria-hidden className={area.mode === "include" ? "text-info" : "text-warning"} />
-          <span className="wrap-anywhere">{area.label} · p. {area.page} · {area.mode === "include" ? "À mesurer" : "À exclure"}</span>
+          <span className="wrap-anywhere">{area.label} - p. {area.page} - {area.mode === "include" ? "À mesurer" : "À exclure"}</span>
         </Button>)}
         {verified.length > 0 && !contours.length && <span role="status">Aucun tracé sur cette page.</span>}
       </div>}
@@ -120,7 +120,7 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "hr
             <PdfDetailLayer frame={frame} sheet={canvas} page={failure ? null : reader.pdfPage ?? null} scale={scale * zoom} />
             {reader.size && !failure && scale > 0 && contours.length > 0 &&
               <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1 1" preserveAspectRatio="none"
-                role="img" aria-label={`Tracés de la page ${page} · ${contours.map(area => area.label).join(", ")}`}>
+                role="img" aria-label={`Tracés de la page ${page} - ${contours.map(area => area.label).join(", ")}`}>
                 {contours.map(area => {
                   const excluded = area.mode === "exclude";
                   const color = excluded ? "var(--warning)" : "var(--color-info)";
@@ -132,7 +132,7 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "hr
           </div>
         </div>
         {!reader.painted && (failure || !reader.size) ? <p role="status" className="px-2 text-center text-sm text-muted-foreground">
-          {failure ? "Impossible d’afficher cet aperçu PDF." : "Chargement de l’aperçu…"}
+          {failure ? "Impossible d'afficher cet aperçu PDF." : "Chargement de l'aperçu…"}
         </p> : null}
       </div>
       {!fixedPage && pageCount !== null && pageCount > 1 ? (

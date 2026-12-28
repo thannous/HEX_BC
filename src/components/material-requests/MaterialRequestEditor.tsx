@@ -173,7 +173,7 @@ function ReadyEditor({
             router.push(materialRequestsHref(projectId));
             return null;
           } catch (error) {
-            return materialRequestErrorMessage(error, "La demande n’a pas pu être supprimée.");
+            return materialRequestErrorMessage(error, "La demande n'a pas pu être supprimée.");
           }
         }}
       />
@@ -311,7 +311,7 @@ export function MaterialRequestEditor({
       <>
         {pageHeader ? requestHeader(pageHeader) : null}
         <Alert variant="danger">
-          <AlertTitle>La demande n’a pas pu être affichée.</AlertTitle>
+          <AlertTitle>La demande n&apos;a pas pu être affichée.</AlertTitle>
           <AlertDescription>
             <p>{state.message}</p>
             <Button type="button" variant="outline" size="sm" className="mt-4" onClick={state.retry}>

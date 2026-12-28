@@ -48,13 +48,13 @@ function BlockedReport({
   return (
     <Alert variant="warning" role="alert">
       <AlertTitle>
-        Rien n’a été validé : {plural(blocked.length, "ligne est", "lignes sont")} à régler d’abord.
+        Rien n&apos;a été validé : {plural(blocked.length, "ligne est", "lignes sont")} à régler d&apos;abord.
       </AlertTitle>
       <AlertDescription>
         <ul className="mt-1 list-disc space-y-1 pl-6">
           {blocked.map((entry) => {
             const line = linesById.get(entry.id);
-            if (!line) return <li key={entry.id}>Une ligne qui n’est plus affichée : rechargez la page.</li>;
+            if (!line) return <li key={entry.id}>Une ligne qui n&apos;est plus affichée : rechargez la page.</li>;
             const messages = (editor.alertsByLine.get(entry.id) ?? [])
               .filter((alert) => entry.codes.includes(alert.code))
               .map((alert) => alert.message);
@@ -87,11 +87,11 @@ function WithheldNotice({
   const sentence =
     withheld.action === "validate"
       ? several
-        ? `${named} n’ont pas été validées : leur dernière modification n’a pas été enregistrée.`
-        : `${named} n’a pas été validée : sa dernière modification n’a pas été enregistrée.`
+        ? `${named} n'ont pas été validées : leur dernière modification n'a pas été enregistrée.`
+        : `${named} n'a pas été validée : sa dernière modification n'a pas été enregistrée.`
       : several
-        ? `${named} n’ont pas été modifiées : une valeur saisie dans cette colonne n’y est pas enregistrée.`
-        : `${named} n’a pas été modifiée : une valeur saisie dans cette colonne n’y est pas enregistrée.`;
+        ? `${named} n'ont pas été modifiées : une valeur saisie dans cette colonne n'y est pas enregistrée.`
+        : `${named} n'a pas été modifiée : une valeur saisie dans cette colonne n'y est pas enregistrée.`;
   return (
     <Alert variant="warning">
       <AlertDescription>
@@ -110,10 +110,10 @@ function bulkLinkReport(result: BulkLinkResult): string[] {
     result.left === 0
       ? "toutes les lignes ont un article."
       : `${result.left} ${result.left > 1 ? "restent" : "reste"} sans article, à choisir une par une.`;
-  const sentences = [`${plural(result.linked, "ligne rattachée", "lignes rattachées")} · ${left}`];
+  const sentences = [`${plural(result.linked, "ligne rattachée", "lignes rattachées")} - ${left}`];
   if (result.failures.length > 0) {
     sentences.push(
-      `${plural(result.failures.length, "ligne n’a", "lignes n’ont")} pas pu être rattachée${result.failures.length > 1 ? "s" : ""} : ${[...new Set(result.failures)].join(" ")}`,
+      `${plural(result.failures.length, "ligne n'a", "lignes n'ont")} pas pu être rattachée${result.failures.length > 1 ? "s" : ""} : ${[...new Set(result.failures)].join(" ")}`,
     );
   }
   return sentences;
@@ -131,7 +131,7 @@ function bulkRetainReport(result: BulkRetainResult): string[] {
   }
   const failed = result.failures.reduce((total, failure) => total + failure.count, 0);
   if (failed > 0) {
-    const lead = failed > 1 ? `${failed} lignes n’ont pas reçu leur fournisseur` : "1 ligne n’a pas reçu son fournisseur";
+    const lead = failed > 1 ? `${failed} lignes n'ont pas reçu leur fournisseur` : "1 ligne n'a pas reçu son fournisseur";
     sentences.push(`${lead} : ${[...new Set(result.failures.map((failure) => failure.message))].join(" ")}`);
   }
   return sentences;
@@ -482,7 +482,7 @@ export function MaterialRequestLines({
             >
               <CheckCheck aria-hidden="true" />
               {articlesToCheck > 0
-                ? `Valider les lignes (${clearIds.length}) · ${plural(articlesToCheck, "article à vérifier", "articles à vérifier")}`
+                ? `Valider les lignes (${clearIds.length}) - ${plural(articlesToCheck, "article à vérifier", "articles à vérifier")}`
                 : `Valider les lignes sans alerte (${clearIds.length})`}
             </Button>
           ) : null}

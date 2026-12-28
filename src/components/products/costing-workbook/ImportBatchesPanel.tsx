@@ -77,7 +77,7 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
     void refresh()
       // The last list read stays on screen; the failure is said with a way to read it again.
       .catch((failure: unknown) => {
-        if (!abort.signal.aborted) setLoadError(catalogueErrorMessage(failure, "Les imports récents n’ont pas pu être chargés."));
+        if (!abort.signal.aborted) setLoadError(catalogueErrorMessage(failure, "Les imports récents n'ont pas pu être chargés."));
       })
       .finally(() => {
         if (listRequest.current === abort) listRequest.current = null;
@@ -100,7 +100,7 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
       setPage({ items: [...page.items, ...next.items], next_cursor: next.next_cursor });
     } catch (failure) {
       if (!abort.signal.aborted) {
-        setOlderError(catalogueErrorMessage(failure, "Les imports plus anciens n’ont pas pu être chargés."));
+        setOlderError(catalogueErrorMessage(failure, "Les imports plus anciens n'ont pas pu être chargés."));
       }
     } finally {
       if (listRequest.current === abort) listRequest.current = null;
@@ -131,19 +131,19 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
       }
       throw failure;
     }
-  }, "Ces brouillons n’ont pas pu être validés.");
+  }, "Ces brouillons n'ont pas pu être validés.");
 
   async function undo(batch: CatalogueImportBatch) {
     if (batch.kind === "product_price_template") return undoTemplate(batch);
     if (batch.kind === "mergeone_workbook") return undoMergeOne(batch);
     const articles = batch.kind === "workbook_articles";
     const confirmed = await confirm({
-      title: articles ? "Annuler cet import d’articles ?" : "Annuler cet import de références ?",
+      title: articles ? "Annuler cet import d'articles ?" : "Annuler cet import de références ?",
       description: articles
         ? "Les brouillons ni validés ni utilisés sont supprimés, avec leurs références à vérifier. Les articles validés restent."
         : "Les références encore à vérifier sont supprimées. Les autres restent.",
-      confirmLabel: "Annuler l’import",
-      cancelLabel: "Garder l’import",
+      confirmLabel: "Annuler l'import",
+      cancelLabel: "Garder l'import",
       tone: "danger",
     });
     if (!confirmed) return;
@@ -152,7 +152,7 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
       const noun = articles ? ["brouillon supprimé", "brouillons supprimés"] : ["référence supprimée", "références supprimées"];
       const left = kept > 0 ? ` ${formatCount(kept)} ${plural(kept, "conservé", "conservés")}.` : "";
       return `Import annulé : ${formatCount(deleted)} ${plural(deleted, noun[0], noun[1])}.${left}`;
-    }, "Cet import n’a pas pu être annulé.");
+    }, "Cet import n'a pas pu être annulé.");
   }
 
   /** A template import is undone as a whole: the server refuses, naming the articles, when that would undo later work. */
@@ -160,12 +160,12 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
     const confirmed = await confirm({
       title: "Annuler cet import de produits et tarifs ?",
       description: TEMPLATE_UNDO_WARNING,
-      confirmLabel: "Annuler l’import",
-      cancelLabel: "Garder l’import",
+      confirmLabel: "Annuler l'import",
+      cancelLabel: "Garder l'import",
       tone: "danger",
     });
     if (!confirmed) return;
-    await run(batch, async () => templateUndoSummary(await undoCatalogueImport(batch.id)), "Cet import n’a pas pu être annulé.");
+    await run(batch, async () => templateUndoSummary(await undoCatalogueImport(batch.id)), "Cet import n'a pas pu être annulé.");
   }
 
   /** A MergeOne workbook import is undone as a whole too, giving back the values it overwrote. */
@@ -173,12 +173,12 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
     const confirmed = await confirm({
       title: "Annuler cet import du classeur MergeOne ?",
       description: MERGEONE_UNDO_WARNING,
-      confirmLabel: "Annuler l’import",
-      cancelLabel: "Garder l’import",
+      confirmLabel: "Annuler l'import",
+      cancelLabel: "Garder l'import",
       tone: "danger",
     });
     if (!confirmed) return;
-    await run(batch, async () => mergeOneUndoSummary(await undoCatalogueImport(batch.id)), "Cet import n’a pas pu être annulé.");
+    await run(batch, async () => mergeOneUndoSummary(await undoCatalogueImport(batch.id)), "Cet import n'a pas pu être annulé.");
   }
 
   return {
@@ -195,7 +195,7 @@ function MergeOneBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueIm
     `${formatCount(counts.created_products)} ${plural(counts.created_products, "article créé", "articles créés")}, ${formatCount(counts.updated_products)} modifié${counts.updated_products > 1 ? "s" : ""}`,
     `${formatCount(counts.created_prices)} ${plural(counts.created_prices, "tarif créé", "tarifs créés")}, ${formatCount(counts.updated_prices)} modifié${counts.updated_prices > 1 ? "s" : ""}`,
     `${formatCount(counts.created_kits)} ${plural(counts.created_kits, "ouvrage créé", "ouvrages créés")}, ${formatCount(counts.updated_kits)} modifié${counts.updated_kits > 1 ? "s" : ""}`,
-  ].join(" · ") : null;
+  ].join(" - ") : null;
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
       <div className="min-w-0 flex-1 basis-64 space-y-1">
@@ -205,11 +205,11 @@ function MergeOneBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueIm
           {batch.undone_at ? <Badge variant="neutral" size="sm">Annulé</Badge> : null}
         </p>
         {summary ? (
-          <p className="text-xs text-muted-foreground wrap-anywhere">{batch.source_name ? `${batch.source_name} · ` : ""}{summary}</p>
+          <p className="text-xs text-muted-foreground wrap-anywhere">{batch.source_name ? `${batch.source_name} - ` : ""}{summary}</p>
         ) : null}
       </div>
       {batch.undone_at || !batch.can_undo ? null : (
-        <Button variant="ghost" size="sm" disabled={busy} onClick={onUndo}>Annuler l’import</Button>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onUndo}>Annuler l&apos;import</Button>
       )}
     </li>
   );
@@ -227,9 +227,9 @@ function TemplateBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueIm
         </p>
         {counts ? (
           <p className="text-xs text-muted-foreground wrap-anywhere">
-            {batch.source_name ? `${batch.source_name} · ` : ""}
+            {batch.source_name ? `${batch.source_name} - ` : ""}
             {`${formatCount(counts.created_products)} ${plural(counts.created_products, "article créé", "articles créés")}, `}
-            {`${formatCount(counts.updated_products)} mis à jour · `}
+            {`${formatCount(counts.updated_products)} mis à jour - `}
             {`${formatCount(counts.created_prices)} ${plural(counts.created_prices, "tarif ajouté", "tarifs ajoutés")}`}
           </p>
         ) : null}
@@ -240,7 +240,7 @@ function TemplateBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueIm
             <Link className={buttonVariants({ variant: "link", size: "sm" })} href={importedArticlesHref(batch.id)}>Voir ces articles</Link>
           ) : null}
           {batch.can_undo ? (
-            <Button variant="ghost" size="sm" disabled={busy} onClick={onUndo}>Annuler l’import</Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={onUndo}>Annuler l&apos;import</Button>
           ) : null}
         </div>
       )}
@@ -302,7 +302,7 @@ export function ImportBatchesPanel({ batches, draftsHref, shown, bare = false }:
                   {/* What an undone import kept reads in its badge. */}
                   {batch.undone_at && batch.open === 0 ? null : (
                     <>
-                      {batch.source_name ? " · " : ""}
+                      {batch.source_name ? " - " : ""}
                       {`${formatCount(batch.total)} ${articles ? plural(batch.total, "article", "articles") : plural(batch.total, "référence", "références")}`}
                       {batch.open === 0 ? "" : batch.open === batch.total
                         ? (articles ? " en brouillon" : " à vérifier")
@@ -332,7 +332,7 @@ export function ImportBatchesPanel({ batches, draftsHref, shown, bare = false }:
                     </Link>
                   ) : null}
                   {!batch.undone_at && batch.can_undo && (batch.open > 0 || undoInProgress) ? (
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => void undo(batch)}>Annuler l’import</Button>
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => void undo(batch)}>Annuler l&apos;import</Button>
                   ) : null}
                 </div>
               )}

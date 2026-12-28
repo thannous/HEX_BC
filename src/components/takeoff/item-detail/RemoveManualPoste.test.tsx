@@ -62,7 +62,7 @@ describe("RemoveManualPoste", () => {
     const onRemoved = mount();
 
     await user.click(screen.getByRole("button", { name: "Supprimer ce poste" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Retirez d’abord la quantité retenue.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Retirez d'abord la quantité retenue.");
     expect(screen.getByRole("button", { name: "Supprimer" })).toBeDisabled();
     expect(screen.queryByText(/seront retirés/)).toBeNull();
     expect(removeManualPoste).not.toHaveBeenCalled();
@@ -74,15 +74,15 @@ describe("RemoveManualPoste", () => {
     vi.mocked(readManualPosteRemoval).mockResolvedValueOnce(preview({ traces: 0, marks: 0 }))
       .mockResolvedValueOnce(preview({ traces: 1, marks: 0 }));
     vi.mocked(removeManualPoste)
-      .mockRejectedValueOnce(new TakeoffApiError("La réponse du serveur n’est pas arrivée.", 0, null, null))
+      .mockRejectedValueOnce(new TakeoffApiError("La réponse du serveur n'est pas arrivée.", 0, null, null))
       .mockRejectedValueOnce(new TakeoffApiError("Les tracés ou les repères du poste ont changé : vérifiez de nouveau ce qui sera retiré.",
         409, null, "TAKEOFF_POSTE_REMOVAL_CHANGED"));
     const onRemoved = mount();
 
     await user.click(screen.getByRole("button", { name: "Supprimer ce poste" }));
-    expect(await screen.findByText("Aucun tracé ni repère n’est rattaché à ce poste.")).toBeVisible();
+    expect(await screen.findByText("Aucun tracé ni repère n'est rattaché à ce poste.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Supprimer" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("La réponse du serveur n’est pas arrivée.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("La réponse du serveur n'est pas arrivée.");
     await user.click(screen.getByRole("button", { name: "Supprimer" }));
 
     expect(await screen.findByText("1 tracé sera retiré.")).toBeVisible();

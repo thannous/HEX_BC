@@ -78,13 +78,13 @@ describe("LabStatsScreen", () => {
     await waitFor(() => expect(statsMock).toHaveBeenLastCalledWith({ campaign: "campagne-b", task: null }));
 
     current.resolve(stats(7, 9));
-    await screen.findByText("7 essais · 9 verdicts");
+    await screen.findByText("7 essais - 9 verdicts");
     previous.resolve(stats(1, 1));
     await previous.promise;
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(screen.getByText("7 essais · 9 verdicts")).toBeTruthy();
-    expect(screen.queryByText("1 essai · 1 verdict")).toBeNull();
+    expect(screen.getByText("7 essais - 9 verdicts")).toBeTruthy();
+    expect(screen.queryByText("1 essai - 1 verdict")).toBeNull();
   });
 
   it("does not show the error of an older request over the current statistics", async () => {
@@ -97,13 +97,13 @@ describe("LabStatsScreen", () => {
     await waitFor(() => expect(statsMock).toHaveBeenCalledTimes(2));
 
     current.resolve(stats(7, 9));
-    await screen.findByText("7 essais · 9 verdicts");
+    await screen.findByText("7 essais - 9 verdicts");
     previous.reject(new Error("Sélection précédente indisponible"));
     await previous.promise.catch(() => undefined);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(screen.queryByText("Sélection précédente indisponible")).toBeNull();
-    expect(screen.getByText("7 essais · 9 verdicts")).toBeTruthy();
+    expect(screen.getByText("7 essais - 9 verdicts")).toBeTruthy();
   });
 
   // Codex review of TI-748: each pass has its own keys scored, a provisional key being scored in one pass only.
@@ -112,7 +112,7 @@ describe("LabStatsScreen", () => {
     benchReportsMock.mockResolvedValue([{ name: "takeoff-bench-a", started_at: null, commit: null, dataset_sha256: null, status: "complete",
       couples: [{ model: "fixture-model", reasoning_effort: null, passes: 2, keys_ok: [3, 4], keys_scored: [5, 4] }] }]);
     render(<LabStatsScreen />);
-    expect(await screen.findByText(/fixture-model · auto \(3 \/ 5 · 4 \/ 4\)/)).toBeTruthy();
+    expect(await screen.findByText(/fixture-model - auto \(3 \/ 5 - 4 \/ 4\)/)).toBeTruthy();
   });
 
   // Redesign review: the tables lost the names main gave them.

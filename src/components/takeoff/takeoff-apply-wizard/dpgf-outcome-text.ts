@@ -7,12 +7,12 @@ import { formatTakeoffQuantity } from "./shared";
 // with why (the page no longer feeds it) and where the page's new measure went: it never reads as unchanged.
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
-const quantity = (value: number | null) => (value === null ? "—" : formatTakeoffQuantity(value));
+const quantity = (value: number | null) => (value === null ? "-" : formatTakeoffQuantity(value));
 
 /** « 40 → 30 (−10) ». */
 export function dpgfChange(outcome: DpgfTargetOutcome) {
   const { before, after } = outcome;
-  if (before === null) return `— → ${quantity(after)}`;
+  if (before === null) return `- → ${quantity(after)}`;
   if (after === before) return `${quantity(before)}, inchangée`;
   return `${quantity(before)} → ${quantity(after)} (${after > before ? "+" : "−"}${quantity(Math.abs(after - before))})`;
 }
@@ -22,9 +22,9 @@ export function dpgfFall(outcome: DpgfTargetOutcome) {
   if (!outcome.falls) return null;
   const why = outcome.drops.map((drop) => (drop.refed
     ? `${drop.label} est remesurée plus bas.`
-    : `${drop.label} n’alimente plus cette ligne DPGF ; sa nouvelle mesure ${drop.destinations.length > 0
+    : `${drop.label} n'alimente plus cette ligne DPGF ; sa nouvelle mesure ${drop.destinations.length > 0
       ? `est entrée hors DPGF : ${drop.destinations.map((line) => `« ${line.designation} » (${quantity(line.quantity)} ${line.unit})`).join(", ")}`
-      : "n’est entrée nulle part"}.`));
+      : "n'est entrée nulle part"}.`));
   return `Baisse : ${dpgfChange(outcome)}. ${why.join(" ")}`.trim();
 }
 
@@ -34,7 +34,7 @@ export function dpgfTakeoffName(jobId: string | null, jobs: TakeoffPageReplaceme
   const job = jobs.find((entry) => entry.id === jobId);
   if (!job) return "un autre métré";
   const date = new Date(job.created_at);
-  return `le métré du ${Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date)}${job.level ? ` (niveau ${job.level})` : ""}`;
+  return `le métré du ${Number.isNaN(date.getTime()) ? "-" : dateFormat.format(date)}${job.level ? ` (niveau ${job.level})` : ""}`;
 }
 
 /** Each takeoff the line will keep, with its measure by page. */

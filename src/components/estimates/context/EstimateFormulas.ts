@@ -106,7 +106,7 @@ export function useEstimateFormulas(versionId: string, currency: SupportedEstima
     ? `est-formulas:v1:${actor.tenantId}:${actor.profile.id}:${versionId}` : null;
   const store = useMemo(() => createFormulaStore(key, currency, () => toast.warning({
     title: "Stockage des formules indisponible",
-    description: "Le devis n’enregistre que le résultat ; le calcul reste visible jusqu’à la fermeture de la page.",
+    description: "Le devis n'enregistre que le résultat ; le calcul reste visible jusqu'à la fermeture de la page.",
   })), [currency, key, toast]);
   useEffect(() => store.observe(), [store]);
   useEffect(() => { store.resolveTemporaryIds(items); }, [items, store]);

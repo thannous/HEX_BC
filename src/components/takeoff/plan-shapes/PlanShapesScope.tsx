@@ -27,14 +27,14 @@ import {
 /** The sentences of the shapes' tool, in French as the interface is. */
 export const PLAN_SHAPE_SENTENCES = {
   loading: "Chargement des formes du plan…",
-  readFailed: "Les formes du plan n’ont pas pu être lues : touchez « Forme » pour réessayer.",
-  refused: "Droits insuffisants : poser des formes sur ce plan n’est pas autorisé.",
+  readFailed: "Les formes du plan n'ont pas pu être lues : touchez « Forme » pour réessayer.",
+  refused: "Droits insuffisants : poser des formes sur ce plan n'est pas autorisé.",
   noPlan: "Les formes se posent sur un plan lu ou confirmé dans la préparation du métré de cette affaire.",
-  unverified: "Le PDF affiché n’est pas vérifié contre le périmètre validé de ce plan : aucune forme ne s’y lit ni ne s’y pose.",
-  notShown: "Le plan n’est pas encore affiché.",
-  pageChanged: "La page affichée n’est pas celle où ces formes ont été posées : elles se consultent seulement.",
+  unverified: "Le PDF affiché n'est pas vérifié contre le périmètre validé de ce plan : aucune forme ne s'y lit ni ne s'y pose.",
+  notShown: "Le plan n'est pas encore affiché.",
+  pageChanged: "La page affichée n'est pas celle où ces formes ont été posées : elles se consultent seulement.",
   noGeometry: "La géométrie de cette page est inconnue : aucune forme ne peut y être posée.",
-  writeFailed: "Impossible d’enregistrer les formes du plan.",
+  writeFailed: "Impossible d'enregistrer les formes du plan.",
   stale: "Les formes de cette page ont changé entre-temps : recommencez le geste.",
   posed: "Forme posée, à rattacher.",
   removed: "Forme retirée.",
@@ -43,9 +43,9 @@ export const PLAN_SHAPE_SENTENCES = {
   linkedElsewhere: "Forme rattachée à « {poste} » : elle se voit désormais sur ce poste.",
   unlinked: "Forme détachée : elle est de nouveau à rattacher.",
   counted: "Repère ajouté au centre de la forme, non enregistré : enregistrez les repères du poste.",
-  countAsked: "Un repère retenu est tout près du centre de la forme : dites s’il s’agit du même objet.",
+  countAsked: "Un repère retenu est tout près du centre de la forme : dites s'il s'agit du même objet.",
   proposedInside: "Un repère proposé est déjà dans la forme : vérifiez-le dans « Repères du poste ».",
-  partial: "Les repères de cette page ne sont pas tous lus : la forme ne peut pas être comptée d’ici.",
+  partial: "Les repères de cette page ne sont pas tous lus : la forme ne peut pas être comptée d'ici.",
 } as const;
 
 const newKey = () => crypto.randomUUID();

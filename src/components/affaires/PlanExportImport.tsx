@@ -18,7 +18,7 @@ type Props = {
 const inputClass = "block max-w-full rounded-control border border-border bg-surface px-2 py-1 text-sm";
 const message = (error: unknown) => userErrorMessage(error, "Impossible de lire la sélection.");
 const rowLabel = (row: DaluxFileListRow) => [row.folder, row.name, row.sheetNumber,
-  row.daluxVersion && `Version Dalux ${row.daluxVersion}`, row.declaredRevision && `Indice ${row.declaredRevision}`].filter(Boolean).join(" · ");
+  row.daluxVersion && `Version Dalux ${row.daluxVersion}`, row.declaredRevision && `Indice ${row.declaredRevision}`].filter(Boolean).join(" - ");
 
 function DaluxRowChoice({ path, options, value, onChange }: {
   path: string; options: DaluxFileListRow[]; value?: string; onChange: (choice: string) => void;
@@ -171,12 +171,12 @@ export function PlanExportImport({ disabled, onImport }: Props) {
           <NativeSelect id={id + "-source"} size="sm" value={source} onChange={event => {
             setSource(event.target.value as PlanExportSource | ""); setInventory(null); setError(""); clearRegister();
           }}>
-            <option value="">Choisir l’origine</option>
+            <option value="">Choisir l&apos;origine</option>
             {Object.entries(PLAN_EXPORT_SOURCES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </NativeSelect>
         </div>
         {source && <>
-          <p className="text-sm text-muted-foreground">Sélectionnez les plans PDF, DWG ou DXF à ajouter au dossier. Chaque original peut peser jusqu’à {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL}.</p>
+          <p className="text-sm text-muted-foreground">Sélectionnez les plans PDF, DWG ou DXF à ajouter au dossier. Chaque original peut peser jusqu&apos;à {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL}.</p>
           <div className="flex flex-wrap gap-4">
             {[false, true].map(folder => {
               const inputId = id + (folder ? "-folder" : "-files");
@@ -197,7 +197,7 @@ export function PlanExportImport({ disabled, onImport }: Props) {
           }} />
           {inventory.registers.map(entry => <Button key={entry.path} type="button" variant="link" size="sm"
             onClick={() => void loadRegister(entry.path, entry.file)}>Utiliser {entry.path}</Button>)}
-          {registerName && <p className="break-all text-sm">{registerName} · <Button type="button" variant="link" size="sm" onClick={clearRegister}>Continuer sans liste</Button></p>}
+          {registerName && <p className="break-all text-sm">{registerName} - <Button type="button" variant="link" size="sm" onClick={clearRegister}>Continuer sans liste</Button></p>}
           {registerError && <p role="alert" className="text-sm text-danger">{registerError}</p>}
         </div>}
         {groups.length > 0 && <>

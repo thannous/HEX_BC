@@ -93,14 +93,14 @@ describe("new purchase order", () => {
     context.tenantId = ACTIVE_TENANT_ID;
     openPage();
 
-    expect(await screen.findByRole("combobox", { name: /Modèle d’impression/ })).toHaveValue("classic");
+    expect(await screen.findByRole("combobox", { name: /Modèle d'impression/ })).toHaveValue("classic");
     const suppliers = await screen.findByRole("combobox", { name: "Fournisseur" });
     await waitFor(() => expect(within(suppliers).getByRole("option", { name: "Comptoir Bêta" })).toBeInTheDocument());
     expect(within(suppliers).queryByRole("option", { name: /Négoce d'ailleurs/ })).not.toBeInTheDocument();
     fireEvent.change(suppliers, { target: { value: "partner" } });
     expect(screen.getByText(/18 rue du Parc/)).toHaveTextContent("75012 Paris");
     expect(screen.getByText("Jean Bernard")).toBeVisible();
-    expect(screen.getByText(/Règlement · 30 jours/)).toBeVisible();
+    expect(screen.getByText(/Règlement - 30 jours/)).toBeVisible();
     expect(screen.getByText("jean@example.test")).toBeVisible();
     fireEvent.change(suppliers, { target: { value: "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2" } });
     expect(screen.queryByText("jean@example.test")).toBeNull();
@@ -130,7 +130,7 @@ describe("new purchase order", () => {
     expect(screen.getByLabelText("Téléphone")).toHaveValue("0100000002");
     fireEvent.change(address, { target: { value: "Dépôt" } });
     fireEvent.change(screen.getByLabelText("Téléphone"), { target: { value: "0100000042" } });
-    fireEvent.click(screen.getByText("Reprendre l’adresse du chantier"));
+    fireEvent.click(screen.getByText("Reprendre l'adresse du chantier"));
     expect(screen.getByLabelText("Contact")).toHaveValue("Lou");
     expect(screen.getByLabelText("Téléphone")).toHaveValue("0100000042");
     fireEvent.click(screen.getByText("Reprendre le contact du chantier"));
@@ -139,7 +139,7 @@ describe("new purchase order", () => {
     expect(address).toHaveValue("Retrait comptoir");
     expect(screen.getByLabelText("Contact")).toHaveValue("");
     expect(assignment).toHaveValue("site");
-    fireEvent.click(screen.getByText("Reprendre l’adresse du chantier"));
+    fireEvent.click(screen.getByText("Reprendre l'adresse du chantier"));
     expect(address).toHaveValue("2 place des Fleurs");
     expect(screen.getByLabelText("Contact")).toHaveValue("");
     fireEvent.click(screen.getByText("Reprendre le contact du chantier"));
@@ -203,7 +203,7 @@ describe("new purchase order", () => {
     fireEvent.click(screen.getByText("Retrait comptoir"));
     fireEvent.change(screen.getByLabelText("Contact"), { target: { value: "Alex" } });
     fireEvent.change(screen.getByLabelText("Téléphone"), { target: { value: "0100000001" } });
-    fireEvent.click(screen.getByText("Reprendre l’adresse du chantier"));
+    fireEvent.click(screen.getByText("Reprendre l'adresse du chantier"));
     expect(screen.getByLabelText("Adresse de livraison")).toHaveValue("1 rue du Port");
     expect(screen.getByLabelText("Contact")).toHaveValue("Alex");
     expect(screen.getByLabelText("Téléphone")).toHaveValue("0100000001");

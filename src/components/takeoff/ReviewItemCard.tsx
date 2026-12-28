@@ -59,7 +59,7 @@ export function ReviewItemCard({
         <Badge variant={CONFIDENCE_LEVEL_VARIANTS[confidence.level]} size="sm" className="shrink-0">
           <span className="sr-only">Confiance </span>
           {CONFIDENCE_LEVEL_LABELS[confidence.level]}
-          {item.confidence === null ? " · non évaluée" : ""}
+          {item.confidence === null ? " - non évaluée" : ""}
         </Badge>
       </div>
 

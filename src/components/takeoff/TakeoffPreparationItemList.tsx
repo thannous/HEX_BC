@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 export function describePreparationItemList(state: PreparationItemList, automatic = false) {
   if (automatic) return "Métré automatique";
-  return state.ready && state.current ? `${state.current.origin} · ${plural(state.current.itemCount, "poste", "postes")}` : "Liste de postes à choisir";
+  return state.ready && state.current ? `${state.current.origin} - ${plural(state.current.itemCount, "poste", "postes")}` : "Liste de postes à choisir";
 }
 
 export function TakeoffPreparationItemList({ projectId, state, planSetId, selection, proposalHold, save, automatic, onChoose }: {
@@ -34,10 +34,10 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId, select
     : dpgf.state === "empty" ? "La DPGF ne contient aucun poste exploitable."
     : dpgf.state === "choose" ? "Plusieurs DPGF dans le dossier : gardez-en une seule." : "Aucune DPGF dans le dossier.";
   const plansUnavailable = dpgf.state === "usable" ? "Une DPGF exploitable fournit déjà la liste."
-    : !state.canWrite ? "Réservé à qui peut modifier la liste des postes de l’affaire."
+    : !state.canWrite ? "Réservé à qui peut modifier la liste des postes de l'affaire."
     : "Aucun jeu de plans avec des fichiers.";
   const templateUnavailable = dpgf.state === "usable" ? "Une DPGF exploitable fournit déjà la liste."
-    : "Réservé à qui peut modifier la liste des postes de l’affaire.";
+    : "Réservé à qui peut modifier la liste des postes de l'affaire.";
   // One reason holds both ways: it is said once.
   const sameRefusal = !state.canProposeFromPlans && state.templateOptions === undefined && plansUnavailable === templateUnavailable;
   const listHref = `/dashboard/affaires/${projectId}/takeoff?postes=liste#postes-a-mesurer`;
@@ -47,7 +47,7 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId, select
       <label className="takeoff-prep-choice">
         <input type="radio" name={id} checked={automatic} onChange={() => onChoose(true)} />
         <span><span className="font-medium">Métré automatique</span>
-          <span className="takeoff-prep-choice-help block">L’IA cherche et mesure les ouvrages, puis une seconde lecture contrôle les écarts.</span>
+          <span className="takeoff-prep-choice-help block">L&apos;IA cherche et mesure les ouvrages, puis une seconde lecture contrôle les écarts.</span>
         </span>
       </label>
       <label className="takeoff-prep-choice">
@@ -92,7 +92,7 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId, select
     </ul>
     {current && <p className="takeoff-prep-sign-line">
       <StateSign kind={state.ready ? "validated" : "blocking"} />
-      <span>Liste retenue : {current.origin} · {plural(current.itemCount, "poste", "postes")} · {" "}
+      <span>Liste retenue : {current.origin} - {plural(current.itemCount, "poste", "postes")} - {" "}
         <Link href={listHref} className="text-primary underline underline-offset-2">Voir la liste</Link>
         {!state.ready && <span className="block text-warning">Cette liste ne couvre pas tout le périmètre. Validez une liste adaptée.</span>}</span>
     </p>}

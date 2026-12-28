@@ -171,7 +171,7 @@ armyTest("OZ01 an unmarked 0 € offer never prices a line: best price, preselec
     // Comparison panel: the linked 0 € offer is shown ineligible and the 12,40 € offer can be retained.
     await browser.reload();
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
-    await screen.getByRole("button", `Changer d’offre pour ${lines.linkedZero.title}`, { exact: true }).tap();
+    await screen.getByRole("button", `Changer d'offre pour ${lines.linkedZero.title}`, { exact: true }).tap();
     const panel = screen.getByRole("dialog", "Comparer fournisseurs");
     await expect(panel.getByText("Offre à 0 € non marquée", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
     const retain = panel.getByRole("button", "Retenir cette offre", { exact: true });
@@ -202,7 +202,7 @@ armyTest("OZ01 an unmarked 0 € offer never prices a line: best price, preselec
     await browser.reload();
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     await screen.getByRole("button", `Plus d'actions pour ${lines.sheet.title}`, { exact: true }).tap();
-    const associate = screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true });
+    const associate = screen.getByRole("menuitem", "Associer ou remplacer l'article", { exact: true });
     await expect(associate).toBeEnabled({ timeout: 30_000 });
     await associate.tap();
     const search = screen.getByLabel("Rechercher dans le catalogue", { exact: true });
@@ -280,7 +280,7 @@ armyTest("OZ02 an offer at 0 € marked Inclus from the offer form is usable and
     await app.open(`/dashboard/estimates/${estimate.versionId}/edit`);
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     await screen.getByRole("button", `Plus d'actions pour ${lines.sheetIncluded.title}`, { exact: true }).tap();
-    const associate = screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true });
+    const associate = screen.getByRole("menuitem", "Associer ou remplacer l'article", { exact: true });
     await expect(associate).toBeEnabled({ timeout: 30_000 });
     await associate.tap();
     await screen.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(products.p3.designation);

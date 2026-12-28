@@ -47,62 +47,62 @@ export function handPickTolerancePx(pointer: HandMeasurePointer) {
 /** What the member reads, word for word. */
 export const HAND_MEASURE_SENTENCES = {
   readingStrokes: "Lecture des traits du plan…",
-  tapWaits: "Lecture des traits du plan : votre pointage sera pris dès qu’elle se termine.",
+  tapWaits: "Lecture des traits du plan : votre pointage sera pris dès qu'elle se termine.",
   tooDense: DRAWN_STROKES_REFUSALS.tooDense,
-  noStrokes: "Cette page n’a aucun trait dessiné à suivre : tracez par-dessus.",
-  strokesFailed: "Les traits de cette page n’ont pas pu être lus : tracez par-dessus.",
+  noStrokes: "Cette page n'a aucun trait dessiné à suivre : tracez par-dessus.",
+  strokesFailed: "Les traits de cette page n'ont pas pu être lus : tracez par-dessus.",
   noStrokeHere: "Aucun trait sous ce point.",
   alreadyTaken: "Ce parcours est déjà mesuré pour ce poste.",
   followHelp: "Touchez un trait du plan pour le sélectionner.",
   followSelected: "Touchez-le de nouveau pour le prendre, ou plus loin sur le réseau pour prendre le chemin entre les deux points.",
-  scaleFirst: "Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.",
-  scaleUnknownTool: "L’échelle de cette page se lira avec son premier tracé.",
-  scaleHelp: "Pointez les deux extrémités d’une cote imprimée sur le plan.",
-  scaleSecondPoint: "Pointez l’autre extrémité de la cote.",
+  scaleFirst: "Cette page n'a pas d'échelle utilisable : posez-la d'abord sur une cote connue.",
+  scaleUnknownTool: "L'échelle de cette page se lira avec son premier tracé.",
+  scaleHelp: "Pointez les deux extrémités d'une cote imprimée sur le plan.",
+  scaleSecondPoint: "Pointez l'autre extrémité de la cote.",
   scaleLength: "Saisissez la longueur réelle de la cote pointée.",
   savedWithoutScale: "Tracé enregistré « Sans échelle ».",
   stale: "Les tracés de cette page ont changé : relisez-les avant de continuer.",
-  network: "Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.",
-  readFailed: "Les tracés de ce plan n’ont pas pu être lus.",
+  network: "Le tracé n'a pas pu être enregistré : vérifiez la connexion, puis réessayez.",
+  readFailed: "Les tracés de ce plan n'ont pas pu être lus.",
   pageChanged: "Ce plan ne correspond plus à la page sur laquelle ces tracés ont été posés : ils se consultent sans tracer.",
-  noGeometry: "La géométrie de cette page n’a pas pu être lue : ses tracés se consultent sans tracer.",
+  noGeometry: "La géométrie de cette page n'a pas pu être lue : ses tracés se consultent sans tracer.",
   frozen: "Plan envoyé au devis : ces tracés ne changent plus.",
-  scaleUnknown: "L’échelle de cette page se lit avec son premier tracé : tracez, ou posez l’échelle sur une cote connue.",
+  scaleUnknown: "L'échelle de cette page se lit avec son premier tracé : tracez, ou posez l'échelle sur une cote connue.",
   /** A page with no tracé yet whose own scale could not be read (its probe failed). */
-  scaleUnread: "L’échelle de cette page n’a pas pu être lue : réessayez.",
-  alreadyMeasured: "Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s’y ajoutent pas.",
+  scaleUnread: "L'échelle de cette page n'a pas pu être lue : réessayez.",
+  alreadyMeasured: "Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s'y ajoutent pas.",
   readingRunning: "Une lecture de ce poste est en cours sur ce plan : retenez les tracés quand elle sera finie.",
-  noReading: "Ce plan n’a pas de lecture de ce poste : les tracés ne peuvent pas y être retenus comme saisie.",
-  reader: "Un opérateur du métré de l’affaire peut retenir ces tracés comme quantité.",
-  notOffered: "La saisie d’une quantité n’est pas offerte pour ce poste sur ce plan.",
-  unitNotServed: "L’unité attendue de ce poste n’est ni une longueur ni une surface en m² : ses tracés ne se retiennent pas.",
+  noReading: "Ce plan n'a pas de lecture de ce poste : les tracés ne peuvent pas y être retenus comme saisie.",
+  reader: "Un opérateur du métré de l'affaire peut retenir ces tracés comme quantité.",
+  notOffered: "La saisie d'une quantité n'est pas offerte pour ce poste sur ce plan.",
+  unitNotServed: "L'unité attendue de ce poste n'est ni une longueur ni une surface en m² : ses tracés ne se retiennent pas.",
   entryMatches: "La saisie correspond aux tracés.",
   replaceEntry: "« Saisir une quantité » remplace la saisie de ce plan par le total des tracés, après votre confirmation.",
-  affaireEntry: "Ce poste a une saisie pour toute l’affaire : elle garde la priorité sur une saisie de ce plan tant qu’elle n’est pas rattachée à un plan ou retirée.",
+  affaireEntry: "Ce poste a une saisie pour toute l'affaire : elle garde la priorité sur une saisie de ce plan tant qu'elle n'est pas rattachée à un plan ou retirée.",
   noTraces: "Aucun tracé de ce poste sur cette page.",
   scaleFrozen: "Un poste mesuré sur cette page est parti au devis : son échelle ne change plus.",
-  alreadySaved: "Ce tracé était déjà enregistré : il n’est pas posé une seconde fois.",
-  busy: "Une modification est en cours d’enregistrement : réessayez dans un instant.",
-  noPage: "Le plan n’est pas affiché : l’échelle se pose sur la page dessinée.",
+  alreadySaved: "Ce tracé était déjà enregistré : il n'est pas posé une seconde fois.",
+  busy: "Une modification est en cours d'enregistrement : réessayez dans un instant.",
+  noPage: "Le plan n'est pas affiché : l'échelle se pose sur la page dessinée.",
   scaleOtherPage: "Les extrémités pointées étaient sur une autre page : pointez la cote de cette page.",
-  totalNil: "Le total des tracés est nul dans l’unité du poste : il n’y a rien à retenir.",
-  clearScale: "Les valeurs de cette page qui reposent sur elle passent « Sans échelle », et une saisie retenue d’après elles ne correspondra plus aux tracés.",
-  fillHelp: "Touchez l’intérieur d’une pièce fermée : sa zone s’affiche, à vérifier avant de l’enregistrer.",
-  fillStart: "Touchez l’intérieur d’une pièce dessinée : sa zone s’affiche, puis « Enregistrer la zone » la garde.",
+  totalNil: "Le total des tracés est nul dans l'unité du poste : il n'y a rien à retenir.",
+  clearScale: "Les valeurs de cette page qui reposent sur elle passent « Sans échelle », et une saisie retenue d'après elles ne correspondra plus aux tracés.",
+  fillHelp: "Touchez l'intérieur d'une pièce fermée : sa zone s'affiche, à vérifier avant de l'enregistrer.",
+  fillStart: "Touchez l'intérieur d'une pièce dessinée : sa zone s'affiche, puis « Enregistrer la zone » la garde.",
   fillFound: "Zone détectée",
   fillCheck: "Vérifiez le contour sur le plan : une porte ouverte ou un mur manquant fait déborder la zone dans la pièce voisine.",
   fillTaken: "Cette zone est déjà mesurée pour ce poste.",
   fillInside: "Ce point est dans une surface déjà mesurée pour ce poste.",
   fillOverlap: "Cette zone recouvre une surface déjà mesurée pour ce poste.",
   fillFree: "Cette zone peut maintenant être enregistrée.",
-  overlapMeanwhile: "Un tracé retenu entre-temps recouvre celui-ci : rien n’est enregistré. Vérifiez, puis enregistrez de nouveau.",
-  fillValueLater: "surface lue à l’enregistrement, avec l’échelle de la page",
+  overlapMeanwhile: "Un tracé retenu entre-temps recouvre celui-ci : rien n'est enregistré. Vérifiez, puis enregistrez de nouveau.",
+  fillValueLater: "surface lue à l'enregistrement, avec l'échelle de la page",
   fillSaved: "Zone enregistrée.",
   fillTooDense: "Ce plan est trop chargé pour lire ses traits : tracez la surface à la main.",
-  fillNoStrokes: "Cette page n’a aucun trait dessiné : tracez la surface à la main.",
-  fillStrokesFailed: "Les traits de cette page n’ont pas pu être lus : tracez la surface à la main.",
-  fillKeys: "Flèches : déplacer le pointeur (Maj : 10 points) · Espace : trouver la zone au pointeur · "
-    + "Entrée : enregistrer la zone affichée · Échap : annuler la zone, puis quitter l’outil",
+  fillNoStrokes: "Cette page n'a aucun trait dessiné : tracez la surface à la main.",
+  fillStrokesFailed: "Les traits de cette page n'ont pas pu être lus : tracez la surface à la main.",
+  fillKeys: "Flèches : déplacer le pointeur (Maj : 10 points) - Espace : trouver la zone au pointeur - "
+    + "Entrée : enregistrer la zone affichée - Échap : annuler la zone, puis quitter l'outil",
 } as const;
 
 /** Two decimals, French: « 20,50 ». */
@@ -272,19 +272,19 @@ export const HAND_MEASURE_WORDS = {
     traceHelp: "Touchez le plan pour poser chaque point ; touchez le dernier point, ou « Terminer », pour finir.",
     start: "Touchez le plan point par point ; touchez le dernier point, ou « Terminer », pour finir.",
     tooFewPoints: "Posez au moins deux points pour terminer le tracé.",
-    tracing: { one: "Tracé d’une longueur, page {page} : {count} point posé", many: "Tracé d’une longueur, page {page} : {count} points posés" },
-    keys: "Flèches : déplacer le pointeur (Maj : 10 points) · Espace : poser un point ou sélectionner le trait · "
-      + "Entrée : terminer ou prendre la sélection · Tab : trait suivant · Ctrl ou ⌘ + Z : annuler le dernier point · "
-      + "Échap : annuler le tracé, puis quitter l’outil",
+    tracing: { one: "Tracé d'une longueur, page {page} : {count} point posé", many: "Tracé d'une longueur, page {page} : {count} points posés" },
+    keys: "Flèches : déplacer le pointeur (Maj : 10 points) - Espace : poser un point ou sélectionner le trait - "
+      + "Entrée : terminer ou prendre la sélection - Tab : trait suivant - Ctrl ou ⌘ + Z : annuler le dernier point - "
+      + "Échap : annuler le tracé, puis quitter l'outil",
   },
   surface: {
     trace: "Tracer une surface",
     traceHelp: "Touchez le plan pour poser chaque point du contour ; touchez le premier point, ou « Terminer », pour fermer la surface.",
     start: "Touchez le plan point par point autour de la surface ; touchez le premier point, ou « Terminer », pour la fermer.",
     tooFewPoints: "Posez au moins trois points pour fermer la surface.",
-    tracing: { one: "Tracé d’une surface, page {page} : {count} point posé", many: "Tracé d’une surface, page {page} : {count} points posés" },
-    keys: "Flèches : déplacer le pointeur (Maj : 10 points) · Espace : poser un point · Entrée : fermer la surface · "
-      + "Ctrl ou ⌘ + Z : annuler le dernier point · Échap : annuler le tracé, puis quitter l’outil",
+    tracing: { one: "Tracé d'une surface, page {page} : {count} point posé", many: "Tracé d'une surface, page {page} : {count} points posés" },
+    keys: "Flèches : déplacer le pointeur (Maj : 10 points) - Espace : poser un point - Entrée : fermer la surface - "
+      + "Ctrl ou ⌘ + Z : annuler le dernier point - Échap : annuler le tracé, puis quitter l'outil",
   },
 } as const satisfies Record<HandMeasure, unknown>;
 
@@ -320,8 +320,8 @@ export function handTraceProblem(measure: HandMeasure, points: readonly PlanTrac
  */
 export function offMeasureSentence(count: number, measure: HandMeasure) {
   return measure === "surface"
-    ? `${plural(count, "longueur tracée pour ce poste n’est pas comptée", "longueurs tracées pour ce poste ne sont pas comptées")} : son unité attend une surface.`
-    : `${plural(count, "surface tracée pour ce poste n’est pas comptée", "surfaces tracées pour ce poste ne sont pas comptées")} : son unité attend une longueur.`;
+    ? `${plural(count, "longueur tracée pour ce poste n'est pas comptée", "longueurs tracées pour ce poste ne sont pas comptées")} : son unité attend une surface.`
+    : `${plural(count, "surface tracée pour ce poste n'est pas comptée", "surfaces tracées pour ce poste ne sont pas comptées")} : son unité attend une longueur.`;
 }
 
 /**
@@ -351,7 +351,8 @@ function pagesPhrase(pages: readonly number[]) {
 }
 
 /** A scale's provenance in a sentence: « échelle posée à la main (1/50) », « page vérifiée (1/50) ». */
-const provenancePhrase = (label: string) => (label.includes(" · ") ? `${label.replace(" · ", " (")})` : label);
+// Only the scale suffix is punctuation. A zone name may itself contain a dash.
+const provenancePhrase = (label: string) => label.replace(/ [·-] (1\/.+)$/u, " ($1)");
 
 /** The entry's note's bound (QUANTITY_ENTRY_NOTE_MAX): a longer list of pages or scales is said in short. */
 const NOTE_MAX = 500;
@@ -362,7 +363,7 @@ const NOTE_MAX = 500;
  */
 export function handMeasureNote(input: { counted: number; pages: readonly number[]; provenances: readonly string[]; leftOut: number }) {
   const scales = input.provenances.map(provenancePhrase);
-  const left = input.leftOut > 0 ? ` ${plural(input.leftOut, "tracé sans échelle n’est pas compté", "tracés sans échelle ne sont pas comptés")}.` : "";
+  const left = input.leftOut > 0 ? ` ${plural(input.leftOut, "tracé sans échelle n'est pas compté", "tracés sans échelle ne sont pas comptés")}.` : "";
   const full = `Mesuré à la main sur le plan : ${plural(input.counted, "tracé", "tracés")}, ${pagesPhrase(input.pages)}, ${scales.join(" ; ")}.${left}`;
   if (full.length <= NOTE_MAX) return full;
   const pages = new Set(input.pages).size;
@@ -586,8 +587,8 @@ export function pageScaleFrozen(page: { traces: ReadonlyArray<{ itemId: string }
  */
 export function retainBlocked(sum: { leftOut: number }, quantity: number | null) {
   if (sum.leftOut > 0) {
-    return sum.leftOut === 1 ? "1 tracé sans échelle : posez l’échelle de sa page avant de retenir."
-      : `${sum.leftOut} tracés sans échelle : posez l’échelle de leur page avant de retenir.`;
+    return sum.leftOut === 1 ? "1 tracé sans échelle : posez l'échelle de sa page avant de retenir."
+      : `${sum.leftOut} tracés sans échelle : posez l'échelle de leur page avant de retenir.`;
   }
   return quantity !== null && quantity <= 0 ? HAND_MEASURE_SENTENCES.totalNil : null;
 }
@@ -651,22 +652,22 @@ export function handMeasuresUnavailableReason(input: { earlierReading: boolean; 
     return HAND_MEASURES_PLAN_UNREAD_REASON;
   }
   if (copyless && (handUnit || !input.unread)) {
-    return "Le plan source de ce poste n’est pas disponible pour le tracé.";
+    return "Le plan source de ce poste n'est pas disponible pour le tracé.";
   }
   if (dossierWithoutBound(input)) {
-    return "Le nombre de pages de ce plan n’est pas connu : lancez son analyse depuis « Préparer le métré », puis tracez dessus.";
+    return "Le nombre de pages de ce plan n'est pas connu : lancez son analyse depuis « Préparer le métré », puis tracez dessus.";
   }
   if (!isHandMeasureUnit(input.unit)) {
     const unit = input.unit?.trim();
     return unit
-      ? `Unité « ${unit} » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).`
-      : "Le tracé s’applique aux postes mesurés en longueur (m, cm, mm) ou en surface (m²).";
+      ? `Unité « ${unit} » : le tracé s'applique aux postes en longueur (m, cm, mm) ou en surface (m²).`
+      : "Le tracé s'applique aux postes mesurés en longueur (m, cm, mm) ou en surface (m²).";
   }
   return null;
 }
 
 /** Why no hand tool serves a poste that no reading of the métré has covered yet: the tracé is laid on a reading's plan. */
 export const HAND_MEASURES_NEVER_READ_REASON =
-  "Ce poste n’a encore été lu sur aucun plan : le tracé à la main se fait sur le plan d’une lecture du métré.";
+  "Ce poste n'a encore été lu sur aucun plan : le tracé à la main se fait sur le plan d'une lecture du métré.";
 export const HAND_MEASURES_PLAN_UNREAD_REASON =
-  "Ce poste n’a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus.";
+  "Ce poste n'a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus.";

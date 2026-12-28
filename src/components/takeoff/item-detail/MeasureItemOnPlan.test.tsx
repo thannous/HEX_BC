@@ -57,7 +57,7 @@ it("uses the selected key and its frozen preview without also submitting a forfa
   expect(await screen.findByLabelText("Source IA")).toHaveValue("personal_api_key");
   expect(screen.getByText(/Plafond pour cette demande.*5,00 € \(5,41 \$ US\)/)).toBeVisible();
   // With the key the request's bound is its dollar ceiling: no token budget is announced.
-  expect(await screen.findByText("Deux appels maximum. Plafond de cette demande · 5,00 € (5,41 $ US).")).toBeVisible();
+  expect(await screen.findByText("Deux appels maximum. Plafond de cette demande - 5,00 € (5,41 $ US).")).toBeVisible();
   expect(screen.queryByText(/jetons|Budget réservé/)).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Modèle"), { target: { value: "gpt-6.2-sol" } });
   fireEvent.change(screen.getByLabelText("Effort de raisonnement"), { target: { value: "high" } });
@@ -216,7 +216,7 @@ it("opens for the whole plan with the proposals ticked when « Trouver dans les 
   await screen.findByLabelText("Modèle");
   expect((screen.getByRole("checkbox", { name: "Proposer des repères à vérifier" }) as HTMLInputElement).checked).toBe(true);
   expect((screen.getByLabelText("Portée") as HTMLSelectElement).value).toBe("plan");
-  expect((await screen.findByText(/dont 4 pour le repérage/)).textContent).toContain("Lecture à l’essai, résultat à vérifier.");
+  expect((await screen.findByText(/dont 4 pour le repérage/)).textContent).toContain("Lecture à l'essai, résultat à vérifier.");
   expect(vi.mocked(previewItemRemeasure).mock.calls.at(-1)?.[4]).toMatchObject({ proposeMarks: true, page: null });
   expect(screen.getByRole("button", { name: "Mesurer avec mon forfait" })).toBeEnabled();
   expect(sendItemRemeasure).not.toHaveBeenCalled();

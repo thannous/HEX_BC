@@ -196,19 +196,19 @@ describe("Plan de repérage des verticales", () => {
       await open();
       await screen.getByRole("button", "Choisir comme référence").click();
       await expect(
-        screen.getByRole("heading", "R+1 · Référence"),
+        screen.getByRole("heading", "R+1 - Référence"),
       ).toBeVisible();
       await high();
       await screen.getByRole("button", "Proposer le calage").click();
       await expect(
-        screen.getByRole("heading", "R+2 · Calage présumé — à valider"),
+        screen.getByRole("heading", "R+2 - Calage présumé - à valider"),
       ).toBeVisible();
       await expect(screen.getByTestId("repere-overlay")).toContainText(
         "présumé",
       );
       const presumed = await app.screenshot("MVL03-calage-presume");
       await screen.getByRole("button", "Valider le calage présumé").click();
-      await expect(screen.getByRole("heading", "R+2 · Calé")).toBeVisible();
+      await expect(screen.getByRole("heading", "R+2 - Calé")).toBeVisible();
       const stored = await member
         .from("takeoff_page_calages")
         .select("tx,ty")
@@ -222,7 +222,7 @@ describe("Plan de repérage des verticales", () => {
         await screen.getByRole("button", button).click();
         await expect(screen.getByRole("alertdialog")).toBeVisible();
         await screen.getByRole("button", "Annuler").click();
-        await expect(screen.getByRole("heading", "R+2 · Calé")).toBeVisible();
+        await expect(screen.getByRole("heading", "R+2 - Calé")).toBeVisible();
       }
       const toggle = screen.getByRole(
         "checkbox",
@@ -236,7 +236,7 @@ describe("Plan de repérage des verticales", () => {
       await screen.getByRole("button", "EU.1", { exact: true }).click();
       await screen.getByTestId("repere-points").click();
       await expect(
-        screen.getByText("EU.1 · repère confirmé", { exact: true }),
+        screen.getByText("EU.1 - repère confirmé", { exact: true }),
       ).toBeVisible();
       await high();
       await expect(screen.getByRole("button", "Confirmer ici")).toBeVisible();

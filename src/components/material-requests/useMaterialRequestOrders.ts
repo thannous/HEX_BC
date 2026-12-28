@@ -21,7 +21,7 @@ export type OrdersStatus = "loading" | "ready" | "error";
 
 /** The answer of a creation never came: the drafts may exist, and the next click sends the same key. */
 export const ORDERS_ANSWER_LOST =
-  "La réponse n’est pas arrivée : les brouillons ont peut-être été créés. Réessayez, rien ne sera créé deux fois.";
+  "La réponse n'est pas arrivée : les brouillons ont peut-être été créés. Réessayez, rien ne sera créé deux fois.";
 
 export type MaterialRequestOrdersApi = {
   /** `error`: the last read failed; the summary read before it, if any, is still shown. */
@@ -137,7 +137,7 @@ export function useMaterialRequestOrders(editor: MaterialRequestEditorApi): Mate
       } else {
         // The server answered: nothing was created under this key, and the next creation is a new one.
         pendingKey.current = null;
-        setCreateError(`Non créé : ${materialRequestErrorMessage(error, "les brouillons de commande n’ont pas pu être créés.")}`);
+        setCreateError(`Non créé : ${materialRequestErrorMessage(error, "les brouillons de commande n'ont pas pu être créés.")}`);
       }
     } finally {
       sending.current = false;

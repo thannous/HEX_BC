@@ -129,7 +129,7 @@ for (const mode of ["reject", "fallback", "provenance"] as const) {
       await browser.setViewport({ width: 390, height: 844 });
       await browser.reload();
       await screen.getByTestId("estimate-mobile-display-button").tap();
-      const displayOptions = screen.getByRole("dialog", "Options d’affichage", { exact: true });
+      const displayOptions = screen.getByRole("dialog", "Options d'affichage", { exact: true });
       await expect(displayOptions).toBeVisible();
       await displayOptions.getByRole("button", "Tableau complet Contrôle détaillé", { exact: true }).tap();
       await expect(displayOptions).toBeHidden();

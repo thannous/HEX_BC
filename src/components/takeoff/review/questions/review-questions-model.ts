@@ -70,10 +70,10 @@ export type AnswersLeft = { words: string; end: string; go: string; href: string
 export function answersLeft(view: ReviewQuestionsView, { rereadHref, postsHref }: { rereadHref: string | null; postsHref: string | null }): AnswersLeft | null {
   if (!view.can_answer || view.waiting === 0) return null;
   if (!postsHref) return rereadHref === null ? null : { words: `${pluralCount(view.waiting, "réponse")} ${view.waiting > 1 ? "attendent" : "attend"} une nouvelle analyse.`,
-    end: "C’est répondu. Une nouvelle analyse du plan en tiendra compte.", go: "Relire le plan", href: rereadHref };
+    end: "C'est répondu. Une nouvelle analyse du plan en tiendra compte.", go: "Relire le plan", href: rereadHref };
   const named = view.answered.filter(({ answer, counted }) => answer !== "autre" && !counted).length;
   return named === 0 ? null : { words: `${pluralCount(named, "longueur")} à prendre dans les postes.`,
-    end: "C’est répondu. Prenez ces longueurs dans les postes.", go: "Ouvrir les postes", href: postsHref };
+    end: "C'est répondu. Prenez ces longueurs dans les postes.", go: "Ouvrir les postes", href: postsHref };
 }
 
 /** How far a kind of entry counts from a tap: what waits for an answer comes before what lies along it, set aside. */

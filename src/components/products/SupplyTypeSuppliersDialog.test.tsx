@@ -171,7 +171,7 @@ describe("preferred supplier of each supply type", () => {
     };
     render(<SupplyTypeSuppliersDialog open onOpenChange={vi.fn()} />);
 
-    expect(await screen.findByText("Les familles n’ont pas pu être chargées.")).toBeVisible();
+    expect(await screen.findByText("Les familles n'ont pas pu être chargées.")).toBeVisible();
     expect(screen.queryByText("Aucun type de fourniture pour le moment.")).not.toBeInTheDocument();
   });
 });

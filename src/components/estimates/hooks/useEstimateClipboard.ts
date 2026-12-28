@@ -94,7 +94,7 @@ const CLIPBOARD_TARGET_FIELD_LABELS: Record<ClipboardMappingTarget, string> = {
   h_mo: "h MO",
   k_mo: "K MO",
   // D11 (2.3 review): an undeclared majoration unit is chosen here, explicitly.
-  h_mo_majoration: "Majoration MO (unité de l’en-tête)",
+  h_mo_majoration: "Majoration MO (unité de l'en-tête)",
   h_mo_majoration_percent: "Majoration MO (%), 100 = neutre",
   h_mo_majoration_coefficient: "Majoration MO (coefficient), 1 = neutre",
   h_mo_majoration_additive: "Majoration MO (additive OPTIMA), 0 = neutre",
@@ -242,7 +242,7 @@ export function useEstimateClipboard({
       case "unassigned":
         return {
           value: PASTE_NO_LABOR_ROLE, options, blocking: false,
-          message: "Aucun taux horaire collé : MO à 0 €/h tant qu’aucun rôle n’est choisi.",
+          message: "Aucun taux horaire collé : MO à 0 €/h tant qu'aucun rôle n'est choisi.",
         };
       default:
         return {

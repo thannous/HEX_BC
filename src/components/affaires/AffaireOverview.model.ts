@@ -182,7 +182,7 @@ export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plan
     const said = describeAffaireTakeoffRequest(request);
     // The stored reason describes the last attempt. Only the takeoff screen reads the viewer’s current sources.
     const message = request.state === "blocked" && request.reason === "CHATGPT_NOT_CONNECTED"
-      ? "Métré en attente — vérifiez la source IA."
+      ? "Métré en attente - vérifiez la source IA."
       : said.message ?? said.status;
     const base = { result: null, jobs: [], message, startedAt: request.createdAt, finishedAt: null };
     if (request.state === "admitted" || request.jobs.some((job) => isTakeoffVisibleJobInFlight(job.status))) {
@@ -276,7 +276,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
   const planFileCount = input.plansSummary?.planFileCount ?? 0;
   const received = documents.filter(doc => doc.detectedCategory === "plans").length;
   const plans = input.plansError ? "Disponibilité du métré inconnue"
-    : received ? `${plural(received, "plan reçu", "plans reçus")} · ${plural(planFileCount, "fichier de métré", "fichiers de métré")}`
+    : received ? `${plural(received, "plan reçu", "plans reçus")} - ${plural(planFileCount, "fichier de métré", "fichiers de métré")}`
       : planFileCount ? plural(planFileCount, "fichier de métré", "fichiers de métré")
         : input.documents ? "Aucun plan au dossier" : "Dossier indisponible";
   const reading = overviewReading(input);

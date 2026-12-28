@@ -67,7 +67,7 @@ function createHarness(
       }
       const legalPages: Record<string, string> = {
         "/confidentialite": "Politique de confidentialité",
-        "/conditions": "Conditions d’utilisation",
+        "/conditions": "Conditions d&#x27;utilisation",
         "/suppression-des-donnees": "Supprimer vos données ou déconnecter Drive",
       };
       if (legalPages[path]) {

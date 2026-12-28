@@ -46,7 +46,7 @@ function compactPlanName(name: string, suffix = 12) {
 function compactChoices(names: string[], suffix?: number) {
   const labels = names.map(name => compactPlanName(name, suffix));
   if (new Set(labels).size === labels.length) return labels;
-  return labels.map((label, index) => `${index + 1} · ${label}`);
+  return labels.map((label, index) => `${index + 1} - ${label}`);
 }
 
 /** The post's sheets, one tab each: « p. 2 » then the plan's name. Choosing one opens it as a post's row does. */
@@ -60,7 +60,7 @@ export function AtelierSheetTabs({ sheets, value, onSelect }: {
   const selected = value !== null && sheets.some(sheet => sheet.value === value) ? value : null;
   const labels = compactChoices(sheets.map(sheet => sheet.plan));
   return <WorkspaceTabs label="Feuilles du poste" value={selected} onValueChange={next => { if (next !== selected) onSelect(next); }}
-    tabs={sheets.map((sheet, index) => ({ value: sheet.value, label: sheet.kind ? `${sheet.kind} · ${labels[index]}` : labels[index], name: `${sheet.plan} · page ${sheet.page}`,
+    tabs={sheets.map((sheet, index) => ({ value: sheet.value, label: sheet.kind ? `${sheet.kind} - ${labels[index]}` : labels[index], name: `${sheet.plan} - page ${sheet.page}`,
       icon: <span className={`typo-data ${styles.sheetPage}`}>p. {sheet.page}</span> }))} />;
 }
 
@@ -72,7 +72,7 @@ export function AtelierStrip({ name, count, fullscreen, extraAction }: {
   extraAction?: ReactNode;
 }) {
   const fullscreenLabel = fullscreen?.on ? "Quitter le plein écran" : "Plein écran";
-  return <WorkspaceStrip label={`${name} · Métré`}>
+  return <WorkspaceStrip label={`${name} - Métré`}>
     {extraAction}
     {count && <Button size="sm" variant="ghost" aria-pressed={count.pressed} onClick={count.toggle}>
       {count.pressed ? "Vue du plan" : "Comptage des symboles"}
@@ -126,7 +126,7 @@ export function AtelierPostePanel({ line, affaireLine, listOrigin, wholeAffaire,
     // A list that comes from no DPGF has nothing to compare with: no row at all.
     // The words of `describeItemGapFigure`; in a narrow panel a long gap breaks between its quantity and its percentage.
     ...(gap ? [{ term: ITEM_COMPARISON_LABELS.gap, value: gapPercent
-      ? <><span className="whitespace-nowrap">{describeItemGap(gap)}</span> <span className="whitespace-nowrap">· {gapPercent}</span></>
+      ? <><span className="whitespace-nowrap">{describeItemGap(gap)}</span>, <span className="whitespace-nowrap">soit {gapPercent}</span></>
       : describeItemGap(gap),
       tone: gap.quantity !== 0 && itemGapToVerify(total) ? "warning" as const : "default" as const }]
       : unavailable !== "no_reference" ? [{ term: ITEM_COMPARISON_LABELS.gap,
@@ -139,14 +139,14 @@ export function AtelierPostePanel({ line, affaireLine, listOrigin, wholeAffaire,
   // The figure is the one the review shows for this post, also while a reading of it is still to verify.
   const observed = total.observed;
   const note = [affaire ? "Affaire entière" : "Ce plan seul", observed?.partial ? "partiel" : null,
-    total.state === "uncertain" ? "à vérifier" : null].filter(Boolean).join(" · ");
+    total.state === "uncertain" ? "à vérifier" : null].filter(Boolean).join(" - ");
   return <div className={workspaceContent.body}>
     <div className={styles.posteHead}>
       <Badge variant={state.tone}>{state.sign && <StateSign kind={state.sign} />}{ITEM_DECISION_LABELS[line.decision]}</Badge>
       {line.sectionPath.length > 0 && <OneLine as="p" className="typo-meta">{line.sectionPath.join(" › ")}</OneLine>}
       <p className={workspaceContent.sectionTitle}>{line.label}</p>
     </div>
-    {showQuantities && <KeyFigure size="atelier" label={ITEM_COMPARISON_LABELS.measured} value={observed ? QUANTITY_FORMAT.format(observed.quantity) : "—"}
+    {showQuantities && <KeyFigure size="atelier" label={ITEM_COMPARISON_LABELS.measured} value={observed ? QUANTITY_FORMAT.format(observed.quantity) : "-"}
       unit={observed?.unit} note={note} />}
     {showQuantities && details.length > 0 && <DefinitionList items={details} />}
   </div>;
@@ -268,9 +268,9 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
       </div>
       {register?.status && <p role="status">{register.status}</p>}
     </div>
-    <table aria-label="Postes affichés dans l’atelier" className={`register-table ${styles.posts}`} data-register="atelier">
+    <table aria-label="Postes affichés dans l'atelier" className={`register-table ${styles.posts}`} data-register="atelier">
     <caption className="typo-meta">
-      {sections?.join(" · ") || "Tous les lots"}{gapReview && <> · <span className={styles.gap}>Écarts à arbitrer</span></>}
+      {sections?.join(" - ") || "Tous les lots"}{gapReview && <> - <span className={styles.gap}>Écarts à arbitrer</span></>}
     </caption>
     <thead><tr><th scope="col">Poste</th>{quantities && <><th scope="col" data-figure>DPGF</th><th scope="col" data-figure>Observé</th></>}</tr></thead>
     {groups.filter(group => group.rows.length).map(group => {
@@ -299,27 +299,27 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
               <Unit className={registerStyle.unit} size={15} aria-hidden />
               {row.reference?.dpgfReference && <small className={registerStyle.ref}>{row.reference.dpgfReference}</small>}
               {!targets.length && register
-                ? <Button variant="link" className={styles.postLink} onClick={() => register.onDetail(row.itemId)}>{row.label} · Sans vue</Button>
+                ? <Button variant="link" className={styles.postLink} onClick={() => register.onDetail(row.itemId)}>{row.label} - Sans vue</Button>
                 : targets.length !== 1 && row.label}
               {targets.map((target, index) => {
                 const key = `${target.answerId}:${target.page}`;
                 const proof = names[index];
-                const full = proof ? `${row.label} · ${proof}` : undefined;
+                const full = proof ? `${row.label} - ${proof}` : undefined;
                 const label = labels[index] ?? row.label;
                 return current && target.answerId === selected.answerId && target.page === selected.page
                   ? <span key={key} title={full} ref={shown} tabIndex={-1} className={styles.postLabel}>{label}</span>
                   : <Button key={key} title={full} aria-label={full} variant="link" className={styles.postLink} onClick={() => open(target)}>{label}</Button>;
               })}</th>
-            {quantities && <><td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>DPGF</span>{row.reference ? formatItemQuantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
+            {quantities && <><td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>DPGF</span>{row.reference ? formatItemQuantity(row.reference.quantity, row.expectedUnit) : "-"}</td>
             <td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>Observé</span>{row.observed ? <>{formatItemQuantity(row.observed.quantity, row.observed.unit)}
-              {row.observed.partial ? " (partiel)" : null}</> : "—"}</td></>}
+              {row.observed.partial ? " (partiel)" : null}</> : "-"}</td></>}
           </tr>;
         })}</tbody>;
     })}
   </table>
   {!visible && <p className={styles.postsNote}>Aucun poste sur cette page.</p>}
   <div className={registerStyle.summary}>
-    <span>{visible} / {rows.length} postes{register && register.total > rows.length ? ` sur cette page · ${register.total} au total` : ""}</span>
+    <span>{visible} / {rows.length} postes{register && register.total > rows.length ? ` sur cette page - ${register.total} au total` : ""}</span>
     {(filters.query || filters.system || filters.filter !== "all" || filters.folded.size > 0) &&
       <Button variant="ghost" size="sm" type="button" onClick={() => change(INITIAL_REGISTER_FILTER)}>Tout afficher</Button>}
   </div>
@@ -334,7 +334,7 @@ export function AtelierPosteLink({ href, blocksNavigation }: { href: string; blo
 
 /** The workshop's trail, at every width, at the start of its top row (AtelierTopStart). */
 export function AtelierCompactTrail({ children }: { children: ReactNode }) {
-  return <nav aria-label="Fil d’Ariane de l’Atelier" className={styles.compactTrail}>{children}</nav>;
+  return <nav aria-label="Fil d'Ariane de l'Atelier" className={styles.compactTrail}>{children}</nav>;
 }
 
 /**

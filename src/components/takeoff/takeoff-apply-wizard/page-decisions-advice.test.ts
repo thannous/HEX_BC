@@ -125,7 +125,7 @@ function disabledAdvice(resolution: Resolution) {
     ...resolution.lines.flatMap((entry) => entry.missing.map((text) => ({ text, scope: entry.line.id, pages: entry.pages.map((onPage) => onPage.key) }))),
   ];
   // An explanation of why a choice is not offered, in parentheses, advises nothing.
-  const advising = (text: string) => text.replace(/\([^)]*n’est pas possible[^)]*\)/g, "");
+  const advising = (text: string) => text.replace(/\([^)]*n'est pas possible[^)]*\)/g, "");
   const byWords = shown.flatMap(({ text, scope, pages }) => PHRASES.filter((phrase) => phrase.pattern.test(advising(text)))
     .flatMap((phrase) => {
       // « Gardez les deux » names a page: the page itself, or one of the pages of the line advised.
@@ -203,7 +203,7 @@ describe("advice never names a disabled choice", () => {
     const resolution = resolveConfirmation(SITUATIONS[0][1], initialConfirmationDraft(SITUATIONS[0][1]));
     expect([resolution.complete, resolution.pages[0].recommended, resolution.pages[0].missing]).toEqual([true, true, []]);
     expect(resolution.payload[0].lines.find((line) => line.estimate_item_id === id(202))).toMatchObject({ action: "keep", item_ids: [id(1203)] });
-    expect(resolution.introduction.text).toBe("Une page n’entre qu’une fois : remplacez leur mesure précédente.");
+    expect(resolution.introduction.text).toBe("Une page n'entre qu'une fois : remplacez leur mesure précédente.");
   });
 
   it("offers keeping both on a page that feeds another DPGF line again: the line sums both", () => {
@@ -238,8 +238,8 @@ describe("pages a DPGF part of unknown share links (TI-696, Codex review of PR 2
     const resolution = resolveConfirmation(data, initialConfirmationDraft(data));
     const keepBoth = confirmationControls(resolution).find((entry) => entry.id === `page:${key(1)}`)!.options
       .find((option) => option.value === "keep_both")!;
-    expect([resolution.complete, keepBoth.disabled]).toEqual([true, "une ligne DPGF y garde une part d’un métré appliqué avant le cumul, "
-      + "qui ne sort qu’entière avec plan.pdf, page 2, toujours remplacée"]);
+    expect([resolution.complete, keepBoth.disabled]).toEqual([true, "une ligne DPGF y garde une part d'un métré appliqué avant le cumul, "
+      + "qui ne sort qu'entière avec plan.pdf, page 2, toujours remplacée"]);
   });
 
   it("keeps both on a page whose part leaves whole with the page always replaced", () => {

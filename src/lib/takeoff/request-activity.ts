@@ -435,8 +435,8 @@ const GROUPED_STATE: Record<TakeoffUnitState, string> = {
 };
 
 /**
- * The coverage of a request in one line: the dispatcher's wording for plans (« 1 plan lu sur 3 · 1 en lecture · 1 en
- * attente »); a grouped analysis is one analysis of several plans (« Analyse groupée de 3 plans · en lecture »), never
+ * The coverage of a request in one line: the dispatcher's wording for plans (« 1 plan lu sur 3 - 1 en lecture - 1 en
+ * attente »); a grouped analysis is one analysis of several plans (« Analyse groupée de 3 plans - en lecture »), never
  * three plans read. Null before admission.
  */
 export function describeTakeoffRequestActivityCoverage(
@@ -447,11 +447,11 @@ export function describeTakeoffRequestActivityCoverage(
   if (units.format === "grouped") {
     const count = request.groupedPlans.length;
     const states = units.units.map((unit) => GROUPED_STATE[unit.state]);
-    return `${count > 1 ? `Analyse groupée de ${count} plans` : "Analyse groupée"} · ${states.join(", ")}`;
+    return `${count > 1 ? `Analyse groupée de ${count} plans` : "Analyse groupée"} - ${states.join(", ")}`;
   }
   if (units.units.length === 1) {
     const [plan] = units.units;
-    return `${plan.name} · ${describeTakeoffRequestUnitState(plan, null, request.intent === HAND_ANALYSIS_INTENT)}`;
+    return `${plan.name} - ${describeTakeoffRequestUnitState(plan, null, request.intent === HAND_ANALYSIS_INTENT)}`;
   }
   return describeTakeoffCoverage(units.coverage);
 }
@@ -479,7 +479,7 @@ export function describeTakeoffRequestUnitState(unit: Pick<TakeoffRequestUnitVie
 export function describeTakeoffRequestOrigin(request: Pick<TakeoffRequestRow, "origin" | "intent">) {
   if (request.origin === "automatic") return "Démarrage automatique à la confirmation du dossier";
   if (request.intent === HAND_ANALYSIS_INTENT) return HAND_ANALYSIS_NAME;
-  return request.intent === "remeasure_items" ? "Nouvelle mesure de postes" : "Relance de l’analyse";
+  return request.intent === "remeasure_items" ? "Nouvelle mesure de postes" : "Relance de l'analyse";
 }
 
 /** The original pages a plan was read on. */

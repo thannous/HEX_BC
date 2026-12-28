@@ -69,7 +69,7 @@ export function PlanTypeChoice({ plan, page, hint, disabled, hasMeasurement, onA
         onClick={() => { setEditing(false); setPicked(undefined); onDirty?.(false); }}>Annuler</Button>}
     </> : <>
       {reviewed && <Check className="size-4 text-success" aria-hidden="true" />}
-      <span className="font-medium text-foreground">{suggestion && "Type proposé · "}{drawingLabels[kind]}</span>
+      <span className="font-medium text-foreground">{suggestion && "Type proposé - "}{drawingLabels[kind]}</span>
       {suggestion && <>
         <span className="text-xs">{suggestion.reason}</span>
         <Button size="sm" type="button" variant="outline" disabled={disabled || conflict}

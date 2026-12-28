@@ -192,7 +192,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
       disagreements.current = 0;
       // The choices the new preview still applies; a dropped one is said, and the preview read again without it.
       const reconciled = reconcileItemSendChoices(ask.choices, data);
-      const dropped = [...reconciled.dropped, ...movedPages.map((key) => `${pageName(heldPoints.get(key)?.page ?? null)} : ce qu’elle `
+      const dropped = [...reconciled.dropped, ...movedPages.map((key) => `${pageName(heldPoints.get(key)?.page ?? null)} : ce qu'elle `
         + "tient au devis a changé depuis votre décision, décidez de nouveau.")];
       const withoutMoved = (choices: Ask["choices"]) => {
         if (movedPages.length === 0) return choices;
@@ -202,7 +202,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
       };
       if (dropped.length > 0) {
         if (stale.current) stale.current.dropped.push(...dropped);
-        else setNotice({ text: "Certains choix ne s’appliquent plus.", changes: dropped });
+        else setNotice({ text: "Certains choix ne s'appliquent plus.", changes: dropped });
         // On the choices as they are now (a page decision begun meanwhile stays), read again without the dropped ones.
         setAsk((currentAsk) => (currentAsk.read === read ? { ...currentAsk,
           choices: withoutMoved(reconcileItemSendChoices(currentAsk.choices, data).choices), read: read + 1 } : currentAsk));
@@ -216,7 +216,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
       if (stale.current) {
         const changes = [...itemSendPreviewChanges(stale.current.from, data), ...stale.current.dropped];
         stale.current = null;
-        setNotice((current) => ({ text: current?.text ?? "L’aperçu a changé.", changes }));
+        setNotice((current) => ({ text: current?.text ?? "L'aperçu a changé.", changes }));
       }
       setHeldPoints((current) => {
         const next = new Map(current);
@@ -232,7 +232,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
         setAsk((current) => (current.read === read ? { ...current, destination: undefined, read: read + 1 } : current));
         return;
       }
-      setPreview({ read, data: null, error: userErrorMessage(error, "Impossible de calculer l’aperçu de l’envoi des postes.") });
+      setPreview({ read, data: null, error: userErrorMessage(error, "Impossible de calculer l'aperçu de l'envoi des postes.") });
     });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one read per request (`ask.read`), started on what it asks
@@ -315,8 +315,8 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
         if (lock.shouldRelease || lock.acquireAttempted) leases.current.add(lockVersionId);
         if (!lock.acquired) {
           lockRefused = lock.lockedByOther
-            ? `${lock.errorMessage ?? "Le brouillon est verrouillé."} L’envoi y sera possible quand ce brouillon sera libéré. Rien n’a été écrit.`
-            : `${lock.errorMessage ?? "Le brouillon n’a pas pu vous être réservé."} Rien n’a été écrit : réessayez.`;
+            ? `${lock.errorMessage ?? "Le brouillon est verrouillé."} L'envoi y sera possible quand ce brouillon sera libéré. Rien n'a été écrit.`
+            : `${lock.errorMessage ?? "Le brouillon n'a pas pu vous être réservé."} Rien n'a été écrit : réessayez.`;
           return;
         }
         // The member left this send while the lease was taken: nothing is posted.
@@ -360,20 +360,20 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
       } else {
         // Written while the member was elsewhere: said where they are, with the way to it, without moving them nor touching
         // the screen they left.
-        toast.success({ title, description: `${description} Le devis n’a pas été ouvert : vous aviez quitté cet envoi.`,
+        toast.success({ title, description: `${description} Le devis n'a pas été ouvert : vous aviez quitté cet envoi.`,
           action: { label: ITEM_SEND_LANDING_LABEL, href: landing } });
       }
       return;
     }
     if (failure && !completion.ownScreen()) {
       // Refused, or its answer lost, while the member was elsewhere: said where they are.
-      const said = userErrorMessage(failure, "L’envoi des postes de ce plan a échoué.");
+      const said = userErrorMessage(failure, "L'envoi des postes de ce plan a échoué.");
       toast.error({ title: `Plan « ${shownPlan} » : envoi non confirmé`, description: lost
-        ? `${said} La réponse n’est pas arrivée : rouvrez l’envoi de ce plan pour savoir s’il est écrit.` : said });
+        ? `${said} La réponse n'est pas arrivée : rouvrez l'envoi de ce plan pour savoir s'il est écrit.` : said });
       return;
     }
     if (!failure || !completion.ownScreen()) return;
-    const message = userErrorMessage(failure, "L’envoi des postes de ce plan a échoué.");
+    const message = userErrorMessage(failure, "L'envoi des postes de ce plan a échoué.");
     const status = isTakeoffApiError(failure) ? failure.status : 0;
     const guard = guardOf(failure);
     if (lockGuards.has(String(guard)) || status === 408 || status >= 500) {
@@ -408,22 +408,22 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
   const choicesOpen = data ? asked.length + data.to_resolve.filter((point) => point.kind === "page_decision").length : 0;
   const measuresUnchecked = !!data?.measure_reviews?.length && checkedMeasureDigest !== data.plan_digest;
   const blockedLink = data?.blocked?.href ? { href: data.blocked.href,
-    label: data.blocked.reason === "already_sent" ? ITEM_SEND_LANDING_LABEL : "Confirmer l’import du DPGF" } : null;
+    label: data.blocked.reason === "already_sent" ? ITEM_SEND_LANDING_LABEL : "Confirmer l'import du DPGF" } : null;
   // The one line beside the confirmation: why it is disabled, the first reason that holds, kept beside a refusal (the frame
   // lets only the reassurance give way to one).
-  const note: ReactNode = receipt ? "Le devis s’ouvre sur la ligne écrite."
-    : submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
+  const note: ReactNode = receipt ? "Le devis s'ouvre sur la ligne écrite."
+    : submitting ? "Envoi en cours : rien d'autre n'est possible avant sa réponse."
       // A failed first reading and a reading awaited are said in the body, with their way out.
       : current?.error || (loading && !data) ? null
-        : loading ? "Calcul de l’aperçu de l’envoi…"
-          : current?.disagree ? <TaskReason kind="blocking">Relisez l’aperçu avant de confirmer.</TaskReason>
+        : loading ? "Calcul de l'aperçu de l'envoi…"
+          : current?.disagree ? <TaskReason kind="blocking">Relisez l&apos;aperçu avant de confirmer.</TaskReason>
             : data?.blocked ? itemSendBlockedNote(data.blocked)
               : data && data.invalid_page_decisions.length > 0 ? <TaskReason kind="blocking">Une décision de page est refusée : corrigez-la.</TaskReason>
-                : choicesOpen > 0 ? <TaskReason kind="proposed">{plural(choicesOpen, "choix", "choix")} à faire avant l’envoi.</TaskReason>
+                : choicesOpen > 0 ? <TaskReason kind="proposed">{plural(choicesOpen, "choix", "choix")} à faire avant l&apos;envoi.</TaskReason>
                   : measuresUnchecked ? <TaskReason kind="proposed">Cochez le rapprochement vérifié pour envoyer.</TaskReason>
                     : typing.size > 0 ? "Enregistrement de la note…"
                       : redistributing ? "Redistribution en cours…"
-                        : data && !data.confirmable ? <TaskReason kind="proposed">L’envoi n’est pas encore possible.</TaskReason>
+                        : data && !data.confirmable ? <TaskReason kind="proposed">L&apos;envoi n&apos;est pas encore possible.</TaskReason>
                           : null;
   const noteId = `item-send-note-${jobId}`;
   const choicePoints = data && (!data.blocked || data.blocked.reason === "no_line") ? [...asked, ...chosen] : [];
@@ -433,10 +433,10 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
   return (
     <Dialog open={open} onOpenChange={handleOpenChange} closeOnOutsidePress={!submitting}>
       <TaskDialogContent showCloseButton={!submitting} title="Envoyer au devis" meta={<OneLine>{shownPlan}</OneLine>}
-        name={`Envoyer le plan « ${shownPlan} » au devis`} bodyLabel="Aperçu de l’envoi des postes"
+        name={`Envoyer le plan « ${shownPlan} » au devis`} bodyLabel="Aperçu de l'envoi des postes"
         footerNote={note} footerNoteId={noteId}
         // A lost answer may have written: its own message says so, and the reassurance gives way to it.
-        footerReassurance="Rien n’est écrit dans un devis avant votre confirmation."
+        footerReassurance="Rien n'est écrit dans un devis avant votre confirmation."
         footerAlert={submitError ? (
           <p role="alert" data-testid="item-send-error" className="m-0 flex items-start gap-2 text-sm text-danger">
             <StateSign kind="blocking" className="mt-1" /><span>{submitError}</span>
@@ -467,15 +467,15 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
               ) : null}
             </Alert>
           ) : null}
-          {loading && !data ? <p className="m-0 text-sm text-muted-foreground">Calcul de l’aperçu de l’envoi…</p> : null}
+          {loading && !data ? <p className="m-0 text-sm text-muted-foreground">Calcul de l&apos;aperçu de l&apos;envoi…</p> : null}
           {current?.disagree ? (
             <Alert variant="warning" data-testid="item-send-read-disagree">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p className="min-w-0">
-                  Le devis a changé pendant la lecture de l’aperçu : ce que montrent ses pages et ce que ferait l’envoi ne concordent pas.
+                  Le devis a changé pendant la lecture de l&apos;aperçu : ce que montrent ses pages et ce que ferait l&apos;envoi ne concordent pas.
                 </p>
                 <Button type="button" variant="outline" size="sm"
-                  onClick={() => { disagreements.current = 0; update((currentAsk) => currentAsk, true); }}>Relire l’aperçu</Button>
+                  onClick={() => { disagreements.current = 0; update((currentAsk) => currentAsk, true); }}>Relire l&apos;aperçu</Button>
               </div>
             </Alert>
           ) : null}
@@ -496,9 +496,9 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
           {/* The decisions come before the tables: the confirmation waits for them. « Aucun poste à envoyer » keeps them shown:
               an item left out can be taken back. */}
           {data && pointCount > 0 ? (
-            <TaskSection id="item-send-choices" title={choicesOpen > 0 || measuresUnchecked ? "Choix à faire avant l’envoi" : "Vos choix"}
+            <TaskSection id="item-send-choices" title={choicesOpen > 0 || measuresUnchecked ? "Choix à faire avant l'envoi" : "Vos choix"}
               count={pointCount}>
-              <NumberedItems label="Choix à faire avant l’envoi" items={[
+              <NumberedItems label="Choix à faire avant l'envoi" items={[
                 ...choicePoints.map((point) => itemSendPointItem({ point, disabled,
                   choice: ask.choices.resolutions.get(point.key)?.choice ?? null, onChoose: (choice) => choose(point, choice) })),
                 ...pageDecisionPoints.map((point) => itemSendPageItem({ point, labels, disabled,
@@ -537,7 +537,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
 function ItemSendReceipt({ receipt, destinationLabel }: { receipt: ItemSendConfirmResponse; destinationLabel: string | null }) {
   const version = sendVersionOf(destinationLabel);
   return (
-    <TaskOutcome label="Résultat de l’envoi"
+    <TaskOutcome label="Résultat de l'envoi"
       figure={{ label: "Écrit dans le devis", value: String(receipt.lines_written),
         unit: receipt.lines_written > 1 ? "lignes écrites" : "ligne écrite",
         note: receipt.parts_replaced > 0 ? plural(receipt.parts_replaced, "apport remplacé", "apports remplacés") : undefined }}

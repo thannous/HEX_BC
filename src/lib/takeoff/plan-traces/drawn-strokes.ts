@@ -64,7 +64,7 @@ export const DRAWN_STROKES_LIMITS = {
 } as const;
 
 export const DRAWN_STROKES_REFUSALS = {
-  tooDense: "Ce plan est trop chargé pour suivre ses traits d’un clic : tracez par-dessus.",
+  tooDense: "Ce plan est trop chargé pour suivre ses traits d'un clic : tracez par-dessus.",
 } as const;
 
 /** The pdf.js operator codes the walker reads: pdfjs-dist's OPS, passed in so that this module imports nothing of pdf.js. */

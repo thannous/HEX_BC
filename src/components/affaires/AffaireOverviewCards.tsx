@@ -95,17 +95,17 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
   const priced = version && (version.totalHtCents !== 0 || lineCount > 0);
   const analysis = marginPercent !== null && marginAnalysis && "global" in marginAnalysis && marginAnalysis.currentVersionId === version?.id
     ? marginAnalysis.global : null;
-  const label = version ? `Total HT${provisional ? " provisoire" : ""} · V${version.versionNumber} ${estimateStatusLabel(version.status).toLowerCase()}` : "Total HT";
+  const label = version ? `Total HT${provisional ? " provisoire" : ""} - V${version.versionNumber} ${estimateStatusLabel(version.status).toLowerCase()}` : "Total HT";
   const notes = [
     missingPrices > 0 ? missingPricesLabel(missingPrices) : null,
     // A margin read while purchase prices are missing would be wrong: a dash beside their count.
-    !analysis && marginPercent !== null ? `Marge ${missingPrices > 0 ? "—" : `${MARGIN.format(marginPercent)} %`}` : null,
-  ].filter(Boolean).join(" · ");
+    !analysis && marginPercent !== null ? `Marge ${missingPrices > 0 ? "-" : `${MARGIN.format(marginPercent)} %`}` : null,
+  ].filter(Boolean).join(" - ");
   const margin = analysis ? Math.max(0, analysis.marginEurCents) : 0;
   return (
     <RegisterCard aria-label="Total HT" className="gap-4">
       <KeyFigure label={label} value={priced ? formatEUR(version.totalHtCents) : null}
-        note={!version ? "Aucun devis pour l’instant" : !priced ? "Aucune ligne chiffrée"
+        note={!version ? "Aucun devis pour l'instant" : !priced ? "Aucune ligne chiffrée"
           : notes || undefined} />
       {priced && analysis && missingPrices > 0 ? <DefinitionList items={[
         { term: "Déboursé sec", value: <NotFilled label="Non calculé" /> },
@@ -118,7 +118,7 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
         <DefinitionList items={[
           { term: <span className="inline-flex items-center gap-2"><StackedBarSwatch tone="ink" />Déboursé sec</span>, value: formatEUR(analysis.costCents) },
           { term: <span className="inline-flex items-center gap-2"><StackedBarSwatch tone="soft" />Marge</span>,
-            value: `${formatEUR(analysis.marginEurCents)} · ${MARGIN.format(marginPercent ?? 0)} %` },
+            value: `${formatEUR(analysis.marginEurCents)} - ${MARGIN.format(marginPercent ?? 0)} %` },
         ]} />
       </> : null}
     </RegisterCard>
@@ -145,8 +145,8 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
   const shown = open.slice(0, Math.max(VISIBLE_POINTS, Math.min(blocking, VISIBLE_BLOCKING_POINTS)));
   const items: NumberedItem[] = shown.map((entry) => {
     // What it is, unless its title says it (« DPGF manquant » needs no « Pièce manquante »), and where it holds.
-    const nature = isEarlierBriefAssumption(entry, assumptions) ? "Hypothèse antérieure · à comparer au brief"
-      : [entry.kind !== "missing_piece" && registerKindLabel(entry), entry.scopeType !== "project" && entry.scopeLabel].filter(Boolean).join(" · ");
+    const nature = isEarlierBriefAssumption(entry, assumptions) ? "Hypothèse antérieure - à comparer au brief"
+      : [entry.kind !== "missing_piece" && registerKindLabel(entry), entry.scopeType !== "project" && entry.scopeLabel].filter(Boolean).join(" - ");
     const source = entry.sourceDocumentId && entry.sourceFileName ? { id: entry.sourceDocumentId, name: entry.sourceFileName } : null;
     return {
       id: `register-${entry.id}`,
@@ -199,7 +199,7 @@ export function OverviewPointsCard({ items, unavailable, footer }: {
   return (
     <RegisterCard title="Points à traiter" footer={footer}>
       {items.length > 0 ? <div className="affaire-points"><NumberedItems label="Points à traiter" items={items} /></div>
-        : <RegisterCardNote flush={false} className="border-t-0">{unavailable ? "Le registre n’a pas pu être lu." : "Aucun point ouvert dans le registre."}</RegisterCardNote>}
+        : <RegisterCardNote flush={false} className="border-t-0">{unavailable ? "Le registre n'a pas pu être lu." : "Aucun point ouvert dans le registre."}</RegisterCardNote>}
     </RegisterCard>
   );
 }
@@ -268,7 +268,7 @@ export function OverviewPiecesCard({ projectId, documents, onSelectSection, onIm
                     </a>
                   </th>
                   {showType ? <td>{type}</td> : null}
-                  {showIndex ? <td className="typo-data">{index ?? "—"}</td> : null}
+                  {showIndex ? <td className="typo-data">{index ?? "-"}</td> : null}
                   {showState ? <td data-tone={word.sign === "blocking" ? "danger" : undefined} className="affaire-overview-piece-state">
                     <StateSign kind={word.sign} />{word.label}
                   </td> : null}
@@ -281,7 +281,7 @@ export function OverviewPiecesCard({ projectId, documents, onSelectSection, onIm
             })}
           </tbody>
         </table>
-      </RegisterTableScroll> : <RegisterCardNote>{documents === null ? "Le dossier n’a pas pu être lu." : "Aucune pièce reçue pour l’instant."}</RegisterCardNote>}
+      </RegisterTableScroll> : <RegisterCardNote>{documents === null ? "Le dossier n'a pas pu être lu." : "Aucune pièce reçue pour l'instant."}</RegisterCardNote>}
     </RegisterCard>
   );
 }

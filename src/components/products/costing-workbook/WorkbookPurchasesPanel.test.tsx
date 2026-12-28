@@ -79,8 +79,8 @@ describe("WorkbookPurchasesPanel", () => {
     expect(await screen.findByText("1 prix à importer")).toBeInTheDocument();
     expect(requests[0]).toMatchObject({ url: "/api/catalogue/workbook-import/supplier-prices", body: { purchases: PURCHASES, confirm: false, source_name: "bible-fictive.xlsm" } });
     expect(screen.getByText("1 prix arrondi au centime")).toBeInTheDocument();
-    expect(screen.getByText("Ce libellé ne désigne pas un fournisseur · 3")).toBeInTheDocument();
-    expect(screen.getByText("Fournisseur inconnu du catalogue · 1")).toBeInTheDocument();
+    expect(screen.getByText("Ce libellé ne désigne pas un fournisseur - 3")).toBeInTheDocument();
+    expect(screen.getByText("Fournisseur inconnu du catalogue - 1")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Créer le fournisseur Négoce Ailleurs" }));
     await waitFor(() => expect(requests.map(({ url }) => url)).toEqual([

@@ -91,7 +91,7 @@ describe("Symboles identiques sur le plan", () => {
           }
           previous = box;
         }
-        throw new Error("La feuille ne s’est pas posée.");
+        throw new Error("La feuille ne s'est pas posée.");
       }, { label, point, size: SYMBOL_SHEET });
       const tap = async (point: { x: number; y: number }) => {
         const at = await onScreen(point);
@@ -152,7 +152,7 @@ describe("Symboles identiques sur le plan", () => {
         await browser.unroute(route);
 
         // The copies, the legend's apart.
-        await expect(status).toHaveText(`${ON_PAGE} symboles identiques sur cette feuille · 1 dans la légende, non compté`,
+        await expect(status).toHaveText(`${ON_PAGE} symboles identiques sur cette feuille - 1 dans la légende, non compté`,
           { timeout: 30_000 });
         await expect(bar).toContainText(`1 / ${ON_PAGE}`);
         await expect(ui.locator('[data-testid="symbole-identique"][data-legend]')).toHaveCount(1);
@@ -322,7 +322,7 @@ describe("Repérage par poste dans la recherche du plan", () => {
           const find = card.getByRole("button", "Repérer ce poste", { exact: true });
           await find.click();
           const source = page === 1 ? "Texte PDF" : "Lecture du scan";
-          await expect(card).toContainText("2 mentions à vérifier · " + source, { timeout: 45_000 });
+          await expect(card).toContainText("2 mentions à vérifier - " + source, { timeout: 45_000 });
           const ms = performance.now() - start;
           await expect(lines).toHaveCount(2);
           const names = await browser.evaluate(() => Array.from(
@@ -357,7 +357,7 @@ describe("Repérage par poste dans la recherche du plan", () => {
           await expect(ui.locator("[data-plan-search-hit]")).toHaveCount(0);
           const again = performance.now();
           await find.click();
-          await expect(card).toContainText("2 mentions à vérifier · " + source);
+          await expect(card).toContainText("2 mentions à vérifier - " + source);
           results.push({ row, page, designation, ms, names, onSheet: 2, centres, againMs: performance.now() - again });
           await browser.keyboard.press("Escape");
           await expect(card).toHaveCount(0);
@@ -446,7 +446,7 @@ test("POSTE-OCR01 relire le scan depuis deux postes et retrouver un repère libr
     const start = performance.now();
     await field.click();
     await card.getByRole("button", "Repérer ce poste", { exact: true }).click();
-    await expect(card).toContainText("2 mentions à vérifier · Lecture du scan", { timeout: 90_000 });
+    await expect(card).toContainText("2 mentions à vérifier - Lecture du scan", { timeout: 90_000 });
     await expect(card.getByRole("button", expected, { exact: true })).toBeVisible();
     return performance.now() - start;
   };

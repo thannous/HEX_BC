@@ -28,7 +28,7 @@ const BLOCKED: Record<QuestionsBlocker, string> = {
   room: "Terminez ou annulez la pièce en cours pour voir ces traits.",
   trace: "Terminez ou annulez le tracé en cours pour voir ces traits.",
   surface: "Terminez ou annulez la déduction en cours pour voir ces traits.",
-  scale: "Terminez ou annulez le contrôle d’échelle en cours pour voir ces traits.",
+  scale: "Terminez ou annulez le contrôle d'échelle en cours pour voir ces traits.",
 };
 const STROKES_MISSING = {
   unread: "Traits non chargés.",
@@ -239,7 +239,7 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
         <div className="grid grid-cols-3 gap-2">
           {choices.map((code) => (
             <Button key={code} variant="outline" size="xl" className={cn("h-14 min-w-0 px-1", ANSWER)} disabled={busy || !ready} loading={sending?.answer === code}
-              title={NETWORKS[code].label} aria-label={`${code} — ${NETWORKS[code].label}`} onClick={() => answer(code)}>{code}</Button>
+              title={NETWORKS[code].label} aria-label={`${code} - ${NETWORKS[code].label}`} onClick={() => answer(code)}>{code}</Button>
           ))}
         </div>
       ) : null}
@@ -281,7 +281,7 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
             <div className="flex items-start gap-2">
               <h3 id={named} ref={heading} tabIndex={-1} className="m-0 flex min-w-0 flex-1 scroll-mt-4 flex-col gap-1 text-md font-semibold outline-none">
                 <span>{picks ? "Autre réseau" : entry.kind === "question" ? count ? "Ce réseau est-il à compter ?" : "Quel est ce réseau ?"
-                  : entry.kind === "aside" ? entry.existing ? EXISTING : "Tracé écarté" : entry.answer === "autre" ? "Non compté" : `${entry.answer} — ${NETWORKS[entry.answer].label}`}</span>{" "}
+                  : entry.kind === "aside" ? entry.existing ? EXISTING : "Tracé écarté" : entry.answer === "autre" ? "Non compté" : `${entry.answer} - ${NETWORKS[entry.answer].label}`}</span>{" "}
                 <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 text-sm font-normal text-foreground">
                   <PenSample pen={entry.pen} className="h-6! w-14!" />{nameOf(entry.pen)}{" "}
                   {picks ? <span className="text-muted-foreground">{scopeWords}</span> : entry.pen.layer ? <span className="min-w-0 truncate text-xs text-muted-foreground" title={entry.pen.layer}>calque {entry.pen.layer}</span> : null}
@@ -295,7 +295,7 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
               {pages.length > 1 ? (
                 <div className="-ml-2 flex flex-wrap items-center gap-1">
                   <Button variant="ghost" size="icon-lg" className="size-11" aria-label="Feuille précédente" disabled={!turnTo} onClick={() => step(-1)}><ChevronLeft /></Button>
-                  <span className="min-w-24 text-center text-sm tabular-nums" aria-live="polite">{here ? `Page ${numberOf(here)} · ${at + 1} sur ${pages.length}` : "Autre feuille"}</span>
+                  <span className="min-w-24 text-center text-sm tabular-nums" aria-live="polite">{here ? `Page ${numberOf(here)} - ${at + 1} sur ${pages.length}` : "Autre feuille"}</span>
                   <Button variant="ghost" size="icon-lg" className="size-11" aria-label="Feuille suivante" disabled={!turnTo} onClick={() => step(1)}><ChevronRight /></Button>
                   {can && entry.kind !== "answered" ? <Button variant="outline" size="lg" aria-pressed={here !== null && spared.has(here)}
                     className="ml-auto h-11 px-2 text-sm aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
@@ -338,7 +338,7 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
               </section> : null;
             }) : rows(tabbed(tab))}
             {tab === "aside" && unlisted > 0 ? note(`${pluralCount(unlisted, "autre tracé", "autres tracés")} non ${unlisted > 1 ? "listés" : "listé"}.`) : null}
-            {tab === "question" && unsorted > 0 ? note(`${sheets(unsorted)} ${unsorted > 1 ? "n’ont pas été triées" : "n’a pas été triée"}.`) : null}
+            {tab === "question" && unsorted > 0 ? note(`${sheets(unsorted)} ${unsorted > 1 ? "n'ont pas été triées" : "n'a pas été triée"}.`) : null}
           </TabsContent>
         </Tabs>
       </div>

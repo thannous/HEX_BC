@@ -70,7 +70,7 @@ type AssemblyLibraryTableProps = {
   loadAssembly: (assemblyId: string) => Promise<EstimateAssemblyDetail>;
 };
 
-function formatNumber(value: number | null | undefined, fallback = "—") {
+function formatNumber(value: number | null | undefined, fallback = "-") {
   if (value === null || value === undefined) return fallback;
   return new Intl.NumberFormat("fr-FR", {
     maximumFractionDigits: 2,
@@ -89,7 +89,7 @@ function previewLaborHours(detail: EstimateAssemblyDetail) {
 function formatCostType(value: EstimateAssemblyDetail["items"][number]["cost_type"]) {
   switch (value) {
     case "labor":
-      return "Main-d’œuvre";
+      return "Main-d'œuvre";
     case "equipment":
       return "Matériel";
     case "subcontract":
@@ -106,12 +106,12 @@ function formatLineCount(count: number) {
 function formatContentCount(lineCount: number, memberCount: number) {
   if (!memberCount) return formatLineCount(lineCount);
   const members = memberCount + (memberCount === 1 ? " sous-kit" : " sous-kits");
-  return lineCount ? formatLineCount(lineCount) + " · " + members : members;
+  return lineCount ? formatLineCount(lineCount) + " - " + members : members;
 }
 
 /** The ouvrage's direct cost for one unit, « 47,14 € / ml ». */
 function formatDirectCost(assembly: EstimateAssemblySummary) {
-  if (assembly.directCostCents === undefined) return "—";
+  if (assembly.directCostCents === undefined) return "-";
   const unit = assembly.unit?.trim();
   return unit ? `${formatCurrency(assembly.directCostCents)} / ${displayUnit(unit)}` : formatCurrency(assembly.directCostCents);
 }
@@ -126,8 +126,8 @@ function formatLegacyGeneratedText(value: string) {
       /^Ouvrage compose genere depuis /,
       "Ouvrage composé généré depuis ",
     )
-    .replace(/^Main d'oeuvre - /, "Main-d’œuvre – ")
-    .replace(/^Materiel de pose - /, "Matériel de pose – ");
+    .replace(/^Main d'oeuvre - /, "Main-d'œuvre - ")
+    .replace(/^Materiel de pose - /, "Matériel de pose - ");
 }
 
 type AssemblyContentPreviewProps = {
@@ -171,12 +171,12 @@ function AssemblyContentPreview({
           {formatNumber(detail ? previewLaborHours(detail) : assembly.averageTimeHours, "0")} h
         </Fact>
         <Fact label="Prix cible">{formatAssemblyTargetPrice(detail?.targetPriceCents ?? assembly.targetPriceCents)}</Fact>
-        <Fact label="Note interne">{review?.score != null ? review.score + "/10" : "—"}</Fact>
+        <Fact label="Note interne">{review?.score != null ? review.score + "/10" : "-"}</Fact>
         <Fact label="Créé le">{formatDay(assembly.createdAt)}</Fact>
       </dl>
       {review?.note ? (
         <p className="max-w-prose text-sm whitespace-pre-wrap">
-          <span className="text-muted-foreground">Commentaire interne · </span>{review.note}
+          <span className="text-muted-foreground">Commentaire interne - </span>{review.note}
         </p>
       ) : null}
 
@@ -202,7 +202,7 @@ function AssemblyContentPreview({
                       <ComponentKind kit /> {member.child_assembly?.name ?? "Ouvrage indisponible"}
                       <KitContents id={member.child_assembly_id} laborRoles={laborRoles} />
                     </td>
-                    <td className="font-mono">{member.child_assembly?.reference_code ?? "—"}</td>
+                    <td className="font-mono">{member.child_assembly?.reference_code ?? "-"}</td>
                     <td data-figure>{formatNumber(member.quantity, "0")}</td>
                     <td data-figure>
                       {formatCurrency(
@@ -250,7 +250,7 @@ function AssemblyContentPreview({
                       {item.product_id ? (
                         <span className="block text-xs font-normal text-muted-foreground">
                           <ProductEditLink productId={item.product_id}>{item.linked_article?.reference || "Article lié"}</ProductEditLink>
-                          {" · "}
+                          {" - "}
                           {item.linked_article && !item.linked_article.has_reference_price ? (
                             <span className="font-medium text-warning">Sans prix de référence</span>
                           ) : (
@@ -260,7 +260,7 @@ function AssemblyContentPreview({
                       ) : isArticleToChooseLine(item) ? (
                         <span className="block text-xs font-normal">
                           <span className="font-medium text-warning">Article à choisir</span>
-                          {" · Sans prix de référence"}
+                          {" - Sans prix de référence"}
                         </span>
                       ) : null}
                     </td>
@@ -268,7 +268,7 @@ function AssemblyContentPreview({
                       {formatCostType(item.cost_type)}
                       {item.cost_type !== "labor" && supplyTypes && <span className="block text-xs text-info">{supplyTypes.find((family) => family.id === item.supply_type_id)?.name ?? "Non classé"}</span>}
                     </td>
-                    <td>{displayUnit(item.unit?.trim()) || "—"}</td>
+                    <td>{displayUnit(item.unit?.trim()) || "-"}</td>
                     <td data-figure>
                       {formatNumber(item.default_quantity)}
                     </td>
@@ -460,7 +460,7 @@ export function AssemblyLibraryTable({
                           <EditCellButton disabled={isBusy} onClick={edit} className={cn("max-w-36 truncate font-mono text-xs whitespace-nowrap", CELL_TARGET)}>
                             {code}
                           </EditCellButton>
-                        ) : "—"}
+                        ) : "-"}
                       </td>
                       <td>
                         {review && <Badge variant={review.state === "validated" ? "success" : review.state === "review" ? "warning" : "neutral"} size="sm">
@@ -471,12 +471,12 @@ export function AssemblyLibraryTable({
                         {review && (awaitingReview(review) && onReview ?
                           <Button type="button" variant="link" size="xs" className={cn("px-0", CELL_TARGET)} aria-haspopup="dialog" onClick={() => onReview(assembly)}
                             aria-label={"Fiabilité de " + assembly.name}>
-                            {checks}/3 · Vérifier
-                          </Button> : review.state === "legacy" ? "—" : checks + "/3")}
+                            {checks}/3 - Vérifier
+                          </Button> : review.state === "legacy" ? "-" : checks + "/3")}
                       </td>
                       <td data-fold-below={foldBelow("score")}>
                         <div className="flex items-center gap-1 tabular-nums">
-                          {review?.score != null ? review.score + "/10" : "—"}
+                          {review?.score != null ? review.score + "/10" : "-"}
                           {review?.note && <Tooltip>
                             <TooltipTrigger render={<Button variant="ghost" size="icon-xs" aria-label={"Commentaire interne de " + assembly.name}
                               onClick={() => setComment({ name: assembly.name, text: review.note })} />}>
@@ -486,7 +486,7 @@ export function AssemblyLibraryTable({
                           </Tooltip>}
                         </div>
                       </td>
-                      <td data-fold-below={foldBelow("unit")}>{displayUnit(assembly.unit?.trim()) || "—"}</td>
+                      <td data-fold-below={foldBelow("unit")}>{displayUnit(assembly.unit?.trim()) || "-"}</td>
                       <td data-figure>
                         {formatDirectCost(assembly)}
                         {lineCost !== null && <p className="text-warning">Lignes : {formatCurrency(lineCost)}</p>}
@@ -510,7 +510,7 @@ export function AssemblyLibraryTable({
                             { label: "Renommer", icon: <TypeIcon />, onSelect: () => onRename(assembly) },
                             { label: "Dupliquer", icon: <CopyIcon />, onSelect: () => onDuplicate(assembly) },
                             onDecline && {
-                              label: "Décliner sur d’autres dimensions", icon: <LayersIcon />, onSelect: () => onDecline(assembly),
+                              label: "Décliner sur d'autres dimensions", icon: <LayersIcon />, onSelect: () => onDecline(assembly),
                             },
                             { label: "Supprimer", icon: <Trash2Icon />, destructive: true, onSelect: () => onDelete(assembly) },
                           ]}

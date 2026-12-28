@@ -141,7 +141,7 @@ function ProvisionalQuantityForm({
       <DialogHeader>
         <DialogTitle>Quantité provisionnelle dans l&apos;offre</DialogTitle>
         <DialogDescription>
-          « {line.title} » : quantité fondée sur une hypothèse du métré. La ligne part chiffrée et l’offre la dit
+          « {line.title} » : quantité fondée sur une hypothèse du métré. La ligne part chiffrée et l&apos;offre la dit
           provisionnelle. La base et la note restent internes.
         </DialogDescription>
       </DialogHeader>
@@ -208,8 +208,8 @@ function ProvisionalQuantityForm({
               {mention ?? "La ligne n'a pas de quantité : la phrase ne peut pas être écrite."}
             </p>
             <span className="text-xs text-muted-foreground">
-              À insérer dans les précisions, depuis les réglages. Si la ligne change, insérez la nouvelle phrase : l’envoi
-              l’attend.
+              À insérer dans les précisions, depuis les réglages. Si la ligne change, insérez la nouvelle phrase : l&apos;envoi
+              l&apos;attend.
             </span>
           </div>
           {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}

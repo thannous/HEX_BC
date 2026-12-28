@@ -18,7 +18,7 @@ export type AffairesManagerQueue = {
 function managerQueueNote({ summary, state }: AffairesManagerQueue): string | null {
   const incomplete = summary?.incompleteCount ?? 0;
   if (state === "loading" || state === "idle") return "Calcul des relances en cours…";
-  if (state === "unavailable") return "Trop d’affaires pour calculer les relances. Affinez les filtres.";
+  if (state === "unavailable") return "Trop d'affaires pour calculer les relances. Affinez les filtres.";
   if (state === "error") return "Relances indisponibles. Rechargez la page.";
   if (incomplete > 0) return `Relances non calculées pour ${incomplete} affaire${incomplete > 1 ? "s" : ""}.`;
   return null;

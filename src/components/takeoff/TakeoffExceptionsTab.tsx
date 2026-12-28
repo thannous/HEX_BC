@@ -154,7 +154,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
   }
 
   if (!latestJob && jobsData?.hasVersionlessJob) {
-    return <EmptyState title="Comparaison au devis disponible à l’envoi." />;
+    return <EmptyState title="Comparaison au devis disponible à l'envoi." />;
   }
 
   if (!latestJob || !radarData || radarData.items.length === 0) {
@@ -177,7 +177,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
         <Badge variant="info">Score affaire {summary.project_score}/100</Badge>
         <Badge variant="neutral" className="h-auto max-w-full whitespace-normal py-1 text-left">
           {summary.top_causes.length > 0
-            ? summary.top_causes.join(" · ")
+            ? summary.top_causes.join(" - ")
             : "Aucune cause dominante"}
         </Badge>
       </div>
@@ -232,7 +232,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
 
           <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-1">
             {plural(radarData.items.length, "signal", "signaux")}
-            {isFilterPending ? " · filtrage…" : ""}
+            {isFilterPending ? " - filtrage…" : ""}
           </p>
         </div>
       </Card>
@@ -266,7 +266,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
             ) : null}
             {item.provenance[0] ? (
               <p className="mt-4 text-xs text-muted-foreground">
-                {item.provenance[0].label} · {item.provenance[0].source}
+                {item.provenance[0].label} - {item.provenance[0].source}
               </p>
             ) : null}
             {item.line_id ? (

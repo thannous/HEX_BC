@@ -193,7 +193,7 @@ function chooses(facet: TargetedReviewFacet, chosen: string, value: string | nul
   return value !== null && (value === chosen || (facet === "network" && !chosen.includes("|") && value.startsWith(`${chosen}|`)));
 }
 
-/** The sub-networks' values of these lines with how the reviewer reads them: « EF · EF-Nord », as most lines print it. */
+/** The sub-networks' values of these lines with how the reviewer reads them: « EF - EF-Nord », as most lines print it. */
 export function targetedReviewSubNetworkNames(lines: ReadonlyArray<{ item: { metadata?: unknown } }>) {
   const spellings = new Map<string, Map<string, number>>();
   for (const { item } of lines) {
@@ -203,7 +203,7 @@ export function targetedReviewSubNetworkNames(lines: ReadonlyArray<{ item: { met
     const counts = spellings.get(value) ?? new Map<string, number>();
     spellings.set(value, counts.set(inputs.sub_network, (counts.get(inputs.sub_network) ?? 0) + 1));
   }
-  return new Map([...spellings].map(([value, counts]) => [value, `${value.slice(0, value.indexOf("|"))} · ${preferredSpelling(counts)}`]));
+  return new Map([...spellings].map(([value, counts]) => [value, `${value.slice(0, value.indexOf("|"))} - ${preferredSpelling(counts)}`]));
 }
 
 /**

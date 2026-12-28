@@ -75,7 +75,7 @@ it("opens the PDF on demand and returns the selected page and corrected cells on
   );
 
   expect(screen.getByRole("textbox", { name: "PU, ligne 1" }))
-    .toHaveAccessibleDescription("Sur la limite de la zone · 12,");
+    .toHaveAccessibleDescription("Sur la limite de la zone - 12,");
   const amount = screen.getByRole("textbox", { name: "Quantité, ligne 1" });
   fireEvent.change(amount, { target: { value: "x".repeat(2001) } });
   await user.click(screen.getByRole("button", { name: "Valider cette zone" }));
@@ -116,7 +116,7 @@ it("clears the selection and ignores the earlier result when the page changes du
 
 it("normalizes a backward pointer drag and surfaces the reader’s size limit", async () => {
   const user = userEvent.setup();
-  readDpgfZone.mockRejectedValue(new DpgfZoneReadError("Cadrez une zone plus petite pour la lecture d’image."));
+  readDpgfZone.mockRejectedValue(new DpgfZoneReadError("Cadrez une zone plus petite pour la lecture d'image."));
   render(<TabularPdfRegionEditor loadFile={async () => fixtureFile()} onAccept={vi.fn()} />);
   await open(user);
 
@@ -141,7 +141,7 @@ it("normalizes a backward pointer drag and surfaces the reader’s size limit", 
   fireEvent.pointerUp(surface, finger);
   fireEvent.pointerUp(surface, { ...finger, pointerId: 3, isPrimary: false });
   await user.click(screen.getByRole("button", { name: "Lire la zone" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Cadrez une zone plus petite pour la lecture d’image.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Cadrez une zone plus petite pour la lecture d'image.");
   expect(readDpgfZone).toHaveBeenCalledWith(
     portrait, { x: 0.25, y: 0.25, width: 0.5, height: 0.5 }, expect.any(AbortSignal),
   );

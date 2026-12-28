@@ -67,6 +67,6 @@ export const formatInteger = (value: number) => integer.format(value);
 export const formatRatio = (value: number) => decimal.format(value);
 export const formatPercent = (value: number) => percent.format(value);
 export function formatLatency(ms: number | null) {
-  if (ms === null) return "—";
+  if (ms === null) return "-";
   return ms < 10_000 ? `${integer.format(ms)} ms` : `${decimal.format(ms / 1000)} s`;
 }

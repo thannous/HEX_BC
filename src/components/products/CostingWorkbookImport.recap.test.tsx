@@ -74,8 +74,8 @@ function renderImport() {
 
 async function preview(user: ReturnType<typeof userEvent.setup>) {
   await user.upload(fileInput(), workbook());
-  await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
-  return within(await within(importPage()).findByRole("region", { name: "Aperçu de l’import" }));
+  await user.click(await screen.findByRole("button", { name: "Afficher l'aperçu" }));
+  return within(await within(importPage()).findByRole("region", { name: "Aperçu de l'import" }));
 }
 
 async function openRecap(user: ReturnType<typeof userEvent.setup>, label = "Importer 2 articles en brouillon") {
@@ -84,7 +84,7 @@ async function openRecap(user: ReturnType<typeof userEvent.setup>, label = "Impo
 }
 
 const recapLines = (recap: ReturnType<typeof within>) =>
-  within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent);
+  within(recap.getByRole("list", { name: "Avant l'import" })).getAllByRole("listitem").map((item) => item.textContent);
 
 describe("CostingWorkbookImport, what will be imported", () => {
   beforeEach(() => {
@@ -128,11 +128,11 @@ describe("CostingWorkbookImport, what will be imported", () => {
 
     const recap = await openRecap(user);
     expect(recapLines(recap)).toEqual(["Doublons possibles : non cherchés"]);
-    expect(recap.queryByText(/Les filtres de l’aperçu/)).not.toBeInTheDocument();
+    expect(recap.queryByText(/Les filtres de l'aperçu/)).not.toBeInTheDocument();
     expect(recap.getByText(CLOSING)).toBeVisible();
 
     // « Revenir à l'aperçu » sends nothing.
-    await user.click(recap.getByRole("button", { name: "Revenir à l’aperçu" }));
+    await user.click(recap.getByRole("button", { name: "Revenir à l'aperçu" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(sent.map((body) => body.confirm)).toEqual([false]);
 
@@ -164,17 +164,17 @@ describe("CostingWorkbookImport, what will be imported", () => {
     renderImport();
     const page = await preview(user);
 
-    expect(page.queryByText(/l’import prend/)).not.toBeInTheDocument();
+    expect(page.queryByText(/l'import prend/)).not.toBeInTheDocument();
     expect(page.getByRole("button", { name: "Importer et valider les 2 articles affichés" })).toBeVisible();
 
     const search = page.getByRole("searchbox", { name: "Rechercher un article proposé" });
     await user.type(search, "COUDE");
-    expect(page.getByText("1 article affiché sur 2 : l’import prend les 2.")).toBeVisible();
+    expect(page.getByText("1 article affiché sur 2 : l'import prend les 2.")).toBeVisible();
     // The admin's validation says it takes the rows shown, which a filter narrows.
-    expect(page.getByRole("button", { name: "Importer et valider l’article affiché" })).toBeVisible();
+    expect(page.getByRole("button", { name: "Importer et valider l'article affiché" })).toBeVisible();
 
     const recap = await openRecap(user);
-    expect(recap.getByText("Les filtres de l’aperçu ne changent pas l’import.")).toBeVisible();
+    expect(recap.getByText("Les filtres de l'aperçu ne changent pas l'import.")).toBeVisible();
     await user.click(recap.getByRole("button", { name: "Importer 2 articles en brouillon" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     // Every proposed article, whatever the table shows: no selection is sent with the main import.
@@ -194,7 +194,7 @@ describe("CostingWorkbookImport, what will be imported", () => {
     expect(page.queryByText(/affichés? sur 2/)).not.toBeInTheDocument();
 
     const recap = await openRecap(user);
-    expect(recap.queryByText(/Les filtres de l’aperçu/)).not.toBeInTheDocument();
+    expect(recap.queryByText(/Les filtres de l'aperçu/)).not.toBeInTheDocument();
   });
 
   it("opens the columns dialog on a first workbook only, as a display choice (3)", async () => {
@@ -204,8 +204,8 @@ describe("CostingWorkbookImport, what will be imported", () => {
     await user.upload(fileInput(), workbook());
 
     const dialog = within(await screen.findByRole("dialog", { name: "Colonnes à afficher" }));
-    expect(dialog.getByText(/Ces cases règlent l’affichage, pas l’import/)).toBeVisible();
-    const sample = within(dialog.getByRole("table", { name: /Colonnes reconnues pour l’import/ }));
+    expect(dialog.getByText(/Ces cases règlent l'affichage, pas l'import/)).toBeVisible();
+    const sample = within(dialog.getByRole("table", { name: /Colonnes reconnues pour l'import/ }));
     expect(sample.getByRole("cell", { name: "TUBE-20" })).toBeVisible();
     expect(sample.getByRole("cell", { name: "12.5" })).toBeVisible();
     expect(sent).toEqual([]);
@@ -220,7 +220,7 @@ describe("CostingWorkbookImport, what will be imported", () => {
     renderImport();
     await user.upload(fileInput(), workbook());
 
-    const page = within(await within(importPage()).findByRole("region", { name: "Aperçu de l’import" }));
+    const page = within(await within(importPage()).findByRole("region", { name: "Aperçu de l'import" }));
     expect(screen.queryByRole("dialog", { name: "Colonnes à afficher" })).not.toBeInTheDocument();
     expect(page.getByRole("button", { name: "Colonnes à afficher" })).toBeVisible();
     expect(sent).toEqual([{ rows: SHEET_ROWS, confirm: false, layout: "costing" }]);
@@ -233,11 +233,11 @@ describe("CostingWorkbookImport, what will be imported", () => {
     await user.upload(fileInput(), workbook());
 
     const dialog = within(await screen.findByRole("dialog", { name: "Colonnes à afficher" }));
-    await user.click(dialog.getByRole("button", { name: "Garder l’affichage par défaut" }));
+    await user.click(dialog.getByRole("button", { name: "Garder l'affichage par défaut" }));
 
-    const page = within(await within(importPage()).findByRole("region", { name: "Aperçu de l’import" }));
+    const page = within(await within(importPage()).findByRole("region", { name: "Aperçu de l'import" }));
     expect(page.getByRole("table", { name: "Articles proposés en brouillon" })).toBeVisible();
-    expect(screen.getByText("tarif-fictif.xlsx · 3 lignes lues dans l’onglet « All_data »")).toBeVisible();
+    expect(screen.getByText("tarif-fictif.xlsx - 3 lignes lues dans l'onglet « All_data »")).toBeVisible();
     // The default display is kept, and saved: the dialog is offered once, not with every workbook.
     expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Changer de fichier Excel" }));
@@ -276,19 +276,19 @@ describe("CostingWorkbookImport, what will be imported", () => {
     const user = userEvent.setup();
     const renamed = [["Réf", ...HEADERS.slice(1)], ...SHEET_ROWS.slice(1)];
     answers = [
-      () => respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "Ce fichier n’a pas les colonnes du classeur de chiffrage : ID manquantes." } }),
+      () => respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "Ce fichier n'a pas les colonnes du classeur de chiffrage : ID manquantes." } }),
       () => success(report()),
     ];
     renderImport();
     await user.upload(fileInput(), workbook(renamed));
-    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme ID"), "A · Réf");
+    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme ID"), "A - Réf");
 
     await user.click(within(await screen.findByRole("dialog", { name: "Colonnes à afficher" }))
-      .getByRole("button", { name: "Garder l’affichage par défaut" }));
+      .getByRole("button", { name: "Garder l'affichage par défaut" }));
 
     expect(await screen.findByRole("table", { name: "Articles proposés en brouillon" })).toBeVisible();
     expect((sent[1].rows as unknown[][])[0][0]).toBe("ID");
-    await user.click(within(screen.getByRole("region", { name: "Corrections appliquées à l’aperçu" })).getByRole("button", { name: "Voir" }));
+    await user.click(within(screen.getByRole("region", { name: "Corrections appliquées à l'aperçu" })).getByRole("button", { name: "Voir" }));
     expect(screen.getByRole("list", { name: "Corrections" })).toHaveTextContent("A1 : Réf → ID");
   });
 
@@ -296,7 +296,7 @@ describe("CostingWorkbookImport, what will be imported", () => {
     role.current = tenantRole;
     renderImport();
 
-    expect(within(importPage()).getByText("Seuls les administrateurs et les ingénieurs peuvent importer un classeur d’articles.")).toBeVisible();
+    expect(within(importPage()).getByText("Seuls les administrateurs et les ingénieurs peuvent importer un classeur d'articles.")).toBeVisible();
     // The import is not offered to whom it is refused.
     expect(screen.queryByRole("tab", { name: "Articles en brouillon" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Choisir un fichier Excel" })).not.toBeInTheDocument();
@@ -323,7 +323,7 @@ describe("CostingWorkbookImport, what will be imported", () => {
 
     expect(page.getByRole("button", { name: "Sans remarque 2" })).toBeVisible();
     expect(page.getByRole("combobox", { name: "Code famille du classeur" }))
-      .toHaveTextContent("I4L · 2 · 2 sans remarque · 0 à examiner");
+      .toHaveTextContent("I4L - 2 - 2 sans remarque - 0 à examiner");
     expect(page.getByRole("combobox", { name: "Code famille du classeur" })).not.toHaveTextContent(/prêts/);
     expect(page.queryByRole("button", { name: /Prêts à valider/ })).not.toBeInTheDocument();
     expect(page.queryByRole("button", { name: /Importer et valider/ })).not.toBeInTheDocument();

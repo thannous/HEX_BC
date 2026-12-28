@@ -122,11 +122,11 @@ export function TargetedReviewStrip({ job, pendingRetention, reviewHref, metresH
   questions?: ReactNode;
   send: ReactNode;
 }>) {
-  const meta = job ? `${job.name}${job.version ? ` · V${job.version}` : ""}` : null;
+  const meta = job ? `${job.name}${job.version ? ` - V${job.version}` : ""}` : null;
   return (
     <WorkspaceStrip label={<>
       <h1><span className="font-semibold text-foreground">Revue ciblée</span></h1>
-      {meta ? <span title={meta} className="max-sm:hidden"> · {meta}</span> : null}
+      {meta ? <span title={meta} className="max-sm:hidden"> - {meta}</span> : null}
     </>}>
       <Link href={metresHref} className={buttonVariants({ variant: "ghost", size: "sm", className: "order-first shrink-0" })}>
         <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">Métrés</span>

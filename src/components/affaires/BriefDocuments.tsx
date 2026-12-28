@@ -30,7 +30,7 @@ function DocumentLine({ row, projectId, lot, duplicate, scopeDetails }: {
   lot?: string;
   duplicate: boolean;
 }) {
-  const name = duplicate ? `${row.name} · copie ${row.id.slice(-8)}` : row.name;
+  const name = duplicate ? `${row.name} - copie ${row.id.slice(-8)}` : row.name;
   const details = scopeDetails?.get(row.id);
   const evidence = lot ? row.lots.get(lot) : undefined;
   const source = evidence?.source ?? row.inventorySource;
@@ -42,11 +42,11 @@ function DocumentLine({ row, projectId, lot, duplicate, scopeDetails }: {
     <li className="brief-file-line">
       <div>
         {row.available ? <a href={href}><FileTextIcon size={16} aria-hidden="true" /><span>{name}</span></a>
-          : <span>{name} · indisponible</span>}
+          : <span>{name} - indisponible</span>}
         {!lot && row.otherLots.length > 0 && <small>{[...new Set(row.otherLots)].join(", ")}</small>}
       </div>
       <div className="brief-file-role" data-view={row.view}>
-        <span><span className="sr-only">Rôle indicatif · </span>{!lot && row.otherLots.length ? "Coordination uniquement" : row.role}</span>
+        <span><span className="sr-only">Rôle indicatif - </span>{!lot && row.otherLots.length ? "Coordination uniquement" : row.role}</span>
         {(details || origin) && <InfoPopover
           label={details ? `Détails de ${name}` : `Origine du rattachement de ${name} à ${lot}`}
           title={details ? "Constats sur la pièce" : origin ?? name} className="size-7 sm:size-7">
@@ -134,11 +134,11 @@ export function BriefDocuments({ projectId, draft, documents, proposedLot, inven
         <h4 id={titleId} className="sr-only">Pièces et rôles par lot</h4>
         {inventory}
         {coordination.length > 0 && <Disclosure className="basis-full" label="Coordination uniquement" count={coordination.length}>
-          <p className="wrap-anywhere text-sm text-muted-foreground">{coordination.join(" · ")}</p>
+          <p className="wrap-anywhere text-sm text-muted-foreground">{coordination.join(" - ")}</p>
         </Disclosure>}
       </div>
       {(shared || outside.length > 0 || unassigned.length > 0 || !inventory) && rows.length > 0 &&
-        <p className="brief-empty-text">{counts.join(" · ")}</p>}
+        <p className="brief-empty-text">{counts.join(" - ")}</p>}
       {!labels.length && <p className="brief-empty-text">Précisez le numéro et le nom du lot.</p>}
       {[...byLot].map(([label, files]) => <LotGroup key={label} label={label} single={single}
         rows={files} projectId={projectId} duplicates={duplicates} scopeDetails={scopeDetails} />)}

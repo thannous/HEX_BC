@@ -20,7 +20,7 @@ import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
  */
 export function planZoomWords(zoom: number) {
   const shown = `${Math.round(zoom * 100)} %`;
-  return { shown, name: `${shown} · Rétablir le zoom à 100 %` };
+  return { shown, name: `${shown} - Rétablir le zoom à 100 %` };
 }
 
 export const ITEM_DETAIL_OUTCOME_LABELS = { measured: "Mesuré", uncertain: "Incertain", not_found: "Non trouvé" } as const;
@@ -34,15 +34,15 @@ export function itemDetailOutcomeLabel(answer: { outcome: keyof typeof ITEM_DETA
 }
 
 export const itemDetailIneligibilityLabel = (reason: ItemIneligibility | null) =>
-  (reason ? ITEM_INELIGIBILITY_LABELS[reason] : null) ?? "ne s’applique pas";
+  (reason ? ITEM_INELIGIBILITY_LABELS[reason] : null) ?? "ne s'applique pas";
 /** Why the detail does not offer a gesture, in French, as the keys say it. */
 export function itemDetailGestureRefusalLabel(gesture: keyof typeof ITEM_DETAIL_GESTURE_LABELS,
   offer: { offered: false; reason: "reader" | "not_shown" | "earlier_reading" | "ineligible"; ineligibility?: ItemIneligibility | null }) {
   switch (offer.reason) {
-    case "reader": return "Un opérateur du métré de l’affaire peut revoir ce poste.";
+    case "reader": return "Un opérateur du métré de l'affaire peut revoir ce poste.";
     case "earlier_reading": return "Les décisions portent sur la lecture actuelle de ce plan.";
     case "not_shown": return "Ce lien ne désigne pas une lecture de ce poste.";
-    case "ineligible": return `« ${ITEM_DETAIL_GESTURE_LABELS[gesture]} » ne s’applique pas à ce poste : ${itemDetailIneligibilityLabel(offer.ineligibility ?? null)}.`;
+    case "ineligible": return `« ${ITEM_DETAIL_GESTURE_LABELS[gesture]} » ne s'applique pas à ce poste : ${itemDetailIneligibilityLabel(offer.ineligibility ?? null)}.`;
   }
 }
 export const itemDetailCategoryLabel = (category: string) =>
@@ -51,24 +51,24 @@ export const itemDetailCategoryLabel = (category: string) =>
 export const ITEM_DETAIL_GESTURE_LABELS: Record<Exclude<ItemDetailGesture, "reinstate" | "remeasure">, string> = {
   accept_measured: "Accepter",
   set_aside: "Écarter",
-  include_entry: "Inclure l’hypothèse",
+  include_entry: "Inclure l'hypothèse",
   enter_quantity: "Saisir une quantité",
 };
 
 export const ITEM_DETAIL_PLAN_UNAVAILABLE_LABELS: Record<ItemDetailPlanUnavailable, string> = {
-  original_unavailable: "Plan d’origine indisponible : la copie lue par cette analyse n’est plus servie.",
-  no_current_copy: "Le dossier n’a pas de copie actuelle de ce plan.",
-  several_copies: "Plusieurs copies de ce plan sont actuelles : choisissez-la dans les plans de l’affaire.",
+  original_unavailable: "Plan d'origine indisponible : la copie lue par cette analyse n'est plus servie.",
+  no_current_copy: "Le dossier n'a pas de copie actuelle de ce plan.",
+  several_copies: "Plusieurs copies de ce plan sont actuelles : choisissez-la dans les plans de l'affaire.",
   generation_replaced: "Cette version du plan a été remplacée dans le dossier.",
-  not_available_to_you: "Ce plan n’est pas accessible avec vos droits.",
+  not_available_to_you: "Ce plan n'est pas accessible avec vos droits.",
   copy_missing: "Le fichier de ce plan est introuvable dans le stockage.",
 };
 
 export const ITEM_DETAIL_PAGE_FAILURE_LABELS: Record<PdfPageFailure, string> = {
-  unavailable: "Le plan n’a pas d’adresse à afficher pour le moment.",
-  load_failed: "Le plan n’a pas pu être ouvert.",
-  page_missing: "Cette page n’existe pas sur ce plan.",
-  render_failed: "La page n’a pas pu être affichée.",
+  unavailable: "Le plan n'a pas d'adresse à afficher pour le moment.",
+  load_failed: "Le plan n'a pas pu être ouvert.",
+  page_missing: "Cette page n'existe pas sur ce plan.",
+  render_failed: "La page n'a pas pu être affichée.",
 };
 
 /**
@@ -80,14 +80,14 @@ export function itemDetailPlanErrorLabel(code: string | null, status: number | n
     case "TAKEOFF_ITEM_DETAIL_READING_NOT_FOUND": return "Cette lecture est introuvable sur cette affaire.";
     case "TAKEOFF_ITEM_DETAIL_PLAN_NOT_FOUND": return "Ce plan est introuvable pour ce poste.";
     case "TAKEOFF_ITEM_DETAIL_ADDRESS_INVALID": return "Ce lien ne désigne pas un plan de cette affaire.";
-    case "TAKEOFF_ITEM_DETAIL_PLAN_RETRY": return "Le plan n’a pas pu être obtenu pour le moment : réessayez.";
+    case "TAKEOFF_ITEM_DETAIL_PLAN_RETRY": return "Le plan n'a pas pu être obtenu pour le moment : réessayez.";
     default:
       if (status === 401) return "Votre session a expiré : reconnectez-vous.";
-      if (status === 403) return "Vous n’avez pas accès à ce plan.";
+      if (status === 403) return "Vous n'avez pas accès à ce plan.";
       if (status === 404) return "Ce plan est introuvable pour ce poste.";
-      return retry ? "Le plan n’a pas pu être chargé. Réessayez." : "Le plan n’a pas pu être chargé.";
+      return retry ? "Le plan n'a pas pu être chargé. Réessayez." : "Le plan n'a pas pu être chargé.";
   }
 }
 
 export const formatItemDetailDate = (value: string) => dateFormat.format(new Date(value));
-export const formatItemDetailPages = (pages: readonly number[]) => (pages.length ? pages.join(", ") : "—");
+export const formatItemDetailPages = (pages: readonly number[]) => (pages.length ? pages.join(", ") : "-");

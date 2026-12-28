@@ -56,7 +56,7 @@ export function parse(text: string, expected: number, atMost = false): Part[] | 
     const site = match?.[2] as Site;
     const duration = Number(match?.[1]);
     if (!keys.includes(site) || duration <= 0 || !Number.isInteger(duration * 4))
-      return "Indiquez les heures par quart d’heure et le code du site, par exemple 4R 3P.";
+      return "Indiquez les heures par quart d'heure et le code du site, par exemple 4R 3P.";
     if (parts.some((p) => p.site === site)) return "Regroupez les heures du même site.";
     parts.push({ site, hours: duration });
   }
@@ -79,7 +79,7 @@ type Overlap = ReturnType<typeof inspect<Site>>["overlaps"][number];
 export const overlapText = (o: Overlap) =>
   sites[o.a].name +
   " et " +
-  (o.b ? sites[o.b].name : "l’absence") +
+  (o.b ? sites[o.b].name : "l'absence") +
   " se chevauchent " +
   between(o) +
   " (" +

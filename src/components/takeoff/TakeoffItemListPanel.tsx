@@ -42,7 +42,7 @@ const ISSUE_LABELS = {
   empty: "Sans désignation",
   header: "En-tête répété",
   unreadable_designation: "Désignation illisible",
-  ignored: "Ignorée à la confirmation de l’import",
+  ignored: "Ignorée à la confirmation de l'import",
   parameters: "Paramètres du classeur",
 };
 /** The first changes shown at once; the others open below them, before the gesture. */
@@ -71,15 +71,15 @@ function sourceLocation(origin: {
     : origin.rowIndex === null ? "Ligne mappée"
       : `${csv ? "Enregistrement importé" : "Ligne importée"} ${origin.rowIndex + 1}`;
   return [origin.sheetName, origin.sourcePage ? `Page ${origin.sourcePage}` : null, line, origin.reference]
-    .filter(Boolean).join(" · ");
+    .filter(Boolean).join(" - ");
 }
 
 function originText(item: Poste, list: AffaireItemListView, sourceFormat: string | undefined) {
   const { origin } = item;
   if (origin.kind === "dpgf") return sourceLocation(origin, sourceFormat);
-  if (origin.kind === "dossier") return origin.evidence.map(({ name, page, indication }) => `${name} · page ${page} · ${indication}`).join(" / ");
+  if (origin.kind === "dossier") return origin.evidence.map(({ name, page, indication }) => `${name} - page ${page} - ${indication}`).join(" / ");
   // A template line's code in the costing bible follows its version, as a DPGF row's reference follows its row.
-  if (origin.kind === "template") return [`Gabarit, version ${origin.version}`, origin.reference].filter(Boolean).join(" · ");
+  if (origin.kind === "template") return [`Gabarit, version ${origin.version}`, origin.reference].filter(Boolean).join(" - ");
   const author = list.names[origin.addedBy];
   return `Ajouté${author ? ` par ${author}` : ""} le ${dateFormat.format(new Date(origin.addedAt))}`;
 }
@@ -107,7 +107,7 @@ function sectionPath(item: Poste) {
 /** What tells two items of the same designation apart: their section, then where they come from. */
 function itemFacts(item: Poste | undefined, list: AffaireItemListView, sourceFormat: string | undefined) {
   if (!item) return "";
-  return [sectionPath(item) || "Sans section", originText(item, list, sourceFormat)].filter(Boolean).join(" · ");
+  return [sectionPath(item) || "Sans section", originText(item, list, sourceFormat)].filter(Boolean).join(" - ");
 }
 
 function ChangeLine({ change, sourceFormat }: { change: { kind: "added" | "removed"; item: Poste } | {
@@ -142,21 +142,21 @@ function sourceParts(list: AffaireItemListView): ReactNode[] {
   if (sources.kind === "template") {
     const { template } = sources;
     const by = template.publishedBy ? list.names[template.publishedBy] : null;
-    return [`Gabarit ${template.title} · version ${template.version}${template.publishedAt
+    return [`Gabarit ${template.title} - version ${template.version}${template.publishedAt
       ? ` publiée le ${dateFormat.format(new Date(template.publishedAt))}${by ? ` par ${by}` : ""}`
-      : " livrée avec l’application"}`];
+      : " livrée avec l'application"}`];
   }
   if (sources.kind === "dpgf") {
     const decisions = sources.decisions.status === "applied"
-      ? "Choix de structure de la confirmation de l’import appliqués."
+      ? "Choix de structure de la confirmation de l'import appliqués."
       : sources.decisions.status === "stale"
-        ? "Les choix de structure enregistrés ne correspondent plus à l’import : confirmez de nouveau l’import pour les reprendre."
+        ? "Les choix de structure enregistrés ne correspondent plus à l'import : confirmez de nouveau l'import pour les reprendre."
         : sources.decisions.status === "superseded"
-          ? "Un chiffrage a été créé depuis l’import après sa confirmation sans enregistrer de choix de structure : les "
-            + "choix enregistrés ne sont plus établis et les titres sont lus tels quels. Confirmez de nouveau l’import "
+          ? "Un chiffrage a été créé depuis l'import après sa confirmation sans enregistrer de choix de structure : les "
+            + "choix enregistrés ne sont plus établis et les titres sont lus tels quels. Confirmez de nouveau l'import "
             + "pour les reprendre."
-          : "Import confirmé avant l’enregistrement des choix de structure : les titres sont lus tels quels.";
-    return [`DPGF · ${sources.filename}`, decisions];
+          : "Import confirmé avant l'enregistrement des choix de structure : les titres sont lus tels quels.";
+    return [`DPGF - ${sources.filename}`, decisions];
   }
   return [
     <>
@@ -164,7 +164,7 @@ function sourceParts(list: AffaireItemListView): ReactNode[] {
         ? "Plusieurs DPGF dans cette affaire : gardez-en une seule pour que la liste en soit tirée."
         : PREPARE_LABELS[sources.reason]}{" "}
       <Link href={affaireSectionHref(list.projectId, "dossier")} className="text-foreground underline underline-offset-2">
-        Ouvrir le dossier de l’affaire
+        Ouvrir le dossier de l&apos;affaire
       </Link>
     </>,
   ];
@@ -182,7 +182,7 @@ function Omissions({ omissions, sourceFormat, label }: {
       <ul className="list-disc space-y-1 pl-6 text-sm">
         {omissions.exclusions.map((exclusion) => (
           <li key={exclusion.rowIndex}>
-            {sourceLocation(exclusion, omissions.sourceFormat ?? sourceFormat)} · {ISSUE_LABELS[exclusion.reason as keyof typeof ISSUE_LABELS]
+            {sourceLocation(exclusion, omissions.sourceFormat ?? sourceFormat)} - {ISSUE_LABELS[exclusion.reason as keyof typeof ISSUE_LABELS]
               ?? "Écartée"}
           </li>
         ))}
@@ -280,7 +280,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
         tabIndex={-1}
         title="Postes à mesurer"
         className="outline-none"
-        fact={list.current ? `${formatItemCount(list.current.items.length, "poste", "postes")} · révision ${list.current.revision}` : null}
+        fact={list.current ? `${formatItemCount(list.current.items.length, "poste", "postes")} - révision ${list.current.revision}` : null}
         actions={(
           <ItemListToolButtons
             apply={list.templateOptions !== undefined ? (
@@ -289,8 +289,8 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
             ) : (
               // An agent's request to preview a template (TI-741) says why none applies here.
               <ItemTemplatesUnavailable reason={!list.canWrite
-                ? "Un membre qui peut modifier la liste des postes de l’affaire peut appliquer un gabarit."
-                : "Une DPGF exploitable fournit la liste des postes de cette affaire : aucun gabarit ne s’applique."} />
+                ? "Un membre qui peut modifier la liste des postes de l'affaire peut appliquer un gabarit."
+                : "Une DPGF exploitable fournit la liste des postes de cette affaire : aucun gabarit ne s'applique."} />
             )}
             propose={proposeFromPlans}
             add={list.canWrite}
@@ -308,7 +308,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
         <div className="flex min-w-0 flex-col gap-1 pb-4">
           {sourceLine.length > 0 && (
             <p className="m-0 text-sm text-muted-foreground">
-              {sourceLine.map((part, index) => <span key={index}>{index > 0 ? " · " : null}<span>{part}</span></span>)}
+              {sourceLine.map((part, index) => <span key={index}>{index > 0 ? " - " : null}<span>{typeof part === "string" ? <UiText value={part} /> : part}</span></span>)}
             </p>
           )}
           {list.current ? (
@@ -317,7 +317,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
             </OneLine>
           ) : proposal ? (
             <p className="m-0 text-sm text-muted-foreground">
-              {list.sources.kind === "template" ? "Gabarit indicatif de plomberie" : "Liste proposée"} · {proposal.items.length} postes,
+              {list.sources.kind === "template" ? "Gabarit indicatif de plomberie" : "Liste proposée"} - {proposal.items.length} postes,
               non enregistrée
             </p>
           ) : null}
@@ -341,7 +341,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
               {changes.slice(0, CHANGES_SHOWN).map((change) => <ChangeLine key={change.key} change={change} sourceFormat={sourceFormat} />)}
             </ul>
             {changes.length > CHANGES_SHOWN && (
-              <Disclosure label="Autres changements avant d’accepter" count={changes.length - CHANGES_SHOWN}>
+              <Disclosure label="Autres changements avant d'accepter" count={changes.length - CHANGES_SHOWN}>
                 <ul className="list-disc space-y-1 pl-6 text-sm">
                   {changes.slice(CHANGES_SHOWN).map((change) => <ChangeLine key={change.key} change={change} sourceFormat={sourceFormat} />)}
                 </ul>
@@ -357,7 +357,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
                   nextFacts: itemFacts(proposedById.get(continuity.nextItemId), list, sourceFormat) }))}
               />
             ) : (
-              <p className="m-0 text-sm text-muted-foreground">Un opérateur du métré de l’affaire peut l’accepter.</p>
+              <p className="m-0 text-sm text-muted-foreground">Un opérateur du métré de l&apos;affaire peut l&apos;accepter.</p>
             )}
           </section>
         )}
@@ -370,10 +370,10 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
         {projection && (
           <p className="typo-data m-0 border-t border-border-subtle py-2 text-muted-foreground">
             {plural(projection.counts.useful, "poste tiré", "postes tirés")} de {plural(projection.counts.source, "ligne")}
-            {projection.counts.ambiguous > 0 && ` · ${plural(projection.counts.ambiguous, "ambiguë")}`}
-            {projection.counts.missing > 0 && ` · ${projection.counts.missing} sans correspondance`}
-            {projection.counts.omitted > 0 && ` · ${projection.counts.omitted} hors liste`}
-            {projection.counts.orphaned > 0 && ` · ${projection.counts.orphaned} sans ligne source`}
+            {projection.counts.ambiguous > 0 && ` - ${plural(projection.counts.ambiguous, "ambiguë")}`}
+            {projection.counts.missing > 0 && ` - ${projection.counts.missing} sans correspondance`}
+            {projection.counts.omitted > 0 && ` - ${projection.counts.omitted} hors liste`}
+            {projection.counts.orphaned > 0 && ` - ${projection.counts.orphaned} sans ligne source`}
           </p>
         )}
         {start < items.length && (
@@ -408,11 +408,11 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
                       ) : null}
                     </th>
                     <td data-fold-below={sectionFold} className="text-muted-foreground">
-                      {sectionPath(item) ? <OneLine className="takeoff-item-list-section">{sectionPath(item)}</OneLine> : "—"}
+                      {sectionPath(item) ? <OneLine className="takeoff-item-list-section">{sectionPath(item)}</OneLine> : "-"}
                     </td>
                     <td className={item.expectedUnit ? "typo-data" : "text-muted-foreground"}>{item.expectedUnit ?? "À préciser"}</td>
                     {showReference ? (
-                      <td data-figure>{item.referenceQuantity === null ? "—" : PRECISE_FORMAT.format(item.referenceQuantity)}</td>
+                      <td data-figure>{item.referenceQuantity === null ? "-" : PRECISE_FORMAT.format(item.referenceQuantity)}</td>
                     ) : null}
                     {showOrigin ? (
                       <td data-fold-below="60">
@@ -433,7 +433,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
                 <ul className="list-disc space-y-1 pl-6 text-sm">
                   {projection.issues.slice(Math.max(0, start - items.length), end - items.length).map((issue) => (
                     <li key={`${issue.rawRowId}:${issue.mappedRowId}:${issue.reason}`}>
-                      {issue.title || sourceLocation(issue, sourceFormat)}{" · "}{ISSUE_LABELS[issue.reason]}
+                      {issue.title || sourceLocation(issue, sourceFormat)}{" - "}{ISSUE_LABELS[issue.reason]}
                     </li>
                   ))}
                 </ul>
@@ -444,12 +444,12 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
                 <ul className="list-disc space-y-1 pl-6 text-sm">
                   {list.history.map((revision) => (
                     <li key={revision.id}>
-                      Révision {revision.revision} · {CAUSE_LABELS[revision.cause]} · {revision.item_count} postes · le{" "}
+                      Révision {revision.revision} - {CAUSE_LABELS[revision.cause]} - {revision.item_count} postes - le{" "}
                       {dateFormat.format(new Date(revision.created_at))}
                       {list.names[revision.created_by] ? ` par ${list.names[revision.created_by]}` : ""}
                       {revision.templateApplication && <p className="m-0">
-                        {revision.templateApplication.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"}
-                        {" · "}{revision.templateApplication.title} · version {revision.templateApplication.version}
+                        {revision.templateApplication.kind === "personal" ? "Gabarit personnel" : "Gabarit de l'entreprise"}
+                        {" - "}{revision.templateApplication.title} - version {revision.templateApplication.version}
                       </p>}
                       <Omissions omissions={revision.omissions} sourceFormat={sourceFormat}
                         label={`Ce que la révision ${revision.revision} a écarté`} />

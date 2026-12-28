@@ -78,7 +78,7 @@ export function EstimateDetailActions({ versionId, versionStatus, canEditVersion
                 setOpen(false);
                 setMail({ open: true, opened: true });
               }}>
-              Préparer l’e-mail
+              Préparer l&apos;e-mail
             </Button>
           ) : null}
           {/* A PDF prepared here lifts « PDF absent »: the page is read again, its send blockers with it (TI-691). */}

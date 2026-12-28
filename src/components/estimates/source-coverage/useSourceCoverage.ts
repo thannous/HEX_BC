@@ -112,7 +112,7 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
       const candidate = command ?? pendingRef.current;
       if (!candidate) return;
       const next = coverageCanonicalRequestSchema.parse(candidate);
-      if (command && pendingRef.current) throw new Error("Une demande attend son résultat. Reprenez-la ou abandonnez-la d’abord.");
+      if (command && pendingRef.current) throw new Error("Une demande attend son résultat. Reprenez-la ou abandonnez-la d'abord.");
       if (!persist(next)) return;
       setPreview(null);
       const result = await coverageJson(commandPath(endpoint, next), coverageMutationResultSchema, signal, next.request);
@@ -148,7 +148,7 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
       setPreview(null);
       const value = await coverageJson(`${endpoint}/${requirementId}/preview`, coveragePreviewSchema, signal);
       if (!current()) return;
-      if (value.requirementId !== requirementId || value.requirementRevision !== workspaceRef.current.selectedRequirement?.revision || value.referenceRevision !== workspaceRef.current.referenceRevision) throw new Error("L’exigence ou la référence a changé. Actualisez avant de décider.");
+      if (value.requirementId !== requirementId || value.requirementRevision !== workspaceRef.current.selectedRequirement?.revision || value.referenceRevision !== workspaceRef.current.referenceRevision) throw new Error("L'exigence ou la référence a changé. Actualisez avant de décider.");
       setPreview(value);
     });
   }
@@ -170,7 +170,7 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
   }
   function retryStorage() {
     try { const value = readCoverageIntent(scope); pendingRef.current = value; setPending(value); setStorageError(null); }
-    catch { setStorageError("Demande conservée illisible. Rien n’a été envoyé."); }
+    catch { setStorageError("Demande conservée illisible. Rien n'a été envoyé."); }
   }
   useEffect(() => {
     let disposed = false;

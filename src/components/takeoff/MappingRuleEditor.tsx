@@ -63,7 +63,7 @@ const ACTION_OPTIONS: Array<{
   {
     value: "skip",
     label: "Ignorer",
-    description: "La ligne n’est pas reprise.",
+    description: "La ligne n'est pas reprise.",
   },
 ];
 
@@ -252,7 +252,7 @@ function validateFormState(
   if (state.action === "set_category") {
     const normalizedCategoryId = state.setCategoryId.trim();
     if (!normalizedCategoryId) {
-      errors.setCategoryId = "L’identifiant de la catégorie est obligatoire.";
+      errors.setCategoryId = "L'identifiant de la catégorie est obligatoire.";
     } else if (!UUID_PATTERN.test(normalizedCategoryId)) {
       errors.setCategoryId = "Identifiant invalide.";
     }
@@ -297,7 +297,7 @@ function evaluatePreview(
   if (!normalizedPattern) {
     return {
       state: "invalid",
-      message: "Saisissez d’abord le texte à chercher.",
+      message: "Saisissez d'abord le texte à chercher.",
     };
   }
 
@@ -307,8 +307,8 @@ function evaluatePreview(
     return {
       state: isMatch ? "match" : "no-match",
       message: isMatch
-        ? "La règle s’applique."
-        : "La règle ne s’applique pas.",
+        ? "La règle s'applique."
+        : "La règle ne s'applique pas.",
     };
   }
 
@@ -319,8 +319,8 @@ function evaluatePreview(
     return {
       state: isMatch ? "match" : "no-match",
       message: isMatch
-        ? "La règle s’applique."
-        : "La règle ne s’applique pas.",
+        ? "La règle s'applique."
+        : "La règle ne s'applique pas.",
     };
   }
 
@@ -329,8 +329,8 @@ function evaluatePreview(
     return {
       state: isMatch ? "match" : "no-match",
       message: isMatch
-        ? "La règle s’applique."
-        : "La règle ne s’applique pas.",
+        ? "La règle s'applique."
+        : "La règle ne s'applique pas.",
     };
   } catch {
     return {

@@ -72,16 +72,16 @@ export function EstimateV3DraftSummary({
   items,
   currency,
 }: Readonly<{ items: readonly Line[]; currency: SupportedEstimateCurrency }>) {
-  const money = (cents: number | null) => (cents === null ? "—" : formatCurrency(cents, currency));
+  const money = (cents: number | null) => (cents === null ? "-" : formatCurrency(cents, currency));
   const lines = items.filter((item) => item.item_type === "line").map((line): DraftLineText => ({
     title: line.title,
-    quantity: line.quantity === null ? "—" : QUANTITY_FORMAT.format(line.quantity),
+    quantity: line.quantity === null ? "-" : QUANTITY_FORMAT.format(line.quantity),
     unit: line.unit_code ? { code: displayUnit(line.unit_code), label: formatEstimateV3UnitLabel(line.unit_code) } : null,
     status: STATUS_LABELS.get(line.pricing_status ?? "priced") ?? line.pricing_status,
-    tax: line.tax_rate_bp === null ? "—" : `${formatEstimateV3TaxRate(line.tax_rate_bp)} %`,
+    tax: line.tax_rate_bp === null ? "-" : `${formatEstimateV3TaxRate(line.tax_rate_bp)} %`,
     price: money(line.pu_ht_cents),
     // Not priced yet: no amount, where an included line does say 0,00 €.
-    total: line.pricing_status === "not_priced" ? "—" : money(line.line_total_ht_cents),
+    total: line.pricing_status === "not_priced" ? "-" : money(line.line_total_ht_cents),
   }));
   // Widths have to agree even between rows whose layout runs independently.
   const large = lines.length >= 256;

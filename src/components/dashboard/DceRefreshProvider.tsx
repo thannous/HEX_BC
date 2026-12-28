@@ -92,5 +92,5 @@ export function useDceRefreshes() {
 }
 
 export function refreshProgress(job: Refresh) {
-  return Math.floor(100 * job.value / job.total) + " % · " + job.value + " / " + job.total + " pièces";
+  return Math.floor(100 * job.value / job.total) + " % - " + job.value + " / " + job.total + " pièces";
 }

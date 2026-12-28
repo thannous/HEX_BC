@@ -25,7 +25,7 @@ export function identicalSymbolsSentence(answer: IdenticalSymbolsResponse) {
   const parts: string[] = [];
   if (counted.length > 1) parts.push(fill(uiString("{count} symboles identiques sur cette feuille"), { count: counted.length }));
   else if (!counted.length) parts.push(uiString("Aucun symbole identique compté sur cette feuille"));
-  else if (!doubtful.length && !unpresented && !partial) parts.push(uiString("Ce symbole n’apparaît qu’une fois sur cette feuille"));
+  else if (!doubtful.length && !unpresented && !partial) parts.push(uiString("Ce symbole n'apparaît qu'une fois sur cette feuille"));
   if (doubtful.length === 1) parts.push(uiString("1 copie douteuse, non comptée"));
   else if (doubtful.length) parts.push(fill(uiString("{count} copies douteuses, non comptées"), { count: doubtful.length }));
   if (unpresented === 1) parts.push(uiString("1 autre douteuse non présentée"));
@@ -35,7 +35,7 @@ export function identicalSymbolsSentence(answer: IdenticalSymbolsResponse) {
   if (legend.length === 1) parts.push(uiString("1 dans la légende, non compté"));
   else if (legend.length) parts.push(fill(uiString("{count} dans la légende, non comptés"), { count: legend.length }));
   if (partial) parts.push(uiString("résultat partiel"));
-  return parts.join(" · ");
+  return parts.join(" - ");
 }
 
 /** What the bar says while it waits, each sentence saying what to do next. */
@@ -49,7 +49,7 @@ export const identicalSymbolsWaiting = {
 export function identicalSymbolsNotice(answer: IdenticalSymbolsResponse, framed: boolean): { text: string; frame: boolean } | null {
   if (answer.occurrences.length) return null;
   if (answer.status === "raster" && !answer.example) return { text: uiString("Ce plan est une image : encadrez le symbole."), frame: true };
-  if (answer.status === "unreadable") return { text: uiString("Cette feuille n’a pas pu être lue : encadrez le symbole."), frame: true };
+  if (answer.status === "unreadable") return { text: uiString("Cette feuille n'a pas pu être lue : encadrez le symbole."), frame: true };
   if (answer.status === "limited") return { text: uiString("Feuille trop chargée : encadrez le symbole de près."), frame: true };
   if (answer.status === "busy") return { text: uiString("Recherche occupée, réessayez dans un instant."), frame: false };
   return { text: framed ? uiString("Aucun symbole dans ce cadre. Encadrez le symbole de plus près.")

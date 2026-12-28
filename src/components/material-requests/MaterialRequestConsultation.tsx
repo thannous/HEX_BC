@@ -70,14 +70,14 @@ function quoteDates(quote: MaterialRequestQuote): string {
     quote.closed_at ? `clos le ${formatDay(quote.closed_at)}` : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(" - ");
 }
 
 /** Why « Retenir ce devis » is not offered yet; null when it is. */
 /** « Le prix de la ligne Coude 90° DN 50 n’est pas lisible. », or the plural: the lines are named by what they ask. */
 function unreadableSentence(names: readonly string[]): string {
   return names.length === 1
-    ? `Le prix de la ligne ${names[0]} n’est pas lisible.`
+    ? `Le prix de la ligne ${names[0]} n'est pas lisible.`
     : `Les prix des lignes ${lineNamesLabel(names)} ne sont pas lisibles.`;
 }
 
@@ -240,7 +240,7 @@ function SupplierGroupCard({
       <h3 id={headingId} className="sr-only">{group.supplierName}</h3>
       {priced > 0 ? (
         <p className="text-sm text-muted-foreground">
-          {`${plural(group.lines.length, "ligne", "lignes")} · ${priced} au prix retenu`}
+          {`${plural(group.lines.length, "ligne", "lignes")} - ${priced} au prix retenu`}
         </p>
       ) : null}
       {canWrite ? (
@@ -265,7 +265,7 @@ function SupplierGroupCard({
           ) : template.status === "error" ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <p role="alert" className="font-medium text-danger">
-                {`Votre modèle de message n’a pas pu être lu (${template.message.replace(/\.$/, "")}). Aucun message n’est proposé à sa place.`}
+                {`Votre modèle de message n'a pas pu être lu (${template.message.replace(/\.$/, "")}). Aucun message n'est proposé à sa place.`}
               </p>
               <Button type="button" variant="outline" size="sm" aria-label="Relire le modèle de message" onClick={template.retry}>
                 Réessayer
@@ -353,7 +353,7 @@ function QuoteFiles({
       {quote.files.length === 0 && editable ? null : (
         <p className="text-sm text-foreground">
           <span className="font-semibold">Pièces du devis</span>
-          {quote.files.length === 0 ? <span className="text-muted-foreground"> · aucune pièce jointe</span> : null}
+          {quote.files.length === 0 ? <span className="text-muted-foreground"> - aucune pièce jointe</span> : null}
         </p>
       )}
       {quote.files.length === 0 ? null : (
@@ -719,9 +719,9 @@ function QuoteCard({
                   {line ? lineTitle(line) : "Ligne retirée de la demande"}
                 </p>
               </div>
-              <p className="text-sm">{line ? quantityText(line) : "—"}</p>
+              <p className="text-sm">{line ? quantityText(line) : "-"}</p>
               {/* A card says a reference only when there is one; in the table the dash keeps the column. */}
-              <p className={cn("min-w-0 break-all text-sm", !sku && "max-md:hidden")}>{sku || "—"}</p>
+              <p className={cn("min-w-0 break-all text-sm", !sku && "max-md:hidden")}>{sku || "-"}</p>
               {editable && line ? (
                 <QuotePriceEntry quotes={quotes} quote={quote} entry={entry} position={line.position} />
               ) : (
@@ -729,7 +729,7 @@ function QuoteCard({
                   <span className="sr-only">Prix unitaire HT : </span>
                   <span className="tabular-nums">
                     {entry.unit_price_ht_cents === null
-                      ? "—"
+                      ? "-"
                       : formatQuotedPrice(entry.unit_price_ht_cents, entry.price_per)}
                   </span>
                 </p>
@@ -807,7 +807,7 @@ function QuoteCard({
             {gap > 0 ? `Compter ${formatEUR(gap)} en port` : `Compter ${formatEUR(-gap)} en remise`}
           </Button>
         ) : null}>
-          <p className="font-semibold">{gap !== null && gap > 0 ? "+" : ""}{formatEUR(gap ?? 0)} d’écart</p>
+          <p className="font-semibold">{gap !== null && gap > 0 ? "+" : ""}{formatEUR(gap ?? 0)} d&apos;écart</p>
           <p className="sr-only">{gapText}</p>
         </Alert>
       ) : null}
@@ -953,7 +953,7 @@ export function MaterialRequestConsultation({ editor, quotes, affaireName, headi
     <section aria-labelledby={headingId} className="min-w-0 space-y-4">
       <h2 id={headingId} className="sr-only">Dossier fournisseur</h2>
       {quotes.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">Chargement des devis…</p> : null}
-      {quotes.status === "error" ? <div className="flex flex-wrap items-center gap-2 text-sm"><p>Les devis n’ont pas pu être chargés.</p><Button type="button" variant="outline" size="sm" aria-label="Recharger les devis" onClick={quotes.retry}>Réessayer</Button></div> : null}
+      {quotes.status === "error" ? <div className="flex flex-wrap items-center gap-2 text-sm"><p>Les devis n&apos;ont pas pu être chargés.</p><Button type="button" variant="outline" size="sm" aria-label="Recharger les devis" onClick={quotes.retry}>Réessayer</Button></div> : null}
       {quotes.status === "ready" && choices.length === 0 && without.length === 0 ? (
         <p className="rounded-control border border-dashed border-border p-4 text-sm text-muted-foreground">
           {data.lines.length === 0 ? "Aucune ligne à faire chiffrer." : "Aucune consultation envoyée."}
@@ -971,7 +971,7 @@ export function MaterialRequestConsultation({ editor, quotes, affaireName, headi
             label={`Consulter le devis ${quote.supplier_name} du ${formatDay(quote.requested_at)} (${status})`}
             title={quote.supplier_name}
             status={<Badge variant={STATUS_VARIANT[quote.status]}>{status}</Badge>}
-            scope={scope ? `${plural(quote.lines.length, "ligne", "lignes")} · ${scope}` : plural(quote.lines.length, "ligne", "lignes")}
+            scope={scope ? `${plural(quote.lines.length, "ligne", "lignes")} - ${scope}` : plural(quote.lines.length, "ligne", "lignes")}
             scopeTitle={scope || undefined}
             amount={amount}
             warning={gap ? `Écart ${gap > 0 ? "+" : ""}${formatEUR(gap)}` : undefined}
@@ -1002,7 +1002,7 @@ export function MaterialRequestConsultation({ editor, quotes, affaireName, headi
           );
         })}
       </MaterialRequestWorkspace> : null}
-      {without.length > 0 ? <div className="rounded-control border border-dashed border-border p-4"><p className="text-sm font-medium">Sans fournisseur :</p><ul className="mt-2 list-disc pl-6 text-sm">{without.map((line) => <li key={line.id}>{lineTitle(line)}</li>)}</ul>{canWrite && onGoToLines ? <Button type="button" variant="link" size="sm" onClick={onGoToLines}>Choisir les fournisseurs, à l’étape Lignes</Button> : null}</div> : null}
+      {without.length > 0 ? <div className="rounded-control border border-dashed border-border p-4"><p className="text-sm font-medium">Sans fournisseur :</p><ul className="mt-2 list-disc pl-6 text-sm">{without.map((line) => <li key={line.id}>{lineTitle(line)}</li>)}</ul>{canWrite && onGoToLines ? <Button type="button" variant="link" size="sm" onClick={onGoToLines}>Choisir les fournisseurs, à l&apos;étape Lignes</Button> : null}</div> : null}
     </section>
   );
 }

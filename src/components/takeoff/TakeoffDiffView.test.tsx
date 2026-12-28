@@ -45,11 +45,11 @@ describe("TakeoffDiffView", () => {
   });
 
   it("starts from what the takeoff counts: applying the selection as it arrives includes no excluded line", () => {
-    const left = takeoffItemRow({ id: "33333333-3333-4333-8333-333333333333", designation: "EU PVC Ø 100 · Proposé par l’IA, à vérifier", is_excluded: true, exclusion_reason: "À comparer." }) as TakeoffJobItem;
+    const left = takeoffItemRow({ id: "33333333-3333-4333-8333-333333333333", designation: "EU PVC Ø 100 · Proposé par l'IA, à vérifier", is_excluded: true, exclusion_reason: "À comparer." }) as TakeoffJobItem;
     const apply = vi.fn();
     render(<TakeoffDiffView compare={{ ...compare(), ...buildTakeoffDiff({ baseItems: [base, left], otherItems: [other], threshold: 0.8 }) }} onApplySelection={apply} />);
     fireEvent.click(screen.getByRole("button", { name: "Appliquer la sélection" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Proposé par l’IA/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Proposé par l'IA/ }));
     fireEvent.click(screen.getByRole("button", { name: "Appliquer la sélection" }));
     expect(apply.mock.calls).toEqual([[[base.id]], [[base.id, left.id]]]);
   });

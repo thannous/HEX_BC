@@ -57,7 +57,7 @@ export function EstimateDraftAiSettings({ settings, locked = false }: {
       defaultSource={options.defaultSource}
       value={value}
       onChange={setValue}
-      sourcePicker={{ label: "Source d’IA" }}
+      sourcePicker={{ label: "Source d'IA" }}
       keyCeiling={{ nanoUsd: aiCeiling("generationOrDocument", options.sources.personal_api_key) }}
       locked={locked}
     />

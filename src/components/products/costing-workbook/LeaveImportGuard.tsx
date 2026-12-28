@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
  * is caught here before Next's own click handler, which leaves alone a click whose default is prevented. Back and
  * forward, and navigations started from code, are not caught.
  */
-export function LeaveImportGuard({ warn, guardLinks, title = "Quitter l’import ?",
+export function LeaveImportGuard({ warn, guardLinks, title = "Quitter l'import ?",
   description = "Les corrections, lignes écartées et familles choisies seront perdues. Exportez les corrections pour les garder." }: Readonly<{
   warn: boolean;
   guardLinks: boolean;

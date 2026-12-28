@@ -60,13 +60,13 @@ describe("PostePreselection", () => {
     const group = screen.getByRole("region", { name: "Postes compatibles" });
     const buttons = within(group).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
-      "Tube PVC EU Ø100EU Ø100 · PVC · ml · R+1PrésélectionnéO",
-      "Canalisation EU Ø100EU Ø100 · ml",
+      "Tube PVC EU Ø100EU Ø100 - PVC - ml - R+1PrésélectionnéO",
+      "Canalisation EU Ø100EU Ø100 - ml",
     ]);
     expect(within(group).getByText(/lu près du trait sélectionné/)).toHaveTextContent("« EU - PVC Ø100 »");
     await waitFor(() => expect(onReveal).toHaveBeenCalledTimes(1));
     fireEvent.click(buttons[0]!);
-    expect(onChoose).toHaveBeenCalledWith({ itemId: "p-eu100", label: "Tube PVC EU Ø100", reasons: "EU Ø100 · PVC · ml · R+1",
+    expect(onChoose).toHaveBeenCalledWith({ itemId: "p-eu100", label: "Tube PVC EU Ø100", reasons: "EU Ø100 - PVC - ml - R+1",
       source: "« EU - PVC Ø100 » près du trait sélectionné, page 2", carry: { page: 2, tool: "follow", anchor: at(120, 100), points: [] } });
   });
 
@@ -89,7 +89,7 @@ describe("PostePreselection", () => {
       expect(within(group).getByText(/ne se reportent pas/)).toHaveTextContent(
         "Un chemin entre deux points ou des traits de même style ne se reportent pas : refaites la sélection dans le poste.");
       fireEvent.click(await screen.findByTestId("poste-preselectionne"));
-      expect(onChoose).toHaveBeenCalledWith({ itemId: "p-eu100", label: "Tube PVC EU Ø100", reasons: "EU Ø100 · PVC · ml · R+1",
+      expect(onChoose).toHaveBeenCalledWith({ itemId: "p-eu100", label: "Tube PVC EU Ø100", reasons: "EU Ø100 - PVC - ml - R+1",
         source: "« EU - PVC Ø100 » près du trait sélectionné, page 2", carry: null,
         note: "Un chemin entre deux points ou des traits de même style ne se reportent pas : refaites la sélection dans le poste." });
       cleanup();
@@ -144,7 +144,7 @@ describe("PostePreselection", () => {
       show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels },
         follow: { shown: null, tappedAt: at(105, 93) } } as unknown as HandMeasuresContextValue);
       const group = await screen.findByRole("region", { name: "Postes compatibles" });
-      await waitFor(() => expect(within(group).getAllByRole("button")[0]).toHaveTextContent("Tube cuivre EF 20/2220/22 · ml"));
+      await waitFor(() => expect(within(group).getAllByRole("button")[0]).toHaveTextContent("Tube cuivre EF 20/2220/22 - ml"));
       expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
       cleanup();
     }
@@ -177,7 +177,7 @@ describe("PostePreselection", () => {
     const { onChoose } = await act(async () => showLabel("12/14", [line("p-bordure", "Bordure béton", "ml", ["Espaces verts"]),
       line("p-cu14", "Tube cuivre EF 12/14", "ml")]));
     const group = await screen.findByRole("region", { name: "Postes compatibles" });
-    await waitFor(() => expect(within(group).getAllByRole("button").map((button) => button.textContent)).toEqual(["Tube cuivre EF 12/1412/14 · ml"]));
+    await waitFor(() => expect(within(group).getAllByRole("button").map((button) => button.textContent)).toEqual(["Tube cuivre EF 12/1412/14 - ml"]));
     expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
     fireEvent.keyDown(document.body, { key: "o" });
     expect(onChoose).not.toHaveBeenCalled();
@@ -227,7 +227,7 @@ describe("PostePreselection", () => {
     rerender(view(lines.map((entry) => entry.itemId === "p-eu100" ? line("p-eu100", "Tube PVC EU Ø100", "u", ["Plomberie", "R+1"])
       : entry.itemId === "p-eu100-nu" ? line("p-eu100-nu", "Tube PVC EU Ø100 neuf", "ml") : entry)));
     await waitFor(() => expect(screen.getByTestId("poste-preselectionne")).toHaveTextContent("Tube PVC EU Ø100 neuf"));
-    expect(within(screen.getByRole("region", { name: "Postes compatibles" })).queryByText("EU Ø100 · PVC · ml · R+1")).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Postes compatibles" })).queryByText("EU Ø100 - PVC - ml - R+1")).toBeNull();
   });
 
   it("says why a tap on a page without readable text ranks nothing, and stays silent on an empty spot of a page read", async () => {
@@ -250,10 +250,10 @@ describe("PostePreselection", () => {
   });
 
   it("keeps the choice and its source in view on the next poste, until cleared", () => {
-    const { onClear } = show(hand(null), { itemId: "p-eu100", label: "Tube PVC EU Ø100", reasons: "EU Ø100 · PVC · ml",
+    const { onClear } = show(hand(null), { itemId: "p-eu100", label: "Tube PVC EU Ø100", reasons: "EU Ø100 - PVC - ml",
       source: "« EU - PVC Ø100 » près du trait sélectionné, page 2" });
     expect(screen.getByTestId("postes-compatibles-choix")).toHaveTextContent(
-      "Choisi : Tube PVC EU Ø100 · EU Ø100 · PVC · ml · d’après « EU - PVC Ø100 » près du trait sélectionné, page 2");
+      "Choisi : Tube PVC EU Ø100 - EU Ø100 - PVC - ml - d'après « EU - PVC Ø100 » près du trait sélectionné, page 2");
     fireEvent.click(screen.getByRole("button", { name: "Effacer" }));
     expect(onClear).toHaveBeenCalled();
   });

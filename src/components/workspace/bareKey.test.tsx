@@ -34,7 +34,7 @@ function ReviewScreen({ dialog = false }: { dialog?: boolean }) {
           canvasLabel="Plan"
           canvas={<button type="button">Zone du plan</button>}
           top={<WorkspaceNav label="Écrans" items={[{ href: "/essai", label: "Essai" }, { href: "/stats", label: "Stats" }]} />}
-          topEnd={<WorkspaceStrip label="Revue"><button type="button">Actualiser l’état</button></WorkspaceStrip>}
+          topEnd={<WorkspaceStrip label="Revue"><button type="button">Actualiser l&apos;état</button></WorkspaceStrip>}
           notice={<WorkspaceNote><button type="button">Voir la note</button></WorkspaceNote>}
           start={(
             <WorkspacePanel title="Lignes">
@@ -88,7 +88,7 @@ describe("bareKeyMayDecide", () => {
   it("never from what leads elsewhere: the navigation, the screen's strip, the assistant's entry", () => {
     render(<ReviewScreen />);
     pressG(screen.getByRole("link", { name: "Stats" }));
-    pressG(screen.getByRole("button", { name: "Actualiser l’état" }));
+    pressG(screen.getByRole("button", { name: "Actualiser l'état" }));
     pressG(screen.getByRole("group", { name: "Revue" }));
     pressG(screen.getByRole("button", { name: "Assistant" }));
     expect(decisions()).toBe(0);

@@ -11,14 +11,14 @@ it("redemande le verrou sans forcer la reprise et permet de réessayer après un
   const alert = (extra: Partial<EstimateEditorAlertsProps> = {}) =>
     <EstimateEditorAlerts {...({ ...base, ...extra } as EstimateEditorAlertsProps)} />;
   const { rerender } = render(alert());
-  fireEvent.click(screen.getByRole("button", { name: "Reprendre l’édition" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reprendre l'édition" }));
   expect(retry).toHaveBeenCalledOnce();
   rerender(alert({ isDraftLockedByOther: true, lockHolderLabel: "Autre session", draftLockError: null }));
   fireEvent.click(screen.getByRole("button", { name: "Vérifier la disponibilité" }));
   expect(retry).toHaveBeenCalledTimes(2);
   expect(force).not.toHaveBeenCalled();
   rerender(alert({ isRecoveringDraftLock: true }));
-  expect(screen.getByRole("button", { name: "Reprendre l’édition" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Reprendre l'édition" })).toBeDisabled();
   rerender(alert({ isViewerReadOnly: true }));
   expect(screen.queryByRole("button")).toBeNull();
   rerender(alert({ isStatusReadOnly: true }));

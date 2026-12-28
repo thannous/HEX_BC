@@ -139,7 +139,7 @@ export function MarginTiersManager({
             <MarginTiersHelp tiers={tiers} />
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            S’applique aux chiffrages en cours. Les devis figés ne changent pas.
+            S&apos;applique aux chiffrages en cours. Les devis figés ne changent pas.
           </p>
           {!canEdit ? (
             <p className="mt-2 text-sm text-muted-foreground">

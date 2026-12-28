@@ -20,7 +20,7 @@ function expectWorkbookPreview() {
   expect(link).toHaveAttribute("href", "/dashboard/products/import-workbook");
   expect(link).toHaveAttribute("target", "_blank");
   expect(link).toHaveAttribute("rel", "noopener noreferrer");
-  expect(link).toHaveAccessibleDescription("Excel · catalogue de l’entreprise Ouvre un nouvel onglet.");
+  expect(link).toHaveAccessibleDescription("Excel - catalogue de l'entreprise Ouvre un nouvel onglet.");
 }
 
 function renderHint(tenantRole: UserProfile["tenant_role"]) {

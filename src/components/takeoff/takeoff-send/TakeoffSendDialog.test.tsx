@@ -57,7 +57,7 @@ const view = (props: { isAdmin?: boolean; jobLevel?: string; onSent?: (response:
     onSent={props.onSent ?? (() => undefined)} onLinesChanged={props.onLinesChanged} />
 );
 const sendButton = () => screen.getByRole("button", { name: /^Envoyer \d+ lignes? dans V1$/ });
-const REASSURANCE = "Rien n’est écrit dans un devis avant votre confirmation : ni version, ni section, ni quantité.";
+const REASSURANCE = "Rien n'est écrit dans un devis avant votre confirmation : ni version, ni section, ni quantité.";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -73,19 +73,19 @@ describe("TakeoffSendDialog", () => {
       : response());
     network.send.mockImplementation(async () => {
       refused = true;
-      throw new TakeoffApiError("Le métré a changé depuis l’aperçu. Rien n’a été écrit.", 409, null, "CONFLICT");
+      throw new TakeoffApiError("Le métré a changé depuis l'aperçu. Rien n'a été écrit.", 409, null, "CONFLICT");
     });
     render(view());
     await waitFor(() => expect(sendButton()).toBeEnabled());
     expect(screen.getByText(REASSURANCE)).toBeVisible();
     fireEvent.click(sendButton());
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Le métré a changé depuis l’aperçu."));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Le métré a changé depuis l'aperçu."));
     await waitFor(() => expect(screen.getAllByRole("status").some((status) =>
       status.textContent?.includes("Un autre envoi de ce métré est en cours."))).toBe(true));
     expect(screen.queryByText(REASSURANCE)).toBeNull();
     const button = screen.getByRole("button", { name: /^Envoyer \d+ lignes? dans V1$/ });
     expect(button).toBeDisabled();
-    expect(button).toHaveAccessibleDescription(/a changé depuis l’aperçu.*Un autre envoi de ce métré est en cours\./);
+    expect(button).toHaveAccessibleDescription(/a changé depuis l'aperçu.*Un autre envoi de ce métré est en cours\./);
   });
 
   // Dogfood N83-N84: the draft made from the DPGF was offered like any other, refused only once chosen, and the dialog
@@ -103,8 +103,8 @@ describe("TakeoffSendDialog", () => {
     }));
     render(view());
     const choice = await screen.findByRole("combobox", { name: "Devis qui reçoit le métré" });
-    expect(within(choice).getByRole("option", { name: "V2 — Import DPGF · brouillon (lignes DPGF : envoi impossible)" })).toBeInTheDocument();
-    expect(within(choice).getByRole("option", { name: "V1 · brouillon" })).toBeInTheDocument();
+    expect(within(choice).getByRole("option", { name: "V2 - Import DPGF - brouillon (lignes DPGF : envoi impossible)" })).toBeInTheDocument();
+    expect(within(choice).getByRole("option", { name: "V1 - brouillon" })).toBeInTheDocument();
     const button = screen.getByRole("button", { name: "Envoyer au devis" });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(/Ce devis contient des lignes DPGF\./);
@@ -126,7 +126,7 @@ describe("TakeoffSendDialog", () => {
     expect(dialog).toHaveTextContent("une fois la destination choisie");
     expect(dialog).not.toHaveTextContent("Lignes non comptées");
     unmount();
-    network.preview.mockResolvedValue(response({ blocked: { reason: "draft_locked", message: "Ce brouillon est en cours d’enregistrement." },
+    network.preview.mockResolvedValue(response({ blocked: { reason: "draft_locked", message: "Ce brouillon est en cours d'enregistrement." },
       estimate_lines: null }));
     render(view());
     const locked = await screen.findByRole("button", { name: "Envoyer 1 ligne dans V1" });
@@ -183,17 +183,17 @@ describe("TakeoffSendDialog — lengths two sheets both draw", () => {
     const onLinesChanged = vi.fn();
     render(view({ onLinesChanged }));
 
-    expect(await region()).toHaveTextContent("4 m · 2 lignes");
+    expect(await region()).toHaveTextContent("4 m - 2 lignes");
     fireEvent.click(within(await region()).getByRole("button", { name: "Détail" }));
     expect(within(await region()).getByRole("list", { name: "Lignes en double" })).toHaveTextContent(/12 → 9,5 ml.*1,5 → 0 ml/);
     fireEvent.click(within(await region()).getByRole("button", { name: "Compter une seule fois" }));
     expect(sendButton()).toBeDisabled();
-    await waitFor(async () => expect(await region()).toHaveTextContent("−4 m · 2 lignes comptées une seule fois"));
+    await waitFor(async () => expect(await region()).toHaveTextContent("−4 m - 2 lignes comptées une seule fois"));
     expect(network.settle).toHaveBeenCalledExactlyOnceWith(job, { fingerprint: "a".repeat(64) });
     expect(onLinesChanged).toHaveBeenCalledTimes(1);
 
     fireEvent.click(within(await region()).getByRole("button", { name: "Rétablir" }));
-    await waitFor(async () => expect(await region()).toHaveTextContent("4 m · 2 lignes"));
+    await waitFor(async () => expect(await region()).toHaveTextContent("4 m - 2 lignes"));
     expect(network.patch).toHaveBeenCalledExactlyOnceWith(job, { items: [
       { item_id: item, updated_at: "2026-12-01T00:00:00Z", fields: { quantity: 12 } },
       { item_id: whole, updated_at: "2026-12-01T00:00:01Z", fields: { is_excluded: false, exclusion_reason: null } }] });
@@ -210,23 +210,23 @@ describe("TakeoffSendDialog — lengths two sheets both draw", () => {
     network.patch.mockImplementation(async () => { preview = response({ duplicates: { ...settled, settled: [aside] } }); return { results: [{ success: true }] }; });
     render(view());
 
-    expect(await region()).toHaveTextContent(/−2,5 m · 1 ligne dont la copie n’est pas comptée telle quelle dans ce devis.*−1,5 m · 1 ligne comptée une seule fois/);
+    expect(await region()).toHaveTextContent(/−2,5 m - 1 ligne dont la copie n'est pas comptée telle quelle dans ce devis.*−1,5 m - 1 ligne comptée une seule fois/);
     expect(sendButton()).toBeDisabled();
     expect(sendButton()).toHaveAccessibleDescription("Doublons retirés mais comptés nulle part.");
-    fireEvent.click(within(await region()).getByRole("button", { name: "Rétablir", description: /n’est pas comptée/ }));
+    fireEvent.click(within(await region()).getByRole("button", { name: "Rétablir", description: /n'est pas comptée/ }));
     await waitFor(() => expect(sendButton()).toBeEnabled());
     expect(network.patch).toHaveBeenCalledExactlyOnceWith(job, { items: [
       { item_id: item, updated_at: "2026-12-01T00:00:00Z", fields: { quantity: 12 } }] });
-    expect(await region()).toHaveTextContent("−1,5 m · 1 ligne comptée une seule fois");
+    expect(await region()).toHaveTextContent("−1,5 m - 1 ligne comptée une seule fois");
   });
 
   it("names the lines already sent to look at again, without a gesture nor holding the send", async () => {
     network.preview.mockResolvedValue(response({ duplicates: { open: [], settled: [], to_check: [
       { item_id: item, designation: "Tube fictif", unit: "ml", length: 2.5, other: "« Tube fictif » (Z1)" }] } }));
     render(view());
-    expect(await region()).toHaveTextContent("2,5 m · 1 ligne d’un métré déjà envoyé à revoir");
+    expect(await region()).toHaveTextContent("2,5 m - 1 ligne d'un métré déjà envoyé à revoir");
     fireEvent.click(within(await region()).getByRole("button", { name: "Détail" }));
-    expect(within(await region()).getByRole("list", { name: "Lignes à revoir" })).toHaveTextContent("Tube fictif · comptée par « Tube fictif » (Z1)2,5 ml");
+    expect(within(await region()).getByRole("list", { name: "Lignes à revoir" })).toHaveTextContent("Tube fictif - comptée par « Tube fictif » (Z1)2,5 ml");
     expect(within(await region()).queryByRole("button", { name: /Compter|Rétablir/ })).toBeNull();
     expect(sendButton()).toBeEnabled();
   });
@@ -248,7 +248,7 @@ describe("TakeoffSendDialog — lengths two sheets both draw", () => {
       ? response({ page_proposal, duplicates: open }) : response({ page_proposal, estimate_lines: null, outcome_pending: "page_decisions" }));
     network.settle.mockResolvedValue({ job_id: job, settled_count: 2 });
     render(view());
-    const decisions = await screen.findByRole("region", { name: "Choix à faire avant l’envoi" });
+    const decisions = await screen.findByRole("region", { name: "Choix à faire avant l'envoi" });
     expect(decisions.compareDocumentPosition(await region()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Compter une seule fois" }));
     await waitFor(() => expect(network.settle).toHaveBeenCalledExactlyOnceWith(job, { fingerprint: "a".repeat(64),
@@ -257,14 +257,14 @@ describe("TakeoffSendDialog — lengths two sheets both draw", () => {
 
   it("settles them for the section chosen, and reads the preview again after a refusal", async () => {
     network.preview.mockResolvedValue(response({ duplicates: open }));
-    network.settle.mockRejectedValue(new TakeoffApiError("Le métré a changé depuis l’aperçu.", 409, null, "CONFLICT"));
+    network.settle.mockRejectedValue(new TakeoffApiError("Le métré a changé depuis l'aperçu.", 409, null, "CONFLICT"));
     render(view());
     await region();
     fireEvent.change(screen.getByRole("combobox", { name: "Section cible" }), { target: { value: "new" } });
     await waitFor(() => expect(network.preview).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByRole("button", { name: "Compter une seule fois" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Compter une seule fois" }));
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Le métré a changé depuis l’aperçu."));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Le métré a changé depuis l'aperçu."));
     expect(network.settle).toHaveBeenCalledExactlyOnceWith(job, { fingerprint: "a".repeat(64), destination: draft, section: { kind: "new" } });
     await waitFor(() => expect(network.preview).toHaveBeenCalledTimes(3));
   });

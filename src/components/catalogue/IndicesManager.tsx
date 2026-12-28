@@ -160,12 +160,12 @@ export function IndicesManager() {
 
     const parsedValue = Number(formState.index_value.replace(",", "."));
     if (!Number.isFinite(parsedValue) || parsedValue < 0) {
-      setFormError("Valeur d’indice invalide.");
+      setFormError("Valeur d'indice invalide.");
       return;
     }
 
     if (!formState.index_code.trim() || !formState.label.trim()) {
-      setFormError("Le code et le libellé de l’indice sont requis.");
+      setFormError("Le code et le libellé de l'indice sont requis.");
       return;
     }
 
@@ -197,7 +197,7 @@ export function IndicesManager() {
       closeForm();
       await loadItems();
     } catch (saveError) {
-      setFormError(userErrorMessage(saveError, "Impossible d’enregistrer l’indice.", OUTCOME_UNKNOWN_MESSAGE));
+      setFormError(userErrorMessage(saveError, "Impossible d'enregistrer l'indice.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSaving(false);
     }
@@ -205,7 +205,7 @@ export function IndicesManager() {
 
   async function onDelete(item: MaterialIndex) {
     const confirmed = await confirm({
-      title: `Supprimer l’indice ${indexCode(item)} ?`,
+      title: `Supprimer l'indice ${indexCode(item)} ?`,
       description: "Cette suppression est définitive.",
       confirmLabel: "Supprimer",
       tone: "danger",
@@ -230,7 +230,7 @@ export function IndicesManager() {
       setSuccess("Indice supprimé.");
       await loadItems();
     } catch (deleteError) {
-      setError(userErrorMessage(deleteError, "Impossible de supprimer l’indice."));
+      setError(userErrorMessage(deleteError, "Impossible de supprimer l'indice."));
     }
   }
 
@@ -265,7 +265,7 @@ export function IndicesManager() {
       );
       await loadItems();
     } catch (bulkError) {
-      setError(userErrorMessage(bulkError, "Impossible d’exécuter la mise à jour en masse."));
+      setError(userErrorMessage(bulkError, "Impossible d'exécuter la mise à jour en masse."));
     } finally {
       setIsBulkRunning(false);
     }
@@ -304,7 +304,7 @@ export function IndicesManager() {
                 <th scope="col">Code</th>
                 <th scope="col">Libellé</th>
                 <th scope="col" className="text-right">Valeur</th>
-                <th scope="col" className="whitespace-nowrap">Date d’effet</th>
+                <th scope="col" className="whitespace-nowrap">Date d&apos;effet</th>
                 <th scope="col">Source</th>
                 <th scope="col" className="w-12 text-right">
                   <span className="sr-only">Actions</span>
@@ -344,7 +344,7 @@ export function IndicesManager() {
                       <td>{item.source || <NotFilled />}</td>
                       <td className="text-right">
                         <RowActionsMenu
-                          name={`l’indice ${indexCode(item)}`}
+                          name={`l'indice ${indexCode(item)}`}
                           actions={[
                             { label: "Modifier", icon: <PencilIcon />, onSelect: () => onEdit(item) },
                             { label: "Supprimer", icon: <TrashIcon />, destructive: true, onSelect: () => void onDelete(item) },
@@ -388,7 +388,7 @@ export function IndicesManager() {
           </DialogHeader>
           <form className="grid gap-4 sm:grid-cols-2" onSubmit={onSubmit}>
             <div className="flex min-w-0 flex-col gap-2">
-              <FieldLabel htmlFor="index-code">Code de l’indice *</FieldLabel>
+              <FieldLabel htmlFor="index-code">Code de l&apos;indice *</FieldLabel>
               <Input
                 id="index-code"
                 value={formState.index_code}
@@ -423,7 +423,7 @@ export function IndicesManager() {
             </div>
 
             <div className="flex min-w-0 flex-col gap-2">
-              <FieldLabel htmlFor="index-date">Date d’effet</FieldLabel>
+              <FieldLabel htmlFor="index-date">Date d&apos;effet</FieldLabel>
               <Input
                 id="index-date"
                 type="date"
@@ -455,7 +455,7 @@ export function IndicesManager() {
 
             <DialogFooter className="sm:col-span-2">
               <Button variant="outline" onClick={closeForm} disabled={isSaving}>Annuler</Button>
-              <Button type="submit" loading={isSaving}>{editingId ? "Mettre à jour" : "Ajouter l’indice"}</Button>
+              <Button type="submit" loading={isSaving}>{editingId ? "Mettre à jour" : "Ajouter l'indice"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

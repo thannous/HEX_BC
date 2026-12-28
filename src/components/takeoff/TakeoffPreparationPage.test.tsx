@@ -153,7 +153,7 @@ beforeEach(() => {
     return success({ ...state(), retainedPlanFileIds: planFileIds ?? stored.sources.filter((source) => source.active && source.kind === "plan").map((source) => source.document_id) });
   });
   actions.profiles.mockResolvedValue(success([]));
-  actions.triageAvailability.mockResolvedValue(success({ status: "disabled", message: "Le tri des pages n’est pas activé.", model: "gpt-6-luna", max_pages: 60 }));
+  actions.triageAvailability.mockResolvedValue(success({ status: "disabled", message: "Le tri des pages n'est pas activé.", model: "gpt-6-luna", max_pages: 60 }));
 });
 afterEach(cleanup);
 
@@ -232,8 +232,8 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.click(row("Plans"));
     await user.click(row("Achats"));
     const summary = within(recap());
-    expect(summary.getByText(/Cahier.pdf · p. 2/)).toBeVisible();
-    expect(summary.getByText("Conditionnement · Barres de 3 m")).toBeVisible();
+    expect(summary.getByText(/Cahier.pdf - p. 2/)).toBeVisible();
+    expect(summary.getByText("Conditionnement - Barres de 3 m")).toBeVisible();
     await user.click(summary.getByRole("button", { name: "Modifier la pièce Cahier.pdf" }));
     expect(screen.getByRole("listitem", { name: "Cahier.pdf" })).toHaveFocus();
   });
@@ -254,8 +254,8 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(order()[0]).toBe(labels([4])[0]);
     await user.click(screen.getByRole("button", { name: "Trier par nom de plan" }));
     expect(order()).toEqual(labels(names.map((_, i) => i)));
-    await user.click(screen.getByRole("button", { name: "Niveau · Trier du sous-sol au toit" }));
-    await user.click(screen.getByRole("button", { name: "Niveau · Trier du toit au sous-sol" }));
+    await user.click(screen.getByRole("button", { name: "Niveau - Trier du sous-sol au toit" }));
+    await user.click(screen.getByRole("button", { name: "Niveau - Trier du toit au sous-sol" }));
     const descending = [5, 1, 7, 6, 3, 4, 2, 8, 0, 9];
     expect(order()).toEqual(labels(descending));
     expect(reading("Bat_SS1_Z2.pdf")).toHaveValue("reference");
@@ -407,7 +407,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(screen.queryByText("Vues à préciser")).toBeNull();
     expect(reading(plan.document_name)).toHaveValue("whole");
     await user.click(screen.getByRole("button", { name: "Type à valider" }));
-    expect(screen.getByText("Type proposé · Plan de coupe")).toBeVisible();
+    expect(screen.getByText("Type proposé - Plan de coupe")).toBeVisible();
     await user.click(screen.getByRole("button", { name: /^Valider le type/ }));
     await waitFor(() => expect(stored.sources[0].reviewed_views).toEqual([{ page: 1, kind: "coupe" }]));
     await user.click(screen.getByRole("button", { name: /^Corriger le type/ }));
@@ -433,7 +433,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
     await user.click(screen.getByRole("button", { name: "Vues à préciser" }));
-    const warning = /vous remplacez l’échelle de cette page/;
+    const warning = /vous remplacez l'échelle de cette page/;
     expect(within(await screen.findByRole("dialog")).queryByText(warning)).toBeNull();
     await user.selectOptions(reviewPage(), "2");
     expect(await screen.findByText(warning)).toBeVisible();
@@ -451,7 +451,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.click(review());
     await user.selectOptions(reviewPage(), "2");
     const dialog = within(await screen.findByRole("dialog", { name: "Préparation du plan" }));
-    expect(dialog.getByText(/Atelier.pdf · page 2/)).toBeVisible();
+    expect(dialog.getByText(/Atelier.pdf - page 2/)).toBeVisible();
     await user.click(toList());
     await user.click(step("Vérifier et lancer"));
     expect(row("Plans")).toHaveTextContent("2 pages à vérifier");
@@ -530,10 +530,10 @@ describe("TakeoffPreparationPanel as a page", () => {
     const plans = within(within(openStep()).getByRole("list", { name: "Plans à lire" }));
     expect(plans.getAllByRole("listitem")).toHaveLength(3);
     expect(reading(SOURCE.document_name)).toHaveValue("zone");
-    const open = () => screen.getByRole("button", { name: "Voir le plan " + SOURCE.document_name + " — page 1" });
+    const open = () => screen.getByRole("button", { name: "Voir le plan " + SOURCE.document_name + " - page 1" });
     await user.click(open());
     const row = within(await screen.findByRole("dialog"));
-    expect(row.getByText("Atelier · p. 1")).toBeVisible();
+    expect(row.getByText("Atelier - p. 1")).toBeVisible();
     expect(row.getByText("Tracé enregistré")).toBeVisible();
     await user.click(row.getByRole("button", { name: "Retirer le tracé de Atelier, page 1" }));
     expect(row.getByText("La page 1 sera mesurée en entier.")).toBeVisible();
@@ -548,7 +548,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.click(screen.getByRole("button", { name: "Vérification" }));
     const schema = within(screen.getByRole("dialog"));
     expect(schema.getAllByText(/Synoptique/)[0]).toBeVisible();
-    expect(schema.getByText("Recoupement · sans comptage autonome")).toBeVisible();
+    expect(schema.getByText("Recoupement - sans comptage autonome")).toBeVisible();
     await user.click(toList());
     expect(screen.queryByRole("button", { name: /^Délimiter sur le plan/ })).toBeNull();
     await user.selectOptions(reading(SOURCE.document_name), "whole");
@@ -622,7 +622,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
-    await user.click(screen.getByRole("button", { name: "Proposer les rôles avec l’IA" }));
+    await user.click(screen.getByRole("button", { name: "Proposer les rôles avec l'IA" }));
     const first = () => screen.getByRole("combobox", { name: `Suggestion IA pour ${SOURCE.document_name}` });
     await user.selectOptions(first(), "zone");
     await user.click(screen.getByRole("button", { name: `Appliquer la suggestion de ${SECOND_PLAN.document_name}` }));
@@ -656,7 +656,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await steps();
     await user.click(step("Plans et périmètre"));
     const second = () => reading(SECOND_PLAN.document_name);
-    const ask = () => screen.getByRole("button", { name: "Proposer les rôles avec l’IA" });
+    const ask = () => screen.getByRole("button", { name: "Proposer les rôles avec l'IA" });
     expect(actions.assist).not.toHaveBeenCalled();
     await user.click(ask());
     expect(actions.assist).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 6, briefReview: { documentIds: ["plan-1", "plan-2"], sourceFingerprint: "files-a", briefUpdatedAt: "2026-12-01T00:00:00Z", instruction: stored.scope.instruction } });
@@ -738,9 +738,9 @@ describe("TakeoffPreparationPanel as a page", () => {
     await steps();
     await user.click(step("Vérifier et lancer"));
     const summary = within(recap());
-    expect(summary.getByText("Devis").nextElementSibling).toHaveTextContent("Aucun lié · destinataire choisi à l’envoi");
+    expect(summary.getByText("Devis").nextElementSibling).toHaveTextContent("Aucun lié - destinataire choisi à l'envoi");
     expect(summary.queryByRole("button", { name: /^Devis / })).toBeNull();
-    const folded = summary.getAllByRole("button", { expanded: false }).filter((button) => button.textContent !== "Ouvrir l’assistant");
+    const folded = summary.getAllByRole("button", { expanded: false }).filter((button) => button.textContent !== "Ouvrir l'assistant");
     expect(folded.length).toBeGreaterThan(2);
     for (const button of folded) {
       await user.click(button);
@@ -775,9 +775,9 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(step("Vérifier et lancer")).toHaveAccessibleDescription(expect.stringContaining("À compléter"));
     expect(within(recap()).getByText("Plans").nextElementSibling).toHaveTextContent("1 plan");
     // The estimate is said once: none linked, the receiving one chosen at the send.
-    expect(within(recap()).getByText("Devis").nextElementSibling).toHaveTextContent("Aucun lié · destinataire choisi à l’envoi");
+    expect(within(recap()).getByText("Devis").nextElementSibling).toHaveTextContent("Aucun lié - destinataire choisi à l'envoi");
     expect(screen.queryByText("Réglages du métré")).toBeNull();
-    expect(screen.queryByText(/Le métré lit ces plans|1 plan · Tout mesurer/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Le métré lit ces plans|1 plan - Tout mesurer/)).not.toBeInTheDocument();
     expect(recapConfirmation().closest("label")?.nextElementSibling).toContainElement(launch());
 
     await user.click(recapConfirmation());
@@ -810,7 +810,7 @@ describe("TakeoffPreparationPanel as a page", () => {
   });
 
   it("keeps a whole plan ready while the brief cannot read its launch choices", async () => {
-    const notice = "L’état du métré de cette affaire n’est pas encore connu.";
+    const notice = "L'état du métré de cette affaire n'est pas encore connu.";
     const brief = { notice: null, onReload: vi.fn(), onLaunch: vi.fn() };
     const user = userEvent.setup();
     const { rerender } = render(<TakeoffPreparationPanel {...props} briefConfirmation={brief} launchDisabled launchNotice={notice} />);
@@ -885,10 +885,10 @@ describe("TakeoffPreparationPanel as a page", () => {
     await steps();
     await user.click(step("Postes et mesures"));
     expect(advancedRow()).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("checkbox", { name: "Préparer les quantités d’achat", hidden: true })).not.toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Préparer les quantités d'achat", hidden: true })).not.toBeVisible();
 
     await user.click(advancedRow());
-    await user.click(screen.getByRole("checkbox", { name: "Préparer les quantités d’achat" }));
+    await user.click(screen.getByRole("checkbox", { name: "Préparer les quantités d'achat" }));
     expect(screen.getByRole("group", { name: /Conventions d.achat/ })).toBeVisible();
     expect(step("Postes et mesures")).toHaveAccessibleDescription(expect.stringContaining("À compléter"));
     await user.click(step("Vérifier et lancer"));
@@ -933,9 +933,9 @@ describe("TakeoffPreparationPanel as a page", () => {
     await steps();
     await userEvent.setup().click(step("Postes et mesures"));
     const scale = within(screen.getByRole("group", { name: "Échelles des plans" }));
-    expect(scale.getByText("1 document retenu · 1 échelle à vérifier")).toBeVisible();
-    expect(scale.getByText(/p. 2-3 · Coupe · contrôle des niveaux/)).toBeVisible();
-    expect(scale.queryByText(/Détail · contrôle/)).toBeNull();
+    expect(scale.getByText("1 document retenu - 1 échelle à vérifier")).toBeVisible();
+    expect(scale.getByText(/p. 2-3 - Coupe - contrôle des niveaux/)).toBeVisible();
+    expect(scale.queryByText(/Détail - contrôle/)).toBeNull();
     expect(scale.queryByText(SECOND_PLAN.document_name)).toBeNull();
     expect(scale.getByRole("button", { name: "Lire les échelles" })).toBeEnabled();
   });
@@ -947,7 +947,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.click(step("Postes et mesures"));
     // « Tout mesurer » offers the scale without a basis to choose; counts alone need none.
     const offered = screen.getByRole("group", { name: "Échelles des plans" });
-    expect(within(offered).getByRole("button", { name: /^Vérifier · .*page 1$/ })).toBeVisible();
+    expect(within(offered).getByRole("button", { name: /^Vérifier - .*page 1$/ })).toBeVisible();
     expect(within(offered).queryByRole("combobox", { name: "Base de mesure" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /Choisir les mesures/ }));
@@ -956,8 +956,8 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.click(screen.getByRole("checkbox", { name: "Mesurer les longueurs" }));
     const scale = screen.getByRole("group", { name: "Échelles des plans" });
     expect(within(scale).getByRole("button", { name: "Lire les échelles" })).toBeVisible();
-    expect(within(scale).queryByText("Vérifier l’échelle sur une page")).toBeNull();
-    expect(within(scale).getAllByRole("button", { name: /^Vérifier ·/ })).toHaveLength(1);
+    expect(within(scale).queryByText("Vérifier l'échelle sur une page")).toBeNull();
+    expect(within(scale).getAllByRole("button", { name: /^Vérifier -/ })).toHaveLength(1);
     expect(screen.queryByText(/référence et une distance de calibration/)).not.toBeInTheDocument();
     await user.click(within(scale).getByRole("button", { name: /Méthode de mesure/ }));
     await user.selectOptions(within(scale).getByRole("combobox", { name: "Base de mesure" }), "calibrated");
@@ -1005,15 +1005,15 @@ describe("TakeoffPreparationPanel as a page", () => {
     await steps();
     await user.click(step("Postes et mesures"));
     const scale = screen.getByRole("group", { name: "Échelles des plans" });
-    await user.click(within(scale).getByRole("button", { name: /^Vérifier · .*page 2$/ }));
-    const check = within(await screen.findByRole("dialog", { name: "Vérifier l’échelle du plan" }));
+    await user.click(within(scale).getByRole("button", { name: /^Vérifier - .*page 2$/ }));
+    const check = within(await screen.findByRole("dialog", { name: "Vérifier l'échelle du plan" }));
     await user.click(check.getByRole("button", { name: "Cote connue" }));
     await user.type(check.getByRole("textbox", { name: "Échelle indiquée sur le plan (facultatif)" }), "100");
     await user.click(check.getByRole("button", { name: "Pointer la cote d’essai" }));
     await user.type(check.getByRole("textbox", { name: "Longueur réelle de la référence" }), "1");
     await user.click(check.getByRole("button", { name: "Retenir cette échelle" }));
 
-    expect(within(scale).getByRole("button", { name: /^Retenue · .*page 2$/ })).toBeVisible();
+    expect(within(scale).getByRole("button", { name: /^Retenue - .*page 2$/ })).toBeVisible();
     expect(within(scale).getByText("1/100")).toBeVisible();
     await user.click(step("Vérifier et lancer"));
     await waitFor(() => expect((actions.save.mock.lastCall?.[0].draft as TakeoffPreparation | undefined)?.sources[0].sheet_scales).toEqual({
@@ -1022,8 +1022,8 @@ describe("TakeoffPreparationPanel as a page", () => {
     }));
     const saved = actions.save.mock.lastCall![0].draft as TakeoffPreparation;
     await user.click(within(recap()).getByRole("button", { name: /Échelles des feuilles/ }));
-    expect(screen.getByText("p. 1 · 1/50 · Cartouche et format")).toBeVisible();
-    expect(screen.getByText("p. 2 · 1/100 · Confirmation manuelle")).toBeVisible();
+    expect(screen.getByText("p. 1 - 1/50 - Cartouche et format")).toBeVisible();
+    expect(screen.getByText("p. 2 - 1/100 - Confirmation manuelle")).toBeVisible();
     // The server reads a sheet's retained ratio on these bases only.
     expect(saved.conventions.measurement_basis).toBe("dimensioned");
     // A ratio changes what the launch reads: the recap is confirmed again.
@@ -1039,12 +1039,12 @@ describe("TakeoffPreparationPanel as a page", () => {
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
     await user.click(step("Postes et mesures"));
-    const open = () => user.click(screen.getByRole("button", { name: /^Retenue · .*page 2$/ }));
+    const open = () => user.click(screen.getByRole("button", { name: /^Retenue - .*page 2$/ }));
     await open();
     await user.click(await screen.findByText("Lire les deux vues"));
     expect(screen.getByRole("button", { name: "Cartouche" })).toBeDisabled();
     await user.click(screen.getByText("Retenir les vues"));
-    expect(await screen.findByText("1/25 · 1/50")).toBeVisible();
+    expect(await screen.findByText("1/25 - 1/50")).toBeVisible();
     await user.click(step("Vérifier et lancer"));
     await waitFor(() => {
       const saved = (actions.save.mock.lastCall?.[0].draft as TakeoffPreparation | undefined)?.sources[0];
@@ -1056,8 +1056,8 @@ describe("TakeoffPreparationPanel as a page", () => {
     await open();
     await user.click(await screen.findByText("Retirer les vues de cette page"));
     await user.click(screen.getByRole("button", { name: "Retirer les vues" }));
-    expect(await screen.findByRole("button", { name: /^Vérifier · .*page 2$/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: /^Retenue · .*page 1$/ })).toBeVisible();
+    expect(await screen.findByRole("button", { name: /^Vérifier - .*page 2$/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Retenue - .*page 1$/ })).toBeVisible();
   });
 
   it("leads from calibration to the plan and page selection, then offers point picking", async () => {
@@ -1084,7 +1084,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.type(pages, "2");
     await user.click(step("Postes et mesures"));
 
-    expect(screen.getByRole("button", { name: /^Vérifier · .*page 2$/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Vérifier - .*page 2$/ })).toBeEnabled();
   });
 
   it("links the revision blocker to the plans and requires reconfirmation after resolving it", async () => {
@@ -1104,7 +1104,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.click(within(missing()).getByRole("button"));
     expect(step("Plans et périmètre")).toHaveAttribute("aria-current", "step");
     expect(reading(SOURCE.document_name).closest("li")).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Garder l’indice A" }));
+    await user.click(screen.getByRole("button", { name: "Garder l'indice A" }));
     // The documents are settled; their confirmation is the recap's, on the last step.
     expect(step("Plans et périmètre")).toHaveAccessibleDescription(expect.stringContaining("Prêt"));
     expect(screen.queryByRole("list", { name: "Pour lancer le métré" })).not.toBeInTheDocument();
@@ -1158,7 +1158,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(alert).toHaveTextContent(/L.enregistrement a échoué/);
     expect(openStep()).toContainElement(alert);
     expect(screen.getByRole("button", { name: "Reprendre la dernière préparation" })).toBeVisible();
-    expect(screen.getByText("Échec de l’enregistrement")).toBeVisible();
+    expect(screen.getByText("Échec de l'enregistrement")).toBeVisible();
     expect(screen.getByRole("button", { name: "Enregistrer maintenant" })).toBeEnabled();
   });
 
@@ -1196,7 +1196,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await waitFor(() => expect(actions.confirm).toHaveBeenCalled());
     // Until the launch settles, every step still opens and reads, and none of its fields can change what it confirms;
     // what only reads (a plan's preview) stays usable, as before the steps.
-    const reads = /^(Retour|Continuer|Voir le plan .*|Préparer .*|Échelle de .*|Plan|.* à vérifier|.* vérifiés?|Passer en revue|Recherche et filtres des plans|Choisir le parcours de revue|Trier par nom de plan|Niveau · Trier du toit au sous-sol|Niveau · Trier du sous-sol au toit|Ignoré|Non revu|Type à valider|Modifier .*|Choisir les pages.*|Plan · Méthode de lecture de .*|Tout déplier)$/;
+    const reads = /^(Retour|Continuer|Voir le plan .*|Préparer .*|Échelle de .*|Plan|.* à vérifier|.* vérifiés?|Passer en revue|Recherche et filtres des plans|Choisir le parcours de revue|Trier par nom de plan|Niveau - Trier du toit au sous-sol|Niveau - Trier du sous-sol au toit|Ignoré|Non revu|Type à valider|Modifier .*|Choisir les pages.*|Plan · Méthode de lecture de .*|Tout déplier)$/;
     for (const title of ["Plans et périmètre", "Postes et mesures", "Vérifier et lancer"]) {
       await user.click(step(title));
       const shown = openStep();
@@ -1317,7 +1317,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
-    await user.click(screen.getByText("Ouvrir l’assistant"));
+    await user.click(screen.getByText("Ouvrir l'assistant"));
     await user.click(screen.getByRole("button", { name: "Proposer un cadrage" }));
     await user.click(await screen.findByRole("button", { name: "Voir la prochaine étape proposée" }));
     expect(step("Postes et mesures")).toHaveAttribute("aria-current", "step");
@@ -1335,7 +1335,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
-    await user.click(screen.getByText("Ouvrir l’assistant"));
+    await user.click(screen.getByText("Ouvrir l'assistant"));
     const assistance = screen.getByRole("region", { name: "Assistance au cadrage" });
     const guidance = within(assistance).getByRole("textbox", { name: "Consigne pour le métré" });
     await user.type(guidance, instruction);
@@ -1349,7 +1349,7 @@ describe("TakeoffPreparationPanel as a page", () => {
 
     await user.type(guidance, " Hors sous-sol.");
     expect(within(assistance).queryByRole("button", { name: "Ajouter « Locaux techniques »" })).not.toBeInTheDocument();
-    expect(within(assistance).getByText("Consigne ou cadrage modifié : relancez l’analyse.")).toBeVisible();
+    expect(within(assistance).getByText("Consigne ou cadrage modifié : relancez l'analyse.")).toBeVisible();
     await user.clear(guidance);
     await user.type(guidance, instruction);
     await user.click(within(assistance).getByRole("button", { name: "Ajouter « Locaux techniques »" }));
@@ -1371,14 +1371,14 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
-    await user.click(screen.getByText("Ouvrir l’assistant"));
+    await user.click(screen.getByText("Ouvrir l'assistant"));
     const assistance = screen.getByRole("region", { name: "Assistance au cadrage" });
     expect(within(assistance).getByText("Certaines exclusions ne sont pas transmises au lecteur de plans.")).toBeVisible();
     await user.type(within(assistance).getByRole("textbox", { name: "Consigne pour le métré" }), "Exclure les locaux techniques.");
     await user.click(within(assistance).getByRole("button", { name: "Analyser la consigne" }));
     const line = await within(assistance).findByText(unavailable, { exact: false });
     expect(within(line).getByRole("link", { name: "Mon profil" })).toHaveAttribute("href", "/dashboard/profile");
-    expect(within(assistance).queryByText(/indisponible|n’a pas été analysée/)).not.toBeInTheDocument();
+    expect(within(assistance).queryByText(/indisponible|n'a pas été analysée/)).not.toBeInTheDocument();
     expect(within(assistance).queryByText(/^Via /)).not.toBeInTheDocument();
 
     await user.click(within(assistance).getByRole("button", { name: "Ajouter une exclusion" }));
@@ -1463,7 +1463,7 @@ describe("TakeoffPreparationPanel as a page, paying with the member's API key", 
     fireEvent.click(step("Vérifier et lancer"));
     const launch = () => screen.getByRole("button", { name: "Lancer le métré" });
     fireEvent.click(launch());
-    expect(await screen.findByText(/Aucun métré n’a été lancé/)).toBeVisible();
+    expect(await screen.findByText(/Aucun métré n'a été lancé/)).toBeVisible();
     expect(actions.confirm).not.toHaveBeenCalled();
     await waitFor(() => expect(launch()).toBeEnabled());
     fireEvent.click(launch());
@@ -1477,9 +1477,9 @@ describe("TakeoffPreparationPanel as a page, paying with the member's API key", 
     render(<TakeoffPreparationPanel {...props} onLaunch={onLaunch} />);
     await steps();
     fireEvent.click(step("Vérifier et lancer"));
-    expect(await screen.findByText(/Forfait ChatGPT ·/)).toBeVisible();
+    expect(await screen.findByText(/Forfait ChatGPT -/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Lancer le métré" }));
-    expect(await screen.findByText(/Aucun métré n’a été lancé/)).toBeVisible();
+    expect(await screen.findByText(/Aucun métré n'a été lancé/)).toBeVisible();
     expect(await screen.findByText(/Plafond de 23/)).toBeVisible();
     expect(actions.confirm).not.toHaveBeenCalled();
     expect(onLaunch).not.toHaveBeenCalled();
@@ -1495,7 +1495,7 @@ describe("TakeoffPreparationPanel as a page, paying with the member's API key", 
     fireEvent.click(row("Réglages IA"));
     fireEvent.click(within(recap()).getByRole("link", { name: /Mon profil/ }));
     fireEvent.focus(window);
-    await waitFor(() => expect(recap()).toHaveTextContent("Forfait ChatGPT ·"));
+    await waitFor(() => expect(recap()).toHaveTextContent("Forfait ChatGPT -"));
     expect(recap()).not.toHaveTextContent("Plafond de 23");
     fireEvent.focus(window);
     expect(readPayment).toHaveBeenCalledTimes(2);
@@ -1522,7 +1522,7 @@ describe("TakeoffPreparationPanel as a page, paying with the member's API key", 
     expect(launch).toBeDisabled();
     expect(input).toHaveAttribute("aria-invalid", "true");
     change("30");
-    expect(screen.getByText(/La limite de l’entreprise/)).toBeVisible();
+    expect(screen.getByText(/La limite de l'entreprise/)).toBeVisible();
     expect(launch).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Rétablir 5,00 €" }));
     expect(input).toHaveValue("5,00");
@@ -1545,8 +1545,8 @@ describe("TakeoffPreparationPanel as a page, paying with the member's API key", 
     const launchBar = within(await screen.findByRole("region", { name: "Lancement" }));
     const ai = row("Réglages IA");
     expect(ai).toHaveAttribute("aria-expanded", "false");
-    expect(ai).toHaveTextContent("Clé API OpenAI · gpt-6.1-sol · Effort moyen · Plafond de 23,11 € (25,00 $ US)");
-    const assistant = launchBar.getByRole("button", { name: "Ouvrir l’assistant" });
+    expect(ai).toHaveTextContent("Clé API OpenAI - gpt-6.1-sol - Effort moyen - Plafond de 23,11 € (25,00 $ US)");
+    const assistant = launchBar.getByRole("button", { name: "Ouvrir l'assistant" });
     expect(assistant.closest('[data-slot="disclosure"]')?.nextElementSibling).toContainElement(recapConfirmation());
     fireEvent.click(ai);
     expect(screen.getByRole("textbox", { name: /Plafond pour ce métré/ })).toHaveValue("23,11");
@@ -1700,12 +1700,12 @@ describe("TakeoffPreparationPanel as a page, its points to clarify", () => {
     expect(step("Postes et mesures")).toHaveAccessibleDescription(expect.stringContaining("2 points ouverts sur 2"));
     await user.click(step("Postes et mesures"));
     const point = within(screen.getByRole("group", { name: "Hauteur sous plafond ?" }));
-    expect(point.getByText(/Ajouté par vous · Plan plomberie R\+1\.pdf, page 1/)).toBeVisible();
+    expect(point.getByText(/Ajouté par vous - Plan plomberie R\+1\.pdf, page 1/)).toBeVisible();
     expect(point.getByRole("button", { name: /^Voir le plan Plan plomberie R\+1\.pdf/ })).toBeVisible();
     // A point whose answer is required cannot be kept in reserve.
     expect(within(screen.getByRole("group", { name: "Décision pour Gaine technique au R+1 ?" })).queryByRole("button", { name: "Garder en réserve" }))
       .not.toBeInTheDocument();
-    expect(screen.getByText(/Proposé par l’assistance/)).toBeVisible();
+    expect(screen.getByText(/Proposé par l'assistance/)).toBeVisible();
 
     const decisions = within(point.getByRole("group", { name: "Décision pour Hauteur sous plafond ?" }));
     await user.click(decisions.getByRole("button", { name: "Garder en réserve" }));
@@ -1718,7 +1718,7 @@ describe("TakeoffPreparationPanel as a page, its points to clarify", () => {
     expect(step("Postes et mesures")).toHaveAccessibleDescription(expect.stringContaining("1 point ouvert sur 2"));
     await waitFor(() => expect(stored.unknowns[0]).toMatchObject({ status: "accepted", answer: "2,50 m", responsible: "Bureau d’études" }));
     await user.click(step("Vérifier et lancer"));
-    expect(within(recap()).getByText("Points").nextElementSibling).toHaveTextContent("1 réserve · 1 ouvert");
+    expect(within(recap()).getByText("Points").nextElementSibling).toHaveTextContent("1 réserve - 1 ouvert");
     await user.click(step("Postes et mesures"));
     // Choosing the decision shown again reopens the point.
     await user.click(decisions.getByRole("button", { name: "Garder en réserve" }));
@@ -1893,7 +1893,7 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     expect(screen.getByRole("heading", { name: "Postes à mesurer" })).toBeVisible();
     const shown = within(openStep());
     expect(shown.queryByRole("radio", { name: /^Métré automatique/ })).toBeNull();
-    expect(shown.getByText(/la correspondance des colonnes n’est pas validée/)).toBeVisible();
+    expect(shown.getByText(/la correspondance des colonnes n'est pas validée/)).toBeVisible();
     expect(shown.getByRole("link", { name: "Ouvrir le dossier" })).toBeVisible();
     expect(shown.getByText("Proposée depuis les plans")).toBeVisible();
     expect(shown.getByText("Un gabarit")).toBeVisible();
@@ -1909,7 +1909,7 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     await steps();
     await waitFor(() => expect(step("Postes et mesures")).toHaveAccessibleDescription(expect.stringContaining("Prêt")));
     await validatePreparation(user);
-    expect(within(recap()).getByText("Postes").nextElementSibling).toHaveTextContent("DPGF « DPGF lot 13.xlsx » · 42 postes");
+    expect(within(recap()).getByText("Postes").nextElementSibling).toHaveTextContent("DPGF « DPGF lot 13.xlsx » - 42 postes");
     expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
     await user.click(step("Postes et mesures"));
     expect(within(openStep()).getByRole("link", { name: "Voir la liste" })).toHaveAttribute("href", `/dashboard/affaires/${PROJECT_ID}/takeoff?postes=liste#postes-a-mesurer`);
@@ -1943,7 +1943,7 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
 
   it("holds the launch when the list cannot be read, and reads it again on demand", async () => {
     readItemList.mockReset()
-      .mockResolvedValueOnce({ ok: false, error: { status: 503, code: "TAKEOFF_UNAVAILABLE", message: "La liste des postes n’a pas pu être lue.", retryable: true } })
+      .mockResolvedValueOnce({ ok: false, error: { status: 503, code: "TAKEOFF_UNAVAILABLE", message: "La liste des postes n'a pas pu être lue.", retryable: true } })
       .mockResolvedValue(success({ ...LIST, ready: true, current: { origin: "Saisie à la main", revision: 1, itemCount: 3 } }));
     const user = userEvent.setup();
     renderFresh(<TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} />);
@@ -1951,11 +1951,11 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     await validatePreparation(user);
     await waitFor(() => expect(within(missing()).getByRole("button", { name: "Relisez la liste des postes." })).toBeVisible());
     expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
-    expect(within(openStep()).getByText("La liste des postes n’a pas pu être lue.")).toBeVisible();
+    expect(within(openStep()).getByText("La liste des postes n'a pas pu être lue.")).toBeVisible();
 
     await user.click(within(openStep()).getByRole("button", { name: "Relire la liste des postes" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled());
-    expect(screen.queryByText("La liste des postes n’a pas pu être lue.")).not.toBeInTheDocument();
+    expect(screen.queryByText("La liste des postes n'a pas pu être lue.")).not.toBeInTheDocument();
   });
 
   it("reads the step again when a list is applied from the page", async () => {
@@ -2009,7 +2009,7 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     expect(within(openStep()).queryByText(/Liste retenue/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Réseaux de Camille/)).not.toBeInTheDocument();
     // The one reason that holds both ways is said once.
-    expect(within(openStep()).getAllByText("Réservé à qui peut modifier la liste des postes de l’affaire.")).toHaveLength(1);
+    expect(within(openStep()).getAllByText("Réservé à qui peut modifier la liste des postes de l'affaire.")).toHaveLength(1);
   });
 
   it("keeps all three steps where no launch reads a list", async () => {
@@ -2032,7 +2032,7 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     readItemList.mockReset().mockResolvedValue(success(LIST));
     const user = userEvent.setup();
     renderFresh(<TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} launchDisabled
-      launchNotice="Le métré de l’affaire n’a pas encore démarré : il reprendra vos options à son démarrage."
+      launchNotice="Le métré de l'affaire n'a pas encore démarré : il reprendra vos options à son démarrage."
       launchWaiting={{ label: "En attente", itemList: true, reason: null }} />);
     await steps();
     expect(step("Vérifier et lancer")).toHaveAccessibleDescription(expect.stringContaining("En attente"));
@@ -2047,7 +2047,7 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
 
   // « Annuler ce lancement » is said beside why the launch is held, from every step; never once the launch is offered.
   it("offers the cancel of a launch that waits beside why it waits, whatever the step", async () => {
-    const notice = "Le métré de l’affaire n’a pas encore démarré : il reprendra vos options à son démarrage.";
+    const notice = "Le métré de l'affaire n'a pas encore démarré : il reprendra vos options à son démarrage.";
     const cancel = <button type="button">Annuler ce lancement</button>;
     const user = userEvent.setup();
     const { rerender } = renderFresh(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} launchDisabled launchNotice={notice}
@@ -2070,10 +2070,10 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     const stop = <button type="button">Arrêter le reste du métré</button>;
     const user = userEvent.setup();
     renderFresh(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} launchDisabled
-      launchNotice="Une analyse de l’affaire est en cours : vos options s’appliqueront à la prochaine analyse."
+      launchNotice="Une analyse de l'affaire est en cours : vos options s'appliqueront à la prochaine analyse."
       launchWaiting={{ label: "En cours", itemList: false, reason: null, running: { progress: "11 plans à lire", stop } }} />);
     await steps();
-    expect(screen.getByText(/^Métré en cours · 11 plans à lire\. Les changements faits ici serviront au prochain lancement\.$/)).toBeVisible();
+    expect(screen.getByText(/^Métré en cours - 11 plans à lire\. Les changements faits ici serviront au prochain lancement\.$/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Arrêter le reste du métré" })).toBeVisible();
     expect(step("Vérifier et lancer")).toHaveAccessibleDescription(expect.stringContaining("En cours"));
     await user.click(step("Vérifier et lancer"));

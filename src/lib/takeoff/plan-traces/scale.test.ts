@@ -36,7 +36,7 @@ const calibrated = (checks: CalibrationCheck[], multiple = true): Scale => ({
 const zoned: Scale = {
   ...base, status: "zoned", denominator: null, reason: null,
   zones: [
-    { title: "Plan d’ensemble", bounds_pt: null, denominator: 100, status: "verified", cotes: [] },
+    { title: "Plan d'ensemble", bounds_pt: null, denominator: 100, status: "verified", cotes: [] },
     { title: "Détail A", bounds_pt: { x0: 800, y0: 100, x1: 1100, y1: 400 }, denominator: 20, status: "verified", cotes: [] },
     { title: "Détail B", bounds_pt: { x0: 800, y0: 450, x1: 1100, y1: 800 }, denominator: 25, status: "no_dimension", cotes: [] },
   ],
@@ -59,7 +59,7 @@ describe("a page whose reading gives a usable scale", () => {
   it("measures with a verified page's scale, and says where it comes from", () => {
     const scale = answer(base, run([100, 100], [500, 100]));
     expect(scale).toEqual({ usable: true, denominator: 50, provenance: { kind: "page", status: "verified" } });
-    expect(planTraceScaleLabel(scale as Extract<typeof scale, { usable: true }>)).toBe("page vérifiée · 1/50");
+    expect(planTraceScaleLabel(scale as Extract<typeof scale, { usable: true }>)).toBe("page vérifiée - 1/50");
   });
 
   it("measures inside a zone whose cote was checked on a calibrated page of several scales", () => {
@@ -101,7 +101,7 @@ describe("every refusal says what to do", () => {
 
   it("refuses a tracé that crosses two views of different scales", () => {
     expect(answer(zoned, run([600, 150], [900, 150]))).toEqual({ usable: false, reason: "crosses_zones",
-      sentence: "Ce tracé traverse deux zones d’échelles différentes : mesurez chaque portion dans sa zone." });
+      sentence: "Ce tracé traverse deux zones d'échelles différentes : mesurez chaque portion dans sa zone." });
   });
 
   it("refuses a tracé in a view whose scale no cote verified", () => {
@@ -137,7 +137,7 @@ describe("a scale posed by hand", () => {
     const scale = answer(null, run([100, 100], [500, 100]), hand);
     expect(scale).toMatchObject({ usable: true, provenance: { kind: "hand" } });
     expect((scale as { denominator: number }).denominator).toBeCloseTo(50, 9);
-    expect(planTraceScaleLabel(scale as Extract<typeof scale, { usable: true }>)).toBe("échelle posée à la main · 1/50");
+    expect(planTraceScaleLabel(scale as Extract<typeof scale, { usable: true }>)).toBe("échelle posée à la main - 1/50");
     expect(answer({ ...base, status: "format" }, run([100, 100], [500, 100]), hand)).toMatchObject({ provenance: { kind: "hand" } });
   });
 
@@ -195,17 +195,17 @@ describe("the cartouche's ratio posed as the page's hand scale", () => {
         const back = handScaleDenominator(posed!, sheet) as { denominator: number };
         expect(Math.abs(back.denominator - denominator) / denominator, where).toBeLessThan(1e-12);
         expect(planTraceScaleLabel({ usable: true, denominator: back.denominator, provenance: { kind: "hand" } }), where)
-          .toBe(`échelle posée à la main · 1/${String(denominator).replace(".", ",")}`);
+          .toBe(`échelle posée à la main - 1/${String(denominator).replace(".", ",")}`);
       }
     }
   });
 
   it("reads a ratio a float's rounding away from a whole number as that number, and keeps a real decimal", () => {
     const label = (denominator: number) => planTraceScaleLabel({ usable: true, denominator, provenance: { kind: "hand" } });
-    expect(label(124.99999999999999)).toBe("échelle posée à la main · 1/125");
-    expect(label(50.00000000000001)).toBe("échelle posée à la main · 1/50");
-    expect(label(52.34)).toBe("échelle posée à la main · 1/52,3");
-    expect(label(49.99)).toBe("échelle posée à la main · 1/50,0");
+    expect(label(124.99999999999999)).toBe("échelle posée à la main - 1/125");
+    expect(label(50.00000000000001)).toBe("échelle posée à la main - 1/50");
+    expect(label(52.34)).toBe("échelle posée à la main - 1/52,3");
+    expect(label(49.99)).toBe("échelle posée à la main - 1/50,0");
   });
 
   it("lays it on the page's horizontal middle axis, inside the page, as long as a dimension pointed must be", () => {
@@ -252,7 +252,7 @@ describe("the cartouche's ratio posed as the page's hand scale", () => {
     expect(offer).toMatchObject({ denominator: 50, ratio: "1/50" });
     const scale = answer(unverified, run([100, 100], [300, 100]), offer!.hand);
     expect(scale).toEqual({ usable: true, denominator: 50, provenance: { kind: "hand" } });
-    expect(planTraceScaleLabel(scale as Extract<typeof scale, { usable: true }>)).toBe("échelle posée à la main · 1/50");
+    expect(planTraceScaleLabel(scale as Extract<typeof scale, { usable: true }>)).toBe("échelle posée à la main - 1/50");
     // 200 points of paper at 1/50: 3,53 m.
     expect(planTraceValue(run([100, 100], [300, 100]), { scale: unverified, hand: offer!.hand, size })).toMatchObject({ metres: (200 * MM_PER_POINT * 50) / 1000 });
     expect(cartoucheHandScale({ ...unverified, cartouche: { denominator: 2.5, text: "1/2,5", labelled: true } }, size)?.ratio).toBe("1/2,5");

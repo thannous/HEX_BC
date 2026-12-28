@@ -33,7 +33,7 @@ async function multiPostePlanPdf() {
 
 describe("Calques du plan multi-postes", () => {
   test(
-    "CALQUES01 affiche les calques multi-postes et les pièces mesurées en lecture seule, filtre/isole un poste voisin et l’ouvre sur la même feuille",
+    "CALQUES01 affiche les calques multi-postes et les pièces mesurées en lecture seule, filtre/isole un poste voisin et l'ouvre sur la même feuille",
     { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 },
     async ({ ui }) => {
       const { app, army } = ui;
@@ -264,7 +264,7 @@ describe("Calques du plan multi-postes", () => {
       await expect(
         ui.locator(`[data-testid="plan-layers-overlay"] [data-room-id="${roomItemId}"][data-layer-kind="room"]`),
       ).toHaveCount(1);
-      await expect(overlay).toContainText("Séjour · Parquet");
+      await expect(overlay).toContainText("Séjour - Parquet");
 
       // Toggle « Longueurs » off -> Peinture murale disappears while Carrelage sol stays.
       await panel.getByRole("checkbox", "Longueurs", exact).click();

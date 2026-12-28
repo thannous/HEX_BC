@@ -112,7 +112,7 @@ describe("a DPGF part whose share per page is unknown (a policy applied before D
   it("is never cut by replacing one of its pages: the line names itself and its ways out, and replacing is not recommended", () => {
     const resolution = resolveConfirmation(data, initialConfirmationDraft(data));
     expect([resolution.complete, resolution.pages[0].recommended]).toEqual([false, false]);
-    expect(resolution.lines[0].missing).toEqual(["La ligne DPGF « EF cuivre DN 22 » (16 ml) tient la mesure d’un métré appliqué avant le "
+    expect(resolution.lines[0].missing).toEqual(["La ligne DPGF « EF cuivre DN 22 » (16 ml) tient la mesure d'un métré appliqué avant le "
       + "cumul, qui mêle plan.pdf, page 1 et des pages que ce métré ne relit pas sans la part de chacune : elle ne sort pas avec plan.pdf, "
       + "page 1 seule. Recommandé : relancez le métré en lisant aussi ces autres pages, puis remplacez ces pages ensemble : la mesure "
       + "précédente sort alors entière. Sinon, gardez les deux mesures de plan.pdf, page 1 : la ligne garde la mesure précédente et la "
@@ -120,7 +120,7 @@ describe("a DPGF part whose share per page is unknown (a policy applied before D
     expect(resolution.lines[0].advice[0].choose).toEqual([{ control: "page:page-1", value: "keep_both" }]);
     expect(resolution.lines[0].advice[0].elsewhere).toEqual(["read_pages_again"]);
     expect(resolution.lines[0].missing.join(" ")).not.toMatch(/réinitialis|remettre à zéro/i);
-    expect(resolution.introduction.text).toBe("Une page n’entre qu’une fois : gardez les deux avec un motif.");
+    expect(resolution.introduction.text).toBe("Une page n'entre qu'une fois : gardez les deux avec un motif.");
     const control = confirmationControls(resolution).find((entry) => entry.id === "page:page-1")!;
     const kept = resolveConfirmation(data, setConfirmationControl(initialConfirmationDraft(data), control, "keep_both"));
     expect([kept.lines[0].missing, kept.dpgf[0].after]).toEqual([[], 16]);
@@ -160,7 +160,7 @@ describe("a DPGF part whose share per page is unknown, every page of it read aga
     const initial = initialConfirmationDraft(data);
     const control = confirmationControls(resolveConfirmation(data, initial)).find((entry) => entry.id === "page:page-2")!;
     const mixed = resolveConfirmation(data, setConfirmationControl(initial, control, "keep_both"));
-    expect(mixed.lines[0].missing).toEqual(["La ligne DPGF « EF cuivre DN 22 » (16 ml) tient la mesure d’un métré appliqué avant le "
+    expect(mixed.lines[0].missing).toEqual(["La ligne DPGF « EF cuivre DN 22 » (16 ml) tient la mesure d'un métré appliqué avant le "
       + "cumul, qui mêle plan.pdf, page 1 et plan.pdf, page 2 sans la part de chacune : elle ne sort pas avec plan.pdf, page 1 seule. "
       + "Recommandé : remplacez aussi plan.pdf, page 2 : remplacées ensemble, ces pages font sortir la mesure précédente entière. Sinon, "
       + "gardez les deux mesures de plan.pdf, page 1 : la ligne garde la mesure précédente et la nouvelle mesure de la page entre "
@@ -187,9 +187,9 @@ describe("a line « Fusionner » sends onto a DPGF line outside the reconciliati
     expect([resolution.complete, resolution.payload]).toEqual([false, []]);
     expect(resolution.merges.map((advice) => [advice.text, advice.choose, advice.elsewhere, advice.exits])).toEqual([[
       "La fusion enverrait « Calorifuge DN 22 » (9 ml) de ce métré sur la ligne DPGF « Calorifuge DN 22 » (8 ml), que ce métré "
-        + "n’alimente pas. Une ligne DPGF ne reçoit une mesure que par le rapprochement, qui garde au moins sa quantité du DPGF : la base "
+        + "n'alimente pas. Une ligne DPGF ne reçoit une mesure que par le rapprochement, qui garde au moins sa quantité du DPGF : la base "
         + "refuse cette fusion.", [], ["link_in_dpgf_review", "exclude_at_review"],
-      ["Reliez cette ligne à la ligne DPGF dans le rapprochement : elle l’alimentera, sa quantité du DPGF gardée.",
+      ["Reliez cette ligne à la ligne DPGF dans le rapprochement : elle l'alimentera, sa quantité du DPGF gardée.",
         "Sinon, excluez-la à la revue du métré."]]]);
   });
 
@@ -204,7 +204,7 @@ describe("a line « Fusionner » sends onto a DPGF line outside the reconciliati
     const data = proposal({ dpgf_merge_refusals: [refusal({ linked: true })] });
     const [advice] = resolveConfirmation(data, initialConfirmationDraft(data)).merges;
     expect([advice.text.startsWith("La fusion enverrait « Calorifuge DN 22 » (9 ml) de ce métré, que le rapprochement relie à une autre "
-      + "ligne DPGF, aussi sur la ligne DPGF « Calorifuge DN 22 » (8 ml), que ce métré n’alimente pas."), advice.elsewhere, advice.exits])
+      + "ligne DPGF, aussi sur la ligne DPGF « Calorifuge DN 22 » (8 ml), que ce métré n'alimente pas."), advice.elsewhere, advice.exits])
       .toEqual([true, ["link_in_dpgf_review"], ["Vérifiez les rattachements DPGF de cette ligne dans le rapprochement."]]);
   });
 

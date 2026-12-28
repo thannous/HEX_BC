@@ -53,7 +53,7 @@ function AssemblyFixture() {
 
   return (
     <main className="mx-auto max-w-6xl p-6">
-      <h1 className="mb-4 text-xl font-semibold">Ouvrage — fixture locale</h1>
+      <h1 className="mb-4 text-xl font-semibold">Ouvrage - fixture locale</h1>
       <button className="btn btn-primary" onClick={() => setOpen(true)}>
         Créer un ouvrage
       </button>
@@ -139,7 +139,7 @@ function ReviewFixture() {
 
   return (
     <main className="mx-auto max-w-6xl p-6">
-      <h1 className="mb-4 text-xl font-semibold">Revue assistée — fixture locale</h1>
+      <h1 className="mb-4 text-xl font-semibold">Revue assistée - fixture locale</h1>
       <AssistedReviewPanel
         items={items}
         reviewedIds={reviewedIds}

@@ -42,7 +42,7 @@ function quantity(value: number | null, unit: string) {
   return value === null ? "" : digits.format(value) + " " + unit;
 }
 function units(quantities: Map<string, number>) {
-  return Array.from(quantities, ([u, q]) => quantity(q, u)).join(" · ");
+  return Array.from(quantities, ([u, q]) => quantity(q, u)).join(" - ");
 }
 function searchKey(value: string) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -170,7 +170,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      setError("Relevé trop volumineux ou incomplet. Vérifiez les données avant l’export.");
+      setError("Relevé trop volumineux ou incomplet. Vérifiez les données avant l'export.");
     }
   }
   function changePrice(id: string, value: string) {
@@ -202,7 +202,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
       <header className={css.heading}>
         <div>
           <div className={css.kicker}>
-            {estimate.name} <span>·</span> r{estimate.revision}
+            {estimate.name} <span>-</span> r{estimate.revision}
           </div>
           <h1>Contre-étude</h1>
         </div>
@@ -248,7 +248,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
           </span>
           <strong>{money(estimate.total)}</strong>
           <small>
-            {all.priced} lignes chiffrées · {all.missing} sans prix
+            {all.priced} lignes chiffrées - {all.missing} sans prix
           </small>
         </div>
         <div>
@@ -260,11 +260,11 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
           <small>
             {all.approved > 0 ? (
               <>
-                {money(all.approved)} validés¹ · {money(all.delta - all.approved)} estimés
+                {money(all.approved)} validés¹ - {money(all.delta - all.approved)} estimés
               </>
             ) : (
               <>
-                {all.adds} compléments · {all.open} points à vérifier
+                {all.adds} compléments - {all.open} points à vérifier
               </>
             )}
           </small>
@@ -276,17 +276,17 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
           </span>
           <strong>{money(estimate.total + all.delta)}</strong>
           <small>
-            Sans PU simulé · {all.pendingMissing} au devis + {all.pending - all.pendingMissing} en complément
+            Sans PU simulé - {all.pendingMissing} au devis + {all.pending - all.pendingMissing} en complément
           </small>
         </div>
       </section>
       <div className={css.context}>
         <span>
           {file?.title ??
-            "Classement indicatif d’après les libellés. Chargez un relevé pour rapprocher les métrés."}
+            "Classement indicatif d'après les libellés. Chargez un relevé pour rapprocher les métrés."}
         </span>
         <span>
-          <LockKeyhole size={13} /> Simulation locale · devis inchangé
+          <LockKeyhole size={13} /> Simulation locale - devis inchangé
         </span>
       </div>
       {estimate.total !== all.base && (
@@ -333,7 +333,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
             aria-pressed={!selected && filter === "sold"}
             onClick={() => choose(axis, "", "sold")}
           >
-            Vendu · {file?.soldReference ?? "Périmètre"}
+            Vendu - {file?.soldReference ?? "Périmètre"}
           </Button>
         )}
         <Button
@@ -376,7 +376,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                   {g.sold > 0 && (
                     <small className={css.sold}>
                       {file?.soldReference ?? "Vendu"}
-                      {g.adds || g.priced || g.missing ? " · partiel" : ""}
+                      {g.adds || g.priced || g.missing ? " - partiel" : ""}
                     </small>
                   )}
                 </span>
@@ -384,18 +384,18 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                   {money(g.base)}
                   <i style={{ width: Math.max(0, (100 * g.base) / max) + "%" }} />
                 </span>
-                <span data-warn={g.missing > 0}>{g.missing || "·"}</span>
-                <span>{g.adds ? units(g.quantities) : "·"}</span>
-                <span>{g.empty || "·"}</span>
-                <span>{g.open || "·"}</span>
-                <span className={css.accent}>{g.delta ? "+ " + money(g.delta) : "—"}</span>
+                <span data-warn={g.missing > 0}>{g.missing || "-"}</span>
+                <span>{g.adds ? units(g.quantities) : "-"}</span>
+                <span>{g.empty || "-"}</span>
+                <span>{g.open || "-"}</span>
+                <span className={css.accent}>{g.delta ? "+ " + money(g.delta) : "-"}</span>
                 <ChevronRight size={15} />
               </Button>
             ))}
           </div>
           {!groups.length && <p className={css.none}>Ce devis est vide. Ajoutez un écart pour commencer.</p>}
           <div className={css.bar}>
-            <span>{all.empty} rubriques vides · Les postes à vérifier restent hors projection.</span>
+            <span>{all.empty} rubriques vides - Les postes à vérifier restent hors projection.</span>
             <Button variant="outline" type="button" onClick={() => choose(axis, "", "empty")}>
               Voir les rubriques <ChevronRight size={14} />
             </Button>
@@ -440,7 +440,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
             )}
           </div>
           <div className={css.scope} aria-live="polite">
-            <strong>{[selected, cross].filter(Boolean).join(" · ") || "Ensemble du devis"}</strong>
+            <strong>{[selected, cross].filter(Boolean).join(" - ") || "Ensemble du devis"}</strong>
             <span>
               Devis HT <b>{money(scope.base)}</b>
             </span>
@@ -490,7 +490,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
             </NativeSelect>
           </div>
           <div className={css.sub}>
-            {shown.length} poste{shown.length > 1 ? "s" : ""} · Le filtre de lignes ne modifie pas les totaux du
+            {shown.length} poste{shown.length > 1 ? "s" : ""} - Le filtre de lignes ne modifie pas les totaux du
             périmètre.
           </div>
           <div className={css.list}>
@@ -511,7 +511,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                       {statuses[r.kind]}
                     </span>
                     <small>
-                      {r.section} · {r.level} · {r.network}
+                      {r.section} - {r.level} - {r.network}
                     </small>
                     <b>{r.title}</b>
                     <StudyEvidence row={r} plans={file?.plans} />
@@ -554,17 +554,17 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
                     ) : r.price && r.kind === "priced" ? (
                       money(r.price)
                     ) : (
-                      "—"
+                      "-"
                     )}
                   </div>
                   <b className={editable(r) ? css.accent : undefined}>
-                    {r.kind === "priced" ? money(r.base) : value !== null ? "+ " + money(value) : "—"}
+                    {r.kind === "priced" ? money(r.base) : value !== null ? "+ " + money(value) : "-"}
                     {editable(r) && (
                       <small>
                         {value === null
                           ? "En attente"
                           : r.approved && edit === undefined
-                            ? "PU validé · relevé"
+                            ? "PU validé - relevé"
                             : "Hypothèse"}
                       </small>
                     )}

@@ -376,7 +376,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     // While editing is stopped (no right, or a refusal of it not yet answered by a read), no path adds a gesture: a
     // crosshair, a dialog or a question opened before included. Only the save's own reply and a discard change it.
     if (!options.bySave && !options.discard && !canEditRef.current) {
-      setNotice("Un opérateur du métré de l’affaire peut corriger ces repères.");
+      setNotice("Un opérateur du métré de l'affaire peut corriger ces repères.");
       return false;
     }
     // A session begins on the revision read last: an empty one never carries an older one.
@@ -435,7 +435,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const markOf = useCallback((markId: string | null) => (markId ? shown.find((mark) => mark.markId === markId) ?? null : null), [shown]);
   const describe = useCallback((mark: CountMarkShown) => {
     const index = shown.indexOf(mark);
-    return `Repère ${index + 1}, page ${page}, ${mark.origin === "manual" ? "ajouté à la main" : symbolSearchProposal(mark.mark) ? "proposé par recherche d’un exemple" : "proposé par l’analyse"} : `
+    return `Repère ${index + 1}, page ${page}, ${mark.origin === "manual" ? "ajouté à la main" : symbolSearchProposal(mark.mark) ? "proposé par recherche d'un exemple" : "proposé par l'analyse"} : `
       + `${COUNT_MARK_SHOWN_STATE_LABELS[mark.state].toLowerCase()}${mark.unsaved ? " (non enregistré)" : ""}`;
   }, [page, shown]);
 
@@ -466,7 +466,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     if (!canEdit) {
       setNotice(current.view.edit.reason === "sent" ? TAKEOFF_COUNT_MARKS_PLAN_SENT_MESSAGE
         : current.view.edit.reason === "replaced" || readOnly ? "Une lecture plus récente de ce poste sur ce plan a remplacé celle-ci : ses repères se consultent seulement."
-          : "Un opérateur du métré de l’affaire peut corriger ces repères.");
+          : "Un opérateur du métré de l'affaire peut corriger ces repères.");
       return true;
     }
     return false;
@@ -475,7 +475,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const startAdd = useCallback(() => {
     if (refuseGesture()) return;
     if (pointingBlocked || !drawn) {
-      setNotice(pointingBlocked ?? "Le plan n’est pas affiché : un repère se pose sur la page dessinée.");
+      setNotice(pointingBlocked ?? "Le plan n'est pas affiché : un repère se pose sur la page dessinée.");
       return;
     }
     // By the keyboard, a mark starts at the centre of the part of the page in the frame: none, and none is placed.
@@ -485,18 +485,18 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       return;
     }
     setMode({ kind: "add", point: { x: (region.x0 + region.x1) / 2, y: (region.y0 + region.y1) / 2 } });
-    setAnnouncement("Ajout d’un repère : flèches pour déplacer le réticule, Entrée pour poser, Échap pour quitter.");
+    setAnnouncement("Ajout d'un repère : flèches pour déplacer le réticule, Entrée pour poser, Échap pour quitter.");
   }, [drawn, pointingBlocked, refuseGesture]);
 
   const startMove = useCallback((markId?: string | null) => {
     if (refuseGesture()) return;
     const mark = markOf(markId ?? activeId);
     if (!mark) {
-      setNotice("Choisissez d’abord le repère à déplacer.");
+      setNotice("Choisissez d'abord le repère à déplacer.");
       return;
     }
     if (pointingBlocked || !drawn) {
-      setNotice(pointingBlocked ?? "Le plan n’est pas affiché : un repère se déplace sur la page dessinée.");
+      setNotice(pointingBlocked ?? "Le plan n'est pas affiché : un repère se déplace sur la page dessinée.");
       return;
     }
     if (!drawn.visible()) {
@@ -504,7 +504,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       return;
     }
     if (mark.state !== "retained" && mark.state !== "proposed" && mark.state !== "to_attribute") {
-      setNotice("Retenez d’abord ce repère pour le déplacer.");
+      setNotice("Retenez d'abord ce repère pour le déplacer.");
       return;
     }
     setActiveId(mark.markId);
@@ -552,7 +552,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     const asRead = kind === "restore" && mark.mark && !current?.marks.some(({ markId }) => markId === mark.markId) ? mark.mark : null;
     if (!updateDraft((value) => draftDecide(value, { id: newKey(), op: kind, markId: mark.markId, page, state: mark.state, restoredTo,
       word, mark: asRead, symbolCandidate: kind === "retain" && symbolSearchProposal(mark.mark) ? true : undefined }, intentKey))) return false;
-    setAnnouncement(word?.object === "same" ? "Même objet qu’un repère retenu, non enregistré."
+    setAnnouncement(word?.object === "same" ? "Même objet qu'un repère retenu, non enregistré."
       : kind === "retain" ? "Repère retenu, non enregistré." : "Repère rétabli, non enregistré.");
     return true;
   }, [current, geometryForAdd, others, page, updateDraft]);
@@ -585,7 +585,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     if (expected && (answer?.answerId !== expected.answerId || page !== expected.page)) return null;
     if (refuseGesture()) return null;
     if (pointingBlocked || !drawn) {
-      setNotice(pointingBlocked ?? "Le plan n’est pas affiché : un repère se pose sur la page dessinée.");
+      setNotice(pointingBlocked ?? "Le plan n'est pas affiché : un repère se pose sur la page dessinée.");
       return null;
     }
     setMode({ kind: "idle" });
@@ -598,7 +598,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     if (!asked || word === "cancel") return;
     // « Same object » for an add or a move: nothing is added or moved there; the retained mark stands for it.
     if (word?.object === "same" && (asked.kind === "add" || asked.kind === "move")) {
-      setAnnouncement("Même objet qu’un repère retenu : rien n’est ajouté.");
+      setAnnouncement("Même objet qu'un repère retenu : rien n'est ajouté.");
       return;
     }
     // The same object as an addition not saved yet: the addition is withdrawn and the mark retained stands for the object
@@ -612,7 +612,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       const others = asked.neighbours.filter((neighbour) => neighbour.markId !== addition);
       if (others.length) setQuestion({ ...asked, neighbours: others });
       else commit(asked.kind, asked.mark, asked.point, null);
-      setAnnouncement("Même objet que votre ajout non enregistré : l’ajout est retiré.");
+      setAnnouncement("Même objet que votre ajout non enregistré : l'ajout est retiré.");
       return;
     }
     commit(asked.kind, asked.mark, asked.point, word);
@@ -641,8 +641,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       reason: removal?.duplicates?.has(mark.markId) ? "duplicate" : removal?.reason ?? "legend_or_detail", note: removal?.note ?? null,
     }, intent), session.draft);
     if (!countMarksEditRequestSchema.safeParse(draftCommand(next)).success) {
-      setNotice(removal ? "Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours, puis retirez ces repères."
-        : "Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours ou encadrez une zone plus petite.");
+      setNotice(removal ? "Ce retrait dépasse la taille d'un enregistrement. Enregistrez les modifications en cours, puis retirez ces repères."
+        : "Ce retrait dépasse la taille d'un enregistrement. Enregistrez les modifications en cours ou encadrez une zone plus petite.");
       return null;
     }
     if (!updateDraft((current) => ({ ...next, revision: current.revision }))) return null;
@@ -684,11 +684,11 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     const mark = markOf(id ?? null) ?? (fromRemoved ? { markId: fromRemoved.markId, x: fromRemoved.x, y: fromRemoved.y,
       state: fromRemoved.state, origin: fromRemoved.origin, mark: fromRemoved, unsaved: false } satisfies CountMarkShown : null);
     if (!mark) {
-      setNotice(op === "retain" ? "Choisissez d’abord le repère à retenir." : "Choisissez d’abord le repère à rétablir.");
+      setNotice(op === "retain" ? "Choisissez d'abord le repère à retenir." : "Choisissez d'abord le repère à rétablir.");
       return;
     }
     if (op === "retain" && !(mark.state === "proposed" || mark.state === "to_attribute" || mark.state === "pending")) {
-      setNotice("Seul un repère proposé, à attribuer ou d’une nouvelle lecture se retient.");
+      setNotice("Seul un repère proposé, à attribuer ou d'une nouvelle lecture se retient.");
       return;
     }
     if (op === "restore" && mark.state !== "removed") {
@@ -731,8 +731,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
         return;
       }
       if (!done.current()) return;
-      setNotice(isTakeoffApiError(error) && error.status === 404 ? `« ${target.label} » n’a pas de lecture sur cette page : le repère ne peut pas lui être affecté.`
-        : "Le poste choisi n’a pas pu être lu. Réessayez.");
+      setNotice(isTakeoffApiError(error) && error.status === 404 ? `« ${target.label} » n'a pas de lecture sur cette page : le repère ne peut pas lui être affecté.`
+        : "Le poste choisi n'a pas pu être lu. Réessayez.");
     }
   }, [answerId, markOf, page, reader, refuseGesture, screen, start, updateDraft, withdrawForRight]);
 
@@ -743,7 +743,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     if (refuseGesture()) return;
     const mark = markOf(markId ?? activeId);
     if (!mark) {
-      setNotice(kind === "remove" ? "Choisissez d’abord le repère à retirer." : "Choisissez d’abord le repère à affecter.");
+      setNotice(kind === "remove" ? "Choisissez d'abord le repère à retirer." : "Choisissez d'abord le repère à affecter.");
       return;
     }
     if (kind === "remove" && (mark.state === "removed" || mark.state === "withdrawn")) {
@@ -751,7 +751,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       return;
     }
     if (mark.state === "pending") {
-      setNotice("Ce repère d’une nouvelle lecture n’est encore à aucun poste : retenez-le d’abord.");
+      setNotice("Ce repère d'une nouvelle lecture n'est encore à aucun poste : retenez-le d'abord.");
       return;
     }
     if (kind === "reattribute" && isDraftMarkId(mark.markId)) {
@@ -771,7 +771,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     };
     // A mark another answer already retains goes nowhere: the command refuses its transfer (to that answer as to any).
     if (mark.mark?.others.some((other) => other.state === "retained")) {
-      setNotice("Ce repère est déjà retenu pour un autre poste de cette lecture : il ne s’affecte pas.");
+      setNotice("Ce repère est déjà retenu pour un autre poste de cette lecture : il ne s'affecte pas.");
       return;
     }
     if (answerId && destinations[answerId]) {
@@ -787,7 +787,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       if (done.current()) open(read.targets);
     }).catch((error: unknown) => {
       if (refusedBy(error, done)) return;
-      if (done.current()) setNotice("Les postes de cette lecture n’ont pas pu être lus. Réessayez.");
+      if (done.current()) setNotice("Les postes de cette lecture n'ont pas pu être lus. Réessayez.");
     });
   }, [activeId, answerId, destinations, markOf, page, reader, refuseGesture, refusedBy, screen, start]);
 
@@ -823,7 +823,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       if (entry.gesture.op !== "verify") continue;
       const left = undecidedOn(draft, entry.page);
       if (left === null && entry.page === page) {
-        setNotice(`La page ${page} a d’autres repères à lire : chargez la suite avant d’enregistrer sa vérification.`);
+        setNotice(`La page ${page} a d'autres repères à lire : chargez la suite avant d'enregistrer sa vérification.`);
         return;
       }
       if (left !== null && left > 0) {
@@ -957,7 +957,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       readApplied(started);
     }).catch((error: unknown) => {
       if (refusedBy(error, done) || !done.current()) return;
-      setNotice("La suite des repères n’a pas pu être lue.");
+      setNotice("La suite des repères n'a pas pu être lue.");
     }).finally(() => {
       if (lotsCursor.current === cursor) lotsCursor.current = null;
       if (done.current()) setReloading(false);

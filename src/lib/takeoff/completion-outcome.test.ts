@@ -20,6 +20,6 @@ it("labels in French every code a plan of one analysis per plan may publish", ()
 
 it("tells the member when the authorised Mac never reported before the ceiling", () => {
   expect(takeoffCompletionFailureReason("TAKEOFF_WORKER_HOST_SILENT")).toBe(
-    "Le poste autorisé ne s’est pas manifesté avant la fin du délai d’attente maximal : l’analyse n’a pas démarré.",
+    "Le poste autorisé ne s'est pas manifesté avant la fin du délai d'attente maximal : l'analyse n'a pas démarré.",
   );
 });

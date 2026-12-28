@@ -252,7 +252,7 @@ export function EstimateEditorDrawer({
                 <div
                   className="table-scroll mt-4"
                   role="region"
-                  aria-label="Journal d’audit de la version"
+                  aria-label="Journal d'audit de la version"
                   tabIndex={0}
                   data-testid="estimate-editor-drawer-audit-table"
                 >
@@ -271,7 +271,7 @@ export function EstimateEditorDrawer({
                           <td colSpan={4}>
                             <div className="text-sm text-muted-foreground">
                               {isAuditLoading
-                                ? "Chargement du journal d’audit…"
+                                ? "Chargement du journal d'audit…"
                                 : "Aucune opération journalisée récemment pour cette version."}
                             </div>
                           </td>

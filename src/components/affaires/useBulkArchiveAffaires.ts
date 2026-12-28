@@ -57,7 +57,7 @@ export function useBulkArchiveAffaires({
           title: `Archiver ${targetCount} affaire${targetCount > 1 ? "s" : ""}`,
           message: targetCount > 1
             ? `Les ${targetCount} affaires quitteront la liste active. Leur historique est conservé.`
-            : "L’affaire quittera la liste active. Son historique est conservé.",
+            : "L'affaire quittera la liste active. Son historique est conservé.",
           confirmLabel: archiving
             ? "Archivage…"
             : `Archiver ${targetCount} affaire${targetCount > 1 ? "s" : ""}`,

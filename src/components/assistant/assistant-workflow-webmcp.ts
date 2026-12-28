@@ -85,7 +85,7 @@ export function useAssistantWorkflowWebMcpTools({
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
         if (!active(signal)) return stale;
-        if (!sendBlockersPageTool.input.safeParse(input).success) return { erreur: "La demande du contrôle d’envoi est invalide." };
+        if (!sendBlockersPageTool.input.safeParse(input).success) return { erreur: "La demande du contrôle d'envoi est invalide." };
         const result = await readEstimateSendBlockersFromPage(owner, versionId);
         if (!active(signal)) return stale;
         return result.ok ? sendBlockersToolOutput(result.data) : { erreur: result.message };
@@ -105,25 +105,25 @@ export function useAssistantWorkflowWebMcpTools({
         if (!result.ok) return { erreur: result.message };
         if (!("draft" in result.data)) return { clarification: result.data.message };
         return showWorkflow({ kind: "material", projectId: materialProjectId, draft: result.data.draft })
-          ? { message: "Vérifiez et confirmez le brouillon de matériel à l’écran." }
-          : { message: "Un brouillon ou un enregistrement précédent de demande de matériel attend déjà une décision à l’écran : rien n’a été ouvert." };
+          ? { message: "Vérifiez et confirmez le brouillon de matériel à l'écran." }
+          : { message: "Un brouillon ou un enregistrement précédent de demande de matériel attend déjà une décision à l'écran : rien n'a été ouvert." };
       },
     });
     // An agent on the page reads and corrects the draft shown when it calls: the page applies all or nothing, and says why.
     if (materialProjectId && materialDraftView) tools.push({
       name: assistantMaterialDraftReadTool.name,
-      description: assistantMaterialDraftReadTool.description.replace("en posant la question", "à l’appel"),
+      description: assistantMaterialDraftReadTool.description.replace("en posant la question", "à l'appel"),
       inputSchema: z.toJSONSchema(assistantMaterialDraftReadTool.input),
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
         if (!active(signal)) return stale;
         const draft = materialDraftView();
-        if (!assistantMaterialDraftReadTool.input.safeParse(input).success || !draft) return { erreur: "Aucun brouillon de demande de matériel modifiable n’est ouvert." };
+        if (!assistantMaterialDraftReadTool.input.safeParse(input).success || !draft) return { erreur: "Aucun brouillon de demande de matériel modifiable n'est ouvert." };
         return { lignes: draft.lines.map(({ productType }, index) => ({ rang: index + 1, article: productType || null })) };
       },
     }, {
       name: assistantMaterialCorrectionTool.name,
-      description: assistantMaterialCorrectionTool.description + " Agit sur le brouillon affiché à l’appel ; chaque quantité ou dimension reste à vérifier.",
+      description: assistantMaterialCorrectionTool.description + " Agit sur le brouillon affiché à l'appel ; chaque quantité ou dimension reste à vérifier.",
       inputSchema: z.toJSONSchema(assistantMaterialCorrectionTool.input),
       annotations: { untrustedContentHint: true },
       async execute(input, { signal }) {
@@ -131,14 +131,14 @@ export function useAssistantWorkflowWebMcpTools({
         const args = assistantMaterialCorrectionTool.input.safeParse(input);
         const draft = materialDraftView();
         if (!args.success) return { erreur: "La correction du brouillon de matériel est invalide." };
-        if (!draft) return { erreur: "Aucun brouillon de demande de matériel modifiable n’est ouvert." };
+        if (!draft) return { erreur: "Aucun brouillon de demande de matériel modifiable n'est ouvert." };
         const result = await correctAssistantMaterialFromPage(owner, materialProjectId, draft, args.data);
         if (!active(signal)) return stale;
         if (!result.ok) return { erreur: result.message };
         if (!("correction" in result.data)) return { clarification: result.data.message };
         return showWorkflow({ kind: "material_correction", projectId: materialProjectId, ...result.data.correction })
-          ? { message: "La correction est appliquée au brouillon à l’écran. Rien n’est enregistré." }
-          : { message: "La correction n’a pas été appliquée : le brouillon dit pourquoi." };
+          ? { message: "La correction est appliquée au brouillon à l'écran. Rien n'est enregistré." }
+          : { message: "La correction n'a pas été appliquée : le brouillon dit pourquoi." };
       },
     });
     return tools;

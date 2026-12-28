@@ -293,7 +293,7 @@ describe("POST material request photo analysis", () => {
     expect(status).toBe(409);
     expect(error).toMatchObject({
       code: "MATERIAL_REQUEST_PHOTO_SETTINGS_UNAVAILABLE",
-      message: "Les préférences de Mon profil n’ont pas pu être lues.",
+      message: "Les préférences de Mon profil n'ont pas pu être lues.",
     });
     expect(getStructuredAiAvailability).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();

@@ -22,8 +22,8 @@ describe("states of a screen", () => {
 
   it("announces a failure and tries again", async () => {
     const onRetry = vi.fn();
-    render(<ErrorState title="Les prix n’ont pas été lus" onRetry={onRetry} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("Les prix n’ont pas été lus");
+    render(<ErrorState title="Les prix n'ont pas été lus" onRetry={onRetry} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Les prix n'ont pas été lus");
     await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
@@ -38,7 +38,7 @@ describe("states of a screen", () => {
 
   it("reads a missing value in words", () => {
     render(<table><tbody><tr><td><NotFilled /></td><td><NotFilled label="Validité non définie" /></td></tr></tbody></table>);
-    expect(screen.getByRole("cell", { name: "Non renseigné" })).toHaveTextContent("—");
+    expect(screen.getByRole("cell", { name: "Non renseigné" })).toHaveTextContent("-");
     expect(screen.getByRole("cell", { name: "Validité non définie" })).toBeVisible();
   });
 });

@@ -16,27 +16,27 @@ export function DriveLinkReceipt({ results, busy, onRetry, onMore }: {
   const title = unknown ? "Liaison à vérifier dans le dossier"
     : failed === results.length ? "Aucune pièce liée"
     : failed && !linked ? "Aucun nouveau lien"
-    : failed ? onRetry ? "Liens enregistrés avec des fichiers à reprendre" : "Certaines pièces n’ont pas pu être liées"
-    : existing === results.length ? "Ces pièces sont déjà liées à l’affaire" : "Vos fichiers sont liés à l’affaire";
+    : failed ? onRetry ? "Liens enregistrés avec des fichiers à reprendre" : "Certaines pièces n'ont pas pu être liées"
+    : existing === results.length ? "Ces pièces sont déjà liées à l'affaire" : "Vos fichiers sont liés à l'affaire";
   return (
     <section className="space-y-4 px-6 py-4">
       <div role="status">
         <h3 className="font-semibold">{title}</h3>
         <p className="mt-1 text-sm text-muted-foreground">
           {[linked > 0 && plural(linked, "lien enregistré", "liens enregistrés"), existing > 0 && `${existing} déjà en place`,
-            failed > 0 && `${failed} en échec`, unknown > 0 && `${unknown} à vérifier`].filter(Boolean).join(" · ")}
+            failed > 0 && `${failed} en échec`, unknown > 0 && `${unknown} à vérifier`].filter(Boolean).join(" - ")}
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
         {onRetry && <Button type="button" disabled={busy} onClick={onRetry}>Reprendre les fichiers en échec</Button>}
-        {onMore && <Button type="button" variant="outline" disabled={busy} onClick={onMore}>Lier d’autres fichiers</Button>}
+        {onMore && <Button type="button" variant="outline" disabled={busy} onClick={onMore}>Lier d&apos;autres fichiers</Button>}
       </div>
       <ul className="divide-y divide-border-subtle">
         {results.map(result => (
           <li key={result.fileId} className="flex items-start gap-2 py-4">
             {result.status === "failed" || result.status === "unknown" ? <TriangleAlertIcon className="shrink-0 text-warning" size={17} aria-hidden="true" />
               : <CircleCheckIcon className="shrink-0 text-success" size={17} aria-hidden="true" />}
-            <span className="min-w-0 break-words text-sm"><strong>{result.name}</strong> · {result.message}</span>
+            <span className="min-w-0 break-words text-sm"><strong>{result.name}</strong> - {result.message}</span>
           </li>
         ))}
       </ul>

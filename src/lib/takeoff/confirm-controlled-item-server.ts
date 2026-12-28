@@ -39,7 +39,7 @@ export async function confirmControlledItem({ jobId, userId, item, answer }: Con
     const result = verification.results[0];
     if (!result?.success || !sameEntry(result.item) || !result.item.is_verified ||
       result.item.verified_by !== userId || !result.item.verified_at) return pending;
-    return { status: "validated", message: "Quantité validée · " + String(quantity).replace(".", ",") + " " + item.unit + ". Aucun envoi au devis." };
+    return { status: "validated", message: "Quantité validée - " + String(quantity).replace(".", ",") + " " + item.unit + ". Aucun envoi au devis." };
   } catch {
     // Never replay the entry after a partial save or an uncertain network response.
     return pending;

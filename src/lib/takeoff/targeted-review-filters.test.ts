@@ -242,7 +242,7 @@ describe("what each line holds for the filters", () => {
     expect(targetedReviewLineValues({ ...ITEM, metadata: sub("EF-Nord") }, { sources: [], lot: LOT }).network).toBe("EF|EFNORD");
     expect(targetedReviewLineValues({ ...ITEM, metadata: sub("EF Nord") }, { sources: [], lot: LOT }).network).toBe("EF|EFNORD");
     const lines = [sub("EF Nord"), sub("EF-Nord"), sub("EF-Nord"), sub("EF-Sud"), ruleInputs("EF")].map((metadata) => ({ item: { metadata } }));
-    expect(targetedReviewSubNetworkNames(lines)).toEqual(new Map([["EF|EFNORD", "EF · EF-Nord"], ["EF|EFSUD", "EF · EF-Sud"]]));
+    expect(targetedReviewSubNetworkNames(lines)).toEqual(new Map([["EF|EFNORD", "EF - EF-Nord"], ["EF|EFSUD", "EF - EF-Sud"]]));
   });
 
   it("reads the page's level and zone from the triage, else the line's own location", () => {

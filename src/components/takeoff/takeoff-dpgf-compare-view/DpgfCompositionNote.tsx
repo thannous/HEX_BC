@@ -11,7 +11,7 @@ type Composition = NonNullable<TakeoffDpgfComparisonRow["composition"]>;
 
 function takeoffName(entry: Composition["earlier"][number]) {
   const date = entry.job_created_at ? new Date(entry.job_created_at) : null;
-  return `le métré du ${date && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : "—"}${entry.job_level ? ` (niveau ${entry.job_level})` : ""}`;
+  return `le métré du ${date && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : "-"}${entry.job_level ? ` (niveau ${entry.job_level})` : ""}`;
 }
 
 function pagesText(entry: Composition["earlier"][number]) {
@@ -34,7 +34,7 @@ export function DpgfCompositionNote({ row }: Readonly<{ row: TakeoffDpgfComparis
         {composition.earlier.map((entry) => (
           <li key={`${entry.job_id}:${entry.read_again}`}>
             {entry.read_again
-              ? `Page relue par ce métré, ${takeoffName(entry)} : ${quantityFormat.format(entry.quantity)} ${unit} (${pagesText(entry)}), remplacée ou gardée à l’application`
+              ? `Page relue par ce métré, ${takeoffName(entry)} : ${quantityFormat.format(entry.quantity)} ${unit} (${pagesText(entry)}), remplacée ou gardée à l'application`
               : `Déjà alimentée par ${takeoffName(entry)} : ${quantityFormat.format(entry.quantity)} ${unit} (${pagesText(entry)})`}
           </li>
         ))}
@@ -43,14 +43,14 @@ export function DpgfCompositionNote({ row }: Readonly<{ row: TakeoffDpgfComparis
       {row.applied_decision?.decision === "out_of_scope" ? (
         // TI-696: out of scope, its lines are skipped and read no page again: the line keeps the other takeoffs' parts.
         <p className="text-xs text-foreground-secondary">
-          Hors périmètre : tant que ce métré ne l’alimente pas, la ligne garde {quantityFormat.format(composition.unfed_quantity
-            ?? composition.earlier_quantity)} {unit} des autres métrés ; le total ci-dessus est celui qu’elle tiendrait alimentée.
+          Hors périmètre : tant que ce métré ne l&apos;alimente pas, la ligne garde {quantityFormat.format(composition.unfed_quantity
+            ?? composition.earlier_quantity)} {unit} des autres métrés ; le total ci-dessus est celui qu&apos;elle tiendrait alimentée.
         </p>
       ) : null}
       {composition.double_counted.length > 0 ? (
         <p role="status" className="text-xs font-medium text-warning">
           Peut-être compté deux fois, à vérifier : {composition.double_counted.map((entry) => `${quantityFormat.format(entry.overlap_m)} m`).join(", ")} dessinés
-          aussi dans une ligne d’un autre métré que cette ligne DPGF garde, ou gardera si les deux mesures de sa page sont gardées.
+          aussi dans une ligne d&apos;un autre métré que cette ligne DPGF garde, ou gardera si les deux mesures de sa page sont gardées.
         </p>
       ) : null}
     </div>

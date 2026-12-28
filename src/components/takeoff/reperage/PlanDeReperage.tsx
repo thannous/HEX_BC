@@ -71,7 +71,7 @@ export function PlanDeReperage({
           return;
         }
       }
-      notice(userErrorMessage(e, "Impossible d’enregistrer le repérage."));
+      notice(userErrorMessage(e, "Impossible d'enregistrer le repérage."));
     } finally {
       working.current = false;
       setBusy(false);
@@ -112,7 +112,7 @@ export function PlanDeReperage({
         revision={data.register_revision} stackRevision={data.stack_revision} reperage={data} disabled={busy} />}
       {!data.levels.length && (
         <EmptyState headingLevel={2} title="Aucun niveau du bâtiment"
-          description="Enregistrez d’abord les niveaux du bâtiment dans la préparation du métré."
+          description="Enregistrez d'abord les niveaux du bâtiment dans la préparation du métré."
           action={<Link className={buttonVariants({ variant: "outline" })} href={affaireTakeoffZoneHref(project, { openOptions: true })}>Ouvrir la préparation du métré</Link>} />
       )}
       <div role="status" aria-live="polite">
@@ -138,7 +138,7 @@ export function PlanDeReperage({
                     notice("");
                   }}
                 >
-                  {p.zone ?? p.document_name} · p. {p.page}
+                  {p.zone ?? p.document_name} - p. {p.page}
                   <span className="block text-muted-foreground">{stateLabel(calageOf(data, l, p))}</span>
                 </Button>
               ))}

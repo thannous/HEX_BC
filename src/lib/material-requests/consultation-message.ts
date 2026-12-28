@@ -207,7 +207,7 @@ export function buildConsultationMessage(input: {
 }): string {
   const affaire = text(input.affaireName);
   const opening = affaire
-    ? `Bonjour, pouvez-vous me faire un prix pour l’affaire ${affaire} :`
+    ? `Bonjour, pouvez-vous me faire un prix pour l'affaire ${affaire} :`
     : "Bonjour, pouvez-vous me faire un prix :";
   return [
     opening,

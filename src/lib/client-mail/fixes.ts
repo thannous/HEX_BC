@@ -28,27 +28,27 @@ export function clientMailFixes(
   const describe = (field: ClientMailField): Omit<ClientMailFix, "field"> | null => {
     switch (field) {
       case "civilité":
-        return noContact ?? { label: "Civilité de l’interlocuteur", href: affaire };
+        return noContact ?? { label: "Civilité de l'interlocuteur", href: affaire };
       case "nom du contact":
-        return noContact ?? { label: "Nom de l’interlocuteur", href: affaire };
+        return noContact ?? { label: "Nom de l'interlocuteur", href: affaire };
       case "prénom du contact":
-        return noContact ?? { label: "Prénom de l’interlocuteur", href: affaire };
+        return noContact ?? { label: "Prénom de l'interlocuteur", href: affaire };
       case "client":
         return { label: "Client", href: affaire };
       case "objet des travaux":
-        return { label: "Lot de l’affaire", href: affaire };
+        return { label: "Lot de l'affaire", href: affaire };
       case "numéro de devis":
         return { label: "Numéro de devis", href: admin ? "/dashboard/admin/nomenclature" : null };
       case "émetteur":
-        return { label: own ? "Votre nom" : "Nom de l’émetteur", href: profile };
+        return { label: own ? "Votre nom" : "Nom de l'émetteur", href: profile };
       case "fonction émetteur":
-        return { label: own ? "Votre fonction" : "Fonction de l’émetteur", href: profile };
+        return { label: own ? "Votre fonction" : "Fonction de l'émetteur", href: profile };
       case "téléphone émetteur":
-        return { label: own ? "Votre téléphone" : "Téléphone de l’émetteur", href: profile };
+        return { label: own ? "Votre téléphone" : "Téléphone de l'émetteur", href: profile };
       case "e-mail émetteur":
-        return { label: own ? "Votre e-mail professionnel" : "E-mail de l’émetteur", href: profile };
+        return { label: own ? "Votre e-mail professionnel" : "E-mail de l'émetteur", href: profile };
       case "entreprise":
-        return { label: "Nom de l’entreprise", href: admin ? "/dashboard/orders/templates?identite=1#identite" : null };
+        return { label: "Nom de l'entreprise", href: admin ? "/dashboard/orders/templates?identite=1#identite" : null };
       default:
         return null;
     }

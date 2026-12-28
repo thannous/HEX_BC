@@ -112,7 +112,7 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
       try {
         if (beforeConfirm) await beforeConfirm();
       } catch (cause) {
-        setError({ message: cause instanceof TakeoffActionError ? cause.message : "Impossible d’enregistrer les options du métré. Réessayez." });
+        setError({ message: cause instanceof TakeoffActionError ? cause.message : "Impossible d'enregistrer les options du métré. Réessayez." });
         return;
       }
       const result = await assumeTakeoffLaunchRequestAction({ projectId, requestId, seenRevision: revision,

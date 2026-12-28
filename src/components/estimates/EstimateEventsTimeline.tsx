@@ -19,10 +19,10 @@ const EVENT_LABELS: Record<string, string> = {
   archived: estimateStatusLabel("archived"),
   rejected: estimateStatusLabel("rejected"),
   seal_verified: "Sceau vérifié",
-  approval_submitted: "Soumission d’approbation",
-  approval_rules_evaluated: "Règles d’approbation évaluées",
-  approval_status_changed: "Statut d’approbation modifié",
-  approval_decided: "Décision d’approbation",
+  approval_submitted: "Soumission d'approbation",
+  approval_rules_evaluated: "Règles d'approbation évaluées",
+  approval_status_changed: "Statut d'approbation modifié",
+  approval_decided: "Décision d'approbation",
 };
 
 function toEventLabel(value: string) {
@@ -127,7 +127,7 @@ export function EstimateEventsTimeline({
                 <td colSpan={4}>
                   <div className="text-sm text-muted-foreground">
                     {isLoading
-                      ? "Chargement de l’historique…"
+                      ? "Chargement de l'historique…"
                       : "Aucun événement pour cette version."}
                   </div>
                 </td>
@@ -150,7 +150,7 @@ export function EstimateEventsTimeline({
 
       {isLoading && events.length > 0 ? (
         <p className="mt-4 text-sm text-muted-foreground" role="status">
-          Actualisation de l’historique en cours…
+          Actualisation de l&apos;historique en cours…
         </p>
       ) : null}
     </Card>

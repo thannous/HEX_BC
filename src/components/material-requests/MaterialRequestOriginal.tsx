@@ -77,7 +77,7 @@ function usePhotoUrl(projectId: string, requestId: string, fileId: string | null
         setResource({
           fileId,
           url: null,
-          error: userErrorMessage(cause, "Impossible d’ouvrir cette photo."),
+          error: userErrorMessage(cause, "Impossible d'ouvrir cette photo."),
         });
       });
     return () => {
@@ -218,7 +218,7 @@ function OriginalFiles({ editor, onWorkbookImported }: Readonly<{ editor: Materi
             <Paperclip aria-hidden="true" />
             Joindre des fichiers
           </Button>
-          <p className="text-xs text-muted-foreground">Photos, PDF ou Excel (.xlsx) · 20 Mo max. par fichier</p>
+          <p className="text-xs text-muted-foreground">Photos, PDF ou Excel (.xlsx) - 20 Mo max. par fichier</p>
           <p role="status" className="text-sm text-muted-foreground">
             {progress ? photoUploadStepLabel(progress) : null}
           </p>
@@ -251,16 +251,16 @@ function formatRemovedOriginals(names: readonly string[]): string {
   if (names.length === 0) return "";
   const list = names.map((name) => `« ${name} »`).join(", ");
   return names.length === 1
-    ? `${list} a été retiré pendant la lecture et n’a pas été repris.`
-    : `${list} ont été retirés pendant la lecture et n’ont pas été repris.`;
+    ? `${list} a été retiré pendant la lecture et n'a pas été repris.`
+    : `${list} ont été retirés pendant la lecture et n'ont pas été repris.`;
 }
 
 function formatAddedOriginals(files: readonly MaterialRequestFile[]): string {
   if (files.length === 0) return "";
   const list = files.map((entry) => `« ${entry.file_name} »`).join(", ");
   return files.length === 1
-    ? `1 original ajouté pendant la lecture (${list}) n’a pas été lu : relancez l’analyse pour l’inclure.`
-    : `${files.length} originaux ajoutés pendant la lecture (${list}) n’ont pas été lus : relancez l’analyse pour les inclure.`;
+    ? `1 original ajouté pendant la lecture (${list}) n'a pas été lu : relancez l'analyse pour l'inclure.`
+    : `${files.length} originaux ajoutés pendant la lecture (${list}) n'ont pas été lus : relancez l'analyse pour les inclure.`;
 }
 
 /**
@@ -334,13 +334,13 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
   const readableCount = files.length - heavyFiles.length;
   const analyzeLabel = several
     ? allPdf
-      ? "Analyser les PDF avec l’IA"
+      ? "Analyser les PDF avec l'IA"
       : hasPdf
-        ? "Analyser les originaux avec l’IA"
-        : "Analyser les photos avec l’IA"
+        ? "Analyser les originaux avec l'IA"
+        : "Analyser les photos avec l'IA"
     : allPdf
-      ? "Analyser le PDF avec l’IA"
-      : "Analyser la photo avec l’IA";
+      ? "Analyser le PDF avec l'IA"
+      : "Analyser la photo avec l'IA";
   const sources = settings ? { [settings.billingSource]: {
     available: true, models: settings.models, preferences: settings.preferences,
     message: settings.billingSource === "chatgpt_plan" ? "Abonnement ChatGPT" : "Clé API OpenAI",
@@ -412,7 +412,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
               continue;
             }
             if (isPhotoAnalysisSkippable(cause)) {
-              const fallback = isPdf ? "PDF illisible par l’IA" : "photo illisible par l’IA";
+              const fallback = isPdf ? "PDF illisible par l'IA" : "photo illisible par l'IA";
               skipped.push({ name: live.file_name, reason: materialRequestErrorMessage(cause, fallback).replace(/\.$/, "") });
               continue;
             }
@@ -425,16 +425,16 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
     } catch (cause) {
       setRun(null);
       if (controller.signal.aborted) {
-        setNotice(`Lecture arrêtée : aucune ligne n’a été créée. ${keptText}`);
+        setNotice(`Lecture arrêtée : aucune ligne n'a été créée. ${keptText}`);
         setRefocus(true);
         return;
       }
-      const message = materialRequestErrorMessage(cause, initialHasPdf ? "L’original n’a pas pu être lu par l’IA." : "La photo n’a pas pu être lue par l’IA.");
+      const message = materialRequestErrorMessage(cause, initialHasPdf ? "L'original n'a pas pu être lu par l'IA." : "La photo n'a pas pu être lue par l'IA.");
       const labelPrefix = initialSeveral
         ? `${initialHasPdf ? "Original" : "Photo"} ${position} sur ${initialFiles.length} : `
         : "";
       setError({
-        message: `${labelPrefix}${message} Aucune ligne n’a été créée.${readResults.length > 0 ? ` ${keptText}` : ""}`,
+        message: `${labelPrefix}${message} Aucune ligne n'a été créée.${readResults.length > 0 ? ` ${keptText}` : ""}`,
         profile: isPhotoAnalysisUnavailable(cause),
       });
       return;
@@ -466,7 +466,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
     if (survivingReads.length === 0) {
       setRun(null);
       read.current.clear();
-      const message = [...sideNotes, "Aucune ligne n’a été créée."].join(" ");
+      const message = [...sideNotes, "Aucune ligne n'a été créée."].join(" ");
       if (skipped.length > 0) setError({ message, profile: false });
       else setNotice(message);
       return;
@@ -488,7 +488,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
     const created = drafts.slice(0, Math.max(room, 0));
     if (created.length === 0) {
       setRun(null);
-      setError({ message: `La demande compte déjà ${MATERIAL_REQUEST_MAX_LINES} lignes, le plus qu’elle accepte : aucune ligne lue n’a été ajoutée. ${keptText}`, profile: false });
+      setError({ message: `La demande compte déjà ${MATERIAL_REQUEST_MAX_LINES} lignes, le plus qu'elle accepte : aucune ligne lue n'a été ajoutée. ${keptText}`, profile: false });
       return;
     }
     setRun({ step: "writing" });
@@ -510,13 +510,13 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
       : `${plural(created.length, "ligne créée", "lignes créées")} en brouillon.`;
     const remarks = [summary];
     if (doubtful > 0) {
-      remarks.push(`${plural(doubtful, "quantité est", "quantités sont")} à vérifier sur l’original.`);
+      remarks.push(`${plural(doubtful, "quantité est", "quantités sont")} à vérifier sur l'original.`);
     }
     if (drafts.length > created.length) {
       remarks.push(`${drafts.length} lignes lues sur les ${initialHasPdf ? "originaux" : "photos"}, ${created.length} créées : une demande en compte ${MATERIAL_REQUEST_MAX_LINES} au plus. Les suivantes sont à reprendre à la main.`);
     }
     if (empty.length > 0) {
-      const noun = initialHasPdf ? "l’original" : "la photo";
+      const noun = initialHasPdf ? "l'original" : "la photo";
       const pluralNoun = initialHasPdf ? "les originaux" : "les photos";
       remarks.push(empty.length > 1 ? `Aucun article lu sur ${pluralNoun} ${empty.join(", ")}.` : `Aucun article lu sur ${noun} ${empty[0]}.`);
     }
@@ -536,16 +536,16 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
             }}>Réessayer</Button>
           </div>
         ) : !settings ? (
-          <p role="status" className="text-sm text-muted-foreground">Chargement des modèles d’IA…</p>
+          <p role="status" className="text-sm text-muted-foreground">Chargement des modèles d&apos;IA…</p>
         ) : preferences ? (
           <AssistantAiFeatureSettings fixedSource id={hintId} defaultSource={settings.billingSource}
             sources={sources}
             value={aiSelection}
             locked={settings.fixedPreferences || run !== null || choosing} onChange={(value) => { if (value.preferences) changePreferences(value.preferences); }}
-            modelLabel="Modèle d’analyse" fieldsClassName="grid gap-4 sm:grid-cols-2" effortFallback="automatic"
+            modelLabel="Modèle d'analyse" fieldsClassName="grid gap-4 sm:grid-cols-2" effortFallback="automatic"
             keyCeiling={{
               nanoUsd: aiCeiling("generationOrDocument", settings), multiplier: Math.max(readableCount, 1),
-              message: (ceiling) => `Clé API OpenAI · jusqu’à ${ceiling} pour cette lecture (${formatAiCeiling(aiCeiling("generationOrDocument", settings))} par original).`,
+              message: (ceiling) => `Clé API OpenAI - jusqu'à ${ceiling} pour cette lecture (${formatAiCeiling(aiCeiling("generationOrDocument", settings))} par original).`,
             }} />
         ) : (
           <p role="status" className="text-sm text-muted-foreground">Aucun modèle disponible pour cette source.</p>
@@ -593,7 +593,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
         <p id={hintId} className="text-xs text-muted-foreground">
           {ready ? (
             <>
-              {`Crée des lignes en brouillon${lines.length > 0 && !replaceable ? ", à la suite des lignes existantes" : ""}, à relire face à l’original.`}
+              {`Crée des lignes en brouillon${lines.length > 0 && !replaceable ? ", à la suite des lignes existantes" : ""}, à relire face à l'original.`}
               {heavyFiles.length > 0
                 ? ` ${plural(heavyFiles.length, "original dépasse", "originaux dépassent")} ${MAX_ANALYSIS_MB} Mo et ${heavyFiles.length > 1 ? "seront ignorés" : "sera ignoré"}.`
                 : ""}
@@ -614,7 +614,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
             <p>
               {lines.length > 1
                 ? "Remplacer efface les articles, fournisseurs et corrections déjà saisis."
-                : "Remplacer efface l’article, le fournisseur et les corrections déjà saisis."}
+                : "Remplacer efface l'article, le fournisseur et les corrections déjà saisis."}
             </p>
             {heavyFiles.length > 0 ? (
               <p className="mt-1">
@@ -875,7 +875,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
       if (!result.ok) {
         setWriteUnconfirmed(Boolean(result.writeUnconfirmed));
         setError(result.writeUnconfirmed
-          ? "L’ajout n’a pas pu être confirmé. Vérifiez les lignes de la demande avant un nouvel envoi."
+          ? "L'ajout n'a pas pu être confirmé. Vérifiez les lignes de la demande avant un nouvel envoi."
           : result.message);
         return;
       }
@@ -886,7 +886,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
       const doubtful = rows.filter((line) => line.quantity_doubtful).length;
       toast.success({
         title: plural(rows.length, "ligne créée", "lignes créées") + " en brouillon",
-        description: doubtful > 0 ? "Relisez les quantités signalées sur l’original." : undefined,
+        description: doubtful > 0 ? "Relisez les quantités signalées sur l'original." : undefined,
       });
     } finally {
       writing.current = false;
@@ -1025,7 +1025,7 @@ export function MaterialRequestOriginalDialog({ editor, open, onOpenChange }: Re
   return (
     <Dialog open={open === true} onOpenChange={onOpenChange}>
       <DialogTrigger render={<Button type="button" variant="ghost" size="sm" />}>
-        Voir l’original
+        Voir l&apos;original
       </DialogTrigger>
       <DialogContent size="xl" keepMounted>
         <DialogHeader>

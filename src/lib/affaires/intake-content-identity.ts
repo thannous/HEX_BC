@@ -8,9 +8,9 @@ import { readAllRows } from "@/lib/supabase/read-all";
 
 type Access = AffaireAccess;
 
-export const INTAKE_DUPLICATE_MESSAGE = "Ce document est déjà présent dans le dossier (contenu identique). Aucun nouvel exemplaire n’a été ajouté.";
+export const INTAKE_DUPLICATE_MESSAGE = "Ce document est déjà présent dans le dossier (contenu identique). Aucun nouvel exemplaire n'a été ajouté.";
 
-export const INTAKE_DUPLICATE_PENDING_MESSAGE = "Un envoi de ce contenu est déjà en cours. Aucun nouvel exemplaire n’a été ajouté. Réessayez si cet envoi échoue.";
+export const INTAKE_DUPLICATE_PENDING_MESSAGE = "Un envoi de ce contenu est déjà en cours. Aucun nouvel exemplaire n'a été ajouté. Réessayez si cet envoi échoue.";
 const PENDING_RESERVATION_MAX_AGE_MS = 15 * 60_000;
 
 export async function hashIntakeContent(blob: Blob): Promise<string> {

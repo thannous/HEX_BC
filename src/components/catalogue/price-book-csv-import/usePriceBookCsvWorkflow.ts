@@ -221,7 +221,7 @@ export function usePriceBookCsvWorkflow({
     try {
       const parsed = await parseFile(selectedFile);
       if (parsed.parser !== "csv") {
-        throw new Error("Le format détecté n’est pas CSV.");
+        throw new Error("Le format détecté n'est pas CSV.");
       }
 
       // The corrections exported below can be loaded again: their text cells come back as the file wrote them.
@@ -277,12 +277,12 @@ export function usePriceBookCsvWorkflow({
     }
 
     if (!detectedProfile) {
-      setError("Le format du fichier n’a pas été reconnu.");
+      setError("Le format du fichier n'a pas été reconnu.");
       return;
     }
 
     if (!sourceImportId) {
-      setError("Le fichier n’est pas encore enregistré. Relancez l’analyse.");
+      setError("Le fichier n'est pas encore enregistré. Relancez l'analyse.");
       return;
     }
 
@@ -327,7 +327,7 @@ export function usePriceBookCsvWorkflow({
       });
 
       if (supplierReplacements.size === 0 && productReplacements.size === 0) {
-        setError("Aucune résolution automatique fiable n’a été trouvée.");
+        setError("Aucune résolution automatique fiable n'a été trouvée.");
         return;
       }
 
@@ -433,7 +433,7 @@ export function usePriceBookCsvWorkflow({
     }
 
     if (!sourceImportId) {
-      setError("Le fichier n’est pas encore enregistré. Relancez l’analyse.");
+      setError("Le fichier n'est pas encore enregistré. Relancez l'analyse.");
       return;
     }
 

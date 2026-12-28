@@ -111,13 +111,13 @@ export function AssistantProviderSelect() {
   if (sources === "error") {
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span role="alert">Les sources d’IA n’ont pas pu être lues. Les propositions suivent les règles seules.</span>
-        <Button variant="ghost" size="xs" disabled={settingsLocked} onClick={() => loadProviders()}>Recharger les sources d’IA</Button>
+        <span role="alert">Les sources d&apos;IA n&apos;ont pas pu être lues. Les propositions suivent les règles seules.</span>
+        <Button variant="ghost" size="xs" disabled={settingsLocked} onClick={() => loadProviders()}>Recharger les sources d&apos;IA</Button>
       </div>
     );
   }
   if (sources === null || sources === "loading") {
-    return <span role="status" className="text-xs text-muted-foreground">Chargement des sources d’IA…</span>;
+    return <span role="status" className="text-xs text-muted-foreground">Chargement des sources d&apos;IA…</span>;
   }
   return (
     <AiRequestSettings sources={sources.providers} defaultSource={sources.defaultProvider} value={selection}
@@ -164,10 +164,10 @@ export function SuggestButton({ label, withAi, loading, disabled, describedBy, o
       disabled={disabled || (withAi && sources === "loading")}
       aria-describedby={describedBy}
       leftIcon={<SparklesIcon aria-hidden="true" />}
-      title={withAi && provider ? `Arbitré par ${AI_REQUEST_SOURCE_LABELS[provider]} : rien n’est appliqué sans votre accord` : undefined}
+      title={withAi && provider ? `Arbitré par ${AI_REQUEST_SOURCE_LABELS[provider]} : rien n'est appliqué sans votre accord` : undefined}
       onClick={onClick}
     >
-      {withAi && provider ? `${label} avec l’IA` : label}
+      {withAi && provider ? `${label} avec l'IA` : label}
     </Button>
   );
 }

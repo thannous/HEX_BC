@@ -202,10 +202,10 @@ export function EstimateSettingsPanel({
         }
       >
         <option value="principal">
-          Entreprise principale — TVA facturée
+          Entreprise principale - TVA facturée
         </option>
         <option value="subcontractor">
-          Autoliquidation — travaux immobiliers sous-traités éligibles
+          Autoliquidation - travaux immobiliers sous-traités éligibles
         </option>
       </NativeSelect>
       {/*
@@ -282,7 +282,7 @@ export function EstimateSettingsPanel({
 
       <section className={SECTION_CLASS}>
       {references.length > 0 && <Disclosure label={BASIS_TITLE} count={references.length} className="mb-4 text-sm">
-        <p className="my-2 text-muted-foreground">Liste figée. À modifier dans le dossier de l’affaire.</p>
+        <p className="my-2 text-muted-foreground">Liste figée. À modifier dans le dossier de l&apos;affaire.</p>
         <ul className="list-disc pl-4">{references.map((name,i) => <li key={i} className="wrap-anywhere">{displayReference(name)}</li>)}</ul>
       </Disclosure>}
       <div className={FIELD_CLASS} data-testid="estimate-exclusions-section">
@@ -300,7 +300,7 @@ export function EstimateSettingsPanel({
             <ul className="list-disc space-y-2 pl-4">
               <li>« Résumé : » ou « Historique : » en début de ligne, en tête du texte : affiché en couverture.</li>
               <li>« Travaux supplémentaires » en titre, puis une ligne par taux : « Intervention | 50 € HT/h ».</li>
-              <li>« Délai d’exécution : » en fin de texte, suivi du délai (160 caractères maximum) : affiché sous le total.</li>
+              <li>« Délai d&apos;exécution : » en fin de texte, suivi du délai (160 caractères maximum) : affiché sous le total.</li>
             </ul>
           </InfoPopover>
         </div>
@@ -363,7 +363,7 @@ export function EstimateSettingsPanel({
             </span>
             {recallPlan.overflow > 0 ? (
               <p role="alert" className="w-full text-xs text-danger" data-testid="estimate-exclusion-recall-overflow">
-                Texte trop long de {plural(recallPlan.overflow, "caractère")} (5 000 au plus). Rien n’est inséré.
+                Texte trop long de {plural(recallPlan.overflow, "caractère")} (5 000 au plus). Rien n&apos;est inséré.
               </p>
             ) : null}
           </div>
@@ -382,7 +382,7 @@ export function EstimateSettingsPanel({
               Insérer les mentions de quantité provisionnelle
             </Button>
             <span className="text-xs text-muted-foreground">
-              {plural(missingProvisionalMentions.length, "mention")} à écrire avant l’envoi. Retirez les phrases devenues
+              {plural(missingProvisionalMentions.length, "mention")} à écrire avant l&apos;envoi. Retirez les phrases devenues
               fausses.
             </span>
             {provisionalPlan.overflow > 0 ? (
@@ -414,8 +414,8 @@ export function EstimateSettingsPanel({
       </button>
       {!glossaryDismissed && (
         <p id="estimate-glossary" className="basis-full rounded-control bg-surface-subtle px-4 py-2 text-xs text-muted-foreground">
-          <strong>FO</strong> fourniture · <strong>MO</strong> main-d&apos;œuvre · <strong>K</strong> coefficient
-          multiplicateur · <strong>HT</strong> hors taxes · <strong>TTC</strong> toutes taxes comprises
+          <strong>FO</strong> fourniture - <strong>MO</strong> main-d&apos;œuvre - <strong>K</strong> coefficient
+          multiplicateur - <strong>HT</strong> hors taxes - <strong>TTC</strong> toutes taxes comprises
         </p>
       )}
     </>
@@ -613,8 +613,8 @@ export function EstimateSettingsPanel({
                 <p className="mt-2 text-sm text-foreground">
                   Coefficient global : ×{formatDecimal(globalCoefficient, 2)}
                   {(settings.discount_steps ?? []).length > 0
-                    ? ` · Remises : ${(settings.discount_steps ?? []).map((step) => formatPercent(step / 100, 2)).join(" puis ")}`
-                    : " · Aucune remise"}
+                    ? ` - Remises : ${(settings.discount_steps ?? []).map((step) => formatPercent(step / 100, 2)).join(" puis ")}`
+                    : " - Aucune remise"}
                 </p>
               </div>
             )}

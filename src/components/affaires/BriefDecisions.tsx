@@ -41,14 +41,14 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
   return (
     <Disclosure className="brief-section-card my-4" defaultOpen={!saved} label={
       <span className="text-sm font-semibold">
-        {manual ? "Décisions à relire sans synthèse IA" : "Ce que l’IA a compris de vos décisions"}
-        {" · "}{plural(count, "point")}
-        {saved && <> · {plural(review.accepted?.length ?? 0, "proposition retenue", "propositions retenues")}</>}
-        {!!conflicts && <> · {conflicts} à clarifier</>}
+        {manual ? "Décisions à relire sans synthèse IA" : "Ce que l'IA a compris de vos décisions"}
+        {" - "}{plural(count, "point")}
+        {saved && <> - {plural(review.accepted?.length ?? 0, "proposition retenue", "propositions retenues")}</>}
+        {!!conflicts && <> - {conflicts} à clarifier</>}
       </span>
     }>
       <p className="mt-2 text-sm">
-        {manual ? "Vérifiez la consigne : les réponses n’ont pas été analysées."
+        {manual ? "Vérifiez la consigne : les réponses n'ont pas été analysées."
           : "Seules les propositions cochées sont reprises. Prix et quantités restent inchangés."}
       </p>
       {Boolean(remaining) && <p className="mt-1 text-sm">
@@ -65,15 +65,15 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
                 href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: item.id })}>Voir dans le registre</Link>
             </div>
             <p>{item.subject}</p>
-            <p><strong>Votre motif</strong> · {item.reason}</p>
-            {!manual && <p><strong>Interprétation</strong> · {item.effect}</p>}
-            {item.conflict && <p className="font-medium text-danger">{item.status === "rejected" && "À clarifier · "}{item.conflict}</p>}
+            <p><strong>Votre motif</strong> - {item.reason}</p>
+            {!manual && <p><strong>Interprétation</strong> - {item.effect}</p>}
+            {item.conflict && <p className="font-medium text-danger">{item.status === "rejected" && "À clarifier - "}{item.conflict}</p>}
             {canRetain(item) && (saved || readOnly
               ? <p>{review.accepted?.includes(item.id) ? "Retenu" : saved ? "Non retenu" : "En attente de validation"}</p>
               : <label className="flex items-center gap-2 font-medium">
                   <input type="checkbox" checked={ids.includes(item.id)} disabled={pending || (edited !== undefined && updatesInstruction(item))}
                     onChange={event => setIds(event.target.checked ? [...ids, item.id] : ids.filter(id => id !== item.id))} />
-                  {updatesInstruction(item) ? "Ajouter à ma consigne de chiffrage" : "Rappeler à l’étape " + labels[item.target]}
+                  {updatesInstruction(item) ? "Ajouter à ma consigne de chiffrage" : "Rappeler à l'étape " + labels[item.target]}
                 </label>)}
           </li>
         ))}
@@ -86,7 +86,7 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
       {!saved && !readOnly && <div className="mt-4 grid justify-items-start gap-2">
         {technical && <>
           <label className="grid w-full gap-1 text-sm font-medium">
-            Consigne après validation · {instruction.trim().length} / 900
+            Consigne après validation - {instruction.trim().length} / 900
             <Textarea rows={5} value={instruction} disabled={pending} onChange={event => setEdited(event.target.value)} />
           </label>
           {edited !== undefined && <Button variant="outline" size="sm" onClick={() => setEdited(undefined)} disabled={pending}>
@@ -116,7 +116,7 @@ export function DecisionGuidance({ review, section }: { review: DecisionReview; 
   if (!applicable?.length) return null;
   return (
     <section className="brief-section-card mb-4 text-sm">
-      <strong>Décisions du brief · {section === "estimate" ? "Chiffrage" : "Remise"}</strong>
+      <strong>Décisions du brief - {section === "estimate" ? "Chiffrage" : "Remise"}</strong>
       <ul className="list-disc ps-4">{applicable.map(item => <li key={item.id}>{item.effect}</li>)}</ul>
     </section>
   );

@@ -55,7 +55,7 @@ describe("every gesture has a labelled button", () => {
     expect(within(panel()).getByText("Choisissez un repère pour agir.")).toBeInTheDocument();
     fireEvent.click(row(1));
     expect(row(1)).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("reperes-selection")).toHaveTextContent("Repère 1 · proposé, à vérifier");
+    expect(screen.getByTestId("reperes-selection")).toHaveTextContent("Repère 1 - proposé, à vérifier");
     fireEvent.click(gesture("Retenir"));
     expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
 
@@ -174,11 +174,11 @@ describe("what the window shows", () => {
 
   it("compares the marks with the reading's measure only when they differ, in the same unit", async () => {
     const { unmount } = mountMeasured(double(view([], { summary: summary({ state: "none" }) })).reader, { quantity: 8, unit: "u" });
-    expect(await screen.findByTestId("reperes-mesure")).toHaveTextContent("L’analyse a mesuré 8 u sur ce plan sans poser de repère.");
+    expect(await screen.findByTestId("reperes-mesure")).toHaveTextContent("L'analyse a mesuré 8 u sur ce plan sans poser de repère.");
     unmount();
     const three = view([mark(1), mark(2, { x: 0.2 }), mark(3, { x: 0.3 })]);
     const second = mountMeasured(double(three).reader, { quantity: 1, unit: "U" });
-    expect(await screen.findByTestId("reperes-mesure")).toHaveTextContent("L’analyse a mesuré 1 u : 3 repères proposés, c’est 2 de plus.");
+    expect(await screen.findByTestId("reperes-mesure")).toHaveTextContent("L'analyse a mesuré 1 u : 3 repères proposés, c'est 2 de plus.");
     second.unmount();
     const third = mountMeasured(double(three).reader, { quantity: 3, unit: "u" });
     await screen.findByTestId("reperes-liste");
@@ -209,7 +209,7 @@ describe("what the window shows", () => {
     key(list(), "Home");
     key(list(), "r");
     const bar = screen.getByTestId("reperes-session");
-    expect(bar).toHaveTextContent("1 geste non enregistré · après enregistrement : 1 retenu, 1 à relire");
+    expect(bar).toHaveTextContent("1 geste non enregistré - après enregistrement : 1 retenu, 1 à relire");
     expect(within(bar).getByText("Voir le geste").closest("details")).not.toHaveAttribute("open");
     expect(within(openSession()).getByText("Retenue du repère 1")).toBeVisible();
     fireEvent.click(within(bar).getByRole("button", { name: "Abandonner" }));
@@ -269,7 +269,7 @@ describe("a row and the proof of its mark", () => {
       diameterMm: null, x: 0.5, y: 0.5, box: null, state: "proposed", itemId: "x" }];
     mount(double(view([mark(1, { proposals: proposals as never, possibleDuplicates: [id(2)] }), mark(2, { x: 0.2 })])).reader);
     await screen.findByTestId("reperes-liste");
-    expect(row(1)).toHaveTextContent("Proposé · doublon possible");
+    expect(row(1)).toHaveTextContent("Proposé - doublon possible");
     expect(row(1)).toHaveTextContent("analyse");
     expect(row(1)).not.toHaveTextContent("Lecture du dessin");
     fireEvent.click(row(1));
@@ -278,7 +278,7 @@ describe("a row and the proof of its mark", () => {
     expect(proof).not.toHaveAttribute("open");
     fireEvent.click(within(proof).getByText("Preuve du repère"));
     await waitFor(() => expect(proof).toHaveAttribute("open"));
-    expect(screen.getByTestId("reperes-origine")).toHaveTextContent("Lecture du dessin (libellé) v3 · qualifié");
+    expect(screen.getByTestId("reperes-origine")).toHaveTextContent("Lecture du dessin (libellé) v3 - qualifié");
   });
 });
 
@@ -307,8 +307,8 @@ describe("review of the fiche", () => {
     await screen.findByTestId("reperes-liste");
     showFilter("Retirés");
     const removed = await screen.findByTestId("reperes-retires");
-    expect(within(removed).getByRole("button", { name: /^Repère retiré 1 · Doublon/ })).toBeInTheDocument();
-    fireEvent.click(within(removed).getByRole("button", { name: /^Repère retiré 2 · Doublon/ }));
+    expect(within(removed).getByRole("button", { name: /^Repère retiré 1 - Doublon/ })).toBeInTheDocument();
+    fireEvent.click(within(removed).getByRole("button", { name: /^Repère retiré 2 - Doublon/ }));
     expect(broughtTo(pageFrame.bring)).toEqual(expect.objectContaining({ around: { x: 0.7, y: 0.6 } }));
     expect(gesture("Rétablir")).toBeInTheDocument();
     const first = within(removed).getByRole("button", { name: "Rétablir le repère retiré 1" });

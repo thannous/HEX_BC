@@ -46,7 +46,7 @@ export function RegisterAnswer({ projectId, versionId, briefContext, entry, sour
   const client = briefContext?.clientName?.trim();
   const plans = missing ? [] : sources.filter(doc => doc.detectedCategory === "plans");
   const pdfs = plans.filter(doc => /\.pdf$/i.test(doc.fileName));
-  const title = tool === "revision" ? "Vérifier l’indice" : tool === "reference" ? "Lire le cartouche"
+  const title = tool === "revision" ? "Vérifier l'indice" : tool === "reference" ? "Lire le cartouche"
     : pdfs.length > 1 ? "Comparer les plans" : "Examiner le plan";
   const preparation = affaireTakeoffZoneHref(projectId, { step: "plans" });
   const blocked = disabled || pending;
@@ -73,10 +73,10 @@ export function RegisterAnswer({ projectId, versionId, briefContext, entry, sour
   if (reviewingPair) return <p className="text-sm">Deux décisions antérieures. Vérifiez chaque pièce avant de les modifier.</p>;
   return <div className="grid min-w-0 gap-2 text-sm">
     {tool === "client" ? <div className="reg-evidence">
-      <span>Client de la fiche · <strong>{client || "Non renseigné"}</strong></span>
+      <span>Client de la fiche - <strong>{client || "Non renseigné"}</strong></span>
       <div className="flex flex-wrap gap-2">
         {client && (!answer || (synced?.kind === "client" && synced.name !== client)) && <Button size="sm" variant="outline" disabled={blocked}
-          onClick={() => { onAnswer("Client confirmé sur la fiche · " + client, { kind: "client", name: client }); }}>Reprendre ce client</Button>}
+          onClick={() => { onAnswer("Client confirmé sur la fiche - " + client, { kind: "client", name: client }); }}>Reprendre ce client</Button>}
         {briefContext?.onEditClient && <Button size="sm" variant="outline" disabled={blocked}
           onClick={() => briefContext.onEditClient?.(clientSuggestion(entry.text))}>
           {client ? "Modifier la fiche client" : "Renseigner le client sur la fiche"}</Button>}
@@ -94,7 +94,7 @@ export function RegisterAnswer({ projectId, versionId, briefContext, entry, sour
       onChange={event => onAnswer(event.target.value)} />
     <p id={id + "-hint"} className="text-xs text-muted-foreground" aria-live="polite">
       {missing ? (entry.code === "missing_bpu_dqe"
-        ? targets.length === 1 ? "Réponse pour le " + targets[0] + " uniquement. L’autre décision est conservée."
+        ? targets.length === 1 ? "Réponse pour le " + targets[0] + " uniquement. L'autre décision est conservée."
           : "Réponse commune au BPU et au DQE."
         : "La pièce ne sera pas marquée reçue.")
         : synced?.kind === "takeoff" ? "Enregistré dans le métré. Confirmez pour clôturer."

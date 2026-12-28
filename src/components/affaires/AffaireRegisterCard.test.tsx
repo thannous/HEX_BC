@@ -37,7 +37,7 @@ function entry(overrides: Partial<AffaireRegisterEntry> & Pick<AffaireRegisterEn
     kind: "assumption", code: null, severity: "warning", status: "open", originKind: "manual",
     scopeType: "project", scopeId: null, scopeRef: null, scopeLabel: "Affaire fictive", versionId: "version-1",
     sourceDocumentId: null, sourceFileName: null, createdBy: null, createdByName: null, updatedBy: null,
-    updatedByName: "Chargé d’étude fictif", createdAt: "2026-11-02T09:00:00.000Z", updatedAt: "2026-11-02T09:00:00.000Z",
+    updatedByName: "Chargé d'étude fictif", createdAt: "2026-11-02T09:00:00.000Z", updatedAt: "2026-11-02T09:00:00.000Z",
     history: [], ...overrides,
   };
 }
@@ -66,7 +66,7 @@ function registerPage(overrides: Partial<AffaireRegisterPageResult> = {},
 
 const EVENTS: AffaireRegisterTimelineEvent[] = [{
   id: "e-1", entryId: "p-3", eventType: "status_changed", entryKind: "missing_piece", entryText: "Note du maître d’œuvre reçue",
-  scopeLabel: "Affaire fictive", actorUserId: null, actorUserName: "Chargé d’étude fictif", comment: null,
+  scopeLabel: "Affaire fictive", actorUserId: null, actorUserName: "Chargé d'étude fictif", comment: null,
   beforeStatus: "open", afterStatus: "validated", createdAt: "2026-11-03T10:30:00.000Z",
 }];
 
@@ -123,7 +123,7 @@ describe("AffaireRegisterCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Modifier la fiche client" }));
     expect(onEditClient).toHaveBeenCalledWith("Atelier fictif");
     fireEvent.click(screen.getByRole("button", { name: "Reprendre ce client" }));
-    expect(screen.getByRole("textbox", { name: "Votre réponse" })).toHaveValue("Client confirmé sur la fiche · Entreprise confirmée");
+    expect(screen.getByRole("textbox", { name: "Votre réponse" })).toHaveValue("Client confirmé sur la fiche - Entreprise confirmée");
     expect(updateStatus).not.toHaveBeenCalled();
   });
 
@@ -268,7 +268,7 @@ describe("AffaireRegisterCard", () => {
     fireEvent.click(screen.getByRole("button", { name: new RegExp("^"+label) }));
     const dialog = await screen.findByRole("dialog");
     expect(updateStatus).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", {name: /Écarter le point|Confirmer l’attente/}));
+    fireEvent.click(within(dialog).getByRole("button", {name: /Écarter le point|Confirmer l'attente/}));
     await waitFor(() => expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
       entryId:"p-2", documents:[{reason}], status, expectedUpdatedAt:POINTS[1].updatedAt,
     })));
@@ -341,7 +341,7 @@ describe("AffaireRegisterCard", () => {
 
   it("can resume a client wait when the other schedule is still undecided", async () => {
     const pair = entry({id: "combo", text: "BPU / DQE", kind: "missing_piece", code: "missing_bpu_dqe",
-      status: "clarify_with_client", documentDecision: {label: "BPU · En attente client / DQE · À vérifier", choices: [{reason: "waiting"}, {reason: "pending"}],
+      status: "clarify_with_client", documentDecision: {label: "BPU · En attente client / DQE - À vérifier", choices: [{reason: "waiting"}, {reason: "pending"}],
         files: {}, decidedAt: POINTS[0].updatedAt, decidedBy: "agent", comment: null}});
     renderRegister({registerPage: registerPage({items: [pair]})});
     fireEvent.click(screen.getByRole("button", {name: "Traiter BPU / DQE"}));

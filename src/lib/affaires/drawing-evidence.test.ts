@@ -20,7 +20,7 @@ describe("pré-analyse des vues", () => {
     expect(doc.extractedMetadata.drawingView.kind).toBe("mixte");
     const result = compareDrawings([doc]);
     expect(result.applicable).toBe(true);
-    expect(result.checks).toMatchObject([{ title: "V-01", state: "difference", message: "DN · 50 / 40",
+    expect(result.checks).toMatchObject([{ title: "V-01", state: "difference", message: "DN - 50 / 40",
       evidence: [{ page: 1, kind: "implantation" }, { page: 2, kind: "synoptique" }] }]);
     const manual = inspectDrawing({ fileName: "synoptique.pdf", manual: { manual: true, kind: "coupe" },
       pages: [{ text: "Synoptique", page: 1, textTruncated: false }], pageCount: 2 });
@@ -43,7 +43,7 @@ describe("pré-analyse des vues", () => {
   it("montre le réseau, le nombre et le raccordement contradictoires pour le même repère", () => {
     const { checks } = compareDrawings([drawing("Plan de niveau.pdf", "2 vannes V01 EFS vers P01"),
       drawing("Schéma.pdf", "Vanne V-01 ECS QTÉ 3 -> P-02")]);
-    expect(checks[0]).toMatchObject({ state: "difference", message: "Réseau · EFS / ECS · Quantité · 2 / 3 · Raccordement · P01 / P02" });
+    expect(checks[0]).toMatchObject({ state: "difference", message: "Réseau - EFS / ECS - Quantité - 2 / 3 - Raccordement - P01 / P02" });
     expect(readDrawingMark("Lot 12 DN 50 SS1")).toBeNull();
     expect(readDrawingMark("V01 V02 EFS")).toBeNull();
     expect(readDrawingMark("2 vannes EFS")).toMatchObject({ family: "VANNE", quantity: "2" });
@@ -56,7 +56,7 @@ describe("pré-analyse des vues", () => {
   it("présente les DN de matériels non repérés comme rapprochement à contrôler", () => {
     const { checks } = compareDrawings([drawing("Plan de niveau.pdf", "Vanne EFS DN 40"),
       drawing("Schéma.pdf", "Vanne EFS DN 50")]);
-    expect(checks).toMatchObject([{ state: "check", message: expect.stringContaining("DN · 40 / 50") }]);
+    expect(checks).toMatchObject([{ state: "check", message: expect.stringContaining("DN - 40 / 50") }]);
   });
 
   it("ignore les preuves hors PDF, les noms ambigus et les identifiants de norme", () => {

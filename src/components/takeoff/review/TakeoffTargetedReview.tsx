@@ -89,7 +89,7 @@ import styles from "./targeted-review.module.css";
 
 const TakeoffApplyWizard = dynamic(
   () => import("@/components/takeoff/TakeoffApplyWizard").then((module) => module.TakeoffApplyWizard),
-  { ssr: false, loading: () => <LoadingState label="Chargement des options d’application…" /> }
+  { ssr: false, loading: () => <LoadingState label="Chargement des options d'application…" /> }
 );
 // Lot 2 M2: a takeoff of the affaire without a version is sent through its own preview (destination chosen there).
 const TakeoffSendDialog = dynamic(
@@ -422,7 +422,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       }
       return result?.success === true;
     } catch (error) {
-      setLineErrors((previous) => ({ ...previous, [item.id]: isTakeoffApiError(error) ? error.message : "Échec de l’enregistrement ou de sa relecture. Rechargez la revue." }));
+      setLineErrors((previous) => ({ ...previous, [item.id]: isTakeoffApiError(error) ? error.message : "Échec de l'enregistrement ou de sa relecture. Rechargez la revue." }));
       setItems((previous) => previous.map((line) => line.rules_evaluated_at ? { ...line, rules_stale: true } : line));
       return false;
     } finally {
@@ -446,7 +446,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       setLineErrors({});
       setDpgfRead(value => value + 1);
       toast.success({ title: saved.reopened === 0 ? "Déclaration enregistrée"
-        : saved.reopened === 1 ? "Déclaration enregistrée · 1 ligne rouverte" : `Déclaration enregistrée · ${saved.reopened} lignes rouvertes` });
+        : saved.reopened === 1 ? "Déclaration enregistrée - 1 ligne rouverte" : `Déclaration enregistrée - ${saved.reopened} lignes rouvertes` });
     } finally {
       savingRef.current.delete(pageId);
       setSaving(new Set(savingRef.current));
@@ -454,7 +454,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   }
 
   const includeSelection = async (selection: TakeoffItemBulkSelection, candidates: readonly TakeoffJobItem[]): Promise<IncludeReviewResult> => {
-    if (readOnly || savingRef.current.size > 0) return { refused: [], error: "La revue a changé. Rechargez-la avant d’inclure ces lignes." };
+    if (readOnly || savingRef.current.size > 0) return { refused: [], error: "La revue a changé. Rechargez-la avant d'inclure ces lignes." };
     mutationRevision.current += 1;
     const candidateIds = new Set(candidates.map((item) => item.id));
     savingRef.current = candidateIds;
@@ -474,7 +474,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             else refused.push({ id: item.id, error: entry?.error ?? "La confirmation de cette ligne est indisponible. Rechargez la revue." });
           }
         } catch (error) {
-          const message = isTakeoffApiError(error) ? error.message : "L’inclusion ou sa relecture a échoué. Rechargez la revue.";
+          const message = isTakeoffApiError(error) ? error.message : "L'inclusion ou sa relecture a échoué. Rechargez la revue.";
           for (const item of candidates.slice(offset)) refused.push({ id: item.id, error: message });
           break;
         }
@@ -712,15 +712,15 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const applyBlocker = !canEdit ? READ_ONLY_SENTENCE
     : !job ? LOADING_JOB
     : applied ? TAKEOFF_ALREADY_SENT_MESSAGE
-      : job.status !== "completed" ? "Le métré doit être terminé avant l’envoi."
+      : job.status !== "completed" ? "Le métré doit être terminé avant l'envoi."
         : saving.size > 0 ? SAVING
-          : included.length === 0 ? "Incluez au moins une ligne avant l’envoi."
+          : included.length === 0 ? "Incluez au moins une ligne avant l'envoi."
             : included.some(hasBlockingTakeoffAnomaly) ? "Désignation vide ou quantité nulle : à corriger dans la revue complète."
-            : !review.guard.passed ? `${plural(review.guard.blocked_items.length, "ligne")} à trancher avant l’envoi.`
+            : !review.guard.passed ? `${plural(review.guard.blocked_items.length, "ligne")} à trancher avant l'envoi.`
               // Lot 2 M2: no DPGF reconciliation to wait for without a version (the send's preview refuses a DPGF draft).
               : !versionId ? null
                 : dpgf.loading ? LOADING_DPGF
-                  : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l’application."
+                  : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l'application."
                     : dpgf.blocking ? "Des rapprochements DPGF restent à trancher dans la revue complète." : null;
 
   const targetedHref = (otherJobId: string, itemId: string) =>
@@ -870,7 +870,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         {keptLine ? (
           <p role="status" className="m-0 text-xs text-muted-foreground">
             {`« ${keptLine.item.designation} » est hors filtres, affichée ${
-              editingId === keptLine.item.id ? "pendant sa modification" : "tant qu’elle est ouverte"}.`}
+              editingId === keptLine.item.id ? "pendant sa modification" : "tant qu'elle est ouverte"}.`}
           </p>
         ) : null}
       </>} />
@@ -932,7 +932,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             roomReportTarget={current ? (() => {
               const unit = current.item.unit ?? null;
               const disabledReason = readOnly
-                ? uiString("Lecture seule : aucune saisie n’est permise sur cette revue.")
+                ? uiString("Lecture seule : aucune saisie n'est permise sur cette revue.")
                 : !isSquareMetreUnit(unit)
                   ? uiString("Unité du poste incompatible ({unit}) : le report attend des m².").replace("{unit}", unit ?? "")
                   : null;

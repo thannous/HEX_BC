@@ -72,7 +72,7 @@ export function AssemblyArticleDrawer(props: Props) {
           <div className="flex min-h-9 items-center justify-between gap-2 pr-12">
             <SheetTitle className="flex items-center gap-2 font-semibold">
               <Box className="size-4 text-primary" aria-hidden="true" />
-              {editing ? "Modifier l’article" : "Article du kit"}
+              {editing ? "Modifier l'article" : "Article du kit"}
             </SheetTitle>
             {!editing && links.length > 1 && <div className="flex items-center gap-1">
               <Button variant="ghost" size="icon-sm" aria-label="Article précédent"
@@ -164,7 +164,7 @@ function ArticleView({
       if (!product) throw new Error("Article introuvable ou inaccessible.");
       setDetails({ product, packaging });
     }).catch((reason: unknown) => {
-      if (!signal.aborted) setError(userErrorMessage(reason, "Impossible de charger l’article."));
+      if (!signal.aborted) setError(userErrorMessage(reason, "Impossible de charger l'article."));
     });
     return () => controller.abort();
   }, [productId, attempt]);
@@ -191,12 +191,12 @@ function ArticleView({
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "update", id: productId, item: changes }),
       });
-      if (product.id !== productId) throw new Error("L’article retourné ne correspond pas à la fiche.");
+      if (product.id !== productId) throw new Error("L'article retourné ne correspond pas à la fiche.");
       onSaved(product);
       setSaved(true);
       finishEditing();
     } catch (reason) {
-      setError(userErrorMessage(reason, "Impossible d’enregistrer l’article."));
+      setError(userErrorMessage(reason, "Impossible d'enregistrer l'article."));
     } finally {
       setSaving(false);
     }
@@ -213,7 +213,7 @@ function ArticleView({
   const title = item.title.trim() || designation || "Article";
   return <>
     <Tabs value={tab} onValueChange={value => { if (value) setTab(value); }} className="min-h-0 flex-1 gap-0">
-      <TabsList aria-label="Détails de l’article" variant="line"
+      <TabsList aria-label="Détails de l'article" variant="line"
         className="w-full shrink-0 border-b border-border px-4 group-data-horizontal/tabs:h-11">
         {tabs.map(label => <TabsTrigger key={label} value={label}>{label}</TabsTrigger>)}
       </TabsList>
@@ -222,7 +222,7 @@ function ArticleView({
           <h3 className="text-xl leading-tight font-semibold text-balance">{title}</h3>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="font-mono text-sm text-primary">{details?.product.reference || item.linkedArticle?.reference || "Sans référence"}</span>
-            {designation && title !== designation && <span className="text-xs text-muted-foreground">Catalogue · {designation}</span>}
+            {designation && title !== designation && <span className="text-xs text-muted-foreground">Catalogue - {designation}</span>}
           </div>
           {details?.product.is_active === false && <span className="text-warning">Article archivé</span>}
           {!details && !error && <span role="status">Chargement du catalogue…</span>}
@@ -245,7 +245,7 @@ function ArticleView({
       {details?.packaging && !details.packaging.can_edit && <p className="text-xs text-muted-foreground">Article en lecture seule.</p>}
       <Button ref={editButton} size="lg" disabled={!details?.packaging?.can_edit}
         loading={opening} onClick={beginEditing}>
-        <Pencil aria-hidden="true" /> Modifier l’article
+        <Pencil aria-hidden="true" /> Modifier l&apos;article
       </Button>
     </SheetFooter>
   </>;

@@ -53,7 +53,7 @@ async function mapDpgf(ui: WorkerUi, importId: string) {
  */
 async function remapQuantityOnScreen(ui: WorkerUi, importId: string) {
   await ui.app.open("/dashboard/imports");
-  const history = ui.screen.getByRole("button", /^Voir l’historique/);
+  const history = ui.screen.getByRole("button", /^Voir l'historique/);
   await expect(history).toBeVisible({ timeout: 30_000 });
   await history.click();
   await ui.screen.getByRole("link", "Continuer avec les colonnes de dpgf-c6-fictive.csv", { exact: true }).click();
@@ -162,10 +162,10 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
     await ui.app.open(address);
     await expect(row(PVC)).toContainText("13,7 ml de plus");
     const compared = (gap: string, planned: string) => [
-      { [COLUMNS[0]]: { text: "27,4 ml", links: ["Voir page 2"] }, [COLUMNS[1]]: { text: `${PVC_CODE} · ${planned}`, links: [] },
-        [COLUMNS[2]]: { text: gap, links: ["Examiner l’écart"] }, [COLUMNS[3]]: { text: "—", links: [] } },
-      { [COLUMNS[0]]: { text: "À vérifier", links: [] }, [COLUMNS[1]]: { text: "C6.2 · 4 u", links: [] },
-        [COLUMNS[2]]: { text: "—", links: [] }, [COLUMNS[3]]: { text: "—", links: [] } },
+      { [COLUMNS[0]]: { text: "27,4 ml", links: ["Voir page 2"] }, [COLUMNS[1]]: { text: `${PVC_CODE} - ${planned}`, links: [] },
+        [COLUMNS[2]]: { text: gap, links: ["Examiner l'écart"] }, [COLUMNS[3]]: { text: "-", links: [] } },
+      { [COLUMNS[0]]: { text: "À vérifier", links: [] }, [COLUMNS[1]]: { text: "C6.2 - 4 u", links: [] },
+        [COLUMNS[2]]: { text: "-", links: [] }, [COLUMNS[3]]: { text: "-", links: [] } },
     ];
     // Nothing is retained yet: « Décision » says each line is still to decide.
     const expectUndecided = async () => {
@@ -177,14 +177,14 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       await row(PVC).getByRole("link", `Voir page 2 : « ${PVC} »`, { exact: true }).click();
       await expect(ui.browser).toHaveURL(new RegExp(`[?&]ligne=${ids[PVC]}(?:&|$)`));
       expect(new URL(await ui.browser.url()).searchParams.get("feuille")).toBe("2");
-      await expect(ui.screen.getByLabel("reseau.pdf · page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(ui.screen.getByLabel("reseau.pdf - page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
     };
     const first = await comparisonCells(ui, [ids[PVC], ids[ROBINET]]);
-    expect(first).toEqual(compared("13,7 ml de plus · +100 %", "13,7 ml"));
+    expect(first).toEqual(compared("13,7 ml de plus, soit +100 %", "13,7 ml"));
     await expectUndecided();
     // The quantity an acceptance would retain is out of line with the DPGF too: said apart, under its own name.
     // Read where the width puts it: in « Motifs », or under the designation once « Motifs » has folded.
-    await expect(row(PVC).getByText("Quantité à retenir : écart à la DPGF à vérifier (13,7 ml de plus · +100 %)",
+    await expect(row(PVC).getByText("Quantité à retenir : écart à la DPGF à vérifier (13,7 ml de plus, soit +100 %)",
       { exact: false, visible: true }).first()).toBeVisible();
 
     // A reload shows the same values.
@@ -196,12 +196,12 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
     await openProof();
     // « Examiner l’écart » opens the item's detail: the same three quantities.
     await ui.app.open(address);
-    await row(PVC).getByRole("link", `Examiner l’écart de « ${PVC} »`, { exact: true }).click();
+    await row(PVC).getByRole("link", `Examiner l'écart de « ${PVC} »`, { exact: true }).click();
     // The figures are in view under the quantity being decided, each beside its term.
     await expect(await posteFigure(ui.browser, "Mesuré sur plan")).toBeVisible();
     await expect(await posteFigure(ui.browser, "Mesuré sur plan")).toHaveText("27,4 ml");
     await expect(await posteFigure(ui.browser, "Prévu à la DPGF")).toHaveText(`13,7 ml (réf. ${PVC_CODE})`);
-    await expect(await posteFigure(ui.browser, "Écart")).toHaveText("13,7 ml de plus · +100 %");
+    await expect(await posteFigure(ui.browser, "Écart")).toHaveText("13,7 ml de plus, soit +100 %");
 
     // The estimator maps the import's index B column (15,3 m) on screen and accepts the list's next revision: the same
     // items, the gap moves, the reading and its proof stay.
@@ -214,14 +214,14 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       from public.takeoff_item_answers where project_id = '${projectId}';`)).toEqual(answersBefore);
     await ui.app.open(address);
     await expect(row(PVC)).toContainText("12,1 ml de plus");
-    expect(await comparisonCells(ui, [ids[PVC], ids[ROBINET]])).toEqual(compared("12,1 ml de plus · +79,08 %", "15,3 ml"));
+    expect(await comparisonCells(ui, [ids[PVC], ids[ROBINET]])).toEqual(compared("12,1 ml de plus, soit +79,08 %", "15,3 ml"));
     await expectUndecided();
     await openProof();
 
     // The member retains the reading despite the gap: the reading and the gap stay on screen, beside what is retained.
     await ui.app.open(address);
-    await row(PVC).getByRole("link", `Examiner l’écart de « ${PVC} »`, { exact: true }).click();
-    await expect(await posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus · +79,08 %");
+    await row(PVC).getByRole("link", `Examiner l'écart de « ${PVC} »`, { exact: true }).click();
+    await expect(await posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus, soit +79,08 %");
     // « Détails du poste » lies over the window: closed before its command.
     await closePosteDetails(ui.browser);
     await ui.screen.getByRole("button", "Retenir cette mesure", { exact: true }).click();
@@ -232,14 +232,14 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
     await expect(dialog).toHaveCount(0);
     await expect(await posteFigure(ui.browser, "Quantité retenue")).toHaveText("27,4 ml");
     await expect(await posteFigure(ui.browser, "Mesuré sur plan")).toHaveText("27,4 ml");
-    await expect(await posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus · +79,08 %");
+    await expect(await posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus, soit +79,08 %");
     // « J’ai vérifié l’écart » settled it: the gap beside the figure is still said, no longer an alert (N60).
-    await expect(ui.screen.getByTestId("poste-detail-ecart")).toHaveText("Écart · 12,1 ml de plus · +79,08 %");
+    await expect(ui.screen.getByTestId("poste-detail-ecart")).toHaveText("Écart - 12,1 ml de plus, soit +79,08 %");
     await expect(ui.screen.getByTestId("poste-detail-ecart")).not.toHaveAttribute("data-variant", "warning");
     await ui.app.open(address);
     await expect(row(PVC)).toContainText("Accepté");
     const decided = await comparisonCells(ui, [ids[PVC]]);
-    expect(decided).toEqual([{ ...compared("12,1 ml de plus · +79,08 %", "15,3 ml")[0], [COLUMNS[3]]: { text: "27,4 ml", links: [] } }]);
+    expect(decided).toEqual([{ ...compared("12,1 ml de plus, soit +79,08 %", "15,3 ml")[0], [COLUMNS[3]]: { text: "27,4 ml", links: [] } }]);
     await recordEvidence(ui.army, "C6-mesurer-puis-comparer", { projectId, job: job.id, promptMarkers: call.promptMarkers,
       pieceMarkers: call.pieceMarkers, first, decided });
   });

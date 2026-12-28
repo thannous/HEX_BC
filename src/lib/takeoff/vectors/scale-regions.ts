@@ -36,7 +36,7 @@ function readZones(model: PageModel, classes: readonly GroupClass[], index: Segm
     const cotes = findCotes(regionTexts, index, scale.denominator, ([a, b]) =>
       segmentZone(frames, { x0: a.x, y0: a.y, x1: b.x, y1: b.y }) === i);
     const status = cotes.some(cote => !cote.consistent) ? "dimension_mismatch" : cotes.length ? "verified" : "no_dimension";
-    zones.push({ title: i === 0 ? "Plan d’ensemble" : details[i - 1].title,
+    zones.push({ title: i === 0 ? "Plan d'ensemble" : details[i - 1].title,
       bounds_pt: i === 0 ? null : frames[i - 1], denominator: scale.denominator, status,
       cotes: cotes.map(({ text, value_m, measured_m, consistent }) => ({ text, value_m, measured_m, consistent })) });
   }

@@ -73,7 +73,7 @@ function StatusReasonForm({
         <DialogTitle>Motif interne de l&apos;exclusion</DialogTitle>
         <DialogDescription>
           « {line.title} » passe en « {line.statusLabel} ». Motif interne, jamais lu par le client. Exigé avant
-          l’envoi.
+          l&apos;envoi.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>

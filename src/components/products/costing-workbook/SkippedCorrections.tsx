@@ -20,7 +20,7 @@ export function SkippedCorrections({ entries }: Readonly<{ entries: SkippedCorre
       <ReviewPager page={current} total={entries.length} onSelect={setPage} />
       <ul className="space-y-1">
         {entries.slice(start, start + DECISIONS_PER_PAGE).map(({ line, address, reason }) => (
-          <li key={line}>{`Ligne ${formatCount(line)}${address ? ` · ${address}` : ""} · ${SKIPPED_CORRECTION_LABELS[reason]}`}</li>
+          <li key={line}>{`Ligne ${formatCount(line)}${address ? ` - ${address}` : ""} - ${SKIPPED_CORRECTION_LABELS[reason]}`}</li>
         ))}
       </ul>
     </details>

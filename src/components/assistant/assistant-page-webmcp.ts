@@ -9,6 +9,6 @@ export const assistantPageWebMcpTools: readonly WebMcpTool[] = [{
   async execute(input, { signal }) {
     if (signal.aborted || !assistantPageTool.input.safeParse(input).success) return { erreur: "Lecture de la page impossible." };
     const page = assistantPageForPath(window.location.pathname);
-    return page ? assistantPageInfo(page) : { erreur: "La page MergeOne n’est pas identifiée." };
+    return page ? assistantPageInfo(page) : { erreur: "La page MergeOne n'est pas identifiée." };
   },
 }];

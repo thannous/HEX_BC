@@ -45,9 +45,9 @@ it("shows the editor reading of a line, each amount as the reading wrote it", as
   const card = screen.getByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" });
   expect(within(card).getByRole("heading")).toHaveTextContent("Tube cuivre 42×1,5");
   expect(card).toHaveTextContent("120 m");
-  expect(card).toHaveTextContent("Calcul enregistré · brouillon");
+  expect(card).toHaveTextContent("Calcul enregistré - brouillon");
   expect(valueOf("Fourniture")).toBe(detail.calcul.part_fo_ht);
-  expect(valueOf("Main-d’œuvre")).toBe(detail.calcul.part_mo_ht);
+  expect(valueOf("Main-d'œuvre")).toBe(detail.calcul.part_mo_ht);
   expect(valueOf("Déboursé")).toBe(detail.calcul.debourse_ht);
   expect(valueOf("Prix unitaire")).toBe(detail.calcul.pu_ht);
   expect(valueOf("Total de la ligne")).toBe(detail.calcul.total_ht);
@@ -74,14 +74,14 @@ it("shows a director only what the document reading returns, with its restrictio
   render(<AssistantLineCard detail={detail} versionId={versionId} askCctp={vi.fn()} />);
 
   const card = screen.getByRole("article");
-  expect(card).toHaveTextContent("Calcul enregistré · devis émis");
+  expect(card).toHaveTextContent("Calcul enregistré - devis émis");
   expect(screen.getAllByRole("rowheader").map((cell) => cell.textContent?.split(/\d/)[0]))
     .toEqual(["Prix unitaire", "Total de la ligne", "Total net après remise", "Statut", "TVA"]);
   expect(valueOf("Prix unitaire")).toBe(detail.calcul.pu_ht);
   expect(valueOf("Total de la ligne")).toBe(detail.calcul.total_ht);
   expect(valueOf("TVA")).toBe(detail.taux_tva);
   expect(card).toHaveTextContent(detail.restriction);
-  expect(card).not.toHaveTextContent(/Fourniture|Déboursé|Main-d’œuvre/);
+  expect(card).not.toHaveTextContent(/Fourniture|Déboursé|Main-d'œuvre/);
   expect(within(card).queryByRole("button", { name: "Comparer les fournisseurs" })).not.toBeInTheDocument();
   expect(within(card).getByRole("button", { name: "Que dit le CCTP ?" })).toBeEnabled();
 });
@@ -92,5 +92,5 @@ it("says that a line without amount has none, with its status", () => {
 
   expect(screen.getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Statut"]);
   expect(valueOf("Statut")).toBe(detail.statut);
-  expect(screen.getByRole("article")).toHaveTextContent("Cette ligne n’a pas de montant.");
+  expect(screen.getByRole("article")).toHaveTextContent("Cette ligne n'a pas de montant.");
 });

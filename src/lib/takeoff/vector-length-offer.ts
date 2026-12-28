@@ -36,7 +36,7 @@ export type VectorLengthOffer = {
 };
 
 /** What the window says of a length whose confidence is below the tenant's threshold. */
-export const VECTOR_LENGTH_LOW_CONFIDENCE = "Confiance de la lecture sous le seuil de l’entreprise.";
+export const VECTOR_LENGTH_LOW_CONFIDENCE = "Confiance de la lecture sous le seuil de l'entreprise.";
 
 const VECTOR_LENGTH_UNITS = new Set(["m", "ml"]);
 

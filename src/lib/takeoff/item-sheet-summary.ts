@@ -57,14 +57,14 @@ const said = (parts: readonly ItemSheetQuantity[], between: string) =>
   parts.map(({ quantity, unit }) => formatItemQuantity(quantity, unit)).join(between);
 
 /**
- * « 9 m · à décider »: what counts on the sheet, then the decision of its plan's reading. Two units stay two amounts;
+ * « 9 m - à décider »: what counts on the sheet, then the decision of its plan's reading. Two units stay two amounts;
  * a proposal is said as one; a sheet that holds neither says only its decision.
  */
 export function describeSheetCounted(summary: ItemSheetSummary) {
   const amount = summary.counted.length > 0 ? said(summary.counted, " et ")
     : summary.proposed ? `${formatItemQuantity(summary.proposed.quantity, summary.proposed.unit)} en proposition` : null;
   const decision = DECISIONS[summary.decision];
-  return amount ? `${amount} · ${decision}` : decision.charAt(0).toLocaleUpperCase("fr") + decision.slice(1);
+  return amount ? `${amount} - ${decision}` : decision.charAt(0).toLocaleUpperCase("fr") + decision.slice(1);
 }
 
 /** « 9 m »: each other reading of objects already counted, never added to the proof counted; null without one. */

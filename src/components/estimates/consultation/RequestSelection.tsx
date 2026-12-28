@@ -36,7 +36,7 @@ export function RequestSelection({ batch, rows, prepare }: {
   return <section className="space-y-4">
     <div>
       <h2 className="text-lg font-semibold">{prepare ? "Préparation de la demande" : "Besoins de la consultation"}</h2>
-      <p className="text-sm text-muted-foreground">Sélection enregistrée · Lecture seule</p>
+      <p className="text-sm text-muted-foreground">Sélection enregistrée - Lecture seule</p>
     </div>
     {prepare ? <ul className="divide-y divide-border rounded-card border border-border bg-surface px-4 text-sm">
       {batch.recipients.map(r => <li key={r.supplier} className="flex flex-wrap justify-between gap-2 py-4">
@@ -52,7 +52,7 @@ export function RequestSelection({ batch, rows, prepare }: {
           <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <span className="sr-only">{included ? "Inclus" : "Non inclus"}</span>
           <span className="min-w-0 wrap-anywhere">{row.title}
-            {row.catalogue && <> · <ProductEditLink productId={row.catalogue.id}>{row.catalogue.reference}</ProductEditLink></>}
+            {row.catalogue && <> - <ProductEditLink productId={row.catalogue.id}>{row.catalogue.reference}</ProductEditLink></>}
           </span>
           <span className="ml-auto shrink-0 tabular-nums">{row.quantity == null ? "À préciser" : formatDecimalInput(row.quantity) + " " + displayUnit(row.unit)}</span>
         </li>;

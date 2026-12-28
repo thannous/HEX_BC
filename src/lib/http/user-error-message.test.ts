@@ -5,6 +5,12 @@ import { CONNECTION_LOST_MESSAGE, OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } fr
 const FALLBACK = "Enregistrement impossible.";
 
 describe("userErrorMessage", () => {
+  it("uses simple punctuation for the displayed error without changing the source", () => {
+    const source = new Error("L’envoi a échoué · Réseau indisponible — Réessayez.");
+    expect(userErrorMessage(source, FALLBACK)).toBe("L'envoi a échoué, Réseau indisponible - Réessayez.");
+    expect(source.message).toBe("L’envoi a échoué · Réseau indisponible — Réessayez.");
+  });
+
   it.each([
     new TypeError("Failed to fetch"),
     new TypeError("Load failed"),

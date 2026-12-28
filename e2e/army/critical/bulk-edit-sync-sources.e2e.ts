@@ -369,7 +369,7 @@ armyTest(
       };
 
       await openEditor(ui, ids.versionId);
-      const price = screen.getByLabel(`Prix d’achat unitaire HT pour ${designation}`, { exact: true });
+      const price = screen.getByLabel(`Prix d'achat unitaire HT pour ${designation}`, { exact: true });
       await expect(price).toHaveValue("10");
       await screen.getByTestId("estimate-editor-controls-button", { visible: true }).click();
       await screen.getByTestId("estimate-editor-supplier-preselection-button").click();
@@ -394,10 +394,10 @@ armyTest(
         action: "update-offer", id: offer.id, item: { is_active: false },
       }));
       await screen.getByRole("button", `Plus d'actions pour ${designation}`, { exact: true }).tap();
-      const associate = screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true });
+      const associate = screen.getByRole("menuitem", "Associer ou remplacer l'article", { exact: true });
       await expect(associate).toBeEnabled({ timeout: 30_000 });
       await associate.tap();
-      const sheet = screen.getByRole("dialog", "Associer ou remplacer l’article", { exact: true });
+      const sheet = screen.getByRole("dialog", "Associer ou remplacer l'article", { exact: true });
       await sheet.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(designation);
       const suggestion = sheet.getByRole("button", new RegExp(designation.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
       await expect(suggestion).toContainText("10,00");

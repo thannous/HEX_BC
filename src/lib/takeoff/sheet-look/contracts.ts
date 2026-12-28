@@ -91,7 +91,7 @@ export const SHEET_LOOK_REFUSALS = {
   TAKEOFF_LOOKS_SCANNED: "Cette feuille est une image : la fiche ne peut pas l’aider.",
   TAKEOFF_LOOKS_LEFT_OUT: SHEET_LOOK_FAILURES.LEFT_OUT,
   TAKEOFF_LOOKS_OVER_COMPANY_MAXIMUM: "Cette feuille dépasse le montant maximal de votre entreprise.",
-  TAKEOFF_LOOKS_PLAN_UNKNOWN: "Ce plan n’est pas dans cette affaire.",
+  TAKEOFF_LOOKS_PLAN_UNKNOWN: "Ce plan n'est pas dans cette affaire.",
   TAKEOFF_LOOKS_PRICE_CHANGED: "Le prix de cette feuille a changé : affichez-le de nouveau.",
   TAKEOFF_LOOKS_CARD_ARRIVED: "Claude a répondu pour cette feuille entre-temps : affichez de nouveau le prix.",
   TAKEOFF_LOOKS_NOT_LOCAL: "Ouvrez MergeOne sur votre ordinateur pour demander à Claude.",

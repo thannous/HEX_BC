@@ -60,7 +60,7 @@ export async function readQuote(scope: string, quote: QuoteFile) {
   const key = path(scope, quote);
   const { data, error } = await (await quoteStorage()).download(key);
   if (error || !data || await digest(data) !== quote.hash)
-    throw new Error("Impossible de récupérer l’original. Vérifiez votre accès et réessayez.");
+    throw new Error("Impossible de récupérer l'original. Vérifiez votre accès et réessayez.");
   return data.slice(0, data.size, mime[quote.format]);
 }
 

@@ -318,7 +318,7 @@ describe("TakeoffDpgfCompareView, the decision being typed (TI-721)", () => {
     expect(shownLine()).toHaveTextContent("Plafond suspendu");
     expect(screen.getByLabelText("Justification humaine")).toHaveValue("Relevé sur site");
     const refreshed = screen.getByRole("status", { name: "Ligne actualisée pendant votre saisie" });
-    expect(refreshed).toHaveTextContent("Décision appliquée : Garder DPGF — « Validé par le bureau d'études »");
+    expect(refreshed).toHaveTextContent("Décision appliquée : Garder DPGF - « Validé par le bureau d'études »");
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer la décision" }));
     await waitFor(() => decided(ROW_B, "manual_fix", "Relevé sur site"));
     // Saved, the decision typed is the line's own: nothing is left to compare it with.

@@ -33,7 +33,7 @@ function WorkbookPage({ loaded }: { loaded: boolean }) {
     {/* The shell's status bar, where the folded assistant's entry stands. */}
     <footer ref={dock?.setStatusTarget} />
     {/* The page's own way into the analysis (lot 4b). */}
-    <button type="button" onClick={() => dock?.openWorkbook()}>Écarter des lignes avec l’IA</button>
+    <button type="button" onClick={() => dock?.openWorkbook()}>Écarter des lignes avec l&apos;IA</button>
     {loaded ? <RowExclusions rows={rows} originalRows={rows} inspection={inspection} disabled={false} onApply={vi.fn()} /> : null}
   </>;
 }
@@ -49,7 +49,7 @@ it("shows one conversation without tabs, the page as its label, and the workbook
   expect(within(chatbox).queryByRole("tablist")).not.toBeInTheDocument();
   // The header: the conversation's title, a new conversation and the fold; no affaire, so no list of its conversations.
   expect(await within(chatbox).findByRole("heading", { name: "Nouvelle conversation" })).toBeVisible();
-  expect(within(chatbox).queryByRole("button", { name: "Conversations de l’affaire" })).not.toBeInTheDocument();
+  expect(within(chatbox).queryByRole("button", { name: "Conversations de l'affaire" })).not.toBeInTheDocument();
   expect(within(chatbox).getByTestId("assistant-context-chip")).toHaveTextContent("Import du classeur");
   await user.click(await screen.findByRole("button", { name: "Réglages IA" }));
   expect(within(screen.getByRole("dialog", { name: "Réglages IA" })).queryByRole("button", { name: /classeur|Aide générale/i })).not.toBeInTheDocument();
@@ -59,12 +59,12 @@ it("shows one conversation without tabs, the page as its label, and the workbook
   expect(chatbox).toBeVisible();
 
   rerender(workspace(true));
-  await user.click(screen.getByRole("button", { name: "Écarter des lignes avec l’IA" }));
-  expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" })).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "Votre message à l’assistant", hidden: true })).not.toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Écarter des lignes avec l'IA" }));
+  expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Votre message à l'assistant", hidden: true })).not.toBeVisible();
   await user.click(screen.getByRole("button", { name: "Conversation" }));
-  expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?", hidden: true })).not.toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Votre message à l'assistant" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?", hidden: true })).not.toBeVisible();
 });
 
 it("opens with Ctrl+J into the composer, folds back to its button, and leaves a modal dialog alone", async () => {
@@ -74,7 +74,7 @@ it("opens with Ctrl+J into the composer, folds back to its button, and leaves a 
   expect(chatbox).not.toBeVisible();
 
   await user.keyboard("{Control>}j{/Control}");
-  const composer = await screen.findByRole("textbox", { name: "Votre message à l’assistant" });
+  const composer = await screen.findByRole("textbox", { name: "Votre message à l'assistant" });
   expect(chatbox).toBeVisible();
   await waitFor(() => expect(composer).toHaveFocus());
 
@@ -85,7 +85,7 @@ it("opens with Ctrl+J into the composer, folds back to its button, and leaves a 
   // The quick search opens it through the same function.
   act(() => getAssistantOpener()?.());
   expect(chatbox).toBeVisible();
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l'assistant" })).toHaveFocus());
   await user.keyboard("{Meta>}j{/Meta}");
   expect(chatbox).not.toBeVisible();
 
@@ -155,7 +155,7 @@ it("stands folded as the status bar's entry on a page without a tool frame, and 
   vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((done) => { answer = done; })));
   // A member of its own: the AI options the other tests read stay theirs.
   render(<DashboardAssistantWorkspace userId="fixture-member" tenantId="fixture-tenant"><WorkbookPage loaded={false} /></DashboardAssistantWorkspace>);
-  const entry = screen.getByRole("button", { name: "Message à l’assistant" });
+  const entry = screen.getByRole("button", { name: "Message à l'assistant" });
   expect(entry).toHaveAttribute("aria-expanded", "false");
 
   await user.click(entry);
@@ -163,11 +163,11 @@ it("stands folded as the status bar's entry on a page without a tool frame, and 
   expect(chatbox).toBeVisible();
   // Unlike the pill it replaces, the entry stays, and says the assistant is open.
   expect(entry).toHaveAttribute("aria-expanded", "true");
-  const field = within(chatbox).getByRole("textbox", { name: "Votre message à l’assistant" });
+  const field = within(chatbox).getByRole("textbox", { name: "Votre message à l'assistant" });
   await user.type(field, "Quels articles sont en double ?");
   await waitFor(() => expect(within(chatbox).getByRole("button", { name: "Envoyer" })).toBeEnabled());
   await user.type(field, "{Enter}");
-  expect(await within(chatbox).findByText("L’assistant répond…")).toBeVisible();
+  expect(await within(chatbox).findByText("L'assistant répond…")).toBeVisible();
   await user.keyboard("{Escape}");
   await waitFor(() => expect(entry).toHaveFocus());
 
@@ -188,10 +188,10 @@ it("stands folded as the status bar's entry on a page without a tool frame, and 
 it("opens the analysis of the workbook from the page's own button, the assistant closed (lot 4b)", async () => {
   const user = userEvent.setup();
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><WorkbookPage loaded /></DashboardAssistantWorkspace>);
-  expect(screen.queryByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" })).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole("button", { name: "Écarter des lignes avec l’IA" }));
+  await user.click(screen.getByRole("button", { name: "Écarter des lignes avec l'IA" }));
 
-  expect(await screen.findByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" })).toBeVisible();
+  expect(await screen.findByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Conversation" })).toBeVisible();
 });

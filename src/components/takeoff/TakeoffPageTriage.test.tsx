@@ -184,7 +184,7 @@ describe("TakeoffPageTriage", () => {
     render(<TakeoffPageTriage projectId="p" draft={value} availability={{ status: "available", message: "", model: "gpt-6-luna", max_pages: 60 }}
       onChange={vi.fn()} save={vi.fn().mockResolvedValue(3)} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} />);
     expect(screen.getByText(/Quota épuisé/)).toBeVisible();
-    expect(screen.getByText("5 réponses conservées · 1 page à reprendre · 1 document à traiter")).toBeVisible();
+    expect(screen.getByText("5 réponses conservées - 1 page à reprendre - 1 document à traiter")).toBeVisible();
     expect(request).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Reprendre le tri" }));
     expect(request.mock.calls).toEqual([
@@ -207,16 +207,16 @@ describe("TakeoffPageTriage", () => {
     const action = screen.getByRole("button", { name: "Reprendre le tri" });
     expect(action).toHaveAccessibleDescription("API Decisions facturée séparément du forfait ChatGPT.");
     expect(screen.getByText(/100 pages à reprendre/)).toBeVisible();
-    expect(screen.getByText(/Pages à reprendre · 1,/)).not.toBeVisible();
-    const summary = screen.getByRole("button", { name: "Sélection actuelle · 100 sur 100 retenues" });
+    expect(screen.getByText(/Pages à reprendre - 1,/)).not.toBeVisible();
+    const summary = screen.getByRole("button", { name: "Sélection actuelle - 100 sur 100 retenues" });
     summary.focus();
     expect(summary).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     expect(summary).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText(/Pages à reprendre · 1,/)).toBeVisible();
+    expect(screen.getByText(/Pages à reprendre - 1,/)).toBeVisible();
     expect(screen.getByRole("region", { name: `Sélection des pages de ${NAME}` })).toHaveAttribute("tabindex", "0");
     await userEvent.keyboard("{Enter}");
-    expect(screen.getByText(/Pages à reprendre · 1,/)).not.toBeVisible();
+    expect(screen.getByText(/Pages à reprendre - 1,/)).not.toBeVisible();
     expect(request).not.toHaveBeenCalled();
   });
 

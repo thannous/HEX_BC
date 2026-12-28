@@ -7,7 +7,7 @@ import { Loader2Icon, XIcon } from "lucide-react";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
 import { EstimateSendBlockerActions, type SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
 import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
-import { UiText } from "@/components/i18n/ui-copy";
+import { UiText, uiString } from "@/components/i18n/ui-copy";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -377,7 +377,7 @@ function renderReserveEntries(
               <li key={id} className="py-1" data-testid={missing
                 ? "estimate-send-gating-provisional-line" : "estimate-send-gating-hypothesis-line"}>
                 <span className="block text-xs font-medium text-foreground">{title}</span>
-                {missing && description ? <span className="block text-xs text-foreground-secondary">{description}</span> : null}
+                {missing && description ? <span className="block text-xs text-foreground-secondary">{uiString(description)}</span> : null}
               </li>
             );
           })}
@@ -409,7 +409,7 @@ function renderReserveEntries(
           return (
             <li key={id} className="py-1" data-testid="estimate-send-gating-reserve-line">
               <span className="block text-xs font-medium text-foreground">{title}</span>
-              {description ? <span className="block text-xs text-foreground-secondary">{description}</span> : null}
+              {description ? <span className="block text-xs text-foreground-secondary">{uiString(description)}</span> : null}
             </li>
           );
         })}
@@ -517,7 +517,7 @@ function renderFlags(
                       href={registerHref}
                       className="inline-flex text-xs font-medium text-primary underline underline-offset-2"
                     >
-                      Registre de l’affaire
+                      Registre de l&apos;affaire
                     </Link>
                   ) : null}
                 </div>
@@ -651,7 +651,7 @@ export function EstimateSendGatingDialog({
             <div className="flex flex-wrap items-center gap-2" data-agent-confirm="">
               <Button type="button" variant="outline" disabled={isSubmitting || reviewDisabled}
                 onClick={() => { onClose(); onReviewBeforeSend(); }}>
-                Revue de fin d’étude
+                Revue de fin d&apos;étude
               </Button>
               <span className="text-xs text-muted-foreground">
                 {reviewDisabled ? "Enregistrez le devis pour lancer la revue." : "Facultatif"}

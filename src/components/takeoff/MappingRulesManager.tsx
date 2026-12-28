@@ -82,12 +82,12 @@ function parsePriorityInput(value: string): number | null {
 }
 
 function assembliesErrorMessage(error: unknown) {
-  return userErrorMessage(error, "Impossible de charger les ouvrages pour l’action « Appliquer un ouvrage ».");
+  return userErrorMessage(error, "Impossible de charger les ouvrages pour l'action « Appliquer un ouvrage ».");
 }
 
 function formatDate(dateIso: string) {
   const parsed = new Date(dateIso);
-  if (Number.isNaN(parsed.getTime())) return "—";
+  if (Number.isNaN(parsed.getTime())) return "-";
   const day = String(parsed.getDate()).padStart(2, "0");
   const month = String(parsed.getMonth() + 1).padStart(2, "0");
   const year = parsed.getFullYear();
@@ -341,7 +341,7 @@ export function MappingRulesManager() {
       } catch (error) {
         // Said in the dialog, beside the confirmation just pressed: the page behind the backdrop cannot be read.
         setEditorError(
-          userErrorMessage(error, "Impossible d’enregistrer la règle.")
+          userErrorMessage(error, "Impossible d'enregistrer la règle.")
         );
       } finally {
         setIsEditorSubmitting(false);
@@ -575,7 +575,7 @@ export function MappingRulesManager() {
                 {editorState.mode === "edit" ? "Modifier la règle" : "Nouvelle règle"}
               </DialogTitle>
               <DialogDescription className="sr-only">
-                Configurez la correspondance de désignation et l’action d’enrichissement.
+                Configurez la correspondance de désignation et l&apos;action d&apos;enrichissement.
               </DialogDescription>
             </DialogHeader>
             {assembliesLoadError ? (
@@ -627,7 +627,7 @@ export function MappingRulesManager() {
             disabled={isEditorSubmitting}
             loading={isReordering}
           >
-            Enregistrer l’ordre
+            Enregistrer l&apos;ordre
           </Button>
         ) : undefined}
       >
@@ -658,8 +658,8 @@ export function MappingRulesManager() {
                   const isBusy = busyRuleId === rule.id;
                   const rowDisabled = isBusy || isEditorSubmitting || isReordering;
                   const priorityError = priorityErrorById[rule.id];
-                  const match = `${MATCH_LABELS[rule.match_type]} · ${rule.match_pattern}`;
-                  const action = `${ACTION_LABELS[rule.action]} · ${renderActionDetails(rule, assembliesById)}`;
+                  const match = `${MATCH_LABELS[rule.match_type]} - ${rule.match_pattern}`;
+                  const action = `${ACTION_LABELS[rule.action]} - ${renderActionDetails(rule, assembliesById)}`;
                   return (
                     <tr key={rule.id}>
                       <td data-sticky="start" className="w-24">

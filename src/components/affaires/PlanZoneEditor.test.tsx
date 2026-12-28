@@ -85,7 +85,7 @@ it("lets the reviewer enter the length before reporting errors and records only 
   for (const clientX of [10, 463.43]) fireEvent.click(layer, { clientX, clientY: 100 });
   expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.change(screen.getByLabelText("Cote réelle en mètres"), { target: { value: "8" } });
-  expect(screen.getByText(/8,00 m · Écart 2 mm/)).toBeVisible();
+  expect(screen.getByText(/8,00 m - Écart 2 mm/)).toBeVisible();
   expect(screen.getByRole("checkbox")).not.toBeChecked();
   await user.click(screen.getByRole("checkbox"));
   await user.click(screen.getByRole("button", { name: "Enregistrer les cadres" }));

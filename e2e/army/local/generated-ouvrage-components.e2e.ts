@@ -85,13 +85,13 @@ async function inspectLibraryProvenanceUi(ui: Ui, p: PreparedComponents, version
       return JSON.stringify({ matches: labels.length, text: label?.textContent ?? null, hiddenAncestor });
     })) as { matches: number; text: string | null; hiddenAncestor: boolean };
     expect(truthLabel.matches).toBe(1); expect(truthLabel.hiddenAncestor).toBe(false);
-    expect(truthLabel.text).toBe("Bibliothèque d'ouvrages — Qté à confirmer — Confiance non mesurée");
+    expect(truthLabel.text).toBe("Bibliothèque d'ouvrages - Qté à confirmer - Confiance non mesurée");
     const truthTitle = await truth.getAttribute("title");
     expect(truthTitle).toContain("La provenance d'origine ne mesure pas la confiance dans la quantité du devis actuel."); expect(truthTitle).not.toMatch(/\d+\s*%/);
     const badge = menu.getByRole("button", "Afficher la provenance de la bibliothèque", { exact: true });
     await expect(badge).toBeVisible(); await expect(badge).toContainText(/bibliothèque/i); await badge.click();
     const tooltip = ui.screen.getByRole("tooltip").filter({ hasText: "Origine : bibliothèque d'ouvrages" });
-    await expect(tooltip).toBeVisible(); await expect(tooltip).toContainText("Provenance d’origine conservée. Vérifiez la quantité et les exigences de ce devis.");
+    await expect(tooltip).toBeVisible(); await expect(tooltip).toContainText("Provenance d'origine conservée. Vérifiez la quantité et les exigences de ce devis.");
     const link = tooltip.getByRole("link", "Ouvrir la bibliothèque d'ouvrages", { exact: true }); await expect(link).toHaveAttribute("href", "/dashboard/estimates/assemblies");
     const popoverText = await tooltip.textContent() ?? "";
     observations.push({ lineId: line.id, truthText: truthLabel.text, truthLabel, truthTitle, badgeText: await badge.textContent(), popoverText, libraryHref: await link.getAttribute("href") });
@@ -143,7 +143,7 @@ async function reuse(ui: Ui, p: PreparedComponents, versionId: string, projectId
   await opener.click(); const dialog = ui.screen.getByRole("dialog", "Ajouter un ouvrage", { exact: true }); await expect(dialog).toBeVisible();
   await dialog.getByLabel("Rechercher", { exact: true }).fill(libraryName);
   await dialog.getByRole("button", libraryName, { exact: false }).click();
-  await expect(dialog.getByRole("region", "Composants de l’ouvrage", { exact: true }).getByRole("row")).toHaveCount(3);
+  await expect(dialog.getByRole("region", "Composants de l'ouvrage", { exact: true }).getByRole("row")).toHaveCount(3);
   const expectedCta = `Ajouter « ${libraryName} »`, cta = dialog.getByRole("button", expectedCta, { exact: false });
   await expect(cta).toBeEnabled();
   const preview = await dialog.textContent() ?? ""; await recordEvidence(ui.army, `${p.s.label}-reuse-library-preview`, {

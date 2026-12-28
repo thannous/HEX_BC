@@ -50,7 +50,7 @@ it("reads « - » for the unit price, the net and the hours of an issued line wh
   expect(summary).toHaveTextContent("Net HT -");
   expect(summary.textContent).not.toMatch(/\d,\d\d/);
   expect(screen.getByLabelText("PU de vente imposé HT pour Collecteur")).toHaveValue("-");
-  expect(screen.getByLabelText("Heures de main-d’œuvre totales pour Collecteur")).toHaveTextContent(/^-$/);
+  expect(screen.getByLabelText("Heures de main-d'œuvre totales pour Collecteur")).toHaveTextContent(/^-$/);
 });
 
 it("distinguishes a missing PU from an explicit zero and non-priced statuses", () => {
@@ -63,10 +63,10 @@ it("distinguishes a missing PU from an explicit zero and non-priced statuses", (
 
 it("accepte le clavier complet et les formules sur PR FO, quantité et heures", () => {
   const { quantity } = openLine(true);
-  const price = screen.getByLabelText("Prix d’achat unitaire HT pour Collecteur");
+  const price = screen.getByLabelText("Prix d'achat unitaire HT pour Collecteur");
   expect(price).toHaveAttribute("inputmode", "text");
   expect(quantity).toHaveAttribute("inputmode", "text");
-  const hours = screen.getByLabelText("Heures de main-d’œuvre par unité pour Collecteur");
+  const hours = screen.getByLabelText("Heures de main-d'œuvre par unité pour Collecteur");
   expect(hours).toHaveAttribute("inputmode", "text");
   act(() => price.focus());
   fireEvent.input(price, { target: { value: "=48*3+" } });

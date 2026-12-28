@@ -200,7 +200,7 @@ describe("the shell without a header", () => {
     renderShell(`/dashboard/affaires/${PROJECT}/plans`, RAIL_FROM / 2);
     const bar = screen.getByRole("banner", { name: "MergeOne" });
     // The bar keeps the brand, the search and the Menu; the rest is in the Menu.
-    expect(within(bar).getByRole("link", { name: "MergeOne — Accueil" })).toBeVisible();
+    expect(within(bar).getByRole("link", { name: "MergeOne - Accueil" })).toBeVisible();
     expect(within(bar).getByRole("button", { name: "Rechercher" })).toBeVisible();
     expect(within(bar).queryByRole("navigation", { name: "Navigation globale" })).not.toBeInTheDocument();
     expect(within(bar).queryByRole("button", { name: /^Compte de / })).not.toBeInTheDocument();
@@ -208,7 +208,7 @@ describe("the shell without a header", () => {
     const opener = within(bar).getByRole("button", { name: "Ouvrir le menu principal" });
     expect(opener).toHaveTextContent("Menu");
     await user.click(opener);
-    const menu = await screen.findByRole("dialog", { name: "MergeOne — Menu" });
+    const menu = await screen.findByRole("dialog", { name: "MergeOne - Menu" });
     expect(within(menu).getByRole("button", { name: "Fermer le menu" })).toHaveFocus();
     expect(within(menu).queryByRole("link", { name: "Nouvelle affaire" })).not.toBeInTheDocument();
     const affaire = within(menu).getByRole("group", { name: "Navigation de l'affaire" });
@@ -226,7 +226,7 @@ describe("the shell without a header", () => {
     expect(within(account).getByRole("button", { name: "Se déconnecter" })).toBeInTheDocument();
 
     await user.click(within(menu).getByRole("button", { name: "Fermer le menu" }));
-    expect(screen.queryByRole("dialog", { name: "MergeOne — Menu" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "MergeOne - Menu" })).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
   });
 
@@ -236,7 +236,7 @@ describe("the shell without a header", () => {
     expect(within(rail).getByRole("navigation", { name: "Navigation globale" })).toBeVisible();
     // « Accueil » is the first space: the « M » opens the menu rather than leading home.
     expect(within(within(rail).getByRole("navigation", { name: "Navigation globale" })).getAllByRole("link")[0]).toHaveAccessibleName("Accueil");
-    expect(within(rail).queryByRole("link", { name: "MergeOne — Accueil" })).not.toBeInTheDocument();
+    expect(within(rail).queryByRole("link", { name: "MergeOne - Accueil" })).not.toBeInTheDocument();
     expect(within(rail).queryByRole("link", { name: "Nouvelle affaire" })).not.toBeInTheDocument();
     const search = within(rail).getByRole("button", { name: "Rechercher" });
     expect(search).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
@@ -532,7 +532,7 @@ describe("the shell without a header", () => {
       desktop.unmount();
       renderShell("/dashboard", RAIL_FROM / 2);
       await user.click(screen.getByRole("button", { name: "Ouvrir le menu principal" }));
-      const menu = await screen.findByRole("dialog", { name: "MergeOne — Menu" });
+      const menu = await screen.findByRole("dialog", { name: "MergeOne - Menu" });
       expect(within(menu).getByRole("button", { name: /Finance.*À venir/ })).toBeDisabled();
       expect(within(menu).queryByRole("link", { name: "Finance" })).not.toBeInTheDocument();
     } finally {
@@ -552,7 +552,7 @@ describe("the shell without a header", () => {
     try {
       renderShell("/dashboard", RAIL_FROM / 2);
       await user.click(screen.getByRole("button", { name: "Ouvrir le menu principal" }));
-      const menu = await screen.findByRole("dialog", { name: "MergeOne — Menu" });
+      const menu = await screen.findByRole("dialog", { name: "MergeOne - Menu" });
       expect(within(menu).queryByRole("navigation", { name: "Menu principal" })).not.toBeInTheDocument();
       const account = within(menu).getByRole("region", { name: "Compte" });
       expect(within(account).getByRole("link", { name: "Mon profil" })).toHaveAttribute("href", "/dashboard/profile");

@@ -80,7 +80,7 @@ export function VariantComparisonTable({
                 <tr key={item.id}>
                   <td data-sticky="start">
                     <div className="flex flex-wrap items-center gap-2 font-medium text-foreground">
-                      {variant ? `Variante ${item.variant_label} · V${item.version_number}` : `V${item.version_number}`}
+                      {variant ? `Variante ${item.variant_label} - V${item.version_number}` : `V${item.version_number}`}
                       {item.id === currentVersionId ? <Badge variant="outline" size="sm">Courante</Badge> : null}
                       {item.id === baseVersionId ? <Badge variant="outline" size="sm">Principale</Badge> : null}
                     </div>

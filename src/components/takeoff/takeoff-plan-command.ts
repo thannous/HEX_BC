@@ -10,7 +10,7 @@ import { activeSheet } from "./takeoff-tool-context";
 import { createPlanFraming } from "./takeoff-plan-framing";
 import type { TakeoffToolViewStore } from "./takeoff-tool-view";
 
-const unavailable = { erreur: "La feuille a changé ou n’est plus disponible. Relisez le contexte du métré." };
+const unavailable = { erreur: "La feuille a changé ou n'est plus disponible. Relisez le contexte du métré." };
 const busy = { erreur: "Terminez le geste en cours sur le plan avant de réessayer." };
 const refs = new WeakMap<object, string>();
 const running = new WeakSet<TakeoffToolViewStore>();
@@ -108,8 +108,8 @@ async function apply(store: TakeoffToolViewStore, action: PlanCommand, signal: A
   const result = { page: now.page, enregistre: false, compte: false } as const;
   if (geste === "gomme" || geste === "quitter_gomme") {
     const eraser = now.mark.eraser;
-    if (!eraser) return { erreur: "La gomme du métré est disponible dans le détail d’un poste." };
-    if (previous && geste === "gomme") return { erreur: "Enregistrez ou effacez d’abord le repère temporaire." };
+    if (!eraser) return { erreur: "La gomme du métré est disponible dans le détail d'un poste." };
+    if (previous && geste === "gomme") return { erreur: "Enregistrez ou effacez d'abord le repère temporaire." };
     const erreur = eraser.change(geste === "gomme");
     if (erreur) return { erreur };
     return { ...result, etat: geste === "gomme" ? "gomme_active" : "gomme_quittee" };
@@ -131,7 +131,7 @@ async function apply(store: TakeoffToolViewStore, action: PlanCommand, signal: A
   }
 
   const frame = views.atelierFrame;
-  if (!frame || frame.owner !== now.mark.owner) return { erreur: "Ouvrez la feuille dans l’Atelier pour déplacer la vue." };
+  if (!frame || frame.owner !== now.mark.owner) return { erreur: "Ouvrez la feuille dans l'Atelier pour déplacer la vue." };
   const zoom = geste === "ajuster" ? 1 : geste === "centrer" ? Math.max(3, frame.position.zoom)
     : frame.position.zoom * (geste === "agrandir" ? 1.5 : 1 / 1.5);
   const focus = point ?? (previous ? centre(previous.box) : null);

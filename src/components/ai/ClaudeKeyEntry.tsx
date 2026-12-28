@@ -15,7 +15,7 @@ import type { ClaudeKeyView } from "@/lib/ai/access/claude-key-offer";
 const CLAUDE_KEYS_URL = "https://platform.claude.com/keys/api-keys";
 const TITLE_ID = "section-cle-api-claude";
 /** The usual sentence sends the member here, to replace a key that may be the one in service. */
-const REFUSED = "Claude a refusé cette clé. Vérifiez qu’elle est copiée en entier et toujours active.";
+const REFUSED = "Claude a refusé cette clé. Vérifiez qu'elle est copiée en entier et toujours active.";
 
 export function ClaudeKeyEntry({ className, saidAbove = null }: { className?: string; /** Why the OpenAI entry cannot be used, if so. */ saidAbove?: string | null }) {
   const id = useId();
@@ -73,7 +73,7 @@ export function ClaudeKeyEntry({ className, saidAbove = null }: { className?: st
         <div className="mt-4 space-y-4">
           <KeyField id={`${id}-key`} name="claude-api-key" label={replacing ? "Nouvelle clé" : null} titleId={TITLE_ID} placeholder="sk-ant-…"
             value={candidate} disabled={busy} error={error} onEnter={save} onChange={(event) => setCandidate(event.target.value)}
-            help={replacing ? "La clé actuelle reste en service tant que la nouvelle n’est pas vérifiée."
+            help={replacing ? "La clé actuelle reste en service tant que la nouvelle n'est pas vérifiée."
               : "Sert à la lecture des plans par Claude, facturée sur votre compte Claude. Créez une clé dans la console Claude, limitée à un espace de travail avec un plafond de dépense. La vérification est gratuite."} />
           <KeySaveActions busy={busy} typed={Boolean(candidate.trim())} onSave={save}
             // With its refusal, which would now seem to be about the saved key.

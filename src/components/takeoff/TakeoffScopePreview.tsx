@@ -53,6 +53,6 @@ export function TakeoffScopePreview({ projectId, area, areas, name, onOpen }: {
       </svg>}
     </span>
     {!ready && <small>{currentFailure || hash === "" ? "Aperçu indisponible" : mismatch
-      ? "Version différente · vérifiez le contour sur le plan" : "Chargement du tracé…"}</small>}
+      ? "Version différente - vérifiez le contour sur le plan" : "Chargement du tracé…"}</small>}
   </Button>;
 }

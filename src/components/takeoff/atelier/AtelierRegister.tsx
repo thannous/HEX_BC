@@ -83,7 +83,7 @@ export function RegisterHeading({ line, system, sheets, current, onSelect, href,
       <div id={chapterId} popover="auto" className={styles.popover}>
         <h3>Rattachement commercial</h3>
         <p>{line.sectionPath.join(" › ") || "Aucun chapitre renseigné"}</p>
-        {line.reference?.dpgfReference && <p>Référence DPGF · {line.reference.dpgfReference}</p>}
+        {line.reference?.dpgfReference && <p>Référence DPGF - {line.reference.dpgfReference}</p>}
         <Button size="sm" variant="outline" popoverTarget={chapterId} popoverTargetAction="hide">Fermer</Button>
       </div>
       <Link href={href} className={styles.detail} onNavigate={event => { if (!allowLeave()) event.preventDefault(); }}>
@@ -94,7 +94,7 @@ export function RegisterHeading({ line, system, sheets, current, onSelect, href,
       <AtelierSheetTabs sheets={sheets} value={current} onSelect={onSelect} />
       <div className={styles.all}><Files aria-hidden /><span>Toutes les vues</span>
         <NativeSelect size="sm" aria-label="Toutes les vues" value={current} onChange={event => onSelect(event.target.value)}>
-          {sheets.map((sheet, i) => <option key={sheet.value} value={sheet.value}>{i + 1} · {sheet.plan} · p. {sheet.page}{sheet.kind && ` · ${sheet.kind}`}</option>)}
+          {sheets.map((sheet, i) => <option key={sheet.value} value={sheet.value}>{i + 1} - {sheet.plan} - p. {sheet.page}{sheet.kind && ` - ${sheet.kind}`}</option>)}
         </NativeSelect>
       </div>
     </div>
@@ -112,7 +112,7 @@ export function RegisterProof({ register, scale, disabled, ids, select, open }: 
     : register.observations.length === 1 ? register.observations[0] : null;
   return <div className={styles.proof} data-register-proof="">
     <div className={styles.proofText}>
-      <strong>{active ? roles[active.role] : "Feuille du poste"}{scale && ` · ${scale}`}</strong>
+      <strong>{active ? roles[active.role] : "Feuille du poste"}{scale && ` - ${scale}`}</strong>
       {register.showQuantities && active?.evidence && <p title={active.evidence}>{active.evidence}</p>}
     </div>
     {ids.length > 0 && <div className={styles.stepper}>
@@ -142,13 +142,13 @@ export function RegisterEvidence({ answer, page, show, inspect, ids, current, pr
       const href = contribution && takeoffReviewHref({ projectId, jobId: answer.jobId, targeted: true, line: contribution })
         + "&" + new URLSearchParams({ reponse: answer.answerId, contribution });
       return <li key={row.observationId} data-active={linked && id === current || undefined}>
-        <strong>{i + 1} · {roles[row.role]}</strong>
-        {row.row?.isExcluded ? " · Écartée" : row.row?.isVerified ? " · Vérifiée" : null}
+        <strong>{i + 1} - {roles[row.role]}</strong>
+        {row.row?.isExcluded ? " - Écartée" : row.row?.isVerified ? " - Vérifiée" : null}
         {show && <p>{formatItemQuantity(row.row?.quantity ?? row.quantity, row.row?.unit ?? row.unit)}</p>}
         {show && row.evidence && <p>{row.evidence}</p>}
         {linked ? <Button type="button" variant="outline" size="sm" disabled={!inspect} onClick={() => inspect?.(id)}>
           Voir le tracé {ids.indexOf(id) + 1}
-        </Button> : <p>Localisation à la feuille · aucun tracé précis disponible.</p>}
+        </Button> : <p>Localisation à la feuille - aucun tracé précis disponible.</p>}
         {href && canCorrect && <Link href={href} onNavigate={event => { if (!allowLeave()) event.preventDefault(); }}>Contrôler la contribution</Link>}
       </li>;
     })}

@@ -24,10 +24,10 @@ export function IntakeCadModel({ model, fileName, open = false }: { model: CadMo
   // What the reader left out, each said once.
   const leftOut = [
     ...(model.total > listed ? [`${listed.toLocaleString("fr-FR")} de ses ${model.total.toLocaleString("fr-FR")} objets sont listés et exportés`] : []),
-    ...(model.left.objects ? ["elle nomme plus d’objets que MergeOne n’en lit, leur nombre est un minimum"] : []),
-    ...(model.left.sketches ? ["ses esquisses comptent trop d’éléments pour être toutes dessinées"] : []),
+    ...(model.left.objects ? ["elle nomme plus d'objets que MergeOne n'en lit, leur nombre est un minimum"] : []),
+    ...(model.left.sketches ? ["ses esquisses comptent trop d'éléments pour être toutes dessinées"] : []),
     ...(model.left.unread ? ["des éléments de ses esquisses, comme les ellipses et les splines, ne sont pas dessinés"] : []),
-    ...(model.left.dimensions ? ["certains de ses objets ont plus de dimensions qu’il n’en est listé"] : []),
+    ...(model.left.dimensions ? ["certains de ses objets ont plus de dimensions qu'il n'en est listé"] : []),
   ];
   const exportObjects = () => downloadBlob(new Blob([cadModelCsv(model)], { type: "text/csv;charset=utf-8" }), cadModelFileName(fileName));
 
@@ -35,7 +35,7 @@ export function IntakeCadModel({ model, fileName, open = false }: { model: CadMo
     <>
       {leftOut.length > 0 && (
         <div className="document-cad-warnings" role="alert">
-          <p>Cette maquette n’a pas été lue en entier : {leftOut.join(" ; ")}.</p>
+          <p>Cette maquette n&apos;a pas été lue en entier : {leftOut.join(" ; ")}.</p>
         </div>
       )}
 
@@ -43,7 +43,7 @@ export function IntakeCadModel({ model, fileName, open = false }: { model: CadMo
         <header>
           <h3 id="cad-model-title">Objets de la maquette</h3>
           <InfoPopover size="sm" label="Aide : Origine des dimensions" title="Origine des dimensions">
-            <p>Les natures et les dimensions sont celles que FreeCAD a enregistrées pour chaque objet ; la longueur additionne sa propriété « Length ». Rien n’est mesuré sur les solides.</p>
+            <p>Les natures et les dimensions sont celles que FreeCAD a enregistrées pour chaque objet ; la longueur additionne sa propriété « Length ». Rien n&apos;est mesuré sur les solides.</p>
           </InfoPopover>
         </header>
         <table className="register-table" data-register="atelier" aria-label="Objets par nature">
@@ -77,12 +77,12 @@ export function IntakeCadModel({ model, fileName, open = false }: { model: CadMo
               <tr key={index}>
                 <td>{entry.label}</td>
                 <td>{entry.kind}</td>
-                <td>{entry.dimensions.map(formatCadDimension).join(" · ")}</td>
+                <td>{entry.dimensions.map(formatCadDimension).join(" - ")}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {listed > MAX_OBJECT_ROWS && <p className="document-cad-hint">Les {MAX_OBJECT_ROWS} premiers sont listés : l’export CSV contient les {listed.toLocaleString("fr-FR")}.</p>}
+        {listed > MAX_OBJECT_ROWS && <p className="document-cad-hint">Les {MAX_OBJECT_ROWS} premiers sont listés : l&apos;export CSV contient les {listed.toLocaleString("fr-FR")}.</p>}
       </Disclosure>
     </>
   );

@@ -25,12 +25,12 @@ describe("ListPagination", () => {
     const { rerender } = render(
       <ListPagination label="Pagination des tarifs" {...sizes} page={1} totalPages={33} pageSize={25} total={807} onPageChange={change} />,
     );
-    expect(screen.getByText("1–25 sur 807")).toBeVisible();
+    expect(screen.getByText("1-25 sur 807")).toBeVisible();
     expect(screen.getByRole("button", { name: "Précédent" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Suivant" }));
     expect(change).toHaveBeenLastCalledWith(2);
     rerender(<ListPagination label="Pagination des tarifs" {...sizes} page={33} totalPages={33} pageSize={25} total={807} onPageChange={change} />);
-    expect(screen.getByText("801–807 sur 807")).toBeVisible();
+    expect(screen.getByText("801-807 sur 807")).toBeVisible();
     expect(screen.getByRole("button", { name: "Suivant" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Précédent" }));
     expect(change).toHaveBeenLastCalledWith(32);

@@ -17,7 +17,7 @@
 .parts {display:flex;justify-content:center;gap:4cqi;margin:var(--space-4) 0}
 .parts div {position:relative;display:grid;gap:var(--space-2);min-width:14%;text-align:center;font-size:var(--font-size-2xs)}
 .parts b {font-family:var(--font-mono-family,monospace);font-size:min(4.5cqi,var(--font-size-figure));font-weight:600;letter-spacing:var(--tracking-display);border-bottom:2px solid var(--border-strong);padding-bottom:var(--space-1)}
-.parts div+div::before {content:"–";position:absolute;left:-2cqi;transform:translateX(-50%);font-size:min(4.5cqi,var(--font-size-figure));opacity:.5}
+.parts div+div::before {content:"-";position:absolute;left:-2cqi;transform:translateX(-50%);font-size:min(4.5cqi,var(--font-size-figure));opacity:.5}
 .file {padding-top:var(--space-2);border-top:1px solid var(--border);font-size:var(--font-size-xs)}
 .file code {overflow-wrap:anywhere}
 .choices {clear:both;display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-6);padding-top:var(--space-4)}

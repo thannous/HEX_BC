@@ -265,8 +265,8 @@ export default function TakeoffDpgfCompareView({
           currentView !== "exceptions_only"
             ? "Cette ligne ne figure pas dans la comparaison de cette version."
             : draft.touched
-              ? "Cette ligne n’est pas une exception. Enregistrez d’abord la décision en cours : changer de vue l’efface. Affichez ensuite la vue « Tout » pour l’ouvrir."
-              : "Cette ligne n’est pas une exception : affichez la vue « Tout » pour l’ouvrir.",
+              ? "Cette ligne n'est pas une exception. Enregistrez d'abord la décision en cours : changer de vue l'efface. Affichez ensuite la vue « Tout » pour l'ouvrir."
+              : "Cette ligne n'est pas une exception : affichez la vue « Tout » pour l'ouvrir.",
       });
       return;
     }
@@ -306,7 +306,7 @@ export default function TakeoffDpgfCompareView({
       void mutateRiskRadar();
     } catch (error) {
       toast.error({
-        title: "Impossible d’enregistrer le lien manuel",
+        title: "Impossible d'enregistrer le lien manuel",
         description: isTakeoffApiError(error) ? error.message : "Erreur inconnue.",
       });
     } finally {
@@ -442,7 +442,7 @@ export default function TakeoffDpgfCompareView({
           </div>
         </header>
         <p className="review-note">
-          Aucune suggestion n’est appliquée sans votre validation.
+          Aucune suggestion n&apos;est appliquée sans votre validation.
         </p>
 
         <div className="dpgf-filters">
@@ -525,8 +525,8 @@ export default function TakeoffDpgfCompareView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="review-note" aria-live="polite">
             {filteredRows.length} sur {data.pagination.total}
-            {isToolbarPending ? " · filtrage…" : ""}
-            {refreshing ? " · actualisation…" : ""}
+            {isToolbarPending ? " - filtrage…" : ""}
+            {refreshing ? " - actualisation…" : ""}
           </p>
           {currentView === "exceptions_only" ? (
             <div role="group" aria-label="Filtrer les exceptions" className="dpgf-toggle">

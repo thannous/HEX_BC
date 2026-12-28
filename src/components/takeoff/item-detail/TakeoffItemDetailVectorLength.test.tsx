@@ -158,7 +158,7 @@ beforeEach(() => {
   client.fetchItemLine.mockImplementation(async (projectId: string, itemId: string) => {
     const read = tableOf();
     const line = read.page.lines.find((entry) => entry.itemId === itemId);
-    if (!line) throw new TakeoffApiError("Ce poste n’est pas dans la liste de l’affaire.", 404, null, "NOT_FOUND");
+    if (!line) throw new TakeoffApiError("Ce poste n'est pas dans la liste de l'affaire.", 404, null, "NOT_FOUND");
     return { projectId, canReview: read.canReview, line, plans: read.plans, names: read.names };
   });
   client.fetchItemHistory.mockImplementation(async (projectId: string, itemId: string) => ({ projectId, itemId, events: [], offset: 0,
@@ -226,7 +226,7 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     open();
     await settle();
     const retain = await foot().findByRole("button", { name: "Retenir cette longueur" });
-    expect(retain).toHaveAccessibleDescription(`Longueur lue sur le plan : 12,40 ml · ${LABEL} · page 3. Seule longueur du plan pour ce poste.`);
+    expect(retain).toHaveAccessibleDescription(`Longueur lue sur le plan : 12,40 ml - ${LABEL} - page 3. Seule longueur du plan pour ce poste.`);
     fireEvent.click(retain);
     // The plan turns to the run's page, where its centreline is drawn, before anything is confirmed.
     await waitFor(() => expect(screen.getByRole("img", { name: "Plan RDC, page 3" })).toBeInTheDocument());
@@ -394,7 +394,7 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     open();
     await settle();
     const doubts = await evidence().findByRole("note", { name: "À vérifier avant de retenir cette longueur" });
-    expect(within(doubts).getByText("Confiance de la lecture sous le seuil de l’entreprise.")).toBeVisible();
+    expect(within(doubts).getByText("Confiance de la lecture sous le seuil de l'entreprise.")).toBeVisible();
     expect(foot().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
   });
 

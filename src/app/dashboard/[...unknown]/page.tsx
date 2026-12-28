@@ -33,7 +33,7 @@ export default async function UnknownDashboardRoute({ params, searchParams }: Pr
   const context = await getAuthenticatedContext();
   const { data: version, error } = await context.supabase.from("estimate_versions")
     .select("project_id").eq("tenant_id", context.tenantId).eq("id", versionId).maybeSingle();
-  if (error) throw mapSupabaseError(error, "Impossible de retrouver l’affaire.");
+  if (error) throw mapSupabaseError(error, "Impossible de retrouver l'affaire.");
   if (!version || !(await findReadableAffaireProject(context, version.project_id))) notFound();
   const affaire = `/dashboard/affaires/${version.project_id}`;
   if (section === "plans") redirect(`${affaire}/plans`);

@@ -94,7 +94,7 @@ const WorkbookEditorContext = createContext<WorkbookEditor | null>(null);
 export const WorkbookEditorProvider = WorkbookEditorContext.Provider;
 
 /** Why a button waits: the preview of the latest change. */
-export const PREVIEW_UPDATING = "L’aperçu se met à jour.";
+export const PREVIEW_UPDATING = "L'aperçu se met à jour.";
 
 /**
  * Why a button waits for the preview, and the id it is described by. The page says it once, visibly, in its line of
@@ -141,7 +141,7 @@ export function WorkbookReviewLayout({ groups, active, onSelect, children }: Rea
   return (
     <div className={visibleGroups.length ? "grid min-w-0 items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)]" : "min-w-0"}>
       {visibleGroups.length > 0 ? (
-        <aside aria-label="Vues de l’aperçu" className="min-w-0 space-y-2 rounded-control border border-border bg-surface-subtle p-2">
+        <aside aria-label="Vues de l'aperçu" className="min-w-0 space-y-2 rounded-control border border-border bg-surface-subtle p-2">
           {visibleGroups.map((group, index) => (
             <div key={group[0].id} className={index > 0 ? "grid gap-1 border-t border-border pt-2" : "grid gap-1"}>
               {group.map(({ id, label, count, pending, tone }) => (
@@ -194,7 +194,7 @@ export function ReviewPager({ page, total, onSelect, suffix = "", disabled = fal
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span aria-live="polite" className="text-xs tabular-nums text-muted-foreground empty:hidden">
-        {pageCount > 1 ? `${formatCount(start + 1)}–${formatCount(end)} sur ${formatCount(total)}${suffix}` : null}
+        {pageCount > 1 ? `${formatCount(start + 1)}-${formatCount(end)} sur ${formatCount(total)}${suffix}` : null}
       </span>
       {onPageSizeChange ? (
         <NativeSelect size="sm" aria-label="Résultats par page" wrapperClassName="w-32"
@@ -243,13 +243,13 @@ export function WorkbookCell({ row, slot, column, field = `F${slot}_ref` }: Read
       await navigator.clipboard.writeText(address);
       setFeedback(`${address} copiée.`);
     } catch {
-      setFeedback("Sélectionnez l’adresse pour la copier.");
+      setFeedback("Sélectionnez l'adresse pour la copier.");
     }
   }
 
   return (
     <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <span>{`Ligne ${row} · ${field}`}</span>
+      <span>{`Ligne ${row} - ${field}`}</span>
       {address ? (
         <Button type="button" variant="link" size="xs" aria-label={`Copier la cellule Excel ${address}`} title={`Copier ${address}`} onClick={() => void copyCell()}
           className="rounded-tag font-mono font-normal underline-offset-auto transition-none select-text focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100">
@@ -266,7 +266,7 @@ export function WorkbookCell({ row, slot, column, field = `F${slot}_ref` }: Read
  * and the preview is computed again; the Excel file is not written. Without a column (a header absent from the
  * workbook), the value is only shown.
  */
-export function EditableValue({ row, column, empty = "—", className, mono = false, display, cell = false }: Readonly<{
+export function EditableValue({ row, column, empty = "-", className, mono = false, display, cell = false }: Readonly<{
   row: number;
   column?: number;
   empty?: string;
@@ -358,7 +358,7 @@ export function EditableValue({ row, column, empty = "—", className, mono = fa
     return (
       <Button ref={cellButton} variant="ghost" disabled={busy} aria-label={`Corriger la cellule ${address}`} aria-describedby={inputId}
         data-workbook-cell={workbookCellKey(row, column)}
-        title={`Corriger ${address} dans l’aperçu`}
+        title={`Corriger ${address} dans l'aperçu`}
         className={`block h-auto w-full rounded-tag p-0 font-normal whitespace-normal wrap-anywhere [text-align:inherit] hover:bg-primary/5 ${textClass}`}
         onClick={() => setDraft(value)}
         onKeyDown={(event) => {
@@ -382,7 +382,7 @@ export function EditableValue({ row, column, empty = "—", className, mono = fa
         size="icon-xs"
         disabled={busy}
         aria-label={`Corriger la cellule ${address}`}
-        title={`Corriger ${address} dans l’aperçu`}
+        title={`Corriger ${address} dans l'aperçu`}
         className="mt-1 size-5 rounded-tag hover:text-primary"
         onClick={() => setDraft(value)}
       >

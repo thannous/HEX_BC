@@ -68,7 +68,7 @@ describe("the poste created is pointed at once", () => {
   it("opens the window and arms the pointing once the poste shown is the one created, then says it", async () => {
     const onArmed = vi.fn();
     mountWith(double(view([], { newPoste: true })).reader, { open: vi.fn() }, { armAddFor: ANSWER, onArmed });
-    expect(await screen.findByTestId("reperes-pointage")).toHaveTextContent("Touchez le plan à l’endroit de l’objet.");
+    expect(await screen.findByTestId("reperes-pointage")).toHaveTextContent("Touchez le plan à l'endroit de l'objet.");
     expect(panel()).toBeVisible();
     expect(onArmed).toHaveBeenCalledTimes(1);
     expect(within(screen.getByRole("toolbar", { name: "Outils du plan" })).getByRole("button", { name: /Ajouter un repère/ }))

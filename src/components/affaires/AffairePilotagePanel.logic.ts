@@ -184,7 +184,7 @@ export function buildPilotageExceptions(input: {
       id: "dpgf-import-failed",
       title: "Corriger l'import de la DPGF",
       summary:
-        "L’import de la DPGF a échoué. Relancez-le.",
+        "L'import de la DPGF a échoué. Relancez-le.",
       severity: "critical",
       action: {
         kind: "href",
@@ -297,7 +297,7 @@ export function buildPilotageExceptions(input: {
       title: "Analyse des plans arrêtée",
       summary:
         input.plansSummary.failureReasonLabel ??
-        "La dernière analyse des plans n’a pas abouti.",
+        "La dernière analyse des plans n'a pas abouti.",
       severity: "critical",
       action: {
         kind: "href",
@@ -316,7 +316,7 @@ export function buildPilotageExceptions(input: {
       id: "takeoff-exceptions",
       title: `${count} écart${count > 1 ? "s" : ""} majeur${count > 1 ? "s" : ""} sur les métrés`,
       summary:
-        "Revoyez les écarts avant d’appliquer les quantités.",
+        "Revoyez les écarts avant d'appliquer les quantités.",
       severity: "critical",
       action: {
         kind: "href",
@@ -329,7 +329,7 @@ export function buildPilotageExceptions(input: {
       id: "takeoff-review-required",
       title: "Revoir l'analyse des plans",
       summary:
-        "Une revue est requise avant d’utiliser les métrés dans le devis.",
+        "Une revue est requise avant d'utiliser les métrés dans le devis.",
       severity: "warning",
       action: {
         kind: "href",
@@ -347,7 +347,7 @@ export function buildPilotageExceptions(input: {
       id: "takeoff-launch",
       title: "Analyse des plans",
       summary:
-        "Consultez l’état de l’analyse dans Métrés.",
+        "Consultez l'état de l'analyse dans Métrés.",
       severity: "info",
       action: {
         kind: "href",
@@ -362,7 +362,7 @@ export function buildPilotageExceptions(input: {
       id: "approval-rejected",
       title: "Corriger avant validation",
       summary:
-        "La direction a demandé des ajustements avant l’envoi.",
+        "La direction a demandé des ajustements avant l'envoi.",
       severity: "warning",
       action: {
         kind: "href",

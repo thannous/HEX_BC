@@ -91,8 +91,8 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
           <Button size="xs" variant="outline" disabled={!reachable.length} onClick={() => step(-1)}><ChevronUp aria-hidden="true" />Précédent</Button>
           <Button size="xs" variant="outline" disabled={!reachable.length} onClick={() => step(1)}><ChevronDown aria-hidden="true" />Suivant</Button>
           <span className="text-xs text-muted-foreground" aria-live="polite">
-            {!searched ? null : hits.length === 0 ? (index.running ? "Aucun résultat pour l’instant"
-              : partly.length || (own && imageSearch?.read.has(own)) ? "Aucun résultat pour l’instant" : imageSearch?.action ? "Aucun résultat dans le texte" : "Aucun résultat")
+            {!searched ? null : hits.length === 0 ? (index.running ? "Aucun résultat pour l'instant"
+              : partly.length || (own && imageSearch?.read.has(own)) ? "Aucun résultat pour l'instant" : imageSearch?.action ? "Aucun résultat dans le texte" : "Aucun résultat")
               : position ? `Résultat ${COUNT_FORMAT.format(position)} / ${COUNT_FORMAT.format(hits.length)}`
                 : `${plural(hits.length, "résultat")} sur ${plural(groups.length, "feuille")}`}
           </span>
@@ -107,8 +107,8 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
       {showSummary && !back?.hint && (reading || !openDefinitions) && <p className="text-xs text-muted-foreground" role="status">
         {index.running || index.ms === null
           ? `Lecture du texte des plans… ${COUNT_FORMAT.format(read)} / ${plural(index.total, "feuille")}`
-          : partly.length ? partly.map(({ id, name }) => `${name} : scan lu à ${shareOf(id)}`).join(" · ")
-          : scanCount ? `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} · ${plural(scanCount, "scan")} à vérifier`
+          : partly.length ? partly.map(({ id, name }) => `${name} : scan lu à ${shareOf(id)}`).join(" - ")
+          : scanCount ? `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} - ${plural(scanCount, "scan")} à vérifier`
           : `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} en ${seconds(index.ms)} s`}
       </p>}
       {imageSearch?.action}
@@ -156,7 +156,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
       {unreadable.length > 0 && (
         <section aria-label="Feuilles non lues" className="flex flex-col gap-1 text-xs text-muted-foreground">
           {unreadable.map((sheet) => (
-            <p key={sheet.id}>{sheet.name} — {index.failed.has(sheet.id) ? "Plan indisponible pour la recherche" : "Feuille sans texte lisible"}</p>
+            <p key={sheet.id}>{sheet.name} - {index.failed.has(sheet.id) ? "Plan indisponible pour la recherche" : "Feuille sans texte lisible"}</p>
           ))}
         </section>
       )}

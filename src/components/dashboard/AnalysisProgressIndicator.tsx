@@ -126,7 +126,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
         const completions = newCompletions(before, current);
         const [completion] = completions;
         if (completions.length > 1) {
-          toast.info({ title: "Nouveaux résultats d’analyse" });
+          toast.info({ title: "Nouveaux résultats d'analyse" });
         } else if (completion) {
           toast.info({
             title: completion.line.status,

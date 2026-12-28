@@ -183,7 +183,7 @@ export function BriefDraftCard({
   function startEdit(section: EditableSection) {
     if (!briefDraft || isReadOnly || isPending || isEditing) return;
     if (section === "project_object" && !briefDraft.updatedAt) {
-      setError("Actualisez le dossier avant de modifier l’objet de l’étude.");
+      setError("Actualisez le dossier avant de modifier l'objet de l'étude.");
       return;
     }
     setError(null);
@@ -231,7 +231,7 @@ export function BriefDraftCard({
         setAnnouncement("Modification enregistrée.");
         router.refresh();
       } catch (err) {
-        setError(userErrorMessage(err, "Impossible d’enregistrer la modification."));
+        setError(userErrorMessage(err, "Impossible d'enregistrer la modification."));
       }
     });
   }
@@ -346,7 +346,7 @@ export function BriefDraftCard({
           {requiresConfirmation && !isReadOnly && !hideConfirmAction ? <div className="brief-confirm-action">
             <span id={reviewCountId} role="status" className="brief-review-count">
               {proposedLot ? "Appliquez ou modifiez le lot en tête du brief." : revising === reviewKey ? "Appliquez ou annulez la sélection en cours." : decisionsPending(briefDraft) ? "Relisez les décisions du registre en tête du brief." : simple ? "Vous validez le périmètre en continuant." : outstanding.length
-                ? <>À relire · {outstanding.join(" · ")}</> : "Brief relu"}
+                ? <>À relire - {outstanding.join(" - ")}</> : "Brief relu"}
             </span>
             {onPrepareTakeoff && (
               <Button onClick={() => confirmBrief("prepare", true)}

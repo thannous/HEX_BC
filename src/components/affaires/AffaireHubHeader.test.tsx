@@ -82,17 +82,17 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
     expect(title).toHaveTextContent(NAME);
     expect(title).toHaveAttribute("aria-current", "page");
     expect(within(head(container)).getByText("En étude")).toBeVisible();
-    expect(head(container).textContent?.startsWith(`Affaires/${NAME}En étudeÀ l’attention de Léa Fictive`)).toBe(true);
+    expect(head(container).textContent?.startsWith(`Affaires/${NAME}En étudeÀ l'attention de Léa Fictive`)).toBe(true);
     // The second line: one paragraph of the known facts.
     expect([...head(container).querySelectorAll("p")].map((line) => line.textContent))
-      .toEqual(["AF-2026-118 · SCI Fictive · Plomberie sanitaire · Remise à confirmer · 18 déc. 2026"]);
+      .toEqual(["AF-2026-118 - SCI Fictive - Plomberie sanitaire - Remise à confirmer - 18 déc. 2026"]);
     expect(screen.getAllByText(NAME)).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Ouvrir le chiffrage" })).toBeVisible();
   });
 
   it("says only the facts it knows on the overview, and no second line without any", () => {
     const { container } = heading({ section: "overview", values: UNKNOWN, readOnlyReview, overview: { ...OVERVIEW, deadline: null } });
-    expect(head(container)).toHaveTextContent(new RegExp(`^Affaires/${NAME}En étudePlomberie sanitaire · Remise à fixer(Modifier la fiche)?Ouvrir le chiffrage$`));
+    expect(head(container)).toHaveTextContent(new RegExp(`^Affaires/${NAME}En étudePlomberie sanitaire - Remise à fixer(Modifier la fiche)?Ouvrir le chiffrage$`));
     const { container: bare } = heading({ section: "overview", values: UNKNOWN, readOnlyReview, overview: { ...OVERVIEW, scope: null, deadline: null } });
     expect(head(bare)).toHaveTextContent("Remise à fixer");
   });
@@ -104,7 +104,7 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
     const { links, title } = trail();
     expect(links).toEqual([["Affaires", "/dashboard/affaires"], [NAME, "/dashboard/affaires/project-1?view=overview"]]);
     expect(title).toHaveTextContent(label);
-    expect(head(container)).toHaveTextContent(`Affaires/${NAME}/${label}V1 · Brouillon · À l’attention de Léa Fictive`);
+    expect(head(container)).toHaveTextContent(`Affaires/${NAME}/${label}V1 - Brouillon - À l'attention de Léa Fictive`);
     expect(screen.getAllByText(NAME)).toHaveLength(1);
     // The fiche, its client and its reference are the overview's.
     expect(screen.queryByRole("button", { name: "Modifier la fiche" })).toBeNull();
@@ -123,7 +123,7 @@ it("offers « Modifier la fiche » on the overview to a member who may edit, nev
 
 // The hub's sections stand directly under its head, in its frame, never above it.
 it("stands the hub's sections directly under its head", () => {
-  const navigation = { label: "Navigation de l'affaire", items: [{ id: "overview", label: "Vue d’ensemble", href: "/dashboard/affaires/project-1",
+  const navigation = { label: "Navigation de l'affaire", items: [{ id: "overview", label: "Vue d'ensemble", href: "/dashboard/affaires/project-1",
     current: true }] } as unknown as PageNavigation;
   const { container } = render(<AffaireHubHeader projectId="project-1" section="estimate" values={KNOWN}
     currentVersion={null} readOnlyReview editing={false} onEditingChange={() => undefined} editPortalTarget={null} navigation={navigation} />);
@@ -134,9 +134,9 @@ it("stands the hub's sections directly under its head", () => {
 // Every affaire page has the hub's frame: a review goes through « Métrés »; an affaire not read yet is left out.
 it("heads every affaire page with the same trail, through the pages between the affaire and it", () => {
   const { unmount } = render(<AffairePageHead projectId="project-1" projectName={NAME} parents={[{ label: "Métrés", href: "/metres" }]}
-    title="Revue de l’affaire" sections={false} />);
+    title="Revue de l'affaire" sections={false} />);
   expect(trail().links).toEqual([["Affaires", "/dashboard/affaires"], [NAME, "/dashboard/affaires/project-1?view=overview"], ["Métrés", "/metres"]]);
-  expect(trail().title).toHaveTextContent("Revue de l’affaire");
+  expect(trail().title).toHaveTextContent("Revue de l'affaire");
   unmount();
   render(<AffairePageHead projectId="project-1" projectName={null} parents={[{ label: "Métrés", href: "/metres" }]} title="Revue" sections={false} />);
   expect(trail().links).toEqual([["Affaires", "/dashboard/affaires"], ["Métrés", "/metres"]]);

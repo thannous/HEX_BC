@@ -146,7 +146,7 @@ function sentenceOf(code: ApiKeyErrorCode, detail: MessageDetail): string {
     case "AI_KEY_LOOPBACK_ONLY":
       return "Pour protéger votre clé, ouvrez MergeOne à l’adresse 127.0.0.1 depuis la machine qui l’héberge ou utilisez son adresse HTTPS déclarée.";
     case "AI_KEY_UNEXPECTED":
-      return "La demande n’a pas abouti. Réessayez ; si cela persiste, relancez MergeOne.";
+      return "La demande n'a pas abouti. Réessayez ; si cela persiste, relancez MergeOne.";
     case "AI_KEY_RETENTION":
       return "Ce modèle demande que votre compte Claude conserve les données 30 jours. Autorisez-le dans la console Claude, puis réessayez.";
     case "AI_KEY_WORKSPACE":

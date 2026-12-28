@@ -113,7 +113,7 @@ export function SavedKeyActions({ provider, replaceId, busy, onReplace, onRemove
     return (
       <Alert variant="warning">
         <div className="space-y-2">
-          <p>{`Retirer la clé de MergeOne ? Aucun nouvel appel ne l’utilisera. Elle restera valable chez ${provider} tant que vous ne l’y révoquez pas.`}</p>
+          <p>{`Retirer la clé de MergeOne ? Aucun nouvel appel ne l'utilisera. Elle restera valable chez ${provider} tant que vous ne l'y révoquez pas.`}</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="danger" disabled={busy} onClick={onRemove}>Retirer la clé</Button>
             <Button type="button" variant="ghost" autoFocus disabled={busy} onClick={() => setConfirming(false)}>Annuler</Button>

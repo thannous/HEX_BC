@@ -23,7 +23,7 @@ export function describeItemUncertainty(answer: ItemAnswerView, expectedUnit: st
   const textOf = ({ code, text }: (typeof reasons)[number]) => text?.trim() || describeStoredPosteReason(code);
   const texts = [...new Set([primary, ...reasons].flatMap((reason) => reason ? textOf(reason) ?? [] : []))];
   const partial = answer.uncertainty?.partial || has("PARTIAL_QUANTITY") || answer.unreadablePages.length > 0;
-  const candidate = answer.candidate ? `Quantité provisoire${partial ? " partielle" : ""} · ${formatItemQuantity(answer.candidate.quantity,
+  const candidate = answer.candidate ? `Quantité provisoire${partial ? " partielle" : ""} - ${formatItemQuantity(answer.candidate.quantity,
     answer.candidate.unit)}` : null;
   const page = answer.uncertainty ? primary?.page ?? null
     : primary?.code === "PAGES_UNREADABLE" && answer.unreadablePages.length === 1 ? answer.unreadablePages[0] : null;
@@ -32,7 +32,7 @@ export function describeItemUncertainty(answer: ItemAnswerView, expectedUnit: st
     && (answer.observations.some(({ method }) => method === "symbol_count") || has("NON_INTEGER_COUNT") || has(MANUAL_POSTE_REASON) || has(HAND_ANALYSIS_REASON));
   const action = canReview && has("NOT_OBSERVABLE") && !scale ? "enter"
     : canReview && !qualifier && !scale && count && answer.unreadablePages.length === 0 ? "count" : "check";
-  const pageLabel = page === null ? "" : ` · page ${page}`;
+  const pageLabel = page === null ? "" : ` - page ${page}`;
   return { candidate, obstacle: texts[0] ?? MISSING_ITEM_REASON, reasons: texts, page, action,
     label: action === "enter" ? "Saisir une quantité justifiée"
       : action === "count" ? `Compter les repères${pageLabel}` : `Vérifier le plan${pageLabel}` };

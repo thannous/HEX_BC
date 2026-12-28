@@ -441,14 +441,14 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
 
     await page.getByRole("button", { name: "Envoyer au tableau de chiffrage" }).click();
     const dialog = page.getByRole("dialog", { name: "Envoyer le métré au devis" });
-    await expect(dialog.getByRole("region", { name: "Aperçu d’impact" })).toBeVisible();
+    await expect(dialog.getByRole("region", { name: "Aperçu d'impact" })).toBeVisible();
     await expect(
       dialog.getByRole("combobox", { name: "Section cible" })
     ).toHaveValue(/.+/);
     await expect(dialog.getByText("Les lignes du métré arrivent dans cette section ; une page déjà mesurée met à jour ses lignes à leur place.")).toBeVisible();
 
     // Computed without a click, on the same screen: the impact, the provenance and the line sent with its page.
-    const impact = dialog.getByRole("region", { name: "Aperçu d’impact" });
+    const impact = dialog.getByRole("region", { name: "Aperçu d'impact" });
     await expect(dialog.getByText(takeoffFileName, { exact: true }).first()).toBeVisible();
     await expect(impact.getByText("Écartées").first()).toBeVisible();
     await expect(impact).toContainText(/Écartées 1(?!\d)/);
@@ -942,7 +942,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
       await page.browser.unroute(comparisonReads);
     }
     const refreshed = page.getByRole("status", { name: "Ligne actualisée pendant votre saisie" });
-    await expect(refreshed).toContainText("Décision appliquée : Garder DPGF — « Validé par le bureau d'études »");
+    await expect(refreshed).toContainText("Décision appliquée : Garder DPGF - « Validé par le bureau d'études »");
     await expect(shownLine).toBeVisible();
     await expect(reason).toHaveValue("Relevé sur site, cote sous plafond 2,40 m");
 
@@ -1177,8 +1177,8 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     // The review gave the draft back: the editor holds it, shows the applied price, and the same price typed there does the same.
     await page.goto(`/dashboard/estimates/${targetVersionId}/edit`);
     await waitForDraftLease(page);
-    await expect(page.getByLabel(`Prix d’achat unitaire HT pour ${targetLine.title}`, { exact: true })).toHaveValue("29,5");
-    const typedPrice = page.getByLabel(`Prix d’achat unitaire HT pour ${typedLine.title}`, { exact: true });
+    await expect(page.getByLabel(`Prix d'achat unitaire HT pour ${targetLine.title}`, { exact: true })).toHaveValue("29,5");
+    const typedPrice = page.getByLabel(`Prix d'achat unitaire HT pour ${typedLine.title}`, { exact: true });
     await typedPrice.fill("29,50");
     await typedPrice.press("Tab");
     await saveLineEditsWithShortcut(page, targetVersionId, typedLine.title, page.army);

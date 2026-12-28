@@ -187,14 +187,14 @@ export function LabEssaiScreen() {
     : !task ? "Choisissez une tâche."
     : !configs.length || configs.some((config) => !config.provider) ? "Source de Mon profil indisponible ici. Choisissez un fournisseur."
     : configs.some((config) => config.provider === "api_key" && config.model && !apiModels.some((entry) => entry.id === config.model &&
-        (config.reasoningEffort === null || entry.reasoningEfforts.includes(config.reasoningEffort)))) ? "Vérifiez le modèle et l’effort de votre clé dans Mon profil."
+        (config.reasoningEffort === null || entry.reasoningEfforts.includes(config.reasoningEffort)))) ? "Vérifiez le modèle et l'effort de votre clé dans Mon profil."
     : campaignInvalid ? LAB_CAMPAIGN_ERROR
     : prompt.trim().length === 0 ? "Le prompt est vide."
     : prompt.length > task.promptMax ? `Le prompt dépasse ${formatInteger(task.promptMax)} caractères.`
-    : configs.some((config) => config.provider === "chatgpt") && !chatgptReady ? state.chatgpt.message ?? "ChatGPT n’est pas prêt."
+    : configs.some((config) => config.provider === "chatgpt") && !chatgptReady ? state.chatgpt.message ?? "ChatGPT n'est pas prêt."
     : configs.some((config) => config.provider === "chatgpt" && !config.model) ? modelsError ?? "Choisissez un modèle ChatGPT."
     : unavailableModel ? "Le modèle ChatGPT choisi est indisponible. Choisissez un autre modèle."
-    : unavailableEffort ? "L’effort choisi est indisponible. Choisissez un autre effort."
+    : unavailableEffort ? "L'effort choisi est indisponible. Choisissez un autre effort."
     : keyConfigured && !apiKeyReady ? state.api_key.message ?? "Ajoutez votre clé API OpenAI dans Mon profil."
     : configs.some((config) => config.provider === "api_key" && !config.model) ? "Choisissez un modèle pour la clé API."
     : configs.some((config) => config.provider === "decisions") && !state.decisions.available ? state.decisions.message
@@ -207,7 +207,7 @@ export function LabEssaiScreen() {
     setLaunchError(null);
     try {
       const needsImage = configs.some((config) => config.provider === "decisions");
-      if (needsImage && !pdf.current) throw new Error("Le plan n’est pas encore chargé.");
+      if (needsImage && !pdf.current) throw new Error("Le plan n'est pas encore chargé.");
       const image = needsImage && pdf.current ? await renderDecisionsImage(pdf.current, page, box) : null;
       const body = {
         documentId: document.id, campaign, taskId: task.id, crop, prompt, image,
@@ -244,7 +244,7 @@ export function LabEssaiScreen() {
   // The plan file and its page on the table, for the shell's status bar.
   usePageStatus(document ? { sheet: document.label, page: pagePosition(page, document.pages) } : null);
   const choosePage = (next: number) => { setPage(next); setBox(null); };
-  const launchLabel = `Lancer · ${configs.length} configuration${configs.length > 1 ? "s" : ""}`;
+  const launchLabel = `Lancer - ${configs.length} configuration${configs.length > 1 ? "s" : ""}`;
   // A reason said in the lab's warning or under its field is not said a second time: the button points at it.
   const campaignErrorId = `${fieldId}-campaign-error`;
   const reasonElsewhere = useLabNoteSaying(blocked) ?? (blocked === LAB_CAMPAIGN_ERROR ? campaignErrorId : null);
@@ -259,7 +259,7 @@ export function LabEssaiScreen() {
           {keyConfigured && (
             <p role="status" id={fieldId + "-ceiling"} aria-label="Plafond de la clé API"
               className="m-0 border-l-2 border-warning-border pl-2 text-xs text-foreground">
-              Clé API OpenAI · Plafond de l’essai{" "}
+              Clé API OpenAI - Plafond de l&apos;essai{" "}
               <strong className="block text-sm tabular-nums">{formatAiCeiling(apiCeiling)}</strong>
             </p>
           )}
@@ -308,7 +308,7 @@ export function LabEssaiScreen() {
       </LabStep>
       <LabStep index={2} title="Tâche">
         <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
-          <legend className="sr-only">Tâche de l’essai</legend>
+          <legend className="sr-only">Tâche de l&apos;essai</legend>
           {/* « Classe de calque » is launched from the vectors page, on a whole page read by the server. */}
           {state.tasks.filter((entry) => entry.screen !== "vectors").map((entry) => {
             const selected = entry.id === taskId;
@@ -365,7 +365,7 @@ export function LabEssaiScreen() {
                     <NativeSelect id={`${fieldId}-${id}-model`} size="sm" className="text-xs" value={config.model} onChange={(event) => updateConfig(index, { model: event.target.value })} disabled={!ready}>
                       {!config.model ? <option value="" disabled>Choisir un modèle</option> : null}
                       {missingModel ? <option value={config.model} disabled>
-                        {config.model}{models !== null || config.provider === "api_key" ? " · indisponible" : ""}
+                        {config.model}{models !== null || config.provider === "api_key" ? " - indisponible" : ""}
                       </option> : null}
                       {options.map((option) => <option key={option.id} value={option.id}>{option.id}</option>)}
                     </NativeSelect>
@@ -375,7 +375,7 @@ export function LabEssaiScreen() {
                       onChange={(event) => updateConfig(index, { reasoningEffort: event.target.value === "auto" ? null : event.target.value as ChatGptReasoningEffort })}>
                       <option value="auto">Automatique</option>
                       {missingEffort !== null ? <option value={missingEffort} disabled>
-                        {CHATGPT_REASONING_EFFORT_LABELS[missingEffort]}{models !== null || config.provider === "api_key" ? " · indisponible" : ""}
+                        {CHATGPT_REASONING_EFFORT_LABELS[missingEffort]}{models !== null || config.provider === "api_key" ? " - indisponible" : ""}
                       </option> : null}
                       {efforts.map((effort) => <option key={effort} value={effort}>{CHATGPT_REASONING_EFFORT_LABELS[effort]}</option>)}
                     </NativeSelect>
@@ -393,7 +393,7 @@ export function LabEssaiScreen() {
         </Button>
         {configs.filter((config) => config.provider === "api_key").length > 1 ? (
           <p className="m-0 text-xs text-muted-foreground">
-            Les configurations sur clé API se partagent le plafond de l’essai.
+            Les configurations sur clé API se partagent le plafond de l&apos;essai.
           </p>
         ) : null}
       </LabStep>
@@ -404,7 +404,7 @@ export function LabEssaiScreen() {
         </Button>
         {promptOpen && task ? (
           <div className="flex flex-col gap-1">
-            <Textarea aria-label="Prompt de l’essai" value={prompt} rows={12} spellCheck={false} className="font-mono text-micro leading-snug"
+            <Textarea aria-label="Prompt de l'essai" value={prompt} rows={12} spellCheck={false} className="font-mono text-micro leading-snug"
               onChange={(event) => setPrompts((current) => ({ ...current, [task.id]: event.target.value }))} />
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span className="typo-data">{formatInteger(prompt.length)} / {formatInteger(task.promptMax)} caractères</span>
@@ -425,7 +425,7 @@ export function LabEssaiScreen() {
 
   return (
     <Workspace
-      canvasLabel="Plan de l’essai"
+      canvasLabel="Plan de l'essai"
       // No document chosen, the canvas is only a sentence: no « Plan seul » over it.
       planOnly={url !== null}
       canvas={(
@@ -453,7 +453,7 @@ export function LabEssaiScreen() {
             {run ? (
               <>
                 <OneLine as="p" className="typo-data m-0 border-b border-border-subtle px-4 py-2 text-muted-foreground">
-                  {`${new Date(run.created_at).toLocaleString("fr-FR")} · ${run.document.id} · ${promptVersionLabel(run.prompt.version)}`}
+                  {`${new Date(run.created_at).toLocaleString("fr-FR")} - ${run.document.id} - ${promptVersionLabel(run.prompt.version)}`}
                 </OneLine>
                 <div className="flex min-w-0">
                   {run.configs.map((config) => <LabResultColumn key={config.id} config={config} />)}
@@ -478,7 +478,7 @@ export function LabEssaiScreen() {
                     <td className="min-w-48 py-2 align-top whitespace-normal">
                       <span className="typo-data block text-foreground">{entry.campaign}</span>
                       <span className="typo-data block text-muted-foreground">
-                        {new Date(entry.created_at).toLocaleString("fr-FR")} · {entry.document.id}{entry.crop ? " (recadré)" : ""}
+                        {new Date(entry.created_at).toLocaleString("fr-FR")} - {entry.document.id}{entry.crop ? " (recadré)" : ""}
                       </span>
                       <span className="block text-muted-foreground">{entry.task.label}</span>
                     </td>
@@ -486,12 +486,12 @@ export function LabEssaiScreen() {
                       <ul className="m-0 flex list-none flex-col gap-2 p-0">
                         {entry.configs.map((config) => (
                           <li key={config.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="typo-data">{config.id} · {configLabel(config)}</span>
+                            <span className="typo-data">{config.id} - {configLabel(config)}</span>
                             <ConfigStatusBadge status={config.status} />
                             <span className="typo-data basis-full text-muted-foreground">
-                              {config.usage ? `${formatInteger(config.usage.total)} jetons` : "—"} · {formatLatency(config.latency_ms)}
-                              {config.billing ? ` · ${formatUsd(config.billing.cost_nano_usd)}` : ""}
-                              {scoreText(config.score) ? ` · ${scoreText(config.score)}` : ""}
+                              {config.usage ? `${formatInteger(config.usage.total)} jetons` : "-"} - {formatLatency(config.latency_ms)}
+                              {config.billing ? ` - ${formatUsd(config.billing.cost_nano_usd)}` : ""}
+                              {scoreText(config.score) ? ` - ${scoreText(config.score)}` : ""}
                             </span>
                           </li>
                         ))}

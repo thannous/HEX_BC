@@ -158,7 +158,7 @@ describe("EstimateCreationWizard", () => {
     await user.type(coefficient, "1,45");
     await user.click(screen.getByRole("button", { name: /Suivant/ }));
     const recap = within(screen.getByRole("region", { name: "Récapitulatif" }));
-    expect(recap.getByText(/FO 1,45 · MO 1,2/)).toBeVisible();
+    expect(recap.getByText(/FO 1,45 - MO 1,2/)).toBeVisible();
     expect(recap.queryByText("Marge")).toBeNull();
   });
 

@@ -162,7 +162,7 @@ function ArticleCreationForm({
         if (!abort.signal.aborted) {
           setSupplyTypes({
             status: "error",
-            message: materialRequestErrorMessage(failure, "Les familles n’ont pas pu être chargées."),
+            message: materialRequestErrorMessage(failure, "Les familles n'ont pas pu être chargées."),
           });
         }
       });
@@ -182,7 +182,7 @@ function ArticleCreationForm({
     event.preventDefault();
     const value = (key: keyof CreationFields) => fields[key].trim();
     if (!value("product_type") || !value("material") || !value("unit") || !fields.supply_type_id) {
-      setError("Renseignez la famille, le type, la matière et l’unité.");
+      setError("Renseignez la famille, le type, la matière et l'unité.");
       return;
     }
     const input: CreateMaterialRequestLineArticleInput = {
@@ -205,7 +205,7 @@ function ArticleCreationForm({
     <form onSubmit={(event) => void submit(event)} className="space-y-4" aria-labelledby={id("title")}>
       <div className="flex items-center justify-between gap-2">
         <h3 id={id("title")} className="text-sm font-semibold text-foreground">
-          Créer l’article
+          Créer l&apos;article
         </h3>
         <Button type="button" variant="ghost" size="sm" onClick={onBack}>
           <ArrowLeft aria-hidden="true" />
@@ -263,8 +263,8 @@ function ArticleCreationForm({
             {none ? (
               <p className="text-warning">
                 {offerCreation
-                  ? "Aucune famille n’existe encore."
-                  : "Aucune famille n’existe encore : un administrateur peut en créer une."}
+                  ? "Aucune famille n'existe encore."
+                  : "Aucune famille n'existe encore : un administrateur peut en créer une."}
               </p>
             ) : null}
           </div>
@@ -374,7 +374,7 @@ export function MaterialRequestArticleSheet({
         previous && previous.lineId === line.id
           ? {
               ...previous,
-              result: { status: "error", q, message: materialRequestErrorMessage(failure, "La recherche n’a pas abouti.") },
+              result: { status: "error", q, message: materialRequestErrorMessage(failure, "La recherche n'a pas abouti.") },
             }
           : previous,
       );
@@ -425,7 +425,7 @@ export function MaterialRequestArticleSheet({
               <SheetTitle>Article de la ligne</SheetTitle>
               <SheetDescription>
                 {lineTitle(line)}
-                {line.original_text ? ` · Texte du technicien : « ${line.original_text} »` : ""}
+                {line.original_text ? ` - Texte du technicien : « ${line.original_text} »` : ""}
               </SheetDescription>
             </SheetHeader>
             <div className="space-y-4 px-4 pb-6">
@@ -485,7 +485,7 @@ export function MaterialRequestArticleSheet({
                     {current.result.status === "loading" ? <p className="text-sm text-muted-foreground">Recherche…</p> : null}
                     {current.result.status === "error" ? <p className="text-sm text-danger">{current.result.message}</p> : null}
                     {!searched && (proposals?.status === "loading" || proposals?.status === "stale") ? (
-                      <p className="text-sm text-muted-foreground">Recherche d’articles…</p>
+                      <p className="text-sm text-muted-foreground">Recherche d&apos;articles…</p>
                     ) : null}
                     {!searched && proposals?.status === "error" ? (
                       <p className="text-sm text-muted-foreground">Propositions indisponibles.</p>
@@ -525,7 +525,7 @@ export function MaterialRequestArticleSheet({
                   <div className="border-t border-border pt-4">
                     <Button type="button" variant="outline" onClick={() => setMode({ lineId: line.id, view: "create" })}>
                       <PackagePlus aria-hidden="true" />
-                      Créer l’article
+                      Créer l&apos;article
                     </Button>
                   </div>
                 </>

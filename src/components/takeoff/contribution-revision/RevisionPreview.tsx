@@ -15,7 +15,7 @@ const protections: Record<string, string> = {
   section: "dans une section personnalisée",
   used: "utilisée ailleurs",
   dpgf: "issue du DPGF",
-  copy_history: "dont l’historique est incomplet",
+  copy_history: "dont l'historique est incomplet",
   deleted: "supprimée",
 };
 function explanation(b: Preview["blockers"][number], change?: Preview["changes"][number]) {
@@ -26,7 +26,7 @@ function explanation(b: Preview["blockers"][number], change?: Preview["changes"]
     case "typed_line":
       return `La ligne « ${b.title} » contient une saisie de ${quantity(b.entered ?? null)}. La correction porterait sa quantité à ${quantity(b.retained ?? null)}.`;
     case "part_not_isolated":
-      return "L’historique ne permet pas d’isoler la part de cette lecture. La ligne reste en place.";
+      return "L'historique ne permet pas d'isoler la part de cette lecture. La ligne reste en place.";
     case "quantity_unwritable":
       return "La quantité du devis doit être positive, tenir sur trois décimales et ne pas dépasser 999 999 999,999.";
     case "last_line_protected":
@@ -34,11 +34,11 @@ function explanation(b: Preview["blockers"][number], change?: Preview["changes"]
     case "page_held":
       return "Une autre contribution occupe déjà cette page.";
     case "source_unavailable":
-      return "La source retenue ne fournit plus d’apport. Choisissez une autre source.";
+      return "La source retenue ne fournit plus d'apport. Choisissez une autre source.";
     case "identity_conflict":
       return "La quantité corrigée utilise une unité ou une base de mesure différente de celle de la ligne.";
     case "other_analysis":
-      return `La lecture ${b.current_reading_revision ?? "en cours"} de ${b.document ?? "ce plan"} retient ${quantity(b.retained ?? null, change?.parts[0]?.unit)}. L’apport de ${b.earlier?.map((p) => `${p.document ?? "ce plan"}, lecture ${p.reading_revision ?? p.job_id}, ${quantity(p.quantity, p.unit)}, pages ${p.pages.join(", ") || "inconnues"}`).join(" et ")} reste au devis. Laissez ce poste de côté ou mesurez-le de nouveau sur tout le plan.`;
+      return `La lecture ${b.current_reading_revision ?? "en cours"} de ${b.document ?? "ce plan"} retient ${quantity(b.retained ?? null, change?.parts[0]?.unit)}. L'apport de ${b.earlier?.map((p) => `${p.document ?? "ce plan"}, lecture ${p.reading_revision ?? p.job_id}, ${quantity(p.quantity, p.unit)}, pages ${p.pages.join(", ") || "inconnues"}`).join(" et ")} reste au devis. Laissez ce poste de côté ou mesurez-le de nouveau sur tout le plan.`;
     case "addition_plan_required":
       return "Choisissez comment ajouter les postes au devis.";
     case "addition_refused":
@@ -78,7 +78,7 @@ function PageChoice({
           key={reason_code}
           onClick={() => onChoose({ decision: "keep_both", page, reason_code })}
         >
-          Garder les deux · {label}
+          Garder les deux - {label}
         </Button>
       ))}
       <label>
@@ -129,29 +129,29 @@ export function RevisionPreview({
       {!p.changes.length && <p>Aucune correction à confirmer dans ce devis.</p>}
       {p.changes.map((c) => (
         <div key={c.item_id}>
-          <strong>{c.label}</strong> ·{" "}
+          <strong>{c.label}</strong> -{" "}
           {c.action === "add"
-            ? "Ajout · aucun apport de ce poste dans cet envoi"
+            ? "Ajout - aucun apport de ce poste dans cet envoi"
             : c.action === "withdraw"
               ? "Retrait"
               : "Remplacement"}{" "}
-          · {c.before_parts.map((b) => quantity(b.quantity, b.unit)).join(" + ") || "0"} →{" "}
+          - {c.before_parts.map((b) => quantity(b.quantity, b.unit)).join(" + ") || "0"} →{" "}
           {quantity(c.quantity, c.parts[0]?.unit)}
           {c.before_parts.some((part) => part.pages.length > 0) && (
             <span>
               {" "}
-              · pages de l’apport précédent{" "}
+              - pages de l&apos;apport précédent{" "}
               {Array.from(new Set(c.before_parts.flatMap((part) => part.pages))).join(", ")}
             </span>
           )}
           {c.parts.some((part) => part.pages.length > 0) && (
-            <span> · pages corrigées {Array.from(new Set(c.parts.flatMap((part) => part.pages))).join(", ")}</span>
+            <span> - pages corrigées {Array.from(new Set(c.parts.flatMap((part) => part.pages))).join(", ")}</span>
           )}
-          {c.source && ` · ${sourceNames[c.source]}`}
+          {c.source && ` - ${sourceNames[c.source]}`}
           {p.left_out.some((l) => l.item_id === c.item_id) ? (
             <>
               {" "}
-              · Laissé de côté dans cette correction
+              - Laissé de côté dans cette correction
               <Button
                 size="xs"
                 variant="ghost"
@@ -171,11 +171,11 @@ export function RevisionPreview({
       ))}
       {p.actions.map((a) => (
         <p key={a.estimate_item_id}>
-          Ligne « {a.title} » · {quantity(a.quantity_before, a.unit_code)} →{" "}
+          Ligne « {a.title} » - {quantity(a.quantity_before, a.unit_code)} →{" "}
           {a.quantity_after === null ? "ligne retirée" : quantity(a.quantity_after, a.unit_code)}
-          {a.kept_quantity > 0 && ` · autres apports conservés : ${quantity(a.kept_quantity, a.unit_code)}`}
+          {a.kept_quantity > 0 && ` - autres apports conservés : ${quantity(a.kept_quantity, a.unit_code)}`}
           {a.price_cents !== null &&
-            ` · prix unitaire ${(a.price_cents / 100).toLocaleString("fr-FR", { style: "currency", currency: p.currency })}`}
+            ` - prix unitaire ${(a.price_cents / 100).toLocaleString("fr-FR", { style: "currency", currency: p.currency })}`}
         </p>
       ))}
       {p.blockers.map((b, i) => (

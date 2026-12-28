@@ -35,12 +35,12 @@ type Settings = Awaited<ReturnType<typeof loadPhotoAnalysisModelOptions>>;
 type State = { result: Comparison } | { error: string };
 
 function quantityWithUnit(quantity: number | null, unit: string | null): string {
-  return quantity === null ? "—" : [formatQuantity(quantity), unit].filter(Boolean).join(" ");
+  return quantity === null ? "-" : [formatQuantity(quantity), unit].filter(Boolean).join(" ");
 }
 
 function ComparisonResult({ result }: { result: Comparison }) {
   const metadata = [result.reference, result.revision, result.date, result.total_ht ? `Total HT : ${result.total_ht}` : null]
-    .filter(Boolean).join(" · ");
+    .filter(Boolean).join(" - ");
   const ordered = Object.keys(STATUS).flatMap((status) => result.lines.filter((line) => line.status === status));
 
   return (
@@ -67,7 +67,7 @@ function ComparisonResult({ result }: { result: Comparison }) {
             </tbody>
           </table>
         </div>
-      ) : <p className="text-sm text-muted-foreground">Aucune ligne n’a pu être rapprochée du message.</p>}
+      ) : <p className="text-sm text-muted-foreground">Aucune ligne n&apos;a pu être rapprochée du message.</p>}
       {result.unmatched_request.length > 0 ? (
         <Disclosure label="Lignes du message à relire" count={result.unmatched_request.length} contentClassName="text-sm">
           <ul className="mt-1 list-disc space-y-1 pl-6">
@@ -80,7 +80,7 @@ function ComparisonResult({ result }: { result: Comparison }) {
           <ul className="mt-1 list-disc space-y-1 pl-6">
             {result.unmatched_offers.map((offer, index) => (
               <li key={index}>
-                {offer.text} <span className="text-xs text-muted-foreground">· p. {offer.page}</span>
+                {offer.text} <span className="text-xs text-muted-foreground">- p. {offer.page}</span>
                 {offer.observation ? <p className="text-xs text-muted-foreground">{offer.observation}</p> : null}
               </li>
             ))}
@@ -102,13 +102,13 @@ function ComparisonRow({ line }: { line: QuoteComparisonLine }) {
         </ul>
       </td>
       <td className="px-cell-x py-cell-y align-top">
-        {line.offered.length === 0 ? <span className="text-muted-foreground">—</span> : (
+        {line.offered.length === 0 ? <span className="text-muted-foreground">-</span> : (
           <ul className="space-y-1">
             {line.offered.map((item, index) => (
               <li key={index}>
-                {item.text} <span className="text-xs text-muted-foreground">· p. {item.page}</span>
+                {item.text} <span className="text-xs text-muted-foreground">- p. {item.page}</span>
                 {item.price || item.delay ? (
-                  <p className="text-xs text-muted-foreground">{[item.price, item.delay].filter(Boolean).join(" · ")}</p>
+                  <p className="text-xs text-muted-foreground">{[item.price, item.delay].filter(Boolean).join(" - ")}</p>
                 ) : null}
                 {item.observation ? <p className="text-xs text-muted-foreground">{item.observation}</p> : null}
               </li>
@@ -187,7 +187,7 @@ export function MaterialRequestQuoteComparison({
       if (!controller.signal.aborted) setResults((current) => ({ ...current, [file.id]: { result } }));
     } catch (error) {
       if (!controller.signal.aborted) {
-        const message = userErrorMessage(error, "La comparaison n’a pas abouti.");
+        const message = userErrorMessage(error, "La comparaison n'a pas abouti.");
         setResults((current) => ({ ...current, [file.id]: { error: message } }));
       }
     } finally {
@@ -202,7 +202,7 @@ export function MaterialRequestQuoteComparison({
     ? availability.message
     : settingsFailed
       ? "Les réglages IA sont indisponibles. Rechargez la demande pour les relire."
-      : settings ? "Aucun modèle d’analyse disponible dans Mon profil." : "Lecture des réglages IA…";
+      : settings ? "Aucun modèle d'analyse disponible dans Mon profil." : "Lecture des réglages IA…";
 
   return (
     <div className="min-w-0 space-y-2 rounded-control border border-border bg-surface-subtle p-4">
@@ -219,8 +219,8 @@ export function MaterialRequestQuoteComparison({
           locked={settings.fixedPreferences || busy} onChange={(value) => {
             if (value.preferences) setSettings({ ...settings, preferences: value.preferences });
           }}
-          modelLabel="Modèle d’analyse" fieldsClassName="grid gap-4 sm:grid-cols-2" effortFallback="automatic"
-          keyCeiling={{ nanoUsd: aiCeiling("generationOrDocument", settings), message: (ceiling) => `Clé API OpenAI · jusqu’à ${ceiling} par pièce` }} />
+          modelLabel="Modèle d'analyse" fieldsClassName="grid gap-4 sm:grid-cols-2" effortFallback="automatic"
+          keyCeiling={{ nanoUsd: aiCeiling("generationOrDocument", settings), message: (ceiling) => `Clé API OpenAI - jusqu'à ${ceiling} par pièce` }} />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="outline" loading={busy}

@@ -99,10 +99,10 @@ function SiteCostForm({ item, onClose, onPatchItem, proposal }: { proposal?: Pro
 
   const save = () => {
     const cents = parseAmountCents(cost);
-    if (cents === null || cents <= 0) return setError("Saisissez le coût unitaire HT de l’offre.");
+    if (cents === null || cents <= 0) return setError("Saisissez le coût unitaire HT de l'offre.");
     const origin = siteFoPriceOrigin({ supplier, offerReference: reference, offerDate: date, document,
       transportIncluded: transport === "" ? null : transport === "included" });
-    if (!origin) return setError("Indiquez le fournisseur et la date de l’offre.");
+    if (!origin) return setError("Indiquez le fournisseur et la date de l'offre.");
     onPatchItem(item.id, { unit_price_ht_cents: cents, selected_supplier_price_id: null, fo_price_origin: origin }, { persist: true });
     onClose();
   };
@@ -129,11 +129,11 @@ function SiteCostForm({ item, onClose, onPatchItem, proposal }: { proposal?: Pro
               <input id={`${formId}-supplier`} className="estimate-input h-9 w-full font-normal" required maxLength={SITE_COST_SUPPLIER_MAX} value={supplier}
                 onChange={(event) => setSupplier(event.target.value)} />
             </label>
-            <label className={field} htmlFor={`${formId}-reference`}>Référence de l’offre
+            <label className={field} htmlFor={`${formId}-reference`}>Référence de l&apos;offre
               <input id={`${formId}-reference`} className="estimate-input h-9 w-full font-normal" maxLength={SITE_COST_REFERENCE_MAX} value={reference}
                 onChange={(event) => setReference(event.target.value)} />
             </label>
-            <label className={field} htmlFor={`${formId}-date`}>Date de l’offre
+            <label className={field} htmlFor={`${formId}-date`}>Date de l&apos;offre
               <input id={`${formId}-date`} className="estimate-input h-9 w-full font-normal" type="date" required value={date}
                 onChange={(event) => setDate(event.target.value)} />
             </label>
@@ -145,7 +145,7 @@ function SiteCostForm({ item, onClose, onPatchItem, proposal }: { proposal?: Pro
               <NativeSelect id={`${formId}-transport`} size="sm" className="font-normal" value={transport}
                 onChange={(event) => setTransport(event.target.value as "" | "included" | "excluded")}>
                 <option value="">Non précisé</option>
-                <option value="included">Inclus dans l’offre</option>
+                <option value="included">Inclus dans l&apos;offre</option>
                 <option value="excluded">Hors transport</option>
               </NativeSelect>
             </label>

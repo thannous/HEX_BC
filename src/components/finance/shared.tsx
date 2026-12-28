@@ -52,7 +52,7 @@ export function num(v: number, precision = 2) {
 }
 // An amount with cents shows both decimals: 1 368,50 €, never 1 368,5 €.
 export function eur(cents: number | null) {
-  if (cents === null) return "—";
+  if (cents === null) return "-";
   const euros = (cents === 0 ? 0 : cents / 100).toLocaleString("fr-FR", {
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
@@ -60,9 +60,9 @@ export function eur(cents: number | null) {
   return euros.replace("-", "−") + " €";
 }
 export const signed = (c: number) => (c > 0 ? "+" : "") + eur(c);
-export const percent = (ratio: number | null) => (ratio === null ? "—" : num(100 * ratio, 1) + " %");
+export const percent = (ratio: number | null) => (ratio === null ? "-" : num(100 * ratio, 1) + " %");
 export function date(day: string | null, full = false) {
-  if (!day) return "—";
+  if (!day) return "-";
   return new Date(day + "T00:00:00Z").toLocaleDateString("fr-FR", {
     timeZone: "UTC",
     day: "numeric",
@@ -74,7 +74,7 @@ export function date(day: string | null, full = false) {
 export type Help = { meaning?: string; formula?: string; detail?: string; source?: string };
 export function Explain({ title, meaning, formula, detail, source, size }: Help & { title: string; size?: "sm" }) {
   return (
-    <InfoPopover size={size} title={title} label={"Comprendre · " + title}>
+    <InfoPopover size={size} title={title} label={"Comprendre - " + title}>
       {meaning && <p>{meaning}</p>}
       {formula && (
         <p>
@@ -88,7 +88,7 @@ export function Explain({ title, meaning, formula, detail, source, size }: Help 
           {detail}
         </p>
       )}
-      {source && <p className="border-t border-border pt-2 text-xs">Source · {source}</p>}
+      {source && <p className="border-t border-border pt-2 text-xs">Source - {source}</p>}
     </InfoPopover>
   );
 }

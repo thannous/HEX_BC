@@ -182,7 +182,7 @@ describe("Structure provisoire du devis", () => {
     await publish("1", () => outlineChunk(job.id, source, chunk, [2], exchange, true,
       { pages: [], readings: [{ id: 1, unit: "u", quantity: 4 }] }));
     expect(history).toMatchObject([{ rows: [{ page: 9, stage: "first" }] },
-      { rows: [{ page: 9, quantity: 3, stage: "controlled", note: "Écart au contrôle · 4 u" }] }]);
+      { rows: [{ page: 9, quantity: 3, stage: "controlled", note: "Écart au contrôle - 4 u" }] }]);
     await publish("1", () => []);
     expect(history[2]).toEqual({ limited: false, rows: [] });
   });

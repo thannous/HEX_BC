@@ -8,7 +8,7 @@ import { parsePipeLabel, printedSize } from "@/lib/takeoff/vectors/vocabulary";
 /**
  * « Postes compatibles » (TI-807): when the member points at something on the plan (a printed run selected with « Suivre
  * un trait », the stroke being traced, a printed label tapped), the postes of the list that it may belong to, ranked, each
- * with why in a few words (« EU Ø100 · PVC · ml »). A ranking and a suggestion only: nothing here assigns a quantity, and
+ * with why in a few words (« EU Ø100 - PVC - ml »). A ranking and a suggestion only: nothing here assigns a quantity, and
  * a clue with nothing readable ranks nothing (the list stays as it is).
  *
  * What is compared, each read with the takeoff's own readers, never a new vocabulary:
@@ -47,7 +47,7 @@ export type PreselectionPoste = { itemId: string; label: string; sectionPath: re
 export type PosteMatch = {
   itemId: string;
   score: number;
-  /** What agrees, in a few words, in the order network and size, material, unit, place: « EU Ø100 · PVC · ml ». */
+  /** What agrees, in a few words, in the order network and size, material, unit, place: « EU Ø100 - PVC - ml ». */
   reasons: string;
   /** How many of the network, the size and the material agree (preselectedMatch). */
   agreeing: number;
@@ -307,7 +307,7 @@ export function rankPostesForClue(clue: PlanClue | null, postes: readonly Presel
     const [network, size, material, measure, place] = facets as Array<Exclude<Facet, "conflict">>;
     if (!network && !size && !material) return;
     const head = [network?.words, size?.words].filter(Boolean).join(" ");
-    const reasons = [head || null, material?.words, measure?.words, place?.words].filter(Boolean).join(" · ");
+    const reasons = [head || null, material?.words, measure?.words, place?.words].filter(Boolean).join(" - ");
     const score = facets.reduce((sum, facet) => sum + (facet && facet !== "conflict" ? facet.score : 0), 0);
     ranked.push({ itemId: poste.itemId, score, reasons, agreeing: [network, size, material].filter(Boolean).length, order });
   });

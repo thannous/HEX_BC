@@ -402,9 +402,9 @@ export function effortLabel(effort: ChatGptReasoningEffort | null) {
 }
 
 export function configLabel(config: { provider: LabProvider; api_provider?: AiApiProvider | null; model: string; reasoning_effort: ChatGptReasoningEffort | null }) {
-  if (config.provider === "decisions") return `Decisions · ${config.model}`;
-  const label = `${config.model} · ${effortLabel(config.reasoning_effort)}`;
-  return config.provider === "api_key" ? `Clé API ${AI_API_PROVIDER_LABELS[config.api_provider ?? "openai"]} · ${label}` : label;
+  if (config.provider === "decisions") return `Decisions - ${config.model}`;
+  const label = `${config.model} - ${effortLabel(config.reasoning_effort)}`;
+  return config.provider === "api_key" ? `Clé API ${AI_API_PROVIDER_LABELS[config.api_provider ?? "openai"]} - ${label}` : label;
 }
 
 /** « takeoff-c-v2 · 1a2b3c4d » or « questions · 1a2b3c4d ». */

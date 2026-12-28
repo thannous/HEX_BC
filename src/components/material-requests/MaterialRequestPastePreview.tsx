@@ -135,7 +135,7 @@ function PasteReview({
       setEdited(updated);
       setNote(filled ? "Les champs complétés restent à vérifier sur le texte reçu." : "Aucun champ supplémentaire retrouvé dans le texte.");
     } catch {
-      setNote("La relecture par l’IA a échoué. L’aperçu reste modifiable.");
+      setNote("La relecture par l'IA a échoué. L'aperçu reste modifiable.");
     } finally {
       setWorking(false);
     }
@@ -166,8 +166,8 @@ function PasteReview({
                 <Button type="button" variant="ghost" size="sm" aria-expanded={open} aria-label={name}
                   onClick={() => { setCurrent(open ? null : row.id); setCut(null); }}>
                   {row.line.product_type || "Désignation à préciser"}
-                  {row.quantity ? " · " + row.quantity + (row.line.unit ? " " + row.line.unit : "") : ""}
-                  {row.line.dimension ? " · " + row.line.dimension : ""}
+                  {row.quantity ? " - " + row.quantity + (row.line.unit ? " " + row.line.unit : "") : ""}
+                  {row.line.dimension ? " - " + row.line.dimension : ""}
                 </Button>
                 {needsReview(row) ? <span className="text-xs text-muted-foreground">À vérifier</span> : null}
               </div>
@@ -225,10 +225,10 @@ function PasteReview({
         </Button>
         {suggest && candidates.length > 0 ? (
           <Button type="button" size="sm" variant="outline" loading={working} disabled={disabled} onClick={() => void complete()}>
-            Compléter avec l’IA
+            Compléter avec l&apos;IA
           </Button>
         ) : null}
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Annuler l’aperçu</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Annuler l&apos;aperçu</Button>
       </div>
     </section>
   );

@@ -16,7 +16,7 @@ const plain = (text: string) => text.replaceAll("\u00a0", " ");
 
 describe("the check of a drawing, in words", () => {
   it("asks one question by kind, with the share of the line in doubt, or that it is the whole of it", () => {
-    expect(said(doubt("not_pipe", { seen: ["cadre"] }))).toEqual({ question: "Est-ce du tuyau ?", sentence: "12,4\u00a0m sur les 20\u00a0m mesurés de la ligne EU ressemblent à des cadres d’étiquettes." });
+    expect(said(doubt("not_pipe", { seen: ["cadre"] }))).toEqual({ question: "Est-ce du tuyau ?", sentence: "12,4\u00a0m sur les 20\u00a0m mesurés de la ligne EU ressemblent à des cadres d'étiquettes." });
     expect(said(doubt("other_network", { network: "ECS", lines: lines(null, 15).slice(1) }))).toEqual({ question: "Est-ce le bon réseau ?", sentence: "15\u00a0m sur les 20\u00a0m mesurés de la ligne EF semblent être en ECS." });
     expect(plain(said(doubt("other_network", { network: "ECS", lines: lines(19.96) })).sentence)).toBe("Toute la ligne EU, 20 m, semble être en ECS.");
     expect(said(doubt("repeated"))).toEqual({ question: "En double ?", sentence: "Des traits mesurés en EU se longent de très près : à vérifier." });
@@ -24,12 +24,12 @@ describe("the check of a drawing, in words", () => {
 
   it("sums the lines of a legend or a diagram, and agrees with what it counts", () => {
     expect(plain(said(doubt("not_pipe", { seen: ["légende"], lines: lines(1.2, 1.2, 1.2) })).sentence)).toBe("3,6 m mesurés en EU et EF semblent faire partie de la légende.");
-    expect(plain(said(doubt("not_pipe", { seen: ["schéma"], lines: lines(1.4) })).sentence)).toBe("1,4 m sur les 20 m mesurés de la ligne EU semble faire partie d’un schéma.");
+    expect(plain(said(doubt("not_pipe", { seen: ["schéma"], lines: lines(1.4) })).sentence)).toBe("1,4 m sur les 20 m mesurés de la ligne EU semble faire partie d'un schéma.");
     expect(plain(said(doubt("not_pipe", { seen: ["trait de rappel", "axe ou coupe"], lines: lines(1.96) })).sentence)).toBe("2 m sur les 20 m mesurés de la ligne EU ressemblent à des traits de rappel ou à des axes ou des coupes.");
   });
 
   it("still makes a sentence without a network, an object or its line", () => {
-    expect(plain(said(doubt("other_network", { lines: [{ id: lineId(3), metres: 4, strokes: [0] }] })).sentence)).toBe("4 m sur les 20 m mesurés de la ligne semblent être d’un autre réseau.");
+    expect(plain(said(doubt("other_network", { lines: [{ id: lineId(3), metres: 4, strokes: [0] }] })).sentence)).toBe("4 m sur les 20 m mesurés de la ligne semblent être d'un autre réseau.");
     expect(plain(said(doubt("not_pipe", { lines: [{ id: lineId(9), metres: 1, strokes: [0] }] })).sentence)).toBe("1 m mesuré ne semble pas être du tuyau.");
     expect(said(doubt("repeated", { lines: [{ id: lineId(3), metres: null, strokes: [0] }] })).sentence).toBe("Des traits mesurés se longent de très près : à vérifier.");
   });
@@ -48,26 +48,26 @@ describe("the check of a drawing, in words", () => {
     const left = (...asked: Parameters<typeof found>) => leftText(found(...asked)).map(plain);
     expect(left()).toEqual(["Aucun doute sur ce que Claude a pu juger."]);
     expect(left([doubt("repeated")])).toEqual([]);
-    expect(left([], { others: { count: 1, metres: 0.4 } })).toEqual(["Aucun doute d’au moins 1 m.", "1 doute non listé, moins de 1 m."]);
+    expect(left([], { others: { count: 1, metres: 0.4 } })).toEqual(["Aucun doute d'au moins 1 m.", "1 doute non listé, moins de 1 m."]);
     expect(left([doubt("repeated")], { changed: 1, waiting: 2, others: { count: 3, metres: 2.6 } })).toEqual([
-      "1 doute n’est plus affiché : des lignes ont changé ou ont été acceptées depuis.", "2 autres doutes attendent : ce métré en montre déjà 10, plus longs.", "3 autres doutes non listés, environ 3 m en tout."]);
+      "1 doute n'est plus affiché : des lignes ont changé ou ont été acceptées depuis.", "2 autres doutes attendent : ce métré en montre déjà 10, plus longs.", "3 autres doutes non listés, environ 3 m en tout."]);
     // « Aucun doute » would be false.
     expect(left([], { waiting: 1 })).toEqual(["1 doute attend : ce métré en montre déjà 10, plus longs."]);
     expect(left([], { changed: 2 })).toEqual(["2 doutes ne sont plus affichés : des lignes ont changé ou ont été acceptées depuis."]);
-    expect(left([], { tooMany: true, others: { count: 1, metres: 1234.4 } })).toEqual(["Un seul doute porte sur plus de la moitié du tracé, environ 1 234 m. Vérifiez d’abord les réseaux et l’échelle de cette feuille."]);
-    expect(left([], { tooMany: true, others: { count: 7, metres: 52.3 } })).toEqual(["Trop de doutes pour les lister : 7, environ 52 m en tout. Vérifiez d’abord les réseaux et l’échelle de cette feuille."]);
+    expect(left([], { tooMany: true, others: { count: 1, metres: 1234.4 } })).toEqual(["Un seul doute porte sur plus de la moitié du tracé, environ 1 234 m. Vérifiez d'abord les réseaux et l'échelle de cette feuille."]);
+    expect(left([], { tooMany: true, others: { count: 7, metres: 52.3 } })).toEqual(["Trop de doutes pour les lister : 7, environ 52 m en tout. Vérifiez d'abord les réseaux et l'échelle de cette feuille."]);
   });
 
   it("says what was looked at and what was not, and warns only when Claude is not sure of most of it", () => {
     const seen = (shown: number, asked: number, unsure: number) => { const { isUnsure, text } = coverageText(found([], { lengths: { shown, asked, unsure } })); return [isUnsure, plain(text)]; };
-    expect(seen(80, 80, 0)).toEqual([false, "Claude a contrôlé les 80 m d’eau et de gaz qu’il a vus."]);
+    expect(seen(80, 80, 0)).toEqual([false, "Claude a contrôlé les 80 m d'eau et de gaz qu'il a vus."]);
     // Most of a well sized sheet is never asked about: paying again would not change it.
-    expect(seen(80, 10.26, 5.1)).toEqual([false, "Claude a contrôlé 10,3 m sans diamètre, sur les 80 m d’eau et de gaz qu’il a vus. Le reste n’est pas contrôlé. Sans avis sûr : 5,1 m."]);
+    expect(seen(80, 10.26, 5.1)).toEqual([false, "Claude a contrôlé 10,3 m sans diamètre, sur les 80 m d'eau et de gaz qu'il a vus. Le reste n'est pas contrôlé. Sans avis sûr : 5,1 m."]);
     expect(seen(80, 80, 40.1)[0]).toBe(true);
   });
 
   it("says once how a right doubt and a wrong one are settled, and where a network is changed when one is in doubt", () => {
-    for (const text of [wayOut([doubt("repeated")], false), wayOut([doubt("other_network")], true)]) expect(text).toBe("Doute juste : corrigez la quantité, ou excluez la ligne s’il n’en reste rien. Doute faux : incluez puis acceptez la ligne, il disparaît.");
+    for (const text of [wayOut([doubt("repeated")], false), wayOut([doubt("other_network")], true)]) expect(text).toBe("Doute juste : corrigez la quantité, ou excluez la ligne s'il n'en reste rien. Doute faux : incluez puis acceptez la ligne, il disparaît.");
     // Its other lines keep a doubt about several.
     expect(wayOut([doubt("not_pipe", { seen: ["légende"], lines: [1, 2].map((n) => ({ id: lineId(n), metres: 1.2, strokes: [0] })) })], false)).toMatch(/Doute faux : incluez puis acceptez chacune de ses lignes, il disparaît\.$/);
     expect(wayOut([doubt("repeated"), doubt("other_network")], false)).toContain("rien. Mauvais réseau sur toute la ligne : incluez-la, puis renommez-la dans la revue complète. Doute faux");

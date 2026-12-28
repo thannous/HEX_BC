@@ -349,7 +349,7 @@ export function EstimateApprovalDecisionJournalCard({
                       {event.perimeterLabel}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {actorLabel} · {formatDateTime(event.occurredAt)}
+                      {actorLabel} - {formatDateTime(event.occurredAt)}
                     </p>
                   </div>
 

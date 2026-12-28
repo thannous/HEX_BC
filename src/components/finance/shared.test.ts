@@ -16,7 +16,7 @@ describe("Finance amounts", () => {
     expect(plain(eur(136_800))).toBe("1 368 €");
     expect(plain(eur(0))).toBe("0 €");
     expect(plain(eur(-0))).toBe("0 €");
-    expect(eur(null)).toBe("—");
+    expect(eur(null)).toBe("-");
   });
 
   it("keeps the typographic minus and the sign of a variation", () => {

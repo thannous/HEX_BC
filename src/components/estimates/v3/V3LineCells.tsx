@@ -553,8 +553,8 @@ export function V3LaborHoursCellContent({
         value={item.h_mo_per_unit ?? null}
         emptyValue={0}
         parseValue={parseHoursPerUnit}
-        aria-label={`Heures de main-d’œuvre par unité pour ${lineLabel(item)}`}
-        title="Heures de main-d’œuvre par unité : la quantité les multiplie (h MO total = Qté × h MO / u)."
+        aria-label={`Heures de main-d'œuvre par unité pour ${lineLabel(item)}`}
+        title="Heures de main-d'œuvre par unité : la quantité les multiplie (h MO total = Qté × h MO / u)."
         onFocus={editorProps.onFocus}
         onKeyDown={editorProps.onKeyDown}
         onBlur={editorProps.onBlur}
@@ -564,7 +564,7 @@ export function V3LaborHoursCellContent({
       />
       <span className="estimate-hours-stack__sum flex items-baseline justify-end gap-1 text-micro text-muted-foreground" title="Total d'heures de la ligne : Qté × h MO / u">
         <span aria-hidden="true">Σ</span>
-        <output aria-label={`Heures de main-d’œuvre totales pour ${lineLabel(item)}`} className="tabular-nums">
+        <output aria-label={`Heures de main-d'œuvre totales pour ${lineLabel(item)}`} className="tabular-nums">
           {totalHours}
         </output>
       </span>
@@ -628,7 +628,7 @@ export function V3LineStateControls({
       <select
         className="estimate-input h-6 w-auto py-0 text-xs"
         aria-label={`Statut de chiffrage pour ${lineLabel(item)}`}
-        title={laborPending ? "Sélectionnez un type de main-d’œuvre pour chiffrer la pose." : pricePending ? "Ligne incluse dans l’offre · prix de vente à compléter" : "Classement dans l’offre"}
+        title={laborPending ? "Sélectionnez un type de main-d'œuvre pour chiffrer la pose." : pricePending ? "Ligne incluse dans l'offre - prix de vente à compléter" : "Classement dans l'offre"}
         value={status}
         disabled={isReadOnly}
         onChange={(event) => {

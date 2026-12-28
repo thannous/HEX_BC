@@ -191,7 +191,7 @@ export function useReviewQuestions({ jobId, rereadHref, host, pages, pageId, set
       // Read again, the list may hold another member's answer to these strokes: it is what shows then.
       setChosen({ id: from.id, targets: from.targets });
       const stale = isTakeoffApiError(error) && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
-      const message = error instanceof Error ? error.message : "La réponse n’est pas enregistrée.";
+      const message = error instanceof Error ? error.message : "La réponse n'est pas enregistrée.";
       setFailures((current) => [...without(current, command.targets), { ...sent, stale, message }]);
     } finally {
       setSending(null);

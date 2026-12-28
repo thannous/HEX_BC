@@ -401,8 +401,8 @@ function CountSymbolSearchCommands({ state, source }: { state: SearchContext; so
   const onPage = state.selection.exclusions.some((area) => sameSymbolPage(state.current, area));
   const frameButton = (
     <Button size="xs" variant={selecting || !example ? "primary" : "outline"} aria-pressed={selecting} disabled={!painted || state.busy}
-      aria-label={selecting ? "Annuler le rectangle" : example ? "Changer d’exemple" : "Encadrer le symbole"}
-      title={selecting ? "Annuler le rectangle" : example ? "Changer d’exemple" : "Encadrer le symbole sur le plan"}
+      aria-label={selecting ? "Annuler le rectangle" : example ? "Changer d'exemple" : "Encadrer le symbole"}
+      title={selecting ? "Annuler le rectangle" : example ? "Changer d'exemple" : "Encadrer le symbole sur le plan"}
       className={example && !selecting ? "h-8 w-11 p-0" : undefined}
       onClick={() => state.start("example")}>
       {example && !selecting ? <SymbolExampleThumbnail example={example} />
@@ -421,18 +421,18 @@ function CountSymbolSearchCommands({ state, source }: { state: SearchContext; so
   return (
     <>
       {frameButton}
-      <SegmentedControl aria-label="Ce que montre l’exemple" aria-describedby={legendHint} value={example.isEquipment ? "symbol" : "legend"}
+      <SegmentedControl aria-label="Ce que montre l'exemple" aria-describedby={legendHint} value={example.isEquipment ? "symbol" : "legend"}
         loop={false} disabled={state.busy || Boolean(state.selecting)}
         className="relative isolate inline-grid auto-cols-fr grid-flow-col rounded-control border border-border p-0"
         onValueChange={(value) => { if (value) state.setExampleIsEquipment(value === "symbol"); }}>
         <SegmentedControlIndicator className="absolute -z-10 top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left)
           w-(--segmented-control-indicator-width) h-(--segmented-control-indicator-height) rounded-tag bg-primary/15 [&:not([data-visible])]:hidden" />
-        <SegmentedControlItem value="symbol" title="L’exemple est un équipement à compter"
+        <SegmentedControlItem value="symbol" title="L'exemple est un équipement à compter"
           className="inline-flex h-7 items-center gap-1 rounded-tag px-2 text-xs text-foreground-secondary pointer-coarse:h-10
             data-checked:font-medium data-checked:text-foreground data-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <Target aria-hidden="true" className="size-4" />Symbole
         </SegmentedControlItem>
-        <SegmentedControlItem value="legend" title="L’exemple est une case de légende : encadrez la légende à exclure"
+        <SegmentedControlItem value="legend" title="L'exemple est une case de légende : encadrez la légende à exclure"
           className="inline-flex h-7 items-center gap-1 rounded-tag px-2 text-xs text-foreground-secondary pointer-coarse:h-10
             data-checked:font-medium data-checked:text-foreground data-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <List aria-hidden="true" className="size-4" />Légende
@@ -441,8 +441,8 @@ function CountSymbolSearchCommands({ state, source }: { state: SearchContext; so
       <span id={legendHint} className="sr-only">Symbole : un équipement à compter. Légende : une case de légende, dont vous encadrez ensuite la zone à exclure.</span>
       <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
       <Button size="xs" variant={excluding ? "primary" : "ghost"} aria-pressed={excluding}
-        aria-label={excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
-        title={excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
+        aria-label={excluding ? "Annuler l'exclusion" : "Exclure une zone de légende"}
+        title={excluding ? "Annuler l'exclusion" : "Exclure une zone de légende"}
         aria-describedby={!excluding && exclusions > 0 ? excludedHint : undefined}
         disabled={!painted || state.busy || exclusions >= 24} onClick={() => state.start("exclusion")}>
         <SquareX aria-hidden="true" className="mr-1 size-4" />{excluding ? "Annuler" : "Exclure"}
@@ -490,11 +490,11 @@ export function CountSymbolSearchInstruction() {
 
 const COVERAGE: Record<SymbolSearchPageStatus, string> = {
   vector: "dessin vectoriel", raster: "image du plan", limited: "recherche partielle",
-  unreadable: "non traitée · page ou symbole illisible", not_read: "non traitée · page sans lecture pour ce poste",
-  limit: "non traitée · limite de recherche",
-  revision: "écartée · révision non retenue", revision_unresolved: "non traitée · révision indisponible ou à confirmer",
-  sent: "non traitée · plan envoyé",
-  duplicate: "écartée · copie identique", outside: "écartée · hors périmètre",
+  unreadable: "non traitée - page ou symbole illisible", not_read: "non traitée - page sans lecture pour ce poste",
+  limit: "non traitée - limite de recherche",
+  revision: "écartée - révision non retenue", revision_unresolved: "non traitée - révision indisponible ou à confirmer",
+  sent: "non traitée - plan envoyé",
+  duplicate: "écartée - copie identique", outside: "écartée - hors périmètre",
 };
 
 type SearchPage = Plan["pages"][number];
@@ -538,29 +538,29 @@ export function CountSymbolSearchSummary() {
     return (
       <Button size="xs" variant="ghost" key={page.page} onClick={() => state.openPage(plan, page.page)}
         aria-current={sameSymbolPage(state.current, { answerId: plan.answerId, page: page.page }) ? "page" : undefined}>
-        Page {page.page}{searchedSymbolPage(page) ? ` · ${page.matches} ${page.matches === 1 ? "détection" : "détections"}` : ""}
-        {doubts ? ` · dont ${doubts}` : ""}
-        {` · ${COVERAGE[page.status]}`}
+        Page {page.page}{searchedSymbolPage(page) ? ` - ${page.matches} ${page.matches === 1 ? "détection" : "détections"}` : ""}
+        {doubts ? ` - dont ${doubts}` : ""}
+        {` - ${COVERAGE[page.status]}`}
       </Button>
     );
   };
   return (
     <section className="space-y-1 border-b border-border px-4 py-2 text-xs" aria-label="Recherche par exemple" data-testid="symbol-search-report">
       {state.previousSearch ? <p role="status" className="font-medium text-warning" data-testid="symbol-search-stale">
-        Recherche précédente · la sélection des feuilles ou des révisions a changé.
+        Recherche précédente - la sélection des feuilles ou des révisions a changé.
       </p> : state.result.stale === null ? <p role="status" className="text-muted-foreground">
         Le périmètre de cette recherche reste à confirmer.
       </p> : null}
       <p role="status" className="font-medium">
         {added === 1 ? "1 nouveau repère proposé" : `${added} nouveaux repères proposés`}
-        {" · "}{(report.elapsedMs / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s
+        {" - "}{(report.elapsedMs / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s
       </p>
       {priorityPlans.length ? (
         <section className="rounded-tag border border-border bg-surface-subtle px-2 py-1" aria-label="Feuilles à contrôler en priorité">
           <h3 className="font-medium">Feuilles à contrôler en priorité</h3>
           {priorityPlans.map(({ plan, pages }) => (
             <div key={plan.answerId} data-plan={plan.fileId} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <span>{plan.planName}{plan.revision ? ` · indice ${plan.revision}` : ""}</span>
+              <span>{plan.planName}{plan.revision ? ` - indice ${plan.revision}` : ""}</span>
               {pages.map((page) => pageButton(plan, page))}
             </div>
           ))}
@@ -570,16 +570,16 @@ export function CountSymbolSearchSummary() {
       ) : null}
       <CountSymbolVerifyPage />
       {state.verifiedTotal !== null ? (
-        <p data-testid="symbol-search-verified-total">Total vérifié du périmètre · {state.verifiedTotal}</p>
+        <p data-testid="symbol-search-verified-total">Total vérifié du périmètre - {state.verifiedTotal}</p>
       ) : null}
       {report.plans.filter((plan) => plan.omitted || plan.pages.some((page) => !needsInspection(page))).map((plan) => (
         <div key={plan.answerId} data-plan={plan.fileId} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className="font-medium">{plan.planName}{plan.revision ? ` · indice ${plan.revision}` : ""}</span>
+          <span className="font-medium">{plan.planName}{plan.revision ? ` - indice ${plan.revision}` : ""}</span>
           {plan.pages.filter((page) => searchedSymbolPage(page) && !needsInspection(page)).map((page) => pageButton(plan, page))}
           {Object.entries(COVERAGE).filter(([status]) => !["vector", "raster", "limited"].includes(status)).map(([status, label]) => {
             const pages = plan.pages.filter((page) => page.status === status && !needsInspection(page)).map(({ page }) => page);
             return pages.length ? <span className="text-muted-foreground" key={status}>
-              {pages.length === 1 ? "Page" : "Pages"} {pages.join(", ")} · {label}
+              {pages.length === 1 ? "Page" : "Pages"} {pages.join(", ")} - {label}
             </span> : null;
           })}
           {plan.omitted ? <span className="text-muted-foreground">{plan.omitted} pages au-delà de la limite</span> : null}
@@ -587,9 +587,9 @@ export function CountSymbolSearchSummary() {
       ))}
       {report.unreadPlans?.map((plan) => (
         <p key={plan.fileId} className="text-muted-foreground">
-          <span className="font-medium text-foreground">{plan.planName}{plan.revision ? ` · indice ${plan.revision}` : ""}</span>
-          {plan.pages?.length ? ` · ${plan.pages.length === 1 ? "Page" : "Pages"} ${plan.pages.join(", ")}` : " · Pages non recensées"}
-          {` · ${COVERAGE.not_read}`}{plan.omitted ? ` · ${plan.omitted} pages au-delà de la limite` : ""}
+          <span className="font-medium text-foreground">{plan.planName}{plan.revision ? ` - indice ${plan.revision}` : ""}</span>
+          {plan.pages?.length ? ` - ${plan.pages.length === 1 ? "Page" : "Pages"} ${plan.pages.join(", ")}` : " - Pages non recensées"}
+          {` - ${COVERAGE.not_read}`}{plan.omitted ? ` - ${plan.omitted} pages au-delà de la limite` : ""}
         </p>
       ))}
       {report.omittedPlans ? <p className="text-muted-foreground">{report.omittedPlans} autres plans sans recherche.</p> : null}
@@ -631,7 +631,7 @@ export function CountSymbolSearchLayer({ frame }: { frame: ItemDetailPageFrame }
         </div>
       ) : null}
       {state.selecting ? <PlanRectangle key={`${state.current.answerId}:${frame.page}:${state.selecting}`} testId="symbol-search-rectangle"
-        frame={frame} label={state.selecting === "example" ? "Rectangle de l’exemple" : "Rectangle de la légende"}
+        frame={frame} label={state.selecting === "example" ? "Rectangle de l'exemple" : "Rectangle de la légende"}
         exclusion={state.selecting === "exclusion"} onAdd={state.addArea} onCancel={state.cancel} /> : null}
     </>
   );

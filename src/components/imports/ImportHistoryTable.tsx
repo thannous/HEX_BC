@@ -21,10 +21,10 @@ type ImportHistoryTableProps = {
 const COLUMN_COUNT = 5;
 
 function formatDate(value: string | null): string {
-  if (!value) return "—";
+  if (!value) return "-";
 
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "-";
 
   return new Intl.DateTimeFormat("fr-FR", {
     dateStyle: "short",
@@ -33,7 +33,7 @@ function formatDate(value: string | null): string {
 }
 
 function formatRowsCount(value: number | null): string {
-  if (value === null) return "—";
+  if (value === null) return "-";
   return COUNT_FORMAT.format(value);
 }
 
@@ -145,7 +145,7 @@ export function ImportHistoryTable({
                       <RowActionsMenu
                         name={item.fileName}
                         actions={[{
-                          label: copied ? "Identifiant copié" : "Copier l’identifiant",
+                          label: copied ? "Identifiant copié" : "Copier l'identifiant",
                           icon: copied ? <CheckIcon /> : <CopyIcon />,
                           onSelect: () => void onCopyImportId(item.id),
                         }]}

@@ -54,7 +54,7 @@ export function ProductAliases({ productId }: Readonly<{ productId: string }>) {
           : previous,
       );
     } catch (failure) {
-      setError(userErrorMessage(failure, "Le nom usuel n’a pas pu être retiré."));
+      setError(userErrorMessage(failure, "Le nom usuel n'a pas pu être retiré."));
     } finally {
       setRemoving(null);
     }
@@ -70,7 +70,7 @@ export function ProductAliases({ productId }: Readonly<{ productId: string }>) {
       </p>
       {current === null ? <p className="mt-2 text-sm text-muted-foreground">Chargement…</p> : null}
       {current?.status === "error" ? (
-        <p className="mt-2 text-sm text-danger">Les noms usuels n’ont pas pu être chargés.</p>
+        <p className="mt-2 text-sm text-danger">Les noms usuels n&apos;ont pas pu être chargés.</p>
       ) : null}
       {current?.status === "ready" && current.items.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">Aucun nom usuel pour le moment.</p>

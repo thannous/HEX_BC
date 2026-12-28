@@ -30,7 +30,7 @@ export function IntakePlanRevision({ projectId, documentId, name, notice, canMan
                   href={takeoffItemDetailHref({ projectId, itemId, answerId, jobId, planKey: documentId, page }) + "#poste-detail-preuve"}
                   className="underline underline-offset-2"
                 >
-                  {label} · indice {revision}, p. {page}
+                  {label} - indice {revision}, p. {page}
                 </Link>
               </li>
             ))}

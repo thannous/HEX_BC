@@ -94,7 +94,7 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
         </label>
         <p className="tabular-nums sheet:contents">
           <span className="sr-only">Quantité : </span>
-          <span className={cn("sheet:justify-end", CELL, CELL_LINE, AT.quantity.at)}>{line.quantity === null ? "—" : formatQuantity(line.quantity)}</span>{" "}
+          <span className={cn("sheet:justify-end", CELL, CELL_LINE, AT.quantity.at)}>{line.quantity === null ? "-" : formatQuantity(line.quantity)}</span>{" "}
           <span className={cn(CELL, CELL_LINE, AT.unit.at)}>{line.unit}</span>
         </p>
         <div className="flex min-w-0 flex-wrap gap-x-4 break-words sheet:contents">
@@ -201,7 +201,7 @@ function MaterialRequestLineInspector(props: WorkbenchProps) {
           requestSupplierLabel={inheritedSupplier ? fromRequest(inheritedSupplier) : null} proposal={props.supplierProposal} reference={props.supplierReference}
           supplyTypeName={article?.supply_type_name ?? null} article={article} proposalRead={props.supplierProposalRead}
           onChooseTypeSupplier={props.onChooseTypeSupplier} onSave={props.onSave} onRetain={props.onRetainSupplier} onCreateSupplier={props.onCreateSupplier} />
-        <dl className="text-sm"><div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4"><dt className="text-muted-foreground">Imputation</dt><dd className="font-medium">{MATERIAL_REQUEST_IMPUTATION_LABELS[line.imputation]}{line.overhead_category ? ` · ${line.overhead_category}` : ""}</dd></div></dl>
+        <dl className="text-sm"><div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4"><dt className="text-muted-foreground">Imputation</dt><dd className="font-medium">{MATERIAL_REQUEST_IMPUTATION_LABELS[line.imputation]}{line.overhead_category ? ` - ${line.overhead_category}` : ""}</dd></div></dl>
         {article && canWrite && (!article.material?.trim() || !article.dimensions?.trim()) ? <div className="rounded-control bg-primary/5 p-4"><IncompleteArticle article={article} canEditCatalogue={props.canEditCatalogue} /></div> : null}
         {canWrite ? <Disclosure label="Actions sur la ligne">
         <MaterialRequestArticleCell compact line={line} article={article} canWrite={canWrite} canEditCatalogue={props.canEditCatalogue}

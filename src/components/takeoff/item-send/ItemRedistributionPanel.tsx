@@ -13,12 +13,12 @@ import type { RedistributionOption, RedistributionPreview } from "@/lib/takeoff/
 import { ITEM_SEND_BREAKDOWN_LABELS, type ItemSendBreakdown } from "@/lib/takeoff/item-send-plan";
 
 const reasons: Record<RedistributionPreview["blockers"][number]["reason"], string> = {
-  copy_history: "l’historique de cette copie ne permet pas de vérifier les modifications. La redistribution est bloquée",
+  copy_history: "l'historique de cette copie ne permet pas de vérifier les modifications. La redistribution est bloquée",
   location_unavailable: "ce plan a été remplacé ou sa localisation ne peut plus être lue. La redistribution est bloquée",
   unchanged: "les apports occupent déjà les lignes de ce découpage",
   edited: "ligne modifiée ou chiffrée dans le devis", quantity: "quantité saisie dans le devis",
   section: "section personnalisée", used: "ligne utilisée ailleurs", identity: "apports de caractéristiques différentes",
-  dpgf: "la ligne du DPGF conserve son emplacement", deleted: "ligne supprimée dans l’éditeur",
+  dpgf: "la ligne du DPGF conserve son emplacement", deleted: "ligne supprimée dans l'éditeur",
   mixed: "les apports du poste utilisent plusieurs découpages", depth: "profondeur maximale des sections atteinte",
   quantity_limit: "quantité supérieure au plafond du devis",
 };
@@ -120,7 +120,7 @@ export function ItemRedistributionPanel({ jobId, viewerKey, versionId, disabled 
         setSelected(event.target.value); reset();
       }}>
         {options.map((row) => <option key={row.version_id + row.item_id} value={row.version_id + row.item_id}>
-          V{row.version_number} · {row.title}
+          V{row.version_number} - {row.title}
         </option>)}
       </NativeSelect>
     </label>
@@ -137,26 +137,26 @@ export function ItemRedistributionPanel({ jobId, viewerKey, versionId, disabled 
     {preview ? <section aria-label="Déplacements des apports" className="space-y-2">
       <h4 className="font-medium">Lignes actuelles</h4>
       <ul>{preview.sources.map((source) => <li key={source.target_id}>
-        {source.title} · {source.label} · {source.quantity === null ? "ligne supprimée" : `${quantity(source.quantity)} ${source.unit}`}
-        {source.line_id && preview.remove_lines.includes(source.line_id) ? " · retrait prévu" : ""}
-        {source.price_cents !== null ? ` · PU ${new Intl.NumberFormat("fr-FR", { style: "currency", currency: preview.currency }).format(source.price_cents / 100)}` : ""}
-        {source.hours_per_unit !== null ? ` · ${quantity(source.hours_per_unit)} h/u` : ""}
-        {source.tax_rate_bp !== null ? ` · TVA ${quantity(source.tax_rate_bp / 100)} %` : ""}
-        {` · K FO ${source.k_fo ?? "—"} · K MO ${source.k_mo ?? "—"}`}
+        {source.title} - {source.label} - {source.quantity === null ? "ligne supprimée" : `${quantity(source.quantity)} ${source.unit}`}
+        {source.line_id && preview.remove_lines.includes(source.line_id) ? " - retrait prévu" : ""}
+        {source.price_cents !== null ? ` - PU ${new Intl.NumberFormat("fr-FR", { style: "currency", currency: preview.currency }).format(source.price_cents / 100)}` : ""}
+        {source.hours_per_unit !== null ? ` - ${quantity(source.hours_per_unit)} h/u` : ""}
+        {source.tax_rate_bp !== null ? ` - TVA ${quantity(source.tax_rate_bp / 100)} %` : ""}
+        {` - K FO ${source.k_fo ?? "-"} - K MO ${source.k_mo ?? "-"}`}
       </li>)}</ul>
       <h4 className="font-medium">Répartition proposée</h4>
       <ul>{preview.destinations.map((dest) => <li key={dest.key}>
-        {dest.label} · {quantity(dest.quantity)} {preview.sources[0]?.unit}
-        {dest.line_id === null ? " · ligne à créer" : " · ligne existante"}
+        {dest.label} - {quantity(dest.quantity)} {preview.sources[0]?.unit}
+        {dest.line_id === null ? " - ligne à créer" : " - ligne existante"}
         {dest.raw !== dest.quantity ? ` (avant arrondi : ${quantity(dest.raw)})` : ""}
       </li>)}</ul>
       <ul>{preview.parts.map((part) => <li key={part.id}>
-        {part.plan_name} · {preview.sources.find((source) => source.target_id === part.from_target)?.label} · {quantity(part.quantity)} {part.unit}
-        {part.pages.length ? ` · p. ${part.pages.join(", ")}` : ""} → {part.label ?? "Localisation indisponible"}
-        {part.available && ` · bâtiment ${locationStates[part.building_state ?? "unknown"]} · niveau ${locationStates[part.level_state ?? "unknown"]}`}
+        {part.plan_name} - {preview.sources.find((source) => source.target_id === part.from_target)?.label} - {quantity(part.quantity)} {part.unit}
+        {part.pages.length ? ` - p. ${part.pages.join(", ")}` : ""} → {part.label ?? "Localisation indisponible"}
+        {part.available && ` - bâtiment ${locationStates[part.building_state ?? "unknown"]} - niveau ${locationStates[part.level_state ?? "unknown"]}`}
       </li>)}</ul>
       {preview.blockers.length ? <Alert variant="warning">
-        {preview.blockers.map((blocker, index) => <p key={index}>{blocker.title} · {reasons[blocker.reason]}.</p>)}
+        {preview.blockers.map((blocker, index) => <p key={index}>{blocker.title} - {reasons[blocker.reason]}.</p>)}
         <p>Ouvrez le devis pour décider des lignes à conserver ou créer un brouillon distinct.</p>
         <a className="underline" href={`/dashboard/estimates/${option.version_id}/edit`}>Ouvrir le devis V{option.version_number}</a>
       </Alert> : null}

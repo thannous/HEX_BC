@@ -56,9 +56,9 @@ describe("the tracés of a page over its plan", () => {
     expect(list).toBeInTheDocument();
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);
     expect(items).toEqual([
-      "Longueur : 12,45 m, page vérifiée · 1/50, tracée par Camille Martin",
-      "Surface : 36,20 m², page vérifiée · 1/50",
-      "Longueur : 7,10 m, échelle posée à la main · 1/52,3",
+      "Longueur : 12,45 m, page vérifiée - 1/50, tracée par Camille Martin",
+      "Surface : 36,20 m², page vérifiée - 1/50",
+      "Longueur : 7,10 m, échelle posée à la main - 1/52,3",
       "Longueur, sans valeur : échelle refusée",
       "Annotation à main levée, crayon rouge",
       "Note : « Gaine à créer », tracée par Louis Bernard",
@@ -70,8 +70,8 @@ describe("the tracés of a page over its plan", () => {
     expect(screen.getByText("12,45 m")).toBeVisible();
     expect(screen.getByText("36,20 m²")).toBeVisible();
     // The chip names the scale as a scale: « à la main » says how a tracé was laid, never where its scale comes from.
-    expect(screen.getByText("· échelle posée", { exact: false }).parentElement).toHaveTextContent("7,10 m · échelle posée");
-    expect(screen.queryByText(/· à la main/)).not.toBeInTheDocument();
+    expect(screen.getByText("- échelle posée", { exact: false }).parentElement).toHaveTextContent("7,10 m - échelle posée");
+    expect(screen.queryByText(/- à la main/)).not.toBeInTheDocument();
     expect(screen.getByText("Sans échelle")).toBeVisible();
     expect(screen.getByText("Gaine à créer")).toBeVisible();
   });

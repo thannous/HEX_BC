@@ -136,7 +136,7 @@ export function buildAssistantTools(scope: {
         const job = await scope.context.supabase.from("takeoff_jobs").select("id, project_id")
           .eq("id", input.jobId).eq("tenant_id", scope.context.tenantId).maybeSingle();
         if (job.error || !job.data) throw new AssistantToolError("Ce métré est introuvable ou vous n’y avez pas accès.");
-        if (job.data.project_id !== scope.projectId) throw new AssistantToolError("Ce métré n’appartient pas à l’affaire de cette conversation.");
+        if (job.data.project_id !== scope.projectId) throw new AssistantToolError("Ce métré n'appartient pas à l'affaire de cette conversation.");
         const offset = input.offset ?? 0;
         const detail = await getTakeoffJobLines(input.jobId, { items_limit: TAKEOFF_ITEMS_PAGE, items_offset: offset });
         return {

@@ -38,8 +38,8 @@ export function TakeoffPaymentFields({ settings, offerKey, disabled, stale, onRe
     {settings.defaultSourceChanged && <p role="status" className="text-sm text-muted-foreground">{settings.defaultSourceChanged}</p>}
     {unlisted && (
       <p role="status" className="text-sm text-muted-foreground">
-        Le modèle de Mon profil ({unlisted}) n’est plus dans le catalogue de votre forfait ChatGPT. La demande l’utilise tel quel tant que
-        vous n’en choisissez pas un autre.
+        Le modèle de Mon profil ({unlisted}) n&apos;est plus dans le catalogue de votre forfait ChatGPT. La demande l&apos;utilise tel quel tant que
+        vous n&apos;en choisissez pas un autre.
       </p>
     )}
     {settings.error && <p role="alert" className="text-sm text-danger">{settings.error}</p>}

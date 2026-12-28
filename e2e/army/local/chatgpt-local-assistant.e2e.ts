@@ -151,7 +151,7 @@ if (!existsSync(liveProbePath)) test("MRIA01 the photo of a material request is 
       const settings = original.getByRole("button", "Réglages IA", { exact: true });
       await settings.click(DEV_SERVER_WORK);
       const options = screen.getByRole("dialog", "Réglages IA", { exact: true });
-      const model = options.getByRole("combobox", "Modèle d’analyse", { exact: true });
+      const model = options.getByRole("combobox", "Modèle d'analyse", { exact: true });
       const effort = options.getByRole("combobox", "Effort de raisonnement", { exact: true });
       await model.selectOption({ value: modelId });
       await expect(model).toHaveValue(modelId);
@@ -182,13 +182,13 @@ if (!existsSync(liveProbePath)) test("MRIA01 the photo of a material request is 
 
     const openOriginal = async () => {
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/demandes-materiel/${requestId}`);
-      await screen.getByRole("button", "Voir l’original", { exact: true }).click(DEV_SERVER_WORK);
+      await screen.getByRole("button", "Voir l'original", { exact: true }).click(DEV_SERVER_WORK);
     };
     await openOriginal();
     const original = screen.getByRole("dialog", "Original de la demande", { exact: true });
     // No photo, no reading to offer.
     await expect(original.getByRole("button", "Joindre des fichiers", { exact: true })).toBeVisible();
-    await expect(original.getByRole("button", "Analyser la photo avec l’IA", { exact: true })).toHaveCount(0);
+    await expect(original.getByRole("button", "Analyser la photo avec l'IA", { exact: true })).toHaveCount(0);
 
     // A 1x1 PNG, generated here: no real photograph in a public repository.
     const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", prefix);
@@ -202,7 +202,7 @@ if (!existsSync(liveProbePath)) test("MRIA01 the photo of a material request is 
     await expect.poll(async () => (await read()).files[0].rotation, DEV_SERVER_WORK).toBe(90);
     expect(await readings()).toEqual([]);
 
-    const analyze = original.getByRole("button", "Analyser la photo avec l’IA", { exact: true });
+    const analyze = original.getByRole("button", "Analyser la photo avec l'IA", { exact: true });
     await choosePhotoModel("gpt-6.2-astra", "xhigh");
     await analyze.click();
     await expect.poll(async () => (await read()).lines.length, { timeout: 120_000 }).toBe(2);
@@ -247,7 +247,7 @@ if (!existsSync(liveProbePath)) test("MRIA01 the photo of a material request is 
     await expect(original.getByText("Original 2 sur 2", { exact: true })).toBeVisible();
     await expect(original.getByRole("button", "Tourner à droite", { exact: true })).toHaveCount(0);
     await expect(original.getByRole("link", "Télécharger", { exact: true })).toBeVisible();
-    await original.getByRole("button", "Analyser les originaux avec l’IA", { exact: true }).click();
+    await original.getByRole("button", "Analyser les originaux avec l'IA", { exact: true }).click();
     await original.getByRole("button", "Remplacer les 2 lignes", { exact: true }).click();
     await expect.poll(async () => (await read()).lines.length, { timeout: 120_000 }).toBe(3);
     const WITH_PDF = [
@@ -326,7 +326,7 @@ if (!existsSync(liveProbePath)) test("MRIA02 a supplier quote PDF is compared wi
     await expect(table.getByText("Quantité insuffisante", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(table.getByText("50 u / 100 u (-50)", { exact: true })).toBeVisible();
     await expect(table.getByText("Absent du devis", { exact: true })).toBeVisible();
-    await expect(table.getByText("· p. 1", { exact: true })).toBeVisible();
+    await expect(table.getByText("- p. 1", { exact: true })).toBeVisible();
     const after = await apiRequest<Envelope<{ lines: Line[] }>>(browser, "GET", requestPath);
     expect(after.body.data.lines.map((line) => line.quantity)).toEqual([70, 2]);
     const saved = await apiRequest<Envelope<{ items: Quote[] }>>(browser, "GET", `${requestPath}/quotes`);
@@ -383,11 +383,11 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     const panel = await openProjectAssistant(screen);
     // The status line under the field: the source as a quiet button, named after it, that opens « Réglages IA ».
     const settings = screen.getByRole("region", "Assistant MergeOne", { exact: true })
-      .getByRole("button", /^(?:.+ · )?Réglages IA$/);
+      .getByRole("button", /^(?:.+ - )?Réglages IA$/);
     // Source, model and effort share the assistant's one settings menu.
     await settings.click();
     const settingsMenu = screen.getByRole("dialog", "Réglages IA", { exact: true });
-    await expect(settingsMenu.getByLabel("Source d’IA", { exact: true })).toHaveValue("chatgpt_plan", DEV_SERVER_WORK);
+    await expect(settingsMenu.getByLabel("Source d'IA", { exact: true })).toHaveValue("chatgpt_plan", DEV_SERVER_WORK);
     await expect(settingsMenu.getByLabel("Modèle", { exact: true })).toHaveValue("army-plan-model");
     await settingsMenu.getByLabel("Effort de raisonnement", { exact: true }).selectOption({ value: "high" });
     await settings.click();
@@ -477,14 +477,14 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await ui.browser.keyboard.press("Control+j");
     await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${line.title}"])`).click(DEV_SERVER_WORK);
     // The label of the next message names the selected line.
-    await expect(assistant.getByTestId("assistant-context-chip", { visible: true })).toHaveText(`Ligne · ${line.title}`, DEV_SERVER_WORK);
+    await expect(assistant.getByTestId("assistant-context-chip", { visible: true })).toHaveText(`Ligne - ${line.title}`, DEV_SERVER_WORK);
     const actions = assistant.getByRole("group", "Actions de la page", { exact: true });
     await actions.getByRole("button", "Expliquer ce calcul", { exact: true }).click();
     const card = assistant.getByRole("article", `Calcul de la ligne ${line.title}`, { exact: true });
     await expect(card).toBeVisible(DEV_SERVER_WORK);
     await expect(browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]')).toContainText("Explique le calcul de cette ligne");
     // The meta line is set in capitals (typo-meta): its rendered text is read without regard to case.
-    await expect(card).toContainText(/Calcul enregistré · brouillon/i);
+    await expect(card).toContainText(/Calcul enregistré - brouillon/i);
     const cents = (text: string | null) => Math.round(Number((text ?? "").replace(/[^\d,.-]/g, "").replace(",", ".")) * 100);
     const cardValue = async (label: string) => cents(await card.getByRole("row").filter({ hasText: label }).getByRole("cell").last().textContent());
     const gridUnitPrice = cents(await screen.getByLabel(`Prix de vente unitaire HT pour ${line.title}`, { exact: true }).inputValue());
@@ -535,11 +535,11 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
       if (route.request.method === "POST") pageActions.push(new URL(route.request.url).pathname);
       await route.fallback();
     });
-    const sendChip = actions.getByRole("button", `Ce qui bloque l’envoi ${blockingFlags.length}`, { exact: true });
+    const sendChip = actions.getByRole("button", `Ce qui bloque l'envoi ${blockingFlags.length}`, { exact: true });
     await sendChip.click();
-    const sendCard = assistant.getByRole("article", "Contrôle d’envoi", { exact: true });
+    const sendCard = assistant.getByRole("article", "Contrôle d'envoi", { exact: true });
     await expect(sendCard).toBeVisible(DEV_SERVER_WORK);
-    await expect(browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]')).toContainText("Qu’est-ce qui bloque l’envoi ?");
+    await expect(browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]')).toContainText("Qu'est-ce qui bloque l'envoi ?");
     const blockers = sendCard.getByRole("region", `Bloquants (${blockingFlags.length})`, { exact: true });
     for (const flag of blockingFlags) await expect(blockers).toContainText(flag.label);
     expect(pageActions).toEqual([editorPath]);
@@ -591,7 +591,7 @@ if (!existsSync(liveProbePath)) test("ASSIST02 takeoff review reads its job and 
     await openProjectAssistant(screen);
     await panel.getByTestId("assistant-input").fill(`ASSIST02 ${jobId}`);
     await panel.getByTestId("assistant-send").click();
-    await expect(answer).toContainText("Ce métré n’appartient pas à l’affaire de cette conversation.", DEV_SERVER_WORK);
+    await expect(answer).toContainText("Ce métré n'appartient pas à l'affaire de cette conversation.", DEV_SERVER_WORK);
     await expect(answer).toHaveAttribute("data-status", "complete");
     await expect(answer).not.toContainText("Tuyauterie cuivre DN20");
     await recordEvidence(army, "assistant-takeoff-answer", { ids, other, jobId, quantity: 12.5, provider: "fixture", screenshot });
@@ -696,7 +696,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
         return Promise.resolve();
       }
       setRemoteDescription() {
-        for (const event of [{ type: "session.started" }, { type: "session.output_transcript.delta", delta: "L’écart est de 2 140 euros HT." }]) {
+        for (const event of [{ type: "session.started" }, { type: "session.output_transcript.delta", delta: "L'écart est de 2 140 euros HT." }]) {
           this.channel.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(event) }));
         }
         return Promise.resolve();
@@ -718,7 +718,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     contentType: "text/event-stream",
     body: [
       { type: "activity", label: "Comparaison de deux devis" },
-      { type: "answer", id: "answer-fixture", text: "L’écart est de 2 140,50 € HT." },
+      { type: "answer", id: "answer-fixture", text: "L'écart est de 2 140,50 € HT." },
     ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
   }));
   let stops = 0;
@@ -775,7 +775,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
       const settings = assistant.getByRole("button", /Réglages IA$/);
       await settings.click();
       const menu = screen.getByRole("dialog", "Réglages IA", { exact: true });
-      await menu.getByLabel("Source d’IA", { exact: true }).selectOption({ value: "personal_api_key" });
+      await menu.getByLabel("Source d'IA", { exact: true }).selectOption({ value: "personal_api_key" });
       await settings.click();
       await expect(start).toBeEnabled(DEV_SERVER_WORK);
     };
@@ -793,15 +793,15 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     verifyProfileKey = false;
     await start.click();
     await expect(assistant.getByRole("region", "Transcription de la réponse vocale", { exact: true }))
-      .toHaveText("L’écart est de 2 140 euros HT.");
-    await expect(assistant.getByText("À l’écoute", { exact: true })).toBeVisible();
+      .toHaveText("L'écart est de 2 140 euros HT.");
+    await expect(assistant.getByText("À l'écoute", { exact: true })).toBeVisible();
     await expect(assistant.getByText("Comparaison de deux devis", { exact: true })).toBeVisible();
     // One conversation: the voice's written answer is an answer of the conversation. While the voice runs, the chatbox
     // folds into its voice bar: no header, no composer, the latest answer, the time since the start and its maximum.
     const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
-    await expect(conversation.getByText("L’écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
-    await expect(assistant.getByRole("button", "Réduire l’assistant", { exact: true })).toBeHidden();
-    await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeHidden();
+    await expect(conversation.getByText("L'écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("button", "Réduire l'assistant", { exact: true })).toBeHidden();
+    await expect(assistant.getByRole("textbox", "Votre message à l'assistant", { exact: true })).toBeHidden();
     await expect(assistant.getByText(/^\d\d:\d\d \/ 10:00$/)).toBeVisible();
     await expect(assistant.getByText(/^≈ \d+,\d\d \$$/)).toBeVisible();
     await browser.setViewport({ width: 1280, height: 800 });
@@ -814,7 +814,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await expect(assistant.getByText("Micro coupé", { exact: true })).toBeVisible();
     await expect.poll(microphoneEnabled).toBe(false);
     await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toBeVisible();
-    await expect(conversation.getByText("L’écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
+    await expect(conversation.getByText("L'écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
     expect(stops).toBe(0);
     expect(sources).toEqual(["personal_api_key"]);
     await expect.poll(() => browser.evaluate(() => {
@@ -826,16 +826,16 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     })).toBe(true);
     await app.screenshot("assistant-chatbox-microphone-muted-390");
     await assistant.getByRole("button", "Réactiver le micro", { exact: true }).click();
-    await expect(assistant.getByText("À l’écoute", { exact: true })).toBeVisible();
+    await expect(assistant.getByText("À l'écoute", { exact: true })).toBeVisible();
     await expect.poll(microphoneEnabled).toBe(true);
     await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await app.screenshot("assistant-chatbox-voice-390");
     await browser.setViewport({ width: 1280, height: 800 });
     await assistant.getByRole("button", "Arrêter la voix", { exact: true }).click();
     await expect(assistant.getByText("Session vocale terminée", { exact: true })).toBeVisible();
-    await expect(conversation.getByText("L’écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
-    await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeVisible();
-    await expect(assistant.getByRole("button", "Réduire l’assistant", { exact: true })).toBeVisible();
+    await expect(conversation.getByText("L'écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("textbox", "Votre message à l'assistant", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("button", "Réduire l'assistant", { exact: true })).toBeVisible();
     expect(sources).toEqual(["personal_api_key"]);
     expect(stops).toBe(1);
 
@@ -850,8 +850,8 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await expect.poll(() => stops, DEV_SERVER_WORK).toBe(2);
     await expect.poll(peersClosed).toBeGreaterThan(closedBefore);
     await screen.getByTestId("assistant-toggle").click();
-    await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeVisible();
-    await expect(assistant.getByRole("button", "Réduire l’assistant", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("textbox", "Votre message à l'assistant", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("button", "Réduire l'assistant", { exact: true })).toBeVisible();
     await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toHaveCount(0);
     await expect(start).toHaveCount(0);
     expect(sources).toEqual(["personal_api_key", "personal_api_key"]);
@@ -935,7 +935,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   const sheet = screen.getByRole("dialog", "Revue du CCTP", { exact: true });
   await expect(sheet.getByText("Calfeutrement ARMY", { exact: true })).toBeVisible(DEV_SERVER_WORK);
   await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toBeVisible();
-  const pdfFrame = browser.locator('iframe[title="CCTP-assistant.pdf · page PDF 2"]');
+  const pdfFrame = browser.locator('iframe[title="CCTP-assistant.pdf - page PDF 2"]');
   await expect(pdfFrame).toHaveAttribute("src", /^blob:.*#page=2$/, DEV_SERVER_WORK);
   const unchanged = await readEstimate(browser, versionId);
   expect(unchanged.version.total_ht_cents).toBe(beforeReview.version.total_ht_cents);
@@ -963,7 +963,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   // its row included: what sits at their centre is them, not the application bar above nor the edge of the screen.
   // Names what is not reachable; empty when all are. A disabled button takes no pointer: what sits at its centre is then
   // the chatbox element holding it, which still proves nothing else covers it.
-  const reachable = () => browser.evaluate(() => ["Réduire l’assistant", "Votre message à l’assistant", "Envoyer"].filter((label) => {
+  const reachable = () => browser.evaluate(() => ["Réduire l'assistant", "Votre message à l'assistant", "Envoyer"].filter((label) => {
     const shown = Array.from(window.document.querySelectorAll(`#mergeone-assistant [aria-label="${label}"]`))
       .filter((element) => element.getBoundingClientRect().width > 0);
     return !shown.some((target) => {
@@ -1018,7 +1018,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   });
   // The request's page keeps its original's dialog mounted while closed: Ctrl+J still opens the chatbox there.
   await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel/${requestId}`);
-  await expect(screen.getByRole("button", "Voir l’original", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+  await expect(screen.getByRole("button", "Voir l'original", { exact: true })).toBeVisible(DEV_SERVER_WORK);
   expect(await browser.evaluate(() => window.document.querySelectorAll("[data-slot='dialog-content'][hidden]").length > 0)).toBe(true);
   await ui.browser.keyboard.press("Control+j");
   await expect(screen.getByRole("region", "Assistant MergeOne", { exact: true })).toBeVisible(DEV_SERVER_WORK);
@@ -1031,7 +1031,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
     const chip = assistant.getByTestId("assistant-context-chip", { visible: true });
     const write = async (question: string) => {
-      const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
+      const field = assistant.getByRole("textbox", "Votre message à l'assistant", { exact: true });
       await field.fill(question);
       // Entrée waits for the affaire's conversation, as « Envoyer » does: send once it can take the question.
       await expect(assistant.getByRole("button", "Envoyer", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
@@ -1046,7 +1046,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     await write(lineQuestion);
     await expect(conversation).toContainText("Refus : Sélectionnez une seule ligne dans le devis.", DEV_SERVER_WORK);
     await browser.locator(`[role="gridcell"]:has(input:enabled[aria-label="Quantité pour ${second.title}"])`).click(DEV_SERVER_WORK);
-    await expect(chip).toHaveText(`Ligne · ${second.title}`, DEV_SERVER_WORK);
+    await expect(chip).toHaveText(`Ligne - ${second.title}`, DEV_SERVER_WORK);
     await write(lineQuestion);
     await expect(conversation).toContainText(new RegExp(`La ligne ${second.title} vaut [^.]*40,00`), DEV_SERVER_WORK);
 
@@ -1135,11 +1135,11 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     } }));
     await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
-    for (const gesture of ["Retrouver la demande", "Réessayer l’enregistrement", "Abandonner l’enregistrement"]) {
+    for (const gesture of ["Retrouver la demande", "Réessayer l'enregistrement", "Abandonner l'enregistrement"]) {
       await expect(card.getByRole("button", gesture, { exact: true })).toBeVisible(DEV_SERVER_WORK);
     }
     await expect(card.getByRole("button", "Fermer", { exact: true })).toHaveCount(0);
-    await card.getByRole("button", "Abandonner l’enregistrement", { exact: true }).click();
+    await card.getByRole("button", "Abandonner l'enregistrement", { exact: true }).click();
     await expect(card).toHaveCount(0);
     expect((await requests()).length).toBe(savedBefore);
 
@@ -1152,7 +1152,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     await expect(screen.getByLabel("Type, ligne 1", { exact: true })).toHaveValue("Coude cuivre");
     await expect(screen.getByLabel("Quantité, ligne 2", { exact: true })).toHaveValue("8");
     await expect(details).toContainText(technicianName);
-    await expect(details).toContainText("03/12/2026 · Urgent");
+    await expect(details).toContainText("03/12/2026 - Urgent");
 
     // What reached the provider: each page's own page tools, nothing that writes.
     const sent = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
@@ -1215,7 +1215,7 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
   await expect(card.getByRole("button", "CCTP-assistant.pdf, p. 2", { exact: true })).toBeVisible();
   const meter = card.getByRole("status", { name: "Traitement suggéré" });
   // French percentages carry a no-break space.
-  await expect(meter.getByText(/^Chiffré · ligne « Calorifuge ECS DN 50 ARMY »/)).toBeVisible(DEV_SERVER_WORK);
+  await expect(meter.getByText(/^Chiffré - ligne « Calorifuge ECS DN 50 ARMY »/)).toBeVisible(DEV_SERVER_WORK);
   await expect(meter.getByText(/^86\s%$/)).toBeVisible();
   const cardShot = await app.screenshot("assistant-cctp-card");
 
@@ -1247,7 +1247,7 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
   await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("unresolved", DEV_SERVER_WORK);
   await assistant.getByRole("button", "2 exigences CCTP à arbitrer", { exact: true }).click(DEV_SERVER_WORK);
   const reviewCard = conversation.getByRole("article", { name: "Exigence à arbitrer 1 / 2" });
-  await expect(reviewCard.getByRole("status", { name: "Traitement suggéré" }).getByText(/^Chiffré · ligne/)).toBeVisible(DEV_SERVER_WORK);
+  await expect(reviewCard.getByRole("status", { name: "Traitement suggéré" }).getByText(/^Chiffré - ligne/)).toBeVisible(DEV_SERVER_WORK);
   await reviewCard.getByRole("link", "Arbitrer dans la revue", { exact: true }).click();
   await expect.poll(() => browser.evaluate(() => location.pathname + location.search), DEV_SERVER_WORK)
     .toBe(`/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${firstId}&treatment=priced&targetKind=line&targetId=${calorifuge.id}`);
@@ -1272,13 +1272,13 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
   const [citation] = (await selected()).citations;
   await screen.getByTestId(`coverage-citation-${citation.id}`).getByRole("button", "Consulter le passage", { exact: true }).click(DEV_SERVER_WORK);
   const consultation = screen.getByRole("region", "Consultation du passage cité", { exact: true });
-  await consultation.getByLabel("J’ai vérifié ce passage dans cette copie", { exact: true }).check(DEV_SERVER_WORK);
+  await consultation.getByLabel("J'ai vérifié ce passage dans cette copie", { exact: true }).check(DEV_SERVER_WORK);
   await consultation.getByRole("button", "Vérifier la citation", { exact: true }).click();
   await expect.poll(async () => Boolean((await selected()).citations[0].verification), DEV_SERVER_WORK).toBe(true);
   await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("priced", DEV_SERVER_WORK);
   await screen.getByRole("button", "Préparer la décision", { exact: true }).click(DEV_SERVER_WORK);
   await screen.getByLabel("Motif de décision", { exact: true }).fill("Chiffré par la ligne de calorifuge du devis.");
-  await screen.getByLabel("J’ai examiné les faits et le traitement proposé", { exact: true }).check(DEV_SERVER_WORK);
+  await screen.getByLabel("J'ai examiné les faits et le traitement proposé", { exact: true }).check(DEV_SERVER_WORK);
   await screen.getByRole("button", "Confirmer le traitement", { exact: true }).click();
   await expect.poll(async () => (await selected()).treatment, DEV_SERVER_WORK).toBe("priced");
 
@@ -1385,7 +1385,7 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
     await expect(screen.getByRole("img", "sanitaires.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect.poll(async () => { const { thread } = await measure(); return thread && thread.scroll <= thread.visible; }).toBe(true);
     const open = await measure();
-    await assistant.getByRole("button", "Réduire l’assistant", { exact: true }).click();
+    await assistant.getByRole("button", "Réduire l'assistant", { exact: true }).click();
     const folded = await measure();
     await recordEvidence(army, "assistant-takeoff-review-390", { open, folded, screenshot: await app.screenshot("assistant-takeoff-review-card-390") });
     expect(open.document).toBe(folded.document);
@@ -1402,7 +1402,7 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
     await expect(setAside).toBeHidden();
 
     // A written request opens it with the reason the member said; the member confirms in the dialog.
-    const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
+    const field = assistant.getByRole("textbox", "Votre message à l'assistant", { exact: true });
     await field.fill("ASSIST09-ECARTER Écarte ce poste, c’est un doublon.");
     // The page's conversation is ready to send once its AI options are read.
     await expect(assistant.getByRole("button", "Envoyer", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
@@ -1414,7 +1414,7 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
     await expect(setAside.getByRole("radio", "Doublon", { exact: true })).toBeChecked();
     expect(await decision(lavabo)).toBe(undecided);
     // While it is open, no other preparation replaces it and nothing moves the detail.
-    const confirming = { erreur: "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord." };
+    const confirming = { erreur: "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d'abord." };
     expect(await call("preparer_decision_poste", { geste: "ecarter", motif: "erreur_lecture" })).toEqual(confirming);
     expect(await call("poste_suivant")).toEqual(confirming);
     await expect(setAside.getByRole("radio", "Doublon", { exact: true })).toBeChecked();
@@ -1482,7 +1482,7 @@ if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the op
     await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
     const write = async (question: string) => {
-      const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
+      const field = assistant.getByRole("textbox", "Votre message à l'assistant", { exact: true });
       await field.fill(question);
       // The card can show its corrected lines while the previous reply is still streaming.
       await expect(assistant.getByRole("button", "Envoyer", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
@@ -1508,8 +1508,8 @@ if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the op
     await expect(card.getByLabel("Technicien", { exact: true })).toHaveValue(technician.body.data.item.id, DEV_SERVER_WORK);
 
     // « La deuxième, c'est 8 » changes the tube's quantity, struck beside the new one, written in figures: not to check.
-    await write("ASSIST10-CORRIGER La deuxième, c’est 8.");
-    await expect(report).toHaveText("Correction appliquée — ligne 2 : quantité 8.", DEV_SERVER_WORK);
+    await write("ASSIST10-CORRIGER La deuxième, c'est 8.");
+    await expect(report).toHaveText("Correction appliquée - ligne 2 : quantité 8.", DEV_SERVER_WORK);
     await shows([["Coude cuivre", "12"], ["Tube cuivre, modifiée", "8"], ["Vanne à sphère", "6"]]);
     // The tube is the draft's second line from the start: its identity on the card is 1.
     await expect(inCard('[data-row-summary="1"] s')).toHaveText("30");
@@ -1517,24 +1517,24 @@ if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the op
     await app.screenshot("assistant-material-correction-modified-1280");
 
     await write("ASSIST10-AJOUTER Ajoute 4 tés cuivre 42.");
-    await expect(report).toHaveText("Correction appliquée — ligne ajoutée : Té cuivre.", DEV_SERVER_WORK);
+    await expect(report).toHaveText("Correction appliquée - ligne ajoutée : Té cuivre.", DEV_SERVER_WORK);
     await shows([["Coude cuivre", "12"], ["Tube cuivre", "8"], ["Vanne à sphère", "6"], ["Té cuivre, ajoutée", "4"]]);
 
     await write("ASSIST10-RETIRER Retire les vannes.");
-    await expect(report).toHaveText("Correction appliquée — ligne 3 retirée : Vanne à sphère.", DEV_SERVER_WORK);
+    await expect(report).toHaveText("Correction appliquée - ligne 3 retirée : Vanne à sphère.", DEV_SERVER_WORK);
     await shows([["Coude cuivre", "12"], ["Tube cuivre", "8"], ["Té cuivre", "4"]]);
     await expect(answers()).toHaveCount(3, DEV_SERVER_WORK);
 
     // « C'est 12 » names no line among three: the server sends nothing to the card and the answer asks which one.
     await write("ASSIST10-AMBIGU C’est 12.");
-    await expect(conversation).toContainText("Rien n’a été corrigé.", DEV_SERVER_WORK);
+    await expect(conversation).toContainText("Rien n'a été corrigé.", DEV_SERVER_WORK);
     await expect(conversation).toContainText("Le brouillon compte 3 lignes");
     await shows([["Coude cuivre", "12"], ["Tube cuivre", "8"], ["Té cuivre", "4"]]);
-    await expect(report).toHaveText("Correction appliquée — ligne 3 retirée : Vanne à sphère.");
+    await expect(report).toHaveText("Correction appliquée - ligne 3 retirée : Vanne à sphère.");
 
     // « quinze » is written in words: the elbows' quantity changes but waits for the member's check before any save.
     await write("ASSIST10-LETTRES Le premier, c’est quinze.");
-    await expect(report).toContainText("Correction appliquée — ligne 1 : quantité 15.", DEV_SERVER_WORK);
+    await expect(report).toContainText("Correction appliquée - ligne 1 : quantité 15.", DEV_SERVER_WORK);
     await expect(report).toContainText("à vérifier");
     await shows([["Coude cuivre, à vérifier, modifiée", "15"], ["Tube cuivre", "8"], ["Té cuivre", "4"]]);
     await expect(card.getByRole("button", "Enregistrer le brouillon", { exact: true })).toBeDisabled();
@@ -1595,9 +1595,9 @@ if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the op
 
 // TI-741: the item templates' tools, from the chatbox then from WebMCP, on the affaire's takeoff page. The agent lists
 // the member's templates, reads one and opens the preview of its application in « Postes à mesurer »; the affaire's list
-// keeps no revision until the member's « Confirmer l’application ». In the editor of the member's own template, the
+// keeps no revision until the member's « Confirmer l'application ». In the editor of the member's own template, the
 // agent's items wait for the member's check: the template keeps its revision until « Enregistrer mon gabarit ».
-if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l’aperçu d’un gabarit depuis la chatbox puis WebMCP, et rien n’est écrit avant le clic du membre", {
+if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l'aperçu d'un gabarit depuis la chatbox puis WebMCP, et rien n'est écrit avant le clic du membre", {
   tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
 }, async ({ app, screen, browser }) => {
   await browser.addInitScript(() => {
@@ -1643,8 +1643,8 @@ if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l�
   const count = async (sql: string) => Number((await querySql(sql)).find((line) => /^\s*\d+\s*$/.test(line)));
   const revisions = () => count(`select count(*) from public.takeoff_list_revisions where project_id = '${projectId}';`);
   const templateRevision = () => count(`select revision from public.takeoff_personal_item_templates where id = '${own.data!.id}';`);
-  const preview = screen.getByRole("dialog", "Aperçu de l’application", exact);
-  const asked = "Aperçu ouvert à la demande de l’assistant. Rien n’est appliqué avant votre confirmation.";
+  const preview = screen.getByRole("dialog", "Aperçu de l'application", exact);
+  const asked = "Aperçu ouvert à la demande de l'assistant. Rien n'est appliqué avant votre confirmation.";
 
   if (!await preparePlanFixture()) throw new Error("ASSIST11 requires its own temporary ChatGPT fixture for its written request.");
   try {
@@ -1654,7 +1654,7 @@ if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l�
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     const assistant = screen.getByRole("region", "Assistant MergeOne", exact);
     await expect(assistant.getByTestId("assistant-context-chip")).toHaveText("Métrés", DEV_SERVER_WORK);
-    const field = assistant.getByRole("textbox", "Votre message à l’assistant", exact);
+    const field = assistant.getByRole("textbox", "Votre message à l'assistant", exact);
     await field.fill(`ASSIST11-GABARITS Ouvre l’aperçu de mon gabarit « ${title} ».`);
     await expect(assistant.getByRole("button", "Envoyer", exact)).toBeEnabled(DEV_SERVER_WORK);
     await field.press("Enter");
@@ -1683,31 +1683,31 @@ if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l�
     expect(await call("lire_gabarit", { gabarit: reference })).toMatchObject({ titre: title, postes: [
       expect.objectContaining({ synonymes: ["EF", "Eau froide sanitaire"] }), expect.objectContaining({ designation: "Robinet d’arrêt quart de tour" })] });
     expect(await call("ouvrir_apercu_gabarit", { gabarit: reference })).toMatchObject({ postes_a_ajouter: 2,
-      message: "L’aperçu est ouvert à l’écran. Rien n’est appliqué : l’utilisateur vérifie l’aperçu et confirme lui-même." });
+      message: "L'aperçu est ouvert à l'écran. Rien n'est appliqué : l'utilisateur vérifie l'aperçu et confirme lui-même." });
     await expect(preview.getByText(asked, exact)).toBeVisible(DEV_SERVER_WORK);
     expect(await call("ouvrir_apercu_gabarit", { gabarit: "entreprise:plomberie" })).toEqual({
-      erreur: "Un aperçu de gabarit est déjà ouvert : confirmez-le ou fermez-le d’abord." });
+      erreur: "Un aperçu de gabarit est déjà ouvert : confirmez-le ou fermez-le d'abord." });
     const components = await call("snapshot") as Array<{ label?: string; confirm?: string }>;
-    expect(components.find(({ label }) => label === "Confirmer l’application")?.confirm).toBe("Applique le gabarit à la liste des postes de l’affaire");
-    expect(await call("act", { steps: [{ ref: "Confirmer l’application", action: "press" }] })).toMatchObject({ ok: false });
+    expect(components.find(({ label }) => label === "Confirmer l'application")?.confirm).toBe("Applique le gabarit à la liste des postes de l'affaire");
+    expect(await call("act", { steps: [{ ref: "Confirmer l'application", action: "press" }] })).toMatchObject({ ok: false });
     await expect(preview).toBeVisible();
     expect(await revisions()).toBe(0);
     const webMcp = await app.screenshot("assistant-gabarit-apercu-webmcp");
 
     // The member's click writes the list.
-    await preview.getByRole("button", "Confirmer l’application", exact).click();
-    await expect(screen.getByText(`Gabarit personnel appliqué · ${title} · version 1.`, exact)).toBeVisible(DEV_SERVER_WORK);
+    await preview.getByRole("button", "Confirmer l'application", exact).click();
+    await expect(screen.getByText(`Gabarit personnel appliqué - ${title} - version 1.`, exact)).toBeVisible(DEV_SERVER_WORK);
     expect(await revisions()).toBe(1);
 
     // The editor of the member's template: the agent's item waits there, unsaved, for the member's check.
     await ui.app.open(`/dashboard/takeoff/gabarits?gabarit=${own.data!.id}`);
     await expect.poll(() => call("preparer_postes_gabarit", { postes: [{ famille: "Eau froide", designation: "Vanne d’arrêt EF",
       unite: "u", synonymes: ["EF"] }] }), DEV_SERVER_WORK).toEqual({
-      message: "Les postes sont ajoutés dans l’éditeur. Rien n’est enregistré : l’utilisateur les vérifie puis enregistre lui-même son gabarit." });
+      message: "Les postes sont ajoutés dans l'éditeur. Rien n'est enregistré : l'utilisateur les vérifie puis enregistre lui-même son gabarit." });
     // The designation is a wrapping textarea (a long bible designation reads whole), the other fields inputs.
     await expect.poll(() => browser.evaluate(() => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")]
       .some((field) => field.value === "Vanne d’arrêt EF"))).toBe(true);
-    await expect(screen.getByText("Préparé par l’assistant · à vérifier", exact)).toBeVisible();
+    await expect(screen.getByText("Préparé par l'assistant - à vérifier", exact)).toBeVisible();
     const editor = await call("snapshot") as Array<{ label?: string; confirm?: string }>;
     expect(editor.find(({ label }) => label === "Enregistrer mon gabarit")?.confirm).toEqual(expect.any(String));
     expect(await templateRevision()).toBe(own.data!.revision);
@@ -1782,14 +1782,14 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
   const assistant = screen.getByRole("region", "Assistant MergeOne", exact);
   const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
   const chip = assistant.getByTestId("assistant-context-chip", { visible: true });
-  const field = assistant.getByRole("textbox", "Votre message à l’assistant", exact);
+  const field = assistant.getByRole("textbox", "Votre message à l'assistant", exact);
   const write = async (question: string) => {
     await field.fill(question);
     await expect(assistant.getByRole("button", "Envoyer", exact)).toBeEnabled(DEV_SERVER_WORK);
     await field.press("Enter");
   };
-  const roundCard = (title: string) => assistant.getByRole("article", `Tournée de chiffrage · ${title}`, exact);
-  const proposalCard = (title: string) => assistant.getByRole("article", `Proposition · ${title}`, exact);
+  const roundCard = (title: string) => assistant.getByRole("article", `Tournée de chiffrage - ${title}`, exact);
+  const proposalCard = (title: string) => assistant.getByRole("article", `Proposition - ${title}`, exact);
   const cents = (text: string | null) => Math.round(Number((text ?? "").replace(/[^\d,-]/g, "").replace(",", ".")) * 100);
   /** The engine's « after » of the proposal's estimate total, as the card shows it. */
   const simulatedTotal = async (title: string) => cents((await proposalCard(title).getByRole("row").filter({ hasText: "Total HT du devis" })
@@ -1800,7 +1800,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
       etat: "confirmation_attendue", ligne: line.id, libelle: line.title, revision: expect.any(String),
       carte_visible: true, enregistre: false, devise: "EUR", source: "moteur du devis",
       avant: { total_devis_ht: expect.any(String) }, apres: { total_devis_ht: expect.any(String) },
-      message: expect.stringContaining("Rien n’est enregistré"),
+      message: expect.stringContaining("Rien n'est enregistré"),
     });
     const total = (side: unknown) => cents((side as { total_devis_ht: string }).total_devis_ht);
     const shown = await simulatedTotal(line.title);
@@ -1844,7 +1844,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     await expect(opening).toContainText("3 lignes");
     await opening.getByRole("button", "Ligne suivante →", exact).click();
     await expect(roundCard(valve.title)).toContainText(/Ligne à chiffrer 1 \/ 3/i, DEV_SERVER_WORK);
-    await expect(chip).toHaveText(`Ligne · ${valve.title}`, DEV_SERVER_WORK);
+    await expect(chip).toHaveText(`Ligne - ${valve.title}`, DEV_SERVER_WORK);
     // Review 1, finding 12: the round started by a written question filters the grid on « Lignes à chiffrer » (the
     // simplified editor has no « Lignes affichées » select): the priced line is hidden, the lines to price are shown.
     const tubeRow = screen.getByLabel(`Quantité pour ${tube.title}`, exact);
@@ -1852,9 +1852,9 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     await expect(screen.getByLabel(`Quantité pour ${clamp.title}`, exact)).toBeVisible();
 
     // The offer read, retained by its identifier: the card shows the engine's simulation and nothing is written.
-    await write("ASSIST12-OFFRE Retiens l’offre la moins chère.");
+    await write("ASSIST12-OFFRE Retiens l'offre la moins chère.");
     await expect(proposalCard(valve.title)).toContainText(supplierName, DEV_SERVER_WORK);
-    await expect(proposalCard(valve.title)).toContainText("Rien n’est enregistré avant « Appliquer »");
+    await expect(proposalCard(valve.title)).toContainText("Rien n'est enregistré avant « Appliquer »");
     const offerTotal = await simulatedTotal(valve.title);
     expect(offerTotal).toBeGreaterThan(startTotal);
     // The composer's Entrée applies nothing, and « Appliquer » never takes the focus.
@@ -1865,7 +1865,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     expect([unchanged.version.total_ht_cents, lineOf(unchanged, valve.id).selected_supplier_price_id ?? null]).toEqual([startTotal, null]);
     const proposalScreenshot = await app.screenshot("assistant-pricing-round-offer");
     await proposalCard(valve.title).getByRole("button", "Appliquer", exact).click();
-    await expect(roundCard(valve.title).getByRole("status")).toContainText("Ctrl+Z dans la grille la défait jusqu’à son enregistrement", DEV_SERVER_WORK);
+    await expect(roundCard(valve.title).getByRole("status")).toContainText("Ctrl+Z dans la grille la défait jusqu'à son enregistrement", DEV_SERVER_WORK);
     const afterOffer = await saved((snapshot) => lineOf(snapshot, valve.id)?.selected_supplier_price_id === offer.id);
     expect([afterOffer.version.total_ht_cents, lineOf(afterOffer, valve.id).unit_price_ht_cents]).toEqual([offerTotal, 4200]);
 
@@ -1905,13 +1905,13 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
 
     // The last line: a price said in euros is refused by the server, and the proposal prepared next is ignored.
     expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ ligne: clamp.id, position: 3 });
-    await expect(chip).toHaveText(`Ligne · ${clamp.title}`, DEV_SERVER_WORK);
+    await expect(chip).toHaveText(`Ligne - ${clamp.title}`, DEV_SERVER_WORK);
     await write("ASSIST12-PRIX Mets 90 euros sur cette ligne.");
     await expect(conversation).toContainText(`Refus : ${PRICING_ROUND_FREE_PRICE_REFUSAL}`, DEV_SERVER_WORK);
     expect(await prepareProposal(clamp, { changement: "statut", statut: "hors_lot", motif: "autre_lot" }, kFoTotal))
       .toBe(kFoTotal);
     await proposalCard(clamp.title).getByRole("button", "Ignorer", exact).click(DEV_SERVER_WORK);
-    await expect(roundCard(clamp.title).getByRole("status")).toHaveText("Proposition ignorée : rien n’a été écrit.");
+    await expect(roundCard(clamp.title).getByRole("status")).toHaveText("Proposition ignorée : rien n'a été écrit.");
     await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
     const last = await readEstimate(browser, ids.versionId);
     expect([last.version.total_ht_cents, lineOf(last, clamp.id).pricing_status]).toEqual([kFoTotal, "priced"]);
@@ -1939,7 +1939,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     await proposalCard(clamp.title).getByRole("button", "Appliquer", exact).click();
     // The page's lock renewal (every 40 s) may have seen the takeover first: the round is then read-only.
     await expect(roundCard(clamp.title).getByRole("alert"))
-      .toHaveText(/^(Le devis a changé depuis la simulation : rien n’a été appliqué|Ce devis n’est pas modifiable par vous)/, DEV_SERVER_WORK);
+      .toHaveText(/^(Le devis a changé depuis la simulation : rien n'a été appliqué|Ce devis n'est pas modifiable par vous)/, DEV_SERVER_WORK);
     // No « Appliqué » notice: a refusal replaces the card's status.
     await expect(roundCard(clamp.title).getByRole("status")).toHaveCount(0);
     const refused = await readEstimate(browser, ids.versionId);
@@ -1965,7 +1965,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
 });
 
 // The existing confirmation writes the receipt. The assistant reads it and links the exact PDF it names.
-if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste depuis un nouveau fil et signale la révision du plan", {
+if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d'un poste depuis un nouveau fil et signale la révision du plan", {
   tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
 }, async ({ app, screen, browser }) => {
   if (!await preparePlanFixture()) throw new Error("ASSIST13 needs its own ChatGPT fixture.");
@@ -2000,7 +2000,7 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     const retain = screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
     await retain.getByRole("checkbox", /écart/).check(work);
     await retain.getByRole("button", "Retenir cette mesure", { exact: true }).click(work);
-    await expect(screen.getByText("Retenu sur ce plan · 28 u", { exact: true })).toBeVisible(work);
+    await expect(screen.getByText("Retenu sur ce plan - 28 u", { exact: true })).toBeVisible(work);
     await ui.app.open(takeoff);
     await openPlanSend(screen, original, work);
     const send = screen.getByRole("dialog", `Envoyer le plan « ${original} » au devis`, { exact: true });
@@ -2019,7 +2019,7 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
       await expect(panel.getByTestId("assistant-send")).toBeEnabled(work);
       await panel.getByTestId("assistant-send").click();
       await expect(message).toHaveAttribute("data-status", "complete", work);
-      await expect(message).toContainText(`DPGF 24. Mesuré 28. Retenu 28. Le report s’appuie sur la mesure confirmée. Source ${state}.`, work);
+      await expect(message).toContainText(`DPGF 24. Mesuré 28. Retenu 28. Le report s'appuie sur la mesure confirmée. Source ${state}.`, work);
       await expect(citation).toHaveAttribute("href", proofUrl);
     };
     await ask("B", "actuelle");
@@ -2156,14 +2156,14 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
       await panel.getByTestId("assistant-send").click(work);
     };
     await ask("ASSIST14-PLANS Quelle est la prochaine étape ?");
-    const next = panel.getByRole("link", "Métrés de l’affaire", { exact: true });
+    const next = panel.getByRole("link", "Métrés de l'affaire", { exact: true });
     await expect(next).toHaveAttribute("href", `${affaire}/takeoff`, work);
     await next.click(work);
     await expect(browser).toHaveURL(new URL(`${affaire}/takeoff`, localOrigin).href, work);
     await expect(panel).toBeVisible(work);
     await ask("ASSIST14-METRE Que puis-je faire sur cette page ?");
     await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText("Préparez le périmètre", work);
-    await panel.getByRole("button", "Réduire l’assistant", { exact: true }).click(work);
+    await panel.getByRole("button", "Réduire l'assistant", { exact: true }).click(work);
     await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click(work);
     const detail = screen.getByTestId("poste-detail");
     await expect(detail.getByRole("button", "Saisir une quantité", { exact: true })).toBeEnabled(work);
@@ -2173,7 +2173,7 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     const value = screen.getByRole("dialog", "Saisir une quantité", { exact: true });
     const confirm = screen.getByRole("dialog", "Enregistrer les quantités saisies", { exact: true });
     const basis = confirm.getByLabel("Source de la quantité");
-    const agentMention = "Quantité proposée par l’agent : vérifiez-la, puis dites ce qui la fonde.";
+    const agentMention = "Quantité proposée par l'agent : vérifiez-la, puis dites ce qui la fonde.";
     // The page registers its tools and reads the detail shown after its first render: asked again until both are there.
     let proposed: { source?: string; quantite?: number; unite?: string; message?: string; erreur?: string } | null = null;
     await expect.poll(async () => {
@@ -2299,7 +2299,7 @@ if (!existsSync(liveProbePath)) test("ASSIST16 depuis l’accueil, une seule dem
     const before = await read();
     expect(before.selected).toBeNull();
     await panel.getByTestId("assistant-input").fill(
-      `ASSIST16 Pour le devis de l’affaire « ${name} », prépare l’offre applicable la moins chère pour les deux vannes sphère DN 50.`,
+      `ASSIST16 Pour le devis de l'affaire « ${name} », prépare l’offre applicable la moins chère pour les deux vannes sphère DN 50.`,
     );
     await panel.getByTestId("assistant-send").click(DEV_SERVER_WORK);
     const action = screen.getByTestId("assistant-action");
@@ -2309,7 +2309,7 @@ if (!existsSync(liveProbePath)) test("ASSIST16 depuis l’accueil, une seule dem
     expect(new URL(await browser.url()).pathname).toBe("/dashboard");
     expect(await read()).toEqual(before);
     await follow.click();
-    const card = panel.getByRole("article", "Proposition · " + title, exact);
+    const card = panel.getByRole("article", "Proposition - " + title, exact);
     await expect(card).toContainText(supplierName, DEV_SERVER_WORK);
     await expect(action).toContainText("Simulation affichée", DEV_SERVER_WORK);
     expect(new URL(await browser.url()).pathname).toBe("/dashboard/estimates/" + versionId + "/edit");
@@ -2336,7 +2336,7 @@ if (!existsSync(liveProbePath)) test("ASSIST16 depuis l’accueil, une seule dem
 
 // The assistant's body (AS2): folded, its entry in the status bar opens it and Escape folds it back to the entry; under
 // 64rem the bar holds none, the header's button opens the sheet. Nothing is asked of a model.
-if (!existsSync(liveProbePath)) test("ASSIST15 l’entrée de la barre d’état ouvre l’assistant et Échap le replie sur elle ; sous 64rem le bouton de l’en-tête ouvre la feuille", {
+if (!existsSync(liveProbePath)) test("ASSIST15 l’entrée de la barre d’état ouvre l'assistant et Échap le replie sur elle ; sous 64rem le bouton de l'en-tête ouvre la feuille", {
   tags: ["critical", "local", "chatgpt"], session: "army", timeout: 120_000,
 }, async ({ app, screen, browser }) => {
   await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
@@ -2344,7 +2344,7 @@ if (!existsSync(liveProbePath)) test("ASSIST15 l’entrée de la barre d’état
   await ui.browser.setViewport({ width: 1280, height: 800 });
   await ui.app.open("/dashboard/affaires");
   const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
-  const entry = screen.getByRole("contentinfo").getByRole("button", "Message à l’assistant", { exact: true });
+  const entry = screen.getByRole("contentinfo").getByRole("button", "Message à l'assistant", { exact: true });
   await expect(entry).toBeVisible(DEV_SERVER_WORK);
   await expect(screen.getByTestId("assistant-pill")).toHaveCount(0);
   await entry.click();
@@ -2374,7 +2374,7 @@ if (!existsSync(liveProbePath)) test("ASSIST15 l’entrée de la barre d’état
   expect(sheetBottom.y + sheetBottom.height, "the sheet ends where the bottom bar starts").toBeLessThanOrEqual(bar.y + 1);
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await app.screenshot("assistant-sheet-390");
-  await assistant.getByRole("button", "Réduire l’assistant", { exact: true }).click();
+  await assistant.getByRole("button", "Réduire l'assistant", { exact: true }).click();
   await expect(assistant).toBeHidden();
   await expect(toggle).toBeFocused();
   await ui.browser.setViewport({ width: 1280, height: 800 });

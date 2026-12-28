@@ -71,7 +71,7 @@ export function useOpenHandAnalysis(projectId: string, onOpened: (opened: HandAn
         && caught.details && typeof caught.details === "object" && "jobId" in caught.details
         && typeof caught.details.jobId === "string" ? caught.details.jobId : null;
       if (jobId) onOpened({ jobId, planKey: plan.plan_key });
-      else setError(userErrorMessage(caught, "Impossible d’ouvrir ce plan à la mesure à la main."));
+      else setError(userErrorMessage(caught, "Impossible d'ouvrir ce plan à la mesure à la main."));
     } finally {
       setBusy(false);
     }
@@ -83,7 +83,7 @@ export function useOpenHandAnalysis(projectId: string, onOpened: (opened: HandAn
 
 /** The confirmation's sentence: the plan, its pages, and what opening it by hand is not. */
 export function handAnalysisConfirmation(plan: Pick<HandAnalysisPlan, "name" | "pages" | "page_count">) {
-  return `« ${plan.name} » s’ouvre à la mesure à la main sur ${describeHandAnalysisPages(plan.pages, plan.page_count)}, `
+  return `« ${plan.name} » s'ouvre à la mesure à la main sur ${describeHandAnalysisPages(plan.pages, plan.page_count)}, `
     + "pour chaque poste de la liste. "
     + HAND_ANALYSIS_NO_READING;
 }

@@ -47,16 +47,16 @@ const CAPTION_STATES: Record<CountMarkShownState, string> = {
   retained: "retenu",
   removed: "retiré",
   pending: "nouvelle lecture à examiner",
-  withdrawn: "même objet qu’un repère retenu",
+  withdrawn: "même objet qu'un repère retenu",
 };
 
 function entryLabel(entry: CountMarkDraftEntry, numbers: Record<string, number>) {
   const which = entry.markId && numbers[entry.markId] ? ` du repère ${numbers[entry.markId]}` : "";
   const { gesture } = entry;
   switch (gesture.op) {
-    case "add": return `Ajout d’un repère, page ${entry.page}${gesture.object ? " (objet distinct)" : ""}`;
+    case "add": return `Ajout d'un repère, page ${entry.page}${gesture.object ? " (objet distinct)" : ""}`;
     case "move": return `Déplacement${which}, page ${entry.page}${gesture.object ? " (objet distinct)" : ""}`;
-    case "remove": return `Retrait${which} : ${(countMarkReasonLabel(gesture.reason) ?? "").toLowerCase()}${gesture.note ? ` — ${gesture.note}` : ""}`;
+    case "remove": return `Retrait${which} : ${(countMarkReasonLabel(gesture.reason) ?? "").toLowerCase()}${gesture.note ? ` - ${gesture.note}` : ""}`;
     case "retain": return `${gesture.object === "same" ? "Même objet" : "Retenue"}${which}${gesture.object === "distinct" ? " (objet distinct)" : ""}`;
     case "restore": return `${gesture.object === "same" ? "Même objet" : "Rétablissement"}${which}${gesture.object === "distinct" ? " (objet distinct)" : ""}`;
     case "reattribute": return `Affectation${which} à un autre poste${gesture.object ? " (objet distinct)" : ""}`;
@@ -82,12 +82,12 @@ function caption(marks: CountMarksContextValue, selected: Selected, numbers: Rec
   const twins = (selected.mark?.possibleDuplicates ?? []).map((markId) => numbers[markId]).filter((n): n is number => Boolean(n));
   const listed = twins.length > 1 ? `${twins.slice(0, -1).join(", ")} et ${twins.at(-1)}` : String(twins[0] ?? "");
   const duplicate = selected.mark?.possibleDuplicates.length
-    ? ` · doublon possible${twins.length > 1 ? ` avec les repères ${listed}` : twins.length ? ` avec le repère ${listed}` : ""}` : "";
+    ? ` - doublon possible${twins.length > 1 ? ` avec les repères ${listed}` : twins.length ? ` avec le repère ${listed}` : ""}` : "";
   const decided = selected.mark?.decidedAt ? [countMarkReasonLabel(selected.mark.reasonCode)?.toLowerCase(), selected.mark.reasonText,
     selected.mark.decidedBy ? (selected.mark.decidedBy === viewerId ? "par vous" : `par ${names[selected.mark.decidedBy] ?? "un membre"}`) : null,
     dateFormat.format(new Date(selected.mark.decidedAt))].filter(Boolean).join(", ") : "";
-  return `${number ? `Repère ${number}` : "Repère"} · ${CAPTION_STATES[selected.state]}${selected.unsaved ? " (non enregistré)" : ""}`
-    + `${duplicate}${decided ? ` · décision : ${decided}` : ""}`;
+  return `${number ? `Repère ${number}` : "Repère"} - ${CAPTION_STATES[selected.state]}${selected.unsaved ? " (non enregistré)" : ""}`
+    + `${duplicate}${decided ? ` - décision : ${decided}` : ""}`;
 }
 
 function MarkGestures({ marks, selected, held, quiet }: { marks: CountMarksContextValue; selected: Selected; quiet: boolean;
@@ -240,7 +240,7 @@ function DraftBar({ marks, numbers, bar, onSave, review }: { marks: CountMarksCo
       <p className="font-medium text-foreground">
         {plural(entries.length, "geste non enregistré", "gestes non enregistrés")}
         {preview ? <span className="font-normal text-foreground-secondary" data-testid="reperes-apres">
-          {" · après enregistrement : "}{plural(preview.retained, "retenu", "retenus")}, {preview.proposed} à relire
+          {" - après enregistrement : "}{plural(preview.retained, "retenu", "retenus")}, {preview.proposed} à relire
         </span> : null}
       </p>
       {folded ? null : <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -251,7 +251,7 @@ function DraftBar({ marks, numbers, bar, onSave, review }: { marks: CountMarksCo
           {entries.map((entry) => (
             <li key={entry.id} className="flex flex-wrap items-center gap-2">
               <span>{entryLabel(entry, numbers)}</span>
-              {marks.inFlight.has(entry.id) ? <span className="text-muted-foreground">en cours d’enregistrement</span> : null}
+              {marks.inFlight.has(entry.id) ? <span className="text-muted-foreground">en cours d&apos;enregistrement</span> : null}
               {marks.staleEntries.has(entry.id) ? <span className="text-danger">à revoir : ce repère a changé</span> : null}
               {marks.askWords && draftEntryAsksWord(entry) ? (
                 <Button size="xs" variant="outline" className="pointer-coarse:h-11" onClick={() => marks.giveDistinct(entry.id)}>Objet distinct</Button>

@@ -94,7 +94,7 @@ export function AssistantComposer({ voice, label, onRemoveLabel, restorable, onR
         <span className="flex h-9 min-w-0 max-w-full items-center gap-1 max-lg:h-11 lg:max-w-[45%] lg:shrink-0">
           {label ? <AssistantContextLabel key={label.level} label={label.label} onRemove={onRemoveLabel} buttonRef={labelButtonRef} />
             // The board's « Aucune étiquette »: nothing of the page goes with the message, MergeOne's help answers.
-            : <span className="truncate text-xs text-(--workbook-composer-muted)" data-testid="assistant-no-label">L’aide de MergeOne répond</span>}
+            : <span className="truncate text-xs text-(--workbook-composer-muted)" data-testid="assistant-no-label">L&apos;aide de MergeOne répond</span>}
           {restorable ? (
             <IconButton type="button" size="icon-xs" label={`Remettre ${restorable}`} icon={<Undo2 aria-hidden="true" className="size-3" />}
               onClick={onRestoreLabel}
@@ -105,7 +105,7 @@ export function AssistantComposer({ voice, label, onRemoveLabel, restorable, onR
             row cannot share a line, the label takes its own above, never the buttons under it. */}
         <div className="flex min-w-0 grow basis-56 items-end gap-2">
           <Textarea ref={inputRef} rows={1} value={input} onChange={(event) => onInput(event.target.value)}
-            aria-label="Votre message à l’assistant" data-testid="assistant-input" placeholder={placeholder} maxLength={4000}
+            aria-label="Votre message à l'assistant" data-testid="assistant-input" placeholder={placeholder} maxLength={4000}
             // 16 px under 64rem, so that a phone does not zoom the page on focus.
             className="max-h-32 min-h-9 w-auto min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-1 py-2 text-sm leading-reading text-(--workbook-composer-text) shadow-none placeholder:text-(--workbook-composer-muted) focus-visible:ring-0 max-lg:min-h-11 max-lg:py-2 max-lg:text-md"
             onKeyDown={(event) => {
@@ -137,7 +137,7 @@ export function AssistantComposer({ voice, label, onRemoveLabel, restorable, onR
         <AssistantAiSettingsMenu docked className="-ms-2">{source ?? undefined}</AssistantAiSettingsMenu>
         <p role="status" className={cn("m-0 min-w-0 flex-1 text-xs text-(--workbook-composer-muted)", !problem && "sr-only")}>{problem}</p>
         <p hidden={Boolean(problem)} className="m-0 ms-auto shrink-0 font-mono text-micro text-(--workbook-composer-muted) pointer-coarse:hidden">
-          Entrée envoie · Maj Entrée, à la ligne
+          Entrée envoie - Maj Entrée, à la ligne
         </p>
       </div>
     </form>

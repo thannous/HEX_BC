@@ -41,11 +41,11 @@ function shownAmounts(row: AffaireSupplyCostRow): AffaireSupplyCostAmounts {
 }
 
 function amountText(cents: number | null): string {
-  return cents === null ? "—" : formatEUR(cents);
+  return cents === null ? "-" : formatEUR(cents);
 }
 
 function Amount({ cents }: Readonly<{ cents: number | null }>) {
-  if (cents === null) return <span className="text-muted-foreground">—</span>;
+  if (cents === null) return <span className="text-muted-foreground">-</span>;
   return <>{formatEUR(cents)}</>;
 }
 
@@ -155,15 +155,15 @@ function SupplyCostBody({ cost }: Readonly<{ cost: SupplyCost }>) {
       {hasRows ? (
         <Totals totals={cost.totals} />
       ) : (
-        <p className="text-sm text-foreground">Aucun budget ni aucune commande pour l’instant.</p>
+        <p className="text-sm text-foreground">Aucun budget ni aucune commande pour l&apos;instant.</p>
       )}
       {accepted > 1 ? (
         <p className="text-sm text-muted-foreground">{`${accepted} versions sont acceptées : la plus haute fait le budget.`}</p>
       ) : null}
       {unresolvedOrders > 0 ? (
         <p className="text-sm text-muted-foreground">
-          {plural(unresolvedOrders, "bon écarté du total faute de rattachement certain à l’affaire.",
-            "bons écartés du total faute de rattachement certain à l’affaire.")}
+          {plural(unresolvedOrders, "bon écarté du total faute de rattachement certain à l'affaire.",
+            "bons écartés du total faute de rattachement certain à l'affaire.")}
         </p>
       ) : null}
       {hasRows || cost.budget_version ? (
@@ -188,13 +188,13 @@ function SupplyCostBody({ cost }: Readonly<{ cost: SupplyCost }>) {
  */
 export function AffaireSupplyCost({ projectId }: Readonly<{ projectId: string }>) {
   const { data: cost, error, reload } = useRetryableLoad(
-    fetchAffaireSupplyCost, projectId, "Le coût des fournitures n’a pas pu être chargé.",
+    fetchAffaireSupplyCost, projectId, "Le coût des fournitures n'a pas pu être chargé.",
   );
 
   if (error && !cost) {
     return (
       <Section>
-        <LoadFailure title="Le coût des fournitures n’a pas pu être affiché." message={error} onRetry={reload} />
+        <LoadFailure title="Le coût des fournitures n'a pas pu être affiché." message={error} onRetry={reload} />
       </Section>
     );
   }

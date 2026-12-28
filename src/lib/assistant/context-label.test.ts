@@ -32,7 +32,7 @@ describe("assistantContextLabels", () => {
 
   it("offers the selection, the screen and the affaire, most precise first", () => {
     expect(assistantContextLabels({ context: editor, page: "estimate", selection, projectId })).toEqual([
-      { level: "selection", label: "Ligne · Tube cuivre" }, { level: "screen", label: "Ce devis" }, { level: "affaire", label: "Affaire" },
+      { level: "selection", label: "Ligne - Tube cuivre" }, { level: "screen", label: "Ce devis" }, { level: "affaire", label: "Affaire" },
     ]);
     expect(assistantContextLabels({ context: editor, page: "estimate", selection: null, projectId }).map(({ label }) => label))
       .toEqual(["Ce devis", "Affaire"]);

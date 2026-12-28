@@ -36,7 +36,7 @@ export function TakeoffMergeOverwritePanel({ overwrites, sectionLabel }: Readonl
         <div className="min-w-0 space-y-2 text-sm">
           <h3 className="font-semibold text-foreground">{MERGE_OVERWRITE_TITLE}</h3>
           <p className="text-foreground">
-            Sur un devis avec DPGF, l’envoi fusionne avec les lignes de « {sectionLabel} » de même désignation et de même unité :
+            Sur un devis avec DPGF, l&apos;envoi fusionne avec les lignes de « {sectionLabel} » de même désignation et de même unité :
             leur quantité et leur provenance seraient remplacées, sans choix possible.
           </p>
           <ul aria-label="Lignes que la fusion écraserait" className="list-disc space-y-1 pl-6 text-foreground">

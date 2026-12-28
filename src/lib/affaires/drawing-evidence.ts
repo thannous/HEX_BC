@@ -98,11 +98,11 @@ function compareMarks(evidence: Evidence[], hasBoth: boolean): DrawingCheck {
   const differences: string[] = [];
   for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
     const values = new Set(evidence.flatMap(row => row.mark[key] ?? []));
-    if (values.size > 1) differences.push(fields[key] + " · " + [...values].join(" / "));
+    if (values.size > 1) differences.push(fields[key] + " - " + [...values].join(" / "));
   }
   const both = roles.has("implantation") && roles.has("synoptique");
   if (roles.size > 1 && differences.length && evidence[0].mark.id) {
-    return { title, evidence, state: "difference", message: differences.join(" · ") };
+    return { title, evidence, state: "difference", message: differences.join(" - ") };
   }
   if (!both || differences.length || !evidence[0].mark.id) {
     const missing = !roles.has("implantation") ? "sur l’implantation" : "sur le synoptique";
@@ -111,7 +111,7 @@ function compareMarks(evidence: Evidence[], hasBoth: boolean): DrawingCheck {
       : hasBoth ? "Non repéré " + missing + ". Vérifier la correspondance." : "Vue complémentaire à vérifier.";
     return { title, evidence, state: "check", message };
   }
-  return { title, evidence, state: "shared", message: "Repère commun · une seule occurrence à vérifier." };
+  return { title, evidence, state: "shared", message: "Repère commun - une seule occurrence à vérifier." };
 }
 
 /** A check, not a bill of quantities: never add occurrences or infer equipment from a missing label. */

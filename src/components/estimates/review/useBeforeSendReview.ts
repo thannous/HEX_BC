@@ -44,7 +44,7 @@ export function useBeforeSendReview({ open, token, projectId, versionId, owner }
   const request = useRef<AbortController | null>(null);
   const reference = useRef<string | undefined>(undefined);
   const previous = result?.report;
-  const stale = !token ? "Enregistrez les modifications avant d’actualiser la revue."
+  const stale = !token ? "Enregistrez les modifications avant d'actualiser la revue."
     : previous && !sameEstimateVersionToken(previous.revision, token) ? "Le devis a changé. La revue est à actualiser."
     : changed ? "Les pièces ou les données de calcul ont changé. La revue est à actualiser." : "";
 

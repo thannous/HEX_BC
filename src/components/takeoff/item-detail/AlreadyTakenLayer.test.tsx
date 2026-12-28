@@ -155,7 +155,7 @@ describe("« Déjà pris »", () => {
     await shownLayer();
     tapAt(0.2, 0.3);
     const shown = card()!;
-    expect(shown).toHaveTextContent("Déjà pris par « Lavabo fictif » · 3 repères ici · 7 au total");
+    expect(shown).toHaveTextContent("Déjà pris par « Lavabo fictif » - 3 repères ici - 7 au total");
     const open = within(shown).getByRole("button", { name: "Ouvrir le poste « Lavabo fictif »" });
     // The card takes the keyboard: « Ouvrir le poste » first.
     await waitFor(() => expect(open).toHaveFocus());
@@ -174,7 +174,7 @@ describe("« Déjà pris »", () => {
   it("names the poste of a tracé laid by hand, with its total on the plan", async () => {
     await shownLayer();
     tapAt(0.3, 0.8, "touch");
-    expect(card()).toHaveTextContent(/Déjà pris par « Réseau fictif EU » · 5\sml ici · 12,5\sml au total/);
+    expect(card()).toHaveTextContent(/Déjà pris par « Réseau fictif EU » - 5\sml ici - 12,5\sml au total/);
     fireEvent.click(within(card()!).getByRole("button", { name: "Fermer" }));
     expect(card()).toBeNull();
   });
@@ -204,7 +204,7 @@ describe("« Déjà pris »", () => {
   it("says a removed poste took a mark, without offering to open it", async () => {
     await shownLayer();
     tapAt(0.85, 0.6);
-    expect(card()).toHaveTextContent("Déjà pris par un poste retiré de la liste · 1 repère ici");
+    expect(card()).toHaveTextContent("Déjà pris par un poste retiré de la liste - 1 repère ici");
     expect(within(card()!).queryByRole("button", { name: /Ouvrir le poste/ })).toBeNull();
     await waitFor(() => expect(within(card()!).getByRole("button", { name: "Fermer" })).toHaveFocus());
   });
@@ -212,7 +212,7 @@ describe("« Déjà pris »", () => {
   it("greys the marks of a validated poste, even proposed, and names it « Validé pour »", async () => {
     await shownLayer();
     tapAt(0.15, 0.15);
-    expect(card()).toHaveTextContent("Validé pour « Prise incendie fictive » · 2 repères ici · 4 au total");
+    expect(card()).toHaveTextContent("Validé pour « Prise incendie fictive » - 2 repères ici - 4 au total");
     expect(within(card()!).getByRole("button", { name: "Ouvrir le poste « Prise incendie fictive »" })).toBeInTheDocument();
   });
 

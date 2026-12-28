@@ -25,7 +25,7 @@ export function savedSupport(item: AssemblyDraftItem) {
 }
 
 function summary({ spacing, tubes, insulated }: Layout) {
-  return `Entraxe ${String(spacing).replace(".", ",")} m · ${tubes} tube${tubes > 1 ? "s" : ""} par support · ${String(insulated).replace(".", ",")} % de colliers isolés.`;
+  return `Entraxe ${String(spacing).replace(".", ",")} m - ${tubes} tube${tubes > 1 ? "s" : ""} par support - ${String(insulated).replace(".", ",")} % de colliers isolés.`;
 }
 
 export function applySupport(
@@ -40,7 +40,7 @@ export function applySupport(
   const oldLabel = previous && summary(previous.layout);
   return {
     // Only replace our own leading text. Never replace a custom description.
-    description: oldLabel && description.startsWith(oldLabel)
+    description: oldLabel && (description.startsWith(oldLabel) || description.startsWith(oldLabel.replaceAll(" - ", " · ")))
       ? summary(layout) + description.slice(oldLabel.length) : description,
     members: members.map(m => m === rows.point ? { ...m, quantity: String(q.point) } : m),
     items: items.flatMap(item => {

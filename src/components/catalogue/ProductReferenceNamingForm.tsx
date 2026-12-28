@@ -105,7 +105,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
         ) : null}
         {available && !isSaved ? (
           <Alert variant="info">
-            Aucune nomenclature n’est enregistrée : les nouvelles fiches reçoivent un numéro automatique (ART-000001).
+            Aucune nomenclature n&apos;est enregistrée : les nouvelles fiches reçoivent un numéro automatique (ART-000001).
           </Alert>
         ) : null}
         {status ? <Alert variant={status.kind}>{status.message}</Alert> : null}
@@ -212,7 +212,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
               </ul>
             ) : null}
             <p className="text-xs text-muted-foreground">
-              Une nuance d’inox (304L, 316L) s’écrit telle quelle.
+              Une nuance d&apos;inox (304L, 316L) s&apos;écrit telle quelle.
             </p>
           </div>
 

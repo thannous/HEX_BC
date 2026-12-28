@@ -13,15 +13,15 @@ function OriginFields({ origin, proof }: { origin: PlanExportOrigin; proof?: Int
   const conflict = (origin.sheetNumber && title?.number && intakeDrawingNumber(origin.sheetNumber) !== intakeDrawingNumber(title.number))
     || (origin.declaredRevision && index && origin.declaredRevision.toUpperCase() !== index.toUpperCase());
   return <>
-    <p>Origine déclarée · {PLAN_EXPORT_SOURCES[origin.source]}</p>
+    <p>Origine déclarée - {PLAN_EXPORT_SOURCES[origin.source]}</p>
     <p>{origin.relativePath}</p>
-    {origin.sheetNumber && <p>Numéro de la liste · {origin.sheetNumber}</p>}
-    {title?.number && <p>Numéro au cartouche · {title.number}</p>}
-    {origin.daluxVersion && <p>Version Dalux · {origin.daluxVersion}</p>}
-    {origin.declaredRevision && <p>Indice de la liste · {origin.declaredRevision}</p>}
+    {origin.sheetNumber && <p>Numéro de la liste - {origin.sheetNumber}</p>}
+    {title?.number && <p>Numéro au cartouche - {title.number}</p>}
+    {origin.daluxVersion && <p>Version Dalux - {origin.daluxVersion}</p>}
+    {origin.declaredRevision && <p>Indice de la liste - {origin.declaredRevision}</p>}
     {origin.distinctByFolder && <p>Feuilles distinguées par dossier lors du dépôt.</p>}
-    {index && <p>Indice au cartouche · {index}</p>}
-    {conflict && <p className="text-warning">La liste et le cartouche divergent. Vérifiez le numéro de plan et l’indice avant le métré.</p>}
+    {index && <p>Indice au cartouche - {index}</p>}
+    {conflict && <p className="text-warning">La liste et le cartouche divergent. Vérifiez le numéro de plan et l&apos;indice avant le métré.</p>}
   </>;
 }
 

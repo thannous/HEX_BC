@@ -136,7 +136,7 @@ it("keeps historical notes internal and reloads a separate pricing field without
   read.mockResolvedValueOnce(result("Interne uniquement", "a")).mockResolvedValueOnce(result("", "b"));
   show();
   expect(await field()).toHaveValue("Interne uniquement");
-  expect(screen.getByText(/Exclues de l’IA, du brief, des métrés, du devis et des exports/)).toBeVisible();
+  expect(screen.getByText(/Exclues de l'IA, du brief, des métrés, du devis et des exports/)).toBeVisible();
   fireEvent.click(pricingTab());
   expect(await pricingField()).toHaveValue("");
   expect(screen.getByText("Reprises dans le brief, après votre relecture.")).toBeVisible();

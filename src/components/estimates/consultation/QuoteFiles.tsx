@@ -36,7 +36,7 @@ export function SaveQuote({ supplier, attach, file }: { supplier: string; attach
         if (picked) void save(picked);
       }} />}
     <Button type="button" size="xs" variant="ghost" className="px-1 text-brand-blue" loading={busy}
-      aria-label={label + " de " + supplier} title={file?.name ?? "PDF ou Excel · Enregistrement privé dans la consultation"}
+      aria-label={label + " de " + supplier} title={file?.name ?? "PDF ou Excel - Enregistrement privé dans la consultation"}
       onClick={() => file ? void save(file) : input.current?.click()} leftIcon={<Paperclip aria-hidden="true" />}>
       {label}{file && <span className="max-w-40 truncate">{file.name}</span>}
     </Button>
@@ -62,9 +62,9 @@ function QuoteViewer({ scope, quote, supplier, close }: {
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent size="plan" className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 pr-12">
-        <DialogTitle className="min-w-0 break-all">{supplier} · {quote.name}</DialogTitle>
+        <DialogTitle className="min-w-0 break-all">{supplier} - {quote.name}</DialogTitle>
         {source && <Button type="button" size="sm" variant="outline" leftIcon={<Download aria-hidden="true" />}
-          onClick={() => downloadBlob(source.blob, quote.name)}>Télécharger l’original</Button>}
+          onClick={() => downloadBlob(source.blob, quote.name)}>Télécharger l&apos;original</Button>}
       </div>
       {failed ? <p role="alert">Devis indisponible. Vérifiez votre accès puis rouvrez le document.</p>
         : !source ? <p role="status">Ouverture du devis…</p> : <PdfView key={source.url} url={source.url} name={quote.name} />}
@@ -85,8 +85,8 @@ export function QuoteLinks({ scope, recipient, compact = false }: {
       const pdf = quote.format === "pdf";
       const label = (pdf ? "Ouvrir le devis" : "Télécharger le devis Excel") + (files.length > 1 ? " " + (i + 1) : "");
       return <Button key={quote.hash} type="button" variant="ghost" size={compact ? "icon-xs" : "xs"}
-        className="min-w-0 px-1 text-brand-blue" title={label + " · " + quote.name}
-        aria-label={label + " de " + supplier + " · " + quote.name}
+        className="min-w-0 px-1 text-brand-blue" title={label + " - " + quote.name}
+        aria-label={label + " de " + supplier + " - " + quote.name}
         onClick={() => {
           setFailed(false);
           if (pdf) setOpened(quote);

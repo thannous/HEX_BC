@@ -50,7 +50,7 @@ export function PlanInventory({ projectId, sets, version }: {
       <NativeSelect aria-label={label} className="w-full" value={value} onChange={event => change(event.target.value)}>
         <option value="">Choisir un plan</option>
         {files.map(file => <option key={file.id} value={file.id} disabled={file.id === other}>
-          {file.name} · {names.get(file.setId)}{file.revision ? " · indice " + file.revision : ""}
+          {file.name} - {names.get(file.setId)}{file.revision ? " - indice " + file.revision : ""}
         </option>)}
       </NativeSelect>
     </label>;
@@ -62,14 +62,14 @@ export function PlanInventory({ projectId, sets, version }: {
     </p>}
     <ul className="max-h-80 divide-y overflow-auto">
       {groups.map(({ plan, copies, conflict }) => <li key={plan.id} className="grid gap-1 py-2">
-        <strong className="break-all">{plan.name}{plan.revision && " · Indice " + plan.revision}</strong>
+        <strong className="break-all">{plan.name}{plan.revision && " - Indice " + plan.revision}</strong>
         {conflict ? <span className="text-warning">Rôles différents pour le même dessin.</span> :
-          plan.roles.map(role => <span key={role}>{plan.manual ? "Choix conservé" : "Proposition"} · {role}</span>)}
+          plan.roles.map(role => <span key={role}>{plan.manual ? "Choix conservé" : "Proposition"} - {role}</span>)}
         {(plan.uncertain || conflict) && <Link className="underline" href={`/dashboard/affaires/${projectId}?view=dossier#intake`}>Vérifier dans le dossier</Link>}
         {copies.length === 1 ? <span className="text-muted-foreground">{names.get(plan.setId)}</span> :
-          <Disclosure label={`${copies.length} provenances · même contenu vérifié`}>
-            {copies.map(copy => <p className="break-all" key={copy.id}>{names.get(copy.setId)} · {copy.name}
-              {conflict && " · " + copy.roles.join(" / ")}</p>)}
+          <Disclosure label={`${copies.length} provenances - même contenu vérifié`}>
+            {copies.map(copy => <p className="break-all" key={copy.id}>{names.get(copy.setId)} - {copy.name}
+              {conflict && " - " + copy.roles.join(" / ")}</p>)}
           </Disclosure>}
       </li>)}
     </ul>

@@ -17,13 +17,13 @@ describe("RowActionsMenu", () => {
       { label: "Supprimer", icon: null, destructive: true, onSelect: onDelete },
       { label: "Modifier", icon: null, onSelect: onEdit },
       false,
-      { label: "Voir l’article", icon: null, href: "/dashboard/products" },
+      { label: "Voir l'article", icon: null, href: "/dashboard/products" },
     ]} />);
 
     await user.click(screen.getByRole("button", { name: "Actions pour Dépôt Nord" }));
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Modifier", "Voir l’article", "Supprimer"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Modifier", "Voir l'article", "Supprimer"]);
     expect(screen.getByRole("separator")).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Voir l’article" })).toHaveAttribute("href", "/dashboard/products");
+    expect(screen.getByRole("menuitem", { name: "Voir l'article" })).toHaveAttribute("href", "/dashboard/products");
     await user.click(screen.getByRole("menuitem", { name: "Modifier" }));
     expect(onEdit).toHaveBeenCalledOnce();
     expect(onDelete).not.toHaveBeenCalled();
@@ -50,7 +50,7 @@ describe("PageActionsMenu", () => {
     const user = userEvent.setup({ delay: null });
     const onSelect = vi.fn();
     render(<PageActionsMenu label="Autres actions des suggestions" showText><DropdownMenuItem onSelect={onSelect}>Exporter</DropdownMenuItem></PageActionsMenu>);
-    const trigger = screen.getByRole("button", { name: "Plus · Autres actions des suggestions" });
+    const trigger = screen.getByRole("button", { name: "Plus - Autres actions des suggestions" });
     expect(trigger).toHaveTextContent("Plus");
     await user.click(trigger);
     await user.click(screen.getByRole("menuitem", { name: "Exporter" }));

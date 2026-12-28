@@ -106,7 +106,7 @@ function describe(c: Suggestion, data: Reperage) {
     .map((q, i) => Math.hypot(q.x - points[i].x, q.y - points[i].y) * pointsToMetres(1, scale ?? 0));
   const offsets = gaps.filter((g) => g > STRAIGHT_LIMIT_M);
   const extra = offsets.reduce((sum, g) => sum + g, 0);
-  const note = c.note ?? (offsets.length ? offsetCount(offsets.length) + " · " + offsets.length * 2 + " coudes" : "");
+  const note = c.note ?? (offsets.length ? offsetCount(offsets.length) + " - " + offsets.length * 2 + " coudes" : "");
   const done = marks.every((m) => m.same);
   const blocked =
     stale ||
@@ -205,8 +205,8 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
     let completed = 0;
     try {
       for (const { cal, levels } of sheets.values()) {
-        setStatus("Lecture " + ++completed + "/" + sheets.size + " · " + levels.map((l) => l.level).join(", "));
-        const sheetName = levels.map((l) => l.level).join(", ") + " · page " + cal.page;
+        setStatus("Lecture " + ++completed + "/" + sheets.size + " - " + levels.map((l) => l.level).join(", "));
+        const sheetName = levels.map((l) => l.level).join(", ") + " - page " + cal.page;
         let response: Response;
         try {
           response = await fetch("/api/affaires/" + project + "/takeoff/reperage/detect", {
@@ -220,7 +220,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
           });
         } catch (error) {
           if (task.signal.aborted) throw error;
-          notices.push(sheetName + " · lecture impossible : repérez à la main");
+          notices.push(sheetName + " - lecture impossible : repérez à la main");
           continue;
         }
         const body = await response.json().catch(() => null);
@@ -229,12 +229,12 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
             await reload();
             throw Error(body?.error?.message ?? "La rubrique a changé : relancez la détection.");
           }
-          notices.push(sheetName + " · lecture impossible : repérez à la main");
+          notices.push(sheetName + " - lecture impossible : repérez à la main");
           continue;
         }
         const parsed = detectionResult.safeParse(body?.data);
         if (!parsed.success) {
-          notices.push(sheetName + " · lecture impossible : repérez à la main");
+          notices.push(sheetName + " - lecture impossible : repérez à la main");
           continue;
         }
         const answer = parsed.data;
@@ -250,10 +250,10 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
           throw Error("Le repérage a changé entre-temps. Relancez la détection.");
         }
         if (answer.status === "scan")
-          notices.push(sheetName + " · plan scanné : détection impossible, repérez à la main");
+          notices.push(sheetName + " - plan scanné : détection impossible, repérez à la main");
         else if (answer.status === "drawn_letters")
-          notices.push(sheetName + " · texte non sélectionnable : étiquettes non lues, repérez à la main");
-        else if (!answer.candidates.length) notices.push(sheetName + " · aucun passage détecté");
+          notices.push(sheetName + " - texte non sélectionnable : étiquettes non lues, repérez à la main");
+        else if (!answer.candidates.length) notices.push(sheetName + " - aucun passage détecté");
         for (const l of levels)
           for (const candidate of answer.candidates) passages.push({ ...candidate, level: l, calage: cal });
       }
@@ -276,7 +276,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
           ...notices,
         ]
           .filter(Boolean)
-          .join(" · "),
+          .join(" - "),
       );
     } catch (error) {
       setStatus(task.signal.aborted ? "Détection annulée." : "Détection interrompue.");
@@ -425,7 +425,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
       </div>
       <p role="status">
         {status}
-        {!ref.frame_denominator && " · échelle inconnue : passages présentés niveau par niveau"}
+        {!ref.frame_denominator && " - échelle inconnue : passages présentés niveau par niveau"}
       </p>
       {singles > 0 && (
         <label className="block">
@@ -495,16 +495,16 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                           {c.passages[0].level.level}
                           {c.passages.length > 1 && " → " + c.passages.at(-1)!.level.level}
                           {[...new Set(c.passages.map((p) => p.diameter).filter(Boolean))]
-                            .map((d) => " · " + d)
+                            .map((d) => " - " + d)
                             .join("")}
-                          {offsets.length > 0 && " · " + offsetCount(offsets.length)}
+                          {offsets.length > 0 && " - " + offsetCount(offsets.length)}
                         </div>
                         {c.passages.length === 1 && (
                           <div>Un seul niveau : pas de tronçon, diamètre à saisir dans la rubrique.</div>
                         )}
                         {stale && <div>Calage modifié : relancez la détection.</div>}
                         {vertical && <div>Correspond à {name} de la rubrique</div>}
-                        {c.ambiguous && <div>Plusieurs voisins possibles · vérifier le numéro</div>}
+                        {c.ambiguous && <div>Plusieurs voisins possibles - vérifier le numéro</div>}
                         <label>
                           Nature{" "}
                           <Input
@@ -541,13 +541,13 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                       <td>
                         {c.passages.map((p, i) => (
                           <div key={p.level.id}>
-                            {p.level.level} · {p.kind === "ring" ? "Anneau et croisillon" : "Flèche"}
-                            {p.label && " · " + p.label}
-                            {p.warning && " · " + p.warning}
-                            {i > 0 && " · " + Math.round(gaps[i - 1] * 100) + " cm"}
+                            {p.level.level} - {p.kind === "ring" ? "Anneau et croisillon" : "Flèche"}
+                            {p.label && " - " + p.label}
+                            {p.warning && " - " + p.warning}
+                            {i > 0 && " - " + Math.round(gaps[i - 1] * 100) + " cm"}
                             {marks[i].same
-                              ? " · déjà repérée"
-                              : marks[i].other && " · déjà repérée par " + marks[i].other}
+                              ? " - déjà repérée"
+                              : marks[i].other && " - déjà repérée par " + marks[i].other}
                           </div>
                         ))}
                         {offsets.length > 0 && (
@@ -557,7 +557,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                               minimumFractionDigits: 2,
                               maximumFractionDigits: 2,
                             })}{" "}
-                            m à vol d’oiseau)
+                            m à vol d&apos;oiseau)
                             <Input
                               size="sm"
                               aria-label="Note du dévoiement"

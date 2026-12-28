@@ -42,7 +42,7 @@ describe("a correction the page applies to its draft", () => {
     const { kept: after, applied } = applyMaterialCorrection(handled, correction([eight]), card);
     expect(applied).toBe(true);
     expect(shown(after)).toEqual([before[0], { ...before[1], quantity: "8", was: "6", quantityDoubt: false }, before[2]]);
-    expect(after.correction).toEqual({ message: "Correction appliquée — ligne 2 : quantité 8.", modified: [1], added: [], applied: true });
+    expect(after.correction).toEqual({ message: "Correction appliquée - ligne 2 : quantité 8.", modified: [1], added: [], applied: true });
     expect(after.form.urgent).toBe(true);
     expect(after.corrections).toBe(1);
   });
@@ -58,7 +58,7 @@ describe("a correction the page applies to its draft", () => {
     expect(after.nextId).toBe(4);
     expect(after.form).toMatchObject({ urgent: false, neededOn: "2026-12-04", technicianId: "6d1f0000-0000-4000-8000-000000000002" });
     expect(after.correction).toEqual({
-      message: "Correction appliquée — ligne ajoutée : Té cuivre · ligne 2 retirée : Vanne à sphère · urgent : non · nécessaire le : 04/12/2026 · technicien changé.",
+      message: "Correction appliquée - ligne ajoutée : Té cuivre - ligne 2 retirée : Vanne à sphère - urgent : non - nécessaire le : 04/12/2026 - technicien changé.",
       modified: [], added: [3], applied: true,
     });
   });
@@ -91,7 +91,7 @@ describe("a correction the page applies to its draft", () => {
     ];
     for (const [why, draft, target, reason] of cases) {
       const { kept: after, applied } = applyMaterialCorrection(draft, correction([eight]), target);
-      expect({ why, applied, rows: after.form, said: after.correction?.message.startsWith("Rien n’a changé : ") && after.correction.message.includes(reason) })
+      expect({ why, applied, rows: after.form, said: after.correction?.message.startsWith("Rien n'a changé : ") && after.correction.message.includes(reason) })
         .toEqual({ why, applied: false, rows: draft.form, said: true });
     }
   });
@@ -102,7 +102,7 @@ describe("a correction the page applies to its draft", () => {
     expect(refused.applied).toBe(false);
     expect(refused.kept.form).toBe(editing.form);
     expect(refused.kept.current).toBe(1);
-    expect(refused.kept.correction?.message).toBe("Rien n’a changé : la ligne 2 est ouverte en modification. Refermez-la, puis redites la correction.");
+    expect(refused.kept.correction?.message).toBe("Rien n'a changé : la ligne 2 est ouverte en modification. Refermez-la, puis redites la correction.");
     // Adding a line leaves the line being edited open as it is.
     const added = applyMaterialCorrection(editing, correction([
       { type: "add", line: { productType: "Té", quantity: 1, unit: null, dimension: null, check: { quantity: "found", dimension: "none" } } },
@@ -110,7 +110,7 @@ describe("a correction the page applies to its draft", () => {
     expect(added).toMatchObject({ applied: true, kept: { current: 1 } });
 
     const twice = applyMaterialCorrection(kept, correction([eight, { type: "remove", lineId: 1 }]), card);
-    expect(twice.kept.correction?.message).toBe("Rien n’a changé : la correction vise deux fois la ligne 2.");
+    expect(twice.kept.correction?.message).toBe("Rien n'a changé : la correction vise deux fois la ligne 2.");
     expect(twice.kept.form).toBe(kept.form);
   });
 
@@ -121,7 +121,7 @@ describe("a correction the page applies to its draft", () => {
     expect(fuller.form.rows).toHaveLength(43);
     const past = applyMaterialCorrection(fuller, { ...correction(Array.from({ length: 8 }, () => add)), seen: draftView(CARD, fuller.form) }, card);
     expect(past.applied).toBe(false);
-    expect(past.kept.correction?.message).toBe("Rien n’a changé : une demande compte au plus 50 lignes.");
+    expect(past.kept.correction?.message).toBe("Rien n'a changé : une demande compte au plus 50 lignes.");
 
     // Asked from the same view, the second correction after a quantity change applies on top; after a removal, nothing.
     const first = applyMaterialCorrection(kept, correction([eight]), card).kept;

@@ -192,7 +192,7 @@ function ValidationHint({ field }: Readonly<{ field: ProductValidationField }>) 
       className="flex items-center gap-1 text-xs font-medium text-warning"
     >
       <AlertTriangleIcon aria-hidden="true" className="size-3.5 shrink-0" />
-      À renseigner{" "}<span className="sr-only">pour valider l’article.</span>
+      À renseigner{" "}<span className="sr-only">pour valider l&apos;article.</span>
     </p>
   );
 }
@@ -294,7 +294,7 @@ export function ProductFormModal({
   });
 
   const title = useMemo(
-    () => (isEditing ? "Modifier l’article" : "Ajouter un article"),
+    () => (isEditing ? "Modifier l'article" : "Ajouter un article"),
     [isEditing],
   );
 
@@ -398,7 +398,7 @@ export function ProductFormModal({
             {isDraft ? (
               <Alert variant="warning" id={DRAFT_STATUS_ID}>
                 <p className="font-semibold">
-                  Brouillon : absent des chiffrages tant qu’il n’est pas validé.
+                  Brouillon : absent des chiffrages tant qu&apos;il n&apos;est pas validé.
                 </p>
                 <p className="mt-1">
                   {missingForValidation.length > 0
@@ -426,8 +426,8 @@ export function ProductFormModal({
                   {hasReferenceHint ? (
                     <FieldDescription id="product-reference-hint" className="text-xs">
                       {referenceLocked
-                        ? "Figée : devis, demandes et commandes s’y rattachent."
-                        : "L’ancienne référence ne retrouvera plus cet article. Changez-la seulement pour corriger une erreur."}
+                        ? "Figée : devis, demandes et commandes s'y rattachent."
+                        : "L'ancienne référence ne retrouvera plus cet article. Changez-la seulement pour corriger une erreur."}
                     </FieldDescription>
                   ) : null}
                   {referenceLocked && canChangeReference ? (
@@ -505,8 +505,8 @@ export function ProductFormModal({
                   {supplyTypeOptions.length === 0 ? (
                     <FieldDescription id="product-supply-type-empty-hint" className="text-xs">
                       {canCreateSupplyType
-                        ? "Aucune famille n’existe encore."
-                        : "Aucune famille n’existe encore : un administrateur peut en créer une."}
+                        ? "Aucune famille n'existe encore."
+                        : "Aucune famille n'existe encore : un administrateur peut en créer une."}
                     </FieldDescription>
                   ) : null}
                   {blocksValidation("supply_type_id") ? (
@@ -631,7 +631,7 @@ export function ProductFormModal({
             <fieldset>
               <legend className="text-sm font-semibold text-foreground">Pose</legend>
               <p id="product-laying-hint" className="mt-1 text-xs text-muted-foreground">
-                Repris par les lignes d’ouvrage liées à l’article, modifiables ensuite.
+                Repris par les lignes d&apos;ouvrage liées à l&apos;article, modifiables ensuite.
               </p>
 
               <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -649,7 +649,7 @@ export function ProductFormModal({
                 </div>
 
                 <div className="flex min-w-0 flex-col gap-2">
-                  <FieldLabel htmlFor="product-labor-role">Rôle de main-d’œuvre</FieldLabel>
+                  <FieldLabel htmlFor="product-labor-role">Rôle de main-d&apos;œuvre</FieldLabel>
                   <NativeSelect
                     id="product-labor-role"
                     aria-describedby="product-laying-hint"
@@ -723,7 +723,7 @@ export function ProductFormModal({
                   <FieldLabel htmlFor="product-dimensions">Dimensions</FieldLabel>
                   <Input
                     id="product-dimensions"
-                    placeholder="Ex. DN50 · 60,3 × 2"
+                    placeholder="Ex. DN50 - 60,3 × 2"
                     value={form.dimensions}
                     onChange={(event) => setField("dimensions", event.target.value)}
                   />
@@ -798,7 +798,7 @@ export function ProductFormModal({
               </>
             ) : (
               <Button type="submit" size="lg" loading={isSaving}>
-                {isEditing ? "Enregistrer" : "Ajouter l’article"}
+                {isEditing ? "Enregistrer" : "Ajouter l'article"}
               </Button>
             )}
           </DialogFooter>

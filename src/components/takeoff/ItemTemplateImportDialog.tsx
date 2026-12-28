@@ -42,7 +42,7 @@ const fill = fillPlaceholders;
 /** The rows that may hold the headings: the first 30 that are not empty and the one chosen, each named by its cells. */
 function headingCandidates(sheet: ItemTemplateSheet, current: number, empty: string) {
   return sheet.matrix.flatMap((cells, index) => {
-    const text = cells.map((cell) => cell.trim()).filter(Boolean).join(" · ");
+    const text = cells.map((cell) => cell.trim()).filter(Boolean).join(" - ");
     return (index < 30 && text) || index === current
       ? [{ row: sheet.firstRow + index, text: Array.from(text || empty).slice(0, 60).join("") }] : [];
   });
@@ -122,7 +122,7 @@ function ColumnMapping({ columns, examples, onAssign, disabled }: {
               </NativeSelect>
             </td>
             <td className="whitespace-normal text-muted-foreground">
-              {examples.map((row) => row[column.index] ?? "").filter(Boolean).slice(0, EXAMPLES).join(" · ") || "—"}
+              {examples.map((row) => row[column.index] ?? "").filter(Boolean).slice(0, EXAMPLES).join(" - ") || "-"}
             </td>
           </tr>;
         })}
@@ -225,7 +225,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
         chooseLayout(content.sheet, itemTemplateHeaderRowIndex(content.sheet.matrix));
       }
     } catch {
-      if (read === reads.current) setRefusal(uiText("Ce fichier n’a pas pu être lu. Réessayez, ou exportez-le de nouveau."));
+      if (read === reads.current) setRefusal(uiText("Ce fichier n'a pas pu être lu. Réessayez, ou exportez-le de nouveau."));
     } finally {
       if (read === reads.current) setReading(false);
     }
@@ -248,7 +248,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
   }
 
   const footerNote = reading ? uiText("Lecture du fichier…")
-    : !loaded ? uiText("Rien n’est envoyé : les postes remplissent l’éditeur, à vérifier puis à enregistrer.")
+    : !loaded ? uiText("Rien n'est envoyé : les postes remplissent l'éditeur, à vérifier puis à enregistrer.")
       : result && "refusal" in result.merged ? <TaskReason kind="blocking">{result.merged.refusal}</TaskReason>
         : merged ? <UiText values={{ added: merged.added, updated: merged.updated, removed: merged.removed }} value={merged.added > 1
           ? merged.removed > 1 ? "{added} postes ajoutés, {updated} mis à jour, {removed} retirés."
@@ -264,7 +264,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
       Importer un fichier
     </DialogTrigger>
     <TaskDialogContent title={uiText("Importer un fichier")}
-      meta={<DialogDescription className="m-0">Un fichier Excel (.xlsx), CSV ou JSON exporté d’un gabarit.</DialogDescription>}
+      meta={<DialogDescription className="m-0">Un fichier Excel (.xlsx), CSV ou JSON exporté d&apos;un gabarit.</DialogDescription>}
       bodyLabel={uiText("Fichier à importer")}
       footerNoteId={`${ids}-note`}
       footerNote={footerNote}
@@ -312,7 +312,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
                   const { downloadItemTemplateSkeleton } = await import("@/lib/takeoff/item-template-example");
                   await downloadItemTemplateSkeleton();
                 } catch {
-                  setExampleError(uiText("Le fichier à remplir n’a pas pu être préparé. Réessayez."));
+                  setExampleError(uiText("Le fichier à remplir n'a pas pu être préparé. Réessayez."));
                 }
               }}>
               Télécharger le fichier à remplir (.xlsx)
@@ -356,7 +356,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
             {sheet.truncatedColumns && <UiText after=" " values={{ count: COUNT_FORMAT.format(ITEM_TEMPLATE_SHEET_COLUMNS) }}
               value="Le fichier va au-delà de {count} colonnes : seules les {count} premières ont été lues." />}
             {loaded.content.omitted > 0 && <UiText values={{ count: loaded.content.omitted }} value={loaded.content.omitted > 1
-              ? "{count} autres feuilles du classeur ne sont pas proposées." : "{count} autre feuille du classeur n’est pas proposée."} />}
+              ? "{count} autres feuilles du classeur ne sont pas proposées." : "{count} autre feuille du classeur n'est pas proposée."} />}
           </p>}
           <TaskSection id={`${ids}-columns`} title={uiText("Colonnes")} count={fill(columns.filter((column) => column.role).length > 1 ? uiText("{count} reprises") : uiText("{count} reprise"),
             { count: columns.filter((column) => column.role).length })}>
@@ -373,15 +373,15 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
 
         {result && <>
           <fieldset>
-            <legend className="mb-2 text-xs font-semibold text-foreground">Postes de l’éditeur</legend>
+            <legend className="mb-2 text-xs font-semibold text-foreground">Postes de l&apos;éditeur</legend>
             {/* Each label and help is a literal of UiText: the catalogue reads them, the member reads them in their language. */}
             {([["add", <UiText key="label" value="Ajouter aux postes" />,
-              <UiText key="help" value="Les postes de l’éditeur sont gardés ; ceux déjà présents sont mis à jour." />],
+              <UiText key="help" value="Les postes de l'éditeur sont gardés ; ceux déjà présents sont mis à jour." />],
               ["replace", <UiText key="label" value="Remplacer les postes" />,
                 <UiText key="help" value={result.read.errors.length
                   ? "Indisponible : les postes des lignes en erreur seraient retirés du gabarit. Corrigez le fichier ou ajoutez les postes lus."
                   : result.incomplete
-                    ? "Indisponible : le fichier n’a peut-être pas été lu en entier, des postes seraient retirés. Ajoutez les postes lus ou réduisez le fichier."
+                    ? "Indisponible : le fichier n'a peut-être pas été lu en entier, des postes seraient retirés. Ajoutez les postes lus ou réduisez le fichier."
                     : "Seuls les postes du fichier restent dans le gabarit."} />]] as const)
               .map(([value, label, help]) => <label key={value}
                 className="flex min-h-11 cursor-pointer items-start gap-2 border-t border-border-subtle py-2 has-disabled:cursor-not-allowed has-disabled:opacity-60">
@@ -404,7 +404,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
               value={result.read.unfiled! > 1 ? "{count} postes sans famille rangés dans « {family} »." : "{count} poste sans famille rangé dans « {family} »."} />}
             {/* The bases that go into the editor: a line the editor already holds keeps its own base where the file has none. */}
             {deducedBases > 0 && <UiText before=" " values={{ count: deducedBases }}
-              value={deducedBases > 1 ? "Base de mesure déduite de l’unité pour {count} postes." : "Base de mesure déduite de l’unité pour {count} poste."} />}
+              value={deducedBases > 1 ? "Base de mesure déduite de l'unité pour {count} postes." : "Base de mesure déduite de l'unité pour {count} poste."} />}
           </p>
           <NoteList id={`${ids}-errors`} title={uiText("Lignes non reprises")} notes={result.read.errors} />
           <NoteList id={`${ids}-collapsed`} title={uiText("Doublons regroupés")} notes={result.read.collapsed} />

@@ -276,13 +276,13 @@ describe("EstimateEditorTable integration", () => {
       const row = document.querySelector('[data-estimate-item-id="pose"]')!;
       expect(screen.getByLabelText("Prix de vente unitaire HT pour Pose")).toHaveValue("-");
       expect(row.querySelector('[data-estimate-column="total_price"]')).toHaveTextContent(/^-$/);
-      if (!laborSplit) expect(screen.getByLabelText("Heures de main-d’œuvre totales pour Pose")).toHaveTextContent(/^-$/);
+      if (!laborSplit) expect(screen.getByLabelText("Heures de main-d'œuvre totales pour Pose")).toHaveTextContent(/^-$/);
       const section = document.querySelector(".estimate-row--section")!;
       expect(section).toHaveTextContent(/FO -/);
       expect(section).toHaveTextContent(laborSplit ? /MO ch\. -/ : /MO -/);
       expect(section.querySelector('[data-estimate-column="total_price"]')).toHaveTextContent(/^HT -$/);
       expect(section.querySelector('[data-estimate-column="total_price"]')).toHaveAttribute("title", "TTC -");
-      expect(screen.getByLabelText("Répartition du total HT")).toHaveTextContent("Fournitures-Main d’œuvre-");
+      expect(screen.getByLabelText("Répartition du total HT")).toHaveTextContent("Fournitures-Main d'œuvre-");
       for (const part of [section, screen.getByTestId("estimate-editor-table-footer"), screen.getByTestId("estimate-editor-totals-footer")]) {
         expect(part.textContent).not.toMatch(/\d,\d\d/);
       }
@@ -327,7 +327,7 @@ describe("EstimateEditorTable integration", () => {
     }));
     const { onPatchItem } = renderEstimateEditorTable({ items, laborSplit: false });
     expect(screen.queryByTestId("estimate-column-resize-h_mo_majoration")).toBeNull();
-    expect(screen.queryByLabelText(/Majoration de main-d’œuvre/)).toBeNull();
+    expect(screen.queryByLabelText(/Majoration de main-d'œuvre/)).toBeNull();
     const details = (i: number) => screen.getByRole("button", { name: "Details de la ligne Pose " + i });
     expect(details(0)).not.toHaveTextContent("Maj. MO");
     expect(details(1)).not.toHaveTextContent("Maj. MO");
@@ -398,7 +398,7 @@ describe("EstimateEditorTable integration", () => {
     const line = createItem({ id: "pose", title: "Pose", item_type: "line",
       h_mo: 1, k_mo: 1.2, k_mo_chantier: 1, h_mo_chantier: 0 });
     const { onPatchItem } = renderEstimateEditorTable({ items: [line], laborSplit: true });
-    const coefficient = screen.getByLabelText("Coefficient de main-d’œuvre pour Pose");
+    const coefficient = screen.getByLabelText("Coefficient de main-d'œuvre pour Pose");
     await user.clear(coefficient);
     await user.type(coefficient, "1,25");
     const display = screen.getByTestId("estimate-editor-display-button");
@@ -522,11 +522,11 @@ describe("EstimateEditorTable integration", () => {
 
   it.each([
     ["Quantité", "quantity", "=10/3", 3.333, false, false],
-    ["Prix d’achat unitaire HT", "unit_price_ht_cents", "=24*3+1", 7300, false, true],
-    ["Heures de main-d’œuvre", "h_mo", "=2/3", 0.667, false, false],
-    ["Heures de main-d’œuvre par unité", "h_mo_per_unit", "=1/3", 0.3333, false, true],
-    ["Heures de main-d’œuvre sur chantier par unité", "h_mo_chantier_per_unit", "=0,27+0,2", 0.47, true, true],
-    ["Heures de main-d’œuvre en atelier par unité", "h_mo_atelier_per_unit", "=3/4", 0.75, true, true],
+    ["Prix d'achat unitaire HT", "unit_price_ht_cents", "=24*3+1", 7300, false, true],
+    ["Heures de main-d'œuvre", "h_mo", "=2/3", 0.667, false, false],
+    ["Heures de main-d'œuvre par unité", "h_mo_per_unit", "=1/3", 0.3333, false, true],
+    ["Heures de main-d'œuvre sur chantier par unité", "h_mo_chantier_per_unit", "=0,27+0,2", 0.47, true, true],
+    ["Heures de main-d'œuvre en atelier par unité", "h_mo_atelier_per_unit", "=3/4", 0.75, true, true],
   ] as const)("reprend %s au double-clic après réouverture, annule et remplace la formule", async (label, field, raw, result, split, v3) => {
     rowMode.real = true;
     const user = userEvent.setup();
@@ -628,7 +628,7 @@ describe("EstimateEditorTable integration", () => {
     const user = userEvent.setup();
     const line = createItem({ id: "loc", title: "Location", quantity: 2, unit_price_ht_cents: 4700 });
     const { onPatchItem, rerenderItems } = renderEstimateEditorTable({ items: [line], laborSplit: true });
-    const price = screen.getByLabelText("Prix d’achat unitaire HT pour Location");
+    const price = screen.getByLabelText("Prix d'achat unitaire HT pour Location");
     await user.click(price.closest<HTMLElement>("[data-cell-id]")!);
     await user.keyboard("=48*20*3+165");
     expect(price).toHaveValue("=48*20*3+165");
@@ -645,7 +645,7 @@ describe("EstimateEditorTable integration", () => {
     const user = userEvent.setup();
     const line = createItem({ id: "tube", title: "Tube", unit_price_ht_cents: 1250 });
     const { onPatchItem } = renderEstimateEditorTable({ items: [line] });
-    const price = screen.getByLabelText("Prix d’achat unitaire HT pour Tube");
+    const price = screen.getByLabelText("Prix d'achat unitaire HT pour Tube");
     const cell = price.closest<HTMLElement>("[data-cell-id]")!;
     await user.dblClick(cell);
     await user.clear(price);
@@ -666,7 +666,7 @@ describe("EstimateEditorTable integration", () => {
     const user = userEvent.setup();
     const line = createItem({ id: "loc", title: "Location", unit_price_ht_cents: 4700 });
     const { onPatchItem } = renderEstimateEditorTable({ items: [line] });
-    const price = screen.getByLabelText("Prix d’achat unitaire HT pour Location");
+    const price = screen.getByLabelText("Prix d'achat unitaire HT pour Location");
     const cell = price.closest<HTMLElement>("[data-cell-id]")!;
     await user.click(cell);
     await user.keyboard("=48*{Tab}");
@@ -687,7 +687,7 @@ describe("EstimateEditorTable integration", () => {
       createItem({ id: "neuve", title: "Ligne neuve", unit_price_ht_cents: 0, position: 0 }),
       createItem({ id: "chiffree", title: "Ligne chiffrée", unit_price_ht_cents: 1250, position: 1 }),
     ] });
-    const price = (title: string) => screen.getByRole("textbox", { name: `Prix d’achat unitaire HT pour ${title}` });
+    const price = (title: string) => screen.getByRole("textbox", { name: `Prix d'achat unitaire HT pour ${title}` });
     const cellOf = (title: string) => price(title).closest<HTMLElement>("[data-cell-id]")!;
 
     await user.dblClick(cellOf("Ligne neuve"));
@@ -705,7 +705,7 @@ describe("EstimateEditorTable integration", () => {
   // when the member chose another order. In « Complet » the supplier sits with the supply columns, before the labour ones.
   it.each([
     ["Complet", "full", false],
-    ["Complet, la main-d’œuvre éclatée", "full", true],
+    ["Complet, la main-d'œuvre éclatée", "full", true],
     ["Standard", "standard", false],
   ])("orders the header of « %s » as the grid orders its columns", (_label, preset, laborSplit) => {
     localStorage.setItem("est-col-vis:user-1", preset);

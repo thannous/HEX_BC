@@ -87,7 +87,7 @@ function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
           <ul className="flex flex-wrap gap-2">
             {hand.otherPages.map(({ page, count }) => (
               <li key={page}><Button size="xs" variant="outline" className={touch} onClick={() => hand.showPage(page)}>
-                <UiText value={count > 1 ? "Page {page} · {count} tracés" : "Page {page} · {count} tracé"} values={{ page, count }} />
+                <UiText value={count > 1 ? "Page {page} - {count} tracés" : "Page {page} - {count} tracé"} values={{ page, count }} />
               </Button></li>
             ))}
           </ul>
@@ -123,19 +123,19 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
       </h3>
       {views?.missing.map((view) => (
         <div key={view.index} className="flex flex-wrap items-center gap-2 text-sm">
-          <span>{view.title} · sans échelle</span>
+          <span>{view.title} - sans échelle</span>
           {mayPose && !pointed ? (
             <Button size="xs" variant="outline" className="min-h-11 min-w-11" disabled={hand.busy}
-              aria-label={`Poser l’échelle de « ${view.title} »`} onClick={() => hand.poseScale(view)}>Poser l’échelle</Button>
+              aria-label={`Poser l'échelle de « ${view.title} »`} onClick={() => hand.poseScale(view)}>Poser l&apos;échelle</Button>
           ) : null}
         </div>
       ))}
-      {!offer ? <p className="text-sm text-muted-foreground">Le plan n’est pas encore affiché.</p>
+      {!offer ? <p className="text-sm text-muted-foreground">Le plan n&apos;est pas encore affiché.</p>
         : offer.kind === "unknown" ? (
           <div className="flex flex-col gap-2">
             <p className="text-sm" data-testid="mesures-main-echelle">{uiText(SAY.scaleUnknown)}</p>
             {mayPose && !pointed ? (
-              <Button size="xs" variant="outline" className={cn("self-start", touch)} onClick={() => hand.setTool("scale")}>Poser l’échelle</Button>
+              <Button size="xs" variant="outline" className={cn("self-start", touch)} onClick={() => hand.setTool("scale")}>Poser l&apos;échelle</Button>
             ) : null}
           </div>
         ) : offer.kind === "own" ? <p className="text-sm" data-testid="mesures-main-echelle"><UiText value="Échelle : {scale}" values={{ scale: offer.label }} /></p>
@@ -170,12 +170,12 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
         <Dialog open onOpenChange={(open) => { if (!open) setClearing(false); }}>
           <DialogContent size="sm">
             <DialogHeader>
-              <DialogTitle>Retirer l’échelle posée à la main</DialogTitle>
+              <DialogTitle>Retirer l&apos;échelle posée à la main</DialogTitle>
               <DialogDescription>{uiText(SAY.clearScale)}</DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <DialogClose render={<Button variant="outline" className={touch} />}>Annuler</DialogClose>
-              <Button variant="danger" className={touch} onClick={() => { hand.clearScale(); setClearing(false); }}>Retirer l’échelle</Button>
+              <Button variant="danger" className={touch} onClick={() => { hand.clearScale(); setClearing(false); }}>Retirer l&apos;échelle</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -183,7 +183,7 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
       {hand.tool === "scale" ? <p className="text-xs text-foreground-secondary">{uiText(hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp)}</p> : null}
       {/* Typed in the stroke card, where the member works, when one is shown; here otherwise. */}
       {pointed && mayPose ? (hand.scaleEntryInCard
-        ? <p className="text-xs text-foreground-secondary" data-testid="mesures-main-cote-ailleurs">{uiText("Saisissez sa longueur réelle dans la barre de l’outil.")}</p>
+        ? <p className="text-xs text-foreground-secondary" data-testid="mesures-main-cote-ailleurs">{uiText("Saisissez sa longueur réelle dans la barre de l'outil.")}</p>
         : <HandScaleLengthForm hand={hand} />) : null}
     </section>
   );
@@ -219,8 +219,8 @@ const TracesSection = memo(function TracesSection(hand: Pick<HandMeasuresContext
                       onClick={() => hand.select(chosen ? null : trace.id)}>{index + 1}</Button>
                   </th>
                   <td data-figure="" className="typo-data">{trace.value && !("refused" in trace.value) ? formatPlanTraceValue(trace.value) : "Sans échelle"}</td>
-                  <td className="whitespace-normal">{origins[trace.origin]}{trace.author ? ` · ${trace.author}` : ""}
-                    {trace.counted ? "" : ` · ${uiText("hors total")}`}</td>
+                  <td className="whitespace-normal">{origins[trace.origin]}{trace.author ? ` - ${trace.author}` : ""}
+                    {trace.counted ? "" : ` - ${uiText("hors total")}`}</td>
                   <td>{hand.canEdit ? <Button size="xs" variant="outline" className={touch} disabled={hand.busy}
                     onClick={() => hand.askRemove(trace.id)} aria-label={uiFill(uiText("Retirer le tracé {number}"), { number: index + 1 })}>
                     Retirer</Button> : null}</td>
@@ -231,8 +231,8 @@ const TracesSection = memo(function TracesSection(hand: Pick<HandMeasuresContext
                       {view ? <span>« {view.title} » est sans échelle.</span> : views ? <span>{refused}</span> : null}
                       {mayPose ? (
                         <Button size="xs" variant="outline" className="min-h-11 min-w-11" disabled={hand.busy}
-                          aria-label={`Poser l’échelle du tracé ${index + 1}${view ? ` dans « ${view.title} »` : ""}`}
-                          onClick={() => hand.poseScale(view)}>Poser l’échelle</Button>
+                          aria-label={`Poser l'échelle du tracé ${index + 1}${view ? ` dans « ${view.title} »` : ""}`}
+                          onClick={() => hand.poseScale(view)}>Poser l&apos;échelle</Button>
                       ) : null}
                     </div>
                   </td></tr>

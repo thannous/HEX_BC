@@ -2767,7 +2767,7 @@ describe("what the free extraction hands its reader", () => {
     expect(snapshots[0]).toMatchObject({ dialogue: { questions: [{ question: "Quelle variante retenir ?", zone: "Trémie" }] } });
     expect(JSON.stringify(mock.state.takeoffItems)).not.toContain("Quelle variante retenir ?");
     expect(snapshots).toMatchObject([{ rows: [{ suggestion: key, stage: "first" }] },
-      { rows: [{ suggestion: key, stage: "controlled", quantity: 12, note: "Écart au contrôle · 14 ml" }] }]);
+      { rows: [{ suggestion: key, stage: "controlled", quantity: 12, note: "Écart au contrôle - 14 ml" }] }]);
     expect(mock.state.takeoffItems[0].metadata).toMatchObject({ category: "Tuyauterie", outline_section: key });
   });
 

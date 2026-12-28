@@ -240,7 +240,7 @@ function SourceItem({ source }: { source: TakeoffPriceSuggestionSource }) {
       <p className="mt-1 text-xs text-muted-foreground">
         {source.source_ref}
         {source.confidence_score !== null
-          ? ` · Confiance ${formatPercent(source.confidence_score * 100, 0)}`
+          ? ` - Confiance ${formatPercent(source.confidence_score * 100, 0)}`
           : ""}
       </p>
     </article>
@@ -574,7 +574,7 @@ function PriceSuggestionPanelContent({
           {isReadBlocked ? (
             <Alert variant="warning">
               <AlertTitle>Confirmation à vérifier</AlertTitle>
-              <AlertDescription>{state.message} Les actions restent bloquées jusqu’à la vérification de la suggestion.</AlertDescription>
+              <AlertDescription>{state.message} Les actions restent bloquées jusqu&apos;à la vérification de la suggestion.</AlertDescription>
               <Button variant="outline" size="sm" className="mt-4"
                 loading={state.kind === "recovering"}
                 onClick={() => void handleRecoverRead()}>
@@ -700,7 +700,7 @@ function PriceSuggestionPanelContent({
                 <p className="mt-1 text-xs text-muted-foreground">
                   {suggestion.candidate_count} source{suggestion.candidate_count > 1 ? "s" : ""}
                   {suggestion.outlier_count > 0
-                    ? ` · ${suggestion.outlier_count} valeur${suggestion.outlier_count > 1 ? "s" : ""} aberrante${suggestion.outlier_count > 1 ? "s" : ""} signalée${suggestion.outlier_count > 1 ? "s" : ""}`
+                    ? ` - ${suggestion.outlier_count} valeur${suggestion.outlier_count > 1 ? "s" : ""} aberrante${suggestion.outlier_count > 1 ? "s" : ""} signalée${suggestion.outlier_count > 1 ? "s" : ""}`
                     : ""}
                 </p>
               </div>

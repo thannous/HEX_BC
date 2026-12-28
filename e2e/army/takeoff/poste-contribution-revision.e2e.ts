@@ -157,8 +157,8 @@ describe("Correction d’un apport de plan au devis", () => {
       await screen.getByRole("button", "Page 2 vérifiée", { exact: true }).click();
       await screen.getByRole("button", "Enregistrer (2)").click();
       const expectQuantities = async (container: typeof detail) => {
-        await expect(container.getByRole("group", "Déjà envoyé · V1", { exact: true })).toContainText("3 u · comptage vérifié");
-        await expect(container.getByRole("group", "Correction à confirmer", { exact: true })).toContainText("2 u · comptage vérifié");
+        await expect(container.getByRole("group", "Déjà envoyé - V1", { exact: true })).toContainText("3 u - comptage vérifié");
+        await expect(container.getByRole("group", "Correction à confirmer", { exact: true })).toContainText("2 u - comptage vérifié");
       };
       // « Repères du poste » and « Apport au devis » share the zone of tabs: the contribution is shown again, in front.
       await showContribution(screen);
@@ -296,7 +296,7 @@ describe("Correction d’un apport de plan au devis", () => {
 
 describe("Ajout d’un poste à un envoi", () => {
   test(
-    "POSTE-REVISION02 inclut l’hypothèse, refuse la précision excessive et rejoue le reçu après émission",
+    "POSTE-REVISION02 inclut l'hypothèse, refuse la précision excessive et rejoue le reçu après émission",
     {
       session: "army",
       trace: "off",
@@ -362,7 +362,7 @@ describe("Ajout d’un poste à un envoi", () => {
       const include = async (amount: string) => {
         const panel = await showItem();
         await expect(panel).toContainText("Cette hypothèse attend votre décision.");
-        await panel.getByRole("button", "Inclure l’hypothèse du plan").click();
+        await panel.getByRole("button", "Inclure l'hypothèse du plan").click();
         const entry = panel.getByRole("button", `Conserver la saisie du plan (${amount} u)`, { exact: true });
         await expect(entry).toBeEnabled();
         await entry.click();

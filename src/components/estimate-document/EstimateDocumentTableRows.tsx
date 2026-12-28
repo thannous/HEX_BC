@@ -102,7 +102,7 @@ export function estimateDocumentRowText({
       depth,
       title: isPoseOnlyLine(item) ? poseOnlyDesignation(title) : title,
       quantity: item.quantity !== null && Number.isFinite(item.quantity) ? QUANTITY_FORMAT.format(item.quantity) : "-",
-      unit: offerText(v3 ? v3.unitLabel ?? "-" : item.description?.trim() || "-"),
+      unit: v3 ? v3.unitLabel ?? "-" : item.description?.trim() || "-",
       prices: layout.priceMode === "unit_and_total"
         ? [amount(lineUnitPriceHtById[item.id] ?? item.pu_ht_cents ?? 0)]
         : layout.priceMode === "fo_mo_and_total"

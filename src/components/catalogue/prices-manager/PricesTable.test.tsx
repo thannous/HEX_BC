@@ -79,7 +79,7 @@ describe("PricesTable", () => {
     render(<Harness />);
     const row = screen.getAllByRole("row")[1]!;
     expect(row).toHaveTextContent("dès 10 barre");
-    expect(row).toHaveTextContent("3 ml par barre · commande en unités entières");
+    expect(row).toHaveTextContent("3 ml par barre - commande en unités entières");
     expect(row).toHaveTextContent("01/10/2026 → 31/03/2027");
     expect(within(row).getByText("Expiré")).toBeInTheDocument();
     expect(row).not.toHaveTextContent(/Ancien|Vieillissant/);
@@ -115,7 +115,7 @@ describe("PricesTable", () => {
     render(<Harness density="compact" />);
     const row = screen.getAllByRole("row")[1]!;
     expect(row).not.toHaveTextContent("3 ml par barre");
-    expect(within(row).getByTitle("dès 10 barre · 3 ml par barre · commande en unités entières")).toBeInTheDocument();
+    expect(within(row).getByTitle("dès 10 barre - 3 ml par barre - commande en unités entières")).toBeInTheDocument();
   });
 
   it("keeps a long article reference and its designation independently readable in compact rows", () => {

@@ -66,8 +66,8 @@ export function quantityEntryNote(entry: QuantityEntry): string | null {
   return text === "" ? null : text;
 }
 
-/** « Relevé chantier — Fiche … », as the review shows an entered quantity; a category the list no longer has as stored. */
+/** « Relevé chantier - Fiche … », as the review shows an entered quantity; a category the list no longer has as stored. */
 export function quantityEntryLabel(category: string, note: string | null | undefined) {
   const label = (QUANTITY_ENTRY_CATEGORIES as Record<string, string>)[category] ?? category;
-  return note ? `${label} — ${note}` : label;
+  return note ? `${label} - ${note}` : label;
 }

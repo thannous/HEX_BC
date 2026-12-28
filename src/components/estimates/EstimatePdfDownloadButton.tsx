@@ -71,7 +71,7 @@ export function EstimatePdfDownloadButton({
     try {
       const status = await fetchEstimatePdfStatus(versionId);
       if (status.status !== "ready" || !status.downloadUrl) {
-        throw new Error("Le PDF original de ce devis n’est pas disponible.");
+        throw new Error("Le PDF original de ce devis n'est pas disponible.");
       }
       await downloadEstimatePdf(versionId, { downloadUrl: status.downloadUrl, downloadFilename: status.downloadFilename });
       onSuccess?.(status.downloadUrl);

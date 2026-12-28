@@ -31,15 +31,15 @@ export function CatalogueStart({ prices, onTemplate, onCreate, workbookHref }: P
       <ul>
         <Start
           title="Classeur fournisseur"
-          detail={<>Référence · désignation · unité · prix<span className="block">Articles créés en brouillon. Articles et références restent à vérifier.</span></>}
+          detail={<>Référence - désignation - unité - prix<span className="block">Articles créés en brouillon. Articles et références restent à vérifier.</span></>}
         >
           <Link className={buttonVariants({ variant: "outline", size: "md" })} href={workbookHref}>Importer un classeur</Link>
         </Start>
-        <Start title="Modèle MergeOne" detail="Articles · tarifs fournisseurs · kits">
+        <Start title="Modèle MergeOne" detail="Articles - tarifs fournisseurs - kits">
           <a className={buttonVariants({ variant: "ghost", size: "md" })} href={MERGEONE_TEMPLATE_URL} download>Télécharger le modèle vide</a>
           <Button variant="outline" size="md" onClick={onTemplate}>Importer le modèle</Button>
         </Start>
-        <Start title="Saisie manuelle" detail={prices ? "Article · fournisseur · tarif" : "Désignation · unité · famille"}>
+        <Start title="Saisie manuelle" detail={prices ? "Article - fournisseur - tarif" : "Désignation - unité - famille"}>
           <Button variant="outline" size="md" onClick={onCreate}>{prices ? "Saisir un tarif" : "Ajouter un article"}</Button>
         </Start>
       </ul>

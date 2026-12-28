@@ -620,7 +620,7 @@ function GeneratedOuvrageDialogSession({
           };
         });
         setStatusMessage(
-          "L’ouvrage a changé : validez de nouveau son sous-détail."
+          "L'ouvrage a changé : validez de nouveau son sous-détail."
         );
       } else if (parentIncomplete) {
         setStatusMessage(
@@ -784,7 +784,7 @@ function GeneratedOuvrageDialogSession({
             )
           );
           setStatusMessage(result.status === "reviewed"
-            ? "Validation enregistrée. L’ouvrage doit rester conforme aux valeurs validées."
+            ? "Validation enregistrée. L'ouvrage doit rester conforme aux valeurs validées."
             : "Décisions enregistrées. Il faut au moins un composant pour valider.");
         });
       } catch (err) {
@@ -794,7 +794,7 @@ function GeneratedOuvrageDialogSession({
           [candidateId]: {
             status: "error",
             data: prev[candidateId]?.data ?? null,
-            errorMessage: userErrorMessage(err, "Impossible d’enregistrer le sous-détail."),
+            errorMessage: userErrorMessage(err, "Impossible d'enregistrer le sous-détail."),
           },
         }));
       }

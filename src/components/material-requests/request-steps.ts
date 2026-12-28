@@ -58,12 +58,12 @@ function linesStep(input: RequestStepsInput): { state: RequestStepState; status:
         ? {
             step: "lignes",
             title: "Découpez le message en lignes",
-            detail: "Le message collé est lu article par article. Vous relisez ensuite chaque ligne : rien n’est validé sans vous.",
+            detail: "Le message collé est lu article par article. Vous relisez ensuite chaque ligne : rien n'est validé sans vous.",
           }
         : {
             step: "lignes",
             title: "Collez le message du technicien, ou ajoutez les lignes",
-            detail: "Le message collé se découpe en lignes d’un geste ; une demande dictée ou sur papier se recopie ligne par ligne.",
+            detail: "Le message collé se découpe en lignes d'un geste ; une demande dictée ou sur papier se recopie ligne par ligne.",
           },
     };
   }
@@ -85,22 +85,22 @@ function linesStep(input: RequestStepsInput): { state: RequestStepState; status:
   if (unlinked > 0) {
     next = {
       step: "lignes",
-      title: unlinked > 1 ? `Rattachez un article aux ${unlinked} lignes qui n’en ont pas` : "Rattachez un article à la ligne qui n’en a pas",
-      detail: "L’article du catalogue apporte à la ligne sa matière, sa dimension et le fournisseur à proposer.",
+      title: unlinked > 1 ? `Rattachez un article aux ${unlinked} lignes qui n'en ont pas` : "Rattachez un article à la ligne qui n'en a pas",
+      detail: "L'article du catalogue apporte à la ligne sa matière, sa dimension et le fournisseur à proposer.",
     };
   } else if (withoutSupplier > 0) {
     next = {
       step: "lignes",
       title:
         withoutSupplier > 1
-          ? `Choisissez le fournisseur des ${withoutSupplier} lignes qui n’en ont pas`
-          : "Choisissez le fournisseur de la ligne qui n’en a pas",
-      detail: "C’est le fournisseur à qui le prix de la ligne sera demandé.",
+          ? `Choisissez le fournisseur des ${withoutSupplier} lignes qui n'en ont pas`
+          : "Choisissez le fournisseur de la ligne qui n'en a pas",
+      detail: "C'est le fournisseur à qui le prix de la ligne sera demandé.",
     };
   } else if (blocked > 0) {
     next = {
       step: "lignes",
-      title: blocked > 1 ? `Réglez les alertes des ${blocked} lignes à compléter` : "Réglez l’alerte de la ligne à compléter",
+      title: blocked > 1 ? `Réglez les alertes des ${blocked} lignes à compléter` : "Réglez l'alerte de la ligne à compléter",
       detail: "Les champs en jaune sont à compléter ou à vérifier avant la validation.",
     };
   } else if (drafts.length > 0) {
@@ -166,7 +166,7 @@ function quotesStep(
     next: {
       step: "devis",
       title: "Consultez les fournisseurs",
-      detail: "Copiez le message préparé pour chaque fournisseur, envoyez-le, puis notez la consultation comme envoyée. MergeOne n’envoie rien.",
+      detail: "Copiez le message préparé pour chaque fournisseur, envoyez-le, puis notez la consultation comme envoyée. MergeOne n'envoie rien.",
     },
   };
 }
@@ -187,18 +187,18 @@ function ordersStep(input: RequestStepsInput): { state: RequestStepState; status
       state: "active",
       status: [plural(orders.ready, "ligne prête", "lignes prêtes"), orders.ordered > 0 ? `${orders.ordered} dans un bon` : null]
         .filter(Boolean)
-        .join(" · "),
+        .join(" - "),
       next:
         orders.canCreate === false
           ? {
               step: "commande",
               title: "Faites créer les bons de commande",
-              detail: `${plural(orders.ready, "ligne est prête", "lignes sont prêtes")}. Vos droits ne permettent pas de créer un bon de commande : une personne qui achète pour l’entreprise le fait depuis cette étape.`,
+              detail: `${plural(orders.ready, "ligne est prête", "lignes sont prêtes")}. Vos droits ne permettent pas de créer un bon de commande : une personne qui achète pour l'entreprise le fait depuis cette étape.`,
             }
           : {
               step: "commande",
               title: "Créez les brouillons de commande",
-              detail: `${plural(orders.ready, "ligne est prête", "lignes sont prêtes")} : un brouillon de bon de commande par fournisseur, au prix du devis retenu. Rien n’est envoyé au fournisseur.`,
+              detail: `${plural(orders.ready, "ligne est prête", "lignes sont prêtes")} : un brouillon de bon de commande par fournisseur, au prix du devis retenu. Rien n'est envoyé au fournisseur.`,
             },
     };
   }
@@ -232,7 +232,7 @@ export function requestSteps(input: RequestStepsInput): RequestSteps {
     ?? quotesNext
     ?? ordersPart.next
     ?? quotesPart.next
-    ?? ({ step: "commande", title: "Suivez les bons de commande", detail: "Les lignes restantes sont détaillées à l’étape Bons de commande." } satisfies RequestNextAction);
+    ?? ({ step: "commande", title: "Suivez les bons de commande", detail: "Les lignes restantes sont détaillées à l'étape Bons de commande." } satisfies RequestNextAction);
   return {
     steps: [
       { key: "lignes", label: REQUEST_STEP_LABELS.lignes, state: linesPart.state, status: linesPart.status },

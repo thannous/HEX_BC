@@ -27,7 +27,7 @@ describe("Tableau Finance", () => {
     render(<FinanceDashboard data={data} />);
     expect(screen.getByText(/Les calculs restent à valider/)).toBeVisible();
     await user.click(button("Essayer un exemple"));
-    const help = button("Comprendre · Marge perdue");
+    const help = button("Comprendre - Marge perdue");
     await user.click(help);
     expect(await screen.findByText(/Atrium.*Les Rives.*Gains/)).toHaveTextContent(/48 000.*18 000.*20 000/);
     await user.keyboard("{Escape}");
@@ -35,10 +35,10 @@ describe("Tableau Finance", () => {
     const dialog = within(await screen.findByRole("dialog"));
     await user.clear(dialog.getByLabelText("Solde disponible (€)"));
     await user.type(dialog.getByLabelText("Solde disponible (€)"), "390000");
-    await user.click(dialog.getByRole("button", { name: "Appliquer à l’exemple" }));
-    expect(await screen.findByText(/Départ · 390 000/)).toBeVisible();
-    await user.click(button("Quitter l’exemple"));
-    expect(screen.queryByText(/Départ · 390 000/)).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Appliquer à l'exemple" }));
+    expect(await screen.findByText(/Départ - 390 000/)).toBeVisible();
+    await user.click(button("Quitter l'exemple"));
+    expect(screen.queryByText(/Départ - 390 000/)).not.toBeInTheDocument();
     expect(saveFinance).not.toHaveBeenCalled();
   });
 
@@ -63,7 +63,7 @@ describe("Tableau Finance", () => {
     ];
     render(<FinanceDashboard data={{ ...data, initial }} />);
     await user.click(screen.getByRole("tab", { name: "Facturation" }));
-    await user.click(button("Comprendre · Net à payer · S-92"));
+    await user.click(button("Comprendre - Net à payer - S-92"));
     expect(await screen.findByText(/8,55 %/)).toHaveTextContent(/5,25 %.*1 028,51.*50 €/);
   });
 
@@ -92,11 +92,11 @@ describe("Tableau Finance", () => {
     render(<FinanceDashboard data={{ ...data, initial, numbers, numbering: true }} />);
     await user.click(screen.getByRole("tab", { name: "Facturation" }));
     expect(screen.getByText(/XYZ-SIT-2611-1.*XYZ-FAC-2612-1.*ORME/)).toBeVisible();
-    await user.click(button("Ajouter un avoir · ORI-19"));
-    await user.type(screen.getByLabelText("Référence de l’avoir"), "NC-1");
+    await user.click(button("Ajouter un avoir - ORI-19"));
+    await user.type(screen.getByLabelText("Référence de l'avoir"), "NC-1");
     await user.type(screen.getByLabelText(/Montant déduit/), "250");
     await user.click(button("Enregistrer"));
-    expect(await screen.findByText("NC-1 · 250 €")).toBeVisible();
+    expect(await screen.findByText("NC-1 - 250 €")).toBeVisible();
     expect(saveFinance).toHaveBeenCalledWith(
       data.tenantId,
       null,
@@ -112,11 +112,11 @@ describe("Tableau Finance", () => {
     render(<FinanceDashboard data={data} />);
     await user.click(button("Essayer un exemple"));
     await user.click(screen.getByRole("tab", { name: "Facturation" }));
-    await user.click(button("Atrium · S-08"));
+    await user.click(button("Atrium - S-08"));
     await user.selectOptions(screen.getByLabelText("État"), "issued");
     await user.type(screen.getByLabelText("Échéance contractuelle"), "2027-01-30");
-    await user.click(button("Appliquer à l’exemple"));
-    expect(await screen.findByText(/BRL-SIT-2612-1 · BRL-FAC-2612-3/)).toBeVisible();
+    await user.click(button("Appliquer à l'exemple"));
+    expect(await screen.findByText(/BRL-SIT-2612-1 - BRL-FAC-2612-3/)).toBeVisible();
     expect(saveFinance).not.toHaveBeenCalled();
   });
   it("ne substitue pas une feuille vide à une lecture défaillante", () => {

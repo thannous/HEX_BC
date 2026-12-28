@@ -24,15 +24,15 @@ describe("requestSteps", () => {
 
   it("follows the order of work on the lines: article, supplier, alerts, validation", () => {
     const unlinked = requestSteps(input({ lines: [line("a"), line("b", { product_id: "p", supplier_id: "s" })] }));
-    expect(unlinked.next).toMatchObject({ step: "lignes", title: "Rattachez un article à la ligne qui n’en a pas" });
+    expect(unlinked.next).toMatchObject({ step: "lignes", title: "Rattachez un article à la ligne qui n'en a pas" });
 
     const noSupplier = requestSteps(input({ lines: [line("a", { product_id: "p" }), line("b", { product_id: "p" })] }));
-    expect(noSupplier.next.title).toBe("Choisissez le fournisseur des 2 lignes qui n’en ont pas");
+    expect(noSupplier.next.title).toBe("Choisissez le fournisseur des 2 lignes qui n'en ont pas");
 
     const blocked = requestSteps(
       input({ lines: [line("a", { product_id: "p", supplier_id: "s" })], blockingLineIds: new Set(["a"]) }),
     );
-    expect(blocked.next.title).toBe("Réglez l’alerte de la ligne à compléter");
+    expect(blocked.next.title).toBe("Réglez l'alerte de la ligne à compléter");
 
     const clear = requestSteps(input({ lines: [line("a", { product_id: "p", supplier_id: "s" })] }));
     expect(clear.next.title).toBe("Validez la ligne en brouillon");
@@ -42,7 +42,7 @@ describe("requestSteps", () => {
   it("keeps the lines step open while a validated line has no supplier", () => {
     // The server orders a line from its own supplier only: validated without one, it is not ready.
     const result = requestSteps(input({ lines: [line("a", { status: "validated", product_id: "p" })] }));
-    expect(result.next).toMatchObject({ step: "lignes", title: "Choisissez le fournisseur de la ligne qui n’en a pas" });
+    expect(result.next).toMatchObject({ step: "lignes", title: "Choisissez le fournisseur de la ligne qui n'en a pas" });
     expect(result.steps[0]).toMatchObject({ state: "active", status: "1 ligne sans fournisseur" });
   });
 
@@ -82,7 +82,7 @@ describe("requestSteps", () => {
     expect(toCreate.steps[2].status).toBe("2 lignes prêtes");
 
     const partly = requestSteps(input({ lines, orders: { ready: 1, ordered: 1 } }));
-    expect(partly.steps[2].status).toBe("1 ligne prête · 1 dans un bon");
+    expect(partly.steps[2].status).toBe("1 ligne prête - 1 dans un bon");
 
     const done = requestSteps(input({ lines, orders: { ready: 0, ordered: 2 } }));
     expect(done.next).toMatchObject({ step: "commande", done: true, title: "Toutes les lignes ont leur bon de commande" });

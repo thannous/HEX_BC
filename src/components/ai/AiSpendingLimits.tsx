@@ -17,7 +17,7 @@ import {
 const labels: Record<AiCeilingKind, string> = {
   shortQuestion: "Question courte",
   generationOrDocument: "Génération ou document",
-  assistantMessage: "Message de l’assistant",
+  assistantMessage: "Message de l'assistant",
   documentBatch: "Lot de pièces",
   takeoff: "Métré",
   lab: "Essai du laboratoire",
@@ -87,7 +87,7 @@ export function AiSpendingLimits({ besideClaude = false, state, onSaved }: {
     </div>
     </div>
     <div className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
-      <p>Pour le métré, la limite de l’entreprise reste applicable.</p>
+      <p>Pour le métré, la limite de l&apos;entreprise reste applicable.</p>
       <InfoPopover label="À propos de la conversion" title="Conversion en dollars">
         <p>
           OpenAI facture en dollars US. Taux fixe de la BCE du {AI_EXCHANGE_RATE.date}, 1 € = {(AI_EXCHANGE_RATE.usdPerTenThousandEur / 10_000).toFixed(4).replace(".", ",")} $ US.

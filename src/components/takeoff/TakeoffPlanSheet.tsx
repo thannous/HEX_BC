@@ -175,7 +175,7 @@ export function TakeoffPlanSheet({
         <Disclosure label="Repères à recouper entre les vues" count={sheet.automaticChecks.length}>
           <ul className="divide-y divide-border-subtle">
             {sheet.automaticChecks.map((check, index) => <li key={index} className="space-y-1 py-2 wrap-anywhere">
-              <strong>{check.tag} · {check.reasons.join(" · ")}</strong>
+              <strong>{check.tag} - {check.reasons.join(" - ")}</strong>
               {check.sources.map((source, i) => <p key={i} className="text-xs text-muted-foreground">{source}</p>)}
             </li>)}
           </ul>
@@ -234,7 +234,7 @@ export function TakeoffPlanSheet({
                   ...(reason ? [{ key: "failure", title: reason,
                     text: reason === TAKEOFF_API_RESPONSE_LOST_MESSAGE ? TAKEOFF_API_RESPONSE_LOST_SHORT : reason }] : []),
                   ...(mismatch ? [{ key: "mismatch", text: `${mismatch.missing}/${mismatch.total} ${
-                    mismatch.missing === 1 ? "poste non trouvé" : "postes non trouvés"} · ${mismatch.outside} hors liste` }] : []),
+                    mismatch.missing === 1 ? "poste non trouvé" : "postes non trouvés"} - ${mismatch.outside} hors liste` }] : []),
                   ...(incomplete ? [{ key: "incomplete", text: "Relevé des ouvrages hors liste incomplet" }] : []),
                   ...(row.uncertainCoverage ? [{ key: "coverage", text: "Couverture des anciennes lectures inconnue" }] : []),
                 ];
@@ -254,7 +254,7 @@ export function TakeoffPlanSheet({
                 return (
                   <tr key={row.id}>
                     <th scope="row">
-                      <span className="block min-w-0 truncate" title={place ? `${lead} · ${place}` : lead}>
+                      <span className="block min-w-0 truncate" title={place ? `${lead} - ${place}` : lead}>
                         <span className="font-semibold">{lead}</span>
                         {place && <>{" "}<span className="text-xs text-muted-foreground">{place}</span></>}
                       </span>
@@ -275,9 +275,9 @@ export function TakeoffPlanSheet({
                         {notes.length > 0 && (
                           <span className={cn(styles.note, "min-w-0 flex-1 truncate font-medium",
                             failure ? "text-danger" : mismatch || incomplete ? "text-warning" : "text-muted-foreground")}
-                            title={notes.map(({ title, text }) => title ?? text).join(" · ")}>
+                            title={notes.map(({ title, text }) => title ?? text).join(" - ")}>
                             {notes.map(({ key, text }, index) => <Fragment key={key}>
-                              {index > 0 && " · "}<span>{key === "mismatch" && <span className="sr-only">Liste à contrôler · </span>}{text}</span>
+                              {index > 0 && " - "}<span>{key === "mismatch" && <span className="sr-only">Liste à contrôler - </span>}{text}</span>
                             </Fragment>)}
                           </span>
                         )}
@@ -286,7 +286,7 @@ export function TakeoffPlanSheet({
                     <td data-figure>
                       <span aria-hidden className="mr-2 font-sans text-xs text-muted-foreground @[52rem]:hidden">Postes à vérifier</span>
                       <span className={effective && row.pending ? "font-semibold text-foreground" : "text-muted-foreground"}>
-                        {effective ? (row.pending ?? "Indéterminé") : "—"}
+                        {effective ? (row.pending ?? "Indéterminé") : "-"}
                       </span>
                       {row.proposals.length > 0 && (
                         <Disclosure label={`Propositions (${row.proposals.length})`} className="mt-1 text-left font-sans text-xs whitespace-normal [&>button]:text-xs">

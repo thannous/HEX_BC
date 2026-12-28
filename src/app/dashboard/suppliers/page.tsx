@@ -326,7 +326,7 @@ export default function SuppliersPage() {
                 className="sm:col-span-2 lg:col-span-3"
                 name="organization"
                 autoComplete="organization"
-                placeholder="Nom de l’entreprise"
+                placeholder="Nom de l'entreprise"
                 required
                 value={formState.name}
                 onChange={(event) => updateField("name", event.target.value)}
@@ -537,7 +537,7 @@ export default function SuppliersPage() {
                         {supplierName(supplier)}
                         {supplier.contact_name || supplier.phone ? (
                           <p data-unfold-below="60" className="pb-2 text-xs text-muted-foreground">
-                            {[supplier.contact_name, supplier.phone].filter(Boolean).join(" · ")}
+                            {[supplier.contact_name, supplier.phone].filter(Boolean).join(" - ")}
                           </p>
                         ) : null}
                       </td>

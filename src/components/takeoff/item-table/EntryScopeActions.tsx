@@ -14,11 +14,11 @@ import { formatEntryQuantity, ITEM_ENTRY_SCOPE_DONE } from "@/lib/takeoff/item-t
 import { QUANTITY_ENTRY_CATEGORIES } from "@/lib/takeoff/quantity-entry";
 import { PARIS_DATE_TIME_FORMAT as date } from "@/lib/format/fr";
 
-const titles = { attach: "Rattacher cette saisie à un plan", withdraw: "Retirer la saisie de l’affaire" };
+const titles = { attach: "Rattacher cette saisie à un plan", withdraw: "Retirer la saisie de l'affaire" };
 const messages = {
   stale: "La saisie a changé depuis votre lecture. Fermez et vérifiez les valeurs avant de recommencer.",
   sent: "Une part de ce poste est déjà au devis. La saisie reste en place.",
-  ineligible: "Ce plan ne peut plus recevoir la saisie. Vérifiez sa présence dans l’affaire et la lecture du poste.",
+  ineligible: "Ce plan ne peut plus recevoir la saisie. Vérifiez sa présence dans l'affaire et la lecture du poste.",
 };
 type Entry = NonNullable<ItemTableResponseLine["entry"]>;
 type Snapshot = { action: keyof typeof titles; source: Entry; plans: Array<{ key: string; name: string; revision: number; unavailable: string | null }> };
@@ -40,7 +40,7 @@ export function EntryScopeActions({ projectId, viewerKey, line, filtered, versio
     setSnapshot({ action, source: full.entry, plans: full.readings.map(r => ({ key: r.planKey, name: r.planName, revision: r.entry?.revision ?? 0,
       unavailable: entryReadingReason(r) })) });
   };
-  if (read.error) return <p role="alert">Impossible de relire la saisie de l’affaire.</p>;
+  if (read.error) return <p role="alert">Impossible de relire la saisie de l&apos;affaire.</p>;
   return <>
     {full?.entry?.scope === "affaire" && <div className="flex flex-wrap gap-2">
       <Button size="xs" variant="outline" onClick={() => begin("attach")}>{titles.attach}</Button>
@@ -100,8 +100,8 @@ function ScopeDialog({ snapshot, projectId, onRefused, close }: {
     <DialogContent size="sm">
       <DialogHeader>
         <DialogTitle>{titles[action]}</DialogTitle>
-        <DialogDescription>Total de toute l’affaire · {formatEntryQuantity(source.quantity, source.unit)} · {QUANTITY_ENTRY_CATEGORIES[source.category]}
-          {source.note && ` · ${source.note}`}</DialogDescription>
+        <DialogDescription>Total de toute l&apos;affaire - {formatEntryQuantity(source.quantity, source.unit)} - {QUANTITY_ENTRY_CATEGORIES[source.category]}
+          {source.note && ` - ${source.note}`}</DialogDescription>
       </DialogHeader>
       {action === "attach" && <Field>
         <FieldLabel htmlFor={field}>Plan de destination</FieldLabel>
@@ -110,14 +110,14 @@ function ScopeDialog({ snapshot, projectId, onRefused, close }: {
           <option value="">Choisir un plan…</option>
           {eligible.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}
         </NativeSelect>
-        {plans.filter(p => p.unavailable).map(p => <p key={p.key}>{p.name} · {p.unavailable}</p>)}
+        {plans.filter(p => p.unavailable).map(p => <p key={p.key}>{p.name} - {p.unavailable}</p>)}
         {!eligible.length && <p>Aucun plan avec une lecture incertaine ou non trouvée pour ce poste.</p>}
       </Field>}
       {action === "withdraw" && <p>Le poste retrouvera la quantité issue de ses lectures.</p>}
       {collision && <div role="status">
         <p>Une saisie existe déjà sur « {plan?.name} ».</p>
-        <p>{formatEntryQuantity(collision.quantity, collision.unit)} · {QUANTITY_ENTRY_CATEGORIES[collision.category]}
-          {" · "}{collision.author}, le {date.format(new Date(collision.entered_at))}</p>
+        <p>{formatEntryQuantity(collision.quantity, collision.unit)} - {QUANTITY_ENTRY_CATEGORIES[collision.category]}
+          {" - "}{collision.author}, le {date.format(new Date(collision.entered_at))}</p>
       </div>}
       {(refused || error) && <p role="alert">{refused || error}</p>}
       <DialogFooter>

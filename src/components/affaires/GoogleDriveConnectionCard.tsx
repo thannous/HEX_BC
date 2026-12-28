@@ -189,9 +189,9 @@ export function GoogleDriveConnectionCard() {
           {pickerRead
             ? "Google autorise la gestion des fichiers que vous ouvrez avec MergeOne. Dans ce mode, MergeOne les consulte et les lie à vos affaires."
             : "La lecture autorisée par Google porte sur tout le Drive accessible au compte."}{" "}
-          Les pièces choisies peuvent être partagées avec les membres de l’affaire, copiées pour l’import ou le
-          métré, et analysées par le fournisseur d’IA configuré.{" "}
-          <a className="text-primary underline" href="/confidentialite">Politique de confidentialité</a>{" · "}
+          Les pièces choisies peuvent être partagées avec les membres de l&apos;affaire, copiées pour l&apos;import ou le
+          métré, et analysées par le fournisseur d&apos;IA configuré.{" "}
+          <a className="text-primary underline" href="/confidentialite">Politique de confidentialité</a>{" - "}
           <a className="text-primary underline" href="/suppression-des-donnees">Options de suppression</a>
         </p>
       )}
@@ -206,7 +206,7 @@ export function GoogleDriveConnectionCard() {
         <>
           {!state.enabled && (
             <p className="mb-4 text-sm text-muted-foreground">
-              Google Drive n’est pas encore configuré. Contactez un administrateur.
+              Google Drive n&apos;est pas encore configuré. Contactez un administrateur.
             </p>
           )}
           {!account ? (
@@ -267,13 +267,13 @@ export function GoogleDriveConnectionCard() {
               </div>
               {!pickerRead && (writingEnabled || canEnableWriting) && (
                 <p className="text-sm text-muted-foreground">
-                  Avec l’écriture, Google autorise aussi à modifier et supprimer les fichiers choisis, selon vos
+                  Avec l&apos;écriture, Google autorise aussi à modifier et supprimer les fichiers choisis, selon vos
                   droits. MergeOne se limite à les commenter et à les renommer.
                 </p>
               )}
               {writingEnabled && (
                 <p className="text-sm text-muted-foreground">
-                  Se reconnecter conserve l’écriture.
+                  Se reconnecter conserve l&apos;écriture.
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
@@ -309,7 +309,7 @@ export function GoogleDriveConnectionCard() {
                       aria-disabled={busy}
                       href={busy ? undefined : connect("write")}
                     >
-                      Activer l’écriture
+                      Activer l&apos;écriture
                     </a>
                   )
                 )}
@@ -374,7 +374,7 @@ export function GoogleDriveConnectionCard() {
               >
                 Gérer les autorisations dans Google
               </a>
-              <p className="text-xs text-muted-foreground">Révoquer MergeOne dans Google peut aussi couper les autres connexions de ce compte à l’application.</p>
+              <p className="text-xs text-muted-foreground">Révoquer MergeOne dans Google peut aussi couper les autres connexions de ce compte à l&apos;application.</p>
             </div>
           )}
         </>

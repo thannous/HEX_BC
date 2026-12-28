@@ -994,10 +994,10 @@
         "05 Vanne d'isolement": { "N°": "01.4", "PU HT": "Pour mémoire", "Quantité": 1, "Unité": "u" },
         "06 Coffret électrique": { "N°": "01.5", "PU HT": "Hors lot", "Quantité": 1, "Unité": "u" },
         "07 Nourrice": { "Montant HT": 467.96, "N°": "01.6", "PU HT": 311.97, "Quantité": 1.5, "Unité": "u" },
-        "08 Sous-total HT Équipements (avant remise) — Total partiel : 1 poste à préciser": { "Montant HT": 2480.96 },
+        "08 Sous-total HT Équipements (avant remise) - Total partiel : 1 poste à préciser": { "Montant HT": 2480.96 },
         "10 Total HT brut": { "Montant HT": 2480.96 },
         "11 Remise commerciale (2,5 %)": { "Montant HT": -62.02 },
-        "12 Total HT net — Total partiel : 1 poste à préciser": { "Montant HT": 2418.94 },
+        "12 Total HT net - Total partiel : 1 poste à préciser": { "Montant HT": 2418.94 },
         "13 Total partiel : 1 poste à préciser, non compris dans le montant ci-dessus.": {}
       },
       "dpgfMetadata": {

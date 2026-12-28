@@ -69,10 +69,10 @@ const success = (data: unknown) => respond(200, { ok: true, data });
 const stoppedAfter = (created: CostingWorkbookImportReport) => respond(409, { ok: false, error: {
   code: "COSTING_WORKBOOK_IMPORT_INCOMPLETE", message: STOPPED, details: { report: created },
 } });
-const STOPPED = "L’import s’est arrêté : 1 brouillons créés sur 2. Relancez l’import du même classeur : il ne crée que les articles qui manquent encore au catalogue.";
-const NO_ANSWER = "Le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.";
-const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout : « Actualiser l’aperçu » compare à nouveau le classeur au catalogue.";
-const NOT_DONE = "L’import n’a pas abouti. Réessayez dans un instant.";
+const STOPPED = "L'import s'est arrêté : 1 brouillons créés sur 2. Relancez l'import du même classeur : il ne crée que les articles qui manquent encore au catalogue.";
+const NO_ANSWER = "Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez.";
+const MAYBE_RECORDED = "L'import a peut-être été enregistré malgré tout : « Actualiser l'aperçu » compare à nouveau le classeur au catalogue.";
+const NOT_DONE = "L'import n'a pas abouti. Réessayez dans un instant.";
 /** The server's refusal of a first block of drafts (a check of the database): nothing was written. */
 const FIRST_BLOCK_REFUSED = { code: "BAD_REQUEST", message: "Impossible de créer les articles du classeur." };
 
@@ -102,12 +102,12 @@ const importPage = () => screen.getByRole("region", { name: "Importer des articl
 
 async function previewWorkbook(user: ReturnType<typeof userEvent.setup>) {
   await user.upload(screen.getByLabelText("Fichier Excel") as HTMLInputElement, workbook());
-  await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
-  await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+  await user.click(await screen.findByRole("button", { name: "Afficher l'aperçu" }));
+  await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
 }
 
 async function importAndValidate(user: ReturnType<typeof userEvent.setup>, count: number) {
-  const label = `Importer et valider ${count > 1 ? `les ${count} articles affichés` : "l’article affiché"}`;
+  const label = `Importer et valider ${count > 1 ? `les ${count} articles affichés` : "l'article affiché"}`;
   await user.click(await within(importPage()).findByRole("button", { name: label }));
   await user.click(await screen.findByRole("button", { name: "Confirmer la validation" }));
 }
@@ -166,8 +166,8 @@ describe("CostingWorkbookImport, confirmation", () => {
   it.each([
     ["the session ended", 401, { code: "UNAUTHORIZED", message: "Authentification requise." }, "Authentification requise."],
     ["too many requests were sent", 429, { code: "RATE_LIMITED", message: "Trop de demandes. Réessayez dans un instant." }, "Trop de demandes. Réessayez dans un instant."],
-    ["the active company changed", 409, { code: "CONFLICT", message: "L’entreprise active a changé depuis l’aperçu. Actualisez le classeur avant de confirmer." },
-      "L’entreprise active a changé depuis l’aperçu. Actualisez le classeur avant de confirmer."],
+    ["the active company changed", 409, { code: "CONFLICT", message: "L'entreprise active a changé depuis l'aperçu. Actualisez le classeur avant de confirmer." },
+      "L'entreprise active a changé depuis l'aperçu. Actualisez le classeur avant de confirmer."],
   ])("does not say the import may be recorded when the server answers that %s (2)", async (_case, status, error, sentence) => {
     const user = userEvent.setup();
     importAnswers = [() => success(report()), () => respond(status, { ok: false, error }), () => success(report())];
@@ -180,7 +180,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     expect((await within(importPage()).findByRole("alert")).textContent).toBe(sentence);
     // The preview is still computed again before another confirmation.
     expect(screen.queryByRole("button", { name: "Importer 2 articles en brouillon" })).not.toBeInTheDocument();
-    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l'aperçu" }));
     expect(await screen.findByRole("button", { name: "Importer 2 articles en brouillon" })).toBeEnabled();
   });
 
@@ -194,7 +194,7 @@ describe("CostingWorkbookImport, confirmation", () => {
 
     // The server answered that it wrote nothing: its sentence alone, and the same file can be imported again.
     expect((await within(importPage()).findByRole("alert")).textContent).toBe(FIRST_BLOCK_REFUSED.message);
-    expect(within(importPage()).getByRole("region", { name: "Aperçu de l’import" })).toBeInTheDocument();
+    expect(within(importPage()).getByRole("region", { name: "Aperçu de l'import" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Importer 2 articles en brouillon" })).toBeEnabled();
     expect(within(importPage()).queryByText(/peut-être été enregistré/)).not.toBeInTheDocument();
     expect(props.onImported).not.toHaveBeenCalled();
@@ -239,11 +239,11 @@ describe("CostingWorkbookImport, confirmation", () => {
     expect(await within(importPage()).findByRole("alert")).toHaveTextContent(`${sentence} ${MAYBE_RECORDED}`);
     // The drafts may all be written: the count of before is no longer offered, and both lists are read again.
     expect(screen.queryByRole("button", { name: "Importer 2 articles en brouillon" })).not.toBeInTheDocument();
-    expect(within(importPage()).queryByRole("region", { name: "Aperçu de l’import" })).not.toBeInTheDocument();
+    expect(within(importPage()).queryByRole("region", { name: "Aperçu de l'import" })).not.toBeInTheDocument();
     expect(props.onImported).toHaveBeenCalledTimes(1);
     expect(props.onImportRecorded).toHaveBeenCalledTimes(1);
 
-    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l'aperçu" }));
 
     expect(await within(importPage()).findByText("Aucun nouvel article en brouillon")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Importer 0 article en brouillon" })).toBeDisabled();
@@ -268,12 +268,12 @@ describe("CostingWorkbookImport, confirmation", () => {
     await previewWorkbook(user);
     await importAndValidate(user, 2);
 
-    const firstAttempt = "Brouillons créés avant l’arrêt : 1 brouillon validé. 0 brouillons incomplets à compléter. 0 articles ignorés.";
+    const firstAttempt = "Brouillons créés avant l'arrêt : 1 brouillon validé. 0 brouillons incomplets à compléter. 0 articles ignorés.";
     expect(await within(importPage()).findByText(firstAttempt)).toBeInTheDocument();
     expect(within(importPage()).getByText(STOPPED)).toBeInTheDocument();
     expect(validations()).toEqual([{ action: "validate", import_batch_id: FIRST_IMPORT }]);
 
-    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l'aperçu" }));
     await importAndValidate(user, 1);
 
     expect(await within(importPage()).findByText("Import terminé : 1 brouillon créé.")).toBeInTheDocument();
@@ -288,9 +288,9 @@ describe("CostingWorkbookImport, confirmation", () => {
 
   it.each([
     ["a draft is incomplete", () => success({ action: "validate", validated: 0, incomplete: 1, skipped: 0 }),
-      /^Brouillons créés avant l’arrêt : 0 brouillons validés\. 1 brouillon incomplet à compléter\. 0 articles ignorés\. Ils sont dans l’import « tarif-tubes\.xlsx » lancé à \d{2}:\d{2} : validez-les depuis les imports récents\.$/],
+      /^Brouillons créés avant l'arrêt : 0 brouillons validés\. 1 brouillon incomplet à compléter\. 0 articles ignorés\. Ils sont dans l'import « tarif-tubes\.xlsx » lancé à \d{2}:\d{2} : validez-les depuis les imports récents\.$/],
     ["the validation is refused", () => respond(500, { ok: false, error: { code: "INTERNAL_ERROR", message: "Impossible de valider ces articles." } }),
-      /^Brouillons créés avant l’arrêt : Impossible de valider ces articles\. Ils sont dans l’import « tarif-tubes\.xlsx » lancé à \d{2}:\d{2} : validez-les depuis les imports récents\.$/],
+      /^Brouillons créés avant l'arrêt : Impossible de valider ces articles\. Ils sont dans l'import « tarif-tubes\.xlsx » lancé à \d{2}:\d{2} : validez-les depuis les imports récents\.$/],
   ])("names the import whose drafts stay to validate when %s, and keeps naming it after the retry (3)", async (_case, validation, named) => {
     const user = userEvent.setup();
     importAnswers = [
@@ -306,8 +306,8 @@ describe("CostingWorkbookImport, confirmation", () => {
 
     expect(await within(importPage()).findByText(named)).toBeInTheDocument();
 
-    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
-    await within(importPage()).findByRole("button", { name: "Importer et valider l’article affiché" });
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l'aperçu" }));
+    await within(importPage()).findByRole("button", { name: "Importer et valider l'article affiché" });
     expect(within(importPage()).getByText(named)).toBeInTheDocument();
   });
 
@@ -316,7 +316,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     importAnswers = [() => success(report()), () => stoppedAfter(confirmed({ new_articles: 1, import_batch_id: FIRST_IMPORT }))];
     validationAnswers = [() => respond(409, { ok: false, error: {
       code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS",
-      message: "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.",
+      message: "Cet import est en cours d'annulation : ses brouillons ne peuvent pas être validés tant qu'elle n'est pas terminée.",
     } })];
     renderImport();
 
@@ -324,7 +324,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     await importAndValidate(user, 2);
 
     expect(await within(importPage()).findByText(
-      /^Les brouillons créés avant l’arrêt ne sont pas validés : l’import « tarif-tubes\.xlsx » lancé à \d{2}:\d{2} est en cours d’annulation\.$/,
+      /^Les brouillons créés avant l'arrêt ne sont pas validés : l'import « tarif-tubes\.xlsx » lancé à \d{2}:\d{2} est en cours d'annulation\.$/,
     )).toBeInTheDocument();
     expect(validations()).toEqual([{ action: "validate", import_batch_id: FIRST_IMPORT }]);
   });
@@ -339,7 +339,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     await importAndValidate(user, 2);
 
     expect(await within(importPage()).findByText(
-      "Brouillons créés avant l’arrêt : 0 brouillons validés. 0 brouillons incomplets à compléter. 0 articles ignorés. "
+      "Brouillons créés avant l'arrêt : 0 brouillons validés. 0 brouillons incomplets à compléter. 0 articles ignorés. "
       + "Les brouillons qui manquent au compte ont été annulés ou validés entre-temps.",
     )).toBeInTheDocument();
   });
@@ -354,8 +354,8 @@ describe("CostingWorkbookImport, confirmation", () => {
     await importAndValidate(user, 2);
 
     expect(await within(importPage()).findByText(new RegExp(
-      "^Brouillons créés avant l’arrêt : 0 brouillons validés\\. 1 brouillon incomplet à compléter\\. 1 article ignoré\\. "
-      + "Ils sont dans l’import « tarif-tubes\\.xlsx » lancé à \\d{2}:\\d{2} : validez-les depuis les imports récents\\. "
+      "^Brouillons créés avant l'arrêt : 0 brouillons validés\\. 1 brouillon incomplet à compléter\\. 1 article ignoré\\. "
+      + "Ils sont dans l'import « tarif-tubes\\.xlsx » lancé à \\d{2}:\\d{2} : validez-les depuis les imports récents\\. "
       + "Les brouillons qui manquent au compte ont été annulés ou validés entre-temps\\.$",
     ))).toBeInTheDocument();
   });
@@ -370,7 +370,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     await importAndValidate(user, 2);
 
     expect(await within(importPage()).findByText(
-      "Brouillons créés avant l’arrêt : 1 brouillon validé. 0 brouillons incomplets à compléter. 1 article ignoré. "
+      "Brouillons créés avant l'arrêt : 1 brouillon validé. 0 brouillons incomplets à compléter. 1 article ignoré. "
       + "Les brouillons qui manquent au compte ont été annulés ou validés entre-temps.",
     )).toBeInTheDocument();
     expect(within(importPage()).queryByText(/validez-les depuis les imports récents/)).not.toBeInTheDocument();
@@ -381,7 +381,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     importAnswers = [() => success(report()), () => stoppedAfter(confirmed({ new_articles: 2, import_batch_id: FIRST_IMPORT }))];
     validationAnswers = [() => respond(409, { ok: false, error: {
       code: "CATALOGUE_BULK_INCOMPLETE",
-      message: "1 brouillon validé. 0 brouillons incomplets à compléter. 0 articles ignorés. Cet import est en cours d’annulation. Actualisez la liste avant de réessayer.",
+      message: "1 brouillon validé. 0 brouillons incomplets à compléter. 0 articles ignorés. Cet import est en cours d'annulation. Actualisez la liste avant de réessayer.",
       details: { committed: { action: "validate", validated: 1, incomplete: 0, skipped: 0 }, cause: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS" },
     } })];
     renderImport();
@@ -390,8 +390,8 @@ describe("CostingWorkbookImport, confirmation", () => {
     await importAndValidate(user, 2);
 
     expect(await within(importPage()).findByText(new RegExp(
-      "^Brouillons créés avant l’arrêt : 1 brouillon validé\\. 0 brouillons incomplets à compléter\\. 0 articles ignorés\\. "
-      + "Les autres ne sont pas validés : l’import « tarif-tubes\\.xlsx » lancé à \\d{2}:\\d{2} est en cours d’annulation\\.$",
+      "^Brouillons créés avant l'arrêt : 1 brouillon validé\\. 0 brouillons incomplets à compléter\\. 0 articles ignorés\\. "
+      + "Les autres ne sont pas validés : l'import « tarif-tubes\\.xlsx » lancé à \\d{2}:\\d{2} est en cours d'annulation\\.$",
     ))).toBeInTheDocument();
     expect(within(importPage()).queryByText(/validez-les depuis les imports récents/)).not.toBeInTheDocument();
   });
@@ -408,13 +408,13 @@ describe("CostingWorkbookImport, confirmation", () => {
     await previewWorkbook(user);
     await importAndValidate(user, 2);
 
-    const named = /^Si des brouillons ont été créés, ils ne sont pas validés : retrouvez-les dans l’import « tarif-tubes\.xlsx » lancé à \d{2}:\d{2}, à valider depuis les imports récents\.$/;
+    const named = /^Si des brouillons ont été créés, ils ne sont pas validés : retrouvez-les dans l'import « tarif-tubes\.xlsx » lancé à \d{2}:\d{2}, à valider depuis les imports récents\.$/;
     expect(await within(importPage()).findByText(named)).toBeInTheDocument();
     expect(within(importPage()).getByText(`${NO_ANSWER} ${MAYBE_RECORDED}`)).toBeInTheDocument();
     expect(validations()).toEqual([]);
     expect(props.onImportRecorded).toHaveBeenCalledTimes(1);
 
-    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l'aperçu" }));
     expect(await within(importPage()).findByText("Aucun nouvel article en brouillon")).toBeInTheDocument();
     expect(within(importPage()).getByText(named)).toBeInTheDocument();
   });

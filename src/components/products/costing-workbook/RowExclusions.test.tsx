@@ -24,12 +24,12 @@ it("clears the selected proposal when the assistant prepares a different criteri
     <RowExclusions rows={rows} originalRows={rows} inspection={inspectCostingWorkbookColumns(rows)} disabled={false} onApply={vi.fn()} />
   </AssistantDockContext.Provider>);
 
-  const criterion = screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" });
+  const criterion = screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" });
   await user.type(criterion, "Fiabilité à zéro");
   await user.click(screen.getByRole("button", { name: "Analyser 1 ligne" }));
   const selection = within(await screen.findByRole("dialog", { name: "Lignes dont la fiabilité Excel est à zéro" }));
   await user.click(selection.getByRole("checkbox"));
-  expect(selection.getByRole("button", { name: "Écarter 1 ligne de l’import" })).toBeEnabled();
+  expect(selection.getByRole("button", { name: "Écarter 1 ligne de l'import" })).toBeEnabled();
   await user.click(selection.getByRole("button", { name: "Fermer les résultats" }));
 
   const prepared = "Écarte les lignes en acier galvanisé";
@@ -38,7 +38,7 @@ it("clears the selected proposal when the assistant prepares a different criteri
   act(() => status?.prepare(prepared));
 
   expect(criterion).toHaveValue(prepared);
-  expect(screen.queryByRole("button", { name: "Consulter les résultats de l’analyse IA" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Consulter les résultats de l'analyse IA" })).not.toBeInTheDocument();
   expect(setWorkbookStatus).toHaveBeenLastCalledWith(expect.objectContaining({ result: false }));
 });
 
@@ -52,16 +52,16 @@ it("analyses the whole tab by default and says so in visible words, with the way
 
   // The scope is text next to the field, not a choice hidden behind a small select: 120 rows, 3 requests.
   const scope = screen.getByRole("combobox", { name: /^Analyse :/ });
-  expect(scope).toHaveDisplayValue("tout l’onglet (120 lignes)");
-  expect(screen.getByText("Jusqu’à 3 demandes successives.")).toBeVisible();
+  expect(scope).toHaveDisplayValue("tout l'onglet (120 lignes)");
+  expect(screen.getByText("Jusqu'à 3 demandes successives.")).toBeVisible();
 
-  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Fiabilité à zéro");
+  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" }), "Fiabilité à zéro");
   expect(screen.getByRole("button", { name: "Analyser 120 lignes" })).toBeEnabled();
 
   await user.selectOptions(scope, "lignes 2 à 51 seulement");
   expect(screen.getByRole("button", { name: "Analyser 50 lignes" })).toBeEnabled();
 
-  await user.selectOptions(scope, "tout l’onglet (120 lignes)");
+  await user.selectOptions(scope, "tout l'onglet (120 lignes)");
   await user.click(screen.getByRole("button", { name: "Analyser 120 lignes" }));
   const result = within(await screen.findByRole("dialog", { name: "Lignes dont la fiabilité Excel est à zéro" }));
   expect(result.getByText("60 lignes proposées sur 120 lignes analysées")).toBeVisible();
@@ -74,7 +74,7 @@ it("says the scope in words when the tab fits in one request (lot 4a)", () => {
     ["TUBE-20", "Art", "Tube", "Inox", "m", 10],
   ];
   render(<RowExclusions rows={rows} originalRows={rows} inspection={inspectCostingWorkbookColumns(rows)} disabled={false} onApply={vi.fn()} />);
-  expect(screen.getByText("Analyse : tout l’onglet (1 ligne)")).toBeVisible();
+  expect(screen.getByText("Analyse : tout l'onglet (1 ligne)")).toBeVisible();
   expect(screen.queryByRole("combobox", { name: /^Analyse :/ })).not.toBeInTheDocument();
 });
 
@@ -128,14 +128,14 @@ it("asks before a whole-tab analysis of more than ten requests, and lets the off
   renderAnalysis(sheet(600), "personal_api_key");
   const ceiling = formatAiCeiling(AI_REQUEST_CEILINGS_NANO_USD.shortQuestion, 12);
   // What the scope will use is said in plain text next to the send button, before anything is sent.
-  expect(screen.getByText(`Jusqu’à 12 demandes et ${ceiling} au total.`)).toBeVisible();
+  expect(screen.getByText(`Jusqu'à 12 demandes et ${ceiling} au total.`)).toBeVisible();
 
-  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Les tubes{Enter}");
-  const confirm = within(await screen.findByRole("alertdialog", { name: "Analyser tout l’onglet ?" }));
+  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" }), "Les tubes{Enter}");
+  const confirm = within(await screen.findByRole("alertdialog", { name: "Analyser tout l'onglet ?" }));
   expect(confirm.getByText(`600 lignes, en 12 demandes successives, ${ceiling} au plus.`)).toBeVisible();
   expect(requests).toEqual([]);
 
-  await user.click(confirm.getByRole("button", { name: "Réduire l’analyse" }));
+  await user.click(confirm.getByRole("button", { name: "Réduire l'analyse" }));
   const scope = screen.getByRole("combobox", { name: /^Analyse :/ });
   await waitFor(() => expect(scope).toHaveFocus());
   expect(requests).toEqual([]);
@@ -150,19 +150,19 @@ it("launches the whole-tab analysis once confirmed, and sends ten requests or fe
   const user = userEvent.setup();
   stubSuggestions();
   const { rerender } = renderAnalysis(sheet(500));
-  expect(screen.getByText("Jusqu’à 10 demandes successives.")).toBeVisible();
-  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Les tubes{Enter}");
+  expect(screen.getByText("Jusqu'à 10 demandes successives.")).toBeVisible();
+  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" }), "Les tubes{Enter}");
   await waitFor(() => expect(requests).toHaveLength(10));
   // The field takes no input until the last request is answered.
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" })).toBeEnabled());
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 
   requests.length = 0;
   rerender(sheet(501));
-  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), " encore{Enter}");
-  const confirm = within(await screen.findByRole("alertdialog", { name: "Analyser tout l’onglet ?" }));
+  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" }), " encore{Enter}");
+  const confirm = within(await screen.findByRole("alertdialog", { name: "Analyser tout l'onglet ?" }));
   expect(confirm.getByText("501 lignes, en 11 demandes successives.")).toBeVisible();
-  await user.click(confirm.getByRole("button", { name: "Lancer l’analyse" }));
+  await user.click(confirm.getByRole("button", { name: "Lancer l'analyse" }));
   await waitFor(() => expect(requests).toHaveLength(11));
 });
 
@@ -170,20 +170,20 @@ it("says that a change of the workbook interrupted the analysis (lot 4a)", async
   const user = userEvent.setup();
   stubSuggestions(() => new Promise<Response>(() => undefined));
   const { rerender } = renderAnalysis(sheet(3));
-  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Les tubes{Enter}");
+  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" }), "Les tubes{Enter}");
   await waitFor(() => expect(requests).toHaveLength(1));
 
   rerender(sheet(4));
 
-  expect(await screen.findByText("L’analyse a été interrompue parce que le classeur a changé. Relancez-la.")).toBeVisible();
+  expect(await screen.findByText("L'analyse a été interrompue parce que le classeur a changé. Relancez-la.")).toBeVisible();
 });
 
 it("does not ask again about a long analysis when the page comes back (lot 4b, 8.2)", async () => {
   const user = userEvent.setup();
   stubSuggestions();
   const { show } = renderAnalysis(sheet(600));
-  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Les tubes{Enter}");
-  expect(await screen.findByRole("alertdialog", { name: "Analyser tout l’onglet ?" })).toBeVisible();
+  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" }), "Les tubes{Enter}");
+  expect(await screen.findByRole("alertdialog", { name: "Analyser tout l'onglet ?" })).toBeVisible();
 
   show(false);
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -199,10 +199,10 @@ it("gives the focus to the result once the long analysis is launched, and to the
   // The first request waits; the others answer at once.
   stubSuggestions(() => (calls++ === 0 ? answer.promise : null));
   renderAnalysis(sheet(600));
-  const criterion = screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" });
+  const criterion = screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" });
   await user.type(criterion, "Les tubes{Enter}");
-  const confirm = within(await screen.findByRole("alertdialog", { name: "Analyser tout l’onglet ?" }));
-  await user.click(confirm.getByRole("button", { name: "Lancer l’analyse" }));
+  const confirm = within(await screen.findByRole("alertdialog", { name: "Analyser tout l'onglet ?" }));
+  await user.click(confirm.getByRole("button", { name: "Lancer l'analyse" }));
   await waitFor(() => expect(screen.getByRole("button", { name: /^Analyse IA en cours/ })).toHaveFocus());
   expect(document.body).not.toHaveFocus();
 
@@ -210,5 +210,5 @@ it("gives the focus to the result once the long analysis is launched, and to the
     task: "row_exclusions", provider: "chatgpt_plan", model: "m", status: "available", message: "", analysed: 50, items: [],
   } }), { status: 200, headers: { "content-type": "application/json" } }));
   await waitFor(() => expect(requests).toHaveLength(12));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Consulter les résultats de l’analyse IA" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Consulter les résultats de l'analyse IA" })).toHaveFocus());
 });

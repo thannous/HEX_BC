@@ -64,20 +64,20 @@ export function sheetScaleOrigins(plan: TakeoffPreparationSource, calibration?: 
       label = "Recoupement sans mesure";
     } else if (sheet && (!plan.content_hash || book?.sha256 === plan.content_hash)) {
       const retained = sheet.zones.filter(zone => zone.include);
-      label = sheet.reading === "combined" ? "Repérage validé · Vues complémentaires"
-        : retained.length ? "Cadres vérifiés · " + scaleSummary(retained) : "Aucun cadre à mesurer";
+      label = sheet.reading === "combined" ? "Repérage validé - Vues complémentaires"
+        : retained.length ? "Cadres vérifiés - " + scaleSummary(retained) : "Aucun cadre à mesurer";
     } else if (calibration && calibratedPage === page) {
       label = calibrationOrigin(plan, calibration) ?? label;
     } else if (row && !isSupportingView(drawingPageKind(plan, page))) {
       const ratio = formatSheetScaleRatio(row.denominator);
-      if (row.basis === "cartouche_format") label = ratio + " · Cartouche et format";
-      if (row.basis === "confirmed") label = ratio + " · Confirmation manuelle";
+      if (row.basis === "cartouche_format") label = ratio + " - Cartouche et format";
+      if (row.basis === "confirmed") label = ratio + " - Confirmation manuelle";
     }
     const group = groups.get(label);
     if (group) group.push(page);
     else groups.set(label, [page]);
   }
-  const lines = [...groups].map(([label, sheets]) => `p. ${formatPageSelection(sheets)} · ${label}`);
-  if (unknown) lines.push(lines.length ? "Autres pages · À confirmer" : "À confirmer");
+  const lines = [...groups].map(([label, sheets]) => `p. ${formatPageSelection(sheets)} - ${label}`);
+  if (unknown) lines.push(lines.length ? "Autres pages - À confirmer" : "À confirmer");
   return { lines, pending: unknown || groups.has("À confirmer") };
 }

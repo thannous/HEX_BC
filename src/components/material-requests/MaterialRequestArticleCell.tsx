@@ -38,7 +38,7 @@ export const REOPENS_ON_LINK = "La ligne repassera en brouillon.";
 /** Why the line cannot be linked right now, or null. */
 export function articleLinkHold(change: LineChangeState | undefined): string | null {
   if (change === "failed") return ARTICLE_LINK_HELD;
-  if (change === "saving") return "Enregistrement de la ligne en cours : rattachement possible dès qu’il est terminé.";
+  if (change === "saving") return "Enregistrement de la ligne en cours : rattachement possible dès qu'il est terminé.";
   return null;
 }
 
@@ -57,7 +57,7 @@ export function learnableWords(words: string | null, article?: Pick<MaterialRequ
 }
 
 /** What a usual name does, said under the choice that teaches it. */
-export const LEARN_ALIAS_HINT = "Reconnu ensuite dans les demandes de toute l’équipe.";
+export const LEARN_ALIAS_HINT = "Reconnu ensuite dans les demandes de toute l'équipe.";
 
 /** « Mémoriser « coude 90 » comme nom usuel »: unchecked unless the office checks it. */
 export function LearnAliasChoice({
@@ -101,7 +101,7 @@ export function LearnAliasChoice({
             className="inline-flex size-6 shrink-0 items-center justify-center rounded-tag text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
             <Info className="size-3.5" aria-hidden="true" />
           </TooltipTrigger>
-          <TooltipContent>« {words} » · {hint}</TooltipContent>
+          <TooltipContent>« {words} » - {hint}</TooltipContent>
         </Tooltip>
       ) : null}
     </div>
@@ -129,15 +129,15 @@ export function IncompleteArticle({
   if (!canEditCatalogue) {
     return (
       <p className="text-xs text-muted-foreground">
-        {`Fiche de l’article sans ${missing.join(" ni ")} : un administrateur ou un ingénieur peut la compléter.`}
+        {`Fiche de l'article sans ${missing.join(" ni ")} : un administrateur ou un ingénieur peut la compléter.`}
       </p>
     );
   }
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
-      <p>{`Fiche de l’article sans ${missing.join(" ni ")}.`}</p>
+      <p>{`Fiche de l'article sans ${missing.join(" ni ")}.`}</p>
       <Link href={sheetHref} className={linkClass}>
-        Compléter la fiche de l’article
+        Compléter la fiche de l&apos;article
       </Link>
     </div>
   );
@@ -164,7 +164,7 @@ export function ArticleIdentity({
 }>) {
   // A type that only repeats the designation is not read a second time under it.
   const type = aliasKey(article.product_type) === aliasKey(article.designation) ? null : article.product_type;
-  const details = [type, article.material, article.dimensions, article.unit].filter(Boolean).join(" · ");
+  const details = [type, article.material, article.dimensions, article.unit].filter(Boolean).join(" - ");
   return (
     <div className="min-w-0">
       {dense ? (
@@ -243,11 +243,11 @@ export function CandidateReasons({
 function Notice({ notice, className }: Readonly<{ notice: ArticleNotice | undefined; className?: string }>) {
   return (
     <div role="status" className={cn("text-xs text-success empty:hidden", className)}>
-      {notice && notice.filled.length > 0 ? <p>Repris de l’article : {notice.filled.join(", ")}.</p> : null}
+      {notice && notice.filled.length > 0 ? <p>Repris de l&apos;article : {notice.filled.join(", ")}.</p> : null}
       {notice?.aliasLearned ? <p>Nom usuel mémorisé : « {notice.aliasLearned} »</p> : null}
       {notice?.reopened ? <p className="text-warning">Ligne repassée en brouillon.</p> : null}
       {notice?.quantityToCheck ? (
-        <p className="text-warning">Unité changée pour celle de l’article : vérifiez la quantité.</p>
+        <p className="text-warning">Unité changée pour celle de l&apos;article : vérifiez la quantité.</p>
       ) : null}
     </div>
   );
@@ -346,7 +346,7 @@ export function MaterialRequestArticleCell({
                 variant="outline"
                 size="xs"
                 loading={busy}
-                aria-label={`Délier l’article de la ligne ${n}`}
+                aria-label={`Délier l'article de la ligne ${n}`}
                 aria-describedby={validated ? holdId : undefined}
                 onClick={() => void act(onUnlink)}
               >
@@ -370,7 +370,7 @@ export function MaterialRequestArticleCell({
     );
   }
 
-  if (!canWrite) return <span className="text-sm text-subtle-foreground">—</span>;
+  if (!canWrite) return <span className="text-sm text-subtle-foreground">-</span>;
 
   const first = proposals.status === "ready" ? proposals.candidates[0] : undefined;
   const learnable = first ? learnableWords(line.product_type, first.article) : null;
@@ -392,7 +392,7 @@ export function MaterialRequestArticleCell({
   const waiting = cn("text-xs text-muted-foreground", dense && "min-w-0 flex-1 truncate");
   return (
     <div className={cn("space-y-2", oneLine, wide && "sheet:grid sheet:grid-cols-[minmax(0,1fr)_auto] sheet:gap-x-4 sheet:gap-y-1 sheet:space-y-0")}>
-      {proposals.status === "loading" ? <p className={waiting}>Recherche d’articles…</p> : null}
+      {proposals.status === "loading" ? <p className={waiting}>Recherche d&apos;articles…</p> : null}
       {proposals.status === "stale" ? <p className={waiting}>Mise à jour des propositions…</p> : null}
       {proposals.status === "error" ? (
         <div className={cn("text-xs text-muted-foreground", dense && "flex min-w-0 flex-1 items-center gap-2")}>
@@ -455,7 +455,7 @@ export function MaterialRequestArticleCell({
               type="button"
               variant="outline"
               size="xs"
-              aria-label={`Vérifier l’article proposé, ligne ${n}`}
+              aria-label={`Vérifier l'article proposé, ligne ${n}`}
               aria-describedby={toCheckId}
               onClick={onOpenPanel}
             >
@@ -470,7 +470,7 @@ export function MaterialRequestArticleCell({
             size="xs"
             loading={busy}
             disabled={hold !== null}
-            aria-label={`Rattacher l’article proposé à la ligne ${n}`}
+            aria-label={`Rattacher l'article proposé à la ligne ${n}`}
             aria-describedby={describedBy || undefined}
             title={hold ?? undefined}
             onClick={() => void act(() => onLink(first, learn))}
@@ -485,7 +485,7 @@ export function MaterialRequestArticleCell({
             type="button"
             variant="ghost"
             size="xs"
-            aria-label={first ? `Autres propositions, ligne ${n}` : `Chercher ou créer l’article, ligne ${n}`}
+            aria-label={first ? `Autres propositions, ligne ${n}` : `Chercher ou créer l'article, ligne ${n}`}
             onClick={onOpenPanel}
           >
             <Search aria-hidden="true" />

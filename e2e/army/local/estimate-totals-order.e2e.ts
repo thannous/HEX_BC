@@ -24,7 +24,7 @@ test("canonical save keeps the discount and exact VAT when display order changes
   expect(before.items.filter((i) => i.item_type === "line").sort((a, b) => a.position - b.position).map((i) => [i.id, i.position, i.tax_rate_bp])).toEqual([[f.lineA, 1, 2000], [f.lineB, 2, 0]]);
   // Real UI price change creates a pending save. The seed starts A at 2c;
   // the asserted allocation uses A=3c and B=3c after this edit.
-  const price = screen.getByLabel(`Prix d’achat unitaire HT pour ${f.prefix} A`, { exact: true });
+  const price = screen.getByLabel(`Prix d'achat unitaire HT pour ${f.prefix} A`, { exact: true });
   await price.fill("0,03"); await price.press("Tab");
   const saveAt = new Date().toISOString();
   await browser.keyboard.press("Control+s");

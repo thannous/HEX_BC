@@ -9,5 +9,5 @@ export default function DashboardDirectionError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="Le cockpit direction n’a pas pu être chargé" source="route.direction" />;
+  return <RouteError error={error} retry={retry} title="Le cockpit direction n'a pas pu être chargé" source="route.direction" />;
 }

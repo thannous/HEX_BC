@@ -58,7 +58,7 @@ function RailPlanOnly({ planOnly }: Readonly<{ planOnly: WorkspaceRailPlanOnly }
   const Icon = planOnly.on ? Shrink : Expand;
   return (
     <ToolTooltip
-      label={planOnly.on ? "Afficher l’interface" : "Plan seul"}
+      label={planOnly.on ? "Afficher l'interface" : "Plan seul"}
       shortcut={PLAN_ONLY_KEY.toLowerCase()}
       icon={<Icon aria-hidden="true" />}
       trigger={<ToolbarButton ref={planOnly.buttonRef} onClick={planOnly.toggle} className={styles.tool}

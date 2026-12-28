@@ -289,7 +289,7 @@ export function AssemblyPicker({
       for (const entry of ordered) {
         if ((await onInsert(entry.assemblyId, entry.choices)) === false) {
           if (inserted.length > 0) {
-            setActionError(`${inserted.length} ouvrage${inserted.length > 1 ? "s ont" : " a"} été ajouté${inserted.length > 1 ? "s" : ""} ; les suivants ne l’ont pas été.`);
+            setActionError(`${inserted.length} ouvrage${inserted.length > 1 ? "s ont" : " a"} été ajouté${inserted.length > 1 ? "s" : ""} ; les suivants ne l'ont pas été.`);
           }
           return;
         }
@@ -332,7 +332,7 @@ export function AssemblyPicker({
       if (priceRequest.current !== request) return;
       setPriceOptionsFailed(true);
       const failure = userErrorMessage(error, "Impossible de charger les prix des articles.", "Connexion interrompue.");
-      setActionError(`${failure} Réessayez pour vérifier les prix avant l’ajout.`);
+      setActionError(`${failure} Réessayez pour vérifier les prix avant l'ajout.`);
       return;
     } finally {
       if (priceRequest.current === request) setIsLoadingPrices(false);
@@ -350,7 +350,7 @@ export function AssemblyPicker({
   const insertLabel = selectedAssemblyIds.length > 1
     ? `Ajouter les ${selectedAssemblyIds.length} ouvrages`
     : selectedAssembly && selectedAssemblyIds.length === 1
-      ? `Ajouter « ${selectedAssembly.name} » — ${formatAssemblyTargetPrice(selectedAssembly.targetPriceCents)}`
+      ? `Ajouter « ${selectedAssembly.name} » - ${formatAssemblyTargetPrice(selectedAssembly.targetPriceCents)}`
       : "Ajouter l'ouvrage";
 
   return (
@@ -425,19 +425,19 @@ export function AssemblyPicker({
                     >
                       <span className="block font-medium text-foreground">{assembly.name}</span>
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        {assembly.referenceCode?.trim() ? <span className="font-mono">{assembly.referenceCode.trim()} ·</span> : null}
+                        {assembly.referenceCode?.trim() ? <span className="font-mono">{assembly.referenceCode.trim()} -</span> : null}
                         <span>
                           {assembly.itemCount} composant{assembly.itemCount > 1 ? "s" : ""}
                         </span>
-                        {assembly.unit ? <span>· {displayUnit(assembly.unit)}</span> : null}
+                        {assembly.unit ? <span>- {displayUnit(assembly.unit)}</span> : null}
                         {assembly.directCostCents !== undefined ? (
                           <span className="tabular-nums">
-                            · coût direct {formatCurrency(assembly.directCostCents)}
+                            - coût direct {formatCurrency(assembly.directCostCents)}
                             {assembly.unit ? ` / ${displayUnit(assembly.unit)}` : ""}
                           </span>
                         ) : null}
-                        {lineCost !== null ? <span className="tabular-nums text-warning">· lignes {formatCurrency(lineCost)}</span> : null}
-                        <span className="tabular-nums">· {formatAssemblyTargetPrice(assembly.targetPriceCents)}</span>
+                        {lineCost !== null ? <span className="tabular-nums text-warning">- lignes {formatCurrency(lineCost)}</span> : null}
+                        <span className="tabular-nums">- {formatAssemblyTargetPrice(assembly.targetPriceCents)}</span>
                       </span>
                     </button>
                   );
@@ -466,7 +466,7 @@ export function AssemblyPicker({
                   Choisissez un ouvrage pour voir son coût.
                 </p>
               ) : !selectedDetail ? (
-                <LoadingState label="Chargement de l’aperçu…" className="justify-start py-0" />
+                <LoadingState label="Chargement de l'aperçu…" className="justify-start py-0" />
               ) : (
                 <div>
                   <h3 className="text-base font-semibold text-foreground">
@@ -499,7 +499,7 @@ export function AssemblyPicker({
                   <div
                     className="mt-4 table-scroll rounded-control border border-border"
                     role="region"
-                    aria-label="Composants de l’ouvrage"
+                    aria-label="Composants de l'ouvrage"
                     tabIndex={0}
                   >
                     <table className="register-table" data-register="atelier">
@@ -519,7 +519,7 @@ export function AssemblyPicker({
                           <tr key={item.id}>
                             <td className="font-mono">{item.position}</td>
                             <td className="min-w-48 whitespace-normal">{item.title}</td>
-                            <td>{displayUnit(item.unit) || "—"}</td>
+                            <td>{displayUnit(item.unit) || "-"}</td>
                             <td data-figure>{item.k_fo ?? 1}</td>
                             <td data-figure>{item.k_mo ?? 1}</td>
                             <td data-figure>{item.default_quantity ?? 1}</td>

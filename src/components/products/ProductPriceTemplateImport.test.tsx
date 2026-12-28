@@ -334,8 +334,8 @@ describe("ProductPriceTemplateImport", () => {
     await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
 
     const unresolved = await screen.findByRole("region", { name: "1 article et 1 tarif non importés, faute de famille ou de fournisseur" });
-    expect(within(unresolved).getByRole("list", { name: "Familles absentes du catalogue" })).toHaveTextContent("Pompes — 1 article");
-    expect(within(unresolved).getByRole("list", { name: "Fournisseurs absents du catalogue" })).toHaveTextContent("ARCUS — 1 tarif");
+    expect(within(unresolved).getByRole("list", { name: "Familles absentes du catalogue" })).toHaveTextContent("Pompes - 1 article");
+    expect(within(unresolved).getByRole("list", { name: "Fournisseurs absents du catalogue" })).toHaveTextContent("ARCUS - 1 tarif");
     expect(screen.getByText("Fournisseur « ARCUS » absent du catalogue : tarif non importé.")).toBeInTheDocument();
     // Nothing unresolved blocks: the lines are left out, as shown.
     expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeEnabled();
@@ -439,12 +439,12 @@ describe("ProductPriceTemplateImport", () => {
         ...preview, error_count: 1, change_count: 0,
         sheets: [{ ...preview.sheets[0], counts: { created: 0, updated: 0, unchanged: 0, errors: 1 },
           rows: [{ row: 2, label: "DEMO-TUBE", status: "error", changes: [], notes: [],
-            errors: ["Cet ID MergeOne n’existe pas dans votre entreprise : rien n’est écrit pour cette ligne."] }] }],
+            errors: ["Cet ID MergeOne n'existe pas dans votre entreprise : rien n'est écrit pour cette ligne."] }] }],
       } })));
       render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
       await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
 
-      expect(await screen.findByText(/n’existe pas dans votre entreprise/)).toBeInTheDocument();
+      expect(await screen.findByText(/n'existe pas dans votre entreprise/)).toBeInTheDocument();
       expect(screen.getByText(/1 ligne est en erreur/)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeDisabled();
     });
@@ -453,12 +453,12 @@ describe("ProductPriceTemplateImport", () => {
       const user = userEvent.setup();
       mocks.readMergeOne.mockResolvedValue({ format: "unknown", issues: [{
         sheet: null, row: null, code: "NOT_A_MERGEONE_WORKBOOK",
-        message: "Ce fichier n’est pas un classeur MergeOne : la feuille « Lisez-moi » est absente.",
+        message: "Ce fichier n'est pas un classeur MergeOne : la feuille « Lisez-moi » est absente.",
       }] });
       render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
       await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
 
-      expect(await screen.findByText(/n’est pas un classeur MergeOne/)).toBeInTheDocument();
+      expect(await screen.findByText(/n'est pas un classeur MergeOne/)).toBeInTheDocument();
       expect(fetch).not.toHaveBeenCalled();
       expect(mocks.parseWorkbook).not.toHaveBeenCalled();
     });
@@ -473,7 +473,7 @@ describe("ProductPriceTemplateImport", () => {
       const file = xlsxFile();
       render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
       await user.upload(screen.getByLabelText("Fichier XLSX"), file);
-      const start = await screen.findByRole("button", { name: "Ouvrir l’aperçu du classeur" });
+      const start = await screen.findByRole("button", { name: "Ouvrir l'aperçu du classeur" });
       expect(fetch).not.toHaveBeenCalled();
       expect(mocks.push).not.toHaveBeenCalled();
       await user.click(start);

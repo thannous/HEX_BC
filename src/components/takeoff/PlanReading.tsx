@@ -49,7 +49,7 @@ export function RevisionControl({ row, props }: { row: PlanRow; props: SourcesPr
       <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
       <span>Indice {suggested} {source.plan_identity?.revision ? "du cartouche" : "du nom de fichier"} à vérifier sur le plan</span>
       <Button type="button" size="xs" variant="outline" disabled={row.disabled}
-        onClick={() => change({ revision: suggested })}>Confirmer l’indice {suggested}</Button>
+        onClick={() => change({ revision: suggested })}>Confirmer l&apos;indice {suggested}</Button>
     </div>}
     {conflict && <fieldset disabled={props.locked} className="min-w-0 space-y-2">
       <RevisionReadingChoice source={source} onChange={change} />
@@ -79,7 +79,7 @@ export function PlanChecks({ row, page, props, count, onDirty }: {
     {row.checked && <p className="font-medium">{describePlanRole(plan, draft.scope)}</p>}
     {roles.roles.map(text => <p key={text}>{text}</p>)}
     {views.map(({ kind, label, combined }) => <p key={kind} className="text-muted-foreground">
-      <strong>{label} · </strong>{plan.plan_scope === "reference" ? drawingMethod.reference : combined ? complementaryViewsHelp : drawingMethod[kind]}
+      <strong>{label} - </strong>{plan.plan_scope === "reference" ? drawingMethod.reference : combined ? complementaryViewsHelp : drawingMethod[kind]}
     </p>)}
   </>;
 }

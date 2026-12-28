@@ -165,7 +165,7 @@ armyTest(
 
     const sku = `${army.runPrefix}-NA-4471`;
     await browser.goto(`/dashboard/products?product_id=${elbow}`, { waitUntil: "domcontentloaded" });
-    await expect(screen.getByRole("heading", "Fournisseurs de l’article", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(screen.getByRole("heading", "Fournisseurs de l'article", { exact: true })).toBeVisible({ timeout: 60_000 });
     await screen.getByRole("button", "Ajouter un fournisseur", { exact: true }).tap();
     await screen.getByLabel("Fournisseur à ajouter", { exact: true }).selectOption({ value: alpha });
     await screen.getByLabel("Référence chez ce fournisseur", { exact: true }).fill(sku);
@@ -216,7 +216,7 @@ armyTest(
     await browser.goto(page, { waitUntil: "domcontentloaded" });
     await openStep(2);
     const withReferences = [
-      `Bonjour, pouvez-vous me faire un prix pour l’affaire ${army.projectName} :`,
+      `Bonjour, pouvez-vous me faire un prix pour l'affaire ${army.projectName} :`,
       `- 10 u x Coude 90°, DN 50, Inox 316L (réf. ${sku})`,
       "- 4 u x Té égal, DN 50, Inox 316L",
       "Livraison : chantier",
@@ -249,7 +249,7 @@ armyTest(
     await expect(recipientTab(betaName)).toHaveAttribute("aria-selected", "true");
     await expect(screen.getByRole("button", `Retirer ${betaName} de la mise en concurrence`, { exact: true })).toBeVisible();
     const competition = [
-      `Bonjour, pouvez-vous me faire un prix pour l’affaire ${army.projectName} :`,
+      `Bonjour, pouvez-vous me faire un prix pour l'affaire ${army.projectName} :`,
       "- 10 u x Coude 90°, DN 50, Inox 316L",
       "- 4 u x Té égal, DN 50, Inox 316L",
       "Livraison : chantier",
@@ -435,7 +435,7 @@ armyTest(
     }, { timeout: 30_000 }).toEqual([12400, 985, 100]);
     await expect(betaCard.getByText("Total du devis :", { exact: true })).toBeVisible();
     await expect(betaCard.getByText(/^124,00\s€ HT$/)).toBeVisible();
-    await expect(betaCard.getByText(/d’écart$/)).toHaveCount(0);
+    await expect(betaCard.getByText(/d'écart$/)).toHaveCount(0);
 
     // Validated at the lines step, the quote may be retained back at the quotes: it kept what was typed there.
     await openStep(1);
@@ -468,7 +468,7 @@ armyTest(
     await openStep(2);
     await expect(retain).toBeEnabled({ timeout: 30_000 });
     await retain.tap();
-    await expect(betaCard.getByText(/ · retenu le \d{2}\/\d{2}\/\d{4}$/)).toBeVisible({ timeout: 30_000 });
+    await expect(betaCard.getByText(/ - retenu le \d{2}\/\d{2}\/\d{4}$/)).toBeVisible({ timeout: 30_000 });
 
     // The lines are bought from the competitor at its prices; Alpha's quote is closed, readable and read-only.
     const priced = (await read()).lines;
@@ -503,7 +503,7 @@ armyTest(
     await openStep(2);
     await screen.getByRole("button", new RegExp(`^Consulter le devis ${alphaName} du`)).tap();
     const alphaCard = screen.getByRole("article", `Devis ${alphaName}`, { exact: true });
-    await expect(alphaCard.getByText(/ · clos le \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+    await expect(alphaCard.getByText(/ - clos le \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
     await expect(alphaCard.getByLabel(`Prix unitaire HT, ligne 1, ${alphaName}`, { exact: true })).toHaveCount(0);
     const changed = await apiRequest<Envelope<never>>(browser, "PATCH", `${one}/quotes/${alphaQuote.id}`, {
       lines: [{ line_id: lineIds[0], unit_price_ht_cents: 999, price_per: 1 }],

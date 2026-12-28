@@ -165,7 +165,7 @@ armyTest("DASH02 dashboard tabs paginate the whole authorized portfolio and pres
   await expect(browser).toHaveURL(`/dashboard/affaires/${projects[20].id}`);
   // An affaire opens on its overview.
   await expect(screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
-    .getByRole("link", "Vue d’ensemble", { exact: true })).toHaveAttribute("aria-current", "page");
+    .getByRole("link", "Vue d'ensemble", { exact: true })).toHaveAttribute("aria-current", "page");
   await app.back();
   await expect(browser).toHaveURL(secondPageUrl);
   await expect(tableRows).toHaveCount(11);
@@ -198,9 +198,9 @@ armyTest("DASH03 empty dashboard offers a first affaire, keyboard access and a r
   await expect(browser).toHaveURL("/dashboard/affaires/new");
   await expect(main.getByRole("heading", "Nouvelle affaire", { exact: true })).toBeVisible();
   await app.open("/dashboard?view=all&after=invalid");
-  await expect(screen.getByRole("heading", "Cette page n’a pas pu être chargée", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Cette page n'a pas pu être chargée", { exact: true })).toBeVisible();
   await expect(screen.getByRole("button", "Réessayer", { exact: true })).toBeVisible();
-  await screen.getByRole("link", "Retour à l’accueil", { exact: true }).tap();
+  await screen.getByRole("link", "Retour à l'accueil", { exact: true }).tap();
   await expect(screen.getByRole("heading", "Accueil", { exact: true })).toBeVisible();
   await app.open("/dashboard?view=unknown&after=invalid");
   await expect(screen.getByRole("heading", "Préparer votre première affaire", { exact: true })).toBeVisible();

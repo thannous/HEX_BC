@@ -101,12 +101,12 @@ describe("ModelCheckDialog", () => {
     const dialog = await screen.findByRole("dialog");
     const input = dialog.querySelector<HTMLInputElement>("input[type=file]")!;
     fireEvent.change(input, { target: { files: [new File([MODEL_CSV], "totaux.csv")] } });
-    expect(await within(dialog).findByText(/Longueurs brutes de l’export/)).toBeTruthy();
+    expect(await within(dialog).findByText(/Longueurs brutes de l'export/)).toBeTruthy();
     expect(within(dialog).queryByRole("button", { name: "Exporter en CSV" })).toBeNull();
 
     const axes = `${REGISTERED_AXES_HEADINGS}\naxe-1;${hash};1;RDC;EUH;100;10;0;0,5;1;0,5`;
     fireEvent.change(input, { target: { files: [new File([axes], "axes-recalés.csv")] } });
-    const verified = await within(dialog).findByRole("checkbox", { name: /J’ai vérifié le recalage/ });
+    const verified = await within(dialog).findByRole("checkbox", { name: /J'ai vérifié le recalage/ });
     expect(within(dialog).queryByRole("button", { name: "Exporter en CSV" })).toBeNull();
     fireEvent.click(verified);
     const row = (await within(dialog).findAllByText("Tube EUH · Ø 100")).find((element) => element.tagName === "TD")!;
@@ -144,7 +144,7 @@ describe("ModelCheckDialog", () => {
       expect(init?.body ?? null).toBeNull();
     }
 
-    fireEvent.input(within(dialog).getByRole("textbox", { name: /Seuil d’écart/ }), { target: { value: "25" } });
+    fireEvent.input(within(dialog).getByRole("textbox", { name: /Seuil d'écart/ }), { target: { value: "25" } });
     await waitFor(() => expect(within(row.closest("tr")!).getByText("Dans le seuil")).toBeTruthy());
   });
 
@@ -160,7 +160,7 @@ describe("ModelCheckDialog", () => {
     await waitFor(() => expect(row()?.dataset.status).toBe("gap"));
     const build = vi.spyOn(comparison, "buildModelCheck");
     try {
-      const threshold = dialog.getByRole("textbox", { name: /Seuil d’écart/ });
+      const threshold = dialog.getByRole("textbox", { name: /Seuil d'écart/ });
       const note = () => dialog.getByRole("textbox", { name: /Note du niveau/ });
       fireEvent.input(note(), { target: { value: "Tube à confirmer" } });
       fireEvent.input(threshold, { target: { value: "20" } });

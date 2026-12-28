@@ -152,7 +152,7 @@ export function MaterialRequestOrders({
     <div className="flex flex-wrap gap-x-4">
       {REQUEST_STEP_KEYS.filter((key) => notReady.some((entry) => REASON_STEP[entry.reason] === key)).map((key) => (
         <Button key={key} type="button" variant="link" size="sm" className="px-0" onClick={() => onGoToStep(key)}>
-          {key === "lignes" ? "Régler les lignes, à l’étape Lignes" : "Faire chiffrer, à l’étape Devis"}
+          {key === "lignes" ? "Régler les lignes, à l'étape Lignes" : "Faire chiffrer, à l'étape Devis"}
         </Button>
       ))}
     </div>
@@ -169,7 +169,7 @@ export function MaterialRequestOrders({
         </div>
       ) : ready > 0 && canWrite ? <p className="text-sm text-muted-foreground">Vos droits ne permettent pas de créer ces bons. Demandez à un collègue habilité.</p> : null}
       <MaterialRequestToOrderReminder editor={editor} orders={orders}>{reminded ? stepLinks : null}</MaterialRequestToOrderReminder>
-      {summary === null ? status === "error" ? <div className="flex flex-wrap items-center gap-2 text-sm"><p>Les bons de commande n’ont pas pu être chargés.</p><Button type="button" variant="outline" size="sm" aria-label="Recharger les bons de commande" onClick={orders.retry}>Réessayer</Button></div> : <p role="status" className="text-sm text-muted-foreground">Chargement des bons de commande…</p> : (
+      {summary === null ? status === "error" ? <div className="flex flex-wrap items-center gap-2 text-sm"><p>Les bons de commande n&apos;ont pas pu être chargés.</p><Button type="button" variant="outline" size="sm" aria-label="Recharger les bons de commande" onClick={orders.retry}>Réessayer</Button></div> : <p role="status" className="text-sm text-muted-foreground">Chargement des bons de commande…</p> : (
         <>
           {drafts.length > 0 ? <MaterialRequestWorkspace label="Bons de commande de la demande" choices={drafts.map((order) => <OrderItem key={order.id} order={order} selected={selectedOrder?.id === order.id} onSelect={() => setSelectedOrderId(order.id)} />)}>
             {selectedOrder ? <div role="region" aria-label={`Détail du bon ${selectedOrder.reference}`} className="min-w-0 p-4 sm:p-4">
@@ -212,8 +212,8 @@ export function MaterialRequestOrders({
             </div> : null}
           </MaterialRequestWorkspace> : (canWrite && ready > 0) || notReady.length > 0 ? null : <p className="rounded-control border border-dashed border-border p-4 text-sm text-muted-foreground">Aucun bon de commande pour le moment.</p>}
           {orders.createError ? <p role="alert" className="text-sm font-medium text-danger">{orders.createError}</p> : null}
-          {status === "error" ? <div className="flex flex-wrap items-center gap-2 text-sm"><p>Les bons de commande n’ont pas pu être relus.</p><Button type="button" variant="outline" size="sm" aria-label="Recharger les bons de commande" onClick={orders.retry}>Réessayer</Button></div> : null}
-          {notReady.length > 0 && !reminded ? <div className="space-y-2 rounded-control border border-dashed border-border p-4"><p className="text-sm font-medium">Pas encore à commander :</p><ul aria-label="Lignes pas encore à commander" className="list-disc space-y-1 pl-6 text-sm">{notReady.map((entry) => { const line = linesById.get(entry.line_id); return <li key={entry.line_id}>{line ? `${lineTitle(line)} : ${NOT_READY_REASONS[entry.reason] ?? entry.reason}` : "Une ligne qui n’est plus affichée : rechargez la page."}</li>; })}</ul>{stepLinks}</div> : null}
+          {status === "error" ? <div className="flex flex-wrap items-center gap-2 text-sm"><p>Les bons de commande n&apos;ont pas pu être relus.</p><Button type="button" variant="outline" size="sm" aria-label="Recharger les bons de commande" onClick={orders.retry}>Réessayer</Button></div> : null}
+          {notReady.length > 0 && !reminded ? <div className="space-y-2 rounded-control border border-dashed border-border p-4"><p className="text-sm font-medium">Pas encore à commander :</p><ul aria-label="Lignes pas encore à commander" className="list-disc space-y-1 pl-6 text-sm">{notReady.map((entry) => { const line = linesById.get(entry.line_id); return <li key={entry.line_id}>{line ? `${lineTitle(line)} : ${NOT_READY_REASONS[entry.reason] ?? entry.reason}` : "Une ligne qui n'est plus affichée : rechargez la page."}</li>; })}</ul>{stepLinks}</div> : null}
         </>
       )}
     </section>

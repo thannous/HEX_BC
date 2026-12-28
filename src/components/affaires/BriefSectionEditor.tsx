@@ -30,13 +30,13 @@ export function BriefSectionEditor({ section, initial, pending, error, onSave, o
         {section === "lots" && projectLot && !items.some(item => keyFor(item) === keyFor(projectLot)) && items.length < 20 &&
           <Button type="button" className="justify-self-start" variant="outline" size="sm"
             onClick={() => setItems([...items.filter(item => item.trim()), projectLot])}>
-            Reprendre le lot de la fiche · {projectLot}
+            Reprendre le lot de la fiche - {projectLot}
           </Button>}
         {section === "lots" && <p className="brief-empty-text">
           Supprimer un lot conserve ses fichiers.
         </p>}
         {section === "project_object" && <p className="brief-empty-text">
-          Si vous modifiez l’objet, vous devrez valider à nouveau le périmètre.
+          Si vous modifiez l&apos;objet, vous devrez valider à nouveau le périmètre.
         </p>}
         {items.map((item, index) => (
           <div className="flex items-start gap-2" key={index}>
@@ -44,7 +44,7 @@ export function BriefSectionEditor({ section, initial, pending, error, onSave, o
               className="brief-edit-field min-h-16" rows={single ? 4 : 2}
               maxLength={section === "project_object" ? 400 : section === "summary" ? 900 : section === "lots" ? 160 : BRIEF_POINT_MAX_LENGTH} required={single} value={item}
               onChange={event => setItems(items.map((value, i) => i === index ? event.target.value : value))} />
-            {!single && <Button type="button" size="icon" variant="ghost" aria-label={`Supprimer l’élément ${index + 1}`}
+            {!single && <Button type="button" size="icon" variant="ghost" aria-label={`Supprimer l'élément ${index + 1}`}
               onClick={() => setItems(items.filter((_, i) => i !== index))}><XIcon aria-hidden="true" /></Button>}
           </div>
         ))}

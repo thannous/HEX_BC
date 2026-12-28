@@ -51,7 +51,7 @@ function signClass(mark: CountMarkShown, active: boolean, claimed: boolean) {
 function markSign(mark: CountMarkShown, { labels, loaded, active, choose, compact }: { labels: Record<string, string>;
   loaded: CountMarksContextValue["loaded"]; active: boolean; compact: boolean; choose: (markId: string) => boolean }) {
   const claimed = (mark.mark?.others ?? []).filter((other) => other.state === "retained");
-  const claim = claimed.length ? ` · retenu aussi pour ${claimed.map((other) => `« ${labels[other.itemId] ?? "un autre poste"} »`).join(", ")}` : "";
+  const claim = claimed.length ? ` - retenu aussi pour ${claimed.map((other) => `« ${labels[other.itemId] ?? "un autre poste"} »`).join(", ")}` : "";
   const origin = mark.mark && loaded ? countMarkOriginLabel(mark.mark, loaded.view.names, loaded.view.viewerId) : null;
   const sign = signClass(mark, active, claimed.length > 0);
   const text = countMarkSignText(mark.state);
@@ -59,7 +59,7 @@ function markSign(mark: CountMarkShown, { labels, loaded, active, choose, compac
   return (
     <span key={mark.markId} data-testid="repere" data-mark={mark.markId} data-state={mark.state} data-unsaved={String(mark.unsaved)}
       data-claimed={String(claimed.length > 0)} aria-hidden="true"
-      title={`${COUNT_MARK_SHOWN_STATE_LABELS[mark.state]}${mark.unsaved ? " (non enregistré)" : ""}${claim}${origin ? " · " + origin : ""}`}
+      title={`${COUNT_MARK_SHOWN_STATE_LABELS[mark.state]}${mark.unsaved ? " (non enregistré)" : ""}${claim}${origin ? " - " + origin : ""}`}
       className={cn("pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer",
         active ? "z-10 size-5" : "size-4", compact ? countMarkRadiusClass(mark.state) : sign)}
       style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }}

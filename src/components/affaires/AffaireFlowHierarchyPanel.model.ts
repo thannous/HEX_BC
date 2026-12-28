@@ -92,7 +92,7 @@ function toSuggestionAction(suggestion: CockpitSuggestion, variant: AffaireFlowP
     kind: "suggestion",
     key: suggestion.actionId,
     // The takeoff has one place on the affaire, its zone: this action leads there and launches nothing.
-    label: suggestion.intent === "analyze_plans" ? "Voir l’état du métré" : suggestion.label,
+    label: suggestion.intent === "analyze_plans" ? "Voir l'état du métré" : suggestion.label,
     suggestion,
     variant,
   };

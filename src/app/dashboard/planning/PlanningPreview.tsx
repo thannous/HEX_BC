@@ -57,7 +57,7 @@ export function PlanningPreview({ initialWeek }: { initialWeek: Week }) {
   const header = (
     <PageHeader
       title="Planning et heures"
-      description="Données fictives du 7 au 11 décembre 2026 · rien n’est enregistré"
+      description="Données fictives du 7 au 11 décembre 2026 - rien n'est enregistré"
       actions={
         <>
           <Button variant="outline" onClick={() => reset(false)}>

@@ -551,7 +551,7 @@ export function planKitSheets(
     const changes = lineChanges.get(target.key) ?? [];
     const contentsChanged = changes.length > 0;
     if (!target.existing && !contentsChanged) {
-      compositionError(target, "Un nouvel ouvrage a besoin d’au moins une ligne dans « Lignes de kit ».");
+      compositionError(target, "Un nouvel ouvrage a besoin d'au moins une ligne dans « Lignes de kit ».");
       continue;
     }
     if (!contentsChanged && target.kitRow?.status !== "update") continue;

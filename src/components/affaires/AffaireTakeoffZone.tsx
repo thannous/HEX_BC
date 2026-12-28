@@ -120,8 +120,8 @@ type AffaireTakeoffZoneProps = {
 /** A review's name in the zone's words, which the interface translates. */
 function ReviewName({ name }: { name: AffaireTakeoffZoneReviewName }) {
   switch (name.kind) {
-    case "analysis": return <UiText value="Revoir l’analyse" />;
-    case "previous": return <UiText value="Revoir l’analyse précédente" />;
+    case "analysis": return <UiText value="Revoir l'analyse" />;
+    case "previous": return <UiText value="Revoir l'analyse précédente" />;
     case "latest-plan": return <UiText value="Revoir le dernier plan lu" />;
     case "plan": return name.name ? <UiText value="Revoir {name}" values={{ name: name.name }} />
       : <UiText value="Revoir le plan {rank}" values={{ rank: name.rank }} />;
@@ -176,7 +176,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       await savePreparation.current?.();
       navigate();
     } catch (cause) {
-      setLeaveError(cause instanceof TakeoffActionError ? cause.message : "L’enregistrement a échoué. Vos réponses restent affichées.");
+      setLeaveError(cause instanceof TakeoffActionError ? cause.message : "L'enregistrement a échoué. Vos réponses restent affichées.");
     } finally {
       setLeaving(false);
     }
@@ -236,7 +236,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       const current = await refreshForOptions();
       if (window.location.href !== from) return;
       if (current?.canOperate) props.onOpenOptions();
-      else toast.error({ title: "Préparation indisponible. Actualisez l’affaire." });
+      else toast.error({ title: "Préparation indisponible. Actualisez l'affaire." });
     } catch {
       if (window.location.href === from) toast.error({ title: "État du métré indisponible. Réessayez." });
     } finally {
@@ -271,11 +271,11 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         running: {
           progress: [shown.request.admittedAt ? `démarré le ${formatAffaireTakeoffZoneDate(shown.request.admittedAt)}` : null,
             shown.request.units.expected ? `${shown.request.units.expected} ${shown.request.units.expected > 1 ? "plans" : "plan"} à lire` : null]
-            .filter(Boolean).join(" · ") || null,
+            .filter(Boolean).join(" - ") || null,
           ...(model?.stop && { stop: <TakeoffLaunchStopControl key={model.stop.requestId} projectId={projectId}
             requestId={model.stop.requestId} disabled={leaving || preparing || resuming} onStopped={(outcome) => {
               if (outcome === "stopped") toast.success({ title: "Métré arrêté",
-                description: "Les plans déjà lus restent dans l’analyse. Vous pouvez relancer le métré.", durationMs: 6000 });
+                description: "Les plans déjà lus restent dans l'analyse. Vous pouvez relancer le métré.", durationMs: 6000 });
               else toast.info({ title: "Le métré était déjà terminé", durationMs: 6000 });
               refresh();
             }} /> }),
@@ -290,7 +290,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     if (held) toast.warning({ title: held === "waiting" ? uiString("Métré en attente") : uiString("Métré non démarré"), description: result.message ? uiTakeoffReason(result.message) : undefined,
       durationMs: 6000 });
     else toast.success({ title: `${verb} avec ${viaKey ? "votre clé API" : "votre forfait"}`,
-      description: result.message ? uiTakeoffReason(result.message) : "Le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.", durationMs: 6000 });
+      description: result.message ? uiTakeoffReason(result.message) : "Le Mac connecté vérifie les plans avant de lancer l'analyse détaillée.", durationMs: 6000 });
     refresh();
   }
   if (optionsOpen) return (
@@ -366,7 +366,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         launchTracking={launchedJob && <div className="w-full space-y-4">
           {progress}
           {error ? <Button type="button" variant="outline" onClick={() => void mutate()}>Actualiser le suivi</Button>
-            : !progress && <p role="status" className="text-sm">{isValidating ? "Lecture de l’état du métré…"
+            : !progress && <p role="status" className="text-sm">{isValidating ? "Lecture de l'état du métré…"
               : "Cette analyse ne figure pas dans le dernier lancement. Ouvrez son suivi pour consulter son état."}</p>}
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-primary">
             <Link href={`/dashboard/affaires/${projectId}/takeoff?job=${launchedJob}`}>Voir le suivi et les actions</Link>
@@ -376,7 +376,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           </div>
         </div>}
       /> : <p role="status" className="text-sm text-muted-foreground">
-        {error ? "Impossible de charger l’état du métré." : shown ? "Ajoutez des plans au dossier pour préparer le métré." : "Chargement de la préparation…"}
+        {error ? "Impossible de charger l'état du métré." : shown ? "Ajoutez des plans au dossier pour préparer le métré." : "Chargement de la préparation…"}
       </p>}
       </PreparationHeaderSlot.Provider>
     </section>
@@ -393,7 +393,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const factLine = [
     ...(coverage ? [<UiText key="plans" value={coverage.plansRetained > 1 ? "{count} plans" : "{count} plan"} values={{ count: coverage.plansRetained }} />] : []),
     ...model.facts.map((fact) => <TakeoffReasonText key={fact} message={fact} />),
-  ].map((fact, index) => <Fragment key={index}>{index > 0 ? " · " : null}{fact}</Fragment>);
+  ].map((fact, index) => <Fragment key={index}>{index > 0 ? " - " : null}{fact}</Fragment>);
   const facts: DefinitionItem[] = [
     ...(model.pieces.length > 0 ? [{ term: "Pièces concernées", mono: false, value: <ul aria-label="Pièces concernées" className="grid">
       {model.pieces.map((piece) => <li key={piece.id} className="min-w-0"><OneLine>{piece.name}</OneLine></li>)}
@@ -413,12 +413,12 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const condensed = props.condensed === true;
   const actionClass = condensed ? undefined : ACTION_CLASS;
   const links = model.links.filter((link) => (!waitingReason || link.key !== "profile") && (!condensed || link.key !== "activity"));
-  const title = <h2 id="affaire-takeoff-zone-title" className="text-lg font-semibold tracking-tight text-foreground">Métré de l’affaire</h2>;
+  const title = <h2 id="affaire-takeoff-zone-title" className="text-lg font-semibold tracking-tight text-foreground">Métré de l&apos;affaire</h2>;
   const badge = <Badge variant={TONE_BADGE[model.tone]}>{model.status}</Badge>;
   const messageLine = message ? <p className="text-sm text-foreground-secondary"><TakeoffReasonText message={message} /></p> : null;
   const factText = factLine.length ? factLine : null;
   const dossierChanged = model.dossierChange ? (
-    <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground"><Badge variant="warning">À noter</Badge>Dossier modifié depuis l’analyse</p>
+    <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground"><Badge variant="warning">À noter</Badge>Dossier modifié depuis l&apos;analyse</p>
   ) : null;
   const interrupted = (
     <>
@@ -458,14 +458,14 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
             {model.dossierChange.replaced.length > 0 ? <li>Remplacés : {model.dossierChange.replaced.map((piece) => piece.name).join(", ")}</li> : null}
             {model.dossierChange.removed.length > 0 ? <li>Retirés : {model.dossierChange.removed.map((piece) => piece.name).join(", ")}</li> : null}
           </ul>
-          <p className="mt-1 text-xs text-muted-foreground">L’analyse n’en tient pas compte tant que vous ne la relancez pas.</p>
+          <p className="mt-1 text-xs text-muted-foreground">L&apos;analyse n&apos;en tient pas compte tant que vous ne la relancez pas.</p>
         </div>
       ) : null}
       {model.notice?.title ? (
         <p className="flex items-start gap-2 text-sm text-foreground-secondary">
           <BellIcon aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
           <span>
-            <span className="font-medium text-foreground">{model.notice.title}</span> · {model.notice.at}
+            <span className="font-medium text-foreground">{model.notice.title}</span> - {model.notice.at}
             {noticeReason ? <span className="block text-xs text-muted-foreground"><TakeoffReasonText message={noticeReason} /></span> : null}
           </span>
         </p>
@@ -510,7 +510,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       {/* A reading of several plans: each plan's review under one disclosure, by name, never as many identical buttons. */}
       {model.planReviews.length > 0 ? (
         <Disclosure label="Revoir un plan" count={model.planReviews.length} className="mt-2">
-          <ul aria-label="Plans de l’analyse" className="grid gap-1 sm:grid-cols-2">
+          <ul aria-label="Plans de l'analyse" className="grid gap-1 sm:grid-cols-2">
             {model.planReviews.map((review) => (
               <li key={review.key} className="min-w-0">
                 <Link href={review.href} className="flex min-h-11 items-center rounded-control px-2 text-sm text-primary hover:bg-secondary">

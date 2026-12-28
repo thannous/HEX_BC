@@ -118,7 +118,7 @@ armyTest("DOG01 stored dossier DPGF feeds structured import and uploaded plans r
   });
   await importSelectedDpgf(screen, file.name);
   await expect.poll(() => submitted).toBe(1);
-  await expect(screen.getByText(/DPGF · exemple-dpgf\.xlsx/)).toBeVisible({ timeout: 30_000 });
+  await expect(screen.getByText(/DPGF - exemple-dpgf\.xlsx/)).toBeVisible({ timeout: 30_000 });
   const selectedDpgfScreenshot = await app.screenshot("DOG01-dpgf-selection");
   // The drawer can restore focus to the skip link. It must leave the page in place.
   const mainTop = await browser.evaluate(() => document.querySelector("main")!.getBoundingClientRect().top);
@@ -184,7 +184,7 @@ armyTest("DOG01 stored dossier DPGF feeds structured import and uploaded plans r
   expect(stored.error).toBeNull();
   expect(createHash("sha256").update(Buffer.from(await stored.data!.arrayBuffer())).digest("hex"))
     .toBe(createHash("sha256").update(await readFile(path.resolve("e2e/fixtures/sample-plan.pdf"))).digest("hex"));
-  await screen.getByRole("button", "Retour à l’affaire", { exact: true }).click();
+  await screen.getByRole("button", "Retour à l'affaire", { exact: true }).click();
   await app.open(`/dashboard/affaires/${ids.projectId}/plans`);
   await screen.getByRole("heading", "Plans import", { exact: true }).click();
   await screen.getByRole("button", "Actions pour sample-plan.pdf", { exact: true }).click();
@@ -343,7 +343,7 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
     await app.open(`/dashboard/affaires/${ids.projectId}`);
   };
   const openStudyTools = async () => {
-    await navigation.getByRole("link", /^Vue d’ensemble/).click();
+    await navigation.getByRole("link", /^Vue d'ensemble/).click();
     // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
     const tools = screen.getByText("Base du devis et métrés", { exact: true });
     await tools.click();
@@ -353,7 +353,7 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
 
   // The user classifies the piece as a DPGF from the documents of the dossier.
   await openHub();
-  await navigation.getByRole("link", /^Vue d’ensemble/).click();
+  await navigation.getByRole("link", /^Vue d'ensemble/).click();
   await screen.getByRole("button", "Ouvrir les documents", { exact: true }).click();
   await screen.getByRole("button", `Détails de ${file.name}`, { exact: true }).click();
   const details = screen.getByRole("dialog", "Document et détails", { exact: true });
@@ -424,9 +424,9 @@ armyTest("DPGFZONE02 importe la zone texte de la page physique 2 depuis la DPGF 
   await importSelectedDpgf(screen, filename);
   await expect(screen.getByText(/DPGF du dossier.*dpgf-fictive-dossier\.pdf/)).toBeVisible({ timeout: 30_000 });
   await expect(screen.getByRole("button", "Lire une zone du PDF", exact)).toBeVisible({ timeout: 30_000 });
-  const nativeTables = screen.getByRole("checkbox", /p\.2 · tableau/);
+  const nativeTables = screen.getByRole("checkbox", /p\.2 - tableau/);
   await expect(nativeTables).toHaveCount(1);
-  await expect(screen.getByRole("checkbox", /p\.1 · tableau/)).toHaveCount(0);
+  await expect(screen.getByRole("checkbox", /p\.1 - tableau/)).toHaveCount(0);
   await expect(nativeTables).toBeDisabled();
   await expect(nativeTables).not.toBeChecked();
   const approve = screen.getByRole("button", approvePdfImport, exact);
@@ -438,7 +438,7 @@ armyTest("DPGFZONE02 importe la zone texte de la page physique 2 depuis la DPGF 
   const screenshot = await app.screenshot("dpgf-zone-texte-dossier-original-et-cellules");
   await review.dialog.getByRole("button", "Valider cette zone", exact).click();
   await expect(review.dialog).toBeHidden();
-  await expect(screen.getByText(`Zone validée · page ${ZONE_PAGE} · texte PDF`, exact)).toBeVisible();
+  await expect(screen.getByText(`Zone validée - page ${ZONE_PAGE} - texte PDF`, exact)).toBeVisible();
   expect(await projectDpgfImports(ui, ids.projectId)).toEqual([]);
   await approve.click();
   const next = screen.getByRole("button", "Suivant : Aperçu", exact);

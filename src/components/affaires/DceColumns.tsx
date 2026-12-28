@@ -7,7 +7,7 @@ const tones: Record<string, string> = {
   DQE: "bg-success-subtle text-success",
   BPU: "bg-success-subtle text-success",
   "Cadre de prix": "bg-success-subtle text-success",
-  "Plan d’ensemble": "bg-info-subtle text-info",
+  "Plan d'ensemble": "bg-info-subtle text-info",
   Plan: "bg-info-subtle text-info",
   "Détail / coupe": "bg-info-subtle text-info",
   Synoptique: "bg-warning-subtle text-warning",

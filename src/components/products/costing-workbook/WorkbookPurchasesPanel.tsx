@@ -38,7 +38,7 @@ export const PURCHASE_REASON_LABELS: Record<CostingWorkbookPurchaseReason, strin
   price_below_cent: "Prix inférieur à un centime",
   date_missing: "Prix sans date",
   date_unreadable: "Date illisible",
-  currency_not_euro: "Prix dans une autre devise que l’euro",
+  currency_not_euro: "Prix dans une autre devise que l'euro",
   not_retained_by_workbook: "Écarté par le classeur (« Report en base »)",
   not_a_supplier: "Ce libellé ne désigne pas un fournisseur",
   supplier_not_found: "Fournisseur inconnu du catalogue",
@@ -59,7 +59,7 @@ async function requestPurchases(sheets: Sheets, confirm: boolean, extra: { previ
     purchases: sheets.purchases, supplier_prices: sheets.supplierPrices, date1904: sheets.date1904 || undefined, confirm, ...extra,
   }, costingWorkbookPurchasesReportSchema, {
     tooHeavy: "Les onglets « Achats » et « Fournisseurs » sont trop lourds pour être envoyés (4 Mo au plus).",
-    failed: "Les prix du classeur n’ont pas pu être comparés au catalogue.",
+    failed: "Les prix du classeur n'ont pas pu être comparés au catalogue.",
   });
 }
 
@@ -112,7 +112,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
       setReport(await requestPurchases(current, false, { source_name: fileName.slice(0, 255) }));
       setResult(null);
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, userErrorMessage(failure, "Les prix n’ont pas pu être comparés.")));
+      setError(catalogueErrorMessage(failure, userErrorMessage(failure, "Les prix n'ont pas pu être comparés.")));
     } finally {
       setWorking(null);
     }
@@ -126,7 +126,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
       setResult(done);
       setReport(null);
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, "Les prix n’ont pas pu être enregistrés. Actualisez la comparaison, puis réessayez."));
+      setError(catalogueErrorMessage(failure, "Les prix n'ont pas pu être enregistrés. Actualisez la comparaison, puis réessayez."));
     } finally {
       setWorking(null);
     }
@@ -159,14 +159,14 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2">
-            <h2 id="workbook-purchases-title" className="typo-h3">Prix d’achat datés</h2>
-            <InfoPopover size="sm" label="Comment un prix rejoint son article" title="Prix d’achat datés">
+            <h2 id="workbook-purchases-title" className="typo-h3">Prix d&apos;achat datés</h2>
+            <InfoPopover size="sm" label="Comment un prix rejoint son article" title="Prix d'achat datés">
               Un prix rejoint son article par « ID (nous) », ou par une référence fournisseur déjà connue.
             </InfoPopover>
           </div>
           <p className="text-sm text-muted-foreground">
-            {sources.length > 0 ? `Prix ${sources.length === 1 ? "de l’onglet" : "des onglets"} ${sources.join(" et ")}. ` : ""}
-            {report ? "" : "Importez d’abord les articles."}
+            {sources.length > 0 ? `Prix ${sources.length === 1 ? "de l'onglet" : "des onglets"} ${sources.join(" et ")}. ` : ""}
+            {report ? "" : "Importez d'abord les articles."}
           </p>
         </div>
         <Button variant="outline" disabled={busy} loading={working === "preview"} onClick={() => void preview(sheets)}>
@@ -189,7 +189,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
         <div className="space-y-4">
           {report.missing_headers.map(({ sheet, headers }) => (
             <Alert key={sheet} variant="warning">
-              {`L’onglet « ${sheet} » n’a pas les colonnes ${headers.map((header) => `« ${header} »`).join(", ")} : il n’est pas lu.`}
+              {`L'onglet « ${sheet} » n'a pas les colonnes ${headers.map((header) => `« ${header} »`).join(", ")} : il n'est pas lu.`}
             </Alert>
           ))}
           <ul className="space-y-1 text-sm">
@@ -208,21 +208,21 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
                     <span className="min-w-0 wrap-anywhere">
                       {entry.label}{" "}
                       <span className="text-xs text-muted-foreground">
-                        {`· ${formatCount(entry.prices)} ${plural(entry.prices, "prix", "prix")} · ${PURCHASE_REASON_LABELS[entry.reason]}`}
+                        {`- ${formatCount(entry.prices)} ${plural(entry.prices, "prix", "prix")} - ${PURCHASE_REASON_LABELS[entry.reason]}`}
                       </span>
                     </span>
                     <span className="flex flex-wrap gap-2">
                       {entry.candidates.map((candidate) => (
                         <Button key={candidate.id} size="sm" variant="outline" disabled={busy}
                           aria-label={`Associer ${entry.label} à ${candidate.label}`}
-                          onClick={() => void changeSupplier(() => rememberSupplierAlias(candidate.id, entry.label), "Ce nom n’a pas pu être associé au fournisseur.")}>
-                          {`C’est ${candidate.label}`}
+                          onClick={() => void changeSupplier(() => rememberSupplierAlias(candidate.id, entry.label), "Ce nom n'a pas pu être associé au fournisseur.")}>
+                          {`C'est ${candidate.label}`}
                         </Button>
                       ))}
                       {entry.reason === "supplier_not_found" ? (
                         <Button size="sm" variant="outline" disabled={busy || entry.label.trim().length > 255}
                           aria-label={`Créer le fournisseur ${entry.label}`}
-                          onClick={() => void changeSupplier(() => createCatalogueSupplier(entry.label.trim()), "Le fournisseur n’a pas pu être créé.")}>
+                          onClick={() => void changeSupplier(() => createCatalogueSupplier(entry.label.trim()), "Le fournisseur n'a pas pu être créé.")}>
                           Créer le fournisseur
                         </Button>
                       ) : null}
@@ -239,7 +239,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
               <ul className="mt-2 space-y-1 text-muted-foreground">
                 {rounded.slice(0, LISTED).map((entry) => (
                   <li key={`${entry.sheet}-${entry.row}-${entry.slot}`}>
-                    {`${entry.sheet} ligne ${entry.row} · ${entry.article_reference} : ${String(entry.rounded_from).replace(".", ",")} € → ${formatEUR(entry.unit_price_cents)}`}
+                    {`${entry.sheet} ligne ${entry.row} - ${entry.article_reference} : ${String(entry.rounded_from).replace(".", ",")} € → ${formatEUR(entry.unit_price_cents)}`}
                   </li>
                 ))}
               </ul>
@@ -248,7 +248,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
 
           {otherUnit.length > 0 ? (
             <p className="text-sm text-muted-foreground">
-              {`${formatCount(otherUnit.length)} ${plural(otherUnit.length, "prix est donné", "prix sont donnés")} dans une autre unité que celle de l’article (par exemple ${otherUnit[0].unit} pour ${otherUnit[0].article_unit}) : ils sont importés dans l’unité du classeur.`}
+              {`${formatCount(otherUnit.length)} ${plural(otherUnit.length, "prix est donné", "prix sont donnés")} dans une autre unité que celle de l'article (par exemple ${otherUnit[0].unit} pour ${otherUnit[0].article_unit}) : ils sont importés dans l'unité du classeur.`}
             </p>
           ) : null}
 
@@ -269,12 +269,12 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
                 <tbody>
                   {report.proposed.slice(0, LISTED).map((entry) => (
                     <tr key={`${entry.sheet}-${entry.row}-${entry.slot}`}>
-                      <td className="whitespace-nowrap text-xs text-muted-foreground">{`${entry.sheet} ${entry.row} · ${WORKBOOK_PURCHASE_SLOT_LABELS[entry.slot]}`}</td>
-                      <td className="wrap-anywhere">{`${entry.article_reference} · ${entry.designation}`}</td>
-                      <td>{entry.supplier_name}{entry.supplier_sku ? <span className="text-xs text-muted-foreground">{` · ${entry.supplier_sku}`}</span> : null}</td>
+                      <td className="whitespace-nowrap text-xs text-muted-foreground">{`${entry.sheet} ${entry.row} - ${WORKBOOK_PURCHASE_SLOT_LABELS[entry.slot]}`}</td>
+                      <td className="wrap-anywhere">{`${entry.article_reference} - ${entry.designation}`}</td>
+                      <td>{entry.supplier_name}{entry.supplier_sku ? <span className="text-xs text-muted-foreground">{` - ${entry.supplier_sku}`}</span> : null}</td>
                       <td className="whitespace-nowrap text-right">{`${formatEUR(entry.unit_price_cents)} / ${entry.unit}`}</td>
                       <td className="whitespace-nowrap">{entry.valid_from.split("-").reverse().join("/")}</td>
-                      <td className="wrap-anywhere text-xs">{entry.document ?? "—"}</td>
+                      <td className="wrap-anywhere text-xs">{entry.document ?? "-"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -290,12 +290,12 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
               <h3 className="font-medium">Prix non importés</h3>
               {reasonGroups(report.not_imported).map(([reason, entries]) => (
                 <details key={reason} className="text-sm">
-                  <summary className="cursor-pointer">{`${PURCHASE_REASON_LABELS[reason]} · ${formatCount(entries.length)}`}</summary>
+                  <summary className="cursor-pointer">{`${PURCHASE_REASON_LABELS[reason]} - ${formatCount(entries.length)}`}</summary>
                   <ul className="mt-2 space-y-1 text-muted-foreground">
                     {entries.slice(0, LISTED).map((entry) => (
                       <li key={`${entry.sheet}-${entry.row}-${entry.slot}`} className="wrap-anywhere">
                         {[`${entry.sheet} ligne ${entry.row}`, WORKBOOK_PURCHASE_SLOT_LABELS[entry.slot], entry.article_reference,
-                          entry.supplier_label, entry.supplier_sku, entry.value].filter(Boolean).join(" · ")}
+                          entry.supplier_label, entry.supplier_sku, entry.value].filter(Boolean).join(" - ")}
                       </li>
                     ))}
                     {entries.length > LISTED ? <li>{`Et ${formatCount(entries.length - LISTED)} autres.`}</li> : null}

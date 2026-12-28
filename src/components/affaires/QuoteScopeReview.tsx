@@ -47,7 +47,7 @@ export function QuoteScopeReview({ rows, scope, choices, onChange, openPdf }: {
       {mentions.length > 0 && <strong className={pending.size ? "text-warning" : "text-success"}>
         {pending.size ? `${pending.size} extraits du PDF à vérifier` : "Extraits du PDF vérifiés"}
       </strong>}
-      <Button type="button" variant="outline" onClick={() => openPdf(1)}>Consulter l’original</Button>
+      <Button type="button" variant="outline" onClick={() => openPdf(1)}>Consulter l&apos;original</Button>
     </div>
     {review.length > 1 && <div className="flex items-center gap-2">
       <Button type="button" variant="outline" disabled={!start} onClick={() => setOffset(start - 1)}>Précédente</Button>
@@ -67,7 +67,7 @@ export function QuoteScopeReview({ rows, scope, choices, onChange, openPdf }: {
       };
       return <div key={source} className="grid gap-2 border-t pt-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span>{option ? "Option ou poste sans quantité" : "Extrait du PDF"} · {source}</span>
+          <span>{option ? "Option ou poste sans quantité" : "Extrait du PDF"} - {source}</span>
           <Button type="button" variant="ghost" size="sm" onClick={() => openPdf(Number(source.match(/^P\. (\d+)/)?.[1]) || 1)}>Voir la page</Button>
         </div>
         <blockquote className="break-words font-medium">{text}</blockquote>
@@ -77,13 +77,13 @@ export function QuoteScopeReview({ rows, scope, choices, onChange, openPdf }: {
             const value = event.target.value;
             choose(!value ? undefined : value === "exclude" ? { id: null, reason: "" } : { id: Number(value) });
           }}>
-          <option value="">Choisir le poste ou préciser l’exclusion</option>
+          <option value="">Choisir le poste ou préciser l&apos;exclusion</option>
           {rows.map(({ row, id, excluded }) => !excluded && (!option || row.source === attachedTo) ?
-            <option key={id} value={id}>Poste {positions.get(id)! + 1} · {row.title}</option> : null)}
+            <option key={id} value={id}>Poste {positions.get(id)! + 1} - {row.title}</option> : null)}
           {!optionInTable && <option value="exclude">Hors prestation vendue</option>}
         </NativeSelect>
         {optionInTable && <p>Renseignez la quantité vendue ou écartez ce poste du tableau avant de justifier son exclusion.</p>}
-        {choice?.id === null && !optionInTable && <Input aria-label={`Motif pour ${source}`} placeholder="Motif de l’exclusion (3 caractères minimum)"
+        {choice?.id === null && !optionInTable && <Input aria-label={`Motif pour ${source}`} placeholder="Motif de l'exclusion (3 caractères minimum)"
           maxLength={200} value={choice.reason} onChange={event => choose({ id: null, reason: event.target.value })} />}
         {invalid && choice.id !== null && <p className="text-warning">Vérifiez que le texte appartient à un seul poste encore présent dans la vente.</p>}
         {choice && <Button variant="ghost" type="button" size="sm" className="justify-self-start" onClick={() => choose()}>Annuler le choix</Button>}

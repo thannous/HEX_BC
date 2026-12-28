@@ -69,7 +69,7 @@ export function ProductWorkbookCode({ productId, code: known, reference, canForg
   const forget = async () => {
     if (!code) return;
     const confirmed = await confirm({
-      title: `Oublier le code d’import « ${code} » ?`,
+      title: `Oublier le code d'import « ${code} » ?`,
       description: "La prochaine importation de ce code proposera un nouvel article.",
       confirmLabel: "Oublier ce code",
       tone: "danger",
@@ -86,7 +86,7 @@ export function ProductWorkbookCode({ productId, code: known, reference, canForg
       setCodes({ productId, code: null, reference: held });
       setForgotten(true);
     } catch (failure) {
-      setError(userErrorMessage(failure, "Le code d’import n’a pas pu être oublié."));
+      setError(userErrorMessage(failure, "Le code d'import n'a pas pu être oublié."));
     } finally {
       setForgetting(false);
     }
@@ -97,7 +97,7 @@ export function ProductWorkbookCode({ productId, code: known, reference, canForg
       {shown && code ? (
         <div className="flex flex-col gap-1">
           <p className="text-sm text-foreground-secondary">
-            Code d’import : <span className="font-mono text-foreground">{code}</span>
+            Code d&apos;import : <span className="font-mono text-foreground">{code}</span>
           </p>
           {canForget ? (
             <div>
@@ -111,7 +111,7 @@ export function ProductWorkbookCode({ productId, code: known, reference, canForg
       ) : null}
       {/* Mounted before its sentence, so that the sentence is announced; out of the layout while empty. */}
       <p ref={status} role="status" tabIndex={-1} className={forgotten ? "text-xs text-muted-foreground outline-none" : "sr-only"}>
-        {forgotten ? "Code d’import oublié." : ""}
+        {forgotten ? "Code d'import oublié." : ""}
       </p>
     </>
   );

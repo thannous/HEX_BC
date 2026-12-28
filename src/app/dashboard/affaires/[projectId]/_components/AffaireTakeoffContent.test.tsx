@@ -75,11 +75,11 @@ describe("the way to the list of items on the Métrés section", () => {
   it("puts the affaire's review first once the list is accepted, and keeps the list in « Plus »", async () => {
     const { acceptedHeader } = await content({}) as unknown as { acceptedHeader: ReactNode };
     expect(listLinks(acceptedHeader)).toEqual([]);
-    const review = elements(acceptedHeader).find(({ props }) => props.children === "Revue de l’affaire");
+    const review = elements(acceptedHeader).find(({ props }) => props.children === "Revue de l'affaire");
     expect(review?.props.href).toBe(`/dashboard/affaires/${projectId}/takeoff?revue=affaire`);
     const more = elements(acceptedHeader).find(({ props }) => "itemsHref" in props);
     expect(more?.props.itemsHref).toContain("postes=liste#postes-a-mesurer");
-    expect(more?.props.links).not.toContainEqual(expect.objectContaining({ label: "Revue de l’affaire" }));
+    expect(more?.props.links).not.toContainEqual(expect.objectContaining({ label: "Revue de l'affaire" }));
   });
 
   it("exposes manual poste addition in the header only for admin, owner engineer, or explicit canAddPoste", async () => {

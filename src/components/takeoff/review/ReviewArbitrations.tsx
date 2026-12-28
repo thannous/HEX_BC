@@ -50,13 +50,13 @@ export function ReviewArbitrations({ project, job, viewer, editable, messages, i
       if (form) await onAdded();
       setRefresh(n => n + 1);
     } catch {
-      setError("Actualisez la revue pour vérifier l’enregistrement.");
+      setError("Actualisez la revue pour vérifier l'enregistrement.");
     } finally { setBusy(false); }
   }
   return <>
     {rows.length > 0 && <RegisterCard title="Quantités à confirmer" fact={waiting > 0 ? plural(waiting, "ouvrage") : undefined}>
     {rows.map(row => <div key={row.key} className="space-y-2 border-t border-border-subtle py-4 text-sm last:pb-0">
-      <p className="font-semibold">{row.title} · {row.source} {row.page && "p. " + row.page}</p>
+      <p className="font-semibold">{row.title} - {row.source} {row.page && "p. " + row.page}</p>
       <p>{row.text}</p>
       {row.reviewed ? <p role="status">{row.reviewed === "dismissed" ? "Écarté en revue" : "Décision reportée dans les ouvrages"}</p>
         : editable ? <form className="flex flex-wrap items-end gap-2" onSubmit={event => {

@@ -112,7 +112,7 @@ armyTest("V3C02 the wizard pricing step offers the v3 sale coefficients only and
     expect(offered).toEqual({ saleCoefficientFo: "1,30", saleCoefficientMo: "1,20", marginControls: [], roundingOutsideV3: [] });
     await fillLabelled(ui, "Coefficient de vente FO", "1,25");
     await fillLabelled(ui, "Coefficient de vente MO", "1,15");
-    await chooseRounding(ui, "100,00 € — palier inférieur");
+    await chooseRounding(ui, "100,00 € - palier inférieur");
     await nextStep(ui);
     await expect(screen.getByRole("heading", "Import", { exact: true })).toBeVisible();
     // Legacy DPGF wizard parity: a fresh tenant without a template can still
@@ -344,7 +344,7 @@ armyTest("V3C07 « Créer l'affaire » from the onboarding creates the affaire a
     const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
     await expect(navigation.getByRole("link", "Dossier", { exact: true })).toHaveAttribute("aria-current", "page");
     // Direct opens the new dossier. The overview keeps the manual entry for that exact blank V3.
-    const overview = navigation.getByRole("link", "Vue d’ensemble", { exact: true });
+    const overview = navigation.getByRole("link", "Vue d'ensemble", { exact: true });
     await overview.click();
     await expect(overview).toHaveAttribute("aria-current", "page");
     await expect(screen.getByRole("link", "Continuer en manuel", { exact: true }))
@@ -530,7 +530,7 @@ armyTest("V3C09 the AI structure opens on a v3 without a reason, by its button a
     await expect(generate).toBeVisible();
     await expect(dialog.getByText("Provenance utilisée", { exact: true })).toHaveCount(0);
     await generate.tap();
-    await expect(dialog.getByText("Lots tirés des sources, sans réponse de l’IA.", { exact: true })).toBeVisible({ timeout: 90_000 });
+    await expect(dialog.getByText("Lots tirés des sources, sans réponse de l'IA.", { exact: true })).toBeVisible({ timeout: 90_000 });
     const proceed = dialog.getByRole("button", "Continuer", { exact: true });
     await expect.poll(() => proceed.isEnabled(), { timeout: 90_000 }).toBe(true);
     const preview = { engineRefusal: (await dialog.getByText(ENGINE_UNAVAILABLE, { exact: false }).count()) > 0 };

@@ -59,7 +59,7 @@ export function PlanSheetHeader({ plans, filter, sort, onFilter, onSort, activeB
           className="group flex min-h-11 items-center gap-2 rounded-control border border-info-border bg-info-subtle px-4 py-2 text-sm text-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
           <History aria-hidden className="size-4 shrink-0" />
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span className="font-semibold wrap-anywhere">Reprendre · {resume.plan.row.location ?? resume.plan.row.name}</span>
+            <span className="font-semibold wrap-anywhere">Reprendre - {resume.plan.row.location ?? resume.plan.row.name}</span>
             <span id={hint} className="flex min-w-0 flex-[1_1_22rem] flex-wrap items-baseline gap-x-4 gap-y-1 text-foreground-secondary">
               {resume.plan.row.location && resume.plan.row.location !== resume.plan.row.name &&
                 <span className="truncate text-xs" title={resume.plan.row.name}>{resume.plan.row.name}</span>}
@@ -72,7 +72,7 @@ export function PlanSheetHeader({ plans, filter, sort, onFilter, onSort, activeB
       )}
       {outdated > 0 && (
         <p className="text-xs text-muted-foreground">
-          {plural(outdated, "plan analysé", "plans analysés")} avant le changement des réglages : à vérifier avant l’envoi au devis.
+          {plural(outdated, "plan analysé", "plans analysés")} avant le changement des réglages : à vérifier avant l&apos;envoi au devis.
         </p>
       )}
       {plans.length > 0 && (
@@ -84,7 +84,7 @@ export function PlanSheetHeader({ plans, filter, sort, onFilter, onSort, activeB
                 <Chip key={key} variant="filter" aria-pressed={filter === key} ref={filter === key ? activeButton : undefined}
                   onClick={() => onFilter(key)} count={partial || !count ? undefined : count}>
                   {text}
-                  {partial && <>{" "}<span className="tabular-nums">{count ? `${count}+` : checking ? "…" : "—"}</span></>}
+                  {partial && <>{" "}<span className="tabular-nums">{count ? `${count}+` : checking ? "…" : "-"}</span></>}
                 </Chip>
               );
             })}

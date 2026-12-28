@@ -56,7 +56,7 @@ export function SavedTraceScales({ hand }: { hand: HandMeasuresContextValue }) {
   return views.missing.filter(view => targets.has(view.index)).map(view =>
     hand.canEdit && !hand.scaleFrozen ? (
       <Button key={view.index} size="sm" variant="outline" className="min-h-11 min-w-11 max-w-full whitespace-normal"
-        disabled={hand.busy} onClick={() => hand.poseScale(view)}>Poser l’échelle dans « {view.title} »</Button>
+        disabled={hand.busy} onClick={() => hand.poseScale(view)}>Poser l&apos;échelle dans « {view.title} »</Button>
     ) : <span key={view.index}>« {view.title} » est sans échelle.</span>
   );
 }
@@ -89,7 +89,7 @@ export function HandScaleChoice({ hand, point, size = "xs", className }: { hand:
       ) : null}
       {point ? (
         <Button size={size} variant="outline" className={touch} onClick={() => hand.setTool("scale")}>
-          {offered.length ? "Poser sur une cote" : "Poser l’échelle"}
+          {offered.length ? "Poser sur une cote" : "Poser l'échelle"}
         </Button>
       ) : null}
     </div>
@@ -148,7 +148,7 @@ export function HandScaleLengthForm({ hand, className }: { hand: HandMeasuresCon
       </div>
       {error ? <FieldDescription role="alert" className="text-danger">{uiText(error)}</FieldDescription> : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="xs" className={touch} disabled={hand.busy}>Poser l’échelle</Button>
+        <Button type="submit" size="xs" className={touch} disabled={hand.busy}>Poser l&apos;échelle</Button>
         <Button type="button" size="xs" variant="ghost" className={touch} onClick={cancel}>Annuler</Button>
       </div>
     </form>

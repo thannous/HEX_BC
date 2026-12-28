@@ -63,7 +63,7 @@ describe("articleImportRecap", () => {
 
   it("says that the filters do not change the import while one is active", () => {
     expect(articleImportRecap({ ...base, summary: { toExamine: 0, duplicates: null, flaggedDuplicates: 0, shown: 120 } }).filters)
-      .toBe("Les filtres de l’aperçu ne changent pas l’import.");
+      .toBe("Les filtres de l'aperçu ne changent pas l'import.");
     // The title above says how many are imported, whatever the table shows.
     expect(articleImportRecap({ ...base, summary: { toExamine: 0, duplicates: null, flaggedDuplicates: 0, shown: 120 } }).title)
       .toBe(`Importer ${NARROW(3000)} articles en brouillon ?`);
@@ -136,9 +136,9 @@ describe("ImportRecapDialog", () => {
     render(<ImportRecapDialog recap={recap} open disabled={false} onOpenChange={vi.fn()} onConfirm={onConfirm} />);
 
     const dialog = within(screen.getByRole("alertdialog", { name: recap.title }));
-    expect(within(dialog.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+    expect(within(dialog.getByRole("list", { name: "Avant l'import" })).getAllByRole("listitem").map((item) => item.textContent))
       .toEqual(["2 lignes écartées", "Doublons possibles : non cherchés"]);
-    expect(dialog.getByText(/^Les filtres de l’aperçu ne changent pas l’import/).textContent).toBe(recap.filters);
+    expect(dialog.getByText(/^Les filtres de l'aperçu ne changent pas l'import/).textContent).toBe(recap.filters);
     expect(dialog.getByText(recap.closing)).toBeVisible();
     await user.click(dialog.getByRole("button", { name: recap.confirmLabel }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -148,6 +148,6 @@ describe("ImportRecapDialog", () => {
     const recap = articleImportRecap({ ...base, summary: null });
     render(<ImportRecapDialog recap={recap} open disabled onOpenChange={vi.fn()} onConfirm={vi.fn()} />);
     expect(screen.getByRole("button", { name: recap.confirmLabel })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Revenir à l’aperçu" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Revenir à l'aperçu" })).toBeEnabled();
   });
 });

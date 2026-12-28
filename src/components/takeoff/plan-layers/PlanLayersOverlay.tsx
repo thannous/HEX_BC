@@ -83,7 +83,7 @@ function overlayOf(data: PlanLayersResponse, prefs: PlanLayersContextValue["pref
       {visibleRooms.map((room) => {
         const pathData = [room.points, ...room.holes].map((ring) => ringPath(ring, width, height)).join(" ");
         const center = centroid(room.points, width, height);
-        const tagText = room.finishTag ? ` · ${room.finishTag}` : "";
+        const tagText = room.finishTag ? ` - ${room.finishTag}` : "";
         return (
           <g key={`room-${room.itemId}`} data-layer-kind="room" data-room-id={room.itemId}>
             <path
@@ -153,7 +153,7 @@ function overlayOf(data: PlanLayersResponse, prefs: PlanLayersContextValue["pref
                   fontSize={11}
                   fontWeight={600}
                 >
-                  {valueText ? `${label} · ${valueText}` : label}
+                  {valueText ? `${label} - ${valueText}` : label}
                 </text>
               )}
             </g>
@@ -184,7 +184,7 @@ function overlayOf(data: PlanLayersResponse, prefs: PlanLayersContextValue["pref
                 fontSize={11}
                 fontWeight={600}
               >
-                {valueText ? `${label} · ${valueText}` : label}
+                {valueText ? `${label} - ${valueText}` : label}
               </text>
             )}
           </g>

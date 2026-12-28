@@ -87,7 +87,7 @@ describe("Annoter", () => {
     rerender(sheet(2));
     await waitFor(() => expect(surface()).toHaveAttribute("data-tool", "ink"));
     expect(surface().querySelector("[data-annotation]")).toBeNull();
-    expect(button("Annuler l’annotation")).toBeDisabled();
+    expect(button("Annuler l'annotation")).toBeDisabled();
   });
 
   it("edits and rotates text, moves it as a block and cancels a note without saving it", async () => {
@@ -152,7 +152,7 @@ describe("Annoter", () => {
     await start();
     point("down", 300, 100);
     point("up", 310, 110);
-    press("Sélection d’annotations");
+    press("Sélection d'annotations");
     tap(300, 100);
     press("Modifier");
     const field = screen.getByLabelText("Contenu de la note");

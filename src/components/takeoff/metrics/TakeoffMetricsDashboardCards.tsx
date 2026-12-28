@@ -32,7 +32,7 @@ export function ReliabilityFigures({ data }: { data: TakeoffMetricsReliability }
       />
       <KeyFigure
         label="Relances réussies"
-        value={data.retriedJobs > 0 ? formatPercent(data.retrySuccessRate) : "—"}
+        value={data.retriedJobs > 0 ? formatPercent(data.retrySuccessRate) : "-"}
         note={`${data.retriedThenCompleted}/${data.retriedJobs} relances`}
       />
     </KeyFigureGrid>
@@ -96,7 +96,7 @@ export function PilotDecisionCard({
                       {note ? <span className="block text-xs text-muted-foreground">{note}</span> : null}
                     </td>
                     <td className="py-2 whitespace-normal text-muted-foreground">{criterion.targetLabel}</td>
-                    <td className="typo-data py-2 whitespace-normal">{criterion.actualLabel === "-" ? "—" : criterion.actualLabel}</td>
+                    <td className="typo-data py-2 whitespace-normal">{criterion.actualLabel === "-" ? "-" : criterion.actualLabel}</td>
                     <td>
                       <span className="inline-flex items-center gap-2 whitespace-nowrap">
                         <StateSign kind={state.sign} />

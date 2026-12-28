@@ -11,7 +11,7 @@ import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import type { PlanMarkView } from "./plan-mark-view";
 import type { AtelierPlanVisit, AtelierProof, AtelierReviewNavigation } from "./atelier-review-navigation";
 
-export const TAKEOFF_TOOL_NOT_FOUND = "Ce poste est introuvable dans la liste de l’affaire.";
+export const TAKEOFF_TOOL_NOT_FOUND = "Ce poste est introuvable dans la liste de l'affaire.";
 export const TAKEOFF_TOOL_TABLE_FAILURE = "Impossible de lire les postes du métré.";
 export const ITEM_TEMPLATE_PREVIEW_CANCELLED = "La consultation a été interrompue.";
 

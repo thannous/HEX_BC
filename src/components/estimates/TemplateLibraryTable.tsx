@@ -35,7 +35,7 @@ export function TemplateLibraryTable({
       <EmptyState
         variant="plain"
         title="Aucun modèle"
-        description="Depuis un chiffrage : « Plus d’actions », puis « Sauvegarder comme modèle »."
+        description="Depuis un chiffrage : « Plus d'actions », puis « Sauvegarder comme modèle »."
         action={<Link href="/dashboard/estimates/list" className={buttonVariants({ variant: "outline" })}>Voir les chiffrages</Link>}
       />
     );
@@ -64,7 +64,7 @@ export function TemplateLibraryTable({
                   ) : null}
                 </td>
                 <td data-fold-below="48" className="max-w-96 text-foreground-secondary">
-                  <OneLine>{description || "—"}</OneLine>
+                  <OneLine>{description || "-"}</OneLine>
                 </td>
                 <td data-figure>{template.itemCount}</td>
                 <td className="typo-data whitespace-nowrap">{formatDay(template.createdAt)}</td>

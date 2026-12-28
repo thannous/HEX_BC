@@ -26,7 +26,7 @@ import { AffaireSectionsUnderHead } from "./affaire-page-navigation";
 
 /** « V1 · Brouillon »: the current version and its state, « Aucun devis » before the first one. */
 export function affaireVersionLabel(version: Pick<AffaireHubVersionSummary, "versionNumber" | "status"> | null) {
-  return version ? `V${version.versionNumber} · ${estimateStatusLabel(version.status)}` : "Aucun devis";
+  return version ? `V${version.versionNumber} - ${estimateStatusLabel(version.status)}` : "Aucun devis";
 }
 
 /** The overview's head, as the board: the affaire's status, its scope and its remise date, and the page's two actions. */
@@ -96,7 +96,7 @@ export function AffaireHubHeader({
   actions?: ReactNode;
 }>) {
   const member = useOptionalUserContext()?.profile?.tenant_role;
-  const addressee = interlocutor ? <span data-testid="affaire-interlocutor">À l’attention de {interlocutor}</span> : null;
+  const addressee = interlocutor ? <span data-testid="affaire-interlocutor">À l&apos;attention de {interlocutor}</span> : null;
   // The hub has its own row (with its section switch), never the address's.
   const sections = navigation ? <AffaireSectionsUnderHead navigation={navigation} /> : false;
   const heading = (saved: AffaireProjectDetailsValues, edit: (() => ReactNode) | null) => {
@@ -114,7 +114,7 @@ export function AffaireHubHeader({
         facts={factsLine([
           saved.reference.trim(), saved.clientName.trim(), saved.lotName || overview.scope,
           saved.deadline ? <span key="deadline">Remise le <span className="typo-data">{formatSubmissionDeadline(deadlineFromInput(saved.deadline))}</span></span>
-            : overview.deadline ? <span key="deadline">Remise à confirmer · {formatLongDay(overview.deadline)}</span> : "Remise à fixer",
+            : overview.deadline ? <span key="deadline">Remise à confirmer - {formatLongDay(overview.deadline)}</span> : "Remise à fixer",
           member ? <AffaireAssignment key="charge" projectId={projectId} /> : null,
         ])}
         actions={<>

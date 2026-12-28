@@ -55,7 +55,7 @@ export function useIfcChoice(model: IfcModel, document?: IfcDocument) {
     try {
       const response = await fetch(document.url, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       if (response.status === 409) {
-        set({ ...state, conflict: true, error: "La pièce ou le choix a changé. Vérifiez la dernière sélection avant d’enregistrer." });
+        set({ ...state, conflict: true, error: "La pièce ou le choix a changé. Vérifiez la dernière sélection avant d'enregistrer." });
         return;
       }
       if (!response.ok) throw new Error();
@@ -64,7 +64,7 @@ export function useIfcChoice(model: IfcModel, document?: IfcDocument) {
         throw new Error();
       set({ saved });
     } catch {
-      set({ ...state, error: "Le choix n’a pas pu être enregistré. Réessayez." });
+      set({ ...state, error: "Le choix n'a pas pu être enregistré. Réessayez." });
     }
   }
 
@@ -147,8 +147,8 @@ export function IntakeIfcNetworks({ model, choice }: { model: IfcModel; choice: 
           <ul className="document-cad-layers">
             {found.slice(0, limit).map(row => {
               const { item, index } = row;
-              const name = [item.name, item.abbreviation !== item.name && item.abbreviation].filter(Boolean).join(" · ");
-              const source = [item.source, item.group && `#${item.group}`, item.predefined].filter(Boolean).join(" · ");
+              const name = [item.name, item.abbreviation !== item.name && item.abbreviation].filter(Boolean).join(" - ");
+              const source = [item.source, item.group && `#${item.group}`, item.predefined].filter(Boolean).join(" - ");
               return <li key={index}>
                 <label>
                   <input type="checkbox" checked={kept[index]} onChange={event => toggle(index, event.target.checked)} />

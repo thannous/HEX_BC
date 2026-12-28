@@ -345,7 +345,7 @@ describe("page tools of a written or spoken question", () => {
       ];
       for (const [why, args, said] of cases) {
         const { output, published } = await correct(args, "La deuxième, c’est 8, pour René Duval.");
-        expect({ why, message: output.message?.startsWith("Rien n’a été corrigé.") && output.message.includes(said), published })
+        expect({ why, message: output.message?.startsWith("Rien n'a été corrigé.") && output.message.includes(said), published })
           .toEqual({ why, message: true, published: [] });
       }
       // A draft of one line leaves no doubt: « c’est 8 » is that line.

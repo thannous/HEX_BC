@@ -165,7 +165,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
         <Button ref={launch} size="xs" variant="outline" disabled={!queue && (!currentSearch || search.checkingScope || search.busy)}
           onClick={queue ? () => review.setQueue(null) : start}>{queue ? "Quitter la revue guidée" : "Revoir les candidats"}</Button>
         <p role="status" className="text-xs font-medium" data-testid="symbol-review-current" data-mark={id}>
-          {sheet ? (id ? `${sheet.plan.planName} · page ${sheet.page} · repère ${marks.shown.findIndex((mark) => mark.markId === id) + 1}`
+          {sheet ? (id ? `${sheet.plan.planName} - page ${sheet.page} - repère ${marks.shown.findIndex((mark) => mark.markId === id) + 1}`
             : `Page ${sheet.page}`) : queue ? "Revue des candidats terminée" : ""}
         </p>
       </div>

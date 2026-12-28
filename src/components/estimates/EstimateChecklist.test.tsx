@@ -27,7 +27,7 @@ const PRICE: EstimateSendGatingFlag = {
 const READY: EstimateDeliveryState = { kind: "ready" };
 const ROLE: EstimateSendGatingFlag = {
   key: "missing_labor_role", severity: "blocking", count: 1, itemIds: ["line-1"], label: "Rôle MO manquant",
-  description: "Une ligne avec main-d’œuvre n’a pas de rôle.",
+  description: "Une ligne avec main-d'œuvre n'a pas de rôle.",
 };
 const APPROVAL: EstimateSendGatingFlag = {
   key: "rule_violation", severity: "blocking", count: 1, itemIds: [], label: "Règles métier non respectées",
@@ -82,7 +82,7 @@ describe("EstimateChecklist", () => {
   it("names what an unmet criterion lacks and opens it from its row", () => {
     const { calculations, onCriterionClick } = renderChecklist({ flags: { "line-4": ["missing_quantity"] } });
 
-    fireEvent.click(calculations.getByRole("button", { name: "Quantités, à corriger : 1 ligne sur 5 n’a pas de quantité valide." }));
+    fireEvent.click(calculations.getByRole("button", { name: "Quantités, à corriger : 1 ligne sur 5 n'a pas de quantité valide." }));
 
     expect(onCriterionClick).toHaveBeenCalledWith(expect.objectContaining({ key: "quantities", targetItemId: "line-4" }));
   });
@@ -181,7 +181,7 @@ describe("EstimateChecklist", () => {
     expect(unread.delivery.getByText("Non vérifié")).toBeTruthy();
     expect(unread.delivery.queryByText("Prêt")).toBeNull();
     // The control could not be read: reading it again is one tap away.
-    fireEvent.click(unread.delivery.getByRole("button", { name: "Vérifier l’envoi à nouveau" }));
+    fireEvent.click(unread.delivery.getByRole("button", { name: "Vérifier l'envoi à nouveau" }));
     expect(unread.onRecheckSend).toHaveBeenCalledTimes(1);
     cleanup();
 

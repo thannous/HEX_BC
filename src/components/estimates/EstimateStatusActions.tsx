@@ -1,5 +1,6 @@
 "use client";
 
+import { clientText } from "@/lib/text/client-text";
 import { useCallback, useRef, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -26,7 +27,7 @@ import { SendIcon } from "lucide-react";
 
 const SendEstimateModal = dynamic(
   () => import("@/components/estimates/SendEstimateModal").then((module) => module.SendEstimateModal),
-  { loading: () => <p role="status">Chargement de l’envoi…</p> }
+  { loading: () => <p role="status">Chargement de l&apos;envoi…</p> }
 );
 
 type EstimateEmailDispatchProblem = {
@@ -122,7 +123,7 @@ export function EstimateStatusActions({
       };
       try {
         if (typeof updatedAt !== "string" || updatedAt.trim().length === 0) {
-          throw new Error("La page n’est plus à jour. Rechargez-la avant de réessayer.");
+          throw new Error("La page n'est plus à jour. Rechargez-la avant de réessayer.");
         }
         const requiresDraftLock = currentStatus === "draft";
         if (requiresDraftLock) {
@@ -224,7 +225,7 @@ export function EstimateStatusActions({
     const providerId = providerMessageId.trim();
     if (!providerId) {
       setError(
-        "Saisissez l’identifiant du message pour marquer l’envoi."
+        "Saisissez l'identifiant du message pour marquer l'envoi."
       );
       return;
     }
@@ -244,12 +245,12 @@ export function EstimateStatusActions({
         }
       );
       if (!response.ok) {
-        setError("L’e-mail n’a pas pu être marqué comme envoyé. Réessayez.");
+        setError("L'e-mail n'a pas pu être marqué comme envoyé. Réessayez.");
         return;
       }
       router.refresh();
     } catch {
-      setError("L’e-mail n’a pas pu être marqué comme envoyé. Réessayez.");
+      setError("L'e-mail n'a pas pu être marqué comme envoyé. Réessayez.");
     } finally {
       setIsPending(false);
     }
@@ -268,7 +269,7 @@ export function EstimateStatusActions({
   }
 
   const label = preliminary ? "Préchiffrage" : "Devis";
-  const defaultSubject = projectName ? `${label} - ${projectName}` : label;
+  const defaultSubject = projectName ? `${label} - ${clientText(projectName)}` : label;
 
   return (
     <>
@@ -309,7 +310,7 @@ export function EstimateStatusActions({
                     size="sm"
                     className="w-full max-w-56"
                     placeholder="Identifiant du message"
-                    aria-label="Identifiant du message chez le fournisseur d’e-mail"
+                    aria-label="Identifiant du message chez le fournisseur d'e-mail"
                     value={providerMessageId}
                     disabled={isPending}
                     onChange={(event) => setProviderMessageId(event.target.value)}
@@ -345,7 +346,7 @@ export function EstimateStatusActions({
             {currentStatus === "draft"
               ? "Envoyer par e-mail"
               : currentStatus === "sending"
-                ? "Reprendre l’envoi"
+                ? "Reprendre l'envoi"
                 : "Renvoyer par e-mail"}
           </Button>
         )}

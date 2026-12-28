@@ -23,7 +23,7 @@ it("shows brief provenance on a materialized line generated without AI", async (
     />
   );
 
-  expect(screen.getByText("V0 · Brief")).toBeVisible();
+  expect(screen.getByText("V0 - Brief")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Afficher la provenance de la V0" }));
   expect(screen.getByRole("tooltip")).toHaveTextContent("V0 issue du brief confirmé");
   expect(screen.getByRole("tooltip")).toHaveTextContent("Pose de la menuiserie");
@@ -43,7 +43,7 @@ it.each([["no metadata", undefined], ["no stored application", { applications: [
   (_name, sourceMetadata) => {
     render(<TakeoffSourceBadge versionId="version-1" sourceProvider="version_zero_draft" sourceMetadata={sourceMetadata} />);
     expect(screen.getByText("V0")).toBeVisible();
-    expect(screen.getByText("Ligne issue d’une version zéro")).toBeInTheDocument();
+    expect(screen.getByText("Ligne issue d'une version zéro")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   },
 );

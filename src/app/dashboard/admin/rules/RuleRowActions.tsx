@@ -32,7 +32,7 @@ export function RuleRowActions({ rule, typeLabel, scopeLabel, options, updateAct
   const confirm = useConfirm();
   const [editing, setEditing] = useState(false);
   const [pending, startTransition] = useTransition();
-  const name = `${typeLabel} · ${scopeLabel}`;
+  const name = `${typeLabel} - ${scopeLabel}`;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

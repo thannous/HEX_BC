@@ -28,7 +28,7 @@ armyTest("LOAD01 navigation reports pending work and respects reduced motion", o
   try {
     // On a phone the account is in the bottom bar's « Menu ».
     await screen.getByRole("button", "Ouvrir le menu principal", { exact: true }).tap();
-    await screen.getByRole("dialog", "MergeOne — Menu", { exact: true }).getByRole("link", "Mon profil", { exact: true }).tap();
+    await screen.getByRole("dialog", "MergeOne - Menu", { exact: true }).getByRole("link", "Mon profil", { exact: true }).tap();
     await expect.poll(() => profileRequested).toBe(true);
     await expect(screen.getByText("Chargement en cours…", { exact: true })).toBeVisible();
     expect(await browser.evaluate(() => ({
@@ -44,7 +44,7 @@ armyTest("LOAD01 navigation reports pending work and respects reduced motion", o
   await expect(screen.getByRole("heading", "Mon profil", { exact: true })).toBeVisible({ timeout: 45_000 });
   await expect(screen.getByText("Chargement en cours…", { exact: true })).toHaveCount(0);
   // The administrator can reach the company identity directly from the profile on a phone.
-  await screen.getByRole("link", "Modifier l’identité et le logo", { exact: true }).tap();
+  await screen.getByRole("link", "Modifier l'identité et le logo", { exact: true }).tap();
   await expect(screen.getByLabel(/Logo PNG ou JPEG/)).toBeVisible({ timeout: 30_000 });
   await recordEvidence(army, "navigation-pending", { completed: true, reducedMotion: true, blocksClicks: false });
 });

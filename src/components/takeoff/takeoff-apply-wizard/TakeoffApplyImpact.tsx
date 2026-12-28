@@ -8,7 +8,7 @@ import { TaskOutcome } from "@/components/ui/task-dialog";
 import type { TakeoffPreviewConversionResponse } from "@/lib/takeoff/client";
 import { plural } from "@/lib/text/plural";
 
-export const IMPACT_TITLE = "Aperçu d’impact";
+export const IMPACT_TITLE = "Aperçu d'impact";
 
 /**
  * The impact preview of the takeoff on the estimate, computed by the server for the chosen section and read first: the
@@ -43,7 +43,7 @@ export function TakeoffApplyImpact({
   const leftOut = summary ? summary.total_count - summary.included_count + summary.excluded_by_mapping_count : 0;
   return (
     <TaskOutcome label={IMPACT_TITLE}
-      figure={{ label: "Lignes retenues", value: summary ? String(retained) : "—",
+      figure={{ label: "Lignes retenues", value: summary ? String(retained) : "-",
         unit: summary ? (retained > 1 ? "lignes partent" : "ligne part") : undefined }}
       segments={summary ? [{ value: retained, tone: "ink", label: "Retenues" }, { value: leftOut, tone: "soft", label: "Écartées" }] : undefined}
       barLabel="Lignes du métré"
@@ -61,9 +61,9 @@ export function TakeoffApplyImpact({
       {/* Present from the first frame, so that each change of its text is announced. */}
       <p role="status" className={isLoadingPreview ? "m-0 text-xs text-muted-foreground" : "sr-only"}>
         {isLoadingPreview
-          ? "Calcul de l’aperçu d’impact…"
+          ? "Calcul de l'aperçu d'impact…"
           : previewData
-            ? `Aperçu d’impact à jour pour « ${targetSectionLabel} » : ${plural(previewData.summary.included_count, "ligne retenue", "lignes retenues")}.`
+            ? `Aperçu d'impact à jour pour « ${targetSectionLabel} » : ${plural(previewData.summary.included_count, "ligne retenue", "lignes retenues")}.`
             : ""}
       </p>
       {previewError ? (

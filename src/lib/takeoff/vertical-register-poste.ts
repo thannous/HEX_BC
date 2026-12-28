@@ -58,9 +58,9 @@ export type RubricView = {
 };
 
 export function rubricScopeLabel(scope: RubricScope) {
-  if (scope.kind === "affaire") return "Toute l’affaire";
+  if (scope.kind === "affaire") return "Toute l'affaire";
   if (scope.kind === "unshafted") return "Hors gaine";
-  return scope.label ? `${shaftName(scope.number)} — ${scope.label}` : shaftName(scope.number);
+  return scope.label ? `${shaftName(scope.number)} - ${scope.label}` : shaftName(scope.number);
 }
 
 const natureRank = (nature: string) => {
@@ -187,7 +187,7 @@ export function rubricDefaults(lines: readonly RubricLine[], qualifiers: PosteVe
     return several(network) ? none : ticked(candidates.filter((line) => natureMatchesNetwork(line.nature, network)), `réseau ${network}`);
   }
   const named = given(label) === null || several(label) ? null : networkOfHead(label)?.network ?? null;
-  return named ? ticked(candidates.filter((line) => natureIsCode(line.nature, named)), `réseau ${codeWords(named)} d’après le libellé du poste`) : none;
+  return named ? ticked(candidates.filter((line) => natureIsCode(line.nature, named)), `réseau ${codeWords(named)} d'après le libellé du poste`) : none;
 }
 
 /** What the qualifiers ticked the lines by, said in the dialog (« PVC, Ø100, réseau EU »); null without any. */
@@ -355,42 +355,42 @@ export const RUBRIC_POSTE_SENTENCES = {
   equal: "La part correspond à la rubrique.",
   different: (now: string, retained: string) => `La rubrique donne maintenant ${now} (retenu : ${retained}).`,
   refresh: "Mettre à jour",
-  gaine: (name: string) => `« ${name} » n’est plus dans la rubrique : la part n’est plus comparée. Modifiez-la pour reprendre les lignes.`,
-  throughDialog: "Pour mettre la part à jour, modifiez-la : les tronçons à compléter y sont signalés avant d’ajouter.",
-  rereadFailed: "La rubrique n’a pas pu être relue : la part n’est pas modifiée. Réessayez.",
+  gaine: (name: string) => `« ${name} » n'est plus dans la rubrique : la part n'est plus comparée. Modifiez-la pour reprendre les lignes.`,
+  throughDialog: "Pour mettre la part à jour, modifiez-la : les tronçons à compléter y sont signalés avant d'ajouter.",
+  rereadFailed: "La rubrique n'a pas pu être relue : la part n'est pas modifiée. Réessayez.",
   movedAgain: "La rubrique a encore changé : vérifiez le nouveau chiffre avant de mettre la part à jour.",
-  changed: "La rubrique a changé : relisez le total. Les lignes et le total ci-dessous sont relus ; vérifiez-les avant d’ajouter.",
-  posteRead: "Le poste a changé entre-temps : il est relu avec la rubrique. Vérifiez sa part, les lignes et le total ci-dessous avant d’ajouter.",
+  changed: "La rubrique a changé : relisez le total. Les lignes et le total ci-dessous sont relus ; vérifiez-les avant d'ajouter.",
+  posteRead: "Le poste a changé entre-temps : il est relu avec la rubrique. Vérifiez sa part, les lignes et le total ci-dessous avant d'ajouter.",
   gone: (missing: readonly string[]) => missing.length
-    ? `${missing.length > 1 ? "Ces lignes ne sont" : "Cette ligne n’est"} plus dans la rubrique : ${missing.join(" ; ")}. La part n’est plus comparée ; modifiez-la pour reprendre les lignes.`
-    : "La rubrique ne donne plus de quantité pour ces lignes. La part n’est plus comparée.",
+    ? `${missing.length > 1 ? "Ces lignes ne sont" : "Cette ligne n'est"} plus dans la rubrique : ${missing.join(" ; ")}. La part n'est plus comparée ; modifiez-la pour reprendre les lignes.`
+    : "La rubrique ne donne plus de quantité pour ces lignes. La part n'est plus comparée.",
   noMatch: (words: string | null) => words
     ? `Aucune ligne ne correspond au poste (${words}) : cochez celles à ajouter.`
     : "Le poste ne précise ni matériau ni diamètre : cochez les lignes à ajouter.",
-  matched: (words: string) => `Lignes cochées d’après le poste : ${words}.`,
-  fromPart: "Lignes cochées d’après la part du poste : vérifiez-les, et les tronçons à compléter, avant de l’enregistrer.",
-  leftOut: (count: number) => `${plural(count, "tronçon « à compléter » n’est", "tronçons « à compléter » ne sont")} pas compté${count > 1 ? "s" : ""} dans ce total.`,
+  matched: (words: string) => `Lignes cochées d'après le poste : ${words}.`,
+  fromPart: "Lignes cochées d'après la part du poste : vérifiez-les, et les tronçons à compléter, avant de l'enregistrer.",
+  leftOut: (count: number) => `${plural(count, "tronçon « à compléter » n'est", "tronçons « à compléter » ne sont")} pas compté${count > 1 ? "s" : ""} dans ce total.`,
   sum: (plans: string, part: string, total: string) => `Plans ${plans} + liaisons verticales ${part} = ${total}`,
   alone: (part: string) => `Liaisons verticales ${part}, sans mesure de plan retenue`,
   status: {
-    whole_entry: "Un total saisi pour toute l’affaire remplace cette part : elle n’est pas comptée dans le total du poste.",
-    set_aside: "Toutes les réponses du poste sont écartées : cette part n’est pas comptée non plus.",
-    unit_conflict: "Les plans et cette part ne sont pas dans la même unité : le poste n’a pas de total.",
+    whole_entry: "Un total saisi pour toute l'affaire remplace cette part : elle n'est pas comptée dans le total du poste.",
+    set_aside: "Toutes les réponses du poste sont écartées : cette part n'est pas comptée non plus.",
+    unit_conflict: "Les plans et cette part ne sont pas dans la même unité : le poste n'a pas de total.",
   },
   unitChanged: (part: string, poste: string | null) => poste
-    ? `L’unité du poste est passée de ${part} à ${poste} : cette part n’est plus comptée. Modifiez-la pour la refaire en ${poste}, ou retirez-la.`
-    : `Le poste n’a plus d’unité : cette part en ${part} n’est plus comptée. Retirez-la, ou modifiez-la une fois l’unité du poste renseignée.`,
-  planScope: "La part des liaisons verticales n’appartient à aucun plan : elle compte dans le total de l’affaire, pas dans celui d’un plan.",
-  sendPreview: (figure: string) => `Liaisons verticales · ${figure} · envoi séparé depuis la rubrique.`,
-  rubricPage: "Les totaux s’ajoutent à un poste depuis son détail.",
+    ? `L'unité du poste est passée de ${part} à ${poste} : cette part n'est plus comptée. Modifiez-la pour la refaire en ${poste}, ou retirez-la.`
+    : `Le poste n'a plus d'unité : cette part en ${part} n'est plus comptée. Retirez-la, ou modifiez-la une fois l'unité du poste renseignée.`,
+  planScope: "La part des liaisons verticales n'appartient à aucun plan : elle compte dans le total de l'affaire, pas dans celui d'un plan.",
+  sendPreview: (figure: string) => `Liaisons verticales - ${figure} - envoi séparé depuis la rubrique.`,
+  rubricPage: "Les totaux s'ajoutent à un poste depuis son détail.",
   refusals: {
     stale: "La rubrique a changé : relisez le total.",
     posteChanged: "Le poste a changé entre-temps : relisez-le avant de modifier ses liaisons verticales.",
-    wholeEntry: "Ce poste a un total saisi pour toute l’affaire : rattachez-le à un plan ou retirez-le avant d’ajouter les liaisons verticales.",
-    notFound: "Ce poste n’est plus dans la liste de l’affaire.",
-    forbidden: "Seuls les chiffreurs de l’affaire ajoutent des liaisons verticales à un poste.",
+    wholeEntry: "Ce poste a un total saisi pour toute l'affaire : rattachez-le à un plan ou retirez-le avant d'ajouter les liaisons verticales.",
+    notFound: "Ce poste n'est plus dans la liste de l'affaire.",
+    forbidden: "Seuls les chiffreurs de l'affaire ajoutent des liaisons verticales à un poste.",
     conflict: "Cette modification a déjà été envoyée avec un autre contenu : relisez le poste avant de recommencer.",
     invalid: "Ces lignes ne peuvent pas être ajoutées au poste : vérifiez la sélection.",
-    unit: "L’unité du poste ne prend ni longueurs ni dalles traversées : les liaisons verticales ne s’y ajoutent pas.",
+    unit: "L'unité du poste ne prend ni longueurs ni dalles traversées : les liaisons verticales ne s'y ajoutent pas.",
   },
 } as const;

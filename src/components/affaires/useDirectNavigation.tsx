@@ -86,7 +86,7 @@ function DirectHubNavigation({ projectId, initialData, onPreparation, ...props }
       const current = await refreshForOptions();
       if (window.location.href !== from) return;
       if (current?.canOperate) onPreparation();
-      else toast.error({ title: "Préparation indisponible. Actualisez l’affaire." });
+      else toast.error({ title: "Préparation indisponible. Actualisez l'affaire." });
     } catch {
       if (window.location.href === from) toast.error({ title: "État du métré indisponible. Réessayez." });
     } finally { setChecking(false); }

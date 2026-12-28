@@ -37,7 +37,7 @@ armyTest("V3E25 le prix de référence validé pour 800 m reste consultatif à 3
     await openV3Editor(ui, army, draft, "v3e25");
     await waitForDraftLease(ui);
     await screen.getByRole("button", `Plus d'actions pour ${line.title}`, { exact: true }).tap();
-    await screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true }).tap();
+    await screen.getByRole("menuitem", "Associer ou remplacer l'article", { exact: true }).tap();
     await screen.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(designation);
     const message = "Prix à vérifier pour 30 ml. Référence validée pour 800 m.";
     const choice = browser.locator('[role="dialog"] button').filter({ hasText: designation });
@@ -63,8 +63,8 @@ armyTest("V3E25 le prix de référence validé pour 800 m reste consultatif à 3
       else await expect(row).not.toContainText("Référence validée pour");
     }
     await screen.getByTestId("estimate-page-toolbar-more-actions-button").click({ timeout: 30_000 });
-    await screen.getByRole("menuitem", "Revue de fin d’étude", { exact: true }).click();
-    const review = screen.getByRole("dialog", "Revue de fin d’étude", { exact: true });
+    await screen.getByRole("menuitem", "Revue de fin d'étude", { exact: true }).click();
+    const review = screen.getByRole("dialog", "Revue de fin d'étude", { exact: true });
     await review.getByRole("button", "Prix de vente", { exact: true }).click({ timeout: 55_000 });
     await review.getByRole("button", "Comparer les prix de vente", { exact: true }).click();
     await expect(review).toContainText("Aucune référence acceptée strictement identique", { timeout: 30_000 });
@@ -92,15 +92,15 @@ armyTest("V3E26 la revue du brouillon retrouve le CCTP et une baisse du PU par D
     await showStandardColumns(ui);
     const exact = { exact: true } as const;
     const gate = screen.getByRole("dialog", "Vérification avant envoi", exact);
-    const launch = gate.getByRole("button", "Revue de fin d’étude", exact);
-    const review = screen.getByRole("dialog", "Revue de fin d’étude", exact);
+    const launch = gate.getByRole("button", "Revue de fin d'étude", exact);
+    const review = screen.getByRole("dialog", "Revue de fin d'étude", exact);
     const status = async () => {
       const { version, items } = await readEstimate(browser, versionId);
       return [version.status, Number(version.total_ht_cents), Number(items.find(i => i.id === target.id)?.pu_ht_cents), version.updated_at];
     };
     const openReview = async () => {
       await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click({ timeout: 30_000 });
+      await screen.getByRole("menuitem", "Options avancées d'envoi…", { exact: true }).click({ timeout: 30_000 });
       await expect(gate).toBeVisible({ timeout: 30_000 });
       await launch.click({ timeout: 30_000 });
       await expect(review).toBeVisible({ timeout: 30_000 });
@@ -124,13 +124,13 @@ armyTest("V3E26 la revue du brouillon retrouve le CCTP et une baisse du PU par D
     const missing = review.getByRole("article").filter({ hasText: "Poste à retrouver" }).filter({ hasText: "disconnecteur" });
     await expect(missing.getByRole("link", "Voir la page 2", exact)).toHaveAttribute("href",
       `/api/affaires/${projectId}/intake/files/${documentId}/preview#page=2`);
-    await expect(review.getByText(/Exclusion · Hors lot/)).toBeVisible();
+    await expect(review.getByText(/Exclusion - Hors lot/)).toBeVisible();
     await expect(review.getByText("Revue partielle", exact)).toBeVisible();
     const screenshot = await app.screenshot("v3e26-review");
     await drop.getByRole("button", "Justifier une exception", exact).click();
-    await drop.getByLabel("Motif de l’exception", exact).fill("Vérifier le conditionnement");
+    await drop.getByLabel("Motif de l'exception", exact).fill("Vérifier le conditionnement");
     await drop.getByRole("button", "Retenir le motif", exact).click();
-    await expect(drop).toContainText("Exception · Vérifier le conditionnement");
+    await expect(drop).toContainText("Exception - Vérifier le conditionnement");
     await missing.getByRole("button", "À revoir", exact).click();
     await expect(review.getByRole("button", "Copier les décisions (2)", exact)).toBeVisible();
     expect(await status()).toEqual(initial);
@@ -185,18 +185,18 @@ armyTest("V3E27 le chiffreur choisit la DPGF, distingue les impacts et retrouve 
     expect(before.status).toBe("draft");
     const exact = { exact: true } as const;
     await screen.getByTestId("estimate-page-toolbar-more-actions-button").click({ timeout: 30_000 });
-    await screen.getByRole("menuitem", "Revue de fin d’étude", exact).click();
-    const review = screen.getByRole("dialog", "Revue de fin d’étude", exact);
+    await screen.getByRole("menuitem", "Revue de fin d'étude", exact).click();
+    const review = screen.getByRole("dialog", "Revue de fin d'étude", exact);
     const obtain = review.getByRole("button", /^PU à obtenir/);
     await expect(obtain).toContainText("28", { timeout: 55_000 });
     await obtain.click();
-    await expect(review.getByRole("button", /CSV · 28 lignes à tarifer/)).toBeVisible();
+    await expect(review.getByRole("button", /CSV - 28 lignes à tarifer/)).toBeVisible();
     await app.screenshot("v3e27-liste-prix");
     await review.getByRole("button", "Comparatif A/B", exact).click();
     await expect(review).toContainText("Aucun plan confirmé à jour");
     await review.getByRole("button", /^Avant remise/).click();
-    await expect(review).toContainText("Avant remise · version complète");
-    await expect(review).toContainText("28 PU d’achat à obtenir");
+    await expect(review).toContainText("Avant remise - version complète");
+    await expect(review).toContainText("28 PU d'achat à obtenir");
     await app.screenshot("v3e27-avant-remise");
     if (!chosen || !item) {
       await review.getByRole("button", "Fermer la revue", exact).click();
@@ -224,10 +224,10 @@ armyTest("V3E27 le chiffreur choisit la DPGF, distingue les impacts et retrouve 
     await coverage.click();
     await review.getByLabel("DPGF contractuelle de référence").selectOption({ value: chosen.id });
     await review.getByRole("button", "Comparer cette DPGF", exact).click();
-    await expect(review).toContainText("DPGF comparée · DPGF-B.pdf", wait);
+    await expect(review).toContainText("DPGF comparée - DPGF-B.pdf", wait);
     await expect(cards.filter({ hasText: "Poste à retrouver" }).filter({ hasText: "disconnecteur" })).toHaveCount(1);
-    await expect(review.getByText(/Exclusion · Hors lot/)).toBeVisible();
-    await expect(review).toContainText(/Plus grand écart estimé · 30,00/);
+    await expect(review.getByText(/Exclusion - Hors lot/)).toBeVisible();
+    await expect(review).toContainText(/Plus grand écart estimé - 30,00/);
     await expect(review).toContainText("Revue partielle");
     const overview = await app.screenshot("v3e27-priorites");
     await estimated.click();
@@ -248,7 +248,7 @@ armyTest("V3E27 le chiffreur choisit la DPGF, distingue les impacts et retrouve 
     await expect(review).toContainText(/Écartés du contrôle.*DPGF-A.pdf/);
     await coverage.click();
     await zero.click();
-    await review.getByRole("button", /Afficher la suite · \d+ sur 26/).click(wait);
+    await review.getByRole("button", /Afficher la suite - \d+ sur 26/).click(wait);
     await expect(cards).toHaveCount(26, wait);
     await cards.last().getByRole("button", "À revoir", exact).click();
     await estimated.click();
@@ -260,7 +260,7 @@ armyTest("V3E27 le chiffreur choisit la DPGF, distingue les impacts et retrouve 
     await expect(decisions).toContainText("(2)");
     await chosen.invalidate();
     await refresh.click();
-    await expect(review).toContainText(/DPGF non contrôlée · DPGF-B.pdf.*non validée/, wait);
+    await expect(review).toContainText(/DPGF non contrôlée - DPGF-B.pdf.*non validée/, wait);
     await expect(cards.filter({ hasText: /Quantité (12|99) u/ })).toHaveCount(0);
     // Only the DPGF finding loses its decision. The independent zero-quantity finding survives,
     // even beyond the first page. Confirm the remaining decision on the actual row below.
@@ -268,7 +268,7 @@ armyTest("V3E27 le chiffreur choisit la DPGF, distingue les impacts et retrouve 
     await expect(review.getByText("Revue partielle", exact)).toBeVisible();
     const incomplete = await app.screenshot("v3e27-reference-incomplete");
     await zero.click();
-    await review.getByRole("button", /Afficher la suite · \d+ sur 26/).click(wait);
+    await review.getByRole("button", /Afficher la suite - \d+ sur 26/).click(wait);
     await expect(cards).toHaveCount(26, wait);
     await expect(cards.last().getByRole("button", "Retirer la décision", exact)).toBeVisible(wait);
     await review.getByRole("button", "Fermer la revue", exact).click();

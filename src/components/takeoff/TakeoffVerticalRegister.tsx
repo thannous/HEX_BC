@@ -155,7 +155,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
       show(stored, loaded.canWrite);
       setNotice({ tone: "status", text: "Liaisons verticales enregistrées." });
     } catch (error) {
-      setNotice({ tone: "alert", text: userErrorMessage(error, "Impossible d’enregistrer les liaisons verticales."),
+      setNotice({ tone: "alert", text: userErrorMessage(error, "Impossible d'enregistrer les liaisons verticales."),
         reload: error instanceof TakeoffActionError && error.status === 409 });
     } finally {
       setBusy(null);
@@ -232,7 +232,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
       await navigator.clipboard.writeText(registerTableText(register, levels));
       setNotice({ tone: "status", text: "Tableau copié : collez-le dans un tableur, une valeur par colonne." });
     } catch {
-      setNotice({ tone: "alert", text: "Le navigateur n’a pas permis la copie. Réessayez depuis cet onglet." });
+      setNotice({ tone: "alert", text: "Le navigateur n'a pas permis la copie. Réessayez depuis cet onglet." });
     }
   }
 
@@ -266,8 +266,8 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
           {!readOnly && <RowActionsMenu name={title} disabled={locked} actions={[{ label: "Retirer la gaine", icon: <Trash2 />, destructive: true,
             onSelect: () => askRemoval({ kind: "shaft", number: shaft.number, title: `Retirer la gaine ${title} ?`,
               description: verticals.length
-                ? `${verticals.length > 1 ? `Ses ${verticals.length} liaisons (${verticals.map(verticalName).join(", ")}) restent` : `Sa liaison ${verticalName(verticals[0])} reste`}, hors gaine. Effectif à l’enregistrement.`
-                : "Elle ne contient aucune liaison. Effectif à l’enregistrement." }) }]} />}
+                ? `${verticals.length > 1 ? `Ses ${verticals.length} liaisons (${verticals.map(verticalName).join(", ")}) restent` : `Sa liaison ${verticalName(verticals[0])} reste`}, hors gaine. Effectif à l'enregistrement.`
+                : "Elle ne contient aucune liaison. Effectif à l'enregistrement." }) }]} />}
         </>}>
           {!verticals.length && <RegisterCardNote>Aucune liaison dans cette gaine.</RegisterCardNote>}
           {verticals.map((vertical) => <VerticalBlock key={vertical.key} id={id} vertical={vertical} register={register} options={options} byId={byId}
@@ -279,7 +279,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
             onVertical={(change) => changeVertical(vertical.key, change)}
             onDuplicate={() => duplicate(vertical)}
             onRemove={() => askRemoval({ kind: "vertical", key: vertical.key, title: `Supprimer la liaison ${verticalName(vertical)} ?`,
-              description: `${vertical.runs.length > 1 ? `Ses ${vertical.runs.length} tronçons sont supprimés avec elle.` : vertical.runs.length ? "Son tronçon est supprimé avec elle." : "Elle n’a aucun tronçon."} Effectif à l’enregistrement.` })}
+              description: `${vertical.runs.length > 1 ? `Ses ${vertical.runs.length} tronçons sont supprimés avec elle.` : vertical.runs.length ? "Son tronçon est supprimé avec elle." : "Elle n'a aucun tronçon."} Effectif à l'enregistrement.` })}
             onRun={(key, change) => changeRun(vertical, key, change)}
             onMetres={(run, field, text) => typeMetres(vertical, run, field, text)} />)}
           {lines.length > 0 && <div className="border-t border-border-subtle pt-4">
@@ -290,7 +290,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
       })}
 
       {!readOnly && <RegisterCard title="Ajouter une liaison verticale" actions={
-        <InfoPopover label="D’où viennent les hauteurs" title="D’où viennent les hauteurs">
+        <InfoPopover label="D'où viennent les hauteurs" title="D'où viennent les hauteurs">
           <p>Chaque liaison se découpe en tronçons entre deux niveaux. La hauteur vient des niveaux validés à la préparation, ou se saisit.</p>
           <p>{RUBRIC_POSTE_SENTENCES.rubricPage}</p>
         </InfoPopover>}>
@@ -299,7 +299,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
           <label className="space-y-1">
             <span className="block">Nature</span>
             <NativeSelect size="sm" wrapperClassName="w-56" value={adding.nature} onChange={(event) => setAdding((current) => ({ ...current, nature: event.target.value }))}>
-              {VERTICAL_NATURES.map((nature) => <option key={nature.code} value={nature.code}>{nature.code} — {nature.label}</option>)}
+              {VERTICAL_NATURES.map((nature) => <option key={nature.code} value={nature.code}>{nature.code} - {nature.label}</option>)}
               <option value={OTHER_NATURE}>Autre code…</option>
             </NativeSelect>
           </label>
@@ -344,14 +344,14 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
       </fieldset>
       </RegisterCard>}
 
-      {register.verticals.length > 0 && <RegisterCard flush title="Totaux de l’affaire" actions={
+      {register.verticals.length > 0 && <RegisterCard flush title="Totaux de l'affaire" actions={
         <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void copyTable()}>
           <ClipboardCopy aria-hidden="true" /> Copier le tableau
         </Button>}>
         {(quantities.left_out_of_lengths > 0 || quantities.left_out_of_slabs > 0) && <p className="px-6 pb-2 text-warning">
           {plural(quantities.left_out_of_lengths, "tronçon")} hors des longueurs, {quantities.left_out_of_slabs} hors des dalles : hauteur, niveaux ou tracé à compléter.
         </p>}
-        {quantities.lines.length > 0 ? <QuantityLines label="Totaux de l’affaire par nature, matériau et diamètre" lines={quantities.lines} />
+        {quantities.lines.length > 0 ? <QuantityLines label="Totaux de l'affaire par nature, matériau et diamètre" lines={quantities.lines} />
           : <RegisterCardNote>Aucun tronçon à totaliser.</RegisterCardNote>}
       </RegisterCard>}
 
@@ -359,7 +359,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
         {status ? <span>{status}</span> : !register.verticals.length ? <span>Aucune liaison verticale</span>
           : !dirty && loaded.revision > 0 && <span>Enregistré</span>}
         {dirty && busy === null && !notice?.unsaved && <span className="block">Modifications non enregistrées</span>}
-        {readOnly && <span className="block">Lecture seule : réservé aux chiffreurs de l’affaire.</span>}
+        {readOnly && <span className="block">Lecture seule : réservé aux chiffreurs de l&apos;affaire.</span>}
       </>}>
         {notice?.tone === "alert" && <Alert variant="warning" role="alert" className="basis-full" action={notice.reload && (
           <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void load()}>Abandonner mes modifications et recharger</Button>
@@ -421,7 +421,7 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
       id={index === 0 && side === "bottom" ? `${id}-first-${vertical.key}` : undefined}
       onChange={(event) => { const value = event.target.value; if (value === "removed") return;
         onRun(run.key, (current) => setRunEnd(current, side, value ? byId.get(value) ?? null : null)); }}>
-      <option value="">—</option>
+      <option value="">-</option>
       {end.level_id === null && end.label !== null && <option value="removed">{end.label} (niveau retiré)</option>}
       {options.map((level) => <option key={level.id} value={level.id}>{levelName(level)}</option>)}
     </NativeSelect>;
@@ -429,7 +429,7 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
 
   return <article className="space-y-2 border-t border-border-subtle py-4" aria-label={`Liaison ${name}`}>
     <div className="flex flex-wrap items-center gap-2 px-6">
-      <h3 className="font-semibold">{name}{nature && <span className="font-normal text-muted-foreground"> — {nature}</span>}</h3>
+      <h3 className="font-semibold">{name}{nature && <span className="font-normal text-muted-foreground"> - {nature}</span>}</h3>
       <NativeSelect size="sm" wrapperClassName="w-40" aria-label={`Gaine de ${name}`} value={vertical.shaft === null ? "none" : String(vertical.shaft)} disabled={locked}
         onChange={(event) => { const value = event.target.value; onVertical((current) => ({ ...current, shaft: value === "none" ? null : Number(value) })); }}>
         <option value="none">Hors gaine</option>
@@ -446,7 +446,7 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
       ]} /></span>}
     </div>
     {route && <p className="px-6 text-warning">{refused
-      ? `Tracé à corriger avant d’enregistrer (${route}) : ${name} ne peut pas être enregistrée ainsi. Corrigez les niveaux de ses tronçons.`
+      ? `Tracé à corriger avant d'enregistrer (${route}) : ${name} ne peut pas être enregistrée ainsi. Corrigez les niveaux de ses tronçons.`
       : `Tracé invalide (${route}) : les tronçons de ${name} sont hors des totaux. Corrigez leurs niveaux.`}</p>}
     {vertical.runs.length > 0 && <RegisterTableScroll label={`Tronçons de ${name}`}>
       <table className="register-table min-w-[69rem]" data-register="synthese">
@@ -486,7 +486,7 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
                   aria-invalid={Boolean(heightText.trim()) && parseVerticalMetres(heightText, HEIGHT) === null || undefined}
                   placeholder={computed ? frenchHeight(computed.mm) : "À saisir"} onChange={(event) => onMetres(run, "height", event.target.value)} />
                 <span className="block text-xs text-muted-foreground">
-                  {counted?.height?.typed ? "saisie" : computed ? `calculée${computed.hint ? ` — ${computed.hint}` : ""}` : null}
+                  {counted?.height?.typed ? "saisie" : computed ? `calculée${computed.hint ? ` - ${computed.hint}` : ""}` : null}
                 </span>
               </td>
               <td><CellInput aria-label={`Complément ${of}`} inputMode="decimal" value={extraText} disabled={locked} placeholder="0,00"
@@ -507,7 +507,7 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
                   : <span className="font-sans text-warning">À compléter{counted?.missing.length ? ` : ${counted.missing.join(", ")}` : ""}</span>}
                 {calculation && <span className="block font-sans text-xs text-muted-foreground" data-calculation="">{calculation}</span>}
               </td>
-              <td data-figure data-quantity="dalles">{counted?.slabs ?? "—"}</td>
+              <td data-figure data-quantity="dalles">{counted?.slabs ?? "-"}</td>
               <td>{!readOnly && <IconButton label={`Supprimer le tronçon ${index + 1} de ${name}`} icon={<Trash2 aria-hidden="true" />} disabled={locked}
                 onClick={() => onVertical((current) => ({ ...current, runs: current.runs.filter((entry) => entry.key !== run.key) }))} />}</td>
             </tr>;

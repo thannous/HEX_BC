@@ -40,7 +40,7 @@ async function open(label: string, unit: string | null, file = "Plan RDC.dwg") {
   fireEvent.change(source, { target: { value: within(source).getByRole<HTMLOptionElement>("option", { name: file }).value } });
   return onImport;
 }
-const rows = () => screen.getAllByRole("row").slice(1).map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent).join(" · "));
+const rows = () => screen.getAllByRole("row").slice(1).map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent).join(" - "));
 
 describe("a plan or a model of the dossier", () => {
   it("offers those whose quantities are read, and joins the counts chosen to the poste", async () => {
@@ -49,7 +49,7 @@ describe("a plan or a model of the dossier", () => {
     expect(screen.getAllByRole("option").slice(0, 3).map((option) => option.textContent)).toEqual(["Fichier Excel ou CSV", "Plan RDC.dwg", "Maquette.ifc"]);
     expect(original.sources[0]).toMatchObject({ url: expect.stringContaining("/files/1/preview"), drawingUrl: expect.stringContaining("/files/1/drawing") });
     await screen.findByRole("table");
-    expect(rows()).toEqual(["Radiateur · 1", "Lavabo · 2"]);
+    expect(rows()).toEqual(["Radiateur - 1", "Lavabo - 2"]);
     expect(screen.getByText("Fichier exploitable")).toBeVisible();
     for (const field of ["Fichier Excel ou CSV", "Colonne de quantité", "Lien vers la vue Dalux (facultatif)", "Unité du dessin"]) expect(screen.queryByLabelText(field)).toBeNull();
 
@@ -65,25 +65,25 @@ describe("a plan or a model of the dossier", () => {
     drawing();
     await open("Alimentation EF", "ml");
     await screen.findByRole("table");
-    expect(rows()).toEqual(["Canalisation · EF Ø25 · Ø 25 mm · 6", "Canalisation · EC Ø25 · Ø 25 mm · 4"]);
+    expect(rows()).toEqual(["Canalisation - EF Ø25 - Ø 25 mm - 6", "Canalisation - EC Ø25 - Ø 25 mm - 4"]);
     expect(screen.getByRole("columnheader", { name: "Quantité (ml)" })).toBeVisible();
     expect(screen.getByText(/^Sans raccords ni verticales/)).toBeVisible();
     // Two searches add up, and the whole row is the control.
     fireEvent.click(screen.getByText("EF Ø25"));
     fireEvent.change(screen.getByLabelText("Filtrer les lignes"), { target: { value: "EC" } });
     fireEvent.click(screen.getByRole("button", { name: "Sélectionner les lignes filtrées" }));
-    expect(screen.getByText(/^Sélection · 2 lignes · 10/)).toBeVisible();
+    expect(screen.getByText(/^Sélection - 2 lignes - 10/)).toBeVisible();
     fireEvent.change(screen.getByLabelText("Unité du dessin"), { target: { value: "0.01" } });
-    await waitFor(() => expect(rows()[0]).toContain(" · 60"));
+    await waitFor(() => expect(rows()[0]).toContain(" - 60"));
   });
 
   it("shows centimetres and joins the exact metres", async () => {
     drawing({ ...PLAN, entities: [line("Tuyau EF Ø25", 0, 0, 6004.4, 0), line("Tuyau EC Ø25", 0, 900, 4004.4, 900)] });
     const onImport = await open("Alimentation EF", "ml");
     await screen.findByRole("table");
-    expect(rows().map((row) => row.split(" · ").at(-1))).toEqual(["6", "4"]);
+    expect(rows().map((row) => row.split(" - ").at(-1))).toEqual(["6", "4"]);
     fireEvent.click(screen.getByRole("button", { name: "Sélectionner les lignes filtrées" }));
-    expect(screen.getByText("Sélection · 2 lignes · 10,01 ml")).toBeVisible();
+    expect(screen.getByText("Sélection - 2 lignes - 10,01 ml")).toBeVisible();
     addFileToDossier.mockResolvedValueOnce({ ok: true, documentId: SURVEY, fileName: "Relevé BIM.csv" });
     fireEvent.click(screen.getByRole("button", { name: "Joindre le relevé et continuer" }));
     await waitFor(() => expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ quantity: 10.0088 })));
@@ -134,9 +134,9 @@ describe("a plan or a model of the dossier", () => {
   });
 
   it("returns to a spreadsheet, and says why a file is not read", async () => {
-    original.state = { status: "error", message: "Ce DXF n’est pas lisible." } satisfies CadOriginalState;
+    original.state = { status: "error", message: "Ce DXF n'est pas lisible." } satisfies CadOriginalState;
     await open("Radiateurs", "u");
-    expect(screen.getByRole("alert")).toHaveTextContent("Ce DXF n’est pas lisible.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Ce DXF n'est pas lisible.");
     fireEvent.change(screen.getByLabelText("Source"), { target: { value: "" } });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByLabelText("Coller les cellules du tableur")).toBeVisible();

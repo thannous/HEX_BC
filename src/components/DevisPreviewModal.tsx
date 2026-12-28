@@ -77,7 +77,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
   const canPreview = isPreviewableType(mimeType, originalFilename) && Boolean(downloadUrl);
   const emailPreview = useDevisEmail(open && isEmail ? downloadUrl : null);
   useEffect(() => setActiveAttachmentId(null), [open, downloadUrl]);
-  const previewError = error ?? (emailPreview === null ? "Impossible de lire l’email." : null);
+  const previewError = error ?? (emailPreview === null ? "Impossible de lire l'email." : null);
   const isPreviewLoading = isEmail ? emailPreview === undefined : loading;
 
   function handleLoad() {
@@ -141,7 +141,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
               >
                 Télécharger
               </Button>
-              <DialogClose render={<Button variant="ghost" size="icon" aria-label="Fermer l’aperçu" />}>
+              <DialogClose render={<Button variant="ghost" size="icon" aria-label="Fermer l'aperçu" />}>
                 <XIcon aria-hidden="true" />
               </DialogClose>
             </div>
@@ -167,7 +167,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
               </div>
             ) : (
               <>
-                {isPreviewLoading ? <LoadingState label="Chargement de l’aperçu…" /> : null}
+                {isPreviewLoading ? <LoadingState label="Chargement de l'aperçu…" /> : null}
 
                 {previewError ? (
                   <div className="text-center">
@@ -219,7 +219,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                       />
                     ) : (
                       <div className="rounded-control border border-border bg-surface p-6 text-center text-sm text-muted-foreground">
-                        Aucun contenu d’email à afficher.
+                        Aucun contenu d&apos;email à afficher.
                       </div>
                     )}
 
@@ -238,7 +238,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                                 <p className="truncate text-sm text-foreground">{attachment.filename}</p>
                                 <p className="mt-1 text-xs text-muted-foreground">
                                   {attachment.mimeType}
-                                  {attachment.size > 0 ? ` · ${formatAttachmentSize(attachment.size)}` : ""}
+                                  {attachment.size > 0 ? ` - ${formatAttachmentSize(attachment.size)}` : ""}
                                 </p>
                               </div>
                               <div className="flex items-center gap-2">

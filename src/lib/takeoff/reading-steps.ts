@@ -67,9 +67,9 @@ export function readingSteps(job: Job, line: ReadingLine, request?: Request, sav
   const consolidated = live?.stage === "consolidating" || completed;
   const failedCall = [...measures, ...checks].find(call => call.status === "failed")?.chunk_index;
   const failedPart = failedCall != null && saved?.mode === "automatic" && saved.total > 2
-    ? ` · partie ${Math.floor(failedCall / 2) + 1} sur ${saved.total / 2}` : "";
+    ? ` - partie ${Math.floor(failedCall / 2) + 1} sur ${saved.total / 2}` : "";
   const part = live?.total && live.part && live.total > 1 && live.part <= live.total
-    ? ` · partie ${live.part} sur ${live.total}` : failedPart;
+    ? ` - partie ${live.part} sur ${live.total}` : failedPart;
   const reached = live && live.stage !== "preparing" || completed || measured || controlStopped || checks.length > 0;
   steps.push({ title: reached || live ? "Préparation du plan" : "Prise en charge",
     state: live?.stage === "preparing" ? "current" : "done", time: time(job.started_at) });
@@ -78,7 +78,7 @@ export function readingSteps(job: Job, line: ReadingLine, request?: Request, sav
     steps.push({ title: "Identification et mesure IA" + part, time: duration(measures),
       state: failedMeasure ? "stopped" : live?.stage === "measuring" ? "current"
         : inControl || consolidated || measured || controlStopped ? "done" : "next" });
-    if (automatic && (!interrupted || checks.length || controlStopped || (saved && saved.calls === saved.total))) steps.push({ title: "Contrôle indépendant" + part + (held ? " · partiel" : ""), time: duration(checks),
+    if (automatic && (!interrupted || checks.length || controlStopped || (saved && saved.calls === saved.total))) steps.push({ title: "Contrôle indépendant" + part + (held ? " - partiel" : ""), time: duration(checks),
       state: held ? "partial" : controlStopped || checks.some(call => call.status === "failed") ? "stopped" : inControl ? "current"
         : consolidated || (saved && saved.calls === saved.total) || checks.some(call => call.status === "success") ? "done" : "next" });
     if (interrupted && saved && saved.calls === saved.total && failedCall == null) {

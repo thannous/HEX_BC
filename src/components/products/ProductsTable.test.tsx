@@ -144,7 +144,7 @@ describe("ProductsTable, drafts", () => {
 
     expect(rowOf(VALIDATED).queryByText("Brouillon")).not.toBeInTheDocument();
     // The family (the supply type) opens the line of characteristics; a draft without one shows none.
-    expect(rowOf(VALIDATED).getByText(/^Tuyauterie inox( ·|$)/)).toBeInTheDocument();
+    expect(rowOf(VALIDATED).getByText(/^Tuyauterie inox( -|$)/)).toBeInTheDocument();
     expect(rowOf(DRAFT).queryByText(/Tuyauterie inox/)).not.toBeInTheDocument();
 
     const menu = await openActions(user, VALIDATED);
@@ -274,7 +274,7 @@ describe("ProductsTable, optional columns", () => {
     renderWith(new Set(["characteristics", "material", "family", "standard"]));
     const summary = cellOf(PRICED, "Caractéristiques");
     expect(summary.getByText("304L")).toBeInTheDocument();
-    expect(summary.getByText("Coude 90° · DN50")).toBeInTheDocument();
+    expect(summary.getByText("Coude 90° - DN50")).toBeInTheDocument();
     expect(summary.queryByText(/inox|10253/i)).not.toBeInTheDocument();
     expect(cellOf(PRICED, "Famille").getByText("Tuyauterie inox")).toBeInTheDocument();
   });
@@ -383,7 +383,7 @@ describe("ProductsTable, optional columns", () => {
     expect(link).toHaveTextContent(/^3$/);
     expect(link).toHaveAttribute("href", `/dashboard/prices?product_id=${PRICED.id}`);
     expect(cellOf(ARCHIVED_DRAFT, "Fournisseurs").queryByRole("link")).not.toBeInTheDocument();
-    expect(cellOf(ARCHIVED_DRAFT, "Fournisseurs").getByText("—")).toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Fournisseurs").getByText("-")).toBeInTheDocument();
     expect(cellOf(ARCHIVED_DRAFT, "Fournisseurs").getByText("Aucun fournisseur")).toBeInTheDocument();
   });
 
@@ -448,7 +448,7 @@ describe("ProductsTable, empty base", () => {
     expect(screen.getByRole("link", { name: "Télécharger le modèle vide" }))
       .toHaveAttribute("href", "/api/catalogue/mergeone-workbook?scope=template");
     expect(screen.getByRole("button", { name: "Importer le modèle" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "J’ai déjà un classeur de chiffrage" }))
+    expect(screen.getByRole("link", { name: "J'ai déjà un classeur de chiffrage" }))
       .toHaveAttribute("href", "/dashboard/products/import-workbook");
   });
 });

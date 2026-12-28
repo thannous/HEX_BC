@@ -40,7 +40,7 @@ export function EstimateLineNatureSelect({
     return (
       <span
         className="estimate-line-nature-picker estimate-line-nature-picker--readonly"
-        title={`${label} — nature de ligne en lecture seule.`}
+        title={`${label} - nature de ligne en lecture seule.`}
         data-cell-id={`${navigationRowId}::line_nature`}
         tabIndex={-1}
         onFocus={(event) => event.stopPropagation()}
@@ -49,7 +49,7 @@ export function EstimateLineNatureSelect({
         <span className="estimate-line-nature-picker__label">
           {label}
           <span className="sr-only">
-            {` — nature de ligne pour ${lineLabel}, en lecture seule`}
+            {` - nature de ligne pour ${lineLabel}, en lecture seule`}
           </span>
         </span>
       </span>
@@ -59,7 +59,7 @@ export function EstimateLineNatureSelect({
   return (
     <label
       className="estimate-line-nature-picker"
-      title={`${label} — cliquer pour modifier la nature de la ligne.`}
+      title={`${label} - cliquer pour modifier la nature de la ligne.`}
     >
       <span className="estimate-line-nature-picker__label" aria-hidden="true">
         {label}
@@ -68,7 +68,7 @@ export function EstimateLineNatureSelect({
       <select
         className="estimate-line-nature-picker__select"
         value={selectedNature}
-        aria-label={`${label} — nature de ligne pour ${lineLabel}`}
+        aria-label={`${label} - nature de ligne pour ${lineLabel}`}
         aria-describedby={descriptionId}
         data-cell-id={`${navigationRowId}::line_nature`}
         onPointerDown={(event) => event.stopPropagation()}

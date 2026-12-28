@@ -27,7 +27,7 @@ import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 import { BimSurveyEvidenceLink } from "./BimSurveyEvidenceLink";
 
-const pages = (list: number[]) => list.length ? list.join(", ") : "—";
+const pages = (list: number[]) => list.length ? list.join(", ") : "-";
 
 type Entry = NonNullable<ItemTableResponseLine["entry"]>;
 
@@ -35,10 +35,10 @@ function EntryFacts({ entry, names, projectId }: { entry: Entry; names: Record<s
   const category = (QUANTITY_ENTRY_CATEGORIES as Record<string, string>)[entry.category] ?? "Saisie";
   return (
     <p className="text-sm">
-      Saisi : {formatItemQuantity(entry.quantity, entry.unit)} · {category}{entry.note ? <> — <BimSurveyEvidenceLink projectId={projectId} note={entry.note} /></> : null}
-      {" · "}{names[entry.actorId] ?? "un membre"}, le {dateFormat.format(new Date(entry.at))}
-      {entry.previous ? ` · valeur antérieure ${formatItemQuantity(entry.previous.quantity, entry.previous.unit)}` : ""}
-      {entry.category === "hypothesis" && !entry.included ? " · hypothèse non incluse" : ""}
+      Saisi : {formatItemQuantity(entry.quantity, entry.unit)} - {category}{entry.note ? <> - <BimSurveyEvidenceLink projectId={projectId} note={entry.note} /></> : null}
+      {" - "}{names[entry.actorId] ?? "un membre"}, le {dateFormat.format(new Date(entry.at))}
+      {entry.previous ? ` - valeur antérieure ${formatItemQuantity(entry.previous.quantity, entry.previous.unit)}` : ""}
+      {entry.category === "hypothesis" && !entry.included ? " - hypothèse non incluse" : ""}
     </p>
   );
 }
@@ -98,11 +98,11 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, planKey, names
   return (
     <div className="space-y-4 py-2" data-testid={`poste-detail-${line.itemId}`}>
       {/* The row cuts a long designation at two lines; here it is whole. */}
-      <p className="text-sm [overflow-wrap:anywhere]"><span className="font-medium">Désignation</span> · {line.label}</p>
+      <p className="text-sm [overflow-wrap:anywhere]"><span className="font-medium">Désignation</span> - {line.label}</p>
       {reviewHref ? (
         <Link href={reviewHref} prefetch={false} className={buttonVariants({ variant: "outline", size: "sm" })}
           onNavigate={() => leaveForItemScreen({ projectId, viewerKey, query, itemId: line.itemId, href: reviewHref, from: "label" })}>
-          Ouvrir dans la revue de l’affaire
+          Ouvrir dans la revue de l&apos;affaire
         </Link>
       ) : null}
       {/* The row cuts its reasons to one line; here they are whole, those that block first in orange. */}
@@ -116,13 +116,13 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, planKey, names
           </ul>
         </div>
       ) : null}
-      {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Total pour toute l’affaire : il ne part avec aucun plan.</p>}
+      {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Total pour toute l&apos;affaire : il ne part avec aucun plan.</p>}
       {line.entry ? (
         <div className="space-y-1">
           <EntryFacts entry={line.entry} names={names} projectId={projectId} />
           {canReview && line.eligibility.include_entry.eligible ? (
             <Button variant="outline" size="sm" disabled={busy} onClick={() => onIncludeEntry(line)}>
-              Inclure l’hypothèse saisie
+              Inclure l&apos;hypothèse saisie
             </Button>
           ) : null}
         </div>
@@ -139,14 +139,14 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, planKey, names
             return (
               <li key={reading.planKey} className="rounded-control border border-border p-4">
                 <p className="text-sm font-medium">
-                  {reading.planName}{reading.location ? ` · ${reading.location}` : ""} ·{" "}
+                  {reading.planName}{reading.location ? ` - ${reading.location}` : ""} -{" "}
                   {answer ? itemDetailOutcomeLabel(answer) : ITEM_UNIT_STATE_LABELS[reading.unit]}
                 </p>
                 {answer && reading.attempt ? (
                   <p className="mt-1 text-sm" data-testid={`poste-reading-attempt-${reading.planKey}`}>
                     {reading.attempt.unit === "queued" || reading.attempt.unit === "running"
                       ? "Nouvelle mesure en cours. La lecture ci-dessous reste retenue en attendant."
-                      : `La nouvelle mesure de ce plan n’a pas abouti${reading.attempt.reason ? ` : ${reading.attempt.reason}` : "."}`
+                      : `La nouvelle mesure de ce plan n'a pas abouti${reading.attempt.reason ? ` : ${reading.attempt.reason}` : "."}`
                         + " La lecture précédente ci-dessous reste celle retenue."}
                   </p>
                 ) : null}
@@ -155,13 +155,13 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, planKey, names
                     {/* A plan opened by hand searched no page: nothing was looked for there. */}
                     {uncertainty?.action !== "unavailable" && !isHandAnswer(answer) ? <p>
                       Pages cherchées : {pages(answer.searchedPages)}
-                      {answer.unreadablePages.length ? ` · pages illisibles : ${pages(answer.unreadablePages)}` : ""}
+                      {answer.unreadablePages.length ? ` - pages illisibles : ${pages(answer.unreadablePages)}` : ""}
                     </p> : null}
-                    {uncertainty ? <p>{uncertainty.reasons.length ? uncertainty.reasons.join(" · ") : uncertainty.obstacle}</p>
+                    {uncertainty ? <p>{uncertainty.reasons.length ? uncertainty.reasons.join(" - ") : uncertainty.obstacle}</p>
                       : answer.reasonText ? <p>Motif de la lecture : {answer.reasonText}</p> : null}
                     {uncertainty?.candidate ? <p>{uncertainty.candidate}</p> : null}
                     {answer.anomalies.length ? (
-                      <p>À vérifier : {answer.anomalies.map((anomaly) => ITEM_ANOMALY_LABELS[anomaly]).join(" · ")}</p>
+                      <p>À vérifier : {answer.anomalies.map((anomaly) => ITEM_ANOMALY_LABELS[anomaly]).join(" - ")}</p>
                     ) : null}
                     {answer.observations.length ? (
                       <ul className="list-disc space-y-1 pl-6">
@@ -171,23 +171,23 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, planKey, names
                             {observation.role === "alternative" ? " (autre lecture, non comptée)"
                               : observation.role === "candidate" ? " (indice, non compté)" : ""}
                             {observation.row && (observation.row.quantity !== observation.quantity || observation.row.unit !== observation.unit)
-                              ? ` · ligne revue : ${formatItemQuantity(observation.row.quantity, observation.row.unit)}` : ""}
-                            {observation.row?.isExcluded ? " · ligne exclue" : ""}
-                            {observation.page ? ` · page ${observation.page}` : ""}
-                            {observation.evidence ? ` · source : ${observation.evidence}` : ""}
-                            {observation.confidence !== null ? ` · confiance ${CONFIDENCE_LEVEL_LABELS[quantityConfidence(observation.confidence, [])].toLowerCase()}` : ""}
+                              ? ` - ligne revue : ${formatItemQuantity(observation.row.quantity, observation.row.unit)}` : ""}
+                            {observation.row?.isExcluded ? " - ligne exclue" : ""}
+                            {observation.page ? ` - page ${observation.page}` : ""}
+                            {observation.evidence ? ` - source : ${observation.evidence}` : ""}
+                            {observation.confidence !== null ? ` - confiance ${CONFIDENCE_LEVEL_LABELS[quantityConfidence(observation.confidence, [])].toLowerCase()}` : ""}
                           </li>
                         ))}
                       </ul>
                     ) : null}
                     {reading.verifiedMarks?.verified ? <p>{reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
-                      `Comptage vérifié${reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
+                      `Comptage vérifié${reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} - ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
                     {canReview && line.quantityOptions ? <ItemQuantityChoiceButtons options={line.quantityOptions} disabled={busy}
                       onChoose={onChooseQuantity} /> : null}
                     {reading.decision ? (
                       <p>
                         {reading.decision.kind === "accepted" ? "Accepté"
-                          : `Écarté (${ITEM_SET_ASIDE_REASON_LABELS[reading.decision.reason]}${reading.decision.note ? ` — ${reading.decision.note}` : ""})`}
+                          : `Écarté (${ITEM_SET_ASIDE_REASON_LABELS[reading.decision.reason]}${reading.decision.note ? ` - ${reading.decision.note}` : ""})`}
                         {" par "}{names[reading.decision.actorId] ?? "un membre"}, le {dateFormat.format(new Date(reading.decision.at))}
                       </p>
                     ) : null}

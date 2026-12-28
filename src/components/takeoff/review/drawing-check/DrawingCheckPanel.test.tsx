@@ -24,7 +24,7 @@ const lines = [1, 2].map((n) => ({ id: lineId(n), network: n === 1 ? "EU" : "EF"
 const pages = [invented(1, lines), invented(2, []), { ...invented(3, []), plan_file_id: lineId(7), source_file_name: "Étage fictif.pdf" }];
 const price = (more: Partial<DrawingCheckPreview> = {}): DrawingCheckPreview => ({ connectionId: KEY, estimateEuroCents: 45, ceilingEuroCents: 100, lastCheckId: null, ...more });
 const refused = (code: keyof typeof SHEET_LOOK_REFUSALS, status = 409) => new TakeoffApiError(SHEET_LOOK_REFUSALS[code], status, null, code);
-const LOST = new TakeoffApiError("La réponse n’est pas arrivée. Réessayez : rien ne sera payé deux fois.", 0, null, null);
+const LOST = new TakeoffApiError("La réponse n'est pas arrivée. Réessayez : rien ne sera payé deux fois.", 0, null, null);
 const UNREAD = new TakeoffApiError("Impossible de suivre le contrôle : vérifiez votre connexion.", 0, null, null);
 const listed = (...checks: DrawingCheckView[]) => api.fetchDrawingChecks.mockResolvedValue(checks);
 
@@ -77,7 +77,7 @@ describe("the price", () => {
     api.previewDrawingCheck.mockReturnValueOnce(server.promise);
     await press("Voir le prix");
     // There before the amount, which then moves nothing.
-    expect(screen.getByText(/^Le contrôle se paie avec/)).toHaveTextContent("Le contrôle se paie avec votre clé Claude. La demande envoie à Anthropic, qui édite Claude, l’image de la feuille entière, cartouche compris, avec le réseau et la longueur des tracés. Anthropic les conserve 30 jours aux États-Unis, plus longtemps en cas de signalement.");
+    expect(screen.getByText(/^Le contrôle se paie avec/)).toHaveTextContent("Le contrôle se paie avec votre clé Claude. La demande envoie à Anthropic, qui édite Claude, l'image de la feuille entière, cartouche compris, avec le réseau et la longueur des tracés. Anthropic les conserve 30 jours aux États-Unis, plus longtemps en cas de signalement.");
     expect(screen.queryByText("Payant, avec votre clé Claude.")).toBeNull();
     expect(await button("Calcul du prix…")).toHaveAttribute("aria-disabled", "true");
     await act(async () => server.resolve(price()));
@@ -200,7 +200,7 @@ describe("the price", () => {
     const many = (length: number) => found(Array.from({ length }, () => doubt("repeated")));
     listed(check(2, { found: many(10) }));
     await priced();
-    expect(await screen.findByText(/^Ce métré montre déjà 10 doutes : ceux de cette feuille attendront s’ils sont plus courts\./)).toBeVisible();
+    expect(await screen.findByText(/^Ce métré montre déjà 10 doutes : ceux de cette feuille attendront s'ils sont plus courts\./)).toBeVisible();
     cleanup();
     listed(check(1, { found: many(3) }), check(2, { found: many(7) }));
     await priced({ lastCheckId: check(1).id }, "Contrôler de nouveau");
@@ -337,7 +337,7 @@ describe("a launch", () => {
     listed(check(1, { found: found([doubt("repeated"), doubt("not_pipe")]) }), check(2), check(3, { found: found([doubt("repeated")]) }));
     await act(() => vi.advanceTimersByTimeAsync(16_000));
     expect(heading()).toHaveAccessibleDescription("3 à voir");
-    expect(within(screen.getByRole("group", { name: "Autres feuilles" })).getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["Page 1 : 2 doutes", "Étage fictif.pdf · Page 3 : 1 doute"]);
+    expect(within(screen.getByRole("group", { name: "Autres feuilles" })).getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["Page 1 : 2 doutes", "Étage fictif.pdf - Page 3 : 1 doute"]);
     fireEvent.click(await button("Page 1 : 2 doutes"));
     expect(onTurn).toHaveBeenCalledExactlyOnceWith(sheetId(1));
     expect(panel()).toHaveFocus();
@@ -353,8 +353,8 @@ describe("a finished check", () => {
     const doubts = within(await screen.findByRole("list", { name: "Doutes" })).getAllByRole("listitem");
     expect(doubts.map((one) => within(one).getByRole("heading").textContent)).toEqual(["Est-ce du tuyau ?", "En double ?"]);
     expect(heading()).toHaveAccessibleDescription("2 à voir");
-    expect(panel()).toHaveTextContent("1 doute n’est plus affiché : des lignes ont changé ou ont été acceptées depuis.");
-    expect(panel()).toHaveTextContent("Claude a contrôlé 30 m sans diamètre, sur les 80 m d’eau et de gaz qu’il a vus. Le reste n’est pas contrôlé. Sans avis sûr : 1 m. Payé 0,42 €.");
+    expect(panel()).toHaveTextContent("1 doute n'est plus affiché : des lignes ont changé ou ont été acceptées depuis.");
+    expect(panel()).toHaveTextContent("Claude a contrôlé 30 m sans diamètre, sur les 80 m d'eau et de gaz qu'il a vus. Le reste n'est pas contrôlé. Sans avis sûr : 1 m. Payé 0,42 €.");
     expect(screen.getByText(/^Doute juste/)).toHaveTextContent("Doute faux : incluez puis acceptez chacune de ses lignes, il disparaît.");
     // What pays again comes after what was paid for, in the part that scrolls.
     expect(screen.getByText(/^Claude a contrôlé/).compareDocumentPosition(await button("Contrôler de nouveau"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

@@ -67,7 +67,7 @@ export function articleImportRecap({ articles, withoutFamily, excludedRows, hidd
     confirmLabel: label,
     lines,
     filters: summary?.shown === null || summary?.shown === undefined ? null
-      : "Les filtres de l’aperçu ne changent pas l’import.",
+      : "Les filtres de l'aperçu ne changent pas l'import.",
     closing: `Les articles déjà au catalogue ne sont pas modifiés. ${UNDO}`,
   };
 }
@@ -139,14 +139,14 @@ export function ImportRecapDialog({ recap, open, disabled, onOpenChange, onConfi
             <AlertDialogTitle>{recap.title}</AlertDialogTitle>
           </AlertDialogHeader>
           {recap.lines.length > 0 ? (
-            <ul aria-label="Avant l’import" className="list-disc space-y-1 pl-6 text-sm">
+            <ul aria-label="Avant l'import" className="list-disc space-y-1 pl-6 text-sm">
               {recap.lines.map((line) => <li key={line}>{line}</li>)}
             </ul>
           ) : null}
           {recap.filters ? <p className="text-sm font-medium">{recap.filters}</p> : null}
           <AlertDialogDescription>{recap.closing}</AlertDialogDescription>
           <AlertDialogFooter>
-            <AlertDialogCancel>Revenir à l’aperçu</AlertDialogCancel>
+            <AlertDialogCancel>Revenir à l&apos;aperçu</AlertDialogCancel>
             <Button disabled={disabled} onClick={onConfirm}>{recap.confirmLabel}</Button>
           </AlertDialogFooter>
         </AlertDialogContent>

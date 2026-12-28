@@ -210,7 +210,7 @@ commit;`);
   await expect(row("a")).toContainText("Réglages modifiés depuis cette analyse");
   await expect(row("a")).toContainText("Analysé le");
   await expect(open("a")).toHaveAttribute("href",new RegExp(jobs.a));
-  for (const [plan, stage] of [["b", "Traitement en cours"], ["c", "En file d’attente"]] as const) {
+  for (const [plan, stage] of [["b", "Traitement en cours"], ["c", "En file d'attente"]] as const) {
     await expect(row(plan).getByText(stage, { exact: true })).toBeVisible();
     await expect(open(plan)).toHaveAttribute("href",new RegExp(jobs.grouped + ".*planLu=" + ids[plan]));
   }
@@ -231,17 +231,17 @@ set local session_replication_role = replica;
 update public.takeoff_jobs set status='failed',error_code='AI_PROVIDER',analysis_outcome='failure',analysis_completion_event_id=gen_random_uuid(),
   analysis_finished_at=clock_timestamp(),updated_at=clock_timestamp() where id='${jobs.b}';
 commit;`);
-  await expect(row("b").getByText("Le service d’analyse n’a pas pu terminer le métré.", { exact: true }))
+  await expect(row("b").getByText("Le service d'analyse n'a pas pu terminer le métré.", { exact: true }))
     .toBeVisible({ timeout: 40000 });
   await expect(row("b")).not.toContainText("Traitement en cours");
-  await expect(row("c")).toContainText("En file d’attente");
+  await expect(row("c")).toContainText("En file d'attente");
   await expect(open("b")).toHaveAttribute("href",new RegExp(jobs.grouped));
   const actions = await planActions(ui.screen, NAMES.b);
   await expect(actions.getByText("Mesurer ce plan à la main",{exact:true})).toHaveCount(0);
   await actions.getByRole("menuitem","Relancer ce plan",{exact:true}).click();
   const dialog = ui.screen.getByRole("dialog","Relancer ce plan",{exact:true});
   await dialog.getByLabel(/Consigne du chiffreur/).fill("Vérifier les colonnes.");
-  await dialog.getByRole("button","Repartir des réglages de l’affaire",{exact:true}).click();
+  await dialog.getByRole("button","Repartir des réglages de l'affaire",{exact:true}).click();
   await expect(dialog.getByLabel(/Consigne du chiffreur/)).toHaveValue("");
   await dialog.getByRole("button","Annuler",{exact:true}).click();
   await open("a").click();
@@ -312,7 +312,7 @@ armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultat
   await expect(progress).toHaveCount(0);
   await expect(findings).toHaveCount(0);
   await openReadingResults();
-  await expect(reading.getByRole("status").filter({ hasText: "0 mesuré · 12 à vérifier · 11 non mesurés" })).toBeVisible();
+  await expect(reading.getByRole("status").filter({ hasText: "0 mesuré - 12 à vérifier - 11 non mesurés" })).toBeVisible();
   await expect(progress).toHaveAttribute("value", "0");
   await expect(progress).toHaveAttribute("max", "23");
   await expect(reading.getByText(/^0\s+\/\s+23$/)).toBeVisible();
@@ -329,7 +329,7 @@ armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultat
   await expect(counter("Postes à décider")).toHaveText("3");
   await expect(progress).toHaveCount(0);
   await openReadingResults();
-  await expect(reading.getByRole("status").filter({ hasText: "1 mesuré · 2 à vérifier · 1 non mesuré" })).toBeVisible();
+  await expect(reading.getByRole("status").filter({ hasText: "1 mesuré - 2 à vérifier - 1 non mesuré" })).toBeVisible();
   await expect(progress).toHaveAttribute("value", "1");
   await expect(progress).toHaveAttribute("max", "4");
   await expect(reading.getByText(/^1\s+\/\s+4$/)).toBeVisible();
@@ -345,7 +345,7 @@ armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultat
   await recordEvidence(army, "TKPA02-part-mesuree", { screenshots: [emptyScreenshot, partialScreenshot] });
 });
 
-armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes à vérifier", {
+armyTest("TKPA03 ouvre les preuves d'une lecture sur liste depuis les postes à vérifier", {
   session: "army", trace: "off", tags: ["critical", "local"], timeout: 150_000,
 }, async ({ app, screen, browser, army }) => {
   const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "APREPER" });
@@ -381,7 +381,7 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await expect(summary.getByRole("row").filter({ hasText: pageOnly })).toContainText(pdfName);
 
   await link(pipe).click();
-  await expect(screen.getByLabel(`${PIPE_SHEET.name} · page 2`, { exact: true })).toBeVisible();
+  await expect(screen.getByLabel(`${PIPE_SHEET.name} - page 2`, { exact: true })).toBeVisible();
   await expect(focus).toHaveAttribute("data-workshop-geometry", vectors[0]!.vectorId);
   await expect(browser.locator("[data-workshop-frame] canvas:not([hidden])").first()).toBeVisible();
   const answerId = await browser.evaluate(() => new URLSearchParams(location.search).get("pointAnalyse"));
@@ -401,7 +401,7 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await back.click();
   await expect(link(pageOnly)).toBeFocused();
   await link(unlocated).click();
-  await expect(screen.getByText(`${unlocated} · Aucun emplacement repéré pour ce poste.`, { exact: true })).toBeVisible();
+  await expect(screen.getByText(`${unlocated} - Aucun emplacement repéré pour ce poste.`, { exact: true })).toBeVisible();
   await expect(source).toHaveCount(0);
   const screenshotMissing = await app.screenshot("takeoff-list-without-location");
   await browser.back();

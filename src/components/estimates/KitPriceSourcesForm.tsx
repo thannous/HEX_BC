@@ -40,14 +40,14 @@ function formatPrice(cents: number, currency: string) {
 function tariffLabel(tariff: KitTariff, currency: string) {
   const reference = tariff.supplier_reference?.trim();
   const unit = tariff.unit?.trim();
-  const until = tariff.validity_state === "watch" ? ` (jusqu’au ${formatKitTariffDay(tariff.validity_end)})` : "";
-  return `${tariff.supplier_name}${reference ? ` · ${reference}` : ""} — ${formatPrice(tariff.line_price_cents, currency)}${unit ? ` / ${displayUnit(unit)}` : ""}${until}`;
+  const until = tariff.validity_state === "watch" ? ` (jusqu'au ${formatKitTariffDay(tariff.validity_end)})` : "";
+  return `${tariff.supplier_name}${reference ? ` - ${reference}` : ""} - ${formatPrice(tariff.line_price_cents, currency)}${unit ? ` / ${displayUnit(unit)}` : ""}${until}`;
 }
 
 function referenceLabel(line: KitPriceLine, currency: string) {
   return line.reference_price_cents > 0
-    ? `Prix de référence — ${formatPrice(line.reference_price_cents, currency)}`
-    : "Prix de référence — aucun prix validé";
+    ? `Prix de référence - ${formatPrice(line.reference_price_cents, currency)}`
+    : "Prix de référence - aucun prix validé";
 }
 
 /**
@@ -69,7 +69,7 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
           {suppliers.length ? "Prix des articles" : "Coefficients du devis"}
         </h3>
         {suppliers.length > 0 ? null : (
-          <p className="mt-1 text-sm text-muted-foreground">Coefficients différents de l’ouvrage ; prix de référence conservés.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Coefficients différents de l&apos;ouvrage ; prix de référence conservés.</p>
         )}
 
         {suppliers.length > 0 && <div className="mt-4 grid max-w-xl gap-2">
@@ -100,14 +100,14 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
             <h4 className="text-sm font-semibold text-foreground">{kit.name}</h4>
             {kitKfoChanges(kit, globalSupplierId, overrides).map(change => (
               <p key={change.id} className="mt-2 text-sm text-warning">
-                {change.title} · K FO {PRECISE_FORMAT.format(change.model)} → {PRECISE_FORMAT.format(change.value)} · {change.reason}
+                {change.title} - K FO {PRECISE_FORMAT.format(change.model)} → {PRECISE_FORMAT.format(change.value)} - {change.reason}
               </p>
             ))}
             {!suppliers.length ? null : kit.lines.length === 0 ? (
               <p className="mt-1 text-sm text-muted-foreground">Aucune ligne liée à un article.</p>
             ) : (
               <div className="mt-2 table-scroll rounded-control border border-border" role="region"
-                aria-label={`Lignes d’articles de ${kit.name}`} tabIndex={0}>
+                aria-label={`Lignes d'articles de ${kit.name}`} tabIndex={0}>
                 <table className="register-table">
                   <thead>
                     <tr>
@@ -127,10 +127,10 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
                           <td className="min-w-48 py-1 whitespace-normal">
                             <span className="block font-medium text-foreground">{line.title}</span>
                             <span className="block text-xs text-muted-foreground">
-                              {[line.product_reference, line.product_designation].filter(Boolean).join(" · ")}
+                              {[line.product_reference, line.product_designation].filter(Boolean).join(" - ")}
                             </span>
                           </td>
-                          <td>{displayUnit(line.unit) || "—"}</td>
+                          <td>{displayUnit(line.unit) || "-"}</td>
                           <td className="min-w-64">
                             {line.tariffs.length === 0 ? (
                               <span className="text-sm text-muted-foreground">{referenceLabel(line, options.currency)}</span>
@@ -177,7 +177,7 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
               choices: kitPriceChoices(kit, globalSupplierId, overrides),
             })))}
           >
-            {kitCount > 1 ? `Ajouter les ${kitCount} ouvrages` : `Ajouter « ${options.kits[0]?.name ?? "l’ouvrage"} »`}
+            {kitCount > 1 ? `Ajouter les ${kitCount} ouvrages` : `Ajouter « ${options.kits[0]?.name ?? "l'ouvrage"} »`}
           </Button>
         </div>
       </div>

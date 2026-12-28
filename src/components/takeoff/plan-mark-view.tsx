@@ -168,7 +168,7 @@ export function usePlanMarkView(owner: Owner | null, sheet: PlanMarkView["sheet"
       } : null;
   return {
     editing,
-    drawing: <>{annotation}<svg role="img" aria-label={`Repère temporaire · ${mark.label}`} viewBox="0 0 1 1" preserveAspectRatio="none"
+    drawing: <>{annotation}<svg role="img" aria-label={`Repère temporaire - ${mark.label}`} viewBox="0 0 1 1" preserveAspectRatio="none"
       className="pointer-events-none absolute left-0 top-0" width={size.width * scale} height={size.height * scale}>
       <Outline box={box} kind={mark.kind} stroke="var(--trace-halo)" weight={6} />
       <Outline box={box} kind={mark.kind} stroke="var(--color-info)" weight={3} />
@@ -179,7 +179,7 @@ export function usePlanMarkView(owner: Owner | null, sheet: PlanMarkView["sheet"
         transform: above ? "translateX(-50%)" : "translate(-50%, -100%)", maxWidth: free.width - 8, maxHeight }}
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
       onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}>
-      <span role="status" className="min-w-0 max-w-48 truncate px-1" title={mark.label}>{inView ? "Aperçu" : "À recadrer"} · {mark.label}</span>
+      <span role="status" className="min-w-0 max-w-48 truncate px-1" title={mark.label}>{inView ? "Aperçu" : "À recadrer"} - {mark.label}</span>
       <Button size="sm" type="button" variant="ghost" onClick={() => show(null)}>Effacer</Button>
       {!inView && <Button size="sm" type="button" className="h-auto min-h-8 max-w-full whitespace-normal" onClick={reveal}>Afficher le repère</Button>}
       {save && <Button size="sm" type="button" className="h-auto min-h-8 max-w-full whitespace-normal" onClick={save}>Enregistrer la forme</Button>}

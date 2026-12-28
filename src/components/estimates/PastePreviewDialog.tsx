@@ -377,7 +377,7 @@ export function PastePreviewDialog({
             <div className="border-t border-border px-4 py-4 text-xs text-muted-foreground">
               {allRowsErrors.size === 0
                 ? "Aucune erreur de validation détectée dans l'aperçu."
-                : `${plural(allRowsErrors.size, "type d’erreur détecté", "types d’erreur détectés")} dans cet aperçu.`}
+                : `${plural(allRowsErrors.size, "type d'erreur détecté", "types d'erreur détectés")} dans cet aperçu.`}
             </div>
           </section>
         </div>

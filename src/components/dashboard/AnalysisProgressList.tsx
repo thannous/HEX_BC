@@ -102,7 +102,7 @@ export default function AnalysisProgressList({ affaires, onSeen, close, showOutl
                   data-completion-keys={line.completionKeys.length ? line.completionKeys.join(",") : undefined}
                   className="flex items-start justify-between gap-2 rounded-tag px-2 py-2 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                   <span className="min-w-0 break-words">
-                    <span className="text-xs font-medium text-muted-foreground">{line.kind === "dossier" ? "Dossier" : "Métré"} · </span>
+                    <span className="text-xs font-medium text-muted-foreground">{line.kind === "dossier" ? "Dossier" : "Métré"} - </span>
                     <span>{line.status}</span>
                     {line.detail && !(line.readings?.length === 1 && line.readings[0].state === "failed") && <span className="block text-xs text-muted-foreground">{line.detail}</span>}
                     {line.attention && <span className="mt-1 block font-medium text-primary underline">{attention[line.attention]}</span>}

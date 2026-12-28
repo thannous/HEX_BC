@@ -131,7 +131,7 @@ it("stops on a selected plan failure without raw provider details or automatic r
   await expect(provider!.call(options)).rejects.not.toThrow("private-provider-payload");
 });
 
-const rejectedReadingMessage = "La réponse de l’analyse n’est pas exploitable pour ce plan et le métré peut être relancé.";
+const rejectedReadingMessage = "La réponse de l'analyse n'est pas exploitable pour ce plan et le métré peut être relancé.";
 const answerSchema = z.object({ responses: z.array(z.object({ observations: z.array(z.object({ quantity: z.number() }).strict()) })) });
 const providerUsage = { input_tokens: 900, output_tokens: 100, total_tokens: 1000, output_tokens_details: { reasoning_tokens: 25 } };
 const completed = (text: unknown) => ({ type: "response.completed", response: { status: "completed", usage: providerUsage,

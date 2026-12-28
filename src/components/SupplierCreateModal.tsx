@@ -125,7 +125,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
                 id="modal-supplier-name"
                 name="organization"
                 autoComplete="organization"
-                placeholder="Nom de l’entreprise"
+                placeholder="Nom de l'entreprise"
                 required
                 value={formState.name}
                 onChange={(event) => updateField("name", event.target.value)}

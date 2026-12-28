@@ -46,7 +46,7 @@ export function RevisionSources({
   const error = entry && quantityEntryError(entry);
   const hypothesis = sources.entry?.category === "hypothesis" && !sources.entry.included;
   function unavailable(source: string, qty: number, u?: string | null) {
-    if (hypothesis) return "Incluez d’abord l’hypothèse du plan.";
+    if (hypothesis) return "Incluez d'abord l'hypothèse du plan.";
     if (measuredAnswer && sources.anomaly) return "La lecture contient une anomalie à vérifier.";
     if (source === "measured" && (!measuredAnswer || sources.mixed_units))
       return "La lecture ne fournit pas une mesure dans une seule unité.";
@@ -54,7 +54,7 @@ export function RevisionSources({
       !u ||
       (sources.unit && normalizeMeasurementUnit(sources.unit).unitCode !== normalizeMeasurementUnit(u).unitCode)
     )
-      return "L’unité diffère de celle du poste.";
+      return "L'unité diffère de celle du poste.";
     if (
       sources.reference !== null &&
       sources.reference >= 0 &&
@@ -67,14 +67,14 @@ export function RevisionSources({
     <fieldset disabled={busy} className="space-y-2">
       <legend className="font-medium">Quantité à retenir pour ce devis</legend>
       {sources.whole_entry ? (
-        <p>La saisie pour toute l’affaire gouverne ce poste. Corrigez-la dans le tableau de l’affaire.</p>
+        <p>La saisie pour toute l&apos;affaire gouverne ce poste. Corrigez-la dans le tableau de l&apos;affaire.</p>
       ) : (
         <>
           {hypothesis && (
             <div>
               Cette hypothèse attend votre décision.
               <Button variant="outline" size="xs" onClick={() => onEntry({ action: "include_entry" })}>
-                Inclure l’hypothèse du plan
+                Inclure l&apos;hypothèse du plan
               </Button>
             </div>
           )}
@@ -113,7 +113,7 @@ export function RevisionSources({
           <details>
             <summary>Corriger la saisie du plan</summary>
             <p>
-              Cette quantité est commune à l’affaire. Chaque devis garde son apport jusqu’à sa propre confirmation.
+              Cette quantité est commune à l&apos;affaire. Chaque devis garde son apport jusqu&apos;à sa propre confirmation.
             </p>
             <div className="flex flex-wrap gap-2">
               <label>

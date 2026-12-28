@@ -346,7 +346,7 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
     await expect(screen.getByRole("button", /^Règle en échec 2$/)).toBeVisible();
     const applyButton = screen.getByRole("button", TAKEOFF_SEND, { exact: true });
     await expect(applyButton).toBeEnabled();
-    await expect(screen.getByText("2 lignes à trancher avant l’envoi.", { exact: true })).toHaveCount(0);
+    await expect(screen.getByText("2 lignes à trancher avant l'envoi.", { exact: true })).toHaveCount(0);
 
     // The stub line names no network: excluded with its reason (E).
     await list.getByRole("option", /^ARMY worker pipe/).click();
@@ -369,7 +369,7 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
     await expect(others).toContainText(ZONE_PLANS.designation);
     await expect(others.getByRole("link", "Ouvrir Z2", { exact: true })).toHaveAttribute("href", new RegExp(`/takeoff/${jobs.Z2}/review/targeted\\?versionId=${ids.versionId}&line=`));
     await expect(decision.getByRole("button", /^Retirer 1,00 m/)).toBeVisible();
-    await expect(screen.getByText("1 ligne à trancher avant l’envoi.", { exact: true })).toHaveCount(0);
+    await expect(screen.getByText("1 ligne à trancher avant l'envoi.", { exact: true })).toHaveCount(0);
     // Tool layout (TI-658): the page never scrolls, only its panels, at 1440 × 900 and 1920 × 1080.
     const screenshots: string[] = [];
     for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]) {
@@ -439,10 +439,10 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
         await expect(screen.getByRole("region", "Décision sur la ligne", { exact: true }).getByRole("button", /^Accepter/)).toBeEnabled();
         const accepted = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs.Z2}/items`);
         await ui.browser.keyboard.press("v");
-        const justification = screen.getByRole("dialog", "Justifier l’acceptation", { exact: true });
+        const justification = screen.getByRole("dialog", "Justifier l'acceptation", { exact: true });
         await justification.getByLabel("Motif", { exact: true }).selectOption({ value: "system_documented" });
         await justification.getByLabel("Référence du système", { exact: true }).fill("Fabricant fictif, gamme G, certificat C : ligne vérifiée sur le plan.");
-        await justification.getByRole("button", "Confirmer l’acceptation", { exact: true }).click();
+        await justification.getByRole("button", "Confirmer l'acceptation", { exact: true }).click();
         expect((await accepted).status).toBe(200);
         await expect(list.getByRole("option")).toHaveCount(0);
         const pipe = (await readItems(ui, jobs.Z2)).find((item) => item.designation === "ARMY worker pipe") as Item;
@@ -498,8 +498,8 @@ armyTest("TKR03 corrects a weld unit without attesting its quantity and reopens 
     const start = performance.now();
     const act = async (name: string, action: () => Promise<unknown>) => { await action(); actions.push(name); };
 
-    await act("Ouvrir la correction d’unité", () => panel.getByRole("button", "Corriger l’unité (kg)", { exact: true }).click());
-    const unitDialog = screen.getByRole("dialog", "Corriger l’unité", { exact: true });
+    await act("Ouvrir la correction d’unité", () => panel.getByRole("button", "Corriger l'unité (kg)", { exact: true }).click());
+    const unitDialog = screen.getByRole("dialog", "Corriger l'unité", { exact: true });
     await act("Saisir l’unité", () => unitDialog.getByLabel("Unité", { exact: true }).fill("u"));
     await act("Enregistrer", () => unitDialog.getByRole("button", "Enregistrer", { exact: true }).click());
     await expect(unitDialog).toBeHidden();
@@ -649,10 +649,10 @@ armyTest("TKR04 complete review preserves an unchanged verification and never re
     await expect(applyButton).toBeEnabled();
     const accepted = ui.browser.waitForResponse(`**/api/takeoff/jobs/${job}/items`);
     await line.getByRole("button", /^Accepter/).click();
-    const justification = ui.screen.getByRole("dialog", "Justifier l’acceptation", { exact: true });
+    const justification = ui.screen.getByRole("dialog", "Justifier l'acceptation", { exact: true });
     await justification.getByLabel("Motif", { exact: true }).selectOption({ value: "system_documented" });
     await justification.getByLabel("Référence du système", { exact: true }).fill("Fabricant fictif, gamme G, certificat C : confirmé par C.");
-    await justification.getByRole("button", "Confirmer l’acceptation", { exact: true }).click();
+    await justification.getByRole("button", "Confirmer l'acceptation", { exact: true }).click();
     expect((await accepted).status).toBe(200);
     await ui.browser.reload();
     await expect(applyButton).toBeEnabled();
@@ -704,11 +704,11 @@ armyTest("TKR05 network material justification persists and blocked gas cannot b
   await ui.app.open(`${url}&line=${peId}`);
   await ui.screen.getByRole("button", "Accepter", { exact: false }).click();
   const dialog = ui.screen.getByRole("dialog");
-  await expect(dialog.getByRole("heading", "Justifier l’acceptation")).toBeVisible();
-  await expect(dialog.getByRole("button", "Confirmer l’acceptation")).toBeDisabled();
+  await expect(dialog.getByRole("heading", "Justifier l'acceptation")).toBeVisible();
+  await expect(dialog.getByRole("button", "Confirmer l'acceptation")).toBeDisabled();
   await dialog.getByLabel("Motif").selectOption({ value: "gas_pe_buried_outside" });
   await dialog.getByLabel("Référence du système").fill("Fabricant fictif, gamme G, certificat C, enterré hors emprise");
-  await dialog.getByRole("button", "Confirmer l’acceptation").click();
+  await dialog.getByRole("button", "Confirmer l'acceptation").click();
   await expect(ui.screen.getByText("Ligne acceptée avec justification", { exact: true })).toBeVisible();
   await ui.app.open(`${url}&line=${peId}`);
   const stored = await client.from("takeoff_items").select("is_verified,verification_justification").eq("id", peId).single();
@@ -762,12 +762,12 @@ armyTest("TKR06 a contradicted scale is accepted with a coded reason and what wa
     await expect(panel).toContainText("Accepter (V) exige un motif.");
     await panel.getByRole("button", /^Accepter/).click();
     const dialog = ui.screen.getByRole("dialog");
-    await expect(dialog.getByRole("heading", "Justifier l’acceptation")).toBeVisible();
+    await expect(dialog.getByRole("heading", "Justifier l'acceptation")).toBeVisible();
     await expect(dialog.getByLabel("Référence du système")).toHaveCount(0);
     await expect(dialog.getByLabel("Motif de surface")).toHaveCount(0);
-    const confirm = dialog.getByRole("button", "Confirmer l’acceptation", { exact: true });
+    const confirm = dialog.getByRole("button", "Confirmer l'acceptation", { exact: true });
     await expect(confirm).toBeDisabled();
-    await dialog.getByLabel("Motif d’échelle", { exact: true }).selectOption({ value: "dimension_not_to_scale" });
+    await dialog.getByLabel("Motif d'échelle", { exact: true }).selectOption({ value: "dimension_not_to_scale" });
     const note = "Cote 4,00 du plan Z1 indice C relue : tronçon interrompu, hors échelle.";
     await dialog.getByLabel("Ce qui a été vérifié", { exact: true }).fill(note);
     await confirm.click();
@@ -1164,8 +1164,8 @@ armyTest("TKR10 review names linked details with an unreadable scale and still a
     expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
     await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${overview.job}/review/targeted?versionId=${ids.versionId}&line=${measured.id}`);
     const review = screen.getByRole("region", "Décision sur la ligne", { exact: true });
-    await expect(review.getByText(`${TI757_FILE_NAME} (p. 2) · Échelle manquante`, { exact: true })).toBeVisible();
-    await expect(review.getByText(`${ambiguous} (p. 1) · Échelle ambiguë (plusieurs échelles lues)`, { exact: true })).toBeVisible();
+    await expect(review.getByText(`${TI757_FILE_NAME} (p. 2) - Échelle manquante`, { exact: true })).toBeVisible();
+    await expect(review.getByText(`${ambiguous} (p. 1) - Échelle ambiguë (plusieurs échelles lues)`, { exact: true })).toBeVisible();
     await expect(review.getByText(new RegExp(unrelated))).toHaveCount(0);
     const lines = screen.getByRole("listbox", "Lignes à trancher", { exact: true });
     await expect(lines.getByText(outside.designation, { exact: true })).toHaveCount(0);
@@ -1245,7 +1245,7 @@ for (const journey of ["TKR11", "TKR13"] as const) {
     const readOverview = async () => {
       const item = (await readItems(ui, job)).find((candidate) => candidate.designation === OVERVIEW_DETAIL_PLANS.designation
         && candidate.source_file_name === overview.document_name);
-      if (!item) throw new Error("La ligne du plan d’ensemble est absente.");
+      if (!item) throw new Error("La ligne du plan d'ensemble est absente.");
       return item;
     };
     const before = await readOverview();

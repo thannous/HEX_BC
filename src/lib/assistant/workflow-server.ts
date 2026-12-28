@@ -80,7 +80,7 @@ export async function prepareAssistantMaterialDraft(
   } };
 }
 
-const NOTHING_CORRECTED = "Rien n’a été corrigé.";
+const NOTHING_CORRECTED = "Rien n'a été corrigé.";
 
 /**
  * The correction of `corriger_demande_materiel` (TI-744), from what the model read and what the server knows itself:

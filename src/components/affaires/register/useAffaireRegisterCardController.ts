@@ -143,7 +143,7 @@ export function useAffaireRegisterCardController({
     filterRevalidationRequired ? "Revalidation requise" : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(" - ");
 
   function applyFilters(next: RegisterFilters) {
     const nextStatus =

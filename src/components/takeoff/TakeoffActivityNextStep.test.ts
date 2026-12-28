@@ -40,7 +40,7 @@ describe("resolveTakeoffNextStep for a stopped analysis", () => {
   it("offers nothing to a member who cannot act", () => {
     const next = step(job({ resume: { action: "none", reason: "read_only", availableAt: null } }));
     expect(next.action).toBeNull();
-    expect(next.description).toMatch(/Ce profil ne peut pas relancer l’analyse/);
+    expect(next.description).toMatch(/Ce profil ne peut pas relancer l'analyse/);
   });
 
   it("points to the row when the same analysis can be submitted again", () => {
@@ -62,13 +62,13 @@ describe("resolveTakeoffNextStep for a stopped analysis", () => {
     const latestJob = job({ errorCode: "TAKEOFF_REQUEST_BUDGET_EXHAUSTED", resume: { action: "none", reason: "read_only", availableAt: null } });
     const next = resolveTakeoffNextStep({ projectId: "project-1", latestJob, firstUsablePlanSetName: "Plans",
       planSetCount: 1, latestJobContext: { jobId: latestJob.jobId, reviewVersionId: "v", failureReasonLabel: message } });
-    expect(next.description).toBe(`La dernière analyse n’a pas abouti. ${message} Ce profil ne peut pas relancer l’analyse. Contactez un ingénieur ou un administrateur.`);
+    expect(next.description).toBe(`La dernière analyse n'a pas abouti. ${message} Ce profil ne peut pas relancer l'analyse. Contactez un ingénieur ou un administrateur.`);
     expect(next.description).not.toMatch(/budget/);
   });
 
   it("keeps the fact of the code for any other label, and for another job's", () => {
     const latestJob = job({ errorCode: "TAKEOFF_REQUEST_BUDGET_EXHAUSTED" });
-    const budget = "La dernière analyse n’a pas abouti. Le budget de cette analyse était épuisé : ce plan n’a pas été lu en entier.";
+    const budget = "La dernière analyse n'a pas abouti. Le budget de cette analyse était épuisé : ce plan n'a pas été lu en entier.";
     const withLabel = (failureReasonLabel: string, jobId = latestJob.jobId) => resolveTakeoffNextStep({ projectId: "project-1", latestJob,
       firstUsablePlanSetName: "Plans", planSetCount: 1, latestJobContext: { jobId, reviewVersionId: "v", failureReasonLabel } });
     expect(withLabel("FICTIONAL_PLAN_MARKER").description).toMatch(new RegExp(`^${budget}`, "u"));
@@ -88,7 +88,7 @@ describe("resolveTakeoffRequestStep", () => {
       title: "Premiers plans prêts à revoir",
       action: { label: "Revoir Plan A — niveau 1.pdf", href: `/dashboard/affaires/${FIXTURE_PROJECT}/takeoff/${fixtureJob("a")}/review` },
     });
-    expect(next?.description).toBe("1 plan lu sur 3 · 1 en lecture · 1 en attente.");
+    expect(next?.description).toBe("1 plan lu sur 3 - 1 en lecture - 1 en attente.");
   });
 
   it("keeps the review of a read plan when a later plan failed", () => {
@@ -108,7 +108,7 @@ describe("resolveTakeoffRequestStep", () => {
     expect(requestStep(fixtureRequest([fixtureUnit("a", 1, { state: "failed" })],
       [fixtureActivityJob("a", { resume: { action: "none", reason: "analysis_closed", availableAt: null } })],
       { state: "closed", outcome: "failure", closedAt: "2026-11-21T09:10:00.000Z" })))
-      .toMatchObject({ title: "Aucun plan n’a pu être lu", action: null });
+      .toMatchObject({ title: "Aucun plan n'a pu être lu", action: null });
   });
 
   // Review finding 4: read plans whose analyses the member does not read are not « plans that could not be read ».
@@ -116,7 +116,7 @@ describe("resolveTakeoffRequestStep", () => {
     const request = fixtureRequest([fixtureUnit("a", 1, { state: "succeeded", reviewable: true })], [],
       { state: "closed", outcome: "success", closedAt: "2026-11-21T09:10:00.000Z" });
     expect(requestStep(request)).toMatchObject({ title: "Plans lus", action: null });
-    expect(requestStep(request)?.description).toBe("Plan A — niveau 1.pdf · Lu. La revue n’est pas accessible avec votre profil.");
+    expect(requestStep(request)?.description).toBe("Plan A — niveau 1.pdf - Lu. La revue n'est pas accessible avec votre profil.");
   });
 
   // Fix round 1: A sent and B read but out of this member's reach: never « the plans read are in the estimate ».
