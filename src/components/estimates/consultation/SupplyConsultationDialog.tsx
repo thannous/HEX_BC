@@ -1,5 +1,7 @@
 "use client";
 
+import { ProductEditLink } from "@/components/products/ProductEditLink";
+
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import useSWR from "swr";
 import { loadBook } from "@/lib/estimates/consultation/catalogue-actions";
@@ -394,10 +396,14 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         </Button>}
         {selected.map(n => {
           const choice = decision(n, work.choices);
-          return <label key={n.key} className="flex items-center gap-2">
-            <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [n.key]: { ...choice, selected: false } } })} />
-            {n.kind !== "Kit" && n.lines[0]?.code && <span className="font-mono text-xs text-primary">{n.lines[0].code}</span>}{n.title} · {choice.amount || "À préciser"} {displayUnit(n.unit)} · {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}
-          </label>;
+          return <div key={n.key} className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [n.key]: { ...choice, selected: false } } })} />
+              {n.kind !== "Kit" && n.lines[0]?.code && <span className="font-mono text-xs text-primary">{n.lines[0].code}</span>}{n.title} · {choice.amount || "À préciser"} {displayUnit(n.unit)}
+              {!n.catalogue && <> · {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}</>}
+            </label>
+            {n.catalogue && <ProductEditLink productId={n.catalogue.id}>{n.catalogue.reference}</ProductEditLink>}
+          </div>;
         })}
         {!!suppliers.length && <div>Fournisseurs des prix existants {suppliers.map(s => <Button type="button" key={s}
           variant="outline" disabled={recipients.includes(s)} onClick={() => change({ names: [...recipients, s].join(" ; ") })}>{s}</Button>)}</div>}

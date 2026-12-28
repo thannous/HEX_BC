@@ -33,7 +33,7 @@ it("transfère un ancien brouillon seulement sur demande", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
   fetchMock.mockResolvedValueOnce(reply({ revision: "A" }));
   await sync.resolve(true);
-  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ scope, work, revision: null, supportsPrivateFields: true, supportsNetPrices: true });
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ scope, work, revision: null, supportsArticleLinks: true, supportsPrivateFields: true, supportsNetPrices: true });
   expect(openWorkspace(scope)?.pending).toBe(false);
 });
 
@@ -84,7 +84,7 @@ it("sérialise les saisies rapides pendant une écriture, puis reprend après un
   expect(openWorkspace(scope)?.base).toBe("A");
   fetchMock.mockResolvedValueOnce(reply({ revision: "B" }));
   expect(await sync.flush()).toBe(true);
-  expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ scope, revision: "A", work: remote.work, supportsPrivateFields: true, supportsNetPrices: true });
+  expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ scope, revision: "A", work: remote.work, supportsArticleLinks: true, supportsPrivateFields: true, supportsNetPrices: true });
   expect(sync.unsaved()).toBe(false);
 });
 
@@ -142,4 +142,16 @@ it("ne recharge pas en effaçant une saisie plus récente de la même session", 
   await expect(sync.resolve(false)).rejects.toThrow("Copie locale modifiée");
   expect(sessionStorage.getItem(key)).toBe(recent);
   expect(sync.unsaved()).toBe(true);
+});
+
+it("ne réécrit pas le lien article depuis une copie locale antérieure au rapprochement", async () => {
+  const entry = { key: "a", title: "Coude", lot: "", unit: "u", quantity: 1 };
+  const linked = { ...entry, catalogue: { id: crypto.randomUUID(), reference: "C1" } };
+  sessionStorage.setItem(key, JSON.stringify({
+    scope, base: "A", work: { ...work, manual: [entry] }, pending: true, supportsPrivateFields: true, supportsNetPrices: true,
+  }));
+  const sync = synchronizer("version", scope, { revision: "A", work: { ...work, manual: [linked] } }, vi.fn());
+  expect(sync.status).toBe("conflict");
+  await sync.flush();
+  expect(fetchMock).not.toHaveBeenCalled();
 });

@@ -18874,7 +18874,7 @@
           }
         ],
         "requestBody": {
-          "description": "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions.",
+          "description": "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions. Indiquer supportsArticleLinks si le client conserve les liens des besoins manuels vers les articles du catalogue.",
           "required": true,
           "content": {
             "application/json": {
@@ -106411,6 +106411,26 @@
                             "quantity": {
                               "type": "number",
                               "exclusiveMinimum": 0
+                            },
+                            "catalogue": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "reference": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "reference"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -106882,6 +106902,25 @@
                     "quantity": {
                       "type": "number",
                       "exclusiveMinimum": 0
+                    },
+                    "catalogue": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "reference": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "reference"
+                      ]
                     }
                   },
                   "required": [
@@ -107245,6 +107284,10 @@
               "choices",
               "batches"
             ]
+          },
+          "supportsArticleLinks": {
+            "type": "boolean",
+            "const": true
           },
           "supportsPrivateFields": {
             "type": "boolean",

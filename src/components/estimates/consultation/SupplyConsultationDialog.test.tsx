@@ -574,3 +574,21 @@ it("garde l’historique accepté en lecture seule et le masque dès la bascule 
   expect(screen.queryByText(/Consultation privée/)).toBeNull();
   expect(readSupplyConsultation).not.toHaveBeenCalled();
 });
+
+it("ouvre la fiche du besoin regroupé sans changer la sélection ni la quantité", async () => {
+  const user = userEvent.setup();
+  const catalogue = { id: crypto.randomUUID(), reference: "TUB-VERT-7" };
+  const entry = { key: "a", title: "Tube vert", lot: "", unit: "m", quantity: 12, catalogue };
+  const work = { manual: [entry], choices: {}, whole: [], batches: [] };
+  const read = vi.fn(async () => Response.json({ data: { scope: "entreprise/membre/version", revision: crypto.randomUUID(), work } }));
+  vi.stubGlobal("fetch", read);
+  vi.mocked(readSupplyConsultation).mockResolvedValue({ ...snapshot(item), groups: [] });
+  render(<SupplyConsultationDialog inline versionId="version" items={[]} numbers={{}} onClose={vi.fn()} />);
+  expect(await screen.findByRole("link", { name: /TUB-VERT-7/ })).toHaveAttribute("target", "_blank");
+  await user.click(screen.getByRole("button", { name: /Préparation 1/ }));
+  const link = screen.getByRole("link", { name: /TUB-VERT-7/ });
+  expect(link).toHaveAttribute("href", "/dashboard/products?product_id=" + catalogue.id);
+  expect(link.closest("label")).toBeNull();
+  expect(screen.getByRole("checkbox", { name: /Tube vert · 12 m/ })).toBeChecked();
+  expect(read).toHaveBeenCalledTimes(1);
+});

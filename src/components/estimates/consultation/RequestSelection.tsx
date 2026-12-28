@@ -1,10 +1,12 @@
 "use client";
 
+import { ProductEditLink } from "@/components/products/ProductEditLink";
+
 import { useState } from "react";
 import { CheckSquare, Square } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { frenchDateOnly } from "@/lib/date-only";
-import type { Batch } from "@/lib/estimates/consultation/drafts";
+import { basisOf, type Batch } from "@/lib/estimates/consultation/drafts";
 import type { Need } from "@/lib/estimates/consultation/needs";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { displayUnit } from "@/lib/units/display";
@@ -13,9 +15,14 @@ import { displayUnit } from "@/lib/units/display";
 // the saved selection with the current quantities and suppliers.
 export function selectionRows(batch: Batch, needs: Need[]) {
   const saved = new Set(batch.lines.map(line => line.key));
-  const rows = batch.lines.map(({ key, title, quantity, unit }) => ({ key, title, quantity, unit, included: true }));
+  const byKey = new Map(needs.map(need => [need.key, need]));
+  const rows = batch.lines.map(({ key, title, quantity, unit, basis }) => {
+    const need = byKey.get(key);
+    const catalogue = need?.catalogue && basisOf(need) === basis ? need.catalogue : undefined;
+    return { key, title, quantity, unit, catalogue, included: true };
+  });
   const others = needs.filter(need => !saved.has(need.key)).map(need => ({
-    key: need.key, title: need.title, quantity: need.proposed, unit: need.unit, included: false,
+    key: need.key, title: need.title, catalogue: need.catalogue, quantity: need.proposed, unit: need.unit, included: false,
   }));
   return [...rows, ...others];
 }
@@ -25,7 +32,7 @@ export function RequestSelection({ batch, rows, prepare }: {
 }) {
   const [query, setQuery] = useState("");
   const search = query.trim().toLocaleLowerCase("fr");
-  const visible = rows.filter(row => prepare ? row.included : row.title.toLocaleLowerCase("fr").includes(search));
+  const visible = rows.filter(row => prepare ? row.included : [row.title, row.catalogue?.reference].some(value => value?.toLocaleLowerCase("fr").includes(search)));
   return <section className="space-y-4">
     <div>
       <h2 className="text-lg font-semibold">{prepare ? "Préparation de la demande" : "Besoins de la consultation"}</h2>
@@ -44,7 +51,9 @@ export function RequestSelection({ batch, rows, prepare }: {
         return <li key={row.key} className="flex items-center gap-2 py-4">
           <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <span className="sr-only">{included ? "Inclus" : "Non inclus"}</span>
-          <span className="min-w-0 wrap-anywhere">{row.title}</span>
+          <span className="min-w-0 wrap-anywhere">{row.title}
+            {row.catalogue && <> · <ProductEditLink productId={row.catalogue.id}>{row.catalogue.reference}</ProductEditLink></>}
+          </span>
           <span className="ml-auto shrink-0 tabular-nums">{row.quantity == null ? "À préciser" : formatDecimalInput(row.quantity) + " " + displayUnit(row.unit)}</span>
         </li>;
       })}
