@@ -326,14 +326,14 @@ it("retains an oversized selection intact until the user shortens the note", asy
   const user = renderCard();
   await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
   const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Ma consigne de chiffrage" });
-  const note = "Vérifier le prix unitaire. ".repeat(12).trim();
+  const note = "Vérifier le prix unitaire. ".repeat(30).trim();
   await user.paste("RDC. " + note);
   field.setSelectionRange(5, field.value.length);
   fireEvent.select(field);
   await user.click(screen.getByRole("button", { name: "Déplacer la sélection en note d’équipe" }));
   const noteField = screen.getByRole("textbox", { name: "Note d’équipe" });
   expect(noteField).toHaveValue(note);
-  expect(noteField).toHaveAccessibleDescription(/280 caractères/);
+  expect(noteField).toHaveAccessibleDescription(/750 caractères/);
   const save = screen.getByRole("button", { name: "Enregistrer la consigne et la note" });
   expect(save).toBeDisabled();
   await user.clear(noteField);

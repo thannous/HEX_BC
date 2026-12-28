@@ -20,6 +20,17 @@ insert into public.affaire_briefs(id,project_id,upload_id,status,summary,project
 set constraints sync_brief_register_on_change immediate;
 select is(count(*),6::bigint,'draft suggestions are created once') from public.affaire_register_entries where project_id=pg_temp.f(20);
 create temp view points as select * from public.affaire_register_entries where project_id=pg_temp.f(20);
+savepoint long_points;
+-- A difference at the end of a long point must remain visible after a refresh.
+update public.affaire_briefs set assumptions=assumptions ||
+  jsonb_build_array(repeat('é',749)||'A',repeat('é',749)||'B') where id=pg_temp.f(2);
+select is(count(*),2::bigint,'two distinct 750-character questions retain their suffix')
+  from points where text in (repeat('é',749)||'A',repeat('é',749)||'B');
+update points set status='validated' where text=repeat('é',749)||'A';
+select private.sync_brief_register(pg_temp.f(2),false);
+select is(count(*),1::bigint,'refresh retains the long question and its decision once')
+  from points where text=repeat('é',749)||'A' and status='validated';
+rollback to long_points;
 update points set status='validated' where text='Choix accepté';
 update points set status='clarify_with_client' where text='Question client';
 update points set severity='critical' where text='Critique';

@@ -1,5 +1,6 @@
 "use client";
 
+import { BRIEF_POINT_MAX_LENGTH } from "@/lib/affaires/brief-limits";
 import { useEffect, useRef, useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,7 @@ export function BriefSectionEditor({ section, initial, pending, error, onSave, o
           <div className="flex items-start gap-2" key={index}>
             <Textarea aria-label={single ? label : `${label} ${index + 1}`}
               className="brief-edit-field min-h-16" rows={single ? 4 : 2}
-              maxLength={section === "project_object" ? 400 : section === "summary" ? 900 : section === "lots" ? 160 : 280} required={single} value={item}
+              maxLength={section === "project_object" ? 400 : section === "summary" ? 900 : section === "lots" ? 160 : BRIEF_POINT_MAX_LENGTH} required={single} value={item}
               onChange={event => setItems(items.map((value, i) => i === index ? event.target.value : value))} />
             {!single && <Button type="button" size="icon" variant="ghost" aria-label={`Supprimer l’élément ${index + 1}`}
               onClick={() => setItems(items.filter((_, i) => i !== index))}><XIcon aria-hidden="true" /></Button>}

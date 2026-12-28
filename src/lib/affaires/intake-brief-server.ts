@@ -1,3 +1,4 @@
+import { BRIEF_POINT_MAX_LENGTH } from "./brief-limits";
 import { briefLotLabels, remapLotSources } from "./brief-lots";
 import { selectEffects, updatesInstruction } from "./brief-decisions";
 import { readIntakeBriefState } from "./intake-current-brief-server";
@@ -170,7 +171,7 @@ export async function updateAffaireBrief(input: {
   }
 
   function editedList(value: string[] | undefined, previous: string[]) {
-    return value === undefined ? previous : normalizeAffaireIntakeTextList(value, { maxItems: 12, maxLength: 280 });
+    return value === undefined ? previous : normalizeAffaireIntakeTextList(value, { maxItems: 12, maxLength: BRIEF_POINT_MAX_LENGTH });
   }
 
   const missingElements = editedList(input.missingElements, existing.draft.missingElements);

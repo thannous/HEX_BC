@@ -157,6 +157,78 @@ describe("affaire intake server brief regressions", () => {
     expect(draft.scopeInstruction).toBeUndefined();
   });
 
+  it("links questions before source indexing, even on a refresh without decisions", async () => {
+    const project = { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Atelier", reference: null,
+      client_name: null, is_archived: false };
+    const documents = [DOC_ALPHA, DOC_BETA].map(id => ({ id, file_name: id + ".pdf", document_kind: "plans" as const,
+      confidence: 1, issues: [], extracted_metadata: createEmptyAffaireIntakeExtractedMetadata() }));
+    const input = { project, documents, uploadId: DOC_ALPHA, missingPieces: [] };
+    const first = await generateAffaireBriefDraft({ ...input, ai: { source: "rules_only", run: vi.fn() } });
+    const text = "Limiter le chiffrage au lot ventilation.";
+    const longPoint = "é".repeat(749) + "B";
+    const previous = { ...first, assumptions: [text], sources: [{ blockKey: "assumptions" as const, entryIndex: 0,
+      sourceDocumentId: DOC_ALPHA, sourceFileName: "A.pdf", rationale: null }] };
+    const entry = { text: "Atelier", sourceDocumentIds: [] };
+    const data = { summary: entry, projectObject: entry, lots: [], receivedPieces: [], scope: [], missingElements: [],
+      vigilancePoints: [{ text: longPoint, sameAs: null, sourceDocumentIds: [DOC_BETA] }], assumptions: [
+        { text: "Chiffrer la ventilation.", sourceDocumentIds: [DOC_ALPHA], sameAs: "A1" },
+        { text, sourceDocumentIds: [DOC_ALPHA], sameAs: null },
+        { text: "Confirmer les accès.", sourceDocumentIds: [DOC_BETA], sameAs: null },
+      ] };
+    const run = vi.fn().mockResolvedValue({ data });
+    const result = await generateAffaireBriefDraft({ ...input, previous, ai: { source: "chatgpt_plan", run } });
+    expect(run).toHaveBeenCalledTimes(1);
+    const { schema, prompt } = run.mock.calls[0][1];
+    expect(prompt).toContain(text);
+    expect(prompt).toContain("750 caractères");
+    expect(result.vigilancePoints).toEqual([longPoint]);
+    expect(schema.parse(data)).toEqual(data);
+    expect(result.assumptions).toEqual([text, "Confirmer les accès."]);
+    expect(result.sources.filter(s => s.blockKey === "assumptions")).toMatchObject([
+      { entryIndex: 0, sourceDocumentId: DOC_ALPHA }, { entryIndex: 1, sourceDocumentId: DOC_BETA },
+    ]);
+    for (const field of ["scope", "assumptions", "vigilancePoints", "missingElements"]) {
+      const point = { ...entry, ...(["assumptions", "vigilancePoints"].includes(field) && { sameAs: null }) };
+      const valid = (size: number) => schema.safeParse({ ...data, [field]: [{ ...point, text: "a".repeat(size) }] }).success;
+      expect(valid(750)).toBe(true);
+      expect(valid(751)).toBe(false);
+    }
+  });
+
+  it("does not revive an answered fallback when the new model list is empty", async () => {
+    const entry = { text: "Atelier", sourceDocumentIds: [] };
+    const decision = { id: DOC_ALPHA, status: "validated" as const, source: DOC_BETA,
+      subject: "Le projet semble porté pour Ville fictive.", reason: "Identité déjà confirmée." };
+    const run = vi.fn().mockResolvedValue({ data: {
+      summary: entry, projectObject: entry, scope: [], assumptions: [], vigilancePoints: [], missingElements: [],
+      receivedPieces: [], lots: [], pricingScopeProposal: null,
+      decisionEffects: [{ id: DOC_ALPHA, target: "record", effect: "Confirmé.", conflict: null }],
+    } });
+    const draft = await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Atelier", reference: null,
+        client_name: null, is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [], decisions: [decision], ai: { source: "chatgpt_plan", run },
+      documents: [{ id: DOC_BETA, file_name: "Plan.pdf", document_kind: "plans", confidence: 1, issues: [],
+        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), clientName: "Ville fictive" } }],
+    });
+    expect(draft.assumptions).toEqual([]);
+    expect(draft.decisionReview?.items).toMatchObject([decision]);
+  });
+
+  it("keeps a full client name at the metadata limit when preparing the fallback", async () => {
+    const clientName = "X".repeat(255);
+    const draft = await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Y".repeat(255), reference: null,
+        client_name: null, is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [], ai: { source: "rules_only", run: vi.fn() },
+      documents: [{ id: DOC_BETA, file_name: "Plan.pdf", document_kind: "plans", confidence: 1, issues: [],
+        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), clientName } }],
+    });
+    expect(draft.assumptions[0]).toContain(clientName);
+    expect(draft.assumptions[0].length).toBeLessThanOrEqual(750);
+    expect(draft.summary).toContain("1 pièce retenue");
+  });
+
   it("uses the lot from the project without attributing it to an unrelated attachment", async () => {
     const draft = await generateAffaireBriefDraft({
       project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "École", reference: null, client_name: null,

@@ -1,5 +1,6 @@
 "use client";
 
+import { BRIEF_POINT_MAX_LENGTH } from "@/lib/affaires/brief-limits";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,7 +33,7 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
   const note = separation?.note.trim();
   const staleProposal = Boolean(briefOutdated && draft.pricingScopeProposal);
   const canSave = !staleProposal && !pending && !blocked && Boolean(text.trim()) &&
-    (!separation || Boolean(hasRoom && note && note.length <= 280));
+    (!separation || Boolean(hasRoom && note && note.length <= BRIEF_POINT_MAX_LENGTH));
   const candidates = draft.scope.filter((_, index) =>
     !draft.sources.some(source => source.blockKey === "scope" && source.entryIndex === index));
   useEffect(() => { field.current?.focus(); }, []);
@@ -82,7 +83,7 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
             setSelection(null);
             field.current?.focus();
           }}>Déplacer la sélection en note d’équipe</Button>
-        ) : text.trim().length <= 280 && (
+        ) : text.trim().length <= BRIEF_POINT_MAX_LENGTH && (
           <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 whitespace-normal" onClick={() => onSaveNote(text.trim())}>
             Ajouter aux points de vigilance sans modifier la consigne
           </Button>
@@ -90,13 +91,13 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
       </div>}
       {separation && <>
         <label className="font-semibold" htmlFor={id + "-note"}>Note d’équipe</label>
-        <Textarea id={id + "-note"} value={separation.note} required maxLength={280}
-          aria-describedby={id + "-note-help"} aria-invalid={!note || note.length > 280 || !hasRoom}
+        <Textarea id={id + "-note"} value={separation.note} required maxLength={BRIEF_POINT_MAX_LENGTH}
+          aria-describedby={id + "-note-help"} aria-invalid={!note || note.length > BRIEF_POINT_MAX_LENGTH || !hasRoom}
           onChange={event => setSeparation({ ...separation, note: event.target.value })} />
         <p id={id + "-note-help"} className="text-sm text-muted-foreground">
           {!hasRoom ? "Les 12 points de vigilance sont déjà utilisés."
             : !note ? "Renseignez la note ou annulez la séparation."
-            : note.length > 280 ? "Raccourcissez la note à 280 caractères maximum."
+            : note.length > BRIEF_POINT_MAX_LENGTH ? `Raccourcissez la note à ${BRIEF_POINT_MAX_LENGTH} caractères maximum.`
             : "La note ira aux points de vigilance, pas au métré."}
         </p>
         <Button type="button" variant="link" size="sm" className="justify-self-start" onClick={() => {
