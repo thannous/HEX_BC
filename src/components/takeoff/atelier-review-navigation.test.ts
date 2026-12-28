@@ -52,6 +52,25 @@ describe("Atelier proof navigation", () => {
     expect(controller.open(proof)).toBeNull();
   });
 
+  it("keeps the other sheets available after this poste leaves the filtered results", () => {
+    const data = fixtureItemTable({ items: [fixturePoste(1, "Conduite")], readings: [
+      fixtureReading(1, "plan-rdc", fixtureAnswer("measured", 6)), fixtureReading(1, "plan-r1", fixtureAnswer("measured", 4)),
+    ] });
+    const [pinnedLine] = data.page.lines;
+    const [first, next] = atelierProofs(pinnedLine);
+    const current = `${query}&ligne=${first.itemId}&lecture=${first.answerId}&feuille=${first.page}`;
+    const visits = createAtelierPlanVisits();
+    visits.update(current);
+    const navigate = vi.fn((search: string) => { visits.update(search); });
+    const nav = createAtelierReviewNavigation({ projectId: FIXTURE_ITEM_PROJECT, query: current,
+      data: { ...data, page: { ...data.page, lines: [], total: 0 } }, pinnedLine,
+      location: () => new URL(`http://localhost${pathname}?${current}`), navigate, visits, canLeavePlan: () => true });
+    expect(nav.selected()).toBe(pinnedLine);
+    expect(nav.open({ ...next, answerRevision: "obsolete" })).toBeNull();
+    expect(nav.open(next)?.query).toContain(`lecture=${next.answerId}`);
+    expect(nav.data.page.total).toBe(0);
+  });
+
   it("refuses an interrupted opening even when the same sheet is painted by the next opening", async () => {
     const { controller, controllerAt, proof, navigate } = review();
     const store = createTakeoffToolViewStore();

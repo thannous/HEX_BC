@@ -83,12 +83,13 @@ export function firstAtelierCountProof(row: ItemTableResponseLine): AtelierProof
   return null;
 }
 
-export function createAtelierReviewNavigation({ projectId, lifetime, query, data, countLine, location, navigate, visits, canLeavePlan }: {
+export function createAtelierReviewNavigation({ projectId, lifetime, query, data, countLine, pinnedLine, location, navigate, visits, canLeavePlan }: {
   projectId: string;
   lifetime?: () => AbortSignal | undefined;
   query: string;
   data: ItemTableResponse;
   countLine?: ItemTableResponseLine;
+  pinnedLine?: ItemTableResponseLine;
   location: () => URL;
   navigate: (query: string, replace: boolean) => void;
   visits: ReturnType<typeof createAtelierPlanVisits>;
@@ -127,11 +128,17 @@ export function createAtelierReviewNavigation({ projectId, lifetime, query, data
       [ATELIER_COUNT_PARAM]: null });
   }
 
+  // A correction may have taken this poste out of the filtered results. Keep only the
+  // open poste navigable until the member leaves it, without changing the table.
+  const pinned = workshop && pinnedLine?.itemId === address.get("ligne") ? pinnedLine : undefined;
+  const findLine = (id: string | null) => data.page.lines.find(row => row.itemId === id)
+    ?? (id === pinned?.itemId ? pinned : undefined);
+
   function open(proof: AtelierProof, assisted = false, count = false) {
     const onCount = address.get(ATELIER_COUNT_PARAM) === "1";
     const sameAnswer = address.get("lecture") === proof.answerId && address.get("ligne") === proof.itemId;
     if (!current() || ((assisted || (count !== onCount) || (onCount && !sameAnswer)) && !canLeavePlan())) return null;
-    const row = count && countLine?.itemId === proof.itemId ? countLine : data.page.lines.find(({ itemId }) => itemId === proof.itemId);
+    const row = count && countLine?.itemId === proof.itemId ? countLine : findLine(proof.itemId);
     const allowed = row && (count ? atelierCountProof(row, proof.answerId, proof.page)?.answerRevision === proof.answerRevision
       : atelierProofs(row).some(target => target.answerId === proof.answerId &&
         target.answerRevision === proof.answerRevision && target.page === proof.page));
@@ -145,8 +152,8 @@ export function createAtelierReviewNavigation({ projectId, lifetime, query, data
   }
 
   return { data, query, workshop, lifetime, current, currentProof, filter, open, canLeavePlan,
-    selected: () => (address.get(ATELIER_COUNT_PARAM) === "1" && data.scope.kind === "plan" ? [countLine] : data.page.lines)
-      .find(line => line?.itemId === address.get("ligne")),
+    selected: () => address.get(ATELIER_COUNT_PARAM) === "1" && data.scope.kind === "plan"
+      ? (countLine?.itemId === address.get("ligne") ? countLine : undefined) : findLine(address.get("ligne")),
     visit: visits.read,
     openCount: (proof: AtelierProof) => open(proof, false, true),
     paginate: (offset: number) => move({ posteOffset: String(offset), ligne: null, repere: null }),
