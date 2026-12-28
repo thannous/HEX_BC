@@ -161,7 +161,8 @@ export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surface
  * The element picked on the plan, in the workshop's end column under the post: what it is and what it measures. An
  * aside of its own (the member closes it, Escape too); its heading folds it like the other panels.
  */
-export function AtelierInspector({ item, title, color, postLabel, sheet, metres, closeRef, onClose, onEditRoom }: {
+export function AtelierInspector({ item, title, color, postLabel, sheet, metres, closeRef, onClose, onEditRoom, related }: {
+  related?: ReactNode;
   item: VectorItem;
   title: string;
   color: string | null;
@@ -191,6 +192,7 @@ export function AtelierInspector({ item, title, color, postLabel, sheet, metres,
       {title}
     </p>
     <DefinitionList items={details} />
+    {related}
     {onEditRoom ? (
       <div className="mt-2">
         <Button type="button" size="xs" variant="outline" onClick={onEditRoom}>

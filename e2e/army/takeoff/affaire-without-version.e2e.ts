@@ -150,7 +150,7 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByText(/: vérifiés à l'envoi\./).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
   await expect(ui.screen.getByText("Quantités à vérifier", { exact: true })).toBeVisible();
-  await expect(ui.screen.getByText(toCheck, { exact: true })).toBeVisible();
+  await expect(ui.screen.getByText(toCheck.replaceAll(" · ", ", ").replace(" — ", " - "), { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   const quantity = ui.screen.getByRole("article", "ARMY worker pipe", { exact: true });
   await expect(quantity).toContainText("12,5 m");

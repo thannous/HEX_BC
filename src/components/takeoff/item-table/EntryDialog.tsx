@@ -92,7 +92,8 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
   const proposedById = useId();
   const noteId = useId();
   const [category, setCategory] = useState<QuantityEntryCategory | "">(dpgf ? "dpgf_cctp" : surveyNote ? "documented_calculation" : start?.category ?? "");
-  const provenance = dpgf?.reference ? "Source DPGF - " + dpgf.reference : "Source DPGF";
+  // The database verifies this literal against the DPGF proposal. Only the read-only display changes.
+  const provenance = dpgf?.reference ? "Source DPGF · " + dpgf.reference : "Source DPGF";
   const [note, setNote] = useState(dpgf ? provenance : surveyNote ?? start?.note ?? "");
   const text = noteText(note);
   const entry: QuantityEntry | null = category ? { category, ...(text ? { note: text } : {}) } : null;
@@ -222,7 +223,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
         </Field>
         {surveyNote ? <p><BimSurveyEvidenceLink projectId={projectId} note={surveyNote} /></p> : <Field>
           <FieldLabel htmlFor={noteId}>{category === "hypothesis" ? "Ce qui est supposé (obligatoire)" : "Note (facultative)"}</FieldLabel>
-          <Textarea id={noteId} rows={2} value={note} maxLength={2000} required={category === "hypothesis"}
+          <Textarea id={noteId} rows={2} value={dpgf ? note.replace(/^Source DPGF · /, "Source DPGF - ") : note} maxLength={2000} required={category === "hypothesis"}
             readOnly={!!dpgf || !!fixedPlan} onChange={e => setNote(e.target.value)} />
           {!dpgf && category === "hypothesis" && <FieldDescription>
             {`${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères. Une hypothèse saisie ne compte qu'une fois incluse${seen.length > 1 ? ", poste par poste" : ""}.`}

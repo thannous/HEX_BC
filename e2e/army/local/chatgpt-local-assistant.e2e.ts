@@ -2245,7 +2245,7 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     await confirm.getByRole("button", "Enregistrer", { exact: true }).click(work);
     await expect(notice).toContainText("Poste saisi", work);
     expect(await readOwnedEntries(projectId)).toEqual([{ item_id: items[label], quantity: 30, unit: "u", category: "dpgf_cctp",
-      note: "Source DPGF - 1.1", included: true }]);
+      note: "Source DPGF · 1.1", included: true }]);
     await recordEvidence({ runPrefix: name, projectName: name, ownedEstimates: [] }, "assistant-guidage-dpgf",
       { screenshot: shot, page: "plans", next: "métré", refusedStaleQuantity: 24, confirmedQuantity: 30, source: "DPGF" });
   } finally {

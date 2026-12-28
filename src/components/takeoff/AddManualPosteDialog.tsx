@@ -34,11 +34,14 @@ export type ItemListSnapshotItem = {
   sections?: Array<{ id: string; title: string }>;
   origin?: { kind?: string; intentId?: string | null };
   expectedUnit?: string | null;
+  qualifiers?: { network?: string; material?: string; diameter?: string };
+  synonyms?: readonly string[];
 };
 
 type ItemListSnapshot = {
   canWrite: boolean;
   current: {
+    id?: string;
     revision: number;
     items: ItemListSnapshotItem[];
   } | null;

@@ -134,7 +134,7 @@ describe("the post's sheets", () => {
   });
 
   it("distinguishes drawings of the same page that differ only in the middle on touch screens", () => {
-    const sheets = ["NORD", "SUD"].map(value => ({ value, plan: `EXE-CVC-${value}-CANALISATION-REV-A.pdf`, page: 2 }));
+    const sheets = ["NORD", "SUD"].map(value => ({ value, plan: `EXE-CVC-${value}-CANALISATION-REV-A.pdf`, page: 2, kind: "Plan de coupe" }));
     render(<AtelierSheetTabs value="NORD" onSelect={vi.fn()} sheets={sheets} />);
     const tabs = sheets.map(({ plan }) => screen.getByRole("tab", { name: `${plan} - page 2` }));
     expect(tabs[0].textContent).not.toEqual(tabs[1].textContent);

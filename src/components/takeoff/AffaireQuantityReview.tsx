@@ -5,8 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type SetStateAction } from "react";
 import useSWR from "swr";
 
+import { drawingLabels } from "@/lib/takeoff/drawing-view";
 import { uiString } from "@/components/i18n/ui-copy";
-import { AddManualPosteButton } from "@/components/takeoff/AddManualPosteDialog";
+import { RegisterEvidence, RegisterHeading, RegisterModes } from "./atelier/AtelierRegister";
+import { INITIAL_REGISTER_FILTER, registerMatches, registerSystem } from "./atelier/atelier-register";
+import registerStyle from "./atelier/AtelierRegister.module.css";
+import { AddManualPosteButton, fetchItemListSnapshot } from "@/components/takeoff/AddManualPosteDialog";
 import { OneLine } from "@/components/ui/one-line";
 import { Workspace, workspaceContent, WorkspaceNote } from "@/components/workspace";
 import { IdenticalSymbolsLayer } from "./identical-symbols/IdenticalSymbolsLayer";
@@ -133,7 +137,16 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const [fullscreenError, setFullscreenError] = useState(false);
   const workspace = useRef<HTMLElement>(null);
   // The workshop's panels: open by default as the width allows, then as the member leaves them (atelier-layout.ts).
-  const { panels, reset: resetPanels } = useAtelierPanels(useAtelierLayout(workspace, workshop));
+  const register = workshop && !fromAnalysis && !countMode;
+  const { panels, reset: resetPanels } = useAtelierPanels(useAtelierLayout(workspace, workshop), register);
+  const [filters, setFilters] = useState(INITIAL_REGISTER_FILTER);
+  const [showQuantities, setShowQuantities] = useState(false);
+  const [pickedByProof, setPickedByProof] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const revision = data?.list?.revisionId;
+  const { data: snapshot, error: snapshotError } = useSWR(register && !hidden && !error && revision
+    ? ["atelier-systems", projectId, viewerKey, revision] : null, () => fetchItemListSnapshot(projectId), { revalidateOnFocus: false });
+  const registerItems = revision && snapshot?.current?.id === revision ? snapshot.current.items : undefined;
+  const registerIndex = useMemo(() => new Map(registerItems?.map(item => [item.id, item])), [registerItems]);
   const ownsFullscreen = useRef(false);
   const fullscreenButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -155,6 +168,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     setVisit(nextVisit);
     if (!previous && nextVisit) {
       resetPanels();
+      setShowQuantities(false);
+      setFilters(INITIAL_REGISTER_FILTER);
       setFullscreenError(false);
     }
     if (replace) window.history.replaceState(null, "", "?" + next);
@@ -332,7 +347,9 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       atelierProofs(tableSelection, returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined).forEach((target, index) => {
         const value = `${target.answerId}:${target.page}`;
         sheetTargets.set(value, target);
-        sheets.push({ value, page: target.page,
+        const answer = tableSelection.readings.find(entry => entry.answer?.answerId === target.answerId)?.answer;
+        const drawing = answer?.drawingPages?.find(entry => entry.page === target.page);
+        sheets.push({ value, page: target.page, kind: drawing && drawingLabels[drawing.kind],
           plan: (value === current ? planName : null) ?? data?.proofPlanNames?.[target.answerId] ?? `Feuille ${index + 1}` });
       });
     }
@@ -362,8 +379,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     const countTargets = countMode && tableSelection && countProof ? atelierProofs(tableSelection) : [];
     const planView = countTargets.find(({ answerId, page: targetPage }) => answerId === countProof?.answerId && targetPage === page)
       ?? countTargets.find(({ answerId }) => answerId === countProof?.answerId);
-    const topEnd = <AtelierStrip name={name}
-      extraAction={!fromAnalysis && data?.canReview ? (
+    const add = !fromAnalysis && data?.canReview ? (
         <AddManualPosteButton
           projectId={projectId}
           compact
@@ -374,13 +390,15 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             if (allowLeave()) router.push(takeoffItemDetailHref({ projectId, itemId }));
           }}
         />
-      ) : undefined}
+      ) : undefined;
+    const strip = (extraAction: ReactNode) => <AtelierStrip name={name} extraAction={extraAction}
       count={countProof && workshopPlan?.planFileId && navigation && (!countMode || planView) ? { pressed: countMode, toggle: () => {
         if (!allowLeave()) return;
         if (!countMode) navigation.openCount(countProof);
         else if (planView) navigation.open(planView);
       } } : null}
       fullscreen={!fromAnalysis || proofPage ? { on: fullscreen, ref: fullscreenButton, toggle: () => void toggleFullscreen() } : null} />;
+    const topEnd = strip(add);
     const notice = <>
       {fullscreenError && <WorkspaceNote>Le plein écran est indisponible dans cette fenêtre.</WorkspaceNote>}
       {leaveHeld ? <WorkspaceNote tone="warning">{countMode ? "Enregistrez les décisions de comptage avant de quitter cette revue."
@@ -429,7 +447,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       : null;
     const poste = selected && !fromAnalysis ? (
       <>
-        <AtelierPostePanel line={selected} listOrigin={data?.listOrigin} affaireLine={affaireDetail?.line}
+        <AtelierPostePanel line={selected} showQuantities={!register || showQuantities} listOrigin={data?.listOrigin} affaireLine={affaireDetail?.line}
           wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} - p. ${page}` : null}
           shown={selectedAnswer ? { answerId: selectedAnswer.answerId, page } : null} />
         {dimension && visitId !== undefined && <VisibleSheetDimensionCheck key={proofKey} sheet={dimension}
@@ -494,8 +512,12 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     ) : undefined;
     const posteHref = selected && selectedAnswer && reading ? takeoffItemDetailHref({ projectId, itemId: selected.itemId, answerId: selectedAnswer.answerId,
       jobId: selectedAnswer.jobId, planKey: reading.planKey, page, from: new URLSearchParams({ postePlan: reading.planKey }) }) + "#poste-detail-preuve" : null;
+    const selectedVector = pickedByProof.get(proofKey) ?? null;
+    const remember = (key: string, id: string) => setPickedByProof(previous => new Map(previous).set(key, id));
+    const registerStatus = snapshotError || (snapshot && snapshot.current?.id !== revision)
+      ? "Réseaux indisponibles pour cette révision." : !snapshot && revision ? "Lecture des réseaux…" : undefined;
     return (
-      <section ref={workspace} aria-labelledby="titre-revue-atelier" data-layout="workbench" data-typography-workshop className={styles.workshop}
+      <section ref={workspace} aria-labelledby="titre-revue-atelier" data-layout="workbench" data-typography-workshop className={register ? `${styles.workshop} ${registerStyle.workbench}` : styles.workshop}
         onKeyDown={event => {
           if (event.key === "Escape" && !event.defaultPrevented && ownsFullscreen.current) {
             event.preventDefault();
@@ -538,13 +560,50 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
           : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <TakeoffToolViewContext.Provider value={toolViews}>
             <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
             jobId={selectedAnswer.jobId} planSetId={null} projectId={projectId} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
-            renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence}
+            renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} resolution={resolution} vectorState={vectorState} page={page} evidence={showQuantities ? observation.evidence : null}
               atelierProof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
               workshopZoom={{ value: pdfZoomByProof.get(proofKey) ?? 1, set: setPdfZoom }} />}
-            workshop={{ root: workspace, panels, top, topEnd, notice, postLabel: selected.label, answerRevision: selectedAnswer.revision, visitId,
+            workshop={{ root: workspace, panels, top: trail, topEnd, notice, postLabel: selected.label, answerRevision: selectedAnswer.revision, visitId,
+              register: posteHref && reading ? {
+                itemId: selected.itemId,
+                head: <RegisterHeading line={selected} system={registerSystem(registerIndex.get(selected.itemId)).name}
+                  sheets={sheets} current={current} onSelect={openSheet} href={posteHref} allowLeave={allowLeave} />,
+                add,
+                strip: vector => strip(<RegisterModes panels={panels} show={showQuantities} change={setShowQuantities}
+                  measure={() => {
+                    if (vector) panels.set("settings", true);
+                    else if (allowLeave()) router.push(posteHref);
+                  }} />),
+                showQuantities,
+                current: selectedVector,
+                remember: id => remember(proofKey, id),
+                observations: selectedAnswer.observations.filter(entry => entry.page === page),
+                matches: id => registerMatches(rows, selectedAnswer.jobId, page, reading.planKey, id),
+                open: (target, id) => {
+                  if (!navigation || !allowLeave() || !navigation.open(target)) return;
+                  const key = [target.itemId, target.answerId, target.answerRevision, reading.planKey, target.page].join(":");
+                  // An explicit choice from the drawing requests a new focus on that trace.
+                  // Ordinary tab changes keep their stored zoom and position.
+                  setVectorViewsByProof(previous => {
+                    if (!previous.has(key)) return previous;
+                    const next = new Map(previous);
+                    next.delete(key);
+                    return next;
+                  });
+                  remember(key, id);
+                  setFilters(INITIAL_REGISTER_FILTER);
+                },
+                evidence: (ids, inspect) => <RegisterEvidence answer={selectedAnswer} page={page} show={showQuantities} ids={ids}
+                  current={selectedVector} inspect={inspect} projectId={projectId} allowLeave={allowLeave}
+                  canCorrect={data.canReview && !reading.sent} />,
+              } : undefined,
               vectorViews: vectorViewsByProof.get(proofKey) ?? EMPTY_VECTOR_VIEWS, setVectorViews, blocksNavigation, poste,
               posteFooter: posteHref ? <AtelierPosteLink href={posteHref} blocksNavigation={blocksNavigation} /> : undefined,
               posts: <AtelierPostsTable rows={rows} selected={{ itemId: selected.itemId, answerId: selectedAnswer.answerId, page }}
+                register={{ index: registerIndex, showQuantities, filters, change: setFilters, total: data.page.total,
+                  status: registerStatus, onDetail: itemId => {
+                    if (allowLeave()) router.push(takeoffItemDetailHref({ projectId, itemId }));
+                  } }}
                 sections={address.filter.sections} gapReview={address.filter.gap === "review"}
                 planKey={returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined}
                 proofName={proofChoice} picked={sheetFocus.picked} open={target => sheetFocus.pick(target, () => {

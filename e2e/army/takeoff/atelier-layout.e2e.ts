@@ -30,7 +30,7 @@ const cases = {
 
 async function metrics(browser: NativeUi["browser"]) {
   return browser.evaluate(() => {
-    const row = document.querySelector("main table[data-register] tbody tr");
+    const row = document.querySelector("main table[data-register] tbody tr:not(:has(th[scope=rowgroup]))");
     const panel = document.querySelector("main [data-slot='key-figure']")?.parentElement;
     const overflow = (element: Element | null | undefined) =>
       element ? Math.max(0, element.scrollWidth - element.clientWidth) : 0;
