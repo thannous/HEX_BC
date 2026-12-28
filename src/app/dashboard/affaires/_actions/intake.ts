@@ -5,6 +5,7 @@ import { scopeInstructionSchema } from "@/lib/affaires/scope-instruction";
 import { takeoffLaunchPaymentChoiceSchema, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { takeoffPaymentRefusal } from "@/lib/takeoff/action-errors-server";
 
+import { claimAffaireIntakeAnalysisLaunch } from "@/lib/workflows/affaire-intake-lifecycle";
 import { BRIEF_RETRY_COLUMNS, localBriefRetry } from "@/lib/affaires/intake-brief-retry";
 import { after } from "next/server";
 import { createIntakeAiRunner, intakeAiScopeArgs, readIntakeAiBatch, readIntakeAiOptions, resolveIntakeAiSelection, IntakeAiBudgetStopped } from "@/lib/affaires/intake-ai-server";
@@ -199,6 +200,12 @@ export async function resumeLocalBrief(projectId: string, batchId: string) {
     const retry = await localBriefRetry(data, scope, true);
     if (retry?.unavailable) return { message: "Vérifiez la connexion IA et le modèle choisis au lancement du brief." };
     if (!retry?.due) return { message: "Ce brief ne peut pas être repris pour le moment. Actualisez le dossier." };
+    if (retry.exhausted) {
+      // At the attempt limit the same SQL claim retires the launch under its
+      // row lock and returns no work. It needs no provider or new connection.
+      await claimAffaireIntakeAnalysisLaunch(createServiceRoleClient(), retry.id, true);
+      return { message: null };
+    }
     after(async () => {
       try {
         await processAffaireIntakeAnalysisLaunch(retry.id, null, scope, "brief");

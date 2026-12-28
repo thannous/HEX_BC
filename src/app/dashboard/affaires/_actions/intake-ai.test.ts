@@ -369,3 +369,19 @@ it("only resumes the writer's due, recorded brief and never starts a new batch",
   expect(rpc).not.toHaveBeenCalled();
   expect(resolveIntakeAiSelection).not.toHaveBeenCalled();
 });
+
+it("retires an exhausted brief through the atomic claim even when the provider is disconnected", async () => {
+  const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({
+    data: { id: batchId, created_by: userId, launch_read_scans: false, status: "launch_processing", attempt_count: 3,
+      processing_lease_expires_at: "2025-01-01T00:00:00Z" }, error: null }) };
+  access.mockResolvedValue({ project: { id: projectId }, context: { userId, tenantId, supabase: { from: () => query } } });
+  vi.mocked(readIntakeAiBatch).mockResolvedValue({ ...batch, launch_id: batchId, selection: { ...selection, phase: "brief" } });
+  rpc.mockResolvedValue({ data: [], error: null });
+  expect((await resumeLocalBrief(projectId, batchId)).message).toBeNull();
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("claim_affaire_intake_analysis_launch_v2", {
+    p_upload_id: batchId, p_lease_token: expect.any(String),
+  });
+  expect(after).not.toHaveBeenCalled();
+  expect(canRunIntakeAiBatch).not.toHaveBeenCalled();
+  expect(processAffaireIntakeAnalysisLaunch).not.toHaveBeenCalled();
+});
