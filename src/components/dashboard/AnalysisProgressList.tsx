@@ -36,7 +36,7 @@ const briefIcons = {
 function BriefProgress({ line }: { line: AnalysisProgressLine }) {
   const [Icon, color] = briefIcons[line.state === "finished" && line.detail ? "interrupted" : line.state];
   return <span className="flex min-w-0 flex-1 items-start gap-2">
-    <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${color}`} />
+    <Icon aria-hidden className={`mt-1 size-4 shrink-0 ${color}`} />
     <span className="min-w-0 flex-1 break-words">
       <span aria-live="polite" aria-atomic="true">
         <span className="font-medium">{line.status}</span>
@@ -112,7 +112,7 @@ export default function AnalysisProgressList({ affaires, onSeen, close, showOutl
   }, [affaires, onSeen]);
 
   return (
-    <ul ref={list} className="max-h-[min(66dvh,30rem)] space-y-3 overflow-y-auto">
+    <ul ref={list} className="max-h-[min(66dvh,30rem)] space-y-2 overflow-y-auto">
       {affaires.map((affaire) => (
         <li key={affaire.id} className="min-w-0 rounded-control border border-border p-2">
           <h3 className="mb-1 break-words px-2 text-sm font-semibold">{affaire.name}</h3>
