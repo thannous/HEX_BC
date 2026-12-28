@@ -18,13 +18,13 @@ export function OfferSummary({ templateA, limits, references, version, date, lot
   return <section className="mb-5 wrap-anywhere text-sm">
     <h3 className={band}>{offerText("Résumé de l’offre et historique des versions")}</h3>
     <div className="mb-4 bg-surface-subtle p-3">
-      {(summary.length ? summary : lots).map((item,i) => <p key={i}>• {offerText(item)}</p>)}
+      {(summary.length ? summary : lots).map((item,i) => <p key={i}>- {offerText(item)}</p>)}
       {history.map((item,i) => <p key={i}>{offerText(item)}</p>)}
       <strong>Version {version}{date && ` du ${date}`}</strong>
     </div>
     {references.length > 0 && <>
       <h3 className={band}>{BASIS_TITLE}</h3>
-      <ul>{references.map((name,i) => <li key={i} className="odd:bg-surface-subtle break-inside-avoid whitespace-pre-wrap px-2 py-0.5">{displayReference(name, offerText)}</li>)}</ul>
+      <ul>{references.map((name,i) => <li key={i} className="odd:bg-surface-subtle break-inside-avoid whitespace-pre-wrap px-2 py-0.5">{displayReference(name)}</li>)}</ul>
     </>}
   </section>;
 }
@@ -41,7 +41,7 @@ export function OfferConditions({ templateA, limits, preliminary, newPage }: { t
         {blocks[i-1]?.kind !== "rate" && <div className="flex justify-between font-bold"><span>Intervention</span><span>Taux HT</span></div>}
         <div className="flex justify-between gap-3 border-b border-border"><span>{offerText(block.text)}</span><span>{offerText(block.amount)}</span></div>
       </div>;
-      return <p key={i}>{block.kind === "bullet" && "• "}{offerText(block.text)}</p>;
+      return <p key={i}>{block.kind === "bullet" && "- "}{offerText(block.text)}</p>;
     })}
   </section>;
 }

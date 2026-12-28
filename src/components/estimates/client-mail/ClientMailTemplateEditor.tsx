@@ -220,7 +220,7 @@ export function ClientMailTemplateEditor({
               </DropdownMenuContent>
             </DropdownMenu>
             <p className="text-xs text-muted-foreground">
-              Un passage entre crochets disparaît quand son champ est vide : <code className="text-foreground">[ – {"{objet des travaux}"}]</code>
+              Un passage entre crochets disparaît quand son champ est vide : <code className="text-foreground">[ ({"{objet des travaux}"})]</code>
             </p>
           </div>
           <figure aria-labelledby={`${ids}-preview`} className="min-w-0 self-start border-t border-border-subtle pt-4 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-6">

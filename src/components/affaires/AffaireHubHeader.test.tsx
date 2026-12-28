@@ -82,7 +82,7 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
     expect(title).toHaveTextContent(NAME);
     expect(title).toHaveAttribute("aria-current", "page");
     expect(within(head(container)).getByText("En étude")).toBeVisible();
-    expect(head(container).textContent?.startsWith(`Affaires/${NAME}En étudeÀ l’attention de Léa Fictive`)).toBe(true);
+    expect(head(container).textContent?.startsWith(`Affaires/${NAME}En étudeÀ l'attention de Léa Fictive`)).toBe(true);
     // The second line: one paragraph of the known facts.
     expect([...head(container).querySelectorAll("p")].map((line) => line.textContent))
       .toEqual(["AF-2026-118 · SCI Fictive · Plomberie sanitaire · Remise à confirmer · 18 déc. 2026"]);
@@ -104,7 +104,7 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
     const { links, title } = trail();
     expect(links).toEqual([["Affaires", "/dashboard/affaires"], [NAME, "/dashboard/affaires/project-1?view=overview"]]);
     expect(title).toHaveTextContent(label);
-    expect(head(container)).toHaveTextContent(`Affaires/${NAME}/${label}V1 · Brouillon · À l’attention de Léa Fictive`);
+    expect(head(container)).toHaveTextContent(`Affaires/${NAME}/${label}V1 · Brouillon · À l'attention de Léa Fictive`);
     expect(screen.getAllByText(NAME)).toHaveLength(1);
     // The fiche, its client and its reference are the overview's.
     expect(screen.queryByRole("button", { name: "Modifier la fiche" })).toBeNull();

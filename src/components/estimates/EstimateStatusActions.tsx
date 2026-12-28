@@ -1,5 +1,6 @@
 "use client";
 
+import { clientText } from "@/lib/text/client-text";
 import { useCallback, useRef, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -268,7 +269,7 @@ export function EstimateStatusActions({
   }
 
   const label = preliminary ? "Préchiffrage" : "Devis";
-  const defaultSubject = projectName ? `${label} - ${projectName}` : label;
+  const defaultSubject = projectName ? `${label} - ${clientText(projectName)}` : label;
 
   return (
     <>

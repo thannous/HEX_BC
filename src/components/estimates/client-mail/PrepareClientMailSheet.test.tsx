@@ -36,10 +36,10 @@ const QUOTE: ClientMailPreparation = {
 
 const QUOTE_BODY = [
   "Bonjour Madame Martin,",
-  "Vous trouverez ci-joint notre devis ABC-DEV-2612-123_V2 pour l’affaire Centre technique des Rives – Réseau incendie.",
+  "Vous trouverez ci-joint notre devis ABC-DEV-2612-123_V2 pour le projet Centre technique des Rives (Réseau incendie).",
   "Je reste à votre disposition pour toute question ou précision sur cette proposition.",
   "Bien cordialement,",
-  "Camille Durand\nChargée d’affaires\n01 23 45 67 89",
+  "Camille Durand\nChargée d'affaires\n01 23 45 67 89",
 ].join("\n\n");
 
 function answer(preparation: ClientMailPreparation) {
@@ -72,7 +72,7 @@ describe("PrepareClientMailSheet", () => {
     expect(panel.getByTestId("client-mail-contact")).toHaveTextContent("Jeanne Martin");
     expect(panel.getByTestId("client-mail-contact")).toHaveTextContent("jeanne.martin@exemple.test");
     expect(panel.getByLabelText<HTMLSelectElement>("Modèle").value).toBe("quote");
-    expect(subject().value).toBe("Centre technique des Rives – Devis ABC-DEV-2612-123_V2 – Réseau incendie");
+    expect(subject().value).toBe("Centre technique des Rives - Devis ABC-DEV-2612-123_V2 (Réseau incendie)");
     expect(body().value).toBe(QUOTE_BODY);
     expect(panel.getByText("À copier dans votre messagerie. Rien n’est envoyé d’ici.")).toBeInTheDocument();
     expect(panel.queryByTestId("client-mail-missing")).not.toBeInTheDocument();
@@ -84,7 +84,7 @@ describe("PrepareClientMailSheet", () => {
     const { panel } = await open();
 
     expect(panel.getByLabelText<HTMLSelectElement>("Modèle").value).toBe("preliminary");
-    expect(subject().value).toBe("Centre technique des Rives – Préchiffrage ABC-DEV-2612-123_V2 – Réseau incendie");
+    expect(subject().value).toBe("Centre technique des Rives - Préchiffrage ABC-DEV-2612-123_V2 (Réseau incendie)");
     expect(body().value).toContain("Cette estimation est indicative et ne nous engage pas.");
   });
 
@@ -110,7 +110,7 @@ describe("PrepareClientMailSheet", () => {
     const { user, written, panel } = await open();
 
     await user.click(panel.getByRole("button", { name: "Copier l’objet" }));
-    expect(written).toHaveBeenLastCalledWith("Centre technique des Rives – Devis ABC-DEV-2612-123_V2 – Réseau incendie");
+    expect(written).toHaveBeenLastCalledWith("Centre technique des Rives - Devis ABC-DEV-2612-123_V2 (Réseau incendie)");
     expect(await panel.findByRole("button", { name: "Copié" })).toBeInTheDocument();
 
     await user.clear(body());
@@ -154,7 +154,7 @@ describe("PrepareClientMailSheet", () => {
     expect(question).toHaveTextContent("Remplacer vos modifications ?");
     // Asked away from the control that raised it: the question takes the focus, on the answer that loses nothing.
     expect(within(question).getByRole("button", { name: "Garder" })).toHaveFocus();
-    expect(subject().value).toBe("Centre technique des Rives – Devis ABC-DEV-2612-123_V2 – Réseau incendie – urgent");
+    expect(subject().value).toBe("Centre technique des Rives - Devis ABC-DEV-2612-123_V2 (Réseau incendie) – urgent");
     expect(panel.getByLabelText<HTMLSelectElement>("Modèle").value).toBe("quote");
 
     await user.click(within(question).getByRole("button", { name: "Garder" }));
@@ -166,7 +166,7 @@ describe("PrepareClientMailSheet", () => {
     await user.selectOptions(panel.getByLabelText("Modèle"), "preliminary");
     await user.click(within(panel.getByTestId("client-mail-replace")).getByRole("button", { name: "Remplacer" }));
     expect(panel.getByLabelText<HTMLSelectElement>("Modèle").value).toBe("preliminary");
-    expect(subject().value).toBe("Centre technique des Rives – Préchiffrage ABC-DEV-2612-123_V2 – Réseau incendie");
+    expect(subject().value).toBe("Centre technique des Rives - Préchiffrage ABC-DEV-2612-123_V2 (Réseau incendie)");
   });
 
   it("restores the proposed text only after a yes (3)", async () => {
@@ -297,7 +297,7 @@ describe("PrepareClientMailSheet", () => {
     });
     view.rerender(<PrepareClientMailSheet versionId={OTHER_VERSION} open onOpenChange={() => undefined} />);
 
-    await waitFor(() => expect(subject().value).toBe("Halle des Quais – Devis ABC-DEV-2612-200 – Réseau incendie"));
+    await waitFor(() => expect(subject().value).toBe("Halle des Quais - Devis ABC-DEV-2612-200 (Réseau incendie)"));
     expect(screen.getByTestId("client-mail-panel")).not.toHaveTextContent("Jeanne Martin");
     expect(screen.getByTestId("client-mail-panel")).not.toHaveTextContent("urgent");
     expect(body().value.startsWith("Bonjour,\n\n")).toBe(true);

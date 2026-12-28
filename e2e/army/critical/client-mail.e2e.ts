@@ -56,13 +56,13 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
   await expect(panel.getByTestId("client-mail-contact")).toContainText("Jeanne Martin");
   await expect(panel.getByTestId("client-mail-contact")).toContainText("jeanne.martin@example.test");
   await expect(panel.getByLabel("Modèle", { exact: true })).toHaveValue("quote");
-  await expect(subject).toHaveValue(`Centre technique des Rives – Devis ${reference} – Réseau incendie`);
+  await expect(subject).toHaveValue(`Centre technique des Rives - Devis ${reference} (Réseau incendie)`);
   await expect(body).toHaveValue([
     "Bonjour Madame Martin,",
-    `Vous trouverez ci-joint notre devis ${reference} pour l’affaire Centre technique des Rives – Réseau incendie.`,
+    `Vous trouverez ci-joint notre devis ${reference} pour le projet Centre technique des Rives (Réseau incendie).`,
     "Je reste à votre disposition pour toute question ou précision sur cette proposition.",
     "Bien cordialement,",
-    "Camille Durand\nChargée d’affaires\n01 23 45 67 89",
+    "Camille Durand\nChargée d'affaires\n01 23 45 67 89",
   ].join("\n\n"));
   await expect(panel.getByTestId("client-mail-version")).toContainText(`V1 · ${reference}`);
   await expect(panel.getByTestId("client-mail-missing")).toHaveCount(0);
@@ -90,7 +90,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
   await expect(subject).toHaveValue("Centre technique des Rives – notre offre");
   await panel.getByLabel("Modèle", { exact: true }).selectOption({ value: "preliminary" });
   await question.getByRole("button", "Remplacer", { exact: true }).click();
-  await expect(subject).toHaveValue(`Centre technique des Rives – Préchiffrage ${reference} – Réseau incendie`);
+  await expect(subject).toHaveValue(`Centre technique des Rives - Préchiffrage ${reference} (Réseau incendie)`);
   await expect(body).toHaveValue(/Cette estimation est indicative et ne nous engage pas\./);
 
   // 3. The company's template, written by its admin, with its preview on invented data.

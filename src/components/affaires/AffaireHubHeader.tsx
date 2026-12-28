@@ -96,7 +96,7 @@ export function AffaireHubHeader({
   actions?: ReactNode;
 }>) {
   const member = useOptionalUserContext()?.profile?.tenant_role;
-  const addressee = interlocutor ? <span data-testid="affaire-interlocutor">À l’attention de {interlocutor}</span> : null;
+  const addressee = interlocutor ? <span data-testid="affaire-interlocutor">À l&apos;attention de {interlocutor}</span> : null;
   // The hub has its own row (with its section switch), never the address's.
   const sections = navigation ? <AffaireSectionsUnderHead navigation={navigation} /> : false;
   const heading = (saved: AffaireProjectDetailsValues, edit: (() => ReactNode) | null) => {

@@ -118,7 +118,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
           <th key={label} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}>{label}</th>)}</tr></thead>
         <tbody>{visibleRows(model).map((row) => <tr key={row.id} className={row.kind === "section" ? "bg-surface-subtle font-bold" : "border-b border-border"}>
           {rowValues(row, model).map((value, index) => <td key={index} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}
-            style={index === 0 ? { paddingLeft: 12 + row.depth * 14 } : undefined}>{offerText(value)}</td>)}
+            style={index === 0 ? { paddingLeft: 12 + row.depth * 14 } : undefined}>{index === 0 ? offerText(value) : value}</td>)}
         </tr>)}</tbody>
       </table></div>
       <OfferConditions templateA={templateA} limits={limits} preliminary={preliminary} newPage={layout.conditionsPlacement === "new_page"} />

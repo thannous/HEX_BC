@@ -75,7 +75,7 @@ describe("références d’une offre", () => {
       expect(next.filter((r) => r.checked).map(freezeReference)).toEqual([v1]);
       expect(next[0].index).toBeUndefined();
       expect(freezeReference({ ...next[0], revision: "Y" })).not.toEqual(v1);
-      expect(displayReference(v1)).toBe("Plan  A_Rev02.pdf · Indice X · Date 29/02/2024");
+      expect(displayReference(v1)).toBe("Plan  A_Rev02.pdf, indice X du 29/02/2024");
     }
     const legacy = "Annexe.pdf · réf. 112233445566";
     expect(displayReference(legacy)).toBe(legacy);

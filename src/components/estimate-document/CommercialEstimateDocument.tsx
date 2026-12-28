@@ -517,7 +517,7 @@ function createPdfTemplate(templateA: boolean) {
   function PdfBrand({ contract: c }: { contract: ClientContract1 | ClientContract2 }) {
     if (!templateA) return <View style={pdfStyles.brand}>
       {c.company.logo ? <PdfImage src={c.company.logo} style={pdfStyles.logo} />
-        : <Text style={pdfStyles.company} hyphenationCallback={hyphenatePdfIdentity}>{c.company.name}</Text>}
+        : <Text style={pdfStyles.company} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.company.name)}</Text>}
     </View>;
     const contact = estimateCoverContact(c.company);
     return <View style={pdfStyles.brand}>
@@ -565,7 +565,7 @@ function createPdfTemplate(templateA: boolean) {
     const moveSummary = adjust && [...scope, ...history].reduce((n, line) => n + maxPdfTextLines(line, 520, 9), 0) > 8;
     const moveReferences = adjust && references.length > 0;
     const summaryText = <>
-      {scope.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>• {pdfText(line)}</Text>)}
+      {scope.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>- {pdfText(line)}</Text>)}
       {history.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}
     </>;
     const list = <>
@@ -574,7 +574,7 @@ function createPdfTemplate(templateA: boolean) {
         const entry = readReference(line);
         // Fit an unbroken filename within the column even at 1 em per glyph.
         // Explicit line breaks avoid inserting hyphens into a real filename.
-        const label = entry ? referenceLabel(entry).replace(/\S{52}(?=\S)/gu, "$&\n") : pdfText(line);
+        const label = entry ? referenceLabel(entry).replace(/\S{52}(?=\S)/gu, "$&\n") : line;
         return <Text key={i} hyphenationCallback={entry ? keepPdfWords : hyphenatePdfIdentity}
           {...(templateA && i === references.length - 2 ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}
           style={[pdfStyles.reference, { backgroundColor: i % 2 ? colors.white : colors.surface }]}>{label}</Text>;
@@ -667,7 +667,8 @@ function createPdfTemplate(templateA: boolean) {
     const closed = new Set(entries.filter((entry) => entry.subtotal).map((entry) => entry.row.id));
     const measured = entries.map((entry): MeasuredRow => {
       const { row, subtotal } = entry;
-      const values = entryValues(entry, model, closed).map(pdfText);
+      // Seule la désignation est du texte libre. Conserver notamment les unités composées.
+      const values = entryValues(entry, model, closed).map((value, index) => index === 2 ? value : pdfText(value));
       const lines = Math.max(...values.map((value, index) =>
         maxPdfTextLines(value, (widths[index]! / 100) * CONTENT_WIDTH_PT - cellPadding(row, index) - 5, ROW_FONT_PT)));
       return { key: subtotal ? `${row.id}:subtotal` : row.id, row, subtotal, values, heightPt: lines * TABLE_LINE_PT + 2 * rowPadding + 1 };
@@ -714,7 +715,7 @@ function createPdfTemplate(templateA: boolean) {
               <Text style={{ width: "35%", textAlign: "right" }} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.amount)}</Text></View>
           </View>
           : entry.kind === "bullet"
-            ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>•</Text><Text style={pdfStyles.bulletText} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text></View>
+            ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>-</Text><Text style={pdfStyles.bulletText} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text></View>
             : <Text key={index} style={pdfStyles.paragraph} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text>)}
       </View>
     </>;

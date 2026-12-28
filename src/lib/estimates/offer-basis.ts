@@ -31,12 +31,13 @@ export function completeReference(entry: DocumentReference) {
 }
 
 export function referenceLabel({ name, revision, date }: DocumentReference) {
-  return name + " · Indice " + revision.trim() + " · Date " + date.split("-").reverse().join("/");
+  return name + ", indice " + revision.trim() + " du " + date.split("-").reverse().join("/");
 }
 
 export function freezeReference(entry: DocumentReference) {
   if (!completeReference(entry)) throw new Error("Vérifiez le nom, l’indice et la date de chaque pièce cochée.");
-  return referenceLabel(entry) + " · doc. " + entry.marker;
+  // Le format de stockage et les marqueurs des copies émises restent stables.
+  return entry.name + " · Indice " + entry.revision.trim() + " · Date " + entry.date.split("-").reverse().join("/") + " · doc. " + entry.marker;
 }
 
 export function readReference(line: string): DocumentReference | undefined {
@@ -48,9 +49,9 @@ export function readReference(line: string): DocumentReference | undefined {
 }
 
 // Older offers printed a content marker. Keep their original presentation.
-export function displayReference(line: string, legacy = (value: string) => value) {
+export function displayReference(line: string) {
   const entry = readReference(line);
-  return entry ? referenceLabel(entry) : legacy(line);
+  return entry ? referenceLabel(entry) : line;
 }
 
 export function splitBasis(value: string | null | undefined) {

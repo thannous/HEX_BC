@@ -479,10 +479,10 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       await expect(accept).toBeEnabled();
       await accept.click();
       await expect(modal).toBeVisible();
-      await modal.getByRole("checkbox", "J’accepte ce devis et ses conditions", { exact: true }).check();
+      await modal.getByRole("checkbox", "J'accepte ce devis et ses conditions", { exact: true }).check();
       const [decision] = await Promise.all([
         browser.waitForResponse(/\/api\/portal\/[a-f0-9-]{36}\/accept$/i, { timeout: 45_000 }),
-        modal.getByRole("button", "Confirmer l’acceptation", { exact: true }).click(),
+        modal.getByRole("button", "Confirmer l'acceptation", { exact: true }).click(),
       ]);
       const decided = await decision.json<{ status?: string }>();
       await record("s5-portal-decision", { versionId: s5.versionId, status: decision.status, decision: decided.status ?? null });
@@ -1333,8 +1333,8 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       };
       const drafts = { a: await readAffaire(affaires.a), b: await readAffaire(affaires.b) };
       const expectedDrafts = {
-        a: { overview: [`À l’attention de ${contactName(lea)}`], recipient: lea.email, client: [name, ...printedContact(lea)] },
-        b: { overview: [`À l’attention de ${contactName(marc)}`], recipient: marc.email, client: [name, ...printedContact(marc)] },
+        a: { overview: [`À l'attention de ${contactName(lea)}`], recipient: lea.email, client: [name, ...printedContact(lea)] },
+        b: { overview: [`À l'attention de ${contactName(marc)}`], recipient: marc.email, client: [name, ...printedContact(marc)] },
       };
       await record("drafts", { affaires, expected: expectedDrafts, actual: drafts });
       expect(drafts).toEqual(expectedDrafts);
@@ -1373,7 +1373,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
           screen.getByRole("button", "Envoyer par e-mail", { exact: true })),
       };
       const expectedAfter = { issued: [name, ...printedContact(lea)], pdf: storedBefore.sha256, resendA: lea.email,
-        draftB: { overview: [`À l’attention de ${contactName(marcAfter)}`], recipient: marcAfter.email,
+        draftB: { overview: [`À l'attention de ${contactName(marcAfter)}`], recipient: marcAfter.email,
           client: [renamed, ...printedContact(marcAfter)] },
         estimateB: marcAfter.email };
       await record("fiche-changed", { expected: expectedAfter, actual: after });
@@ -1429,10 +1429,10 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       const emission = String(emitted.date_devis);
       expect([/^\d{4}-\d{2}-\d{2}$/u.test(emission), emitted.validite_jours]).toEqual([true, 30]);
       const [year, month, day] = new Date(Date.parse(`${emission}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10).split("-");
-      const expected = `Valable jusqu’au ${day}/${month}/${year} TVA 20 %`;
+      const expected = `Valable jusqu'au ${day}/${month}/${year} TVA 20 %`;
       const header = { versionRate: unpricedText.text.includes(expected) };
       await record("unpriced-header", { versionId: unpriced.versionId, sha256: unpricedText.sha256, expected: { versionRate: true, text: expected },
-        actual: { ...header, excerpt: /Valable jusqu’au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
+        actual: { ...header, excerpt: /Valable jusqu'au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
       expect(header).toEqual({ versionRate: true });
 
       const nativeQuote = await nativePdf(ui, unpriced.versionId);
@@ -1460,7 +1460,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       expect(preview.text).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
       expect(preview.text).toContain(notice);
       expect(preview.text).toContain("une étude plus complète");
-      expect(preview.text).not.toMatch(/Bon pour accord du client|Valable jusqu’au/u);
+      expect(preview.text).not.toMatch(/Bon pour accord du client|Valable jusqu'au/u);
 
       // This journey owns a separate local tenant. Exercise both writes through
       // the admin UI, with a reload to check the persisted version.

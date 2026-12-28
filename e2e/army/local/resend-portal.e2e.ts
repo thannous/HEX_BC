@@ -342,13 +342,13 @@ for (const [caseId, decision, portalLabel, expectedParent] of [
     await expect(modal).toBeVisible();
     if (decision === "accept") {
       // Signature is optional; no signature Storage mutation is admitted.
-      await modal.getByRole("checkbox", "J’accepte ce devis et ses conditions", { exact: true }).check();
+      await modal.getByRole("checkbox", "J'accepte ce devis et ses conditions", { exact: true }).check();
     } else {
       await modal.getByLabel(/Motif du refus/).fill(reason!);
     }
     const endpoint = new RegExp(`/api/portal/[a-f0-9-]{36}/${decision}$`, "i");
     const [response] = await Promise.all([ui.browser.waitForResponse(endpoint, { timeout: 45000 }),
-      modal.getByRole("button", decision === "accept" ? "Confirmer l’acceptation" : "Confirmer le refus", { exact: true }).click()]);
+      modal.getByRole("button", decision === "accept" ? "Confirmer l'acceptation" : "Confirmer le refus", { exact: true }).click()]);
     const result = await response.json<{ status?: string }>();
     await recordOfferEvidence(ui.army, `${caseId}-decision-reply`, { ids: prepared.ids, decision, status: response.status,
       actualDecision: result.status, anonymousInternal, downloadedBefore, sourceReceiptProviderId: second.receipt.id,

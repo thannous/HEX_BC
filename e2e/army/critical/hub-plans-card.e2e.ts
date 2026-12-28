@@ -183,12 +183,12 @@ armyTest("HUB-DIRECT create a dossier with the optional fields and no automatic 
   requireLocalPlansBackend();
   await app.open("/dashboard/affaires/new");
   const direct = screen.getByRole("navigation", "Direct · de l’affaire au métré", { exact: true });
-  const create = screen.getByRole("button", "Créer l’affaire", { exact: true });
+  const create = screen.getByRole("button", "Créer l'affaire", { exact: true });
   await expect(create).toBeDisabled();
   await expect(direct.getByRole("button", "Préparation", { exact: true })).toBeDisabled();
   await screen.getByLabel(/Nom du projet/).fill(army.runPrefix + "-atelier-direct");
   await screen.getByLabel("Lot à chiffrer", { exact: true }).fill("08 · Plomberie");
-  const extras = screen.getByRole("button", "Client, référence et remise de l’offre", { exact: true });
+  const extras = screen.getByRole("button", "Client, référence et remise de l'offre", { exact: true });
   await extras.click();
   await browser.locator("#details-reference").fill("ATELIER-08");
   await extras.click();

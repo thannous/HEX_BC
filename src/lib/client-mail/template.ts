@@ -1,3 +1,4 @@
+import { clientText } from "@/lib/text/client-text";
 import {
   CUSTOMER_CONTACT_CIVILITY_LABELS,
   type CustomerContactCivility,
@@ -91,7 +92,7 @@ const ENGINE = createFieldTemplate(CLIENT_MAIL_FIELDS);
 
 export type ClientMailTexts = { subject: string; body: string; signature: string };
 
-const STANDARD_SUBJECT = "{affaire} – {type de document}[ {numéro de devis}][ – {objet des travaux}]";
+const STANDARD_SUBJECT = "{affaire} - {type de document}[ {numéro de devis}][ ({objet des travaux})]";
 const STANDARD_GREETING = "{salutation},";
 const STANDARD_CLOSING = "Bien cordialement,\n\n{signature}";
 
@@ -101,8 +102,8 @@ export const STANDARD_CLIENT_MAIL: Record<ClientMailDocumentType, Pick<ClientMai
     subject: STANDARD_SUBJECT,
     body: [
       STANDARD_GREETING,
-      "Vous trouverez ci-joint notre préchiffrage[ {numéro de devis}] pour l’affaire {affaire}[ – {objet des travaux}].",
-      "Cette estimation est indicative et ne nous engage pas. Je reste à votre disposition pour toute question et pour préciser avec vous les éléments nécessaires à l’établissement du devis définitif.",
+      "Vous trouverez ci-joint notre préchiffrage[ {numéro de devis}] pour le projet {affaire}[ ({objet des travaux})].",
+      "Cette estimation est indicative et ne nous engage pas. Je reste à votre disposition pour toute question et pour préciser avec vous les éléments nécessaires à l'établissement du devis définitif.",
       STANDARD_CLOSING,
     ].join("\n\n"),
   },
@@ -110,7 +111,7 @@ export const STANDARD_CLIENT_MAIL: Record<ClientMailDocumentType, Pick<ClientMai
     subject: STANDARD_SUBJECT,
     body: [
       STANDARD_GREETING,
-      "Vous trouverez ci-joint notre devis[ {numéro de devis}] pour l’affaire {affaire}[ – {objet des travaux}].",
+      "Vous trouverez ci-joint notre devis[ {numéro de devis}] pour le projet {affaire}[ ({objet des travaux})].",
       "Je reste à votre disposition pour toute question ou précision sur cette proposition.",
       STANDARD_CLOSING,
     ].join("\n\n"),
@@ -180,13 +181,13 @@ function clientMailValues(facts: ClientMailFacts): Map<ClientMailField, string> 
     ["nom du contact", lastName],
     ["prénom du contact", oneLine(facts.contact?.firstName)],
     ["client", oneLine(facts.clientName)],
-    ["affaire", oneLine(facts.affaireName)],
-    ["objet des travaux", oneLine(facts.workSubject)],
+    ["affaire", clientText(oneLine(facts.affaireName))],
+    ["objet des travaux", clientText(oneLine(facts.workSubject))],
     ["numéro de devis", oneLine(facts.estimateReference)],
     ["version", Number.isFinite(facts.versionNumber) ? `V${Math.max(1, Math.trunc(facts.versionNumber))}` : ""],
     ["type de document", CLIENT_MAIL_DOCUMENT_LABELS[facts.documentType]],
     ["émetteur", oneLine(facts.issuer.name)],
-    ["fonction émetteur", oneLine(facts.issuer.role)],
+    ["fonction émetteur", clientText(oneLine(facts.issuer.role))],
     ["téléphone émetteur", oneLine(facts.issuer.phone)],
     ["e-mail émetteur", oneLine(facts.issuer.email)],
     ["entreprise", oneLine(facts.companyName)],
@@ -266,6 +267,6 @@ export const SAMPLE_CLIENT_MAIL_FACTS: Omit<ClientMailFacts, "documentType"> = {
   workSubject: "Réseau incendie",
   estimateReference: "ABC-DEV-2612-123",
   versionNumber: 1,
-  issuer: { name: "Camille Durand", role: "Chargée d’affaires", phone: "01 23 45 67 89", email: "camille.durand@exemple.fr" },
+  issuer: { name: "Camille Durand", role: "Chargée d'affaires", phone: "01 23 45 67 89", email: "camille.durand@exemple.fr" },
   companyName: "Tuyauterie des Rives",
 };

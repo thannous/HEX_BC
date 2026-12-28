@@ -282,7 +282,7 @@ describe("DPGF client export", () => {
     const rows = readRows(workbook.worksheets[0]);
 
     expect(rows.slice(1, 4).map((row) => row.values.slice(0, 2))).toEqual([
-      ["01", "Niveau R+1 · Zone Nord"],
+      ["01", "Niveau R+1, Zone Nord"],
       ["01.1", "Réseau eau froide"],
       ["01.1.1", "Tube cuivre Ø 14"],
     ]);
@@ -304,12 +304,12 @@ describe("DPGF client export", () => {
     const cents = (row: Row) => Math.round((row.values[5] as number) * 100);
     const gross = (...lines: number[]) => lines.reduce((sum, n) => sum + lineGross(breakdown, n).gross_ht_cents, 0);
 
-    expect(cents(findRow(rows, /^Sous-total HT Réseau eau froide — Total partiel : 1 poste à préciser$/))).toBe(gross(1, 2, 10));
-    expect(cents(findRow(rows, /^Sous-total HT Réseau eau chaude — Total partiel : 1 poste à préciser$/))).toBe(0);
-    expect(cents(findRow(rows, /^Sous-total HT Niveau R\+1 · Zone Nord — Total partiel : 2 postes à préciser$/))).toBe(gross(1, 2, 10));
-    expect(cents(findRow(rows, /^Sous-total HT Niveau R\+2 · Zone Sud — Total partiel : 2 postes à préciser$/))).toBe(gross(8, 9, 12));
+    expect(cents(findRow(rows, /^Sous-total HT Réseau eau froide - Total partiel : 1 poste à préciser$/))).toBe(gross(1, 2, 10));
+    expect(cents(findRow(rows, /^Sous-total HT Réseau eau chaude - Total partiel : 1 poste à préciser$/))).toBe(0);
+    expect(cents(findRow(rows, /^Sous-total HT Niveau R\+1, Zone Nord - Total partiel : 2 postes à préciser$/))).toBe(gross(1, 2, 10));
+    expect(cents(findRow(rows, /^Sous-total HT Niveau R\+2, Zone Sud - Total partiel : 2 postes à préciser$/))).toBe(gross(8, 9, 12));
 
-    const total = findRow(rows, /^Total HT — Total partiel : 4 postes à préciser$/);
+    const total = findRow(rows, /^Total HT - Total partiel : 4 postes à préciser$/);
     expect(cents(total)).toBe(projection.version.total_ht_cents);
     expect(cents(total)).toBe(gross(1, 2, 10, 8, 9, 12));
     expect(findRow(rows, /^Total partiel : 4 postes à préciser, non compris/).values[5]).toBeUndefined();
@@ -336,7 +336,7 @@ describe("DPGF client export", () => {
     for (const row of rows.slice(1)) {
       if (row.values[5] !== 0) continue;
       if (row.values[0]) expect(row.values[4]).toBeGreaterThan(0);
-      else expect(row.designation).toMatch(/^Sous-total HT .* — Total partiel : \d+ postes? à préciser$/);
+      else expect(row.designation).toMatch(/^Sous-total HT .* - Total partiel : \d+ postes? à préciser$/);
     }
   });
 
@@ -352,7 +352,7 @@ describe("DPGF client export", () => {
     // Without any price, the priced line stays to be specified (and is the second of R+2's two).
     expect(lineGross(breakdown, 6).pu_ht_cents).toBe(0);
     expect(findRow(rows, "Vanne d'arrêt Ø 20").values.slice(4)).toEqual([DPGF_CLIENT_TO_SPECIFY]);
-    findRow(rows, /^Sous-total HT Niveau R\+2 · Zone Sud — Total partiel : 2 postes à préciser$/);
+    findRow(rows, /^Sous-total HT Niveau R\+2, Zone Sud - Total partiel : 2 postes à préciser$/);
   });
 
   it("writes a trade kit on one line at its aggregate amount, counting its components to be specified", async () => {
@@ -361,7 +361,7 @@ describe("DPGF client export", () => {
     const rows = readRows(workbook.worksheets[0]);
 
     const kit = findRow(rows, /^Kit nourrice collective/);
-    expect(kit.values).toEqual(["01.1.3", "Kit nourrice collective — Total partiel : 1 poste à préciser", undefined, undefined,
+    expect(kit.values).toEqual(["01.1.3", "Kit nourrice collective - Total partiel : 1 poste à préciser", undefined, undefined,
       undefined, lineGross(breakdown, 10).gross_ht_cents / 100]);
     expect(rows.filter((row) => /Kit nourrice collective|Composant caché/.test(row.designation))).toEqual([kit]);
     expect(rows.some((row) => typeof row.values[0] === "string" && row.values[0].startsWith("01.1.3."))).toBe(false);
@@ -399,14 +399,14 @@ describe("DPGF client export", () => {
     expect(projection.version.discount_applied_cents).toBeGreaterThan(0);
     expect(cents(findRow(rows, "Total HT brut"))).toBe(projection.version.gross_ht_cents);
     expect(cents(findRow(rows, "Remise commerciale (5 %)"))).toBe(-projection.version.discount_applied_cents);
-    expect(cents(findRow(rows, /^Total HT net — Total partiel : 4 postes à préciser$/))).toBe(projection.version.total_ht_cents);
+    expect(cents(findRow(rows, /^Total HT net - Total partiel : 4 postes à préciser$/))).toBe(projection.version.total_ht_cents);
     // Subtotals and kits sum the lines' gross amounts: with a discount, they say so (the editor shows net ones).
     expect(rows.filter((row) => /^Sous-total HT|^Kit /.test(row.designation)).map((row) => row.designation)).toEqual([
-      "Kit nourrice collective (avant remise) — Total partiel : 1 poste à préciser",
-      "Sous-total HT Réseau eau froide (avant remise) — Total partiel : 1 poste à préciser",
-      "Sous-total HT Réseau eau chaude (avant remise) — Total partiel : 1 poste à préciser",
-      "Sous-total HT Niveau R+1 · Zone Nord (avant remise) — Total partiel : 2 postes à préciser",
-      "Sous-total HT Niveau R+2 · Zone Sud (avant remise) — Total partiel : 2 postes à préciser",
+      "Kit nourrice collective (avant remise) - Total partiel : 1 poste à préciser",
+      "Sous-total HT Réseau eau froide (avant remise) - Total partiel : 1 poste à préciser",
+      "Sous-total HT Réseau eau chaude (avant remise) - Total partiel : 1 poste à préciser",
+      "Sous-total HT Niveau R+1, Zone Nord (avant remise) - Total partiel : 2 postes à préciser",
+      "Sous-total HT Niveau R+2, Zone Sud (avant remise) - Total partiel : 2 postes à préciser",
     ]);
   });
 

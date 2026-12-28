@@ -1,3 +1,4 @@
+import { clientText } from "@/lib/text/client-text";
 import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
@@ -162,7 +163,7 @@ export async function POST(
 
       if (apiKey && emailFrom) {
         const captured = offer.proof.clientContractSnapshot;
-        const projectName = captured?.project.name ?? "Devis émis";
+        const projectName = clientText(captured?.project.name ?? "Devis émis");
         const currency = normalizeEstimateCurrency(captured?.version.currency ?? offer.version.currency) ?? "EUR";
         const totalFormatted = formatCurrency(captured?.totals.payableTtcCents ?? offer.version.total_ttc_cents, currency);
         {
@@ -172,7 +173,7 @@ export async function POST(
           );
 
           const resend = new Resend(apiKey);
-          const emailSubject = `Confirmation – devis ${projectName} accepté`;
+          const emailSubject = `Devis accepté pour le projet ${projectName}`;
           // The log below keeps the client's address and the subject as written; only the provider call is rerouted.
           const routing = readOutgoingEmailRouting();
           const routed = routeOutgoingEmail(routing, { to: portalToken.email, subject: emailSubject });
@@ -186,7 +187,7 @@ export async function POST(
                 versionNumber: captured?.version.number ?? offer.version.version_number,
                 totalTtcFormatted: totalFormatted,
                 acceptedAt: formattedDate,
-                companyName: captured?.company.name ?? "Votre interlocuteur",
+                companyName: clientText(captured?.company.name ?? "Votre interlocuteur"),
               }),
             });
 

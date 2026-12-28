@@ -645,7 +645,7 @@ export async function createAffaireFromOnboarding(ui: Ui, army: ArmyState, proje
   await ui.app.open("/dashboard/affaires/new");
   await expect(ui.screen.getByRole("heading", "Nouvelle affaire", { exact: true })).toBeVisible({ timeout: 60_000 });
   await ui.browser.locator("#details-project-name").fill(projectName);
-  await ui.screen.getByRole("button", "Créer l’affaire", { exact: true }).tap();
+  await ui.screen.getByRole("button", "Créer l'affaire", { exact: true }).tap();
   await expect.poll(async () => {
     const url = await ui.browser.url();
     return AFFAIRE_URL.test(url) || EDITOR_URL.test(url) || (await visibleAlert(ui.browser)) !== null;

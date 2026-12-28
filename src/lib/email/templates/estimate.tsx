@@ -1,3 +1,4 @@
+import { clientText } from "@/lib/text/client-text";
 import {
   Body,
   Container,
@@ -40,15 +41,17 @@ export type EstimateEmailProps = {
 
 
 export function EstimateEmailTemplate({
-  projectName,
+  projectName: rawProjectName,
   versionNumber,
   totalTtcFormatted,
   portalUrl,
   message,
-  companyName,
+  companyName: rawCompanyName,
   preliminary = false,
   historicalCopy = false,
 }: EstimateEmailProps) {
+  const projectName = clientText(rawProjectName);
+  const companyName = clientText(rawCompanyName);
   const label = preliminary ? "Préchiffrage" : "Devis";
   return (
     <Html lang="fr">
@@ -97,7 +100,7 @@ export function EstimateEmailTemplate({
           <Section style={contentStyle}>
             {preliminary ? (
               <Text style={{ ...messageStyle, color: DESIGN_TOKENS.danger, fontWeight: 700 }}>
-                {PRELIMINARY_TITLE}<br />{PRELIMINARY_TEXT}
+                {PRELIMINARY_TITLE}<br />{clientText(PRELIMINARY_TEXT)}
               </Text>
             ) : (
               <Text style={footerStyle}>

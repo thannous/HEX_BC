@@ -1,3 +1,4 @@
+import { clientText } from "@/lib/text/client-text";
 import { BASIS_TITLE, displayReference, splitBasis } from "./offer-basis";
 
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
@@ -82,7 +83,7 @@ function postes(count: number): string {
 
 /** Libellé d'un total qui ne compte pas tous les postes. */
 function partial(label: string, toSpecify: number): string {
-  return toSpecify > 0 ? `${label} — Total partiel : ${postes(toSpecify)}` : label;
+  return toSpecify > 0 ? `${label} - Total partiel : ${postes(toSpecify)}` : label;
 }
 
 export function dpgfAggregateLabel(title: string, beforeDiscount: boolean, toSpecify: number): string {
@@ -133,20 +134,21 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
     for (const item of children.get(parentId) ?? []) {
       const numero = prepared.numberingById[item.id] ?? "";
       const shown = !hidden.has(item.id);
+      const title = clientText(item.title);
       if (item.item_type === "section") {
         const kit = shown && isKitSection(item);
         if (shown && !kit) {
-          rows.push({ cells: [numero, item.title, null, null, null, null], style: "section", amounts: false, depth });
+          rows.push({ cells: [numero, title, null, null, null, null], style: "section", amounts: false, depth });
         }
         const inner = visit(item.id, depth + 1);
         const total = euros(prepared.sectionTotalsById[item.id]?.totalHtCents ?? 0);
         if (kit && includedKits.has(item.id)) {
-          rows.push({ cells: [numero, item.title, null, null, ESTIMATE_V3_STATUS_DOCUMENT_LABELS.included, null],
+          rows.push({ cells: [numero, title, null, null, ESTIMATE_V3_STATUS_DOCUMENT_LABELS.included, null],
             style: "line", amounts: false, depth });
         } else if (kit) {
-          rows.push({ cells: [numero, dpgfAggregateLabel(item.title, beforeDiscount, inner), null, null, null, total], style: "line", amounts: true, depth });
+          rows.push({ cells: [numero, dpgfAggregateLabel(title, beforeDiscount, inner), null, null, null, total], style: "line", amounts: true, depth });
         } else if (shown) {
-          rows.push({ cells: [null, dpgfAggregateLabel(`Sous-total HT ${item.title}`, beforeDiscount, inner), null, null, null, total],
+          rows.push({ cells: [null, dpgfAggregateLabel(`Sous-total HT ${title}`, beforeDiscount, inner), null, null, null, total],
             style: "subtotal", amounts: true, depth });
         }
         toSpecify += inner;
@@ -156,7 +158,7 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
       if (priced.toSpecify) toSpecify += 1;
       if (!shown) continue;
       const unit = prepared.v3.linesById[item.id]?.unitLabel ?? "";
-      const designation = isPoseOnlyLine(item) ? poseOnlyDesignation(item.title) : item.title;
+      const designation = isPoseOnlyLine(item) ? poseOnlyDesignation(title) : title;
       rows.push({ cells: [numero, designation, item.quantity ?? null, unit, priced.pu, priced.amount],
         style: "line", amounts: typeof priced.pu === "number", depth });
     }
@@ -186,7 +188,7 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
   const { references, limits } = splitBasis((document.version as { exclusions?: string | null }).exclusions);
   for (const [title, lines] of [
     [BASIS_TITLE, references.map(line => displayReference(line))],
-    [ESTIMATE_SERVICE_LIMITS_TITLE, limits.trim() ? limits.trim().split(/\r?\n/) : []],
+    [ESTIMATE_SERVICE_LIMITS_TITLE, limits.trim() ? clientText(limits.trim()).split(/\r?\n/) : []],
   ] as const) {
     if (!lines.length) continue;
     rows.push({ cells: [null, null, null, null, null, null], style: "note", amounts: false });

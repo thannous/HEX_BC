@@ -1,5 +1,6 @@
 "use client";
 
+import { clientText } from "@/lib/text/client-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, useTransition } from "react";
@@ -138,10 +139,10 @@ export function AffaireFinishLineActions({
   const sendActionState = getSendActionState(currentVersion, finishLineSummary);
   const defaultSubject = useMemo(() => {
     if (!currentVersion) {
-      return `Devis - ${projectName}`;
+      return `Devis - ${clientText(projectName)}`;
     }
 
-    return `${currentVersion.preliminary ? "Préchiffrage" : "Devis"} - ${projectName} V${currentVersion.versionNumber}`;
+    return `${currentVersion.preliminary ? "Préchiffrage" : "Devis"} - ${clientText(projectName)} V${currentVersion.versionNumber}`;
   }, [currentVersion, projectName]);
 
   const handleExportBdc = useCallback(async () => {

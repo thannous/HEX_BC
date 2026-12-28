@@ -176,7 +176,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     for (const text of [html, pages[0]!]) {
       const header = text.split(preliminary ? /préchiffrage/iu : /proposition commerciale/iu)[0]!;
       expect(header).toContain("CAPTURED STREET B 11111 CAPTURED CITY B");
-      expect(header).toContain("Tél. CAPTURED LANDLINE B · Mob. CAPTURED MOBILE B");
+      expect(header).toContain("Tél. CAPTURED LANDLINE B, Mob. CAPTURED MOBILE B");
       expect(header).not.toContain("Établissement principal");
     }
     expect(pages.slice(1).join(" ")).not.toContain("Tél. CAPTURED LANDLINE B");
@@ -248,7 +248,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const other = { ...input, templateA: false };
     const standardPages = await pdfText(await renderer.renderCommercialEstimatePdf(other));
     expect(standardPages[0]).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
-    expect(standardPages[0]).toContain("Date d’émission 13/10/2026");
+    expect(standardPages[0]).toContain("Date d'émission 13/10/2026");
     expect(standardPages[0]).not.toContain("Date d'établissement");
     expect(standardPages[0]).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
     expect(standardPages[0]).toContain("Référence projet : ABC-DEV-2604-31");
@@ -286,7 +286,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const pdf = (await pdfText(await renderer.renderCommercialEstimatePdf(input))).join(" ");
     for (const content of [html, pdf]) {
       const printed = content.replace(/\s/gu, "");
-      expect(printed).toContain(name + "·IndiceC04·Date13/02/2026");
+      expect(printed).toContain(name + ",indiceC04du13/02/2026");
       expect(printed.split(name)).toHaveLength(2);
       expect(content).not.toContain("aabbccddeeff");
       expect(content).toContain("Hors annexe");
@@ -353,7 +353,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(table).toContain("CAPTURED LINE A");
       expect(table).not.toContain("Récapitulatif financier");
       expect(conditions).toContain("CONDITIONS, PRÉCISIONS & ACCORD");
-      expect(conditions).toContain("CAPTURED PARAGRAPH A • CAPTURED BULLET A • CAPTURED BULLET B");
+      expect(conditions).toContain("CAPTURED PARAGRAPH A - CAPTURED BULLET A - CAPTURED BULLET B");
       expect(conditions).not.toContain("- CAPTURED BULLET A");
       expect(conditions).toContain("Récapitulatif financier");
       expect(conditions).toMatch(/TVA 20 % 30,00\s*€/);
@@ -386,7 +386,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     // The rubric's title row carries no amount: its subtotal follows its last row.
     expect(table).toMatch(/1 CAPTURED LOT A CAPTURED LINE A 2 u 75,00\s*€ 150,00\s*€ Sous-total 1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B/u);
     expect(table).toMatch(/CAPTURED LINE B 1 u 40,00\s*€ 40,00\s*€ Sous-total 2 CAPTURED LOT B 40,00\s*€/u);
-    expect(conditions).toContain("Conditions • CAPTURED CONDITION Non compris • CAPTURED EXCLUSION (Hors lot)");
+    expect(conditions).toContain("Conditions - CAPTURED CONDITION Non compris - CAPTURED EXCLUSION (Hors lot)");
     expect(conditions).not.toContain("NON COMPRIS");
     expect(conditions).toContain("Récapitulatif financier");
     expect(conditions).not.toMatch(/Récapitulatif par rubrique|CAPTURED LOT|Sous-total/u);
@@ -396,7 +396,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(standard[0]).not.toContain("Tél. CAPTURED LANDLINE B");
     expect(standard.at(-1)).toMatch(/Récapitulatif par rubrique 1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B 40,00\s*€ Récapitulatif financier/u);
     expect(standard[1]).toBe(table);
-    expect(standard.at(-1)).toContain("Merci d’approuver ce devis");
+    expect(standard.at(-1)).toContain("Merci d'approuver ce devis");
     expect(conditions).toContain("Pour accepter ce devis");
     expect((await render({ showSectionSubtotals: false })).at(-1)).toBe(conditions);
 
@@ -544,7 +544,8 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(pages.filter((page) => page.includes("CAPTURED BULLET")).length).toBeGreaterThan(1);
       expect(pages.join(" ").match(/CAPTURED BULLET \d+/gu)).toHaveLength(bullets.length);
       for (const page of pages) {
-        expect(page.split("•").length - 1, `${paragraphs} paragraphs`).toBe(page.match(/• CAPTURED BULLET \d+ /gu)?.length ?? 0);
+        expect(page, "Pas de tiret isolé en fin de page").not.toMatch(/ -$/u);
+        expect(page.match(/CAPTURED BULLET \d+/gu)?.length ?? 0, `${paragraphs} paragraphs`).toBe(page.match(/- CAPTURED BULLET \d+ /gu)?.length ?? 0);
       }
     }
   });
@@ -587,9 +588,12 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(other.at(-1)).toContain("Clause 60");
   });
 
-  it("normalizes punctuation only on display and keeps the original texts", async () => {
-    const input: Props = { contract: captured(), layout: layout(), terms: terms() };
-    input.contract.project.clientName = "L’atelier — client";
+  it.each([true, false])("normalizes punctuation only on display and keeps the original texts (template A %s)", async templateA => {
+    const input: Props = { templateA, contract: captured(), layout: layout(), terms: terms() };
+    input.contract.project.clientName = "L’atelier · client";
+    input.contract.company.name = "L’entreprise — services";
+    const line = input.contract.rows[0]!;
+    if (line.kind === "line") line.unit = "N · m";
     input.contract.exclusions = "Résumé : L’ouvrage – accès\n- L’entreprise — protections";
     input.contract.rows[0]!.title = "L’installation — pose";
     input.terms!.body = "L’accord – texte fictif";
@@ -597,7 +601,10 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
     for (const visible of [pages.join(" "), html]) {
-      expect(visible).not.toMatch(/[‘’ʼ‐‑‒–—―]|\b(?:IA|AI|ChatGPT|OpenAI|Codex)\b/iu);
+      expect(visible).toContain("L'atelier, client");
+      expect(visible).toContain("L'entreprise - services");
+      expect(visible).toContain("N · m");
+      expect(visible.replaceAll("N · m", "")).not.toMatch(/[·‘’ʼ‐‑‒–—―]|\b(?:IA|AI|ChatGPT|OpenAI|Codex)\b/iu);
       expect(visible).toContain("L'installation - pose");
       expect(visible).toContain("L'accord - texte fictif");
     }
@@ -705,7 +712,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expectChromeOnEveryPage(pages);
     expect(pages.length).toBeLessThanOrEqual(6);
     const text = pages.join(" ");
-    expect(text).toMatch(/(?<!Non )Compris • CAPTURED LAST BULLET/u);
+    expect(text).toMatch(/(?<!Non )Compris - CAPTURED LAST BULLET/u);
     expect(text).toContain("Bon pour accord du client");
   });
 

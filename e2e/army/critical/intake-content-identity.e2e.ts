@@ -262,8 +262,8 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await save.click();
   await expect(page.getByText(/Références enregistrées dans le devis/)).toBeVisible({timeout:30000});
   const {data:version}=await client.from("estimate_versions").select("id,exclusions,content_revision").eq("project_id",projectId).single();
-  const expected = longName + " · Indice B2 · Date 02/03/2026";
-  expect(version?.exclusions).toContain(expected);
+  const expected = longName + ", indice B2 du 02/03/2026";
+  expect(version?.exclusions).toContain(longName + " · Indice B2 · Date 02/03/2026");
   expect(version?.exclusions).not.toContain("CCTP.txt");
   expect(version?.exclusions).not.toContain("Lot 12_Plumbing");
   await page.reload();
