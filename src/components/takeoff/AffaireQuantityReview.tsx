@@ -31,13 +31,14 @@ import { ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
 import { attestedTakeoffPlanHref, takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isSquareMetreUnit } from "@/lib/takeoff/vectors/room-outline-summary";
 
-import { manualSheets, preparationReturnHref, previousPreparationView, rememberPreparationView } from "./preparation-atelier";
+import { preparationReturnHref, previousPreparationView, rememberPreparationView } from "./preparation-atelier";
 import styles from "./AtelierTypography.module.css";
+import { usePreparationCount } from "./count-marks/PreparationCount";
 import { AtelierCountReview } from "./count-marks/AtelierCountReview";
 import { isRightRefusal } from "./item-detail/useCompletions";
 import { TakeoffVectorViewer, type RoomOutlineReportPayload, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
 import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
-  readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
+  manualSheets, readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
 import { AtelierCompactTrail, AtelierTopStart, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip, atelierPostPick, useAtelierSheetFocus,
   type AtelierSheet } from "./atelier/AtelierFrameParts";
 import { sheetDimensions } from "@/lib/takeoff/sheet-dimension";
@@ -176,6 +177,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const owner = JSON.stringify([viewerKey, projectId, params.get("depuisPreparation"), planScope]);
   const [previousView] = useState(() => fromPreparation && params.get("reprendreAtelier") === "1"
     ? previousPreparationView(owner) : undefined);
+  const countPosition = usePreparationCount(previousView?.count, fromPreparation && countRequested && openItem
+    ? { owner, itemId: openItem, answerId: params.get("lecture")!, page } : null);
   const [filters, setFilters] = useState(previousView?.filters ?? INITIAL_REGISTER_FILTER);
   const [showQuantities, setShowQuantities] = useState(false);
   const [pickedByProof, setPickedByProof] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -367,7 +370,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     : preparation ? { label: "Préparation", href: preparation, name: "Revenir à la préparation du métré",
       onNavigate: event => {
         if (correction || !allowLeave()) { event.preventDefault(); return; }
-        rememberPreparationView(owner, { filters, vectors: vectorViewsByProof, zoom: pdfZoomByProof });
+        rememberPreparationView(owner, { filters, vectors: vectorViewsByProof, zoom: pdfZoomByProof,
+          count: countMode ? countPosition.selection.current.selected : undefined });
       } }
     : returnToItems && openingItemId ? { label: "Postes", href: returnToItems, name: "Revenir aux postes", onNavigate: event => {
       if (!allowLeave()) { event.preventDefault(); return; }
@@ -620,6 +624,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
           : countItem && !countDetail ? frame(<WorkspaceNote role={countError ? "alert" : "status"} tone={countError ? "danger" : "neutral"}>
             {countError ? "Impossible de lire les plans du poste à compter." : "Chargement des plans du poste à compter…"}</WorkspaceNote>)
           : countMode && selected && selectedAnswer && reading && posteHref ? <AtelierCountReview key={selected.itemId} projectId={projectId} line={selected} reading={reading} answer={selectedAnswer}
+            position={countPosition.address ? countPosition : undefined}
             page={page} resolution={resolution} canReview={countDetail?.canReview ?? data.canReview} blocksNavigation={blocksNavigation} onRefused={countRefused}
             proof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
             confirmationHref={posteHref} frame={{ top, topEnd, notice, poste: poste && <AtelierPosteFrame panels={panels}

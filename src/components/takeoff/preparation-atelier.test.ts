@@ -57,6 +57,26 @@ describe("preparation and the same workshop", () => {
     expect(preparationReturnHref(projectId, new URLSearchParams("depuisPreparation=bad"))).toBeNull();
   });
 
+  it("resumes a count on an in-scope sheet without an observation, only for the same reading and sheet", async () => {
+    const { start, marked } = fixture();
+    const previous = new URLSearchParams({ metrePlan: fileId, ligne: fixtureItemId(2), lecture: marked.answerId,
+      feuille: "2", comptage: "1", mesurer: "1", outil: "piece" });
+    const resume = async (page: number) => new URL(await preparationAtelierHref({ ...start, previous, page, measure: false }),
+      "http://localhost").searchParams;
+    expect(marked.observations.map(o => o.page)).toEqual([1]);
+    const second = await resume(2);
+    expect(Object.fromEntries(second)).toMatchObject({ feuille: "2", comptage: "1", reprendreAtelier: "1",
+      ligne: fixtureItemId(2), lecture: marked.answerId });
+    expect(second.has("mesurer")).toBe(false);
+    expect(second.has("outil")).toBe(false);
+    expect((await resume(1)).has("comptage")).toBe(false);
+    previous.set("feuille", "3");
+    expect((await resume(3)).has("reprendreAtelier")).toBe(false);
+    previous.set("feuille", "2");
+    previous.delete("comptage");
+    expect((await resume(2)).has("reprendreAtelier")).toBe(false);
+  });
+
   it("never revives a stale marker or switches to another analysis", async () => {
     const { start } = fixture();
     const previous = new URLSearchParams({ metrePlan: fileId, ligne: fixtureItemId(2), lecture: "old", feuille: "1", preuve: "old" });

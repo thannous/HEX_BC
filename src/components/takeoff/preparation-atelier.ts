@@ -2,18 +2,18 @@ import type { TakeoffVectorViews } from "./review/AtelierVectorViews";
 import type { RegisterFilter } from "./atelier/atelier-register";
 import { UUID_PATTERN } from "@/lib/value-guards";
 import { atelierProofHref } from "@/lib/takeoff/atelier-proof";
-import { HAND_ANALYSIS_REASON } from "@/lib/takeoff/hand-analysis-contracts";
+import { atelierCountProof, ATELIER_COUNT_PARAM, manualSheets } from "./atelier-review-navigation";
 import { fetchItemTable } from "@/lib/takeoff/item-table-client";
-import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
-type Answer = NonNullable<ItemTableResponseLine["readings"][number]["answer"]>;
 type Address = Pick<URLSearchParams, "get">;
 
 // One tab-local return, without persisting drawings, measurements or search text.
 // Map keys already include the answer revision, logical plan and sheet.
+export type PreparationCountMark = { address: string; source: string; markId: string };
 type Framing = {
+  count?: PreparationCountMark;
   filters: RegisterFilter;
   vectors: ReadonlyMap<string, TakeoffVectorViews>;
   zoom: ReadonlyMap<string, number>;
@@ -28,13 +28,7 @@ export function previousPreparationView(owner: string) {
   return lastView?.owner === owner ? lastView.framing : undefined;
 }
 
-// The hand command attests the pages but creates no observations. Make those sheets
-// navigable without manufacturing a proof, contribution or count.
-export function manualSheets(answer: Answer) {
-  return answer.reasonCode === HAND_ANALYSIS_REASON ? answer.searchedPages : [];
-}
-
-const returnKeys = ["ligne", "lecture", "feuille", "preuve", "surface", "zoneDeduite", "comptage", "objetAtelier"];
+const returnKeys = ["ligne", "lecture", "feuille", "preuve", "surface", "zoneDeduite", ATELIER_COUNT_PARAM, "objetAtelier"];
 function copyPosition(from: Address, to: URLSearchParams) {
   for (const key of returnKeys) {
     const value = from.get(key);
@@ -63,6 +57,8 @@ export async function preparationAtelierHref(input: {
   const fallback = takeoffReviewHref({ projectId, jobId });
   if (!planKey) return fallback;
   const resume = previous.get("metrePlan") === fileId && !measure;
+  const sameSheet = resume && input.page === Number(previous.get("feuille"));
+  const resumeCount = sameSheet && previous.get(ATELIER_COUNT_PARAM) === "1";
   const params = new URLSearchParams({ depuisPreparation: fileId, launchPlanSet: planSetId, postePlan: planKey, posteLimit: "100" });
   if (resume && previous.get("ligne")) params.set("posteFocus", previous.get("ligne")!);
   const address = readItemTableAddress(params, "poste");
@@ -74,11 +70,14 @@ export async function preparationAtelierHref(input: {
       const pages = new Set(answer.observations.flatMap(obs => obs.page === null ? [] : [obs.page]));
       const manual = manualSheets(answer);
       if (manual.length) pages.add(manual.includes(input.page) ? input.page : manual[0]);
+      // Counting also covers sheets without a recorded observation. Only reopen the exact count in scope.
+      if (resumeCount && row.itemId === previous.get("ligne") && answer.answerId === previous.get("lecture")
+        && atelierCountProof(row, answer.answerId, input.page)) pages.add(input.page);
       return [...pages].map(number => ({
         answerId: answer.answerId, itemId: row.itemId, page: number, hasVectorReference: false,
       }));
     }));
-    const saved = resume && input.page === Number(previous.get("feuille")) && sheets.find(sheet => sheet.itemId === previous.get("ligne") &&
+    const saved = sameSheet && sheets.find(sheet => sheet.itemId === previous.get("ligne") &&
       sheet.answerId === previous.get("lecture") && sheet.page === Number(previous.get("feuille")));
     const preferred = resume && sheets.find(sheet => sheet.itemId === previous.get("ligne") && sheet.page === input.page);
     const sheet = saved || preferred || sheets.find(target => target.page === input.page) || sheets[0];

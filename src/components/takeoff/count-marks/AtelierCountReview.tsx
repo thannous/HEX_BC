@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import {
   useWorkspacePanel, useWorkspacePanelState, Workspace, workspaceContent, WorkspaceNote, WorkspacePanel,
 } from "@/components/workspace";
+import { PreparationCount, type CountPosition } from "./PreparationCount";
 import { CountMarksLayer } from "./CountMarksLayer";
 import { CountMarksPanel } from "./CountMarksPanel";
 import { CountMarksScope, useCountMarks } from "./CountMarksScope";
@@ -144,7 +145,8 @@ export type AtelierCountFrame = { top?: ReactNode; topEnd?: ReactNode; notice?: 
  * and notes (`frame`), the post's panel and the count's in the end column, the scope's tools in the bottom toolbar.
  */
 export function AtelierCountReview({ projectId, line, reading, answer, page, resolution, canReview, proof,
-  confirmationHref, blocksNavigation, onPage, onSaved, onRefused, frame }: {
+  confirmationHref, blocksNavigation, position, onPage, onSaved, onRefused, frame }: {
+  position?: CountPosition;
   projectId: string;
   line: ItemDetailLine;
   reading: ItemDetailReading;
@@ -174,6 +176,7 @@ export function AtelierCountReview({ projectId, line, reading, answer, page, res
         <CountSymbolSearchScope projectId={projectId} itemId={itemId} planName={reading.planName} source={source} readings={line.readings}
           onSaved={onSaved} onPage={(plan, next) => onPage(plan.answerId, next)} onRefused={onRefused}>
           <CountNavigationGuard blocksNavigation={blocksNavigation} />
+          {position && <PreparationCount position={position} />}
           <CountSymbolReviewReader className={styles.countReader}>
             <CountWorkspace projectId={projectId} line={line} reading={reading} page={page} scopePages={scopePages} resolution={resolution} proof={proof}
               showPage={showPage} frame={{ ...frame, confirmationHref: canReview && !reading.sent ? confirmationHref : null }} />
