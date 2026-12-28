@@ -69,7 +69,7 @@ function ProofList({ label, proofs }: Readonly<{ label: string; proofs: TakeoffD
                 {proof.type === "formula" ? <Badge variant="warning" size="sm">Agrégation</Badge> : null}
               </div>
               <p className="review-note">
-                {proof.type !== "plan_zone" ? `Source : ${proof.source} · ` : ""}
+                {proof.type !== "plan_zone" ? `Source : ${proof.source} - ` : ""}
                 {formatProofConfidence(proof.confidence_score)}
               </p>
               {proof.note ? (
@@ -153,8 +153,8 @@ export function SelectedRowReviewAside({
         <div>
           <h3>{selectedRow.line_label}</h3>
           <OneLine as="p" className="mt-1 text-xs text-muted-foreground">
-            {`Position ${selectedRow.dpgf.position}${selectedRow.dpgf.source_file_name ? ` · ${selectedRow.dpgf.source_file_name}` : ""}${
-              selectedRow.dpgf.source_page ? ` · ligne ${selectedRow.dpgf.source_page}` : ""}`}
+            {`Position ${selectedRow.dpgf.position}${selectedRow.dpgf.source_file_name ? ` - ${selectedRow.dpgf.source_file_name}` : ""}${
+              selectedRow.dpgf.source_page ? ` - ligne ${selectedRow.dpgf.source_page}` : ""}`}
           </OneLine>
           {selectedRow.dpgf.description ? <p className="mt-1 text-sm text-muted-foreground">{selectedRow.dpgf.description}</p> : null}
           <p className="review-state mt-2 text-sm">
@@ -170,7 +170,7 @@ export function SelectedRowReviewAside({
               Ligne absente de la comparaison actualisée
             </p>
             <p className="text-foreground-secondary">
-              Elle ne figure plus dans la vue « {draftNotice.viewLabel} » ; ses valeurs datent d’avant l’actualisation.
+              Elle ne figure plus dans la vue « {draftNotice.viewLabel} » ; ses valeurs datent d&apos;avant l&apos;actualisation.
               Votre décision en cours est conservée : enregistrez-la ou choisissez une autre ligne.
             </p>
           </div>
@@ -184,8 +184,8 @@ export function SelectedRowReviewAside({
             unit={selectedRow.quantity_unit ?? undefined}
             note={
               <>
-                Valeur supérieure retenue. À vérifier au-delà de 1 % d’écarts cumulés sur cette ligne.
-                {selectedRow.composition ? " La ligne somme les métrés qu’elle garde : l’écart se lit sur ce total." : ""}
+                Valeur supérieure retenue. À vérifier au-delà de 1 % d&apos;écarts cumulés sur cette ligne.
+                {selectedRow.composition ? " La ligne somme les métrés qu'elle garde : l'écart se lit sur ce total." : ""}
                 {roundingNote ? ` ${roundingNote}` : ""}
               </>
             }
@@ -196,7 +196,7 @@ export function SelectedRowReviewAside({
               { term: "Métré", value: measuredQuantityLabel(selectedRow) },
               {
                 term: "Écart",
-                value: selectedRow.delta_absolute === null ? "—" : `${formatNumber(selectedRow.delta_absolute)} · ${formatSignedPercent(selectedRow.delta_percent)}`,
+                value: selectedRow.delta_absolute === null ? "-" : `${formatNumber(selectedRow.delta_absolute)} - ${formatSignedPercent(selectedRow.delta_percent)}`,
               },
             ]}
           />
@@ -242,10 +242,10 @@ export function SelectedRowReviewAside({
           </div>
           <p className="text-sm text-foreground">
             {selectedRow.risk
-              ? `${RISK_SEVERITY_LABELS[selectedRow.risk.severity]} · ${selectedRow.risk.score}/100`
+              ? `${RISK_SEVERITY_LABELS[selectedRow.risk.severity]} - ${selectedRow.risk.score}/100`
               : "Aucun signal spécifique sur cette ligne"}
           </p>
-          {selectedRow.risk?.causes.length ? <p className="review-note">{selectedRow.risk.causes.join(" · ")}</p> : null}
+          {selectedRow.risk?.causes.length ? <p className="review-note">{selectedRow.risk.causes.join(" - ")}</p> : null}
           {selectedLineRiskItems.length === 0 ? null : (
             <div className="dpgf-entries mt-4">
               {selectedLineRiskItems.map((item) => (
@@ -276,7 +276,7 @@ export function SelectedRowReviewAside({
                           </span>
                           <span className="mt-1 block text-muted-foreground">
                             {entry.source}
-                            {entry.confidence_score !== null ? ` · ${formatProofConfidence(entry.confidence_score)}` : ""}
+                            {entry.confidence_score !== null ? ` - ${formatProofConfidence(entry.confidence_score)}` : ""}
                           </span>
                           {entry.note ? <span className="mt-1 block leading-reading text-muted-foreground">{entry.note}</span> : null}
                         </li>
@@ -366,7 +366,7 @@ export function SelectedRowReviewAside({
           <div>
             <SubTitle>Arbitrage humain</SubTitle>
             <p className="review-note">
-              Contrôle recommandé ; l’envoi reste possible.
+              Contrôle recommandé ; l&apos;envoi reste possible.
             </p>
             <Button type="button" size="sm" variant="outline" className="mt-2"
               disabled={draftNotice?.kind === "unlisted"} onClick={onOpenManualLinkModal}>
@@ -383,8 +383,8 @@ export function SelectedRowReviewAside({
               <p className="text-foreground-secondary">{draftNotice.description}</p>
               <p className="review-note">
                 {draftNotice.applied
-                  ? "Votre saisie est conservée : l’enregistrer remplace cette décision."
-                  : "Votre saisie est conservée : l’enregistrer l’applique à la place du choix proposé."}
+                  ? "Votre saisie est conservée : l'enregistrer remplace cette décision."
+                  : "Votre saisie est conservée : l'enregistrer l'applique à la place du choix proposé."}
               </p>
               <Button type="button" size="sm" variant="outline" className="justify-self-start" onClick={onTakeRefreshedDecision}>
                 {draftNotice.applied ? "Utiliser la décision appliquée" : "Utiliser le choix proposé"}

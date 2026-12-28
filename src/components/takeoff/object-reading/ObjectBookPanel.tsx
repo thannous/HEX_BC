@@ -31,7 +31,7 @@ export function ObjectBookPanel({ book, posteLabel, picture, readOnly, lit, onLi
   const next = readOnly ? undefined : book.kinds.find(({ enabled, examples }) => enabled && examples.length === 0)?.key;
   return (
     <>
-      <ul aria-label="Sortes d’objets" className="divide-y divide-border-subtle">
+      <ul aria-label="Sortes d'objets" className="divide-y divide-border-subtle">
         {book.kinds.map((kind) => (
           <KindRow key={kind.key} kind={kind} poste={posteLabel(kind.itemId)} picture={picture} readOnly={readOnly} next={next === kind.key} lit={lit === kind.key} onSeen={() => onLit(null)}
             onOpen={() => onOpen(kind.key)} onFrame={() => onFrame(kind.key)}

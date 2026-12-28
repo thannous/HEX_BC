@@ -48,10 +48,10 @@ describe("ProductFormModal", () => {
     // Les attributs secondaires vivent derriere le repli "Details techniques".
     await user.click(screen.getByText(TECHNICAL_DETAILS_SUMMARY));
     await fill("Nuance", "304L");
-    await fill("Dimensions", "DN50 · 60,3 × 2");
+    await fill("Dimensions", "DN50 - 60,3 × 2");
     await fill("Norme", "EN 10217-7");
 
-    await user.click(screen.getByRole("button", { name: "Ajouter l’article" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter l'article" }));
 
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith({
@@ -60,7 +60,7 @@ describe("ProductFormModal", () => {
         product_type: "Tube",
         material: "Inox",
         grade: "304L",
-        dimensions: "DN50 · 60,3 × 2",
+        dimensions: "DN50 - 60,3 × 2",
         standard: "EN 10217-7",
         unit: "ml",
         unit_price_cents: 990,

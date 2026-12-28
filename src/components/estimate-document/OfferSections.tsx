@@ -16,7 +16,7 @@ export function OfferSummary({ templateA, limits, references, version, date, lot
   const offerText = offerTextFor(templateA);
   const { summary, history } = offerSections(limits);
   return <section className="mb-5 wrap-anywhere text-sm">
-    <h3 className={band}>{offerText("Résumé de l’offre et historique des versions")}</h3>
+    <h3 className={band}>{offerText("Résumé de l'offre et historique des versions")}</h3>
     <div className="mb-4 bg-surface-subtle p-3">
       {(summary.length ? summary : lots).map((item,i) => <p key={i}>- {offerText(item)}</p>)}
       {history.map((item,i) => <p key={i}>{offerText(item)}</p>)}
@@ -49,7 +49,7 @@ export function OfferConditions({ templateA, limits, preliminary, newPage }: { t
 export function OfferDelay({ templateA, limits }: { templateA?: boolean; limits: string }) {
   const offerText = offerTextFor(templateA);
   const { delay } = offerSections(limits);
-  return delay ? <p className="text-center text-sm wrap-anywhere"><strong>{offerText("Délai d’exécution")}</strong><br />{offerText(delay)}</p> : null;
+  return delay ? <p className="text-center text-sm wrap-anywhere"><strong>{offerText("Délai d'exécution")}</strong><br />{offerText(delay)}</p> : null;
 }
 
 export function OfferAgreement({ templateA }: { templateA?: boolean }) {

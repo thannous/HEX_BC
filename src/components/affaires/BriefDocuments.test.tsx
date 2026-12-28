@@ -40,7 +40,7 @@ it("shows shared files in each lot with their own sources but counts them once",
   render(<BriefDocuments projectId="demo" draft={draft} documents={[...files, file("4", "Hors brief.pdf", "plans")]} />);
   const ventilation = screen.getByRole("list", { name: "Ventilation (VMC)" });
   const electricity = screen.getByRole("list", { name: "Électricité" });
-  expect(screen.getByText("1 pièce rattachée · 1 sans lot · 1 hors lots retenus")).toBeVisible();
+  expect(screen.getByText("1 pièce rattachée - 1 sans lot - 1 hors lots retenus")).toBeVisible();
   expect(within(ventilation).getByRole("link", { name: "CCTP.pdf" })).toHaveAttribute("href",
     "/dashboard/affaires/demo?intakeDocument=1&briefBlock=lots&briefEntry=2#intake");
   expect(within(electricity).getByRole("link", { name: "CCTP.pdf" })).toHaveAttribute("href",
@@ -70,7 +70,7 @@ it("expands the remaining files inside a lot and identifies unavailable files", 
   const draft = brief(files);
   draft.sources.push({ ...draft.sources[0], blockKey: "lots" });
   render(<BriefDocuments projectId="demo" draft={draft} documents={files.slice(1)} />);
-  expect(screen.getByText("Annexe 0 · indisponible")).toBeVisible();
+  expect(screen.getByText("Annexe 0 - indisponible")).toBeVisible();
   expect(screen.queryByText("Annexe 12")).toBeNull();
   await userEvent.setup().click(screen.getByRole("button", { name: "Afficher la suite (12 sur 13)" }));
   expect(screen.getByRole("link", { name: "Annexe 12" })).toBeVisible();
@@ -97,7 +97,7 @@ it("shows the explicit evidence surviving a historic deletion without changing a
   expect(within(screen.getByRole("list", { name: "Ventilation (VMC)" })).getAllByRole("listitem")).toHaveLength(3);
   const origins = screen.getAllByRole("button", { name: /^Origine du rattachement/ });
   expect(origins).toHaveLength(2);
-  expect(screen.getByText("Recoupement sans cumul · lecture partielle")).toBeVisible();
+  expect(screen.getByText("Recoupement sans cumul - lecture partielle")).toBeVisible();
   expect(screen.getByRole("link", { name: "Local.pdf" })).toHaveAttribute("href",
     "/dashboard/affaires/demo?intakeDocument=2&briefBlock=scope&briefEntry=0#intake");
   expect(screen.getByText("Sans lot identifié")).toBeVisible();
@@ -111,8 +111,8 @@ it("distinguishes namesakes and respects manual and mixed drawing roles", () => 
   files[0].extractedMetadata.drawingView = { kind: "coupe", manual: true };
   files[1].extractedMetadata.drawingView = { kind: "implantation", pages: [{ page: 2, kind: "synoptique" }] };
   render(<BriefDocuments projectId="demo" draft={brief(files)} documents={files} />);
-  expect(screen.getByRole("link", { name: "Synoptique.pdf · copie 1" })).toBeVisible();
-  expect(screen.getByRole("link", { name: "Synoptique.pdf · copie 2" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Synoptique.pdf - copie 1" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Synoptique.pdf - copie 2" })).toBeVisible();
   expect(screen.getByText("Contrôle des hauteurs")).toBeVisible();
   expect(screen.getByText("Rôles à préciser par vue")).toBeVisible();
 });

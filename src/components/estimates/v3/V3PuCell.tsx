@@ -64,7 +64,7 @@ function useImposedPuCopy() {
         : fill(uiText("PU imposé. PU calculé {computed}, écart {gap} ({ratio})."), { ...values, ratio: PERCENT.format(gap.gapRatio) });
     },
     clearHint: uiText("Videz le champ pour revenir au PU calculé."),
-    computedHint: uiText("PU calculé par les coûts et les coefficients. Saisissez un PU pour l’imposer."),
+    computedHint: uiText("PU calculé par les coûts et les coefficients. Saisissez un PU pour l'imposer."),
     supplyHint: (item: EstimateItem, sale: string | null, readOnly: boolean) => {
       const nature = resolveEstimateLineNature(item);
       const provision = item.fo_provision ?? 1;
@@ -73,14 +73,14 @@ function useImposedPuCopy() {
           !sale?.trim() || ![provision, kFo, Number(sale)].every(Number.isFinite)) return null;
       const formula = fill(
         provision === 1
-          ? uiText("Part fourniture · Achat HT × K FO {kFo} × vente {sale}.")
-          : uiText("Part fourniture · Achat HT × provision {provision} × K FO {kFo} × vente {sale}."),
+          ? uiText("Part fourniture - Achat HT × K FO {kFo} × vente {sale}.")
+          : uiText("Part fourniture - Achat HT × provision {provision} × K FO {kFo} × vente {sale}."),
         { provision: factorText(provision), kFo: factorText(kFo), sale: factorText(Number(sale)) },
       );
       return [
         formula,
         nature === "supply_only" && uiText("Pose à confirmer. Si elle est prévue, choisissez « Fournitures + pose »."),
-        !readOnly && uiText("Saisissez un PU pour l’imposer."),
+        !readOnly && uiText("Saisissez un PU pour l'imposer."),
       ].filter(Boolean).join(" ");
     },
     cellLabel: (title: string) => fill(uiText("Prix de vente unitaire HT pour {title}"), { title }),

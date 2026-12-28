@@ -232,7 +232,7 @@ function normalizeUpdateInput(draft: CurrencyRateDraft) {
 }
 
 function formatDateTime(value: string | null): string {
-  if (!value) return "—";
+  if (!value) return "-";
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) return value;
   return new Intl.DateTimeFormat("fr-FR", {

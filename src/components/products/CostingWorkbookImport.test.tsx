@@ -109,7 +109,7 @@ function renderImport() {
 }
 
 async function showWorkbookPreview(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
+  await user.click(await screen.findByRole("button", { name: "Afficher l'aperçu" }));
 }
 
 const fileInput = () => screen.getByLabelText("Fichier Excel") as HTMLInputElement;
@@ -154,7 +154,7 @@ describe("CostingWorkbookImport", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     await showWorkbookPreview(user);
 
-    const preview = await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    const preview = await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
     expect(sentBodies()).toEqual([{ rows: SHEET_ROWS, confirm: false, layout: "costing" }]);
     for (const sentence of [
       "1 842 nouveaux articles en brouillon",
@@ -162,11 +162,11 @@ describe("CostingWorkbookImport", () => {
     ]) {
       expect(within(preview).getByText(sentence)).toBeInTheDocument();
     }
-    expect(within(preview).getByText(/^613 références fournisseur à reprendre dans l’onglet/)).toBeInTheDocument();
+    expect(within(preview).getByText(/^613 références fournisseur à reprendre dans l'onglet/)).toBeInTheDocument();
     await user.click(within(preview).getByRole("button", { name: "Remarques sur le classeur" }));
     for (const sentence of [
       "57 remarques sur le classeur",
-      "Ligne 7 · Rob.V.15 : Unité absente : « u » retenue.",
+      "Ligne 7 - Rob.V.15 : Unité absente : « u » retenue.",
       "Ligne 9 : Ligne sans référence (colonne ID) : ignorée.",
       "Les 2 premières sur 57.",
     ]) {
@@ -245,25 +245,25 @@ describe("CostingWorkbookImport", () => {
     await user.upload(fileInput(), workbookFile("autre-classeur.xlsx", { Feuil1: SHEET_ROWS }));
     await showWorkbookPreview(user);
 
-    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
-    expect(within(importPage()).getByText("autre-classeur.xlsx · 2 lignes lues dans l’onglet « Feuil1 »")).toBeVisible();
+    await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
+    expect(within(importPage()).getByText("autre-classeur.xlsx - 2 lignes lues dans l'onglet « Feuil1 »")).toBeVisible();
     expect(sentBodies()).toEqual([{ rows: SHEET_ROWS, confirm: false, layout: "list" }]);
     // One sheet to read: no other is offered.
     expect(within(importPage()).queryByLabelText("Onglet lu")).not.toBeInTheDocument();
   });
 
   it.each([
-    [422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "Ce fichier n’a pas les colonnes du classeur de chiffrage (onglet « All_data ») : Type_ligne manquantes." } },
-      "Ce fichier n’a pas les colonnes du classeur de chiffrage (onglet « All_data ») : Type_ligne manquantes."],
+    [422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "Ce fichier n'a pas les colonnes du classeur de chiffrage (onglet « All_data ») : Type_ligne manquantes." } },
+      "Ce fichier n'a pas les colonnes du classeur de chiffrage (onglet « All_data ») : Type_ligne manquantes."],
     [403, { ok: false, error: { code: "FORBIDDEN", message: "La gestion du catalogue est réservée aux administrateurs." } },
       "La gestion du catalogue est réservée aux administrateurs."],
-    [403, { ok: false }, "L’import du classeur est réservé aux administrateurs et aux ingénieurs."],
+    [403, { ok: false }, "L'import du classeur est réservé aux administrateurs et aux ingénieurs."],
     [500, { ok: false, error: { code: "INTERNAL_ERROR", message: "Impossible de lire les articles du catalogue." } },
       "Impossible de lire les articles du catalogue."],
-    [500, { ok: false }, "L’import n’a pas abouti. Réessayez dans un instant."],
+    [500, { ok: false }, "L'import n'a pas abouti. Réessayez dans un instant."],
     // The schema's « Payload invalide. » says nothing to the office: the dialog's own sentence instead.
     [400, { ok: false, error: { code: "VALIDATION_ERROR", message: "Payload invalide." } },
-      "Le serveur a refusé le contenu de l’onglet « All_data »."],
+      "Le serveur a refusé le contenu de l'onglet « All_data »."],
   ])("shows the %i refusal's sentence on the import page and keeps the chosen file (5, 9)", async (status, body, sentence) => {
     const user = userEvent.setup();
     fetchMock.mockImplementationOnce(() => respond(status, body));
@@ -286,10 +286,10 @@ describe("CostingWorkbookImport", () => {
     await user.upload(fileInput(), costingWorkbook());
     await showWorkbookPreview(user);
     expect(await within(importPage()).findByRole("alert")).toHaveTextContent(
-      "Le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.",
+      "Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez.",
     );
 
-    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l'aperçu" }));
 
     expect(await within(importPage()).findByText("1 842 nouveaux articles en brouillon")).toBeInTheDocument();
     expect(within(importPage()).queryByRole("alert")).not.toBeInTheDocument();
@@ -315,8 +315,8 @@ describe("CostingWorkbookImport", () => {
 
   it("after an import stopped half-way, refreshes the list, drops the stale preview and previews what is left (8)", async () => {
     const user = userEvent.setup();
-    const stopped = "L’import s’est arrêté : 500 brouillons créés sur 1 842, avec 120 références fournisseurs. "
-      + "Relancez l’import du même classeur : il ne crée que les articles qui manquent encore au catalogue.";
+    const stopped = "L'import s'est arrêté : 500 brouillons créés sur 1 842, avec 120 références fournisseurs. "
+      + "Relancez l'import du même classeur : il ne crée que les articles qui manquent encore au catalogue.";
     fetchMock
       .mockImplementationOnce(() => success(report()))
       .mockImplementationOnce(() => respond(500, {
@@ -336,7 +336,7 @@ describe("CostingWorkbookImport", () => {
     expect(within(importPage()).queryByText("1 842 nouveaux articles en brouillon")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: IMPORT_1842 })).not.toBeInTheDocument();
 
-    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l'aperçu" }));
 
     expect(await within(importPage()).findByText("1 342 nouveaux articles en brouillon")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: `Importer ${(1342).toLocaleString("fr-FR")} articles en brouillon` })).toBeEnabled();
@@ -345,7 +345,7 @@ describe("CostingWorkbookImport", () => {
 
   it("after a 409 on the confirmation, shows the server's sentence and previews again instead of the stale preview (9)", async () => {
     const user = userEvent.setup();
-    const conflict = "Un article de ce classeur vient d’être ajouté au catalogue : relancez l’import pour reprendre les articles qui manquent.";
+    const conflict = "Un article de ce classeur vient d’être ajouté au catalogue : relancez l'import pour reprendre les articles qui manquent.";
     fetchMock
       .mockImplementationOnce(() => success(report()))
       .mockImplementationOnce(() => respond(409, { ok: false, error: { code: "CONFLICT", message: conflict } }))
@@ -361,7 +361,7 @@ describe("CostingWorkbookImport", () => {
     expect(screen.queryByRole("button", { name: IMPORT_1842 })).not.toBeInTheDocument();
     expect(props.onImported).toHaveBeenCalledTimes(1);
 
-    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l'aperçu" }));
     expect(await screen.findByRole("button", { name: `Importer ${(1841).toLocaleString("fr-FR")} articles en brouillon` })).toBeEnabled();
     expect(sentBodies().map((body) => body.confirm)).toEqual([false, true, false]);
   });
@@ -412,15 +412,15 @@ describe("CostingWorkbookImport", () => {
 
     await user.upload(fileInput(), hidden());
     await showWorkbookPreview(user);
-    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
     expect(sentBodies()).toEqual([{ rows: [rows[0], rows[1], [], rows[3], []], confirm: false, layout: "costing" }]);
-    expect(within(importPage()).getByText("2 lignes écartées de l’import, dont 2 masquées ou filtrées dans Excel")).toBeInTheDocument();
+    expect(within(importPage()).getByText("2 lignes écartées de l'import, dont 2 masquées ou filtrées dans Excel")).toBeInTheDocument();
     // The recap before the import says how many of the rows set aside the file hid itself.
     await user.click(screen.getByRole("button", { name: IMPORT_1842 }));
     const recap = within(await screen.findByRole("alertdialog", { name: `${IMPORT_1842} ?` }));
-    expect(within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+    expect(within(recap.getByRole("list", { name: "Avant l'import" })).getAllByRole("listitem").map((item) => item.textContent))
       .toContain("2 lignes écartées, dont 2 masquées ou filtrées dans Excel");
-    await user.click(recap.getByRole("button", { name: "Revenir à l’aperçu" }));
+    await user.click(recap.getByRole("button", { name: "Revenir à l'aperçu" }));
     await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 
     // The file's own exclusions are not the office's work: another file is read without a question (and, its
@@ -433,7 +433,7 @@ describe("CostingWorkbookImport", () => {
     await user.click(screen.getByRole("button", { name: "Tout réintégrer" }));
     await vi.waitFor(() => expect(sentBodies().at(-1)).toEqual({ rows, confirm: false, layout: "costing" }));
     expect(within(importPage()).queryByText(/masquées ou filtrées dans Excel/)).not.toBeInTheDocument();
-    expect(within(importPage()).queryByText(/écartées de l’import/)).not.toBeInTheDocument();
+    expect(within(importPage()).queryByText(/écartées de l'import/)).not.toBeInTheDocument();
   });
 
   it("counts a hidden row the office excludes itself as its own, and never a hidden title or header row (10)", async () => {
@@ -454,9 +454,9 @@ describe("CostingWorkbookImport", () => {
 
     await user.upload(fileInput(), hidden());
     await showWorkbookPreview(user);
-    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
     expect(sentBodies()).toEqual([{ rows: [rows[0], rows[1], rows[2], [], rows[4]], confirm: false, layout: "costing" }]);
-    const sentence = "1 ligne écartée de l’import, dont 1 masquée ou filtrée dans Excel";
+    const sentence = "1 ligne écartée de l'import, dont 1 masquée ou filtrée dans Excel";
     expect(within(importPage()).getByText(sentence)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Tout réintégrer" }));
@@ -464,14 +464,14 @@ describe("CostingWorkbookImport", () => {
     await previewAnswered();
 
     // The office now leaves that same row out itself, by its reliability at zero.
-    await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Fiabilité à zéro");
+    await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l'import ?" }), "Fiabilité à zéro");
     await user.click(screen.getByRole("button", { name: "Analyser 3 lignes" }));
     const selection = within(await screen.findByRole("dialog", { name: "Lignes dont la fiabilité Excel est à zéro" }));
     await user.click(selection.getByRole("checkbox"));
-    await user.click(selection.getByRole("button", { name: "Écarter 1 ligne de l’import" }));
+    await user.click(selection.getByRole("button", { name: "Écarter 1 ligne de l'import" }));
     await vi.waitFor(() => expect(sentBodies().at(-1)).toEqual({ rows: [rows[0], rows[1], rows[2], [], rows[4]], confirm: false, layout: "costing" }));
     await previewAnswered();
-    expect(within(importPage()).getByText("1 ligne écartée de l’import")).toBeInTheDocument();
+    expect(within(importPage()).getByText("1 ligne écartée de l'import")).toBeInTheDocument();
     expect(within(importPage()).queryByText(sentence)).not.toBeInTheDocument();
 
     // Its own exclusion would be lost with the file: the screen asks first.
@@ -482,7 +482,7 @@ describe("CostingWorkbookImport", () => {
   it("stops saying the reader misses a far column once the office has pointed it to another header (11)", async () => {
     const user = userEvent.setup();
     // The costing workbook's sheet without its « Type_ligne » header: never read as a list, nothing sent until pointed.
-    const refusal = "L’onglet « All_data » a la forme du classeur de chiffrage, mais sa colonne « Type_ligne » n’a pas été reconnue. "
+    const refusal = "L’onglet « All_data » a la forme du classeur de chiffrage, mais sa colonne « Type_ligne » n'a pas été reconnue. "
       + "Indiquez-la dans « Colonnes du classeur ».";
     fetchMock.mockImplementation(() => success(report()));
     renderImport();
@@ -494,16 +494,16 @@ describe("CostingWorkbookImport", () => {
       sheet[XLSX.utils.encode_cell({ r: 1, c: 61 })] = { t: "s", v: "Art" };
       sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: 61 } });
     }));
-    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BJ · Type_ligne. "
+    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n'est pas lue : BJ · Type_ligne. "
       + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.";
     const warning = () => within(importPage()).getByText(message).closest("[data-slot='alert']");
     expect(await screen.findByText(refusal)).toBeVisible();
     expect(warning()).not.toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
 
-    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Type_ligne"), "D · Type");
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Type_ligne"), "D - Type");
     await showWorkbookPreview(user);
-    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
     expect(sentBodies().at(-1)?.rows[0]).toEqual(["ID", "Caractéristique", "Matériau", "Type_ligne"]);
     // Still a column the import does not read, no longer one it misses: said under the file's name, not as a warning.
     expect(warning()).toBeNull();
@@ -520,15 +520,15 @@ describe("CostingWorkbookImport", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     // Nothing taken for another column at load on that sheet.
     expect(within(importPage()).queryByText(/Colonnes? reconnues? :/)).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Type_ligne"), `G · ${header}`);
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Type_ligne"), `G - ${header}`);
     await showWorkbookPreview(user);
-    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
     expect(sentBodies()).toEqual([{ rows: [[...rows[0].slice(0, 6), "Type_ligne"], rows[1]], confirm: false, layout: "costing" }]);
   });
 
   it("stops saying the reader misses a far column once the office has pointed it to another header (11, reference)", async () => {
     const user = userEvent.setup();
-    const refusal = "Aucune colonne de référence n’a été reconnue dans l’onglet « All_data ». Indiquez-la dans « Colonnes du classeur ».";
+    const refusal = "Aucune colonne de référence n'a été reconnue dans l'onglet « All_data ». Indiquez-la dans « Colonnes du classeur ».";
     fetchMock
       .mockImplementationOnce(() => respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "Refus du serveur." } }))
       .mockImplementation(() => success(report()));
@@ -541,15 +541,15 @@ describe("CostingWorkbookImport", () => {
       sheet[XLSX.utils.encode_cell({ r: 1, c: 61 })] = { t: "s", v: "Tub.X4so.20" };
       sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: 61 } });
     }));
-    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BJ · ID. "
+    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n'est pas lue : BJ · ID. "
       + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.";
     const warning = () => within(importPage()).getByText(message).closest("[data-slot='alert']");
     expect(await screen.findByText(refusal)).toBeVisible();
     expect(warning()).not.toBeNull();
 
-    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme ID"), "A · N° pièce");
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme ID"), "A - N° pièce");
     await showWorkbookPreview(user);
-    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
     expect(sentBodies().at(-1)?.rows[0]).toEqual(["ID", "Caractéristique", "Matériau", "Type_ligne"]);
     // Still a column the import does not read, no longer one it misses: said under the file's name, not as a warning.
     expect(warning()).toBeNull();
@@ -566,10 +566,10 @@ describe("CostingWorkbookImport", () => {
       sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: 61 } });
     }));
     await showWorkbookPreview(user);
-    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
 
     expect(within(importPage()).getByText(
-      "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BJ · PR. FO. "
+      "1 colonne est au-delà de la 60ᵉ colonne (BH) et n'est pas lue : BJ - PR. FO. "
         + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.",
     )).toBeInTheDocument();
     expect(sentBodies()).toEqual([{ rows: SHEET_ROWS, confirm: false, layout: "costing" }]);

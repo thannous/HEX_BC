@@ -18,7 +18,7 @@ export function getCommercialRoundingOptions(
   const options: RoundingOption[] = [
     { label: "Aucun", value: "none", mode: "none", step: 1 },
     ...[100, 1000, 5000, 10000].map((amount) => ({
-      label: `${formatCurrency(amount, currency)} — palier inférieur`,
+      label: `${formatCurrency(amount, currency)} - palier inférieur`,
       value: String(amount),
       mode: "down" as const,
       step: amount,

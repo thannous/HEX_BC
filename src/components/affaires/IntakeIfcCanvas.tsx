@@ -359,7 +359,7 @@ export function IntakeIfcCanvas({
   shown,
   label,
   large = false,
-  unavailableMessage = "La vue 3D n’est pas disponible dans ce navigateur. Les quantités de la maquette restent disponibles.",
+  unavailableMessage = "La vue 3D n'est pas disponible dans ce navigateur. Les quantités de la maquette restent disponibles.",
 }: {
   mesh: IfcMesh;
   shown: readonly boolean[];

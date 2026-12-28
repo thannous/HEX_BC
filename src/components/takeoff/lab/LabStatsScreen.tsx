@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 type Axis = "tokens" | "latency";
 
 function groupName(group: LabStatsGroup) {
-  return `${group.label} · ${promptVersionLabel(group.prompt_version)}`;
+  return `${group.label} - ${promptVersionLabel(group.prompt_version)}`;
 }
 
 /** Ranked bars in ink on a muted track: share judged good, with n beside each figure. */
@@ -31,13 +31,13 @@ function RateBars({ groups }: { groups: LabStatsGroup[] }) {
         <li key={group.id} className="grid min-h-11 grid-cols-[minmax(0,14rem)_1fr_8rem] items-center gap-4 border-t border-border-subtle text-sm first:border-t-0">
           <span className="min-w-0">
             <span className="typo-data block truncate text-foreground" title={groupName(group)}>{group.label}</span>
-            <span className="block truncate text-xs text-muted-foreground">{group.task.label} · {promptVersionLabel(group.prompt_version)}</span>
+            <span className="block truncate text-xs text-muted-foreground">{group.task.label} - {promptVersionLabel(group.prompt_version)}</span>
           </span>
           <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
             {group.rate !== null ? <span className="block h-full rounded-full bg-brand-ink" style={{ width: `${Math.max(group.rate * 100, 0.5)}%` }} /> : null}
           </span>
           <span className="typo-data text-right text-foreground">
-            {group.rate === null ? "—" : formatPercent(group.rate)} <span className="text-muted-foreground">· n = {group.judged}</span>
+            {group.rate === null ? "-" : formatPercent(group.rate)} <span className="text-muted-foreground">- n = {group.judged}</span>
           </span>
         </li>
       ))}
@@ -84,7 +84,7 @@ function ParetoChart({ groups, axis }: { groups: LabStatsGroup[]; axis: Axis }) 
   return (
     <div className="flex flex-col gap-4">
       <ul className="typo-meta m-0 flex list-none flex-wrap items-center gap-x-4 gap-y-2 p-0" aria-label="Légende">
-        <li className="flex items-center gap-2"><span className="size-3 rounded-tag bg-brand-blue/10 ring-1 ring-brand-blue/30" aria-hidden="true" />Zone d’intérêt : moins de {unit} et mieux jugée que la médiane</li>
+        <li className="flex items-center gap-2"><span className="size-3 rounded-tag bg-brand-blue/10 ring-1 ring-brand-blue/30" aria-hidden="true" />Zone d&apos;intérêt : moins de {unit} et mieux jugée que la médiane</li>
         <li className="flex items-center gap-2"><svg width="22" height="6" aria-hidden="true"><line x1="0" y1="3" x2="22" y2="3" className="stroke-brand-blue" strokeWidth="1.5" strokeDasharray="2 3" /></svg>Frontière de Pareto</li>
         <li className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-brand-ink" aria-hidden="true" />Sur la frontière</li>
         <li className="flex items-center gap-2"><span className="size-2.5 rounded-full border-2 border-border-strong bg-surface" aria-hidden="true" />Dominée</li>
@@ -127,8 +127,8 @@ function ParetoChart({ groups, axis }: { groups: LabStatsGroup[]; axis: Axis }) 
             </TooltipTrigger>
             <TooltipContent className="flex-col items-start">
               <span className="font-mono">{groupName(point.group)}</span>
-              <span>{formatPercent(point.y)} jugé bon · n = {point.group.judged} ({point.group.good} bons, {point.group.bad} pas bons)</span>
-              <span>{point.group.mean_tokens !== null ? `${formatInteger(point.group.mean_tokens)} jetons` : "jetons —"} · {formatLatency(point.group.mean_latency_ms === null ? null : Math.round(point.group.mean_latency_ms))}</span>
+              <span>{formatPercent(point.y)} jugé bon - n = {point.group.judged} ({point.group.good} bons, {point.group.bad} pas bons)</span>
+              <span>{point.group.mean_tokens !== null ? `${formatInteger(point.group.mean_tokens)} jetons` : "jetons -"} - {formatLatency(point.group.mean_latency_ms === null ? null : Math.round(point.group.mean_latency_ms))}</span>
               <span>{onFrontier.has(point.id) ? "Sur la frontière de Pareto" : "Dominée par une autre configuration"}</span>
             </TooltipContent>
           </Tooltip>
@@ -172,10 +172,10 @@ function BenchReports() {
             {reports.map((report) => (
               <tr key={report.name}>
                 <td className="typo-data">{report.name}</td>
-                <td className="typo-data text-muted-foreground">{report.commit ? report.commit.slice(0, 8) : "—"}</td>
+                <td className="typo-data text-muted-foreground">{report.commit ? report.commit.slice(0, 8) : "-"}</td>
                 <td className="text-muted-foreground whitespace-normal">{report.couples.map((couple) =>
-                  `${couple.model} · ${couple.reasoning_effort ?? "auto"} (${couple.keys_ok.map((ok, pass) => `${ok} / ${couple.keys_scored[pass] ?? "—"}`)
-                    .join(" · ")})`).join(", ")}</td>
+                  `${couple.model} - ${couple.reasoning_effort ?? "auto"} (${couple.keys_ok.map((ok, pass) => `${ok} / ${couple.keys_scored[pass] ?? "-"}`)
+                    .join(" - ")})`).join(", ")}</td>
                 <td data-figure=""><Button size="xs" variant="ghost" leftIcon={<FileText />} onClick={() => setOpen(report.name)}>Lire</Button></td>
               </tr>
             ))}
@@ -252,7 +252,7 @@ export function LabStatsScreen() {
           {error ? <Alert variant="danger">{error}</Alert> : null}
           <div className={cn("grid min-w-0 gap-2", groups.length > 0 && "@min-[80rem]:grid-cols-2")}>
             <RegisterCard title="Part jugée bonne" actions={filters}
-              fact={stats ? `${stats.runs} essai${stats.runs > 1 ? "s" : ""} · ${stats.verdicts} verdict${stats.verdicts > 1 ? "s" : ""}` : undefined}>
+              fact={stats ? `${stats.runs} essai${stats.runs > 1 ? "s" : ""} - ${stats.verdicts} verdict${stats.verdicts > 1 ? "s" : ""}` : undefined}>
               {groups.length > 0 ? (
                 <>
                   <p className="m-0 pb-2 text-sm text-muted-foreground">n = éléments évalués, sans les passés.</p>
@@ -297,10 +297,10 @@ export function LabStatsScreen() {
                       <tr key={group.id}>
                         <td className="typo-data">{group.label}</td><td>{group.task.label}</td>
                         <td className="typo-data">{promptVersionLabel(group.prompt_version)}</td>
-                        <td data-figure="">{group.rate === null ? "—" : formatPercent(group.rate)}</td>
+                        <td data-figure="">{group.rate === null ? "-" : formatPercent(group.rate)}</td>
                         <td data-figure="">{group.judged}</td><td data-figure="">{group.good}</td>
                         <td data-figure="">{group.bad}</td><td data-figure="">{group.responses}</td>
-                        <td data-figure="">{group.mean_tokens === null ? "—" : formatInteger(group.mean_tokens)}</td>
+                        <td data-figure="">{group.mean_tokens === null ? "-" : formatInteger(group.mean_tokens)}</td>
                         <td data-figure="">{formatLatency(group.mean_latency_ms === null ? null : Math.round(group.mean_latency_ms))}</td>
                       </tr>
                     ))}

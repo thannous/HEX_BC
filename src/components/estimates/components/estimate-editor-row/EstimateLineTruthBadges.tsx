@@ -94,7 +94,7 @@ export function EstimateLineTruthBadges({
   const confidenceLabel = lineTruth.confidence.score === null
     ? "Confiance non mesurée"
     : `Confiance ${lineTruth.confidence.label}`;
-  const fullLabel = `${lineTruth.source.label} — ${lineTruth.qtyStatus.label} — ${confidenceLabel}`;
+  const fullLabel = `${lineTruth.source.label} - ${lineTruth.qtyStatus.label} - ${confidenceLabel}`;
   const tooltip = [
     lineTruth.source.detail ?? lineTruth.source.label,
     lineTruth.qtyStatus.detail ?? lineTruth.qtyStatus.label,

@@ -14,7 +14,7 @@ export async function validateImport(batchId: string, created: number, left: str
     const failed = checked.validated !== created || checked.incomplete > 0 || checked.skipped > 0;
     return { text: failed ? `${bulkValidationSummary(checked)} ${left}` : bulkValidationSummary(checked), failed };
   } catch (failure) {
-    return { text: `${catalogueErrorMessage(failure, "La validation du lot n’a pas pu être confirmée.")} ${left}`, failed: true };
+    return { text: `${catalogueErrorMessage(failure, "La validation du lot n'a pas pu être confirmée.")} ${left}`, failed: true };
   }
 }
 
@@ -23,7 +23,7 @@ export async function validateStoppedImport(batchId: string, created: number, st
   const left = `Ils sont dans ${startedImport} : validez-les depuis les imports récents.`;
   try {
     const checked = await validateDraftProducts({ import_batch_id: batchId });
-    const summary = `Brouillons créés avant l’arrêt : ${bulkValidationSummary(checked)}`;
+    const summary = `Brouillons créés avant l'arrêt : ${bulkValidationSummary(checked)}`;
     if (checked.validated === created && checked.incomplete === 0 && checked.skipped === 0) return { text: summary, failed: false };
     // Only the incomplete drafts wait in the recent imports. The others are neither validated here nor left as
     // drafts (skipped, or gone before the read): an undo of that import removed them, or somebody validated them.
@@ -34,7 +34,7 @@ export async function validateStoppedImport(batchId: string, created: number, st
   } catch (failure) {
     // Somebody is undoing that import: its drafts are the undo's to remove, not ours to validate.
     if (isEstimateApiError(failure) && failure.code === CATALOGUE_IMPORT_UNDO_IN_PROGRESS) {
-      return { text: `Les brouillons créés avant l’arrêt ne sont pas validés : ${startedImport} est en cours d’annulation.`, failed: true };
+      return { text: `Les brouillons créés avant l'arrêt ne sont pas validés : ${startedImport} est en cours d'annulation.`, failed: true };
     }
     // The same undo, started between two blocks of the validation: the first blocks are validated, the rest is
     // the undo's.
@@ -44,12 +44,12 @@ export async function validateStoppedImport(batchId: string, created: number, st
       const done = committed && [committed.validated, committed.incomplete, committed.skipped].every((value) => typeof value === "number")
         ? `${bulkValidationSummary({ action: "validate", ...committed } as Parameters<typeof bulkValidationSummary>[0])} ` : "";
       return {
-        text: `Brouillons créés avant l’arrêt : ${done}Les autres ne sont pas validés : ${startedImport} est en cours d’annulation.`,
+        text: `Brouillons créés avant l'arrêt : ${done}Les autres ne sont pas validés : ${startedImport} est en cours d'annulation.`,
         failed: true,
       };
     }
     return {
-      text: `Brouillons créés avant l’arrêt : ${catalogueErrorMessage(failure, "La validation du lot n’a pas pu être confirmée.")} ${left}`,
+      text: `Brouillons créés avant l'arrêt : ${catalogueErrorMessage(failure, "La validation du lot n'a pas pu être confirmée.")} ${left}`,
       failed: true,
     };
   }

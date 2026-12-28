@@ -31,7 +31,7 @@ export function SheetDimensionCheck({ sheet }: { sheet: SheetDimension }) {
   return <Disclosure label="Comparer la cote du plan">
     <div className="mt-2 grid gap-2">
       <p className="text-xs text-muted-foreground" id={hint}>
-        Mesure de cette feuille · {QUANTITY_FORMAT.format(sheet.quantity)} {sheet.unit}. Comparaison sans enregistrement.
+        Mesure de cette feuille - {QUANTITY_FORMAT.format(sheet.quantity)} {sheet.unit}. Comparaison sans enregistrement.
       </p>
       <div className="flex items-center gap-2">
         <Input size="sm" inputMode="decimal" autoComplete="off" aria-label="Cote lue sur le plan"
@@ -46,7 +46,7 @@ export function SheetDimensionCheck({ sheet }: { sheet: SheetDimension }) {
         {invalid ? "Saisissez une longueur positive avec trois décimales au plus."
           : !result ? "Utilisez uniquement une cote lisible du même tronçon."
             : result.constat === "concordance" ? "La cote correspond à la mesure de cette feuille."
-              : `Cote moins mesure · ${signed.format(result.ecartCote)} ${sheet.unit}. Vérifiez ce tronçon.`}
+              : `Cote moins mesure - ${signed.format(result.ecartCote)} ${sheet.unit}. Vérifiez ce tronçon.`}
       </p>
     </div>
   </Disclosure>;

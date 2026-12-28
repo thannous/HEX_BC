@@ -18,18 +18,18 @@ import "./review/takeoff-review-register.css";
 
 const STATUS_NOTES: Record<TakeoffJobPlanLocation["status"], string | null> = {
   current: null,
-  changed: "Le plan a changé depuis cette analyse : son cartouche n’est pas relu ici, et une correction s’appliquera à sa version actuelle, pas à celle lue ici.",
-  unavailable: "Le plan lu par cette analyse n’est plus disponible : son cartouche n’est pas relu, et sa localisation ne peut plus être corrigée d’ici.",
+  changed: "Le plan a changé depuis cette analyse : son cartouche n'est pas relu ici, et une correction s'appliquera à sa version actuelle, pas à celle lue ici.",
+  unavailable: "Le plan lu par cette analyse n'est plus disponible : son cartouche n'est pas relu, et sa localisation ne peut plus être corrigée d'ici.",
 };
-const REPLACED_NOTE = "Ce plan a été remplacé dans le dossier depuis cette analyse : son cartouche n’est pas relu ici. « Corriger » ouvre sa "
-  + "copie actuelle ; une correction ne s’applique ici que si son contenu est celui que l’analyse a lu.";
+const REPLACED_NOTE = "Ce plan a été remplacé dans le dossier depuis cette analyse : son cartouche n'est pas relu ici. « Corriger » ouvre sa "
+  + "copie actuelle ; une correction ne s'applique ici que si son contenu est celui que l'analyse a lu.";
 // A plan retained for this analysis that it has not read (it waits, runs, failed or was stopped): its location is its
 // title block's, and the review has no result of it.
-const SELECTED_NOTE = "Plan retenu pour cette analyse, qui ne l’a pas encore lu : la revue n’en a aucun résultat.";
+const SELECTED_NOTE = "Plan retenu pour cette analyse, qui ne l'a pas encore lu : la revue n'en a aucun résultat.";
 const READING_NOTES: Record<NonNullable<TakeoffJobPlanLocation["reading_issue"]>, string | null> = {
   not_current: null,
   budget: "Cartouche non lu : la limite de lecture de cette revue est atteinte. Ouvrez le plan pour le lire.",
-  unreadable: "Le PDF n’a pas pu être lu : seul son nom l’a été.",
+  unreadable: "Le PDF n'a pas pu être lu : seul son nom l'a été.",
 };
 
 /**
@@ -60,8 +60,8 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
       ) : null}
       {data && !data.plans.length ? (
         <p className="review-note">
-          {data.preparation === "unreadable" ? "La préparation de cette analyse n’a pas pu être relue : aucune version de plan n’est attestée."
-            : data.without_preparation ? "Cette analyse ancienne n’atteste aucune version de plan." : "Cette analyse n’a lu aucun plan du dossier."}
+          {data.preparation === "unreadable" ? "La préparation de cette analyse n'a pas pu être relue : aucune version de plan n'est attestée."
+            : data.without_preparation ? "Cette analyse ancienne n'atteste aucune version de plan." : "Cette analyse n'a lu aucun plan du dossier."}
         </p>
       ) : null}
       {data?.plans.length ? (

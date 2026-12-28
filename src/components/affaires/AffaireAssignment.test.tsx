@@ -34,7 +34,7 @@ describe("transmission d’une affaire", () => {
   it("explains all four profiles without offering an implicit transfer", async () => {
     const actor = userEvent.setup();
     render(<AffaireAssignment projectId="p1" />);
-    const toggle = await screen.findByRole("button", { name: /Chargé d’affaires.*Emma Fictive/ });
+    const toggle = await screen.findByRole("button", { name: /Chargé d'affaires.*Emma Fictive/ });
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("button", { name: "Affecter le chiffrage" })).toBeNull();
     toggle.focus();
@@ -63,7 +63,7 @@ describe("transmission d’une affaire", () => {
       window.history.replaceState(null, "", "#affectation");
       read.mockResolvedValueOnce({ ...assignment, current: { label: "admin@example.test", userId: "admin-1", role: "admin" } });
       render(<AffaireAssignment projectId="p1" />);
-      expect(await screen.findByRole("button", { name: /Chargé d’affaires.*Vous/ })).toHaveAttribute("id", "affectation");
+      expect(await screen.findByRole("button", { name: /Chargé d'affaires.*Vous/ })).toHaveAttribute("id", "affectation");
       expect(await screen.findByText(/admin@example.test/)).toBeVisible();
       expect(screen.getByRole("button", { name: "Affecter le chiffrage" })).toBeVisible();
       expect(assign).not.toHaveBeenCalled();
@@ -76,13 +76,13 @@ describe("transmission d’une affaire", () => {
     const actor = userEvent.setup();
     render(<AffaireAssignment projectId="p1" />);
     expect(await screen.findByText("Emma Fictive")).toBeVisible();
-    await actor.click(screen.getByRole("button", { name: /Chargé d’affaires/ }));
+    await actor.click(screen.getByRole("button", { name: /Chargé d'affaires/ }));
     await actor.click(screen.getByRole("button", { name: "Affecter le chiffrage" }));
     const dialog = within(await screen.findByRole("alertdialog"));
-    const confirm = dialog.getByRole("button", { name: "Confirmer l’affectation" });
+    const confirm = dialog.getByRole("button", { name: "Confirmer l'affectation" });
     expect(confirm).toBeDisabled();
     await actor.selectOptions(dialog.getByLabelText("Nouveau responsable"), "engineer-2");
-    expect(dialog.getByRole("status")).toHaveTextContent("Emma Fictive perdra l’accès");
+    expect(dialog.getByRole("status")).toHaveTextContent("Emma Fictive perdra l'accès");
     expect(dialog.getByText(/Le brief pourra demander une actualisation/)).toBeVisible();
     expect(assign).not.toHaveBeenCalled();
     await actor.click(confirm);
@@ -92,21 +92,21 @@ describe("transmission d’une affaire", () => {
 
   it("keeps the form open with the reason for a refused transfer", async () => {
     const actor = userEvent.setup();
-    assign.mockResolvedValue({ ok: false, message: "Taux de main-d’œuvre à vérifier" });
+    assign.mockResolvedValue({ ok: false, message: "Taux de main-d'œuvre à vérifier" });
     render(<AffaireAssignment projectId="p1" />);
-    await actor.click(screen.getByRole("button", { name: /Chargé d’affaires/ }));
+    await actor.click(screen.getByRole("button", { name: /Chargé d'affaires/ }));
     await actor.click(screen.getByRole("button", { name: "Affecter le chiffrage" }));
     await actor.selectOptions(await screen.findByLabelText("Nouveau responsable"), "engineer-2");
-    await actor.click(screen.getByRole("button", { name: "Confirmer l’affectation" }));
-    expect(await screen.findByText("Taux de main-d’œuvre à vérifier")).toBeVisible();
+    await actor.click(screen.getByRole("button", { name: "Confirmer l'affectation" }));
+    expect(await screen.findByText("Taux de main-d'œuvre à vérifier")).toBeVisible();
     expect(refresh).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Confirmer l’affectation" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmer l'affectation" })).toBeDisabled();
   });
 
   it("keeps a former engineer's read-only owner exception after a change to viewer", async () => {
     user.tenant_role = "viewer";
     render(<AffaireAssignment projectId="p1" />);
-    await userEvent.click(screen.getByRole("button", { name: /Chargé d’affaires/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Chargé d'affaires/ }));
     const viewer = await screen.findByRole("row", { name: /Lecteur.*Si responsable/ });
     expect(within(viewer).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["Oui", "Non", "Non"]);
     expect(screen.queryByRole("button", { name: "Affecter le chiffrage" })).toBeNull();
@@ -117,7 +117,7 @@ describe("transmission d’une affaire", () => {
     user.tenant_role = "director";
     render(<AffaireAssignment projectId="p1" />);
     expect(await screen.findByText("Emma Fictive")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: /Chargé d’affaires/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Chargé d'affaires/ }));
     expect(await screen.findByRole("table")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Affecter le chiffrage" })).toBeNull();
   });
@@ -126,7 +126,7 @@ describe("transmission d’une affaire", () => {
     user.tenant_role = "engineer";
     render(<><AffairesEmptyState emptyVariant="no-data" /><AffaireAssignment projectId="p1" /></>);
     expect(screen.getByText("Aucune affaire ne vous est affectée")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: /Chargé d’affaires.*Jean Fictif/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Chargé d'affaires.*Jean Fictif/ }));
     expect(await screen.findByRole("table")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Affecter le chiffrage" })).toBeNull();
     expect(read).not.toHaveBeenCalled();
@@ -158,7 +158,7 @@ describe("transmission d’une affaire", () => {
     };
     render(<RiskPortfolioDashboard cards={[card]} />);
     // Nothing in a column of the page: said once by the title, in the words of the row.
-    expect(screen.getByText("Risques non évalués · dates de remise à renseigner · couverture DPGF à vérifier")).toBeVisible();
+    expect(screen.getByText("Risques non évalués - dates de remise à renseigner - couverture DPGF à vérifier")).toBeVisible();
     expect(screen.getByRole("link", { name: "Vérifier la remise" })).toHaveAttribute("href", "/dashboard/affaires/p1?view=submission");
     expect(screen.queryByText(/0\/100/)).toBeNull();
     expect(screen.queryByText("Date de remise")).toBeNull();
@@ -173,7 +173,7 @@ describe("transmission d’une affaire", () => {
     expect(screen.getByText("À vérifier")).toBeVisible();
     expect(screen.getByText(/22 janv. 2027/)).toBeVisible();
     expect(screen.getByText("Risque non évalué")).toBeVisible();
-    expect(screen.getByText("Risque critique · 82/100")).toBeVisible();
+    expect(screen.getByText("Risque critique - 82/100")).toBeVisible();
   });
 
   it("assigns a file from its « … » menu, for those who may assign only", async () => {
@@ -200,10 +200,10 @@ describe("transmission d’une affaire", () => {
       exceptionCount: 0, latestJobId: null, cycleId: null, reviewerState: null, lotLabels: [], alerts: [],
     } satisfies DirectionPortfolioCard;
     const { rerender } = render(<RiskPortfolioDashboard cards={[card]} />);
-    expect(screen.getByText("196 prix d’achat manquants")).toBeVisible();
+    expect(screen.getByText("196 prix d'achat manquants")).toBeVisible();
     expect(screen.queryByText(/100.*%/)).toBeNull();
     rerender(<RiskPortfolioDashboard cards={[{ ...card, marginBp: 2_310, missingPrices: 0 }]} />);
-    expect(screen.queryByText(/prix d’achat/)).toBeNull();
+    expect(screen.queryByText(/prix d'achat/)).toBeNull();
     expect(screen.getByText(/23,1.*%/)).toBeVisible();
   });
 });

@@ -440,7 +440,7 @@ armyTest("DPGFZONE01 lit, corrige et approuve une zone scannée depuis le fichie
   expect(await projectDpgfImports(ui, ids.projectId)).toEqual([]);
   await review.dialog.getByRole("button", "Valider cette zone", exact).click();
   await expect(review.dialog).toBeHidden();
-  await expect(screen.getByText(`Zone validée · page ${ZONE_PAGE} · scan`, exact)).toBeVisible();
+  await expect(screen.getByText(`Zone validée - page ${ZONE_PAGE} - scan`, exact)).toBeVisible();
   await expect(approve).toBeEnabled();
   expect(await projectDpgfImports(ui, ids.projectId)).toEqual([]);
   await approve.click();
@@ -520,7 +520,7 @@ armyTest("DPGFZONE03 approuve une zone scannée depuis Imports sans l’associer
   const screenshot = await app.screenshot("dpgf-zone-imports-generique");
   await review.dialog.getByRole("button", "Valider cette zone", exact).click();
   await expect(review.dialog).toBeHidden();
-  await expect(screen.getByText(`Zone validée · page ${ZONE_PAGE} · scan`, exact)).toBeVisible();
+  await expect(screen.getByText(`Zone validée - page ${ZONE_PAGE} - scan`, exact)).toBeVisible();
   expect(await matchingImports()).toEqual([]);
   await approve.click();
 

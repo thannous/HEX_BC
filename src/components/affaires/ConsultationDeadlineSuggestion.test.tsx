@@ -42,7 +42,7 @@ it("propose la page de remise en édition, ne remplit le champ qu'au clic et ne 
     const choose = await form.findByRole("button", { name: /Reprendre le 22/ });
     expect(openPlanPdf).toHaveBeenCalledExactlyOnceWith("/api/affaires/projet/intake/files/rc-1/preview");
     expect(destroy).toHaveBeenCalledTimes(1);
-    expect(form.getByRole("link", { name: /Règlement.pdf · p. 2/ })).toHaveAttribute("href", "/api/affaires/projet/intake/files/rc-1/preview#page=2");
+    expect(form.getByRole("link", { name: /Règlement.pdf - p. 2/ })).toHaveAttribute("href", "/api/affaires/projet/intake/files/rc-1/preview#page=2");
     const input = form.getByLabelText(/Remise de l'offre/);
     expect(input).toHaveValue("");
     fireEvent.click(choose);

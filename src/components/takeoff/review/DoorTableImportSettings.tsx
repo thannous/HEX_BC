@@ -90,7 +90,7 @@ export function DoorTableImportSettings({ kind, choices, busy, onApply }: {
           </fieldset>
         );
       })}
-      <Button size="sm" variant="outline" type="button" disabled={busy} onClick={apply}>Appliquer à l’import</Button>
+      <Button size="sm" variant="outline" type="button" disabled={busy} onClick={apply}>Appliquer à l&apos;import</Button>
       {error && <p role="alert">Sélectionnez au moins une feuille.</p>}
     </Disclosure>
   );

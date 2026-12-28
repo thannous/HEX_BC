@@ -67,7 +67,7 @@ function sameView(first: AssistantMaterialDraftView, second: AssistantMaterialDr
     && first.lines.every((line, index) => line.id === second.lines[index].id && line.productType === second.lines[index].productType);
 }
 
-const NOTHING = "Rien n’a changé : ";
+const NOTHING = "Rien n'a changé : ";
 
 function dayOf(date: string | null) {
   return date ? date.split("-").reverse().join("/") : "sans date";
@@ -89,7 +89,7 @@ export function applyMaterialCorrection(kept: KeptDraft, correction: AssistantMa
   });
   if (correction.projectId !== card.projectId || correction.seen.id !== card.id) return refuse("cette correction visait un brouillon remplacé depuis.");
   if (card.saved || kept.saved) return refuse("ce brouillon est déjà enregistré.");
-  if (card.pending || kept.attempt) return refuse("un enregistrement de ce brouillon est en cours ou attend. Retrouvez la demande ou abandonnez l’enregistrement d’abord.");
+  if (card.pending || kept.attempt) return refuse("un enregistrement de ce brouillon est en cours ou attend. Retrouvez la demande ou abandonnez l'enregistrement d'abord.");
   if (!sameView(draftView(card.id, kept.form), correction.seen)) return refuse("le brouillon a changé depuis la demande. Redites la correction.");
   const rank = (lineId: number) => kept.form.rows.findIndex(({ id }) => id === lineId) + 1;
   const aimed = correction.operations.flatMap((operation) => operation.type === "add" ? [] : [operation.lineId]);
@@ -170,7 +170,7 @@ export function applyMaterialCorrection(kept: KeptDraft, correction: AssistantMa
     form.technicianId = correction.technicianId;
     said.push("technicien changé");
   }
-  const message = `Correction appliquée — ${said.join(" · ")}.`
+  const message = `Correction appliquée - ${said.join(" - ")}.`
     + (toCheck ? " Une valeur dite ne se retrouve pas en chiffres dans la demande : à vérifier." : "");
   return { kept: { ...kept, form, nextId, corrections, correction: { message, modified, added, applied: true } }, applied: true };
 }

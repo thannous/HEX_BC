@@ -66,7 +66,7 @@ function DeadlineFromPdf({ url, fileName, onChoose }: {
       </Button>
     ) : proposal === undefined ? "Lecture du règlement…" : "Date à vérifier dans le règlement"}
     <a href={proposal ? url + "#page=" + proposal.page : url} target="_blank" rel="noopener noreferrer"
-      className="wrap-anywhere underline">{fileName}{proposal && ` · p. ${proposal.page}`} ↗</a>
+      className="wrap-anywhere underline">{fileName}{proposal && ` - p. ${proposal.page}`} ↗</a>
   </div>;
 }
 

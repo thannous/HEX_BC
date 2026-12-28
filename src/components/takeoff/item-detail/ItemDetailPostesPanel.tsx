@@ -92,7 +92,7 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
         // A hint is read whole: it wraps between its keys at any column width, never inside one, never cut.
         <p className="typo-meta m-0 min-w-0 normal-case">
           {keys.map((key, index) => (
-            <Fragment key={key}>{index > 0 ? " · " : null}<span className="whitespace-nowrap">{key}</span></Fragment>
+            <Fragment key={key}>{index > 0 ? " - " : null}<span className="whitespace-nowrap">{key}</span></Fragment>
           ))}
         </p>
       )}>
@@ -107,14 +107,14 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
           aria-activedescendant={selected ? `poste-detail-${itemId}` : undefined} className={styles.postes}>
           {rows.map((row) => (
             <li key={row.itemId} id={`poste-detail-${row.itemId}`} role="option" aria-selected={row.itemId === itemId}
-              title={`${row.label} · ${row.state}${row.manual ? " · ajouté à la main" : ""}${row.plans && row.plans > 1
-                ? ` · ${uiFill(uiText("total de {count} plans"), { count: row.plans })}` : ""}`}
+              title={`${row.label} - ${row.state}${row.manual ? " - ajouté à la main" : ""}${row.plans && row.plans > 1
+                ? ` - ${uiFill(uiText("total de {count} plans"), { count: row.plans })}` : ""}`}
               onClick={() => { if (row.itemId !== itemId) onOpen(row.itemId); list.current?.focus(); }}
               className={cn(workspaceContent.row, styles.posteRow, styles.twoLines, row.itemId === itemId && workspaceContent.rowSelected)}>
               <span className={cn(styles.label, "font-medium text-foreground")}>{row.label}</span>
               <span className="sr-only">{row.state}</span>
               <span className="flex flex-col items-end text-end">
-                <span className="typo-data">{row.quantity ?? "—"}</span>
+                <span className="typo-data">{row.quantity ?? "-"}</span>
                 {row.manual ? <span className="typo-meta" data-testid="poste-ajoute-a-la-main">à la main</span> : null}
                 {row.plans && row.plans > 1 ? <span className="typo-meta"><UiText value="{count} plans" values={{ count: row.plans }} /></span> : null}
               </span>

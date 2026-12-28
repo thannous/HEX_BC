@@ -271,13 +271,13 @@ export function LaunchMetreDialog({
     <div aria-live="polite" className="flex max-w-lg flex-col items-start gap-4 rounded-card border border-border bg-surface p-6">
       <StateSign kind={launchAlreadyRunning ? "proposed" : "validated"} className="size-6" />
       <h3 className="text-lg font-semibold text-foreground">
-        {launchAlreadyRunning ? "Une analyse de l’affaire est déjà en cours"
+        {launchAlreadyRunning ? "Une analyse de l'affaire est déjà en cours"
           : launchExistingAnalysis ? "Analyse existante retrouvée" : "Analyse transmise au traitement"}
       </h3>
       <p className="text-sm text-muted-foreground">
-        Sans devis : la destination se choisit à l’envoi
-        {launchPlanFileCount !== null ? ` · ${launchPlanFileCount} plan${launchPlanFileCount > 1 ? "s" : ""}.` : "."}
-        {launchAlreadyRunning ? " Aucune autre analyse n’a été lancée." : null}
+        Sans devis : la destination se choisit à l&apos;envoi
+        {launchPlanFileCount !== null ? ` - ${launchPlanFileCount} plan${launchPlanFileCount > 1 ? "s" : ""}.` : "."}
+        {launchAlreadyRunning ? " Aucune autre analyse n'a été lancée." : null}
       </p>
       {launchTracking}
       <div className="flex flex-wrap items-center gap-2">
@@ -336,11 +336,11 @@ export function LaunchMetreDialog({
                 memberPlanSetChoiceRef.current = { linkPlanSetId, planSetId: next };
                 setSelectedPlanSetId(next);
               })
-                .catch((cause) => setErrorMessage(cause instanceof TakeoffActionError ? cause.message : "Impossible d’enregistrer les options du métré."));
+                .catch((cause) => setErrorMessage(cause instanceof TakeoffActionError ? cause.message : "Impossible d'enregistrer les options du métré."));
             }} disabled={pageNavigating || isSubmitting}>
-              {planSetOptions.map((option) => <option key={option.id} value={option.id} disabled={option.fileCount === 0}>{option.name} — {option.fileCount} fichier{option.fileCount > 1 ? "s" : ""}{option.fileCount === 0 ? " · vide" : ""}</option>)}
+              {planSetOptions.map((option) => <option key={option.id} value={option.id} disabled={option.fileCount === 0}>{option.name} - {option.fileCount} fichier{option.fileCount > 1 ? "s" : ""}{option.fileCount === 0 ? " - vide" : ""}</option>)}
             </NativeSelect>
-            {planSetsLoadError && <Alert variant="warning"><AlertDescription>La liste complète des jeux n’a pas pu être actualisée. <button type="button" className="underline" onClick={() => void reloadPlanSets()}>Réessayer</button></AlertDescription></Alert>}
+            {planSetsLoadError && <Alert variant="warning"><AlertDescription>La liste complète des jeux n&apos;a pas pu être actualisée. <button type="button" className="underline" onClick={() => void reloadPlanSets()}>Réessayer</button></AlertDescription></Alert>}
           </div>}
         />
       ) : <div className="space-y-4 py-4 text-center"><p className="text-sm text-muted-foreground">Aucun plan exploitable dans cette affaire.</p><Link href={`/dashboard/affaires/${projectId}/plans`} className={buttonVariants({ variant: "outline" })}>Voir les plans</Link>{planSetsLoadError && <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => void reloadPlanSets()}>Réessayer</button>}</div>}
@@ -348,7 +348,7 @@ export function LaunchMetreDialog({
         <section aria-label="Plans à relire" className="space-y-4 rounded-control border p-4">
           <p className="text-sm"><TakeoffReasonText message={describeTakeoffRelaunchChoice(planChoice.choice)} /></p>
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Choisissez les plans de l’analyse à relire</legend>
+            <legend className="text-sm font-medium">Choisissez les plans de l&apos;analyse à relire</legend>
             {planChoice.choice.remaining.map((plan) => (
               <label key={plan.id} className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={chosenPlans.has(plan.id)} disabled={pageNavigating || isSubmitting}
@@ -373,7 +373,7 @@ export function LaunchMetreDialog({
       {otherTabCommand && (
         <Alert variant="warning">
           <AlertDescription>
-            {otherTabCommand.planReading ? <>Une lecture de plan n’est pas confirmée. Rouvrez ce plan dans les{" "}
+            {otherTabCommand.planReading ? <>Une lecture de plan n&apos;est pas confirmée. Rouvrez ce plan dans les{" "}
               <Link className="underline" href={`/dashboard/affaires/${projectId}/takeoff`}>Métrés</Link>.</> : <>
             Un lancement envoyé depuis un autre onglet attend encore sa réponse. Mettez-le de côté,
             puis confirmez les plans que vous souhaitez lancer.

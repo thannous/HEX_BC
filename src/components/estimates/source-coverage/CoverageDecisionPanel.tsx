@@ -41,14 +41,14 @@ export function CoverageDecisionPanel({ requirement, proposedTreatment = null, p
     const decision = coverageDecisionInputSchema.safeParse({ treatment, reason: reason.trim(), otherLot: otherLot.trim() || null, uncertainty: uncertainty.trim() || null, completeness: requirement.completeness });
     if (!decision.success) { setError(decision.error.issues[0]?.message ?? "Vérifiez la décision."); return; }
     if (treatment === "other_lot" && !decision.data.otherLot) { setError("Nommez le lot destinataire."); return; }
-    if (treatment === "provisional" && !decision.data.uncertainty) { setError("Décrivez l’incertitude restante."); return; }
+    if (treatment === "provisional" && !decision.data.uncertainty) { setError("Décrivez l'incertitude restante."); return; }
     setError(null);
     onDecide({ requirementId: requirement.id, expectedRequirementRevision: preview.requirementRevision, expectedReferenceRevision: preview.referenceRevision,
       expectedContentRevision: preview.contentRevision, reviewedFingerprint: preview.reviewedFingerprint, operationKey: crypto.randomUUID(), decision: decision.data });
   }
   return <section aria-label="Décision de couverture" className="space-y-4 border-t border-border pt-6">
     <h3 className="font-semibold">Décider du traitement</h3>
-    <p className="text-sm">Traitement enregistré : <strong>{treatmentLabels[requirement.treatment]}</strong> · {unavailable ? "validité à la dernière lecture" : "validité"} : <strong>{validityLabels[requirement.validity]}</strong></p>
+    <p className="text-sm">Traitement enregistré : <strong>{treatmentLabels[requirement.treatment]}</strong> - {unavailable ? "validité à la dernière lecture" : "validité"} : <strong>{validityLabels[requirement.validity]}</strong></p>
     {requirement.reasons.length ? <ul className="list-disc space-y-1 pl-6 text-sm text-warning">{requirement.reasons.map((value, index) => <li key={index}>{value}</li>)}</ul> : null}
     {last ? <Disclosure label="Faits de la dernière décision" count={sourceReferenceDate(last.occurredAt)}><CoverageDecisionEvidence decision={last} /></Disclosure> : null}
     <fieldset disabled={disabled || dirty} className="space-y-4"><legend className="sr-only">Nouveau traitement</legend>
@@ -62,10 +62,10 @@ export function CoverageDecisionPanel({ requirement, proposedTreatment = null, p
     {preview ? <section aria-label="Aperçu de la décision" className="space-y-4 rounded-control border border-border p-4">
       <h4 className="font-semibold">Faits à examiner</h4>
       <p className="text-sm">{preview.facts.prescription}</p><p className="text-sm">{preview.facts.expectedService}</p>
-      {preview.facts.citations.map((citation) => <blockquote key={citation.id} className="border-l-2 border-border pl-4 text-sm">Page {citation.page}{citation.folio ? ` · folio ${citation.folio}` : ""} : {citation.excerpt}</blockquote>)}
+      {preview.facts.citations.map((citation) => <blockquote key={citation.id} className="border-l-2 border-border pl-4 text-sm">Page {citation.page}{citation.folio ? ` - folio ${citation.folio}` : ""} : {citation.excerpt}</blockquote>)}
       {preview.facts.targets.map((target) => <div key={target.linkId}>{target.fact ? <CoverageFact fact={target.fact} /> : <p className="text-sm text-warning">{target.reason ?? "Cible indisponible"}</p>}</div>)}
       {blockingReasons.length ? <Alert variant="warning"><ul className="list-disc pl-6">{blockingReasons.map((value, index) => <li key={index}>{value}</li>)}</ul></Alert> : null}
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={disabled || dirty} checked={acknowledged === preview.reviewedFingerprint} onChange={(event) => setAcknowledged(event.target.checked ? preview.reviewedFingerprint : null)} /><span>J’ai examiné les faits et le traitement proposé</span></label>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={disabled || dirty} checked={acknowledged === preview.reviewedFingerprint} onChange={(event) => setAcknowledged(event.target.checked ? preview.reviewedFingerprint : null)} /><span>J&apos;ai examiné les faits et le traitement proposé</span></label>
     </section> : null}
     {error ? <Alert variant="danger">{error}</Alert> : null}
     <Button type="button" disabled={disabled || dirty || !reason.trim() || !preview || acknowledged !== preview.reviewedFingerprint || blockingReasons.length > 0} onClick={decide}>Confirmer le traitement</Button>

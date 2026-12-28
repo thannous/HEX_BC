@@ -86,7 +86,7 @@ it("offers one document list and keeps the register accessible in the expandable
   show(files, true, null, vi.fn(), undefined, vi.fn(), <div>Les pièces et leur aperçu</div>);
   expect(screen.getByText("Les pièces et leur aperçu")).toBeVisible();
   expect(screen.queryByText(/Voir les 11 pièces/)).toBeNull();
-  const brief = screen.getByRole("button", { name: /Brief de l’affaire/ });
+  const brief = screen.getByRole("button", { name: /Brief de l'affaire/ });
   expect(brief).toHaveAttribute("aria-expanded", "false");
   await userEvent.click(brief);
   expect(screen.getByRole("button", { name: /Ouvrir le registre/ })).toBeVisible();

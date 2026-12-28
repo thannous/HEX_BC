@@ -55,7 +55,7 @@ export function VerticalExportMenu({
       const data = reperage ?? unwrapTakeoffActionResult(await loadReperage(projectId));
       if (!data) throw new VerticalExportError("Le repérage est temporairement indisponible.");
       if (data.register_revision !== revision || data.stack_revision !== stackRevision)
-        throw new VerticalExportError("Les niveaux ou la rubrique ont changé. Rechargez la page avant d’exporter.");
+        throw new VerticalExportError("Les niveaux ou la rubrique ont changé. Rechargez la page avant d'exporter.");
       const stored = unwrapTakeoffActionResult(await loadTakeoffVerticalRegisterAction(projectId));
       const model = buildVerticalExport(data, stored, building);
       const now = new Date();

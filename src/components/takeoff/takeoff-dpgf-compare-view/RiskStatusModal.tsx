@@ -55,7 +55,7 @@ export function RiskStatusModal({
               {riskActionTarget?.causeLabel ?? "Signal"}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {riskActionTarget?.scopeLabel ?? "Périmètre inconnu"} ·{" "}
+              {riskActionTarget?.scopeLabel ?? "Périmètre inconnu"} -{" "}
               {riskActionTarget ? RISK_STATUS_LABELS[riskActionTarget.status] : "Statut"}
             </p>
           </div>
@@ -67,7 +67,7 @@ export function RiskStatusModal({
               autoComplete="off"
               className="min-h-[140px] py-4"
               value={riskReviewNote}
-              placeholder="Distinguer le fait observé, l’hypothèse retenue et la raison de l’arbitrage humain."
+              placeholder="Distinguer le fait observé, l'hypothèse retenue et la raison de l'arbitrage humain."
               onChange={(event) => onRiskReviewNoteChange(event.target.value)}
               maxLength={2000}
               aria-required="true"

@@ -18,10 +18,10 @@ import type { TakeoffRuleId } from "@/lib/takeoff/rules/types";
 const OVERLAP_RULES: ReadonlySet<TakeoffRuleId> = new Set(["zone_overlap", "room_overlap"]);
 
 export const FORCE_MESSAGES = {
-  overrideReasons: `Chaque ligne forcée exige un motif codé qui s’applique à elle et une justification de ${ACCEPTANCE_NOTE.min} `
+  overrideReasons: `Chaque ligne forcée exige un motif codé qui s'applique à elle et une justification de ${ACCEPTANCE_NOTE.min} `
     + `à ${ACCEPTANCE_NOTE.max} caractères.`,
-  falsePositive: "Un faux positif désigne une règle dont l’échec bloque la ligne, sur des résultats à jour.",
-  falsePositiveRules: "Désignez, une fois chacune, la ou les règles fautives parmi celles dont l’échec bloque la ligne.",
+  falsePositive: "Un faux positif désigne une règle dont l'échec bloque la ligne, sur des résultats à jour.",
+  falsePositiveRules: "Désignez, une fois chacune, la ou les règles fautives parmi celles dont l'échec bloque la ligne.",
   falsePositiveRulesForbidden: "La règle fautive ne se désigne que pour un faux positif de règle.",
   duplicateResolved: "Un doublon résolu suppose un doublon ou un chevauchement qui bloque la ligne, sur des résultats à jour.",
   equippedArea: "Saisissez et justifiez la surface réellement équipée avant de reporter ce plancher chauffant.",

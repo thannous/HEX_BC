@@ -8,14 +8,14 @@ import { plural } from "@/lib/text/plural";
 type SendContext = NonNullable<TakeoffReviewContext["send_context"]>;
 
 /** The mark of a line sent whose plan's comparison changed since the send (lot 3, migration C). */
-export const SEND_CONTEXT_CHANGED_LABEL = "Contexte modifié depuis l’envoi : à revoir";
+export const SEND_CONTEXT_CHANGED_LABEL = "Contexte modifié depuis l'envoi : à revoir";
 
 // One wording per reason: « relu » only when a reading of that plan happened (fix round 3, point 5).
 const CHANGE_LABELS: Record<SendContext["changes"][number]["reason"], (plan: string) => string> = {
   peer_changed: (plan) => `les lignes de ${plan}, avec lesquelles ce plan a été comparé, ont changé`,
   peer_read_again: (plan) => `${plan}, avec lequel ce plan a été comparé, a été relu depuis`,
-  peer_removed: (plan) => `la lecture de ${plan} avec laquelle ce plan a été comparé n’existe plus`,
-  peer_appeared: (plan) => `${plan} a été lu pendant l’envoi de ce plan, sans lui être comparé`,
+  peer_removed: (plan) => `la lecture de ${plan} avec laquelle ce plan a été comparé n'existe plus`,
+  peer_appeared: (plan) => `${plan} a été lu pendant l'envoi de ce plan, sans lui être comparé`,
   location_changed: (plan) => `la localisation de ${plan} a été corrigée`,
   copy_changed: (plan) => `la copie de ${plan} dans le dossier a changé (remplacée, écartée ou réservée pour suppression)`,
 };
@@ -49,9 +49,9 @@ export function TakeoffSendContextNotice({ context, items, className, headingLev
         <p className="text-foreground-secondary">
           {plural(
             context.item_ids.length, "ligne envoyée est concernée", "lignes envoyées sont concernées")}.{" "}
-          {context.item_ids.length > 1 ? "Elles restent telles qu’envoyées." : "Elle reste telle qu’envoyée."}
+          {context.item_ids.length > 1 ? "Elles restent telles qu'envoyées." : "Elle reste telle qu'envoyée."}
         </p>
-        <ul aria-label="Changements depuis l’envoi" className="list-disc space-y-1 pl-6 text-muted-foreground">
+        <ul aria-label="Changements depuis l'envoi" className="list-disc space-y-1 pl-6 text-muted-foreground">
           {context.changes.map((change) => (
             <li key={`${change.reason}-${change.plan_name ?? ""}`}>
               {CHANGE_LABELS[change.reason](change.plan_name ? `« ${change.plan_name} »` : "un plan sans nom")}

@@ -206,10 +206,10 @@ describe("« Réseaux à nommer » : the question shown", () => {
     // What the reading measured waits as well: no tap picks it instead of a question's strokes.
     expect(screen.queryByRole("button", { name: /^Réseau EF/ })).toBeNull();
 
-    expect(screen.getByText("Page 1 · 1 sur 3")).toBeVisible();
+    expect(screen.getByText("Page 1 - 1 sur 3")).toBeVisible();
     fireEvent.click(button("Feuille suivante"));
     await waitFor(() => expect(page()).toBe(sheetId(2)));
-    expect(screen.getByText("Page 2 · 2 sur 3")).toBeVisible();
+    expect(screen.getByText("Page 2 - 2 sur 3")).toBeVisible();
     expect(await shown("Magenta tireté")).toBeVisible();
     // Folded, the plan is back on the line's sheet, and the focus on the way in.
     button("Revenir aux lignes").focus();
@@ -223,7 +223,7 @@ describe("« Réseaux à nommer » : the question shown", () => {
   it("offers three networks alike, none chosen, focused nor set apart: Enter answers nothing", async () => {
     show();
     await asked("Magenta tireté");
-    const offered = ["EU — Eaux usées", "EV — Eaux vannes", "EP — Eaux pluviales"].map((name) => button(name));
+    const offered = ["EU - Eaux usées", "EV - Eaux vannes", "EP - Eaux pluviales"].map((name) => button(name));
     expect(new Set(offered.map((element) => `${element.className} ${element.getAttribute("data-variant")}`)).size).toBe(1);
     for (const element of [...offered, button("Ne pas compter"), button("Autre réseau")]) {
       expect(element).not.toHaveFocus();
@@ -272,7 +272,7 @@ describe("« Réseaux à nommer » : the question shown", () => {
     show();
     await asked("Magenta tireté");
     await waitFor(() => expect(page()).toBe(sheetId(3)));
-    expect(screen.getByText("Page 3 · 3 sur 3")).toBeVisible();
+    expect(screen.getByText("Page 3 - 3 sur 3")).toBeVisible();
     expect(screen.getByText("3 étiquettes EP le long de ces traits (page 3)")).toBeVisible();
     expect(screen.getByText("Même couleur que EP dans la légende")).toBeVisible();
     // The member turned the sheet: « Montrer ces traits » stays on theirs.
@@ -303,10 +303,10 @@ describe("« Réseaux à nommer » : the question shown", () => {
     show();
     await shown("Magenta tireté");
     expect(await screen.findByText("Chargement des traits…")).toBeVisible();
-    for (const name of ["EU — Eaux usées", "Autre réseau", "Ne pas compter"]) expect(button(name)).toBeDisabled();
+    for (const name of ["EU - Eaux usées", "Autre réseau", "Ne pas compter"]) expect(button(name)).toBeDisabled();
     await act(async () => drawn());
     expect(await screen.findByText("Traits non chargés.")).toBeVisible();
-    expect(button("EU — Eaux usées")).toBeEnabled();
+    expect(button("EU - Eaux usées")).toBeEnabled();
   });
 });
 
@@ -315,9 +315,9 @@ describe("« Réseaux à nommer » : an answer", () => {
     show();
     await asked("Magenta tireté");
     atOnce();
-    fireEvent.click(button("EU — Eaux usées"));
+    fireEvent.click(button("EU - Eaux usées"));
     // While it is sent nothing says it is kept, and nothing else answers.
-    expect(button("EV — Eaux vannes")).toBeDisabled();
+    expect(button("EV - Eaux vannes")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
     expect(await shown("Vert")).toHaveFocus();
     await waitFor(() => expect(button("Ne pas compter")).toBeEnabled());
@@ -342,7 +342,7 @@ describe("« Réseaux à nommer » : an answer", () => {
   it("takes the last answer back as it was given, whatever the list holds since", async () => {
     show();
     await asked("Magenta tireté");
-    fireEvent.click(button("EU — Eaux usées"));
+    fireEvent.click(button("EU - Eaux usées"));
     await shown("Vert");
     // Another member's change moved the list on: an answer given elsewhere puts it on the screen.
     state = { ...state, answered: state.answered.filter(({ answer }) => answer !== "EU") };
@@ -376,7 +376,7 @@ describe("« Réseaux à nommer » : an answer", () => {
     await asked("Magenta tireté");
     expect(screen.getByText("Sauf page 2")).toBeVisible();
     expect(screen.getByRole("group", { name: "Réponse pour 2 feuilles" })).toHaveAccessibleDescription("Sauf page 2");
-    fireEvent.click(button("EU — Eaux usées"));
+    fireEvent.click(button("EU - Eaux usées"));
     await waitFor(() => expect(sent).toEqual([{ answer: "EU", seen: null, targets: on(MAGENTA, 1, 3) }]));
     expect(await screen.findByRole("group", { name: "Réponse pour 1 feuille" })).toBeVisible();
     expect(await shown("Magenta tireté")).toBeVisible();
@@ -415,7 +415,7 @@ describe("« Réseaux à nommer » : an answer", () => {
     fireEvent.click(button("Annuler la réponse"));
     await waitFor(() => expect(sent[1]).toEqual({ answer: null, seen: "autre", targets: on(MAGENTA, 1, 2, 3) }));
     await waitFor(() => expect(tab("À nommer 2")).toHaveAttribute("aria-selected", "true"));
-    expect(button("EU — Eaux usées")).toBeVisible();
+    expect(button("EU - Eaux usées")).toBeVisible();
     // Taken back by mistake: put back as it was.
     later();
     fireEvent.click(button("Rétablir"));
@@ -432,7 +432,7 @@ describe("« Réseaux à nommer » : an answer", () => {
     fireEvent.click(button("Choisir un réseau"));
     fireEvent.click(await screen.findByRole("button", { name: "GAZ Gaz" }));
     await waitFor(() => expect(sent).toEqual([{ answer: "GAZ", seen: "autre", targets: on(BLUE, 3) }]));
-    expect(await shown("GAZ — Gaz Bleu calque LOT_DIVERS")).toBeVisible();
+    expect(await shown("GAZ - Gaz Bleu calque LOT_DIVERS")).toBeVisible();
     expect(button("Annuler la réponse")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
   });
@@ -442,7 +442,7 @@ describe("« Réseaux à nommer » : what is left to do with the answers", () =>
   it("is told in « Répondues »: how many wait for a new reading of the plan, and the way to it", async () => {
     show();
     await asked("Magenta tireté");
-    fireEvent.click(button("EU — Eaux usées"));
+    fireEvent.click(button("EU - Eaux usées"));
     await shown("Vert");
     fireEvent.click(tab("Répondues 2"));
     // Said before the member follows it: this way leads to another reading, at its price.
@@ -453,7 +453,7 @@ describe("« Réseaux à nommer » : what is left to do with the answers", () =>
   it("is the length to take in the items, for a plan read against their list", async () => {
     show(true, POSTS);
     await asked("Magenta tireté");
-    fireEvent.click(button("EU — Eaux usées"));
+    fireEvent.click(button("EU - Eaux usées"));
     await shown("Vert");
     fireEvent.click(tab("Répondues 2"));
     // « Ne pas compter » leaves no length to take.
@@ -499,18 +499,18 @@ describe("« Réseaux à nommer » : what is left to do with the answers", () =>
 });
 
 describe("« Réseaux à nommer » : an answer that fails", () => {
-  it.each([["a cut line", "cut" as const, /La réponse n’est pas enregistrée/], ["a failure", { status: 500, message: "Panne fictive." }, /Panne fictive/]])(
+  it.each([["a cut line", "cut" as const, /La réponse n'est pas enregistrée/], ["a failure", { status: 500, message: "Panne fictive." }, /Panne fictive/]])(
     "keeps the question open after %s, says nothing is kept and sends the same answer again", async (_name, refusal, sentence) => {
       refusals = [refusal];
       show();
       await asked("Magenta tireté");
-      fireEvent.click(button("EU — Eaux usées"));
+      fireEvent.click(button("EU - Eaux usées"));
       expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
       expect(await shown("Magenta tireté")).toBeVisible();
       expect(tab("À nommer 2")).toBeVisible();
       expect(screen.queryByText(/enregistré pour/)).toBeNull();
       expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
-      expect(button("EU — Eaux usées")).toBeEnabled();
+      expect(button("EU - Eaux usées")).toBeEnabled();
       // Another question looked at, the failure stays with its own, marked in the list.
       fireEvent.click(button("Vert"));
       await shown("Vert");
@@ -527,12 +527,12 @@ describe("« Réseaux à nommer » : an answer that fails", () => {
     refusals = [{ status: 409, message: "Un autre membre a répondu entre-temps." }];
     show();
     await asked("Magenta tireté");
-    fireEvent.click(button("EU — Eaux usées"));
+    fireEvent.click(button("EU - Eaux usées"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Un autre membre a répondu entre-temps.");
     expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
     state = answered(LIST, { answer: "EV", seen: null, targets: on(MAGENTA, 1, 2, 3) });
     fireEvent.click(button("Recharger"));
-    expect(await shown("EV — Eaux vannes Magenta tireté")).toBeVisible();
+    expect(await shown("EV - Eaux vannes Magenta tireté")).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(tab("Répondues 2")).toHaveAttribute("aria-selected", "true");
   });
@@ -560,16 +560,16 @@ describe("« Réseaux à nommer » : what is set aside, read only, nothing left"
     // Labels already name these strokes one by one: an answer would not count.
     tap(0.5, 0.95);
     await shown("Noir");
-    expect(screen.queryByRole("button", { name: "EF — Eau froide" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "EF - Eau froide" })).toBeNull();
     // The question the taps left is one touch away.
     expect(button("Revenir à Magenta tireté")).toBeVisible();
     tap(0.5, 0.6);
     await shown("Gris");
-    await waitFor(() => expect(button("EF — Eau froide")).toBeEnabled());
-    fireEvent.click(button("EF — Eau froide"));
+    await waitFor(() => expect(button("EF - Eau froide")).toBeEnabled());
+    fireEvent.click(button("EF - Eau froide"));
     await waitFor(() => expect(sent).toEqual([{ answer: "EF", seen: null, targets: on(GREY, 1) }]));
     // The strokes the member caught stay shown, now answered.
-    expect(await shown("EF — Eau froide Gris")).toBeVisible();
+    expect(await shown("EF - Eau froide Gris")).toBeVisible();
     fireEvent.click(button("Revenir à Magenta tireté"));
     expect(await shown("Magenta tireté")).toBeVisible();
     expect(tab("À nommer 2")).toHaveAttribute("aria-selected", "true");
@@ -590,7 +590,7 @@ describe("« Réseaux à nommer » : what is set aside, read only, nothing left"
     await shown("Existant ou hors lot Marron calque EU HORS PROJET");
     await waitFor(() => expect(button("Compter en EU")).toBeEnabled());
     // Not counted already: nothing to refuse, and no list of networks where the plan names one.
-    for (const name of ["Ne pas compter", "EU — Eaux usées", "EF — Eau froide"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of ["Ne pas compter", "EU - Eaux usées", "EF - Eau froide"]) expect(screen.queryByRole("button", { name })).toBeNull();
     fireEvent.click(button("Compter en EU"));
     await waitFor(() => expect(sent).toEqual([{ answer: "EU", seen: null, targets: on("oc:L1", 1) }]));
   });
@@ -634,7 +634,7 @@ describe("« Réseaux à nommer » : what is set aside, read only, nothing left"
     state = { ...LIST, sheets: LIST.sheets.map((sheet) => ({ ...sheet, sorted: sheet.page === 1 })) };
     show();
     await shown("Magenta tireté");
-    expect(screen.getByText("2 feuilles n’ont pas été triées.")).toBeVisible();
+    expect(screen.getByText("2 feuilles n'ont pas été triées.")).toBeVisible();
   });
 
   it("has no panel, and holds nothing open, when there is nothing to show", async () => {
@@ -650,7 +650,7 @@ describe("« Réseaux à nommer » : what is set aside, read only, nothing left"
   it("ends on what is left to do: read the plan again while answers wait, else nothing", async () => {
     state = { ...LIST, questions: [] };
     const first = show();
-    expect(await shown("C’est répondu. Une nouvelle analyse du plan en tiendra compte.")).toBeVisible();
+    expect(await shown("C'est répondu. Une nouvelle analyse du plan en tiendra compte.")).toBeVisible();
     // Said once.
     fireEvent.click(tab("Répondues 1"));
     expect(screen.getAllByRole("link", { name: "Relire le plan" })).toHaveLength(1);
@@ -660,7 +660,7 @@ describe("« Réseaux à nommer » : what is set aside, read only, nothing left"
     state = answered(LIST, { answer: "EU", seen: null, targets: on(MAGENTA, 1, 2, 3) });
     state = { ...state, questions: [] };
     const second = show(true, POSTS);
-    expect(await shown("C’est répondu. Prenez ces longueurs dans les postes.")).toBeVisible();
+    expect(await shown("C'est répondu. Prenez ces longueurs dans les postes.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Ouvrir les postes" })).toHaveAttribute("href", POSTS);
     second.unmount();
     state = { ...LIST, questions: [], waiting: 0 };
@@ -722,10 +722,10 @@ describe("the way to the questions from another screen", () => {
     show(true, null, { aside: true, sheet: null });
     expect(await shown("Tracé écarté Gris")).toBeVisible();
     expect(tab("Écartés 2")).toHaveAttribute("aria-selected", "true");
-    await waitFor(() => expect(button("EF — Eau froide")).toBeEnabled());
+    await waitFor(() => expect(button("EF - Eau froide")).toBeEnabled());
     expect(lit()).toBe("Traits : Gris");
-    fireEvent.click(button("EF — Eau froide"));
-    expect(await shown("EF — Eau froide Gris")).toBeVisible();
+    fireEvent.click(button("EF - Eau froide"));
+    expect(await shown("EF - Eau froide Gris")).toBeVisible();
     expect(tab("À nommer 2")).toBeEnabled();
   });
 

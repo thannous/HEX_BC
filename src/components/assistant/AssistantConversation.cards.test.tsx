@@ -142,7 +142,7 @@ it("starts the pricing round from the chip when the page has one, and tells it w
   await user.click(within(actions).getByRole("button", { name: "12 lignes sans prix" }));
   expect(round.start).toHaveBeenCalledOnce();
   expect(interaction.estimateTools!.showMissingPrices).not.toHaveBeenCalled();
-  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Ligne suivante ?{Enter}");
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l'assistant" }), "Ligne suivante ?{Enter}");
   await waitFor(() => expect(ask).toHaveBeenCalled());
   expect(round.asked).toHaveBeenCalledOnce();
   // A spoken question tells it too (PR 973, Codex review).
@@ -180,8 +180,8 @@ it("shows each page action from what the page declared, and the selected line as
   const actions = screen.getByRole("group", { name: "Actions de la page" });
   expect(within(actions).getAllByRole("button").map((button) => button.textContent))
     .toEqual(["Expliquer ce calcul", "12 lignes sans prix", "3 exigences CCTP à arbitrer"]);
-  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
-  expect(screen.getByTestId("assistant-context-chip")).toHaveAttribute("title", "Ligne · Tube cuivre 42×1,5");
+  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne - Tube cuivre 42×1,5");
+  expect(screen.getByTestId("assistant-context-chip")).toHaveAttribute("title", "Ligne - Tube cuivre 42×1,5");
   await user.click(within(actions).getByRole("button", { name: "12 lignes sans prix" }));
   expect(interaction.estimateTools!.showMissingPrices).toHaveBeenCalledTimes(1);
   // The chip draws the requirements the page read as one card, without a model call; asking again replaces it.
@@ -330,7 +330,7 @@ it("keeps the cards asked before the editor names its affaire in the estimate's 
     .toEqual(["Calcul de la ligne Tube cuivre 42×1,5", "Exigence à arbitrer 1 / 3"]);
 
   // The label narrows or widens the next question, not the conversation: the cards stay.
-  for (const label of ["Ligne · Tube cuivre 42×1,5", "Ce devis", "Affaire"]) {
+  for (const label of ["Ligne - Tube cuivre 42×1,5", "Ce devis", "Affaire"]) {
     await user.click(await screen.findByRole("button", { name: "Retirer " + label + " du message" }));
   }
   expect(screen.queryByTestId("assistant-context-chip")).not.toBeInTheDocument();
@@ -343,7 +343,7 @@ it("draws the saved calculation of the selected line in the conversation without
   vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: detail });
   const interaction = base();
   render(<Panel interaction={interaction} />);
-  const draft = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  const draft = screen.getByRole("textbox", { name: "Votre message à l'assistant" });
   await user.type(draft, "Brouillon gardé");
 
   await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
@@ -374,9 +374,9 @@ it("reads what blocks the send at the click, once per gesture, and draws its car
   render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: 2 } } })} />);
   const actions = screen.getByRole("group", { name: "Actions de la page" });
   // Three actions in the row, nearest to the selection first: the send's check waits behind « +1 ».
-  expect(within(actions).queryByRole("button", { name: "Ce qui bloque l’envoi 2" })).not.toBeInTheDocument();
+  expect(within(actions).queryByRole("button", { name: "Ce qui bloque l'envoi 2" })).not.toBeInTheDocument();
   await user.click(within(actions).getByRole("button", { name: "1 autre action" }));
-  const chip = within(actions).getByRole("button", { name: "Ce qui bloque l’envoi 2" });
+  const chip = within(actions).getByRole("button", { name: "Ce qui bloque l'envoi 2" });
 
   await user.click(chip);
   await user.click(chip);
@@ -384,22 +384,22 @@ it("reads what blocks the send at the click, once per gesture, and draws its car
   expect(readEstimateSendBlockersFromPage).toHaveBeenCalledWith({ userId, tenantId }, versionId);
   expect(chip).toHaveAttribute("aria-busy", "true");
   expect(within(actions).getByRole("button", { name: "Expliquer ce calcul" })).toHaveAttribute("aria-disabled", "true");
-  expect(screen.getByText("Lecture du contrôle d’envoi…")).toBeVisible();
+  expect(screen.getByText("Lecture du contrôle d'envoi…")).toBeVisible();
 
   await act(async () => resolve({ ok: true, data: {
     draft: true, versionId, checkedAt: "2026-12-01T13:05:00.000Z", warnings: [],
     blocking: [{ key: "missing_price", label: "Prix manquant (contrôle)", description: "Une ligne sans prix.", severity: "blocking", count: 1,
       forcing: "admin", target: { kind: "lines", lines: [{ id: lineId, title: "Tube cuivre 42×1,5" }], more: 0 } }],
   } }));
-  const card = screen.getByRole("article", { name: "Contrôle d’envoi" });
-  expect(screen.getByRole("log", { name: "Conversation" })).toHaveTextContent("Qu’est-ce qui bloque l’envoi ?");
+  const card = screen.getByRole("article", { name: "Contrôle d'envoi" });
+  expect(screen.getByRole("log", { name: "Conversation" })).toHaveTextContent("Qu'est-ce qui bloque l'envoi ?");
   expect(within(card).getByRole("region", { name: "Bloquants (1)" })).toHaveTextContent("Prix manquant (contrôle)");
   expect(within(card).getByRole("link", { name: "Tube cuivre 42×1,5" })).toHaveAttribute("href", `${pathname}?focusItemId=${lineId}`);
   expect(chip).not.toHaveAttribute("aria-busy");
-  expect(sessionStorage.getItem(storageKey) ?? "").not.toMatch(/bloque l’envoi|Prix manquant/);
+  expect(sessionStorage.getItem(storageKey) ?? "").not.toMatch(/bloque l'envoi|Prix manquant/);
 
   await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled());
-  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Et ensuite ?{Enter}");
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l'assistant" }), "Et ensuite ?{Enter}");
   await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
   expect(JSON.parse(String(ask.mock.calls[0]![1].body)).history).toEqual([]);
 });
@@ -411,12 +411,12 @@ it("shows the send chip without a count until the editor has read the check, and
   const actions = screen.getByRole("group", { name: "Actions de la page" });
   await user.click(within(actions).getByRole("button", { name: "1 autre action" }));
   const chip = within(actions).getAllByRole("button").at(-2)!;
-  expect(chip).toHaveTextContent(/^Ce qui bloque l’envoi$/);
+  expect(chip).toHaveTextContent(/^Ce qui bloque l'envoi$/);
 
   // The preload could not be read: the click reads the check itself and says, in the conversation, that it failed.
   await user.click(chip);
   expect(readEstimateSendBlockersFromPage).toHaveBeenCalledWith({ userId, tenantId }, versionId);
-  expect(await within(screen.getByRole("log", { name: "Conversation" })).findByRole("alert")).toHaveTextContent("Le contrôle d’envoi n’a pas pu être lu.");
+  expect(await within(screen.getByRole("log", { name: "Conversation" })).findByRole("alert")).toHaveTextContent("Le contrôle d'envoi n'a pas pu être lu.");
   expect(screen.queryByRole("article")).not.toBeInTheDocument();
 });
 
@@ -472,7 +472,7 @@ it("adds a written answer of the voice to the conversation once, keeps only it w
   ]));
   render(<Panel interaction={base({ selection: null, estimateTools: null, cctp: null })} context={{ kind: "catalogue" }} pathname="/dashboard/products" />);
   await startVoice(user);
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Réduire l’assistant" })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Réduire l'assistant" })).not.toBeInTheDocument());
   const spoken = { ...IDLE_VOICE, status: "speaking" as const, activities: ["Lecture de la ligne sélectionnée"],
     answers: [{ id: "voice-1", text: "Offre à 84 euros préparée." }] };
   act(() => update(spoken));
@@ -481,17 +481,17 @@ it("adds a written answer of the voice to the conversation once, keeps only it w
   const log = screen.getByRole("log", { name: "Conversation" });
   expect(within(log).getAllByText("Offre à 84 euros préparée.")).toHaveLength(1);
   expect(log).not.toHaveTextContent("Question écrite");
-  expect(screen.queryByRole("textbox", { name: "Votre message à l’assistant" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Votre message à l'assistant" })).not.toBeInTheDocument();
 
   act(() => update({ ...spoken, status: "ended" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Réduire l’assistant" })).toBeVisible());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Réduire l'assistant" })).toBeVisible());
   expect(log).toHaveTextContent("Question écrite");
   expect(within(log).getAllByText("Offre à 84 euros préparée.")).toHaveLength(1);
   // Its readings were said, one line at a time, while it spoke: none stays once the session is over.
   expect(log).not.toHaveTextContent("Lecture de la ligne sélectionnée");
   expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toContainEqual(expect.objectContaining({ text: "Offre à 84 euros préparée.", voice: true }));
 
-  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Et ensuite ?{Enter}");
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l'assistant" }), "Et ensuite ?{Enter}");
   await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
   expect(JSON.parse(String(ask.mock.calls[0]![1].body)).history).toEqual([
     { role: "user", content: "Question écrite" }, { role: "assistant", content: "Réponse écrite" },
@@ -503,13 +503,13 @@ it("keeps the composer field, its focus and the draft when the AI options arrive
   let resolve: (value: Awaited<ReturnType<typeof loadAssistantAiOptions>>) => void = () => {};
   vi.mocked(loadAssistantAiOptions).mockReturnValue(new Promise((done) => { resolve = done; }));
   render(<Panel interaction={base()} />);
-  const field = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  const field = screen.getByRole("textbox", { name: "Votre message à l'assistant" });
   await user.click(field);
   await user.type(field, "Bonj");
 
   await act(async () => resolve({ ok: true, data: options }));
   expect(await screen.findByRole("button", { name: "Démarrer la voix" })).toBeEnabled();
-  expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBe(field);
+  expect(screen.getByRole("textbox", { name: "Votre message à l'assistant" })).toBe(field);
   expect(field).toHaveFocus();
   await user.keyboard("our");
   expect(field).toHaveValue("Bonjour");
@@ -554,7 +554,7 @@ it("reads a line's calculation once at a time, whatever the clicks during the re
   render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: 2 } } })} />);
   const explain = screen.getByRole("button", { name: "Expliquer ce calcul" });
   await user.click(screen.getByRole("button", { name: "1 autre action" }));
-  const send = screen.getByRole("button", { name: "Ce qui bloque l’envoi 2" });
+  const send = screen.getByRole("button", { name: "Ce qui bloque l'envoi 2" });
   // From the keyboard: the chip keeps the focus and says it is busy, without becoming disabled.
   explain.focus();
   await user.keyboard("{Enter}");
@@ -588,7 +588,7 @@ it("asks a calculation card's question about its page, whatever the label says",
   render(<Panel interaction={base()} />);
   await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
   const card = await screen.findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" });
-  for (const label of ["Ligne · Tube cuivre 42×1,5", "Ce devis", "Affaire"]) {
+  for (const label of ["Ligne - Tube cuivre 42×1,5", "Ce devis", "Affaire"]) {
     await user.click(await screen.findByRole("button", { name: "Retirer " + label + " du message" }));
   }
   await waitFor(() => expect(within(card).getByRole("button", { name: "Que dit le CCTP ?" })).toBeEnabled());
@@ -612,14 +612,14 @@ it("comes back whole after being folded during the voice, and can start and stop
   await startVoice(user);
   act(() => update({ ...IDLE_VOICE, status: "listening" }));
   // The header folds while the voice runs.
-  expect(screen.queryByRole("button", { name: "Réduire l’assistant" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Réduire l'assistant" })).not.toBeInTheDocument();
 
   rerender(<Panel interaction={base()} visible={false} />);
   expect(stop).toHaveBeenCalledTimes(1);
   rerender(<Panel interaction={base()} />);
-  expect(screen.getByRole("button", { name: "Réduire l’assistant" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Réduire l'assistant" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
-  expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Votre message à l'assistant" })).toBeVisible();
 
   await startVoice(user);
   expect(connectAssistantVoice).toHaveBeenCalledTimes(2);
@@ -733,8 +733,8 @@ it("sends the line its chip names with a written question, and opens only a well
   ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
   ask.mockResolvedValueOnce(answer("Aucune exigence sans lien.")).mockResolvedValueOnce(answer("Sélectionnez une ligne."));
   const { rerender } = render(<Panel interaction={base({ showWorkflow, materialDraftOnPage: true, materialDraftBlocked: () => "pending" })} />);
-  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
-  const field = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne - Tube cuivre 42×1,5");
+  const field = screen.getByRole("textbox", { name: "Votre message à l'assistant" });
   await user.type(field, "Pourquoi ce prix pour cette ligne ?");
   await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
   await user.click(screen.getByRole("button", { name: "Envoyer" }));
@@ -765,7 +765,7 @@ it("sends the open material draft as the card shows it with a written question, 
   const reply = () => new Response(`data: ${JSON.stringify({ type: "done", message: { content: "Vu.", status: "complete" } })}\n\n`);
   ask.mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply());
   render(<Panel interaction={base({ materialDraftOnPage: true, materialDraftBlocked: () => blocked, materialDraftView: () => view })} />);
-  const field = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  const field = screen.getByRole("textbox", { name: "Votre message à l'assistant" });
   const sent = async (question: string, index: number) => {
     await user.type(field, question);
     await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
@@ -773,7 +773,7 @@ it("sends the open material draft as the card shows it with a written question, 
     await waitFor(() => expect(within(screen.getByRole("log", { name: "Conversation" })).getAllByText("Vu.")).toHaveLength(index + 1));
     return JSON.parse(String(ask.mock.calls[index]?.[1].body)) as Record<string, unknown>;
   };
-  expect(await sent("La deuxième, c’est 8.", 0)).toMatchObject({ materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: view });
+  expect(await sent("La deuxième, c'est 8.", 0)).toMatchObject({ materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: view });
   blocked = "pending";
   const waiting = await sent("La première, c’est 15.", 1);
   expect(waiting).toMatchObject({ materialDraftBlocked: "pending" });
@@ -818,8 +818,8 @@ it("counts the takeoff's gaps once the page shows them, reading nothing, and dra
   act(() => { store.publish("detail", { query: `posteGap=review&poste=${itemId}`, line: { itemId } as never, planName: null,
     planIdentity: { itemId, planRequest: "r1", page: 1, documentKey: null }, decision: { shown: true }, queue: null, canDecide: true,
     confirming: false, offered: [], actions: { move: vi.fn(), prepare: vi.fn(() => false), evidence: vi.fn() } }); });
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeEnabled());
-  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Écarte-le, doublon.{Enter}");
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l'assistant" })).toBeEnabled());
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l'assistant" }), "Écarte-le, doublon.{Enter}");
   await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
   expect(JSON.parse(String(ask.mock.calls[0]![1].body))).toMatchObject({ page: "takeoff", takeoffItemId: itemId, takeoffPlanRef });
 
@@ -847,7 +847,7 @@ it("carries the templates editor the page shows in a written question, from the 
   const templatesPath = "/dashboard/takeoff/gabarits";
   const editorId = "2d394786-f391-4cc7-9052-c48f8f104232";
   const editor = vi.fn(() => ({ templateId, editorId }));
-  const message = () => screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  const message = () => screen.getByRole("textbox", { name: "Votre message à l'assistant" });
   const { rerender } = render(<Panel interaction={base({ selection: null, estimateTools: null, cctp: null, itemTemplateEditor: editor })}
     pathname={templatesPath} context={{ kind: "templates" }} />);
   await waitFor(() => expect(message()).toBeEnabled());

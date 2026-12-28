@@ -60,7 +60,7 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
       }
     } catch (failure) {
       if (failure instanceof TakeoffActionError && failure.status < 500) outstanding.current = null;
-      setError(failure instanceof TakeoffActionError ? failure.message : "La réponse du serveur n’est pas arrivée. Vous pouvez réessayer.");
+      setError(failure instanceof TakeoffActionError ? failure.message : "La réponse du serveur n'est pas arrivée. Vous pouvez réessayer.");
     } finally {
       busy.current = false;
       setStatus(null);
@@ -100,15 +100,15 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
       )}
       {hold && <p role="status" className="text-sm text-warning">{hold}</p>}
       {outdated && <p role="alert" className="text-sm text-warning">Le périmètre a changé. Demandez une nouvelle proposition avant de valider.</p>}
-      {status === "generate" && <p role="status" className="text-sm">Lecture des plans par l’IA de Mon profil…</p>}
+      {status === "generate" && <p role="status" className="text-sm">Lecture des plans par l&apos;IA de Mon profil…</p>}
       {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
       {saved && <p role="status" className="text-sm">{saved}</p>}
       {preview && (
         <div className="space-y-4">
-          <h3 className="font-medium">Proposition de métré · {preview.proposal.items.length} postes</h3>
+          <h3 className="font-medium">Proposition de métré - {preview.proposal.items.length} postes</h3>
           {revision > 0 && <p className="text-sm">La validation remplacera les postes issus de la source précédente et conservera les ajouts manuels.</p>}
-          {preview.proposal.cctp.length > 0 && <p className="text-sm">CCTP consultés · {preview.proposal.cctp.join(", ")}</p>}
-          {preview.proposal.omittedCctp.length > 0 && <p className="text-sm">CCTP non lus · {preview.proposal.omittedCctp.join(", ")}</p>}
+          {preview.proposal.cctp.length > 0 && <p className="text-sm">CCTP consultés - {preview.proposal.cctp.join(", ")}</p>}
+          {preview.proposal.omittedCctp.length > 0 && <p className="text-sm">CCTP non lus - {preview.proposal.omittedCctp.join(", ")}</p>}
           {Object.entries(DOSSIER_ITEM_STAGES).map(([stage, title]) => {
             const items = preview.proposal.items.filter((item) => item.stage === stage);
             return items.length > 0 && (
@@ -125,12 +125,12 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
                       });
                     }} />
                     <span>
-                      <span className="font-medium">{item.label} · {item.unit ?? "Unité à préciser"}</span>
+                      <span className="font-medium">{item.label} - {item.unit ?? "Unité à préciser"}</span>
                       {[item.network, item.material, item.diameter, item.scope].filter(Boolean).map((value, i) =>
-                        <span key={i}> · {value}</span>)}
+                        <span key={i}> - {value}</span>)}
                       {item.evidence.map(({ name, page, indication, documentId }) => (
                         <span key={JSON.stringify([documentId, page, indication])} className="block text-muted-foreground">
-                          {name} · page {page} · {indication}
+                          {name} - page {page} - {indication}
                         </span>
                       ))}
                     </span>

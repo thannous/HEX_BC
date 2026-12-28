@@ -10,7 +10,7 @@ import { wayOut, type WayOut } from "@/lib/takeoff/object-reading/screen";
 
 const TOUCH = "mt-2 pointer-coarse:min-h-11";
 const LABELS: Record<Exclude<WayOut, "key">, string> = {
-  scale: "Indiquer l’échelle", mask: "Masquer une zone", book: "Voir le carnet", reload_book: "Recharger le carnet", price: "Voir le nouveau prix", anew: "Voir le prix",
+  scale: "Indiquer l'échelle", mask: "Masquer une zone", book: "Voir le carnet", reload_book: "Recharger le carnet", price: "Voir le nouveau prix", anew: "Voir le prix",
   follow: "Voir la lecture", retry: "Réessayer", reopen: "Recharger la page",
 };
 
@@ -21,7 +21,7 @@ export function ObjectRefusal({ error, onWay }: { error: unknown; onWay: (way: E
   const way = wayOut(isTakeoffApiError(error) ? error.code : null);
   return (
     <Alert variant="warning" role="alert" hideIcon>
-      <p>{userErrorMessage(error, "La réponse n’est pas arrivée : réessayez.")}</p>
+      <p>{userErrorMessage(error, "La réponse n'est pas arrivée : réessayez.")}</p>
       {way === null ? null : way === "key" ? <Link className={buttonVariants({ size: "sm", className: TOUCH })} href={KEY_HREF}>Ajouter ma clé</Link>
         : <Button size="sm" className={TOUCH} onClick={() => (way === "reopen" ? window.location.reload() : onWay(way))}>{LABELS[way]}</Button>}
     </Alert>

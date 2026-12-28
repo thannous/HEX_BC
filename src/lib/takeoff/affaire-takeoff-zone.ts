@@ -219,8 +219,8 @@ function reasonLinks(reason: TakeoffLaunchReason | null, canOperate: boolean): A
 }
 
 function jobMessage(job: AffaireTakeoffZoneJob) {
-  if (job.status === "action_required") return job.failure ? `L’analyse s’est arrêtée : ${job.failure}` : "L’analyse s’est arrêtée.";
-  if (job.status === "review_required") return "Analyse terminée : des écarts sont à revoir avant l’envoi au devis.";
+  if (job.status === "action_required") return job.failure ? `L'analyse s'est arrêtée : ${job.failure}` : "L'analyse s'est arrêtée.";
+  if (job.status === "review_required") return "Analyse terminée : des écarts sont à revoir avant l'envoi au devis.";
   if (job.status === "completed") return "Analyse terminée : vérifiez les quantités proposées avant de les envoyer au devis.";
   return job.status === "queued" ? "Analyse enregistrée : elle démarre dès que le Mac connecté la prend en charge."
     : "Analyse détaillée en cours sur le Mac connecté.";
@@ -261,7 +261,7 @@ export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRe
     case "evaluating":
       facts.push(sayTakeoffReason("requestRecordedOn", { date: formatAffaireTakeoffZoneDate(request.createdAt) }));
       return { tone: "progress", status: "En préparation", facts, message: request.hasPayer
-        ? "Dossier confirmé : le Mac connecté vérifie les plans avant de lancer l’analyse détaillée."
+        ? "Dossier confirmé : le Mac connecté vérifie les plans avant de lancer l'analyse détaillée."
         : "Dossier confirmé : le métré attend sa prise en charge." };
     case "not_eligible":
       return { tone: "info", status: request.reason === "NO_EXPLOITABLE_PLAN" ? "Aucun plan exploitable" : "En attente du dossier",
@@ -303,7 +303,7 @@ export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRe
       }
       if (request.outcome === "canceled") return { tone: "neutral", status: "Annulé", message: "Analyse annulée.", facts };
       const failed = request.jobs.find((entry) => entry.status === "action_required");
-      return { tone: "danger", status: "Échoué", message: failed ? jobMessage(failed) : "L’analyse s’est arrêtée.", facts };
+      return { tone: "danger", status: "Échoué", message: failed ? jobMessage(failed) : "L'analyse s'est arrêtée.", facts };
     }
   }
 }
@@ -317,10 +317,10 @@ function decideOptions(input: AffaireTakeoffZoneInput, data: AffaireTakeoffZoneD
   if (!input.canOperate || input.planFileCount === 0) return null;
   const { request } = data;
   if (request?.state === "admitted" || data.unrequestedRunning) {
-    return { mode: "save_only", reason: "Une analyse de l’affaire est en cours : vos options s’appliqueront à la prochaine analyse." };
+    return { mode: "save_only", reason: "Une analyse de l'affaire est en cours : vos options s'appliqueront à la prochaine analyse." };
   }
   if (isOpen(request) && request?.canStart) {
-    return { mode: "save_only", reason: "Le métré de l’affaire n’a pas encore démarré : il reprendra vos options à son démarrage." };
+    return { mode: "save_only", reason: "Le métré de l'affaire n'a pas encore démarré : il reprendra vos options à son démarrage." };
   }
   // No request yet and a dossier still on its way to « confirmé »: its confirmation starts the analysis.
   const dossierWait = input.dossier ? DOSSIER_WAIT[input.dossier] : undefined;
@@ -347,7 +347,7 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
   const input = { ...zoneInput, canOperate: zoneInput.canOperate && (data?.canOperate ?? false) };
   const activityHref = `/dashboard/affaires/${projectId}/takeoff`;
   if (!data) {
-    return { tone: "neutral", status: "Indisponible", message: "L’état du métré n’a pas pu être lu. Réessayez dans un instant.",
+    return { tone: "neutral", status: "Indisponible", message: "L'état du métré n'a pas pu être lu. Réessayez dans un instant.",
       facts: [], pieces: [], gesture: null, awayFromMac: false, reviews: [], planReviews: [], links: [], notice: null, dossierChange: null,
       options: null, cancel: null, stop: null, live: false };
   }
@@ -361,7 +361,7 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
   if (data.unrequestedRunning) {
     state = latestJob && isTakeoffVisibleJobInFlight(latestJob.status)
       ? { ...describeAffaireTakeoffJob(latestJob), message: jobMessage(latestJob), facts: [] }
-      : { tone: "progress", status: "En cours", message: "Une analyse de l’affaire est en cours.", facts: [] };
+      : { tone: "progress", status: "En cours", message: "Une analyse de l'affaire est en cours.", facts: [] };
   } else if (request) {
     state = describeAffaireTakeoffRequest(request);
     pieces = request.pieces;
@@ -371,7 +371,7 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
   } else if (data.confirmedWithoutRequest) {
     state = { tone: "neutral", status: "Métré non demandé", facts: [], message: input.canOperate && input.planFileCount > 0
       ? "Choisissez les plans à analyser dans les options du métré."
-      : "Le brief est confirmé. Aucune analyse de plan n’a été demandée." };
+      : "Le brief est confirmé. Aucune analyse de plan n'a été demandée." };
   } else if (input.dossier && DOSSIER_WAIT[input.dossier]) {
     const reason = DOSSIER_WAIT[input.dossier]!;
     state = { tone: "info", status: "En attente du dossier", message: describeTakeoffLaunchReason(reason), facts: [] };

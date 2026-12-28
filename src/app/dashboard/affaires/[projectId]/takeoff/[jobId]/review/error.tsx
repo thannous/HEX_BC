@@ -9,5 +9,5 @@ export default function DashboardAffairesProjectIdTakeoffJobIdReviewError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="La revue du métré n’a pas pu être chargée" source="route.affaires.takeoff.review" />;
+  return <RouteError error={error} retry={retry} title="La revue du métré n'a pas pu être chargée" source="route.affaires.takeoff.review" />;
 }

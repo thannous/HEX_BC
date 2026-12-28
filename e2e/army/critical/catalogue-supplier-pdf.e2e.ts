@@ -89,7 +89,7 @@ for (const kind of ["vector", "scan", "mixed"] as const) test(`CAT-PDF-${kind} r
   await expect(valve).toContainText(/12,50\s*€\s*\/\s*u/);
   await expect(valve).toContainText(/25.11.2026/);
   const work = page.getByRole("row").filter({ hasText: "MO-22" });
-  await expect(work).toContainText(`Ouvrage · ${assembly}`);
+  await expect(work).toContainText(`Ouvrage - ${assembly}`);
   await expect(work).toContainText("Devise CHF");
   await expect(work).toContainText("95,00");
   expect(await querySql(prices)).toEqual(before);

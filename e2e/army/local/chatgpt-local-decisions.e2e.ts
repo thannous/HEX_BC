@@ -84,24 +84,24 @@ test("ASSIST05 workbook reliability filters Excel in the assistant and requires 
   await hydratedUi({ app, screen, browser }, localOrigin).app.open("/dashboard/products/import-workbook");
   await screen.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(filename);
   await screen.getByRole("dialog", "Colonnes à afficher", { exact: true })
-    .getByRole("button", "Afficher l’aperçu", { exact: true }).tap(DEV_SERVER_WORK);
+    .getByRole("button", "Afficher l'aperçu", { exact: true }).tap(DEV_SERVER_WORK);
   const importThree = screen.getByRole("button", "Importer 3 articles en brouillon", { exact: true });
   await expect(importThree).toBeEnabled(DEV_SERVER_WORK);
   const entry = screen.getByRole("banner").getByTestId("assistant-toggle");
   await expect(entry).toHaveAttribute("aria-expanded", "false");
   // Lot 4b: the page itself leads to the analysis of its rows, in the assistant's panel.
-  await screen.getByRole("button", "Plus · Autres actions sur le classeur", { exact: true }).click();
-  await screen.getByRole("menuitem", "Écarter des lignes avec l’IA", { exact: true }).click();
+  await screen.getByRole("button", "Plus - Autres actions sur le classeur", { exact: true }).click();
+  await screen.getByRole("menuitem", "Écarter des lignes avec l'IA", { exact: true }).click();
   await expect(entry).toHaveAttribute("aria-expanded", "true");
-  await expect(screen.getByRole("textbox", "Quelles lignes souhaitez-vous écarter de l’import ?", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("textbox", "Quelles lignes souhaitez-vous écarter de l'import ?", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Conversation", { exact: true }).click();
-  await screen.getByRole("textbox", "Votre message à l’assistant", { exact: true }).fill("Écarte les lignes dont la fiabilité est à zéro");
+  await screen.getByRole("textbox", "Votre message à l'assistant", { exact: true }).fill("Écarte les lignes dont la fiabilité est à zéro");
   await screen.getByRole("button", "Envoyer", { exact: true }).click();
   const preview = screen.getByRole("dialog", "Lignes dont la fiabilité Excel est à zéro", { exact: true });
   await expect(preview.getByText("1 ligne proposée sur 3 lignes analysées", { exact: true })).toBeVisible();
   await expect(preview.getByRole("button", "Écarter les lignes sélectionnées", { exact: true })).toBeDisabled();
   await preview.getByRole("checkbox", /^Ligne Excel 2\b/).check();
-  await preview.getByRole("button", "Écarter 1 ligne de l’import", { exact: true }).click();
+  await preview.getByRole("button", "Écarter 1 ligne de l'import", { exact: true }).click();
   await expect(screen.getByRole("button", "Importer 2 articles en brouillon", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
   expect(await readFile(transportLog, "utf8")).toBe(callsBefore);
   await recordEvidence(army, "assistant-workbook-reliability", { analysed: 3, retained: 2, excludedExcelRow: 2, providerRequests: 0 });
@@ -164,17 +164,17 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     await retainPlan(dialog, b);
     await validateTakeoffPreparation(dialog);
     const settings = dialog.getByRole("button", /^Réglages IA /);
-    await expect(settings).toContainText("Forfait ChatGPT · army-plan-model · Effort moyen");
+    await expect(settings).toContainText("Forfait ChatGPT - army-plan-model - Effort moyen");
     await setEffort("high");
     await launch.click();
-    await expect(dialog.getByText("Vérifiez les réglages IA actualisés avant de relancer. Aucun métré n’a été lancé.", { exact: true })).toBeVisible();
-    await expect(settings).toContainText("Forfait ChatGPT · army-plan-model · Effort élevé");
+    await expect(dialog.getByText("Vérifiez les réglages IA actualisés avant de relancer. Aucun métré n'a été lancé.", { exact: true })).toBeVisible();
+    await expect(settings).toContainText("Forfait ChatGPT - army-plan-model - Effort élevé");
     expect(await jobs.list()).toEqual([]);
     expect((await readTransport()).slice(start)).toEqual([]);
     await launch.click();
     const tracking = screen.getByRole("region", "Suivi du métré", { exact: true });
     await expect(tracking.getByRole("heading", "Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(tracking.getByText(/· 1 plan[.]/)).toBeVisible();
+    await expect(tracking.getByText(/- 1 plan[.]/)).toBeVisible();
     await expect.poll(async () => (await jobs.list()).find((job) => job.level === "C")?.status, { timeout: 150_000 }).toBe("completed");
     const [job] = await jobs.list();
     const { client } = await localClient();
@@ -235,13 +235,13 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   };
   const before = await read();
   await openAdvancedSettings(dialog);
-  await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
+  await dialog.getByText("Ouvrir l'assistant", { exact: true }).click();
   await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
   await expect(dialog.getByText(/Decisions : Classement proposé à confirmer/)).toBeVisible();
   const classifications = dialog.getByRole("list", "Propositions de classement des pièces", { exact: true });
   await expect(classifications).toBeVisible();
   await expect(classifications.getByText(file.file_name, { exact: true })).toBeVisible();
-  await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
+  await expect(classifications.getByText("Plans - À confirmer", { exact: true })).toBeVisible();
   // Opening and folding a row, then switching steps, preserve the proposal without sending it.
   const quantities = openStepContent(dialog, "Vérifier et lancer").getByRole("button", /^Quantités /);
   for (const expanded of ["true", "false"]) {
@@ -249,9 +249,9 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
     await expect(quantities).toHaveAttribute("aria-expanded", expanded);
   }
   await openPreparationStep(dialog, "Mes documents");
-  await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
+  await expect(classifications.getByText("Plans - À confirmer", { exact: true })).toBeVisible();
   await openAdvancedSettings(dialog);
-  await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
+  await expect(classifications.getByText("Plans - À confirmer", { exact: true })).toBeVisible();
   expect(await read()).toEqual(before);
   expect(before.confirmed_snapshot).toBeNull();
   const observed = (await readFile(transportLog, "utf8")).trim().split("\n").map(line => JSON.parse(line));
@@ -265,7 +265,7 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
     await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
     await expect(dialog.getByText(/L.assistance ChatGPT a dépassé son délai/)).toBeVisible(DEV_SERVER_WORK);
     await expect(dialog.getByRole("link", "Mon profil", { exact: true })).toHaveAttribute("href", "/dashboard/profile");
-    await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
+    await expect(classifications.getByText("Plans - À confirmer", { exact: true })).toBeVisible();
     expect(await read()).toEqual(before);
     await setDecisionsControl({ hold: true });
     try {
@@ -281,7 +281,7 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
     await expect(classifications).toHaveCount(0);
     await expect(dialog.getByRole("button", "Voir la prochaine étape proposée", { exact: true })).toHaveCount(0);
     await recordEvidence(army, "decisions-classification", { estimate, planSetId: planSet.id, file,
-      displayed: "Plans · À confirmer", resultVisibleOnReturnToScope: true, unchangedPreparation: true, timeoutRecoveryVisible: true, staleResultRemovedAfterSourceChange: true, externalApiCalled: false,
+      displayed: "Plans - À confirmer", resultVisibleOnReturnToScope: true, unchangedPreparation: true, timeoutRecoveryVisible: true, staleResultRemovedAfterSourceChange: true, externalApiCalled: false,
       screenshot: await app.screenshot("decisions-classification") });
   } finally {
     await setDecisionsControl({});
@@ -442,10 +442,10 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
       .filter((entry) => entry.task === "page-triage");
     const runs: Array<{ durationMs: number; summaryMs: number; calls: Awaited<ReturnType<typeof readCalls>>; reasons: (string | null)[] }> = [];
     const resume = triage.getByRole("button", "Reprendre le tri", { exact: true });
-    const pages = planRow.getByRole("button", "Sélection actuelle · 13 sur 13 retenues", { exact: true });
+    const pages = planRow.getByRole("button", "Sélection actuelle - 13 sur 13 retenues", { exact: true });
     const details = triage.getByRole("button", "Détails du tri", { exact: true });
     const quota = triage.getByText("Quota épuisé. Vérifiez le plafond avant de reprendre.", { exact: true });
-    const quotaDetail = triage.getByText(/quota de l’API Decisions est épuisé.*3 autres demandes/);
+    const quotaDetail = triage.getByText(/quota de l'API Decisions est épuisé.*3 autres demandes/);
     const run = async (button: typeof propose, refusals: Parameters<typeof setDecisionsControl>[0]["triage"],
       row: RegExp, expectedPages: number[], summary: string) => {
       await setDecisionsControl({ triage: refusals });
@@ -470,7 +470,7 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
     await run(propose, { 1: { status: 402 } }, /^Page 2\b.*Façade/, [1, 2, 3, 4], "3 réponses conservées · 10 pages à reprendre");
     await expect(quota).toBeVisible();
     await expect(details).toHaveAttribute("aria-expanded", "false");
-    await expect(planRow.getByText("Pages à reprendre · 1, 5, 6, 7, 8, 9, 10, 11, 12, 13", { exact: true })).toBeVisible();
+    await expect(planRow.getByText("Pages à reprendre - 1, 5, 6, 7, 8, 9, 10, 11, 12, 13", { exact: true })).toBeVisible();
     await pages.click();
     await resume.scrollIntoView();
     const stopped = await app.screenshot("triage-quota");
@@ -506,7 +506,7 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
     await run(resume, { 5: { status: 429 }, 8: { status: 422 } }, /^Page 9\b.*Façade/, [5, 8, 9, 10, 11, 12, 13],
       "11 réponses conservées · 2 pages à reprendre");
     await expect(quota).toBeHidden();
-    await expect(planRow.getByText("Pages à reprendre · 5, 8", { exact: true })).toBeVisible();
+    await expect(planRow.getByText("Pages à reprendre - 5, 8", { exact: true })).toBeVisible();
     await pages.click();
     await run(resume, {}, /^Page 8\b.*Façade/, [5, 8], "Tri terminé. Vérifiez les pages à retenir.");
     await expect(propose).toBeEnabled();
@@ -593,8 +593,8 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   await expect(screen.getByText("Échelle 1/50 vérifiée par une cote", { exact: true })).toBeVisible();
   await expect(screen.getByText("Détection 78 %", { exact: true })).toBeVisible();
   await expect(rows).toHaveCount(3);
-  await expect(row(keyword.layer)).toContainText("EF · mots-clés");
-  await expect(row(cote.layer)).toContainText("cotation · mots-clés");
+  await expect(row(keyword.layer)).toContainText("EF - mots-clés");
+  await expect(row(cote.layer)).toContainText("cotation - mots-clés");
   await expect(row(decisions.layer)).toContainText("à revoir");
   await expect(lengths.getByRole("listitem")).toHaveCount(1);
   await expect(lengths).toContainText("EF 5,00 m");
@@ -617,15 +617,15 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   await expect(launch).toBeEnabled();
   const launched = await launchLabRun(browser, () => launch.click());
   expect(launched.status).toBe(201);
-  await expect(row(decisions.layer)).toContainText(/EU\s80\s%\s·\sDecisions/);
-  await expect(row(keyword.layer)).toContainText("EF · mots-clés");
+  await expect(row(decisions.layer)).toContainText(/EU\s80\s%\s-\sDecisions/);
+  await expect(row(keyword.layer)).toContainText("EF - mots-clés");
   await expect(lengths.getByRole("listitem")).toHaveCount(2);
   await expect(lengths).toContainText("EF 5,00 m");
   await expect(lengths).toContainText("EU 3,00 m");
   await expect(screen.getByText("Détection 100 %", { exact: true })).toBeVisible();
   const panel = screen.getByRole("region", "Classement Decisions", { exact: true });
   await expect(panel).toContainText("Terminé");
-  const bars = panel.getByRole("list", `Probabilités · ${decisions.layer}`, { exact: true });
+  const bars = panel.getByRole("list", `Probabilités - ${decisions.layer}`, { exact: true });
   // The bars show Decisions' probabilities (EU 0.9); the class, its margin over the next one (0.8).
   await expect(bars.getByRole("listitem").first()).toContainText(/EU.*90\s%/);
   const sent = (await readTransport()).slice(transportStart);
@@ -715,7 +715,7 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   }
   expect(relaunched.status).toBe(201);
   const staleRunId = (relaunched.body as { data: { id: string } }).data.id;
-  await expect(screen.getByText(/Classement rangé dans l’historique de/)).toBeVisible();
+  await expect(screen.getByText(/Classement rangé dans l'historique de/)).toBeVisible();
   await expect(documentChoice).toHaveValue(otherDocument);
   await expect(panel).toContainText("Aucun classement lancé.");
   await expect(screen.getByText("Cet essai porte sur une autre page ou un autre document.", { exact: true })).toHaveCount(0);

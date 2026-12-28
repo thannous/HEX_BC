@@ -59,33 +59,33 @@ export type TracePicked = { pipe?: PickedPipe; page: number; kind: HandMeasure; 
 export const TRACE_PICK_SENTENCES = {
   /** The tool's name, wherever it is offered. */
   tool: "Tracer puis choisir",
-  help: "Tracez sans choisir de poste : à la fin du tracé, une fenêtre propose de l’ajouter à un poste, de créer un poste ou de l’effacer.",
-  valueLater: "valeur lue à l’enregistrement",
+  help: "Tracez sans choisir de poste : à la fin du tracé, une fenêtre propose de l'ajouter à un poste, de créer un poste ou de l'effacer.",
+  valueLater: "valeur lue à l'enregistrement",
   /** A page without tracés gives its own scale with its first command: its first tracé's value is not known before. */
   unknownValue: "La valeur de ce premier tracé de la page se lit à son enregistrement : ajoutez-le, puis retenez-le depuis « Mesures à la main ».",
-  noPoste: "Aucun poste de la liste ne se mesure dans l’unité de ce tracé : créez-en un.",
+  noPoste: "Aucun poste de la liste ne se mesure dans l'unité de ce tracé : créez-en un.",
   /** The window's one line, before the choice. */
-  nothingSaved: "Rien n’est enregistré avant votre choix.",
-  noPage: "Le plan n’est pas affiché : tracez sur la page dessinée.",
+  nothingSaved: "Rien n'est enregistré avant votre choix.",
+  noPage: "Le plan n'est pas affiché : tracez sur la page dessinée.",
   erased: "Tracé effacé.",
   restored: "Tracé rétabli : choisissez de nouveau quoi en faire.",
   /** A poste created without an answer on this plan (no analysis takes it): its tracés are kept, never retained here. */
-  listOnly: "Ce plan n’a pas d’analyse publiée qui puisse lire un nouveau poste : il est créé dans la liste, ses tracés y sont gardés sans être retenus.",
+  listOnly: "Ce plan n'a pas d'analyse publiée qui puisse lire un nouveau poste : il est créé dans la liste, ses tracés y sont gardés sans être retenus.",
   sent: "Ce poste est envoyé au devis sur ce plan : ses tracés ne changent plus.",
   /** The total read once the tracé is laid differs from the one announced: the new one is offered, never written unseen. */
-  totalChanged: "Le total de ce poste sur ce plan a changé depuis l’annonce : rien n’est encore retenu.",
+  totalChanged: "Le total de ce poste sur ce plan a changé depuis l'annonce : rien n'est encore retenu.",
   /** The tracés changed between the read and the write (the server's check): nothing written, the total read again. */
-  tracesChanged: "Les tracés de ce plan ont changé pendant l’enregistrement : rien n’est encore retenu.",
+  tracesChanged: "Les tracés de ce plan ont changé pendant l'enregistrement : rien n'est encore retenu.",
   /** The entry changed since it was shown, and is now gone. */
-  entryGone: "La saisie de ce poste sur ce plan a été retirée entre-temps : rien n’est encore retenu.",
-  answerChanged: "Une nouvelle réponse de l’analyse vise ce poste sur ce plan depuis l’annonce, peut-être sur une autre copie du plan : "
-    + "rien n’est encore retenu.",
+  entryGone: "La saisie de ce poste sur ce plan a été retirée entre-temps : rien n'est encore retenu.",
+  answerChanged: "Une nouvelle réponse de l'analyse vise ce poste sur ce plan depuis l'annonce, peut-être sur une autre copie du plan : "
+    + "rien n'est encore retenu.",
 } as const;
 
 /** Another entry found than the one shown: what it is now, and what the member is asked to replace it with. */
 export function tracePickEntryChanged(now: { quantity: number; unit: string }, offered: string) {
   const was = formatHandQuantity(now.quantity, now.unit);
-  return `Une saisie de ${was} a été enregistrée entre-temps sur ce plan : rien n’est encore retenu. Remplacer la saisie de ${was} par ${offered} ?`;
+  return `Une saisie de ${was} a été enregistrée entre-temps sur ce plan : rien n'est encore retenu. Remplacer la saisie de ${was} par ${offered} ?`;
 }
 
 /**
@@ -253,7 +253,7 @@ export function tracePickRetain(input: { unit: string; measure: HandMeasure; sum
   const where = `${plural(counted, "tracé", "tracés")} sur ce plan`;
   const entry = input.entry;
   if (entry && entryAgrees(entry, total, input.unit) && !input.documentPipe) {
-    return unavailable(`La saisie de ce plan dit déjà ${shown} : il n’y a rien à retenir de plus.`);
+    return unavailable(`La saisie de ce plan dit déjà ${shown} : il n'y a rien à retenir de plus.`);
   }
   const base = handMeasureNote({ counted, pages: input.pages, provenances: input.sum.provenances, leftOut: input.sum.leftOut });
   const note = input.band && input.band.excluded > 0 ? noteWithBandSentence(base, exclusionSentence(input.band)) : base;
@@ -290,9 +290,9 @@ export function tracePickUnavailableReason(input: {
   if (input.outside) return input.outside;
   if (input.status === null) return "Ce plan ne reçoit pas de tracé pour le moment.";
   if (input.status === "loading") return "Chargement des tracés du plan…";
-  if (input.status === "error") return "Les tracés n’ont pas pu être lus : rechargez le plan pour réessayer.";
+  if (input.status === "error") return "Les tracés n'ont pas pu être lus : rechargez le plan pour réessayer.";
   if (input.planSent) return HAND_MEASURE_SENTENCES.frozen;
-  if (input.status === "refused" || input.readOnly) return input.readOnly ?? "Droits insuffisants : le tracé sur ce plan n’est pas autorisé.";
+  if (input.status === "refused" || input.readOnly) return input.readOnly ?? "Droits insuffisants : le tracé sur ce plan n'est pas autorisé.";
   if (input.pointingBlocked) return input.pointingBlocked;
   return null;
 }

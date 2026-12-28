@@ -102,7 +102,7 @@ describe("IntakeDocumentPreview", () => {
     installFetch();
     render(<IntakeDocumentPreview projectId={PROJECT} document={dossierDocument("Plan.dwg", "image/vnd.dwg", { uploadStatus: "rejected" })} />);
     expect(screen.queryByTestId("cad-preview")).toBeNull();
-    expect(screen.getByText("Ce fichier n’est pas disponible.")).toBeInTheDocument();
+    expect(screen.getByText("Ce fichier n'est pas disponible.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Télécharger" })).toBeNull();
   });
 

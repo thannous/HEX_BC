@@ -190,8 +190,8 @@ function V3Summary({ breakdown, currency, missingSupplyCostCount }: Readonly<{
   return (
     <div className="estimate-summary__list">
       <SummaryRow
-        label={missingSupplyCostCount > 0 ? `Déboursé · ${missingPricesLabel(missingSupplyCostCount)}` : "Déboursé"}
-        value={missingSupplyCostCount > 0 ? "—" : money(totals.cost_subtotal_cents)}
+        label={missingSupplyCostCount > 0 ? `Déboursé - ${missingPricesLabel(missingSupplyCostCount)}` : "Déboursé"}
+        value={missingSupplyCostCount > 0 ? "-" : money(totals.cost_subtotal_cents)}
       />
       {/* Without a discount or a rounding, the gross amount is the total just below. */}
       {totals.discount_applied_cents > 0 || totals.commercial_rounding_cents > 0 ? (
@@ -359,13 +359,13 @@ export function EstimateV3SettingsSection({
               <option value="none">Aucun</option>
               {roundingSteps.map((step) => (
                 <option key={step} value={String(step)}>
-                  {`${formatCurrency(step, currency)} — palier inférieur${currentSteps.includes(step) ? " (réglage actuel)" : ""}`}
+                  {`${formatCurrency(step, currency)} - palier inférieur${currentSteps.includes(step) ? " (réglage actuel)" : ""}`}
                 </option>
               ))}
             </NativeSelect>
             {roundingValue === "none" ? null : (
               <FieldDescription id="estimate-v3-rounding-hint" className="text-xs">
-                L’écart est une remise HT ; la TVA est calculée après lui.
+                L&apos;écart est une remise HT ; la TVA est calculée après lui.
               </FieldDescription>
             )}
           </div>
@@ -377,7 +377,7 @@ export function EstimateV3SettingsSection({
         <div className="estimate-summary">
           <div className="estimate-summary__header">
             <h3>Résumé</h3>
-            <p>{controller.isFrozen ? "Montants figés à l’émission" : "Aperçu avant enregistrement"}</p>
+            <p>{controller.isFrozen ? "Montants figés à l'émission" : "Aperçu avant enregistrement"}</p>
           </div>
           {breakdown ? (
             <V3Summary breakdown={breakdown} currency={currency} missingSupplyCostCount={missingSupplyCostCount} />
@@ -391,8 +391,8 @@ export function EstimateV3SettingsSection({
             <p className="mt-2 text-xs text-warning">
               <UiText
                 value={missingRates === 1
-                  ? "{count} ligne sans taux horaire : main-d’œuvre à chiffrer."
-                  : "{count} lignes sans taux horaire : main-d’œuvre à chiffrer."}
+                  ? "{count} ligne sans taux horaire : main-d'œuvre à chiffrer."
+                  : "{count} lignes sans taux horaire : main-d'œuvre à chiffrer."}
                 values={{ count: missingRates }}
               />
             </p>

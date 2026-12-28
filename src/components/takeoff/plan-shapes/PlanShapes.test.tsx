@@ -267,7 +267,7 @@ describe("the shapes of the plan", () => {
         </PlanShapesScope>
       </div>,
     );
-    const dimmed = await toolbar().findByRole("button", { name: /^Forme · Le PDF affiché n’est pas vérifié/ });
+    const dimmed = await toolbar().findByRole("button", { name: /^Forme - Le PDF affiché n'est pas vérifié/ });
     expect(dimmed).toHaveAttribute("aria-disabled", "true");
     expect(client.read).not.toHaveBeenCalled();
     expect(screen.queryAllByTestId("formes-forme")).toHaveLength(0);
@@ -275,7 +275,7 @@ describe("the shapes of the plan", () => {
 
   it("dims the tool with its reason where the member may not pose a shape", async () => {
     mount(double({ edit: { allowed: false, reason: "forbidden" } }).client);
-    const dimmed = await toolbar().findByRole("button", { name: /^Forme · Lecture seule/ });
+    const dimmed = await toolbar().findByRole("button", { name: /^Forme - Lecture seule/ });
     expect(dimmed).toHaveAttribute("aria-disabled", "true");
     fireEvent.keyDown(document.body, { key: "f" });
     expect(screen.queryByTestId("formes-surface")).toBeNull();
@@ -287,7 +287,7 @@ describe("the shapes of the plan", () => {
     expect(mark()).toBe(await tool());
     shown.unmount();
     mount(double({ edit: { allowed: false, reason: "forbidden" } }).client, { rail: true });
-    expect(mark()).toBe(await toolbar().findByRole("button", { name: /^Forme · Lecture seule/ }));
+    expect(mark()).toBe(await toolbar().findByRole("button", { name: /^Forme - Lecture seule/ }));
   });
 
   it("chooses the kind of shape and the look of its line in the tool's menu, without turning it on", async () => {
@@ -378,7 +378,7 @@ describe("the shapes of the plan", () => {
     // The command is written, then its answer is lost on the way back.
     edit.mockImplementationOnce(async (command: PlanShapeCommand) => {
       await applied(command);
-      throw new TakeoffApiError("Impossible d’enregistrer les formes du plan.", 0, null, null);
+      throw new TakeoffApiError("Impossible d'enregistrer les formes du plan.", 0, null, null);
     });
     edit.mockImplementationOnce(async (command: PlanShapeCommand) => {
       state.commands.push(command);
@@ -821,7 +821,7 @@ describe("Gomme du métré", () => {
   it("cannot be armed in read-only mode", async () => {
     const { state, client } = double({ shapes: [shape(1)], edit: { allowed: false, reason: "forbidden" } });
     mount(client);
-    const button = await toolbar().findByRole("button", { name: /^Gomme du métré · Lecture seule/ });
+    const button = await toolbar().findByRole("button", { name: /^Gomme du métré - Lecture seule/ });
     fireEvent.click(button);
     fireEvent.keyDown(document.body, { key: "g" });
     expect(button).toHaveAttribute("aria-pressed", "false");

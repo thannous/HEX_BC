@@ -464,11 +464,11 @@ describe("Outils WebMCP du métré", () => {
   it("renvoie les refus de section, d’absence de référence et de périmètre trop grand", async () => {
     const { executeTool, rerender } = await mountTools();
     await expect(executeTool(filterTool, { section: "Électricité" })).resolves.toEqual({
-      erreur: "Section inconnue. Sections de l’affaire : Plomberie, Gros œuvre.",
+      erreur: "Section inconnue. Sections de l'affaire : Plomberie, Gros œuvre.",
     });
     vi.mocked(fetchItemTable).mockResolvedValueOnce({ ...overview(), facets: { ...fixture.facets, sections: undefined } });
     await expect(executeTool(filterTool, { section: "Électricité" })).resolves.toEqual({
-      erreur: "Section inconnue. Cette affaire n’a aucune section.",
+      erreur: "Section inconnue. Cette affaire n'a aucune section.",
     });
     vi.mocked(fetchItemTable).mockResolvedValueOnce({ ...fixture, hasDpgfReference: false });
     await expect(executeTool(filterTool, {})).resolves.toEqual({ erreur: "Cette affaire ne contient aucune référence DPGF." });
@@ -498,13 +498,13 @@ describe("Outils WebMCP du métré", () => {
       await expect(executeTool(filterTool, input)).resolves.toEqual({ erreur: "Indiquez un nom de section valide ou omettez la section." });
     }
     for (const input of [{}, { poste: 42 }, { poste: "bad-id" }, { poste: fixtureItemId(1), autre: true }]) {
-      await expect(executeTool(detailTool, input)).resolves.toEqual({ erreur: "L’identifiant du poste est invalide." });
+      await expect(executeTool(detailTool, input)).resolves.toEqual({ erreur: "L'identifiant du poste est invalide." });
     }
     expect(fetchItemTable).not.toHaveBeenCalled();
     expect(fetchItemLine).not.toHaveBeenCalled();
     vi.mocked(fetchItemLine).mockRejectedValueOnce(new TakeoffApiError("Poste introuvable.", 404, null, "NOT_FOUND"));
     await expect(executeTool(detailTool, { poste: fixtureItemId(2) })).resolves.toEqual({
-      erreur: "Ce poste est introuvable dans la liste de l’affaire.",
+      erreur: "Ce poste est introuvable dans la liste de l'affaire.",
     });
     vi.mocked(fetchItemTable).mockRejectedValueOnce(new Error("unexpected read error"));
     await expect(executeTool(filterTool, {})).resolves.toEqual({ erreur: "Impossible de lire les postes du métré." });
@@ -746,7 +746,7 @@ describe("Outils WebMCP du métré", () => {
     const { executeTool, rerender } = await mountTools();
     const call = executeTool(filterTool, {});
     await waitFor(() => expect(query()).toBe("posteGap=review"));
-    const etat = "État inconnu · Relecture en cours…";
+    const etat = "État inconnu - Relecture en cours…";
     const table = { query: query(), page: { total: 1, lines: [
       { itemId: lavabo.itemId, label: lavabo.label, etat },
     ] } };
@@ -802,7 +802,7 @@ describe("Outils WebMCP du métré", () => {
     expect(actions.prepare).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])("libère l’ouverture annulée et préserve la revue suivante · %s", async replace => {
+  it.each([false, true])("libère l'ouverture annulée et préserve la revue suivante - %s", async replace => {
     const store = createTakeoffToolViewStore();
     const controller = createTakeoffReviewController(FIXTURE_ITEM_PROJECT, router, store);
     const stop = new AbortController();
@@ -889,7 +889,7 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
 
   it("poste_suivant refuse sans fiche affichée, au dernier poste et avec un paramètre", async () => {
     const { executeTool, rerender } = await mountTools();
-    await expect(executeTool(nextTool, {})).resolves.toEqual({ erreur: "Ouvrez la fiche d’un poste de la revue des écarts." });
+    await expect(executeTool(nextTool, {})).resolves.toEqual({ erreur: "Ouvrez la fiche d'un poste de la revue des écarts." });
     const last = shownDetail({ queue: { index: 1, total: 2, gaps: true, settled: 0 } });
     rerender(page(<Screen detail={last} />));
     await expect(executeTool(nextTool, {})).resolves.toEqual({ erreur: "Aucun autre poste à vérifier dans cette liste." });
@@ -903,7 +903,7 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
     detail.actions.prepare.mockReturnValue(true);
     rerender(page(<Screen detail={detail} />));
     await expect(executeTool(prepareTool, { geste: "ecarter", motif: "doublon" })).resolves.toEqual({
-      message: "La confirmation « Écarter » est ouverte à l’écran : le métreur vérifie et confirme lui-même." });
+      message: "La confirmation « Écarter » est ouverte à l'écran : le métreur vérifie et confirme lui-même." });
     expect(detail.actions.prepare).toHaveBeenLastCalledWith("set_aside", { reason: "duplicate" });
     // A quantity no member said: the dialog announces it as the agent's.
     await executeTool(prepareTool, { geste: "saisir_quantite", quantite: 12 });
@@ -912,7 +912,7 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
     await executeTool(prepareTool, { geste: "ecarter", quantite: 12 });
     expect(detail.actions.prepare).toHaveBeenLastCalledWith("set_aside", {});
     await expect(executeTool(prepareTool, { geste: "accepter_mesure" })).resolves.toEqual({
-      erreur: "« Accepter le mesuré » ne s’applique pas à ce poste." });
+      erreur: "« Accepter le mesuré » ne s'applique pas à ce poste." });
     for (const input of [{ geste: "saisir_quantite", quantite: 2.5 }, { geste: "ecarter", motif: "hors lot" }, { geste: "retenir" }, {}]) {
       await expect(executeTool(prepareTool, input)).resolves.toEqual({
         erreur: "Indiquez un geste de la liste, et seulement le motif ou la quantité qui lui correspond." });
@@ -923,7 +923,7 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
 
   it("n’ouvre ni ne déplace rien pendant une confirmation ouverte ou en cours d’enregistrement", async () => {
     const { executeTool, rerender } = await mountTools();
-    const confirming = "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord.";
+    const confirming = "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d'abord.";
     const detail = shownDetail({ canDecide: true, offered: ["set_aside"], confirming: true });
     rerender(page(<Screen detail={detail} />));
     await expect(executeTool(prepareTool, { geste: "ecarter", motif: "doublon" })).resolves.toEqual({ erreur: confirming });
@@ -955,7 +955,7 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
       detail.actions.prepare.mockReturnValue(true);
       rerender(page(<Screen detail={detail} />));
       await expect(executeTool(dpgfTool, {})).resolves.toEqual({ ...facts,
-        message: "La confirmation « Saisir une quantité » est ouverte à l’écran avec la source DPGF : le métreur vérifie et confirme lui-même." });
+        message: "La confirmation « Saisir une quantité » est ouverte à l'écran avec la source DPGF : le métreur vérifie et confirme lui-même." });
       expect(detail.actions.prepare).toHaveBeenCalledExactlyOnceWith("enter_quantity", { dpgf: proposal, fromAgent: true });
       await expect(executeTool(dpgfTool, { quantite: 4 })).resolves.toEqual({ erreur: "Cet outil ne prend aucun paramètre." });
       expect(detail.actions.prepare).toHaveBeenCalledOnce();
@@ -975,12 +975,12 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
       }
       const reader = shownDetail({ line: robinet, canDecide: false, offered: [] });
       rerender(page(<Screen detail={reader} />));
-      await expect(executeTool(dpgfTool, {})).resolves.toEqual({ erreur: "Un opérateur du métré de l’affaire peut préparer cette saisie." });
+      await expect(executeTool(dpgfTool, {})).resolves.toEqual({ erreur: "Un opérateur du métré de l'affaire peut préparer cette saisie." });
       const confirming = shownDetail({ line: robinet, canDecide: true, offered: ["enter_quantity"], confirming: true });
       rerender(page(<Screen detail={confirming} />));
       // The page refuses to open its confirmation: the DPGF facts are still given, as the server's tool gives them.
       await expect(executeTool(dpgfTool, {})).resolves.toEqual({ ...facts,
-        erreur: "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord." });
+        erreur: "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d'abord." });
       expect(reader.actions.prepare).not.toHaveBeenCalled();
       expect(confirming.actions.prepare).not.toHaveBeenCalled();
     });
@@ -990,7 +990,7 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
       const detail = shownDetail({ line: robinet, canDecide: true, offered: ["set_aside"] });
       rerender(page(<Screen detail={detail} />));
       await expect(executeTool(dpgfTool, {})).resolves.toEqual({ ...facts,
-        message: "La saisie de ce poste n’est pas encore proposée par la fiche. La DPGF reste une proposition à vérifier." });
+        message: "La saisie de ce poste n'est pas encore proposée par la fiche. La DPGF reste une proposition à vérifier." });
       expect(detail.actions.prepare).not.toHaveBeenCalled();
     });
 
@@ -1000,10 +1000,10 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
       detail.actions.prepare.mockReturnValue(true);
       rerender(page(<Screen detail={detail} />));
       await expect(executeTool(prepareTool, { geste: "saisir_quantite", quantite: 4 })).resolves.toEqual({ message:
-        "La confirmation « Saisir une quantité » est ouverte à l’écran avec la source DPGF, car cette quantité est celle de la DPGF : le métreur vérifie et confirme lui-même." });
+        "La confirmation « Saisir une quantité » est ouverte à l'écran avec la source DPGF, car cette quantité est celle de la DPGF : le métreur vérifie et confirme lui-même." });
       expect(detail.actions.prepare).toHaveBeenLastCalledWith("enter_quantity", { dpgf: proposal, fromAgent: true });
       await expect(executeTool(prepareTool, { geste: "saisir_quantite", quantite: 5 })).resolves.toEqual({
-        message: "La confirmation « Saisir une quantité » est ouverte à l’écran : le métreur vérifie et confirme lui-même." });
+        message: "La confirmation « Saisir une quantité » est ouverte à l'écran : le métreur vérifie et confirme lui-même." });
       expect(detail.actions.prepare).toHaveBeenLastCalledWith("enter_quantity", { quantity: 5, fromAgent: true });
       // On a measured item, the DPGF quantity is no proposal: it stays the agent's number, which the dialog compares itself.
       window.history.replaceState(null, "", `${base}?posteGap=review&poste=${lavabo.itemId}`);
@@ -1026,7 +1026,7 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
     const detail = shownDetail({ canDecide: false, offered: [] });
     rerender(page(<Screen detail={detail} />));
     await expect(executeTool(prepareTool, { geste: "ecarter", motif: "doublon" })).resolves.toEqual({
-      erreur: "Un opérateur du métré de l’affaire peut décider de ce poste." });
+      erreur: "Un opérateur du métré de l'affaire peut décider de ce poste." });
     expect(detail.actions.prepare).not.toHaveBeenCalled();
   });
 });

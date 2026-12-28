@@ -32,7 +32,7 @@ export function outlineChunk(jobId: string, source: DownloadedTakeoffFile, chunk
     if (!place) return [];
     const check = checks.get(index + 1);
     const note = check && (check.quantity !== item.quantity || !check.unit || checkUnit(check.unit) !== checkUnit(item.unit))
-      ? check.quantity == null ? "Contrôle non concluant" : "Écart au contrôle · " + check.quantity + " " + check.unit
+      ? check.quantity == null ? "Contrôle non concluant" : "Écart au contrôle - " + check.quantity + " " + check.unit
       : flagged.has(item.source_page) ? "Anomalie sur cette page" : item.hypothesis ? "Hypothèse à vérifier" : null;
     return [{
       id: [jobId, chunk.index, index].join(":"), itemId: null, label: item.designation, category: item.category ?? null,

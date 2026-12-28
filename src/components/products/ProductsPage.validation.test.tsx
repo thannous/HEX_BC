@@ -199,7 +199,7 @@ describe("catalogue page, draft validation", () => {
 
     await validateFromRow(user);
 
-    const dialog = within(await screen.findByRole("dialog", { name: "Modifier l’article" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Modifier l'article" }));
     expect(dialog.getByRole("alert")).toHaveTextContent(INCOMPLETE_MESSAGE);
     expect(dialog.getByLabelText("Désignation *")).toHaveValue(DRAFT.designation);
     // The form is the draft's: it offers the supply types of the list and holds validation back.

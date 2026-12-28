@@ -11,7 +11,7 @@ function diffCounts(added: number, updated: number, removed: number, feminine = 
     added ? plural(added, `ajouté${feminine}`) : null,
     updated ? plural(updated, `modifié${feminine}`) : null,
     removed ? plural(removed, `retiré${feminine}`) : null,
-  ].filter(Boolean).join(" · ") || null;
+  ].filter(Boolean).join(" - ") || null;
 }
 
 export function ChangesSummarySection({
@@ -29,7 +29,7 @@ export function ChangesSummarySection({
     ["Corrections", [
       changes.treatedItemsCount ? plural(changes.treatedItemsCount, "traitée") : null,
       changes.toDiscussCount ? `${changes.toDiscussCount} à discuter` : null,
-    ].filter(Boolean).join(" · ") || null],
+    ].filter(Boolean).join(" - ") || null],
     ["Périmètres touchés", changes.touchedLabels.join(", ") || null],
     ...changes.settingsChanges.map((change): [string, string] => [change.label, `${change.before} → ${change.after}`]),
   ];

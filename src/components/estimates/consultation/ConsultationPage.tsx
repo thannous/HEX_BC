@@ -50,8 +50,8 @@ function MyConsultations({ projectId, versions, estimating, scope, requested }: 
           const id = e.target.value;
           void leave(() => setSelected(id));
         }}>
-          {versions.map(v => <option key={v.id} value={v.id}>V{v.number} · {v.accepted ? "Accepté" : "Brouillon"}</option>)}
-        </NativeSelect></label> : <p className="text-sm text-muted-foreground">Devis V{version.number} · {version.accepted ? "Accepté" : "Brouillon"}</p>)}
+          {versions.map(v => <option key={v.id} value={v.id}>V{v.number} - {v.accepted ? "Accepté" : "Brouillon"}</option>)}
+        </NativeSelect></label> : <p className="text-sm text-muted-foreground">Devis V{version.number} - {version.accepted ? "Accepté" : "Brouillon"}</p>)}
     </div>
     {open && (version.accepted ? <AcceptedHistory key={version.id} id={version.id} scope={scope} /> :
       <Workshop key={version.id} projectId={projectId} inline accountScope={scope} closeGuard={guard} versionId={version.id} items={[]} numbers={{}}
@@ -71,32 +71,32 @@ function AcceptedHistory({ id, scope }: { id: string; scope: string }) {
     return () => { stale = true; };
   }, [id, scope]);
   if (failed) return <Alert variant="danger">Impossible de lire vos consultations pour ce devis.</Alert>;
-  if (!batches) return <p role="status" className="text-sm text-muted-foreground">Lecture de l’historique…</p>;
+  if (!batches) return <p role="status" className="text-sm text-muted-foreground">Lecture de l&apos;historique…</p>;
   const batch = batches[index];
-  if (!batch) return <p className="text-sm text-muted-foreground">Vous n’avez aucune consultation sur cette version.</p>;
+  if (!batch) return <p className="text-sm text-muted-foreground">Vous n&apos;avez aucune consultation sur cette version.</p>;
   return <div className="grid overflow-hidden rounded-card border border-border lg:grid-cols-[18rem_minmax(0,1fr)]">
     <BatchList batches={batches} index={index} select={setIndex} />
     <div className="min-w-0 space-y-4 p-4 text-sm">
-      <h3 className="font-semibold">{batchTitle(batch)} · Lecture seule</h3>
+      <h3 className="font-semibold">{batchTitle(batch)} - Lecture seule</h3>
       <NativeSelect aria-label="Historique des consultations" value={index} onChange={e => setIndex(Number(e.target.value))}>
-        {batches.map((b, i) => <option key={i} value={i}>{batchTitle(b)} · {new Date(b.created).toLocaleString("fr-FR")}</option>)}
+        {batches.map((b, i) => <option key={i} value={i}>{batchTitle(b)} - {new Date(b.created).toLocaleString("fr-FR")}</option>)}
       </NativeSelect>
       {batch.recipients.map(r => {
         const doc = sellerDocument(batch, r);
         return <Disclosure key={r.supplier} className="rounded-control border border-border p-4"
-          label={r.supplier + " · " + (r.reference || frenchDateOnly(r.date) || "Demande de prix")}>
+          label={r.supplier + " - " + (r.reference || frenchDateOnly(r.date) || "Demande de prix")}>
           {!!r.quoteFiles?.length && <QuoteLinks scope={scope + "/" + id} recipient={r} />}
           {doc && <div className="my-4 whitespace-pre-wrap break-words"><b>{doc.subject}</b><br/>{doc.address}<br/>{doc.parts.join("\n")}</div>}
           {r.internalNote && <div className="mb-2 rounded-control bg-surface-subtle p-2">
             <strong>Note interne</strong>
             <p className="whitespace-pre-wrap break-words">{r.internalNote}</p>
           </div>}
-          <p className="whitespace-pre-wrap break-words">{r.conditions} {r.validUntil && " · Validité au " + frenchDateOnly(r.validUntil)}</p>
+          <p className="whitespace-pre-wrap break-words">{r.conditions} {r.validUntil && " - Validité au " + frenchDateOnly(r.validUntil)}</p>
           {r.articles.map((a, n) => {
             const price = offerCents(a.price);
             return !a.excluded && <p key={n} className="border-t border-border py-2">
-              {batch.lines[n].marker} · {a.articleName || a.title} {a.quoteRef} · {price ? formatCurrency(price, batch.currency) + " HT / " + displayUnit(batch.lines[n].unit) : "Sans prix"}
-              {a.delay && " · " + a.delay} {a.proof && " · " + a.proof}
+              {batch.lines[n].marker} - {a.articleName || a.title} {a.quoteRef} - {price ? formatCurrency(price, batch.currency) + " HT / " + displayUnit(batch.lines[n].unit) : "Sans prix"}
+              {a.delay && " - " + a.delay} {a.proof && " - " + a.proof}
             </p>;
           })}
         </Disclosure>;

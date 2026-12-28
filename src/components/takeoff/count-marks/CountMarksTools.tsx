@@ -31,19 +31,19 @@ export function countMarksAddUnavailableReason(marks: CountMarksContextValue | n
     return "Droits insuffisants : vous ne pouvez pas modifier les repères de ce poste.";
   }
   if (marks.status === "sent-changed") {
-    return "Le plan a été modifié depuis l’envoi en devis : les repères de cet envoi ne sont plus éditables.";
+    return "Le plan a été modifié depuis l'envoi en devis : les repères de cet envoi ne sont plus éditables.";
   }
   if (marks.status === "changing") {
     return "Les repères de ce poste changent pendant leur lecture : patientez un instant.";
   }
   if (marks.status === "error") {
-    return "Les repères n’ont pas pu être lus : ouvrez « Repères du poste » pour réessayer.";
+    return "Les repères n'ont pas pu être lus : ouvrez « Repères du poste » pour réessayer.";
   }
   if (!marks.canEdit) {
     const reason = marks.loaded?.view.edit.reason;
     return (reason && TAKEOFF_COUNT_MARKS_READ_ONLY_LABELS[reason])
       ?? fallbackReason
-      ?? "Lecture seule : l’ajout de repères n’est pas disponible sur ce poste.";
+      ?? "Lecture seule : l'ajout de repères n'est pas disponible sur ce poste.";
   }
   if (marks.pointingBlocked) {
     return marks.pointingBlocked;
@@ -71,7 +71,7 @@ export function CountMarksToolbarTools({ rail = false, unavailableReason = null,
   if ((!marks || marks.status === "none") && !disabledReason) return null;
   const adding = marks?.status === "ready" && marks.mode.kind === "add";
   const add = disabledReason ? (
-    <WorkspaceToolButton label={`Ajouter un repère · ${disabledReason}`} icon={<MapPinPlus />}
+    <WorkspaceToolButton label={`Ajouter un repère - ${disabledReason}`} icon={<MapPinPlus />}
       disabled onDisabledPress={() => onDisabledPress?.(disabledReason)} onClick={() => {}} />
   ) : marks && marks.status === "ready" ? (
     <WorkspaceToolButton label="Ajouter un repère" shortcut="n" icon={<MapPinPlus />} pressed={adding}
@@ -92,7 +92,7 @@ export function CountMarksToolbarTools({ rail = false, unavailableReason = null,
 }
 
 /** Why the marks' window stays open while one of its tools waits for a gesture on the plan. */
-export const COUNT_MARKS_HOLD = "Indisponible pendant un geste des repères sur le plan : terminez-le ou quittez d’abord l’outil.";
+export const COUNT_MARKS_HOLD = "Indisponible pendant un geste des repères sur le plan : terminez-le ou quittez d'abord l'outil.";
 
 /**
  * Whether a tool of the marks waits for a gesture on the plan (a mark placed or moved, the symbol search's rectangle):
@@ -154,7 +154,7 @@ export function CountMarksWindowTools({ bare = false }: {
       {pointing ? (
         <p className="flex flex-wrap items-center gap-2 text-xs text-foreground" role="status" data-testid="reperes-pointage">
           <span className="min-w-0 flex-1">
-            {marks.mode.kind === "move" ? "Touchez le plan à la nouvelle place de l’objet." : "Touchez le plan à l’endroit de l’objet."}
+            {marks.mode.kind === "move" ? "Touchez le plan à la nouvelle place de l'objet." : "Touchez le plan à l'endroit de l'objet."}
             {" "}Clavier : flèches (Maj : 10 points), Entrée pour poser, Échap pour quitter.
           </span>
           <Button size="md" variant="outline" className="h-11 px-4" onClick={marks.cancelMode}>Annuler</Button>

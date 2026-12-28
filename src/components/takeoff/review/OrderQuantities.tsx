@@ -84,7 +84,7 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
         </label>
         {suite === "terre" ? (
           <label>
-            Profils successifs · abscisse (m), surface de déblai (m²), surface de remblai (m²)
+            Profils successifs - abscisse (m), surface de déblai (m²), surface de remblai (m²)
             <Textarea
               placeholder={"0;2;1\n10;4;0"}
               value={profiles}

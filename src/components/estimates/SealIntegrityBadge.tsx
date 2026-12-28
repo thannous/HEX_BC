@@ -11,11 +11,11 @@ const BADGE: Record<SealIntegrityState, { label: string; title: string; variant:
   valid: { label: "Scellé", title: "Contenu du devis conforme à son empreinte.", variant: "success" },
   invalid: {
     label: "Intégrité compromise",
-    title: "Le contenu du devis ne correspond plus à son empreinte d’intégrité.",
+    title: "Le contenu du devis ne correspond plus à son empreinte d'intégrité.",
     variant: "danger",
   },
   error: { label: "Vérification indisponible", title: "Intégrité non vérifiée pour le moment.", variant: "warning" },
-  unsealed: { label: "Non scellé", title: "Aucune empreinte d’intégrité enregistrée.", variant: "neutral" },
+  unsealed: { label: "Non scellé", title: "Aucune empreinte d'intégrité enregistrée.", variant: "neutral" },
 };
 
 /** The seal of an issued version. A draft has none to show: the page leaves the badge out. */

@@ -40,7 +40,7 @@ export function networkSources(page: VectorPage | null) {
 }
 
 /** What a card alone proposes stands apart: its length is no part of its network's. */
-const PROPOSED = " · proposé par l’IA";
+const PROPOSED = " - proposé par l'IA";
 
 export function networkLabel(item: VectorPage["items"][number]) {
   return `${item.geometry.network ?? "à revoir"}${item.geometry.proposed ? PROPOSED : ""}`;
@@ -53,7 +53,7 @@ export function byNetworkLabel(left: string, right: string) {
 
 /** The network of an item as the inspector names it: its network, then the sub-network its plan labels print (« EF · EF-Nord »). */
 export function networkDisplayLabel(item: VectorPage["items"][number]) {
-  return item.geometry.sub_network ? `${networkLabel(item)} · ${item.geometry.sub_network}` : networkLabel(item);
+  return item.geometry.sub_network ? `${networkLabel(item)} - ${item.geometry.sub_network}` : networkLabel(item);
 }
 
 /** The length of each sub-network of a network, spelled as most of its items print it, in its toggle's words (« Dont EF-Nord 12.00 m »). */
@@ -70,7 +70,7 @@ export function subNetworkLengths(items: VectorPage["items"], network: string) {
   }
   const parts = [...lengths.values()].map(({ spellings, length }) => ({ name: preferredSpelling(spellings) ?? "", length }))
     .sort((left, right) => (left.name < right.name ? -1 : 1));
-  return parts.length ? `Dont ${parts.map((part) => `${part.name} ${formatDecimal(part.length, 2)} m`).join(" · ")}` : null;
+  return parts.length ? `Dont ${parts.map((part) => `${part.name} ${formatDecimal(part.length, 2)} m`).join(" - ")}` : null;
 }
 
 /** The toggle an item follows: its network (an insulation with its pipe), « Surfaces » for a room polygon. */
@@ -81,10 +81,10 @@ export function toggleOf(item: VectorPage["items"][number]) {
 /** Why the page's plan is not drawn under its geometry, in the viewer's words. */
 export function planMessage(failure: PdfPageFailure | null, unavailable: string | null) {
   switch (failure) {
-    case "unavailable": return unavailable ?? "Le plan source de cette page n’est pas disponible ; la géométrie reste visible.";
-    case "load_failed": return unavailable ?? "Le plan de cette page n’a pas pu être affiché ; la géométrie reste visible.";
+    case "unavailable": return unavailable ?? "Le plan source de cette page n'est pas disponible ; la géométrie reste visible.";
+    case "load_failed": return unavailable ?? "Le plan de cette page n'a pas pu être affiché ; la géométrie reste visible.";
     case "page_missing":
-    case "render_failed": return "Le plan de cette page n’a pas pu être affiché ; la géométrie reste visible.";
+    case "render_failed": return "Le plan de cette page n'a pas pu être affiché ; la géométrie reste visible.";
     default: return "";
   }
 }

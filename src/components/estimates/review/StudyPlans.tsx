@@ -29,7 +29,7 @@ function Viewer({ name, plans, value, change, capture }: {
   name: string; plans: StudyPlan[]; value: Side; change(s: Side): void; capture: Capture;
 }) {
   const plan = plans.find(p => p.id === value.id)!;
-  const pdf = useMemo(() => ({ ...comparisonPdf(plan), label: name + " · " + plan.name }), [plan, name]);
+  const pdf = useMemo(() => ({ ...comparisonPdf(plan), label: name + " - " + plan.name }), [plan, name]);
   return <div className="grid min-w-0 content-start gap-2 rounded-card border border-border p-2">
     <label className="grid gap-1 font-semibold">{name}
       <NativeSelect value={value.id} onChange={e => change(initial(plans.find(p => p.id === e.target.value)!))}>
@@ -37,11 +37,11 @@ function Viewer({ name, plans, value, change, capture }: {
       </NativeSelect>
     </label>
     <div className="flex gap-2">
-      <NativeSelect aria-label={"Type de cote · " + name} value={value.kind} wrapperClassName="max-w-36"
+      <NativeSelect aria-label={"Type de cote - " + name} value={value.kind} wrapperClassName="max-w-36"
         onChange={e => change({ ...value, kind: side.shape.kind.parse(e.target.value) })}>
         {side.shape.kind.options.map(k => <option key={k}>{k}</option>)}
       </NativeSelect>
-      <Input maxLength={120} aria-label={"Repère ou valeur · " + name} placeholder="Repère ou valeur avec unité"
+      <Input maxLength={120} aria-label={"Repère ou valeur - " + name} placeholder="Repère ou valeur avec unité"
         value={value.label} onChange={e => change({ ...value, label: e.target.value })} />
     </div>
     {!validPlan(plans, value) && <p className="text-warning">Page hors sélection confirmée du métré.</p>}
@@ -67,7 +67,7 @@ function Comparison({ plans, storageKey }: { plans: StudyPlan[]; storageKey: str
   function save() {
     const left = first.current?.(), right = second.current?.();
     if (!left || !right || !validPlan(plans, a) || !validPlan(plans, b)) {
-      setMessage("Attendez l’affichage de deux pages du périmètre confirmé.");
+      setMessage("Attendez l'affichage de deux pages du périmètre confirmé.");
       return;
     }
     if (verdict !== "À vérifier" && (!note.trim() || !a.label.trim() || !b.label.trim())) {
@@ -82,12 +82,12 @@ function Comparison({ plans, storageKey }: { plans: StudyPlan[]; storageKey: str
   return <div className="grid gap-2">
     {saved && !valid && <p className="text-warning">Une pièce a changé. Le rapprochement est à refaire.</p>}
     <div className="grid gap-2 lg:grid-cols-2">
-      <Viewer name="A · Source principale" plans={plans} value={a} change={s => change(setA, s)} capture={first} />
-      <Viewer name="B · Recoupement" plans={plans} value={b} change={s => change(setB, s)} capture={second} />
+      <Viewer name="A - Source principale" plans={plans} value={a} change={s => change(setA, s)} capture={first} />
+      <Viewer name="B - Recoupement" plans={plans} value={b} change={s => change(setB, s)} capture={second} />
     </div>
     {a.kind !== b.kind ? <p className="text-warning">Grandeurs différentes. Vérifiez le référentiel et le tronçon avant de conclure.</p>
       : a.label && b.label && a.label.trim() !== b.label.trim() &&
-        <p className="text-warning">Repères ou valeurs différents : vérifiez l’objet et l’unité.</p>}
+        <p className="text-warning">Repères ou valeurs différents : vérifiez l&apos;objet et l&apos;unité.</p>}
     <div className="flex flex-wrap items-end gap-2">
       <label>Conclusion<NativeSelect value={verdict} onChange={e => { setVerdict(record.shape.verdict.parse(e.target.value)); setMessage(""); }}>
         {record.shape.verdict.options.map(t => <option key={t}>{t}</option>)}
@@ -97,7 +97,7 @@ function Comparison({ plans, storageKey }: { plans: StudyPlan[]; storageKey: str
       </label>
       <Button type="button" onClick={save}>Mémoriser les deux vues</Button>
     </div>
-    <p role="status" className="text-xs text-muted-foreground">{message || (valid && "Dernière note sur cet appareil · " + new Date(valid.date).toLocaleString("fr-FR"))}</p>
+    <p role="status" className="text-xs text-muted-foreground">{message || (valid && "Dernière note sur cet appareil - " + new Date(valid.date).toLocaleString("fr-FR"))}</p>
   </div>;
 }
 
@@ -111,7 +111,7 @@ export default function StudyPlans({ plans, rows, lineId, choose, scope }: {
     <label className="grid gap-1 font-medium">Poste à recouper
       <NativeSelect value={target?.id ?? ""} onChange={e => choose(e.target.value)}>
         <option value="">Ensemble du dossier</option>
-        {rows.map(r => <option key={r.id} value={r.id}>{r.path} · {r.title}</option>)}
+        {rows.map(r => <option key={r.id} value={r.id}>{r.path} - {r.title}</option>)}
       </NativeSelect>
     </label>
     <p className="text-xs text-muted-foreground">Comparaison visuelle : aucune mesure, aucune quantité créée.</p>

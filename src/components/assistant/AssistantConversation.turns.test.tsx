@@ -101,12 +101,12 @@ function live() {
   };
 }
 const body = (call = -1) => JSON.parse(String(ask.mock.calls.at(call)![1].body)) as Record<string, unknown>;
-const field = () => screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+const field = () => screen.getByRole("textbox", { name: "Votre message à l'assistant" });
 const log = () => within(screen.getByRole("log", { name: "Conversation" }));
 /** The status line where what arrives live is said: the first, above the conversation. */
 const status = () => screen.getAllByRole("status").find((element) => element.classList.contains("sr-only") && element.tagName === "P")!;
-const STILL_READING = "La conversation de l’affaire se charge : envoyez dans un instant.";
-const CHECKING = "L’assistant vérifie si la question a été enregistrée…";
+const STILL_READING = "La conversation de l'affaire se charge : envoyez dans un instant.";
+const CHECKING = "L'assistant vérifie si la question a été enregistrée…";
 const lineReading = { view: "editor", version: { id: versionId, label: "V1", title: null, status: "draft", engine: 3, currency: "EUR", amountsBasis: "stored" },
   params: {}, warnings: [], totals: { grossHtCents: null, discountCents: null, roundingCents: null, totalHtCents: null, totalTaxCents: null, totalTtcCents: null, costHtCents: null },
   nodes: [{ id: lineId, parentId: null, type: "line", title: "Tube cuivre 42×1,5", position: 1, line: { quantity: 1, unit: "m", pricingStatus: null, description: null, source: null,
@@ -276,7 +276,7 @@ describe("a conversation that cannot be read", () => {
     sessionStorage.setItem(lastShown, JSON.stringify({ [projectId]: first }));
     vi.mocked(loadAssistantThread).mockResolvedValue({ ok: false, message: "Conversation introuvable.", gone: true });
     render(<Conversation />);
-    expect(await screen.findByTestId("assistant-notice")).toHaveTextContent("Cette conversation n’existe plus : une nouvelle conversation est ouverte.");
+    expect(await screen.findByTestId("assistant-notice")).toHaveTextContent("Cette conversation n'existe plus : une nouvelle conversation est ouverte.");
     expect(screen.queryByTestId("assistant-error")).not.toBeInTheDocument();
     expect(JSON.parse(sessionStorage.getItem(lastShown)!)).toEqual({});
     await write(user, "Et la TVA ?");
@@ -302,7 +302,7 @@ describe("a conversation that cannot be read", () => {
     vi.mocked(removeAssistantThread).mockResolvedValue({ ok: false, message: "Conversation introuvable.", gone: true });
     render(<Conversation />);
     await log().findByText("Le total est de 100,00 €.");
-    await user.click(screen.getByRole("button", { name: "Conversations de l’affaire" }));
+    await user.click(screen.getByRole("button", { name: "Conversations de l'affaire" }));
     await user.click(screen.getByRole("menuitem", { name: "Supprimer la conversation" }));
     await user.click(screen.getByRole("menuitem", { name: "Confirmer la suppression de la conversation" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Nouvelle conversation" })).toBeVisible());
@@ -357,7 +357,7 @@ describe("a question the server may have saved before it said so", () => {
     render(<Conversation />);
     await waitFor(() => expect(loadAssistantConversations).toHaveBeenCalled());
     await write(user, "Quel est le coût ?");
-    expect(await screen.findByTestId("assistant-error")).toHaveTextContent("La question est enregistrée, mais sa réponse n’est pas arrivée.");
+    expect(await screen.findByTestId("assistant-error")).toHaveTextContent("La question est enregistrée, mais sa réponse n'est pas arrivée.");
     expect(field()).toHaveValue("");
     expect(log().getAllByTestId("assistant-message-user")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
@@ -470,7 +470,7 @@ describe("what a conversation shows and says", () => {
     attach(file("note.txt"));
     await write(user, "Résume le fichier.");
     await log().findByText("Voir le catalogue.");
-    await user.click(screen.getByRole("button", { name: "Conversations de l’affaire" }));
+    await user.click(screen.getByRole("button", { name: "Conversations de l'affaire" }));
     await user.click(screen.getByRole("menuitem", { name: "Résume le fichier." }));
     await waitFor(() => expect(loadAssistantThread).toHaveBeenCalledWith(opened));
     expect(await log().findByRole("link", { name: "Catalogue" })).toBeVisible();
@@ -482,15 +482,15 @@ describe("the label of the next message, taken back", () => {
   it("puts back a removed label, and says that MergeOne's help answers when none is left", async () => {
     const user = userEvent.setup();
     render(<Conversation />);
-    await user.click(screen.getByRole("button", { name: "Retirer Ligne · Tube cuivre 42×1,5 du message" }));
+    await user.click(screen.getByRole("button", { name: "Retirer Ligne - Tube cuivre 42×1,5 du message" }));
     expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ce devis");
-    await user.click(screen.getByRole("button", { name: "Remettre Ligne · Tube cuivre 42×1,5" }));
-    expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Retirer Ligne · Tube cuivre 42×1,5 du message" })).toHaveFocus());
-    for (const name of ["Ligne · Tube cuivre 42×1,5", "Ce devis", "Affaire"]) {
+    await user.click(screen.getByRole("button", { name: "Remettre Ligne - Tube cuivre 42×1,5" }));
+    expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne - Tube cuivre 42×1,5");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retirer Ligne - Tube cuivre 42×1,5 du message" })).toHaveFocus());
+    for (const name of ["Ligne - Tube cuivre 42×1,5", "Ce devis", "Affaire"]) {
       await user.click(await screen.findByRole("button", { name: `Retirer ${name} du message` }));
     }
-    expect(screen.getByTestId("assistant-no-label")).toHaveTextContent("L’aide de MergeOne répond");
+    expect(screen.getByTestId("assistant-no-label")).toHaveTextContent("L'aide de MergeOne répond");
     expect(screen.getByRole("button", { name: "Remettre Affaire" })).toBeVisible();
   });
 
@@ -670,7 +670,7 @@ describe("what a question is compared with, before it leaves", () => {
     render(<Conversation />);
     await write(user, "Quel est le coût ?");
     expect(await log().findByText(CHECKING)).toBeVisible();
-    expect(log().queryByText("L’assistant répond…")).not.toBeInTheDocument();
+    expect(log().queryByText("L'assistant répond…")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Arrêter la réponse" })).not.toBeInTheDocument();
     await user.type(field(), "{Enter}");
     expect(screen.getByText(CHECKING, { selector: "[role=alert]" })).toBeVisible();
@@ -693,7 +693,7 @@ describe("what a question is compared with, before it leaves", () => {
     await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
     const card = await log().findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" });
     await act(() => answer.drop());
-    expect(await screen.findByTestId("assistant-error")).toHaveTextContent("La question est enregistrée, mais sa réponse n’est pas arrivée.");
+    expect(await screen.findByTestId("assistant-error")).toHaveTextContent("La question est enregistrée, mais sa réponse n'est pas arrivée.");
     const question = log().getAllByTestId("assistant-message-user").find((bubble) => bubble.textContent === "Quel est le coût ?")!;
     expect(question.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -717,7 +717,7 @@ describe("what is said, and when", () => {
     vi.mocked(removeAssistantThread).mockResolvedValue({ ok: false, message: "Affaire introuvable." });
     render(<Conversation />);
     await log().findByText("Le total est de 100,00 €.");
-    await user.click(screen.getByRole("button", { name: "Conversations de l’affaire" }));
+    await user.click(screen.getByRole("button", { name: "Conversations de l'affaire" }));
     await user.click(screen.getByRole("menuitem", { name: "Supprimer la conversation" }));
     await user.click(screen.getByRole("menuitem", { name: "Confirmer la suppression de la conversation" }));
     await waitFor(() => expect(status()).toHaveTextContent("Affaire introuvable."));

@@ -65,7 +65,7 @@ const fetchMock = vi.fn<typeof fetch>((input, init) => {
 async function openPreview(user: ReturnType<typeof userEvent.setup>) {
   render(<CostingWorkbookImport catalogueHref="/dashboard/products" draftsHref="/dashboard/products?catalogue_status=draft" onImported={vi.fn()} />);
   await user.upload(screen.getByLabelText("Fichier Excel"), workbook());
-  await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
+  await user.click(await screen.findByRole("button", { name: "Afficher l'aperçu" }));
   const table = await screen.findByRole("table", { name: "Articles proposés en brouillon" });
   await waitFor(() => expect(screen.getByRole("button", { name: "Importer 3 articles en brouillon" })).toBeEnabled());
   answerAtOnce = false;
@@ -102,12 +102,12 @@ describe("CostingWorkbookImport, corrections while the preview is computed", () 
     const next = within(table).getByRole("button", { name: "Corriger la cellule B3" });
     await waitFor(() => expect(next).toHaveFocus());
     expect(next).toBeEnabled();
-    expect(screen.getByText("Mise à jour de l’aperçu…")).toBeVisible();
+    expect(screen.getByText("Mise à jour de l'aperçu…")).toBeVisible();
     const importButton = screen.getByRole("button", { name: "Importer 3 articles en brouillon" });
     expect(importButton).toBeDisabled();
-    expect(importButton).toHaveAccessibleDescription("Mise à jour de l’aperçu…");
+    expect(importButton).toHaveAccessibleDescription("Mise à jour de l'aperçu…");
     expect(screen.getByRole("button", { name: "Changer de fichier Excel" })).toBeDisabled();
-    expect(screen.getAllByText("L’aperçu se met à jour.")[0]).toBeVisible();
+    expect(screen.getAllByText("L'aperçu se met à jour.")[0]).toBeVisible();
 
     await user.keyboard("{Enter}");
     await retype(user, "Nouvelle valeur de la cellule B3", "Tube inox DN25");
@@ -124,7 +124,7 @@ describe("CostingWorkbookImport, corrections while the preview is computed", () 
 
     latest().answer(respond(200, { ok: true, data: report() }));
     await waitFor(() => expect(importButton).toBeEnabled());
-    expect(screen.queryByText("Mise à jour de l’aperçu…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Mise à jour de l'aperçu…")).not.toBeInTheDocument();
 
     await user.click(importButton);
     const recap = await screen.findByRole("alertdialog");
@@ -170,14 +170,14 @@ describe("CostingWorkbookImport, corrections while the preview is computed", () 
     await retype(user, "Nouvelle valeur de la cellule B4", "Tube B");
     await waitFor(() => expect(previews()).toHaveLength(3));
 
-    previews()[1].answer(respond(500, { ok: false, error: { code: "INTERNAL_ERROR", message: "Erreur de l’aperçu ancien." } }));
+    previews()[1].answer(respond(500, { ok: false, error: { code: "INTERNAL_ERROR", message: "Erreur de l'aperçu ancien." } }));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.queryByText("Erreur de l’aperçu ancien.")).not.toBeInTheDocument();
-    expect(screen.getByText("Mise à jour de l’aperçu…")).toBeVisible();
+    expect(screen.queryByText("Erreur de l'aperçu ancien.")).not.toBeInTheDocument();
+    expect(screen.getByText("Mise à jour de l'aperçu…")).toBeVisible();
 
     previews()[2].answer(respond(500, { ok: false, error: { code: "INTERNAL_ERROR", message: "Erreur du dernier aperçu." } }));
     expect(await screen.findByText("Erreur du dernier aperçu.")).toBeVisible();
-    expect(screen.queryByText("Mise à jour de l’aperçu…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Mise à jour de l'aperçu…")).not.toBeInTheDocument();
   });
 
   it("says both the update and the cell being typed in, and why each waiting button waits (3, accessibility)", async () => {
@@ -190,16 +190,16 @@ describe("CostingWorkbookImport, corrections while the preview is computed", () 
     await user.keyboard("{Enter}");
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule B3"), " en cours");
 
-    expect(screen.getByText("Mise à jour de l’aperçu…")).toBeVisible();
+    expect(screen.getByText("Mise à jour de l'aperçu…")).toBeVisible();
     expect(screen.getByText("Validez ou annulez la cellule en cours de correction.")).toBeVisible();
-    for (const name of ["Changer de fichier Excel", "Actualiser l’aperçu"]) {
+    for (const name of ["Changer de fichier Excel", "Actualiser l'aperçu"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
-      expect(screen.getByRole("button", { name })).toHaveAccessibleDescription("L’aperçu se met à jour.");
+      expect(screen.getByRole("button", { name })).toHaveAccessibleDescription("L'aperçu se met à jour.");
     }
-    expect(screen.getByRole("tab", { name: "Références fournisseur" })).toHaveAccessibleDescription("Mise à jour de l’aperçu…");
-    await user.click(screen.getByRole("button", { name: "Plus · Autres actions sur le classeur" }));
+    expect(screen.getByRole("tab", { name: "Références fournisseur" })).toHaveAccessibleDescription("Mise à jour de l'aperçu…");
+    await user.click(screen.getByRole("button", { name: "Plus - Autres actions sur le classeur" }));
     const corrections = await screen.findByRole("menuitem", { name: "Lire un fichier de corrections" });
     expect(corrections).toHaveAttribute("aria-disabled", "true");
-    expect(corrections).toHaveAccessibleDescription("L’aperçu se met à jour.");
+    expect(corrections).toHaveAccessibleDescription("L'aperçu se met à jour.");
   });
 });

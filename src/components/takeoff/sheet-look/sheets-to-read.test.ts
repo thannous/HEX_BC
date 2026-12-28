@@ -16,13 +16,13 @@ describe("the sheets a card is offered for", () => {
   it("names a sheet by its plan, and by its page when the plan has several, in the order of the takeoff", () => {
     expect(sheetsToRead(preparation(), [plan("Niveau 2", { page_count: 2 }), plan("Niveau 1")])).toEqual([
       { key: "Niveau 1:1", planFileId: "Niveau 1", page: 1, name: "Niveau 1" },
-      { key: "Niveau 2:1", planFileId: "Niveau 2", page: 1, name: "Niveau 2 · p. 1" },
-      { key: "Niveau 2:2", planFileId: "Niveau 2", page: 2, name: "Niveau 2 · p. 2" },
+      { key: "Niveau 2:1", planFileId: "Niveau 2", page: 1, name: "Niveau 2 - p. 1" },
+      { key: "Niveau 2:2", planFileId: "Niveau 2", page: 2, name: "Niveau 2 - p. 2" },
     ]);
   });
 
   it("offers only the pages kept in the preparation", () => {
-    expect(names([plan("Lot", { page_count: 4, pages: [2, 4] })])).toEqual(["Lot · p. 2", "Lot · p. 4"]);
+    expect(names([plan("Lot", { page_count: 4, pages: [2, 4] })])).toEqual(["Lot - p. 2", "Lot - p. 4"]);
   });
 
   it.each([
@@ -40,7 +40,7 @@ describe("the sheets a card is offered for", () => {
 
   it("offers no sheet that has a contour, under this plan or another copy of the same file", () => {
     const area = { document_id: "Lot", page: 1, source_sha256: SHA };
-    expect(names([plan("Lot", { page_count: 2 }), plan("Copie", { page_count: 2, content_hash: SHA.toUpperCase() })], preparation([area]))).toEqual(["Copie · p. 2", "Lot · p. 2"]);
+    expect(names([plan("Lot", { page_count: 2 }), plan("Copie", { page_count: 2, content_hash: SHA.toUpperCase() })], preparation([area]))).toEqual(["Copie - p. 2", "Lot - p. 2"]);
   });
 
   it("offers no sheet whose scales were confirmed on another file, or on several views of one work", () => {
@@ -52,6 +52,6 @@ describe("the sheets a card is offered for", () => {
   it("stops at the 60 pages a takeoff reads, a reference taking none", () => {
     const offered = names([plan("A", { page_count: 50, plan_scope: "reference" }), plan("B", { page_count: 45 }), plan("C", { page_count: 45 })]);
     expect(offered).toHaveLength(60);
-    expect(offered.at(-1)).toBe("C · p. 15");
+    expect(offered.at(-1)).toBe("C - p. 15");
   });
 });

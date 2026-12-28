@@ -56,21 +56,21 @@ describe("KitPriceSourcesForm", () => {
       lines: [{ ...kit.lines[0], tariffs: [{ ...kit.lines[0].tariffs[0], transport_mode: "included" }] }],
     }] });
     render(<KitPriceSourcesForm options={preview} isInserting={false} error={null} onBack={vi.fn()} onConfirm={vi.fn()} />);
-    expect(screen.getByText(/Support libre · K FO 1,08 → 1,04 · préférence/)).toBeVisible();
-    expect(screen.queryByText(/Tube · K FO/)).toBeNull();
+    expect(screen.getByText(/Support libre - K FO 1,08 → 1,04 - préférence/)).toBeVisible();
+    expect(screen.queryByText(/Tube - K FO/)).toBeNull();
     const row = screen.getByRole("combobox", { name: "Source du prix de Tube" });
     fireEvent.change(row, { target: { value: id("301") } });
-    expect(screen.getByText(/Tube · K FO 1,08 → 1,01 · transport inclus/)).toBeVisible();
+    expect(screen.getByText(/Tube - K FO 1,08 → 1,01 - transport inclus/)).toBeVisible();
     fireEvent.change(row, { target: { value: "reference" } });
-    expect(screen.queryByText(/Tube · K FO/)).toBeNull();
+    expect(screen.queryByText(/Tube - K FO/)).toBeNull();
   });
 
   it("inserts every article line at its reference price by default", () => {
     const { onConfirm } = renderForm();
     const tubeRow = screen.getByRole("combobox", { name: "Source du prix de Tube" });
     expect(tubeRow).toHaveValue("reference");
-    expect(screen.getByRole("region", { name: "Lignes d’articles de Kit tube" })).toHaveTextContent("Prix de référence — 3,00 €");
-    expect(screen.getByRole("region", { name: "Lignes d’articles de Kit raccord" })).toHaveTextContent("aucun prix validé");
+    expect(screen.getByRole("region", { name: "Lignes d'articles de Kit tube" })).toHaveTextContent("Prix de référence - 3,00 €");
+    expect(screen.getByRole("region", { name: "Lignes d'articles de Kit raccord" })).toHaveTextContent("aucun prix validé");
     confirm();
     expect(onConfirm).toHaveBeenCalledWith([{ assemblyId: id("401"), choices: [] }, { assemblyId: id("403"), choices: [] }]);
   });
@@ -79,7 +79,7 @@ describe("KitPriceSourcesForm", () => {
     const { onConfirm } = renderForm();
     fireEvent.change(screen.getByLabelText("Prendre les prix chez"), { target: { value: id("112") } });
     expect(screen.getByRole("combobox", { name: "Source du prix de Tube" })).toHaveValue(id("302"));
-    expect(screen.getByRole("option", { name: /Bois · REF-302 — 9,50\s€ \/ ml \(jusqu’au 20\/12\/2026\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Bois - REF-302 - 9,50\s€ \/ ml \(jusqu'au 20\/12\/2026\)/ })).toBeInTheDocument();
     confirm();
     expect(onConfirm).toHaveBeenCalledWith([
       { assemblyId: id("401"), choices: [{ assembly_item_id: id("501"), supplier_price_id: id("302") }] },
@@ -92,7 +92,7 @@ describe("KitPriceSourcesForm", () => {
     fireEvent.change(screen.getByLabelText("Prendre les prix chez"), { target: { value: id("112") } });
     fireEvent.change(screen.getByRole("combobox", { name: "Source du prix de Tube" }), { target: { value: id("301") } });
     fireEvent.change(screen.getByRole("combobox", { name: "Source du prix de Raccord" }), { target: { value: "reference" } });
-    const tubeKit = screen.getByRole("region", { name: "Lignes d’articles de Kit tube" });
+    const tubeKit = screen.getByRole("region", { name: "Lignes d'articles de Kit tube" });
     expect(within(tubeKit).getAllByRole("row")[1]).toHaveTextContent("9,00 €");
     confirm();
     expect(onConfirm).toHaveBeenCalledWith([

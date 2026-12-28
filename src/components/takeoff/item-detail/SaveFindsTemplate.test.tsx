@@ -40,7 +40,7 @@ it("saves the named selection explicitly and resends the exact snapshot after a 
   expect(actions.saveFindsPersonalTemplateAction).not.toHaveBeenCalled();
   const save = screen.getByRole("button", { name: "Enregistrer le gabarit" });
   await user.click(save);
-  expect(await screen.findByRole("button", { name: "Réessayer l’enregistrement" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Réessayer l'enregistrement" })).toBeVisible();
   expect(title).toBeDisabled();
   expect(actions.saveFindsPersonalTemplateAction).toHaveBeenCalledExactlyOnceWith(VIEWER, {
     intent: expect.any(String), articles: ARTICLES, destination: { kind: "new", title: "Évacuations" },
@@ -50,8 +50,8 @@ it("saves the named selection explicitly and resends the exact snapshot after a 
   expect(disclosure).toHaveFocus();
   expect(controlled).toHaveAttribute("hidden");
   rerender(editor([{ ...ARTICLES[0], unit: "" }]));
-  await user.click(screen.getByRole("button", { name: "Reprendre l’enregistrement du gabarit" }));
-  await user.click(screen.getByRole("button", { name: "Réessayer l’enregistrement" }));
+  await user.click(screen.getByRole("button", { name: "Reprendre l'enregistrement du gabarit" }));
+  await user.click(screen.getByRole("button", { name: "Réessayer l'enregistrement" }));
   expect(await screen.findByText(/2 articles enregistrés dans « Évacuations »/)).toBeVisible();
   expect(actions.saveFindsPersonalTemplateAction).toHaveBeenNthCalledWith(2, ...firstRequest);
   expect(screen.getByRole("link", { name: "Mes gabarits" })).toHaveAttribute("href", "/dashboard/takeoff/gabarits");

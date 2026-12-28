@@ -60,7 +60,7 @@ it("prefills the profile model, waits for a click, and submits the chosen effort
     />
   );
 
-  expect(await screen.findByRole("combobox", { name: "Source d’IA" })).toHaveValue("chatgpt_plan");
+  expect(await screen.findByRole("combobox", { name: "Source d'IA" })).toHaveValue("chatgpt_plan");
   expect(screen.getByRole("combobox", { name: "Modèle" })).toHaveValue("plan-model");
   const effort = screen.getByRole("combobox", { name: "Effort de raisonnement" });
   expect(effort).toHaveValue("high");

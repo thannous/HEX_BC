@@ -123,5 +123,5 @@ export function ListPagination<Size extends number>(props: AnyListPagination<Siz
 function place({ page, totalPages, total, pageSize }: NumberedPages) {
   if (total === undefined) return `${formatCount(page)} / ${formatCount(totalPages)}`;
   const first = Math.min((page - 1) * pageSize + 1, total);
-  return `${formatCount(first)}–${formatCount(Math.min(page * pageSize, total))} sur ${formatCount(total)}`;
+  return `${formatCount(first)}-${formatCount(Math.min(page * pageSize, total))} sur ${formatCount(total)}`;
 }

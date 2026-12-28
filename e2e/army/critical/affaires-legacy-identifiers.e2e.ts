@@ -164,7 +164,7 @@ for (const action of ["archive", "delete"] as const) {
               boxes: [...html.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
                 .filter((input) => input.getAttribute("aria-label") === "Sélectionner l'affaire " + projectName)
                 .map((input) => input.disabled),
-              details: unavailable(buttons.find((button) => button.getAttribute("aria-label") === "Déplier les détails de l’affaire " + projectName)),
+              details: unavailable(buttons.find((button) => button.getAttribute("aria-label") === "Déplier les détails de l'affaire " + projectName)),
               favorites: unavailable(buttons.find((button) => button.textContent?.trim() === "Favoris")),
             };
           }, projects[0].name);

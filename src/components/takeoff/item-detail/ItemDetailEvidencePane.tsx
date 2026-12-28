@@ -173,7 +173,7 @@ function ItemDetailDecisionGroup({ line, decide, countScope = "current", primary
   if (offers.some(({ offer }) => !offer.offered && offer.reason === "reader")) {
     return (
       <p className="text-xs text-muted-foreground" data-testid="poste-detail-read-only">
-        Lecture seule : un opérateur du métré de l’affaire décide de ce poste.
+        Lecture seule : un opérateur du métré de l&apos;affaire décide de ce poste.
       </p>
     );
   }
@@ -183,7 +183,7 @@ function ItemDetailDecisionGroup({ line, decide, countScope = "current", primary
       onClick={decide.onImportBimSurvey}>Importer un relevé CAO ou BIM</Button>;
     if (enterAbove) return null;
     const reason = line.eligibility.accept_measured.reason ?? line.eligibility.set_aside.reason;
-    return <p className="text-xs text-muted-foreground">Aucune décision ne s’applique à ce poste : {itemDetailIneligibilityLabel(reason)}.</p>;
+    return <p className="text-xs text-muted-foreground">Aucune décision ne s&apos;applique à ce poste : {itemDetailIneligibilityLabel(reason)}.</p>;
   }
   const label = (gesture: ItemDetailOfferedGesture) => (gesture === "accept_measured" ? accepted ? `Valider ${accepted}` : "Valider"
     : ITEM_DETAIL_GESTURE_LABELS[gesture]);
@@ -195,7 +195,7 @@ function ItemDetailDecisionGroup({ line, decide, countScope = "current", primary
       {open.filter(({ gesture }) => gesture !== "accept_measured" || !line.quantityOptions).map(({ gesture, key }) => (
         <Button key={gesture} size="sm" variant={gesture === "accept_measured" && primaryAccept ? "primary" : "outline"}
           className={cn("pointer-coarse:h-11", gesture === "accept_measured" ? "flex-1" : undefined)}
-          title={`${label(gesture)} · touche ${key} dans la liste des postes`} onClick={() => decide.onGesture(gesture)}>
+          title={`${label(gesture)} - touche ${key} dans la liste des postes`} onClick={() => decide.onGesture(gesture)}>
           {label(gesture)}
           <kbd aria-hidden="true" className="font-mono text-micro font-normal opacity-70">{key}</kbd>
         </Button>
@@ -220,9 +220,9 @@ export function itemDetailTag(line: ItemDetailLine, { earlierOutcome, showPosteD
 // The reading method says how the figure was obtained. It alone never attests to coordinates on the PDF.
 function proofSource(observation: ItemDetailObservation) {
   if (observation.method === "annotation") return "Annotation du plan";
-  if (observation.method === "table_reading") return "Lecture d’un tableau";
+  if (observation.method === "table_reading") return "Lecture d'un tableau";
   if (observation.method === "symbol_count") return "Comptage de symboles";
-  if (observation.method === "scaled_measure") return "Mesure à l’échelle";
+  if (observation.method === "scaled_measure") return "Mesure à l'échelle";
   if (observation.vectorItemId) return "Géométrie du plan";
   return null;
 }
@@ -242,16 +242,16 @@ export function itemDetailPath(line: Pick<ItemDetailLine, "family" | "sectionPat
   }
   const deepest = [...line.sectionPath].reverse().find((section) => levelsOf(section).length) ?? line.family;
   const unit = line.expectedUnit && line.expectedUnit !== figureUnit ? line.expectedUnit : null;
-  return { leaf: levelsOf(deepest).at(-1) ?? null, full: [levels.join(" › "), unit].filter(Boolean).join(" · ") || null };
+  return { leaf: levelsOf(deepest).at(-1) ?? null, full: [levels.join(" › "), unit].filter(Boolean).join(" - ") || null };
 }
 
 function EntryText({ entry, names, projectId }: { entry: ItemDetailEntry; names: Record<string, string>; projectId: string }) {
   return (
     <>
-      {formatItemQuantity(entry.quantity, entry.unit)} · {itemDetailCategoryLabel(entry.category)}
-      {entry.note ? <> — <BimSurveyEvidenceLink projectId={projectId} note={entry.note} /></> : null} · {who(names, entry.actorId)}, le {formatItemDetailDate(entry.at)}
-      {entry.previous ? ` · valeur antérieure ${formatItemQuantity(entry.previous.quantity, entry.previous.unit)}` : ""}
-      {entry.category === "hypothesis" && !entry.included ? " · hypothèse non incluse" : ""}
+      {formatItemQuantity(entry.quantity, entry.unit)} - {itemDetailCategoryLabel(entry.category)}
+      {entry.note ? <> - <BimSurveyEvidenceLink projectId={projectId} note={entry.note} /></> : null} - {who(names, entry.actorId)}, le {formatItemDetailDate(entry.at)}
+      {entry.previous ? ` - valeur antérieure ${formatItemQuantity(entry.previous.quantity, entry.previous.unit)}` : ""}
+      {entry.category === "hypothesis" && !entry.included ? " - hypothèse non incluse" : ""}
     </>
   );
 }
@@ -294,13 +294,13 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const retainedPlans = earlier || !showPosteDecision || !line.retained || retainedScope === "unconfirmed" ? 0 : itemTotalPlanCount(line, "retained");
   const overPlans = (label: string, plans: number) => plans <= 1 ? label : label === COMPARED.measured
     ? uiFill(uiText("Mesuré sur {count} plans"), { count: plans })
-    : `${uiText(label)} · ${uiFill(uiText("{count} plans"), { count: plans })}`;
+    : `${uiText(label)} - ${uiFill(uiText("{count} plans"), { count: plans })}`;
   // A poste of several plans says what the plan shown holds: while its total is still to verify, and on a plan still to
   // measure beside a total read elsewhere.
   const severalPlans = observedPlans > 1 || retainedPlans > 1 || (!earlier && itemDetailPlanKeys(line).size > 1);
   const measuredText = comparison.measured.kind === "value"
     ? `${formatItemQuantity(comparison.measured.quantity, comparison.measured.unit)}${comparison.measured.partial ? " (partiel)" : ""}`
-    : comparison.measured.kind === "to_verify" ? toVerify : "—";
+    : comparison.measured.kind === "to_verify" ? toVerify : "-";
   const referenceText = comparison.reference.kind === "value"
     ? `${describeItemReference(comparison.reference)}${comparison.reference.dpgfReference ? ` (réf. ${comparison.reference.dpgfReference})` : ""}`
     : describeItemReference(comparison.reference);
@@ -311,10 +311,10 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const retainedGap = wholeAffaire && line.gap ? describeItemRetainedGap(line.gap, line.expectedUnit) : null;
   const gapShown = comparison.reference.kind !== "value" ? null
     : readingGap ? { term: COMPARED.gap, value: readingGap }
-      : retainedGap ? { term: ITEM_RETAINED_GAP_FILTER.label, value: retainedGap } : { term: COMPARED.gap, value: "—" };
+      : retainedGap ? { term: ITEM_RETAINED_GAP_FILTER.label, value: retainedGap } : { term: COMPARED.gap, value: "-" };
   const retainedApart = readingGap && retainedGap && retainedGap !== readingGap
     ? { term: ITEM_RETAINED_GAP_FILTER.label, value: retainedGap } : null;
-  const gapWarning = itemGapToVerify(line) && gapShown?.value !== "—";
+  const gapWarning = itemGapToVerify(line) && gapShown?.value !== "-";
   // The page of the reading's proof on the plan shown, chosen as the table chooses it (itemProofPage): it opens the
   // observation there, or the page of the verified count.
   const proofPage = comparison.measured.kind === "value" && reading && answer
@@ -325,7 +325,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const canEnter = decide.offer("enter_quantity");
   const rawMeasuredText = unavailable ? "Indisponible" : answer?.outcome === "uncertain" ? toVerify
     : answer?.outcome === "measured" && answer.quantity ? formatItemQuantity(answer.quantity.quantity, answer.quantity.unit)
-      : answer?.outcome === "not_found" ? ITEM_DETAIL_OUTCOME_LABELS.not_found : "—";
+      : answer?.outcome === "not_found" ? ITEM_DETAIL_OUTCOME_LABELS.not_found : "-";
   const uncertainty = answer?.outcome === "uncertain" ? describeItemUncertainty(answer, line.expectedUnit,
     !reading?.sent && reading?.decision?.kind !== "set_aside" && (canEnter.offered || canEnter.reason !== "reader")) : null;
   const selectedObservation = choice.kind === "reading" ? choice.observationId : null;
@@ -354,14 +354,14 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   // plans' alone, and drops « au devis », the part not being sent yet (lot 2d); the plans are still counted as plans
   // (itemTotalPlanCount), the part has its own block with the sum.
   const partCounted = !earlier && line.verticalPart?.status === "counted";
-  const retainedLabel = retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : partCounted ? "Retenu" : COMPARED.retained;
+  const retainedLabel = retainedScope === "historical" ? "Retenu pour l'ancien périmètre" : partCounted ? "Retenu" : COMPARED.retained;
   const withPart = (label: string) => (partCounted ? `${label} + liaisons verticales` : label);
   const shown: { value: number | string | null; unit: string | null; state: string; label?: string; partial?: boolean } = earlier
     ? historical?.quantity ? { value: historical.quantity.value, unit: historical.quantity.unit,
       state: stateWord("mesuré", historical.quantity.unit, historical.quantity.value) }
       : { value: null, unit: line.expectedUnit, state: (historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : "Lecture antérieure").toLocaleLowerCase("fr") }
     : retainedShown ? { value: retainedShown.quantity, unit: retainedShown.unit, partial: retainedShown.partial,
-      state: `${stateWord("retenu", retainedShown.unit, retainedShown.quantity)}${retainedScope === "historical" ? " pour l’ancien périmètre" : ""}`,
+      state: `${stateWord("retenu", retainedShown.unit, retainedShown.quantity)}${retainedScope === "historical" ? " pour l'ancien périmètre" : ""}`,
       label: retainedPlans > 1 || partCounted ? withPart(retainedPlans > 1 ? overPlans(retainedLabel, retainedPlans) : retainedLabel) : undefined }
       : comparison.measured.kind === "value" ? { value: comparison.measured.quantity, unit: comparison.measured.unit, partial: comparison.measured.partial,
         state: stateWord("mesuré", comparison.measured.unit, comparison.measured.quantity), label: observedPlans > 1 ? overPlans(COMPARED.measured, observedPlans) : undefined }
@@ -369,12 +369,12 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           : { value: null, unit: line.expectedUnit, state: comparison.measured.kind === "to_verify" ? toVerify.toLocaleLowerCase("fr")
             : answer || unavailable ? "rien de mesuré sur ce plan" : describeItemLineState(line).toLocaleLowerCase("fr") };
   const figureValue = shown.value === null ? null : typeof shown.value === "number" ? QUANTITY_FORMAT.format(shown.value) : shown.value;
-  const figureUnit = [shown.unit, shown.value === null ? "·" : null, shown.state].filter(Boolean).join(" ");
+  const figureUnit = [shown.unit, shown.value === null ? "-" : null, shown.state].filter(Boolean).join(" ");
   const reference = earlier ? historical?.reference ?? null
     : comparison.reference.kind === "value" ? { value: comparison.reference.quantity, unit: comparison.reference.unit } : null;
   const retainedText = retainedScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
     : line.retained ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}`
-      : retainedScope === "current" && line.decision === "pending" ? COMPARED.toDecide : "—";
+      : retainedScope === "current" && line.decision === "pending" ? COMPARED.toDecide : "-";
   const sourcePage = proofObservation?.page ?? proofPage?.page ?? null;
   const source = !earlier && !unavailable && proofObservation ? proofSource(proofObservation) : null;
   const shownPlanName = plan?.plan.name ?? (choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null);
@@ -382,11 +382,11 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const tag = itemDetailTag(line, { showPosteDecision,
     earlierOutcome: earlier ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : null : undefined });
   // The gap beside the figure, as « Détails du poste » says it.
-  const gapChip = !earlier && gapShown && gapShown.value !== "—"
-    ? gapShown.value === "Aucun écart" ? gapShown.value : `${gapShown.term} · ${gapShown.value}` : null;
+  const gapChip = !earlier && gapShown && gapShown.value !== "-"
+    ? gapShown.value === "Aucun écart" ? gapShown.value : `${gapShown.term} - ${gapShown.value}` : null;
   // What the reading found: its own words, else its first clue, else its outcome; the window says its first sentence.
   const lectureWords = earlier ? historical ? historical.reason?.trim() || null
-    : proof === "pending" ? "Vérification de cette lecture pour ce poste…" : proof !== "proven" ? "Cette lecture n’a pas pu être vérifiée pour ce poste." : null
+    : proof === "pending" ? "Vérification de cette lecture pour ce poste…" : proof !== "proven" ? "Cette lecture n'a pas pu être vérifiée pour ce poste." : null
     : unavailable ? UNAVAILABLE_ITEM_REASON
       : answer ? answer.reasonText?.trim() || answer.observations.find(({ evidence }) => evidence)?.evidence?.trim()
         || (uncertainty?.reasons[0] ?? uncertainty?.obstacle)?.trim() || ITEM_DETAIL_OUTCOME_LABELS[answer.outcome]
@@ -394,7 +394,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const lecture = firstSentence(lectureWords);
   // The tab of the proof: why nothing was found where the reading answered without a quantity, the whole proof otherwise.
   const proofTitle = measuredHere || (earlier && historical?.quantity) ? "Preuve complète"
-    : (answer && !hand) || unavailable ? "Pourquoi la lecture n’a rien trouvé" : "Preuve";
+    : (answer && !hand) || unavailable ? "Pourquoi la lecture n'a rien trouvé" : "Preuve";
   // « Valider » accepts every answer of the poste in the table's scope (its targets, maybe several plans): it names a
   // quantity only when it accepts the answer shown alone, never this plan's figure for a command over several.
   const acceptsShown = Boolean(answer && line.targets.answers.length === 1
@@ -411,7 +411,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const [infoState, setInfoState] = useState<PosteInfoState>({ open: false, tab: "resume" });
   const terms = [
     { term: overPlans(COMPARED.measured, observedPlans), value: earlier ? historical?.quantity
-      ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—" : measuredText,
+      ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "-" : measuredText,
     mono: true, tone: !earlier && comparison.measured.kind === "to_verify" ? "warning" as const : "default" as const },
     ...(earlier ? reference ? [{ term: COMPARED.reference, value: formatItemQuantity(reference.value, reference.unit), mono: true }] : []
       : referenceText ? [{ term: COMPARED.reference, value: referenceText, mono: true }] : []),
@@ -426,9 +426,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         title={`Montrer ${shownPlanName}, page ${sourcePage}, sur le plan`}
         aria-pressed={proofObservation ? proofObservation.observationId === selectedObservation : undefined}
         onClick={() => showProof?.()}>
-        <span className="min-w-0 truncate">{shownPlanName}</span><span className="shrink-0">· p. {sourcePage}</span>
+        <span className="min-w-0 truncate">{shownPlanName}</span><span className="shrink-0">- p. {sourcePage}</span>
       </Button>
-    ) : <OneLine className="max-w-36">{shownPlanName}</OneLine> : "—", mono: true },
+    ) : <OneLine className="max-w-36">{shownPlanName}</OneLine> : "-", mono: true },
   ];
   const info = (
     <PosteInfo state={infoState} onChange={setInfoState}
@@ -439,7 +439,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         enter={canEnter.offered ? () => decide.onGesture("enter_quantity") : null} showPosteDecision={showPosteDecision}
         deadEnd={deadEnd} deadEndSentence={NO_MEASURE_SENTENCE} names={names} handAnalysis={handAnalysis} neverReadMessage={neverReadMessage}
         selectedObservation={selectedObservation} onObservation={onObservation} onPage={onPage} />}
-      history={earlier ? <p className="text-xs text-muted-foreground">L’historique porte sur la lecture actuelle du poste.</p> : (
+      history={earlier ? <p className="text-xs text-muted-foreground">L&apos;historique porte sur la lecture actuelle du poste.</p> : (
         <ItemTableHistory key={`${line.itemId}:${historyVersion}`} projectId={projectId} itemId={line.itemId} version={historyVersion}
           onRefused={onRefused} scope={historyScope}
           plans={Object.fromEntries(line.readings.map(({ planKey, planName }) => [planKey, planName]))} />
@@ -469,7 +469,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         </div>
       </header>
 
-      {source && <p className="text-xs font-medium text-foreground-secondary">{source} · page {sourcePage}</p>}
+      {source && <p className="text-xs font-medium text-foreground-secondary">{source} - page {sourcePage}</p>}
       {lecture ? (
         <p className="flex min-w-0 items-baseline gap-2 text-xs text-foreground-secondary" data-testid="poste-detail-lecture">
           <span className="min-w-0 flex-1 truncate" title={lectureWords ?? undefined}>Lecture : {lecture}</span>
@@ -504,8 +504,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
       {reading?.verifiedMarks?.verified ? <p className="text-xs">{countScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
         : reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
-        `${countScope === "historical" ? "Comptage de l’ancien périmètre" : "Comptage vérifié"}${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
-      {wholeEntry ? <p className="text-xs text-muted-foreground">Total pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
+        `${countScope === "historical" ? "Comptage de l'ancien périmètre" : "Comptage vérifié"}${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} - ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
+      {wholeEntry ? <p className="text-xs text-muted-foreground">Total pour toute l&apos;affaire - {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
         Il ne part avec aucun plan.</p> : null}
 
       {/* What was entered, and what the member may do with it or with the measure, stays in view. */}

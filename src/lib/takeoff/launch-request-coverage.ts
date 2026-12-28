@@ -81,7 +81,7 @@ export function summarizeTakeoffCoverage(units: ReadonlyArray<{ state: TakeoffUn
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
 
 /**
- * The coverage of a request of plans in one line, in French: « 1 plan lu sur 3 · 1 en lecture · 1 en attente ». Progress is
+ * The coverage of a request of plans in one line, in French: « 1 plan lu sur 3 - 1 en lecture - 1 en attente ». Progress is
  * counted in plans read, never as a percentage of pages or of elapsed time.
  */
 export function describeTakeoffCoverage(coverage: TakeoffRequestCoverage) {
@@ -91,7 +91,7 @@ export function describeTakeoffCoverage(coverage: TakeoffRequestCoverage) {
   if (coverage.failed) parts.push(`${coverage.failed} en échec`);
   if (coverage.not_started) parts.push(`${coverage.not_started} non ${coverage.not_started > 1 ? "démarrés" : "démarré"}`);
   if (coverage.canceled) parts.push(`${coverage.canceled} ${coverage.canceled > 1 ? "arrêtés" : "arrêté"}`);
-  return parts.join(" · ");
+  return parts.join(" - ");
 }
 
 /** The end of a request of plans, as its one notice and e-mail tell it to its requester. */
@@ -114,5 +114,5 @@ export function describeTakeoffRequestEnd(input: {
     return `${parts.join(", ")}.`;
   }
   if (input.outcome === "partial") return `${plural(input.read, "plan")} ${input.read > 1 ? "lus" : "lu"} sur ${input.expected}.`;
-  return input.expected > 1 ? `Aucun des ${input.expected} plans n’a pu être lu.` : "Le plan n’a pas pu être lu.";
+  return input.expected > 1 ? `Aucun des ${input.expected} plans n'a pu être lu.` : "Le plan n'a pas pu être lu.";
 }

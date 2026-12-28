@@ -13,7 +13,7 @@ import { AffairePagesSections } from "./affaire-page-navigation";
 export function factsLine(facts: readonly ReactNode[]): ReactNode {
   const known = facts.filter((fact) => fact !== null && fact !== undefined && fact !== false && fact !== "");
   if (known.length === 0) return null;
-  return known.map((fact, index) => <Fragment key={index}>{index > 0 ? " · " : null}{fact}</Fragment>);
+  return known.map((fact, index) => <Fragment key={index}>{index > 0 ? " - " : null}{fact}</Fragment>);
 }
 
 /**

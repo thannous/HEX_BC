@@ -71,8 +71,8 @@ export default function SupplyConsultationDialog(props: Props) {
   return <Dialog open onOpenChange={open => { if (!open) void beforeClose.current().then(ok => { if (ok) onClose(); }); }}>
     <DialogContent size="xl" className="sm:max-w-5xl">
       <DialogHeader>
-        <DialogTitle>Prix d’achat et consultations</DialogTitle>
-        <DialogDescription>Rien n’est envoyé ni commandé. Le devis ne change pas.</DialogDescription>
+        <DialogTitle>Prix d&apos;achat et consultations</DialogTitle>
+        <DialogDescription>Rien n&apos;est envoyé ni commandé. Le devis ne change pas.</DialogDescription>
       </DialogHeader>
       {content}
     </DialogContent>
@@ -125,7 +125,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
   const [uploading, setUploading] = useState(false);
   useAutoSaveNavigationGuard({
     enabled: uploading, hasPendingChanges: uploading, isSaving: uploading,
-    onBlockedNavigation: () => setNotice("Attendez la fin de l’enregistrement du devis avant de quitter la consultation."),
+    onBlockedNavigation: () => setNotice("Attendez la fin de l'enregistrement du devis avant de quitter la consultation."),
   });
   const locked = pending || status === "legacy" || status === "conflict";
   const [proposal, setProposal] = useState<ProposedCost>();
@@ -189,7 +189,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         return false;
       }
       if (today !== localDay()) {
-        setNotice("Le jour a changé. Vérifiez les dates de réponse et d’offre.");
+        setNotice("Le jour a changé. Vérifiez les dates de réponse et d'offre.");
         return false;
       }
       return true;
@@ -346,7 +346,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
       {status === "tooLarge" && "Consultation trop volumineuse. Réduisez la taille des logos avant de réessayer."}
       {status === "legacy" && <>Ce brouillon est uniquement sur cet appareil.
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Enregistrer sur mon compte</Button></>}
-      {status === "conflict" && <>Une autre version existe sur votre compte ({sync.other()?.names || "sans fournisseur"}, {plural(sync.other()?.batches.length ?? 0, "version")}). Elle n’a pas été remplacée.
+      {status === "conflict" && <>Une autre version existe sur votre compte ({sync.other()?.names || "sans fournisseur"}, {plural(sync.other()?.batches.length ?? 0, "version")}). Elle n&apos;a pas été remplacée.
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(false)}>Charger la version du compte</Button>
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Garder cette copie</Button></>}
     </div>
@@ -360,7 +360,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     </label>}
     {storageFailed && <p role="alert">Copie locale indisponible ou modifiée dans une autre fenêtre.</p>}
     {notice && <p role="status">{notice}</p>}
-    {historical && <p className="text-sm text-muted-foreground">Ancienne version du {new Date(batch.created).toLocaleString("fr-FR")} · Lecture seule</p>}
+    {historical && <p className="text-sm text-muted-foreground">Ancienne version du {new Date(batch.created).toLocaleString("fr-FR")} - Lecture seule</p>}
     {!historical && !!changes.length && <Alert role="alert" variant="warning">
       <AlertTitle>Consultation à actualiser</AlertTitle>
       {changes.map((c, i) => <p key={i}>{c}</p>)}
@@ -392,7 +392,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
           const choice = decision(n, work.choices);
           return <label key={n.key} className="flex items-center gap-2">
             <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [n.key]: { ...choice, selected: false } } })} />
-            {n.kind !== "Kit" && n.lines[0]?.code && <span className="font-mono text-xs text-primary">{n.lines[0].code}</span>}{n.title} · {choice.amount || "À préciser"} {displayUnit(n.unit)} · {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}
+            {n.kind !== "Kit" && n.lines[0]?.code && <span className="font-mono text-xs text-primary">{n.lines[0].code}</span>}{n.title} - {choice.amount || "À préciser"} {displayUnit(n.unit)} - {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}
           </label>;
         })}
         {!!suppliers.length && <div>Fournisseurs des prix existants {suppliers.map(s => <Button type="button" key={s}
@@ -427,14 +427,14 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
             {prepareLabel}{!inline && " (" + lines.length + ")"}
           </Button>
           {inline && (!names.trim() || !isValidDateOnly(deadline) || deadline < today) &&
-            <p className="w-full text-xs text-muted-foreground">Indiquez au moins un fournisseur et une date de réponse à partir d’aujourd’hui.</p>}
+            <p className="w-full text-xs text-muted-foreground">Indiquez au moins un fournisseur et une date de réponse à partir d&apos;aujourd&apos;hui.</p>}
           {names && !validRecipients && <p className="w-full text-xs text-danger">Indiquez des noms distincts de 120 caractères maximum.</p>}
           {lines.includes(null) && <p className="w-full text-xs text-danger">Complétez ou décochez les besoins incomplets, y compris dans les autres lots.</p>}
         </div>
       </>}
       {browsing && batch && <>
         {!inline && <NativeSelect aria-label="Historique des consultations" value={index} onChange={e => selectBatch(Number(e.target.value), tab)}>
-          {work.batches.map((b, n) => <option key={n} value={n}>{batchTitle(b)} · {new Date(b.created).toLocaleString("fr-FR")}</option>)}
+          {work.batches.map((b, n) => <option key={n} value={n}>{batchTitle(b)} - {new Date(b.created).toLocaleString("fr-FR")}</option>)}
         </NativeSelect>}
         {!editable && !historical && <p>Version en lecture seule</p>}
         {tab === "costs" ? <ConsultationCosts key={index} numbers={numbers} maxOperations={data.maxOperations} versionId={versionId} batch={batch} needs={needs}

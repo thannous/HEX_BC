@@ -23,7 +23,7 @@ function Productivity({ job }: { job: Job }) {
       title="Rendement de pose"
       help={{
         meaning:
-          "Production réalisée par heure. La simulation suppose que la prévision de main-d’œuvre intègre déjà la cadence observée.",
+          "Production réalisée par heure. La simulation suppose que la prévision de main-d'œuvre intègre déjà la cadence observée.",
         formula:
           "Heures économisées = quantité restante ÷ cadence actuelle − quantité restante ÷ cadence visée. Gain = heures économisées × coût horaire − coût de correction.",
         detail:
@@ -32,7 +32,7 @@ function Productivity({ job }: { job: Job }) {
           p.unit +
           " ÷ " +
           num(p.spent) +
-          " h · Reste " +
+          " h - Reste " +
           num(p.left) +
           " " +
           p.unit +
@@ -40,22 +40,22 @@ function Productivity({ job }: { job: Job }) {
           eur(p.hourlyCost) +
           "/h." +
           (result && target
-            ? " Objectif · " +
+            ? " Objectif - " +
               num(target, 3) +
               " " +
               p.unit +
-              "/h. Gain · " +
+              "/h. Gain - " +
               eur(result.savings) +
               " − " +
               eur(expense) +
               " = " +
               eur(result.gain)
             : ""),
-        source: "Données de production de l’affaire. La simulation ne modifie pas le budget.",
+        source: "Données de production de l'affaire. La simulation ne modifie pas le budget.",
       }}
     >
       <p className={muted}>
-        Cadence actuelle de {num(p.delivered / p.spent, 3)} {p.unit}/h · {num(p.left)} {p.unit} à poser.
+        Cadence actuelle de {num(p.delivered / p.spent, 3)} {p.unit}/h - {num(p.left)} {p.unit} à poser.
       </p>
       <div className="my-4 grid gap-4 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">
@@ -70,15 +70,15 @@ function Productivity({ job }: { job: Job }) {
       <p role="status" className="text-sm tabular-nums">
         {result ? (
           <>
-            <b className="font-medium">Simulation · {signed(result.gain)}</b> · Marge de{" "}
+            <b className="font-medium">Simulation - {signed(result.gain)}</b> - Marge de{" "}
             {percent(result.revised / job.sales)}
             <span className="mt-1 block text-muted-foreground">
-              {num(Math.abs(result.hours))} h {result.hours < 0 ? "en plus" : "économisées"} ·{" "}
+              {num(Math.abs(result.hours))} h {result.hours < 0 ? "en plus" : "économisées"} -{" "}
               {signed(result.savings)} avant correction
             </span>
           </>
         ) : (
-          "Vérifiez la cadence, le coût et la cohérence avec le budget de main-d’œuvre."
+          "Vérifiez la cadence, le coût et la cohérence avec le budget de main-d'œuvre."
         )}
       </p>
     </Panel>
@@ -137,15 +137,15 @@ function Details({
         {source && (
           <div className="mt-4 space-y-2 border-t border-border pt-2">
             <p className={muted}>
-              {source.origin} · {eur(source.sales)} HT · Commandes visibles {eur(source.orders)} HT
+              {source.origin} - {eur(source.sales)} HT - Commandes visibles {eur(source.orders)} HT
             </p>
             <Link className={buttonVariants({ variant: "link" })} href={"/dashboard/affaires/" + source.id}>
-              Ouvrir l’affaire
+              Ouvrir l&apos;affaire
             </Link>
           </div>
         )}
         {job.projectId && !source && (
-          <p className={muted}>Affaire d’origine indisponible. Le suivi reste inclus.</p>
+          <p className={muted}>Affaire d&apos;origine indisponible. Le suivi reste inclus.</p>
         )}
       </Panel>
       {job.production ? (
@@ -184,7 +184,7 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
         <Figure
           label="Marge à terminaison"
           value={eur(m.sales ? m.forecast : null)}
-          note={m.sales ? "Budget · " + eur(m.budget) : undefined}
+          note={m.sales ? "Budget - " + eur(m.budget) : undefined}
           help={{
             meaning: "Résultat prévu des chantiers avant frais de structure.",
             formula: "Marchés suivis HT − coûts déjà réalisés et restant à engager, pour chaque poste.",
@@ -193,7 +193,7 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
         />
         <Figure
           label="Écart de marge"
-          value={m.sales ? signed(m.forecast - m.budget) : "—"}
+          value={m.sales ? signed(m.forecast - m.budget) : "-"}
           note={m.sales ? eur(m.decline) + " de baisse avant compensation" : undefined}
           alert={m.budget > m.forecast}
           help={{
@@ -210,7 +210,7 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
           </Button>
         }
         help={{
-          meaning: "Les plus fortes baisses figurent en premier. Un même chantier ne doit figurer qu’une fois.",
+          meaning: "Les plus fortes baisses figurent en premier. Un même chantier ne doit figurer qu'une fois.",
           formula:
             "Taux = marge divisée par ventes HT. Écart en points = variation de marge divisée par ventes HT, multipliée par 100.",
         }}
@@ -263,7 +263,7 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
               meaning:
                 "Sources MergeOne accessibles à votre compte. Le suivi conserve les montants validés au moment de la saisie.",
               formula:
-                "Dernière version acceptée par numéro, sinon devis externe unique. Déboursé repris d’un chiffrage figé et à jour seulement. Bons visibles en euros confirmés ou reçus. Une commande ne constitue pas un coût réalisé.",
+                "Dernière version acceptée par numéro, sinon devis externe unique. Déboursé repris d'un chiffrage figé et à jour seulement. Bons visibles en euros confirmés ou reçus. Une commande ne constitue pas un coût réalisé.",
               source:
                 "Affaires actives de la société. Les autres devises et les sources ambiguës restent sans montant.",
             }}

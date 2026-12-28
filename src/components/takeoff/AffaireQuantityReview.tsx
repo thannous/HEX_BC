@@ -71,8 +71,8 @@ function WorkshopSourcePdf({ projectId, resolution, page, evidence, vectorState,
 }) {
   return <section aria-label="PDF source de la preuve" data-workshop-plan className={styles.sourcePdf}>
     <p role="status" className={`typo-data ${styles.sourceEvidence}`}>
-      {vectorState === "missing" ? "Aucune lecture vectorielle sur cette page." : "La lecture vectorielle n’a pas pu être chargée."}
-      {evidence && <> · {evidence}</>}
+      {vectorState === "missing" ? "Aucune lecture vectorielle sur cette page." : "La lecture vectorielle n'a pas pu être chargée."}
+      {evidence && <> - {evidence}</>}
       {vectorState === "missing" && <span className="block">{ATELIER_NO_LOCATION}</span>}
     </p>
     <ItemDetailPlanPane resolution={resolution} page={page} pagesOfInterest={[page]} requestedMissing={false} fitFrame
@@ -125,7 +125,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const workshopPlan = resolution.state === "ready" ? resolution.view.plan : null;
   const planName = proofPage?.name ?? workshopPlan?.name;
   const proofChoice = (answerId: string, pageNumber: number, index: number) =>
-    `${data?.proofPlanNames?.[answerId] ?? `Feuille ${index + 1}`} · p. ${pageNumber}`;
+    `${data?.proofPlanNames?.[answerId] ?? `Feuille ${index + 1}`} - p. ${pageNumber}`;
   const openingItemId = readAtelierOpeningItemId(params);
   const returnToItems = openingItemId ? atelierItemsReturnHref(projectId, params.toString(),
     { itemId: openingItemId, offset: data?.page.offset ?? address.offset }) : null;
@@ -306,11 +306,11 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       if (!allowLeave()) { event.preventDefault(); return; }
       rememberItemDetailOpener(projectId, openerViewerKey, new URL(returnToItems, window.location.origin).search, openingItemId, "label");
     } }
-    : { label: "Revue", href: "?" + returnToAtelierReview(query), name: "Revenir à la revue de l’affaire", onNavigate: event => {
+    : { label: "Revue", href: "?" + returnToAtelierReview(query), name: "Revenir à la revue de l'affaire", onNavigate: event => {
       event.preventDefault();
       backToReview();
     } };
-  if (hidden) return <p role="alert" className={styles.readingStatus}>L’accès à cet atelier de métré est indisponible.</p>;
+  if (hidden) return <p role="alert" className={styles.readingStatus}>L&apos;accès à cet atelier de métré est indisponible.</p>;
   if (workshop) {
     // The sheets of the post: the pages its answers read (the count's pages in the count), the one shown selected.
     const current = `${selectedAnswer?.answerId ?? "analyse"}:${page}`;
@@ -384,7 +384,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     const notice = <>
       {fullscreenError && <WorkspaceNote>Le plein écran est indisponible dans cette fenêtre.</WorkspaceNote>}
       {leaveHeld ? <WorkspaceNote tone="warning">{countMode ? "Enregistrez les décisions de comptage avant de quitter cette revue."
-        : "Validez ou annulez d’abord ce qui est en cours sur le plan (suivi de conduite, contrôle d’échelle ou déduction)."}</WorkspaceNote> : null}
+        : "Validez ou annulez d'abord ce qui est en cours sur le plan (suivi de conduite, contrôle d'échelle ou déduction)."}</WorkspaceNote> : null}
     </>;
     // A state without a plan to show keeps the frame: the sheets, the strip and the note that says why.
     const frame = (note: ReactNode) => <Workspace canvasLabel="Plan" canvas={null} top={top} topEnd={topEnd}
@@ -398,13 +398,13 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       : activeRoomReportLocked
         ? uiString("Une saisie de report est en cours sur ce poste.")
         : !data.canReview
-          ? uiString("Lecture seule : un opérateur du métré de l’affaire décide de ce poste.")
+          ? uiString("Lecture seule : un opérateur du métré de l'affaire décide de ce poste.")
           : reading?.sent
             ? uiString("Ce plan est déjà envoyé au devis.")
             : !isSquareMetreUnit(posteUnit)
               ? uiString("Unité du poste incompatible ({unit}) : le report attend des m².").replace("{unit}", posteUnit ?? "")
               : !canChooseEntryScope(selected)
-                ? uiString("Ce poste n’admet pas de saisie manuelle sur cette portée.")
+                ? uiString("Ce poste n'admet pas de saisie manuelle sur cette portée.")
                 : null;
     const roomReportTarget = selected && !fromAnalysis ? {
       posteLabel: selected.label,
@@ -430,7 +430,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     const poste = selected && !fromAnalysis ? (
       <>
         <AtelierPostePanel line={selected} listOrigin={data?.listOrigin} affaireLine={affaireDetail?.line}
-          wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} · p. ${page}` : null}
+          wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} - p. ${page}` : null}
           shown={selectedAnswer ? { answerId: selectedAnswer.answerId, page } : null} />
         {dimension && visitId !== undefined && <VisibleSheetDimensionCheck key={proofKey} sheet={dimension}
           store={toolViews} query={query} visitId={visitId} />}
@@ -471,7 +471,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                     ? failure.message
                     : itemReviewStaleLines(failure)
                       ? uiString("Le poste a changé. Vérifiez la saisie après relecture.")
-                      : uiString("La saisie n’a pas été confirmée. Vérifiez le poste après relecture.");
+                      : uiString("La saisie n'a pas été confirmée. Vérifiez le poste après relecture.");
                   setRoomReportNotice({ proofKey, tone: "danger", text: message });
                 } else if (result.applied.length > 0) {
                   setRoomReportNotice({ proofKey, tone: "success", text: uiString("Quantité reportée et enregistrée sur le poste.") });
@@ -481,8 +481,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                     proofKey,
                     tone: "info",
                     text: skipped
-                      ? uiString("Rien n’a été appliqué : {reason}.").replace("{reason}", uiString(ITEM_INELIGIBILITY_LABELS[skipped.reason]))
-                      : uiString("Rien n’a été appliqué."),
+                      ? uiString("Rien n'a été appliqué : {reason}.").replace("{reason}", uiString(ITEM_INELIGIBILITY_LABELS[skipped.reason]))
+                      : uiString("Rien n'a été appliqué."),
                   });
                 }
                 void mutate();
@@ -518,8 +518,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
               workshop={{ root: workspace, panels, top, topEnd, notice, postLabel: analysisProof.label,
                 posts: <p className={styles.postsNote}>{analysisProof.label}</p> }} />
             : frame(<WorkspaceNote>{analysisProof
-              ? `${analysisProof.label} · ${analysisProof.unavailable ? "La feuille d’origine est indisponible." : "Aucun emplacement repéré pour ce poste."}`
-              : "Ce poste n’est plus disponible dans cette lecture."}</WorkspaceNote>))
+              ? `${analysisProof.label} - ${analysisProof.unavailable ? "La feuille d'origine est indisponible." : "Aucun emplacement repéré pour ce poste."}`
+              : "Ce poste n'est plus disponible dans cette lecture."}</WorkspaceNote>))
           : error || !data ? frame(<WorkspaceNote role={error ? "alert" : "status"} tone={error ? "danger" : "neutral"}>
             {error ? "Impossible de lire les postes de cette affaire." : "Chargement des postes…"}</WorkspaceNote>)
           : countItem && !countDetail ? frame(<WorkspaceNote role={countError ? "alert" : "status"} tone={countError ? "danger" : "neutral"}>

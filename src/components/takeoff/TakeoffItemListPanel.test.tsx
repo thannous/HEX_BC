@@ -108,7 +108,7 @@ describe("TakeoffItemListPanel", () => {
 
   it("says the revision and the count beside the title, and who saved the list on one line", async () => {
     const card = await renderPanel(view());
-    expect(within(card).getByText("3 postes · révision 2")).toBeVisible();
+    expect(within(card).getByText("3 postes - révision 2")).toBeVisible();
     const saved = within(card).getByText(/^Enregistrée le .* par Camille Martin$/);
     // Cut to one line when the card is narrow: the whole sentence stays readable in its title.
     expect(saved).toHaveAttribute("title", saved.textContent);
@@ -203,7 +203,7 @@ describe("TakeoffItemListPanel", () => {
     const card = await renderPanel(view(NO_DPGF as Partial<AffaireItemListView>), { dossierOrder: false });
     expect(within(card).queryByRole("button", { name: "Proposer depuis les plans" })).toBeNull();
     expect(inkButtons(card).map((button) => button.textContent)).toEqual(["Enregistrer la liste proposée"]);
-    expect(within(card).getByText("Gabarit indicatif de plomberie · 2 postes, non enregistrée")).toBeVisible();
+    expect(within(card).getByText("Gabarit indicatif de plomberie - 2 postes, non enregistrée")).toBeVisible();
   });
 
   it("opens the form that adds a poste in place, its confirm in outline, and closes it back to its button", async () => {
@@ -231,8 +231,8 @@ describe("TakeoffItemListPanel", () => {
     const card = await renderPanel(view());
     const history = within(card).getByRole("button", { name: "Historique de la liste 2 révisions" });
     expect(history).toHaveAttribute("aria-expanded", "false");
-    expect(within(card).getByText(/Révision 2 · Poste ajouté · 3 postes/)).not.toBeVisible();
+    expect(within(card).getByText(/Révision 2 - Poste ajouté - 3 postes/)).not.toBeVisible();
     fireEvent.click(history);
-    expect(within(card).getByText(/Révision 2 · Poste ajouté · 3 postes/)).toBeVisible();
+    expect(within(card).getByText(/Révision 2 - Poste ajouté - 3 postes/)).toBeVisible();
   });
 });

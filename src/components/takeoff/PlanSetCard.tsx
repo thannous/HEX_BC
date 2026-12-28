@@ -236,7 +236,7 @@ export function PlanSetRows({
           </th>
           <td data-figure>{planSet.file_count}</td>
           <td data-figure className="plan-center-optional">
-            {planSet.total_size_bytes > 0 ? formatFileSize(planSet.total_size_bytes) : "—"}
+            {planSet.total_size_bytes > 0 ? formatFileSize(planSet.total_size_bytes) : "-"}
           </td>
           <td className="plan-center-optional plan-center-date" title={formatRelativeTime(planSet.updated_at)}>{formatDay(planSet.updated_at)}</td>
           <td className="plan-center-actions">
@@ -325,8 +325,8 @@ export function PlanSetRows({
                 <div className="plan-center-detail-foot">
                   {/* The full dates and the description, which the compact row leaves out. */}
                   <p className="plan-center-note">
-                    {planSet.description ? <>{planSet.description} · </> : null}
-                    Créé le {formatLongDay(planSet.created_at)} · mis à jour{" "}
+                    {planSet.description ? <>{planSet.description} - </> : null}
+                    Créé le {formatLongDay(planSet.created_at)} - mis à jour{" "}
                     le {formatLongDay(planSet.updated_at)}
                   </p>
                   {files && files.length > 0 && (

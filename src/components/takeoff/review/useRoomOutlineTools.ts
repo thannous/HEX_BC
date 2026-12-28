@@ -124,7 +124,7 @@ export function useRoomOutlineTools(shown: ShownRoomSheet | null) {
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
         if (!roomOutlineSheetReadTool.input.safeParse(input ?? {}).success) {
-          return { erreur: "Cet outil n’attend aucun argument." };
+          return { erreur: "Cet outil n'attend aucun argument." };
         }
         const selected = current.current;
         return !selected || signal.aborted || selected.path !== window.location.pathname

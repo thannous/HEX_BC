@@ -180,15 +180,15 @@ driveTest("DRV03 links 45 Drive files, retries three failures and refreshes the 
   await screen.getByRole("checkbox", "Sélectionner le dossier Autre", { exact: true }).click();
   await expect(screen.getByText("65 fichiers sélectionnés", { exact: true })).toBeVisible();
   await expect(screen.getByText("Réduisez la sélection à 64 fichiers avant de la lier.", { exact: true })).toBeVisible();
-  await expect(screen.getByRole("button", "Lier à l’affaire", { exact: true })).toBeDisabled();
+  await expect(screen.getByRole("button", "Lier à l'affaire", { exact: true })).toBeDisabled();
   await screen.getByRole("checkbox", "Sélectionner le dossier Autre", { exact: true }).click();
   await screen.getByRole("button", "Ouvrir le dossier Projet", { exact: true }).click();
   await screen.getByRole("button", "Ouvrir le dossier Plans", { exact: true }).click();
   await screen.getByRole("button", "Lire Document Google", { exact: true }).click();
   const preview = screen.getByRole("dialog", "Document Google", { exact: true });
-  await expect(preview.getByRole("img", "Document Google.pdf — page 1", { exact: true })).toBeVisible();
+  await expect(preview.getByRole("img", "Document Google.pdf - page 1", { exact: true })).toBeVisible();
   await expect.poll(() => browser.evaluate(() => {
-    const box = document.querySelector('canvas[aria-label="Document Google.pdf — page 1"]')
+    const box = document.querySelector('canvas[aria-label="Document Google.pdf - page 1"]')
       ?.closest(".document-pdf-pages")?.getBoundingClientRect();
     return !!box && box.width > innerWidth * .9 && box.height > innerHeight * .65;
   })).toBe(true);
@@ -199,7 +199,7 @@ driveTest("DRV03 links 45 Drive files, retries three failures and refreshes the 
   expect(batches).toHaveLength(0);
   await preview.getByRole("button", "Fermer", { exact: true }).click();
   await expect(screen.getByText("45 fichiers sélectionnés", { exact: true })).toBeVisible();
-  await screen.getByRole("button", "Lier à l’affaire", { exact: true }).click();
+  await screen.getByRole("button", "Lier à l'affaire", { exact: true }).click();
   await expect(screen.getByText("Liens enregistrés avec des fichiers à reprendre", { exact: true })).toBeVisible();
   expect((await store.readDriveLinks(access)).length).toBe(42);
   const briefId = await analyze(42, 42);
@@ -207,8 +207,8 @@ driveTest("DRV03 links 45 Drive files, retries three failures and refreshes the 
     .filter(({ id }) => !retryIds.includes(id)).map(({ id }) => id).sort());
   fixture.downloads.length = 0;
   await screen.getByRole("button", "Reprendre les fichiers en échec", { exact: true }).click();
-  await expect(screen.getByText("Vos fichiers sont liés à l’affaire", { exact: true })).toBeVisible();
-  await screen.getByRole("button", "Voir les documents de l’affaire", { exact: true }).click();
+  await expect(screen.getByText("Vos fichiers sont liés à l'affaire", { exact: true })).toBeVisible();
+  await screen.getByRole("button", "Voir les documents de l'affaire", { exact: true }).click();
 
   expect(batches.map((batch) => batch.length)).toEqual([45, 3]);
   expect(batches[1].map(({ id }) => id).sort()).toEqual([...retryIds].sort());
@@ -269,7 +269,7 @@ armyTest("DRV01 Google Drive POC stays disabled until OAuth approval and links n
   // A fresh affaire offers Drive beside the computer in its next step; a press before hydration is lost.
   await waitForHydration(browser);
   await screen.getByRole("button", "Choisir dans Drive", { exact: true }).click();
-  await expect(screen.getByText("Google Drive n’est pas disponible. Ajoutez vos fichiers depuis l’ordinateur.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Google Drive n'est pas disponible. Ajoutez vos fichiers depuis l'ordinateur.", { exact: true })).toBeVisible();
   await expect(screen.getByRole("link", "Ajouter un compte Google", { exact: true })).toHaveCount(0);
   const blocked = await browser.evaluate(async (projectId) => {
     const call = async (body: unknown) => {
@@ -294,7 +294,7 @@ armyTest("DRV01 Google Drive POC stays disabled until OAuth approval and links n
   await browser.reload();
   await waitForHydration(browser);
   await screen.getByRole("button", "Choisir dans Drive", { exact: true }).click();
-  await expect(screen.getByText("Fichiers Drive liés à l’affaire", { exact: true })).toHaveCount(0);
+  await expect(screen.getByText("Fichiers Drive liés à l'affaire", { exact: true })).toHaveCount(0);
   expect((await readEstimate(browser, ids.versionId)).items).toEqual([]);
   await recordEvidence(army, "DRV01-drive-disabled", { ids, blocked, scope: "Real local HTTP/UI only; no Google access, OAuth or linked file." });
 });
@@ -394,7 +394,7 @@ driveTest("DRV02 fictional Drive links persist under real RLS without any stored
     await drawer.getByRole("button", { name: "Ajouter des fichiers", exact: true }).click();
     await screen.getByRole("menuitem", { name: "Google Drive", exact: true }).click();
     const drive = screen.getByRole("dialog", "Ajouter depuis Google Drive", { exact: true });
-    await drive.getByText("Fichiers Drive liés à l’affaire", { exact: true }).click();
+    await drive.getByText("Fichiers Drive liés à l'affaire", { exact: true }).click();
     return drive;
   };
   await app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
@@ -422,18 +422,18 @@ driveTest("DRV02 fictional Drive links persist under real RLS without any stored
   await screen.getByText("Fichier dans Google Drive", { exact: true }).click();
   await expect(screen.getByRole("dialog", "Document et détails", { exact: true }).getByRole("link", file.name, { exact: true }))
     .toHaveAttribute("href", `https://drive.google.com/file/d/${file.id}/view`);
-  await expect(screen.getByText("Le fichier reste dans Google Drive. Une modification dans Drive n’est pas réanalysée.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Le fichier reste dans Google Drive. Une modification dans Drive n'est pas réanalysée.", { exact: true })).toBeVisible();
   await expect(screen.getByText("Pour le métré, un plan PDF lié garde une copie de travail, retirée avec le lien.", { exact: true })).toBeVisible();
   const linkScreenshot = await relativeOutputPath(await app.screenshot("TI652-document-drive-link"));
   await screen.getByRole("button", { name: "Retirer le lien", exact: true }).click();
-  await expect(screen.getByText(`Le lien vers « ${file.name} » sera retiré du dossier de l’affaire, avec la copie de travail du plan pour le métré. Le fichier reste dans Google Drive. Les lignes de chiffrage et les références historiques existantes restent conservées.`, { exact: true })).toBeVisible();
+  await expect(screen.getByText(`Le lien vers « ${file.name} » sera retiré du dossier de l'affaire, avec la copie de travail du plan pour le métré. Le fichier reste dans Google Drive. Les lignes de chiffrage et les références historiques existantes restent conservées.`, { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "Annuler", exact: true }).click();
   expect((await documents())[0].deleted_at).toBeNull();
   await screen.getByRole("button", { name: "Retirer le lien", exact: true }).click();
   await screen.getByRole("button", { name: "Confirmer le retrait", exact: true }).click();
   // The removal refreshes the dossier before the dialog closes; the hidden page behind it proves nothing.
   await expect.poll(async () => Boolean((await documents())[0].deleted_at)).toBe(true);
-  await expect(screen.getByText("Retirer ce lien Google Drive de l’affaire ?", { exact: true })).toHaveCount(0);
+  await expect(screen.getByText("Retirer ce lien Google Drive de l'affaire ?", { exact: true })).toHaveCount(0);
   await expect(screen.getByRole("button", { name: `Détails de ${file.name}`, exact: true })).toHaveCount(0);
   const [tombstone] = await documents();
   expect(tombstone).toMatchObject({ storage_path: null, upload_status: "rejected", drive_file_id: file.id });

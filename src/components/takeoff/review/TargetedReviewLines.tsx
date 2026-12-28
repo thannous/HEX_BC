@@ -24,7 +24,7 @@ function lineReasons(line: TargetedLine, detailScale: boolean, opened: boolean):
     : first ? [TAKEOFF_RULE_LABELS[first.rule]]
       : isUndecidedHypothesis(line.item) ? ["Hypothèse non présélectionnée"]
         : line.tier === "uncertain" ? [detailScale ? "Échelle du plan de détail" : opened ? "Contrôle du dessin" : "Confiance moyenne"]
-          : [line.reasons.map((entry) => APPLY_GUARD_REASON_LABELS[entry]).join(" · ")];
+          : [line.reasons.map((entry) => APPLY_GUARD_REASON_LABELS[entry]).join(" - ")];
   return line.rule_failures.length > 1 ? [...reasons, `+ ${line.rule_failures.length - 1}`] : reasons;
 }
 
@@ -88,12 +88,12 @@ export function TargetedReviewLines({ lines, selectedId, keptId, openedId, savin
               className={styles.row} onClick={() => onChoose(line.item.id)}>
               <span className={styles.designation} title={line.item.designation}>{line.item.designation}</span>
               <span className="typo-data text-end text-foreground">{toEnter ? "À saisir" : `${quantityText(line.item.quantity)} ${line.item.unit}`}</span>
-              <span className={styles.state} title={marks.join(" · ")}>
+              <span className={styles.state} title={marks.join(" - ")}>
                 {saving.has(line.item.id) ? <Spinner aria-label="Enregistrement" className="size-3" /> : <StateSign kind={state.sign} />}
                 <span className="shrink-0">{state.word}</span>
                 {marks.map((mark) => (
                   <span key={mark} className={cn("flex items-center gap-1", mark.startsWith("+ ") ? "shrink-0" : "min-w-0")}>
-                    <span>·</span><span className="truncate">{mark}</span>
+                    <span>-</span><span className="truncate">{mark}</span>
                   </span>
                 ))}
               </span>

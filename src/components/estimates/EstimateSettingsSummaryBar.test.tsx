@@ -20,12 +20,12 @@ function renderBar(missingSupplyCostCount: number) {
 
 describe("EstimateSettingsSummaryBar", () => {
   it("shows the margin when every supply has a cost", () => {
-    expect(text(renderBar(0))).toContain("Marge 30,00 € · 30,0 %");
+    expect(text(renderBar(0))).toContain("Marge 30,00 € - 30,0 %");
   });
 
   it("replaces the margin by a dash and counts the missing costs, the totals staying shown", () => {
     const bar = text(renderBar(196));
-    expect(bar).toContain("Marge —");
+    expect(bar).toContain("Marge -");
     expect(bar).not.toContain("30,00 €");
     expect(bar).toContain("196 fournitures sans coût");
     expect(bar).toContain("100,00 €");

@@ -45,7 +45,7 @@ armyTest(
     expect(proposed.startsWith(prefix)).toBe(true);
     const company = proposed.slice(prefix.length);
     expect(company.trim()).not.toBe("");
-    await expect(dialog.getByLabel("Message", { exact: true })).toHaveValue(new RegExp(`notre bon de commande ${order.reference} pour l’affaire ${army.projectName}`));
+    await expect(dialog.getByLabel("Message", { exact: true })).toHaveValue(new RegExp(`notre bon de commande ${order.reference} pour l'affaire ${army.projectName}`));
     await expect(dialog.getByText(/Mode test/)).toHaveCount(0);
     await dialog.getByLabel("Objet", { exact: true }).fill(subject);
     await dialog.getByLabel("Message", { exact: true }).fill("Bonjour,\n\nCommande inventée, merci de confirmer vos prix.\n\nLe bureau");
@@ -109,14 +109,14 @@ armyTest(
     // The dialog says the record has no address; the server refuses a send without recipient, and says what to fix.
     const dialog = await openSendDialog(ui, order);
     await expect(dialog.getByLabel("Destinataire", { exact: true })).toHaveValue("");
-    await expect(dialog.getByText(new RegExp(`${army.runPrefix} Négoce sans adresse n’a pas d’adresse e-mail sur sa fiche\\.`))).toBeVisible();
+    await expect(dialog.getByText(new RegExp(`${army.runPrefix} Négoce sans adresse n'a pas d'adresse e-mail sur sa fiche\\.`))).toBeVisible();
     await dialog.getByLabel("Objet", { exact: true }).fill(subject);
     await dialog.getByRole("button", "Envoyer le bon", { exact: true }).tap();
-    await expect(dialog.getByRole("alert")).toHaveText("Saisissez l’adresse e-mail du destinataire.");
+    await expect(dialog.getByRole("alert")).toHaveText("Saisissez l'adresse e-mail du destinataire.");
     const refused = await sendThroughApi(browser, order.id, { expected_revision: 1, idempotency_key: randomUUID(), subject, message: "Bonjour" });
     expect([refused.status, refused.body.error?.code]).toEqual([422, "PURCHASE_ORDER_SEND_NO_RECIPIENT"]);
     expect(refused.body.error?.message).toBe(
-      `${army.runPrefix} Négoce sans adresse n’a pas d’adresse e-mail : renseignez-la sur sa fiche (Fournisseurs), ou saisissez le destinataire de cet envoi. Le bon reste en brouillon.`);
+      `${army.runPrefix} Négoce sans adresse n'a pas d'adresse e-mail : renseignez-la sur sa fiche (Fournisseurs), ou saisissez le destinataire de cet envoi. Le bon reste en brouillon.`);
     expect(await collectedMessages(subject)).toEqual([]);
     const before = await apiRequest<Envelope<{ orders: Array<{ id: string; status: string }> }>>(browser, "GET", `${one}/orders`);
     expect(before.body.data.orders.map((entry) => [entry.id, entry.status])).toEqual([[order.id, "draft"]]);

@@ -33,7 +33,7 @@ export const CONSULTATION_TEMPLATE_ANCHOR = "message-consultation";
 
 /** Where the migration is not applied yet, no template exists and none can be saved. */
 const NOT_INSTALLED =
-  "Réglage pas encore disponible sur cette installation : le message d’origine s’applique.";
+  "Réglage pas encore disponible sur cette installation : le message d'origine s'applique.";
 
 function recordOf(template: ConsultationTemplate): ConsultationTemplateRecord {
   return { message_template: template.message, line_template: template.line };
@@ -51,7 +51,7 @@ function useTemplates() {
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         const detail = materialRequestErrorMessage(error, "");
-        setLoad({ status: "error", message: `Le modèle de message n’a pas pu être lu${detail ? ` (${detail.replace(/\.$/, "")})` : ""}.` });
+        setLoad({ status: "error", message: `Le modèle de message n'a pas pu être lu${detail ? ` (${detail.replace(/\.$/, "")})` : ""}.` });
       });
     return () => controller.abort();
   }, [attempt]);
@@ -107,10 +107,10 @@ function PersonalEditor({
   const source = !templates.available
     ? NOT_INSTALLED
     : templates.personal
-    ? uiText("Votre modèle personnel s’applique.")
+    ? uiText("Votre modèle personnel s'applique.")
     : templates.company
-      ? uiText("Le modèle de l’entreprise s’applique.")
-      : uiText("Le message d’origine s’applique.");
+      ? uiText("Le modèle de l'entreprise s'applique.")
+      : uiText("Le message d'origine s'applique.");
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <p role="status" className="text-sm font-medium text-foreground">{source}</p>
@@ -119,14 +119,14 @@ function PersonalEditor({
         unavailable={templates.available ? null : NOT_INSTALLED}
         savedAs={templates.personal ? null : fallback}
         canReset={templates.personal !== null}
-        resetLabel={uiText(templates.company ? "Rétablir le modèle de l’entreprise" : "Rétablir le message d’origine")}
-        resetDone={uiText(templates.company ? "Modèle de l’entreprise rétabli." : "Message d’origine rétabli.")}
+        resetLabel={uiText(templates.company ? "Rétablir le modèle de l'entreprise" : "Rétablir le message d'origine")}
+        resetDone={uiText(templates.company ? "Modèle de l'entreprise rétabli." : "Message d'origine rétabli.")}
         onSave={async (template) => {
           try {
             update({ personal: await savePersonalConsultationTemplate(templates.tenant_id, recordOf(template)) });
             return { ok: true };
           } catch (error) {
-            return { ok: false, message: errorText(error, "Votre modèle n’a pas pu être enregistré.") };
+            return { ok: false, message: errorText(error, "Votre modèle n'a pas pu être enregistré.") };
           }
         }}
         onReset={async () => {
@@ -135,7 +135,7 @@ function PersonalEditor({
             update({ personal: null });
             return { ok: true, template: fallback };
           } catch (error) {
-            return { ok: false, message: errorText(error, "Votre modèle n’a pas pu être retiré.") };
+            return { ok: false, message: errorText(error, "Votre modèle n'a pas pu être retiré.") };
           }
         }}
       />
@@ -154,21 +154,21 @@ export function CompanyConsultationTemplateSettings() {
       {/* The page already says who uses the company's template: only its absence is worth a line. */}
       {load.templates.available && company ? null : (
         <p role="status" className="text-sm font-medium text-foreground">
-          {load.templates.available ? "Aucun modèle d’entreprise : le message d’origine s’applique." : NOT_INSTALLED}
+          {load.templates.available ? "Aucun modèle d'entreprise : le message d'origine s'applique." : NOT_INSTALLED}
         </p>
       )}
       <ConsultationTemplateEditor
         initial={templateOfRecord(company) ?? DEFAULT_CONSULTATION_TEMPLATE}
         unavailable={load.templates.available ? null : NOT_INSTALLED}
         canReset={company !== null}
-        resetLabel={uiText("Rétablir le message d’origine")}
-        resetDone={uiText("Message d’origine rétabli.")}
+        resetLabel={uiText("Rétablir le message d'origine")}
+        resetDone={uiText("Message d'origine rétabli.")}
         onSave={async (template) => {
           try {
             update({ company: await saveCompanyConsultationTemplate(load.templates.tenant_id, recordOf(template)) });
             return { ok: true };
           } catch (error) {
-            return { ok: false, message: errorText(error, "Le modèle de l’entreprise n’a pas pu être enregistré.") };
+            return { ok: false, message: errorText(error, "Le modèle de l'entreprise n'a pas pu être enregistré.") };
           }
         }}
         onReset={async () => {
@@ -177,7 +177,7 @@ export function CompanyConsultationTemplateSettings() {
             update({ company: null });
             return { ok: true, template: DEFAULT_CONSULTATION_TEMPLATE };
           } catch (error) {
-            return { ok: false, message: errorText(error, "Le message d’origine n’a pas pu être rétabli.") };
+            return { ok: false, message: errorText(error, "Le message d'origine n'a pas pu être rétabli.") };
           }
         }}
       />

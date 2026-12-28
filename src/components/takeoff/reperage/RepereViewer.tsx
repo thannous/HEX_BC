@@ -108,8 +108,8 @@ export function RepereViewer({
       <div className="flex flex-wrap items-center gap-2">
         <PlanNavigationControls navigation={navigation} step={1.3} adjust="Réinitialiser" />
         <span>
-          {plan.document_name} · p. {plan.page}
-          {plan.zone && " · " + plan.zone}
+          {plan.document_name} - p. {plan.page}
+          {plan.zone && " - " + plan.zone}
         </span>
       </div>
       {sheet.failed && <p role="alert">La feuille est inaccessible ou son indice a changé. Vérifiez que le plan est toujours dans le dossier.</p>}
@@ -117,8 +117,8 @@ export function RepereViewer({
       {drawGhost && (
         <p data-testid="repere-overlay">
           {ghost.label}
-          {calage.status === "presumed" || ghost.calage.status === "presumed" ? " · présumé" : ""}
-          {pageKey(ghost.plan) === pageKey(plan) ? " · même feuille pour les deux niveaux" : ""}
+          {calage.status === "presumed" || ghost.calage.status === "presumed" ? " - présumé" : ""}
+          {pageKey(ghost.plan) === pageKey(plan) ? " - même feuille pour les deux niveaux" : ""}
         </p>
       )}
       <div
@@ -195,7 +195,7 @@ export function RepereViewer({
                 </g>
               ))}
               {proposals.map(({ source, vertical, point }) => {
-                const name = vertical.name + " · " + data.levels.find((l) => l.id === source.level_id)?.level;
+                const name = vertical.name + " - " + data.levels.find((l) => l.id === source.level_id)?.level;
                 return (
                   <g
                     key={source.id}

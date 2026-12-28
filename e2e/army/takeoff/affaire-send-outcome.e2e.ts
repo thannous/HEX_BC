@@ -41,7 +41,7 @@ const SEND_DIALOG = "Envoyer le métré au devis";
 // The confirmation says what goes where: « Créer le devis et y envoyer 2 lignes », « Envoyer 1 ligne dans V1 ».
 const CREATE_AND_SEND = /^Créer le devis et y envoyer \d+ lignes?$/;
 const CONFIRM_SEND = /^Envoyer \d+ lignes? dans /;
-const LINES = "Lignes du devis après l’envoi";
+const LINES = "Lignes du devis après l'envoi";
 const PAGES = "Pages déjà au devis";
 
 type Plan = { planSetId: string; planFileId: string; fileName: string; row: { id: string; plan_set_id: string; file_path: string;
@@ -136,7 +136,7 @@ async function openSend(ui: WorkerUi, projectId: string, jobId: string) {
   await ui.app.open(takeoffReviewHref({ projectId, jobId }));
   await ui.screen.getByRole("button", SEND, { exact: true }).click();
   const dialog = ui.screen.getByRole("dialog", SEND_DIALOG, { exact: true });
-  await expect(dialog.getByRole("region", "Contenu de l’envoi", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("region", "Contenu de l'envoi", { exact: true })).toBeVisible({ timeout: 30_000 });
   return dialog;
 }
 
@@ -189,7 +189,7 @@ armyTest("TKAW03 plan A then plan B feed one priced line of engine 3, and a re-r
     const a = await readAndIncludeWashbasins(planA, 1, 3);
     let dialog = await openSend(ui, seed.projectId, a.jobId);
     await expect(dialog.getByRole("button", "Créer le devis et y envoyer 1 ligne", { exact: true })).toBeVisible();
-    await expect(dialog.getByText(/non évalués : aucune ligne de ce métré ne porte les repères qu’ils comparent/)).toBeVisible();
+    await expect(dialog.getByText(/non évalués : aucune ligne de ce métré ne porte les repères qu'ils comparent/)).toBeVisible();
     await expect(dialog.getByRole("list", LINES, { exact: true }).getByRole("listitem", "Lavabo", { exact: true })).toContainText(/3 u$/);
     const versionId = await confirmAndLand(ui, dialog, CREATE_AND_SEND, a.jobId);
     const [[lineId]] = await linesOf(versionId);
@@ -286,7 +286,7 @@ armyTest("TKAW04 a copied draft compares a takeoff with the takeoff carried over
     await expect(dialog.getByText(/vérifiés avec les métrés de ce brouillon/)).toBeVisible({ timeout: 30_000 });
     const band = dialog.getByRole("region", "En double sur une autre feuille", { exact: true });
     const sentRun = dialog.getByRole("list", LINES, { exact: true }).getByRole("listitem", ZONE_PLANS.designation, { exact: true });
-    await expect(band).toContainText("1 m · 1 ligne");
+    await expect(band).toContainText("1 m - 1 ligne");
     await band.getByRole("button", "Détail", { exact: true }).click();
     await expect(band).toContainText("« EF Inox 316L DN 22 » (Z1)");
     await expect(sentRun).toContainText(/3 ml?$/);
@@ -316,7 +316,7 @@ armyTest("TKAW04 a copied draft compares a takeoff with the takeoff carried over
     await dialog.getByLabel("Devis qui reçoit le métré", { exact: true }).selectOption({ value: `draft:${copyId}` });
     await expect(dialog.getByRole("region", PAGES, { exact: true }).getByRole("group", `Page ${z1.fileName}, page 1`, { exact: true })
       .getByRole("radio", "Remplacer la mesure précédente (recommandé)", { exact: true })).toBeChecked({ timeout: 30_000 });
-    await expect(band).toContainText("1 m · 1 ligne", { timeout: 30_000 });
+    await expect(band).toContainText("1 m - 1 ligne", { timeout: 30_000 });
     await band.getByRole("button", "Compter une seule fois", { exact: true }).click();
     await expect(band).toContainText("1 ligne comptée une seule fois", { timeout: 60_000 });
     await expect(sentRun).toContainText(/5 → 4 ml?$/);
@@ -378,10 +378,10 @@ armyTest("TKAW05 a PE gas line accepted on its own is blocked again by the overl
     await ui.app.open(takeoffReviewHref({ projectId: seed.projectId, jobId: b.jobId, targeted: true, line: retainedB.id }));
     await ui.screen.getByRole("button", "Accepter", { exact: false }).click();
     const acceptance = ui.screen.getByRole("dialog");
-    await expect(acceptance.getByRole("heading", "Justifier l’acceptation")).toBeVisible();
+    await expect(acceptance.getByRole("heading", "Justifier l'acceptation")).toBeVisible();
     await acceptance.getByLabel("Motif").selectOption({ value: "gas_pe_buried_outside" });
     await acceptance.getByLabel("Référence du système").fill("Fabricant fictif, gamme G, enterré hors emprise du bâtiment");
-    await acceptance.getByRole("button", "Confirmer l’acceptation").click();
+    await acceptance.getByRole("button", "Confirmer l'acceptation").click();
     await expect(ui.screen.getByText("Ligne acceptée avec justification", { exact: true })).toBeVisible();
     const runB = await itemOf(ui, b.jobId, retainedB.id);
     expect(runB).toMatchObject({ is_verified: true, verification_justification: { reason_code: "gas_pe_buried_outside" } });

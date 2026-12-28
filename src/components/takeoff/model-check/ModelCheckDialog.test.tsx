@@ -101,12 +101,12 @@ describe("ModelCheckDialog", () => {
     const dialog = await screen.findByRole("dialog");
     const input = dialog.querySelector<HTMLInputElement>("input[type=file]")!;
     fireEvent.change(input, { target: { files: [new File([MODEL_CSV], "totaux.csv")] } });
-    expect(await within(dialog).findByText(/Longueurs brutes de l’export/)).toBeTruthy();
+    expect(await within(dialog).findByText(/Longueurs brutes de l'export/)).toBeTruthy();
     expect(within(dialog).queryByRole("button", { name: "Exporter en CSV" })).toBeNull();
 
     const axes = `${REGISTERED_AXES_HEADINGS}\naxe-1;${hash};1;RDC;EUH;100;10;0;0,5;1;0,5`;
     fireEvent.change(input, { target: { files: [new File([axes], "axes-recalés.csv")] } });
-    const verified = await within(dialog).findByRole("checkbox", { name: /J’ai vérifié le recalage/ });
+    const verified = await within(dialog).findByRole("checkbox", { name: /J'ai vérifié le recalage/ });
     expect(within(dialog).queryByRole("button", { name: "Exporter en CSV" })).toBeNull();
     fireEvent.click(verified);
     const row = (await within(dialog).findAllByText("Tube EUH · Ø 100")).find((element) => element.tagName === "TD")!;
@@ -133,7 +133,7 @@ describe("ModelCheckDialog", () => {
     const cells = within(row.closest("tr")!).getAllByRole("cell").map((cell) => cell.textContent);
     expect(cells.slice(1, 6)).toEqual(["12 m", "10 m", "+2 m", "+20 %", "Écart au-delà du seuil"]);
     // The sprinkler is excluded by default: no row, its box ticked.
-    expect(within(dialog).queryAllByText("Tube SPK · Ø 50").filter((element) => element.tagName === "TD")).toEqual([]);
+    expect(within(dialog).queryAllByText("Tube SPK - Ø 50").filter((element) => element.tagName === "TD")).toEqual([]);
     expect(within(dialog).getByRole("checkbox", { name: /SPK/ })).toHaveProperty("checked", true);
 
     // Only the table of postes was read; nothing of the model left the browser.
@@ -144,7 +144,7 @@ describe("ModelCheckDialog", () => {
       expect(init?.body ?? null).toBeNull();
     }
 
-    fireEvent.input(within(dialog).getByRole("textbox", { name: /Seuil d’écart/ }), { target: { value: "25" } });
+    fireEvent.input(within(dialog).getByRole("textbox", { name: /Seuil d'écart/ }), { target: { value: "25" } });
     await waitFor(() => expect(within(row.closest("tr")!).getByText("Dans le seuil")).toBeTruthy());
   });
 
@@ -160,7 +160,7 @@ describe("ModelCheckDialog", () => {
     await waitFor(() => expect(row()?.dataset.status).toBe("gap"));
     const build = vi.spyOn(comparison, "buildModelCheck");
     try {
-      const threshold = dialog.getByRole("textbox", { name: /Seuil d’écart/ });
+      const threshold = dialog.getByRole("textbox", { name: /Seuil d'écart/ });
       const note = () => dialog.getByRole("textbox", { name: /Note du niveau/ });
       fireEvent.input(note(), { target: { value: "Tube à confirmer" } });
       fireEvent.input(threshold, { target: { value: "20" } });
@@ -176,7 +176,7 @@ describe("ModelCheckDialog", () => {
       expect(build).not.toHaveBeenCalled();
       fireEvent.click(dialog.getByRole("checkbox", { name: /SPK/ }));
       expect(build).toHaveBeenCalled();
-      expect(dialog.getByText("Tube SPK · Ø 50", { selector: "td" })).toBeTruthy();
+      expect(dialog.getByText("Tube SPK - Ø 50", { selector: "td" })).toBeTruthy();
     } finally {
       build.mockRestore();
     }
@@ -231,6 +231,6 @@ describe("ModelCheckDialog", () => {
     fireEvent.change(dialog.querySelector("input[type=file]")!, {
       target: { files: [new File([MODEL_CSV.replace("Tube EUH", "Tuyau EUH")], "maquette-fictive-2.csv", { type: "text/csv" })] } });
     expect(await within(dialog).findByRole("button",
-      { name: /^Ligne de la maquette pour Chute EUH PVC Ø100 : Automatique : Tuyau EUH · Ø 100\. Changer$/ })).toBeTruthy();
+      { name: /^Ligne de la maquette pour Chute EUH PVC Ø100 : Automatique : Tuyau EUH - Ø 100\. Changer$/ })).toBeTruthy();
   });
 });

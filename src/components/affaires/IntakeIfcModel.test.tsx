@@ -179,7 +179,7 @@ describe("IntakeIfcModel", () => {
     render(<Harness />);
 
     expect(view().dataset).toMatchObject({ shown: "11111", large: "false" });
-    expect(screen.getByText("IFC4 · 12 éléments · 2 niveaux")).toBeInTheDocument();
+    expect(screen.getByText("IFC4 - 12 éléments - 2 niveaux")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -190,7 +190,7 @@ describe("IntakeIfcModel", () => {
     expect(screen.getAllByRole("img", { name: "Maquette Chaufferie.ifc", hidden: true })).toHaveLength(1);
     expect(view().dataset.large).toBe("true");
     expect(dialog.getByRole("heading", { name: "Chaufferie.ifc" })).toBeInTheDocument();
-    expect(dialog.getByText("Écrite par Maquetteur Fictif 2026 · IFC4 · 12 éléments · 2 niveaux")).toBeInTheDocument();
+    expect(dialog.getByText("Écrite par Maquetteur Fictif 2026 - IFC4 - 12 éléments - 2 niveaux")).toBeInTheDocument();
   });
 
   it("lists the quantities by class and by type over every storey, with sections, lengths and what is declared", async () => {
@@ -205,7 +205,7 @@ describe("IntakeIfcModel", () => {
       ["Tuyau PVC:Évacuation Ø 110 mm", "5", "10,06 m"],
       ["Sans type", "2", "≈ 1,2 m (1 sur 2)"],
       ["Murs IfcWall", "2", ""],
-      ["Mur béton 20 Surface 12,5 m² (1 sur 2) · Volume 2,5 m³ (1 sur 2)", "2", ""],
+      ["Mur béton 20 Surface 12,5 m² (1 sur 2) - Volume 2,5 m³ (1 sur 2)", "2", ""],
     ]);
     expect(dialog.getByText("Éléments affichés").nextElementSibling).toHaveTextContent("12");
   });
@@ -247,7 +247,7 @@ describe("IntakeIfcModel", () => {
 
     await user.click(dialog.getByRole("button", { name: "Tout masquer" }));
     expect(view().dataset.shown).toBe("00000");
-    expect(dialog.getByText("Aucune classe n’est affichée.")).toBeInTheDocument();
+    expect(dialog.getByText("Aucune classe n'est affichée.")).toBeInTheDocument();
 
     await user.click(dialog.getByRole("button", { name: "Tout afficher" }));
     expect(view().dataset.shown).toBe("11111");
@@ -283,9 +283,9 @@ describe("IntakeIfcModel", () => {
 
     const alert = dialog.getByRole("alert");
     // The model of the test counts 12 of the 250 000 elements its file would hold.
-    expect(alert).toHaveTextContent(/Cette maquette compte 250\s000 éléments, plus que MergeOne n’en lit : seuls les 12 premiers sont comptés\./u);
+    expect(alert).toHaveTextContent(/Cette maquette compte 250\s000 éléments, plus que MergeOne n'en lit : seuls les 12 premiers sont comptés\./u);
     expect(alert).toHaveTextContent("Elle compte trop de types différents pour les lister tous : les derniers sont regroupés par classe et par niveau, sans leur type.");
-    expect(alert).toHaveTextContent("La vue 3D ne dessine qu’une partie de la maquette, trop lourde pour l’être toute. Les quantités, elles, portent sur tous les éléments lus.");
+    expect(alert).toHaveTextContent("La vue 3D ne dessine qu'une partie de la maquette, trop lourde pour l'être toute. Les quantités, elles, portent sur tous les éléments lus.");
     expect(alert).toHaveTextContent("Des formes placées très loin du reste de la maquette ne sont pas dessinées dans la vue 3D. Leurs éléments restent comptés.");
   });
 
@@ -294,9 +294,9 @@ describe("IntakeIfcModel", () => {
     const { dialog } = await enlarged({ ...MODEL, truncated: { ...MODEL.truncated, geometry: true }, mesh: none });
 
     expect(screen.queryByRole("img", { hidden: true })).toBeNull();
-    expect(screen.queryByText("Cette maquette n’a pas de forme à dessiner.")).toBeNull();
+    expect(screen.queryByText("Cette maquette n'a pas de forme à dessiner.")).toBeNull();
     expect(dialog.getAllByText("Les formes de cette maquette sont trop lourdes pour être dessinées. Ses quantités restent disponibles.").length).toBeGreaterThan(0);
-    expect(dialog.queryByText(/La vue 3D ne dessine qu’une partie/)).toBeNull();
+    expect(dialog.queryByText(/La vue 3D ne dessine qu'une partie/)).toBeNull();
     expect(rows(dialog)).toHaveLength(8);
   });
 
@@ -307,22 +307,22 @@ describe("IntakeIfcModel", () => {
     // The class adds up all its rows, listed or not.
     expect(rows(dialog)).toHaveLength(301);
     expect(rows(dialog)[0]).toEqual(["Tuyaux IfcPipeSegment", "320", ""]);
-    expect(dialog.getByText("Les 300 premières lignes sont listées : l’export CSV les contient toutes.")).toBeInTheDocument();
+    expect(dialog.getByText("Les 300 premières lignes sont listées : l'export CSV les contient toutes.")).toBeInTheDocument();
   });
 
   it("keeps the quantities of a model that has no shape to draw", async () => {
     const { dialog } = await enlarged({ ...MODEL, mesh: null });
 
     expect(screen.queryByRole("img", { hidden: true })).toBeNull();
-    expect(screen.getAllByText("Cette maquette n’a pas de forme à dessiner.").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Cette maquette n'a pas de forme à dessiner.").length).toBeGreaterThan(0);
     expect(rows(dialog)).toHaveLength(8);
   });
 
   it("has nothing to open for a model without any element", () => {
     render(<Harness model={{ ...MODEL, rows: [], classes: [], storeys: [], elements: 0, mesh: null }} />);
 
-    expect(screen.getByText("IFC4 · Aucun élément")).toBeInTheDocument();
+    expect(screen.getByText("IFC4 - Aucun élément")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Vue 3D et quantités" })).toBeNull();
-    expect(screen.getByText("Cette maquette IFC ne contient aucun élément d’ouvrage.")).toBeInTheDocument();
+    expect(screen.getByText("Cette maquette IFC ne contient aucun élément d'ouvrage.")).toBeInTheDocument();
   });
 });

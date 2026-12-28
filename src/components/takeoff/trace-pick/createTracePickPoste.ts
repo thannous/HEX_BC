@@ -20,7 +20,7 @@ export type TracePickCreated = { ok: true; itemId: string; answered: boolean }
   | { ok: false; message: string; decided: boolean; written: "unanswered" | "accepted" | null };
 
 const LIST_UNANSWERED = "Impossible de joindre le serveur pour ajouter le poste. Réessayez : il ne sera pas créé deux fois.";
-const NOT_FOUND = "Le poste est ajouté à la liste, mais il n’a pas pu être relu. Réessayez : il ne sera pas créé deux fois.";
+const NOT_FOUND = "Le poste est ajouté à la liste, mais il n'a pas pu être relu. Réessayez : il ne sera pas créé deux fois.";
 
 /** The poste a list command added under this intention, and only it. */
 export function createdByIntent(items: readonly ItemListSnapshotItem[], intent: string) {
@@ -53,7 +53,7 @@ export async function createTracePickPoste(projectId: string, input: { intentKey
     }
     if (!snapshot.current) {
       return { ok: false, decided: true, written: null,
-        message: "Cette affaire n’a pas encore de liste des postes : enregistrez-la d’abord dans « Postes à mesurer »." };
+        message: "Cette affaire n'a pas encore de liste des postes : enregistrez-la d'abord dans « Postes à mesurer »." };
     }
     revision = snapshot.current.revision;
   } catch (caught) {

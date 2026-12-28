@@ -428,7 +428,7 @@ async function collectorAttempts() {
 }
 
 async function submitIncident(ui: OfferUi, versionId: string, recipient: string, caseId: string, resume = false) {
-  await ui.screen.getByRole("button", /^(Envoyer par e-mail|Reprendre l’envoi)$/).click();
+  await ui.screen.getByRole("button", /^(Envoyer par e-mail|Reprendre l'envoi)$/).click();
   const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
   await expect(modal).toBeVisible();
   const envelope = [
@@ -540,7 +540,7 @@ offerTest("EIU reconciles an ambiguous collected delivery through the admin UI w
   await expect(mark).toBeDisabled();
   await admitCollectedReconciliation(ui.army, { versionId: prepared.ids.versionId, dispatchId: unknown.dispatches[0].id,
     providerId: receipt.id, receiptDirectory: directory });
-  await ui.screen.getByRole("textbox", "Identifiant du message chez le fournisseur d’e-mail", { exact: true }).fill(receipt.id);
+  await ui.screen.getByRole("textbox", "Identifiant du message chez le fournisseur d'e-mail", { exact: true }).fill(receipt.id);
   const [reconciled] = await Promise.all([
     ui.browser.waitForResponse(new URL(`/api/estimates/${prepared.ids.versionId}/email-dispatch/reconcile`, ui.app.baseUrl!).href),
     mark.click(),

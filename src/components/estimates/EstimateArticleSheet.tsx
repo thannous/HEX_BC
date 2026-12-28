@@ -183,7 +183,7 @@ export function EstimateArticleSheet({
     };
   }, [isOpen, mode, query, versionId]);
 
-  const title = mode === "view" ? "Fiche article" : "Associer ou remplacer l’article";
+  const title = mode === "view" ? "Fiche article" : "Associer ou remplacer l'article";
   const description = useMemo(
     () =>
       mode === "view"
@@ -211,7 +211,7 @@ export function EstimateArticleSheet({
             {!isReadOnly && productId ? (
               <div className="mt-auto border-t border-border p-4">
                 <Button variant="danger" onClick={onDetach}>
-                  Dissocier l’article de la ligne
+                  Dissocier l&apos;article de la ligne
                 </Button>
               </div>
             ) : null}
@@ -255,7 +255,7 @@ export function EstimateArticleSheet({
                         </span>
                         <span className="block truncate text-xs text-muted-foreground">
                           {candidate.reference ?? "Sans référence"}
-                          {candidate.fournisseur ? ` · ${candidate.fournisseur}` : ""}
+                          {candidate.fournisseur ? ` - ${candidate.fournisseur}` : ""}
                         </span>
                         {candidate.brouillon ? (
                           <Badge variant="warning" size="sm" className="mt-1">

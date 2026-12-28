@@ -70,7 +70,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   }
   await drawer.getByRole("button", "Analyser la sélection (2)", { exact: true }).click();
   await screen.getByRole("dialog", "Analyser les pièces", { exact: true })
-    .getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    .getByRole("button", "Lancer l'analyse", { exact: true }).click();
   for (const [index, category] of ["dpgf", "plans"].entries()) {
     await expect(drawer.getByLabel(`Catégorie de ${fixtures[index].name}`, { exact: true })).toHaveValue(category);
   }
@@ -162,7 +162,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await expect(contour).toHaveCount(0);
   const perimeter = preparation.getByRole("combobox", /^Lecture de /);
   await expect(perimeter).toHaveValue("whole");
-  const roleProposal = preparation.getByRole("button", "Proposer les rôles avec l’IA", { exact: true });
+  const roleProposal = preparation.getByRole("button", "Proposer les rôles avec l'IA", { exact: true });
   await expect(roleProposal).toHaveCount(0);
   await perimeter.selectOption({ value: "zone" });
   await expect(contour.getByText(instruction, { exact: true })).toBeVisible();
@@ -214,7 +214,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   const zones = preparation.getByRole("region", "Zones délimitées sur plan", { exact: true });
   const retainedContour = zones.getByRole("list").getByRole("listitem");
   await expect(retainedContour).toBeVisible();
-  await expect(retainedContour).toContainText("Atelier · À mesurer");
+  await expect(retainedContour).toContainText("Atelier - À mesurer");
   const thumbnail = scope.getByRole("button", /^Agrandir le tracé de Atelier/);
   await expect(thumbnail).toBeEnabled();
   await expect.poll(() => browser.evaluate(() => {
@@ -334,22 +334,22 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   for (const file of fixtures) await drawer.getByRole("checkbox", `Sélectionner ${file.name}`, { exact: true }).click();
   await drawer.getByRole("button", "Analyser la sélection (3)", { exact: true }).click();
   await screen.getByRole("dialog", "Analyser les pièces", { exact: true })
-    .getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    .getByRole("button", "Lancer l'analyse", { exact: true }).click();
   for (const file of fixtures) {
     await expect(drawer.getByLabel(`Catégorie de ${file.name}`, { exact: true })).toHaveValue(`plans:${file.kind}`, { timeout: 30_000 });
   }
   await drawer.getByText(/1 écart possible/).click();
-  await expect(drawer.getByText(/DN · (40 \/ 50|50 \/ 40)/)).toBeVisible();
-  await drawer.getByRole("button", "Synoptique · Synoptique.pdf · p. 2", { exact: true }).click();
+  await expect(drawer.getByText(/DN - (40 \/ 50|50 \/ 40)/)).toBeVisible();
+  await drawer.getByRole("button", "Synoptique - Synoptique.pdf - p. 2", { exact: true }).click();
   await expect(drawer.getByText("2 / 2", { exact: true })).toBeVisible();
-  await expect(drawer.getByRole("img", "Synoptique.pdf — page 2", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("img", "Synoptique.pdf - page 2", { exact: true })).toBeVisible();
   const enlargePdf = drawer.getByRole("button", "Agrandir le document", { exact: true });
   const plus = "Agrandir le PDF";
   await drawer.getByRole("button", plus, { exact: true }).click();
   await drawer.getByRole("button", plus, { exact: true }).click();
   await enlargePdf.click();
   const synoptic = screen.getByRole("dialog", "Synoptique.pdf", { exact: true });
-  await expect(synoptic.getByRole("img", "Synoptique.pdf — page 2", { exact: true })).toBeVisible();
+  await expect(synoptic.getByRole("img", "Synoptique.pdf - page 2", { exact: true })).toBeVisible();
   await expect(synoptic.getByRole("button", "150 %", { exact: true })).toBeVisible();
   // Go well past the full-page backing budget. The tile must add real PDF pixels and
   // disappear after reset, leaving the ordinary canvas and the original reading position.
@@ -366,10 +366,10 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await magnified.click();
   for (let step = 0; step < 2; step++) await synoptic.getByRole("button", plus, { exact: true }).click();
   await synoptic.getByRole("button", "Page PDF précédente", { exact: true }).click();
-  await expect(synoptic.getByRole("img", "Synoptique.pdf — page 1", { exact: true })).toBeVisible();
+  await expect(synoptic.getByRole("img", "Synoptique.pdf - page 1", { exact: true })).toBeVisible();
   await synoptic.getByRole("button", plus, { exact: true }).click();
   await synoptic.getByRole("button", "Fermer", { exact: true }).click();
-  await expect(drawer.getByRole("img", "Synoptique.pdf — page 1", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("img", "Synoptique.pdf - page 1", { exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", "175 %", { exact: true })).toBeVisible();
   const comparison = await app.screenshot("intake-drawing-views");
   await drawer.getByText(/1 écart possible/).click();
@@ -383,10 +383,10 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await layout.getByRole("button", "Actions pour Implantation.pdf", { exact: true }).click();
   await screen.getByRole("menuitem", "Voir les échelles", { exact: true }).click();
   const controls = drawer.getByRole("region", "Échelles par zone", { exact: true });
-  await expect(controls.getByText("2 échelles · 2 zones", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(controls.getByText("2 échelles - 2 zones", { exact: true })).toBeVisible({ timeout: 30_000 });
   await drawer.getByRole("button", "Agrandir le document", { exact: true }).click();
   const expanded = screen.getByRole("dialog", "Implantation.pdf", { exact: true });
-  await expect(expanded.getByRole("button", "Zone 1 · 1:100", { exact: true })).toBeVisible();
+  await expect(expanded.getByRole("button", "Zone 1 - 1:100", { exact: true })).toBeVisible();
   const planView = () => browser.evaluate(() => {
     const viewport = document.querySelector(".document-pdf-pages:has(.plan-zone-layer)")!;
     const box = viewport.getBoundingClientRect();
@@ -411,7 +411,7 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await browser.mouse.wheel(0, 120);
   await expect.poll(async () => (await planView()).top).toBeGreaterThan(zoomed.top + 60);
   expect((await planView()).width).toBe(zoomed.width);
-  await expanded.getByRole("button", "Zone 1 · 1:100", { exact: true }).click();
+  await expanded.getByRole("button", "Zone 1 - 1:100", { exact: true }).click();
   const activeFrame = () => browser.evaluate(() => {
     const frame = document.querySelector(".plan-zone-box[data-active=true]")!;
     const rect = frame.getBoundingClientRect();
@@ -433,7 +433,7 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   }
   await expect.poll(async () => (await planView()).left).toBeGreaterThan(beforeDrag.left + 40);
   expect((await activeFrame()).position).toBeCloseTo(zone.position, 1);
-  const selectedZone = expanded.getByRole("button", "Zone 1 · 1:100", { exact: true });
+  const selectedZone = expanded.getByRole("button", "Zone 1 - 1:100", { exact: true });
   await expanded.getByRole("button", plus, { exact: true }).click();
   await expect(selectedZone).toHaveAttribute("aria-pressed", "true");
   const keptInView = await browser.evaluate(() => {
@@ -446,7 +446,7 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   expect(keptInView).toBe(true);
   await browser.keyboard.press("Escape");
   await expect(expanded).toBeHidden();
-  const first = drawer.getByRole("button", "Zone 1 · 1:100", { exact: true });
+  const first = drawer.getByRole("button", "Zone 1 - 1:100", { exact: true });
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await drawer.getByRole("button", "150 %", { exact: true }).click();
   await first.click();
@@ -479,7 +479,7 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await controls.getByLabel("Cote réelle en mètres", { exact: true }).fill("6.35");
   await expect(controls.getByText(/Échelle contrôlée/)).toBeVisible();
   await controls.getByRole("checkbox", "Inclure au métré automatique").click();
-  const second = drawer.getByRole("button", "Zone 2 · 1:50", { exact: true });
+  const second = drawer.getByRole("button", "Zone 2 - 1:50", { exact: true });
   await second.click();
   await second.press("Shift+ArrowLeft");
   await second.press("ArrowRight");
@@ -498,7 +498,7 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await browser.mouse.up();
   await expect.poll(async () => Math.round(start.left - (await framePosition()).left)).toBe(6);
   expect(Math.round((await framePosition()).width)).toBe(Math.round(start.width));
-  await controls.getByLabel("Dénominateur de l’échelle").fill("25");
+  await controls.getByLabel("Dénominateur de l'échelle").fill("25");
   const frames = await app.screenshot("intake-cadres");
   await controls.getByRole("button", "Enregistrer les cadres").click();
   await expect(controls.getByText("Cadres enregistrés", { exact: true })).toBeVisible();
@@ -511,7 +511,7 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await expect(drawer.getByRole("checkbox", /^Sélectionner .+\.pdf$/)).toHaveCount(3);
   await layout.getByRole("button", "Actions pour Implantation.pdf", { exact: true }).click();
   await screen.getByRole("menuitem", "Voir les échelles", { exact: true }).click();
-  await expect(drawer.getByRole("button", "Zone 2 · 1:25", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("button", "Zone 2 - 1:25", { exact: true })).toBeVisible();
   await expect(controls.getByText("Cadres enregistrés", { exact: true })).toBeVisible();
   for (const file of fixtures.slice(0, 2)) await drawer.getByRole("checkbox", `Sélectionner ${file.name}`, { exact: true }).click();
   await drawer.getByLabel("Catégorie de la sélection", { exact: true }).selectOption({ value: "plans:mixte" });

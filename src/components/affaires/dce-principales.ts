@@ -12,14 +12,14 @@ export type ReadingChoices = {
 };
 
 const categories = [
-  ["Cadrer le chiffrage", "Prescriptions techniques · Délimiter les prestations du lot", "CCTP"],
-  ["Cadrer le chiffrage", "Additif · Vérifier les modifications demandées", "Additif"],
-  ["Cadrer le chiffrage", "Cadre de prix · Repérer les postes et les options", "Cadre de prix"],
-  ["Cadrer le chiffrage", "Interfaces · Vérifier les limites de prestations", "Interfaces"],
-  ["Comprendre les réseaux", "Plan d’ensemble · Situer le projet et les réseaux", "Plan d’ensemble"],
-  ["Comprendre les réseaux", "Synoptique · Comprendre le fonctionnement", "Synoptique"],
-  ["Cadrer le chiffrage", "Quantitatif · Recouper les besoins avec les plans", "Quantitatif"],
-  ["Comprendre les réseaux", "Plan de réseau par niveau · Repérer les tracés à chiffrer", "Plan"],
+  ["Cadrer le chiffrage", "Prescriptions techniques - Délimiter les prestations du lot", "CCTP"],
+  ["Cadrer le chiffrage", "Additif - Vérifier les modifications demandées", "Additif"],
+  ["Cadrer le chiffrage", "Cadre de prix - Repérer les postes et les options", "Cadre de prix"],
+  ["Cadrer le chiffrage", "Interfaces - Vérifier les limites de prestations", "Interfaces"],
+  ["Comprendre les réseaux", "Plan d'ensemble - Situer le projet et les réseaux", "Plan d'ensemble"],
+  ["Comprendre les réseaux", "Synoptique - Comprendre le fonctionnement", "Synoptique"],
+  ["Cadrer le chiffrage", "Quantitatif - Recouper les besoins avec les plans", "Quantitatif"],
+  ["Comprendre les réseaux", "Plan de réseau par niveau - Repérer les tracés à chiffrer", "Plan"],
   ["Ma sélection complémentaire", "Ajout manuel", "Autre"],
 ] as const;
 
@@ -40,7 +40,7 @@ function category(row: PresentedRow, plan?: string) {
   const fromFilename = family(row.name);
   if (fromFilename !== undefined && !/\b(plan|schema|synoptique|layout|schematic|details?|fiches?|notices?)\b/.test(searchText(title)))
     return fromFilename;
-  if (plan === "Plans d’ensemble") return 4;
+  if (plan === "Plans d'ensemble") return 4;
   if (plan === "Schémas de principe") return 5;
   if (row.study?.kind === "excel" && row.study.tables.some(t => t.quantity && !t.ambiguous)) return 6;
   const name = foldWords(title + " " + row.name);
@@ -113,7 +113,7 @@ export function principalPieces(rows: PresentedRow[], plans: Map<number, string>
     const pinned = choices.pinned.has(row.index);
     const [group, purpose] = categories[kind];
     const reason = row.selectedSheets.length ? row.reason : purpose;
-    reasons.set(row.index, pinned && kind !== 8 ? "Ajout manuel · " + reason : reason);
+    reasons.set(row.index, pinned && kind !== 8 ? "Ajout manuel - " + reason : reason);
     return { ...row, group };
   });
   items.sort((a, b) => byName.compare(a.group, b.group));

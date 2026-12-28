@@ -229,7 +229,7 @@ export function TakeoffReviewExpert({
           <>
             {dpgfCompareError ? (
               <ErrorNote>
-                <p>La comparaison n’a pas pu être actualisée : les lignes affichées datent d’avant l’actualisation.</p>
+                <p>La comparaison n&apos;a pas pu être actualisée : les lignes affichées datent d&apos;avant l&apos;actualisation.</p>
                 <p className="text-muted-foreground">{dpgfCompareError}</p>
               </ErrorNote>
             ) : null}
@@ -271,8 +271,8 @@ export function TakeoffReviewExpert({
                 ) : null}
                 {compareCandidates.map((candidate) => (
                   <option key={candidate.id} value={candidate.id}>
-                    {candidate.source_file_name ?? "Fichier inconnu"} ·{" "}
-                    {PARIS_DATE_TIME_FORMAT.format(new Date(candidate.created_at))} ·{" "}
+                    {candidate.source_file_name ?? "Fichier inconnu"} -{" "}
+                    {PARIS_DATE_TIME_FORMAT.format(new Date(candidate.created_at))} -{" "}
                     {getStatusLabel(candidate.status)}
                   </option>
                 ))}

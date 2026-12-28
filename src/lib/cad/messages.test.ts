@@ -98,7 +98,7 @@ describe("cadUnitChoices", () => {
 
   it("starts in drawing units when the file gives none", () => {
     const choices = cadUnitChoices({ code: 0, metresPerUnit: null, name: "sans unité" });
-    expect(choices.map((choice) => choice.label)).toEqual(["Unités du dessin (le fichier n’en donne pas)", "Millimètres", "Centimètres", "Mètres"]);
+    expect(choices.map((choice) => choice.label)).toEqual(["Unités du dessin (le fichier n'en donne pas)", "Millimètres", "Centimètres", "Mètres"]);
     expect(choices[0]).toMatchObject({ value: "", metresPerUnit: null, fromFile: true });
   });
 });
@@ -114,9 +114,9 @@ describe("formatCadQuantity", () => {
 
 describe("cadLayerSummary", () => {
   it("counts in French, singular and plural", () => {
-    expect(cadLayerSummary({ layers: 1, length: 12, unit: "m", blocks: 1 })).toBe("1 calque · 12 m de tracé · 1 bloc");
-    expect(cadLayerSummary({ layers: 3, length: 1234.5, unit: "m", blocks: 0 })).toBe("3 calques · 1 234,5 m de tracé");
-    expect(cadLayerSummary({ layers: 2, length: 80, unit: "unité", blocks: 4 })).toBe("2 calques · 80 unités de tracé · 4 blocs");
+    expect(cadLayerSummary({ layers: 1, length: 12, unit: "m", blocks: 1 })).toBe("1 calque - 12 m de tracé - 1 bloc");
+    expect(cadLayerSummary({ layers: 3, length: 1234.5, unit: "m", blocks: 0 })).toBe("3 calques - 1 234,5 m de tracé");
+    expect(cadLayerSummary({ layers: 2, length: 80, unit: "unité", blocks: 4 })).toBe("2 calques - 80 unités de tracé - 4 blocs");
     expect(cadLayerSummary({ layers: 0, length: 0, unit: "m", blocks: 0 })).toBe("Aucun calque affiché");
   });
 });
@@ -136,13 +136,13 @@ describe("a model's objects", () => {
 
   it("counts the objects and the sketches in French, singular and plural", () => {
     const model = { objects: [], truncated: false, left: { objects: false, sketches: false, unread: false, dimensions: false } };
-    expect(cadModelSummary({ ...model, total: 4, sketches: 2 })).toBe("4 objets · 2 esquisses");
-    expect(cadModelSummary({ ...model, total: 1, sketches: 1 })).toBe("1 objet · 1 esquisse");
+    expect(cadModelSummary({ ...model, total: 4, sketches: 2 })).toBe("4 objets - 2 esquisses");
+    expect(cadModelSummary({ ...model, total: 1, sketches: 1 })).toBe("1 objet - 1 esquisse");
     expect(cadModelSummary({ ...model, total: 281, sketches: 0 })).toBe("281 objets");
     expect(cadModelSummary({ ...model, total: 0, sketches: 0 })).toBe("Aucun objet ayant une forme");
     // A document naming more objects than are read: what was counted is a minimum.
     const capped = { ...model, truncated: true, left: { ...model.left, objects: true } };
-    expect(cadModelSummary({ ...capped, total: 99_000, sketches: 12 })).toMatch(/^Au moins 99\s000 objets · au moins 12 esquisses$/u);
+    expect(cadModelSummary({ ...capped, total: 99_000, sketches: 12 })).toMatch(/^Au moins 99\s000 objets - au moins 12 esquisses$/u);
     expect(cadModelSummary({ ...capped, total: 0, sketches: 0 })).toBe("Aucun objet ayant une forme parmi ceux qui ont été lus");
   });
 });

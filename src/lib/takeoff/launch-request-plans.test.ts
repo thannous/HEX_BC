@@ -125,11 +125,11 @@ describe("the coverage of a request", () => {
   it("counts each unit in exactly one state and words the progress in plans read", () => {
     const coverage = summarizeTakeoffCoverage(units(["succeeded", "running", "queued"]));
     expect(coverage).toEqual({ expected: 3, queued: 1, running: 1, succeeded: 1, failed: 0, canceled: 0, not_started: 0 });
-    expect(describeTakeoffCoverage(coverage)).toBe("1 plan lu sur 3 · 1 en lecture · 1 en attente");
+    expect(describeTakeoffCoverage(coverage)).toBe("1 plan lu sur 3 - 1 en lecture - 1 en attente");
     expect(describeTakeoffCoverage(summarizeTakeoffCoverage(units(["succeeded", "failed", "succeeded"]))))
-      .toBe("2 plans lus sur 3 · 1 en échec");
+      .toBe("2 plans lus sur 3 - 1 en échec");
     expect(describeTakeoffCoverage(summarizeTakeoffCoverage(units(["canceled", "not_started", "not_started"]))))
-      .toBe("0 plan lu sur 3 · 2 non démarrés · 1 arrêté");
+      .toBe("0 plan lu sur 3 - 2 non démarrés - 1 arrêté");
   });
 
   it("tells the end of a request to its requester", () => {
@@ -140,7 +140,7 @@ describe("the coverage of a request", () => {
     expect(describeTakeoffRequestEnd({ outcome: "success", expected: 3, read: 3, failed: 0, notStarted: 0, canceled: 0, stopped: false }))
       .toBe("Les 3 plans de votre analyse ont été lus.");
     expect(describeTakeoffRequestEnd({ outcome: "failure", expected: 2, read: 0, failed: 1, notStarted: 1, canceled: 0, stopped: false }))
-      .toBe("Aucun des 2 plans n’a pu être lu.");
+      .toBe("Aucun des 2 plans n'a pu être lu.");
   });
 
   // A plan that failed, or never started, before a member stopped the rest was not stopped at their request.

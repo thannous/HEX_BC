@@ -112,7 +112,7 @@ describe("a saved surface in the plan's frame", () => {
   it("takes a press that starts on its edge: the surface is chosen, and the plan hears no tap", async () => {
     const { onTap, tapOn } = await mountOnPlan();
     tapOn(await screen.findByTestId("mesures-main-cible"), at(500, 150));
-    expect(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).toHaveTextContent("6,22 m² · à la main");
+    expect(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).toHaveTextContent("6,22 m² - à la main");
     expect(onTap).not.toHaveBeenCalled();
   });
 
@@ -121,7 +121,7 @@ describe("a saved surface in the plan's frame", () => {
     const label = await screen.findByTestId("mesures-main-etiquette");
     expect(label).toHaveTextContent(/^6,22 m²$/);
     tapOn(label, at(600, 150));
-    expect(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).toHaveTextContent("6,22 m² · à la main");
+    expect(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).toHaveTextContent("6,22 m² - à la main");
     expect(onTap).not.toHaveBeenCalled();
   });
 

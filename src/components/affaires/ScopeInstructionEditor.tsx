@@ -72,7 +72,7 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
       {blocked && <div id={id + "-warning"} role="status" className="space-y-2 text-sm">
         <p>Cette consigne bloquerait le métré. {separation
           ? "Gardez uniquement le périmètre dans ce champ."
-          : hasRoom ? "Dans la consigne, sélectionnez le passage à déplacer en note d’équipe."
+          : hasRoom ? "Dans la consigne, sélectionnez le passage à déplacer en note d'équipe."
           : "12 points de vigilance au maximum : ajoutez la note à un point existant."}</p>
         {flagged.length > 0 && <p className="wrap-anywhere">Vérifiez {flagged.map((token, index) =>
           <span key={token}>{index > 0 && ", "}« <mark>{token}</mark> »</span>)}.</p>}
@@ -82,7 +82,7 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
             setText(remaining);
             setSelection(null);
             field.current?.focus();
-          }}>Déplacer la sélection en note d’équipe</Button>
+          }}>Déplacer la sélection en note d&apos;équipe</Button>
         ) : text.trim().length <= BRIEF_POINT_MAX_LENGTH && (
           <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 whitespace-normal" onClick={() => onSaveNote(text.trim())}>
             Ajouter aux points de vigilance sans modifier la consigne
@@ -90,7 +90,7 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
         ))}
       </div>}
       {separation && <>
-        <label className="font-semibold" htmlFor={id + "-note"}>Note d’équipe</label>
+        <label className="font-semibold" htmlFor={id + "-note"}>Note d&apos;équipe</label>
         <Textarea id={id + "-note"} value={separation.note} required maxLength={BRIEF_POINT_MAX_LENGTH}
           aria-describedby={id + "-note-help"} aria-invalid={!note || note.length > BRIEF_POINT_MAX_LENGTH || !hasRoom}
           onChange={event => setSeparation({ ...separation, note: event.target.value })} />
@@ -109,7 +109,7 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
       </>}
       {!text.trim() && candidates.map(item => (
         <Button type="button" className="h-auto justify-self-start whitespace-normal text-left wrap-anywhere" size="sm" variant="outline"
-          key={item} onClick={() => { setText(item); field.current?.focus(); }}>Reprendre comme consigne · {item}</Button>
+          key={item} onClick={() => { setText(item); field.current?.focus(); }}>Reprendre comme consigne - {item}</Button>
       ))}
       <fieldset className="grid gap-2">
         <legend className="mb-2 font-semibold">Comment définir le périmètre ?</legend>

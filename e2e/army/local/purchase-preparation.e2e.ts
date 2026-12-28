@@ -384,7 +384,7 @@ purchaseTest("local purchase preparation requires review and recovers a lost res
   await app.open(hub);
   const before = await readEstimate(browser, fixture.versionId);
   expect(await readOrders(browser, fixture)).toEqual([]);
-  const checkbox = screen.getByRole("checkbox", "J’ai vérifié les lignes, les montants et la livraison.", { exact: true });
+  const checkbox = screen.getByRole("checkbox", "J'ai vérifié les lignes, les montants et la livraison.", { exact: true });
   const create = screen.getByRole("button", "Créer 2 brouillons", { exact: true });
   await expect(checkbox).toBeVisible();
   await screen.getByLabel("Chantier de livraison", { exact: true }).selectOption({ value: fixture.deliverySiteId });
@@ -434,7 +434,7 @@ purchaseTest("local purchase preparation requires review and recovers a lost res
     return true;
   }, endpoint);
   await create.tap();
-  await expect(screen.getByText("Le résultat de la préparation reste à vérifier. Reprenez cette même demande avant d’en préparer une autre.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Le résultat de la préparation reste à vérifier. Reprenez cette même demande avant d'en préparer une autre.", { exact: true })).toBeVisible();
   const probe = await browser.evaluate(() => (window as typeof window & { __purchaseRecoveryProbe: { requests: Array<{ idempotency_key: string }>; response: { status: number; body: Envelope<CreationResult> }; count: number } }).__purchaseRecoveryProbe);
   expect(probe.count).toBe(1);
   expect(probe.response.status).toBe(201);
@@ -453,12 +453,12 @@ purchaseTest("local purchase preparation requires review and recovers a lost res
   await expect(browser.locator("#finish-line-orders").getByRole("button", /^Créer(?: |$)/)).toHaveCount(0);
   await expect(screen.getByRole("button", "Vérifier et reprendre la préparation", { exact: true })).toBeEnabled();
   await screen.getByRole("button", "Vérifier et reprendre la préparation", { exact: true }).tap();
-  await expect(screen.getByText(/^Préparation déjà enregistrée · \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
+  await expect(screen.getByText(/^Préparation déjà enregistrée - \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
   const afterRetry = await orderEvidence(browser, fixture);
   expect(afterRetry).toEqual(persisted);
   expect(await browser.evaluate(() => (window as typeof window & { __purchaseRecoveryProbe: { count: number } }).__purchaseRecoveryProbe.count)).toBe(1);
   await browser.reload();
-  await expect(screen.getByText(/^Préparation déjà enregistrée · \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
+  await expect(screen.getByText(/^Préparation déjà enregistrée - \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
   const afterReload = await orderEvidence(browser, fixture);
   const after = await readEstimate(browser, fixture.versionId);
   await recordEvidence(army, "purchase-ui-recovery", { fixture, before, probe, storage, unreadableReceiptProbe,

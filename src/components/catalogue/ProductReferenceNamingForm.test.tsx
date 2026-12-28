@@ -27,7 +27,7 @@ describe("ProductReferenceNamingForm", () => {
   it("shows a company that saved nothing that its articles keep the automatic number, with the naming off (1)", () => {
     render(<ProductReferenceNamingForm initial={UNSAVED_PRODUCT_REFERENCE_NAMING} saved={false} available />);
 
-    expect(screen.getByText(/Aucune nomenclature n’est enregistrée/)).toBeVisible();
+    expect(screen.getByText(/Aucune nomenclature n'est enregistrée/)).toBeVisible();
     expect(screen.getByTestId("reference-naming-enabled")).not.toBeChecked();
     expect(screen.getByText("TUB-316L-DN50-SD-E2")).toBeVisible();
     expect(screen.getByText("TUB-MULTICOUCHE-D16-E2")).toBeVisible();
@@ -49,7 +49,7 @@ describe("ProductReferenceNamingForm", () => {
       enabled: true, patterns: DEFAULT_PRODUCT_REFERENCE_PATTERNS, abbreviations: { multicouche: "MEC" },
     });
     expect(await screen.findByText("Nomenclature enregistrée.")).toBeVisible();
-    expect(screen.queryByText(/Aucune nomenclature n’est enregistrée/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Aucune nomenclature n'est enregistrée/)).not.toBeInTheDocument();
   });
 
   it("refuses to save two terms of one table under one abbreviation, or a format without a letter prefix (3)", async () => {
@@ -74,16 +74,16 @@ describe("ProductReferenceNamingForm", () => {
   });
 
   it("says a refusal of the server and keeps what was typed (4)", async () => {
-    saveMock.mockResolvedValue({ ok: false, message: "Ce réglage est réservé aux administrateurs de l’entreprise." });
+    saveMock.mockResolvedValue({ ok: false, message: "Ce réglage est réservé aux administrateurs de l'entreprise." });
     const user = userEvent.setup();
     render(<ProductReferenceNamingForm initial={UNSAVED_PRODUCT_REFERENCE_NAMING} saved={false} available />);
 
     await user.type(screen.getByLabelText("Abréviation de Multicouche"), "MEC");
     await user.click(screen.getByRole("button", { name: "Enregistrer la nomenclature" }));
 
-    expect(await screen.findByText("Ce réglage est réservé aux administrateurs de l’entreprise.")).toBeVisible();
+    expect(await screen.findByText("Ce réglage est réservé aux administrateurs de l'entreprise.")).toBeVisible();
     expect(screen.getByLabelText("Abréviation de Multicouche")).toHaveValue("MEC");
-    expect(screen.getByText(/Aucune nomenclature n’est enregistrée/)).toBeVisible();
+    expect(screen.getByText(/Aucune nomenclature n'est enregistrée/)).toBeVisible();
   });
 
   it("puts the default formats and abbreviations back, and waits for the migration when the setting is not stored yet", async () => {

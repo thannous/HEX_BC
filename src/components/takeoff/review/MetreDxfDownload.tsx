@@ -25,9 +25,9 @@ export function MetreDxfDownload({ label, prepare }: {
       if (!active.current) return;
       const file = write(...args);
       downloadBlob(new Blob([file.text], { type: "application/dxf" }), file.filename);
-      setMessage(file.filename + (file.missing ? " · Surfaces sans contour exportable : " + file.missing : ""));
+      setMessage(file.filename + (file.missing ? " - Surfaces sans contour exportable : " + file.missing : ""));
     } catch (cause) {
-      if (active.current) setMessage(userErrorMessage(cause, "L’export DXF a échoué."));
+      if (active.current) setMessage(userErrorMessage(cause, "L'export DXF a échoué."));
     } finally {
       if (active.current) setBusy(false);
     }

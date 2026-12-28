@@ -249,7 +249,7 @@ export function AffaireFinishLineActions({
                     <span className="sr-only">{blocking ? "Blocage" : "À vérifier"}</span>
                     {item ? <Link href={`/dashboard/estimates/${currentVersion.id}/edit?focusItemId=${encodeURIComponent(item)}`}
                       className="font-medium text-primary underline underline-offset-2">
-                      {label}<span className="sr-only"> · Ouvrir la première ligne concernée</span>
+                      {label}<span className="sr-only"> - Ouvrir la première ligne concernée</span>
                     </Link> : label}
                   </li>;
                 })}

@@ -147,7 +147,7 @@ describe("AssemblyLibraryTable", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /Afficher le contenu de Faux plafond/i }),
     );
-    await screen.findByText("Main-d’œuvre – Ossature métallique");
+    await screen.findByText("Main-d'œuvre - Ossature métallique");
 
     rerender(
       createElement(AssemblyLibraryTable, {
@@ -158,12 +158,12 @@ describe("AssemblyLibraryTable", () => {
       }),
     );
 
-    expect(await screen.findByText("Main-d’œuvre – Ligne actualisée")).toBeVisible();
+    expect(await screen.findByText("Main-d'œuvre - Ligne actualisée")).toBeVisible();
     expect(screen.getByText("Temps MO total").parentElement).toHaveTextContent(
       "7 h",
     );
     expect(
-      screen.queryByText("Main-d’œuvre – Ossature métallique"),
+      screen.queryByText("Main-d'œuvre - Ossature métallique"),
     ).not.toBeInTheDocument();
     expect(loadAssembly).toHaveBeenCalledOnce();
   });
@@ -224,7 +224,7 @@ describe("AssemblyLibraryTable", () => {
     expect(screen.getByText("Sans prix")).toBeVisible();
     expect(screen.getByText("TUB-020").parentElement).toHaveTextContent("Prix de référence");
     for (const label of ["Collier fictif", "COL-020"]) {
-      const link = screen.getByRole("link", { name: `Modifier l’article ${label} (nouvel onglet)` });
+      const link = screen.getByRole("link", { name: `Modifier l'article ${label} (nouvel onglet)` });
       expect(link).toHaveAttribute("href", "/dashboard/products?product_id=product-1");
       expect(link).toHaveAttribute("target", "_blank");
     }
@@ -281,7 +281,7 @@ describe("AssemblyLibraryTable", () => {
     }));
 
     await user.click(screen.getByRole("button", { name: "Actions pour Faux plafond" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Décliner sur d’autres dimensions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Décliner sur d'autres dimensions" }));
 
     expect(onDecline).toHaveBeenCalledWith(assembly);
   });
@@ -367,6 +367,6 @@ describe("AssemblyLibraryTable", () => {
       ["Nom", "Code", "Statut", "Fiabilité", "Note", "Unité", "Coût direct", "Contenu", "Créé le", "Actions"]
     );
     expect(cells(kitRow)).toMatchObject({ Code: "K_Fictif_15", "Unité": "ml", "Coût direct": "47,14 € / ml" });
-    expect(cells(bareRow)).toMatchObject({ Code: "—", "Unité": "—", "Coût direct": "0,00 €" });
+    expect(cells(bareRow)).toMatchObject({ Code: "-", "Unité": "-", "Coût direct": "0,00 €" });
   });
 });

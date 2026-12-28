@@ -13,7 +13,7 @@ export default function DashboardAffairesProjectIdMaterialRequestError({
     <RouteError
       error={error}
       retry={retry}
-      title="La demande de matériel n’a pas pu être chargée"
+      title="La demande de matériel n'a pas pu être chargée"
       source="route.affaires.material-request"
     />
   );

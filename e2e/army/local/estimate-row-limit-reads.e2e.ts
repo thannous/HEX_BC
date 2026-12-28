@@ -251,7 +251,7 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
     await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, emptyVariantId: emptyId, elapsedMs: { seed: seedMs, page: pageMs }, observed });
     expect(observed).toEqual({
       sql: { base: 600, variant: 500, empty: 0 },
-      table: [["V1", "600"], ["Variante A · V2", "500"], ["Variante B · V3", "0"]],
+      table: [["V1", "600"], ["Variante A - V2", "500"], ["Variante B - V3", "0"]],
     });
   });
 

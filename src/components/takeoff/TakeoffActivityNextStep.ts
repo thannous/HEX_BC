@@ -57,7 +57,7 @@ export function resolveTakeoffNextStep({
     if (firstUsablePlanSetName) {
       return {
         title: "Préparer le premier métré",
-        description: `Confirmez le périmètre : l’IA lit ensuite « ${firstUsablePlanSetName} » et propose les quantités.`,
+        description: `Confirmez le périmètre : l'IA lit ensuite « ${firstUsablePlanSetName} » et propose les quantités.`,
         action: null,
       };
     }
@@ -69,7 +69,7 @@ export function resolveTakeoffNextStep({
       };
     }
     return {
-      title: "Ajouter les plans de l’affaire",
+      title: "Ajouter les plans de l'affaire",
       description: null,
       action: { label: "Ajouter un jeu de plans", href: plansHref },
     };
@@ -113,7 +113,7 @@ export function resolveTakeoffNextStep({
     const stored = context?.failureReasonLabel;
     const lead = canceled
       ? "La dernière analyse a été arrêtée avant la fin."
-      : `La dernière analyse n’a pas abouti. ${isTakeoffKeyStopMessage(stored) ? stored : describeTakeoffJobFailure(latestJob.errorCode)}`;
+      : `La dernière analyse n'a pas abouti. ${isTakeoffKeyStopMessage(stored) ? stored : describeTakeoffJobFailure(latestJob.errorCode)}`;
     const decision = latestJob.resume;
     const next = decision ? describeTakeoffResume(decision) : TAKEOFF_RESUME_RELOAD_TEXT;
     return {
@@ -124,7 +124,7 @@ export function resolveTakeoffNextStep({
   }
 
   return {
-    title: "Rien à traiter pour l’instant",
+    title: "Rien à traiter pour l'instant",
     description: null,
     action: null,
   };
@@ -146,7 +146,7 @@ export function resolveTakeoffRequestStep({
   // A launch canceled before it started says so. One set aside by a relaunch has no step.
   if (request.state === "superseded") {
     return isTakeoffLaunchRequestCanceled(request.state, request.reason?.code)
-      ? { title: "Lancement annulé", description: request.reason?.message ?? "Le métré n’a pas démarré.", action: null } : null;
+      ? { title: "Lancement annulé", description: request.reason?.message ?? "Le métré n'a pas démarré.", action: null } : null;
   }
   const coverage = describeTakeoffRequestActivityCoverage(request);
   const covered = coverage ? `${coverage}.` : null;
@@ -171,7 +171,7 @@ export function resolveTakeoffRequestStep({
     case "blocked":
       return {
         title: viewerLaunchAction(null, false, request.state, request.reason?.code ?? null) === "wait" ? "Métré en attente" : "Métré non démarré",
-        description: request.reason?.message ?? "Le métré n’a pas encore démarré.",
+        description: request.reason?.message ?? "Le métré n'a pas encore démarré.",
         action: null,
       };
     case "admitted":
@@ -192,11 +192,11 @@ export function resolveTakeoffRequestStep({
       }
       // Read plans whose analyses this member does not read: said as such, never as plans that could not be read.
       if ((request.units?.coverage.succeeded ?? 0) > 0) {
-        return { title: "Plans lus", description: `${lead}La revue n’est pas accessible avec votre profil.`, action: null };
+        return { title: "Plans lus", description: `${lead}La revue n'est pas accessible avec votre profil.`, action: null };
       }
       // Nothing read: each plan says why.
       return {
-        title: request.outcome === "canceled" ? "Analyse arrêtée" : "Aucun plan n’a pu être lu",
+        title: request.outcome === "canceled" ? "Analyse arrêtée" : "Aucun plan n'a pu être lu",
         description: covered,
         action: null,
       };

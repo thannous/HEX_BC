@@ -22,7 +22,7 @@ function Steps({ steps, expanded }: { steps: ReadingStep[]; expanded: boolean })
             : state === "partial" ? "font-semibold text-warning" : state === "stopped" ? "font-semibold text-danger" : state === "next" ? "text-muted-foreground" : ""}`}>
           <Icon aria-hidden="true" className={`size-4 shrink-0 ${state === "done" ? "text-success"
             : state === "current" ? "motion-safe:animate-spin" : ""}`} />
-          <span className="min-w-0 flex-1"><span className="sr-only">{stepStates[state]} · </span>{title}</span>
+          <span className="min-w-0 flex-1"><span className="sr-only">{stepStates[state]} - </span>{title}</span>
           {time && <span className="shrink-0 tabular-nums text-muted-foreground">{time}</span>}
         </li>;
       })}
@@ -52,7 +52,7 @@ export function TakeoffReadingProgress({ readings, compact = false, projectId, o
           : toReview ? "Revue des quantités" : ready ? "Envoi effectué" : "Lecture arrêtée")}
       </span>
       {readings.length > 1 && <span className="text-muted-foreground tabular-nums">
-        {ready} {ready > 1 ? "plans lus" : "plan lu"} sur {readings.length}{failed > 0 && ` · ${failed} en échec`}
+        {ready} {ready > 1 ? "plans lus" : "plan lu"} sur {readings.length}{failed > 0 && ` - ${failed} en échec`}
       </span>}
     </div>}
     {readings.length > 1 && <div className="mt-2 flex gap-1" aria-hidden="true">

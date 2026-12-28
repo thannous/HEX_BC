@@ -92,10 +92,10 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
   const canSelect = quantity >= 0 && (unit >= 0 || fixedUnit.trim() !== "") && !incomplete;
   const message = (reason: NonNullable<typeof total.error>) => {
     switch (reason) {
-      case "unit": return uiText("Choisissez des lignes dont l’unité est compatible avec le poste.");
+      case "unit": return uiText("Choisissez des lignes dont l'unité est compatible avec le poste.");
       case "duplicate": return uiText("Un même objet figure plusieurs fois dans la sélection.");
       case "total": return uiText("Le total dépasse la quantité autorisée.");
-      case "row": return uiText("Vérifiez la quantité et l’unité des lignes sélectionnées.");
+      case "row": return uiText("Vérifiez la quantité et l'unité des lignes sélectionnées.");
       case "empty": return uiText("Sélectionnez les lignes à reprendre.");
     }
   };
@@ -240,11 +240,11 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
           {incomplete && <p role="alert">La feuille est trop grande pour être lue en entier. Scindez-la avant de continuer.</p>}
           {!model && <><div className="grid gap-4 sm:grid-cols-2">
             <Field>
-              <FieldLabel htmlFor={`${id}-header`}>Ligne d’en-tête</FieldLabel>
+              <FieldLabel htmlFor={`${id}-header`}>Ligne d&apos;en-tête</FieldLabel>
               <NativeSelect id={`${id}-header`} name="headingRow" value={data.headerIndex} onChange={event =>
                 chooseSheet(loaded.content, loaded.fileName, loaded.sheetIndex, Number(event.target.value))}>
                 {sheet.matrix.slice(0, 30).map((cells, index) => cells.some(cell => cell.trim()) && <option key={index} value={index}>
-                  {sheet.firstRow + index} · {cells.filter(cell => cell.trim()).join(" · ").slice(0, 80)}
+                  {sheet.firstRow + index} - {cells.filter(cell => cell.trim()).join(" - ").slice(0, 80)}
                 </option>)}
               </NativeSelect>
             </Field>
@@ -261,7 +261,7 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
               </NativeSelect>
             </Field>
             <Field>
-              <FieldLabel htmlFor={`${id}-unit`}>Colonne d’unité</FieldLabel>
+              <FieldLabel htmlFor={`${id}-unit`}>Colonne d&apos;unité</FieldLabel>
               <NativeSelect id={`${id}-unit`} name="unitColumn" value={unit} onChange={event => { setUnit(Number(event.target.value)); resetSelection(); }}>
                 <option value={-1}>Unité fixe</option>
                 {data.headings.map((_, index) => <option key={index} value={index} disabled={index === quantity}>{heading(index)}</option>)}
@@ -309,11 +309,11 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
                 }}>
                   <th scope="row"><label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-2 p-1 font-normal">
                     <input type="checkbox" name="row" className="size-5 accent-primary"
-                      aria-label={model ? row.cells.slice(0, quantity).filter(Boolean).join(" · ") : uiFill(uiText("Ligne {number}"), { number: row.number })}
+                      aria-label={model ? row.cells.slice(0, quantity).filter(Boolean).join(" - ") : uiFill(uiText("Ligne {number}"), { number: row.number })}
                       checked={selected.has(row.number)} disabled={!value} onChange={() => toggle(row.number)} />
                     {!model && row.number}
                   </label></th>
-                  {shownColumns.map(index => <td key={index} className="max-w-64 whitespace-normal break-words">{model && value && index === quantity ? MODEL_QUANTITY.format(value.scaled / QUANTITY_SCALE) : row.cells[index] || "—"}</td>)}
+                  {shownColumns.map(index => <td key={index} className="max-w-64 whitespace-normal break-words">{model && value && index === quantity ? MODEL_QUANTITY.format(value.scaled / QUANTITY_SCALE) : row.cells[index] || "-"}</td>)}
                 </tr>;
               })}</tbody>
             </table>
@@ -327,8 +327,8 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
       </fieldset>
       <div className="sticky -bottom-6 z-10 -mb-6 space-y-2 border-t border-border bg-surface pt-2 pb-6">
         {loaded && data && <p role="status" className="text-sm">
-          {uiFill(uiText(picked.length > 1 ? "Sélection · {count} lignes" : "Sélection · {count} ligne"), { count: picked.length })}
-          {total.error ? picked.length > 0 && ` · ${message(total.error)}` : ` · ${model ? `${MODEL_QUANTITY.format(total.quantity)} ${total.unit}` : formatEntryQuantity(total.quantity, total.unit)}`}
+          {uiFill(uiText(picked.length > 1 ? "Sélection - {count} lignes" : "Sélection - {count} ligne"), { count: picked.length })}
+          {total.error ? picked.length > 0 && ` - ${message(total.error)}` : ` - ${model ? `${MODEL_QUANTITY.format(total.quantity)} ${total.unit}` : formatEntryQuantity(total.quantity, total.unit)}`}
         </p>}
         {error && <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{error}</p>}
         <DialogFooter>

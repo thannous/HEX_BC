@@ -112,7 +112,7 @@ export function BriefTakeoffPreparation({
       {canConfirm && <Button type="button" variant="link" className={linkClass} loading={confirming && !preparing} disabled={busy} onClick={confirmOnly}>Confirmer le brief sans lancer</Button>}
       <Button type="button" variant="link" className={linkClass} disabled={busy} onClick={onReviewBrief}>{canConfirm ? "Retour au brief" : "Revoir le brief"}</Button>
       <Disclosure label="Contenu du brief" className="data-open:basis-full" contentClassName="text-sm">
-        <p>{plural(brief.assumptions.length, "hypothèse", "hypothèses")} · {plural(missingCount, "manque", "manques")} · {plural(brief.vigilancePoints.length, "point de vigilance", "points de vigilance")}</p>
+        <p>{plural(brief.assumptions.length, "hypothèse", "hypothèses")} - {plural(missingCount, "manque", "manques")} - {plural(brief.vigilancePoints.length, "point de vigilance", "points de vigilance")}</p>
       </Disclosure>
     </div>
     {waiting && <Alert variant="warning"><AlertDescription>

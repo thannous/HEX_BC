@@ -36,7 +36,7 @@ const ratios = [
     kind: "days",
   },
   {
-    title: "BFR d’exploitation",
+    title: "BFR d'exploitation",
     a: "BFR à la clôture (€)",
     b: "CA HT annuel (€)",
     unit: "j",
@@ -44,9 +44,9 @@ const ratios = [
     kind: "days",
   },
   {
-    title: "Évolution du chiffre d’affaires",
+    title: "Évolution du chiffre d'affaires",
     a: "CA HT annuel (€)",
-    b: "CA HT de l’exercice précédent (€)",
+    b: "CA HT de l'exercice précédent (€)",
     unit: "%",
     quartiles: [-9.9, 0.4, 11.7],
     kind: "growth",
@@ -61,7 +61,7 @@ const ratios = [
   },
   {
     title: "Taux de marge sur valeur ajoutée",
-    a: "Excédent brut d’exploitation (€)",
+    a: "Excédent brut d'exploitation (€)",
     b: "Valeur ajoutée retraitée (€)",
     unit: "%",
     quartiles: [10, 19, 30.4],
@@ -87,7 +87,7 @@ function Comparison({ ratio: r }: { ratio: (typeof ratios)[number] }) {
   const value = base === null ? null : (base - (r.kind === "growth" ? 1 : 0)) * scale;
   const formula = {
     days: "Premier montant ÷ second montant × 360 jours.",
-    growth: "(CA de l’exercice ÷ CA précédent − 1) × 100.",
+    growth: "(CA de l'exercice ÷ CA précédent − 1) × 100.",
     staff: "Valeur ajoutée en euros ÷ effectif moyen ÷ 1 000.",
     percent: "Premier montant ÷ second montant × 100.",
   };
@@ -106,7 +106,7 @@ function Comparison({ ratio: r }: { ratio: (typeof ratios)[number] }) {
       <p className={cn(muted, "flex items-center gap-1")}>
         La moitié des entreprises se situe entre ces deux quartiles.
         <InfoPopover size="sm" label="Aide : lire les repères" title="Lire les repères">
-          Délais : encours en jours d’activité. La marge sur valeur ajoutée n’est pas celle d’un chantier.
+          Délais : encours en jours d&apos;activité. La marge sur valeur ajoutée n&apos;est pas celle d&apos;un chantier.
         </InfoPopover>
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -129,8 +129,8 @@ function Comparison({ ratio: r }: { ratio: (typeof ratios)[number] }) {
           {value === null
             ? first && second
               ? "Vérifiez les valeurs. Le dénominateur doit être positif."
-              : "Rien n’est enregistré."
-            : "Votre ratio · " + num(value, 1) + " " + r.unit}
+              : "Rien n'est enregistré."
+            : "Votre ratio - " + num(value, 1) + " " + r.unit}
         </p>
         <p className="text-muted-foreground">{formula[r.kind]}</p>
       </div>
@@ -169,7 +169,7 @@ export function Benchmarks() {
           rel="noopener noreferrer"
           className="text-sm text-primary underline underline-offset-4"
         >
-          Banque de France · FIBEN 2025, division 43
+          Banque de France - FIBEN 2025, division 43
         </a>
       </DialogContent>
     </Dialog>

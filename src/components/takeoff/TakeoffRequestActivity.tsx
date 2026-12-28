@@ -119,11 +119,11 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
   const hand = request.intent === HAND_ANALYSIS_INTENT;
 
   return (
-    <RegisterTableScroll label={grouped ? "Liste de l’analyse groupée" : "Liste des plans de l’analyse"} className="register-table-frame takeoff-request-units">
+    <RegisterTableScroll label={grouped ? "Liste de l'analyse groupée" : "Liste des plans de l'analyse"} className="register-table-frame takeoff-request-units">
       {/* The register's table: one line per plan, the plan's name whole (a long one wraps rather than hide in a title),
           the state as a sign and its word (and, for a plan that stopped, why), the date in mono and the row's gestures as
           quiet buttons. The row's header is the plan's name alone; the plans of a grouped reading list on a line under it. */}
-      <table className="register-table" data-register="synthese" aria-label={grouped ? "Analyse groupée" : "Plans de l’analyse"}>
+      <table className="register-table" data-register="synthese" aria-label={grouped ? "Analyse groupée" : "Plans de l'analyse"}>
         <thead>
           <tr>
             <th scope="col" data-sticky="start">Plan</th>
@@ -161,16 +161,16 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                     {grouped ? `Analyse groupée de ${request.groupedPlans.length} plan${request.groupedPlans.length > 1 ? "s" : ""}` : name}
                   </span>
                 </th>
-                <td className="typo-data text-muted-foreground">{grouped ? "—" : describeTakeoffRequestPages(unit.pages)}</td>
+                <td className="typo-data text-muted-foreground">{grouped ? "-" : describeTakeoffRequestPages(unit.pages)}</td>
                 <td className="takeoff-request-unit-state">
                   <span className="inline-flex items-center gap-2">
                     {sign ? <StateSign kind={sign} /> : null}
                     {unit.state === "running" && job?.stage ? job.stage : describeTakeoffRequestUnitState(unit, job, hand)}
                     {/* Why the plan stopped, on the line of its signed state, read without pressing anything. */}
-                    {failure ? <span className="takeoff-request-unit-reason">{job?.stage && unit.state === "failed" && `${job.stage} · `}{failure}</span> : null}
+                    {failure ? <span className="takeoff-request-unit-reason">{job?.stage && unit.state === "failed" && `${job.stage} - `}{failure}</span> : null}
                     {notes.length > 0 ? (
                       <Button type="button" variant="ghost" size="xs" className="pointer-coarse:h-11"
-                        aria-expanded={detailOpen} aria-controls={detailId} aria-label={`Détail de l’état de ${name}`}
+                        aria-expanded={detailOpen} aria-controls={detailId} aria-label={`Détail de l'état de ${name}`}
                         onClick={() => setOpenDetails((current) => {
                           const next = new Set(current);
                           if (next.has(unit.key)) next.delete(unit.key); else next.add(unit.key);
@@ -187,7 +187,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                   {/* The analysis's own last transition (created, started, ended), never a renewal of its lease. */}
                   {job?.lastTransitionAt ? (
                     <time dateTime={job.lastTransitionAt}>{formatTakeoffCompletionDate(job.lastTransitionAt)}</time>
-                  ) : "—"}
+                  ) : "-"}
                 </td>
                 <td>
                   <div className="flex items-center justify-end gap-1">
@@ -238,7 +238,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                     ) : null}
                     {job?.canCancel ? (
                       <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" disabled={pending !== null}
-                        aria-label={busy && pending?.kind === "cancel" ? `Annulation de l’analyse de ${name}` : `Annuler l’analyse de ${name}`}
+                        aria-label={busy && pending?.kind === "cancel" ? `Annulation de l'analyse de ${name}` : `Annuler l'analyse de ${name}`}
                         onClick={() => onCommand({ jobId: unit.jobId, kind: "cancel" })}>
                         {busy && pending?.kind === "cancel" ? "Annulation…" : "Annuler"}
                       </Button>
@@ -249,12 +249,12 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
               {grouped && request.groupedPlans.length > 0 ? (
                 <tr data-testid="takeoff-request-unit-plans" className="takeoff-request-unit-detail">
                   <td colSpan={5}>
-                    <ul className="space-y-1 text-sm text-foreground" aria-label="Plans de l’analyse groupée">
+                    <ul className="space-y-1 text-sm text-foreground" aria-label="Plans de l'analyse groupée">
                       {request.groupedPlans.map((plan, index) => (
                         <li key={plan.planFileId ?? `${index}:${plan.name}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                             {plan.name}
-                            <span className="typo-data text-muted-foreground"> · {describeTakeoffRequestPages(plan.pages)}</span>
+                            <span className="typo-data text-muted-foreground"> - {describeTakeoffRequestPages(plan.pages)}</span>
                           </span>
                           {plan.planFileId && job?.planSetId ? (
                             <Button type="button" variant="ghost" size="xs" className="pointer-coarse:h-11"
@@ -330,7 +330,7 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
       {request.units?.unknownCalls ? (
         <p className="text-sm text-warning">
           Consommation indéterminée : {request.units.unknownCalls} appel{request.units.unknownCalls > 1 ? "s" : ""} envoyé
-          {request.units.unknownCalls > 1 ? "s" : ""} sans réponse. Aucune nouvelle dépense n’est engagée pour {request.units.unknownCalls > 1 ? "eux" : "lui"}.
+          {request.units.unknownCalls > 1 ? "s" : ""} sans réponse. Aucune nouvelle dépense n&apos;est engagée pour {request.units.unknownCalls > 1 ? "eux" : "lui"}.
         </p>
       ) : null}
       {request.plansOmitted.length > 0 ? (
@@ -415,7 +415,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
       wakeAnalysisProgress();
     } catch (error) {
       setCommandError(isTakeoffApiError(error) ? error.message
-        : command.kind === "resubmit" ? "Impossible de soumettre à nouveau cette analyse." : "Impossible d’annuler cette analyse.");
+        : command.kind === "resubmit" ? "Impossible de soumettre à nouveau cette analyse." : "Impossible d'annuler cette analyse.");
     } finally {
       setPending(null);
       onChanged();
@@ -428,7 +428,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
         <header className="journey-panel-heading"><h2 id="takeoff-request-heading" tabIndex={-1} className={FOCUS_TARGET}>Analyse des plans</h2></header>
         <div className="journey-panel-body">
           <p className="text-sm text-muted-foreground" role="alert">
-            {isTakeoffApiError(live.error) && live.error.message ? live.error.message : "Vous n’avez plus accès au métré de cette affaire."}
+            {isTakeoffApiError(live.error) && live.error.message ? live.error.message : "Vous n'avez plus accès au métré de cette affaire."}
           </p>
         </div>
       </section>
@@ -490,7 +490,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
     <div key="read-failure" id="takeoff-read-failure" tabIndex={-1} className={`journey-panel ${FOCUS_TARGET}`}>
       <div className="journey-panel-body space-y-2">
         <p className="text-sm text-muted-foreground" role="alert">
-          {isTakeoffApiError(failedRead) && failedRead.message ? failedRead.message : "Impossible de lire les analyses de l’affaire."}
+          {isTakeoffApiError(failedRead) && failedRead.message ? failedRead.message : "Impossible de lire les analyses de l'affaire."}
         </p>
         <Button type="button" variant="outline" size="sm" onClick={live.refresh}>Réessayer</Button>
       </div>
@@ -502,15 +502,15 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
         <header className="journey-panel-heading"><h2 id="takeoff-request-heading" tabIndex={-1} className={FOCUS_TARGET}>Analyse demandée</h2></header>
         <div className="journey-panel-body space-y-2">
           <p className="text-sm text-muted-foreground">{isTakeoffApiError(live.error) ? live.error.message : "Impossible de lire cette analyse."}</p>
-          <button type="button" className="journey-text-action min-h-11 sm:min-h-9" onClick={onShowLatest}>Voir la dernière analyse de l’affaire</button>
+          <button type="button" className="journey-text-action min-h-11 sm:min-h-9" onClick={onShowLatest}>Voir la dernière analyse de l&apos;affaire</button>
         </div>
       </section>
     ) : linkedRequestId && live.data ? (
       <section className="journey-panel" aria-labelledby="takeoff-request-heading">
         <header className="journey-panel-heading"><h2 id="takeoff-request-heading" tabIndex={-1} className={FOCUS_TARGET}>Analyse demandée</h2></header>
         <div className="journey-panel-body space-y-2">
-          <p className="text-sm text-muted-foreground">Cette analyse n’est pas visible avec votre profil, ou elle n’existe plus.</p>
-          <button type="button" className="journey-text-action min-h-11 sm:min-h-9" onClick={onShowLatest}>Voir la dernière analyse de l’affaire</button>
+          <p className="text-sm text-muted-foreground">Cette analyse n&apos;est pas visible avec votre profil, ou elle n&apos;existe plus.</p>
+          <button type="button" className="journey-text-action min-h-11 sm:min-h-9" onClick={onShowLatest}>Voir la dernière analyse de l&apos;affaire</button>
         </div>
       </section>
     ) : null;
@@ -558,7 +558,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
           inert={awaiting}>
           {/* The request's state in one quiet line under the title: its plans say the rest. */}
           <p className="text-sm text-muted-foreground">
-            {describeTakeoffRequestOrigin(current)} · {describeTakeoffRequestState(current)} · {describeDates(current)}
+            {describeTakeoffRequestOrigin(current)} - {describeTakeoffRequestState(current)} - {describeDates(current)}
             {/* Announced when it changes; an arrival never moves the focus or the selection. For one plan it says that
                 plan's name and state, which its row in the table below already shows: it is then only announced. */}
             <span className={current.units?.format !== "grouped" && current.units?.units.length === 1 ? "sr-only" : "block text-foreground-secondary"}
@@ -570,7 +570,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
             onSendItems={setSending} pending={pending} />
           {linked ? (
             <button type="button" className="journey-text-action min-h-11 sm:min-h-9" onClick={onShowLatest}>
-              Voir la dernière analyse de l’affaire
+              Voir la dernière analyse de l&apos;affaire
             </button>
           ) : null}
         </div>
@@ -584,7 +584,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
               <li key={request.id}>
                 <Disclosure label={(
                   <>
-                    <span className="font-medium text-foreground">{describeTakeoffRequestOrigin(request)} · {describeTakeoffRequestState(request)}</span>
+                    <span className="font-medium text-foreground">{describeTakeoffRequestOrigin(request)} - {describeTakeoffRequestState(request)}</span>
                     <span className="typo-data ml-2 text-muted-foreground">{describeDates(request)}</span>
                     {describeTakeoffRequestActivityCoverage(request) ? (
                       <span className="block text-xs text-muted-foreground">{describeTakeoffRequestActivityCoverage(request)}</span>

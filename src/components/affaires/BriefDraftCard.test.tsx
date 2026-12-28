@@ -49,7 +49,7 @@ const withChecks = { ...brief, assumptions: ["Accès en journée"], vigilancePoi
 
 async function review(user: ReturnType<typeof userEvent.setup>) {
   for (const label of ["Périmètre", "Hypothèses", "Points à vérifier"]) {
-    await user.click(await screen.findByRole("button", { name: `Valider la rubrique – ${label}` }));
+    await user.click(await screen.findByRole("button", { name: `Valider la rubrique - ${label}` }));
   }
 }
 
@@ -69,7 +69,7 @@ it("montre le périmètre déjà confirmé et renvoie à la décision existante 
   expect(screen.getByText("Déjà confirmé dans le périmètre")).toBeVisible();
   expect(screen.queryByRole("link", { name: /Voir le point/ })).toBeNull();
   await user.click(screen.getByRole("tab", { name: /^Points à vérifier/ }));
-  expect(screen.getByRole("link", { name: "Document non fourni · Voir le point" }))
+  expect(screen.getByRole("link", { name: "Document non fourni - Voir le point" }))
     .toHaveAttribute("href", "/dashboard/affaires/" + PROJECT + "?registerFocus=2#register");
 });
 
@@ -80,7 +80,7 @@ it("promotes a chosen observation explicitly and links directly to the plan with
   expect(scopeLink).toHaveAttribute("href",
     "/dashboard/affaires/" + PROJECT + "?view=takeoff&metreOptions=1&metreEtape=plans#metre");
   await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
-  await user.click(screen.getByRole("button", { name: "Reprendre comme consigne · Plomberie" }));
+  await user.click(screen.getByRole("button", { name: "Reprendre comme consigne - Plomberie" }));
   const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
   expect(field).toHaveFocus();
   expect(field).toHaveValue("Plomberie");
@@ -103,8 +103,8 @@ it("edits the study object in scope and keeps the three other reviews when it ch
   await review(user);
   await user.click(screen.getByRole("tab", { name: /^Périmètre/ }));
   const scope = within(await screen.findByRole("region", { name: "Périmètre du brief" }));
-  await user.click(scope.getByRole("button", { name: "Modifier – Objet de l’étude" }));
-  const field = scope.getByRole("textbox", { name: "Objet de l’étude" });
+  await user.click(scope.getByRole("button", { name: "Modifier - Objet de l'étude" }));
+  const field = scope.getByRole("textbox", { name: "Objet de l'étude" });
   expect(field).toHaveValue(brief.projectObject);
   expect(field).toHaveAttribute("maxlength", "400");
   await user.clear(field);
@@ -114,10 +114,10 @@ it("edits the study object in scope and keeps the three other reviews when it ch
   await user.click(scope.getByRole("button", { name: "Enregistrer" }));
   expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, projectObject });
   card.rerender(view({ ...withChecks, updatedAt: "2026-11-23T09:00:00.000Z", projectObject }));
-  expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
+  expect(await screen.findByText("À relire - Périmètre")).toBeVisible();
   expect(screen.getByText(projectObject)).toBeVisible();
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
-  await user.click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
+  await user.click(screen.getByRole("button", { name: "Valider la rubrique - Périmètre" }));
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled();
 });
 
@@ -127,7 +127,7 @@ it("retains an earlier team note and the original object evidence in scope", asy
   }] });
   const scope = within(screen.getByRole("region", { name: "Périmètre du brief" }));
   expect(scope.getByText(brief.summary)).toBeVisible();
-  expect(scope.getByRole("button", { name: "Modifier – Précision de l’équipe" })).toBeEnabled();
+  expect(scope.getByRole("button", { name: "Modifier - Précision de l'équipe" })).toBeEnabled();
   await user.click(within(scope.getByText(brief.projectObject).closest("li")!).getByRole("button", { name: "1 pièce" }));
   const sources = within(await screen.findByRole("dialog", { name: "Pièces associées" }));
   expect(sources.getByRole("link", { name: "Programme.pdf" })).toHaveAttribute("href",
@@ -144,20 +144,20 @@ it("prevents a confirmation until choices have been saved and while they are bei
   const user = userEvent.setup();
   const confirm = () => screen.getByRole("button", { name: "Confirmer le brief" });
   expect(confirm()).toBeDisabled();
-  await user.click(screen.getByRole("checkbox", { name: /Rappeler à l’étape Chiffrage/ }));
+  await user.click(screen.getByRole("checkbox", { name: /Rappeler à l'étape Chiffrage/ }));
   await user.click(screen.getByRole("button", { name: "Appliquer ma sélection au brief" }));
   expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, decisionSelection: [PROJECT] });
   const saved = { ...draft, updatedAt: "2026-11-22T08:03:00.000Z", decisionReview: { ...decisionReview, accepted: [PROJECT] } };
   view.rerender(<ToastProvider><ReviewedBriefCard draft={saved} /></ToastProvider>);
   expect(confirm()).toBeEnabled();
-  await user.click(screen.getByRole("button", { name: /Ce que l’IA a compris/ }));
+  await user.click(screen.getByRole("button", { name: /Ce que l'IA a compris/ }));
   await user.click(screen.getByRole("button", { name: "Revoir ma sélection" }));
   expect(confirm()).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Annuler la révision" }));
   expect(confirm()).toBeEnabled();
   expect(confirmBrief).not.toHaveBeenCalled();
   view.rerender(<ToastProvider><ReviewedBriefCard draft={saved} briefOutdated /></ToastProvider>);
-  expect(screen.queryByText(/Ce que l’IA a compris/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Ce que l'IA a compris/)).not.toBeInTheDocument();
   expect(screen.getByText(/décisions du registre seront relues/)).toBeVisible();
 });
 
@@ -170,11 +170,11 @@ it("keeps the decisions being reviewed when the plan sync only moves the brief's
     draft={{ ...brief, status, updatedAt: `2026-11-22T08:0${minute}:00.000Z`, decisionReview: { ...decisionReview, ...(accepted && { accepted }) } }} /></ToastProvider>;
   const view = render(card(0));
   const user = userEvent.setup();
-  await user.click(screen.getByRole("checkbox", { name: /Rappeler à l’étape Chiffrage/ }));
+  await user.click(screen.getByRole("checkbox", { name: /Rappeler à l'étape Chiffrage/ }));
   view.rerender(card(1));
-  expect(screen.getByRole("checkbox", { name: /Rappeler à l’étape Chiffrage/ })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /Rappeler à l'étape Chiffrage/ })).toBeChecked();
   view.rerender(card(2, [PROJECT]));
-  const row = () => screen.getByRole("button", { name: /Ce que l’IA a compris/ });
+  const row = () => screen.getByRole("button", { name: /Ce que l'IA a compris/ });
   expect(row()).toHaveAttribute("aria-expanded", "false");
   await user.click(row());
   view.rerender(card(3, [PROJECT]));
@@ -201,7 +201,7 @@ it("shows the fiche lot first and lets the user align a previous automatic brief
   render(<ToastProvider><ReviewedBriefCard projectLot="Plomberie" draft={draft} documents={documents} /></ToastProvider>);
   const scope = screen.getByRole("region", { name: "Lot à chiffrer" });
   expect(within(scope).getByText("Plomberie")).toBeVisible();
-  expect(scope.compareDocumentPosition(screen.getByText("Objet de l’étude")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(scope.compareDocumentPosition(screen.getByText("Objet de l'étude")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getAllByRole("link", { name: "RDC.pdf" })).toHaveLength(1);
   expect(screen.queryByRole("list", { name: "Architecture" })).toBeNull();
   expect(screen.getByText("Coordination uniquement")).toBeVisible();
@@ -213,7 +213,7 @@ it("shows the fiche lot first and lets the user align a previous automatic brief
 it.each([{ status: "confirme" as const }, { lotsEdited: true }])("preserves confirmed or edited scopes %j", (flags) => {
   const draft = { ...brief, lots: ["Électricité", "Ventilation"], ...flags };
   render(<ToastProvider><ReviewedBriefCard projectLot="Plomberie" draft={draft} /></ToastProvider>);
-  expect(screen.getByRole("region", { name: "Lots à chiffrer" })).toHaveTextContent("Électricité · Ventilation");
+  expect(screen.getByRole("region", { name: "Lots à chiffrer" })).toHaveTextContent("Électricité - Ventilation");
   expect(screen.queryByText("Appliquer au brief")).toBeNull();
 });
 
@@ -226,24 +226,24 @@ it("does not ask to apply the same lot again after normalization", () => {
 it("keeps a past scope approval out of the takeoff until the lot is decided", async () => {
   const view = (projectLot?: string) => <ToastProvider><ReviewedBriefCard projectLot={projectLot} draft={withChecks} /></ToastProvider>;
   const { rerender } = render(view());
-  await userEvent.setup().click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
+  await userEvent.setup().click(screen.getByRole("button", { name: "Valider la rubrique - Périmètre" }));
   rerender(view("Électricité"));
   expect(screen.getByRole("tab", { name: /Périmètre/ })).toHaveAttribute("data-validated", "false");
   await userEvent.setup().click(screen.getByRole("tab", { name: /Périmètre/ }));
-  expect(screen.queryByRole("button", { name: "Valider la rubrique – Périmètre" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Valider la rubrique - Périmètre" })).toBeNull();
 });
 
 it("can retain the previous lots explicitly when the fiche differs", async () => {
   const user = userEvent.setup();
   render(<ToastProvider><ReviewedBriefCard projectLot="Peinture" draft={brief} /></ToastProvider>);
-  await user.click(screen.getByRole("button", { name: "Modifier – Lots concernés" }));
+  await user.click(screen.getByRole("button", { name: "Modifier - Lots concernés" }));
   await user.click(screen.getByRole("button", { name: "Enregistrer" }));
   expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, lots: ["Plomberie"] });
 });
 
 it("edits lots directly under the scope instead of silently editing the summary", async () => {
   const user = renderCard();
-  await user.click(screen.getByRole("button", { name: "Modifier – Lots concernés" }));
+  await user.click(screen.getByRole("button", { name: "Modifier - Lots concernés" }));
   const field = screen.getByRole("textbox", { name: "Lots concernés 1" });
   await user.clear(field);
   await user.type(field, "08 Plomberie");
@@ -299,11 +299,11 @@ it("moves only the selected pricing instruction to a team note and saves both ed
   async function separate() {
     field.setSelectionRange(scope.length + 1, original.length);
     fireEvent.select(field);
-    await user.click(screen.getByRole("button", { name: "Déplacer la sélection en note d’équipe" }));
+    await user.click(screen.getByRole("button", { name: "Déplacer la sélection en note d'équipe" }));
   }
   await separate();
   expect(field).toHaveValue(scope);
-  expect(screen.getByRole("textbox", { name: "Note d’équipe" })).toHaveValue(note);
+  expect(screen.getByRole("textbox", { name: "Note d'équipe" })).toHaveValue(note);
   await user.click(screen.getByRole("button", { name: "Annuler la séparation" }));
   expect(field).toHaveValue(original);
   await separate();
@@ -330,8 +330,8 @@ it("retains an oversized selection intact until the user shortens the note", asy
   await user.paste("RDC. " + note);
   field.setSelectionRange(5, field.value.length);
   fireEvent.select(field);
-  await user.click(screen.getByRole("button", { name: "Déplacer la sélection en note d’équipe" }));
-  const noteField = screen.getByRole("textbox", { name: "Note d’équipe" });
+  await user.click(screen.getByRole("button", { name: "Déplacer la sélection en note d'équipe" }));
+  const noteField = screen.getByRole("textbox", { name: "Note d'équipe" });
   expect(noteField).toHaveValue(note);
   expect(noteField).toHaveAccessibleDescription(/750 caractères/);
   const save = screen.getByRole("button", { name: "Enregistrer la consigne et la note" });
@@ -409,7 +409,7 @@ it("groups the same place once and keeps the non-spatial evidence on its documen
   const user = renderCard(draft);
   const places = within(screen.getByRole("list", { name: "Lieux repérés dans les pièces" }));
   expect(places.getAllByRole("listitem")).toHaveLength(1);
-  expect(places.getByRole("listitem")).toHaveTextContent("SS2 · Zone Z4 · Local ventilation");
+  expect(places.getByRole("listitem")).toHaveTextContent("SS2 - Zone Z4 - Local ventilation");
   expect(screen.queryByText(scope[2])).toBeNull();
   for (const index of [3, 4, 5, 7]) expect(screen.getByText(scope[index])).toBeVisible();
   await user.click(places.getByRole("button", { name: "2 sources" }));
@@ -468,12 +468,12 @@ it("shows one section at a time and allows keyboard navigation without approval"
   await user.keyboard("{ArrowDown}{Enter}");
   const assumptions = await screen.findByRole("region", { name: "Hypothèses" });
   expect(assumptions).toHaveTextContent("Travaux de nuit");
-  expect(screen.getByText("À relire · Périmètre · Hypothèses")).toBeVisible();
+  expect(screen.getByText("À relire - Périmètre - Hypothèses")).toBeVisible();
 });
 
 it("keeps an unfinished edit on screen until it is saved or cancelled", async () => {
   const user = renderCard();
-  await user.click(screen.getByRole("button", { name: "Modifier – Périmètre" }));
+  await user.click(screen.getByRole("button", { name: "Modifier - Périmètre" }));
   await user.type(screen.getByRole("textbox"), " du sous-sol");
   await user.click(screen.getByRole("tab", { name: /^Points à vérifier/ }));
   expect(screen.getByRole("textbox")).toHaveValue("Plomberie du sous-sol");
@@ -490,19 +490,19 @@ it("shows both kinds of alerts with their own editors and reopens them together 
   const points = within(screen.getByRole("region", { name: "Points à vérifier" }));
   expect(points.getByRole("region", { name: "Réserves" })).toHaveTextContent("Notice à fournir");
   expect(points.getByRole("region", { name: "Points de vigilance" })).toHaveTextContent("Indices différents");
-  expect(points.getByRole("button", { name: "Modifier – Réserves" })).toBeEnabled();
-  expect(points.getByRole("button", { name: "Modifier – Points de vigilance" })).toBeEnabled();
+  expect(points.getByRole("button", { name: "Modifier - Réserves" })).toBeEnabled();
+  expect(points.getByRole("button", { name: "Modifier - Points de vigilance" })).toBeEnabled();
   expect(confirm).toBeEnabled();
-  await user.click(points.getByRole("button", { name: "Annuler la validation – Points à vérifier" }));
+  await user.click(points.getByRole("button", { name: "Annuler la validation - Points à vérifier" }));
   expect(confirm).toBeDisabled();
-  expect(screen.getByText("À relire · Points à vérifier")).toBeVisible();
+  expect(screen.getByText("À relire - Points à vérifier")).toBeVisible();
 });
 
 it("skips empty hypotheses but never auto-validates a non-empty reserve", async () => {
   const user = renderCard({ ...brief, missingElements: ["Plan à fournir"] });
-  await user.click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
+  await user.click(screen.getByRole("button", { name: "Valider la rubrique - Périmètre" }));
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
-  await user.click(screen.getByRole("button", { name: "Valider la rubrique – Points à vérifier" }));
+  await user.click(screen.getByRole("button", { name: "Valider la rubrique - Points à vérifier" }));
   await user.click(screen.getByRole("button", { name: "Confirmer le brief" }));
   expect(confirmBrief).toHaveBeenCalledWith(expect.objectContaining({
     reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"],
@@ -518,7 +518,7 @@ it("edits a validated rubric in place and retains the other approvals after reop
   await review(user);
   await user.click(screen.getByRole("tab", { name: /^Périmètre/ }));
   const scope = within(await screen.findByRole("region", { name: "Périmètre du brief" }));
-  await user.click(scope.getByRole("button", { name: "Modifier – Périmètre" }));
+  await user.click(scope.getByRole("button", { name: "Modifier - Périmètre" }));
   await user.clear(scope.getByRole("textbox"));
   await user.type(scope.getByRole("textbox"), "Plomberie et chauffage");
   await user.click(scope.getByRole("button", { name: "Enregistrer" }));
@@ -528,10 +528,10 @@ it("edits a validated rubric in place and retains the other approvals after reop
   first.unmount();
   sessionStorage.clear();
   render(view({ ...withChecks, updatedAt: "2026-11-23T09:00:00.000Z", scope: ["Plomberie et chauffage"] }));
-  expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
+  expect(await screen.findByText("À relire - Périmètre")).toBeVisible();
   expect(await screen.findAllByRole("button", { name: /^Valider la rubrique/ })).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
-  await user.click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
+  await user.click(screen.getByRole("button", { name: "Valider la rubrique - Périmètre" }));
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled();
 });
 
@@ -546,8 +546,8 @@ it("asks to review the perimeter again when a plan role changes with identical b
   await review(userEvent.setup());
   first.unmount();
   render(view("synoptique"));
-  expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" })).toBeVisible();
+  expect(await screen.findByText("À relire - Périmètre")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Valider la rubrique - Périmètre" })).toBeVisible();
 });
 
 it("reopens only the perimeter when the human rule changes without any document edit", async () => {
@@ -558,8 +558,8 @@ it("reopens only the perimeter when the human rule changes without any document 
   await review(userEvent.setup());
   first.unmount();
   render(view({ ...withChecks, updatedAt: "2026-11-23T09:00:00.000Z", scopeInstruction: { mode: "areas", text: "Atelier uniquement" } }));
-  expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" })).toBeVisible();
+  expect(await screen.findByText("À relire - Périmètre")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Valider la rubrique - Périmètre" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
 });
 
@@ -627,7 +627,7 @@ it("confirms the brief alone when takeoff preparation is unavailable", async () 
 });
 
 it("prefills the instruction with a reviewable pricing proposal and saves only the approved edit", async () => {
-  const pricingScopeProposal = "Plomberie de l’atelier uniquement";
+  const pricingScopeProposal = "Plomberie de l'atelier uniquement";
   const user = renderCard({ ...brief, pricingScopeProposal });
   expect(screen.getByText(pricingScopeProposal)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Relire la proposition" }));
@@ -684,21 +684,21 @@ it("reopens the perimeter when only the pricing synthesis changes", async () => 
   await review(userEvent.setup());
   first.unmount();
   render(view("Atelier hors annexes", "2026-11-23T09:00:00.000Z"));
-  expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
+  expect(await screen.findByText("À relire - Périmètre")).toBeVisible();
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
 });
 
 it("dit pourquoi une modification est refusée, et garde la saisie", async () => {
-  vi.mocked(updateAffaireBrief).mockResolvedValueOnce({ ok: false, message: "Le brief a changé. Actualisez avant d’enregistrer vos modifications." })
+  vi.mocked(updateAffaireBrief).mockResolvedValueOnce({ ok: false, message: "Le brief a changé. Actualisez avant d'enregistrer vos modifications." })
     .mockRejectedValueOnce(Object.assign(new Error("Minified React error #441"), { digest: "fictif" }));
   const user = renderCard();
   await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
   const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
   await user.type(field, "Plomberie uniquement");
   await user.click(screen.getByRole("button", { name: "Enregistrer la consigne" }));
-  expect(await screen.findByText("Le brief a changé. Actualisez avant d’enregistrer vos modifications.")).toBeVisible();
+  expect(await screen.findByText("Le brief a changé. Actualisez avant d'enregistrer vos modifications.")).toBeVisible();
   expect(field).toHaveValue("Plomberie uniquement");
   await user.click(screen.getByRole("button", { name: "Enregistrer la consigne" }));
-  expect(await screen.findByText("Impossible d’enregistrer la modification.")).toBeVisible();
+  expect(await screen.findByText("Impossible d'enregistrer la modification.")).toBeVisible();
   expect(screen.queryByText(/Minified/)).toBeNull();
 });

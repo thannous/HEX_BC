@@ -500,7 +500,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const rendering = reader.loading || reader.rendering;
   const unavailable = view?.document.kind === "unavailable" ? ITEM_DETAIL_PLAN_UNAVAILABLE_LABELS[view.document.reason] : null;
   const failure = !onPage && currentFailure === "load_failed" && view?.document.kind === "attested"
-    ? "Impossible d’ouvrir la copie d’origine de cette analyse."
+    ? "Impossible d'ouvrir la copie d'origine de cette analyse."
     : currentFailure ? ITEM_DETAIL_PAGE_FAILURE_LABELS[currentFailure] : null;
   const message = resolution.state === "none" ? emptyMessage : resolution.state === "error" ? resolution.message : unavailable ?? failure;
   const planName = view?.plan.name ?? null;
@@ -982,9 +982,9 @@ export function ItemDetailPlanMessage({ plan, onRetry }: { plan: ItemDetailPlan;
       ) : null}
       {view && unavailable ? (
         <p className="text-xs text-muted-foreground">
-          {view.plan.name}{view.plan.generation ? ` · génération ${view.plan.generation}` : ""}
+          {view.plan.name}{view.plan.generation ? ` - génération ${view.plan.generation}` : ""}
           {view.reading?.finishedAt && READ_TO_THE_END.has(view.reading.status)
-            ? ` · lu le ${formatItemDetailDate(view.reading.finishedAt)}` : ""}
+            ? ` - lu le ${formatItemDetailDate(view.reading.finishedAt)}` : ""}
         </p>
       ) : null}
     </>
@@ -1034,7 +1034,7 @@ export function ItemDetailPlanPane({ tools, layer, frameClassName, requestedMiss
       </div>
       {requestedMissing ? (
         <p role="status" className="shrink-0 border-b border-border bg-warning-light px-4 py-2 text-xs">
-          La page demandée n’existe pas sur ce plan : la première page est affichée.
+          La page demandée n&apos;existe pas sur ce plan : la première page est affichée.
         </p>
       ) : null}
       <ItemDetailPlanFrame plan={plan} layer={layer} className={frameClassName}>

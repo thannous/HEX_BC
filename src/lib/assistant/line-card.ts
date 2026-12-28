@@ -37,14 +37,14 @@ export function estimateLineCard(detail: EstimateLineDetail): LineCard {
   const card = {
     title: detail.designation,
     quantity,
-    meta: `Calcul enregistré · ${detail.devis.statut === "draft" ? "brouillon" : "devis émis"}`,
+    meta: `Calcul enregistré - ${detail.devis.statut === "draft" ? "brouillon" : "devis émis"}`,
   };
   const totals = (calcul: { pu_ht: string | null; total_ht: string | null; total_net_ht_apres_remise?: string | null }) => [
     { label: "Total de la ligne", detail: quantity && calcul.pu_ht ? `${quantity} × ${calcul.pu_ht}` : undefined, value: calcul.total_ht, total: true },
     { label: "Total net après remise", value: calcul.total_net_ht_apres_remise, total: true },
   ];
   const unpriced = (notes: string[]): LineCard => ({
-    ...card, rows: [{ label: "Statut", value: detail.statut }], notes: ["Cette ligne n’a pas de montant.", ...notes],
+    ...card, rows: [{ label: "Statut", value: detail.statut }], notes: ["Cette ligne n'a pas de montant.", ...notes],
   });
   if (isDocumentLineDetail(detail)) {
     const { calcul, restriction } = detail;
@@ -71,7 +71,7 @@ export function estimateLineCard(detail: EstimateLineDetail): LineCard {
     ...card,
     rows: present([
       { label: "Fourniture", detail: supply ?? undefined, value: calcul.part_fo_ht },
-      { label: "Main-d’œuvre", detail: labour || undefined, value: calcul.part_mo_ht },
+      { label: "Main-d'œuvre", detail: labour || undefined, value: calcul.part_mo_ht },
       { label: "Déboursé", value: calcul.debourse_ht },
       { label: "Prix unitaire", value: calcul.pu_ht },
       ...totals(calcul),

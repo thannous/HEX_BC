@@ -20,6 +20,6 @@ it("shows which destinations create a physical line and which keep theirs", asyn
   });
   render(<ItemRedistributionPanel jobId="job" viewerKey="member" />);
   fireEvent.click(await screen.findByRole("button", { name: "Prévisualiser la redistribution" }));
-  expect(await screen.findByText(/Combles · 2.*ligne à créer/)).toBeVisible();
-  expect(screen.getByText(/RDC · 3.*ligne existante/)).toBeVisible();
+  expect(await screen.findByText(/Combles - 2.*ligne à créer/)).toBeVisible();
+  expect(screen.getByText(/RDC - 3.*ligne existante/)).toBeVisible();
 });

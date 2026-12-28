@@ -291,8 +291,8 @@ function EstimateHead({ version, versionId, seal, canEditVersion, canCompare, ca
       context={[
         project?.client_name,
         version.title?.trim() !== project?.name?.trim() ? version.title?.trim() : null,
-        expiry && !expiry.expired ? `valable jusqu’au ${expiry.day}` : null,
-      ].filter(Boolean).join(" · ")}
+        expiry && !expiry.expired ? `valable jusqu'au ${expiry.day}` : null,
+      ].filter(Boolean).join(" - ")}
       actions={
         <>
           {/* The one ink action closes the row: « Éditer » on a draft, the PDF once the version is sent. */}

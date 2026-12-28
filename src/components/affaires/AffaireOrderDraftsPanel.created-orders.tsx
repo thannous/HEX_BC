@@ -14,13 +14,13 @@ export function renderCreatedOrders(creationResult: EstimatePurchaseOrderDraftCr
           <div className="min-w-0">
             <p className="font-medium">{order.supplierName}</p>
             <p className="text-muted-foreground">
-              {order.reference} · {orderStatusLabel(order.currentStatus)} ·{" "}
+              {order.reference} - {orderStatusLabel(order.currentStatus)} -{" "}
               {order.itemCount} ligne
               {order.itemCount > 1 ? "s" : ""}
             </p>
             <p className="text-muted-foreground">
-              HT {formatEUR(order.totalHtCents)} · TVA{" "}
-              {formatEUR(order.totalTaxCents)} · TTC{" "}
+              HT {formatEUR(order.totalHtCents)} - TVA{" "}
+              {formatEUR(order.totalTaxCents)} - TTC{" "}
               {formatEUR(order.totalTtcCents)}
             </p>
           </div>

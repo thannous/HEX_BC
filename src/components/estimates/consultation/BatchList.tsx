@@ -41,7 +41,7 @@ export function BatchPicker({ batches, index, select, pending }: ListProps & { p
       <BatchList batches={batches} index={index} select={n => { setOpen(false); select(n); }} />
       <NativeSelect aria-label="Historique des consultations" value={index} onChange={e => { setOpen(false); select(Number(e.target.value)); }}>
         {!current && <option value={-1} disabled>Historique des consultations</option>}
-        {batches.map((b, n) => <option key={n} value={n}>{batchTitle(b)} · {new Date(b.created).toLocaleString("fr-FR")}</option>)}
+        {batches.map((b, n) => <option key={n} value={n}>{batchTitle(b)} - {new Date(b.created).toLocaleString("fr-FR")}</option>)}
       </NativeSelect>
     </PopoverContent>
   </Popover>;

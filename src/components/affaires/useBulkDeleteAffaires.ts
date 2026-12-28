@@ -57,7 +57,7 @@ export function useBulkDeleteAffaires({
           title: `Supprimer ${targetCount} affaire${targetCount > 1 ? "s" : ""}`,
           message: targetCount > 1
             ? "Suppression définitive des versions, chiffrages, métrés et historiques de ces affaires. Leurs documents ne seront plus accessibles. Seules les affaires dont toutes les versions sont en brouillon seront supprimées. Cette action est irréversible."
-            : "Suppression définitive des versions, chiffrages, métrés et historiques de cette affaire. Ses documents ne seront plus accessibles. Elle n’est supprimée que si toutes ses versions sont en brouillon. Cette action est irréversible.",
+            : "Suppression définitive des versions, chiffrages, métrés et historiques de cette affaire. Ses documents ne seront plus accessibles. Elle n'est supprimée que si toutes ses versions sont en brouillon. Cette action est irréversible.",
           confirmLabel: deleting
             ? "Suppression…"
             : `Supprimer ${targetCount} affaire${targetCount > 1 ? "s" : ""}`,

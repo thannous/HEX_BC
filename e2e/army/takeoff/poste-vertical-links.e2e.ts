@@ -90,11 +90,11 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     await tool.click();
     const dialog = screen.getByTestId("poste-liaisons-verticales");
     await expect(dialog.getByRole("heading", "Liaisons verticales du poste", exact)).toBeVisible();
-    await expect(dialog.getByRole("checkbox", /^EU · PVC · Ø100/)).toBeChecked();
-    await expect(dialog.getByRole("checkbox", /^EV · PVC · Ø100/)).not.toBeChecked();
-    await expect(dialog.getByRole("checkbox", /^EP · PVC · Ø125/)).not.toBeChecked();
+    await expect(dialog.getByRole("checkbox", /^EU - PVC - Ø100/)).toBeChecked();
+    await expect(dialog.getByRole("checkbox", /^EV - PVC - Ø100/)).not.toBeChecked();
+    await expect(dialog.getByRole("checkbox", /^EP - PVC - Ø125/)).not.toBeChecked();
     // R+4 − RDC = 12,40 m, twice, and the 0,50 m complement of EU.2.
-    await expect(dialog.getByTestId("poste-liaisons-total")).toHaveText("Total : 25,30 m · 2 verticales");
+    await expect(dialog.getByTestId("poste-liaisons-total")).toHaveText("Total : 25,30 m - 2 verticales");
     expect(await address()).toBe(before);
     const opened = await app.screenshot("MVL02-rubric-in-poste");
 
@@ -102,7 +102,7 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     await dialog.getByRole("button", "Ajouter 25,30 m au poste", exact).click();
     await expect(dialog).toBeHidden();
     const part = detail.getByTestId("poste-liaisons-part");
-    await expect(part).toContainText("Liaisons verticales · 25,30 m · 2 verticales (EU PVC Ø100)");
+    await expect(part).toContainText("Liaisons verticales - 25,30 m - 2 verticales (EU PVC Ø100)");
     await expect(part).toContainText("La part correspond à la rubrique.");
     await expect(part).toContainText("Pas encore au devis");
     expect(await address()).toBe(before);
@@ -149,7 +149,7 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     };
     const first = await openSend();
     await first.getByRole("checkbox","Envoyer la part de ce poste",exact).check();
-    await expect(first).toContainText("Quantité de ligne — → 26");
+    await expect(first).toContainText("Quantité de ligne - → 26");
     await first.getByRole("button","Confirmer la sélection",exact).click();
     await expect(first).toContainText("Envoi confirmé");
     const [quoteLine] = await snapshot();
@@ -201,7 +201,7 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     expect(await snapshot()).toEqual([{id:quoteLine.id,quantity:38,line_total_ht_cents:4674}]);
     const changed = await app.screenshot("MVL02-rubric-changed");
     await part.getByRole("button", "Mettre à jour", exact).click();
-    await expect(part).toContainText("Liaisons verticales · 27,30 m");
+    await expect(part).toContainText("Liaisons verticales - 27,30 m");
     await expect(part).toContainText("La part correspond à la rubrique.");
     expect(await readOwnedVerticalParts(seeded.projectId)).toEqual([expect.objectContaining({ active: true, revision: 2, quantity: 27.3,
       stack_revision: 2 })]);
@@ -231,7 +231,7 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${itemId}&plan=${plan.fileId}&lecture=${plan.jobId}`);
     await waitForHydration(browser);
     await expect(part.getByTestId("poste-liaisons-somme"))
-      .toHaveText("La part des liaisons verticales n’appartient à aucun plan : elle compte dans le total de l’affaire, pas dans celui d’un plan.");
+      .toHaveText("La part des liaisons verticales n'appartient à aucun plan : elle compte dans le total de l'affaire, pas dans celui d'un plan.");
 
     // Withdrawn: the part leaves the total, its row stays as withdrawn, the tool is offered again.
     await part.getByRole("button", "Retirer", exact).click();

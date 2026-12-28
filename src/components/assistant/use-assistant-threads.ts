@@ -8,7 +8,7 @@ import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import type { AssistantThread } from "@/lib/assistant/threads-server";
 import { isRecord } from "@/lib/value-guards";
 
-const CONNECTION_FAILED = "La connexion à l’assistant a échoué. Vérifiez votre réseau, puis réessayez.";
+const CONNECTION_FAILED = "La connexion à l'assistant a échoué. Vérifiez votre réseau, puis réessayez.";
 
 /**
  * The key of the conversation a page first shows, before and after its affaire is read: what the conversation shows

@@ -25,7 +25,7 @@ const hints = {
   text: "Touchez le plan pour écrire. Maj + Entrée ajoute une ligne.",
   highlight: "Glissez sur le passage à surligner.",
   arrow: "Glissez vers le point à désigner.",
-  box: "Glissez d’un coin à l’autre de la zone.",
+  box: "Glissez d'un coin à l'autre de la zone.",
   note: "Touchez le plan pour épingler une note.",
   select: "Touchez une annotation ou faites-la glisser.",
   erase: "Passez sur les annotations à effacer.",
@@ -83,7 +83,7 @@ export function AnnotationButton({ rail, otherTool, leave, unavailable, inform }
   const reason = unavailable || "Ouvrez une copie confirmée du plan.";
   return <>
     <span ref={anchor} hidden data-annotation-tool="" />
-    <WorkspaceToolButton icon={<NotebookPen />} text={rail ? undefined : "Annoter"} label={model.editor ? "Annoter" : "Annoter · " + reason}
+    <WorkspaceToolButton icon={<NotebookPen />} text={rail ? undefined : "Annoter"} label={model.editor ? "Annoter" : "Annoter - " + reason}
       pressed={model.open} shortcut={model.editor ? "b" : undefined} disabled={!model.editor} onClick={toggle}
       onDisabledPress={() => inform?.(reason)} description="Vos annotations personnelles, sans effet sur les quantités." />
   </>;
@@ -147,7 +147,7 @@ function Formatting({ model, sheetWidth }: { model: AnnotationState; sheetWidth:
         <RotateCw />
       </Action>}
       <Action label="Dupliquer" onClick={() => model.duplicate(sheetWidth)}><Copy /></Action>
-      <Action label="Supprimer l’annotation" onClick={() => model.remove(new Set([selected.id]))}><Trash2 /></Action>
+      <Action label="Supprimer l'annotation" onClick={() => model.remove(new Set([selected.id]))}><Trash2 /></Action>
     </div>}
   </>;
 }
@@ -168,7 +168,7 @@ export function AnnotationPalette({ sheetWidth }: { sheetWidth: number }) {
     className={cn("flex max-h-[55dvh] flex-col gap-1 overflow-y-auto overscroll-contain rounded-control border border-border bg-surface p-2 text-xs shadow-md",
       open && !folded ? "w-80 pointer-coarse:w-96" : "w-fit max-w-80")}>
     <div className="flex flex-wrap items-center justify-between gap-1">
-      <span className="pl-1 font-semibold">{open && folded ? annotationNames[tool] : "Mes annotations"} · {count}</span>
+      <span className="pl-1 font-semibold">{open && folded ? annotationNames[tool] : "Mes annotations"} - {count}</span>
       <span role="status" className="text-muted-foreground" data-testid="annotations-etat">
         {state.status === "loading" ? "Chargement…" : state.status === "saving" ? "Enregistrement…"
           : state.status === "ready" ? !model.editable ? "Lecture seule" : count || state.canRedo ? "Enregistré" : "Personnel" : ""}
@@ -208,10 +208,10 @@ export function AnnotationPalette({ sheetWidth }: { sheetWidth: number }) {
         <Formatting model={model} sheetWidth={sheetWidth} />
         <div className="flex items-center gap-1">
           <span className="min-w-0 flex-1 pl-1 text-muted-foreground">
-            {selected ? annotationNames[selected.kind] + " · " + new Date(selected.created).toLocaleDateString("fr-FR") : hints[tool]}
+            {selected ? annotationNames[selected.kind] + " - " + new Date(selected.created).toLocaleDateString("fr-FR") : hints[tool]}
           </span>
-          <Action label="Annuler l’annotation" disabled={!state.canUndo} onClick={editor.undo}><Undo2 /></Action>
-          <Action label="Rétablir l’annotation" disabled={!state.canRedo} onClick={editor.redo}><Redo2 /></Action>
+          <Action label="Annuler l'annotation" disabled={!state.canUndo} onClick={editor.undo}><Undo2 /></Action>
+          <Action label="Rétablir l'annotation" disabled={!state.canRedo} onClick={editor.redo}><Redo2 /></Action>
           <Action label="Calques personnels" disabled={!count} pressed={layers} onClick={() => setLayers(!layers)}><Layers /></Action>
         </div>
       </>}

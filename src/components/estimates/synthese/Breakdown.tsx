@@ -11,7 +11,7 @@ export function number(value: number, digits = 2) {
 }
 
 function percentage(value: number, total: number) {
-  return total ? number(100 * value / total, 1) + " %" : "—";
+  return total ? number(100 * value / total, 1) + " %" : "-";
 }
 
 type Props = {
@@ -31,7 +31,7 @@ function Bar({ value, total, text, color }: { value: number; total: number; text
 
 function Labor({ data, money, selected, select }: Props) {
   return <>
-    {!data.roles.length ? <p className={styles.muted}>Aucune heure de main-d’œuvre renseignée.</p> : <div className={styles.roleScroll}>
+    {!data.roles.length ? <p className={styles.muted}>Aucune heure de main-d&apos;œuvre renseignée.</p> : <div className={styles.roleScroll}>
       <table className="register-table">
         <thead><tr><th>Métier</th><th data-figure>Heures de base</th><th data-figure>Coût MO</th></tr></thead>
         <tbody>{data.roles.map(role =>
@@ -51,14 +51,14 @@ function Labor({ data, money, selected, select }: Props) {
     <div className={styles.foot}>
       <span>Coûts avant coefficient de vente</span>
       <Disclosure label="Calcul">
-        <p>Heures : atelier + chantier. Coûts : taux horaire et coefficient de main-d’œuvre compris.</p>
+        <p>Heures : atelier + chantier. Coûts : taux horaire et coefficient de main-d&apos;œuvre compris.</p>
       </Disclosure>
     </div>
   </>;
 }
 
 const palette = ["var(--primary)", "var(--success)", "var(--brand-orange)", "var(--brand-accent-light)", "var(--muted-foreground)"];
-const views = ["Achats par lot", "Types de FO", "Main-d’œuvre", "Vente HT"] as const;
+const views = ["Achats par lot", "Types de FO", "Main-d'œuvre", "Vente HT"] as const;
 type View = typeof views[number];
 type Group = { name: string; amount: number; rows: SynthesisLine[]; others?: true };
 
@@ -99,7 +99,7 @@ function Donut({ data, view, money, base }: Props & { view: View }) {
             <small>{percentage(group.amount, total)}</small><strong>{money(group.amount)}</strong>
           </span>}>
           {group.rows.map(row => <Link prefetch={false} key={row.id} href={base + "/edit?focusItemId=" + row.id}>
-            <span>{row.title}{group.others && " · " + (view === "Types de FO" ? row.type : row.lot)}</span>
+            <span>{row.title}{group.others && " - " + (view === "Types de FO" ? row.type : row.lot)}</span>
             <b>{money(view === "Vente HT" ? row.net ?? 0 : row.supplies)}</b>
           </Link>)}
         </Disclosure>)}
@@ -114,7 +114,7 @@ function Donut({ data, view, money, base }: Props & { view: View }) {
 
 export function Breakdown(props: Props) {
   // Without an hour there is no labour to share out: the card opens on what there is.
-  const [view, setView] = useState<View>(props.data.hours ? "Main-d’œuvre" : "Achats par lot");
+  const [view, setView] = useState<View>(props.data.hours ? "Main-d'œuvre" : "Achats par lot");
   return <section className={styles.card}>
     <Tabs value={view} onValueChange={(next) => setView(next as View)} className={styles.breakdown}>
       <div className={styles.row}>
@@ -124,7 +124,7 @@ export function Breakdown(props: Props) {
         </TabsList>
       </div>
       {views.map(tab => <TabsContent key={tab} value={tab} className={styles.view}>
-        {tab === "Main-d’œuvre" ? <Labor {...props}/> : <Donut view={tab} {...props}/>}
+        {tab === "Main-d'œuvre" ? <Labor {...props}/> : <Donut view={tab} {...props}/>}
       </TabsContent>)}
     </Tabs>
   </section>;

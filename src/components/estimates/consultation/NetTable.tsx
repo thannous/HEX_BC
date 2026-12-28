@@ -143,7 +143,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
             </Button>
           ))}
         </div>
-        <span className={css.hint}>Prix nets HT · {deal ? "Devis" : "Catalogue"}</span>
+        <span className={css.hint}>Prix nets HT - {deal ? "Devis" : "Catalogue"}</span>
       </div>
       <div className={css.scroll} tabIndex={0} role="region" aria-label="Prix nets par fournisseur">
         <table className={css.grid} style={{ minWidth: Math.max(655, 355 + batch.recipients.length * 148) }}>
@@ -180,7 +180,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
                     {l.title}
                     <small>
                       <span className={css.code}>{p?.reference || "Sans code"}</span>
-                      {l.details ? " · " + l.details : ""}
+                      {l.details ? " - " + l.details : ""}
                     </small>
                   </th>
                   <td className={css.qty}>
@@ -189,7 +189,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
                   <td className={css.old}>{old == null ? <small>Sans prix</small> : money(old)}</td>
                   {offers.map((o, j) => {
                     const r = batch.recipients[j],
-                      name = l.title + " · " + r.supplier;
+                      name = l.title + " - " + r.supplier;
                     const label =
                       o.issue ||
                       [
@@ -198,7 +198,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
                         deal && !r.articles[i].reusable ? "Chantier seul" : "",
                       ]
                         .filter(Boolean)
-                        .join(" · ");
+                        .join(" - ");
                     return (
                       <td key={r.supplier}>
                         {r.articles[i].excluded ? (
@@ -227,7 +227,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
                                 <Button
                                   variant="ghost"
                                   type="button"
-                                  aria-label={"Conditions · " + name}
+                                  aria-label={"Conditions - " + name}
                                   onClick={() => open({ row: i, col: j })}
                                 >
                                   <Pencil />
@@ -240,7 +240,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
                                 className={css.empty}
                                 disabled={!editable}
                                 onClick={() => open({ row: i, col: j })}
-                                aria-label={"Saisir le net · " + name}
+                                aria-label={"Saisir le net - " + name}
                               >
                                 <Plus />
                                 Saisir
@@ -294,7 +294,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
             <small>
               Écart sur {totals.comparable} article{totals.comparable > 1 ? "s" : ""}
             </small>
-            {totals.comparable ? diff(totals.delta) : "—"}
+            {totals.comparable ? diff(totals.delta) : "-"}
           </div>
         </div>
         <div className={css.actions}>
@@ -313,7 +313,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
             disabled={!editable || !retained.length || (!deal && !book.admin)}
             onClick={() => setReview("prices")}
           >
-            {deal ? "Vérifier le devis" : "Voir l’impact"}
+            {deal ? "Vérifier le devis" : "Voir l'impact"}
           </Button>
         </div>
       </div>
@@ -398,9 +398,9 @@ function OfferDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Prix et conditions · {r.supplier}</DialogTitle>
+          <DialogTitle>Prix et conditions - {r.supplier}</DialogTitle>
           <DialogDescription>
-            {l.title} · {product?.reference} · {number(l.quantity)} {l.unit}
+            {l.title} - {product?.reference} - {number(l.quantity)} {l.unit}
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -431,7 +431,7 @@ function OfferDialog({
               <label>
                 Conditionnement ({l.unit} par lot)
                 <Input
-                  placeholder="Vrac ou à l’unité"
+                  placeholder="Vrac ou à l'unité"
                   value={pack}
                   inputMode="decimal"
                   onChange={(e) => setPack(e.target.value)}
@@ -441,11 +441,11 @@ function OfferDialog({
             <p className={css.hint}>Document, dates et transport communs à la réponse de {r.supplier}.</p>
             <div className={css.fields}>
               <label>
-                Date de l’offre
+                Date de l&apos;offre
                 <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
               </label>
               <label>
-                Valable jusqu’au
+                Valable jusqu&apos;au
                 <Input type="date" value={until} min={date} onChange={(e) => setUntil(e.target.value)} />
               </label>
             </div>
@@ -485,7 +485,7 @@ function OfferDialog({
             </Disclosure>
             {error && <p role="alert">{error}</p>}
             <Button type="button" onClick={save}>
-              Enregistrer l’offre
+              Enregistrer l&apos;offre
             </Button>
           </fieldset>
         </DialogBody>

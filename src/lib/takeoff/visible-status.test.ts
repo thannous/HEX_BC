@@ -24,7 +24,7 @@ describe("failure texts", () => {
   });
 
   it("keeps the facts the journeys read", () => {
-    expect(getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER" })).toBe("Le service d’analyse n’a pas pu terminer le métré.");
+    expect(getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER" })).toBe("Le service d'analyse n'a pas pu terminer le métré.");
     expect(takeoffCompletionFailureReason("AI_SAFETY")).toBe("Document bloqué pendant l'analyse.");
     expect(getTakeoffFailureReasonLabel({ errorCode: "AI_TIMEOUT" })).toBe("Délai dépassé.");
   });
@@ -34,7 +34,7 @@ describe("failure texts", () => {
   });
 
   it("shows only the fixed message for a plan whose provider answer was rejected", () => {
-    const message = "La réponse de l’analyse n’est pas exploitable pour ce plan et le métré peut être relancé.";
+    const message = "La réponse de l'analyse n'est pas exploitable pour ce plan et le métré peut être relancé.";
     expect(getTakeoffFailureReasonLabel({ errorCode: "TAKEOFF_LEVEL_C_INVALID_SCHEMA", fallbackMessage: message })).toBe(message);
     expect(getTakeoffFailureReasonLabel({ errorCode: "TAKEOFF_LEVEL_C_INVALID_SCHEMA", fallbackMessage: "FICTIONAL_PLAN_MARKER" }))
       .toBe("Extraction incomplète sur ce document.");
@@ -48,11 +48,11 @@ describe("failure texts", () => {
       // What to do follows what happened.
       expect(message).toMatch(/Les résultats déjà enregistrés sont conservés\. Pour lire ce qui manque, lancez une nouvelle demande\.$/u);
       // The same text under another code is not shown.
-      expect(getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER", fallbackMessage: message })).toBe("Le service d’analyse n’a pas pu terminer le métré.");
+      expect(getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER", fallbackMessage: message })).toBe("Le service d'analyse n'a pas pu terminer le métré.");
     }
     // A plan's request stopped by its budget keeps its fact: the plan's ledger records another text.
     expect(getTakeoffFailureReasonLabel({ errorCode: "TAKEOFF_REQUEST_BUDGET_EXHAUSTED", fallbackMessage: "FICTIONAL_PLAN_MARKER" }))
-      .toBe("Le budget de cette analyse était épuisé : ce plan n’a pas été lu en entier.");
+      .toBe("Le budget de cette analyse était épuisé : ce plan n'a pas été lu en entier.");
   });
 
   // Follow-up of #684's review: where a screen reads a plan's code alone and knows a key paid it, the plan does not say
@@ -61,7 +61,7 @@ describe("failure texts", () => {
     const neutral = "Une limite de cette demande payée avec la clé API OpenAI est atteinte : le motif est indiqué sur ce plan dans le suivi du métré.";
     expect(describeTakeoffJobFailure("TAKEOFF_REQUEST_BUDGET_EXHAUSTED", { paidWithKey: true })).toBe(neutral);
     expect(describeTakeoffJobFailure("TAKEOFF_REQUEST_BUDGET_EXHAUSTED"))
-      .toBe("Le budget de cette analyse était épuisé : ce plan n’a pas été lu en entier.");
+      .toBe("Le budget de cette analyse était épuisé : ce plan n'a pas été lu en entier.");
     expect(describeTakeoffJobFailure("AI_TIMEOUT", { paidWithKey: true })).toBe("Délai dépassé.");
   });
 
@@ -75,9 +75,9 @@ describe("failure texts", () => {
     // The stored text is the one rows already carry.
     expect(TAKEOFF_API_CONNECTION_CHANGED).toBe("La clé API OpenAI du payeur a été remplacée ou retirée. Les résultats déjà enregistrés sont conservés.");
     expect(getTakeoffFailureReasonLabel({ errorCode: "INTERNAL_ERROR", fallbackMessage: TAKEOFF_API_CONNECTION_CHANGED }))
-      .toBe("Une erreur interne a interrompu l’analyse.");
+      .toBe("Une erreur interne a interrompu l'analyse.");
     expect(getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER", fallbackMessage: "FICTIONAL_PLAN_MARKER" }))
-      .toBe("Le service d’analyse n’a pas pu terminer le métré.");
+      .toBe("Le service d'analyse n'a pas pu terminer le métré.");
   });
 
   // AI_KEY_RESPONSE_LOST (no exploitable result recorded, cost unknown): the activity said only the code's general fact.
@@ -87,19 +87,19 @@ describe("failure texts", () => {
     expect(stored).toBe("La réponse n’a pas été reçue. Cet appel a pu être facturé : consommation à confirmer. MergeOne ne l’a pas renvoyé.");
     const shown = getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER", fallbackMessage: stored });
     expect(shown).toBe(TAKEOFF_API_RESPONSE_LOST_MESSAGE);
-    expect(shown).toBe("L’analyse n’a pas pu enregistrer un résultat exploitable pour ce plan. "
-      + "L’appel a pu être facturé : vérifiez la consommation de votre projet OpenAI.");
-    expect(shown).not.toMatch(/découpez|n’est pas arrivée|relancé tel quel/u);
+    expect(shown).toBe("L'analyse n'a pas pu enregistrer un résultat exploitable pour ce plan. "
+      + "L'appel a pu être facturé : vérifiez la consommation de votre projet OpenAI.");
+    expect(shown).not.toMatch(/découpez|n'est pas arrivée|relancé tel quel/u);
     // Under another code, the stored text stays unread.
-    expect(getTakeoffFailureReasonLabel({ errorCode: "INTERNAL_ERROR", fallbackMessage: stored })).toBe("Une erreur interne a interrompu l’analyse.");
+    expect(getTakeoffFailureReasonLabel({ errorCode: "INTERNAL_ERROR", fallbackMessage: stored })).toBe("Une erreur interne a interrompu l'analyse.");
     // The row, read by its code alone, keeps the code's fact.
-    expect(describeTakeoffJobFailure("AI_PROVIDER")).toBe("Le service d’analyse n’a pas pu terminer le métré.");
+    expect(describeTakeoffJobFailure("AI_PROVIDER")).toBe("Le service d'analyse n'a pas pu terminer le métré.");
   });
 
   it("recognises the three stops of a key's request as written, and no other text", () => {
     for (const message of Object.values(TAKEOFF_KEY_STOP_MESSAGES)) expect(isTakeoffKeyStopMessage(message)).toBe(true);
     for (const other of [null, undefined, "", "FICTIONAL_PLAN_MARKER", `${TAKEOFF_KEY_STOP_MESSAGES.dollarCeiling} `,
-      "Le budget de cette analyse était épuisé : ce plan n’a pas été lu en entier."]) {
+      "Le budget de cette analyse était épuisé : ce plan n'a pas été lu en entier."]) {
       expect(isTakeoffKeyStopMessage(other)).toBe(false);
     }
   });

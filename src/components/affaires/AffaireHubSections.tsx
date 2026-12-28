@@ -60,8 +60,8 @@ export function FinancialSummaryCard({
           </Link>
         ) : undefined}>
         <KeyFigureGrid label="Résumé financier">
-          <KeyFigure label={`Total HT · V${currentVersion.versionNumber}`} value={priced ? formatEUR(currentVersion.totalHtCents) : null}
-            note={[priced ? null : "Aucune ligne chiffrée", currentAccepted ? "Dernière acceptée" : null].filter(Boolean).join(" · ") || undefined} />
+          <KeyFigure label={`Total HT - V${currentVersion.versionNumber}`} value={priced ? formatEUR(currentVersion.totalHtCents) : null}
+            note={[priced ? null : "Aucune ligne chiffrée", currentAccepted ? "Dernière acceptée" : null].filter(Boolean).join(" - ") || undefined} />
           {currentAccepted ? null : <KeyFigure label="Dernière acceptée" value={acceptedVersion ? formatEUR(acceptedVersion.totalHtCents) : null}
             note={acceptedVersion ? `V${acceptedVersion.versionNumber}` : undefined} />}
           <KeyFigure label="Marge" tone={marginTone}
@@ -69,7 +69,7 @@ export function FinancialSummaryCard({
             note={[
               missingPrices > 0 ? missingPricesLabel(missingPrices) : marginPct === null ? "Indisponible" : null,
               currentVersion.marginMultiplier === null || missingPrices > 0 ? null : `Coeff. ${formatDecimal(currentVersion.marginMultiplier, 3)}`,
-            ].filter(Boolean).join(" · ") || undefined} />
+            ].filter(Boolean).join(" - ") || undefined} />
           <KeyFigure label="Lignes" value={lineCount} />
         </KeyFigureGrid>
       </RegisterCard>
@@ -172,8 +172,8 @@ export function DpgfSourceCard({
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground"><OneLine>{dpgfSource.filename}</OneLine></p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {dpgfSource.sourceFormat.toUpperCase()} &middot;{" "}
-                {dpgfSource.rowCount} lignes &middot; Importé le{" "}
+                {dpgfSource.sourceFormat.toUpperCase()} -{" "}
+                {dpgfSource.rowCount} lignes - Importé le{" "}
                 {formatDay(dpgfSource.importedAt)}
               </p>
             </div>
@@ -191,7 +191,7 @@ export function DpgfSourceCard({
             {onStartImport ? (
               <div className="flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-muted-foreground">
-                  Le devis reste inchangé jusqu’à la confirmation.
+                  Le devis reste inchangé jusqu&apos;à la confirmation.
                 </p>
                 <Button variant="outline" className="shrink-0" onClick={onStartImport}>
                   Reprendre l&apos;import

@@ -20,8 +20,8 @@ armyTest("TI-753 ouvre les six métrés à leur échelle et repère la conduite 
   await app.open(href);
   const viewer = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
   const regions = viewer.getByRole("region", "Échelles des zones", { exact: true });
-  await expect(regions).toContainText("Plan d’ensemble · 1/100");
-  await expect(regions).toContainText("DÉTAIL A · 1/50");
+  await expect(regions).toContainText("Plan d'ensemble - 1/100");
+  await expect(regions).toContainText("DÉTAIL A - 1/50");
   const reading = await apiRequest<{ data: TakeoffVectorReadingResponse }>(browser, "GET", `/api/takeoff/jobs/${jobId}/vector-pages`);
   expect(reading.status).toBe(200);
   const [page] = reading.body.data.pages;

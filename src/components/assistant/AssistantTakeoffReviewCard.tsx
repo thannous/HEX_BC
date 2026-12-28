@@ -60,7 +60,7 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
     return (
       <AssistantCard label={label} title={label} titleRef={title}
         footer={<AssistantCardButton tone="outline" type="button" onClick={() => void controller.start()}>Reprendre la revue</AssistantCardButton>}>
-        <AssistantCardNote tone="plain" role={message ? "alert" : undefined}>{message ?? "Aucune fiche de poste n’est affichée."}</AssistantCardNote>
+        <AssistantCardNote tone="plain" role={message ? "alert" : undefined}>{message ?? "Aucune fiche de poste n'est affichée."}</AssistantCardNote>
       </AssistantCard>
     );
   }
@@ -70,7 +70,7 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
   const unit = line.expectedUnit;
   const count = queue ? `${queue.index + 1} / ${queue.total}` : null;
   // The figure the reason says (describeItemRetainedGap): none between two units the referential codes otherwise.
-  const gap = (line.gap && decision.shown ? describeItemRetainedGap(line.gap, unit) : null) ?? "—";
+  const gap = (line.gap && decision.shown ? describeItemRetainedGap(line.gap, unit) : null) ?? "-";
   const gestures = canDecide ? TAKEOFF_TOOL_GESTURES.filter((gesture) => offered.includes(gesture)) : [];
   const sign = decision.shown ? DECISION_SIGNS[line.decision] : undefined;
   const decided = decision.shown ? ITEM_DECISION_LABELS[line.decision] : decision.message;
@@ -86,19 +86,19 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
           : <AssistantCardButton tone="quiet" type="button" push onClick={() => void controller.run({ type: "next" })}>Poste suivant →</AssistantCardButton>}
       </>}>
       <DefinitionList items={[
-        { term: "Prévu à la DPGF", value: line.reference ? formatItemQuantity(line.reference.quantity, unit) : "—" },
+        { term: "Prévu à la DPGF", value: line.reference ? formatItemQuantity(line.reference.quantity, unit) : "-" },
         { term: "Mesuré sur plan",
-          value: line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—" },
+          value: line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "-" },
         { term: "Quantité à retenir : écart DPGF", value: gap },
       ]} />
       <AssistantCardNote>
-        {describeItemLineState(line)} · {sign ? <AssistantCardState kind={sign}>{decided}</AssistantCardState> : decided}
+        {describeItemLineState(line)} - {sign ? <AssistantCardState kind={sign}>{decided}</AssistantCardState> : decided}
       </AssistantCardNote>
       <AssistantCardNote>
         Preuve : {planName ? `plan « ${planName} », page ${planIdentity.page}` : "aucun plan"}
-        {planName ? <> · <AssistantCardSource onClick={() => shown.actions.evidence()}>Ouvrir la preuve</AssistantCardSource></> : null}
+        {planName ? <> - <AssistantCardSource onClick={() => shown.actions.evidence()}>Ouvrir la preuve</AssistantCardSource></> : null}
       </AssistantCardNote>
-      {!canDecide ? <AssistantCardNote>Un opérateur du métré de l’affaire décide de ce poste.</AssistantCardNote> : null}
+      {!canDecide ? <AssistantCardNote>Un opérateur du métré de l&apos;affaire décide de ce poste.</AssistantCardNote> : null}
       {review?.notice ? <AssistantCardNote tone="plain" role="status">{review.notice}</AssistantCardNote> : null}
     </AssistantCard>
   );

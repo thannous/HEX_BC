@@ -46,7 +46,7 @@ export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, sh
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
         <h3 className="font-semibold">
           Composition <span className="ml-1 text-xs font-normal text-muted-foreground">{plural(items.length, items.every(row => row.costType === "material") ? "article" : "ligne")}</span>
-          {kits.length > 0 && <span className="ml-2 text-xs text-info">· {plural(kits.length, "sous-kit")}</span>}
+          {kits.length > 0 && <span className="ml-2 text-xs text-info">- {plural(kits.length, "sous-kit")}</span>}
         </h3>
         <Button type="button" variant="outline" size="sm" onClick={addArticles} disabled={disabled || !canAdd}>
           <Plus aria-hidden="true" />
@@ -63,7 +63,7 @@ export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, sh
                   type="button"
                   className="h-auto w-full flex-col gap-1 p-0 font-normal text-foreground"
                   aria-pressed={i === index}
-                  aria-label={`Repère ${i + 1} · ${part.title || "Nouvelle ligne"}`}
+                  aria-label={`Repère ${i + 1} - ${part.title || "Nouvelle ligne"}`}
                   title={part.title}
                   onClick={() => select(i)}
                 >
@@ -87,7 +87,7 @@ export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, sh
             {kits.map((kit, i) => (
               <Button key={kit.key} type="button" variant="ghost"
                 className={cn(style.piece, style.kitPiece, "h-auto font-normal")}
-                title={kit.title} aria-label={`Sous-kit · ${kit.title}`} onClick={() => selectKit(i)}>
+                title={kit.title} aria-label={`Sous-kit - ${kit.title}`} onClick={() => selectKit(i)}>
                 <span>{items.length + i + 1}</span>
                 <AssemblyIllustration type="material" title={kit.title} className={cn("size-auto", style.drawing)} />
                 <ComponentKind kit />
@@ -186,7 +186,7 @@ export function AssemblyComposition({
     <>
       <div className={style.overview}>
         {children}
-        <section className={style.summary} aria-label="Chiffrage de l’ouvrage">
+        <section className={style.summary} aria-label="Chiffrage de l'ouvrage">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <dl>
               <dt className={style.eyebrow}>Coût direct {costs.partial || incompleteKits ? "connu" : "estimé"}</dt>
@@ -210,11 +210,11 @@ export function AssemblyComposition({
           <dl className={cn(style.figures, "my-2")}>
             <div className="text-info">
               <dt>Fournitures</dt>
-              <dd>{costs.incompleteFO && costs.supplies === 0 ? "—" : formatDraftCost(costs.supplies)}</dd>
+              <dd>{costs.incompleteFO && costs.supplies === 0 ? "-" : formatDraftCost(costs.supplies)}</dd>
             </div>
             <div className="text-warning">
               <dt>Pose</dt>
-              <dd>{(costs.incompleteTime || costs.missingTrades) && costs.labor === 0 ? "—" : formatDraftCost(costs.labor)}</dd>
+              <dd>{(costs.incompleteTime || costs.missingTrades) && costs.labor === 0 ? "-" : formatDraftCost(costs.labor)}</dd>
             </div>
             {!!kits.length && <div>
               <dt>{kitLabel}</dt>
@@ -233,7 +233,7 @@ export function AssemblyComposition({
             <DialogContent size="md">
               <DialogHeader>
                 <DialogTitle>Temps de pose</DialogTitle>
-                <DialogDescription>Heures-personne pour 1 {displayUnit(unit) || "unité"} d’ouvrage. Le K MO s’applique une fois au temps de chaque ligne.</DialogDescription>
+                <DialogDescription>Heures-personne pour 1 {displayUnit(unit) || "unité"} d&apos;ouvrage. Le K MO s&apos;applique une fois au temps de chaque ligne.</DialogDescription>
               </DialogHeader>
               <table className="text-right text-sm leading-relaxed tabular-nums">
                 <thead><tr><th scope="col" className="text-left">Poste</th><th scope="col">Référence</th><th scope="col">Avec K MO</th></tr></thead>
@@ -259,7 +259,7 @@ export function AssemblyComposition({
           {(alerts.length > 0 || filtered) && (
             <Button type="button" variant="ghost" size="sm" aria-pressed={filtered} onClick={toggleFilter}
               className="h-auto flex-wrap justify-start bg-warning-subtle py-2 text-xs text-warning">
-              <CircleAlert aria-hidden="true" />{alerts.join(" · ") || "Lignes complétées"}
+              <CircleAlert aria-hidden="true" />{alerts.join(" - ") || "Lignes complétées"}
               <span className="ml-auto">{filtered ? "Tout afficher" : "Voir les lignes"}</span><ArrowRight aria-hidden="true" />
             </Button>
           )}
@@ -268,25 +268,25 @@ export function AssemblyComposition({
       </div>
       <section id={id} hidden={!detail} className="rounded-card border border-border bg-surface p-4 text-sm">
         <div className="flex flex-wrap items-center gap-x-2">
-          <h3 className="font-semibold">Ventilation pour une unité d’ouvrage</h3>
+          <h3 className="font-semibold">Ventilation pour une unité d&apos;ouvrage</h3>
           <InfoPopover label="Aide : ventilation, K FO et K MO" title="Ventilation, K FO et K MO">
             <p>Les montants de fourniture et de pose concernent les lignes directes. Les sous-kits sont ajoutés séparément.</p>
-            {automatic && <p>Le K FO automatique inclut déjà la règle de l’entreprise.</p>}
-            <p>Le budget d’achat de l’affaire reprend les fournitures du devis accepté.</p>
+            {automatic && <p>Le K FO automatique inclut déjà la règle de l&apos;entreprise.</p>}
+            <p>Le budget d&apos;achat de l&apos;affaire reprend les fournitures du devis accepté.</p>
             <p>
               {KFO_HELP} Dans un devis à calcul automatique, le K FO peut changer selon la famille, le transport et
               les préférences.
             </p>
             <p>
               Le K MO adapte les heures de référence à la difficulté de pose. Le métier fixe le coût horaire de la
-              ligne. Les chutes et le port n’ajoutent aucune heure.
+              ligne. Les chutes et le port n&apos;ajoutent aucune heure.
             </p>
           </InfoPopover>
         </div>
         <p className="text-xs text-muted-foreground">Coût HT avant marge.</p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <Groups groups={costs.purchases} label="Fournitures par famille" />
-          <Groups groups={costs.trades} label="Pose par métier · heures avec K MO" showHours />
+          <Groups groups={costs.trades} label="Pose par métier - heures avec K MO" showHours />
         </div>
         {detail && kits.length > 0 && (
           <div className="mt-4 border-t border-border pt-2">

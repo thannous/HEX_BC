@@ -128,7 +128,7 @@ describe("a sheet reviewed zone by zone", () => {
     key(cell("C2"), "z", { ctrlKey: true });
     expect(review()).toHaveAttribute("data-zone", "B1");
     expect([1, 5, 6].map(stateOf)).toEqual(["removed", "proposed", "proposed"]);
-    await press(/^Annuler A1 · 3 écartés/);
+    await press(/^Annuler A1 - 3 écartés/);
     expect(review()).toHaveAttribute("data-zone", "A1");
     expect([1, 2, 3].map(stateOf)).toEqual(["proposed", "proposed", "proposed"]);
     expect(screen.queryByTestId("reperes-session")).toBeNull();
@@ -272,10 +272,10 @@ describe("a sheet reviewed zone by zone", () => {
     key(plan, "x");
     expect(review()).toHaveAttribute("data-zone", "B1");
     expect(plan).toHaveFocus();
-    const undo = within(review()).getByRole("button", { name: /^Annuler A1 · 1 écarté$/ });
+    const undo = within(review()).getByRole("button", { name: /^Annuler A1 - 1 écarté$/ });
     undo.focus();
     fireEvent.click(undo);
-    within(review()).getByRole("button", { name: /^Annuler A1 · 2 gardés$/ }).focus();
+    within(review()).getByRole("button", { name: /^Annuler A1 - 2 gardés$/ }).focus();
     fireEvent.click(document.activeElement!);
     expect(cell("A1")).toHaveFocus();
   });
@@ -286,7 +286,7 @@ describe("a sheet reviewed zone by zone", () => {
     await press(/^Vérifier 1/);
     fireEvent.click(gesture("Retenir"));
     fireEvent.click(cell("B1"));
-    fireEvent.click(within(review()).getByRole("button", { name: "Annuler C2 · 1 gardé" }));
+    fireEvent.click(within(review()).getByRole("button", { name: "Annuler C2 - 1 gardé" }));
     expect(review()).toHaveAttribute("data-zone", "C2");
     expect(stateOf(7)).toBe("to_attribute");
     expect(gesture("Retenir")).toBeInTheDocument();

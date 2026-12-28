@@ -22,11 +22,11 @@ function Screen({ active, step = 0 }: { active: boolean; step?: number }) {
   return <>
     <Task key={step} guard={guard} active={active} />
     <button type="button" onClick={() => allowLeave()}>Feuille suivante</button>
-    {held ? <p role="status">Validez ou annulez d’abord ce qui est en cours sur le plan.</p> : null}
+    {held ? <p role="status">Validez ou annulez d&apos;abord ce qui est en cours sur le plan.</p> : null}
   </>;
 }
 
-const note = () => screen.queryByText("Validez ou annulez d’abord ce qui est en cours sur le plan.");
+const note = () => screen.queryByText("Validez ou annulez d'abord ce qui est en cours sur le plan.");
 
 afterEach(cleanup);
 

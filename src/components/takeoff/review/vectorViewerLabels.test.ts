@@ -9,7 +9,7 @@ const item = (network: string | null, proposed?: true) => ({ geometry: { kind: "
 // changes the colour of the next ones, which follow their order.
 it("names what a card proposes apart from its network, after every other", () => {
   const items = [item("EF", true), item("EU"), item(null), item("EF")], names = items.map(networkLabel);
-  expect(names).toEqual(["EF · proposé par l’IA", "EU", "à revoir", "EF"]);
-  expect([...names].sort(byNetworkLabel)).toEqual(["EF", "EU", "à revoir", "EF · proposé par l’IA"]);
+  expect(names).toEqual(["EF - proposé par l'IA", "EU", "à revoir", "EF"]);
+  expect([...names].sort(byNetworkLabel)).toEqual(["EF", "EU", "à revoir", "EF - proposé par l'IA"]);
   expect(subNetworkLengths(items, "EF")).toBe("Dont Nord 4,00 m");
 });

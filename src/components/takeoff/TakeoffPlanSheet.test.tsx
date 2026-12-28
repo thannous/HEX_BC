@@ -47,8 +47,8 @@ it("confirme le total de toutes les pages quand la proposition porte sur une seu
   readLine.mockResolvedValue(measured);
   adopt.mockResolvedValue({ ok: true, data: "applied" });
   openProposal([2]);
-  expect(await screen.findByText("Quantité actuelle · 7 u · Pages 1, 2")).toBeVisible();
-  expect(screen.getByText("Quantité proposée · 3 u · Pages 2")).toBeVisible();
+  expect(await screen.findByText("Quantité actuelle - 7 u - Pages 1, 2")).toBeVisible();
+  expect(screen.getByText("Quantité proposée - 3 u - Pages 2")).toBeVisible();
   const confirm = screen.getByRole("button", { name: "Confirmer le total" });
   expect(confirm).toBeDisabled();
   fireEvent.change(screen.getByLabelText(/Total de ce poste sur le plan/), { target: { value: "9" } });
@@ -73,7 +73,7 @@ it("préremplit le total du plan entier et demande de recharger un poste qui a c
 it("respecte les droits de saisie au moment de retenir la proposition", async () => {
   readLine.mockResolvedValue({ canReview: false });
   openProposal([1, 2]);
-  expect(await screen.findByText("Vous n’avez pas accès à la saisie de ce poste.")).toBeVisible();
+  expect(await screen.findByText("Vous n'avez pas accès à la saisie de ce poste.")).toBeVisible();
   expect(screen.queryByText(/Quantité à confirmer/)).toBeNull();
 });
 

@@ -21,7 +21,7 @@ const MAX_ROWS = 300;
 /** In the list of storeys, what stands for every storey; the others are their place in the model, -1 for what is in none. */
 const EVERY_STOREY = "all";
 
-const NO_SHAPE = "Cette maquette n’a pas de forme à dessiner.";
+const NO_SHAPE = "Cette maquette n'a pas de forme à dessiner.";
 const TOO_HEAVY = "Les formes de cette maquette sont trop lourdes pour être dessinées. Ses quantités restent disponibles.";
 
 const elements = (count: number) => `${count.toLocaleString("fr-FR")} élément${count > 1 ? "s" : ""}`;
@@ -36,7 +36,7 @@ function rowDetail(row: IfcQuantityRow): string {
     ifcSectionLabel(row.section, row.nominal),
     row.areas > 0 ? declared("Surface", row.area, "m²", row.areas, row.count) : "",
     row.volumes > 0 ? declared("Volume", row.volume, "m³", row.volumes, row.count) : "",
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" - ");
 }
 
 /**
@@ -92,7 +92,7 @@ export function IntakeIfcModel({
       const overflow = model.rows.some(row => keptIfcGroup(filter, row) && filter.shown[row.cls] !== false && ++lines > ITEM_TEMPLATE_SHEET_ROWS);
       const csv = overflow ? "" : ifcQuantitiesCsv(model, filter).slice(1);
       if (overflow || new Blob([csv]).size > ITEM_TEMPLATE_FILE_MAX_BYTES) {
-        setCopy({ filter, message: "Relevé trop volumineux pour la copie BIM. Réduisez les réseaux, les classes ou les niveaux sélectionnés. L’export CSV complet reste disponible." });
+        setCopy({ filter, message: "Relevé trop volumineux pour la copie BIM. Réduisez les réseaux, les classes ou les niveaux sélectionnés. L'export CSV complet reste disponible." });
         return;
       }
       await navigator.clipboard.writeText(csv);
@@ -110,7 +110,7 @@ export function IntakeIfcModel({
         <div className="document-cad-summary">
           <Box size={30} />
           <strong>{summary}</strong>
-          <p>Cette maquette IFC ne contient aucun élément d’ouvrage.</p>
+          <p>Cette maquette IFC ne contient aucun élément d&apos;ouvrage.</p>
         </div>
       </div>
     );
@@ -122,7 +122,7 @@ export function IntakeIfcModel({
       {mesh ? !expanded && <IntakeIfcCanvas mesh={mesh} shown={groups} label={label} /> : <div className="document-cad-summary"><Box size={30} /><p>{undrawn}</p></div>}
       {mesh && expanded && <div className="document-cad-viewer" aria-hidden="true" />}
       <div className="document-cad-line">
-        <p>{summary}{choice.kept && !choice.waiting && choice.kept.includes(false) && ` · ${elements(quantities.totals.elements)} à l’écran`}</p>
+        <p>{summary}{choice.kept && !choice.waiting && choice.kept.includes(false) && ` - ${elements(quantities.totals.elements)} à l'écran`}</p>
         <button type="button" className="document-desk-text" onClick={() => onExpandedChange(true)}>
           <Box size={13} />
           Vue 3D et quantités
@@ -133,7 +133,7 @@ export function IntakeIfcModel({
           <DialogHeader>
             <DialogTitle className="break-all">{fileName}</DialogTitle>
             <DialogDescription>
-              {model.application ? `Écrite par ${model.application} · ` : ""}{summary}
+              {model.application ? `Écrite par ${model.application} - ` : ""}{summary}
             </DialogDescription>
           </DialogHeader>
           <div className="document-cad-workspace">
@@ -142,9 +142,9 @@ export function IntakeIfcModel({
               : <div className="document-cad-summary document-cad-model-picture"><Box size={30} /><p>{undrawn}</p></div>}
             <div className="document-cad-panel">
               {quantities.totals.elements > 0 && <CadQuality checks={survey.checks} warnings={[
-                ...(truncated.elements ? [`Cette maquette compte ${model.elements.toLocaleString("fr-FR")} éléments, plus que MergeOne n’en lit : seuls les ${model.counted.toLocaleString("fr-FR")} premiers sont comptés.`] : []),
+                ...(truncated.elements ? [`Cette maquette compte ${model.elements.toLocaleString("fr-FR")} éléments, plus que MergeOne n'en lit : seuls les ${model.counted.toLocaleString("fr-FR")} premiers sont comptés.`] : []),
                 ...(truncated.rows ? ["Elle compte trop de types différents pour les lister tous : les derniers sont regroupés par classe et par niveau, sans leur type."] : []),
-                ...(truncated.geometry && mesh ? ["La vue 3D ne dessine qu’une partie de la maquette, trop lourde pour l’être toute. Les quantités, elles, portent sur tous les éléments lus."] : []),
+                ...(truncated.geometry && mesh ? ["La vue 3D ne dessine qu'une partie de la maquette, trop lourde pour l'être toute. Les quantités, elles, portent sur tous les éléments lus."] : []),
                 ...(truncated.apart ? ["Des formes placées très loin du reste de la maquette ne sont pas dessinées dans la vue 3D. Leurs éléments restent comptés."] : []),
               ]} />}
 
@@ -208,7 +208,7 @@ export function IntakeIfcModel({
                   <h3 id="ifc-types-title">Quantités par type</h3>
                 </header>
                 {listed.length === 0 ? (
-                  <p className="document-cad-hint">{noSelection ? "Aucun réseau retenu." : classes.length === 0 ? "Aucun élément sur ce niveau." : "Aucune classe n’est affichée."}</p>
+                  <p className="document-cad-hint">{noSelection ? "Aucun réseau retenu." : classes.length === 0 ? "Aucun élément sur ce niveau." : "Aucune classe n'est affichée."}</p>
                 ) : (
                   <table aria-label="Quantités par type" className="register-table document-ifc-types" data-register="atelier">
                     <thead>
@@ -237,7 +237,7 @@ export function IntakeIfcModel({
                     </tbody>
                   </table>
                 )}
-                {quantities.rows.length > MAX_ROWS && <p className="document-cad-hint">Les {MAX_ROWS} premières lignes sont listées : l’export CSV les contient toutes.</p>}
+                {quantities.rows.length > MAX_ROWS && <p className="document-cad-hint">Les {MAX_ROWS} premières lignes sont listées : l&apos;export CSV les contient toutes.</p>}
               </section>
             </div>
           </div>

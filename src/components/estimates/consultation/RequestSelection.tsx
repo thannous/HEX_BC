@@ -29,7 +29,7 @@ export function RequestSelection({ batch, rows, prepare }: {
   return <section className="space-y-4">
     <div>
       <h2 className="text-lg font-semibold">{prepare ? "Préparation de la demande" : "Besoins de la consultation"}</h2>
-      <p className="text-sm text-muted-foreground">Sélection enregistrée · Lecture seule</p>
+      <p className="text-sm text-muted-foreground">Sélection enregistrée - Lecture seule</p>
     </div>
     {prepare ? <ul className="divide-y divide-border rounded-card border border-border bg-surface px-4 text-sm">
       {batch.recipients.map(r => <li key={r.supplier} className="flex flex-wrap justify-between gap-2 py-4">

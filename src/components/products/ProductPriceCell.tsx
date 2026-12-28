@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 function referencePriceSourceLabel(product: ProductView) {
   if (product.reference_price_validation_id) {
-    return `Référence validée · pour ${product.reference_quantity} ${displayUnit(product.unit) || "u"}`;
+    return `Référence validée - pour ${product.reference_quantity} ${displayUnit(product.unit) || "u"}`;
   }
   if (product.unit_price_cents === 0) return "À définir à partir des offres";
   if (!product._referencePriceSourceOrderId) return "Saisie interne";
@@ -23,7 +23,7 @@ function referencePriceSourceLabel(product: ProductView) {
     frenchDateOnly(product._referencePriceSourceDate) ?? product._referencePriceSourceDate ?? "",
   ].filter(Boolean);
 
-  return `Dernier achat confirmé${source.length > 0 ? ` · ${source.join(" · ")}` : ""}`;
+  return `Dernier achat confirmé${source.length > 0 ? ` - ${source.join(" - ")}` : ""}`;
 }
 
 /** The dash, named for assistive technologies. */
@@ -31,7 +31,7 @@ function MissingPrice() {
   return (
     <>
       <span className="sr-only">Prix manquant</span>
-      <span aria-hidden="true" className="font-normal text-muted-foreground">—</span>
+      <span aria-hidden="true" className="font-normal text-muted-foreground">-</span>
     </>
   );
 }

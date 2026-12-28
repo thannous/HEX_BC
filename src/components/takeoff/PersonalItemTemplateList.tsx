@@ -37,8 +37,8 @@ const deletedCount = (count: number, suffix = "") => count === 0 ? `Aucun gabari
 function keptReport(staleTitles: readonly string[]) {
   if (!staleTitles.length) return [];
   return [staleTitles.length > 1
-    ? `${staleTitles.map(quoted).join(", ")} ont été modifiés entre-temps : ils n’ont pas été supprimés.`
-    : `${quoted(staleTitles[0]!)} a été modifié entre-temps : il n’a pas été supprimé.`];
+    ? `${staleTitles.map(quoted).join(", ")} ont été modifiés entre-temps : ils n'ont pas été supprimés.`
+    : `${quoted(staleTitles[0]!)} a été modifié entre-temps : il n'a pas été supprimé.`];
 }
 
 /** The member's own templates: open one to edit it, or select several (or all) and delete them at once. */
@@ -93,7 +93,7 @@ export function PersonalItemTemplateList({ tenantId, templates }: {
       router.refresh();
       if (failure !== null) {
         // What earlier batches deleted stays deleted: say so before the error.
-        setError([...(deleted.length ? [deletedCount(deleted.length, " avant l’erreur")] : []), ...kept, failure].join(" "));
+        setError([...(deleted.length ? [deletedCount(deleted.length, " avant l'erreur")] : []), ...kept, failure].join(" "));
         return;
       }
       setSelectedIds(new Set());

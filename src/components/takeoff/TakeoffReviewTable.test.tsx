@@ -202,7 +202,7 @@ describe("TakeoffReviewTable reason of a line left out at the comparison", () =>
 // TI-749: the confidence column reads the line's level from lineConfidence, so the doubts of a vector reading count. Ways
 // it fails: the badge reads only the score and the failed rules, and a vector line read before the rule shows « Élevée ».
 describe("TakeoffReviewTable confidence of a vector line", () => {
-  const badge = (level: string) => screen.getByRole("button", { name: `Confiance ${level}, preuve disponible — ouvrir la preuve` });
+  const badge = (level: string) => screen.getByRole("button", { name: `Confiance ${level}, preuve disponible - ouvrir la preuve` });
 
   it("shows a vector line read before the rule at medium, and the same line from a model at high", () => {
     renderTable({ ...ITEM, metadata: { vector: { group_id: "g-1" } } });
@@ -264,8 +264,8 @@ describe("TakeoffReviewTable state of a line", () => {
     render(<TakeoffReviewTable items={[reviewLine("Coude 90° DN 20", { _error: "Erreur inconnue." }),
       reviewLine("Coude 45° DN 20", { is_excluded: true, _error: "Erreur inconnue." })]}
       onUpdateItem={vi.fn()} onExcludeItems={vi.fn()} onIncludeItems={vi.fn()} />);
-    expect(status("Coude 90° DN 20")).toHaveTextContent(/^Inclus.*Erreur d’enregistrement/);
-    expect(status("Coude 45° DN 20")).toHaveTextContent(/^Exclu.*Erreur d’enregistrement/);
+    expect(status("Coude 90° DN 20")).toHaveTextContent(/^Inclus.*Erreur d'enregistrement/);
+    expect(status("Coude 45° DN 20")).toHaveTextContent(/^Exclu.*Erreur d'enregistrement/);
   });
 });
 
@@ -298,7 +298,7 @@ describe("TakeoffReviewTable columns read from the lines", () => {
       onUpdateItem={vi.fn()} onExcludeItems={vi.fn()} onIncludeItems={vi.fn()} />);
     expect(headers()).not.toContain("Source");
     expect(headers()).not.toContain("Page");
-    expect(screen.getByText("Source : plan-zones-R+1-Z1.pdf · p. 1")).toBeVisible();
+    expect(screen.getByText("Source : plan-zones-R+1-Z1.pdf - p. 1")).toBeVisible();
   });
 
   it("gives the keys' legend after the table, not before it", () => {

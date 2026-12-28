@@ -46,7 +46,7 @@ export function useCountMarksRemoved({ answerId, inScope, page, removed, reader,
       setRemoved(removedOf(read));
     }).catch((error: unknown) => {
       if (refusedBy(error, done) || !done.current()) return;
-      setNotice("Les repères retirés n’ont pas pu être lus.");
+      setNotice("Les repères retirés n'ont pas pu être lus.");
     });
   }, [answerId, inScope, loadedRef, page, readAgain, reader, refusedBy, screen, setNotice, setRemoved, setWantRemoved, start,
     wantRemovedRef]);
@@ -68,7 +68,7 @@ export function useCountMarksRemoved({ answerId, inScope, page, removed, reader,
         nextAfter: read.nextAfter, revision: read.revision } : value));
     }).catch((error: unknown) => {
       if (refusedBy(error, done) || !done.current()) return;
-      setNotice("La suite des repères retirés n’a pas pu être lue.");
+      setNotice("La suite des repères retirés n'a pas pu être lue.");
     }).finally(() => {
       if (removedCursor.current === cursor) removedCursor.current = null;
     });

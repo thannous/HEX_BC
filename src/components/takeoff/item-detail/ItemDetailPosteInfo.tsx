@@ -104,12 +104,12 @@ function sourceText(plan: ItemDetailPlanView, state: ItemDetailDocumentState) {
     case "attested": {
       const what = reading && readCompleted(reading.status) ? "Octets lus par cette analyse" : `Copie scellée pour cette analyse (${status})`;
       const served = state === "served" ? `${what}, servis et vérifiés (empreinte conforme).`
-        : state === "failed" ? "La copie scellée n’a pas pu être servie." : `${what} : ouverture en cours.`;
+        : state === "failed" ? "La copie scellée n'a pas pu être servie." : `${what} : ouverture en cours.`;
       return `${served}${finished}${pages}`;
     }
     case "dossier":
-      return state === "failed" ? "La copie actuelle du dossier n’a pas pu être ouverte."
-        : "Copie actuelle du dossier au moment de l’ouverture, signée pour vous.";
+      return state === "failed" ? "La copie actuelle du dossier n'a pas pu être ouverte."
+        : "Copie actuelle du dossier au moment de l'ouverture, signée pour vous.";
     default:
       return `Plan non affichable.${reading ? ` Analyse : ${status}.` : ""}`;
   }
@@ -130,19 +130,19 @@ export function PosteSummary({ path, terms, line, showPosteDecision, plan, docum
       <DefinitionList className="border-y border-border-subtle py-2" items={terms} />
       <section className="space-y-1" aria-label="État">
         <h3 className={heading}>État</h3>
-        <p>{describeItemLineState(line)}{showPosteDecision && line.decision !== "none" ? ` · ${ITEM_DECISION_LABELS[line.decision]}` : ""}</p>
+        <p>{describeItemLineState(line)}{showPosteDecision && line.decision !== "none" ? ` - ${ITEM_DECISION_LABELS[line.decision]}` : ""}</p>
         <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
-          {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
-        {reasons.length ? <p className="text-xs">{[...new Set(reasons.map((reason) => itemLineReasonLabel(reason, line)))].join(" · ")}</p> : null}
+          {line.coverage.inFlight ? ` - ${line.coverage.inFlight} en lecture` : ""}</p>
+        {reasons.length ? <p className="text-xs">{[...new Set(reasons.map((reason) => itemLineReasonLabel(reason, line)))].join(" - ")}</p> : null}
       </section>
       <section className="space-y-1" aria-label="Source">
         <h3 className={heading}>Source</h3>
         {plan ? (
           <>
-            <p>{plan.plan.name}{plan.plan.generation ? ` · génération ${plan.plan.generation}` : ""}</p>
+            <p>{plan.plan.name}{plan.plan.generation ? ` - génération ${plan.plan.generation}` : ""}</p>
             <p className="text-xs text-muted-foreground">{sourceText(plan, documentState)}</p>
           </>
-        ) : <p className="text-muted-foreground">—</p>}
+        ) : <p className="text-muted-foreground">-</p>}
       </section>
       {lecture ? (
         <section className="space-y-1" aria-label="Lecture">
@@ -188,32 +188,32 @@ export function PosteProof({ projectId, title, line, choice, earlier, historical
       ) : earlier && proof === "pending" ? (
         <p className="text-muted-foreground" role="status">Vérification de cette lecture pour ce poste…</p>
       ) : earlier && proof !== "proven" ? (
-        <p className="text-muted-foreground">Cette lecture n’a pas pu être vérifiée pour ce poste.</p>
+        <p className="text-muted-foreground">Cette lecture n&apos;a pas pu être vérifiée pour ce poste.</p>
       ) : earlier ? (
-        <p>Lecture antérieure : sa preuve n’est pas celle de la lecture actuelle.</p>
+        <p>Lecture antérieure : sa preuve n&apos;est pas celle de la lecture actuelle.</p>
       ) : choice.kind === "dossier" || choice.kind === "source" ? (
         <>
-          <p>À mesurer : ce poste n’a pas encore été lu sur ce plan.</p>
+          <p>À mesurer : ce poste n&apos;a pas encore été lu sur ce plan.</p>
           {choice.kind === "dossier" ? handAnalysis : null}
         </>
       ) : choice.kind === "none" ? (
         <p>{neverReadMessage}</p>
       ) : choice.kind === "mismatch" ? (
-        <p>Aucun plan n’est associé à ce poste pour le moment.</p>
+        <p>Aucun plan n&apos;est associé à ce poste pour le moment.</p>
       ) : unavailable ? (
         <p>{UNAVAILABLE_ITEM_REASON}</p>
       ) : !answer ? (
         <p>{reading ? ITEM_UNIT_STATE_LABELS[reading.unit] : "Pas de lecture"} : aucune réponse de ce plan pour ce poste.</p>
       ) : answer.outcome === "not_found" ? (
         <p data-testid="poste-detail-not-found">
-          Non trouvé sur les pages cherchées : {formatItemDetailPages(answer.searchedPages)}. Aucun repère n’est proposé.
+          Non trouvé sur les pages cherchées : {formatItemDetailPages(answer.searchedPages)}. Aucun repère n&apos;est proposé.
         </p>
       ) : (
         <>
           {uncertainty ? (
             <div className="space-y-1">
               {uncertainty.candidate ? <p className="font-medium">{uncertainty.candidate}</p> : null}
-              <p>{uncertainty.reasons.length ? uncertainty.reasons.join(" · ") : uncertainty.obstacle}</p>
+              <p>{uncertainty.reasons.length ? uncertainty.reasons.join(" - ") : uncertainty.obstacle}</p>
               {uncertainty.action === "enter" && enter ? (
                 <Button size="xs" variant="outline" onClick={enter}>{uncertainty.label}</Button>
               ) : uncertainty.page !== null ? (
@@ -223,24 +223,24 @@ export function PosteProof({ projectId, title, line, choice, earlier, historical
               ) : null}
             </div>
           ) : (
-            <p>{itemDetailOutcomeLabel(answer)}{answer.quantity ? ` · ${formatItemQuantity(answer.quantity.quantity,
-              answer.quantity.unit)}` : ""}{answer.reasonText ? ` — ${answer.reasonText}` : ""}</p>
+            <p>{itemDetailOutcomeLabel(answer)}{answer.quantity ? ` - ${formatItemQuantity(answer.quantity.quantity,
+              answer.quantity.unit)}` : ""}{answer.reasonText ? ` - ${answer.reasonText}` : ""}</p>
           )}
           {!hand && !reading?.verifiedMarks?.pages.length && !answer.observations.some(({ page }) => page !== null) &&
-            <p>La lecture n’indique aucun emplacement pour ce poste.</p>}
+            <p>La lecture n&apos;indique aucun emplacement pour ce poste.</p>}
           <ItemDetailLocateMarks key={answer.answerId} projectId={projectId} answerId={answer.answerId}
             locatable={locatableObservations(answer, line.expectedUnit).length > 0} />
         </>
       )}
       {answer && answer.outcome !== "not_found" ? <p className="text-xs text-muted-foreground">Pages cherchées : {formatItemDetailPages(answer.searchedPages)}</p> : null}
       {answer?.unreadablePages.length ? <p className="text-xs text-warning">Pages illisibles : {formatItemDetailPages(answer.unreadablePages)}</p> : null}
-      {answer?.anomalies.length ? <p className="text-xs">À vérifier : {answer.anomalies.map((anomaly) => ITEM_ANOMALY_LABELS[anomaly]).join(" · ")}</p> : null}
+      {answer?.anomalies.length ? <p className="text-xs">À vérifier : {answer.anomalies.map((anomaly) => ITEM_ANOMALY_LABELS[anomaly]).join(" - ")}</p> : null}
       <h4 className={heading}>Décisions</h4>
       {earlier ? <p className="text-muted-foreground">Les décisions portent sur la lecture actuelle de ce plan.</p> : (
         <>
           {showPosteDecision && (reading?.decision ? (
             <p>{reading.decision.kind === "accepted" ? "Accepté"
-              : `Écarté (${ITEM_SET_ASIDE_REASON_LABELS[reading.decision.reason]}${reading.decision.note ? ` — ${reading.decision.note}` : ""})`}
+              : `Écarté (${ITEM_SET_ASIDE_REASON_LABELS[reading.decision.reason]}${reading.decision.note ? ` - ${reading.decision.note}` : ""})`}
             {" "}par {who(names, reading.decision.actorId)}, le {formatItemDetailDate(reading.decision.at)}</p>
           ) : <p className="text-muted-foreground">Aucune décision sur ce plan.</p>)}
           {deadEnd ? <p>{deadEndSentence}</p> : null}
@@ -282,16 +282,16 @@ function ObservationsTable({ observations, selected, onObservation }: { observat
                     : null}
                 </td>
                 <td>
-                  {observation.page === null ? "—" : (
+                  {observation.page === null ? "-" : (
                     <Button variant="link" size="xs" className="h-auto p-0 font-mono" aria-pressed={observation.observationId === selected}
                       aria-label={`Page ${observation.page} : ${observation.evidence ?? "observation"}`} onClick={() => onObservation(observation)}>
                       {observation.page}
                     </Button>
                   )}
                 </td>
-                <td>{ROLE_LABELS[observation.role]}{observation.row?.isExcluded ? " · ligne exclue" : ""}</td>
-                <td className="whitespace-normal">{observation.evidence ?? "—"}</td>
-                <td>{observation.confidence === null ? "—" : CONFIDENCE_LEVEL_LABELS[quantityConfidence(observation.confidence, [])]}</td>
+                <td>{ROLE_LABELS[observation.role]}{observation.row?.isExcluded ? " - ligne exclue" : ""}</td>
+                <td className="whitespace-normal">{observation.evidence ?? "-"}</td>
+                <td>{observation.confidence === null ? "-" : CONFIDENCE_LEVEL_LABELS[quantityConfidence(observation.confidence, [])]}</td>
               </tr>
             ))}
           </tbody>

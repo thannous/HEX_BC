@@ -59,15 +59,15 @@ export const CLIENT_MAIL_FIELD_LABELS: Record<ClientMailField, string> = {
   "nom du contact": "Nom du contact",
   "prénom du contact": "Prénom du contact",
   client: "Client",
-  affaire: "Nom de l’affaire",
+  affaire: "Nom de l'affaire",
   "objet des travaux": "Objet des travaux",
   "numéro de devis": "Numéro de devis",
   version: "Version",
   "type de document": "Type de document",
-  "émetteur": "Nom de l’émetteur",
-  "fonction émetteur": "Fonction de l’émetteur",
-  "téléphone émetteur": "Téléphone de l’émetteur",
-  "e-mail émetteur": "E-mail de l’émetteur",
+  "émetteur": "Nom de l'émetteur",
+  "fonction émetteur": "Fonction de l'émetteur",
+  "téléphone émetteur": "Téléphone de l'émetteur",
+  "e-mail émetteur": "E-mail de l'émetteur",
   entreprise: "Entreprise",
   signature: "Signature",
 };
@@ -78,7 +78,7 @@ export type ClientMailPart = "subject" | "body" | "signature";
 export const CLIENT_MAIL_MAX: Record<ClientMailPart, number> = { subject: 200, body: 4000, signature: 600 };
 
 const PART_LABELS: Record<ClientMailPart, string> = {
-  subject: "L’objet",
+  subject: "L'objet",
   body: "Le corps du message",
   signature: "La signature",
 };
@@ -128,7 +128,7 @@ export function clientMailTextRefusals(part: ClientMailPart, text: string): stri
   if (!/\S/.test(text)) return [`${label} ne peut pas être vide.`];
   if (text.length > CLIENT_MAIL_MAX[part]) sentences.push(`${label} : ${CLIENT_MAIL_MAX[part]} caractères au plus.`);
   if (text.includes("\u0000")) sentences.push(`${label} contient un caractère invalide.`);
-  if (part === "subject" && /[\r\n]/.test(text)) sentences.push("L’objet tient sur une seule ligne.");
+  if (part === "subject" && /[\r\n]/.test(text)) sentences.push("L'objet tient sur une seule ligne.");
   const unknown = ENGINE.unknownFields(text);
   if (unknown.length > 0) {
     sentences.push(
@@ -136,10 +136,10 @@ export function clientMailTextRefusals(part: ClientMailPart, text: string): stri
     );
   }
   const stray = ENGINE.strayMarks(text);
-  if (stray.brace) sentences.push(`${label} contient une accolade isolée : un champ s’écrit en entier, comme {affaire}.`);
-  if (stray.bracket) sentences.push(`${label} contient un crochet sans son pendant : un passage facultatif s’écrit [ … ], sans crochets à l’intérieur.`);
+  if (stray.brace) sentences.push(`${label} contient une accolade isolée : un champ s'écrit en entier, comme {affaire}.`);
+  if (stray.bracket) sentences.push(`${label} contient un crochet sans son pendant : un passage facultatif s'écrit [ … ], sans crochets à l'intérieur.`);
   if (part !== "body" && ENGINE.fieldCounts(text).has("signature")) {
-    sentences.push("{signature} ne s’écrit que dans le corps du message.");
+    sentences.push("{signature} ne s'écrit que dans le corps du message.");
   }
   return sentences;
 }

@@ -72,7 +72,7 @@ describe("Nomenclature de l’entreprise", () => {
     expect(screen.getByText("ACM-DEV-2612-1_ORION_BATI_PLOMBERIE_V2.pdf")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Avenant/ }));
     fireEvent.change(screen.getByLabelText("Affaire de la série DEV"), { target: { value: projectId } });
-    fireEvent.change(screen.getByLabelText("N° d’avenant", { selector: 'input[type="number"]' }), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("N° d'avenant", { selector: 'input[type="number"]' }), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("tab", { name: "Codes" }));
     expect(screen.getByLabelText("Code entreprise")).toHaveValue("ACM");
     const field = screen.getByLabelText("Affaire Orme");

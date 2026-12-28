@@ -57,7 +57,7 @@ function SupplyTypeRow({
     if (!outcome.latest) return;
     setPending(null);
     if (outcome.ok) setSaved(true);
-    else setError(catalogueErrorMessage(outcome.error, "Le fournisseur privilégié de la famille n’a pas pu être enregistré."));
+    else setError(catalogueErrorMessage(outcome.error, "Le fournisseur privilégié de la famille n'a pas pu être enregistré."));
   };
 
   return (
@@ -137,17 +137,17 @@ export function SupplyTypeSuppliersDialog({
         <DialogHeader>
           <DialogTitle>Familles</DialogTitle>
           <DialogDescription>
-            Fournisseur proposé par défaut sur les demandes de matériel. Enregistré dès qu’il est choisi.
+            Fournisseur proposé par défaut sur les demandes de matériel. Enregistré dès qu&apos;il est choisi.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="min-h-0">
           {types.status === "loading" ? <p className="text-sm text-muted-foreground">Chargement…</p> : null}
           {types.status === "error" ? (
-            <p className="text-sm text-danger">Les familles n’ont pas pu être chargées.</p>
+            <p className="text-sm text-danger">Les familles n&apos;ont pas pu être chargées.</p>
           ) : null}
           {types.status === "ready" && types.items.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Aucune famille pour le moment. Créez-en une depuis la fiche d’un article, avec « Nouvelle famille ».
+              Aucune famille pour le moment. Créez-en une depuis la fiche d&apos;un article, avec « Nouvelle famille ».
             </p>
           ) : null}
           {types.status === "ready" && types.items.length > 0 ? (

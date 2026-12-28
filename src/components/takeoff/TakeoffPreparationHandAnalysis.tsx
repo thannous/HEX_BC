@@ -10,7 +10,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 /** Said beside « Confirmer sans lancer », for plans the preparation does not confirm yet. */
 function preparationHandConfirmNote(count: number) {
-  return `${count > 1 ? `${count} plans ne sont` : "Un plan n’est"} pas encore confirmé${count > 1 ? "s" : ""}.`;
+  return `${count > 1 ? `${count} plans ne sont` : "Un plan n'est"} pas encore confirmé${count > 1 ? "s" : ""}.`;
 }
 
 /** « Confirmer sans lancer »: the panel's confirmation without a subscription, a payment or a launch. */
@@ -66,7 +66,7 @@ export function TakeoffPreparationHandAnalysis({ projectId, sources, confirmatio
         {open.map((plan) => (
           <li key={plan.plan_file_id} className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 [overflow-wrap:anywhere]">
-              {plan.name} <span className="text-muted-foreground">· {describeHandAnalysisPages(plan.pages, plan.page_count)}</span>
+              {plan.name} <span className="text-muted-foreground">- {describeHandAnalysisPages(plan.pages, plan.page_count)}</span>
             </span>
             <HandAnalysisOpenControl projectId={projectId} plan={plan} onOpened={opened} />
           </li>

@@ -93,18 +93,18 @@ describe("deleting several personal templates from the list", () => {
     fireEvent.click(deleteSelection());
     fireEvent.click(screen.getByRole("button", { name: "Confirmer la suppression" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "1 gabarit supprimé. « Sanitaires » a été modifié entre-temps : il n’a pas été supprimé.");
+      "1 gabarit supprimé. « Sanitaires » a été modifié entre-temps : il n'a pas été supprimé.");
     expect(screen.getByRole("status")).not.toHaveTextContent("Rechargez");
   });
 
   it("shows the server's refusal and an unreachable server without claiming a deletion", async () => {
     vi.mocked(deletePersonalTemplatesAction).mockResolvedValueOnce({ ok: false,
-      error: { status: 409, code: "CONFLICT", message: "L’entreprise active a changé. Rechargez la page.", retryable: false } });
+      error: { status: 409, code: "CONFLICT", message: "L'entreprise active a changé. Rechargez la page.", retryable: false } });
     render(<PersonalItemTemplateList tenantId={TENANT} templates={templates} />);
     tick("Chaufferie");
     fireEvent.click(deleteSelection());
     fireEvent.click(screen.getByRole("button", { name: "Confirmer la suppression" }));
-    expect(await screen.findByText("L’entreprise active a changé. Rechargez la page.")).toBeVisible();
+    expect(await screen.findByText("L'entreprise active a changé. Rechargez la page.")).toBeVisible();
     expect(screen.queryByRole("status")).toBeNull();
     await controlsBack();
     expect(deleteSelection()).toHaveAccessibleName("Supprimer la sélection (1)");
@@ -148,7 +148,7 @@ describe("deleting several personal templates from the list", () => {
       });
       deleteEverything();
       expect(await screen.findByRole("status")).toHaveTextContent(
-        `${many.length - 1} gabarits supprimés. « Gabarit 0007 » a été modifié entre-temps : il n’a pas été supprimé.`);
+        `${many.length - 1} gabarits supprimés. « Gabarit 0007 » a été modifié entre-temps : il n'a pas été supprimé.`);
       const sent = vi.mocked(deletePersonalTemplatesAction).mock.calls.map(([, targets]) => targets as Array<{ id: string; revision: number }>);
       expect(sent.map(batch => batch.length)).toEqual([PERSONAL_ITEM_TEMPLATE_DELETE_MAX, 1]);
       expect(sent.flat()).toEqual(many.map(({ id, revision }) => ({ id, revision })));
@@ -160,10 +160,10 @@ describe("deleting several personal templates from the list", () => {
         .mockImplementationOnce(async (_tenant, targets) => ({ ok: true,
           data: { deleted: (targets as Array<{ id: string }>).map(({ id }) => id), stale: [] } }))
         .mockResolvedValueOnce({ ok: false,
-          error: { status: 409, code: "CONFLICT", message: "L’entreprise active a changé. Rechargez la page.", retryable: false } });
+          error: { status: 409, code: "CONFLICT", message: "L'entreprise active a changé. Rechargez la page.", retryable: false } });
       deleteEverything();
       expect(await screen.findByText(
-        `${PERSONAL_ITEM_TEMPLATE_DELETE_MAX} gabarits supprimés avant l’erreur. L’entreprise active a changé. Rechargez la page.`)).toBeVisible();
+        `${PERSONAL_ITEM_TEMPLATE_DELETE_MAX} gabarits supprimés avant l'erreur. L'entreprise active a changé. Rechargez la page.`)).toBeVisible();
       expect(screen.queryByRole("status")).toBeNull();
       expect(deletePersonalTemplatesAction).toHaveBeenCalledTimes(2);
       expect(router.refresh).toHaveBeenCalled();

@@ -13,7 +13,7 @@ const figure = (container: HTMLElement) => container.querySelector("[data-slot=k
 describe("KeyFigure without a figure", () => {
   it("shows a dash with its unit beside it, and says it is empty", () => {
     const { container } = render(<KeyFigure size="atelier" value={null} unit="m" note="À vérifier" />)
-    expect(screen.getByText("—")).toBeVisible()
+    expect(screen.getByText("-")).toBeVisible()
     expect(screen.getByText("m")).toBeVisible()
     expect(screen.getByText("À vérifier")).toBeVisible()
     expect(figure(container)).toHaveAttribute("data-empty")
@@ -22,7 +22,7 @@ describe("KeyFigure without a figure", () => {
   it("reads a dash given as the value as the same empty figure", () => {
     const { container } = render(<KeyFigure value="—" unit="u" />)
     expect(figure(container)).toHaveAttribute("data-empty")
-    expect(screen.getByText("—")).toBeVisible()
+    expect(screen.getByText("-")).toBeVisible()
   })
 
   it("tells no state when empty, whatever tone it is given", () => {

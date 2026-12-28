@@ -103,7 +103,7 @@ export function RemoveManualPoste({ projectId, itemId, label, onRemoved }: {
             <span>« {preview?.label ?? label} » sera retiré de la liste des postes. Le journal garde la trace de la suppression.</span>
             <span role="status" aria-live="polite" className="text-sm text-foreground empty:hidden">
               {read.state === "loading" ? "Vérification du poste…"
-                : preview && !preview.reason ? summary ?? "Aucun tracé ni repère n’est rattaché à ce poste." : null}
+                : preview && !preview.reason ? summary ?? "Aucun tracé ni repère n'est rattaché à ce poste." : null}
             </span>
             {read.state === "error" ? <span role="alert" className="text-sm text-danger">{read.message}</span> : null}
             {preview?.reason ? <span role="alert" className="text-sm text-danger">{preview.reason}</span> : null}

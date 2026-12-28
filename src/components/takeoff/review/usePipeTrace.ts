@@ -18,8 +18,8 @@ type Draft = {
   hint: string;
 };
 const emptyDraft = (): Draft => ({ seed: null, candidates: [], choices: [], reason: "", hint: "" });
-const LOAD_ERROR = "Les parcours validés n’ont pas pu être chargés.";
-const SAVE_ERROR = "Le parcours n’a pas pu être validé. Réessayez.";
+const LOAD_ERROR = "Les parcours validés n'ont pas pu être chargés.";
+const SAVE_ERROR = "Le parcours n'a pas pu être validé. Réessayez.";
 
 const emptyHistory = { key: "", receipts: [] as PipeTraceReceipt[], next: null as string | null, error: "", loadingMore: false };
 

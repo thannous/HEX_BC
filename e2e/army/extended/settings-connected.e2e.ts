@@ -67,7 +67,7 @@ armyTest("SET-C01 tenant tiers persist at exact threshold and labor inputs prese
   for (const line of atBoundary.items.filter(item => item.item_type === "line")) {
     expect(line).toMatchObject({ quantity: 1, unit_price_ht_cents: half, line_total_ht_cents: Math.round(half * 1.1) });
   }
-  const price = ui.screen.getByLabel(`Prix d’achat unitaire HT pour ${second.title}`, { exact: true });
+  const price = ui.screen.getByLabel(`Prix d'achat unitaire HT pour ${second.title}`, { exact: true });
   await ui.browser.locator(`[data-cell-id="${second.id}::unit_price"]`).dblclick();
   await expect(price).toBeFocused();
   await price.fill(String((half - 100) / 100));

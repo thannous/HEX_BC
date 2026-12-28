@@ -24,7 +24,7 @@ it("discards a first opening requested from another page while the dialog module
   render(<DesktopAgentConnection scope="tenant/personne" initialPage={window.location.href + "?sheet=ancienne"} />);
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Agent du poste" }));
-  expect(screen.getByLabelText("Code d’appairage")).toBeVisible();
+  expect(screen.getByLabelText("Code d'appairage")).toBeVisible();
 });
 
 it("allows pairing on the next page while the old directory picker is still pending", async () => {
@@ -39,7 +39,7 @@ it("allows pairing on the next page while the old directory picker is still pend
   const view = render(<DesktopAgentConnection scope="tenant/personne" />);
   const open = () => fireEvent.click(screen.getByRole("button", { name: "Agent du poste" }));
   const enterCode = () =>
-    fireEvent.change(screen.getByLabelText("Code d’appairage"), { target: { value: "ARMY-12345" } });
+    fireEvent.change(screen.getByLabelText("Code d'appairage"), { target: { value: "ARMY-12345" } });
   const authorize = () => screen.getByRole("button", { name: "Autoriser la lecture de cet écran" });
   open();
   enterCode();
@@ -108,7 +108,7 @@ it("closes a pairing when a different sheet registers the same tool during an ou
   try {
     render(<DesktopAgentConnection scope="tenant/personne" />);
     fireEvent.click(screen.getByRole("button", { name: "Agent du poste" }));
-    fireEvent.change(screen.getByLabelText("Code d’appairage"), { target: { value: code } });
+    fireEvent.change(screen.getByLabelText("Code d'appairage"), { target: { value: code } });
     fireEvent.click(screen.getByRole("button", { name: "Autoriser la lecture de cet écran" }));
     await waitFor(() => expect(measure).toHaveBeenCalledOnce());
     unmountFirst();
@@ -167,9 +167,9 @@ it("lists read tools and non-persisting draft proposal tools separately while ex
   try {
     render(<DesktopAgentConnection scope="tenant/personne" />);
     fireEvent.click(screen.getByRole("button", { name: "Agent du poste" }));
-    expect(screen.getByText(/Outils de lecture partagés pour cet écran · lire_feuille_pieces\./)).toBeVisible();
+    expect(screen.getByText(/Outils de lecture partagés pour cet écran - lire_feuille_pieces\./)).toBeVisible();
     expect(
-      screen.getByText(/Propositions en brouillon \(validation manuelle à l’écran requise\) · proposer_contour_piece\./),
+      screen.getByText(/Propositions en brouillon \(validation manuelle à l'écran requise\) - proposer_contour_piece\./),
     ).toBeVisible();
     expect(screen.queryByText(/ecrire_devis/)).toBeNull();
   } finally {
@@ -220,12 +220,12 @@ it("shares the surface deduction and symbol count tools with the desktop agent w
   const view = render(page(true));
   expect(desktopReadTools().map((t) => t.name)).toEqual(expect.arrayContaining(takeoffNames));
   fireEvent.click(screen.getByRole("button", { name: "Agent du poste" }));
-  const readLine = screen.getByText(/Outils de lecture partagés pour cet écran ·/);
+  const readLine = screen.getByText(/Outils de lecture partagés pour cet écran -/);
   expect(readLine).toBeVisible();
   expect(readLine).toHaveTextContent(/lire_surface_metre/);
   expect(readLine).toHaveTextContent(/lire_feuille_comptage/);
   expect(readLine).not.toHaveTextContent(/proposer_/);
-  const proposals = screen.getByText(/Propositions en brouillon \(validation manuelle à l’écran requise\) ·/);
+  const proposals = screen.getByText(/Propositions en brouillon \(validation manuelle à l'écran requise\) -/);
   expect(proposals).toBeVisible();
   expect(proposals).toHaveTextContent(/proposer_deduction_metre/);
   expect(proposals).toHaveTextContent(/proposer_reperes_metre/);

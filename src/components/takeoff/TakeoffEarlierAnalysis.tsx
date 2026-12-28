@@ -39,7 +39,7 @@ export async function TakeoffEarlierAnalysesPanel({ projectId, query }: { projec
         <div className="review-card-heading"><h2 id="analyses-anterieures">Analyses antérieures</h2></div>
         <p role="alert" className="review-state text-sm">
           <StateSign kind="blocking" />
-          Les analyses antérieures de l’affaire n’ont pas pu être lues : rechargez la page.
+          Les analyses antérieures de l&apos;affaire n&apos;ont pas pu être lues : rechargez la page.
         </p>
       </section>
     );
@@ -52,19 +52,19 @@ export async function TakeoffEarlierAnalysesPanel({ projectId, query }: { projec
         <span className="review-card-fact"><span className="typo-data text-foreground">{earlier.entries.length}</span></span>
       </div>
       <p className="review-note">
-        Faites sans la liste des postes, elles n’ont pas de suivi par poste.
+        Faites sans la liste des postes, elles n&apos;ont pas de suivi par poste.
       </p>
-      <ul className="review-sections" aria-label="Analyses antérieures de l’affaire">
+      <ul className="review-sections" aria-label="Analyses antérieures de l'affaire">
         {earlier.entries.map((entry) => (
           <li key={entry.jobId} className="grid gap-1 text-sm">
             <OneLine className="font-medium text-foreground">{entry.fileName ?? "Analyse sans nom"}</OneLine>
             <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
               <span className="typo-data text-muted-foreground">
-                niveau {entry.level} · {status(entry.status)} ·{" "}
+                niveau {entry.level} - {status(entry.status)} -{" "}
                 <time dateTime={entry.at}>{formatTakeoffCompletionDate(entry.at)}</time>
               </span>
               <Link href={earlierAnalysisHref(projectId, entry.jobId, query)} className="journey-text-action"
-                aria-label={`Voir l’analyse antérieure ${entry.fileName ?? "sans nom"}`}>
+                aria-label={`Voir l'analyse antérieure ${entry.fileName ?? "sans nom"}`}>
                 Voir
               </Link>
             </span>
@@ -115,7 +115,7 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
                 <h2 id="analyse-anterieure-lignes">Contributions observées</h2>
                 <span className="review-card-fact typo-data">{view.rowsTotal}</span>
               </div>
-              {view.rows.length === 0 ? <p className="review-note">Cette analyse n’a conservé aucune ligne.</p> : (
+              {view.rows.length === 0 ? <p className="review-note">Cette analyse n&apos;a conservé aucune ligne.</p> : (
                 <div className="review-table-scroll">
                   <table className="register-table" data-register="synthese" aria-labelledby="analyse-anterieure-lignes">
                     <thead>
@@ -130,9 +130,9 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
                           <th scope="row" className="w-full max-w-0"><OneLine className="min-w-[10rem]">{row.designation}</OneLine></th>
                           <td data-figure="">{quantity.format(row.quantity)}</td>
                           <td>{row.unit}</td>
-                          <td className="typo-data">{row.page ?? "—"}</td>
+                          <td className="typo-data">{row.page ?? "-"}</td>
                           <td className="typo-data text-muted-foreground">
-                            {row.fileName ? <OneLine className="max-w-[12rem]">{row.fileName}</OneLine> : "—"}
+                            {row.fileName ? <OneLine className="max-w-[12rem]">{row.fileName}</OneLine> : "-"}
                           </td>
                           <td>
                             {row.setAside ? (
@@ -140,7 +140,7 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
                                 <StateSign kind="manual" />
                                 <OneLine className="max-w-[16rem]">{row.setAside}</OneLine>
                               </span>
-                            ) : <span className="text-muted-foreground">—</span>}
+                            ) : <span className="text-muted-foreground">-</span>}
                           </td>
                         </tr>
                       ))}
@@ -160,11 +160,11 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
                 <h2 id="analyse-anterieure-tableaux">Tableaux lus</h2>
                 {view.tables.length > 0 ? <span className="review-card-fact typo-data">{view.tables.length}</span> : null}
               </div>
-              {view.tables.length === 0 ? <p className="review-note">Cette analyse n’a conservé aucun tableau.</p> : view.tables.map((table, index) => (
+              {view.tables.length === 0 ? <p className="review-note">Cette analyse n&apos;a conservé aucun tableau.</p> : view.tables.map((table, index) => (
                 <div key={index} className="review-table-scroll">
                   <table className="register-table" data-register="synthese">
                     <caption className="review-subtitle px-6 text-left">
-                      {table.title ?? `Tableau ${index + 1}`}{table.page ? ` · page ${table.page}` : ""}
+                      {table.title ?? `Tableau ${index + 1}`}{table.page ? ` - page ${table.page}` : ""}
                     </caption>
                     <thead><tr>{table.headers.map((header, column) => <th key={column} scope="col">{header}</th>)}</tr></thead>
                     <tbody>{table.rows.map((cells, row) => <tr key={row}>{cells.map((cell, column) => <td key={column}>{cell}</td>)}</tr>)}</tbody>
@@ -177,7 +177,7 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
           <aside className="review-aside">
             <section className="review-card" aria-labelledby="analyse-anterieure-faits">
               <div className="review-card-heading">
-                <h2 id="analyse-anterieure-faits">Faits de l’analyse</h2>
+                <h2 id="analyse-anterieure-faits">Faits de l&apos;analyse</h2>
               </div>
               <DefinitionList items={facts} />
               {view.reviewable ? <p className="review-note">Sa revue et son envoi au devis restent ouverts.</p> : null}
@@ -188,7 +188,7 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
                 <h2 id="analyse-anterieure-avertissements">Avertissements</h2>
                 {warningsCount > 0 ? <span className="review-card-fact typo-data">{warningsCount}</span> : null}
               </div>
-              {warningsCount === 0 ? <p className="review-note">Cette analyse n’a conservé aucun avertissement.</p> : (
+              {warningsCount === 0 ? <p className="review-note">Cette analyse n&apos;a conservé aucun avertissement.</p> : (
                 <ul className="grid gap-2 text-sm">
                   {view.warnings.map((warning, index) => (
                     <li key={index} className="flex items-start gap-2">

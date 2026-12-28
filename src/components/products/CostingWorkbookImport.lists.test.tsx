@@ -96,9 +96,9 @@ function renderImport() {
 const fileInput = () => screen.getByLabelText("Fichier Excel") as HTMLInputElement;
 const view = (name: string) => screen.getByRole("button", { name, pressed: false });
 async function showWorkbookPreview(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
+  await user.click(await screen.findByRole("button", { name: "Afficher l'aperçu" }));
 }
-const journal = () => screen.queryByRole("region", { name: "Corrections appliquées à l’aperçu" });
+const journal = () => screen.queryByRole("region", { name: "Corrections appliquées à l'aperçu" });
 
 describe("CostingWorkbookImport, an ordinary list of articles", () => {
   beforeEach(() => {
@@ -122,7 +122,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await showWorkbookPreview(user);
 
     const table = await screen.findByRole("table", { name: "Articles proposés en brouillon" });
-    expect(screen.getByText("tarif-fictif.xlsx · 4 lignes lues dans l’onglet « Tarif »")).toBeVisible();
+    expect(screen.getByText("tarif-fictif.xlsx - 4 lignes lues dans l'onglet « Tarif »")).toBeVisible();
     expect(screen.getByText(
       "Colonnes reconnues : « Référence » → Référence, « Désignation » → Désignation, « Prix HT » → Prix. Modifiez-les dans « Colonnes du classeur ».",
     )).toBeVisible();
@@ -148,7 +148,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     // The recap counts every draft to examine (no family, material to complete) and no correction.
     await user.click(screen.getByRole("button", { name: "Importer 3 articles en brouillon" }));
     const recap = await screen.findByRole("alertdialog", { name: "Importer 3 articles en brouillon ?" });
-    expect(within(within(recap).getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+    expect(within(within(recap).getByRole("list", { name: "Avant l'import" })).getAllByRole("listitem").map((item) => item.textContent))
       .toEqual(["3 à examiner", "3 sans famille", "Doublons possibles : non cherchés"]);
     expect(sent).toHaveLength(1);
     await user.click(within(recap).getByRole("button", { name: "Importer 3 articles en brouillon" }));
@@ -163,7 +163,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await showWorkbookPreview(user);
     await screen.findByRole("table", { name: "Articles proposés en brouillon" });
 
-    expect(screen.getByText("tarifs-par-metier.xlsx · 5 lignes lues dans l’onglet « Plomberie »")).toBeVisible();
+    expect(screen.getByText("tarifs-par-metier.xlsx - 5 lignes lues dans l'onglet « Plomberie »")).toBeVisible();
     const sheets = screen.getByLabelText("Onglet lu") as HTMLSelectElement;
     expect(sheets).toHaveValue("Plomberie");
     expect([...sheets.options].map((option) => option.value)).toEqual(["Notes", "Plomberie", "CVC"]);
@@ -182,10 +182,10 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
 
     // Another sheet: a new preview of that sheet, and the families chosen for the first are not sent for it.
     await user.selectOptions(screen.getByLabelText("Onglet lu"), "CVC");
-    const familyWarning = await screen.findByRole("alertdialog", { name: "Changer d’onglet ?" });
+    const familyWarning = await screen.findByRole("alertdialog", { name: "Changer d'onglet ?" });
     expect(familyWarning).toHaveTextContent("les familles choisies");
     expect(sent).toHaveLength(2);
-    await user.click(within(familyWarning).getByRole("button", { name: "Changer d’onglet" }));
+    await user.click(within(familyWarning).getByRole("button", { name: "Changer d'onglet" }));
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2]).toEqual({ rows: [["Tarif CVC"], [], ["ID", "Caractéristique", "Type FO", "Unité", "PR. FO"], ["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]], confirm: false, layout: "list" });
     expect(await screen.findByText("tarifs-par-metier.xlsx · 4 lignes lues dans l’onglet « CVC »")).toBeVisible();
@@ -199,11 +199,11 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await previewAnswered();
     expect(journal()).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Onglet lu"), "Plomberie");
-    const question = await screen.findByRole("alertdialog", { name: "Changer d’onglet ?" });
+    const question = await screen.findByRole("alertdialog", { name: "Changer d'onglet ?" });
     expect(sent).toHaveLength(4);
     expect(question).toHaveTextContent("Corrections et exclusions de lignes de cet onglet seront effacées, comme les familles choisies et les références écartées.");
     expect(within(question).queryByRole("button", { name: "Reprendre les corrections" })).not.toBeInTheDocument();
-    await user.click(within(question).getByRole("button", { name: "Changer d’onglet" }));
+    await user.click(within(question).getByRole("button", { name: "Changer d'onglet" }));
     await waitFor(() => expect(sent).toHaveLength(5));
     expect(sent[4].rows[3]).toEqual(["PL-01", "Mitigeur lavabo", "Plomberie", "u", "89,90 €"]);
     expect(journal()).not.toBeInTheDocument();
@@ -231,9 +231,9 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     // Only optional columns are missing: each can still be pointed at a header, one read as another column included.
     const price = await screen.findByLabelText("En-tête du classeur à lire comme Prix") as HTMLSelectElement;
     expect([...price.options].map((option) => option.text)).toEqual([
-      "Lire une autre colonne…", "D · Prix HT", "A · Référence (lue comme Référence)", "B · Désignation (lue comme Désignation)", "C · Unité (lue comme Unité)",
+      "Lire une autre colonne…", "D - Prix HT", "A - Référence (lue comme Référence)", "B - Désignation (lue comme Désignation)", "C - Unité (lue comme Unité)",
     ]);
-    await user.selectOptions(price, "D · Prix HT");
+    await user.selectOptions(price, "D - Prix HT");
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2].rows).toEqual(sent[0].rows);
     expect(screen.getByLabelText("En-tête du classeur à lire comme Famille")).toBeVisible();
@@ -253,11 +253,11 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     expect(absent.getAllByText("obligatoire")).toHaveLength(2);
     expect(absent.getAllByText("Sans cette colonne, le classeur ne peut pas être lu.")).toHaveLength(2);
 
-    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Référence"), "A · Article");
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Référence"), "A - Article");
     expect(await screen.findByText(
-      "Aucune colonne de désignation n’a été reconnue dans l’onglet « Tarif 2026 ». Indiquez-la dans « Colonnes du classeur ».",
+      "Aucune colonne de désignation n'a été reconnue dans l'onglet « Tarif 2026 ». Indiquez-la dans « Colonnes du classeur ».",
     )).toBeVisible();
-    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Désignation"), "B · Nom");
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Désignation"), "B - Nom");
     await showWorkbookPreview(user);
     await screen.findByRole("table", { name: "Articles proposés en brouillon" });
     expect(sent.at(-1)?.rows).toEqual([["ID", "Caractéristique", "Tarif"], ["X-1", "Tube"]]);
@@ -271,7 +271,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     renderImport();
     await user.upload(fileInput(), tarif());
     await showWorkbookPreview(user);
-    expect(await screen.findByText("Le serveur a refusé le contenu de l’onglet « Tarif ».")).toBeVisible();
+    expect(await screen.findByText("Le serveur a refusé le contenu de l'onglet « Tarif ».")).toBeVisible();
   });
 
   it("reads neither of two headers that could be the reference, says so, and reads the one the office points (6)", async () => {
@@ -284,9 +284,9 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     )).toBeVisible();
     expect(screen.getByText("Colonnes reconnues : « Libellé » → Désignation, « PU HT » → Prix. Modifiez-les dans « Colonnes du classeur ».")).toBeVisible();
     const missing = within(screen.getByRole("list", { name: "Colonnes absentes du classeur" }));
-    expect(missing.getByText("Plusieurs en-têtes peuvent l’être : « ID », « Réf ».")).toBeVisible();
+    expect(missing.getByText("Plusieurs en-têtes peuvent l'être : « ID », « Réf ».")).toBeVisible();
 
-    await user.selectOptions(missing.getByLabelText("En-tête du classeur à lire comme Référence"), "B · Réf");
+    await user.selectOptions(missing.getByLabelText("En-tête du classeur à lire comme Référence"), "B - Réf");
     await showWorkbookPreview(user);
     const table = await screen.findByRole("table", { name: "Articles proposés en brouillon" });
     // « ID » is set aside: the reference is « Réf », and the server reads that column only.
@@ -302,7 +302,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await showWorkbookPreview(user);
     await screen.findByRole("table", { name: "Articles proposés en brouillon" });
 
-    const sentence = "Plusieurs en-têtes peuvent être la colonne « Prix » dans l’onglet « Tarif » : « Prix HT », « Prix net HT ». "
+    const sentence = "Plusieurs en-têtes peuvent être la colonne « Prix » dans l'onglet « Tarif » : « Prix HT », « Prix net HT ». "
       + "Indiquez le bon dans « Colonnes du classeur ».";
     expect(screen.getByText(sentence)).toBeVisible();
     expect(screen.getByText("Colonnes reconnues : « Réf » → Référence, « Désignation » → Désignation. Modifiez-les dans « Colonnes du classeur ».")).toBeVisible();
@@ -310,7 +310,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     expect(sent[0].rows).toEqual([["ID", "Caractéristique", "Prix HT", "Prix net HT"], ["A", "Tube"]]);
 
     await user.click(view("Colonnes du classeur"));
-    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Prix"), "D · Prix net HT");
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Prix"), "D - Prix net HT");
     await waitFor(() => expect(sent).toHaveLength(2));
     // « Prix HT », a usual name of the price, is set aside so that it does not contest the office's choice.
     expect(sent[1].rows).toEqual([["ID", "Caractéristique", "Prix HT (non lue)", "PR. FO"], ["A", "Tube", null, 70]]);
@@ -350,7 +350,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     const sheets = screen.getByLabelText("Onglet lu") as HTMLSelectElement;
     expect([...sheets.options].map((option) => option.value)).toEqual(["Notes", "Plomberie", "CVC"]);
     await user.selectOptions(sheets, "CVC");
-    await user.click(within(await screen.findByRole("alertdialog", { name: "Changer d’onglet ?" })).getByRole("button", { name: "Changer d’onglet" }));
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Changer d'onglet ?" })).getByRole("button", { name: "Changer d'onglet" }));
     await waitFor(() => expect(sent).toHaveLength(3));
     // The CVC sheet of the file on screen, not of the cancelled one.
     expect(sent[2].rows.at(-1)).toEqual(["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]);
@@ -380,11 +380,11 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     const pointed = () => listFile("liste.xlsx", { Tarif: [["Article", "Nom", "Prix HT"], ["X-1", "Tube", 3], ["X-2", "Coude", 4]] });
     await user.upload(fileInput(), pointed());
     await user.click(within(await screen.findByRole("alertdialog", { name: "Changer de classeur ?" })).getByRole("button", { name: "Abandonner les corrections" }));
-    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Référence"), "A · Article");
-    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Désignation"), "B · Nom");
+    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Référence"), "A - Article");
+    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Désignation"), "B - Nom");
     // A row of headers that gave neither reference nor designation was not taken for one at load: the price too.
     await user.click(await screen.findByRole("button", { name: "Colonnes du classeur", pressed: false }));
-    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Prix"), "C · Prix HT");
+    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Prix"), "C - Prix HT");
     await user.click(await screen.findByRole("button", { name: "Articles proposés", pressed: false }));
     // The table of the new list, once its preview has replaced the earlier one.
     await user.click(await screen.findByRole("button", { name: "Corriger la cellule C2" }));

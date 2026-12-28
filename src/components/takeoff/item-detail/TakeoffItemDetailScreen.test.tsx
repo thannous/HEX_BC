@@ -119,7 +119,7 @@ beforeEach(() => {
   client.fetchItemLine.mockImplementation(async (projectId: string, itemId: string) => {
     const read = tableOf();
     const line = read.page.lines.find((entry) => entry.itemId === itemId);
-    if (!line) throw new TakeoffApiError("Ce poste n’est pas dans la liste de l’affaire.", 404, null, "NOT_FOUND");
+    if (!line) throw new TakeoffApiError("Ce poste n'est pas dans la liste de l'affaire.", 404, null, "NOT_FOUND");
     return { projectId, canReview: read.canReview, line, plans: read.plans, names: read.names };
   });
   client.fetchItemHistory.mockImplementation(async (projectId: string, itemId: string) => ({ projectId, itemId, events: [], offset: 0,
@@ -267,7 +267,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       fireEvent.click(dialog().getByRole("button", { name: "Accepter 1 poste" }));
       await settle();
       await act(async () => { await vi.advanceTimersByTimeAsync(10 * DECISION_SUCCESS_SHOWN_MS); });
-      expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent(/^Rien n’a été appliqué/);
+      expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent(/^Rien n'a été appliqué/);
     } finally {
       vi.useRealTimers();
     }
@@ -345,7 +345,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       eligible: ["enter_quantity"], wholeEntry: null }] });
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
-    expect(evidence().getByText("u · rien de mesuré sur ce plan")).toBeVisible();
+    expect(evidence().getByText("u - rien de mesuré sur ce plan")).toBeVisible();
     fireEvent.click(within(evidence().getByRole("region", { name: "Obtenir la quantité" })).getByRole("button", { name: "Saisir une quantité" }));
     const next = dialog().getByRole("button", { name: "Continuer" });
     fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "0" } });
@@ -409,7 +409,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       eligible: ["enter_quantity"], wholeEntry: { ...saved, author: "Camille Fictive" } }] });
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
-    expect(evidence().getByText(/^Total pour toute l’affaire · 4 u/)).toBeVisible();
+    expect(evidence().getByText(/^Total pour toute l'affaire - 4 u/)).toBeVisible();
     fireEvent.click(evidence().getByRole("button", { name: "Saisir une quantité" }));
     fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "5" } });
     fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
@@ -428,7 +428,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     fireEvent.click(evidence().getByRole("button", { name: /^Valider/ }));
     fireEvent.click(dialog().getByRole("button", { name: "Accepter 1 poste" }));
     await settle();
-    expect(screen.getByTestId("poste-detail-decision").textContent).toMatch(/^Rien n’a été appliqué : le poste a changé/);
+    expect(screen.getByTestId("poste-detail-decision").textContent).toMatch(/^Rien n'a été appliqué : le poste a changé/);
     expect(client.fetchItemLine.mock.calls.length).toBeGreaterThan(linesBefore);
   });
 });
@@ -497,7 +497,7 @@ describe("TakeoffItemDetailScreen, the member's rights", () => {
     scenario = { readings: DETAIL_READINGS, canReview: false };
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
-    expect(evidence().getByTestId("poste-detail-read-only").textContent).toContain("un opérateur du métré de l’affaire décide");
+    expect(evidence().getByTestId("poste-detail-read-only").textContent).toContain("un opérateur du métré de l'affaire décide");
     expect(evidence().queryByRole("group", { name: "Décider du poste" })).toBeNull();
     expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).toBeNull();
     fireEvent.keyDown(list(), { key: "v" });
@@ -513,7 +513,7 @@ describe("TakeoffItemDetailScreen, the member's rights", () => {
     expect(evidence().getByTestId("poste-detail-sent")).toBeTruthy();
     expect(evidence().queryByRole("group", { name: "Décider du poste" })).toBeNull();
     expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).toBeNull();
-    expect(evidence().getByText(/Aucune décision ne s’applique à ce poste : plan déjà envoyé au devis/)).toBeTruthy();
+    expect(evidence().getByText(/Aucune décision ne s'applique à ce poste : plan déjà envoyé au devis/)).toBeTruthy();
   });
 
   it("withdraws the item, its plan and its journal when a read of the affaire is refused", async () => {
@@ -656,7 +656,7 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     await act(async () => { window.history.back(); });
     await settle();
     expect(here().get("postePlan") || null).toBeNull();
-    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l'affaire");
     expect(frame()).toBe(shown);
     expect(planReads()).toBe(resolved);
   });
@@ -692,7 +692,7 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     await act(async () => { window.history.back(); });
     await settle();
     expect(here().has("posteAnalyse")).toBe(false);
-    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l'affaire");
     expect(unregister).toHaveBeenCalled();
     expect(frame()).toBe(shown);
     // Forward again: the analysis loaded for the visit, never asked twice.
@@ -714,7 +714,7 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     expect(window.location.href).toBe(before);
     expect(window.history.length).toBe(entries);
     expect(screen.getByTestId("poste-detail-ouverture")).toHaveTextContent("Cette analyse ne liste pas ce poste.");
-    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l'affaire");
   });
 
   /** The screen on the analysis perimeter's address, opened by the server with `analysis`. */
@@ -883,7 +883,7 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     await settle();
     const refusal = within(screen.getByTestId("poste-detail-refus"));
     expect(refusal.getByRole("alert")).toHaveTextContent("Cette analyse ne liste pas ce poste.");
-    expect(refusal.queryByRole("button", { name: "Relire la liste de l’analyse" })).toBeNull();
+    expect(refusal.queryByRole("button", { name: "Relire la liste de l'analyse" })).toBeNull();
     expect(refusal.getByRole("button", { name: "Revenir aux postes" })).toBeVisible();
   });
 
@@ -905,11 +905,11 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledTimes(1);
     await act(async () => { window.history.back(); });
     await settle();
-    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l'affaire");
     await act(async () => { answer({ ok: false, status: 404, message: "Cette analyse ne liste pas ce poste." }); });
     await settle();
     expect(screen.queryByTestId("poste-detail-refus")).toBeNull();
-    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l'affaire");
     expect(evidence().getByRole("heading", { level: 2 })).toHaveTextContent("Lavabo");
   });
 
@@ -920,17 +920,17 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     const opened = { ...stale, initial: { ...stale.initial, page: { ...stale.initial.page,
       lines: stale.initial.page.lines.filter(({ itemId }) => itemId !== ITEMS.basin) } } };
     analysisActions.loadAnalysisReviewPageAction.mockImplementationOnce(async () => ({ ok: false, status: 409, message: "x" }));
-    analysisActions.openAnalysisPerimeterAction.mockResolvedValue({ ok: false, status: 500, message: "La liste de l’analyse n’a pas pu être relue." });
+    analysisActions.openAnalysisPerimeterAction.mockResolvedValue({ ok: false, status: 500, message: "La liste de l'analyse n'a pas pu être relue." });
     window.history.replaceState(null, "", takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: ITEMS.basin, planKey: PLAN_RDC,
       jobId: JOB_RDC, from: TABLE }));
     window.history.pushState(null, "", window.location.href);
     openAnalysis(opened);
     await settle();
-    expect(screen.getByTestId("poste-detail-refus")).toHaveTextContent("La liste de l’analyse n’a pas pu être relue.");
+    expect(screen.getByTestId("poste-detail-refus")).toHaveTextContent("La liste de l'analyse n'a pas pu être relue.");
     await act(async () => { window.history.back(); });
     await settle();
     expect(screen.queryByTestId("poste-detail-refus")).toBeNull();
-    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l'affaire");
     expect(evidence().getByRole("heading", { level: 2 })).toHaveTextContent("Lavabo");
   });
 
@@ -985,7 +985,7 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
       await show(ITEMS.notFound);
       await settle();
       expect(basinState()).toContain("À décider");
-      choose("Toute l’affaire");
+      choose("Toute l'affaire");
       await settle();
       await show(ITEMS.basin);
       await settle();
@@ -1029,7 +1029,7 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     await settle();
     choose("Cette analyse");
     await settle();
-    expect(screen.getByTestId("poste-detail-ouverture")).toHaveTextContent("Ouverture de l’analyse…");
+    expect(screen.getByTestId("poste-detail-ouverture")).toHaveTextContent("Ouverture de l'analyse…");
     await move();
     await settle();
     const left = window.location.href;
@@ -1046,7 +1046,7 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     choose("Cette analyse");
     await settle();
     expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId("poste-detail-ouverture")).toHaveTextContent("Ouverture de l’analyse…");
+    expect(screen.getByTestId("poste-detail-ouverture")).toHaveTextContent("Ouverture de l'analyse…");
   });
 
   // Review of the branch (finding 6a): why an analysis could not be opened was still said after the member moved on.
@@ -1218,7 +1218,7 @@ describe("TakeoffItemDetailScreen, review of #483", () => {
     render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" />);
     await settle();
     const offered = evidence().queryByRole("button", { name: "Écarter" }) !== null;
-    expect({ saidUnread: evidence().queryByText(/aucune analyse n’a encore lu ce poste sur ce plan/) !== null, offered })
+    expect({ saidUnread: evidence().queryByText(/aucune analyse n'a encore lu ce poste sur ce plan/) !== null, offered })
       .not.toEqual({ saidUnread: true, offered: true });
   });
 
@@ -1276,7 +1276,7 @@ describe("TakeoffItemDetailScreen, a command that ends after the member moved", 
     await settle();
     const options = () => within(list()).getAllByRole("option");
     expect(evidence().getByText(/hypothèse non incluse/)).toBeTruthy();
-    fireEvent.click(evidence().getByRole("button", { name: "Inclure l’hypothèse" }));
+    fireEvent.click(evidence().getByRole("button", { name: "Inclure l'hypothèse" }));
     expect(client.sendItemReviewCommand).toHaveBeenCalledTimes(1);
     fireEvent.click(options().find((option) => option.textContent?.startsWith("Siphon de sol"))!);
     await settle();
@@ -1289,7 +1289,7 @@ describe("TakeoffItemDetailScreen, a command that ends after the member moved", 
     await settle();
     expect(evidence().getByRole("heading", { name: "Lavabo céramique" })).toBeTruthy();
     expect(evidence().queryByText(/hypothèse non incluse/)).toBeNull();
-    expect(evidence().queryByRole("button", { name: "Inclure l’hypothèse" })).toBeNull();
+    expect(evidence().queryByRole("button", { name: "Inclure l'hypothèse" })).toBeNull();
   });
 });
 
@@ -1302,7 +1302,7 @@ describe("TakeoffItemDetailScreen, a confirmation under way", () => {
     open(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
     fireEvent.click(evidence().getByRole("button", { name: "Écarter" }));
-    expect(dialog().getByText(/« Lavabo céramique » · Portée : toute l’affaire/)).toBeTruthy();
+    expect(dialog().getByText(/« Lavabo céramique » - Portée : toute l'affaire/)).toBeTruthy();
     fireEvent.click(dialog().getByRole("radio", { name: "Doublon" }));
     fireEvent.click(dialog().getByRole("button", { name: "Écarter 1 poste" }));
     await settle();
@@ -1338,11 +1338,11 @@ describe("TakeoffItemDetailScreen, reads of two items that overlap", () => {
     open(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
     const options = () => within(list()).getAllByRole("option");
-    fireEvent.click(evidence().getByRole("button", { name: "Inclure l’hypothèse" }));
+    fireEvent.click(evidence().getByRole("button", { name: "Inclure l'hypothèse" }));
     await settle();
     fireEvent.click(options().find((option) => option.textContent?.startsWith("Siphon de sol"))!);
     await settle();
-    fireEvent.click(evidence().getByRole("button", { name: "Inclure l’hypothèse" }));
+    fireEvent.click(evidence().getByRole("button", { name: "Inclure l'hypothèse" }));
     await settle();
     expect(evidence().queryByText(/hypothèse non incluse/)).toBeNull();
     await act(async () => heldA.resolve());
@@ -1351,7 +1351,7 @@ describe("TakeoffItemDetailScreen, reads of two items that overlap", () => {
     await settle();
     expect(evidence().getByRole("heading", { name: "Lavabo céramique" })).toBeTruthy();
     expect(evidence().queryByText(/hypothèse non incluse/)).toBeNull();
-    expect(evidence().queryByRole("button", { name: "Inclure l’hypothèse" })).toBeNull();
+    expect(evidence().queryByRole("button", { name: "Inclure l'hypothèse" })).toBeNull();
   });
 });
 
@@ -1442,7 +1442,7 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
     expect(screen.getByText(/Ce plan est introuvable pour ce poste/)).toBeTruthy();
     // The label would be said in « Détails du poste », its « Preuve »: read there, open, which says the reading unproven.
     const proof = details("Preuve");
-    expect(proof.getByText("Cette lecture n’a pas pu être vérifiée pour ce poste.")).toBeTruthy();
+    expect(proof.getByText("Cette lecture n'a pas pu être vérifiée pour ce poste.")).toBeTruthy();
     expect(proof.queryByText(/Lecture antérieure du poste sur ce plan/)).toBeNull();
   });
   it("does not send even an otherwise eligible hypothesis on an earlier reading", async()=>{
@@ -1571,7 +1571,7 @@ describe("the retention panel checks the current measure", () => {
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
     render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" />, { wrapper: ({ children }) =>
       <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>{children}</SWRConfig> });
-    await screen.findByText("Retenu sur ce plan · 3 u");
+    await screen.findByText("Retenu sur ce plan - 3 u");
     const readsBefore = read.mock.calls.length;
     // Another session changed the measured row while the detail stayed mounted.
     read.mockResolvedValue({ ...retained, revision: "b".repeat(64), quantity: 4, gap: 3, effective_decision: null, retained: null,
@@ -1581,7 +1581,7 @@ describe("the retention panel checks the current measure", () => {
     act(() => window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(readsBefore + 1));
     expect(read).toHaveBeenLastCalledWith(DETAIL_PROJECT, basin.answer!.answerId);
-    expect(await evidence().findByText("Quantité observée · 4 u")).toBeInTheDocument();
+    expect(await evidence().findByText("Quantité observée - 4 u")).toBeInTheDocument();
     expect(evidence().getByText(expiry)).toBeInTheDocument();
     expectNoAcceptance();
   });
@@ -1589,7 +1589,7 @@ describe("the retention panel checks the current measure", () => {
   it("withdraws cached acceptance on a failed re-read and checks again on retry", async () => {
     const read = vi.spyOn(itemClient, "fetchMeasureReview").mockResolvedValue(retained);
     show();
-    await screen.findByText("Retenu sur ce plan · 3 u");
+    await screen.findByText("Retenu sur ce plan - 3 u");
     const recheck = Promise.withResolvers<MeasureReview>();
     read.mockReturnValueOnce(recheck.promise);
     act(() => window.dispatchEvent(new Event("focus")));
@@ -1602,7 +1602,7 @@ describe("the retention panel checks the current measure", () => {
     expectNoAcceptance();
     expect(evidence().queryByRole("button", { name: "Retenir cette mesure" })).toBeNull();
     fireEvent.click(evidence().getByRole("button", { name: "Relire la mesure" }));
-    await screen.findByText("Retenu sur ce plan · 3 u");
+    await screen.findByText("Retenu sur ce plan - 3 u");
   });
 
   it("keeps the justification draft when the same poste is checked again", async () => {
@@ -1635,7 +1635,7 @@ describe("the retention panel checks the current measure", () => {
   it("withdraws the accepted amount when a different verified count requires a quantity choice", async () => {
     const read = vi.spyOn(itemClient, "fetchMeasureReview").mockResolvedValue(retained);
     show();
-    await screen.findByText("Retenu sur ce plan · 3 u");
+    await screen.findByText("Retenu sur ce plan - 3 u");
     read.mockResolvedValue({ ...retained, revision: "b".repeat(64), reason: "quantity_choice", effective_decision: null, retained: null });
     act(() => window.dispatchEvent(new Event("focus")));
     await screen.findByText("Choisissez la source de quantité dans le détail du comptage.");
@@ -1654,12 +1654,12 @@ describe("the retention panel checks the current measure", () => {
     expect(evidence().queryByRole("button", { name: "Retenir cette mesure" })).toBeNull();
     await act(async () => pending.resolve({ ...retained, quantity: 4, gap: 3, effective_decision: null, retained: null, reason: null }));
     expect(evidence().getByText(expiry)).toBeInTheDocument();
-    expect(evidence().getByText("Quantité observée · 4 u")).toBeInTheDocument();
+    expect(evidence().getByText("Quantité observée - 4 u")).toBeInTheDocument();
     // The poste still has no decision when the next review confirms a new individual acceptance.
     read.mockResolvedValue({ ...retained, revision: "c".repeat(64), decision_revision: 2, quantity: 4,
       gap: 3, retained: { quantity: 4, unit: "u" } });
     act(() => window.dispatchEvent(new Event("focus")));
-    await screen.findByText("Retenu sur ce plan · 4 u");
+    await screen.findByText("Retenu sur ce plan - 4 u");
     expect(evidence().queryByText(expiry)).toBeNull();
   });
 });
@@ -1690,20 +1690,20 @@ it("withholds the former entry and F2 when rereading an uncertain withdrawal fai
   const send = vi.spyOn(itemClient, "sendEntryScope").mockRejectedValueOnce(new TypeError("response lost"));
   open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
   await settle();
-  fireEvent.click(evidence().getByRole("button", { name: "Retirer la saisie de l’affaire" }));
+  fireEvent.click(evidence().getByRole("button", { name: "Retirer la saisie de l'affaire" }));
   fireEvent.click(dialog().getByRole("button", { name: "Retirer" }));
   await dialog().findByRole("alert");
   client.fetchItemLine.mockRejectedValueOnce(new TypeError("offline"));
   fireEvent.click(dialog().getByRole("button", { name: "Annuler" }));
   const retry = await screen.findByRole("button", { name: "Relire le poste" });
   expect(screen.getByRole("alert")).toHaveTextContent("État inconnu");
-  expect(screen.queryByText("Retirer la saisie de l’affaire")).toBeNull();
+  expect(screen.queryByText("Retirer la saisie de l'affaire")).toBeNull();
   fireEvent.keyDown(document.activeElement!, { key: "F2" });
   expect(screen.queryByRole("dialog")).toBeNull();
   scenario.entries = [];
   fireEvent.click(retry);
   await screen.findByRole("button", { name: "Saisir une quantité" });
-  expect(screen.queryByText("Retirer la saisie de l’affaire")).toBeNull();
+  expect(screen.queryByText("Retirer la saisie de l'affaire")).toBeNull();
   expect(send).toHaveBeenCalledOnce();
   send.mockRestore();
 });
@@ -1879,9 +1879,9 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
   // the member, the mention shown on a quantity the member said to the assistant, kept on a number the member typed, or
   // lost on the agent's number once the member changed only its unit. Driven by the page's own WebMCP tools.
   describe("a quantity a browser agent gave", () => {
-    const mention = "Quantité proposée par l’agent : vérifiez-la, puis dites ce qui la fonde.";
-    const dpgfMention = "Quantité proposée par l’agent, égale à la quantité DPGF : vérifiez-la, puis dites ce qui la fonde.";
-    const agentSaid = () => screen.queryByText(/proposée par l’agent/);
+    const mention = "Quantité proposée par l'agent : vérifiez-la, puis dites ce qui la fonde.";
+    const dpgfMention = "Quantité proposée par l'agent, égale à la quantité DPGF : vérifiez-la, puis dites ce qui la fonde.";
+    const agentSaid = () => screen.queryByText(/proposée par l'agent/);
     const category = () => dialog().getByLabelText("Source de la quantité");
     const dpgfItem = (extra: Partial<ItemTablePoste> = {}) => DETAIL_ITEMS.map((item) => item.id === ITEMS.notFound
       ? { ...item, referenceQuantity: 12, dpgfReference: "3.1.4", origin: "dpgf" as const, ...extra } : item);
@@ -1966,12 +1966,12 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
       await settle();
       await pageTools(views).call(tool, tool === "preparer_decision_poste" ? { geste: "saisir_quantite", quantite: 12 } : {});
       expect(dialog().getByLabelText("Quantité")).toHaveValue("12");
-      expect(dialog().getByText("Source DPGF · 3.1.4")).toBeVisible();
+      expect(dialog().getByText("Source DPGF - 3.1.4")).toBeVisible();
       expect(agentSaid()).toBeNull();
       await continueWith();
       expect(category()).toHaveValue("dpgf_cctp");
       expect(category()).toBeDisabled();
-      expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("Source DPGF · 3.1.4");
+      expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("Source DPGF - 3.1.4");
       expect(agentSaid()).toBeNull();
     });
 
@@ -2031,14 +2031,14 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
     const send = vi.spyOn(itemClient, "sendEntryScope").mockRejectedValueOnce(new TypeError("response lost"));
     const views = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.click(evidence().getByRole("button", { name: "Retirer la saisie de l’affaire" }));
+    fireEvent.click(evidence().getByRole("button", { name: "Retirer la saisie de l'affaire" }));
     fireEvent.click(dialog().getByRole("button", { name: "Retirer" }));
     await dialog().findByRole("alert");
     client.fetchItemLine.mockRejectedValueOnce(new TypeError("offline"));
     fireEvent.click(dialog().getByRole("button", { name: "Annuler" }));
     await screen.findByRole("button", { name: "Relire le poste" });
     // The view is published in an effect, after the button is in the page.
-    await waitFor(() => expect(views.read().detail).toEqual({ query: expect.any(String), error: "État inconnu · Poste à relire" }));
+    await waitFor(() => expect(views.read().detail).toEqual({ query: expect.any(String), error: "État inconnu - Poste à relire" }));
     send.mockRestore();
   });
 
@@ -2122,7 +2122,7 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
     await settle();
     expect(await evidence().findByText("ml tracés")).toBeVisible();
-    expect(within(evidence().getByRole("region", { name: "Tracés · 1" })).getByRole("button", { name: "Tracé 1, page 1 : 3,53 m" })).toBeVisible();
+    expect(within(evidence().getByRole("region", { name: "Tracés - 1" })).getByRole("button", { name: "Tracé 1, page 1 : 3,53 m" })).toBeVisible();
     fireEvent.click(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: "Retenir 3,53 ml" }));
     expect(dialog().getByLabelText("Quantité")).toHaveValue("3,53");
     expect(dialog().getByText("Total des tracés à la main de ce poste sur ce plan.")).toBeInTheDocument();
@@ -2138,7 +2138,7 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
     await settle();
     expect(await evidence().findByText("ml retenus")).toBeVisible();
-    const list = within(await evidence().findByRole("region", { name: "Tracés · 1" }));
+    const list = within(await evidence().findByRole("region", { name: "Tracés - 1" }));
     expect(list.getByRole("button", { name: "Tracé 1, page 1 : 3,53 m" })).toBeVisible();
     expect(list.getByText("La saisie correspond aux tracés.")).toBeVisible();
     expect(list.queryByRole("button", { name: /Retenir|Remplacer/ })).toBeNull();
@@ -2151,7 +2151,7 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
     await settle();
     // The figure stays the quantity retained.
     expect(await evidence().findByText("ml retenus")).toBeVisible();
-    const list = within(await evidence().findByRole("region", { name: "Tracés · 1" }));
+    const list = within(await evidence().findByRole("region", { name: "Tracés - 1" }));
     expect(list.getByRole("status")).toHaveTextContent("La saisie (4,00 ml) ne correspond plus aux tracés (3,53 ml).");
     expect(evidence().queryByRole("region", { name: "Obtenir la quantité" })).toBeNull();
     fireEvent.click(list.getByRole("button", { name: "Remplacer la saisie par 3,53 ml" }));

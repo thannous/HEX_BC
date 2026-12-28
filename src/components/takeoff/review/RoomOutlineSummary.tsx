@@ -84,7 +84,7 @@ export function RoomOutlineSummary({
     } catch (cause) {
       setFeedback({
         tone: "alert",
-        text: userErrorMessage(cause, uiString("L’export CSV des pièces a échoué.")),
+        text: userErrorMessage(cause, uiString("L'export CSV des pièces a échoué.")),
       });
     }
   }
@@ -102,13 +102,13 @@ export function RoomOutlineSummary({
       setFeedback({
         tone: "status",
         text: file.missing
-          ? `${file.filename} · ${uiString("Pièces sans contour exportable : {count}").replace("{count}", String(file.missing))}`
+          ? `${file.filename} - ${uiString("Pièces sans contour exportable : {count}").replace("{count}", String(file.missing))}`
           : file.filename,
       });
     } catch (cause) {
       setFeedback({
         tone: "alert",
-        text: userErrorMessage(cause, uiString("L’export DXF des pièces a échoué.")),
+        text: userErrorMessage(cause, uiString("L'export DXF des pièces a échoué.")),
       });
     }
   }
@@ -143,7 +143,7 @@ export function RoomOutlineSummary({
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-medium">Synthèse des pièces</p>
         <p className="text-xs font-medium tabular-nums text-muted-foreground">
-          {summary.roomCount} {summary.roomCount > 1 ? "pièces" : "pièce"} · {squareMetres(summary.totalAreaM2)}
+          {summary.roomCount} {summary.roomCount > 1 ? "pièces" : "pièce"} - {squareMetres(summary.totalAreaM2)}
         </p>
       </header>
 

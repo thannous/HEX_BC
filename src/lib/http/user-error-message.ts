@@ -1,8 +1,9 @@
+import { clientText } from "@/lib/text/client-text";
 /** What a person reads when a request never reached the server, or its answer never came back. */
 export const CONNECTION_LOST_MESSAGE = "Connexion interrompue. Réessayez.";
 
 /** The same, for a creation that no key protects: it may have been saved, and doing it again would double it. */
-export const OUTCOME_UNKNOWN_MESSAGE = "Connexion interrompue. L’enregistrement a peut-être eu lieu : vérifiez avant de recommencer.";
+export const OUTCOME_UNKNOWN_MESSAGE = "Connexion interrompue. L'enregistrement a peut-être eu lieu : vérifiez avant de recommencer.";
 
 // The words each browser (and Node) gives to a fetch that failed: Chrome, Safari, Firefox, undici, a cut stream.
 const CONNECTION_FAILURE =
@@ -41,5 +42,5 @@ export function userErrorMessage(cause: unknown, fallback: string, connectionLos
   // React masks the text of an error a server action throws, and marks it with a digest. A SyntaxError is a body
   // that did not parse: it may quote anything.
   if ("digest" in cause || cause instanceof SyntaxError) return fallback;
-  return isOurSentence(message) ? message : fallback;
+  return isOurSentence(message) ? clientText(message) : fallback;
 }

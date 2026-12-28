@@ -65,13 +65,13 @@ function originLabel(row: RowState) {
   if (row.origin === "manual") return "Choix manuel";
   const provider = PROVIDER_LABELS[row.origin];
   if (!row.referenceId) return `${provider} : aucun article`;
-  return row.confidence === null ? provider : `${provider} · ${Math.round(row.confidence * 100)} %`;
+  return row.confidence === null ? provider : `${provider} - ${Math.round(row.confidence * 100)} %`;
 }
 
 function referenceLabel(reference: PriceReuseReferenceView | undefined) {
   if (!reference) return "Article introuvable";
   const section = reference.section_path.at(-1);
-  return `${reference.title}${section ? ` — ${section}` : ""}`;
+  return `${reference.title}${section ? ` - ${section}` : ""}`;
 }
 
 /** PU vendu que la reprise imposera (docs/metier/reprise-des-prix.md, « même client, même prix »), ou null. */
@@ -254,7 +254,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
       if (requested.length < lines.length) messages.push(`La demande est limitée aux ${PRICE_REUSE_KEY_MAX_LINES} premières lignes.`);
       setAiStatus(`${label} : ${messages.filter(Boolean).join(" ")}`);
     } catch (error) {
-      setAiStatus(`${label} : ${userErrorMessage(error, "l’arbitrage n’a pas abouti.")}`);
+      setAiStatus(`${label} : ${userErrorMessage(error, "l'arbitrage n'a pas abouti.")}`);
     } finally {
       setArbitrating(false);
     }
@@ -282,10 +282,10 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
     <Dialog open={isOpen} closeOnOutsidePress={false} onOpenChange={(open) => { if (!open && !isBusy) onClose(); }}>
       <DialogContent size="full" className="sm:max-w-6xl">
         <DialogHeader>
-          <DialogTitle>Reprendre les prix d’un devis de référence</DialogTitle>
+          <DialogTitle>Reprendre les prix d&apos;un devis de référence</DialogTitle>
           <DialogDescription>
             Reprend achat, heures et coefficients des articles identiques. Vos quantités ne changent pas ; une ligne déjà
-            chiffrée n’est pas remplacée d’office.
+            chiffrée n&apos;est pas remplacée d&apos;office.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="max-h-[70vh] overflow-y-auto">
@@ -317,7 +317,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                 <input id="price-reuse-sold-pu" type="checkbox" checked={reuseSoldPu}
                   disabled={isBusy} aria-describedby="price-reuse-sold-pu-help" onChange={(event) => setReuseSoldPu(event.target.checked)} />
                 <div>
-                  <label htmlFor="price-reuse-sold-pu" className="text-sm text-foreground">Reprendre les PU vendus à l’identique</label>
+                  <label htmlFor="price-reuse-sold-pu" className="text-sm text-foreground">Reprendre les PU vendus à l&apos;identique</label>
                   <p id="price-reuse-sold-pu-help" className="text-xs text-foreground-secondary">
                     Si le calcul donne un autre PU, celui de la référence est imposé. Un PU imposé dans la référence est
                     toujours repris.
@@ -326,7 +326,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
               </div>
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p data-testid="price-reuse-summary" className="text-sm font-medium text-foreground">
-                  Identiques : {preview.summary.identical} · À vérifier : {preview.summary.to_review} · Sans correspondance :{" "}
+                  Identiques : {preview.summary.identical} - À vérifier : {preview.summary.to_review} - Sans correspondance :{" "}
                   {preview.summary.new}
                 </p>
                 <div className="grid gap-1">
@@ -341,11 +341,11 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                 <section aria-labelledby="price-reuse-ai-title" className="rounded-control border border-border bg-surface-subtle p-4">
                   <h3 id="price-reuse-ai-title" className="text-sm font-medium text-foreground">Départager les lignes à vérifier</h3>
                   <p className="mt-1 text-xs text-foreground-secondary">
-                    L’IA ne reçoit que ces lignes et leurs candidats. Vous confirmez son choix.
+                    L&apos;IA ne reçoit que ces lignes et leurs candidats. Vous confirmez son choix.
                   </p>
                   <div className="mt-2 flex flex-wrap items-start gap-4">
                     <AssistantAiFeatureSettings sources={aiSources} defaultSource={preview.default_billing_source}
-                      value={aiSettings} sourcePicker={{ label: "Source d’IA" }} locked={isBusy}
+                      value={aiSettings} sourcePicker={{ label: "Source d'IA" }} locked={isBusy}
                       onChange={(settings) => {
                         setAiSelection(settings);
                         setKeyProgress(undefined);
@@ -369,7 +369,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                     <Button type="button" variant="outline" size="md" className="mt-2" disabled={isBusy}
                       onClick={() => setRows((current) => Object.fromEntries(Object.entries(current).map(([lineId, row]) =>
                         [lineId, aiProposals.includes(lineId) ? { ...row, checked: true } : row])))}>
-                      Retenir les propositions de l’IA ({aiProposals.length})
+                      Retenir les propositions de l&apos;IA ({aiProposals.length})
                     </Button>
                   ) : null}
                 </section>
@@ -402,9 +402,9 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                           </div>
                           <p className="text-xs text-foreground-secondary">
                             {displayUnit(line.unit_code) || "Sans unité"}
-                            {line.section_path.length > 0 ? ` · ${line.section_path.join(" › ")}` : ""}
+                            {line.section_path.length > 0 ? ` - ${line.section_path.join(" › ")}` : ""}
                             {line.current_unit_price_ht_cents || line.current_h_mo_per_unit
-                              ? ` · Prix actuel : ${formatEUR(line.current_unit_price_ht_cents ?? 0)} FO, ` +
+                              ? ` - Prix actuel : ${formatEUR(line.current_unit_price_ht_cents ?? 0)} FO, ` +
                                 `${hours.format(line.current_h_mo_per_unit ?? 0)} h/u`
                               : ""}
                           </p>
@@ -423,10 +423,10 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                           ) : null}
                           {selected ? (
                             <p className="text-xs text-foreground-secondary">
-                              Référence : {formatEUR(selected.unit_price_ht_cents ?? 0)} FO · {hours.format(selected.h_mo_per_unit ?? 0)} h/u
+                              Référence : {formatEUR(selected.unit_price_ht_cents ?? 0)} FO - {hours.format(selected.h_mo_per_unit ?? 0)} h/u
                               {selected.labor_role_name ? ` (${selected.labor_role_name})` : ""}
-                              {selected.supply_type_name ? ` · ${selected.supply_type_name}` : ""}
-                              {selected.pu_ht_cents !== null ? ` · PU de vente ${formatEUR(selected.pu_ht_cents)}` : ""}
+                              {selected.supply_type_name ? ` - ${selected.supply_type_name}` : ""}
+                              {selected.pu_ht_cents !== null ? ` - PU de vente ${formatEUR(selected.pu_ht_cents)}` : ""}
                             </p>
                           ) : null}
                           {imposedPu !== null ? (

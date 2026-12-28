@@ -326,11 +326,11 @@ export function CatalogueSuggestionsPopover({
                       <span>
                         <strong>{suggestion.supplier_name}</strong>
                         {suggestion.supplier_reference
-                          ? ` · réf. ${suggestion.supplier_reference}`
+                          ? ` - réf. ${suggestion.supplier_reference}`
                           : ""}
                         {suggestion.updated_at
-                          ? ` · prix du ${formatCompactDate(suggestion.updated_at)}`
-                          : " · prix non daté"}
+                          ? ` - prix du ${formatCompactDate(suggestion.updated_at)}`
+                          : " - prix non daté"}
                       </span>
                       <span
                         className={
@@ -351,7 +351,7 @@ export function CatalogueSuggestionsPopover({
                             : "Aucun prix enregistré"}
                         </strong>
                         {suggestion.updated_at
-                          ? ` · produit mis à jour le ${formatCompactDate(suggestion.updated_at)}`
+                          ? ` - produit mis à jour le ${formatCompactDate(suggestion.updated_at)}`
                           : ""}
                       </span>
                       <span className="estimate-catalogue-suggestion__stale">

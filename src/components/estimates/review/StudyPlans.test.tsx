@@ -12,7 +12,7 @@ vi.mock("@/components/affaires/PlanRevisionComparison", async () => {
     useImperativeHandle(framing.capture, () => () => ({ zoom: page + 1, x: 0.6, y: 0.35 }));
     return <label>{pdf.label}
       <input aria-label={pdf.label} type="number" value={page} onChange={e => onPage(Number(e.target.value))} />
-      <span>{pdf.label} · page {page} · zoom {framing.view?.zoom ?? 1}</span>
+      <span>{pdf.label} - page {page} - zoom {framing.view?.zoom ?? 1}</span>
     </label>;
   } };
 });
@@ -22,19 +22,19 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 
 it("rouvre deux pages et cadrages indépendants du même PDF, sans les réappliquer sur une révision différente", () => {
   render(<StudyPlans {...props} />);
-  fireEvent.change(screen.getByLabelText(/Type de cote · A/), { target: { value: "DN" } });
-  fireEvent.change(screen.getByLabelText(/Type de cote · B/), { target: { value: "Ø extérieur" } });
+  fireEvent.change(screen.getByLabelText(/Type de cote - A/), { target: { value: "DN" } });
+  fireEvent.change(screen.getByLabelText(/Type de cote - B/), { target: { value: "Ø extérieur" } });
   expect(screen.getByText(/Grandeurs différentes/)).toBeVisible();
   fireEvent.click(screen.getByText("Mémoriser les deux vues"));
   expect(screen.getByRole("status")).toHaveTextContent("enregistrés sur cet appareil");
   cleanup();
   render(<StudyPlans {...props} />);
-  expect(screen.getByText(/page 1 · zoom 2/)).toBeVisible();
-  expect(screen.getByText(/page 2 · zoom 3/)).toBeVisible();
+  expect(screen.getByText(/page 1 - zoom 2/)).toBeVisible();
+  expect(screen.getByText(/page 2 - zoom 3/)).toBeVisible();
   cleanup();
   render(<StudyPlans {...props} plans={[{ ...file, hash: "indice-B" }]} />);
   expect(screen.getByText(/Une pièce a changé/)).toBeVisible();
-  expect(screen.queryByText(/page 2 · zoom 3/)).toBeNull();
+  expect(screen.queryByText(/page 2 - zoom 3/)).toBeNull();
 });
 
 it("refuse de conserver une conclusion sans motif ou une page hors de la sélection confirmée", () => {
@@ -42,7 +42,7 @@ it("refuse de conserver une conclusion sans motif ou une page hors de la sélect
   fireEvent.change(screen.getByLabelText("Conclusion"), { target: { value: "Concordant" } });
   fireEvent.click(screen.getByText("Mémoriser les deux vues"));
   expect(screen.getByRole("status")).toHaveTextContent("Renseignez les deux repères");
-  fireEvent.change(screen.getByLabelText("B · Recoupement · Plan"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("B - Recoupement - Plan"), { target: { value: "3" } });
   fireEvent.click(screen.getByText("Mémoriser les deux vues"));
   expect(screen.getByText(/Page hors sélection/)).toBeVisible();
   expect(localStorage.length).toBe(0);

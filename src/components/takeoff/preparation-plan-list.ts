@@ -98,7 +98,7 @@ export function planLabel(plan: Plan) {
   const parts = /^([\w.]+_(\d{4,})_[A-Z0-9]+)\s*-\s*(.+)$/i.exec(name);
   const title = parts?.[3]?.replace(/\s+-\s+\d{4}-\d\d-\d\d$/, "") || name;
   const number = plan.plan_identity?.number || parts?.[2];
-  return { title, ...planLocation(plan), number: [number, plan.revision && (number ? plan.revision : "Ind. " + plan.revision)].filter(Boolean).join(" · ") };
+  return { title, ...planLocation(plan), number: [number, plan.revision && (number ? plan.revision : "Ind. " + plan.revision)].filter(Boolean).join(" - ") };
 }
 
 export function planScale(plan: Plan, page: number, props: SourcesProps) {
@@ -106,7 +106,7 @@ export function planScale(plan: Plan, page: number, props: SourcesProps) {
   const frame = book?.sheets.find(sheet => sheet.page === page);
   if (frame && (!plan.content_hash || book?.sha256 === plan.content_hash)) {
     if (frame.reading === "combined") return "Repérage";
-    return [...new Set(frame.zones.filter(z => z.include).map(z => formatSheetScaleRatio(z.ratio)))].join(" · ") || "Par vue";
+    return [...new Set(frame.zones.filter(z => z.include).map(z => formatSheetScaleRatio(z.ratio)))].join(" - ") || "Par vue";
   }
   if (props.replacesCalibration(plan.document_id, page)) return "Calibrée";
   const sheet = plan.sheet_scales;

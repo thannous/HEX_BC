@@ -158,7 +158,7 @@ describe("ProductFormModal, suppliers of the article", () => {
     };
     renderForm();
 
-    const list = await screen.findByRole("list", { name: "Fournisseurs de l’article" });
+    const list = await screen.findByRole("list", { name: "Fournisseurs de l'article" });
     const entries = within(list).getAllByRole("listitem");
     expect(entries).toHaveLength(2);
     expect(within(entries[0]).getByText("Négoce Alpha")).toBeVisible();
@@ -182,7 +182,7 @@ describe("ProductFormModal, suppliers of the article", () => {
       [`GET ${PRICES_URL}`]: tariffs({ ...price, unit_price_cents: 0, exclusion: "zero_price" }),
     };
     renderForm();
-    expect(await screen.findByText("0,00 € HT / ml · À vérifier")).toBeVisible();
+    expect(await screen.findByText("0,00 € HT / ml - À vérifier")).toBeVisible();
     expect(screen.getByText("Sans tarif")).toBeVisible();
   });
 
@@ -195,10 +195,10 @@ describe("ProductFormModal, suppliers of the article", () => {
       ),
     };
     renderForm();
-    const list = await screen.findByRole("list", { name: "Fournisseurs de l’article" });
+    const list = await screen.findByRole("list", { name: "Fournisseurs de l'article" });
     const entries = within(list).getAllByRole("listitem");
-    expect(await within(entries[0]).findByText("4,70 € HT / ml · Expiré")).toBeVisible();
-    expect(within(entries[1]).getByText("6,75 € HT / u · dès 10 u · À venir")).toBeVisible();
+    expect(await within(entries[0]).findByText("4,70 € HT / ml - Expiré")).toBeVisible();
+    expect(within(entries[1]).getByText("6,75 € HT / u - dès 10 u - À venir")).toBeVisible();
     expect(fetchMock.mock.calls.filter(([url]) => url === PRICES_URL)).toHaveLength(1);
     expect(writes()).toHaveLength(0);
   });
@@ -263,7 +263,7 @@ describe("ProductFormModal, suppliers of the article", () => {
     await user.selectOptions(supplier, GAMMA);
     await user.type(screen.getByLabelText("Référence chez ce fournisseur"), " DG-50 {Enter}");
 
-    const list = await screen.findByRole("list", { name: "Fournisseurs de l’article" });
+    const list = await screen.findByRole("list", { name: "Fournisseurs de l'article" });
     await waitFor(() => expect(within(list).getByText("Dépôt Gamma")).toBeVisible());
     expect(within(list).getByText("Réf. DG-50")).toBeVisible();
     expect(writes()).toEqual([
@@ -329,13 +329,13 @@ describe("ProductFormModal, suppliers of the article", () => {
     };
     renderForm();
 
-    const withdraw = await screen.findByRole("button", { name: "Retirer Comptoir Bêta de l’article" });
+    const withdraw = await screen.findByRole("button", { name: "Retirer Comptoir Bêta de l'article" });
     expect(withdraw).toHaveAccessibleDescription(
-      "Les prix d’un fournisseur retiré sont gardés, mais ne sont plus proposés.",
+      "Les prix d'un fournisseur retiré sont gardés, mais ne sont plus proposés.",
     );
     await user.click(withdraw);
 
-    const list = screen.getByRole("list", { name: "Fournisseurs de l’article" });
+    const list = screen.getByRole("list", { name: "Fournisseurs de l'article" });
     await waitFor(() => expect(within(list).queryByText("Comptoir Bêta")).not.toBeInTheDocument());
     expect(within(list).getByText("Négoce Alpha")).toBeVisible();
     // A key left out keeps what is stored: the reference stays with the withdrawn supplier.
@@ -353,12 +353,12 @@ describe("ProductFormModal, suppliers of the article", () => {
 
     const preferred = await screen.findByLabelText("Fournisseur privilégié pour cet article");
     await waitFor(() => expect(preferred).toHaveValue(BETA));
-    await user.click(screen.getByRole("button", { name: "Retirer Comptoir Bêta de l’article" }));
+    await user.click(screen.getByRole("button", { name: "Retirer Comptoir Bêta de l'article" }));
 
     await waitFor(() => expect(preferred).toHaveValue(""));
     expect(preferred).toHaveDisplayValue("Aucun : celui de la famille");
     expect(screen.queryByText("Privilégié")).not.toBeInTheDocument();
-    expect(within(preferred).queryByRole("option", { name: "Fournisseur retiré de l’article" })).not.toBeInTheDocument();
+    expect(within(preferred).queryByRole("option", { name: "Fournisseur retiré de l'article" })).not.toBeInTheDocument();
   });
 
   it("keeps a supplier listed and says why when its withdrawal is refused (4, 6)", async () => {
@@ -369,10 +369,10 @@ describe("ProductFormModal, suppliers of the article", () => {
     };
     renderForm();
 
-    await user.click(await screen.findByRole("button", { name: "Retirer Comptoir Bêta de l’article" }));
+    await user.click(await screen.findByRole("button", { name: "Retirer Comptoir Bêta de l'article" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("La gestion du catalogue est réservée aux administrateurs.");
-    expect(within(screen.getByRole("list", { name: "Fournisseurs de l’article" })).getByText("Comptoir Bêta")).toBeVisible();
+    expect(within(screen.getByRole("list", { name: "Fournisseurs de l'article" })).getByText("Comptoir Bêta")).toBeVisible();
   });
 
   it("saves the article's preferred supplier among its suppliers, and none (5)", async () => {
@@ -458,7 +458,7 @@ describe("ProductFormModal, suppliers of the article", () => {
   it("asks nothing for an article being created (7)", () => {
     renderForm(null);
 
-    expect(screen.queryByRole("heading", { name: "Fournisseurs de l’article" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Fournisseurs de l'article" })).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/supplier-items"))).toBe(false);
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/reference-price"))).toBe(false);
   });
@@ -469,7 +469,7 @@ describe("ProductFormModal, suppliers of the article", () => {
     };
     renderForm();
 
-    expect(await screen.findByText("Les fournisseurs de l’article n’ont pas pu être chargés.")).toBeVisible();
+    expect(await screen.findByText("Les fournisseurs de l'article n'ont pas pu être chargés.")).toBeVisible();
     expect(screen.queryByText("Aucun fournisseur pour cet article.")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Fournisseur privilégié pour cet article")).not.toBeInTheDocument();
   });

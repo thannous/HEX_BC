@@ -60,7 +60,7 @@ export function SelectionStep({
           </p>
           {isAssemblyOnlyWeakMode && selectedRootIds.length === 0 ? (
             <Alert variant="warning" className="mt-4">
-              Aucun lot coché d’office. Choisissez-les vous-même ou ajoutez des sources à l’affaire.
+              Aucun lot coché d&apos;office. Choisissez-les vous-même ou ajoutez des sources à l&apos;affaire.
             </Alert>
           ) : null}
           <div className="mt-4 space-y-2">

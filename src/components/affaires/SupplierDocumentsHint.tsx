@@ -16,10 +16,10 @@ export function SupplierTariffImportLink() {
   return (
     <a href="/dashboard/products/import-workbook" target="_blank" rel="noopener noreferrer"
       aria-labelledby={actionId} aria-describedby={`${scopeId} ${tabId}`}
-      title="Excel · catalogue de l’entreprise" className={buttonVariants({ variant: "outline", size: "md" })}>
+      title="Excel - catalogue de l'entreprise" className={buttonVariants({ variant: "outline", size: "md" })}>
       <span id={actionId}>Importer un tarif fournisseur</span>
       <ArrowUpRight aria-hidden="true" className="size-4 shrink-0" />
-      <span id={scopeId} className="sr-only">Excel · catalogue de l’entreprise</span>
+      <span id={scopeId} className="sr-only">Excel - catalogue de l&apos;entreprise</span>
       <span id={tabId} className="sr-only">Ouvre un nouvel onglet.</span>
     </a>
   );

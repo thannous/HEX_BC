@@ -72,17 +72,17 @@ const OPERATIONS: Record<TakeoffSpecificObjective, { label: string; note: string
   measure_area: { label: "Mesurer les surfaces", note: TAKEOFF_OBJECTIVE_QUALIFICATIONS.measure_area ?? "" },
   extract_quantities: { label: "Reprendre les quantités écrites", note: "Avec un comptage ou une mesure, MergeOne compare ces quantités au plan ; vous validez les écarts." },
   compare_dpgf: { label: "Comparer les quantités à la DPGF", note: TAKEOFF_OBJECTIVE_DETAILS.compare_dpgf },
-  prepare_purchase: { label: "Préparer les quantités d’achat", note: TAKEOFF_OBJECTIVE_DETAILS.prepare_purchase },
+  prepare_purchase: { label: "Préparer les quantités d'achat", note: TAKEOFF_OBJECTIVE_DETAILS.prepare_purchase },
 };
 const MEASUREMENT_UNITS: Partial<Record<TakeoffSpecificObjective, string>> = { count: "u", measure_length: "m", measure_area: "m²" };
 const SHORT_MEASURES: Partial<Record<string, string>> = {
   count: "comptages", measure_length: "longueurs", measure_area: "surfaces", extract_quantities: "quantités écrites",
-  compare_dpgf: "comparaison à la DPGF", prepare_purchase: "quantités d’achat",
+  compare_dpgf: "comparaison à la DPGF", prepare_purchase: "quantités d'achat",
 };
 const GEOMETRY_BASES = [
   { value: "documentary_evidence", label: "Preuves du dossier, par ouvrage", help: null },
   { value: "dimensioned", label: "Cotes et échelles des feuilles", help: null },
-  { value: "calibrated", label: "Échelle calculée à partir d’une cote", help: "Une cote connue, pointée sur une seule page." },
+  { value: "calibrated", label: "Échelle calculée à partir d'une cote", help: "Une cote connue, pointée sur une seule page." },
 ] as const;
 
 /** Stable URLs also accept the two former steps as destinations within the second step. */
@@ -210,7 +210,7 @@ export type TakeoffPreparationPageProps = {
 function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveState: string; unsaved: boolean; onSaveNow?: () => void; locked: boolean }>) {
   if (saveState === "loading") return null;
   const failed = saveState === "error";
-  const label = failed ? "Échec de l’enregistrement" : unsaved ? "Préparation à enregistrer"
+  const label = failed ? "Échec de l'enregistrement" : unsaved ? "Préparation à enregistrer"
     : saveState === "saved" ? "Préparation enregistrée" : "Enregistrement…";
   return <span className="takeoff-prep-save" role="status">
     <span className={failed ? "typo-data text-danger" : "typo-data text-muted-foreground"}>{label}</span>
@@ -428,7 +428,7 @@ export function TakeoffPreparationPage({
     const issue = item.issue?.outline_page ? item.issue : undefined;
     const plan = issue && drawable.find(source => source.document_id === issue.source_document_id);
     const outline = plan && issue?.outline_page ? { document_id: plan.document_id, page: issue.outline_page } : undefined;
-    return { ...item, outline, message: plan && outline ? `${plan.document_name} · p. ${outline.page}` : item.message };
+    return { ...item, outline, message: plan && outline ? `${plan.document_name} - p. ${outline.page}` : item.message };
   });
   const plansToRead = planChoice ? planChoice.chosen.length : retainedPlans.length;
   const openPoints = draft.unknowns.filter((unknown) => unknown.status === "open").length;
@@ -463,9 +463,9 @@ export function TakeoffPreparationPage({
   // The collapsed scope says everything the launch confirms, its exclusions included.
   const measureSummary = scope.instruction && draft.objective === "measure_all" ? "Toutes les mesures du périmètre" : describeMeasures(draft.objective);
   const scopeFilters = [[...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
-    ...(defaultInclusion ? [] : scope.inclusions)].join(" · ") || (scope.instruction || selectedAreas.some(area => area.mode === "include")
+    ...(defaultInclusion ? [] : scope.inclusions)].join(" - ") || (scope.instruction || selectedAreas.some(area => area.mode === "include")
       ? "" : "Tous les ouvrages des plans retenus"),
-    scope.exclusions.length ? `sauf ${scope.exclusions.join(" · ")}` : "",
+    scope.exclusions.length ? `sauf ${scope.exclusions.join(" - ")}` : "",
   ].filter(Boolean).join(", ");
   const scopeSummary = [scope.instruction?.text, scopeFilters, ...selectedAreas.map((area) =>
     `${area.mode === "include" ? "à mesurer" : "à exclure"} : ${area.label} (${retainedPlans.find(plan => plan.document_id === area.document_id)?.document_name}, p. ${area.page})`),
@@ -582,7 +582,7 @@ export function TakeoffPreparationPage({
           <legend className="sr-only">Périmètre</legend>
           <div className="grid gap-4 sm:grid-cols-2">
             <ListField label="Réseaux" values={scope.networks} onChange={(values) => changeScope("networks", values)} placeholder="Ex. Eau froide, Eau chaude sanitaire" />
-            <ListField label="Éléments à relever" values={defaultInclusion ? [] : scope.inclusions} multiline placeholder="Ex. Vannes d’arrêt, Conduites Ø 20"
+            <ListField label="Éléments à relever" values={defaultInclusion ? [] : scope.inclusions} multiline placeholder="Ex. Vannes d'arrêt, Conduites Ø 20"
               onChange={(values) => changeScope("inclusions", values.length || !draft.provenance ? values : [DEFAULT_DOSSIER_SCOPE_INCLUSION])} />
           </div>
           <ScopeFilterFields scope={scope} onChange={changeScope} />
@@ -749,7 +749,7 @@ export function TakeoffPreparationPage({
 
       {!hasGeometry && mode !== "measure_all" && retainedPlans.map((plan) => plan.sheet_scales?.pages.length ? (
         <div key={plan.document_id} className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="min-w-0 [overflow-wrap:anywhere]">{plan.document_name} · Échelles enregistrées</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{plan.document_name} - Échelles enregistrées</span>
           <Button type="button" variant="outline" disabled={locked} aria-label={`Retirer les échelles de ${plan.document_name}`}
             onClick={() => retainSheetScales(new Map([[plan.document_id, { sha256: plan.sheet_scales!.sha256, pages: [] }]]))}>
             Retirer les échelles
@@ -850,11 +850,11 @@ export function TakeoffPreparationPage({
         Page de mesure sans contour : lue en entier. Légendes et références : contrôle seulement.
       </p>}
       {selectedAreas.length > 0 && <Disclosure folds={selectedAreas.length > 1}
-        label={`${plural(includedCount, "zone à mesurer", "zones à mesurer")} · ${plural(selectedAreas.length - includedCount, "exclusion", "exclusions")}`}>
+        label={`${plural(includedCount, "zone à mesurer", "zones à mesurer")} - ${plural(selectedAreas.length - includedCount, "exclusion", "exclusions")}`}>
         <ul aria-label="Contours retenus">
           {selectedAreas.map(area => <li key={area.id} className="takeoff-retained-area">
-            <span className="wrap-anywhere"><strong>{area.label}</strong> · {area.mode === "include" ? "À mesurer" : "À exclure"}
-              <small className="block text-muted-foreground">{drawable.find(plan => plan.document_id === area.document_id)?.document_name} · p. {area.page}</small>
+            <span className="wrap-anywhere"><strong>{area.label}</strong> - {area.mode === "include" ? "À mesurer" : "À exclure"}
+              <small className="block text-muted-foreground">{drawable.find(plan => plan.document_id === area.document_id)?.document_name} - p. {area.page}</small>
             </span>
             <Button type="button" variant="outline" size="sm" disabled={locked} onClick={() => editArea(area)}
               aria-label={`Voir le tracé de ${area.label}, page ${area.page}`}>Voir le tracé</Button>
@@ -869,30 +869,30 @@ export function TakeoffPreparationPage({
   const recap: RecapRows = {
     ai: aiSettings,
     plans: { term: "Plans", icon: Files, value: plural(plansToRead, "plan", "plans")
-      + (retained.length > retainedPlans.length ? " · " + plural(retained.length - retainedPlans.length, "autre pièce", "autres pièces") : "")
-      + (reviewCount ? " · " + plural(reviewCount, "page à vérifier", "pages à vérifier") : ""), editor: documentsStep(),
+      + (retained.length > retainedPlans.length ? " - " + plural(retained.length - retainedPlans.length, "autre pièce", "autres pièces") : "")
+      + (reviewCount ? " - " + plural(reviewCount, "page à vérifier", "pages à vérifier") : ""), editor: documentsStep(),
       detail: <ul className="divide-y divide-border-subtle">{sources.map(plan =>
         <li className="flex flex-wrap items-center gap-2 py-1" key={plan.document_id}>
           <span className="min-w-0 flex-1 basis-48">
-            {!plan.active ? plan.document_name + " · Hors lecture"
+            {!plan.active ? plan.document_name + " - Hors lecture"
               : plan.kind === "plan" ? describePlanSource(plan, scope)
               : [plan.document_name, plan.pages.length ? `p. ${formatPageSelection(plan.pages)}` : "toutes les pages",
-                sourceRole(plan)].filter(Boolean).join(" · ")}
+                sourceRole(plan)].filter(Boolean).join(" - ")}
           </span>
           <Button type="button" size="sm" variant="link" aria-label={`Modifier ${plan.kind === "plan" ? "le plan" : "la pièce"} ${plan.document_name}`}
             onClick={() => goTo("plans", plan.document_id)}>Modifier</Button>
         </li>)}</ul> },
-    quantities: { term: "Quantités", icon: ListChecks, value: `${measureSummary}${perItem ? ", dans l’unité de chaque ouvrage"
-      : draft.conventions.unit ? ` · ${draft.conventions.unit}` : ""}`, editor: quantitiesStep() },
+    quantities: { term: "Quantités", icon: ListChecks, value: `${measureSummary}${perItem ? ", dans l'unité de chaque ouvrage"
+      : draft.conventions.unit ? ` - ${draft.conventions.unit}` : ""}`, editor: quantitiesStep() },
     scale: hasGeometry || mode === "measure_all" ? { term: "Échelle", icon: Ruler, ...scale, editor: scaleFields } : null,
     conventions: { term: "Si incertain", icon: CircleHelp, value: estimatesAllowed ? "Estimée, avec son hypothèse à vérifier"
       : "Signalée pour vérification, sans chiffre" },
     purchase: purchaseFields ? { term: "Achats", icon: ShoppingCart,
       value: purchase?.waste_percent != null ? `${purchase.waste_percent} % de pertes` : "Pertes à préciser",
       detail: <ul>
-        <li>Déductions · {purchase?.deductions || "À préciser"}</li>
-        <li>Arrondi d’achat · {purchase?.rounding || "À préciser"}</li>
-        <li>Conditionnement · {purchase?.packaging || "À préciser"}</li>
+        <li>Déductions - {purchase?.deductions || "À préciser"}</li>
+        <li>Arrondi d&apos;achat - {purchase?.rounding || "À préciser"}</li>
+        <li>Conditionnement - {purchase?.packaging || "À préciser"}</li>
       </ul> } : null,
     scope: { term: "Périmètre", icon: Scan, value: scopeSummary.charAt(0).toLocaleUpperCase("fr") + scopeSummary.slice(1),
       editor: perimeter(), detail: scopeDetails },
@@ -900,8 +900,8 @@ export function TakeoffPreparationPage({
       value: itemList ? describePreparationItemList(itemList, method.automatic) : "À choisir", editor: postesStep() } : null,
     questions: { term: "Points", icon: MessagesSquare, value: describePreparationPoints(draft.unknowns), editor: questionsStep(),
       detail: <PointSummary draft={draft} sources={sources} /> },
-    destination: { term: "Devis", icon: FileText, value: `Aucun lié · destinataire choisi à l’envoi${
-      draft.destination.kind === "estimate_review" && draft.destination.reviewer ? ` · relu par ${draft.destination.reviewer}` : ""}`,
+    destination: { term: "Devis", icon: FileText, value: `Aucun lié - destinataire choisi à l'envoi${
+      draft.destination.kind === "estimate_review" && draft.destination.reviewer ? ` - relu par ${draft.destination.reviewer}` : ""}`,
       editor: destinationFields },
   };
 
@@ -952,7 +952,7 @@ export function TakeoffPreparationPage({
   const descriptions: Record<TakeoffPageStep, string> = {
     plans: plural(plansToRead, planChoice?.relaunch ? "plan à relancer" : "plan à lire", planChoice?.relaunch ? "plans à relancer" : "plans à lire"),
     quantities: [measureSummary, postesShown && (itemList ? describePreparationItemList(itemList, method.automatic) : "Lecture de la liste…"),
-      openPoints ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : null].filter(Boolean).join(" · "),
+      openPoints ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : null].filter(Boolean).join(" - "),
     launch: "Sans devis lié",
   };
   const steps: Step[] = shownSteps.map((key) => {
@@ -970,8 +970,8 @@ export function TakeoffPreparationPage({
   });
   // A held launch is said above the steps, so its « En attente » is never read without its reason.
   const held = !launchDisabled || (briefPlans && !waiting && !launch.held) ? null : running
-    ? `Métré en cours${running.progress ? ` · ${running.progress}` : ""}. Les changements faits ici serviront au prochain lancement.`
-    : launch.held || "Le lancement n’est pas disponible pour le moment.";
+    ? `Métré en cours${running.progress ? ` - ${running.progress}` : ""}. Les changements faits ici serviront au prochain lancement.`
+    : launch.held || "Le lancement n'est pas disponible pour le moment.";
   const heldCancel = held ? waiting?.cancel ?? running?.stop ?? null : null;
 
   function renderDecisions() {

@@ -313,7 +313,7 @@ export default function EditOrderPage() {
     if (saving || revisionConflict) return;
 
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision === null || expectedRevision < 0) {
-      setFormError("Rechargez la commande pour vérifier sa version avant d’enregistrer.");
+      setFormError("Rechargez la commande pour vérifier sa version avant d'enregistrer.");
       return;
     }
 
@@ -383,7 +383,7 @@ export default function EditOrderPage() {
       });
     } catch {
       setSaving(false);
-      setFormError("Impossible d’enregistrer le bon de commande : vérifiez votre connexion.");
+      setFormError("Impossible d'enregistrer le bon de commande : vérifiez votre connexion.");
       return;
     }
 
@@ -427,7 +427,7 @@ export default function EditOrderPage() {
           title="Modifier"
         />
         <Alert variant="warning">
-          <AlertTitle>Ce bon n’est plus modifiable.</AlertTitle>
+          <AlertTitle>Ce bon n&apos;est plus modifiable.</AlertTitle>
           <AlertDescription>
             <Link href={detailHref} className="font-medium text-primary underline underline-offset-4">
               Retour au bon de commande

@@ -53,7 +53,7 @@ function WorkLine({ line, live, parent, edit }: { line: OutlineLine; live: boole
         {line.overlap ? <Badge variant="warning">Plans à recouper</Badge>
           : line.origins.length > 1 ? <span className="text-xs text-muted-foreground">Relevés à comparer</span>
           : !line.origins.length ? <span className="text-xs text-muted-foreground">
-            {decisions?.length ? "À mesurer" : live ? "En attente de relevé" : "Aucune quantité relevée"}{line.unit && " · " + line.unit}
+            {decisions?.length ? "À mesurer" : live ? "En attente de relevé" : "Aucune quantité relevée"}{line.unit && " - " + line.unit}
           </span> : null}
       </div>
       {edit && <Button variant="link" size="sm" aria-label={"Déplacer " + line.title}
@@ -62,7 +62,7 @@ function WorkLine({ line, live, parent, edit }: { line: OutlineLine; live: boole
     {decisions?.map(q => <WorkDecision key={q.key} question={q} measured={!!line.origins.length} />)}
     {line.origins.map(origin => <div key={origin.key} className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1 text-xs sm:grid-cols-[1fr_auto_auto]">
       <span className="min-w-0 text-muted-foreground">
-        {origin.name ?? "Document de l’analyse"}{origin.page !== null && " · p. " + origin.page}
+        {origin.name ?? "Document de l'analyse"}{origin.page !== null && " - p. " + origin.page}
       </span>
       <span className="order-last col-span-full sm:order-none sm:col-auto">
         <span className={origin.note ? "text-warning" : "text-muted-foreground"}>
@@ -163,7 +163,7 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
     await commit(command, expected);
     wakeAnalysisProgress();
   } : undefined;
-  if (refused) return <p role="alert">Cette lecture n’est plus accessible.</p>;
+  if (refused) return <p role="alert">Cette lecture n&apos;est plus accessible.</p>;
   const keys = sectionKeys(data?.sections ?? []);
   const expanded = keys.every(folds.open);
   const edit: OpenOutlineEditor | undefined = data?.canEdit && !error
@@ -176,7 +176,7 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
     {!data && !error && <p role="status" className="text-sm">Lecture des ouvrages…</p>}
     {data && <>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
-        <p role="status">{plural(data.count, "ouvrage", "ouvrages")} · {data.waiting ? "En attente de lancement"
+        <p role="status">{plural(data.count, "ouvrage", "ouvrages")} - {data.waiting ? "En attente de lancement"
           : data.live ? "En construction" : data.interrupted ? "Lecture incomplète" : "À valider en revue"}</p>
         {edit && <Button size="sm" variant="outline" onClick={() => edit({ kind: "new", parent: null })}>
           <FolderPlus aria-hidden="true" />Ajouter un chapitre
@@ -188,15 +188,15 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
         className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-muted px-4 py-2 text-sm">
         <div className="min-w-0 flex-1 basis-56 space-y-1 wrap-anywhere">
           <p className="flex items-center gap-2 font-semibold"><CircleAlert aria-hidden className="size-4 shrink-0 text-warning" />
-            Contrôle interrompu · {stop.name}{stop.page && " · p. " + stop.page}</p>
-          <p className="pl-6">{[stop.work, stop.reason].filter(Boolean).join(" · ") || "Relevé provisoire conservé"}</p>
+            Contrôle interrompu - {stop.name}{stop.page && " - p. " + stop.page}</p>
+          <p className="pl-6">{[stop.work, stop.reason].filter(Boolean).join(" - ") || "Relevé provisoire conservé"}</p>
         </div>
         {stop.canResume && !error && <Link prefetch={false} className="inline-flex min-h-10 items-center font-semibold text-primary underline"
           href={planReadingHref(projectId, stop.job, true)}>Reprendre le contrôle</Link>}
       </div>)}
       <TakeoffOutlinePlans projectId={projectId} viewerKey={viewerKey} data={data} save={save} refresh={() => void mutate()} />
       {questionKey && !questionPath(data.sections, questionKey) && !isValidating &&
-        <p role="status">Cette question n’est plus en attente sur ce relevé.</p>}
+        <p role="status">Cette question n&apos;est plus en attente sur ce relevé.</p>}
       {editing && data.canEdit && <TakeoffOutlineEditor key={editing.edit.kind} edit={editing.edit} sections={data.sections}
         open={next => setEditing({ edit: next, expected: editing.expected })} close={() => setEditing(null)}
         save={async command => {
@@ -219,7 +219,7 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
       {!checksOnSheet && !!data.checks?.length && <Disclosure label="Repères à recouper entre les vues" count={data.checks.length}>
         <ul className="divide-y divide-border-subtle">
           {data.checks.map(check => <li key={check.tag} className="space-y-1 py-2 text-sm wrap-anywhere">
-            <strong>{check.tag} · {check.reasons.join(" · ")}</strong>
+            <strong>{check.tag} - {check.reasons.join(" - ")}</strong>
             {check.sources.map((source, index) => <p key={index} className="text-xs text-muted-foreground">{source}</p>)}
           </li>)}
         </ul>

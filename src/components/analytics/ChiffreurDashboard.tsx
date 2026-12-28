@@ -283,7 +283,7 @@ export function ChiffreurDashboard({ initialData }: Readonly<Props>) {
         title="Performances"
         context={
           <>
-            {showSelector ? null : <><span>{scopeLabel}</span> · </>}
+            {showSelector ? null : <><span>{scopeLabel}</span> - </>}
             <span>Mis à jour à {UPDATED_AT.format(new Date(initialData.generatedAt))}</span>
           </>
         }
@@ -293,7 +293,7 @@ export function ChiffreurDashboard({ initialData }: Readonly<Props>) {
       <KeyFigureGrid framed label="Indicateurs clés">
         <KeyFigure label="Affaires actives" value={kpis.activeAffaires} />
         <KeyFigure label="CA accepté" value={formatEUR(kpis.acceptedRevenueCents)} />
-        <KeyFigure label="Taux d’acceptation" value={formatPercent(kpis.acceptanceRate)} />
+        <KeyFigure label="Taux d'acceptation" value={formatPercent(kpis.acceptanceRate)} />
         <KeyFigure
           label="Délai avant 1re acceptation"
           value={kpis.avgDaysToFirstAcceptance}

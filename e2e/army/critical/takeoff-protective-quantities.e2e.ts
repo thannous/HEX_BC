@@ -150,17 +150,17 @@ armyTest("TI680 accepts a printed surface with its declared basis, retaining the
         retained_basis: "net_floor", note } } } }] });
   expect(refused.status).toBe(200);
   expect(refused.body.data.results[0]).toMatchObject({ success: false,
-    error: "Même base que la prestation : les deux surfaces se comparent et la plus élevée est retenue. Retenez 20 m² avant d’accepter." });
+    error: "Même base que la prestation : les deux surfaces se comparent et la plus élevée est retenue. Retenez 20 m² avant d'accepter." });
 
   const accept = async (id: string, basis: "Sol net" | "SHAB", retain: boolean) => {
     await ui.app.open(targeted(id));
     await ui.screen.getByRole("region", "Décision sur la ligne", { exact: true }).getByRole("button", /^Accepter/).click();
     const dialog = ui.screen.getByRole("dialog");
-    await expect(dialog.getByRole("heading", "Justifier l’acceptation")).toBeVisible();
+    await expect(dialog.getByRole("heading", "Justifier l'acceptation")).toBeVisible();
     await dialog.getByLabel("Motif de surface", { exact: true }).selectOption({ value: "printed_area_basis_identified" });
-    await expect(dialog.getByText(`Base de la surface écrite · ${basis}`, { exact: true })).toBeVisible();
+    await expect(dialog.getByText(`Base de la surface écrite - ${basis}`, { exact: true })).toBeVisible();
     await dialog.getByLabel("Note", { exact: true }).fill(note);
-    const confirm = dialog.getByRole("button", "Confirmer l’acceptation", { exact: true });
+    const confirm = dialog.getByRole("button", "Confirmer l'acceptation", { exact: true });
     if (retain) {
       await expect(confirm).toBeDisabled();
       const saved = ui.browser.waitForResponse(`**/api/takeoff/jobs/${job.jobId}/items`);

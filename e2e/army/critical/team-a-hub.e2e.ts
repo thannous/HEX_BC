@@ -64,7 +64,7 @@ armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF",
   await expect(browser).toHaveURL(base + "/edit");
   await expect(screen.getByTestId("estimate-page-toolbar-send-button")).toBeEnabled();
   await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-  await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
+  await screen.getByRole("menuitem", "Options avancées d'envoi…", { exact: true }).click();
   const gate = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
   await expect(gate.getByText("PDF absent", { exact: true })).toBeVisible();
   await expect(gate.getByRole("button", "Envoyer", { exact: true })).toBeDisabled();
@@ -221,7 +221,7 @@ async function pricedDraftWithoutPdf({ app, browser, army }: ArmyUi, label: stri
 
 /** The blockers a send-blocked list names: the title of each, then its description when it says more. */
 const namedBlockers = (browser: ArmyUi["browser"]) => browser.evaluate(() => Array.from(
-  document.querySelectorAll("[aria-label='Points bloquant l’envoi'] > li"),
+  document.querySelectorAll("[aria-label='Points bloquant l'envoi'] > li"),
   (item) => Array.from(item.querySelectorAll("p"), (line) => line.textContent?.trim() ?? ""),
 ));
 const MISSING_PDF = ["PDF absent"];
@@ -255,10 +255,10 @@ armyTest("HUB14 the affaire leads to its draft's estimate page, which names the 
 
   // Named as the page opens, beside « Marquer envoyé », before any status request.
   await expect(screen.getByRole("button", "Marquer envoyé", { exact: true })).toBeVisible();
-  const blockers = screen.getByRole("list", "Points bloquant l’envoi", { exact: true });
+  const blockers = screen.getByRole("list", "Points bloquant l'envoi", { exact: true });
   await expect(blockers).toBeVisible({ timeout: 30_000 });
   expect(await namedBlockers(browser)).toEqual([MISSING_PDF]);
-  await expect(screen.getByText("Un point bloque l’envoi.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Un point bloque l'envoi.", { exact: true })).toBeVisible();
   await app.screenshot("HUB14-send-blocked-named");
   expect((await readEstimate(browser, estimate.versionId)).version.status).toBe("draft");
 
@@ -292,10 +292,10 @@ armyTest("HUB13 the editor names the missing PDF among the send's blockers, and 
   await expect(alert).toHaveText("1");
   await alert.click();
   const details = screen.getByTestId("estimate-send-blockers");
-  await expect(details.getByRole("list", "Points bloquant l’envoi", { exact: true })).toBeVisible();
+  await expect(details.getByRole("list", "Points bloquant l'envoi", { exact: true })).toBeVisible();
   expect(await namedBlockers(browser)).toEqual([MISSING_PDF]);
   // « PDF absent » may be forced by an administrator: the alert says so, and no more.
-  await expect(details.getByText("Un administrateur peut aussi forcer l’envoi.", { exact: true })).toBeVisible();
+  await expect(details.getByText("Un administrateur peut aussi forcer l'envoi.", { exact: true })).toBeVisible();
   await app.screenshot("HUB13-editor-send-blocked-named");
   await details.getByRole("button", "Générer le PDF", { exact: true }).click();
   await generatePdfFromDialog(screen);
@@ -405,11 +405,11 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
   await page.getByRole("button", { name: "Ajouter au registre", exact: true }).click();
   await expect.poll(async () => (await activeGaps()).filter((entry) => entry.severity === "critical").length).toBe(1);
   await page.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-  const brief = page.getByRole("button", { name: /^Brief de l’affaire.*1 point critique/ });
+  const brief = page.getByRole("button", { name: /^Brief de l'affaire.*1 point critique/ });
   await expect(brief).toBeVisible();
   await brief.click();
   await expect(page.getByText("À arbitrer avant remise", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Dossier de l'affaire", exact: true }).getByText("Accord écrit explicitement requis par le chargé d’étude", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Dossier de l'affaire", exact: true }).getByText("Accord écrit explicitement requis par le chargé d'étude", { exact: true })).toBeVisible();
 
   // Seed an existing explicit override on the synchronized DPGF itself. The register
   // currently exposes severity editing through its server action, without a UI control.

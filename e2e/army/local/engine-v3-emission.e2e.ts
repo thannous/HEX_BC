@@ -92,7 +92,7 @@ import { admitCollectedResendDecision, allowOfferLifecycleTransition, offerTest,
 const digest = (value: Buffer | string) => createHash("sha256").update(value).digest("hex");
 const UNIT_REQUIRED = "Une unité est requise sur chaque ligne chiffrée avant le gel.";
 // Raison de la fiche d'une v3 entre la fusion de 2.6 et 2.7 et le lot 3.2 (entrée 3), qui ouvre le modèle : jamais affichée.
-const TEMPLATE_REASON = "Moteur de calcul 3 : l’enregistrement comme modèle n’est pas encore disponible pour ce devis.";
+const TEMPLATE_REASON = "Moteur de calcul 3 : l'enregistrement comme modèle n'est pas encore disponible pour ce devis.";
 const normalizeQuotes = (text: string | null | undefined) => (text ?? "").replace(/[\s  ]+/g, " ").replace(/[’']/g, "'").trim();
 /** La ligne unique de V3M05 dans un texte de document normalisé : « 1 u PU PT », TVA 20 % (base, montant), TTC. */
 const oneLineDocument = (text: string) => ({
@@ -647,7 +647,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       // Only the isolated emission profile may try a status change. A first
       // refusal freezes the draft but must still name what is missing on it.
       await waitForHydration(browser);
-      const missingPdf = screen.getByRole("list", "Points bloquant l’envoi", { exact: true })
+      const missingPdf = screen.getByRole("list", "Points bloquant l'envoi", { exact: true })
         .getByText("PDF absent", { exact: true });
       await expect(missingPdf).toBeVisible({ timeout: 30_000 });
       const beforeAttempt = await readEstimate(browser, ids.versionId);
@@ -703,7 +703,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const send = screen.getByTestId("estimate-page-toolbar-send-button");
       await expect(send).toBeEnabled({ timeout: 30_000 });
       await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
+      await screen.getByRole("menuitem", "Options avancées d'envoi…", { exact: true }).click();
       const gating = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
       await expect(gating).toBeVisible({ timeout: 30_000 });
       const confirm = gating.getByRole("button", "Envoyer", { exact: true });
@@ -981,13 +981,13 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const send = screen.getByTestId("estimate-page-toolbar-send-button");
       await expect(send).toBeEnabled({ timeout: 30_000 });
       await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
+      await screen.getByRole("menuitem", "Options avancées d'envoi…", { exact: true }).click();
       const sendWindow = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
       await expect(sendWindow).toBeVisible({ timeout: 30_000 });
       await expect(sendWindow.getByText("Précisions et limites de prestation à rédiger", { exact: true })).toBeVisible({ timeout: 30_000 });
       const windowText = normalizeQuotes(await sendWindow.textContent());
       const blockedView = {
-        reserveListed: windowText.includes(reservedTitle) && windowText.includes(`Devis privé (hors marché public) — À chiffrer après relevé : ${NOTE}`),
+        reserveListed: windowText.includes(reservedTitle) && windowText.includes(`Devis privé (hors marché public) - À chiffrer après relevé : ${NOTE}`),
         override: await sendWindow.getByRole("button", "Forcer l'envoi", { exact: true }).count(),
         confirm: await sendWindow.getByRole("button", "Envoyer", { exact: true }).isEnabled(),
       };
@@ -1012,7 +1012,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       // Le paragraphe des réserves s'insère dans les précisions depuis la fenêtre d'envoi, éditable, puis s'enregistre.
       await editorReady();
       await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
+      await screen.getByRole("menuitem", "Options avancées d'envoi…", { exact: true }).click();
       await expect(sendWindow).toBeVisible({ timeout: 30_000 });
       await sendWindow.getByRole("button", "Rédiger les précisions", { exact: true }).click();
       await expect(sendWindow).toBeHidden({ timeout: 30_000 });
@@ -1159,7 +1159,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const send = screen.getByTestId("estimate-page-toolbar-send-button");
       await expect(send).toBeEnabled({ timeout: 30_000 });
       await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
+      await screen.getByRole("menuitem", "Options avancées d'envoi…", { exact: true }).click();
       const sendWindow = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
       await expect(sendWindow).toBeVisible({ timeout: 30_000 });
       await expect(sendWindow.getByText("Mention « quantité provisionnelle » à écrire", { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -1199,7 +1199,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       // La phrase s'insère depuis les réglages, après le texte déjà écrit, puis s'enregistre : l'offre peut partir.
       await editorReady();
       await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
+      await screen.getByRole("menuitem", "Options avancées d'envoi…", { exact: true }).click();
       await expect(sendWindow).toBeVisible({ timeout: 30_000 });
       await sendWindow.getByRole("button", "Rédiger les précisions", { exact: true }).first().click();
       await expect(sendWindow).toBeHidden({ timeout: 30_000 });

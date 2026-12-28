@@ -122,7 +122,7 @@ it("tells a validator how many ouvrages wait and opens the library on them", asy
     listed.awaitingReview = 1;
     const single = await render();
     expect(single).toContain("1 ouvrage attend une validation");
-    expect(single).toContain("Ouvrir l’ouvrage à valider");
+    expect(single).toContain("Ouvrir l'ouvrage à valider");
   } finally {
     listed.awaitingReview = 0;
   }

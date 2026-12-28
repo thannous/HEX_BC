@@ -75,7 +75,7 @@ describe("the quantity a review states for a DPGF line", () => {
     // Reference 22.5 ml above the total 20 (8 here, 12 kept): « Conserver DPGF » applies; the line is written 23.
     const above = row({ unit: "ml", reference: 22.5, measured: 8, earlier: 12, deltaPercent: -11.1 });
     expect([getDecisionImpactText("keep_dpgf", above), retainedRoundingNote(above)])
-      .toEqual(["Quantité retenue : 23 ml", "Longueur arrondie une fois à l’unité supérieure (22,5 avant arrondi)."]);
+      .toEqual(["Quantité retenue : 23 ml", "Longueur arrondie une fois à l'unité supérieure (22,5 avant arrondi)."]);
   });
 
   it("rounds by the estimate line's own unit, as the application does: centimetres to the metre, and a unit set after the import", () => {
@@ -117,7 +117,7 @@ describe("the quantity a review states for a DPGF line", () => {
     // 1.2004 km, rounded up once to the metre: 1.201 km.
     const kilometres = row({ unit: "km", reference: 1, measured: 1.2004, deltaPercent: 20, lengthFactor: 1000 });
     expect([getDecisionImpactText("keep_takeoff", kilometres), retainedRoundingNote(kilometres)])
-      .toEqual(["Quantité retenue : 1,201 km (+20\u00a0%)", "Longueur arrondie une fois à l’unité supérieure (1,2004 avant arrondi)."]);
+      .toEqual(["Quantité retenue : 1,201 km (+20\u00a0%)", "Longueur arrondie une fois à l'unité supérieure (1,2004 avant arrondi)."]);
   });
 
   it("exports the quantity retained as the database holds it, to four decimals", () => {

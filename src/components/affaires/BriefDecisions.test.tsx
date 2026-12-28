@@ -23,23 +23,23 @@ describe("décisions du brief", () => {
     expect(screen.getAllByRole("checkbox")).toHaveLength(3);
     expect(screen.getByText(/Plans incompatibles/)).toBeVisible();
     expect(screen.getAllByRole("link")[0]).toHaveAttribute("href",expect.stringContaining(decisions[0].id));
-    fireEvent.click(screen.getByLabelText(/Rappeler à l’étape Chiffrage/));
+    fireEvent.click(screen.getByLabelText(/Rappeler à l'étape Chiffrage/));
     fireEvent.click(screen.getByLabelText(/Ajouter à ma consigne/));
     expect(screen.getByRole("textbox")).toHaveValue("Atelier\nPlafonds du hall uniquement.");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(901) } });
     expect(screen.getByRole("button", { name: /Appliquer ma sélection/ })).toBeDisabled();
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Plafonds de l’atelier uniquement." } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Plafonds de l'atelier uniquement." } });
     fireEvent.click(screen.getByRole("button", { name: /Appliquer ma sélection/ }));
     expect(onSave).toHaveBeenCalledWith([decisions[1].id, decisions[0].id], {
-      text: "Plafonds de l’atelier uniquement.", mode: "filters",
+      text: "Plafonds de l'atelier uniquement.", mode: "filters",
     });
   });
   it("lets a reviewer correct a declined suggestion before confirmation", () => {
     const onSave = vi.fn();
     render(<BriefDecisions {...props} review={{ ...review, accepted: [] }} onSave={onSave} />);
-    fireEvent.click(screen.getByText(/Ce que l’IA/));
+    fireEvent.click(screen.getByText(/Ce que l'IA/));
     fireEvent.click(screen.getByRole("button", {name: "Revoir ma sélection"}));
-    fireEvent.click(screen.getByLabelText(/Rappeler à l’étape Remise/));
+    fireEvent.click(screen.getByLabelText(/Rappeler à l'étape Remise/));
     fireEvent.click(screen.getByRole("button", { name: /Appliquer ma sélection/ }));
     expect(onSave).toHaveBeenCalledWith([decisions[2].id], undefined);
   });

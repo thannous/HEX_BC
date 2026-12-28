@@ -136,7 +136,7 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     const zone = takeoffZone({ screen });
     await expect(zone).toContainText(`${prefix}-plan-toiture.pdf (non lu dans cette demande)`, DEV_SERVER_WORK);
-    await expect(zone).not.toContainText("Dossier modifié depuis l’analyse");
+    await expect(zone).not.toContainText("Dossier modifié depuis l'analyse");
 
     // The member's identical submission of the revision they confirmed (a second tab, or an answer lost on the way)
     // gets the first one's answer and starts nothing more; a form of any other revision is refused.
@@ -220,7 +220,7 @@ if (!existsSync(liveProbePath)) test("AUTO02 a director can confirm without anal
     expect(hiddenRead.data).toEqual([]);
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     const zone = takeoffZone({ screen });
-    await expect(zone.getByText("Une analyse de l’affaire est en cours.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(zone.getByText("Une analyse de l'affaire est en cours.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(zone).not.toContainText("Métré non demandé");
     await expect(zone).not.toContainText("ARMY-prive.pdf");
     expect(await forbiddenRequests()).toBe(0);
@@ -262,7 +262,7 @@ if (!existsSync(liveProbePath)) test("AUTO03 a lost ChatGPT connection requires 
     await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
     // The full page refreshes the vanished connection before sending any confirmation.
-    await expect(dialog.getByText("Vérifiez les réglages IA actualisés avant de relancer. Aucun métré n’a été lancé.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(dialog.getByText("Vérifiez les réglages IA actualisés avant de relancer. Aucun métré n'a été lancé.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(dialog.getByRole("button", /^Réglages IA /)).toContainText("Source IA à vérifier dans Mon profil");
     expect((await readOwnedBrief(ids.projectId))?.status).toBe("a_confirmer");
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
@@ -318,7 +318,7 @@ if (!existsSync(liveProbePath)) test("AUTO13 a reviewed instruction proposes doc
     const roof = page.getByRole("combobox", /^Lecture de .*plan-toiture\.pdf/);
     await expect(roof).toHaveValue("whole");
     const reads = await planReads();
-    await page.getByRole("button", "Proposer les rôles avec l’IA", { exact: true }).click();
+    await page.getByRole("button", "Proposer les rôles avec l'IA", { exact: true }).click();
     await expect(page.getByText("Toiture donnée pour information.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(roof).toHaveValue("whole");
     await page.getByRole("button", "Appliquer au brouillon", { exact: true }).click();

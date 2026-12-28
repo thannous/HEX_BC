@@ -59,7 +59,7 @@ export function ReviewFindEditor({ find, draft, sections, locked, room, viewerKe
             className="flex min-w-0 flex-col gap-2 rounded-control border border-border-subtle bg-surface px-2 py-4">
             {several ? (
               <div className="flex min-w-0 items-center justify-between gap-2">
-                <span className="typo-meta">Poste {offset + 1}{kind ? ` · ${kind.chip}` : ""}</span>
+                <span className="typo-meta">Poste {offset + 1}{kind ? ` - ${kind.chip}` : ""}</span>
                 <Button type="button" variant="ghost" size="xs" className="pointer-coarse:h-11" onClick={() => {
                   toFocus.current = (draft.postes[offset + 1] ?? draft.postes[offset - 1]).id;
                   onChange(withoutPoste(draft, entry.id));

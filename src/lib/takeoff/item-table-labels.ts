@@ -50,7 +50,7 @@ export const ITEM_ANOMALY_LABELS: Record<ItemAnswerAnomaly, string> = {
   rule_failed: "Contrôle en échec",
   rules_stale: "Contrôles à recalculer",
   alert: "Alerte à trancher",
-  unit_mismatch: "Unité différente de l’unité attendue",
+  unit_mismatch: "Unité différente de l'unité attendue",
 };
 
 /** Why a gesture leaves a line out, as the confirmation lists it. */
@@ -95,7 +95,7 @@ export function itemReasonLabel(reason: string): string {
     case "quantity_choice": return "Choisir la quantité sur le plan";
     case "hypothesis_to_include": return "Hypothèse saisie, à inclure";
     case "unreadable_pages": return "Pages illisibles";
-    case "reading_ended": return "Un plan n’a pas répondu";
+    case "reading_ended": return "Un plan n'a pas répondu";
     case "sent": return "Plan déjà envoyé au devis";
     default: return "À vérifier";
   }
@@ -116,7 +116,7 @@ export const ITEM_RETAINED_GAP_FILTER = { label: "Quantité à retenir : écart 
 export function describeDpgfGap(quantity: number, unit: string | null, percent: number | null) {
   if (quantity === 0) return "Aucun écart";
   const words = `${formatItemQuantity(Math.abs(quantity), unit)} de ${quantity > 0 ? "plus" : "moins"}`;
-  return percent === null ? words : `${words} · ${formatItemPercent(percent)}`;
+  return percent === null ? words : `${words}, soit ${formatItemPercent(percent)}`;
 }
 
 /**
@@ -178,6 +178,6 @@ export const formatItemCount = (count: number, one: string, many: string) =>
  */
 export const ITEM_ENTRY_SCOPE_DONE = {
   attach: "Saisie rattachée au plan",
-  withdraw: "Saisie de l’affaire retirée",
+  withdraw: "Saisie de l'affaire retirée",
   replace: "Saisie du plan remplacée",
 } as const;

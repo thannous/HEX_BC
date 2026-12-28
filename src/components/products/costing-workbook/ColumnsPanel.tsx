@@ -74,14 +74,14 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
         </p>
         {competing ? (
           <p className="text-xs text-muted-foreground">
-            {`Plusieurs en-têtes peuvent l’être : ${competing.map(({ text }) => `« ${text} »`).join(", ")}.`}
+            {`Plusieurs en-têtes peuvent l'être : ${competing.map(({ text }) => `« ${text} »`).join(", ")}.`}
           </p>
         ) : null}
         {effect ? <p className="text-xs text-muted-foreground">{`Sans cette colonne, ${effect}.`}</p> : null}
         {headerRow !== null && proposed && suggestion ? (
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs">
             <span>
-              {`Proposition : ${columnLetter(headerRow, proposed.index)} · ${proposed.text}`}
+              {`Proposition : ${columnLetter(headerRow, proposed.index)} - ${proposed.text}`}
               {suggestion.source === "ai" ? ` (IA, ${confidenceLabel(suggestion.confidence)})` : ""}
             </span>
             <Button
@@ -114,7 +114,7 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
             <option value="">Lire une autre colonne…</option>
             {headers.map(({ index, text, readAs }) => (
               <option key={index} value={index}>
-                {`${columnLetter(headerRow, index)} · ${text}${readAs ? ` (lue comme ${nameOf(readAs)})` : ""}`}
+                {`${columnLetter(headerRow, index)} - ${text}${readAs ? ` (lue comme ${nameOf(readAs)})` : ""}`}
               </option>
             ))}
           </NativeSelect>
@@ -169,7 +169,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
       setSuggestions(new Map(answer.items.flatMap((item) => (item.suggestion ? [[item.column, item.suggestion] as const] : []))));
       setOutcome({ status: answer.status, message: answer.message });
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, "Les propositions de colonnes n’ont pas pu être demandées."));
+      setError(catalogueErrorMessage(failure, "Les propositions de colonnes n'ont pas pu être demandées."));
     } finally {
       release();
       setLoading(false);
@@ -183,7 +183,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
         {note}
         <p className="text-sm text-muted-foreground">
           {headerRow === null
-            ? "Aucune ligne d’en-têtes n’a été trouvée dans les dix premières lignes."
+            ? "Aucune ligne d'en-têtes n'a été trouvée dans les dix premières lignes."
             : `En-têtes lus à la ligne ${headerRow}.`}
         </p>
       </div>
@@ -245,7 +245,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
         <div className="space-y-2">
           <h4 className="text-sm font-semibold">{`${unrecognised.length} ${unrecognised.length === 1 ? "colonne non lue" : "colonnes non lues"}`}</h4>
           <p className="break-words text-xs text-muted-foreground">
-            {unrecognised.map(({ index, text }) => `${columnLetter(headerRow, index)} · ${text}`).join(" ; ")}
+            {unrecognised.map(({ index, text }) => `${columnLetter(headerRow, index)} - ${text}`).join(" ; ")}
           </p>
         </div>
       ) : null}

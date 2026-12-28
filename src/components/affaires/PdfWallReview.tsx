@@ -201,7 +201,7 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
       {sheet && (
         <>
           <label>
-            Échelle confirmée · 1 /
+            Échelle confirmée - 1 /
             <Input
               type="number"
               min={0.01}
@@ -236,7 +236,7 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
             </label>
           )}
           <p>
-            Indiquez les deux extrémités de l’axe puis un bord de la bande hachurée. Repère{" "}
+            Indiquez les deux extrémités de l&apos;axe puis un bord de la bande hachurée. Repère{" "}
             {points.length + 1} sur 3.
           </p>
           <PlanViewport label="Vue des murs">
@@ -293,7 +293,7 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
           <ul>
             {rows.map((r) => (
               <li key={r.id}>
-                {text(r.kind)} · {r.measurement
+                {text(r.kind)} - {r.measurement
                   ? <UiText value="{net} m nets" values={{ net: formatDecimal(r.measurement.net, 2) }} />
                   : "Axe à vérifier"}
               </li>

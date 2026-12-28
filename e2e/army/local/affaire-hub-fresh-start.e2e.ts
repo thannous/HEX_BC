@@ -84,7 +84,7 @@ async function readHub(ui: Ui, projectId: string) {
   });
   await openView("Chiffrage");
   // « Chiffrage » reads its versions when it opens: the cards are decided once they are read.
-  await expect(ui.screen.getByText("Chargement de l’historique des versions…", { exact: true })).toHaveCount(0, { timeout: 60_000 });
+  await expect(ui.screen.getByText("Chargement de l'historique des versions…", { exact: true })).toHaveCount(0, { timeout: 60_000 });
   const pricingCards = await ui.browser.evaluate(shownCards, HUB_CARDS.slice(0, 3));
   const pricing = await ui.browser.evaluate(() => {
     const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();

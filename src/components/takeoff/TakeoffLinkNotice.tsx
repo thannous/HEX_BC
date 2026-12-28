@@ -27,17 +27,17 @@ export async function TakeoffLinkNotice({ projectId, query, pathname = `/dashboa
   const onPlan = address.scope.kind === "plan";
   const analysisName = `analyse « ${analysis.fileName ?? "sans nom"} » du ${formatTakeoffCompletionDate(analysis.at)}`;
   const sentence = notice.kind === "analyse"
-    ? onPlan ? `Les réponses de l’${analysisName} se revoient maintenant dans le tableau des postes, filtré sur son plan.`
-      : `L’${analysisName} n’a publié aucune réponse : le tableau montre les postes de l’affaire.`
+    ? onPlan ? `Les réponses de l'${analysisName} se revoient maintenant dans le tableau des postes, filtré sur son plan.`
+      : `L'${analysisName} n'a publié aucune réponse : le tableau montre les postes de l'affaire.`
     : notice.kind === "ecarts"
-      ? `Les écarts à trancher de l’${analysisName} sont dans le tableau des postes, filtré sur `
+      ? `Les écarts à trancher de l'${analysisName} sont dans le tableau des postes, filtré sur `
         + (onPlan ? "son plan et sur les postes « À décider »." : "les postes « À décider ».")
       : notice.kind === "retire"
         // The table and the detail read the latest list: the item withdrawn since its send is in neither.
-        ? "Le poste de cette ligne a été retiré de la liste. Sa lecture est conservée, mais n’apparaît plus dans le tableau."
+        ? "Le poste de cette ligne a été retiré de la liste. Sa lecture est conservée, mais n'apparaît plus dans le tableau."
         : address.focusItemId
-          ? "Cette analyse n’a pas lu le poste de cette ligne : il est affiché avec ceux de l’affaire."
-          : `Cette ligne n’est rattachée à aucun poste. Le tableau montre ${onPlan ? "le plan de cette analyse" : "toute l’affaire"}.`;
+          ? "Cette analyse n'a pas lu le poste de cette ligne : il est affiché avec ceux de l'affaire."
+          : `Cette ligne n'est rattachée à aucun poste. Le tableau montre ${onPlan ? "le plan de cette analyse" : "toute l'affaire"}.`;
   const hidden = withoutTakeoffLinkNotice(query).toString();
   const count = analysis.warnings.length + analysis.unreadableWarnings;
   return (

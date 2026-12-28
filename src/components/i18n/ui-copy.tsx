@@ -15,9 +15,10 @@ export type UiLanguage = keyof typeof languageNames;
 export function isUiLanguage(value: unknown): value is UiLanguage {
   return value === "fr";
 }
-const identity = (s: string) => s;
-/** Returns the French interface copy as written (multi-language UI is currently disabled). */
-export const uiString = identity;
+// Format the UI wording before substitution, leaving names, units and entered values intact.
+const frenchCopy = (s: string) => s.replace(/[‘’ʼ]/gu, "'").replace(/[–—]/gu, "-").replace(/ · /gu, " - ");
+/** Returns the French interface copy with plain punctuation (multi-language UI is currently disabled). */
+export const uiString = frenchCopy;
 const FRENCH_CONTEXT: {
   language: UiLanguage;
   choose(value: UiLanguage): void;
@@ -27,7 +28,7 @@ const FRENCH_CONTEXT: {
 } = {
   language: "fr",
   choose: () => {},
-  text: identity,
+  text: frenchCopy,
   busy: false,
   error: "",
 };
@@ -52,7 +53,8 @@ export function UiText({
 }
 /** Fills `{name}` placeholders in a message for an attribute where UiText cannot go. */
 export function uiFill(message: string, values?: Readonly<Record<string, string | number>>) {
-  return values ? message.replace(/\{(\w+)\}/g, (token, key: string) => Object.hasOwn(values, key) ? String(values[key]) : token) : message;
+  const copy = frenchCopy(message);
+  return values ? copy.replace(/\{(\w+)\}/g, (token, key: string) => Object.hasOwn(values, key) ? String(values[key]) : token) : copy;
 }
 export function UiHost({
   tag,

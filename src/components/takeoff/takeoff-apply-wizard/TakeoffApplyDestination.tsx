@@ -1,5 +1,6 @@
 "use client";
 
+import { uiString } from "@/components/i18n/ui-copy";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -50,7 +51,7 @@ export function TakeoffApplyDestination({
           </option>
           {sectionOptions.map((option) => (
             <option key={option.id} value={option.id}>
-              {option.label}
+              {uiString(option.label)}
             </option>
           ))}
         </NativeSelect>

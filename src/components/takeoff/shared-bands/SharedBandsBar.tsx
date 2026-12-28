@@ -154,7 +154,7 @@ function DrawnForm({ bands }: { bands: SharedBandsContextValue }) {
       </div>
     );
   }
-  const otherName = other.trim() || "l’autre feuille";
+  const otherName = other.trim() || "l'autre feuille";
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setRefusal(bands.declare({ here, other, countedHere: counted === "here" }));
@@ -179,7 +179,7 @@ function DrawnForm({ bands }: { bands: SharedBandsContextValue }) {
         </label>
       </div>
       <p className="text-xs text-foreground-secondary">
-        Sur la feuille qui ne la compte pas, les tracés dans la bande sortent du total. Rien n’est supprimé.
+        Sur la feuille qui ne la compte pas, les tracés dans la bande sortent du total. Rien n&apos;est supprimé.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="xs" className={touch}>Enregistrer la bande</Button>

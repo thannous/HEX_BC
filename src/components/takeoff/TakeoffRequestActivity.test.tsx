@@ -65,7 +65,7 @@ describe("TakeoffRequestActivity", () => {
 
   it("shows plan A ready to review while B is read and C waits, in the recorded order", () => {
     renderActivity(fixtureActivityResponse(fixtureThreePlans()));
-    expect(screen.getByTestId("takeoff-request-coverage")).toHaveTextContent("1 plan lu sur 3 · 1 en lecture · 1 en attente");
+    expect(screen.getByTestId("takeoff-request-coverage")).toHaveTextContent("1 plan lu sur 3 - 1 en lecture - 1 en attente");
     expect(units().map((unit) => unit.dataset.state)).toEqual(["succeeded", "running", "queued"]);
     const [a, b, c] = units();
     expect(within(a).getByText("Prêt à revoir")).toBeVisible();
@@ -76,7 +76,7 @@ describe("TakeoffRequestActivity", () => {
     expect(within(b).getByText("En lecture")).toBeVisible();
     expect(within(c).getByText("En attente")).toBeVisible();
     // The operator may stop a plan not read yet.
-    expect(within(b).getByRole("button", { name: "Annuler l’analyse de Plan B — niveau 2.pdf" })).toBeEnabled();
+    expect(within(b).getByRole("button", { name: "Annuler l'analyse de Plan B — niveau 2.pdf" })).toBeEnabled();
   });
 
   // The page's check of the affaire's takeoff follows the analysis a member stops or queues again at once, even when
@@ -87,7 +87,7 @@ describe("TakeoffRequestActivity", () => {
     try {
       cancel.mockResolvedValue(undefined);
       renderActivity(fixtureActivityResponse(fixtureThreePlans()));
-      fireEvent.click(within(units()[1]).getByRole("button", { name: "Annuler l’analyse de Plan B — niveau 2.pdf" }));
+      fireEvent.click(within(units()[1]).getByRole("button", { name: "Annuler l'analyse de Plan B — niveau 2.pdf" }));
       await waitFor(() => expect(wakes).toHaveBeenCalledTimes(1));
       expect(cancel).toHaveBeenCalledWith(fixtureJob("b"));
       cleanup();
@@ -119,7 +119,7 @@ describe("TakeoffRequestActivity", () => {
   it("lists the plans as a table whose gestures read short and are named by their plan, the plans left out with why", () => {
     renderActivity(fixtureActivityResponse({ ...fixtureThreePlans(), plansOmitted: [
       { name: "Plan D — copie.pdf", reason: "identical_copy" }, { name: "Plan E.pdf", reason: "not_selected" }] }));
-    const table = screen.getByRole("table", { name: "Plans de l’analyse" });
+    const table = screen.getByRole("table", { name: "Plans de l'analyse" });
     expect(within(table).getAllByTestId("takeoff-request-unit")).toHaveLength(3);
     const review = within(units()[0]).getByRole("link", { name: "Revoir Plan A — niveau 1.pdf" });
     expect(review).toHaveTextContent(/^Revoir$/);
@@ -163,9 +163,9 @@ describe("TakeoffRequestActivity", () => {
     // On the line of the state it explains, not on a line of its own.
     expect(reason.parentElement).toHaveTextContent(/^Échec/);
     expect(row.querySelector("[title]")?.getAttribute("title") ?? "").not.toMatch(/Le PDF est invalide/);
-    const detail = within(row).getByRole("button", { name: /^Détail de l’état de / });
+    const detail = within(row).getByRole("button", { name: /^Détail de l'état de / });
     expect(detail).toHaveAttribute("aria-expanded", "false");
-    const resume = screen.getByText(/Cette analyse est close\. Préparez une nouvelle analyse depuis l’affaire\./);
+    const resume = screen.getByText(/Cette analyse est close\. Préparez une nouvelle analyse depuis l'affaire\./);
     expect(resume).not.toBeVisible();
     fireEvent.click(detail);
     expect(detail).toHaveAttribute("aria-expanded", "true");
@@ -177,8 +177,8 @@ describe("TakeoffRequestActivity", () => {
       [fixtureUnit("a", 1, { state: "succeeded", reviewable: true })], [fixtureActivityJob("a", { itemCount: 2, canSendItems: true })])));
     const send = screen.getByRole("button", { name: /^Envoyer ce plan au devis : « / });
     expect(send.getAttribute("aria-label")!.startsWith(send.textContent!.trim())).toBe(true);
-    expect(screen.getByRole("region", { name: "Liste des plans de l’analyse" }))
-      .toContainElement(screen.getByRole("table", { name: "Plans de l’analyse" }));
+    expect(screen.getByRole("region", { name: "Liste des plans de l'analyse" }))
+      .toContainElement(screen.getByRole("table", { name: "Plans de l'analyse" }));
   });
 
   it("offers no detail to a failed plan that has nothing more to say than why", () => {
@@ -187,7 +187,7 @@ describe("TakeoffRequestActivity", () => {
       [fixtureActivityJob("a", { errorCode: "TAKEOFF_PDF_CORRUPTED" })],
     )));
     expect(within(units()[0]).getByText("Le PDF est invalide ou protégé.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Détail de l’état de / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Détail de l'état de / })).toBeNull();
   });
 
   it("gives a reader the states and the review, never an action", () => {
@@ -212,7 +212,7 @@ describe("TakeoffRequestActivity", () => {
     locate.focus();
     rerenderWith(fixtureActivityResponse(fixtureThreePlans({ bDone: true }), { signature: "moved" }));
     expect(document.activeElement).toBe(locate);
-    expect(screen.getByTestId("takeoff-request-coverage")).toHaveTextContent("2 plans lus sur 3 · 1 en attente");
+    expect(screen.getByTestId("takeoff-request-coverage")).toHaveTextContent("2 plans lus sur 3 - 1 en attente");
     expect(screen.getByRole("link", { name: "Revoir Plan B — niveau 2.pdf" })).toBeVisible();
   });
 
@@ -226,7 +226,7 @@ describe("TakeoffRequestActivity", () => {
     renderActivity(fixtureActivityResponse(fixtureRequest(
       [fixtureUnit("a", 1, { state: "succeeded", reviewable: true })], [fixtureActivityJob("a", { itemCount: 0 })])));
     expect(screen.getByText("Lu, aucune ligne retenue")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /^Détail de l’état de / }));
+    fireEvent.click(screen.getByRole("button", { name: /^Détail de l'état de / }));
     expect(screen.getByText(/rien à envoyer au devis/)).toBeVisible();
     expect(screen.getByRole("link", { name: /Revoir/ })).toBeVisible();
   });
@@ -237,8 +237,8 @@ describe("TakeoffRequestActivity", () => {
       [fixtureActivityJob("a", { errorCode: "TAKEOFF_PDF_CORRUPTED", resume: { action: "new_analysis", reason: "analysis_closed", availableAt: null } })],
     )));
     expect(screen.getByText("Le PDF est invalide ou protégé.")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /^Détail de l’état de / }));
-    expect(screen.getByText(/Cette analyse est close\. Préparez une nouvelle analyse depuis l’affaire\./)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^Détail de l'état de / }));
+    expect(screen.getByText(/Cette analyse est close\. Préparez une nouvelle analyse depuis l'affaire\./)).toBeVisible();
     expect(screen.queryByRole("link", { name: /Revoir/ })).toBeNull();
   });
 
@@ -252,18 +252,18 @@ describe("TakeoffRequestActivity", () => {
         { planFileId: null, name: "C.pdf", pages: [1] }],
     }));
     expect(units()).toHaveLength(1);
-    expect(screen.getByTestId("takeoff-request-coverage")).toHaveTextContent("Analyse groupée de 3 plans · lue");
+    expect(screen.getByTestId("takeoff-request-coverage")).toHaveTextContent("Analyse groupée de 3 plans - lue");
     // The row is headed by the analysis alone; its plans are listed on a line under it, each with its pages.
     expect(within(units()[0]).getByRole("rowheader")).toHaveTextContent(/^Analyse groupée de 3 plans$/);
-    expect(within(screen.getByRole("list", { name: "Plans de l’analyse groupée" })).getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getByText("· pages 2, 7")).toBeVisible();
+    expect(within(screen.getByRole("list", { name: "Plans de l'analyse groupée" })).getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByText("- pages 2, 7")).toBeVisible();
     expect(screen.getByRole("link", { name: "Ouvrir la revue" })).toBeVisible();
   });
 
   it("offers the gesture the database allows on a request that waits for it, and only then", async () => {
     assume.mockResolvedValue({ ok: true, data: {} });
     const blocked = fixtureRequest(null, [], {
-      reason: { code: "MANDATE_REQUIRED", message: "La confirmation du dossier n’a engagé aucun forfait ChatGPT." },
+      reason: { code: "MANDATE_REQUIRED", message: "La confirmation du dossier n'a engagé aucun forfait ChatGPT." },
       action: { kind: "take_on", label: "Prendre en charge avec mon forfait", mandateRevision: 2 },
     });
     const { onChanged } = renderActivity(fixtureActivityResponse(blocked, { live: false }));
@@ -318,8 +318,8 @@ describe("TakeoffRequestActivity", () => {
 
   it("says so when the request an e-mail names is not visible, and leads back to the latest one", () => {
     const { onShowLatest } = renderActivity(fixtureActivityResponse(null, { view: "request", live: false }), { linked: fixtureJob("f") });
-    expect(screen.getByText("Cette analyse n’est pas visible avec votre profil, ou elle n’existe plus.")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Voir la dernière analyse de l’affaire" }));
+    expect(screen.getByText("Cette analyse n'est pas visible avec votre profil, ou elle n'existe plus.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Voir la dernière analyse de l'affaire" }));
     expect(onShowLatest).toHaveBeenCalled();
   });
 
@@ -347,8 +347,8 @@ describe("TakeoffRequestActivity", () => {
         outcome: "partial", closedAt: "2026-11-20T10:00:00.000Z" })], historyHasOlder: true });
     renderActivity(fixtureActivityResponse(fixtureThreePlans()));
     const older = screen.getByTestId("takeoff-request-history");
-    expect(older).toHaveTextContent("Relance de l’analyse · Terminée en partie");
-    expect(older).toHaveTextContent("1 plan lu sur 2 · 1 en échec");
+    expect(older).toHaveTextContent("Relance de l'analyse - Terminée en partie");
+    expect(older).toHaveTextContent("1 plan lu sur 2 - 1 en échec");
     expect(within(older).getByRole("button", { name: "Plus anciennes" })).toBeVisible();
   });
 

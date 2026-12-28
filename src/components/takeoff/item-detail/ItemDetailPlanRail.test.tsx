@@ -160,7 +160,7 @@ describe("the rail's tools and foot", () => {
     fireEvent.click(tools.getByRole("button", { name: "Zoom avant" }));
     fireEvent.click(tools.getByRole("button", { name: "Zoom arrière" }));
     // The zoom shown, not a fixed « 100 % » (dogfood N67): a press puts the fitted sheet back.
-    const zoom = tools.getByRole("button", { name: "250 % · Rétablir le zoom à 100 %" });
+    const zoom = tools.getByRole("button", { name: "250 % - Rétablir le zoom à 100 %" });
     expect(zoom).toHaveTextContent(/^250 %$/);
     fireEvent.click(zoom);
     fireEvent.click(tools.getByRole("button", { name: "Ajuster" }));
@@ -244,9 +244,9 @@ describe("Unavailable plan tools keep their icons dimmed with reasons", () => {
             shown
             posteHighlight={false}
             handUnavailable={unavailable}
-            countMarksUnavailableReason="Les repères comptés s’appliquent aux postes mesurés en pièces ou unités."
+            countMarksUnavailableReason="Les repères comptés s'appliquent aux postes mesurés en pièces ou unités."
             symbolUnavailableReason="La recherche de symboles identiques nécessite une lecture attestée du plan."
-            posteHighlightReason="La surbrillance du poste s’applique aux postes comptés en pièces ou unités."
+            posteHighlightReason="La surbrillance du poste s'applique aux postes comptés en pièces ou unités."
             onDisabledTool={onDisabledTool}
           />
         )}
@@ -254,16 +254,16 @@ describe("Unavailable plan tools keep their icons dimmed with reasons", () => {
     );
 
     const tools = within(screen.getByRole("toolbar", { name: "Outils du plan" }));
-    const trace = tools.getByRole("button", { name: `Tracer une longueur · ${unavailable.reason}` });
-    const follow = tools.getByRole("button", { name: `Suivre un trait du plan · ${unavailable.reason}` });
+    const trace = tools.getByRole("button", { name: `Tracer une longueur - ${unavailable.reason}` });
+    const follow = tools.getByRole("button", { name: `Suivre un trait du plan - ${unavailable.reason}` });
     const symbols = tools.getByRole("button", {
-      name: "Symboles identiques · La recherche de symboles identiques nécessite une lecture attestée du plan.",
+      name: "Symboles identiques - La recherche de symboles identiques nécessite une lecture attestée du plan.",
     });
     const highlight = tools.getByRole("button", {
-      name: "Surbrillance du poste · La surbrillance du poste s’applique aux postes comptés en pièces ou unités.",
+      name: "Surbrillance du poste - La surbrillance du poste s'applique aux postes comptés en pièces ou unités.",
     });
     const markAdd = tools.getByRole("button", {
-      name: "Ajouter un repère · Les repères comptés s’appliquent aux postes mesurés en pièces ou unités.",
+      name: "Ajouter un repère - Les repères comptés s'appliquent aux postes mesurés en pièces ou unités.",
     });
 
     for (const btn of [trace, follow, symbols, highlight, markAdd]) {
@@ -284,7 +284,7 @@ describe("Unavailable plan tools keep their icons dimmed with reasons", () => {
     fireEvent.keyDown(markAdd, { key: " " });
     expect(onDisabledTool).toHaveBeenNthCalledWith(
       3,
-      "Les repères comptés s’appliquent aux postes mesurés en pièces ou unités.",
+      "Les repères comptés s'appliquent aux postes mesurés en pièces ou unités.",
     );
   });
 
@@ -318,10 +318,10 @@ describe("Unavailable plan tools keep their icons dimmed with reasons", () => {
           <ItemDetailPlanToolbar
             plan={plan}
             posteHighlight={false}
-            handUnavailable={{ measure: null, reason: "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²)." }}
+            handUnavailable={{ measure: null, reason: "Unité « u » : le tracé s'applique aux postes en longueur (m, cm, mm) ou en surface (m²)." }}
             countMarksUnavailableReason="Ce métré a été envoyé en devis : les repères de cet envoi sont en lecture seule."
-            symbolUnavailableReason="La recherche de symboles identiques n’est pas disponible sur cette page."
-            posteHighlightReason="Aucun repère de comptage n’est associé à ce poste sur ce plan."
+            symbolUnavailableReason="La recherche de symboles identiques n'est pas disponible sur cette page."
+            posteHighlightReason="Aucun repère de comptage n'est associé à ce poste sur ce plan."
             onDisabledTool={onDisabledTool}
           />
         )}
@@ -330,15 +330,15 @@ describe("Unavailable plan tools keep their icons dimmed with reasons", () => {
 
     const toolbar = within(screen.getByRole("toolbar", { name: "Outils du plan" }));
     const trace = toolbar.getByRole("button", {
-      name: "Tracer sur le plan · Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).",
+      name: "Tracer sur le plan - Unité « u » : le tracé s'applique aux postes en longueur (m, cm, mm) ou en surface (m²).",
     });
     expect(trace).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(trace);
     expect(onDisabledTool).toHaveBeenCalledWith(
-      "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).",
+      "Unité « u » : le tracé s'applique aux postes en longueur (m, cm, mm) ou en surface (m²).",
     );
     expect(toolbar.getByRole("button", {
-      name: "Ajouter un repère · Ce métré a été envoyé en devis : les repères de cet envoi sont en lecture seule.",
+      name: "Ajouter un repère - Ce métré a été envoyé en devis : les repères de cet envoi sont en lecture seule.",
     })).toHaveAttribute("aria-disabled", "true");
   });
 });

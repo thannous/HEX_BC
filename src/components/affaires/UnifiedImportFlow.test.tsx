@@ -323,13 +323,13 @@ describe("UnifiedImportFlow", () => {
     await advanceToConfirmation(user);
     expect(screen.queryByText(/Reprise du métré/)).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: /Créer le chiffrage/i }));
-    expect(await screen.findByText(/5 quantités importées · 5 prix à compléter/)).toBeVisible();
+    expect(await screen.findByText(/5 quantités importées - 5 prix à compléter/)).toBeVisible();
     expect(screen.getByText(/1 plan au dossier/)).toBeVisible();
     expect(screen.queryByText(/quantité nulle/)).toBeNull();
     const navigate = vi.fn();
     await exit.mock.lastCall?.[0](navigate);
     expect(navigate).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: "Retour à l’affaire" }));
+    await user.click(screen.getByRole("button", { name: "Retour à l'affaire" }));
     expect(complete).toHaveBeenCalledWith(expect.objectContaining({ versionNumber: 2 }));
     await user.click(screen.getByRole("button", { name: "Ouvrir V2" }));
     expect(mockPush).toHaveBeenCalledWith(redirectTo);
@@ -461,7 +461,7 @@ describe("UnifiedImportFlow", () => {
       expect(screen.getByRole("button", { name: /Suivant : Aperçu/i })).toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /Suivant : Aperçu/i }));
-    expect(await screen.findByText("DPGF · Ligne 5 de la feuille (ligne du tableau 3) · détection sémantique"))
+    expect(await screen.findByText("DPGF - Ligne 5 de la feuille (ligne du tableau 3) - détection sémantique"))
       .toBeInTheDocument();
   });
 

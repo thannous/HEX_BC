@@ -29,7 +29,7 @@ const exclusions: Record<string, string> = {
   future: "Pas encore valable", expired: "Date de validité dépassée",
   missing_quantity: "Quantité de référence à préciser", quantity: "Quantité minimale trop élevée",
   unit: "Unité différente", currency: "Devise différente", missing_transport: "Transport à préciser",
-  transport: "Traitement du transport différent", zero_price: "Prix nul exclu · à clarifier",
+  transport: "Traitement du transport différent", zero_price: "Prix nul exclu - à clarifier",
   older_supplier_offer: "Offre plus récente retenue pour ce fournisseur",
 };
 
@@ -48,7 +48,7 @@ function formatOfferPrice(cents: number, currency: string) {
 function offerConditions(offer: { min_quantity: number; unit: string; valid_from: string | null; valid_to: string | null }) {
   const from = offer.valid_from ? `du ${formatDay(offer.valid_from)}` : "début non renseigné";
   const to = offer.valid_to ? ` au ${formatDay(offer.valid_to)}` : ", fin non renseignée";
-  return `Dès ${offer.min_quantity.toLocaleString("fr-FR")} ${displayUnit(offer.unit)} · ${from}${to}`;
+  return `Dès ${offer.min_quantity.toLocaleString("fr-FR")} ${displayUnit(offer.unit)} - ${from}${to}`;
 }
 
 function HistoryEntry({ event }: { event: ReferencePriceHistory["events"][number] }) {
@@ -57,16 +57,16 @@ function HistoryEntry({ event }: { event: ReferencePriceHistory["events"][number
   const validation = event.operation === "average" ? "Moyenne validée" : "Prix manuel validé";
   return (
     <li className="space-y-2 p-4">
-      <p className="font-medium text-foreground">{withdrawal ? "Retrait de la référence" : `${validation} · ${price}`}</p>
+      <p className="font-medium text-foreground">{withdrawal ? "Retrait de la référence" : `${validation} - ${price}`}</p>
       <p className="break-words text-xs text-muted-foreground">
-        {new Date(event.occurred_at).toLocaleString("fr-FR")} · {event.actor_name ?? event.actor_id}
+        {new Date(event.occurred_at).toLocaleString("fr-FR")} - {event.actor_name ?? event.actor_id}
       </p>
       <p className="text-sm text-foreground-secondary">
-        {withdrawal ? `Prix retiré ${price} · ` : ""}
-        {event.quantity === null ? "Quantité inconnue" : `Base ${event.quantity.toLocaleString("fr-FR")} ${displayUnit(event.unit)}`} · {transportLabel(event.transport_mode)}
+        {withdrawal ? `Prix retiré ${price} - ` : ""}
+        {event.quantity === null ? "Quantité inconnue" : `Base ${event.quantity.toLocaleString("fr-FR")} ${displayUnit(event.unit)}`} - {transportLabel(event.transport_mode)}
       </p>
       {event.source_order_date ? <p className="text-sm text-foreground-secondary">Commande du {formatDay(event.source_order_date)}</p> : null}
-      {event.justification ? <p className="whitespace-pre-wrap break-words text-sm">Justification · {event.justification}</p> : null}
+      {event.justification ? <p className="whitespace-pre-wrap break-words text-sm">Justification - {event.justification}</p> : null}
       {event.offers.length > 0 ? (
         <details className="text-sm">
           <summary className="cursor-pointer rounded-tag text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
@@ -75,11 +75,11 @@ function HistoryEntry({ event }: { event: ReferencePriceHistory["events"][number
           <ul className="mt-2 space-y-2 border-l border-border pl-4">
             {event.offers.map((offer) => (
               <li key={offer.id} className="break-words">
-                <span className="font-medium">{offer.supplier_name}{offer.supplier_sku ? ` · ${offer.supplier_sku}` : ""}</span>
+                <span className="font-medium">{offer.supplier_name}{offer.supplier_sku ? ` - ${offer.supplier_sku}` : ""}</span>
                 <span className="block text-xs text-muted-foreground">
                   {formatOfferPrice(offer.unit_price_cents, offer.currency)} / {displayUnit(offer.unit)}
-                  {" · "}{offerConditions(offer)}
-                  {" · "}{transportLabel(offer.transport_mode)} · {offer.exclusion ? exclusions[offer.exclusion] : "Retenue"}
+                  {" - "}{offerConditions(offer)}
+                  {" - "}{transportLabel(offer.transport_mode)} - {offer.exclusion ? exclusions[offer.exclusion] : "Retenue"}
                 </span>
               </li>
             ))}
@@ -237,7 +237,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
         <div>
           <KeyFigureGrid label="Prix de référence et moyenne proposée">
             <KeyFigure
-              label={`Référence actuelle${proposal.offer_count === 0 && proposal.current_price_cents !== null ? " · à actualiser" : ""}`}
+              label={`Référence actuelle${proposal.offer_count === 0 && proposal.current_price_cents !== null ? " - à actualiser" : ""}`}
               value={proposal.current_price_cents === null
                 ? <span className="text-base font-normal text-muted-foreground">Manquante</span>
                 : `${formatEUR(proposal.current_price_cents)} / ${unit}`}
@@ -293,7 +293,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
                   {offer.exclusion === "zero_price" ? <Link
                     className="mt-1 block rounded-tag text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     href={`/dashboard/prices?product_id=${encodeURIComponent(productId)}&supplier_id=${encodeURIComponent(offer.supplier_id)}`}
-                  >Examiner l’offre à corriger</Link> : null}
+                  >Examiner l&apos;offre à corriger</Link> : null}
                 </td>
               </tr>)}</tbody>
             </table>
@@ -317,8 +317,8 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
         </summary>
         {showHistory ? (
           <div className="border-t border-border">
-            {historyLoading ? <LoadingState label="Chargement de l’historique…" className="justify-start p-4" /> : null}
-            {historyError ? <div className="p-4"><Alert variant="danger">Impossible de charger l’historique des prix de référence.</Alert></div> : null}
+            {historyLoading ? <LoadingState label="Chargement de l'historique…" className="justify-start p-4" /> : null}
+            {historyError ? <div className="p-4"><Alert variant="danger">Impossible de charger l&apos;historique des prix de référence.</Alert></div> : null}
             {history?.events.length ? (
               <ol className="divide-y divide-border">
                 {history.events.map((event) => <HistoryEntry key={event.id} event={event} />)}
@@ -339,7 +339,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
             <AlertDialogTitle>Retirer le prix de référence ?</AlertDialogTitle>
             <AlertDialogDescription>
               {withdrawalTarget?.current_price_cents != null ? `Le prix de ${formatEUR(withdrawalTarget.current_price_cents)} / ${displayUnit(withdrawalTarget.unit)} sera retiré. ` : ""}
-              L’article n’aura plus de prix de référence. Les devis existants gardent leurs coûts.
+              L&apos;article n&apos;aura plus de prix de référence. Les devis existants gardent leurs coûts.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

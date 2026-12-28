@@ -42,7 +42,7 @@ export function CadTradeReview({
     <>
       <Disclosure label="Contrôler les murs et les cloisons" open={open} onOpenChange={setOpen}>
         {!metres ? (
-          <p>Précisez l’unité du dessin.</p>
+          <p>Précisez l&apos;unité du dessin.</p>
         ) : (
           result && (
             <>
@@ -74,7 +74,7 @@ export function CadTradeReview({
                   <ul>
                     {result.rows.map((r) => (
                       <li key={r.id}>
-                        {r.label} ·{" "}
+                        {r.label} -{" "}
                         {r.measurement
                           ? <UiText value="{gross} m bruts − {deduction} m = {net} m nets"
                               values={{ gross: formatDecimal(r.measurement.gross, 2), deduction: formatDecimal(r.measurement.deduction, 2), net: formatDecimal(r.measurement.net, 2) }} />

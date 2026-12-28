@@ -141,7 +141,7 @@ export function OverrideCard({
                   .map((entry) =>
                     entry.excerpt ? `${entry.label} : ${entry.excerpt}` : entry.label,
                   )
-                  .join(" · ")
+                  .join(" - ")
               : "Aucune provenance détaillée."}
           </p>
         </div>

@@ -21,7 +21,7 @@ export function OuvrageQuantityInput({ itemId, title, quantity, disabled, onComm
   };
   return <div className="estimate-cell estimate-cell--number" role="gridcell" data-estimate-column="quantity">
     <input className="estimate-input" type="text" inputMode="decimal" value={draft}
-      aria-label={`Quantité de l’ouvrage ${title}`} disabled={disabled || pending} aria-invalid={Boolean(error)}
+      aria-label={`Quantité de l'ouvrage ${title}`} disabled={disabled || pending} aria-invalid={Boolean(error)}
       aria-describedby={error ? `ouvrage-quantity-error-${itemId}` : undefined}
       onChange={event => setDraft(event.target.value)} onBlur={() => void commit()}
       onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { setDraft(String(quantity)); setError(null); } }} />

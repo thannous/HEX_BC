@@ -152,7 +152,7 @@ export function DataPreview({
             {isLoading ? (
               <tr>
                 <td colSpan={columnCount} className="py-8 text-center text-sm text-muted-foreground">
-                  <span role="status">Chargement de l’aperçu…</span>
+                  <span role="status">Chargement de l&apos;aperçu…</span>
                 </td>
               </tr>
             ) : rows.length === 0 ? (
@@ -189,7 +189,7 @@ export function DataPreview({
 
       {duplicates && duplicates.total_groups > 0 && (
         <div className="border-t border-border-subtle px-6 py-2 text-xs text-warning">
-          {plural(duplicates.total_groups, "groupe de doublons détecté", "groupes de doublons détectés")} · {plural(duplicates.total_rows_impacted, "ligne concernée", "lignes concernées")}
+          {plural(duplicates.total_groups, "groupe de doublons détecté", "groupes de doublons détectés")} - {plural(duplicates.total_rows_impacted, "ligne concernée", "lignes concernées")}
         </div>
       )}
     </RegisterCard>

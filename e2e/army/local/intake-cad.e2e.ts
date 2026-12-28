@@ -69,7 +69,7 @@ armyTest("CAD08 sépare un PDF mixte et mesure un réseau continu entre deux feu
     await workbench.getByLabel("Y (%)",{exact:true}).nth(side).fill(String(y));
     await workbench.getByRole("button","Placer le repère",{exact:true}).nth(side).click();
   }
-  await workbench.getByLabel("Échelle de la première feuille · 1 /").fill("100");
+  await workbench.getByLabel("Échelle de la première feuille - 1 /").fill("100");
   await workbench.getByRole("button","Vérifier et assembler").click();
   const surface=workbench.getByRole("region","Réseau assemblé");
   for(const [x,y] of [[10,50],[60,50]]){
@@ -111,7 +111,7 @@ armyTest("CAD06 imports the chosen Dalux plan with its export path, version and 
   await screen.getByLabel("Origine des plans", { exact: true }).selectOption({ label: "Dalux Box" });
   await screen.getByLabel("Fichiers ou archive ZIP", { exact: true }).setInputFiles(archive);
   await screen.getByRole("button", "Utiliser Liste des fichiers.xlsx", { exact: true }).click();
-  await expect(screen.getByText(/Version Dalux 7 · Indice A/)).toBeVisible();
+  await expect(screen.getByText(/Version Dalux 7 - Indice A/)).toBeVisible();
   await expect(screen.getByRole("button", "Importer les plans", { exact: true })).toBeDisabled();
   await screen.getByRole("radio", "DCE/PDF/P101_A.pdf", { exact: true }).check();
   await screen.getByRole("button", "Importer 1 plan", { exact: true }).click();
@@ -142,14 +142,14 @@ armyTest("CAD06 imports the chosen Dalux plan with its export path, version and 
   expect(await originals()).toHaveLength(1);
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${original.id}#intake`);
   await screen.getByRole("button", "Détails de P101_A.pdf", { exact: true }).click();
-  await expect(screen.getByText("Origine déclarée · Dalux Box", { exact: true })).toBeVisible();
-  await expect(screen.getByText("Version Dalux · 7", { exact: true })).toBeVisible();
-  await expect(screen.getByText("Indice de la liste · A", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Origine déclarée - Dalux Box", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Version Dalux - 7", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Indice de la liste - A", { exact: true })).toBeVisible();
   await expect(screen.getByText(/La liste et le cartouche divergent/)).toBeVisible();
   await screen.getByRole("button", "Derniers dépôts identiques", { exact: true }).click();
-  await expect(screen.getByText("Origine déclarée · Dalux Tender", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Origine déclarée - Dalux Tender", { exact: true })).toBeVisible();
   await expect(screen.getByText("Consultation/P101_A.pdf", { exact: true })).toBeVisible();
-  await expect(screen.getByText("Version Dalux · 8", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Version Dalux - 8", { exact: true })).toBeVisible();
   await expect(screen.getByRole("list", "Les 20 derniers dépôts identiques").getByRole("listitem")).toHaveCount(1);
   await recordEvidence(army, "cad-plan-export", { source: "Dalux Box", selected: "DCE/PDF/P101_A.pdf", daluxVersion: "7", drawingRevision: "A", storedOriginals: 1 });
 });
@@ -263,7 +263,7 @@ armyTest("CAD02 reads a DXF of the dossier: layers, quantities and a scaled PDF 
   // The drawing is read in the browser and drawn in the preview of the dossier.
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${original.id}#intake`);
   await expect(screen.getByRole("dialog", "Documents du dossier", { exact: true })).toBeVisible();
-  await expect(screen.getByText("4 calques · 32 m de tracé · 3 blocs", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(screen.getByText("4 calques - 32 m de tracé - 3 blocs", { exact: true })).toBeVisible({ timeout: 60_000 });
   const inked = () => browser.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>(".document-cad-stage-large > canvas") ?? document.querySelector<HTMLCanvasElement>(".document-cad-stage > canvas");
     const pixels = canvas?.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -300,20 +300,20 @@ armyTest("CAD02 reads a DXF of the dossier: layers, quantities and a scaled PDF 
   await screen.getByText("Portes et quincaillerie", { exact: true }).click();
   const doors = screen.getByRole("region", "Portes et quincaillerie", { exact: true });
   await doors.getByLabel("Nomenclature des portes (CSV ou Excel)", { exact: true }).setInputFiles(doorSchedule);
-  await expect(doors.getByText(/^Feuille « Variante » · 1 ligne/)).toBeVisible();
+  await expect(doors.getByText(/^Feuille « Variante » - 1 ligne/)).toBeVisible();
   await doors.getByText("Choisir les feuilles et les colonnes", { exact: true }).click();
   await doors.getByRole("group", "Variante", { exact: true }).getByLabel("Importer cette feuille", { exact: true }).uncheck();
   const groundFloor = doors.getByRole("group", "RDC", { exact: true });
   await groundFloor.getByLabel("Choisir les colonnes à la main", { exact: true }).check();
   await groundFloor.getByLabel("repère", { exact: true }).selectOption({ value: "1" });
-  await doors.getByRole("button", "Appliquer à l’import", { exact: true }).click();
-  await expect(doors.getByText(/^Feuille « RDC » · 1 ligne.*repère « Code de chiffrage »/)).toBeVisible();
-  await expect(doors.getByText(/^Feuille « Variante » · 1 ligne/)).toHaveCount(0);
+  await doors.getByRole("button", "Appliquer à l'import", { exact: true }).click();
+  await expect(doors.getByText(/^Feuille « RDC » - 1 ligne.*repère « Code de chiffrage »/)).toBeVisible();
+  await expect(doors.getByText(/^Feuille « Variante » - 1 ligne/)).toHaveCount(0);
 
   // The plotted PDF joins the dossier at the scale the plan announces.
   await screen.getByRole("button", "Ajouter le tracé PDF au dossier", { exact: true }).click();
   await expect(screen.getByText(`« ${plotName} » est dans le dossier : 1/50 sur une feuille de 260 × 224 mm.`, { exact: true })).toBeVisible({ timeout: 60_000 });
-  await expect(screen.getByText("L’échelle est celle que le plan annonce.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("L'échelle est celle que le plan annonce.", { exact: true })).toBeVisible();
   await expect.poll(async () => (await stored(plotName)).length, { timeout: 60_000 }).toBe(1);
   const [plot] = await stored(plotName);
   expect(plot.mime_type).toBe("application/pdf");
@@ -365,7 +365,7 @@ armyTest("CAD03 converts a DWG of the dossier and reads it: layers, quantities a
   // The server converts the DWG, and the browser reads its DXF like any other.
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${original.id}#intake`);
   await expect(screen.getByRole("dialog", "Documents du dossier", { exact: true })).toBeVisible();
-  await expect(screen.getByText("3 calques · 103,94 m de tracé · 10 blocs", { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(screen.getByText("3 calques - 103,94 m de tracé - 10 blocs", { exact: true })).toBeVisible({ timeout: 120_000 });
   const inked = () => browser.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>(".document-cad-stage-large > canvas") ?? document.querySelector<HTMLCanvasElement>(".document-cad-stage > canvas");
     const pixels = canvas?.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -378,7 +378,7 @@ armyTest("CAD03 converts a DWG of the dossier and reads it: layers, quantities a
 
   await screen.getByRole("button", "Calques et quantités", { exact: true }).click();
   await expect(screen.getByRole("heading", "Quantités lues", { exact: true })).toBeVisible();
-  await expect(screen.getByText("DWG AutoCAD 2018, converti · 3 calques · 103,94 m de tracé · 10 blocs", { exact: true })).toBeVisible();
+  await expect(screen.getByText("DWG AutoCAD 2018, converti - 3 calques - 103,94 m de tracé - 10 blocs", { exact: true })).toBeVisible();
   // The spaces of a French number are not those of the keyboard.
   const totals = () => browser.evaluate(() => Object.fromEntries([...document.querySelectorAll(".document-cad-panel dl > div")]
     .map(row => [row.querySelector("dt")?.textContent ?? "", (row.querySelector("dd")?.textContent ?? "").replace(/\s/g, " ")])));
@@ -410,10 +410,10 @@ armyTest("CAD03 converts a DWG of the dossier and reads it: layers, quantities a
   // The 2000 conversion still approximates the two splines and must report the native names of unread objects.
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${older.id}#intake`);
   await expect(screen.getByRole("dialog", "Documents du dossier", { exact: true })).toBeVisible();
-  await expect(screen.getByText("3 calques · 103,63 m de tracé · 10 blocs", { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(screen.getByText("3 calques - 103,63 m de tracé - 10 blocs", { exact: true })).toBeVisible({ timeout: 120_000 });
   await expect.poll(inked, { timeout: 15_000 }).toBeGreaterThan(200);
   await screen.getByRole("button", "Calques et quantités", { exact: true }).click();
-  await expect(screen.getByText("DWG AutoCAD 2000, converti · 3 calques · 103,63 m de tracé · 10 blocs", { exact: true })).toBeVisible();
+  await expect(screen.getByText("DWG AutoCAD 2000, converti - 3 calques - 103,63 m de tracé - 10 blocs", { exact: true })).toBeVisible();
   expect(await totals()).toEqual({ "Tracé": "103,63 m", "Tracé des blocs": "6 019,55 m", "Contours fermés": "133,6 m²", "Hachures": "0,12 m²", "Blocs posés": "10" });
   await expect(splineApproximation).toBeVisible();
   await screen.getByRole("button", { name: "Objets non lus 14", exact: true }).click();
@@ -502,7 +502,7 @@ armyTest("CAD04 reads a FreeCAD model of the dossier: objects with their dimensi
   // The sketches are read in the browser and drawn in the preview of the dossier, one layer a sketch.
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${original.id}#intake`);
   await expect(screen.getByRole("dialog", "Documents du dossier", { exact: true })).toBeVisible();
-  await expect(screen.getByText("2 calques · 13,57 m de tracé", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(screen.getByText("2 calques - 13,57 m de tracé", { exact: true })).toBeVisible({ timeout: 60_000 });
   const inked = () => browser.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>(".document-cad-stage-large > canvas") ?? document.querySelector<HTMLCanvasElement>(".document-cad-stage > canvas");
     const pixels = canvas?.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -515,7 +515,7 @@ armyTest("CAD04 reads a FreeCAD model of the dossier: objects with their dimensi
 
   await screen.getByRole("button", "Calques et quantités", { exact: true }).click();
   await expect(screen.getByRole("heading", "Quantités lues", { exact: true })).toBeVisible();
-  await expect(screen.getByText(/^Esquisses de la maquette FreeCAD 1\.0 · /)).toBeVisible();
+  await expect(screen.getByText(/^Esquisses de la maquette FreeCAD 1\.0 - /)).toBeVisible();
   const totals = () => browser.evaluate(() => Object.fromEntries([...document.querySelectorAll(".document-cad-panel dl > div")]
     .map(row => [row.querySelector("dt")?.textContent ?? "", row.querySelector("dd")?.textContent ?? ""])));
   expect(await totals()).toEqual({ "Tracé": "13,57 m", "Contours fermés": "0,2 m²" });
@@ -523,7 +523,7 @@ armyTest("CAD04 reads a FreeCAD model of the dossier: objects with their dimensi
   const table = (label: string) => browser.evaluate((name) => [...document.querySelectorAll(`.document-cad-dialog table[aria-label="${name}"] tbody tr`)]
     .map(row => [...row.querySelectorAll("td")].map(cell => (cell.textContent ?? "").replace(/\s/gu, " "))), label);
   expect(await table("Objets par nature")).toEqual([["SketchObject", "2", ""], ["Box", "1", "0,8 m"], ["Pipe Segment", "1", "4,25 m"], ["Wall", "1", ""], ["Wire", "1", ""]]);
-  expect(await table("Objets et dimensions")).toEqual(expect.arrayContaining([["Départ chauffage", "Pipe Segment", "Diamètre 33,7 mm · Longueur 4 250,5 mm"]]));
+  expect(await table("Objets et dimensions")).toEqual(expect.arrayContaining([["Départ chauffage", "Pipe Segment", "Diamètre 33,7 mm - Longueur 4 250,5 mm"]]));
   await expect.poll(inked, { timeout: 15_000 }).toBeGreaterThan(200);
   // The picture is taken once the window has finished opening.
   await expect.poll(() => browser.evaluate(() => getComputedStyle(document.querySelector(".document-cad-dialog") ?? document.body).opacity)).toBe("1");
@@ -537,7 +537,7 @@ armyTest("CAD04 reads a FreeCAD model of the dossier: objects with their dimensi
   // The sketches are plotted to scale like any drawing, and the PDF joins the dossier.
   await screen.getByRole("button", "Ajouter le tracé PDF au dossier", { exact: true }).click();
   await expect(screen.getByText(`« ${plotName} » est dans le dossier : 1/20 sur une feuille de 220 × 210 mm.`, { exact: true })).toBeVisible({ timeout: 60_000 });
-  await expect(screen.getByText("Le plan n’annonce pas d’échelle : c’est la plus grande qui tient sur une feuille A0.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Le plan n'annonce pas d'échelle : c'est la plus grande qui tient sur une feuille A0.", { exact: true })).toBeVisible();
   await expect.poll(async () => (await stored(plotName)).length, { timeout: 60_000 }).toBe(1);
   const [plot] = await stored(plotName);
   expect(plot.mime_type).toBe("application/pdf");
@@ -559,7 +559,7 @@ armyTest("CAD04 reads a FreeCAD model of the dossier: objects with their dimensi
   await screen.getByRole("button", "Objets et dimensions", { exact: true }).click();
   await expect(screen.getByRole("heading", "Objets de la maquette", { exact: true })).toBeVisible();
   expect(await table("Objets par nature")).toEqual([["Box", "1", "0,8 m"], ["Pipe Segment", "1", "4,25 m"], ["Wall", "1", ""], ["Wire", "1", ""]]);
-  expect(await table("Objets et dimensions")).toEqual(expect.arrayContaining([["Mur étanche", "Wall", "Surface horizontale 1,2 m² · Volume 3 m³ · Angle 90°"]]));
+  expect(await table("Objets et dimensions")).toEqual(expect.arrayContaining([["Mur étanche", "Wall", "Surface horizontale 1,2 m² - Volume 3 m³ - Angle 90°"]]));
   await expect.poll(() => browser.evaluate(() => getComputedStyle(document.querySelector(".document-cad-dialog") ?? document.body).opacity)).toBe("1");
   const objects = await app.screenshot("cad04-model-objects");
   await recordEvidence(army, "cad-freecad", { originals: [fileName, plainName], plot: plotName, sheet_mm: [220, 210], scale: "1/20",
@@ -609,7 +609,7 @@ armyTest("CAD05 reads an IFC model of the dossier: 3D view, quantities by class,
   // The model is read in the browser and drawn in the preview of the dossier.
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${original.id}#intake`);
   await expect(screen.getByRole("dialog", "Documents du dossier", { exact: true })).toBeVisible();
-  await expect(screen.getByText("IFC4 · 12 éléments · 2 niveaux", { exact: true })).toBeVisible({ timeout: 90_000 });
+  await expect(screen.getByText("IFC4 - 12 éléments - 2 niveaux", { exact: true })).toBeVisible({ timeout: 90_000 });
   const view = () => browser.locator(".document-cad-stage > canvas").first();
   const triangles = async () => Number(await view().getAttribute("data-triangles") ?? -1);
   // What the view says it drew, then what is on the screen: its picture has pixels that are not its background.
@@ -640,7 +640,7 @@ armyTest("CAD05 reads an IFC model of the dossier: 3D view, quantities by class,
 
   await screen.getByRole("button", "Vue 3D et quantités", { exact: true }).click();
   await expect(screen.getByRole("heading", "Quantités lues", { exact: true })).toBeVisible();
-  await expect(screen.getByText("Écrite par Atelier fictif 1.0 · IFC4 · 12 éléments · 2 niveaux", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Écrite par Atelier fictif 1.0 - IFC4 - 12 éléments - 2 niveaux", { exact: true })).toBeVisible();
   // One view at a time: the large one took the place of the small one.
   await expect(browser.locator(".document-cad-stage > canvas")).toHaveCount(1);
   await expect.poll(triangles, { timeout: 30_000 }).toBe(448);
@@ -663,7 +663,7 @@ armyTest("CAD05 reads an IFC model of the dossier: 3D view, quantities by class,
     ["Appareils sanitaires IfcSanitaryTerminal", "1", ""],
     ["Lavabo:Standard", "1", ""],
     ["Murs IfcWall", "1", "5 m"],
-    ["Sans type Surface 13,14 m² · Volume 2,63 m³", "1", "5 m"],
+    ["Sans type Surface 13,14 m² - Volume 2,63 m³", "1", "5 m"],
   ]);
   expect(await shown()).toBe("12");
   // The picture is taken once the window has finished opening.
@@ -716,7 +716,7 @@ armyTest("CAD05 reads an IFC model of the dossier: 3D view, quantities by class,
   // The same room as Revit 2019 and older write it: the classes are those of IFC2X3, the quantities are the same.
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${older.id}#intake`);
   await expect(screen.getByRole("dialog", "Documents du dossier", { exact: true })).toBeVisible();
-  await expect(screen.getByText("IFC2X3 · 12 éléments · 2 niveaux", { exact: true })).toBeVisible({ timeout: 90_000 });
+  await expect(screen.getByText("IFC2X3 - 12 éléments - 2 niveaux", { exact: true })).toBeVisible({ timeout: 90_000 });
   await expect.poll(triangles, { timeout: 30_000 }).toBe(448);
   await screen.getByRole("button", "Vue 3D et quantités", { exact: true }).click();
   await expect(screen.getByRole("heading", "Quantités lues", { exact: true })).toBeVisible();

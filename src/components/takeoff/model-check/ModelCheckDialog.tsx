@@ -119,7 +119,7 @@ export function ModelCheckDialog({ projectId, loadComparisonAreas, open, onOpenC
       readTakeoff();
     } catch (error) {
       if (request !== fileRead.current) return;
-      setFileError(error instanceof ModelCsvError ? error.message : "Le fichier n’a pas pu être lu comme un CSV.");
+      setFileError(error instanceof ModelCsvError ? error.message : "Le fichier n'a pas pu être lu comme un CSV.");
     }
   };
 
@@ -167,7 +167,7 @@ export function ModelCheckDialog({ projectId, loadComparisonAreas, open, onOpenC
       await navigator.clipboard.writeText(modelCheckTsv(rows, notes));
       setCopied(`${rows.length} ligne${rows.length > 1 ? "s" : ""} copiée${rows.length > 1 ? "s" : ""} : collez-les dans le tableur.`);
     } catch {
-      setCopied("Le navigateur a refusé la copie : utilisez l’export CSV.");
+      setCopied("Le navigateur a refusé la copie : utilisez l'export CSV.");
     }
   };
 
@@ -178,7 +178,7 @@ export function ModelCheckDialog({ projectId, loadComparisonAreas, open, onOpenC
         <DialogHeader>
           <DialogTitle>Comparer à la maquette</DialogTitle>
           <DialogDescription>
-            Comparaison seule, à partir de l’export CSV de la maquette. Le fichier est lu dans ce navigateur, ni envoyé ni enregistré.
+            Comparaison seule, à partir de l&apos;export CSV de la maquette. Le fichier est lu dans ce navigateur, ni envoyé ni enregistré.
           </DialogDescription>
         </DialogHeader>
 
@@ -191,13 +191,13 @@ export function ModelCheckDialog({ projectId, loadComparisonAreas, open, onOpenC
               void chooseFile(file);
             }} />
           <Button variant={model ? "outline" : "primary"} size="sm" onClick={() => fileInput.current?.click()}>
-            {model ? "Charger un autre fichier" : "Choisir l’export CSV de la maquette"}
+            {model ? "Charger un autre fichier" : "Choisir l'export CSV de la maquette"}
           </Button>
           {model && (
             <p className="text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">{model.fileName}</span> · {model.csv.rows.length} ligne
+              <span className="font-medium text-foreground">{model.fileName}</span> - {model.csv.rows.length} ligne
               {model.csv.rows.length > 1 ? "s" : ""} lue{model.csv.rows.length > 1 ? "s" : ""}
-              {model.csv.skipped > 0 && ` · ${model.csv.skipped} ignorée${model.csv.skipped > 1 ? "s" : ""}`}
+              {model.csv.skipped > 0 && ` - ${model.csv.skipped} ignorée${model.csv.skipped > 1 ? "s" : ""}`}
             </p>
           )}
           {model && (
@@ -232,11 +232,11 @@ export function ModelCheckDialog({ projectId, loadComparisonAreas, open, onOpenC
         {model && scope && scoped && <div className="space-y-2">
           {!scope.confirmed ? <p className="text-sm">Confirmez le cadrage du métré pour utiliser ses contours dans la comparaison.</p>
             : registered?.message ? <p role="alert" className="text-sm">{registered.message}</p>
-              : !model.axes ? <p className="text-sm">Longueurs brutes de l’export. Pour comparer dans les contours, importez les axes recalés sur le PDF.</p>
+              : !model.axes ? <p className="text-sm">Longueurs brutes de l&apos;export. Pour comparer dans les contours, importez les axes recalés sur le PDF.</p>
                 : !hasRetainedLengths ? <p className="text-sm">Retenez des longueurs dans la revue du métré pour afficher la comparaison.</p>
                   : <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" checked={sameScope} onChange={(event) => setSameScope(event.target.checked)} />
-                    J’ai vérifié le recalage et le périmètre commun aux longueurs retenues et aux axes importés.
+                    J&apos;ai vérifié le recalage et le périmètre commun aux longueurs retenues et aux axes importés.
                   </label>}
           {hasRetainedLengths && scope.confirmed && <ModelScopeLengths rows={model.csv.rows} net={sameScope ? registered?.rows : undefined} />}
         </div>}
@@ -245,7 +245,7 @@ export function ModelCheckDialog({ projectId, loadComparisonAreas, open, onOpenC
           <>
             <div className="flex flex-wrap items-end gap-4">
               <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">Seuil d’écart (%)</span>
+                <span className="font-medium">Seuil d&apos;écart (%)</span>
                 <Input size="sm" inputMode="decimal" className="w-24" value={threshold} aria-invalid={!thresholdValid || undefined}
                   onValueChange={setThreshold} />
               </label>
@@ -283,7 +283,7 @@ export function ModelCheckDialog({ projectId, loadComparisonAreas, open, onOpenC
                       })} />
                       {network.label}
                       <span className="text-xs text-muted-foreground">
-                        ({network.modelRows} maquette · {network.postes} poste{network.postes > 1 ? "s" : ""})
+                        ({network.modelRows} maquette - {network.postes} poste{network.postes > 1 ? "s" : ""})
                       </span>
                     </label>
                   ))}
@@ -294,7 +294,7 @@ export function ModelCheckDialog({ projectId, loadComparisonAreas, open, onOpenC
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 id="model-check-table-title" className="text-sm font-semibold">
                 {SUMMARY.filter((status) => counts.get(status)).map((status) =>
-                  `${counts.get(status)} ${MODEL_CHECK_STATUS_LABELS[status].toLowerCase()}`).join(" · ") || "Aucune ligne à comparer"}
+                  `${counts.get(status)} ${MODEL_CHECK_STATUS_LABELS[status].toLowerCase()}`).join(" - ") || "Aucune ligne à comparer"}
               </h3>
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" disabled={!rows.length} onClick={exportCsv}>Exporter en CSV</Button>
@@ -335,7 +335,7 @@ const ModelScopeLengths = memo(function ModelScopeLengths({ rows, net }: { rows:
         <thead><tr><th scope="col">Niveau</th><th scope="col">Réseau</th><th scope="col" data-figure>Diamètre (mm)</th><th scope="col" data-figure>Brut (m)</th>
           {net && <><th scope="col" data-figure>Écarté (m)</th><th scope="col" data-figure>Net (m)</th></>}</tr></thead>
         <tbody>{Array.from(totals, ([key, row]) => <tr key={key}>
-          <td>{row.level}</td><td>{row.label}</td><td data-figure>{row.diameter ?? "—"}</td><td data-figure>{QUANTITY_FORMAT.format(row.gross)}</td>
+          <td>{row.level}</td><td>{row.label}</td><td data-figure>{row.diameter ?? "-"}</td><td data-figure>{QUANTITY_FORMAT.format(row.gross)}</td>
           {net && <><td data-figure>{QUANTITY_FORMAT.format(Math.max(0, row.gross - row.net))}</td><td data-figure>{QUANTITY_FORMAT.format(row.net)}</td></>}
         </tr>)}</tbody>
       </table>

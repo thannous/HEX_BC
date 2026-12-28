@@ -255,7 +255,7 @@ export function AppRail({
           <Link href="/dashboard" prefetch={false} className={cn(styles.railItem, styles.brand, styles.narrowOnly)}>
             <span className={styles.brandMark} aria-hidden="true">M</span>
             <span className={styles.wordmark}>MergeOne</span>
-            <span className="sr-only"> — Accueil</span>
+            <span className="sr-only"> - Accueil</span>
           </Link>
           {/* From 64rem the menu button opens the full menu; « Accueil » is the first of the spaces. One name whatever its state,
               holding the wordmark it shows open; aria-expanded says the state. */}
@@ -289,7 +289,7 @@ export function AppRail({
               if (group.comingSoon) {
                 return (
                   <Button variant="ghost" disabled key={group.key} className={styles.railItem}
-                    title={`${group.label} · À venir`}>
+                    title={`${group.label} - À venir`}>
                     {group.icon}
                     <span className={styles.railLabel}>{group.label}<small>À venir</small></span>
                   </Button>

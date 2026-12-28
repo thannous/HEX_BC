@@ -28,7 +28,7 @@ type Ready = Extract<SheetCardPreview["sheets"][number], { status: "ready" }>;
 const price = (n: number, more: Partial<Ready> = {}): Ready => ({ planFileId: id(n), page: 1, status: "ready", pens: 9, leftOut: 0, estimateEuroCents: 34, ceilingEuroCents: 90, lastCardId: null, ...more });
 const priced = (sheets: SheetCardPreview["sheets"], connectionId: string | null = KEY) => api.previewSheetCards.mockResolvedValueOnce({ connectionId, sheets } satisfies SheetCardPreview);
 const refused = (code: keyof typeof SHEET_LOOK_REFUSALS, status = 409) => new TakeoffApiError(SHEET_LOOK_REFUSALS[code], status, null, code);
-const LOST = new TakeoffApiError("La réponse n’est pas arrivée. Réessayez : rien ne sera payé deux fois.", 0, null, null);
+const LOST = new TakeoffApiError("La réponse n'est pas arrivée. Réessayez : rien ne sera payé deux fois.", 0, null, null);
 const euros = (text: string) => text.replaceAll(" €", "\u00a0€");
 
 const cache = { provider: () => new Map(), dedupingInterval: 0 };
@@ -38,7 +38,7 @@ const show = (count: number, takeoffRunning = false) => {
   /** Another screen takes the place of the panel, as after a launch. */
   return { ...shown, leave: () => shown.rerender(<SWRConfig value={cache}><p>Analyse transmise</p></SWRConfig>) };
 };
-const line = () => screen.findByRole("button", { name: /^Fiche de l’IA/ });
+const line = () => screen.findByRole("button", { name: /^Fiche de l'IA/ });
 const press = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
 /** The amount is read, then the button pressed. */
 const ask = async (name = "Demander la fiche") => {
@@ -119,7 +119,7 @@ describe("SheetCardOffer", () => {
     expect(screen.queryByText(/Anthropic/)).toBeNull();
     expect(screen.getByRole("button", { name: "Voir le prix" })).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(box(1));
-    expect(screen.getByText(/Anthropic/)).toHaveTextContent("La demande envoie à Anthropic, qui édite Claude, l’image de la feuille entière, cartouche compris, et tous ses textes, même recouverts ou invisibles. Anthropic les conserve 30 jours aux États-Unis, plus longtemps en cas de signalement.");
+    expect(screen.getByText(/Anthropic/)).toHaveTextContent("La demande envoie à Anthropic, qui édite Claude, l'image de la feuille entière, cartouche compris, et tous ses textes, même recouverts ou invisibles. Anthropic les conserve 30 jours aux États-Unis, plus longtemps en cas de signalement.");
     await press("Voir le prix");
     expect(api.previewSheetCards).toHaveBeenCalledExactlyOnceWith(PROJECT, [{ planFileId: id(1), page: 1 }]);
     expect(await screen.findByText("Environ 0,34 €, 0,90 € au plus.")).toBeVisible();
@@ -294,7 +294,7 @@ describe("SheetCardOffer", () => {
     cleanup();
     api.fetchSheetLooks.mockResolvedValue([look(1, done())]);
     show(1);
-    await userEvent.click(await screen.findByRole("button", { name: /^Fiche de l’IA.*prête$/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Fiche de l'IA.*prête$/ }));
     expect(box(1)).not.toBeChecked();
   });
 
@@ -323,7 +323,7 @@ describe("SheetCardOffer", () => {
     await priceOf(3, 1, 2);
     await ask("Demander les 2 fiches");
     expect(await screen.findByText("Claude regarde la feuille…")).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("Gardez cette page ouverte : la demande n’est pas finie. Un métré lancé avant la fin peut partir sans la fiche.");
+    expect(screen.getByRole("status")).toHaveTextContent("Gardez cette page ouverte : la demande n'est pas finie. Un métré lancé avant la fin peut partir sans la fiche.");
     await act(async () => second.resolve(look(2)));
     expect(screen.getByRole("status")).toHaveTextContent(/^Comptez quelques minutes : vous pouvez quitter cette page/);
   });
@@ -661,9 +661,9 @@ describe("SheetCardOffer", () => {
     api.previewSheetCards.mockReturnValueOnce(server.promise);
     await priceOf(2, 1);
     await userEvent.click(await line());
-    expect(screen.getByRole("button", { name: /^Fiche de l’IA.*calcul du prix$/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Fiche de l'IA.*calcul du prix$/ })).toBeVisible();
     await act(async () => server.resolve({ connectionId: KEY, sheets: [price(1)] }));
-    expect(screen.getByRole("button", { name: /^Fiche de l’IA.*prix prêt$/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Fiche de l'IA.*prix prêt$/ })).toBeVisible();
   });
 
   it("stops at a refusal, says of which sheet, and asks for the price again", async () => {
@@ -682,9 +682,9 @@ describe("SheetCardOffer", () => {
   });
 
   it("says that the price could not be computed", async () => {
-    api.previewSheetCards.mockRejectedValueOnce(new TakeoffApiError("Le prix n’a pas pu être calculé : réessayez.", 0, null, null));
+    api.previewSheetCards.mockRejectedValueOnce(new TakeoffApiError("Le prix n'a pas pu être calculé : réessayez.", 0, null, null));
     await priceOf(2, 1);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Le prix n’a pas pu être calculé : réessayez.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Le prix n'a pas pu être calculé : réessayez.");
     const button = screen.getByRole("button", { name: "Voir le prix" });
     expect(button).toBeEnabled();
     // On the button's line: what is below does not move. Under the line once it is closed.
@@ -747,8 +747,8 @@ describe("SheetCardOffer", () => {
     await userEvent.click(await screen.findByRole("button", { name: /2 prêtes$/ }));
     expect([1, 2, 3].map((n) => sheet(n).textContent)).toEqual([
       euros("Niveau 1Fiche prête (0,31 €)."),
-      euros("Niveau 2Fiche prête (0,31 €). 2 types de traits semblent existants ou d’un autre lot : ils restent en question."),
-      euros("Niveau 3Rien de sûr à proposer (0,28 €). 1 type de trait semble existant ou d’un autre lot : il reste en question."),
+      euros("Niveau 2Fiche prête (0,31 €). 2 types de traits semblent existants ou d'un autre lot : ils restent en question."),
+      euros("Niveau 3Rien de sûr à proposer (0,28 €). 1 type de trait semble existant ou d'un autre lot : il reste en question."),
     ]);
     expect(screen.getByText("Lancez le métré : ce que la fiche propose y sera à part, à vérifier.")).toBeVisible();
     // One more is being asked for: the button's own sentences are enough.
@@ -791,7 +791,7 @@ describe("SheetCardOffer", () => {
   it.each([["one is under way", look(1)], ["one is ready", look(1, done())], ["none was asked", null]])("says that a card is for the next takeoff when one already runs: %s", async (_state, first) => {
     api.fetchSheetLooks.mockResolvedValue(first ? [first] : []);
     show(3, true);
-    await userEvent.click(await screen.findByRole("button", { name: first ? /(en cours|prête)$/ : /^Fiche de l’IA/ }));
+    await userEvent.click(await screen.findByRole("button", { name: first ? /(en cours|prête)$/ : /^Fiche de l'IA/ }));
     if (first?.state !== "sent") expect(screen.queryByText(/prochain métré/)).toBeNull();
     await userEvent.click(box(2));
     expect(await screen.findByText(/La fiche servira au prochain métré : celui en cours a pu partir sans elle\.$/)).toBeVisible();

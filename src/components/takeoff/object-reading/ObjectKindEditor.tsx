@@ -64,7 +64,7 @@ export function ObjectKindEditor({ projectId, jobId, kind, postes, picture, read
                 {/* An example says its kind's name until something is added to it. */}
                 <KeptText label="Précision (facultatif)" value={example.sentence === kind.label ? "" : example.sentence} max={OBJECT_BOOK_LIMITS.sentence} mayBeEmpty readOnly={readOnly}
                   onKeep={(sentence) => onChange(({ label, examples }) => ({ examples: examples.map((entry) => (exampleKey(entry) === key ? { ...entry, sentence: sentence || label } : entry)) }))} />
-                {readOnly ? null : <IconButton label={`Retirer l’exemple ${index + 1}`} size="icon-lg" className="self-end pointer-coarse:size-11" icon={<Trash2 aria-hidden="true" />}
+                {readOnly ? null : <IconButton label={`Retirer l'exemple ${index + 1}`} size="icon-lg" className="self-end pointer-coarse:size-11" icon={<Trash2 aria-hidden="true" />}
                   onClick={() => onChange(({ examples }) => ({ examples: examples.filter((entry) => exampleKey(entry) !== key) }))} />}
               </li>
             );

@@ -52,13 +52,13 @@ export function AssistantConversationHeader({ title, conversations, busy, canSta
         title={title} data-testid="assistant-title">{title}</h2>
       {conversations ? (
         <DropdownMenu onOpenChange={(open) => { if (!open) setConfirming(false); }}>
-          <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Conversations de l’affaire"
+          <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Conversations de l'affaire"
             disabled={busy} className={HEADER_CONTROL} data-testid="assistant-conversations" />}>
             <History aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-72">
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Conversations de l’affaire</DropdownMenuLabel>
+              <DropdownMenuLabel>Conversations de l&apos;affaire</DropdownMenuLabel>
               {conversations.threads.length ? conversations.threads.map((thread) => (
                 <DropdownMenuChoiceItem key={thread.id} checked={thread.id === threadId} onSelect={() => conversations.select(thread.id)}>
                   <span className="truncate">{thread.title}</span>
@@ -90,7 +90,7 @@ export function AssistantConversationHeader({ title, conversations, busy, canSta
           icon={expanded ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />} onClick={() => onExpand(!expanded)}
           className={HEADER_CONTROL} data-testid="assistant-expand" />
       )}
-      <IconButton size="icon" label="Réduire l’assistant" icon={<ChevronDown aria-hidden="true" />} onClick={onCollapse} className={HEADER_CONTROL} />
+      <IconButton size="icon" label="Réduire l'assistant" icon={<ChevronDown aria-hidden="true" />} onClick={onCollapse} className={HEADER_CONTROL} />
     </header>
   );
 }

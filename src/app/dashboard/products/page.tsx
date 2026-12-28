@@ -286,7 +286,7 @@ export default function ProductsPage() {
     ).then((response) => {
       if (cancelled) return;
       const product = response.items.find((item) => item.id === requestedProductId);
-      if (!product) throw new Error("Ce produit est introuvable ou n’est plus accessible.");
+      if (!product) throw new Error("Ce produit est introuvable ou n'est plus accessible.");
       setEditingProduct(product);
       setIsFormOpen(true);
       const next = new URLSearchParams(productReturnQuery);
@@ -294,7 +294,7 @@ export default function ProductsPage() {
       router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
     }).catch((error: unknown) => {
       if (!cancelled) {
-        setFormError(userErrorMessage(error, "Impossible d’ouvrir la fiche produit."));
+        setFormError(userErrorMessage(error, "Impossible d'ouvrir la fiche produit."));
       }
     }).finally(() => {
       if (!cancelled) setIsOpeningProduct(false);
@@ -389,7 +389,7 @@ export default function ProductsPage() {
       const options = await loadEstimateAssemblyOptions();
       setKitEditor({ articles: kitArticles, options });
     } catch (error) {
-      setFormError(userErrorMessage(error, "Impossible d’ouvrir l’éditeur d’ouvrage."));
+      setFormError(userErrorMessage(error, "Impossible d'ouvrir l'éditeur d'ouvrage."));
     } finally {
       setBulkAction(null);
     }
@@ -406,7 +406,7 @@ export default function ProductsPage() {
       setSuccessMessage(`Ouvrage « ${assembly.name} » créé. Brouillon à valider avant utilisation en devis.`);
     } catch (error) {
       // The editor stays open with its lines; the page says why.
-      setFormError(userErrorMessage(error, "Impossible de créer l’ouvrage.", OUTCOME_UNKNOWN_MESSAGE));
+      setFormError(userErrorMessage(error, "Impossible de créer l'ouvrage.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsKitSaving(false);
     }
@@ -432,7 +432,7 @@ export default function ProductsPage() {
       setSelectedIds(new Set());
       await mutate();
     } catch (error) {
-      setFormError(userErrorMessage(error, "L’action n’a pas pu être appliquée aux articles sélectionnés."));
+      setFormError(userErrorMessage(error, "L'action n'a pas pu être appliquée aux articles sélectionnés."));
       if (isEstimateApiError(error) && error.code === CATALOGUE_BULK_INCOMPLETE) {
         setSelectedIds(new Set());
         await mutate().catch(() => undefined);
@@ -695,13 +695,13 @@ export default function ProductsPage() {
       {importBatchFilter ? (
         <div
           role="status"
-          aria-label="Filtre d’import"
+          aria-label="Filtre d'import"
           className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
         >
           <span className="min-w-0 wrap-anywhere">
             {latestTemplateImport?.id === importBatchFilter && latestTemplateImport.source_name
-              ? `Articles de l’import « ${latestTemplateImport.source_name} »`
-              : "Articles d’un import"}
+              ? `Articles de l'import « ${latestTemplateImport.source_name} »`
+              : "Articles d'un import"}
           </span>
           <Button variant="outline" size="sm" onClick={() => updateUrl({ import_batch: null })}>
             Retirer ce filtre

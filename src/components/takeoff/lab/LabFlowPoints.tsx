@@ -16,8 +16,8 @@ export function LabFlowPoints({ reading }: { reading?: FlowReading }) {
       : !points.length ? "Aucune verticale identifiée. Vérifiez le dessin." : null;
   return (
     <Disclosure label="Verticales à vérifier" count={points.length || undefined} contentClassName="text-xs">
-      {reading.vector_overlay && <p className="my-2 text-muted-foreground">Seuls les tracés superposés à l’image sont lus.</p>}
-      {level && <p className="my-2 typo-data">{level.label} · niveau {level.finish} à {formatRatio(level.altitude_m)} m {level.datum}</p>}
+      {reading.vector_overlay && <p className="my-2 text-muted-foreground">Seuls les tracés superposés à l&apos;image sont lus.</p>}
+      {level && <p className="my-2 typo-data">{level.label} - niveau {level.finish} à {formatRatio(level.altitude_m)} m {level.datum}</p>}
       {warning ? <p className="my-2 text-muted-foreground">{warning}</p> : (
         <>
           <p className="my-2 text-muted-foreground">
@@ -29,7 +29,7 @@ export function LabFlowPoints({ reading }: { reading?: FlowReading }) {
                 <span className="typo-data">
                   <span className="mr-1 inline-block size-2 rounded-full border border-border-subtle" style={{ backgroundColor: point.color }} />
                   {directions[point.direction]}
-                  {point.nearby_network && ` · ${point.nearby_network} ${point.nearby_size ?? ""} à proximité`}
+                  {point.nearby_network && ` - ${point.nearby_network} ${point.nearby_size ?? ""} à proximité`}
                 </span>
                 <span className="text-muted-foreground">{formatRatio(point.x_pct)} % de la gauche et {formatRatio(point.y_pct)} % du haut</span>
               </li>

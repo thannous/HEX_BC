@@ -83,13 +83,13 @@ const PAGE_SIZES = [25, 50, 100] as const;
 const FLAG_TYPE_FILTER: MultiSelectFilterConfig = {
   type: "multi-select",
   key: "flag_types",
-  label: "Types d’anomalies",
+  label: "Types d'anomalies",
   placeholder: "Tous les types",
   options: [
     { value: "missing_price", label: "Prix manquant" },
     { value: "missing_quantity", label: "Quantité manquante" },
-    { value: "missing_labor_time", label: "Temps de main-d’œuvre manquant" },
-    { value: "missing_labor_role", label: "Rôle de main-d’œuvre manquant" },
+    { value: "missing_labor_time", label: "Temps de main-d'œuvre manquant" },
+    { value: "missing_labor_role", label: "Rôle de main-d'œuvre manquant" },
     { value: "supplier_price_outdated", label: "Prix fournisseur obsolète" },
     { value: "labor_split_incomplete", label: "Répartition MO incomplète" },
     { value: "price_outlier", label: "Prix atypique" },
@@ -532,11 +532,11 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
 
         {trendData?.avgResolution.length ? (
           <RegisterCard flush title="Temps moyen de résolution">
-            <RegisterTableScroll label="Temps moyen de résolution par type d’anomalie">
+            <RegisterTableScroll label="Temps moyen de résolution par type d'anomalie">
               <table className="register-table" data-register="synthese">
                 <thead>
                   <tr>
-                    <th scope="col">Type d’anomalie</th>
+                    <th scope="col">Type d&apos;anomalie</th>
                     <th scope="col" data-figure>Jours</th>
                   </tr>
                 </thead>

@@ -13,7 +13,7 @@ export function recoveryOf({ jobId, mode, calls, total }: ReadingRecovery): Read
 
 export function recoveryLabel({ calls, total, mode }: ReadingRecovery) {
   if (calls === total) return mode === "list" ? "Reprendre après la lecture des postes" : "Reprendre la consolidation";
-  if (mode !== "automatic") return `Reprendre la mesure · partie ${calls + 1} sur ${total}`;
-  const part = total > 2 ? " · partie " + (Math.floor(calls / 2) + 1) + " sur " + total / 2 : "";
+  if (mode !== "automatic") return `Reprendre la mesure - partie ${calls + 1} sur ${total}`;
+  const part = total > 2 ? " - partie " + (Math.floor(calls / 2) + 1) + " sur " + total / 2 : "";
   return (calls % 2 ? "Reprendre le contrôle" : "Reprendre la mesure") + part;
 }

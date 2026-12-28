@@ -168,14 +168,14 @@ export function TradeLabelSearch({ label, page, result, scan, available, search,
   const status = result ? result.status : scan?.phase === "reading" ? "loading" : null;
   const share = readShare((result ?? scan)?.share ?? 0);
   const said = status === "loading" ? !share ? "Lecture de la page en cours…"
-      : hits.length ? `${found} · lecture ${share}` : `Lecture du scan · ${share}. Quelques minutes, vous pouvez continuer à travailler.`
-    : status === "failed" ? share ? `${hits.length ? found + " · l" : "L"}ecture interrompue à ${share}` : "Lecture impossible. Vérifiez le plan ou réessayez."
-      : status === "ready" ? share ? `${hits.length ? found : "Aucune mention pour l’instant"} · scan lu à ${share}`
-        : hits.length ? `${found} · ${result!.method}` : "Aucune mention sûre. Vérifiez le dessin."
+      : hits.length ? `${found} - lecture ${share}` : `Lecture du scan - ${share}. Quelques minutes, vous pouvez continuer à travailler.`
+    : status === "failed" ? share ? `${hits.length ? found + " - l" : "L"}ecture interrompue à ${share}` : "Lecture impossible. Vérifiez le plan ou réessayez."
+      : status === "ready" ? share ? `${hits.length ? found : "Aucune mention pour l'instant"} - scan lu à ${share}`
+        : hits.length ? `${found} - ${result!.method}` : "Aucune mention sûre. Vérifiez le dessin."
         : share ? `Scan lu à ${share}` : "Recherche aussi les variantes du libellé.";
   return <div className="space-y-2 p-4">
     <div className="flex items-center justify-between gap-2">
-      <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{label} · p. {page}</span>
+      <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{label} - p. {page}</span>
       <div className="flex shrink-0 gap-1">
         {status === "loading" ? <Button size="xs" variant="outline" onClick={stop}>Arrêter</Button>
           : (hits.length > 0 || (status === "ready" && !share)) && <Button size="xs" variant="ghost" onClick={reset}>Effacer</Button>}
@@ -202,7 +202,7 @@ export function TradeLabelSearch({ label, page, result, scan, available, search,
     </ul>}
     {hits.length > 40 && <p className="text-xs text-muted-foreground">40 premières mentions affichées. Parcourez les autres avec les flèches.</p>}
     {result?.status === "ready" && result.method === "Texte PDF" &&
-      <Button size="xs" variant={hits.length ? "ghost" : "outline"} disabled={!available} onClick={() => search(true)}>Lire l’image de la page</Button>}
+      <Button size="xs" variant={hits.length ? "ghost" : "outline"} disabled={!available} onClick={() => search(true)}>Lire l&apos;image de la page</Button>}
     {result && result.status !== "loading" && result.imageOnly && <Button size="xs" variant="ghost" disabled={!available} onClick={() => search()}>Revenir au texte PDF</Button>}
   </div>;
 }

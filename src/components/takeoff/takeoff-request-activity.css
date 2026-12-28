@@ -19,7 +19,7 @@
    one. A usual reason holds on one line on a wide card and wraps rather than being cut on a narrow one, without pushing
    the row's gestures out of view. */
 .takeoff-request-units .takeoff-request-unit-reason { min-inline-size: 0; color: var(--muted-foreground); }
-.takeoff-request-units .takeoff-request-unit-reason::before { content: "·" / ""; margin-inline-end: var(--space-2); }
+.takeoff-request-units .takeoff-request-unit-reason::before { content: "-" / ""; margin-inline-end: var(--space-2); }
 .register-table > tbody > tr > td.takeoff-request-unit-state:has(.takeoff-request-unit-reason) {
   min-inline-size: clamp(10rem, 25cqi, 26rem);
   block-size: auto;

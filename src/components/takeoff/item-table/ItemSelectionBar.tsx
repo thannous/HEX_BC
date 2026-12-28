@@ -32,7 +32,7 @@ export function ItemSelectionBar({ counts, scopeLabel, entries, busy, onClear, o
     <StickyActionBar label="Gestes sur la sélection"
       className="justify-end gap-x-2 px-4 tabular-nums [&>:last-child]:contents [&>[aria-live]]:basis-auto" status={counts.total > 0 ? (
       <span data-testid="poste-selection-count">
-        {[formatItemCount(counts.total, "poste sélectionné", "postes sélectionnés"), scopeLabel].filter(Boolean).join(" · ")}
+        {[formatItemCount(counts.total, "poste sélectionné", "postes sélectionnés"), scopeLabel].filter(Boolean).join(" - ")}
       </span>
     ) : null}>
       {counts.total > 0 ? (

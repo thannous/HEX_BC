@@ -315,7 +315,7 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKi
               ))}
             </div>
             {!box && Object.values(bounds).every(Boolean) &&
-              <p role="status" className="text-sm text-muted-foreground">Les limites doivent former un rectangle à l’intérieur de la page.</p>}
+              <p role="status" className="text-sm text-muted-foreground">Les limites doivent former un rectangle à l&apos;intérieur de la page.</p>}
           </FieldSet>
         </div>
       </div>
@@ -323,7 +323,7 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKi
       {review && (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
           <section aria-label="Original du PDF" className="min-w-0 space-y-2">
-            <h3 className="font-medium">Original · page {review.page}</h3>
+            <h3 className="font-medium">Original - page {review.page}</h3>
             <TabularPdfRegionOriginal canvas={canvas} box={review.box} page={review.page} />
           </section>
           <section className="min-w-0 space-y-2" aria-label="Vérification du tableau">

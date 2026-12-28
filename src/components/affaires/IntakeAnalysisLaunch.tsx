@@ -50,7 +50,7 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
         wakeAnalysisProgress();
         setMessage(result.message ?? "");
       } catch {
-        setMessage("Impossible de lancer l’analyse. Actualisez le dossier et vérifiez votre accès.");
+        setMessage("Impossible de lancer l'analyse. Actualisez le dossier et vérifiez votre accès.");
       }
       await onReload();
     });
@@ -67,7 +67,7 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
         Voir le brief <ChevronRight aria-hidden="true" />
       </Button>}
     </div>}
-    {showLaunchNotices && workspace.launchConnectionUnavailable && <p>Analyse interrompue. La connexion IA choisie au lancement n’est plus disponible.</p>}
+    {showLaunchNotices && workspace.launchConnectionUnavailable && <p>Analyse interrompue. La connexion IA choisie au lancement n&apos;est plus disponible.</p>}
     {showLaunchNotices && workspace.launchBudgetNotice && <p role="status">{workspace.launchBudgetNotice}</p>}
     {message && <p role="status">{message}</p>}
   </section>;

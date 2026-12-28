@@ -26,9 +26,9 @@ export function IntakeDocumentTable({ documents, projectId, onRefresh, canManage
   const hasDriveLinks = documents.some((document) => document.driveSource);
   const counts = new Map<string, number>();
   documents.forEach((document) => counts.set(savedCategory(document), (counts.get(savedCategory(document)) ?? 0) + 1));
-  const fact = `${plural(documents.length, "pièce")} · ${!hasDriveLinks ? "Copies dans l’affaire" : documents.every((document) => document.driveSource) ? "Liens Google Drive" : "Copies et liens Drive"}`;
+  const fact = `${plural(documents.length, "pièce")} - ${!hasDriveLinks ? "Copies dans l'affaire" : documents.every((document) => document.driveSource) ? "Liens Google Drive" : "Copies et liens Drive"}`;
   return <RegisterCard flush title="Dossier documentaire" headingLevel={3} fact={fact}
-    footer={<p className="text-xs text-muted-foreground">{hasDriveLinks ? "Pièces Google Drive : l’affaire garde un lien, le fichier reste dans Drive." : "Les fichiers déposés sont conservés dans l’affaire."}</p>}>
+    footer={<p className="text-xs text-muted-foreground">{hasDriveLinks ? "Pièces Google Drive : l'affaire garde un lien, le fichier reste dans Drive." : "Les fichiers déposés sont conservés dans l'affaire."}</p>}>
     <div className="flex flex-wrap items-center justify-between gap-4 px-6 pb-4">
       <ChoiceChips variant="filter" label="Catégories documentaires" value={filter} onValueChange={setFilter}
         options={[{ value: "all", label: "Tous", count: documents.length },
@@ -53,7 +53,7 @@ export function IntakeDocumentTable({ documents, projectId, onRefresh, canManage
               {document.driveSource?.folderName && <span className="block text-xs text-muted-foreground">{document.driveSource.folderName}</span>}
             </td>
             <td><Badge size="sm" variant={waiting ? "neutral" : toConfirm ? "warning" : "success"}>{waiting ? AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL : document.confidence === 0 && !document.issues.length ? "En cours" : toConfirm ? "À confirmer" : "Classé"}</Badge></td>
-            <td data-figure>{document.sizeBytes === undefined ? "—" : formatFileSize(document.sizeBytes)}</td>
+            <td data-figure>{document.sizeBytes === undefined ? "-" : formatFileSize(document.sizeBytes)}</td>
             <td><Button type="button" variant="ghost" size="icon-sm" aria-label={`Détails de ${document.fileName}`} onClick={() => setOpened(document.documentId)}><ChevronRightIcon aria-hidden="true" /></Button></td>
           </tr>;
         })}</tbody>

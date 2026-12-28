@@ -101,7 +101,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
           {offerClientContactLines(c.project.clientContact).map((line, index) => <p key={`${index}:${line}`}>{offerText(line)}</p>)}
           {!templateA && c.project.reference ? <p>Référence projet : {offerText(c.project.reference)}</p> : null}
         </section>
-        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">{offerText("Informations de l’offre")}</h2>
+        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">{offerText("Informations de l'offre")}</h2>
           {templateA && <OfferEstablishmentDate dateDevis={c.version.dateDevis} />}
           {templateA && c.project.reference && <p>Référence interne : {offerText(c.project.reference)}</p>}
           {compactPreliminary && !input.issuedCopy

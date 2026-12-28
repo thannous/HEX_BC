@@ -132,7 +132,7 @@ export default async function PrintEstimatePage({
       {verified?.valid ? <>
         <p>Émis avec une annexe : imprimez le PDF original pour avoir toutes les pages.</p>
         <EstimatePrintLayoutButton versionId={versionId} revision={version.content_revision} initialLayout={previewLayout.layout} locked />
-      </> : <p>La copie émise ne peut pas être vérifiée. L’impression est indisponible.</p>}
+      </> : <p>La copie émise ne peut pas être vérifiée. L&apos;impression est indisponible.</p>}
     </section>;
   }
   if (usesSaleCoefficients(estimateEngine)) {
@@ -230,7 +230,7 @@ export default async function PrintEstimatePage({
           description={
             <>
               Configuration : {layoutDescription}
-              {version.status === "draft" && version.project_id && <>{" · "}<OfferReferencesLink projectId={version.project_id}
+              {version.status === "draft" && version.project_id && <>{" - "}<OfferReferencesLink projectId={version.project_id}
                 versionId={versionId} number={version.version_number} /></>}
             </>
           }

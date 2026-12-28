@@ -59,12 +59,12 @@ const ComparisonRow = memo(function ComparisonRow({ row }: { row: ModelCheckRow 
       <td role="cell" data-figure>{formatModelGap(row.gap, row.unit)}</td>
       <td role="cell" data-figure
         className={isFlaggedModelRow(row.status) && row.gapPercent !== null ? "font-semibold" : undefined}>
-        {row.gapPercent === null ? "—" : `${formatModelGap(row.gapPercent, "", 1)} %`}
+        {row.gapPercent === null ? "-" : `${formatModelGap(row.gapPercent, "", 1)} %`}
       </td>
       <td role="cell">
         <Badge variant={MODEL_CHECK_STATUS_TONES[row.status]} size="sm">{MODEL_CHECK_STATUS_LABELS[row.status]}</Badge>
       </td>
-      <td role="cell" className="min-w-48 whitespace-normal py-1 text-muted-foreground">{row.postes.join(" · ") || "—"}</td>
+      <td role="cell" className="min-w-48 whitespace-normal py-1 text-muted-foreground">{row.postes.join(" - ") || "-"}</td>
     </tr>
   );
 });

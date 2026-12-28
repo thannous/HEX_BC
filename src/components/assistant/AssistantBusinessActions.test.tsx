@@ -108,7 +108,7 @@ describe("assistant du tableau de bord", () => {
     expect(mocks.run).not.toHaveBeenCalled();
   });
 
-  it.each(["editor", "autosave", "expiry", "version", "line"])("ne quitte pas la page · %s", async reason => {
+  it.each(["editor", "autosave", "expiry", "version", "line"])("ne quitte pas la page - %s", async reason => {
     const blocksNavigation = vi.fn(() => reason === "editor");
     const { send, follow, change } = mount({ round: { versionId: "v0", blocksNavigation } as unknown as State["round"] });
     await send();

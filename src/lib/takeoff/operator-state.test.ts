@@ -176,7 +176,7 @@ describe("describeTakeoffResume", () => {
     expect(describeTakeoffResume({ action: "new_analysis", reason: "legacy_provider", availableAt: null }))
       .toMatch(/^Ce fournisseur IA ne permet plus de relancer cette analyse\./);
     expect(describeTakeoffResume({ action: "none", reason: "read_only", availableAt: null }))
-      .toBe("Ce profil ne peut pas relancer l’analyse. Contactez un ingénieur ou un administrateur.");
+      .toBe("Ce profil ne peut pas relancer l'analyse. Contactez un ingénieur ou un administrateur.");
     expect(describeTakeoffResume({ action: "new_analysis", reason: "launched_by_other", availableAt: null }))
       .toBe("Seule la personne qui a lancé cette analyse peut la démarrer avec son forfait. Préparez une nouvelle analyse avec votre forfait.");
   });

@@ -86,7 +86,7 @@ export function SaveFindsTemplate({ viewerKey, lines, disabled, onSavingChange }
       disclosure.current?.focus();
     } catch {
       setRetry(request);
-      setSaveError("La réponse d’enregistrement n’est pas arrivée. Réessayez pour renvoyer la même demande.");
+      setSaveError("La réponse d'enregistrement n'est pas arrivée. Réessayez pour renvoyer la même demande.");
     } finally {
       submitting.current = false;
       setSaving(false);
@@ -106,7 +106,7 @@ export function SaveFindsTemplate({ viewerKey, lines, disabled, onSavingChange }
           setOpen(true);
           setSaved(null);
           if (!targets && !reading && !retry) void loadTargets();
-        }}>{open ? "Fermer le gabarit" : retry ? "Reprendre l’enregistrement du gabarit" : "Enregistrer en gabarit personnel"}</Button>
+        }}>{open ? "Fermer le gabarit" : retry ? "Reprendre l'enregistrement du gabarit" : "Enregistrer en gabarit personnel"}</Button>
       <section hidden={!open} id={`${id}-details`} aria-labelledby={`${id}-title`} className="space-y-2 rounded-tag border p-4 text-sm">
         <h3 ref={heading} tabIndex={-1} id={`${id}-title`} className="font-medium">Gabarit personnel</h3>
         <p className="text-muted-foreground">{count} article{count !== 1 ? "s" : ""} dans la famille « Articles du Labo ».</p>
@@ -130,7 +130,7 @@ export function SaveFindsTemplate({ viewerKey, lines, disabled, onSavingChange }
         {!retry && !validation.success && <p role="status" className="text-muted-foreground">{validation.error.issues[0]?.message}</p>}
         {saveError && <Alert variant="danger">{saveError}</Alert>}
         <Button type="button" size="sm" disabled={!canSave} onClick={() => void save()}>
-          {saving ? "Enregistrement…" : retry ? "Réessayer l’enregistrement" : "Enregistrer le gabarit"}
+          {saving ? "Enregistrement…" : retry ? "Réessayer l'enregistrement" : "Enregistrer le gabarit"}
         </Button>
       </section>
       {saved && <p role="status" className="text-sm">

@@ -96,19 +96,19 @@ it("describes the price on the microphone, folds into the voice bar, adds each w
   expect(screen.getByRole("status")).toHaveTextContent("Connexion du micro");
   expect(screen.queryByRole("button", { name: "Démarrer la voix" })).not.toBeInTheDocument();
   act(() => update({ ...IDLE_VOICE, status: "listening", startedAt: now - 134_400 }));
-  expect(screen.getByRole("status")).toHaveTextContent("À l’écoute");
+  expect(screen.getByRole("status")).toHaveTextContent("À l'écoute");
   expect(screen.getByText("02:14 / 10:00")).toBeVisible();
   expect(screen.getByText("≈ 0,11 $")).toBeVisible();
   const speaking = {
-    ...IDLE_VOICE, status: "speaking" as const, startedAt: now - 134_400, transcript: "Bonjour.\n\nL’écart est d’environ 2 140 euros HT.",
-    answers: [{ id: "rep-1", text: "L’écart est de 2 140,50 € HT." }], activities: ["Comparaison de deux devis"],
+    ...IDLE_VOICE, status: "speaking" as const, startedAt: now - 134_400, transcript: "Bonjour.\n\nL'écart est d’environ 2 140 euros HT.",
+    answers: [{ id: "rep-1", text: "L'écart est de 2 140,50 € HT." }], activities: ["Comparaison de deux devis"],
   };
   act(() => update(speaking));
   act(() => update({ ...speaking, transcript: speaking.transcript + " Autre chose ?" }));
   expect(onAnswer).toHaveBeenCalledTimes(1);
-  expect(onAnswer).toHaveBeenCalledWith({ id: "rep-1", text: "L’écart est de 2 140,50 € HT.", activities: ["Comparaison de deux devis"] });
+  expect(onAnswer).toHaveBeenCalledWith({ id: "rep-1", text: "L'écart est de 2 140,50 € HT.", activities: ["Comparaison de deux devis"] });
   expect(within(screen.getByRole("list", { name: "Lectures en cours" })).getByText("Comparaison de deux devis")).toBeVisible();
-  expect(screen.getByRole("status")).toHaveTextContent("L’assistant parle");
+  expect(screen.getByRole("status")).toHaveTextContent("L'assistant parle");
   expect(screen.getByText("« L’écart est d’environ 2 140 euros HT. Autre chose ? »")).toBeVisible();
   expect(screen.getByRole("region", { name: "Transcription de la réponse vocale" })).toHaveTextContent("Bonjour. L’écart est d’environ");
   await user.click(screen.getByRole("button", { name: "Arrêter la voix" }));
@@ -134,7 +134,7 @@ it("switches the microphone control and status within the running conversation",
   await user.click(screen.getByRole("button", { name: "Réactiver le micro" }));
   expect(setMicrophoneMuted).toHaveBeenLastCalledWith(false);
   act(() => update({ ...IDLE_VOICE, status: "listening" }));
-  expect(screen.getByRole("status")).toHaveTextContent("À l’écoute");
+  expect(screen.getByRole("status")).toHaveTextContent("À l'écoute");
   expect(stop).not.toHaveBeenCalled();
   expect(connectAssistantVoice).toHaveBeenCalledOnce();
 });
@@ -146,11 +146,11 @@ it("hands each answer the readings made since the previous one", async () => {
   await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
   const first = { ...IDLE_VOICE, status: "speaking" as const, activities: ["Lecture du devis"], answers: [{ id: "a", text: "Première." }] };
   act(() => update(first));
-  act(() => update({ ...first, activities: [...first.activities, "Lecture des lignes du devis", "Lecture d’une pièce"],
+  act(() => update({ ...first, activities: [...first.activities, "Lecture des lignes du devis", "Lecture d'une pièce"],
     answers: [...first.answers, { id: "b", text: "Seconde." }] }));
   expect(onAnswer.mock.calls.map(([answer]) => answer)).toEqual([
     { id: "a", text: "Première.", activities: ["Lecture du devis"] },
-    { id: "b", text: "Seconde.", activities: ["Lecture des lignes du devis", "Lecture d’une pièce"] },
+    { id: "b", text: "Seconde.", activities: ["Lecture des lignes du devis", "Lecture d'une pièce"] },
   ]);
 });
 

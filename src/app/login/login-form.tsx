@@ -91,7 +91,7 @@ function toFrenchAuthError(message: string): string {
 const features = [
   {
     Icon: ReceiptIcon,
-    text: "Chiffrage d’affaires, devis et bons de commande en quelques clics",
+    text: "Chiffrage d'affaires, devis et bons de commande en quelques clics",
   },
   {
     Icon: FileUpIcon,

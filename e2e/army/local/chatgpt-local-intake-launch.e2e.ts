@@ -98,7 +98,7 @@ if (!existsSync(liveProbePath)) test("AUTO05 a running dossier analysis refuses 
     // The server must independently reject even a request from the earlier screen. No plan or payer is submitted.
     const refused = await callServerAction(browser, await serverActionId("confirmAffaireBrief", LOCAL_RUNTIME_ACTIONS),
       { reviewedSections, projectId: ids.projectId, expectedUpdatedAt, plans: [], payerNotice: null });
-    expect(refused).toMatchObject({ ok: false, errorMessage: "Attendez la fin de l’analyse du dossier avant de confirmer." });
+    expect(refused).toMatchObject({ ok: false, errorMessage: "Attendez la fin de l'analyse du dossier avant de confirmer." });
     expect(await readOwnedBrief(ids.projectId)).toMatchObject({ status: "a_confirmer", confirmed_by: null });
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
     await rm(store, { force: true });
@@ -161,7 +161,7 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     await browser.setViewport({ width: 390, height: 844 });
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     const zone = takeoffZone({ screen });
-    await expect(zone.getByText(/La confirmation du dossier n’a engagé aucun forfait ChatGPT/)).toBeVisible(DEV_SERVER_WORK);
+    await expect(zone.getByText(/La confirmation du dossier n'a engagé aucun forfait ChatGPT/)).toBeVisible(DEV_SERVER_WORK);
     await expect(zone.getByRole("button", "Prendre en charge avec mon forfait", { exact: true })).toHaveCount(0);
     await expect(zone.getByRole("button", "Options du métré", { exact: true })).toHaveCount(0);
     expect(await browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -182,7 +182,7 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     await expect(zone.getByText("Terminé", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     // The badge says it ended, once; the zone's sentence says what to do.
     await expect(zone.getByText("Vérifiez les quantités proposées avant de les envoyer au devis.", { exact: true })).toBeVisible();
-    await expect(zone.getByRole("link", "Revoir l’analyse", { exact: true }))
+    await expect(zone.getByRole("link", "Revoir l'analyse", { exact: true }))
       .toHaveAttribute("href", `/dashboard/affaires/${ids.projectId}/takeoff/${automatic!.id}/review`);
 
     // Its options relaunch it as a request on the clicker's subscription, without any version: no draft before the send.
@@ -361,7 +361,7 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
 
     await saveDossierTakeoffFraming(ui);
     // The brief reaches the page by the hub's own reads of the dossier; the member reviews it and confirms.
-    const briefToggle = screen.getByRole("button", /^Brief de l’affaire.*À confirmer/);
+    const briefToggle = screen.getByRole("button", /^Brief de l'affaire.*À confirmer/);
     await expect(briefToggle).toBeVisible(DEV_SERVER_WORK);
     await expect(screen.getByRole("heading", "Pièces du dossier", { exact: true })).toBeVisible();
     await briefToggle.click();
@@ -442,8 +442,8 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     const previousViewport = await browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
     await browser.setViewport({ width: 1440, height: 900 });
     await openPreparationStep(incomplete, "Ce que je veux mesurer");
-    await incomplete.getByRole("button", /^Vérifier · .* · page 1$/).click();
-    const calibration = screen.getByRole("dialog", "Vérifier l’échelle du plan", { exact: true });
+    await incomplete.getByRole("button", /^Vérifier - .* - page 1$/).click();
+    const calibration = screen.getByRole("dialog", "Vérifier l'échelle du plan", { exact: true });
     await calibration.getByRole("button", "Cote connue", { exact: true }).click();
     await expect(calibration.getByRole("button", "Plan de calibration, page 1", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
     await expect.poll(() => browser.evaluate(() => {
@@ -488,9 +488,9 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     const postes = openStepContent(preparation, "Postes à mesurer");
     await postes.getByRole("button", "Proposer depuis les plans", { exact: true }).click();
     await postes.getByRole("button", "Proposer les postes depuis les plans", { exact: true }).click();
-    await expect(postes.getByRole("heading", "Proposition de métré · 5 postes", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(postes.getByRole("heading", "Proposition de métré - 5 postes", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(postes.getByRole("group", "Distribution verticale et gaines techniques", { exact: true })).toContainText("Colonne de ventilation");
-    await expect(postes.getByText(name + " · page 1 · CTA-01 dans le local technique", { exact: true })).toBeVisible();
+    await expect(postes.getByText(name + " - page 1 - CTA-01 dans le local technique", { exact: true })).toBeVisible();
     expect((await revisions()).data).toEqual([]);
     expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
 
@@ -506,7 +506,7 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     // reads only the posts retained.
     await openPreparationStep(preparation, "Vérifier et lancer");
     await expect(preparation.getByRole("region", "Ce que vous lancez", { exact: true }))
-      .toContainText("Proposée depuis les plans · 4 postes", DEV_SERVER_WORK);
+      .toContainText("Proposée depuis les plans - 4 postes", DEV_SERVER_WORK);
     await validateTakeoffPreparation(preparation);
     await expect(launch).toBeEnabled(DEV_SERVER_WORK);
     await launch.click();

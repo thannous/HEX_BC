@@ -207,7 +207,7 @@ export function WorkspaceResizeGrip({
         onCommit(clamp(next, top));
       }}
     >
-      {onReset ? <span id={resettingId} hidden>Entrée ou double appui : revenir à la taille d’origine.</span> : null}
+      {onReset ? <span id={resettingId} hidden>Entrée ou double appui : revenir à la taille d&apos;origine.</span> : null}
     </div>
   );
 }

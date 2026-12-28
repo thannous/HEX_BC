@@ -22,7 +22,7 @@ type Reading = Pick<MaterialRequestWorkbookPreview, "sheet_names" | "sheet_name"
 
 function rowSummary(row: Reading["first_rows"][number]) {
   const texts = row.cells.slice(0, 4).map((cell) => cell.text);
-  return `Ligne ${row.row_number} · ${texts.join(", ")}${row.cells.length > 4 ? ", …" : ""}`;
+  return `Ligne ${row.row_number} - ${texts.join(", ")}${row.cells.length > 4 ? ", …" : ""}`;
 }
 
 /**
@@ -56,7 +56,7 @@ export function MaterialRequestWorkbookColumns({
         </div>
         {preview.first_rows.length > 0 && (
           <div>
-            <label htmlFor={`${id}-header`} className="mb-1 block text-sm font-medium">Ligne d’en-tête</label>
+            <label htmlFor={`${id}-header`} className="mb-1 block text-sm font-medium">Ligne d&apos;en-tête</label>
             <NativeSelect
               id={`${id}-header`}
               value={preview.header_row === null ? "" : String(preview.header_row)}
@@ -82,7 +82,7 @@ export function MaterialRequestWorkbookColumns({
               : "Cet onglet ne contient rien dans ses 50 premières lignes. Choisissez un autre onglet."}
           </AlertDescription></Alert>
           {preview.first_rows.length > 0 && (
-            <div className="max-h-[40dvh] overflow-auto rounded-control border border-border" tabIndex={0} role="region" aria-label="Premières lignes de l’onglet">
+            <div className="max-h-[40dvh] overflow-auto rounded-control border border-border" tabIndex={0} role="region" aria-label="Premières lignes de l'onglet">
               <table className="w-full min-w-max border-collapse text-sm">
                 <tbody>
                   {preview.first_rows.map((row) => (
@@ -135,7 +135,7 @@ export function MaterialRequestWorkbookColumns({
                         <option value="">Aucune</option>
                         {preview.columns.map((column) => (
                           <option key={column.column} value={column.column}>
-                            {column.header ? `${column.column} · ${column.header}` : `Colonne ${column.column} (sans titre)`}
+                            {column.header ? `${column.column} - ${column.header}` : `Colonne ${column.column} (sans titre)`}
                           </option>
                         ))}
                       </NativeSelect>
@@ -148,7 +148,7 @@ export function MaterialRequestWorkbookColumns({
                             disabled={disabled || !letter}
                             onChange={(event) => onSplitDimensionChange(event.currentTarget.checked)}
                           />
-                          Découper la dimension (séparateurs · et ;)
+                          Découper la dimension (séparateurs - et ;)
                         </label>
                       )}
                     </td>

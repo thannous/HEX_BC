@@ -158,7 +158,7 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
         <DialogHeader>
           <DialogTitle>Source du prix</DialogTitle>
           <DialogDescription>
-            {lineLabel}. Le prix de l’ouvrage suit ses lignes ; un prix imposé reste imposé.
+            {lineLabel}. Le prix de l&apos;ouvrage suit ses lignes ; un prix imposé reste imposé.
           </DialogDescription>
         </DialogHeader>
         <form className="flex min-h-0 flex-col gap-4" aria-label={`Source du prix de ${lineLabel}`} noValidate
@@ -171,17 +171,17 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
                 {current && currentExpiredSince ? (
                   <p className="text-warning" data-testid="kit-line-current-tariff-expired">
                     Tarif {current.supplier_name ?? "fournisseur"} expiré le {formatKitTariffDay(currentExpiredSince)}. La ligne
-                    garde son prix jusqu’à un autre choix.
+                    garde son prix jusqu&apos;à un autre choix.
                   </p>
                 ) : null}
                 <fieldset className="flex flex-col gap-2">
                   <legend className="mb-1 font-medium">
-                    Article {sources.product_reference ? `${sources.product_reference} · ` : ""}{sources.product_designation}
+                    Article {sources.product_reference ? `${sources.product_reference} - ` : ""}{sources.product_designation}
                   </legend>
                   <label className="flex items-center gap-2">
                     <input type="radio" name={`${formId}-source`} value="reference" checked={choice === "reference"}
                       onChange={() => setChoice("reference")} />
-                    <span>Prix de référence — {price(sources.reference_price_cents)}</span>
+                    <span>Prix de référence - {price(sources.reference_price_cents)}</span>
                   </label>
                   {warning && <p className="text-xs font-medium text-warning">{warning}</p>}
                   {sources.tariffs.map((tariff) => (
@@ -189,16 +189,16 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
                       <input type="radio" name={`${formId}-source`} value={tariff.supplier_price_id}
                         checked={choice === tariff.supplier_price_id} onChange={() => setChoice(tariff.supplier_price_id)} />
                       <span>
-                        {tariff.supplier_name}{tariff.supplier_reference ? ` · ${tariff.supplier_reference}` : ""} —{" "}
+                        {tariff.supplier_name}{tariff.supplier_reference ? ` - ${tariff.supplier_reference}` : ""} -{" "}
                         {price(tariff.line_price_cents)}
                         <span className="text-muted-foreground">
-                          {" "}(valable jusqu’au {formatKitTariffDay(tariff.validity_end)}{tariff.validity_state === "watch" ? ", à surveiller" : ""})
+                          {" "}(valable jusqu&apos;au {formatKitTariffDay(tariff.validity_end)}{tariff.validity_state === "watch" ? ", à surveiller" : ""})
                         </span>
                       </span>
                     </label>
                   ))}
                   {sources.tariffs.length === 0 ? (
-                    <p className="text-muted-foreground">Aucun tarif fournisseur valable aujourd’hui.</p>
+                    <p className="text-muted-foreground">Aucun tarif fournisseur valable aujourd&apos;hui.</p>
                   ) : null}
                 </fieldset>
               </>

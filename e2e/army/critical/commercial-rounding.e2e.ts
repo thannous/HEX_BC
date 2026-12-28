@@ -126,7 +126,7 @@ armyTest(
     await browser.reload();
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "760,63" });
-    await screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true }).press("ControlOrMeta+s");
+    await screen.getByLabel(`Prix d'achat unitaire HT pour ${title}`, { exact: true }).press("ControlOrMeta+s");
     await expectSavedRounding(ui, ids.versionId, { mode: "down", step: 100, ht: 76000, ttc: 91200 }, army, "created");
     await openSettings(ui, ids.versionId);
     await expect(screen.getByLabel("Arrondi", { exact: true })).toHaveValue("100");
@@ -186,10 +186,10 @@ armyTest(
     await waitForEditorLease(ui);
     await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "761,00" });
     // Explicit save qualifies the exact-multiple boundary; autosave has its own suite.
-    await screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true }).press("ControlOrMeta+s");
+    await screen.getByLabel(`Prix d'achat unitaire HT pour ${title}`, { exact: true }).press("ControlOrMeta+s");
     await expectSavedRounding(ui, ids.versionId, { mode: "down", step: 100, ht: 76100, ttc: 91320 }, army, "exact-multiple");
     await browser.reload();
-    await expect(screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true })).toHaveValue("761");
+    await expect(screen.getByLabel(`Prix d'achat unitaire HT pour ${title}`, { exact: true })).toHaveValue("761");
   },
 );
 

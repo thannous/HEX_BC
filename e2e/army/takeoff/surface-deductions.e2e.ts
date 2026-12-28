@@ -223,13 +223,13 @@ describe("Déductions de surface sur le plan", () => {
     }
     await open(a.jobId);
     await surface.selectOption({ value: old.vectorId });
-    await expect(map).toContainText("Révision A · page 7");
+    await expect(map).toContainText("Révision A - page 7");
     await expect(map.getByRole("button", "Déduire une zone", { exact: true })).toHaveCount(0);
 
     await open(b.jobId);
     await turnTo(7);
     await surface.selectOption({ value: target.vectorId });
-    await expect(map).toContainText("Révision B · page 7");
+    await expect(map).toContainText("Révision B - page 7");
     await addZone(ui, "Trémie", 3.95, 2.5);
     await expectAreas("100", "4", "96");
     await addZone(ui, "Réservation", 5, 3.5);
@@ -251,9 +251,9 @@ describe("Déductions de surface sur le plan", () => {
         focused: Boolean(popup?.contains(document.activeElement)) };
     });
     await expect.poll(reportFocus).toEqual({ workshop: false, inFullscreen: false, focused: true });
-    await expect(report.getByRole("listitem").filter({ hasText: "Trémie" })).toContainText("4 m² dans la surface · 4 m² déduits");
-    await expect(report.getByRole("listitem").filter({ hasText: "Réservation technique" })).toContainText("3 m² dans la surface · 2 m² déduits");
-    await expect(report).toContainText("hors pertes d’achat");
+    await expect(report.getByRole("listitem").filter({ hasText: "Trémie" })).toContainText("4 m² dans la surface - 4 m² déduits");
+    await expect(report.getByRole("listitem").filter({ hasText: "Réservation technique" })).toContainText("3 m² dans la surface - 2 m² déduits");
+    await expect(report).toContainText("hors pertes d'achat");
     await expect.poll(() => browser.evaluate(() => {
       const dialog = document.querySelector('[role="dialog"]');
       return dialog ? getComputedStyle(dialog).opacity : null;
@@ -262,7 +262,7 @@ describe("Déductions de surface sur le plan", () => {
     await report.getByRole("link", "Voir « Réservation technique » sur le plan", { exact: true }).click();
     await expect(planToolbar).toContainText(showsPage(7));
     await expect(surface).toHaveValue(target.vectorId);
-    await expect(map).toContainText("Révision B · page 7");
+    await expect(map).toContainText("Révision B - page 7");
     await expect(selected).toBeVisible();
     const linkedReview = await browser.evaluate(() => window.location.pathname + window.location.search);
     const linkedParams = new URL(linkedReview, app.baseUrl!).searchParams;
@@ -293,7 +293,7 @@ describe("Déductions de surface sur le plan", () => {
     await app.open(linkedReview);
     await expect(planToolbar).toContainText(showsPage(7));
     await expect(surface).toHaveValue(target.vectorId);
-    await expect(map).toContainText("Révision B · page 7");
+    await expect(map).toContainText("Révision B - page 7");
     await expect(selected).toBeVisible();
     await expectAreas("100", "6", "94");
     const savedNet = await querySql(`select surface_deductions ->> 'net_m2' from public.takeoff_item_geometries where takeoff_item_id = ${text(target.vectorId)};`);
@@ -364,7 +364,7 @@ describe("Déductions de surface sur le plan", () => {
     await screen.getByRole("button", "Actions", { exact: true }).click();
     await screen.getByRole("menuitem", "Déductions de surface", { exact: true }).click();
     await expect(surface).toHaveValue(target.vectorId);
-    await expect(map).toContainText("Révision B · page 7");
+    await expect(map).toContainText("Révision B - page 7");
     const nativeWebMcp = process.env.E2E_ARMY_NATIVE_WEBMCP === "1";
     if (nativeWebMcp) {
       await expect.poll(async () => (await browser.webmcp.tools()).map(({ name }) => name)).toContain("proposer_deduction_metre");
@@ -420,7 +420,7 @@ describe("Déductions de surface sur le plan", () => {
     await reportButton.click();
     await report.getByRole("link", "Voir « Local témoin » sur le plan", { exact: true }).click();
     await expect(surface).toHaveValue(neighbor.vectorId);
-    await expect(map).toContainText("Révision B · page 2");
+    await expect(map).toContainText("Révision B - page 2");
     await expect(map.getByRole("button", "Déduire une zone", { exact: true })).toBeVisible();
     await expect(linkMeasure).toHaveCount(0);
     await expect(screen.getByRole("link", "Revenir au poste", { exact: true })).toBeVisible();
@@ -464,11 +464,11 @@ describe("Déductions de surface sur le plan", () => {
     async function prepareAcknowledgement() {
       await returnToPost();
       await retain.click();
-      await expect(retention).toContainText(/Quantité observée · 94 m[²2]/);
+      await expect(retention).toContainText(/Quantité observée - 94 m[²2]/);
       await retention.getByRole("checkbox", /écart à la DPGF/).check();
     }
     const approve = () => retention.getByRole("button", "Retenir cette mesure", { exact: true }).click();
-    const retainedQuantity = screen.getByText(/^Retenu sur ce plan · 94 m[²2]$/);
+    const retainedQuantity = screen.getByText(/^Retenu sur ce plan - 94 m[²2]$/);
     const sending = screen.getByRole("dialog", `Envoyer le plan « ${planB} » au devis`, { exact: true });
     const send = sending.getByRole("button", /^Envoyer \d+ postes? dans /);
     async function prepareSending() {
@@ -503,7 +503,7 @@ describe("Déductions de surface sur le plan", () => {
     // Change the selected revision after the preview has enabled confirmation.
     await switchRevision("left");
     await send.click();
-    await expect(sending.getByText(/Rouvrez l’aperçu puis confirmez de nouveau/).first()).toBeVisible();
+    await expect(sending.getByText(/Rouvrez l'aperçu puis confirmez de nouveau/).first()).toBeVisible();
     expect(await heldPrice()).toEqual(["100.000|500000"]);
     await confirmRevisionB();
     await prepareSending();
@@ -527,7 +527,7 @@ describe("Déductions de surface sur le plan", () => {
     await expect(report).toContainText("Révision à revoir, bilan antérieur");
     expect(await heldPrice()).toEqual(["94.000|470000"]);
     await recordEvidence(army, "surface-deductions", {
-      nativeWebMcp, nativeReload, screenshots: [reportScreenshot, priceScreenshot], fixture: "Sol 10 m × 10 m · révision B p. 7", gross: 100, deducted: 6, net: 94,
+      nativeWebMcp, nativeReload, screenshots: [reportScreenshot, priceScreenshot], fixture: "Sol 10 m × 10 m - révision B p. 7", gross: 100, deducted: 6, net: 94,
       report: [{ reason: "Trémie", inside: 4, deducted: 4 }, { reason: "Réservation technique", inside: 3, deducted: 2 }],
       journeyMs, reportGuardMs, exclusionGuardMs, revisionGuardMs, totalHtCents: 470000, corrected, persistedNet: Number(savedNet[0]), linkedReview, removeReservationThenOpening: [96, 100], removeOpeningThenReservation: [97, 100], target,
     });
@@ -648,13 +648,13 @@ describe("Déductions de surface sur le plan", () => {
       await pricing.getByLabel("Outil", { exact: true }).selectOption({ value: "prix" });
       await pricing.getByLabel("Poste mesuré").selectOption({ value: target.vectorId });
       await expect(pricing.getByLabel("Tracé ou zone")).toContainText("94 m²");
-      await pricing.getByRole("button", "Charger les devis de l’affaire").click();
+      await pricing.getByRole("button", "Charger les devis de l'affaire").click();
       await pricing.getByLabel("Affectation", { exact: true }).selectOption({ value: "deduction" });
       await pricing.getByLabel("Brouillon", { exact: true }).selectOption({ value: quote.version });
       await pricing.getByLabel("Ligne de base liée au tracé").selectOption({ value: quote.line });
       await pricing.getByLabel("Libellé au devis").fill("Sol net fictif");
       await pricing.getByRole("button", "Simuler dans le devis").click();
-      const confirmPrice = pricing.getByRole("button", "Confirmer l’affectation du tracé");
+      const confirmPrice = pricing.getByRole("button", "Confirmer l'affectation du tracé");
       await expect(confirmPrice).toBeVisible();
       expect(await heldPrice()).toEqual(["94.000|470000"]);
       await confirmPrice.click();
@@ -772,14 +772,14 @@ describe("Déductions de surface sur le plan", () => {
     const prepare = ui.getByRole("button", { name: "Confirmer le calage et préparer le report du métré" });
     await compare.click();
     await prepare.click();
-    await expect(ui.getByText("1 contribution reportée · 0 à revoir à la résolution comparée.")).toBeVisible();
-    await expect(ui.getByText("Sol fictif · 94 m2 · Tracé reporté")).toBeVisible();
+    await expect(ui.getByText("1 contribution reportée - 0 à revoir à la résolution comparée.")).toBeVisible();
+    await expect(ui.getByText("Sol fictif - 94 m2 - Tracé reporté")).toBeVisible();
     await ui.keyboard.press("Escape");
     await compare.click();
     await expect(prepare).toBeVisible();
     await querySql(`update public.takeoff_items set is_excluded=true, exclusion_reason='Exclusion du cas témoin' where id=${text(lineId)};`);
     await prepare.click();
-    await expect(ui.getByText("0 contribution reportée · 1 à revoir à la résolution comparée.")).toBeVisible();
+    await expect(ui.getByText("0 contribution reportée - 1 à revoir à la résolution comparée.")).toBeVisible();
     await recordEvidence(army, "PLAN-INDICE-SURFACE", { gross: 100, net: 94, excludedAfterOpening: true });
   });
 
@@ -807,7 +807,7 @@ describe("Déductions de surface sur le plan", () => {
     const add = map.getByRole("button", "Déduire une zone", { exact: true });
     const edit = map.getByRole("button", "Modifier la zone", { exact: true });
     const remove = map.getByRole("button", "Retirer la zone", { exact: true });
-    const warning = "Échelle à revoir · bilan antérieur";
+    const warning = "Échelle à revoir - bilan antérieur";
     const readPage = async () => {
       const result = await apiRequest<{ data: TakeoffVectorReadingResponse }>(browser, "GET", `${api}/vector-pages`);
       expect(result.status).toBe(200);
@@ -837,10 +837,10 @@ describe("Déductions de surface sur le plan", () => {
 
     const control = screen.getByRole("region", "Contrôle de la calibration", { exact: true });
     await control.getByRole("button", "Vérifier une seconde cote", { exact: true }).click();
-    await control.getByRole("checkbox", "Délimiter une zone d’échelle").check();
+    await control.getByRole("checkbox", "Délimiter une zone d'échelle").check();
     const points = [
-      { x: 0.75, y: 0.75, label: "Premier coin de la zone d’échelle" },
-      { x: 11.5, y: 6.5, label: "Coin opposé de la zone d’échelle" },
+      { x: 0.75, y: 0.75, label: "Premier coin de la zone d'échelle" },
+      { x: 11.5, y: 6.5, label: "Coin opposé de la zone d'échelle" },
       { x: 2, y: 5.5, label: "Début de la première cote" }, { x: 6, y: 5.5, label: "Fin de la première cote" },
       // This legacy reading keeps the span of the 4 m reference. The second stroke spans 3.8 m.
       { x: 2, y: 6, label: "Début de la seconde cote" }, { x: 5.8, y: 6, label: "Fin de la seconde cote" },
@@ -871,7 +871,7 @@ describe("Déductions de surface sur le plan", () => {
       zone: { id: zone.id, reason: "Motif refusé", outline: zone.outline },
     });
     expect(refused.status).toBe(409);
-    expect(refused.body.error.message).toBe("L’échelle de cette surface est à revoir.");
+    expect(refused.body.error.message).toBe("L'échelle de cette surface est à revoir.");
 
     await app.open(review);
     await settings.click();

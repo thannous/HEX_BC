@@ -35,7 +35,7 @@ function lookText(look: SheetLookView) {
   const end = look.costEuroCents ? ` (${euros(look.costEuroCents)}).` : ".", held = look.held ?? 0;
   if (look.state === "failed") return SHEET_LOOK_FAILURES[look.failure ?? "FAILED"].replace(/\.$/, end);
   return `${look.named ? "Fiche prête" : "Rien de sûr à proposer"}${end}${
-    held > 1 ? ` ${penTypes(held)} semblent existants ou d’un autre lot : ils restent en question.` : held ? ` ${penTypes(held)} semble existant ou d’un autre lot : il reste en question.` : ""}`;
+    held > 1 ? ` ${penTypes(held)} semblent existants ou d'un autre lot : ils restent en question.` : held ? ` ${penTypes(held)} semble existant ou d'un autre lot : il reste en question.` : ""}`;
 }
 
 /** The last card of the sheet that ended well is not the one its line shows. */
@@ -168,7 +168,7 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
         if (!came || isHidden || !(isRunning(came) || (data && came.id !== seen))) {
           const text = `${offered.length > 1 ? `${name} : ` : ""}${sentence(error)}`, rest = offered.slice(index + 1);
           // Nobody would read it on a line that is gone.
-          if (!isThere.current) toast.error({ title: "Fiche de l’IA : demande arrêtée", description: [text, unaskedText(rest)].filter(Boolean).join(" "), durationMs: GONE_MS });
+          if (!isThere.current) toast.error({ title: "Fiche de l'IA : demande arrêtée", description: [text, unaskedText(rest)].filter(Boolean).join(" "), durationMs: GONE_MS });
           setRefusal({ text, key, seen: came?.id, rest: rest.map((other) => other.key) });
           if (isRefused(error)) {
             setPrices(new Map());
@@ -190,9 +190,9 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
   const isPriceRefused = said !== "" && !refusal?.key && running < sheets.length;
   const waiting = running > 0 || busy === "launch", isNextLaunch = !asked.length && !waiting && ready > 0 && !takeoffRunning, next = "La fiche servira au prochain métré : celui en cours a pu partir sans elle.";
   return (
-    <section ref={section} aria-label="Fiche de l’IA" className="takeoff-sheet-card">
+    <section ref={section} aria-label="Fiche de l'IA" className="takeoff-sheet-card">
       <Disclosure open={open} onOpenChange={setOpen} count={open ? null : summary || null} label={<span className="flex items-center gap-4 font-medium text-primary">
-        <ScanSearch className="size-4" aria-hidden="true" />Fiche de l’IA (facultatif)
+        <ScanSearch className="size-4" aria-hidden="true" />Fiche de l&apos;IA (facultatif)
       </span>} contentClassName="grid gap-4 border-t-0 pt-0 pb-4 text-sm">
         <p>Claude regarde la feuille entière et propose un réseau pour les traits que la lecture laisse en question. La fiche est payée avec votre clé Claude.{sheets.length > MAX_SHEETS && ` ${MAX_SHEETS}\u00a0feuilles au plus à la fois.`}</p>
         <ul ref={list} aria-label="Feuilles" className="takeoff-prep-choices max-h-72 overflow-y-auto">
@@ -218,7 +218,7 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
           <div className="grid empty:hidden *:[grid-area:1/1]">
             {(picked || asked.length > 0) && <div className={cn("grid gap-4", isNextLaunch && "invisible")}>
               {takeoffRunning && !waiting && <p className={cn(!asked.length && "invisible")}>{next}</p>}
-              <p className="takeoff-prep-note">La demande envoie à Anthropic, qui édite Claude, l’image de la feuille entière, cartouche compris, et tous ses textes, même recouverts ou invisibles. Anthropic les conserve 30 jours aux États-Unis, plus longtemps en cas de signalement.</p>
+              <p className="takeoff-prep-note">La demande envoie à Anthropic, qui édite Claude, l&apos;image de la feuille entière, cartouche compris, et tous ses textes, même recouverts ou invisibles. Anthropic les conserve 30 jours aux États-Unis, plus longtemps en cas de signalement.</p>
             </div>}
             {isNextLaunch && <p>Lancez le métré : ce que la fiche propose y sera à part, à vérifier.</p>}
           </div>
@@ -241,7 +241,7 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
       {said && !(isPriceRefused && open) && <p role="alert" className="pb-4 text-sm text-danger"><Said text={said} /></p>}
       <p ref={notice} role="status" tabIndex={-1} className="pb-4 text-sm text-muted-foreground outline-none empty:hidden">
         {/* A request that stopped on its way asks for one more gesture: the page is not one to leave. */}
-        {waiting && `${busy === "launch" ? "Gardez cette page ouverte : la demande n’est pas finie. " : said && refusal?.key ? "" : "Comptez quelques minutes : vous pouvez quitter cette page, mais laissez MergeOne ouvert. "}${takeoffRunning ? next : "Un métré lancé avant la fin peut partir sans la fiche."}`}</p>
+        {waiting && `${busy === "launch" ? "Gardez cette page ouverte : la demande n'est pas finie. " : said && refusal?.key ? "" : "Comptez quelques minutes : vous pouvez quitter cette page, mais laissez MergeOne ouvert. "}${takeoffRunning ? next : "Un métré lancé avant la fin peut partir sans la fiche."}`}</p>
     </section>
   );
 }

@@ -63,7 +63,7 @@ describe("Structure consultable en cours d’analyse", () => {
     const page = render(inbox());
     const field = await screen.findByLabelText("Votre réponse");
     await waitFor(() => expect(field).toHaveFocus());
-    expect(screen.getByText("RDC.pdf · p. 2 · Vestiaires")).toBeVisible();
+    expect(screen.getByText("RDC.pdf - p. 2 - Vestiaires")).toBeVisible();
     const text = "Remplacer le joint du lavabo.";
     fireEvent.change(field, { target: { value: "Conserver l’existant" } });
     const choice = screen.getByRole("combobox", { name: "Dans la structure" });
@@ -100,8 +100,8 @@ describe("Structure consultable en cours d’analyse", () => {
     const page = render(view());
     await click(/^Structure du devis/);
     await click(/^Tout déplier/);
-    expect(screen.getByText("Contrôle interrompu · RDC.pdf · p. 2")).toBeVisible();
-    expect(screen.getByText("Vanne V1 · Unité absente ou invalide")).toBeVisible();
+    expect(screen.getByText("Contrôle interrompu - RDC.pdf - p. 2")).toBeVisible();
+    expect(screen.getByText("Vanne V1 - Unité absente ou invalide")).toBeVisible();
     expect(screen.getByText("Non contrôlé")).toBeVisible();
     expect(screen.queryByText(/plans interrompus/)).toBeNull();
     expect(screen.getByRole("link", { name: "Reprendre le contrôle" })).toHaveAttribute("href",
@@ -121,11 +121,11 @@ describe("Structure consultable en cours d’analyse", () => {
     await click(/^Eau/);
     expect(screen.getByText("Contrôle en attente")).toBeVisible();
     const later = { ...origin, id: "b", label: "Tube PVC", unit: "ml" };
-    answer([{ ...origin, stage: "controlled", note: "Écart au contrôle · 4 u" }, later]);
+    answer([{ ...origin, stage: "controlled", note: "Écart au contrôle - 4 u" }, later]);
     feed.check++;
     page.rerender(view());
     expect(await screen.findByText("Tube PVC")).toBeVisible();
-    expect(screen.getByText("Écart au contrôle · 4 u")).toBeVisible();
+    expect(screen.getByText("Écart au contrôle - 4 u")).toBeVisible();
     expect(screen.getAllByText("Vanne V1")).toHaveLength(1);
     expect(screen.getAllByText("Contrôle en attente")).toHaveLength(1);
     expect(JSON.stringify(sessionStorage)).not.toMatch(/Plomberie|Tube PVC|RDC.pdf|Vanne/);

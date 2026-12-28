@@ -63,11 +63,11 @@ describe("client mail inputs", () => {
 
   it("refuses in words a blank text, an unknown field, a subject on two lines, and a key it does not know", () => {
     const messages = (input: unknown) => clientMailCompanyInputSchema.safeParse(input).error?.issues.map((issue) => issue.message) ?? [];
-    expect(messages({ ...NONE, quote_subject: " " })).toEqual(["L’objet ne peut pas être vide."]);
+    expect(messages({ ...NONE, quote_subject: " " })).toEqual(["L'objet ne peut pas être vide."]);
     expect(messages({ ...NONE, quote_body: "{marge}" })).toEqual([
       "Le corps du message contient un champ inconnu : {marge}. Choisissez un champ de la liste ou retirez les accolades.",
     ]);
-    expect(messages({ ...NONE, preliminary_subject: "a\nb" })).toEqual(["L’objet tient sur une seule ligne."]);
+    expect(messages({ ...NONE, preliminary_subject: "a\nb" })).toEqual(["L'objet tient sur une seule ligne."]);
     expect(clientMailCompanyInputSchema.safeParse({ ...NONE, signature: "x" }).success).toBe(false);
     expect(clientMailPersonalInputSchema.safeParse({ ...NONE, signature: "x", tenant_id: "t" }).success).toBe(false);
     expect(clientMailPersonalInputSchema.safeParse({ ...NONE, signature: "{signature}" }).success).toBe(false);
@@ -93,17 +93,17 @@ describe("clientMailFixes", () => {
 
   it("names each missing value and where the member fills it", () => {
     expect(clientMailFixes(all, base).map((fix) => `${fix.label} → ${fix.href}`)).toEqual([
-      "Civilité de l’interlocuteur → /dashboard/affaires/a1",
-      "Nom de l’interlocuteur → /dashboard/affaires/a1",
-      "Prénom de l’interlocuteur → /dashboard/affaires/a1",
+      "Civilité de l'interlocuteur → /dashboard/affaires/a1",
+      "Nom de l'interlocuteur → /dashboard/affaires/a1",
+      "Prénom de l'interlocuteur → /dashboard/affaires/a1",
       "Client → /dashboard/affaires/a1",
-      "Lot de l’affaire → /dashboard/affaires/a1",
+      "Lot de l'affaire → /dashboard/affaires/a1",
       "Numéro de devis → null",
       "Votre nom → /dashboard/profile",
       "Votre fonction → /dashboard/profile",
       "Votre téléphone → /dashboard/profile",
       "Votre e-mail professionnel → /dashboard/profile",
-      "Nom de l’entreprise → null",
+      "Nom de l'entreprise → null",
     ]);
   });
 
@@ -117,9 +117,9 @@ describe("clientMailFixes", () => {
   it("offers no link for what an issued version froze, nor to someone else's profile", () => {
     const issued = clientMailFixes(all, { ...base, version: { ...base.version, status: "sent" }, issuer: { ...base.issuer, isCaller: false },
       templates: { can_edit_company: true } });
-    expect(issued.filter((fix) => fix.href !== null).map((fix) => fix.label)).toEqual(["Civilité de l’interlocuteur", "Lot de l’affaire"]);
-    expect(issued.map((fix) => fix.label)).toContain("Téléphone de l’émetteur");
+    expect(issued.filter((fix) => fix.href !== null).map((fix) => fix.label)).toEqual(["Civilité de l'interlocuteur", "Lot de l'affaire"]);
+    expect(issued.map((fix) => fix.label)).toContain("Téléphone de l'émetteur");
     expect(clientMailFixes(["téléphone émetteur"], { ...base, issuer: { ...base.issuer, isCaller: false } }))
-      .toEqual([{ field: "téléphone émetteur", label: "Téléphone de l’émetteur", href: null }]);
+      .toEqual([{ field: "téléphone émetteur", label: "Téléphone de l'émetteur", href: null }]);
   });
 });

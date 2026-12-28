@@ -55,13 +55,13 @@ export function MeasureRetention({
   const selectedCount = intent?.useCount ? offeredCount : undefined;
   const selected = selectedCount ?? review;
   const requirements = [
-    { key: "gap_checked", needed: selected.gap_required, text: "J’ai vérifié l’écart à la DPGF." },
-    { key: "rules_checked", needed: selected.rules_required, text: "J’ai vérifié les justifications des contrôles en échec." },
-    { key: "proof_checked", needed: selected.proof_required, text: "J’ai vérifié la preuve de la mesure." },
+    { key: "gap_checked", needed: selected.gap_required, text: "J'ai vérifié l'écart à la DPGF." },
+    { key: "rules_checked", needed: selected.rules_required, text: "J'ai vérifié les justifications des contrôles en échec." },
+    { key: "proof_checked", needed: selected.proof_required, text: "J'ai vérifié la preuve de la mesure." },
   ] as const;
   const ready = (intent?.useCount ? Boolean(selectedCount) : !review.reason) && requirements.every(({ key, needed }) => !needed || checks[key]);
   const actionable = canReview && (review.reason === null || review.reason === "justification_required");
-  const location = (page: number | null) => page === null ? "" : ` · page ${page}`;
+  const location = (page: number | null) => page === null ? "" : ` - page ${page}`;
   const links = review.rows.filter(row => row.needs_justification && row.id).map(row => {
     const href = takeoffReviewHref({ projectId, jobId, targeted: true, line: row.id! });
     const params = new URLSearchParams({ reponse: review.answer_id, contribution: row.id! });
@@ -73,20 +73,20 @@ export function MeasureRetention({
     && sameTakeoffDpgfUnit(selected.unit, review.expected_unit)
     ? describeDpgfGapBetween(selected.quantity, review.reference, review.expected_unit) : amount(selected.gap, selected.unit);
   const facts = <div className="space-y-2">
-    <p>Quantité observée · {amount(review.quantity)}</p>
-    {selectedCount && <><p>Comptage vérifié · {amount(selectedCount.quantity, selectedCount.unit)}</p>
-      <p>Pages avec repères retenus · {selectedCount.pages.join(", ")}</p></>}
-    <p>Référence DPGF · {amount(review.reference, review.expected_unit)}</p>
-    {gapText && <p>Écart à la DPGF · {gapText}</p>}
+    <p>Quantité observée - {amount(review.quantity)}</p>
+    {selectedCount && <><p>Comptage vérifié - {amount(selectedCount.quantity, selectedCount.unit)}</p>
+      <p>Pages avec repères retenus - {selectedCount.pages.join(", ")}</p></>}
+    <p>Référence DPGF - {amount(review.reference, review.expected_unit)}</p>
+    {gapText && <p>Écart à la DPGF - {gapText}</p>}
     {selected.proof_required && <p>Confiance sous le seuil qui demande de vérifier la preuve.</p>}
     {review.rows.map(row => <div key={row.observation_id}>
       <p className="font-medium">Contribution{location(row.page)}</p>
-      <p>Quantité de la contribution · {amount(row.quantity, row.unit)}</p>
-      {row.evidence && <p>Preuve · {row.evidence}</p>}
-      {row.confidence !== null && <p>Confiance · {CONFIDENCE_LEVEL_LABELS[quantityConfidence(row.confidence, row.failures)].toLowerCase()}</p>}
+      <p>Quantité de la contribution - {amount(row.quantity, row.unit)}</p>
+      {row.evidence && <p>Preuve - {row.evidence}</p>}
+      {row.confidence !== null && <p>Confiance - {CONFIDENCE_LEVEL_LABELS[quantityConfidence(row.confidence, row.failures)].toLowerCase()}</p>}
       {row.low_confidence && <p>La preuve de cette contribution doit être vérifiée.</p>}
-      {row.failures.map((failure, index) => <p key={index}>Contrôle en échec · {failure}</p>)}
-      {row.justification.length > 0 && <p>Justification de {row.author ?? "l’auteur"} · {row.justification.join(" · ")}</p>}
+      {row.failures.map((failure, index) => <p key={index}>Contrôle en échec - {failure}</p>)}
+      {row.justification.length > 0 && <p>Justification de {row.author ?? "l'auteur"} - {row.justification.join(" - ")}</p>}
     </div>)}
   </div>;
   function open(useCount: boolean) {
@@ -120,13 +120,13 @@ export function MeasureRetention({
   }
   return <div className="space-y-2">
     {expired && <><p role="status">Les éléments sur lesquels vous aviez retenu cette mesure ont changé. Vérifiez la mesure à nouveau.</p>{facts}</>}
-    {review.retained && <p>Retenu sur ce plan · {amount(review.retained.quantity, review.retained.unit)}</p>}
+    {review.retained && <p>Retenu sur ce plan - {amount(review.retained.quantity, review.retained.unit)}</p>}
     {review.reason && !settledAcceptance && !offeredCount && <p>{measureRefusals[review.reason]}</p>}
     {canReview && review.reason === "justification_required" && links}
     {actionable && <>
       <Button variant="outline" size="sm" onClick={() => open(false)}>Retenir cette mesure</Button>
       {canValidate && <p className="text-xs text-muted-foreground">
-        L’envoi au devis reste séparé.
+        L&apos;envoi au devis reste séparé.
       </p>}
     </>}
     {offeredCount && <Button variant="outline" size="sm" onClick={() => open(true)}>
@@ -135,7 +135,7 @@ export function MeasureRetention({
     {!intent && error && <p role="alert">{error}</p>}
     {intent && <Dialog open onOpenChange={open => { if (!open && !busy) setIntent(null); }}>
       <DialogContent data-agent-confirm="Le métreur vérifie et confirme la mesure" data-assistant-retention={review.revision}>
-        <DialogHeader><DialogTitle>Retenir cette mesure</DialogTitle><DialogDescription>{label} · {planName}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Retenir cette mesure</DialogTitle><DialogDescription>{label} - {planName}</DialogDescription></DialogHeader>
         {facts}
         {review.reason && !selectedCount && <p>{measureRefusals[review.reason]}</p>}
         {links}

@@ -30,7 +30,7 @@ function documentRole(document?: DossierDocument): { role: string; view?: Drawin
   const kind = manual ? view.kind : mixed ? "mixte"
     : drawingPurpose({ document_name: document.fileName, drawing_view: view }, 1);
   const role = planRoles[kind ?? "autre"];
-  return { role: document.extractedMetadata.drawingPartial ? role + " · lecture partielle" : role, view: kind ?? "autre" };
+  return { role: document.extractedMetadata.drawingPartial ? role + " - lecture partielle" : role, view: kind ?? "autre" };
 }
 
 type LotEvidence =

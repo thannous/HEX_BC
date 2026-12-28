@@ -254,7 +254,7 @@ describe("WorkspacePanel", () => {
     const user = userEvent.setup();
     const set = vi.fn();
     const control = (choice: boolean) => ({ choice, frameFolded: false, usedAt: () => 0, use: () => undefined, set, frame: () => undefined });
-    const reason = "Indisponible pendant le suivi d’une conduite.";
+    const reason = "Indisponible pendant le suivi d'une conduite.";
     const { rerender } = render(<>
       <WorkspacePanel title="Réglages" control={control(true)} locked={reason}>réglages</WorkspacePanel>
       <WorkspacePanel title="Postes" control={control(false)} locked={reason}>postes</WorkspacePanel>
@@ -422,7 +422,7 @@ describe("Workspace slots of the register kit", () => {
 
     await user.click(screen.getByRole("button", { name: "Postes mesurés" }));
     expect(screen.queryByRole("button", { name: "Valider 48,60 ml" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Eau froide · PER 16" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eau froide - PER 16" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Postes mesurés" }));
     expect(screen.getByRole("button", { name: "Valider 48,60 ml" })).toBeVisible();

@@ -50,10 +50,10 @@ export function LabStateStrip() {
         </TooltipContent>
       </Tooltip>
       <Badge variant={chatgptReady ? "info" : "neutral"}>
-        {chatgptReady ? `ChatGPT · profil ${state.chatgpt.model}` : "ChatGPT non prêt"}
+        {chatgptReady ? `ChatGPT - profil ${state.chatgpt.model}` : "ChatGPT non prêt"}
       </Badge>
       <Badge variant={state.api_key.status === "saved" ? "info" : "neutral"}>
-        {state.api_key.status === "saved" ? `Clé API OpenAI · •••• ${state.api_key.suffix}`
+        {state.api_key.status === "saved" ? `Clé API OpenAI - •••• ${state.api_key.suffix}`
           : state.api_key.status === "unavailable" ? "Clé API : indisponible sur cette installation" : "Clé API : aucune clé enregistrée"}
       </Badge>
     </WorkspaceStrip>

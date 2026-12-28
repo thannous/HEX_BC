@@ -49,7 +49,7 @@ export function RiskRadarSummary({
         <h3 id="dpgf-summary-title">Rapprochement et risques</h3>
         {riskRadar?.project ? (
           <Badge variant={RISK_SEVERITY_VARIANT[riskRadar.project.severity]}>
-            {RISK_SEVERITY_LABELS[riskRadar.project.severity]} · {riskRadar.project.score}/100
+            {RISK_SEVERITY_LABELS[riskRadar.project.severity]} - {riskRadar.project.score}/100
           </Badge>
         ) : null}
       </header>
@@ -81,7 +81,7 @@ export function RiskRadarSummary({
               <DefinitionList
                 items={[
                   // The card's own badge says the project's score when it has one.
-                  ...(riskRadar.project ? [] : [{ term: "Score de l’affaire", value: `${riskRadar.summary.project_score}/100` }]),
+                  ...(riskRadar.project ? [] : [{ term: "Score de l'affaire", value: `${riskRadar.summary.project_score}/100` }]),
                   { term: "À traiter", value: riskRadar.summary.to_process_count, tone: attention(riskRadar.summary.to_process_count, "warning") },
                   { term: "Assumés", value: riskRadar.summary.assumed_count },
                   { term: "Critiques", value: riskRadar.summary.critical_count, tone: attention(riskRadar.summary.critical_count, "danger") },
@@ -93,7 +93,7 @@ export function RiskRadarSummary({
                 ]}
               />
               {riskRadar.summary.top_causes.length > 0 ? (
-                <p className="review-note">Causes dominantes : {riskRadar.summary.top_causes.join(" · ")}</p>
+                <p className="review-note">Causes dominantes : {riskRadar.summary.top_causes.join(" - ")}</p>
               ) : null}
             </>
           ) : null}
@@ -116,8 +116,8 @@ export function RiskRadarSummary({
                   <Badge variant={RISK_SEVERITY_VARIANT[item.severity]} size="sm">{RISK_SEVERITY_LABELS[item.severity]}</Badge>
                 </div>
                 <p className="review-note">
-                  {item.cause_label} · <span className="typo-data">{item.risk_score}/100</span>
-                  {item.reason_labels[0] ? ` · ${item.reason_labels[0]}` : ""}
+                  {item.cause_label} - <span className="typo-data">{item.risk_score}/100</span>
+                  {item.reason_labels[0] ? ` - ${item.reason_labels[0]}` : ""}
                 </p>
                 <div className="review-actions mt-1">
                   {item.line_id ? (

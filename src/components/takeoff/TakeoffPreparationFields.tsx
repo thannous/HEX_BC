@@ -36,8 +36,8 @@ export function sourceRole(source: TakeoffPreparation["sources"][number]) {
 
 /** Under a reservation the reader of plans is not told (`planReadingReservationReach`), why. */
 export const RESERVATION_NOT_TOLD: Record<Exclude<PlanReadingReservationReach, "told">, string> = {
-  piece_not_read: "Non transmise, réponse comprise : sa pièce (DPGF ou annexe) n’est pas lue.",
-  piece_missing: "Non transmise, réponse comprise : sa pièce n’est plus dans la préparation.",
+  piece_not_read: "Non transmise, réponse comprise : sa pièce (DPGF ou annexe) n'est pas lue.",
+  piece_missing: "Non transmise, réponse comprise : sa pièce n'est plus dans la préparation.",
   content_withheld: "Non transmise, réponse comprise : elle porte une quantité, un prix ou un nombre du CCTP.",
 };
 
@@ -149,7 +149,7 @@ export function isPreparationSourceOutOfDossier(draft: TakeoffPreparation, sourc
 
 export function SourceOutOfDossier({ source, onRemove }: { source: TakeoffPreparation["sources"][number]; onRemove: () => void }) {
   return <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-    <p>{source.document_id.startsWith("upload:") ? "Fichier téléversé indisponible dans le dossier." : "Cette pièce n’est plus dans le dossier."}</p>
+    <p>{source.document_id.startsWith("upload:") ? "Fichier téléversé indisponible dans le dossier." : "Cette pièce n'est plus dans le dossier."}</p>
     <button type="button" className="font-medium text-primary underline" aria-label={`Retirer ${source.document_name} de la préparation`} onClick={onRemove}>Retirer de la préparation</button>
   </div>;
 }
@@ -160,10 +160,10 @@ export function RevisionReadingChoice({ source, onChange }: {
   onChange: (patch: Partial<TakeoffPreparation["sources"][number]>) => void;
 }) {
   return <div className="space-y-1 rounded-control border border-warning p-2 text-sm">
-    <p>Le cartouche indique l’indice {source.plan_identity?.revision}, la préparation retient l’indice {source.revision}.</p>
+    <p>Le cartouche indique l&apos;indice {source.plan_identity?.revision}, la préparation retient l&apos;indice {source.revision}.</p>
     <div className="flex flex-wrap gap-4">
-      <button type="button" className="font-medium text-primary underline" onClick={() => onChange({ revision_reading_settled: source.plan_identity?.revision ?? undefined })}>Garder l’indice {source.revision}</button>
-      <button type="button" className="font-medium text-primary underline" onClick={() => onChange({ revision: source.plan_identity?.revision ?? null, revision_reading_settled: source.plan_identity?.revision ?? undefined })}>Retenir l’indice {source.plan_identity?.revision}</button>
+      <button type="button" className="font-medium text-primary underline" onClick={() => onChange({ revision_reading_settled: source.plan_identity?.revision ?? undefined })}>Garder l&apos;indice {source.revision}</button>
+      <button type="button" className="font-medium text-primary underline" onClick={() => onChange({ revision: source.plan_identity?.revision ?? null, revision_reading_settled: source.plan_identity?.revision ?? undefined })}>Retenir l&apos;indice {source.plan_identity?.revision}</button>
     </div>
   </div>;
 }
@@ -204,7 +204,7 @@ export function PlanRevisionChoices({ draft, onChange, projectId }: { draft: Tak
     return <fieldset key={`${left.document_id}:${right.document_id}`} className="space-y-4 rounded-control border border-warning p-4">
       <legend className="px-1 text-sm font-semibold">Quelle version retenir ?</legend>
       {[left, right].map((source) => <div key={source.document_id} className="space-y-1 text-sm">
-        <p>{source.document_name}{source.revision ? ` · indice ${source.revision}` : " · indice inconnu"}</p>
+        <p>{source.document_name}{source.revision ? ` - indice ${source.revision}` : " - indice inconnu"}</p>
         <TakeoffPreparationSourcePreview projectId={projectId} documentId={source.document_id} name={source.document_name} page={source.pages[0]} />
         <button type="button" aria-pressed={previous === (source === left ? "left" : "right")} className="font-medium text-primary underline" onClick={() => chooseRevision(left, right, source === left ? "left" : "right")}>Retenir {source.document_name}</button>
       </div>)}
@@ -269,6 +269,6 @@ export function ScopeFilterFields({ scope, onChange }: { scope: TakeoffPreparati
 /** A preparation made for an estimate version, opened where the analysis has no version until its send. */
 export function AnalysisOnlyDestinationNotice({ draft, onChange }: { draft: TakeoffPreparation; onChange: (draft: TakeoffPreparation) => void }) {
   return <Alert variant="warning" action={<Button type="button" size="sm" variant="outline" onClick={() => onChange({ ...draft, destination: { ...draft.destination, kind: "analysis_only", estimate_version_id: null, confirmed: false } })}>Analyser sans devis</Button>}>
-    Préparation faite pour une version de devis. Cette version se choisit désormais à l’envoi des quantités.
+    Préparation faite pour une version de devis. Cette version se choisit désormais à l&apos;envoi des quantités.
   </Alert>;
 }

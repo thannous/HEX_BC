@@ -120,7 +120,7 @@ const supplierPreviews = () => posted("/api/catalogue/workbook-import/supplier-r
 const suggestions = () => posted(SUGGESTIONS).map((call) => call.body!);
 
 async function showWorkbookPreview(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
+  await user.click(await screen.findByRole("button", { name: "Afficher l'aperçu" }));
 }
 
 async function openImport(user: ReturnType<typeof userEvent.setup>, file = workbook()) {
@@ -218,7 +218,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await toggleAiSettings(user);
     const source = await screen.findByLabelText("Propositions");
     expect(source).toHaveValue("");
-    expect(source).toHaveAccessibleDescription("Les préférences de Mon profil n’ont pas pu être lues.");
+    expect(source).toHaveAccessibleDescription("Les préférences de Mon profil n'ont pas pu être lues.");
     expect(within(source).getByRole("option", { name: "Forfait ChatGPT" })).toBeEnabled();
     await toggleAiSettings(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
@@ -236,8 +236,8 @@ describe("CostingWorkbookImport, proposals", () => {
     expect(screen.getByLabelText("Modèle")).toHaveValue("key-a");
 
     answers.sources = () => respond(503, {});
-    await user.click(screen.getByRole("button", { name: "Actualiser les sources d’IA" }));
-    await screen.findByText(/Les sources d’IA n’ont pas pu être lues/);
+    await user.click(screen.getByRole("button", { name: "Actualiser les sources d'IA" }));
+    await screen.findByText(/Les sources d'IA n'ont pas pu être lues/);
     await toggleAiSettings(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
     await askProposals(user, "Chercher les doublons");
@@ -256,7 +256,7 @@ describe("CostingWorkbookImport, proposals", () => {
     expect(within(effort).queryByRole("option", { name: "Élevé" })).not.toBeInTheDocument();
     await toggleAiSettings(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await askProposals(user, /chercher les doublons.*avec l’IA/i);
+    await askProposals(user, /chercher les doublons.*avec l'IA/i);
     await waitFor(() => expect(suggestions()).toEqual([expect.objectContaining({
       task: "articles", provider: "chatgpt_plan", model: "plan-b", reasoning_effort: "medium",
     })]));
@@ -285,7 +285,7 @@ describe("CostingWorkbookImport, proposals", () => {
     expect(screen.queryByText(/^Proposition :/)).not.toBeInTheDocument();
 
     await chooseDecisions(user);
-    await askProposals(user, "Proposer des fournisseurs avec l’IA");
+    await askProposals(user, "Proposer des fournisseurs avec l'IA");
     await waitFor(() => expect(suggestions()).toHaveLength(2));
     expect(suggestions()[1]).toEqual({ task: "suppliers", provider: "decisions", names: ["Pt.P"] });
     expect(await screen.findByText("Proposition : Point P Matériaux (IA, confiance 55 %)")).toBeVisible();
@@ -329,7 +329,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await waitFor(() => expect(suggestions()).toHaveLength(1));
     expect(suggestions()[0]).toMatchObject({ task: "columns", headers: [{ index: 4, text: "PR FO", samples: ["12.5", "4"] }] });
     expect(suggestions()[0].missing).toContain("PR. FO");
-    expect(await screen.findByText("Proposition : E · PR FO")).toBeVisible();
+    expect(await screen.findByText("Proposition : E - PR FO")).toBeVisible();
     expect(previews()).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Lire PR FO comme PR. FO" }));
@@ -351,7 +351,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await askProposals(user, "Proposer des familles");
     await waitFor(() => expect(suggestions()).toEqual([{
       task: "supply_types",
-      groups: [{ key: "0", family_code: "CAL", product_type: "Coquille porteuse", material: "Kooltherm", samples: ["Coquille porteuse — Kooltherm"], count: 1 }],
+      groups: [{ key: "0", family_code: "CAL", product_type: "Coquille porteuse", material: "Kooltherm", samples: ["Coquille porteuse - Kooltherm"], count: 1 }],
     }]));
     expect(await groups.findByText("Support, comme les articles validés de ce type")).toBeVisible();
     expect(previews()).toHaveLength(1);
@@ -371,7 +371,7 @@ describe("CostingWorkbookImport, proposals", () => {
         key,
         candidates: key === "2" ? [{
           product_id: CATALOGUE_TUBE, reference: "CAT-TUBE-20", designation: "Tube inox 304L DN20", score: 82,
-          reasons: ["même type d’article", "même matière"], warnings: ["unité différente"],
+          reasons: ["même type d'article", "même matière"], warnings: ["unité différente"],
         }] : [],
         suggestion: null,
       })),
@@ -385,11 +385,11 @@ describe("CostingWorkbookImport, proposals", () => {
     expect((suggestions()[0].lines as Array<{ key: string; reference: string }>).map(({ key, reference }) => [key, reference]))
       .toEqual([["2", "TUBE-20"], ["3", "COQ-25"]]);
     const duplicates = within(screen.getByRole("list", { name: "Doublons possibles" }));
-    expect(duplicates.getByText("même type d’article · même matière")).toBeVisible();
+    expect(duplicates.getByText("même type d'article - même matière")).toBeVisible();
     expect(duplicates.getByText("unité différente")).toBeVisible();
     expect(previews()).toHaveLength(1);
 
-    await user.click(duplicates.getByRole("button", { name: "Ne pas créer TUBE-20 : c’est CAT-TUBE-20" }));
+    await user.click(duplicates.getByRole("button", { name: "Ne pas créer TUBE-20 : c'est CAT-TUBE-20" }));
     await waitFor(() => expect(previews()).toHaveLength(2));
     expect(previews()[1].body?.rows?.[1]?.[0]).toBe("CAT-TUBE-20");
     // One search serves the whole review: it is not asked again after a correction.
@@ -423,7 +423,7 @@ describe("CostingWorkbookImport, proposals", () => {
       }], suggestion: null }],
     })));
     await user.click(await screen.findByRole("button", { name: "Doublons possibles" }));
-    expect(screen.queryByRole("button", { name: /c’est CAT-TUBE-20/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /c'est CAT-TUBE-20/ })).not.toBeInTheDocument();
     expect(previews()).toHaveLength(2);
     expect(previews()[1].body?.rows?.[1][0]).toBe("AUTRE-20");
   });
@@ -446,7 +446,7 @@ describe("CostingWorkbookImport, proposals", () => {
     }));
     await openImport(user, workbook([HEADERS, ...rows]));
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await askProposals(user, "Chercher les doublons avec l’IA");
+    await askProposals(user, "Chercher les doublons avec l'IA");
     expect(requests).toHaveLength(1);
 
     await toggleAiSettings(user);
@@ -457,7 +457,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await user.selectOptions(source, "");
     expect(source).toHaveValue("personal_api_key");
     await toggleAiSettings(user);
-    expect(screen.getByText(/2 demandes et coûter jusqu’à 10,00 € \(10,82 \$ US\)/)).toBeVisible();
+    expect(screen.getByText(/2 demandes et coûter jusqu'à 10,00 € \(10,82 \$ US\)/)).toBeVisible();
     const stop = screen.getByRole("button", { name: "Arrêter" });
     expect(stop).toBeEnabled();
     if (outcome === "stop") {
@@ -487,8 +487,8 @@ describe("CostingWorkbookImport, proposals", () => {
     await openImport(user);
     await openSupplierReferences(user);
     await chooseDecisions(user);
-    await askProposals(user, "Vérifier ces codes avec l’IA");
-    const conclusion = "L’IA lit chacun comme un code de produit.";
+    await askProposals(user, "Vérifier ces codes avec l'IA");
+    const conclusion = "L'IA lit chacun comme un code de produit.";
     expect(await screen.findByText(conclusion)).toBeVisible();
 
     const correction = workbook([
@@ -497,7 +497,7 @@ describe("CostingWorkbookImport, proposals", () => {
     ], "Corrections");
     await user.upload(screen.getByLabelText("Fichier de corrections"), correction);
     await waitFor(() => expect(supplierPreviews()[1].body?.rows?.[1][7]).toBe("Autre référence"));
-    expect(screen.getByRole("button", { name: "Vérifier ces codes avec l’IA" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Vérifier ces codes avec l'IA" })).toBeEnabled();
     expect(screen.queryByText(conclusion)).not.toBeInTheDocument();
   });
 
@@ -513,9 +513,9 @@ describe("CostingWorkbookImport, proposals", () => {
     await openImport(user);
     await openSupplierReferences(user);
     await chooseDecisions(user);
-    await askProposals(user, "Vérifier ces codes avec l’IA");
+    await askProposals(user, "Vérifier ces codes avec l'IA");
     expect(await screen.findByText(/1 code reste à vérifier/)).toBeVisible();
-    expect(screen.queryByText("L’IA lit chacun comme un code de produit.")).not.toBeInTheDocument();
+    expect(screen.queryByText("L'IA lit chacun comme un code de produit.")).not.toBeInTheDocument();
   });
 
   it("has doubtful codes read by the source chosen, and sets one aside when the office says so (1, 2, 4)", async () => {
@@ -534,11 +534,11 @@ describe("CostingWorkbookImport, proposals", () => {
     await openImport(user);
     await openSupplierReferences(user);
     // Only the code without a digit is doubtful, and nothing is asked without a source.
-    expect(await screen.findByText("1 code proposé ressemble à une note plus qu’à un code (un espace, ou aucun chiffre).")).toBeVisible();
+    expect(await screen.findByText("1 code proposé ressemble à une note plus qu'à un code (un espace, ou aucun chiffre).")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Vérifier ces codes/ })).not.toBeInTheDocument();
 
     await chooseDecisions(user);
-    await askProposals(user, "Vérifier ces codes avec l’IA");
+    await askProposals(user, "Vérifier ces codes avec l'IA");
     await waitFor(() => expect(suggestions()).toEqual([{ task: "supplier_codes", provider: "decisions", values: ["Réf interne"] }]));
     expect(await screen.findByText("Propositions à confirmer.")).toBeVisible();
     expect(supplierPreviews()).toHaveLength(1);
@@ -557,7 +557,7 @@ describe("CostingWorkbookImport, proposals", () => {
         key,
         candidates: [{
           product_id: CATALOGUE_TUBE, reference: `CAT-${key}`, designation: "Article fictif du catalogue", score: 82,
-          reasons: ["même type d’article"], warnings: [],
+          reasons: ["même type d'article"], warnings: [],
         }],
         suggestion: null,
       })),
@@ -569,7 +569,7 @@ describe("CostingWorkbookImport, proposals", () => {
 
     // « C'est cet article » is a correction: the search no longer holds, the other flagged draft is still one.
     answers.articles = () => ok({ ...articleReport(), new_articles: 1, already_in_catalogue: 1, proposed_articles: [{ row: 3, without_supply_type: true }] });
-    await user.click(duplicates.getByRole("button", { name: "Ne pas créer TUBE-20 : c’est CAT-2" }));
+    await user.click(duplicates.getByRole("button", { name: "Ne pas créer TUBE-20 : c'est CAT-2" }));
     await waitFor(() => expect(previews()).toHaveLength(2));
     await previewAnswered();
     expect(await screen.findByText("Des doublons signalés restent à examiner. Relancez la recherche après les corrections.")).toBeVisible();
@@ -577,7 +577,7 @@ describe("CostingWorkbookImport, proposals", () => {
 
     await user.click(screen.getByRole("button", { name: "Importer 1 article en brouillon" }));
     const recap = within(await screen.findByRole("alertdialog", { name: "Importer 1 article en brouillon ?" }));
-    expect(within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+    expect(within(recap.getByRole("list", { name: "Avant l'import" })).getAllByRole("listitem").map((item) => item.textContent))
       .toContain("Doublons possibles : 1 signalé, recherche à relancer");
     expect(recap.queryByText("Doublons possibles : non cherchés")).not.toBeInTheDocument();
   });
@@ -591,7 +591,7 @@ describe("CostingWorkbookImport, proposals", () => {
         key,
         candidates: key === "2" ? [{
           product_id: CATALOGUE_TUBE, reference: "CAT-2", designation: "Article fictif du catalogue", score: 82,
-          reasons: ["même type d’article"], warnings: [],
+          reasons: ["même type d'article"], warnings: [],
         }] : [],
         suggestion: null,
       })),
@@ -602,13 +602,13 @@ describe("CostingWorkbookImport, proposals", () => {
     const duplicates = within(await screen.findByRole("list", { name: "Doublons possibles" }));
 
     answers.articles = () => ok({ ...articleReport(), new_articles: 1, already_in_catalogue: 1, proposed_articles: [{ row: 3, without_supply_type: true }] });
-    await user.click(duplicates.getByRole("button", { name: "Ne pas créer TUBE-20 : c’est CAT-2" }));
+    await user.click(duplicates.getByRole("button", { name: "Ne pas créer TUBE-20 : c'est CAT-2" }));
     await waitFor(() => expect(previews()).toHaveLength(2));
     await waitFor(() => expect(screen.getByRole("button", { name: "Doublons possibles" })).toHaveTextContent("Doublons possiblesrecherche à relancer"));
 
     await user.click(screen.getByRole("button", { name: "Importer 1 article en brouillon" }));
     const recap = within(await screen.findByRole("alertdialog", { name: "Importer 1 article en brouillon ?" }));
-    expect(within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+    expect(within(recap.getByRole("list", { name: "Avant l'import" })).getAllByRole("listitem").map((item) => item.textContent))
       .toContain("Doublons possibles : recherche à relancer");
   });
 

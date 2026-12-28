@@ -18,7 +18,7 @@ export const isRunning = (look?: Pick<SheetLookView, "state">) => look?.state ==
 export const isClosed = (error: unknown) => isTakeoffApiError(error) && error.status === 404;
 /** Refused, the prices shown no longer hold. Without an answer, they still do. */
 export const isRefused = (error: unknown) => isTakeoffApiError(error) && error.status >= 400 && error.status < 500;
-export const sentence = (error: unknown) => userErrorMessage(error, "La réponse n’est pas arrivée : réessayez.");
+export const sentence = (error: unknown) => userErrorMessage(error, "La réponse n'est pas arrivée : réessayez.");
 export const euros = (cents: number) => `${euroInputFromCents(cents)}\u00a0€`;
 /** The amount as it is read before the press that pays. */
 export const amountText = (estimateEuroCents: number, ceilingEuroCents: number) => `Environ ${euros(estimateEuroCents)}, ${euros(ceilingEuroCents)} au plus.`;

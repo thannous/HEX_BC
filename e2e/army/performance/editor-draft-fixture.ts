@@ -83,7 +83,7 @@ export async function editorDraftFixture(ui: Ui, army: ArmyState) {
   await expect.poll(async () => await nextMapping.isVisible() || await editMapping.isVisible(), { timeout: 60_000 }).toBe(true);
   if (await editMapping.isVisible()) await editMapping.tap();
   await nextMapping.tap();
-  await expect(ui.screen.getByText("Coefficients du classeur proposés : FO 1,3 · MO 1,3", { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(ui.screen.getByText("Coefficients du classeur proposés : FO 1,3 - MO 1,3", { exact: true })).toBeVisible({ timeout: 120_000 });
   await ui.screen.getByRole("button", "Suivant : Confirmation", { exact: true }).tap();
   await ui.screen.getByRole("button", "Créer le chiffrage", { exact: true }).tap();
   await expect(ui.screen.getByRole("heading", "Devis créé", { exact: true })).toBeVisible({ timeout: 120_000 });

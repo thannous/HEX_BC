@@ -172,7 +172,7 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
             id={`${fieldId}-rates`}
             field="allowedTaxRates"
             label="Taux de TVA autorisés"
-            hint="En %, séparés par « ; ». Un taux retiré bloque le gel des lignes qui l’utilisent, brouillons compris."
+            hint="En %, séparés par « ; ». Un taux retiré bloque le gel des lignes qui l'utilisent, brouillons compris."
             value={form.allowedTaxRates}
             error={errors.allowedTaxRates}
             disabled={isPending}

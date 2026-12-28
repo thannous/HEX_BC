@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function DashboardLoading() {
   return (
     <div role="status" aria-live="polite" aria-busy="true">
-      <span className="sr-only">Chargement de la vue d’ensemble…</span>
+      <span className="sr-only">Chargement de la vue d&apos;ensemble…</span>
       <div aria-hidden="true">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
           <Skeleton className="h-8 w-56 max-w-full" />

@@ -110,7 +110,7 @@ beforeEach(() => {
     return success({ ...state(), retainedPlanFileIds: stored.sources.filter(s => s.active && s.kind === "plan").map(s => s.document_id) });
   });
   actions.profiles.mockResolvedValue(success([]));
-  actions.triageAvailability.mockResolvedValue(success({ status: "disabled", message: "Decisions n’est pas activé pour le métré.", model: "gpt-6-luna", max_pages: 60 }));
+  actions.triageAvailability.mockResolvedValue(success({ status: "disabled", message: "Decisions n'est pas activé pour le métré.", model: "gpt-6-luna", max_pages: 60 }));
 });
 afterEach(cleanup);
 
@@ -155,7 +155,7 @@ describe("TakeoffPreparationPanel", () => {
   });
 
   it("returns to takeoff when the first preparation load fails", async () => {
-    const message = "La préparation n’a pas pu être lue.";
+    const message = "La préparation n'a pas pu être lue.";
     actions.load.mockResolvedValue({ ok: false, error: { status: 500, code: "INTERNAL_ERROR", retryable: true, message } });
     const onOptionsClose = vi.fn();
     render(<SWRConfig value={{ provider: () => new Map() }}>
@@ -204,7 +204,7 @@ describe("TakeoffPreparationPanel", () => {
   });
 
   // The dashboard renders with the payer of Mon profil: local launches require verified options.
-  const UNREADABLE = { ok: false, error: { status: 500, code: "INTERNAL_ERROR", message: "Les réglages IA du métré n’ont pas pu être lus.", retryable: false } } as const;
+  const UNREADABLE = { ok: false, error: { status: 500, code: "INTERNAL_ERROR", message: "Les réglages IA du métré n'ont pas pu être lus.", retryable: false } } as const;
   const PLAN_SUMMARY = { model: "modele-forfait", reasoningEffort: "medium", fingerprint: "d".repeat(64) };
   function renderInDashboard(page: AiBillingSource | null, onLaunch = vi.fn()) {
     const member = { id: "44444444-4444-4444-8444-444444444444", full_name: "Camille Fictive", phone: null, job_title: null, work_email: null,
@@ -227,7 +227,7 @@ describe("TakeoffPreparationPanel", () => {
     expect(launchButton()).toBeDisabled();
     if (label === "cannot be read") {
       openAiSettings();
-      expect(await screen.findByText(/n’ont pas pu être lus.*Rechargez les réglages/)).toBeVisible();
+      expect(await screen.findByText(/n'ont pas pu être lus.*Rechargez les réglages/)).toBeVisible();
       expect(screen.getByRole("button", { name: "Recharger les réglages" })).toBeEnabled();
     }
     fireEvent.click(launchButton());
@@ -347,7 +347,7 @@ describe("TakeoffPreparationPanel", () => {
     expect(await screen.findByText(/Profil enregistré/)).toBeInTheDocument();
     openStep("Plans et périmètre");
     openStep("Postes et mesures");
-    expect(screen.getByRole("option", { name: "Plomberie R+1 · version 1" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Plomberie R+1 - version 1" })).toBeInTheDocument();
     expect(actions.profiles).toHaveBeenCalledTimes(1);
   });
 
@@ -358,7 +358,7 @@ describe("TakeoffPreparationPanel", () => {
     actions.triageAvailability.mockResolvedValue({ ok: false, error: { status: 403, code: "FORBIDDEN", message: "Accès refusé.", retryable: false } });
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
-    expect(screen.getByRole("region", { name: "Tri des pages" })).toHaveTextContent("La disponibilité du tri des pages n’a pas pu être vérifiée.");
+    expect(screen.getByRole("region", { name: "Tri des pages" })).toHaveTextContent("La disponibilité du tri des pages n'a pas pu être vérifiée.");
     expect(screen.queryByRole("button", { name: "Proposer le tri des pages" })).not.toBeInTheDocument();
     openStep("Postes et mesures");
     expect(screen.getByText("Impossible de charger les profils de préparation.")).toBeInTheDocument();
@@ -481,22 +481,22 @@ describe("TakeoffPreparationPanel", () => {
     stored.plan_revision_decisions = [];
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
-    expect(screen.getByText("Cette pièce n’est plus dans le dossier.")).toBeInTheDocument();
+    expect(screen.getByText("Cette pièce n'est plus dans le dossier.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: `Retirer ${SOURCE.document_name} de la préparation` }));
-    expect(screen.queryByText("Cette pièce n’est plus dans le dossier.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cette pièce n'est plus dans le dossier.")).not.toBeInTheDocument();
     await waitFor(() => expect(actions.save).toHaveBeenCalled());
     const saved = actions.save.mock.lastCall![0].draft as TakeoffPreparation;
     expect(saved.sources.map(({ document_id }) => document_id)).toEqual(["plan-2"]);
     expect(screen.queryByRole("button", { name: `Retirer ${other.document_name} de la préparation` })).not.toBeInTheDocument();
   });
 
-  it.each([["Garder l’indice A", { revision: "A", revision_reading_settled: "B" }], ["Retenir l’indice B", { revision: "B", revision_reading_settled: "B" }]] as const)(
+  it.each([["Garder l'indice A", { revision: "A", revision_reading_settled: "B" }], ["Retenir l'indice B", { revision: "B", revision_reading_settled: "B" }]] as const)(
     "lets the member settle a title-block index that differs from the retained one (%s)", async (choice, expected) => {
       stored = buildDeducedTakeoffPreparation({ sources: [{ ...SOURCE, plan_identity: { number: null, building: null, level: null, discipline: null, revision: "B" } }], planSetId: PLAN_SET_ID });
       render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
       await steps();
       const held = () => screen.queryByRole("list", { name: "Pour lancer le métré" });
-      expect(held()).toHaveTextContent(/Le cartouche de « Plan plomberie R\+1[.]pdf » indique l’indice B/);
+      expect(held()).toHaveTextContent(/Le cartouche de « Plan plomberie R\+1[.]pdf » indique l'indice B/);
       fireEvent.click(screen.getByRole("button", { name: choice }));
         await waitFor(() => expect(actions.save).toHaveBeenCalled());
       const saved = (actions.save.mock.lastCall![0].draft as TakeoffPreparation).sources[0];
@@ -523,7 +523,7 @@ describe("TakeoffPreparationPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Proposer le tri des pages" }));
     await waitFor(() => expect(actions.triage).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: 6, documentId: SOURCE.document_id })));
     expect(actions.save).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("La préparation n’est pas enregistrée.")).not.toBeInTheDocument();
+    expect(screen.queryByText("La préparation n'est pas enregistrée.")).not.toBeInTheDocument();
   });
 
   it("says under each reference that the CCTP gives its prescription alone and the DPGF compares after the measure", async () => {
@@ -556,11 +556,11 @@ describe("TakeoffPreparationPanel", () => {
     actions.load.mockResolvedValueOnce(success(state())).mockImplementationOnce(() => new Promise((resolve) => { resolveLoad = resolve; }));
     function SwitchTenant() {
       const { setProfile } = useUserContext();
-      return <button type="button" onClick={() => setProfile({ ...profile, tenant_id: "tenant-b" })}>Changer d’organisation</button>;
+      return <button type="button" onClick={() => setProfile({ ...profile, tenant_id: "tenant-b" })}>Changer d&apos;organisation</button>;
     }
     render(<UserProvider initialUserEmail="user@example.test" initialProfile={profile}><SwitchTenant /><TakeoffPreparationPanel {...props} onLaunch={vi.fn()} /></UserProvider>);
     expect(await steps()).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Changer d’organisation" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Changer d'organisation" }));
     expect(screen.queryByRole("navigation", { name: "Étapes de préparation du métré" })).not.toBeInTheDocument();
     expect(screen.getByText("Chargement de la préparation…")).toBeInTheDocument();
     resolveLoad({ ok: false, error: { status: 403, code: "FORBIDDEN", message: "Affaire inaccessible dans cette organisation.", retryable: false } });
@@ -640,7 +640,7 @@ describe("TakeoffPreparationPanel", () => {
     const afterRange = actions.save.mock.calls.length;
 
     // Past the end of the piece, then not a page: the field says why, every save keeps pages 1 and 2, the launch waits.
-    for (const [value, reason] of [["1-4", "« 1-4 » dépasse la dernière page de la pièce (3)."], ["1-2, x", "« x » n’est ni une page ni une plage de pages."]]) {
+    for (const [value, reason] of [["1-4", "« 1-4 » dépasse la dernière page de la pièce (3)."], ["1-2, x", "« x » n'est ni une page ni une plage de pages."]]) {
       fireEvent.change(pages(), { target: { value } });
       expect(pages()).toHaveValue(value);
       expect(pages()).toHaveAttribute("aria-invalid", "true");
@@ -653,14 +653,14 @@ describe("TakeoffPreparationPanel", () => {
     // Leaving, closing or resuming saves through the registered save: it refuses, names the field, and sends nothing.
     const registered = onRegisterSave.mock.calls.at(-1)![0] as () => Promise<number | null>;
     const before = actions.save.mock.calls.length;
-    await expect(registered()).rejects.toThrow(`Pages de « ${SOURCE.document_name} » : « x » n’est ni une page ni une plage de pages. Corrigez ou videz ce champ pour continuer.`);
+    await expect(registered()).rejects.toThrow(`Pages de « ${SOURCE.document_name} » : « x » n'est ni une page ni une plage de pages. Corrigez ou videz ce champ pour continuer.`);
     expect(actions.save.mock.calls.length).toBe(before);
 
     // The recap confirmed again (a page change reopens it): the refused entry alone holds the launch, and says so.
     validate();
     expect(launchButton()).toBeDisabled();
     expect(screen.getByRole("list", { name: "Pour lancer le métré" }))
-      .toHaveTextContent(`Pages de « ${SOURCE.document_name} » : « x » n’est ni une page ni une plage de pages.`);
+      .toHaveTextContent(`Pages de « ${SOURCE.document_name} » : « x » n'est ni une page ni une plage de pages.`);
 
     // Corrected, from another step: the field shows what was typed, the launch and the registered save are back.
     openStep("Plans et périmètre");
@@ -674,7 +674,7 @@ describe("TakeoffPreparationPanel", () => {
 });
 
 describe("the AI card of a sheet, before the launch", () => {
-  const offer = () => screen.queryByRole("button", { name: /^Fiche de l’IA/ });
+  const offer = () => screen.queryByRole("button", { name: /^Fiche de l'IA/ });
 
   it("draws and reads nothing where the company does not have it", async () => {
     render(<SWRConfig value={{ provider: () => new Map() }}><TakeoffPreparationPanel {...props} onLaunch={vi.fn()} /></SWRConfig>);
@@ -700,7 +700,7 @@ describe("the AI card of a sheet, before the launch", () => {
     await steps();
     expect(offer()).toBeNull();
     validate();
-    const line = await screen.findByRole("button", { name: /^Fiche de l’IA/ });
+    const line = await screen.findByRole("button", { name: /^Fiche de l'IA/ });
     expect(line).toHaveAttribute("aria-expanded", "false");
     if (price) {
       sheetLooks.previewSheetCards.mockImplementation(price);
@@ -721,7 +721,7 @@ describe("the AI card of a sheet, before the launch", () => {
     await steps();
     expect(sheetLooks.fetchSheetLooks).not.toHaveBeenCalled();
     openStep("Vérifier et lancer");
-    fireEvent.click(await screen.findByRole("button", { name: /^Fiche de l’IA/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Fiche de l'IA/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Voir le prix" }));
     openStep("Plans et périmètre");
     expect(offer()).toBeNull();
@@ -737,7 +737,7 @@ describe("the AI card of a sheet, before the launch", () => {
     render(<SWRConfig value={{ provider: () => new Map() }}><TakeoffPreparationPanel {...props} planChoice="required" relaunchPlans={{ ...relaunchPlans, defaultIds: [SECOND_PLAN.document_id] }} onLaunch={vi.fn()} /></SWRConfig>);
     await steps();
     openStep("Vérifier et lancer");
-    fireEvent.click(await screen.findByRole("button", { name: /^Fiche de l’IA/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Fiche de l'IA/ }));
     expect(within(screen.getByRole("list", { name: "Feuilles" })).getAllByRole("listitem").map((sheet) => sheet.textContent)).toEqual(["Plan plomberie R+2"]);
   });
 

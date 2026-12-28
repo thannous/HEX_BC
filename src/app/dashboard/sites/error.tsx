@@ -9,5 +9,5 @@ export default function DashboardSitesError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="Les chantiers n’ont pas pu être chargés" source="route.sites" />;
+  return <RouteError error={error} retry={retry} title="Les chantiers n'ont pas pu être chargés" source="route.sites" />;
 }

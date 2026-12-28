@@ -286,7 +286,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
       if (!await payment.checkProfilePlan()) {
         if (!briefConfirmation) await refreshExecution();
         reloadPayment(false);
-        setSelectionNotice("Vérifiez les réglages IA actualisés avant de relancer. Aucun métré n’a été lancé.");
+        setSelectionNotice("Vérifiez les réglages IA actualisés avant de relancer. Aucun métré n'a été lancé.");
         return;
       }
       if (briefConfirmation && effective?.objective) {
@@ -314,7 +314,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
           await reload("if-saved");
           updateDraft(reopenSourceConfirmation);
           setSelectionNotice(readSince.length
-            ? "La sélection a été actualisée. Les plans lus ou en cours de lecture depuis l’ouverture ont été décochés. Vérifiez les plans avant de relancer."
+            ? "La sélection a été actualisée. Les plans lus ou en cours de lecture depuis l'ouverture ont été décochés. Vérifiez les plans avant de relancer."
             : "La sélection a été actualisée. Les plans devenus indisponibles ont été décochés. Vérifiez les plans avant de relancer.");
           return;
         }
@@ -389,10 +389,10 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
     if (!relaunchPlans) return null;
     const state = relaunchPlans.states[id] ?? "not_analysed";
     const stop = relaunchPlans.stops[id];
-    return `${PLAN_STATE_LABELS[state]}${relaunchPlans.readThrough[id] ? ` · sous le nom « ${relaunchPlans.readThrough[id]} »` : ""}${
-      !relaunchPlans.currentIds.includes(id) ? (relaunchPlans.unavailable[id] === "removed" ? " · Retiré du dossier" : " · Copie de travail manquante")
-        : stop === "before_start" && state === "not_analysed" ? " · Arrêté avant le démarrage"
-          : stop === "interrupted" && state === "failed" ? " · Lecture arrêtée" : ""}`;
+    return `${PLAN_STATE_LABELS[state]}${relaunchPlans.readThrough[id] ? ` - sous le nom « ${relaunchPlans.readThrough[id]} »` : ""}${
+      !relaunchPlans.currentIds.includes(id) ? (relaunchPlans.unavailable[id] === "removed" ? " - Retiré du dossier" : " - Copie de travail manquante")
+        : stop === "before_start" && state === "not_analysed" ? " - Arrêté avant le démarrage"
+          : stop === "interrupted" && state === "failed" ? " - Lecture arrêtée" : ""}`;
   };
   const assistance = (onGoTo: (place: TakeoffAssistancePlace) => void) => <TakeoffPreparationAssistance projectId={projectId} draft={draft} onChange={updatePreparationDraft}
     save={saveOptions} disabled={locked} onGoTo={onGoTo} onOrderQuestions={setOrderedQuestionIds} />;
@@ -438,7 +438,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
     <TakeoffReasonText message={describeTakeoffRelaunchChoice({ withoutCopy: relaunchPlans.withoutCopy, remaining: [] })} />
   </AlertDescription></Alert> : null;
   const changedSources = record && record.changedSourceIds.length > 0 && <Alert variant="warning"><AlertDescription>Des documents ont changé depuis la dernière préparation. Vérifiez les sources concernées ; les analyses précédentes sont conservées.</AlertDescription></Alert>;
-  const legacyNotice = draft.provenance?.converted_from_legacy && <p className="text-sm text-muted-foreground">Préparation précédente adaptée à l’analyse détaillée. Vérifiez les sources et le périmètre avant le lancement.</p>;
+  const legacyNotice = draft.provenance?.converted_from_legacy && <p className="text-sm text-muted-foreground">Préparation précédente adaptée à l&apos;analyse détaillée. Vérifiez les sources et le périmètre avant le lancement.</p>;
 
   // Until the brief can offer plans, assess the draft for the badge. Only offered plans can authorize a launch.
   const briefPlanIssue = briefConfirmation ? briefPlanCountIssue(offeredBriefPlans === undefined ? selectedPlanCount : briefPlans.length)
@@ -453,7 +453,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
     ...refusedPages.map((source, index) => ({ key: `pages-${source.document_id}`, documentId: source.document_id, target: "pages" as const, message: refusedPageMessages[index]! })),
   ];
   const itemListFailure = itemListFailed && <Alert variant="danger"><AlertDescription>
-    {itemListError instanceof TakeoffActionError ? itemListError.message : "La liste des postes n’a pas pu être lue."}
+    {itemListError instanceof TakeoffActionError ? itemListError.message : "La liste des postes n'a pas pu être lue."}
     <Button type="button" variant="link" size="sm" className="mt-2 block underline" onClick={() => void rereadItemList()}>
       Relire la liste des postes
     </Button>

@@ -25,8 +25,8 @@ export const proofInput = z.strictObject({
   debut: z.int().nonnegative().optional().describe("Position suivante renvoyée par cette lecture des preuves."),
 });
 export const directProofInput = proofInput.partial({ poste: true }).extend({
-  libelle: itemProofLabelSchema.optional().describe("Désignation complète dans toute l’affaire, même hors filtre."),
-  section: itemProofLabelSchema.optional().describe("Lot du libellé en cas d’homonymes."),
+  libelle: itemProofLabelSchema.optional().describe("Désignation complète dans toute l'affaire, même hors filtre."),
+  section: itemProofLabelSchema.optional().describe("Lot du libellé en cas d'homonymes."),
   selection: z.literal(true).optional().describe("Poste actuellement ouvert en détail, notamment depuis le devis."),
 }).refine(({ poste, libelle, section, selection }) =>
   [poste, libelle, selection].filter(Boolean).length === 1 && (!section || !!libelle));
@@ -37,7 +37,7 @@ export const openInput = z.strictObject({
 
 export const cut = (value: string, length: number) => Array.from(value).slice(0, length).join("");
 export const fits = (value: object) => JSON.stringify(value).length <= 1_500;
-export const stale = { erreur: "Cette référence n’est plus valable. Relancez la recherche ou filtrer_ecarts_metre puis relisez les preuves du poste." };
+export const stale = { erreur: "Cette référence n'est plus valable. Relancez la recherche ou filtrer_ecarts_metre puis relisez les preuves du poste." };
 
 export type ProofTarget = { itemId: string; answerId: string; answerRevision: string; page: number; planKey: string; jobId: string };
 export type PageProofs = { proofPlanNames?: Record<string, string>; proofPlanRevisions?: Record<string, string> };

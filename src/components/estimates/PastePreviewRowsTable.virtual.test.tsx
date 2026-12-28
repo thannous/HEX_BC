@@ -51,7 +51,7 @@ describe("PastePreviewRowsTable with the real virtualizer", () => {
           onToggleRow={vi.fn()}
           measurementKey={[]}
         />
-        <button type="button">Confirmer l’import</button>
+        <button type="button">Confirmer l&apos;import</button>
       </>
     );
     const lastMountedRow = mountedRows(container).at(-1)!;
@@ -78,7 +78,7 @@ describe("PastePreviewRowsTable with the real virtualizer", () => {
     const lastCheckbox = screen.getByLabelText(`Inclure la ligne ${rows.at(-1)!.rowNumber}`);
     act(() => lastCheckbox.focus());
     await user.tab();
-    expect(screen.getByRole("button", { name: "Confirmer l’import" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Confirmer l'import" })).toHaveFocus();
   });
 
   it("mounts a bounded window, follows the scroll and keeps the focused row mounted", () => {

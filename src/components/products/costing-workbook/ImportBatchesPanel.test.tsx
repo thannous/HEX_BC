@@ -116,7 +116,7 @@ describe("ImportBatchesPanel", () => {
     const user = userEvent.setup();
     const { onChanged } = renderPanel();
     const [articles, references, undone] = within(await screen.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
-    expect(articles).toHaveTextContent("bible-chiffrage.xlsm · 12 articles, dont 10 encore en brouillon");
+    expect(articles).toHaveTextContent("bible-chiffrage.xlsm - 12 articles, dont 10 encore en brouillon");
     expect(within(references).getByRole("link", { name: "Vérifier les références" }))
       .toHaveAttribute("href", `/dashboard/products/supplier-references?import_batch_id=${REFERENCES}`);
     // An undone import is history: nothing left to do on it (4).
@@ -140,14 +140,14 @@ describe("ImportBatchesPanel", () => {
     const [template, undone] = within(await screen.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
 
     expect(template).toHaveTextContent("Produits et tarifs");
-    expect(template).toHaveTextContent("bible-v3.xlsx · 2 400 articles créés, 100 mis à jour · 1 800 tarifs ajoutés");
+    expect(template).toHaveTextContent("bible-v3.xlsx - 2 400 articles créés, 100 mis à jour - 1 800 tarifs ajoutés");
     expect(within(template).getByRole("link", { name: "Voir ces articles" }))
       .toHaveAttribute("href", `/dashboard/products?import_batch=${TEMPLATE}`);
     expect(within(template).queryByRole("button", { name: "Valider les brouillons complets" })).not.toBeInTheDocument();
     expect(within(undone).queryByRole("button")).not.toBeInTheDocument();
     expect(within(undone).queryByRole("link")).not.toBeInTheDocument();
 
-    await user.click(within(template).getByRole("button", { name: "Annuler l’import" }));
+    await user.click(within(template).getByRole("button", { name: "Annuler l'import" }));
     expect(confirm).toHaveBeenCalledWith("Annuler cet import de produits et tarifs ?");
     await waitFor(() => expect(posts().map((call) => call.url)).toEqual([`/api/catalogue/import-batches/${TEMPLATE}/undo`]));
     expect(await screen.findByText(
@@ -162,11 +162,11 @@ describe("ImportBatchesPanel", () => {
     renderPanel();
     const [articles] = within(await screen.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
 
-    await user.click(within(articles).getByRole("button", { name: "Annuler l’import" }));
-    expect(confirm).toHaveBeenCalledWith("Annuler cet import d’articles ?");
+    await user.click(within(articles).getByRole("button", { name: "Annuler l'import" }));
+    expect(confirm).toHaveBeenCalledWith("Annuler cet import d'articles ?");
     expect(posts()).toEqual([]);
 
-    await user.click(within(articles).getByRole("button", { name: "Annuler l’import" }));
+    await user.click(within(articles).getByRole("button", { name: "Annuler l'import" }));
     await waitFor(() => expect(posts().map((call) => call.url)).toEqual([`/api/catalogue/import-batches/${batch({}).id}/undo`]));
     expect(await screen.findByText("Import annulé : 9 brouillons supprimés. 1 conservé.")).toBeVisible();
   });
@@ -190,7 +190,7 @@ describe("ImportBatchesPanel", () => {
     expect(articles).toHaveTextContent("40 articles, dont 38 encore en brouillon");
     expect(within(articles).getByRole("link", { name: "Voir les brouillons" })).toHaveAttribute("href", "/dashboard/products?catalogue_status=draft");
     // Nothing is left to undo: the undo already removed what it could.
-    expect(within(articles).queryByRole("button", { name: "Annuler l’import" })).not.toBeInTheDocument();
+    expect(within(articles).queryByRole("button", { name: "Annuler l'import" })).not.toBeInTheDocument();
     expect(within(references).getByText("Annulé, 3 références gardées")).toBeVisible();
     expect(within(references).getByRole("link", { name: "Vérifier les références" }))
       .toHaveAttribute("href", `/dashboard/products/supplier-references?import_batch_id=${KEPT_REFERENCES}`);
@@ -210,7 +210,7 @@ describe("ImportBatchesPanel", () => {
     renderPanel();
 
     expect(await screen.findByText("Annulation en cours")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Annuler l’import" }));
+    await user.click(screen.getByRole("button", { name: "Annuler l'import" }));
 
     expect(confirm).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(posts().map((call) => call.url)).toEqual([`/api/catalogue/import-batches/${batch({}).id}/undo`]));
@@ -225,7 +225,7 @@ describe("ImportBatchesPanel", () => {
     // The server refuses it until the undo is finished: the undo is what is left to do.
     expect(within(articles).queryByRole("button", { name: "Valider les brouillons complets" })).not.toBeInTheDocument();
     expect(within(articles).getByRole("link", { name: "Voir les brouillons" })).toBeVisible();
-    expect(within(articles).getByRole("button", { name: "Annuler l’import" })).toBeEnabled();
+    expect(within(articles).getByRole("button", { name: "Annuler l'import" })).toBeEnabled();
   });
 
   it("offers an engineer neither the validation nor an undo that is not theirs (1, 2)", async () => {
@@ -290,11 +290,11 @@ describe("ImportBatchesPanel", () => {
     </ConfirmProvider>);
     const [articles] = within(await screen.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
 
-    await user.click(within(articles).getByRole("button", { name: "Annuler l’import" }));
-    const dialog = within(await screen.findByRole("alertdialog", { name: "Annuler cet import d’articles ?" }));
-    expect(dialog.getByRole("button", { name: "Annuler l’import" })).toBeVisible();
+    await user.click(within(articles).getByRole("button", { name: "Annuler l'import" }));
+    const dialog = within(await screen.findByRole("alertdialog", { name: "Annuler cet import d'articles ?" }));
+    expect(dialog.getByRole("button", { name: "Annuler l'import" })).toBeVisible();
     expect(dialog.queryByRole("button", { name: "Annuler" })).not.toBeInTheDocument();
-    await user.click(dialog.getByRole("button", { name: "Garder l’import" }));
+    await user.click(dialog.getByRole("button", { name: "Garder l'import" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(posts()).toEqual([]);

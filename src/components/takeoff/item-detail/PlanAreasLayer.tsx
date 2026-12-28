@@ -9,7 +9,7 @@ export function PlanAreasLayer({ frame, areas }: { frame: ItemDetailPageFrame; a
   const width = frame.size.width * frame.scale;
   const height = frame.size.height * frame.scale;
   return <svg className="pointer-events-none absolute inset-0 overflow-visible" width={width} height={height} role="img"
-    aria-label={here.map((area) => `${area.mode === "include" ? "À mesurer" : "À exclure"} · ${area.label}`).join(", ")}>
+    aria-label={here.map((area) => `${area.mode === "include" ? "À mesurer" : "À exclure"} - ${area.label}`).join(", ")}>
     {here.map((area) => {
       const color = area.mode === "include" ? "var(--info)" : "var(--warning)";
       const points = svgPointsOf(area.outline, width, height);
@@ -17,7 +17,7 @@ export function PlanAreasLayer({ frame, areas }: { frame: ItemDetailPageFrame; a
       return <g key={area.id}>
         <polygon points={points} fill={color} fillOpacity={0.14} stroke={color} strokeWidth={2} strokeDasharray={area.mode === "exclude" ? "5 3" : undefined} />
         <text x={top.x * width} y={Math.max(12, top.y * height - 5)} fill={color} stroke="var(--paper)" strokeWidth={3} paintOrder="stroke" fontSize={13}>
-          {area.mode === "include" ? "À mesurer" : "À exclure"} · {area.label}
+          {area.mode === "include" ? "À mesurer" : "À exclure"} - {area.label}
         </text>
       </g>;
     })}

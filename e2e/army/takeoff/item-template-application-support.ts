@@ -22,8 +22,8 @@ export async function selectNamedTemplate(
 
 export async function showTemplatePreview(screen: Screen) {
   await screen.getByRole("dialog", "Appliquer un gabarit", exact)
-    .getByRole("button", "Voir l’aperçu", exact).click();
-  const preview = screen.getByRole("dialog", "Aperçu de l’application", exact);
+    .getByRole("button", "Voir l'aperçu", exact).click();
+  const preview = screen.getByRole("dialog", "Aperçu de l'application", exact);
   await expect(preview).toBeVisible();
   return preview;
 }

@@ -120,7 +120,7 @@ function CadSummaryView({
       <strong>{release}</strong>
       {summary.model && <span>{cadModelSummary(summary.model)}</span>}
       {/* The large view says what a model left out; this one may be all there is to say it. */}
-      {summary.model?.left.objects && <p role="alert">Cette maquette nomme plus d’objets que MergeOne n’en lit : les suivants, avec leurs formes et leurs esquisses, n’ont pas été lus.</p>}
+      {summary.model?.left.objects && <p role="alert">Cette maquette nomme plus d&apos;objets que MergeOne n&apos;en lit : les suivants, avec leurs formes et leurs esquisses, n&apos;ont pas été lus.</p>}
       <p>{notice ?? SUMMARY_GUIDANCE[summary.format]}</p>
       {onRetry && (
         <button type="button" className="document-desk-button" onClick={onRetry}>
@@ -138,7 +138,7 @@ function CadSummaryView({
             <DialogContent size="full" className="document-preview-dialog document-cad-dialog">
               <DialogHeader>
                 <DialogTitle className="break-all">{fileName}</DialogTitle>
-                <DialogDescription>{release} · {cadModelSummary(model)}</DialogDescription>
+                <DialogDescription>{release} - {cadModelSummary(model)}</DialogDescription>
               </DialogHeader>
               <div className="document-cad-workspace">
                 <div className="document-cad-summary document-cad-model-picture">{figure}</div>
@@ -160,7 +160,7 @@ function layerDetail(row: CadLayerQuantity, unit: string): string {
     ...(row.blockLength > 0 ? [`${formatCadQuantity(row.blockLength)} ${unit} dans les blocs`] : []),
     ...(row.closedArea > 0 ? [`${formatCadQuantity(row.closedArea)} ${unit}² de contours fermés`] : []),
     ...(row.hatchArea > 0 ? [`${formatCadQuantity(row.hatchArea)} ${unit}² de hachures`] : []),
-  ].join(" · ");
+  ].join(" - ");
 }
 
 function CadDrawingView({
@@ -245,7 +245,7 @@ function CadDrawingView({
           <DialogHeader>
             <DialogTitle className="break-all">{fileName}</DialogTitle>
             <DialogDescription>
-              {origin} · {summary}
+              {origin} - {summary}
             </DialogDescription>
           </DialogHeader>
           <div className="document-cad-workspace">
@@ -255,7 +255,7 @@ function CadDrawingView({
               {!!drawing.layouts?.length && <label>Vue du dessin
                 <NativeSelect size="sm" aria-label="Vue du dessin" value={tabName} disabled={plotState.status === "running"} onChange={event => { setTabName(event.target.value); setPlotState({ status: "idle" }); }}>
                   <option value="">Espace objet</option>
-                  {drawing.layouts.map(entry => <option key={entry.name} value={entry.name}>{entry.name}{entry.unsupported ? " · tracé non pris en charge" : ""}</option>)}
+                  {drawing.layouts.map(entry => <option key={entry.name} value={entry.name}>{entry.name}{entry.unsupported ? " - tracé non pris en charge" : ""}</option>)}
                 </NativeSelect>
               </label>}
               {/* A sketch of a model is drawn, not placed: only a reading cut short matters there. */}
@@ -344,7 +344,7 @@ function CadDrawingView({
                       ))}
                     </tbody>
                   </table>
-                  {quantities.blocks.length > MAX_BLOCK_ROWS && <p className="document-cad-hint">Les {MAX_BLOCK_ROWS} premiers sont listés : l’export CSV les contient tous.</p>}
+                  {quantities.blocks.length > MAX_BLOCK_ROWS && <p className="document-cad-hint">Les {MAX_BLOCK_ROWS} premiers sont listés : l&apos;export CSV les contient tous.</p>}
                 </Disclosure>
               )}
 
@@ -369,8 +369,8 @@ function CadDrawingView({
                     </select>}
                   </header>
                   <p className="document-cad-hint">
-                    {tab ? "La feuille conserve son format, son cartouche et l’échelle de chaque fenêtre." : metresPerUnit === null
-                      ? "Choisissez l’unité du dessin pour tracer à l’échelle."
+                    {tab ? "La feuille conserve son format, son cartouche et l'échelle de chaque fenêtre." : metresPerUnit === null
+                      ? "Choisissez l'unité du dessin pour tracer à l'échelle."
                       : "Seuls les calques affichés sont tracés."}
                   </p>
                   <button
@@ -389,19 +389,19 @@ function CadDrawingView({
                   {plotState.status === "done" && (
                     <div className="document-cad-done" role="status">
                       <p>
-                        « {plotState.fileName} » est dans le dossier{plotState.plot.scaleSource === "layout" ? ". Présentations à leurs échelles d’origine."
+                        « {plotState.fileName} » est dans le dossier{plotState.plot.scaleSource === "layout" ? ". Présentations à leurs échelles d'origine."
                           : ` : 1/${plotState.plot.denominator} sur une feuille de ${plotState.plot.sheet_mm[0]} × ${plotState.plot.sheet_mm[1]} mm.`}
                       </p>
-                      {plotState.plot.scaleSource === "drawing" && <p>L’échelle est celle que le plan annonce.</p>}
-                      {plotState.plot.scaleSource === "fit" && plotState.plot.otherScales.length === 0 && <p>Le plan n’annonce pas d’échelle : c’est la plus grande qui tient sur une feuille A0.</p>}
+                      {plotState.plot.scaleSource === "drawing" && <p>L&apos;échelle est celle que le plan annonce.</p>}
+                      {plotState.plot.scaleSource === "fit" && plotState.plot.otherScales.length === 0 && <p>Le plan n&apos;annonce pas d&apos;échelle : c&apos;est la plus grande qui tient sur une feuille A0.</p>}
                       {plotState.plot.scaleSource === "fit" && plotState.plot.otherScales.length > 0 && (
                         <p>Le plan annonce plusieurs échelles ({plotState.plot.otherScales.map((value) => `1/${value}`).join(", ")}) : le tracé prend la plus grande qui tient sur une feuille A0, et le métré demandera laquelle retenir.</p>
                       )}
                       {plotState.plot.scaleSource !== "fit" && plotState.plot.otherScales.length > 0 && (
                         <p>Le plan annonce aussi {plotState.plot.otherScales.map((value) => `1/${value}`).join(", ")} : le métré demandera laquelle retenir.</p>
                       )}
-                      {plotState.plot.omitted.hatches > 0 && <p>{counted(plotState.plot.omitted.hatches, "hachure n’est pas tracée", "hachures ne sont pas tracées")} : le PDF porte le tracé seul.</p>}
-                      {plotState.plot.omitted.texts > 0 && <p>{counted(plotState.plot.omitted.texts, "ligne de texte n’est pas écrite", "lignes de texte ne sont pas écrites")}.</p>}
+                      {plotState.plot.omitted.hatches > 0 && <p>{counted(plotState.plot.omitted.hatches, "hachure n'est pas tracée", "hachures ne sont pas tracées")} : le PDF porte le tracé seul.</p>}
+                      {plotState.plot.omitted.texts > 0 && <p>{counted(plotState.plot.omitted.texts, "ligne de texte n'est pas écrite", "lignes de texte ne sont pas écrites")}.</p>}
                     </div>
                   )}
                 </section>

@@ -16,7 +16,7 @@ export function describeEstimateSend(send: EstimateLastSend): string {
   if (send.redirected === true) {
     return send.bounced
       ? `Envoi de test${when} : redirigé vers la boîte de test, revenu non distribué`
-      : `Envoi de test${when} : redirigé vers la boîte de test, ${send.recipient} n’a rien reçu`;
+      : `Envoi de test${when} : redirigé vers la boîte de test, ${send.recipient} n'a rien reçu`;
   }
   if (send.bounced) return `Envoi par e-mail${when} à ${send.recipient} : revenu non distribué`;
   return send.redirected === false

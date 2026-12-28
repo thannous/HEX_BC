@@ -134,7 +134,7 @@ export function MeasurementScene({ page }: { page: MetreDxfPage }) {
           <ul>
             {solids.map((s) => (
               <li key={s.id}>
-                {s.label} · {text(s.kind)} · {s.height} m{" "}
+                {s.label} - {text(s.kind)} - {s.height} m{" "}
                 <Button variant="ghost" size="sm" onClick={() => setSolids(solids.filter((v) => v !== s))}>
                   Retirer
                 </Button>

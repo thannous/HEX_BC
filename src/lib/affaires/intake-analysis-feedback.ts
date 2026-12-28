@@ -8,8 +8,8 @@ export function buildIntakeAnalysisFeedback(attempts: IntakeAnalysisAttempt[], n
   return {
     message: `${successful} pièce${successful > 1 ? "s" : ""} analysée${successful > 1 ? "s" : ""}.${unsuccessful ? ` ${unsuccessful} pièce${unsuccessful > 1 ? "s" : ""} non analysée${unsuccessful > 1 ? "s" : ""}.` : ""}${preserved ? ` ${preserved} classement${preserved > 1 ? "s" : ""} manuel${preserved > 1 ? "s" : ""} conservé${preserved > 1 ? "s" : ""}.` : ""} Consultez les détails pour voir les résultats et les catégories proposées.`,
     failures: [
-      ...attempts.filter(item => !item.succeeded).map(item => `${item.fileName} : ${item.reason ?? "L’analyse n’a pas abouti. Relancez cette pièce."}`),
-      ...notRun.map(fileName => `${fileName} : analyse non lancée après l’interruption précédente.`),
+      ...attempts.filter(item => !item.succeeded).map(item => `${item.fileName} : ${item.reason ?? "L'analyse n'a pas abouti. Relancez cette pièce."}`),
+      ...notRun.map(fileName => `${fileName} : analyse non lancée après l'interruption précédente.`),
     ],
   };
 }

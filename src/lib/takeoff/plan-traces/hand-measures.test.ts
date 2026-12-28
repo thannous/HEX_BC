@@ -75,16 +75,16 @@ describe("the page a command names", () => {
 
 describe("what « retenir » writes", () => {
   it("notes what was measured, where and at which scale", () => {
-    expect(handMeasureNote({ counted: 3, pages: [1], provenances: ["échelle posée à la main · 1/50"], leftOut: 0 }))
+    expect(handMeasureNote({ counted: 3, pages: [1], provenances: ["échelle posée à la main - 1/50"], leftOut: 0 }))
       .toBe("Mesuré à la main sur le plan : 3 tracés, page 1, échelle posée à la main (1/50).");
-    expect(handMeasureNote({ counted: 2, pages: [3, 1, 3, 5], provenances: ["page vérifiée · 1/50", "échelle posée à la main · 1/100"], leftOut: 1 }))
+    expect(handMeasureNote({ counted: 2, pages: [3, 1, 3, 5], provenances: ["page vérifiée - 1/50", "échelle posée à la main - 1/100"], leftOut: 1 }))
       .toBe("Mesuré à la main sur le plan : 2 tracés, pages 1, 3 et 5, page vérifiée (1/50) ; échelle posée à la main (1/100). "
-        + "1 tracé sans échelle n’est pas compté.");
+        + "1 tracé sans échelle n'est pas compté.");
   });
 
   it("says a long list in short, within the entry's note bound", () => {
     const note = handMeasureNote({ counted: 40, pages: Array.from({ length: 40 }, (_, page) => page + 1),
-      provenances: Array.from({ length: 30 }, (_, index) => `zone « Détail ${index} » vérifiée · 1/${index + 10}`), leftOut: 0 });
+      provenances: Array.from({ length: 30 }, (_, index) => `zone « Détail ${index} » vérifiée - 1/${index + 10}`), leftOut: 0 });
     expect(note.length).toBeLessThanOrEqual(500);
     expect(note).toBe("Mesuré à la main sur le plan : 40 tracés sur 40 pages, 30 échelles différentes.");
   });
@@ -128,8 +128,8 @@ describe("the scale a page offers its hand measures", () => {
   });
 
   it("is the page's own when usable, with no hand scale to pose", () => {
-    expect(handScaleOffer({ registered: true, scale: verified, hand, size, measure: "length" })).toEqual({ kind: "own", label: "page vérifiée · 1/50" });
-    expect(handScaleOffer({ registered: true, scale: verified, hand, size, measure: "surface" })).toEqual({ kind: "own", label: "page vérifiée · 1/50" });
+    expect(handScaleOffer({ registered: true, scale: verified, hand, size, measure: "length" })).toEqual({ kind: "own", label: "page vérifiée - 1/50" });
+    expect(handScaleOffer({ registered: true, scale: verified, hand, size, measure: "surface" })).toEqual({ kind: "own", label: "page vérifiée - 1/50" });
   });
 
   it("says why a scale is to be posed, then names the one posed by hand", () => {
@@ -137,14 +137,14 @@ describe("the scale a page offers its hand measures", () => {
       expect(handScaleOffer({ registered: true, scale: null, hand: null, size, measure }))
         .toEqual({ kind: "none", reason: PLAN_TRACE_SCALE_REFUSALS.no_reading, canPose: true });
       expect(handScaleOffer({ registered: true, scale: null, hand, size, measure }))
-        .toEqual({ kind: "hand", label: "échelle posée à la main · 1/50", reason: PLAN_TRACE_SCALE_REFUSALS.no_reading });
+        .toEqual({ kind: "hand", label: "échelle posée à la main - 1/50", reason: PLAN_TRACE_SCALE_REFUSALS.no_reading });
     }
   });
 
   it("is asked for the poste's measure: a title block's unchecked scale serves a surface, never a length", () => {
     const format: VectorPageRecord["scale"] = { ...verified, status: "format" };
     expect(handScaleOffer({ registered: true, scale: format, hand: null, size, measure: "surface" }))
-      .toEqual({ kind: "own", label: "échelle du cartouche · 1/50" });
+      .toEqual({ kind: "own", label: "échelle du cartouche - 1/50" });
     expect(handScaleOffer({ registered: true, scale: format, hand: null, size, measure: "length" }))
       .toEqual({ kind: "none", reason: PLAN_TRACE_SCALE_REFUSALS.format_only, canPose: true });
   });
@@ -169,7 +169,7 @@ describe("retaining the tracés of a poste on a plan", () => {
       .toBe(HAND_MEASURE_SENTENCES.noReading);
     const measured = lineWith(fixtureReading(1, "plan-rdc", fixtureAnswer("measured", 12)));
     expect(handMeasureRetain({ line: measured, planKey: "plan-rdc", canReview: true, offered: true }).refusal)
-      .toBe("Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s’y ajoutent pas.");
+      .toBe("Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s'y ajoutent pas.");
     const sent = lineWith({ ...fixtureReading(1, "plan-rdc", fixtureAnswer("uncertain", null)), sent: true });
     expect(handMeasureRetain({ line: sent, planKey: "plan-rdc", canReview: true, offered: true }).refusal)
       .toBe("Plan envoyé au devis : ces tracés ne changent plus.");
@@ -252,7 +252,7 @@ describe("« Remplir une zone » on a page", () => {
     expect(handFillRefusal({ status: "refused", reason: "failed", retry: true })).toBeNull();
     expect(handFillRefusal({ status: "refused", reason: "too_dense" }))
       .toBe("Ce plan est trop chargé pour lire ses traits : tracez la surface à la main.");
-    expect(handFillRefusal({ status: "refused", reason: "no_strokes" })).toBe("Cette page n’a aucun trait dessiné : tracez la surface à la main.");
+    expect(handFillRefusal({ status: "refused", reason: "no_strokes" })).toBe("Cette page n'a aucun trait dessiné : tracez la surface à la main.");
     expect(handFillRefusal({ status: "refused", reason: "failed" })).toBe(HAND_MEASURE_SENTENCES.fillStrokesFailed);
     // Never a length's sentence (« suivre », « tracez par-dessus »): the poste is measured in m².
     for (const reason of ["too_dense", "no_strokes", "failed"] as const) {
@@ -518,16 +518,16 @@ describe("what the tools say of a poste in m²", () => {
     expect(words.trace).toBe("Tracer une longueur");
     expect(words.traceHelp).toBe("Touchez le plan pour poser chaque point ; touchez le dernier point, ou « Terminer », pour finir.");
     expect(words.start).toBe("Touchez le plan point par point ; touchez le dernier point, ou « Terminer », pour finir.");
-    expect(words.keys).toBe("Flèches : déplacer le pointeur (Maj : 10 points) · Espace : poser un point ou sélectionner le trait · "
-      + "Entrée : terminer ou prendre la sélection · Tab : trait suivant · Ctrl ou ⌘ + Z : annuler le dernier point · "
-      + "Échap : annuler le tracé, puis quitter l’outil");
+    expect(words.keys).toBe("Flèches : déplacer le pointeur (Maj : 10 points) - Espace : poser un point ou sélectionner le trait - "
+      + "Entrée : terminer ou prendre la sélection - Tab : trait suivant - Ctrl ou ⌘ + Z : annuler le dernier point - "
+      + "Échap : annuler le tracé, puis quitter l'outil");
   });
 });
 
 describe("what the panel reads of a poste on its plan", () => {
   const item = "d0000000-0000-4000-8000-000000000001";
   const other = "d0000000-0000-4000-8000-000000000002";
-  const sum = (measure: "length" | "surface", total: number) => ({ measure, total, counted: 1, leftOut: 0, provenances: ["page vérifiée · 1/50"],
+  const sum = (measure: "length" | "surface", total: number) => ({ measure, total, counted: 1, leftOut: 0, provenances: ["page vérifiée - 1/50"],
     mixed: false, note: null });
   const view = { pages: [
     { page: 1, traces: [{ itemId: item, kind: "surface" }, { itemId: item, kind: "length" }, { itemId: other, kind: "length" }] },
@@ -545,9 +545,9 @@ describe("what the panel reads of a poste on its plan", () => {
   });
 
   it("says in one sentence what the total leaves out", () => {
-    expect(offMeasureSentence(1, "surface")).toBe("1 longueur tracée pour ce poste n’est pas comptée : son unité attend une surface.");
+    expect(offMeasureSentence(1, "surface")).toBe("1 longueur tracée pour ce poste n'est pas comptée : son unité attend une surface.");
     expect(offMeasureSentence(2, "surface")).toBe("2 longueurs tracées pour ce poste ne sont pas comptées : son unité attend une surface.");
-    expect(offMeasureSentence(1, "length")).toBe("1 surface tracée pour ce poste n’est pas comptée : son unité attend une longueur.");
+    expect(offMeasureSentence(1, "length")).toBe("1 surface tracée pour ce poste n'est pas comptée : son unité attend une longueur.");
   });
 });
 
@@ -590,8 +590,8 @@ describe("the hand scale of a page", () => {
 describe("a total retained", () => {
   it("is not a partial one, nor one that rounds to nothing", () => {
     expect(retainBlocked({ leftOut: 0 }, 12.4)).toBeNull();
-    expect(retainBlocked({ leftOut: 1 }, 12.4)).toBe("1 tracé sans échelle : posez l’échelle de sa page avant de retenir.");
-    expect(retainBlocked({ leftOut: 3 }, 12.4)).toBe("3 tracés sans échelle : posez l’échelle de leur page avant de retenir.");
+    expect(retainBlocked({ leftOut: 1 }, 12.4)).toBe("1 tracé sans échelle : posez l'échelle de sa page avant de retenir.");
+    expect(retainBlocked({ leftOut: 3 }, 12.4)).toBe("3 tracés sans échelle : posez l'échelle de leur page avant de retenir.");
     expect(retainBlocked({ leftOut: 0 }, 0)).toBe(HAND_MEASURE_SENTENCES.totalNil);
   });
 });
@@ -625,11 +625,11 @@ describe("where the detail of a poste offers the hand measures", () => {
     expect(handMeasuresUnavailableReason({ ...offered, blocked: true })).toBe(
       "Ce poste ne peut pas être lu sur ce plan pour le moment : le tracé est désactivé.");
     expect(handMeasuresUnavailableReason({ ...offered, documentUnavailable: true, unit: "u" })).toBe(
-      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+      "Le plan source de ce poste n'est pas disponible pour le tracé.");
     expect(handMeasuresUnavailableReason({ ...offered, contentSha256: null })).toBe(
-      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+      "Le plan source de ce poste n'est pas disponible pour le tracé.");
     expect(handMeasuresUnavailableReason({ ...offered, planFileId: null })).toBe(
-      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+      "Le plan source de ce poste n'est pas disponible pour le tracé.");
     // The dossier's copy (no reading of the poste on it): its digest is the confirmed preparation's, or it is not confirmed.
     expect(handMeasuresUnavailableReason({ ...offered, dossier: true, pageCount: 2 })).toBeNull();
     expect(handMeasuresOffered({ ...offered, dossier: true, pageCount: 2 })).toBe(true);
@@ -638,29 +638,29 @@ describe("where the detail of a poste offers the hand measures", () => {
     for (const pageCount of [null, undefined, 0]) {
       expect(handMeasuresOffered({ ...offered, dossier: true, pageCount }), String(pageCount)).toBe(false);
       expect(handMeasuresUnavailableReason({ ...offered, dossier: true, pageCount }), String(pageCount)).toBe(
-        "Le nombre de pages de ce plan n’est pas connu : lancez son analyse depuis « Préparer le métré », puis tracez dessus.");
+        "Le nombre de pages de ce plan n'est pas connu : lancez son analyse depuis « Préparer le métré », puis tracez dessus.");
     }
     // A reading's sealed copy keeps its own bound, checked by the writer: no page count is asked of it here.
     expect(handMeasuresOffered({ ...offered, pageCount: null })).toBe(true);
     expect(handMeasuresUnavailableReason({ ...offered, dossier: true, contentSha256: null })).toBe(
-      "Ce poste n’a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus.");
+      "Ce poste n'a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus.");
     expect(handMeasuresUnavailableReason({ ...offered, dossier: true, contentSha256: null, documentUnavailable: true })).toBe(
-      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+      "Le plan source de ce poste n'est pas disponible pour le tracé.");
     expect(handMeasuresUnavailableReason({ ...offered, unit: "u" })).toBe(
-      "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).");
+      "Unité « u » : le tracé s'applique aux postes en longueur (m, cm, mm) ou en surface (m²).");
     expect(handMeasuresUnavailableReason({ ...offered, unit: null })).toBe(
-      "Le tracé s’applique aux postes mesurés en longueur (m, cm, mm) ou en surface (m²).");
+      "Le tracé s'applique aux postes mesurés en longueur (m, cm, mm) ou en surface (m²).");
     // A poste no reading covered has no sealed copy: the reason names the reading it lacks, never the plan.
     const unsealed = { ...offered, contentSha256: null, planFileId: null };
     expect(handMeasuresUnavailableReason({ ...unsealed, unread: "any" })).toBe(
-      "Ce poste n’a encore été lu sur aucun plan : le tracé à la main se fait sur le plan d’une lecture du métré.");
+      "Ce poste n'a encore été lu sur aucun plan : le tracé à la main se fait sur le plan d'une lecture du métré.");
     expect(handMeasuresUnavailableReason({ ...unsealed, unread: "plan" })).toBe(
-      "Ce poste n’a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus.");
+      "Ce poste n'a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus.");
     // On a plan no reading answered, the dossier's copy the confirmed preparation names is traced on.
     expect(handMeasuresUnavailableReason({ ...offered, unread: "plan", dossier: true, pageCount: 2 })).toBeNull();
     // A reading would not bring the tracé to a counted poste: its unit stays the reason.
     expect(handMeasuresUnavailableReason({ ...unsealed, unread: "any", unit: "u" })).toBe(
-      "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).");
+      "Unité « u » : le tracé s'applique aux postes en longueur (m, cm, mm) ou en surface (m²).");
     // What stops the tracé on any poste still comes first.
     expect(handMeasuresUnavailableReason({ ...unsealed, unread: "plan", hidden: true })).toBe(
       "Ce poste est masqué : affichez-le pour tracer sur le plan.");

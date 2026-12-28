@@ -160,7 +160,7 @@ armyTest(
 
     // The page says how the order was passed; the order holds the real price and its total.
     await expect(screen.getByText(
-      `Commandée le ${today.shown} · référence du fournisseur AR-4471 · preuve : Confirmation de commande`, { exact: true },
+      `Commandée le ${today.shown} - référence du fournisseur AR-4471 - preuve : Confirmation de commande`, { exact: true },
     )).toBeVisible({ timeout: 30_000 });
     await expect(screen.getByRole("button", "Confirmer la commande…", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("button", "Enregistrer la réception…", { exact: true })).toBeVisible();
@@ -227,7 +227,7 @@ armyTest(
     await dialog.getByLabel("Reste à venir (facultatif)", { exact: true }).fill("Reliquat : 25 vis à suivre");
     await dialog.getByRole("button", "Enregistrer la réception", { exact: true }).tap();
 
-    await expect(screen.getByText(`Reçue le ${today.shown} · reste à venir : Reliquat : 25 vis à suivre`, { exact: true }))
+    await expect(screen.getByText(`Reçue le ${today.shown} - reste à venir : Reliquat : 25 vis à suivre`, { exact: true }))
       .toBeVisible({ timeout: 30_000 });
     await expect(screen.getByRole("button", "Enregistrer la réception…", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("region", "Commande reçue", { exact: true })).toBeVisible();
@@ -273,7 +273,7 @@ armyTest(
     const detail = section.getByRole("button", "Détail par famille de fourniture", { exact: true });
     await detail.tap();
     const table = section.getByRole("table", "Budget et commandé par famille de fourniture", { exact: true });
-    await expect(table.getByRole("row", /^Non classé\s+—\s+0,00\s€\s+119,28\s€\s+—$/)).toBeVisible();
+    await expect(table.getByRole("row", /^Non classé\s+-\s+0,00\s€\s+119,28\s€\s+-$/)).toBeVisible();
 
     // Arranged through the API: the acknowledgement joined, the order confirmed with the screws at 3,52 € the hundred
     // (the quote said 3,42 €).
@@ -284,8 +284,8 @@ armyTest(
     // The confirmed order is « commandé » at its real price, 115,00 € + 4,40 €; nothing is left « en cours ».
     await browser.goto(`/dashboard/affaires/${ids.projectId}/demandes-materiel`, { waitUntil: "domcontentloaded" });
     await detail.tap({ timeout: 60_000 });
-    await expect(table.getByRole("row", /^Non classé\s+—\s+119,40\s€\s+0,00\s€\s+—$/)).toBeVisible({ timeout: 60_000 });
-    await expect(table.getByRole("row", /^Total HT\s+—\s+119,40\s€\s+0,00\s€\s+—$/)).toBeVisible();
+    await expect(table.getByRole("row", /^Non classé\s+-\s+119,40\s€\s+0,00\s€\s+-$/)).toBeVisible({ timeout: 60_000 });
+    await expect(table.getByRole("row", /^Total HT\s+-\s+119,40\s€\s+0,00\s€\s+-$/)).toBeVisible();
     const after = await apiRequest<Envelope<SupplyCost>>(browser, "GET", costPath);
     expect(after.body.data.totals).toEqual({ budget_cents: null, ordered_cents: 11940, pending_cents: 0 });
 

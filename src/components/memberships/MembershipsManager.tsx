@@ -129,14 +129,14 @@ export function MembershipsManager() {
           setCurrentUserId(null);
           setTenantName("");
           setLookup(undefined);
-          throw new Error("L’organisation active a changé. Rechargez la page.");
+          throw new Error("L'organisation active a changé. Rechargez la page.");
         }
         setTenantName(data.tenant.name);
         setMemberships(data.memberships);
         setCurrentUserId(data.current_user_id);
       } catch (loadError) {
         if (requestId !== latestRequestRef.current) return;
-        setError(userErrorMessage(loadError, "Impossible de charger les membres de l’organisation."));
+        setError(userErrorMessage(loadError, "Impossible de charger les membres de l'organisation."));
       } finally {
         if (requestId === latestRequestRef.current) {
           setIsLoading(false);
@@ -201,7 +201,7 @@ export function MembershipsManager() {
       toast.success({ title: "Membre ajouté." });
       await loadMemberships();
     } catch (submitError) {
-      setAddError(userErrorMessage(submitError, "Impossible d’ajouter le membre."));
+      setAddError(userErrorMessage(submitError, "Impossible d'ajouter le membre."));
     } finally {
       setIsSubmitting(false);
     }
@@ -236,9 +236,9 @@ export function MembershipsManager() {
 
   async function handleDeleteMembership(membership: MembershipRecord) {
     const confirmed = await confirm({
-      title: `Retirer ${membership.user_full_name} de l’organisation ?`,
+      title: `Retirer ${membership.user_full_name} de l'organisation ?`,
       description:
-        "Cette personne n’aura plus accès aux affaires ni aux devis de l’organisation. Vous pourrez l’ajouter de nouveau plus tard.",
+        "Cette personne n'aura plus accès aux affaires ni aux devis de l'organisation. Vous pourrez l'ajouter de nouveau plus tard.",
       confirmLabel: "Retirer",
       tone: "danger",
     });
@@ -251,7 +251,7 @@ export function MembershipsManager() {
         method: "DELETE",
       });
 
-      toast.success({ title: "Membre retiré de l’organisation." });
+      toast.success({ title: "Membre retiré de l'organisation." });
       await loadMemberships();
     } catch (deleteError) {
       toast.error({
@@ -278,7 +278,7 @@ export function MembershipsManager() {
       <div>
         <PageHeader title={PAGE_TITLE} />
         <Alert variant="info">
-          Vous n’avez pas les droits administrateur pour gérer les membres.
+          Vous n&apos;avez pas les droits administrateur pour gérer les membres.
         </Alert>
       </div>
     );
@@ -368,7 +368,7 @@ export function MembershipsManager() {
       <PageSection title="Membres existants" flush>
         <div
           role="region"
-          aria-label="Liste des membres de l’organisation"
+          aria-label="Liste des membres de l'organisation"
           tabIndex={0}
           className="relative overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
@@ -422,7 +422,7 @@ export function MembershipsManager() {
                           name={membership.user_full_name}
                           disabled={deletingMembershipId === membership.id}
                           actions={[!isSelf && {
-                            label: "Retirer de l’organisation",
+                            label: "Retirer de l'organisation",
                             icon: <UserMinusIcon />,
                             destructive: true,
                             onSelect: () => void handleDeleteMembership(membership),

@@ -85,7 +85,7 @@ function CountPanel({ line, answer, sent, confirmationHref }: { line: ItemDetail
     {exportable && geometry && jobId && <MetreDxfDownload key={[jobId, loaded.page, loaded.view.revision].join("/")}
       label="Exporter les repères vérifiés (DXF)" prepare={async () => {
         const response = await fetch(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages`, { cache: "no-store" });
-        if (!response.ok) throw new Error("Impossible de lire l’échelle de la feuille.");
+        if (!response.ok) throw new Error("Impossible de lire l'échelle de la feuille.");
         const reading = takeoffVectorReadingResponseSchema.parse((await response.json()).data);
         const page = reading.pages.find(entry => entry.plan_file_id === geometry.plan_file_id && entry.source_page === loaded.page);
         if (!page || !sameCountPage(geometry, { width: page.reading.size_pt[0], height: page.reading.size_pt[1] })
@@ -93,7 +93,7 @@ function CountPanel({ line, answer, sent, confirmationHref }: { line: ItemDetail
         return [page, { count: { label: line.label, points: loaded.marks.filter(mark => mark.state === "retained") } }];
       }} />}
     {exportable && loaded && /porte|door/i.test(line.label) && <details><summary>Rapprocher la nomenclature des portes</summary>
-      <DoorScheduleReview key={loaded.marks.filter(m=>m.state==="retained").map(m=>m.markId).join(",")} references={loaded.marks.filter(m=>m.state==="retained").map(m=>m.markId)} marks={loaded.marks.filter(m=>m.state==="retained").map(()=>line.label)} source={line.label+" · p. "+loaded.page}/>
+      <DoorScheduleReview key={loaded.marks.filter(m=>m.state==="retained").map(m=>m.markId).join(",")} references={loaded.marks.filter(m=>m.state==="retained").map(m=>m.markId)} marks={loaded.marks.filter(m=>m.state==="retained").map(()=>line.label)} source={line.label+" - p. "+loaded.page}/>
     </details>}
     <CountMarksPanel sent={sent} className={styles.countPanel} confirmationHref={confirmationHref}
       measured={answer?.outcome === "measured" && answer.quantity ? { quantity: answer.quantity.quantity, unit: answer.quantity.unit } : null} />
@@ -118,7 +118,7 @@ function CountWorkspace({ projectId, line, reading, page, scopePages, resolution
 }) {
   const [freeArea, insets] = useWorkspaceFreeArea();
   const plan = useItemDetailPlan({ resolution, page, pagesOfInterest: scopePages, onPage: showPage, scopedPages: true, insets,
-    atelierProof: proof, emptyMessage: "Aucun plan n’est associé à ce poste." });
+    atelierProof: proof, emptyMessage: "Aucun plan n'est associé à ce poste." });
   return <Workspace canvasLabel="Plan du poste" top={frame.top} topEnd={frame.topEnd}
     notice={<>
       {frame.notice}

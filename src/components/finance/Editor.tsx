@@ -105,16 +105,16 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 function CompanyFields({ c }: { c: Company }) {
   return (
     <>
-      <Group title="Solde rapproché · fin de journée">
+      <Group title="Solde rapproché - fin de journée">
         <Field label="Date de situation" name="day" kind="date" value={c.day} required />
         <Field label="Solde disponible (€)" name="balance" value={c.balance} />
         <Field label="Seuil de sécurité (€)" name="threshold" value={c.threshold} />
       </Group>
-      <Group title="Résultat d’exploitation après frais de structure">
-        <Field label="Clôture de l’exercice" name="closing" kind="date" value={c.closing} />
+      <Group title="Résultat d'exploitation après frais de structure">
+        <Field label="Clôture de l'exercice" name="closing" kind="date" value={c.closing} />
         <Field label="Budget annuel (€)" name="target" value={c.target} />
         <Field label="Réalisé à la date de situation (€)" name="realized" value={c.realized} />
-        <Field label="Prévision du reste de l’exercice (€)" name="remaining" value={c.remaining} />
+        <Field label="Prévision du reste de l'exercice (€)" name="remaining" value={c.remaining} />
       </Group>
       <Group title="Travail signé sur les 90 prochains jours">
         <Field label="Heures planifiées" name="signedHours" kind="qty" value={c.signedHours} />
@@ -139,16 +139,16 @@ function JobFields({ item: j, source }: Extract<Edit, { kind: "jobs" }>) {
       </Group>
       {source && (
         <p className={muted}>
-          {source.origin} · {eur(source.sales)} HT · Déboursé {eur(source.cost)} · Commandes visibles{" "}
+          {source.origin} - {eur(source.sales)} HT - Déboursé {eur(source.cost)} - Commandes visibles{" "}
           {eur(source.orders)} HT
         </p>
       )}
-      <Group title="Coûts directs HT · prévision = réalisé + reste à faire">
+      <Group title="Coûts directs HT - prévision = réalisé + reste à faire">
         {postKeys.map((key) => (
           <div key={key} className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
-            <Field label={posts[key] + " · budget (€)"} name={key + "Budget"} value={j?.[key].budget} required />
+            <Field label={posts[key] + " - budget (€)"} name={key + "Budget"} value={j?.[key].budget} required />
             <Field
-              label={posts[key] + " · prévu (€)"}
+              label={posts[key] + " - prévu (€)"}
               name={key + "Forecast"}
               value={j?.[key].forecast}
               required
@@ -157,7 +157,7 @@ function JobFields({ item: j, source }: Extract<Edit, { kind: "jobs" }>) {
         ))}
       </Group>
       <Field label="Explication des écarts" name="comment" kind="text" value={j?.comment} />
-      <Group title="Rendement de pose · facultatif">
+      <Group title="Rendement de pose - facultatif">
         <Field label="Unité (m, pièce…)" name="unit" kind="text" value={j?.production?.unit} />
         <Field label="Quantité réalisée" name="delivered" kind="qty" value={j?.production?.delivered} />
         <Field label="Quantité restante" name="left" kind="qty" value={j?.production?.left} />
@@ -197,14 +197,14 @@ function InvoicePreview({ invoice }: { invoice: Invoice | undefined }) {
           setValues({ ...values, [field.name]: field.value });
       }}
     >
-      <Group title="Montant de la situation · hors cumul antérieur">
+      <Group title="Montant de la situation - hors cumul antérieur">
         <Field label="Montant HT (€)" name="ht" value={invoice?.ht} required />
         <Field label="TVA (%)" name="vat" value={invoice?.vat ?? 0} required />
         <Field label="Retenue sur le TTC (%)" name="retention" value={invoice?.retention ?? 0} required />
         <Field label="Déjà encaissé hors retenue (€)" name="paid" value={invoice?.paid ?? 0} required />
       </Group>
       <p className="mt-4 rounded-control bg-muted p-4 text-sm tabular-nums empty:hidden" aria-live="polite">
-        {a && "Net à payer · " + eur(a.gross) + " TTC − " + eur(a.retained) + " de retenue = " + eur(a.net)}
+        {a && "Net à payer - " + eur(a.gross) + " TTC − " + eur(a.retained) + " de retenue = " + eur(a.net)}
       </p>
     </div>
   );
@@ -248,10 +248,10 @@ function Fields({ edit, plan, numbers }: { edit: Edit; plan: Plan; numbers: Docu
     return (
       <>
         <p className={muted}>
-          Facture {invoice?.reference} · {invoice?.name}
+          Facture {invoice?.reference} - {invoice?.name}
         </p>
         <Group title="Avoir déjà imputé">
-          <Field label="Référence de l’avoir" name="reference" kind="text" value={edit.item?.reference} required />
+          <Field label="Référence de l'avoir" name="reference" kind="text" value={edit.item?.reference} required />
           <Field label="Montant déduit du solde TTC (€)" name="value" value={edit.item?.value} required />
         </Group>
         <p className={muted}>
@@ -291,7 +291,7 @@ function Fields({ edit, plan, numbers }: { edit: Edit; plan: Plan; numbers: Docu
           <Field label="Affaire ou client" name="name" kind="text" value={i?.name} required />
         )}
         <Field
-          label={edit.kind === "invoices" ? "Référence d’origine" : "Référence unique"}
+          label={edit.kind === "invoices" ? "Référence d'origine" : "Référence unique"}
           name="reference"
           kind="text"
           value={i?.reference}
@@ -327,7 +327,7 @@ function Fields({ edit, plan, numbers }: { edit: Edit; plan: Plan; numbers: Docu
           <Field label="Montant (€)" name="value" value={edit.item?.value} required />
         </Group>
       )}
-      <Group title={edit.kind === "invoices" ? "Si une retenue s’applique" : "Libération"}>
+      <Group title={edit.kind === "invoices" ? "Si une retenue s'applique" : "Libération"}>
         <Choice label="Libération" name="release" options={releaseNames} value={i?.release} />
         <Field label="Date à vérifier ou confirmée" name="releaseDay" kind="date" value={i?.releaseDay} />
       </Group>
@@ -465,7 +465,7 @@ export function Editor({
       await save(result.data);
       close();
     } catch (cause) {
-      setError(userErrorMessage(cause, "Impossible d’enregistrer la saisie."));
+      setError(userErrorMessage(cause, "Impossible d'enregistrer la saisie."));
       setBusy(false);
     }
   }
@@ -491,9 +491,9 @@ export function Editor({
               <p className={muted}>
                 {edit.item
                   ? numbers[edit.item.id]
-                    ? "Suivi interne · " + Object.values(numbers[edit.item.id]).join(" · ") + "."
-                    : "Référence d’origine conservée."
-                  : "Numéro attribué à l’enregistrement" + (edit.kind === "invoices" ? " :" : ".")}
+                    ? "Suivi interne - " + Object.values(numbers[edit.item.id]).join(" - ") + "."
+                    : "Référence d'origine conservée."
+                  : "Numéro attribué à l'enregistrement" + (edit.kind === "invoices" ? " :" : ".")}
                 {edit.kind === "invoices" && " SIT pour une situation, FAC pour une facture."}
               </p>
             )}
@@ -533,7 +533,7 @@ export function Editor({
                 Annuler
               </Button>
               <Button type="submit" variant={removing ? "danger-solid" : "primary"} loading={busy}>
-                {removing ? "Confirmer le retrait" : example ? "Appliquer à l’exemple" : "Enregistrer"}
+                {removing ? "Confirmer le retrait" : example ? "Appliquer à l'exemple" : "Enregistrer"}
               </Button>
             </DialogFooter>
           </div>

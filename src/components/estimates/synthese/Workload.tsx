@@ -34,12 +34,12 @@ export function Workload({ data, selected, select }: {
   const divisors = [1, week, month];
   function convert(index: number, count: number, precision: number) {
     const divisor = divisors[index];
-    return day && divisor ? number(hours / day / divisor / count, precision) : "—";
+    return day && divisor ? number(hours / day / divisor / count, precision) : "-";
   }
   if (!data.hours) return <section className={styles.card}>
     <div className={styles.row}>
       <h2>Charge de travail</h2>
-      <p className="text-muted-foreground">Aucune heure de main-d’œuvre renseignée.</p>
+      <p className="text-muted-foreground">Aucune heure de main-d&apos;œuvre renseignée.</p>
     </div>
   </section>;
   return <section className={styles.card}>
@@ -62,9 +62,9 @@ export function Workload({ data, selected, select }: {
     <div className={styles.team}>
       <div><span>Effectif moyen</span>
         <div className={styles.adjust}>
-          <Button variant="ghost" size="icon-xs" type="button" aria-label="Réduire l’effectif" disabled={team <= 1} onClick={() => changeTeam(team - 1)}><Minus size={14}/></Button>
+          <Button variant="ghost" size="icon-xs" type="button" aria-label="Réduire l'effectif" disabled={team <= 1} onClick={() => changeTeam(team - 1)}><Minus size={14}/></Button>
           <output aria-label="Effectif moyen">{team}</output>
-          <Button variant="ghost" size="icon-xs" type="button" aria-label="Augmenter l’effectif" disabled={team >= 50} onClick={() => changeTeam(team + 1)}><Plus size={14}/></Button>
+          <Button variant="ghost" size="icon-xs" type="button" aria-label="Augmenter l'effectif" disabled={team >= 50} onClick={() => changeTeam(team + 1)}><Plus size={14}/></Button>
         </div>
       </div>
       <div>
@@ -74,13 +74,13 @@ export function Workload({ data, selected, select }: {
         </NativeSelect>
       </div>
     </div>
-    {(!day || !week) && <p role="alert">Saisissez des valeurs positives, jusqu’à 24 h par jour et 7 jours par semaine.</p>}
+    {(!day || !week) && <p role="alert">Saisissez des valeurs positives, jusqu&apos;à 24 h par jour et 7 jours par semaine.</p>}
     <div className={styles.foot}>
       <label><Input size="sm" aria-label="Heures par jour" inputMode="decimal" value={daily} aria-invalid={!day}
         onChange={e => setDaily(e.target.value)} /> h/j</label>
       <label><Input size="sm" aria-label="Jours par semaine" inputMode="decimal" value={weekly} aria-invalid={!week}
         onChange={e => setWeekly(e.target.value)} /> j/sem.</label>
-      <span>{month ? number(month) : "—"} j/mois</span>
+      <span>{month ? number(month) : "-"} j/mois</span>
       <Disclosure label="Calcul">
         <p>Charge = heures ÷ heures par jour ; durée = charge ÷ effectif. 21 jours par mois à 5 jours par semaine.
           Simulation : le devis ne change pas.</p>

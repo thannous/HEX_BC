@@ -145,7 +145,7 @@ describe("deriveTakeoffRequestUnits: the dispatcher's shape from a sealed manife
       ["not_started", "TAKEOFF_WORKER_QUEUE_EXPIRED"], ["failed", "TAKEOFF_PDF_CORRUPTED"], ["canceled", null],
     ]);
     expect(describeTakeoffRequestActivityCoverage({ units: { ...derived, unknownCalls: null }, groupedPlans: [] }))
-      .toBe("0 plan lu sur 3 · 1 en échec · 1 non démarré · 1 arrêté");
+      .toBe("0 plan lu sur 3 - 1 en échec - 1 non démarré - 1 arrêté");
   });
 
   it("follows the same rule for a failure that never began and a failure still to retry", () => {
@@ -181,7 +181,7 @@ describe("deriveTakeoffRequestUnits: the dispatcher's shape from a sealed manife
     expect(view.groupedPlans.map((plan) => [plan.name, plan.pages])).toEqual([
       ["A — Rez-de-chaussée.pdf", [2, 7]], ["B — Étage 1.pdf", []], ["C — Sous-sol.pdf", [1]],
     ]);
-    expect(describeTakeoffRequestActivityCoverage(view)).toBe("Analyse groupée de 3 plans · lue");
+    expect(describeTakeoffRequestActivityCoverage(view)).toBe("Analyse groupée de 3 plans - lue");
     expect(view.plansOmitted).toEqual([{ name: "D — ancien indice.pdf", reason: "alternate" }]);
   });
 
@@ -213,7 +213,7 @@ describe("buildTakeoffRequestActivity: what each member sees and may do", () => 
 
   it("offers an operator « Revoir A » while B is read, a new analysis of C and the stop of B", () => {
     const view = activity(list, jobs);
-    expect(describeTakeoffRequestActivityCoverage(view)).toBe("1 plan lu sur 3 · 1 en lecture · 1 en échec");
+    expect(describeTakeoffRequestActivityCoverage(view)).toBe("1 plan lu sur 3 - 1 en lecture - 1 en échec");
     expect(reviewableTakeoffRequestUnits(view).map((entry) => entry.jobId)).toEqual([JOB("a")]);
     const byJob = new Map(view.jobs.map((job) => [job.jobId, job]));
     expect(byJob.get(JOB("a"))).toMatchObject({ itemCount: 3, resume: null, canCancel: false });
@@ -290,7 +290,7 @@ describe("buildTakeoffRequestActivity: what each member sees and may do", () => 
             max_plan_calls: 40, max_plan_pages: 154 } } }),
       units: null, manifest: null, jobs: [], viewer: reader, now: NOW, visible: "all",
     });
-    expect(view.reason?.message).toContain("« B — Étage 1.pdf » dépassent les limites d’une lecture contre la liste des postes");
+    expect(view.reason?.message).toContain("« B — Étage 1.pdf » dépassent les limites d'une lecture contre la liste des postes");
     expect(view.reason?.message).toContain("43 appels de lecture, environ 1 h 05 sur un Mac. Au plus 480 appels de lecture par demande");
   });
 
@@ -435,7 +435,7 @@ describe("buildTakeoffRequestActivity: names only for the sources the member may
 // Fix round 1, point 9: every code the answer carries is one with a public reason, or the generic one.
 describe("buildTakeoffRequestActivity: public codes only", () => {
   it("carries the rejected-answer message for plans the member reads without forwarding stored free text", () => {
-    const message = "La réponse de l’analyse n’est pas exploitable pour ce plan et le métré peut être relancé.";
+    const message = "La réponse de l'analyse n'est pas exploitable pour ce plan et le métré peut être relancé.";
     const failure = { status: "failed" as const, error_code: "TAKEOFF_LEVEL_C_INVALID_SCHEMA" };
     const view = activity([unit("a", 1, { state: "failed" }), unit("b", 2, { state: "failed" })], [
       memberJob("a", { ...failure, error_message: message }),

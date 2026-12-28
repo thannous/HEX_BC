@@ -30,7 +30,7 @@ function PageRegistration(props: ComponentProps<Registration>) {
   if (!onPage || Tools === undefined) return null;
   if (Tools === null) return (
     <p role="status" className="mb-2 flex items-center gap-2 text-sm">
-      Les outils de l’assistant n’ont pas pu se charger.
+      Les outils de l&apos;assistant n&apos;ont pas pu se charger.
       <Button type="button" size="xs" variant="outline" onClick={() => setTools(undefined)}>Réessayer</Button>
     </p>
   );

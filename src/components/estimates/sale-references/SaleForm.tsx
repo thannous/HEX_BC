@@ -62,7 +62,7 @@ export function SaleForm({ query, currency, unit, cancel, saved }: {
         <option value="company">Mon entreprise</option>
       </NativeSelect></label>
       <p className="text-xs text-muted-foreground">{company
-        ? "Les chiffreurs de l’entreprise verront aussi l’affaire, la source et les limites saisies."
+        ? "Les chiffreurs de l'entreprise verront aussi l'affaire, la source et les limites saisies."
         : "Référence privée, sans modification du devis."}</p>
       {error && <p role="alert" className="text-danger">{error}</p>}
       <div className="flex justify-end gap-2">

@@ -73,7 +73,7 @@ export function PriceBookUploadStep({
   return (
     <>
       <StepsBar
-        label="Étapes de l’import"
+        label="Étapes de l'import"
         steps={GUIDE_STEPS.map((title, index) => ({
           id: title,
           title,
@@ -117,7 +117,7 @@ export function PriceBookUploadStep({
 
         {lookupsStatus === "loading" ? (
           <LoadingState
-            label="Chargement des référentiels pour l’import…"
+            label="Chargement des référentiels pour l'import…"
             className="mt-2 justify-start py-0 text-xs"
           />
         ) : null}
@@ -126,7 +126,7 @@ export function PriceBookUploadStep({
           <Alert variant="danger" className="mt-4">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-danger">
               <span>
-                Impossible de charger les fournisseurs et produits existants. L’analyse attend leur chargement.
+                Impossible de charger les fournisseurs et produits existants. L&apos;analyse attend leur chargement.
               </span>
               {onRetryLookups ? (
                 <Button variant="link" size="sm" className="text-danger" onClick={onRetryLookups}>
@@ -195,7 +195,7 @@ export function PriceBookUploadStep({
               disabled={!canValidate || isBusy || lookupsStatus !== "ready"}
               loading={isValidating}
             >
-              Mettre à jour l’aperçu
+              Mettre à jour l&apos;aperçu
             </Button>
             {canValidate ? null : (
               <span className="text-xs text-muted-foreground">

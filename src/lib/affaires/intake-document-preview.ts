@@ -47,7 +47,7 @@ export async function readAffaireDocumentSource(
     .maybeSingle();
   if (error) throw internalError("Impossible de charger le document.", error);
   if (!data || (!data.storage_path && !data.drive_file_id))
-    throw notFound("Ce document n’est plus disponible dans l’affaire.");
+    throw notFound("Ce document n'est plus disponible dans l'affaire.");
   if (data.size_bytes <= 0 || data.size_bytes > MAX_BYTES)
     throw badRequest("La taille du document ne permet pas son ouverture.");
   const storedType = data.mime_type?.split(";")[0].trim().toLowerCase();
@@ -60,7 +60,7 @@ export async function readAffaireDocumentSource(
         "application/octet-stream");
   if (!download && !INLINE_TYPES.has(mimeType))
     throw badRequest(
-      "L’aperçu de ce format n’est pas disponible. Téléchargez le document pour l’ouvrir.",
+      "L'aperçu de ce format n'est pas disponible. Téléchargez le document pour l'ouvrir.",
     );
   let content: Blob | Uint8Array;
   if (data.storage_path) {
@@ -69,7 +69,7 @@ export async function readAffaireDocumentSource(
       .download(data.storage_path, undefined, signal ? { signal } : undefined);
     if (stored.error || !stored.data)
       throw notFound(
-        "Le fichier n’est plus disponible. Actualisez le dossier.",
+        "Le fichier n'est plus disponible. Actualisez le dossier.",
       );
     if (stored.data.size > MAX_BYTES)
       throw badRequest("Le document dépasse la taille autorisée.");

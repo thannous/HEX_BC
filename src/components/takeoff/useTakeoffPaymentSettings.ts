@@ -12,8 +12,8 @@ import { TAKEOFF_PAYMENT_SETTINGS_CHANGED, type TakeoffPaymentChoice } from "@/l
 type Result = Awaited<ReturnType<typeof readTakeoffPaymentOptionsAction>>;
 type Options = Extract<Result, { ok: true }>["data"];
 
-const READ_FAILED = "Les réglages IA du métré n’ont pas pu être lus.";
-const KEY_NEEDS_SETTINGS = "Votre source IA par défaut est votre clé API OpenAI : rechargez les réglages avant de lancer. Rien n’est lancé avec votre forfait à sa place.";
+const READ_FAILED = "Les réglages IA du métré n'ont pas pu être lus.";
+const KEY_NEEDS_SETTINGS = "Votre source IA par défaut est votre clé API OpenAI : rechargez les réglages avant de lancer. Rien n'est lancé avec votre forfait à sa place.";
 const CHOICE_NEEDS_SETTINGS = "Rechargez les réglages avant de lancer.";
 const DEFAULT_SOURCE_NAMES = { chatgpt_plan: "votre forfait ChatGPT", personal_api_key: "votre clé API OpenAI" } as const;
 
@@ -41,14 +41,14 @@ function paymentFor(data: Options | null, { source, preferences }: AiRequestSett
   };
   const model = option.models.find((entry) => entry.id === preferences?.model);
   if (!model || !preferences) return {
-    error: preferences ? `Le modèle ${preferences.model} n’est plus proposé par cette source. Choisissez un modèle disponible.`
+    error: preferences ? `Le modèle ${preferences.model} n'est plus proposé par cette source. Choisissez un modèle disponible.`
       : "Choisissez un modèle disponible.",
   };
   if (!supportsReasoningEffort(model, preferences.reasoningEffort)) return {
-    error: "Le niveau de raisonnement sélectionné n’est plus proposé pour ce modèle. Choisissez un niveau disponible.",
+    error: "Le niveau de raisonnement sélectionné n'est plus proposé pour ce modèle. Choisissez un niveau disponible.",
   };
   if (source === "personal_api_key" && (!Number.isSafeInteger(data.maxCostCents) || data.maxCostCents <= 0)) return {
-    error: "Le plafond de la clé API OpenAI n’a pas pu être vérifié. Rechargez les réglages avant de lancer.",
+    error: "Le plafond de la clé API OpenAI n'a pas pu être vérifié. Rechargez les réglages avant de lancer.",
   };
   // Omitting the source makes the server resolve Mon profil again and check the connection and cap at launch.
   return { choice: { ...(!fromProfile && { source }), ...(useDefault && { useProfile: true as const }), model: preferences.model, effort: preferences.reasoningEffort, expectedConnectionId,
@@ -185,7 +185,7 @@ export function useTakeoffPaymentSettings(projectId: string, request: string | n
     /** The profile's setting an untouched plan pins, as the request will use it (`shownTakeoffPaymentSources`). */
     pinnedSetting: pinned,
     /** The options name another payer than the page rendered with: the gesture's label changed under the member. */
-    defaultSourceChanged: defaultChanged ? `Votre source par défaut a changé : c’est maintenant ${DEFAULT_SOURCE_NAMES[defaultChanged]}.` : null,
+    defaultSourceChanged: defaultChanged ? `Votre source par défaut a changé : c'est maintenant ${DEFAULT_SOURCE_NAMES[defaultChanged]}.` : null,
     /** The options could not be read and this gesture needs them: it stays blocked. */
     error: viewerMismatch ?? (message && !ready ? `${message} ${consequence}` : choiceNeeded ? validationError ?? null : null),
     setValue: (next: AiRequestSettingsValue) => {

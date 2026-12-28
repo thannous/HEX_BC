@@ -29,7 +29,7 @@ export function useOrderTemplate(data: CompanyBank | null, draft?: OrderTemplate
       {data ? (
         <label className={draft ? "flex w-full min-w-0 flex-wrap items-center gap-2 font-semibold" : "flex flex-wrap items-center gap-2 font-medium"}>
           {draft && <LayoutTemplate aria-hidden="true" className="size-4 text-muted-foreground" />}
-          Modèle d’impression
+          Modèle d&apos;impression
           <NativeSelect size="sm" wrapperClassName={draft ? "font-normal" : "w-auto"} value={id ?? ""} onChange={e => setPicked(e.target.value)}>
             {draft && <option value="">{draft.model.title} (actuel)</option>}
             {data.bank.models.map(m => <option key={m.id} value={m.id}>
@@ -37,7 +37,7 @@ export function useOrderTemplate(data: CompanyBank | null, draft?: OrderTemplate
             </option>)}
           </NativeSelect>
         </label>
-      ) : <span role="alert">{draft && `Modèle actuel · ${draft.model.title}. `}Modèles indisponibles.</span>}
+      ) : <span role="alert">{draft && `Modèle actuel - ${draft.model.title}. `}Modèles indisponibles.</span>}
       <Link href="/dashboard/orders/templates" target="_blank" rel="noopener" className="text-primary underline">Voir les modèles</Link>
       <IconButton type="button" label="Actualiser les modèles" icon={<RefreshCw aria-hidden="true" />} loading={refreshing} onClick={reload} />
     </div>
@@ -56,7 +56,7 @@ export function DraftTemplatePicker({ library, tenantId, revision, orderId, temp
   const [failed, setFailed] = useState(false);
   if (!canEdit) return null;
   return (
-    <Disclosure className="no-print mt-4" label={`Modèle : ${template.model.title} · Changer`} contentClassName="space-y-2">
+    <Disclosure className="no-print mt-4" label={`Modèle : ${template.model.title} - Changer`} contentClassName="space-y-2">
       {picker}
       {choice && <Button type="button" disabled={pending} onClick={() => start(async () => {
         setFailed(false);
@@ -65,7 +65,7 @@ export function DraftTemplatePicker({ library, tenantId, revision, orderId, temp
           else setFailed(true);
         } catch { setFailed(true); }
       })}>Appliquer au brouillon</Button>}
-      {failed && <Alert variant="danger">Le modèle n’a pas été appliqué. Rechargez le bon et vérifiez son état.</Alert>}
+      {failed && <Alert variant="danger">Le modèle n&apos;a pas été appliqué. Rechargez le bon et vérifiez son état.</Alert>}
     </Disclosure>
   );
 }

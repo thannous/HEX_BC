@@ -185,7 +185,7 @@ export function PlansMetresCard({
   const showRegister = plans.openQuestionsCount > 0;
 
   const cause = needsAction && plans.failureReasonLabel && !inZone?.saidCause?.includes(plans.failureReasonLabel) ? plans.failureReasonLabel : null;
-  const fact = `${plans.planSetCount} jeu${plans.planSetCount !== 1 ? "x" : ""} · ${plans.planFileCount} fichier${plans.planFileCount !== 1 ? "s" : ""} · ${formatFileSize(plans.totalSizeBytes)}`;
+  const fact = `${plans.planSetCount} jeu${plans.planSetCount !== 1 ? "x" : ""} - ${plans.planFileCount} fichier${plans.planFileCount !== 1 ? "s" : ""} - ${formatFileSize(plans.totalSizeBytes)}`;
 
   const content = (
     <div className="space-y-4 text-sm">
@@ -203,7 +203,7 @@ export function PlansMetresCard({
         {summarySegments.length > 0 && (
           <p className="flex items-center gap-2 text-muted-foreground" aria-live="polite">
             {exceptionCount !== null && exceptionCount > 0 ? <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-warning" /> : null}
-            <span>{summarySegments.join(" · ")}</span>
+            <span>{summarySegments.join(" - ")}</span>
           </p>
         )}
       </div>
@@ -214,7 +214,7 @@ export function PlansMetresCard({
           {continuitySnapshot.description && <p className="text-muted-foreground">{continuitySnapshot.description}</p>}
           <p>
             {([[continuitySnapshot.acquiredCount, "acquis"], [continuitySnapshot.waitingCount, "en attente"], [continuitySnapshot.actionRequiredCount, "à corriger"]] as const)
-              .filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(" · ")}
+              .filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(" - ")}
           </p>
           <ol className="divide-y divide-border-subtle">
             {continuitySnapshot.history.map((entry) => (
@@ -240,17 +240,17 @@ export function PlansMetresCard({
           <Link href={takeoffDpgfExceptionsHref({ projectId, jobId: latestJob.jobId, versionId: latestJob.reviewVersionId })}
             className={buttonVariants({ variant: "outline" })}>
             {/* The zone's fold already names its own review « Revoir l’analyse »: this one opens on the DPGF's gaps. */}
-            {inZone ? "Revoir les écarts DPGF" : "Revoir l’analyse"}
+            {inZone ? "Revoir les écarts DPGF" : "Revoir l'analyse"}
           </Link>
         ) : null}
         {isQueuedOrProcessing && !inZone ? (
           <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "outline" })}>
-            Suivre l’analyse
+            Suivre l&apos;analyse
           </Link>
         ) : null}
         {showRegister || onOpenTakeoffZone ? (
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" aria-label="Plus · Plans et métrés" />}>
+            <DropdownMenuTrigger render={<Button variant="outline" aria-label="Plus - Plans et métrés" />}>
               <EllipsisIcon aria-hidden="true" />Plus
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-52" finalFocus={() => {

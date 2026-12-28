@@ -187,7 +187,7 @@ export function ProjectPlanCenter({ projectId, projectName, initialPlanSets, has
               plural(loaded.length, "jeu", "jeux"),
               plural(totalFiles, "plan"),
               ...(totalSizeBytes > 0 ? [formatFileSize(totalSizeBytes)] : []),
-            ].join(" · ")}
+            ].join(" - ")}
           </span>
         ) : undefined}
       >

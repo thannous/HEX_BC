@@ -181,7 +181,7 @@ export default function SitesPage() {
       return;
     }
     if (!written?.length) {
-      setFormError("Rien n’a été enregistré : ce chantier n’existe plus ou vous ne pouvez pas le modifier.");
+      setFormError("Rien n'a été enregistré : ce chantier n'existe plus ou vous ne pouvez pas le modifier.");
       return;
     }
 
@@ -198,7 +198,7 @@ export default function SitesPage() {
       .eq("delivery_site_id", site.id);
 
     if (countError) {
-      setPageError(userErrorMessage(countError, "Les bons de commande de ce chantier n’ont pas pu être lus. Réessayez."));
+      setPageError(userErrorMessage(countError, "Les bons de commande de ce chantier n'ont pas pu être lus. Réessayez."));
       return;
     }
 
@@ -212,7 +212,7 @@ export default function SitesPage() {
       setPageNotice(siteDeletionOutcome(site.name, mode, asked));
       await mutate();
     } catch (error) {
-      setPageError(userErrorMessage(error, "Le chantier n’a pas pu être supprimé."));
+      setPageError(userErrorMessage(error, "Le chantier n'a pas pu être supprimé."));
     }
   }
 
@@ -224,7 +224,7 @@ export default function SitesPage() {
       setPageNotice(`Chantier « ${site.name} » restauré.`);
       await mutate();
     } catch (error) {
-      setPageError(userErrorMessage(error, "Le chantier n’a pas pu être restauré."));
+      setPageError(userErrorMessage(error, "Le chantier n'a pas pu être restauré."));
     }
   }
 

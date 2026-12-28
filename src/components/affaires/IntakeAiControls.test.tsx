@@ -77,7 +77,7 @@ it("can classify a selection of new deposits with the dossier rules and no perso
   vi.mocked(readAffaireIntakeAiOptions).mockResolvedValue({ ...options, defaultSource: null, sources: {} });
   render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={2} firstAnalysis
     isRelaunch={false} onClose={vi.fn()} onSubmit={submit} />);
-  const button = await screen.findByRole("button", { name: "Lancer l’analyse" });
+  const button = await screen.findByRole("button", { name: "Lancer l'analyse" });
   await waitFor(() => expect(button).toBeEnabled());
   await user.click(button);
   expect(submit).toHaveBeenCalledExactlyOnceWith({ source: "rules_only" });
@@ -88,9 +88,9 @@ it("shows one selection for the entire retry and explains the independent Decisi
   const submit = vi.fn();
   vi.mocked(readAffaireIntakeAiOptions).mockResolvedValue({ ...options, defaultSource: "chatgpt_plan", decisionsSelected: true });
   render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={3} isRelaunch onClose={vi.fn()} onSubmit={submit} />);
-  const dialog = within(await screen.findByRole("dialog", { name: "Relancer l’analyse" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Relancer l'analyse" }));
   expect(dialog.getByText(/3 pièces à réanalyser/)).toBeVisible();
-  const source = await dialog.findByLabelText("Source de l’IA");
+  const source = await dialog.findByLabelText("Source de l'IA");
   expect(source).toHaveValue("chatgpt_plan");
   expect(dialog.getByText(/Classement des pièces par Decisions/)).toBeVisible();
   expect(dialog.getByText(/sont transcrits avec cette source/)).toBeVisible();
@@ -109,8 +109,8 @@ it("submits the displayed plan grant with the confirmed retry settings", async (
   const submit = vi.fn();
   vi.mocked(readAffaireIntakeAiOptions).mockResolvedValue({ ...options, defaultSource: "chatgpt_plan" });
   render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={1} isRelaunch onClose={vi.fn()} onSubmit={submit} />);
-  const dialog = within(await screen.findByRole("dialog", { name: "Relancer l’analyse" }));
-  await dialog.findByLabelText("Source de l’IA");
+  const dialog = within(await screen.findByRole("dialog", { name: "Relancer l'analyse" }));
+  await dialog.findByLabelText("Source de l'IA");
   await user.selectOptions(dialog.getByLabelText("Effort de raisonnement"), "high");
   await user.click(dialog.getByRole("button", { name: "Démarrer la relance" }));
   expect(submit).toHaveBeenCalledExactlyOnceWith({
@@ -124,7 +124,7 @@ it.each([true, false])("asks before reviewing Drive and defaults to rules even w
     isRelaunch={!firstAnalysis} onClose={vi.fn()} onSubmit={submit} />);
   expect(await screen.findByText(/Classement par règles, sans IA/)).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button", { name: firstAnalysis ? "Lancer l’analyse" : "Démarrer la relance" }));
+  await userEvent.click(screen.getByRole("button", { name: firstAnalysis ? "Lancer l'analyse" : "Démarrer la relance" }));
   expect(submit).toHaveBeenCalledExactlyOnceWith({ source: "rules_only" });
 });
 

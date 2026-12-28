@@ -74,7 +74,7 @@ describe("SupplierComparisonPanel", () => {
     cleanup();
   });
 
-  it.each([[false, "4,48"], [true, "4,49"]])("arrondit le total d’une offre comme le moteur du devis (v3 : %s)", (isV3, total) => {
+  it.each([[false, "4,48"], [true, "4,49"]])("arrondit le total d'une offre comme le moteur du devis (v3 : %s)", (isV3, total) => {
     render(<SupplierComparisonPanel isOpen itemTitle="Sol" isLoading={false} error={null} isReadOnly={false}
       estimateCurrency="EUR" quantity={1.5} itemUnit="m²" isV3={isV3} onClose={vi.fn()} onSelectAlternative={vi.fn()}
       alternatives={[{ ...alternatives[1], unit: "m²", adjusted_unit_price_cents: 299, unit_price_cents: 299 }]} />);

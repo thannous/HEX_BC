@@ -12,7 +12,7 @@ export function ExamplePicture({ picture, label, className }: { picture: string 
       {/* eslint-disable-next-line @next/next/no-img-element -- drawn here or by the affaire's own route, never fetched. */}
       {picture ? <img src={picture} alt={label} className="size-full object-contain" />
         : picture === null ? <ImageOff role="img" aria-label="Image indisponible" className="size-5" />
-          : <Spinner aria-label="Dessin de l’exemple" className="size-4" />}
+          : <Spinner aria-label="Dessin de l'exemple" className="size-4" />}
     </span>
   );
 }

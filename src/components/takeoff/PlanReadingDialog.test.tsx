@@ -171,7 +171,7 @@ it("distingue le reçu d’un autre plan de la reprise choisie", async () => {
   show();
   expect(await screen.findByRole("button", { name: "Confirmer la reprise" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Retrouver le reçu" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Ce plan n’a pas été relancé");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Ce plan n'a pas été relancé");
   expect(done).not.toHaveBeenCalled();
   expect(launch).toHaveBeenCalledOnce();
 });
@@ -217,7 +217,7 @@ it("reprend les choix du plan, revient aux réglages de l’affaire et envoie un
   expect(instruction).toHaveAttribute("maxlength", "2000");
   expect(pages).toHaveValue("2");
   expect(screen.getByRole("checkbox", { name: "Dalle" })).toBeChecked();
-  fireEvent.click(screen.getByRole("button", { name: "Repartir des réglages de l’affaire" }));
+  fireEvent.click(screen.getByRole("button", { name: "Repartir des réglages de l'affaire" }));
   expect(pages).toHaveValue("1, 2");
   expect(instruction).toHaveValue("");
   fireEvent.change(pages, { target: { value: "4" } });

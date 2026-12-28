@@ -11,7 +11,7 @@ import {
 // Reprise des prix d'un devis de référence (docs/metier/reprise-des-prix.md), sans IA : l'application ne fait
 // aucun appel Decisions ni ChatGPT sans l'activation du serveur ; le rapprochement et l'écriture restent disponibles.
 const options = (timeout: number) => ({ session: "army", tags: ["critical", "local", "engine-v3"], timeout }) as const;
-const SUMMARY = "Identiques : 3 · À vérifier : 2 · Sans correspondance : 3";
+const SUMMARY = "Identiques : 3 - À vérifier : 2 - Sans correspondance : 3";
 
 armyTest("PRX01 reference prices are reused on identical articles after review, never on another diameter, unit or a manual price",
   options(480_000), async ({ app, screen, browser, army }) => {
@@ -42,13 +42,13 @@ armyTest("PRX01 reference prices are reused on identical articles after review, 
     });
     // Même client, même prix : la référence vend à c_FO 1, ce devis calcule à 1,30. Par défaut, le PU vendu est imposé
     // au centime sur chaque ligne reprise, et la comparaison le dit avant l'écriture.
-    await expect(dialog.getByRole("checkbox", "Reprendre les PU vendus à l’identique", { exact: true })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", "Reprendre les PU vendus à l'identique", { exact: true })).toBeChecked();
     const marks = await readImposedMarks(ui);
     await recordEvidence(army, "prx01-imposed-marks", marks);
     expect(marks[T1.id]).toContain(`${eur(2955)} repris au centime (les saisies reprises donneraient ${eur(3338)} ici)`);
     expect(marks[T4.id]).toBeNull();
     // Sans activation serveur, les arbitres IA sont présentés mais inaccessibles : aucun appel facturé possible.
-    await expect(dialog.getByLabel("Source d’IA", { exact: true })).toHaveValue("");
+    await expect(dialog.getByLabel("Source d'IA", { exact: true })).toHaveValue("");
     await expect(dialog.getByRole("button", "Départager", { exact: true })).toBeDisabled();
     const unitNote = await browser.evaluate((id) =>
       document.querySelector(`[data-testid="price-reuse-row"][data-line-id="${id}"]`)?.textContent ?? "", T5.id);
@@ -119,7 +119,7 @@ armyTest("PRX03 the editor justifies different sale prices in the same quote and
     expect(entries).toContain(eur(1800) + " / ml");
     expect(entries).toContain(eur(2400) + " / ml");
     const reason = "Accès en gaine occupée au R+1.";
-    await dialog.getByLabel("Motif de l’écart").fill(reason);
+    await dialog.getByLabel("Motif de l'écart").fill(reason);
     await dialog.getByRole("button", "Enregistrer le motif", { exact: true }).click();
     await expect(dialog.getByRole("status")).toContainText(reason);
     await browser.reload();

@@ -72,7 +72,7 @@ export function AffaireEmptyDossierStep({
             </Button>
           </div>
           <p className="typo-data text-muted-foreground">
-            Formats : {AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL} · {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} max par fichier
+            Formats : {AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL} - {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} max par fichier
           </p>
         </div>
         <Steps

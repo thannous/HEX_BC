@@ -205,14 +205,14 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
   await screen.getByRole("group", "Configuration A").getByLabel("Effort").selectOption({ value: "low" });
   await screen.getByRole("button", "Ajouter une configuration").click();
   await screen.getByRole("group", "Configuration B").getByLabel("Effort").selectOption({ value: "high" });
-  const launched = await launchLabRun(browser, () => screen.getByRole("button", "Lancer · 2 configurations").click());
+  const launched = await launchLabRun(browser, () => screen.getByRole("button", "Lancer - 2 configurations").click());
   expect(launched.status).toBe(201);
 
   // The screens name efforts in French (API values stay internal).
   for (const [id, effort] of [["A", "Faible"], ["B", "Élevé"]] as const) {
-    const column = screen.getByRole("region", `Configuration ${id} · army-plan-model · ${effort}`);
+    const column = screen.getByRole("region", `Configuration ${id} - army-plan-model - ${effort}`);
     await expect(column).toContainText("Terminé");
-    await expect(column).toContainText("Précision 1,00 · Rappel 1,00 · Quantités 1,00");
+    await expect(column).toContainText("Précision 1,00 - Rappel 1,00 - Quantités 1,00");
     await expect(column.getByRole("list", `Éléments ${id}`).getByRole("listitem")).toHaveCount(2);
     await expect(column).toContainText("Tuyauterie cuivre DN20");
   }
@@ -275,15 +275,15 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
   const bars = screen.getByRole("list", "Part jugée bonne par configuration");
   await expect(bars.getByRole("listitem")).toHaveCount(2);
   // Row by row: « 100 % » must not satisfy the « 0 % » of the other configuration.
-  await expect(bars.getByRole("listitem").filter({ hasText: "army-plan-model · Faible" }).getByText(/^100\s%\s·\sn = 2$/)).toBeVisible();
-  await expect(bars.getByRole("listitem").filter({ hasText: "army-plan-model · Élevé" }).getByText(/^0\s%\s·\sn = 1$/)).toBeVisible();
+  await expect(bars.getByRole("listitem").filter({ hasText: "army-plan-model - Faible" }).getByText(/^100\s%\s-\sn = 2$/)).toBeVisible();
+  await expect(bars.getByRole("listitem").filter({ hasText: "army-plan-model - Élevé" }).getByText(/^0\s%\s-\sn = 1$/)).toBeVisible();
   const stats = await apiRequest<{ data: { groups: Array<{ label: string; good: number; bad: number; judged: number; rate: number }> } }>(
     browser, "GET", `/api/admin/takeoff/lab/stats?campaign=${MAIN_CAMPAIGN}`);
   expect(stats.body.data.groups.map((group) => [group.label, group.good, group.bad, group.judged, group.rate])).toEqual([
-    ["army-plan-model · Faible", 2, 0, 2, 1], ["army-plan-model · Élevé", 0, 1, 1, 0],
+    ["army-plan-model - Faible", 2, 0, 2, 1], ["army-plan-model - Élevé", 0, 1, 1, 0],
   ]);
   await noPageScroll(browser);
-  await screen.getByRole("button", /army-plan-model · Faible.*100\s%/).hover();
+  await screen.getByRole("button", /army-plan-model - Faible.*100\s%/).hover();
   await expect(screen.getByText("Sur la frontière de Pareto", { exact: true })).toBeVisible();
   // The capture waits for the end of the tooltip's fade-in.
   await expect.poll(() => browser.evaluate(() => getComputedStyle(document.querySelector("[data-slot=tooltip-content]")!).opacity)).toBe("1");
@@ -323,16 +323,16 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   await configB.getByLabel("Fournisseur").selectOption({ value: "chatgpt" });
   await configB.getByLabel("Modèle").selectOption({ value: "army-plan-model" });
   // Decisions reads a rendered page: « Lancer » stays disabled until the canvas has loaded the plan (TI-673).
-  await expect(screen.getByRole("button", "Lancer · 2 configurations")).toBeEnabled({ timeout: 30_000 });
-  const launched = await launchLabRun(browser, () => screen.getByRole("button", "Lancer · 2 configurations").click());
+  await expect(screen.getByRole("button", "Lancer - 2 configurations")).toBeEnabled({ timeout: 30_000 });
+  const launched = await launchLabRun(browser, () => screen.getByRole("button", "Lancer - 2 configurations").click());
   expect(launched.status).toBe(201);
 
-  const decisions = screen.getByRole("region", "Configuration A · Decisions · gpt-6-luna");
+  const decisions = screen.getByRole("region", "Configuration A - Decisions - gpt-6-luna");
   await expect(decisions).toContainText("Terminé");
-  const bars = decisions.getByRole("list", "Probabilités · Lot technique");
+  const bars = decisions.getByRole("list", "Probabilités - Lot technique");
   await expect(bars.getByRole("listitem")).toHaveCount(6);
   await expect(bars.getByRole("listitem").first()).toContainText(/Plomberie.*100\s%/);
-  const chatgpt = screen.getByRole("region", "Configuration B · army-plan-model · Automatique");
+  const chatgpt = screen.getByRole("region", "Configuration B - army-plan-model - Automatique");
   await expect(chatgpt).toContainText("Erreur de schéma");
   // The raw answer stays readable even though it failed the choice schema.
   await expect(chatgpt).toContainText("Tuyauterie cuivre DN20");
@@ -366,14 +366,14 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   await screen.getByRole("combobox", "Campagne", { exact: true }).selectOption({ value: CHOICE_CAMPAIGN });
   // Leave the select: the shortcuts are ignored while a field has the focus.
   await heading.click();
-  await expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText("0 / 2 évalués · 0 bon · 0 pas bon · 2 à parcourir");
+  await expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText("0 / 2 évalués - 0 bon - 0 pas bon - 2 à parcourir");
   await browser.keyboard.press("s");
-  await expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText("0 / 2 évalués · 0 bon · 0 pas bon · 1 à parcourir");
+  await expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText("0 / 2 évalués - 0 bon - 0 pas bon - 1 à parcourir");
   await expect(screen.getByRole("article", "Élément à juger")).toContainText("Erreur de schéma");
   await browser.keyboard.press("b");
-  await expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText("1 / 2 évalués · 0 bon · 1 pas bon · 0 à parcourir");
+  await expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText("1 / 2 évalués - 0 bon - 1 pas bon - 0 à parcourir");
   await browser.keyboard.press("Escape");
-  await expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText("0 / 2 évalués · 0 bon · 0 pas bon · 1 à parcourir");
+  await expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText("0 / 2 évalués - 0 bon - 0 pas bon - 1 à parcourir");
   expect(await storedVerdicts(CHOICE_CAMPAIGN)).toEqual([]);
   const screenshot = await app.screenshot("takeoff-lab-decisions-1440");
   await writeFile(path.join(artifacts, "lab02-evidence.json"), JSON.stringify({ runId: run.id, screenshot }, null, 2));
@@ -449,11 +449,11 @@ test("LAB04 page triage records the Decisions type and confidence", {
   const campaign = "tri-de-page-e2e";
   await screen.getByRole("textbox", "Campagne", { exact: true }).fill(campaign);
   await screen.getByRole("radio", "Tri de page", { exact: false }).check();
-  const launch = screen.getByRole("button", "Lancer · 1 configuration", { exact: true });
+  const launch = screen.getByRole("button", "Lancer - 1 configuration", { exact: true });
   await expect(launch).toBeEnabled({ timeout: 30_000 });
 
   await launch.click();
-  const result = screen.getByRole("region", "Configuration A · Decisions · gpt-6-luna");
+  const result = screen.getByRole("region", "Configuration A - Decisions - gpt-6-luna");
   await expect(result).toContainText("Terminé");
 
   await expect(result).toContainText("Plan de réseau");
@@ -549,7 +549,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await expect(screen.getByText("Plafonds enregistrés.", { exact: true })).toBeVisible();
     await browser.reload();
     await expect(labLimit).toHaveValue("2,50");
-    await expect(screen.getByLabel("Message de l’assistant", { exact: true })).toHaveValue("5,00");
+    await expect(screen.getByLabel("Message de l'assistant", { exact: true })).toHaveValue("5,00");
     await labLimit.scrollIntoView();
     const profileScreenshot = await app.screenshot("lab05-profile-key-saved-1440");
 
@@ -560,7 +560,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await app.open(`${origin}${LAB}`);
     const labStatus = screen.getByRole("group", "Labo métré", { exact: true });
     await expect(labStatus.getByText("ChatGPT non prêt", { exact: true })).toBeVisible();
-    await expect(labStatus.getByText(`Clé API OpenAI · •••• ${suffix}`, { exact: true })).toBeVisible();
+    await expect(labStatus.getByText(`Clé API OpenAI - •••• ${suffix}`, { exact: true })).toBeVisible();
     await screen.getByRole("combobox", "Document", { exact: true }).selectOption({ value: DOCUMENT });
     const campaign = "cle-api-e2e";
     await screen.getByRole("textbox", "Campagne", { exact: true }).fill(campaign);
@@ -573,22 +573,22 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     // Keep the historical Terra billing and redaction checks on an explicit selection.
     await config.getByLabel("Modèle").selectOption({ value: "gpt-6.1-terra" });
     await config.getByLabel("Effort").selectOption({ value: "medium" });
-    await expect(screen.getByRole("status", "Plafond de la clé API")).toHaveText("Clé API OpenAI · Plafond de l’essai 2,50 € (2,70 $ US)");
+    await expect(screen.getByRole("status", "Plafond de la clé API")).toHaveText("Clé API OpenAI - Plafond de l'essai 2,50 € (2,70 $ US)");
     const offerScreenshot = await app.screenshot("lab05-plafond-avant-envoi-1440");
-    const launched = await launchLabRun(browser, () => screen.getByRole("button", "Lancer · 1 configuration").click());
+    const launched = await launchLabRun(browser, () => screen.getByRole("button", "Lancer - 1 configuration").click());
     expect(launched.status).toBe(201);
     expect(heldHistory.reproduced()).toBe(true);
-    const column = screen.getByRole("region", "Configuration A · Clé API OpenAI · gpt-6.1-terra · Moyen");
+    const column = screen.getByRole("region", "Configuration A - Clé API OpenAI - gpt-6.1-terra - Moyen");
     await expect(column).toContainText("Terminé");
-    await expect(column).toContainText("Précision 1,00 · Rappel 1,00 · Quantités 1,00");
+    await expect(column).toContainText("Précision 1,00 - Rappel 1,00 - Quantités 1,00");
     const items = column.getByRole("list", "Éléments A").getByRole("listitem");
     await expect(items).toHaveCount(2);
-    await expect(items.nth(0)).toContainText(/Tuyauterie cuivre DN20\s*12\.5 m · p\.1/);
-    await expect(items.nth(1)).toContainText(/Vanne isolement DN20\s*4 u · p\.1/);
+    await expect(items.nth(0)).toContainText(/Tuyauterie cuivre DN20\s*12\.5 m - p\.1/);
+    await expect(items.nth(1)).toContainText(/Vanne isolement DN20\s*4 u - p\.1/);
     const spend = column.getByRole("group", "Dépense de la clé API");
     await expect(spend).toContainText(/Coût estimé\s*moins de 0,01 \$ US/);
     await expect(spend).toContainText("gpt-6.1-terra-2026-10-01");
-    await expect(spend).toContainText(/Consommation annoncée\s*2\s400 jetons d’entrée \(dont 400 en cache\) · 300 jetons de sortie \(dont 120 de raisonnement\)/);
+    await expect(spend).toContainText(/Consommation annoncée\s*2\s400 jetons d'entrée \(dont 400 en cache\) - 300 jetons de sortie \(dont 120 de raisonnement\)/);
     await expect(spend).toContainText(/entrée comptée : 40\s000 jetons, sortie limitée à 32\s000 jetons/);
     const labScreenshot = await app.screenshot("lab05-essai-api-key-1440");
 
@@ -614,9 +614,9 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     // A provider that echoes the key (answer, model id, request id): nothing of it is stored or shown.
     await control("echo");
     await screen.getByRole("textbox", "Campagne", { exact: true }).fill("cle-api-echo");
-    const echoed = await launchLabRun(browser, () => screen.getByRole("button", "Lancer · 1 configuration").click());
+    const echoed = await launchLabRun(browser, () => screen.getByRole("button", "Lancer - 1 configuration").click());
     expect(echoed.status).toBe(201);
-    await expect(screen.getByRole("region", "Configuration A · Clé API OpenAI · gpt-6.1-terra · Moyen")).toContainText("Tuyauterie cuivre DN20 [clé masquée]");
+    await expect(screen.getByRole("region", "Configuration A - Clé API OpenAI - gpt-6.1-terra - Moyen")).toContainText("Tuyauterie cuivre DN20 [clé masquée]");
     await control("normal");
     const echoRun = (await storedRuns()).map((entry) => entry.run).find((entry) => entry.campaign === "cle-api-echo");
     expect(echoRun.configs[0].billing).toMatchObject({ model_used: "gpt-6.1-terra", request_id: null });
@@ -681,9 +681,9 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     const panel = screen.getByRole("region", "Assistant MergeOne", { exact: true });
     await panel.getByTestId("assistant-input").fill("LAB05 Quelle page est ouverte ?");
     await expect(panel.getByTestId("assistant-send")).toBeEnabled();
-    await expect(panel.getByText("Clé API · 5,00 € (5,41 $ US) au plus par message", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Clé API - 5,00 € (5,41 $ US) au plus par message", { exact: true })).toBeVisible();
     await panel.getByTestId("assistant-send").click();
-    await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText("Vous êtes sur l’accueil de MergeOne.", { timeout: 60_000 });
+    await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText("Vous êtes sur l'accueil de MergeOne.", { timeout: 60_000 });
     expect((await readTransport()).slice(transportStart + sent.length)).toEqual([
       { provider: "api-key-fixture", operation: "count", model: "gpt-6.3-astra", inputKind: "none" },
       { provider: "api-key-fixture", operation: "assistant", model: "gpt-6.3-astra", reasoningEffort: "high", maxOutputTokens: 4096 },

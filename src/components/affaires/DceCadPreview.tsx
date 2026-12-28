@@ -59,7 +59,7 @@ function Drawing({ drawing, name }: { drawing: CadDrawing; name: string }) {
     <>
       <div className={toolbar}>
         <span>
-          Plan DWG · {visible} / {layers.length} calques visibles
+          Plan DWG - {visible} / {layers.length} calques visibles
         </span>
         <Button type="button" size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
           Calques
@@ -91,7 +91,7 @@ function Drawing({ drawing, name }: { drawing: CadDrawing; name: string }) {
               size="sm"
               onClick={() => setShown(drawing.layers.map((item) => item.visible))}
             >
-              Visibilité d’origine
+              Visibilité d&apos;origine
             </Button>
           </div>
           <div className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -114,7 +114,7 @@ function Drawing({ drawing, name }: { drawing: CadDrawing; name: string }) {
       <IntakeCadCanvas scene={scene} shown={shown} label={"Plan " + name} large />
       <p className={hint}>
         {visible === 0 ? "Tous les calques sont masqués. " : ""}
-        {drawing.truncated ? "Dessin partiel. " : ""}Conversion DWG · Les références externes et certains
+        {drawing.truncated ? "Dessin partiel. " : ""}Conversion DWG - Les références externes et certains
         objets peuvent manquer.
       </p>
     </>
@@ -150,7 +150,7 @@ function Model({ model, mesh, name }: { model: IfcModel; mesh: IfcMesh; name: st
     <>
       <div className={toolbar}>
         <span>
-          {model.schema} · {model.elements.toLocaleString("fr-FR")} éléments
+          {model.schema} - {model.elements.toLocaleString("fr-FR")} éléments
         </span>
         {floors.length > 1 && (
           <NativeSelect
@@ -196,13 +196,13 @@ function Model({ model, mesh, name }: { model: IfcModel; mesh: IfcMesh; name: st
         shown={shown}
         label={"Maquette " + name}
         large
-        unavailableMessage="Vue 3D indisponible. Activez WebGL dans votre navigateur ou consultez l’original."
+        unavailableMessage="Vue 3D indisponible. Activez WebGL dans votre navigateur ou consultez l'original."
       />
       {(partial || model.simplified) && (
         <p className={hint}>
           {partial
-            ? "Vue partielle · Certaines formes ne sont pas affichées."
-            : "Vue allégée · Les surfaces sont simplifiées pour la consultation."}
+            ? "Vue partielle - Certaines formes ne sont pas affichées."
+            : "Vue allégée - Les surfaces sont simplifiées pour la consultation."}
         </p>
       )}
     </>
@@ -296,7 +296,7 @@ export default function DceCadPreview(props: Props) {
   if (props.size > (ifc ? DCE_IFC_MAX_BYTES : AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES))
     return (
       <p className="m-auto p-4" role="status">
-        Cette pièce dépasse {ifc ? 384 : 50} Mio. Téléchargez l’original pour la consulter.
+        Cette pièce dépasse {ifc ? 384 : 50} Mio. Téléchargez l&apos;original pour la consulter.
       </p>
     );
   return (

@@ -141,7 +141,7 @@ describe("ProductFormModal, usual names", () => {
     };
     renderForm();
 
-    expect(await screen.findByText("Les noms usuels n’ont pas pu être chargés.")).toBeVisible();
+    expect(await screen.findByText("Les noms usuels n'ont pas pu être chargés.")).toBeVisible();
     expect(screen.queryByText("Aucun nom usuel pour le moment.")).not.toBeInTheDocument();
   });
 

@@ -138,7 +138,7 @@ test(
       screen.getByText("Lecture seule", { exact: true }),
     ).toBeVisible();
     await expect(
-      screen.getByRole("link", "Activer l’écriture", { exact: true }),
+      screen.getByRole("link", "Activer l'écriture", { exact: true }),
     ).toHaveAttribute("href", /purpose=write/);
     await expect(
       screen.getByRole("link", "Connecter un autre compte", { exact: true }),
@@ -149,7 +149,7 @@ test(
       screen.getByRole("link", "Reconnecter la lecture", { exact: true }),
     ).toHaveAttribute("href", /purpose=read/);
     await expect(
-      screen.getByText("Se reconnecter conserve l’écriture.", { exact: true }),
+      screen.getByText("Se reconnecter conserve l'écriture.", { exact: true }),
     ).toBeVisible();
     await expect(
       screen.getByRole("button", "Revenir à la lecture seule", { exact: true }),

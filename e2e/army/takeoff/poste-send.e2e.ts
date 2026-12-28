@@ -139,7 +139,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       await holdDraftElsewhere({ tenantId: owner.tenantId, versionId: v1.id, userId: other.userId });
       await sendB.click();
       await expect(dialog().getByTestId("item-send-error")).toContainText("La version cible est verrouillée par Membre Fictif B.");
-      await expect(dialog().getByTestId("item-send-error")).toContainText("Rien n’a été écrit.");
+      await expect(dialog().getByTestId("item-send-error")).toContainText("Rien n'a été écrit.");
       shots.push(await ui.app.screenshot("poste-envoi-bail-tenu"));
       expect([(await readOwnedLines(seeded.projectId)).find((line) => line.id === lavabo.id)!.quantity, await countOwnedReceipts(seeded.projectId)])
         .toEqual([3, 1]);
@@ -171,8 +171,8 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       const leases = async () => Number((await querySql(`select count(*) from public.draft_locks where version_id = '${v1.id}';`)).at(-1));
       await editorSave({ description: "Repère fictif" });
       await sendB.click();
-      await expect(dialog().getByTestId("item-send-notice")).toContainText("ont changé depuis l’aperçu");
-      await expect(dialog().getByTestId("item-send-notice")).toContainText("Rien n’a été écrit.");
+      await expect(dialog().getByTestId("item-send-notice")).toContainText("ont changé depuis l'aperçu");
+      await expect(dialog().getByTestId("item-send-notice")).toContainText("Rien n'a été écrit.");
       await expect(sendB).toBeEnabled({ timeout: 30_000 });
       shots.push(await ui.app.screenshot("poste-envoi-apercu-perime-409"));
       expect([(await readOwnedLines(seeded.projectId)).find((line) => line.id === lavabo.id)!.quantity, await countOwnedReceipts(seeded.projectId),
@@ -182,7 +182,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       // a choice asked, none preselected, nothing written until it is made.
       await editorSave({ quantity: 4 });
       await sendB.click();
-      await expect(dialog().getByTestId("item-send-notice")).toContainText("Rien n’a été écrit.");
+      await expect(dialog().getByTestId("item-send-notice")).toContainText("Rien n'a été écrit.");
       await expect(dialog().getByTestId("item-send-notice")).toContainText("un choix est à faire");
       const point = dialog().getByTestId("item-send-point-entered_quantity");
       await expect(point).toContainText("La quantité de cette ligne a été saisie à la main");
@@ -255,7 +255,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       // The plan the member would confirm is no longer confirmable: refused as a stale preview, nothing written.
       expect(doubled.status).toBe(409);
       expect(doubled.body.error.message).toContain("elle compterait deux fois");
-      expect(doubled.body.error.message).toContain("Rien n’a été écrit.");
+      expect(doubled.body.error.message).toContain("Rien n'a été écrit.");
       expect([(await readOwnedLines(seeded.projectId)).find((line) => line.id === lavabo.id)!.quantity, await countOwnedReceipts(seeded.projectId)])
         .toEqual([5, 3]);
       await dialog().getByRole("button", "Annuler", { exact: true }).click();
@@ -275,7 +275,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       const refused = await apiRequest<{ error: { message: string } }>(ui.browser, "POST", `/api/takeoff/jobs/${planD.jobId}/item-send/confirm`, {
         request_id: crypto.randomUUID(), plan_digest: "0".repeat(64) });
       expect(refused.status).toBe(403);
-      expect(refused.body.error.message).toContain("Rien n’a été écrit.");
+      expect(refused.body.error.message).toContain("Rien n'a été écrit.");
       expect(await countOwnedReceipts(seeded.projectId)).toBe(3);
       await recordEvidence(army, "POSTE-ENVOI01", { projectId: seeded.projectId, parts: await readOwnedParts(seeded.projectId), screenshots: shots });
     });
@@ -302,7 +302,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
     await openPlanSend(screen, "plan-a.pdf");
     await dialog().getByRole("radio", "Par niveau", { exact: true }).check();
-    await expect(dialog().getByRole("table", "Lignes du devis après l’envoi", { exact: true })).toContainText("RDC", { timeout: 30_000 });
+    await expect(dialog().getByRole("table", "Lignes du devis après l'envoi", { exact: true })).toContainText("RDC", { timeout: 30_000 });
     const shot = await ui.app.screenshot("poste-envoi-par-niveau");
     await dialog().getByRole("button", /^Créer le devis et y envoyer \d+ postes?$/).click();
     await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit\?focusItemId=/, { timeout: 60_000 });
@@ -311,7 +311,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
     await openPlanSend(screen, "plan-b.pdf");
     // The draft already holds this item by level: the same breakdown is proposed, never mixed.
     await expect(dialog().getByRole("radio", "Par niveau", { exact: true })).toBeChecked();
-    await expect(dialog().getByRole("table", "Lignes du devis après l’envoi", { exact: true })).toContainText("R+1");
+    await expect(dialog().getByRole("table", "Lignes du devis après l'envoi", { exact: true })).toContainText("R+1");
     // Hold the editor's real acquisition until after full navigation. A release sent by
     // the departing document then finds no lease; the delayed POST still carries its identity.
     const lockUrl = `/api/estimates/${(await readOwnedVersions(seeded.projectId))[0].id}/lock`;
@@ -357,7 +357,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
     await (await planActions(screen, "plan-b.pdf")).getByRole("menuitem", "Redistribuer les apports", { exact: true }).click();
     await dialog().getByRole("button", "Prévisualiser la redistribution").click();
-    await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("Ensemble · 5 u");
+    await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("Ensemble - 5 u");
     const releases = await deliverEditorDepartureReleases(ui.browser, lockUrl, editorSession!);
     expect(releases.length).toBeGreaterThan(0);
     for (const release of releases) expect(release).toEqual({ status: 200, released: false });
@@ -377,9 +377,9 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
     await (await planActions(screen, "plan-b.pdf")).getByRole("menuitem", "Redistribuer les apports", { exact: true }).click();
     await dialog().getByLabel("Nouveau découpage").selectOption({ value: "by_level" });
     await dialog().getByRole("button", "Prévisualiser la redistribution").click();
-    await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("Lavabo · Ensemble · 5 u");
-    await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("Combles · 2 u · ligne à créer");
-    await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("RDC · 3 u · ligne à créer");
+    await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("Lavabo - Ensemble - 5 u");
+    await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("Combles - 2 u - ligne à créer");
+    await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("RDC - 3 u - ligne à créer");
     const afterReload = await ui.app.screenshot("poste-redistribution-apres-rechargement");
     const combined = (await readOwnedLines(seeded.projectId)).filter((line) => line.item_type === "line");
     expect(combined.map((line) => [line.title, line.quantity])).toEqual([["Lavabo", 5]]);
@@ -452,8 +452,8 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
       await openPlanSend(screen, "plan-a.pdf");
       const dialog = screen.getByRole("dialog");
-      await expect(dialog).toContainText("La liste des postes vient du DPGF, mais ce devis n’en contient aucune ligne");
-      await expect(dialog.getByRole("link", "Confirmer l’import du DPGF", { exact: true }))
+      await expect(dialog).toContainText("La liste des postes vient du DPGF, mais ce devis n'en contient aucune ligne");
+      await expect(dialog.getByRole("link", "Confirmer l'import du DPGF", { exact: true }))
         .toHaveAttribute("href", `/dashboard/affaires/${seeded.projectId}#intake`);
       // The way forward is the dialog's one action: no confirmation beside it.
       await expect(dialog.getByRole("button", /^Créer le devis et y envoyer \d+ postes?$/)).toHaveCount(0);
@@ -468,16 +468,16 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       // Opened on the takeoff page's one address, in the plan's analysis perimeter.
       await expect(ui.browser).toHaveURL(new RegExp(`${takeoff}[?].*posteAnalyse=${seeded.plans[0].jobId}(?:&|$)`));
       await waitForHydration(ui.browser);
-      await screen.getByRole("button", "Aperçu de l’envoi", { exact: true }).click();
+      await screen.getByRole("button", "Aperçu de l'envoi", { exact: true }).click();
       await expect(dialog).toHaveAccessibleName("Envoyer le plan « plan-a.pdf » au devis");
       await expect(dialog).toContainText("La liste des postes vient du DPGF");
-      await expect(dialog.getByRole("link", "Confirmer l’import du DPGF", { exact: true })).toBeVisible();
+      await expect(dialog.getByRole("link", "Confirmer l'import du DPGF", { exact: true })).toBeVisible();
       await expect(dialog.getByRole("button", /^Créer le devis et y envoyer \d+ postes?$/)).toHaveCount(0);
       await dialog.getByRole("button", "Annuler", { exact: true }).click();
       expect([await readOwnedVersions(seeded.projectId), await countOwnedReceipts(seeded.projectId)]).toEqual([[], 0]);
       await app.open(`${takeoff}/${seeded.plans[0].jobId}/review/targeted`);
       const notice = ui.locator('[data-testid="item-send-review-notice"]');
-      await expect(notice).toContainText("Ce plan s’envoie au devis poste par poste", { timeout: 30_000 });
+      await expect(notice).toContainText("Ce plan s'envoie au devis poste par poste", { timeout: 30_000 });
       // The note says why; the sending is the review strip's one action.
       await screen.getByRole("button", "Envoyer ce plan au devis", { exact: true }).click();
       await expect(screen.getByRole("dialog")).toHaveAccessibleName("Envoyer le plan « plan-a.pdf » au devis");

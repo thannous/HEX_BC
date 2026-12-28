@@ -407,7 +407,7 @@ export function IntakeWorkspace({
 
       {/* The dialog keeps its tree position when the first copies end the entry shell. */}
       <div className={driveOfferedByFlowPanel ? undefined : "mb-4 flex flex-wrap items-center justify-between gap-4 rounded-card border border-border bg-surface-subtle px-4 pb-4 pt-1"}>
-        {driveOfferedByFlowPanel ? null : <div className="pt-2"><p className="text-sm font-semibold text-foreground">Vos documents Drive, liés à l’affaire</p><p className="mt-1 text-xs text-muted-foreground">Le fichier reste dans Drive ; une copie de travail peut être gardée pour le métré ou l’import.</p></div>}
+        {driveOfferedByFlowPanel ? null : <div className="pt-2"><p className="text-sm font-semibold text-foreground">Vos documents Drive, liés à l&apos;affaire</p><p className="mt-1 text-xs text-muted-foreground">Le fichier reste dans Drive ; une copie de travail peut être gardée pour le métré ou l&apos;import.</p></div>}
         <GoogleDriveImport key={projectId} onViewDocuments={onViewDocuments} projectId={projectId} onUploadComplete={handleUploadComplete} onRefresh={handleReclassified} showTrigger={!driveOfferedByFlowPanel} fallbackFocus={sectionRef} />
       </div>
 

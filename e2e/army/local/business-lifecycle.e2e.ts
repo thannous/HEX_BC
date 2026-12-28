@@ -212,7 +212,7 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
 }, async ({ app, browser, screen, business }) => {
   const scenario = business.fixture.purchase;
   await app.open("/dashboard/orders/new");
-  const model = screen.getByLabel("Modèle d’impression", { exact: true });
+  const model = screen.getByLabel("Modèle d'impression", { exact: true });
   await expect(model).toHaveValue("classic");
   await model.selectOption({ value: "visa" });
   await screen.getByLabel("Fournisseur", { exact: true }).selectOption({ value: scenario.supplierId });

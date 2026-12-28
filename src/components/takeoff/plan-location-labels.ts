@@ -32,11 +32,11 @@ export function planLocationProvenanceLabel(field: PlanLocationField, view: Plan
     case "multiple": return `Lu dans le plan : ${view.candidates.map((candidate) => `${candidate.value} (${sourceLabel(candidate.source, candidate.pages)})`).join(", ")}`;
     case "unknown":
       if (view.origin === "operator") return `Marqué à préciser par ${by}`;
-      return view.title_block_read ? "Ni le cartouche ni le nom d’origine du fichier ne l’indiquent" : "Cartouche non lu";
+      return view.title_block_read ? "Ni le cartouche ni le nom d'origine du fichier ne l'indiquent" : "Cartouche non lu";
     case "proposed":
-      if (view.origin === "previous_revision") return `Repris de la correction d’une version précédente (${byEarlier}) · à vérifier`;
-      if (view.origin === "file_name") return "Lu dans le nom du fichier · à vérifier";
-      return `Lu dans le cartouche, ${pages(view.pages)} · à vérifier`;
+      if (view.origin === "previous_revision") return `Repris de la correction d'une version précédente (${byEarlier}) - à vérifier`;
+      if (view.origin === "file_name") return "Lu dans le nom du fichier - à vérifier";
+      return `Lu dans le cartouche, ${pages(view.pages)} - à vérifier`;
   }
 }
 

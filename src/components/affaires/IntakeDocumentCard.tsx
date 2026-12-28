@@ -187,7 +187,7 @@ export function IntakeDocumentCard({
         accepted(await reclassifyAffaireDocument({ projectId, documentId: doc.documentId, category: proposal.category }));
         setSelectedCategory(proposal.category);
         onReclassified();
-      } catch (cause) { setError(userErrorMessage(cause, "Impossible d’appliquer cette catégorie.")); }
+      } catch (cause) { setError(userErrorMessage(cause, "Impossible d'appliquer cette catégorie.")); }
     });
   };
   const hasMetadata = meta.documentNature || meta.projectName || meta.clientName || meta.deadlineAt || meta.detectedLots.length > 0 || meta.detectedVariants.length > 0;
@@ -342,7 +342,7 @@ export function IntakeDocumentCard({
           <p className="text-sm font-semibold">Proposition IA : {CATEGORY_LABELS[proposal.category]}</p>
           {proposal.nature && <p className="mt-1 text-sm">{proposal.nature}</p>}
           <p className="mt-1 text-xs text-muted-foreground">
-            Confiance : {formatPercent(proposal.confidence * 100, 0)} · Analyse du {new Date(proposal.analyzedAt).toLocaleString("fr-FR")}
+            Confiance : {formatPercent(proposal.confidence * 100, 0)} - Analyse du {new Date(proposal.analyzedAt).toLocaleString("fr-FR")}
           </p>
           {proposal.category !== doc.detectedCategory && canManage && canClassify && (
             <Button type="button" variant="primary" size="md" className="mt-2" disabled={isPending} onClick={applyProposal}>
@@ -388,7 +388,7 @@ export function IntakeDocumentCard({
           <dt>Fichier</dt><dd className="break-all"><a href={doc.driveSource.sourceUrl} target="_blank" rel="noreferrer" className="text-primary underline">{doc.driveSource.sourceName}</a></dd>
           {doc.driveSource.folderId && <><dt>Dossier</dt><dd className="break-all"><a href={`https://drive.google.com/drive/folders/${doc.driveSource.folderId}`} target="_blank" rel="noreferrer" className="text-primary underline">{doc.driveSource.folderName ?? doc.driveSource.folderId}</a></dd></>}
           {doc.driveSource.revision && <><dt>Révision lue</dt><dd>{doc.driveSource.revision}</dd></>}<dt>Lié le</dt><dd>{new Date(doc.driveSource.linkedAt).toLocaleString("fr-FR")}</dd>
-        </dl><p className="mt-4 text-muted-foreground">Le fichier reste dans Google Drive. Une modification dans Drive n’est pas réanalysée.</p>
+        </dl><p className="mt-4 text-muted-foreground">Le fichier reste dans Google Drive. Une modification dans Drive n&apos;est pas réanalysée.</p>
         {doc.detectedCategory === "plans" && <p className="mt-2 text-muted-foreground">Pour le métré, un plan PDF lié garde une copie de travail, retirée avec le lien.</p>}
         {!doc.driveSource.connectionAvailable && <p className="mt-2 text-warning">Le compte Google qui a lié ce fichier a été retiré : sélectionnez de nouveau ce fichier dans Google Drive pour le rattacher à votre compte.</p>}
       </Disclosure>}

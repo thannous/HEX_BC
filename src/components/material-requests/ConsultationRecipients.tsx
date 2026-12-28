@@ -53,7 +53,7 @@ export type SupplierConsultation = { sent: MaterialRequestQuote | null; busyElse
 
 const QUOTES_UNREAD: Record<Exclude<QuotesStatus, "ready">, string> = {
   loading: "Lecture des consultations déjà envoyées…",
-  error: "Les consultations déjà envoyées n’ont pas pu être lues.",
+  error: "Les consultations déjà envoyées n'ont pas pu être lues.",
 };
 
 export function consultationOf(
@@ -255,7 +255,7 @@ function recipientStatus(consultation: SupplierConsultation): { label: string; v
         return { label: `Devis clos le ${shortDay(sent.closed_at)}`, variant: STATUS_VARIANT.closed };
     }
   }
-  if (consultation.busyElsewhere) return { label: "Consulté pour d’autres lignes", variant: "warning" };
+  if (consultation.busyElsewhere) return { label: "Consulté pour d'autres lignes", variant: "warning" };
   if (consultation.unread === QUOTES_UNREAD.error) return { label: "Consultations non lues", variant: "warning" };
   if (consultation.unread) return { label: "Lecture en cours", variant: "neutral" };
   return { label: "À envoyer", variant: "outline" };
@@ -545,7 +545,7 @@ export function ConsultationRecipients({
                 <>
                   {needType.length > 0 ? (
                     <div className="text-sm font-medium text-warning">
-                      <p>Avant la mise en concurrence, donnez un type à l’étape Lignes :</p>
+                      <p>Avant la mise en concurrence, donnez un type à l&apos;étape Lignes :</p>
                       <ul className="mt-1 list-disc space-y-1 pl-6">
                         {needType.map((line) => (
                           // Such a line has no type to be named by: the technician's words name it, when it has some.

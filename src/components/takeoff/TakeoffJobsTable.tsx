@@ -70,21 +70,21 @@ function TakeoffTrackingRow({ job, projectId, pendingAction, onAction, onRelaunc
       <th scope="row" role="rowheader" className={`${rowCell} text-left font-normal max-md:col-span-2`}>
         <div className="space-y-1">
           <OneLine as="p" className="font-medium text-foreground">
-            {plans.length > 0 ? plans.map(formatActivityPlan).join(" · ") : "Fichier non renseigné"}
+            {plans.length > 0 ? plans.map(formatActivityPlan).join(" - ") : "Fichier non renseigné"}
           </OneLine>
           {job.estimateVersionId ? <p className="text-xs text-muted-foreground">Devis {job.versionLabel}</p> : null}
           <details className="text-xs text-muted-foreground">
             <summary className={disclosure}>Détails</summary>
             <div className="mt-2 space-y-1 pb-1">
               {job.planSetLabel ? <p>Jeu de plans : {job.planSetLabel}</p> : null}
-              <p>Niveau d’analyse : {job.levelLabel}</p>
+              <p>Niveau d&apos;analyse : {job.levelLabel}</p>
               {job.processingStrategy ? <p>Mode de traitement : {getProcessingStrategyLabel(job.processingStrategy)}</p> : null}
               {job.model ? <p>Modèle : {job.model}</p> : null}
               {job.reasoningEffort ? <p>Effort de raisonnement : {job.reasoningEffort}</p> : null}
               {batchProgress ? <p>{getProviderBatchStateLabel({ strategy: job.processingStrategy, state: job.providerBatchState })}</p> : null}
               {operatorLabel ? <p>{operatorLabel}</p> : null}
               {automaticStart && job.dispatchCorrelationId ? (
-                <p>Démarrage différé · Suivi {job.dispatchCorrelationId}</p>
+                <p>Démarrage différé - Suivi {job.dispatchCorrelationId}</p>
               ) : null}
               <TakeoffJobResumeDetails job={job} />
             </div>
@@ -98,7 +98,7 @@ function TakeoffTrackingRow({ job, projectId, pendingAction, onAction, onRelaunc
                 {previous.map((attempt) => (
                   <li key={attempt.jobId}>
                     <Link className="text-primary underline underline-offset-2" href={`/dashboard/affaires/${projectId}/takeoff?job=${attempt.jobId}`}>
-                      {formatTimestamp(attempt.createdAt)} · {attempt.statusLabel}
+                      {formatTimestamp(attempt.createdAt)} - {attempt.statusLabel}
                     </Link>
                   </li>
                 ))}
@@ -185,7 +185,7 @@ export default function TakeoffJobsTable({
           const response = await resubmitTakeoffJob(jobId);
           if (response.dispatch?.status === "persistence_unconfirmed") {
             setActionNotice(
-              `Relance créée, mais sa reprise automatique n’est pas confirmée. Réessayez depuis cette analyse (référence ${response.dispatch.correlation_id}).`
+              `Relance créée, mais sa reprise automatique n'est pas confirmée. Réessayez depuis cette analyse (référence ${response.dispatch.correlation_id}).`
             );
           } else if (response.dispatch?.status === "queued_for_recovery") {
             setActionNotice(

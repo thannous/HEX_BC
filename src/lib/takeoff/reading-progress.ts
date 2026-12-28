@@ -31,7 +31,7 @@ export function readingStage(job: { status: string; reading_progress?: unknown }
 }
 
 export function describeStage({ stage, part, total }: ReadingProgress) {
-  return stages[stage] + (part && total && part <= total && total > 1 ? ` · partie ${part} sur ${total}` : "");
+  return stages[stage] + (part && total && part <= total && total > 1 ? ` - partie ${part} sur ${total}` : "");
 }
 
 export type ReadingStep = { title: string; state: "done" | "current" | "stopped" | "next" | "partial"; time?: string };
@@ -79,5 +79,5 @@ export function readingLine(job: {
     const pending = ["submitted", "pending", "running"].includes(job.provider_batch_state ?? "");
     return { name, state: "running", label: readingStage(job) ?? (pending ? "En attente du fournisseur IA" : "Traitement en cours") };
   }
-  return { name, state: "waiting", label: "En file d’attente" };
+  return { name, state: "waiting", label: "En file d'attente" };
 }

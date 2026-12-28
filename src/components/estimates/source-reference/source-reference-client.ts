@@ -22,7 +22,7 @@ export async function sourceReferenceJson<T>(url: string, schema: z.ZodType<T>, 
     throw new Error("Réponse illisible. Reprenez la demande.");
   }
   const result = z.strictObject({ ok: z.literal(true), data: schema }).safeParse(value);
-  if (!result.success) throw new Error("Réponse incohérente. Rien n’est confirmé.");
+  if (!result.success) throw new Error("Réponse incohérente. Rien n'est confirmé.");
   return result.data.data;
 }
 

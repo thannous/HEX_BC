@@ -48,7 +48,7 @@ export function TakeoffLaunchStopControl({ projectId, requestId, disabled = fals
       wakeAnalysisProgress();
       onStopped(result.data.outcome);
     } catch {
-      setError("Impossible d’arrêter le métré. Réessayez.");
+      setError("Impossible d'arrêter le métré. Réessayez.");
     } finally {
       setBusy(false);
     }
@@ -68,7 +68,7 @@ export function TakeoffLaunchStopControl({ projectId, requestId, disabled = fals
         <AlertDialogHeader>
           <AlertDialogTitle>Arrêter le reste du métré ?</AlertDialogTitle>
           <AlertDialogDescription>
-            Les plans déjà lus restent dans l’analyse. Les plans qui n’ont pas encore été lus ne le seront pas : vous pourrez
+            Les plans déjà lus restent dans l&apos;analyse. Les plans qui n&apos;ont pas encore été lus ne le seront pas : vous pourrez
             relancer le métré ensuite.
           </AlertDialogDescription>
         </AlertDialogHeader>

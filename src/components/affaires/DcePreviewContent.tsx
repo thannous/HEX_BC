@@ -39,7 +39,7 @@ export function ImageView({ url, name }: { url: string; name: string }) {
   if (failed)
     return (
       <Failure
-        message="Impossible d’afficher cette image. L’original reste disponible."
+        message="Impossible d'afficher cette image. L'original reste disponible."
         retry={() => {
           setReady(false);
           setFailed(false);
@@ -49,14 +49,14 @@ export function ImageView({ url, name }: { url: string; name: string }) {
   return (
     <>
       <div className="flex items-center justify-center gap-2 border-b border-border bg-surface py-1">
-        <PlanNavigationControls navigation={navigation} label="l’image" adjust="Ajuster à la fenêtre" />
+        <PlanNavigationControls navigation={navigation} label="l'image" adjust="Ajuster à la fenêtre" />
       </div>
       <div
         ref={frame}
         {...navigation.viewport}
         className={planViewportClass + " relative min-h-0 flex-1"}
         role="region"
-        aria-label="Aperçu de l’image"
+        aria-label="Aperçu de l'image"
       >
         {!ready && (
           <div className="absolute inset-0 flex">
@@ -100,7 +100,7 @@ function Grid({ data, sheet, header }: { data: SheetPreview; sheet: number; head
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-1 px-4 py-1 text-xs text-muted-foreground">
-        <span>Valeurs enregistrées · Lignes et colonnes vides masquées</span>
+        <span>Valeurs enregistrées - Lignes et colonnes vides masquées</span>
         {data.rows.length > 60 && (
           <div className="flex items-center gap-2">
             <Button
@@ -243,7 +243,7 @@ export function OfficeView({ url, tables = [], initialSheet = 0 }: {
             <option value="">Aller au tableau…</option>
             {tables.map((table, i) => (
               <option key={i} value={i}>
-                {tableKind(table)} · {tablePosition(table)}
+                {tableKind(table)} - {tablePosition(table)}
               </option>
             ))}
           </NativeSelect>
@@ -266,7 +266,7 @@ export function OfficeView({ url, tables = [], initialSheet = 0 }: {
       )}
       {data?.truncated && (
         <p role="status" className="bg-warning-subtle px-4 py-2 text-sm text-warning">
-          Aperçu partiel. Téléchargez l’original pour consulter la suite.
+          Aperçu partiel. Téléchargez l&apos;original pour consulter la suite.
         </p>
       )}
       {error ? (
@@ -289,7 +289,7 @@ export function OfficeView({ url, tables = [], initialSheet = 0 }: {
       ) : (
         <>
           <p className="px-4 py-2 text-xs text-muted-foreground">
-            Texte du document Word · Images et mise en page non reproduites
+            Texte du document Word - Images et mise en page non reproduites
           </p>
           <div className="flex-1 overflow-auto px-2 pb-4" role="region" aria-label="Aperçu Word" tabIndex={0}>
             <article className="mx-auto max-w-3xl rounded-card border border-border bg-surface p-6 text-base leading-relaxed wrap-anywhere whitespace-pre-wrap sm:p-12">

@@ -32,7 +32,7 @@ type MarksView = {
 };
 type EditResult = { replayed: boolean; commandId: string; revisions: Record<string, number>; added: Array<{ key: string; markId: string }>;
   summaries: Record<string, MarksView["summary"]> };
-const ITEM_LIST_JOB = "Ce métré a été lu contre la liste des postes : il s’envoie poste par poste. Rien n’a été écrit.";
+const ITEM_LIST_JOB = "Ce métré a été lu contre la liste des postes : il s’envoie poste par poste. Rien n'a été écrit.";
 type History = { events: Array<{ gesture: string; actorKind: string; actorId: string | null; reasonCode: string | null; page: number }>;
   next: { revision: number; ordinal: number } | null };
 
@@ -323,7 +323,7 @@ describe("Propositions de repères", () => {
     await ui.locator('[data-testid="reperes-preuve"] > summary').click();
     const origin = ui.locator('[data-testid="reperes-origine"]');
     await expect(origin).toContainText("Deux lectures concordantes");
-    await expect(origin).toContainText("Lecture par tuile n° 1 v1 · non qualifié");
+    await expect(origin).toContainText("Lecture par tuile n° 1 v1 - non qualifié");
     const originsShot = await app.screenshot("reperes02-origines");
     await list.press("r");
     // Retained, the first mark stays listed while selected; the second is still to look at again.
@@ -429,7 +429,7 @@ describe("Propositions de repères", () => {
     // Dismissed whole, then undone: the zone is back with what it held, the first zone still kept.
     await screen.getByRole("button", "Écarter 2").click();
     await expect(review).toHaveAttribute("data-zone", "E4");
-    await screen.getByRole("button", "Annuler D2 · 2 écartés").click();
+    await screen.getByRole("button", "Annuler D2 - 2 écartés").click();
     await expect(review).toHaveAttribute("data-zone", "D2");
     await expect(cell("D2")).toHaveAttribute("data-left", "2");
     await expect(cell("B1")).toHaveAttribute("data-left", "0");

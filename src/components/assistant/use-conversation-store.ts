@@ -31,7 +31,7 @@ export type ConversationMessage = z.infer<typeof storedMessage>;
 export const MESSAGE_TEXT_MAX = 60_000;
 export const MESSAGE_READINGS_MAX = 24;
 const MAX_SAVED_MESSAGES = 24;
-const CONNECTION_FAILED = "La connexion à l’assistant a échoué. Vérifiez votre réseau, puis réessayez.";
+const CONNECTION_FAILED = "La connexion à l'assistant a échoué. Vérifiez votre réseau, puis réessayez.";
 
 function readMessages(key: string): ConversationMessage[] {
   try {

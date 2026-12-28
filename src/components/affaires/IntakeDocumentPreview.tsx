@@ -174,7 +174,7 @@ export function IntakeDocumentPreview({
         if (!response.ok) {
           const payload = await response.json().catch(() => null);
           throw new Error(
-            payload?.error?.message ?? "Impossible d’ouvrir ce document.",
+            payload?.error?.message ?? "Impossible d'ouvrir ce document.",
           );
         }
         const blob = await response.blob();
@@ -235,7 +235,7 @@ export function IntakeDocumentPreview({
           <FileText size={30} />
           <p>
             {document.uploadStatus !== "uploaded"
-              ? "Ce fichier n’est pas disponible."
+              ? "Ce fichier n'est pas disponible."
               : "Ouvrez ce format dans son application pour le consulter."}
           </p>
         </div>

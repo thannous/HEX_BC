@@ -89,7 +89,7 @@ export function ClientMailTemplateEditor({
   const shown: EditorKey[] = withSignature ? [subjectKey, bodyKey, "signature"] : [subjectKey, bodyKey];
   const keys: EditorKey[] = [...CLIENT_MAIL_TEMPLATE_KEYS, ...(withSignature ? ["signature" as const] : [])];
   const refusals = keys.flatMap((key) => (values[key] === inherited[key] ? [] : clientMailTextRefusals(PART_OF_KEY[key], values[key])
-    .map((sentence) => (PART_OF_KEY[key] === "signature" ? sentence : `${CLIENT_MAIL_DOCUMENT_LABELS[key.startsWith("quote") ? "quote" : "preliminary"]} · ${sentence}`))));
+    .map((sentence) => (PART_OF_KEY[key] === "signature" ? sentence : `${CLIENT_MAIL_DOCUMENT_LABELS[key.startsWith("quote") ? "quote" : "preliminary"]} - ${sentence}`))));
   const dirty = keys.some((key) => values[key] !== saved[key]);
   const activeTarget = shown.includes(target) ? target : bodyKey;
   const insertable = new Set<ClientMailField>(clientMailFieldsOf(PART_OF_KEY[activeTarget]));
@@ -224,7 +224,7 @@ export function ClientMailTemplateEditor({
             </p>
           </div>
           <figure aria-labelledby={`${ids}-preview`} className="min-w-0 self-start border-t border-border-subtle pt-4 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-6">
-            <figcaption id={`${ids}-preview`} className="mb-4 text-xs font-semibold text-muted-foreground">Aperçu · données fictives</figcaption>
+            <figcaption id={`${ids}-preview`} className="mb-4 text-xs font-semibold text-muted-foreground">Aperçu - données fictives</figcaption>
             <p className="mb-4 break-words text-sm font-semibold text-foreground" data-testid="client-mail-preview-subject">{preview.subject}</p>
             <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-foreground" data-testid="client-mail-preview-body">{preview.body}</pre>
           </figure>
@@ -232,7 +232,7 @@ export function ClientMailTemplateEditor({
       </Tabs>
 
       {refusals.length > 0 ? (
-        <ul aria-label="À corriger avant d’enregistrer" className="list-disc space-y-1 pl-6 text-sm font-medium text-danger">
+        <ul aria-label="À corriger avant d'enregistrer" className="list-disc space-y-1 pl-6 text-sm font-medium text-danger">
           {refusals.map((sentence) => <li key={sentence}>{sentence}</li>)}
         </ul>
       ) : null}

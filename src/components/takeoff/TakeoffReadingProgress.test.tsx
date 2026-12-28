@@ -26,7 +26,7 @@ it("explique l’échec avant le détail et propose de reprendre le contrôle su
   expect(screen.getByText("Contrôle indépendant interrompu")).toBeVisible();
   fireEvent.click(button());
   expect(button().getAttribute("aria-expanded")).toBe("true");
-  expect(screen.getByRole("list", { name: "Étapes du plan" }).textContent).toContain("Interrompu · Contrôle indépendant");
+  expect(screen.getByRole("list", { name: "Étapes du plan" }).textContent).toContain("Interrompu - Contrôle indépendant");
   expect(screen.getByText("Contrôle indépendant incomplet.")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Reprendre le contrôle" }).getAttribute("href"))
     .toBe("/dashboard/affaires/affaire/takeoff?relirePlan=lecture&reprendre=1");
@@ -43,7 +43,7 @@ it("lie la cause, la quantité provisoire et la reprise au seul plan concerné, 
   ]} controls={[{ ...stop, job: "autre", work: "Autre ouvrage" }, stop]} onResume={resume} />);
   expect(screen.getByText("Canalisation PVC")).toBeVisible();
   expect(screen.getByText(/Page 5/)).toBeVisible();
-  expect(screen.getByText("Mesure conservée · 12 m")).toBeVisible();
+  expect(screen.getByText("Mesure conservée - 12 m")).toBeVisible();
   expect(screen.queryByText("Autre ouvrage")).toBeNull();
   expect(screen.getByRole("link", { name: "Vérifier les quantités" })).toHaveAttribute("href", "/dashboard/affaires/b");
   fireEvent.click(screen.getByRole("button", { name: "Reprendre le contrôle" }));

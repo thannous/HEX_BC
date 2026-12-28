@@ -269,8 +269,8 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   const hasIntakeWorkspaceError = intakeWorkspaceResult.status === "rejected";
   if (intakeWorkspaceResult.status === "rejected") {
     // Said on the page: a dossier that could not be read must never look like an empty one (#1653).
-    console.error("Impossible de lire le dossier de l’affaire.", { projectId, cause: intakeWorkspaceResult.reason });
-    sectionErrors.dossier = "Vos pièces et votre brief n’ont pas pu être affichés. Rien n’a été modifié.";
+    console.error("Impossible de lire le dossier de l'affaire.", { projectId, cause: intakeWorkspaceResult.reason });
+    sectionErrors.dossier = "Vos pièces et votre brief n'ont pas pu être affichés. Rien n'a été modifié.";
   }
 
   if (takeoffEnabled) {

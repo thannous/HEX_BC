@@ -82,7 +82,7 @@ export function LineStateBadges({
                   className={flag === "missing_labor_role" && isV3
                     ? "cursor-pointer whitespace-nowrap rounded-tag bg-warning-subtle px-1 text-xs font-medium text-warning"
                     : `estimate-quality-dot estimate-quality-dot--${flag.replace(/_/g, "-")}`}
-                  title={uiText("{label} — Cliquer pour aller au champ").replace("{label}", () => uiText(ESTIMATE_QUALITY_FLAG_META[flag].label))}
+                  title={uiText("{label} - Cliquer pour aller au champ").replace("{label}", () => uiText(ESTIMATE_QUALITY_FLAG_META[flag].label))}
                   role="button"
                   aria-label={flag === "missing_labor_role" && isV3 ? uiText("Pose à chiffrer") : undefined}
                   tabIndex={0}

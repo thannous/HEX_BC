@@ -65,7 +65,7 @@ export function AssistantActionChips({ chips, onAction, busy = null, held = fals
       ))}
       {more > 0 ? (
         <Button type="button" variant="ghost" size="xs" aria-expanded={all} onClick={() => setAll((current) => !current)}
-          aria-label={all ? "Moins d’actions" : more > 1 ? `${more} autres actions` : "1 autre action"}
+          aria-label={all ? "Moins d'actions" : more > 1 ? `${more} autres actions` : "1 autre action"}
           className="h-7 rounded-full px-2 font-mono text-xs font-normal text-(--workbook-composer-muted) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) max-lg:h-11 max-lg:min-w-11">
           {all ? "−" : `+${more}`}
         </Button>

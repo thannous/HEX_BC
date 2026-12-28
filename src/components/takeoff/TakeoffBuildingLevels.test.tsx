@@ -82,8 +82,8 @@ describe("Niveaux du bâtiment", () => {
     await screen.findByText(/5 feuilles lues, 5 avec une altitude/);
     const names = () => screen.getAllByRole("textbox", { name: /^Nom du niveau/ }).map((input) => (input as HTMLInputElement).value);
     expect(names()).toEqual(["R+7", "R+1", "RDC", "SS1"]);
-    expect(screen.getByText("Hauteur de SS1 à RDC : 2,80 m — natures différentes (fini au-dessus, brut au-dessous)")).toBeTruthy();
-    expect(screen.getByText(/PLB-R\+1-Z1\.pdf · p\. 1 · ind\. B · Z1/)).toBeTruthy();
+    expect(screen.getByText("Hauteur de SS1 à RDC : 2,80 m - natures différentes (fini au-dessus, brut au-dessous)")).toBeTruthy();
+    expect(screen.getByText(/PLB-R\+1-Z1\.pdf - p\. 1 - ind\. B - Z1/)).toBeTruthy();
 
     // A corrected altitude becomes a typed value.
     const altitude = screen.getByRole("textbox", { name: "Altitude du niveau RDC" });
@@ -174,7 +174,7 @@ describe("Niveaux du bâtiment", () => {
     await user.click(screen.getByRole("button", { name: "Enregistrer les niveaux" }));
     await screen.findByText("Enregistrement des niveaux…");
     for (const control of [screen.getByRole("textbox", { name: "Altitude du niveau RDC" }), screen.getByRole("textbox", { name: "Nom du niveau RDC" }),
-      screen.getByRole("combobox", { name: "Nature de l’altitude du niveau RDC" }), screen.getByRole("button", { name: "Supprimer le niveau RDC" }),
+      screen.getByRole("combobox", { name: "Nature de l'altitude du niveau RDC" }), screen.getByRole("button", { name: "Supprimer le niveau RDC" }),
       screen.getByRole("button", { name: "Monter le niveau RDC" }), screen.getByRole("button", { name: "Étage courant… depuis la feuille du niveau RDC" }),
       screen.getByRole("button", { name: "Ajouter le niveau" }), screen.getByRole("checkbox", { name: "Plusieurs bâtiments" })]) {
       expect(control).toHaveProperty("disabled", true);
@@ -190,8 +190,8 @@ describe("Niveaux du bâtiment", () => {
       unread: [{ document_name: "PLB-R+3.pdf", page: 2, reason: "page illisible" }] } });
     await open(user);
     await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Aucune feuille n’a pu être lue");
-    expect(screen.getByText("PLB-R+3.pdf · p. 2 — page illisible")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain("Aucune feuille n'a pu être lue");
+    expect(screen.getByText("PLB-R+3.pdf - p. 2 - page illisible")).toBeTruthy();
   });
 
   it("names the level on the étage courant button and says which altitude read is retained", async () => {
@@ -206,7 +206,7 @@ describe("Niveaux du bâtiment", () => {
     await screen.findByText("Altitudes différentes lues : choisissez.");
     expect(screen.getByRole("status").textContent).toMatch(/feuilles? lues?/);
     expect(screen.getByRole("button", { name: "Étage courant… depuis la feuille du niveau R+1" })).toBeTruthy();
-    const second = screen.getByRole("button", { name: /^Retenir 34,40 m · fini · NGF \(1 feuille\) pour le niveau R\+1$/ });
+    const second = screen.getByRole("button", { name: /^Retenir 34,40 m - fini - NGF \(1 feuille\) pour le niveau R\+1$/ });
     expect(second.getAttribute("aria-pressed")).toBe("false");
     await user.click(second);
     expect(screen.getByRole("button", { name: /^Retenir 34,40 m/ }).getAttribute("aria-pressed")).toBe("true");

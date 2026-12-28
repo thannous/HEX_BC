@@ -11,10 +11,10 @@ export default function DashboardNotFound() {
         headingLevel={1}
         icon={<FileQuestionIcon />}
         title="Page introuvable"
-        description="Cette page n’existe pas ou vous n’y avez plus accès."
+        description="Cette page n'existe pas ou vous n'y avez plus accès."
         action={
           <Link href="/dashboard" className={buttonVariants({ variant: "primary", size: "lg" })}>
-            Revenir à l’accueil
+            Revenir à l&apos;accueil
           </Link>
         }
       />

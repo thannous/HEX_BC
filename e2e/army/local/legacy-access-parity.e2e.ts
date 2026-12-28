@@ -132,10 +132,10 @@ armyTest("LEGACCESS01 a second tenant sees its own estimate and cannot list or o
   await waitForHydration(browser);
   for (const [ids, name] of [[second, projectB], [third, projectBExtra]] as const) {
     await expect(listedProject(ids.projectId, name)).toBeVisible();
-    const edit = screen.getByRole("link", `Éditer le chiffrage de l’affaire ${name}`, { exact: true });
+    const edit = screen.getByRole("link", `Éditer le chiffrage de l'affaire ${name}`, { exact: true });
     await expect(edit).toHaveAttribute("href", `/dashboard/estimates/${ids.versionId}/edit`);
-    await screen.getByRole("button", `Plus d’actions pour l’affaire ${name}`, { exact: true }).click();
-    const open = screen.getByRole("menuitem", "Ouvrir l’affaire", { exact: true });
+    await screen.getByRole("button", `Plus d'actions pour l'affaire ${name}`, { exact: true }).click();
+    const open = screen.getByRole("menuitem", "Ouvrir l'affaire", { exact: true });
     await expect(open).toHaveAttribute("href", `/dashboard/affaires/${ids.projectId}`);
     await open.press("Escape");
     await expect(open).toBeHidden();

@@ -89,7 +89,7 @@ async function showOverride(surface: PaymentSurface, scope = "cette demande", li
     await openPreparationStep(surface, "Vérifier et lancer");
     const recap = surface.getByRole("region", "Ce que vous lancez", { exact: true });
     await expect(recap.getByRole("button", /^Réglages IA /)).toBeVisible(DEV_SERVER_WORK);
-    await expect(recap).toContainText("Clé API OpenAI · " + defaultSettings.apiModel);
+    await expect(recap).toContainText("Clé API OpenAI - " + defaultSettings.apiModel);
     await expect(source).toHaveCount(0);
     await expect(recap.getByRole("button", /^Réglages IA /)).toContainText("Plafond de " + limit.label, DEV_SERVER_WORK);
     await recap.getByRole("button", /^Réglages IA /).click();
@@ -361,7 +361,7 @@ describe("Paid takeoff request settings", () => {
       const proposed = plan.getByRole("listitem").filter({ hasText: WC });
       await proposed.getByRole("button", "Retenir cette proposition", { exact: true }).click();
       const adoption = ui.screen.getByRole("dialog", "Retenir cette proposition", { exact: true });
-      await expect(adoption).toContainText("Quantité proposée · 2 u · Pages 1");
+      await expect(adoption).toContainText("Quantité proposée - 2 u - Pages 1");
       await expect(adoption.getByLabel(/Total de ce poste sur le plan/)).toHaveValue("2");
       await adoption.getByRole("button", "Confirmer le total", { exact: true }).click();
       await expect(adoption).toBeHidden();

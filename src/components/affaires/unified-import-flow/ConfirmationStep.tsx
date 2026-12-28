@@ -183,15 +183,15 @@ export function ConfirmationStep({
               {isVersionCreated ? "Devis créé" : "Colonnes enregistrées"}
             </h3>
             <p className="mt-1 text-sm text-foreground-secondary">
-              {versionNumber && `V${versionNumber} · `}{plural(primaryCount, "ligne")}
-              {lineSummary && ` · ${lineSummary.positiveQuantities} quantité${lineSummary.positiveQuantities > 1 ? "s importées" : " importée"}`}
-              {lineSummary && lineSummary.missingPrices > 0 && ` · ${lineSummary.missingPrices} prix à compléter`}
-              {confirmationResult.stats.insertedSections > 0 && ` · ${plural(confirmationResult.stats.insertedSections, "titre")}`}
-              {ignoredCount > 0 && ` · ${plural(ignoredCount, "ligne ignorée", "lignes ignorées")}`}
+              {versionNumber && `V${versionNumber} - `}{plural(primaryCount, "ligne")}
+              {lineSummary && ` - ${lineSummary.positiveQuantities} quantité${lineSummary.positiveQuantities > 1 ? "s importées" : " importée"}`}
+              {lineSummary && lineSummary.missingPrices > 0 && ` - ${lineSummary.missingPrices} prix à compléter`}
+              {confirmationResult.stats.insertedSections > 0 && ` - ${plural(confirmationResult.stats.insertedSections, "titre")}`}
+              {ignoredCount > 0 && ` - ${plural(ignoredCount, "ligne ignorée", "lignes ignorées")}`}
             </p>
             {rejectedCount > 0 && <p className="text-sm text-warning">{plural(rejectedCount, "ligne rejetée", "lignes rejetées")}</p>}
             {lineSummary && lineSummary.withoutQuantity > 0 && (
-              <p className="text-sm text-warning">{plural(lineSummary.withoutQuantity, "ligne")} à quantité nulle · vérifier le bordereau.</p>
+              <p className="text-sm text-warning">{plural(lineSummary.withoutQuantity, "ligne")} à quantité nulle - vérifier le bordereau.</p>
             )}
             {canOpenEstimate && <p className="mt-2 text-sm">{plural(existingPlanCount, "plan")} au dossier</p>}
           </div>
@@ -204,7 +204,7 @@ export function ConfirmationStep({
           </button>
           {onReturnToProject && isVersionCreated && (
             <Button variant="outline" size="md" onClick={() => onReturnToProject(confirmationResult)}>
-              Retour à l’affaire
+              Retour à l&apos;affaire
             </Button>
           )}
           {canOpenEstimate && (
@@ -247,7 +247,7 @@ export function ConfirmationStep({
       )}
       {saleCoefficients && (
         <p className="text-sm text-foreground-secondary">
-          Coefficients retenus · fournitures × {saleCoefficients.fo.toLocaleString("fr-FR", { maximumFractionDigits: 4 })} · main-d’œuvre × {saleCoefficients.mo.toLocaleString("fr-FR", { maximumFractionDigits: 4 })}
+          Coefficients retenus - fournitures × {saleCoefficients.fo.toLocaleString("fr-FR", { maximumFractionDigits: 4 })} - main-d&apos;œuvre × {saleCoefficients.mo.toLocaleString("fr-FR", { maximumFractionDigits: 4 })}
         </p>
       )}
       <div>

@@ -120,7 +120,7 @@ describe("Métré et longueurs des libellés", () => {
           await browser.setViewport({ width: 320, height: 800 });
           await app.open(path);
           await screen.getByRole("button", "Suivant", { exact: true }).click();
-          await expect(screen.getByText("51–51 sur 51")).toBeVisible();
+          await expect(screen.getByText("51-51 sur 51")).toBeVisible();
           await app.open(path + "&posteSection=" + room);
           await expect(screen.getByRole("table", "Quantités par lot et poste")).toBeVisible();
           await shot(mode + "-one-320");

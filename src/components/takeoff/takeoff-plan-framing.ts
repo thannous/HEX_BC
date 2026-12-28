@@ -11,7 +11,7 @@ export const frameInput = z.strictObject({
   zoom: z.number().min(1).max(12).describe("Grossissement absolu. 1 ajuste la feuille entière, 4 agrandit quatre fois."),
 });
 
-const unavailable = { erreur: "Cadrage indisponible. Relisez le contexte du métré et vérifiez la feuille affichée dans l’Atelier." };
+const unavailable = { erreur: "Cadrage indisponible. Relisez le contexte du métré et vérifiez la feuille affichée dans l'Atelier." };
 
 function matches(a: PlanFocus, b: PlanFocus) {
   return Math.abs(a.zoom - b.zoom) < 0.0001 && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;

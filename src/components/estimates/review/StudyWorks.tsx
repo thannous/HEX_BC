@@ -49,7 +49,7 @@ function Coverage({ rows, money }: Pick<Props, "rows" | "money">) {
   const { covered, total, cents } = studyCoverage(rows);
   if (!total) return null;
   return <span className="text-xs tabular-nums">
-    Vente brute HT · <strong>{cents == null ? "—" : money(cents)}</strong> · {covered}/{total} {total > 1 ? "postes couverts" : "poste couvert"}
+    Vente brute HT - <strong>{cents == null ? "-" : money(cents)}</strong> - {covered}/{total} {total > 1 ? "postes couverts" : "poste couvert"}
   </span>;
 }
 
@@ -64,19 +64,19 @@ function WorkLine({ row, saleId, actions }: { row: StudyRow; saleId?: string; ac
         <div className="text-xs text-muted-foreground">{row.nature}</div>
       </div>
       <div className={quantityIssue(row) ? "text-warning" : ""}>
-        <span className="md:hidden">Quantité · </span>{row.quantity == null ? "Inconnue" : QUANTITY_FORMAT.format(row.quantity) + " " + displayUnit(row.unit)}
+        <span className="md:hidden">Quantité - </span>{row.quantity == null ? "Inconnue" : QUANTITY_FORMAT.format(row.quantity) + " " + displayUnit(row.unit)}
         {row.provisional && <p>Provisoire</p>}
       </div>
       <div>{row.state ? <>
         <Badge variant={tone[row.state]}>{priceLabels[row.state]}</Badge>
         {row.cost != null && row.state !== "missing" && <p className="mt-1 text-xs">{money(row.cost)}/{displayUnit(row.unit) || "?"}</p>}
       </> : <span className="text-muted-foreground">Hors achats</span>}</div>
-      <span className={row.laborIssue ? "text-warning" : ""}><span className="md:hidden">Pose · </span>
-        {row.laborIssue ?? (row.hours == null || !Number(row.hours) ? "—" : QUANTITY_FORMAT.format(Number(row.hours)) + " h")}</span>
-      <span className="font-medium tabular-nums"><span className="md:hidden">PU vente · </span>
-        {row.active && row.sale ? money(row.sale) : "—"}</span>
+      <span className={row.laborIssue ? "text-warning" : ""}><span className="md:hidden">Pose - </span>
+        {row.laborIssue ?? (row.hours == null || !Number(row.hours) ? "-" : QUANTITY_FORMAT.format(Number(row.hours)) + " h")}</span>
+      <span className="font-medium tabular-nums"><span className="md:hidden">PU vente - </span>
+        {row.active && row.sale ? money(row.sale) : "-"}</span>
     </div>
-    {row.state && <p className="text-xs text-muted-foreground">{[row.source, ...row.reasons].filter(Boolean).join(" · ")}</p>}
+    {row.state && <p className="text-xs text-muted-foreground">{[row.source, ...row.reasons].filter(Boolean).join(" - ")}</p>}
     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
       {row.active && <Button variant="link" size="xs" type="button" className="whitespace-normal text-primary underline" onClick={() => focus(row.id)}>Ouvrir la ligne</Button>}
       {(row.state === "check" || flagged) && <Button variant="link" size="xs" type="button" className="whitespace-normal text-primary underline" onClick={() => mark(row)}>
@@ -108,12 +108,12 @@ export function StudyWorks(props: Props) {
         {Object.entries(filters).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </NativeSelect>
       {toPrice.length > 0 && <>
-        <Button type="button" variant="outline" onClick={() => download(toPrice)}>CSV · {toPrice.length} lignes à tarifer</Button>
+        <Button type="button" variant="outline" onClick={() => download(toPrice)}>CSV - {toPrice.length} lignes à tarifer</Button>
         {consult && study.canConsult && <Button type="button" onClick={() => consult(toPrice.map(r => r.id))}>Préparer la consultation</Button>}
       </>}
     </div>
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <span className="mr-auto">{plural(visible.length, "poste")} · {plural(groups.size, "ouvrage ou rubrique", "ouvrages ou rubriques")}</span>
+      <span className="mr-auto">{plural(visible.length, "poste")} - {plural(groups.size, "ouvrage ou rubrique", "ouvrages ou rubriques")}</span>
       {groups.size > 1 && <Coverage rows={visible} money={props.money} />}
       <InfoPopover size="sm" label="Aide : couverture des postes" title="Couverture des postes">
         <p>Avant remise générale. Postes complets seulement (quantité, achats, pose).</p>
@@ -128,7 +128,7 @@ export function StudyWorks(props: Props) {
         defaultOpen={groups.size === 1 || (filter !== "all" && groups.size < 6)} label={<span className="block py-2">
           <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <span><span className="font-semibold">{first.groupName}</span>
-              <span className="ml-2 text-xs text-muted-foreground">{first.kit ? "Kit" : "Rubrique"} · {plural(lines.length, "poste")}</span>
+              <span className="ml-2 text-xs text-muted-foreground">{first.kit ? "Kit" : "Rubrique"} - {plural(lines.length, "poste")}</span>
             </span>
             <Coverage rows={lines} money={props.money} />
           </span>

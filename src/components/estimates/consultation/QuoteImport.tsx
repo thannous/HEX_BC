@@ -71,7 +71,7 @@ export function QuoteImport({ batch, recipient, accept, source, attach }: {
   const filtered = file?.lines.filter(l => l.text.toLowerCase().includes(filter.trim().toLowerCase())) ?? [];
   function add() {
     if (!confirmed || !file || !row || !selected || !offerCents(price) || used.has(sourceId(row))) return;
-    const proof = file.label + " · " + row.position;
+    const proof = file.label + " - " + row.position;
     accept(recipient.articles.map((a, i) => i !== target ? a : {
       ...a, price, proof, sourceId: sourceId(row), articleName: name.trim() || a.title.slice(0, 240), quoteRef: reference.trim(),
     }));
@@ -93,33 +93,33 @@ export function QuoteImport({ batch, recipient, accept, source, attach }: {
       </>}
       {reading && <p role="status">Lecture du devis…</p>}
       {file && <>
-        <p className="break-all">{file.label} · {file.lines.length} lignes</p>
+        <p className="break-all">{file.label} - {file.lines.length} lignes</p>
         {file.limited && <p role="alert">Lecture partielle. Vérifiez les pages originales et les lignes manquantes.</p>}
         <Input type="search" aria-label="Filtrer les lignes du devis" placeholder="Rechercher un article ou une référence…" value={filter} onChange={e => setFilter(e.target.value)} />
         <div className="max-h-48 divide-y divide-border overflow-auto rounded-control border border-border">
           {filtered.slice(0, 100).map(line => <Button variant="ghost" key={line.position} type="button"
             className="block h-auto w-full break-words whitespace-normal p-2 text-left hover:bg-surface-subtle aria-pressed:bg-accent disabled:opacity-60"
             aria-pressed={row === line} disabled={used.has(sourceId(line))} onClick={() => choose(line)}>
-            <strong>{line.position}</strong> · {line.text.slice(0, 500)} {used.has(sourceId(line)) && " · Déjà rapprochée"}</Button>)}
+            <strong>{line.position}</strong> - {line.text.slice(0, 500)} {used.has(sourceId(line)) && " - Déjà rapprochée"}</Button>)}
         </div>
         {filtered.length > 100 && <p>100 premiers résultats. Précisez la recherche.</p>}
         {!remaining.length && <p>Tous les articles demandés ont déjà un prix.</p>}
         {row && !!remaining.length && <>
-          <p className="max-h-32 overflow-auto break-words">{row.position} · {row.text}</p>
+          <p className="max-h-32 overflow-auto break-words">{row.position} - {row.text}</p>
           <label className="block">Rattacher au besoin
             <NativeSelect value={selected ? target : -1} onChange={e => { setTarget(Number(e.target.value)); setConfirmed(false); }}>
               <option value={-1}>Choisir un article demandé</option>
-              {remaining.map(({ a, i }) => <option key={i} value={i}>{batch.lines[i].marker} · {a.title} · {batch.lines[i].quantity} {batch.lines[i].unit}</option>)}
+              {remaining.map(({ a, i }) => <option key={i} value={i}>{batch.lines[i].marker} - {a.title} - {batch.lines[i].quantity} {batch.lines[i].unit}</option>)}
             </NativeSelect></label>
           {selected && <>
             <div className="grid gap-2 sm:grid-cols-2">
-              <label>Article de l’affaire<Input maxLength={240} placeholder={selected.a.title} value={name} onChange={e => setName(e.target.value)} /></label>
+              <label>Article de l&apos;affaire<Input maxLength={240} placeholder={selected.a.title} value={name} onChange={e => setName(e.target.value)} /></label>
               <label>Référence proposée<Input maxLength={120} value={reference} onChange={e => setReference(e.target.value)} /></label>
               <label>PU net HT ({batch.currency} / {displayUnit(batch.lines[target].unit)})<Input inputMode="decimal" value={price}
                 onChange={e => { setPrice(e.target.value); setConfirmed(false); }} /></label>
             </div>
             <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed}
-              onChange={e => setConfirmed(e.target.checked)} />J’ai vérifié l’article, l’unité, la quantité, les remises et la devise.</label>
+              onChange={e => setConfirmed(e.target.checked)} />J&apos;ai vérifié l&apos;article, l&apos;unité, la quantité, les remises et la devise.</label>
             <Button type="button" disabled={!confirmed || !offerCents(price)} onClick={add}>Ajouter cet article au comparatif</Button>
           </>}
         </>}

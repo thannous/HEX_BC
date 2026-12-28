@@ -89,7 +89,7 @@ it("garde le bilan de remise à l’échelle du devis complet", () => {
   render(<View />);
   fireEvent.change(screen.getByLabelText("Périmètre"), { target: { value: "Base" } });
   fireEvent.click(button("Avant remise"));
-  expect(screen.getByText("Avant remise · version complète")).toBeVisible();
+  expect(screen.getByText("Avant remise - version complète")).toBeVisible();
   fireEvent.click(button("Revoir tous les contrôles"));
   expect(screen.getByText(/Points de contrôle/)).toBeVisible();
 });

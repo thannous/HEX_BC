@@ -58,7 +58,7 @@ const IN_FLIGHT_VISIBLE_STATUS_SET = new Set<TakeoffVisibleJobStatus>(
   TAKEOFF_IN_FLIGHT_VISIBLE_JOB_STATUSES,
 );
 
-export const REJECTED_PROVIDER_ANSWER_MESSAGE = "La réponse de l’analyse n’est pas exploitable pour ce plan et le métré peut être relancé.";
+export const REJECTED_PROVIDER_ANSWER_MESSAGE = "La réponse de l'analyse n'est pas exploitable pour ce plan et le métré peut être relancé.";
 
 export function rejectedProviderAnswerMessage(code: string | null | undefined, storedMessage: string | null | undefined) {
   return (code === "AI_SCHEMA" || code === "TAKEOFF_LEVEL_C_INVALID_SCHEMA") && storedMessage === REJECTED_PROVIDER_ANSWER_MESSAGE
@@ -85,7 +85,7 @@ export const TAKEOFF_API_CONNECTION_CHANGED =
   "La clé API OpenAI du payeur a été remplacée ou retirée. Les résultats déjà enregistrés sont conservés.";
 /** What its readers are shown for it: what happened, then what to do, as TAKEOFF_KEY_STOP_MESSAGES. */
 export const TAKEOFF_API_KEY_LOST_MESSAGE = "La clé API OpenAI du payeur a été remplacée ou retirée, ou ce Mac ne retrouve plus la clé "
-  + "enregistrée : l’analyse s’est arrêtée. Les résultats déjà enregistrés sont conservés. Vérifiez la clé dans Mon profil › Accès IA, "
+  + "enregistrée : l'analyse s'est arrêtée. Les résultats déjà enregistrés sont conservés. Vérifiez la clé dans Mon profil › Accès IA, "
   + "enregistrez-la de nouveau si besoin, puis relancez ce plan.";
 
 /**
@@ -94,8 +94,8 @@ export const TAKEOFF_API_KEY_LOST_MESSAGE = "La clé API OpenAI du payeur a ét�
  * carried no usage). The code names no cause of size or limit (AI_KEY_OUTPUT_LIMIT is its own code), so the text states
  * only what is established and advises no split.
  */
-export const TAKEOFF_API_RESPONSE_LOST_MESSAGE = "L’analyse n’a pas pu enregistrer un résultat exploitable pour ce plan. "
-  + "L’appel a pu être facturé : vérifiez la consommation de votre projet OpenAI.";
+export const TAKEOFF_API_RESPONSE_LOST_MESSAGE = "L'analyse n'a pas pu enregistrer un résultat exploitable pour ce plan. "
+  + "L'appel a pu être facturé : vérifiez la consommation de votre projet OpenAI.";
 
 /** The same on one line of a table, whose title and plan history hold the whole sentence. */
 export const TAKEOFF_API_RESPONSE_LOST_SHORT = "Résultat non enregistré, appel peut-être facturé.";
@@ -140,13 +140,13 @@ export function progressFailureMessage(code: string | null, message?: string | n
 // proposes another level. The texts a key's worker records (TAKEOFF_KEY_STOP_MESSAGES) are shown where they are read, and
 // say what to do: lancez une nouvelle demande.
 const FAILURE_FACTS: Record<string, string> = {
-  AI_PROVIDER: "Le service d’analyse n’a pas pu terminer le métré.",
-  AI_RATE_LIMIT: "Le service d’analyse a refusé temporairement la demande.",
-  FORBIDDEN: "L’accès nécessaire au traitement n’est plus disponible.",
-  INTERNAL_ERROR: "Une erreur interne a interrompu l’analyse.",
-  TAKEOFF_WORKER_NOT_STARTED: "L’analyse n’a pas pu démarrer sur le poste autorisé.",
-  TAKEOFF_WORKER_HOST_SILENT: "Le poste autorisé ne s’est pas manifesté avant la fin du délai d’attente maximal : l’analyse n’a pas démarré.",
-  TAKEOFF_WORKER_QUEUE_EXPIRED: "L’analyse attendait encore son tour sur le poste autorisé quand le délai d’attente maximal a expiré : elle n’a pas démarré.",
+  AI_PROVIDER: "Le service d'analyse n'a pas pu terminer le métré.",
+  AI_RATE_LIMIT: "Le service d'analyse a refusé temporairement la demande.",
+  FORBIDDEN: "L'accès nécessaire au traitement n'est plus disponible.",
+  INTERNAL_ERROR: "Une erreur interne a interrompu l'analyse.",
+  TAKEOFF_WORKER_NOT_STARTED: "L'analyse n'a pas pu démarrer sur le poste autorisé.",
+  TAKEOFF_WORKER_HOST_SILENT: "Le poste autorisé ne s'est pas manifesté avant la fin du délai d'attente maximal : l'analyse n'a pas démarré.",
+  TAKEOFF_WORKER_QUEUE_EXPIRED: "L'analyse attendait encore son tour sur le poste autorisé quand le délai d'attente maximal a expiré : elle n'a pas démarré.",
   TAKEOFF_WORKER_OUTCOME_UNKNOWN: "Le traitement a été interrompu. Son résultat est inconnu.",
   // A former level (A, B), or a method, contours or a grouped list that no reading takes together.
   TAKEOFF_LEVEL_UNSUPPORTED: "Aucun mode de lecture disponible ne correspond à cette analyse.",
@@ -159,10 +159,10 @@ const FAILURE_FACTS: Record<string, string> = {
   AI_TIMEOUT: "Délai dépassé.",
   TAKEOFF_LEVEL_C_TIMEOUT: "Délai dépassé.",
   AI_SAFETY: "Document bloqué pendant l'analyse.",
-  TAKEOFF_LEVEL_C_BUDGET_EXCEEDED: "L’analyse détaillée dépasse le budget prévu.",
-  TAKEOFF_REQUEST_BUDGET_EXHAUSTED: "Le budget de cette analyse était épuisé : ce plan n’a pas été lu en entier.",
-  TAKEOFF_USAGE_UNRECORDED: "La consommation d’un appel de cette analyse est restée inconnue ou n’a pas pu être enregistrée : plus aucun appel payant n’est fait pour elle. Relancez les plans à lire.",
-  TAKEOFF_PREPARATION_SOURCE_CHANGED: "Ce plan a changé dans le dossier après le lancement : il n’a pas été lu. Relancez-le pour lire sa version actuelle.",
+  TAKEOFF_LEVEL_C_BUDGET_EXCEEDED: "L'analyse détaillée dépasse le budget prévu.",
+  TAKEOFF_REQUEST_BUDGET_EXHAUSTED: "Le budget de cette analyse était épuisé : ce plan n'a pas été lu en entier.",
+  TAKEOFF_USAGE_UNRECORDED: "La consommation d'un appel de cette analyse est restée inconnue ou n'a pas pu être enregistrée : plus aucun appel payant n'est fait pour elle. Relancez les plans à lire.",
+  TAKEOFF_PREPARATION_SOURCE_CHANGED: "Ce plan a changé dans le dossier après le lancement : il n'a pas été lu. Relancez-le pour lire sa version actuelle.",
 };
 
 export function getTakeoffVisibleJobStatusLabel(
@@ -259,7 +259,7 @@ export function getTakeoffFailureReasonLabel(input: {
 
 export function takeoffCompletionFailureReason(code: string | null | undefined) {
   return getTakeoffFailureReasonLabel({ errorCode: code })
-    ?? "Le traitement n’a pas pu terminer le métré. Consultez l’activité de l’affaire.";
+    ?? "Le traitement n'a pas pu terminer le métré. Consultez l'activité de l'affaire.";
 }
 
 /**
@@ -271,5 +271,5 @@ export function takeoffCompletionFailureReason(code: string | null | undefined) 
 export function describeTakeoffJobFailure(code: string | null | undefined, options: { paidWithKey?: boolean } = {}) {
   if (!code) return "Échec sans code disponible.";
   if (code === "TAKEOFF_REQUEST_BUDGET_EXHAUSTED" && options.paidWithKey) return TAKEOFF_KEY_STOP_PLAN_FACT;
-  return FAILURE_FACTS[code] ?? "L’analyse a été interrompue pour une raison non répertoriée.";
+  return FAILURE_FACTS[code] ?? "L'analyse a été interrompue pour une raison non répertoriée.";
 }

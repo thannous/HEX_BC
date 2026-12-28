@@ -27,6 +27,6 @@ export function sheetsToRead(preparation: TakeoffPreparation, sources: readonly 
     const title = fileName.replace(/\.pdf$/i, ""), alone = (plan.sealed_page_count ?? plan.page_count) === 1;
     // The pictures would show what a contour leaves out, on any copy of the same file.
     return read.filter((page) => !preparation.scope.plan_areas?.some((area) => area.page === page && (area.document_id === planFileId || area.source_sha256 === hash)))
-      .map((page) => ({ key: sheetKey({ planFileId, page }), planFileId, page, name: alone ? title : `${title} · p. ${page}` }));
+      .map((page) => ({ key: sheetKey({ planFileId, page }), planFileId, page, name: alone ? title : `${title} - p. ${page}` }));
   });
 }

@@ -202,7 +202,7 @@ export function GuardPanel({
                 <td className="text-xs text-muted-foreground">
                   {blocked.reasons
                     .map((reason) => APPLY_GUARD_REASON_LABELS[reason])
-                    .join(" · ")}
+                    .join(" - ")}
                   {/* TI-664 L5c: each failed rule with its reason (the Z1/Z2 length and the other zone's line). */}
                   {blocked.rule_failures?.length ? (
                     <ul className="mt-1 space-y-1">
@@ -293,7 +293,7 @@ export function GuardPanel({
           </button>
           {!canOverride ? (
             <p className="mt-2 text-xs text-danger" role="status">
-              Un aperçu d’impact à jour est requis avant tout forçage.
+              Un aperçu d&apos;impact à jour est requis avant tout forçage.
             </p>
           ) : null}
         </div>

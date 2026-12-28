@@ -205,7 +205,7 @@ export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode
       {status === "error" ? (
         <div className="pointer-events-none absolute flex items-start justify-center" style={freeStyle}>
           <p role="alert" className="rounded-control border border-danger-border bg-danger-subtle px-4 py-2 text-xs text-danger shadow-md">
-            Le plan n’a pas pu être affiché.
+            Le plan n&apos;a pas pu être affiché.
           </p>
         </div>
       ) : null}

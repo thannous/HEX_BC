@@ -102,9 +102,9 @@ describe("what is written of an IFC model", () => {
   });
 
   it("sums up a model in one line", () => {
-    expect(ifcModelSummary(BOILER_ROOM)).toBe("IFC4 · 10 éléments · 2 niveaux");
-    expect(ifcModelSummary(model([row(0, "", -1, 1)], { storeys: [{ name: "RDC", elevation: 0 }], elements: 1234 }))).toBe("IFC4 · 1\u202f234 éléments · 1 niveau");
-    expect(ifcModelSummary(model([], { storeys: [] }))).toBe("IFC4 · Aucun élément");
+    expect(ifcModelSummary(BOILER_ROOM)).toBe("IFC4 - 10 éléments - 2 niveaux");
+    expect(ifcModelSummary(model([row(0, "", -1, 1)], { storeys: [{ name: "RDC", elevation: 0 }], elements: 1234 }))).toBe("IFC4 - 1\u202f234 éléments - 1 niveau");
+    expect(ifcModelSummary(model([], { storeys: [] }))).toBe("IFC4 - Aucun élément");
   });
 });
 

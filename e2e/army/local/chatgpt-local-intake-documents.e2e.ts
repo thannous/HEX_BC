@@ -190,7 +190,7 @@ if (!existsSync(liveProbePath)) test("ASSIST04 the assistant reads a dossier PDF
       { role: "assistant", status: "complete",
         content: `Le CCTP impose du cuivre écroui DN20 [[doc:${documentId}/2|CCTP-ARMY.pdf, p. 2]]. Rien sur la robinetterie art. 9 (source non vérifiée).`,
         activity: [{ name: "lister_pieces", activity: "Liste des pièces du dossier", ok: true },
-          { name: "lire_piece", activity: "Lecture d’une pièce du dossier", ok: true }] },
+          { name: "lire_piece", activity: "Lecture d'une pièce du dossier", ok: true }] },
     ]);
 
     // From another affaire the member owns, the same document is refused before any byte of it is read.
@@ -199,8 +199,8 @@ if (!existsSync(liveProbePath)) test("ASSIST04 the assistant reads a dossier PDF
     await panel.getByTestId("assistant-input").fill(`ASSIST04-AUTRE ${documentId}`);
     await panel.getByTestId("assistant-send").click();
     const refused = panel.getByTestId("assistant-message-assistant");
-    await expect(refused).toContainText("Refus : Cette pièce n’appartient pas à l’affaire de cette conversation", DEV_SERVER_WORK);
-    await expect(refused.getByTestId("assistant-activity")).toContainText("Lecture d’une pièce du dossier (refusée)");
+    await expect(refused).toContainText("Refus : Cette pièce n'appartient pas à l'affaire de cette conversation", DEV_SERVER_WORK);
+    await expect(refused.getByTestId("assistant-activity")).toContainText("Lecture d'une pièce du dossier (refusée)");
     await expect(refused.getByTestId("assistant-document-link")).toHaveCount(0);
 
     await recordEvidence(army, "assistant-document-answer", { ids, other, documentId, citedPage: 2, unverifiedPage: 9,
@@ -265,11 +265,11 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
     await details.getByRole("button", "Fermer", { exact: true }).click();
     await expect(details).not.toBeVisible();
     const rowActions = screen.getByRole("button", "Actions pour sample-plan.pdf", { exact: true });
-    const retry = screen.getByRole("menuitem", "Relancer l’analyse", { exact: true });
+    const retry = screen.getByRole("menuitem", "Relancer l'analyse", { exact: true });
     await expect(rowActions).toBeEnabled();
     await rowActions.click();
     await retry.click();
-    await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
+    await expect(screen.getByRole("dialog", "Relancer l'analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/1 classement manuel conservé/)).toBeVisible(DEV_SERVER_WORK);
     const after = (await documents())[0];
     for (const field of ["document_kind", "classification_status", "classification_source", "classified_by", "classified_at",
@@ -292,7 +292,7 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
     try {
       await rowActions.click();
       await retry.click();
-      await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
+      await expect(screen.getByRole("dialog", "Relancer l'analyse", { exact: true })).toHaveCount(0);
       await expect(screen.getByText(/0 pièce analysée. 1 pièce non analysée./)).toBeVisible();
       const failed = (await documents())[0];
       for (const field of ["document_kind", "classification_status", "classification_source", "classified_by", "classified_at",
@@ -362,7 +362,7 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
     })).toBe(true);
     await expect(drawer.getByRole("button", "Analyser les pièces (1)", { exact: true })).toHaveCount(0);
     const pdfPreview = drawer.getByRole("region", "Aperçu PDF", { exact: true });
-    await expect(pdfPreview.getByRole("img", "sample-plan.pdf — page 1", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(pdfPreview.getByRole("img", "sample-plan.pdf - page 1", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     // The drawer slides in from the right edge: a point aimed at before it rests is not where the plan ends up.
     await expect.poll(() => browser.evaluate(() => {
       const right = document.querySelector(".affaire-documents-drawer")!.getBoundingClientRect().right;
@@ -408,7 +408,7 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
     await screen.getByRole("menuitem", "Analyser", { exact: true }).click();
     const analysis = screen.getByRole("dialog", "Analyser les pièces", { exact: true });
     await expect(analysis.getByText("1 pièce à analyser.", { exact: true })).toBeVisible();
-    await expect(analysis.getByRole("button", "Lancer l’analyse", { exact: true })).toBeEnabled();
+    await expect(analysis.getByRole("button", "Lancer l'analyse", { exact: true })).toBeEnabled();
     await browser.keyboard.press("Escape");
     await expect(analysis).toBeHidden();
     await launch.click();
@@ -597,7 +597,7 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
       expect(edit).toMatchObject({ status: 200, digest: null });
       await ui.app.open(url);
       const expected = ["Plans · sample-plan.pdf", ...(change === "delete" ? [] : [change === "deposit" ? "Annexes · Notice.txt" : "CCTP · Notice.txt"])];
-      await expect(screen.getByRole("button", /^Brief de l’affaire.*À actualiser/)).toBeVisible();
+      await expect(screen.getByRole("button", /^Brief de l'affaire.*À actualiser/)).toBeVisible();
       expect((await brief())!.last_generated_at).toBe(generated);
       expect(await confirm()).toMatchObject({ ok: false });
       expect((await sends()).slice(before)).toEqual([]);
@@ -623,14 +623,14 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
     await ui.app.open(url);
     await screen.getByRole("button", "historique.pdf", { exact: true }).click();
     const rowActions = screen.getByRole("button", "Actions pour historique.pdf", { exact: true });
-    const retry = screen.getByRole("menuitem", "Relancer l’analyse", { exact: true });
+    const retry = screen.getByRole("menuitem", "Relancer l'analyse", { exact: true });
     const oldPiece = async () => (await client.from("affaire_intake_documents").select("classification_status,classified_at")
       .eq("id",documentId).single()).data;
     expect((await oldPiece())?.classification_status).toBe("queued");
     if (!active) {
       // The row keeps its menu for the deletion; it offers no analysis while the piece is still queued.
       await rowActions.click();
-      await expect(screen.getByRole("menuitem", "Supprimer la copie de l’affaire", { exact: true })).toBeVisible();
+      await expect(screen.getByRole("menuitem", "Supprimer la copie de l'affaire", { exact: true })).toBeVisible();
       await expect(retry).toHaveCount(0);
       await expect(screen.getByRole("menuitem", "Analyser", { exact: true })).toHaveCount(0);
       await browser.keyboard.press("Escape");
@@ -654,7 +654,7 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
     try {
       await rowActions.click();
       await retry.click();
-      await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
+      await expect(screen.getByRole("dialog", "Relancer l'analyse", { exact: true })).toHaveCount(0);
       await expect.poll(async () => (await sends()).slice(beforeRetry), DEV_SERVER_WORK).toEqual(["intake-classification"]);
       const reserved = () => client.from("affaire_intake_documents").select("updated_at,issues").eq("id", documentId).single();
       const version = (await reserved()).data!;

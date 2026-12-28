@@ -16,7 +16,7 @@ export function dpgfSummary(dpgf: ReviewCoverage["dpgf"]) {
   const source = dpgf?.options.find(o => o.id === dpgf.selected);
   const label = dpgf?.status === "compared" ? "DPGF comparée" :
     dpgf?.status === "partial" ? "DPGF partiellement comparée" : "DPGF non contrôlée";
-  return [label, source?.label, dpgf?.reason].filter(Boolean).join(" · ");
+  return [label, source?.label, dpgf?.reason].filter(Boolean).join(" - ");
 }
 export type BeforeSendDetails = ReviewCoverage & {
   study?: Study;

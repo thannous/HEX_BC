@@ -32,7 +32,7 @@ async function send(method: string, url: string, body: unknown) {
   const response = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const payload = await response.json().catch(() => null) as { data?: { revision?: number; token?: string; version?: number };
     error?: { message?: string } } | null;
-  if (!response.ok) throw new Error(payload?.error?.message ?? "Le gabarit n’a pas pu être enregistré.");
+  if (!response.ok) throw new Error(payload?.error?.message ?? "Le gabarit n'a pas pu être enregistré.");
   return payload?.data ?? {};
 }
 
@@ -68,7 +68,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
     try {
       await action();
     } catch (failure) {
-      setError(userErrorMessage(failure, "Le gabarit n’a pas pu être enregistré."));
+      setError(userErrorMessage(failure, "Le gabarit n'a pas pu être enregistré."));
     } finally {
       setPending(false);
     }
@@ -107,8 +107,8 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
       <PageHeader
         breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Gabarit de postes"
-        tag={<Badge variant="neutral">Version {published.version} · publiée</Badge>}
-        description="Proposés aux affaires sans DPGF. Une affaire en cours se voit proposer l’écart."
+        tag={<Badge variant="neutral">Version {published.version} - publiée</Badge>}
+        description="Proposés aux affaires sans DPGF. Une affaire en cours se voit proposer l'écart."
         actions={<ItemTemplateFileActions definition={definition} company={companyIds} disabled={pending} onImport={(file) => {
           setDefinition(file.definition);
           setFormReset((reset) => reset + 1);

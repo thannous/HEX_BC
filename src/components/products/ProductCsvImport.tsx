@@ -56,7 +56,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
       .then((items) => setSupplyTypes(items))
       .catch((loadError) => {
         if (controller.signal.aborted) return;
-        setError(userErrorMessage(loadError, "Les familles n’ont pas pu être chargées."));
+        setError(userErrorMessage(loadError, "Les familles n'ont pas pu être chargées."));
       });
     return () => controller.abort();
   }, [open]);
@@ -114,7 +114,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
       }));
 
     if (insertError) {
-      setError(productInsertRefusal(insertError, userErrorMessage(insertError, "Les articles n’ont pas pu être importés.", OUTCOME_UNKNOWN_MESSAGE)));
+      setError(productInsertRefusal(insertError, userErrorMessage(insertError, "Les articles n'ont pas pu être importés.", OUTCOME_UNKNOWN_MESSAGE)));
       setIsImporting(false);
       return;
     }
@@ -124,7 +124,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
       setSuccess(`${pluralCount(result.acceptedRows.length, "article importé", "articles importés")}.`);
     } catch (refreshError) {
       setError(
-        userErrorMessage(refreshError, "Les articles sont importés, mais la liste n’a pas pu être actualisée.")
+        userErrorMessage(refreshError, "Les articles sont importés, mais la liste n'a pas pu être actualisée.")
       );
     } finally {
       setIsImporting(false);
@@ -214,12 +214,12 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
                       <tbody className="divide-y divide-border-subtle">
                         {result.acceptedRows.slice(0, 10).map((row, index) => (
                           <tr key={`${row.reference ?? row.designation}-${index}`}>
-                            <td className="px-cell-x py-cell-y font-mono text-xs text-foreground-secondary">{row.reference ?? "—"}</td>
+                            <td className="px-cell-x py-cell-y font-mono text-xs text-foreground-secondary">{row.reference ?? "-"}</td>
                             <td className="px-cell-x py-cell-y font-medium text-foreground">{row.designation}</td>
-                            <td className="px-cell-x py-cell-y text-foreground-secondary">{row.family ?? "—"}</td>
-                            <td className="px-cell-x py-cell-y text-foreground-secondary">{row.product_type ?? "—"}</td>
+                            <td className="px-cell-x py-cell-y text-foreground-secondary">{row.family ?? "-"}</td>
+                            <td className="px-cell-x py-cell-y text-foreground-secondary">{row.product_type ?? "-"}</td>
                             <td className="px-cell-x py-cell-y text-foreground-secondary">
-                              {[row.material, row.grade].filter(Boolean).join(" · ") || "—"}
+                              {[row.material, row.grade].filter(Boolean).join(" - ") || "-"}
                             </td>
                             <td className="px-cell-x py-cell-y text-right tabular-nums text-foreground-secondary">
                               {(row.unit_price_cents / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2 })} €
@@ -255,7 +255,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
                         {result.rejectedRows.map((row) => (
                           <tr key={row.line}>
                             <td className="px-cell-x py-cell-y tabular-nums text-foreground-secondary">{row.line}</td>
-                            <td className="px-cell-x py-cell-y text-foreground-secondary">{row.designation || "—"}</td>
+                            <td className="px-cell-x py-cell-y text-foreground-secondary">{row.designation || "-"}</td>
                             <td className="px-cell-x py-cell-y text-danger">{row.reasons.join(" ; ")}</td>
                           </tr>
                         ))}

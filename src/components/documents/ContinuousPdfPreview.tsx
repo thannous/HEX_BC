@@ -70,9 +70,9 @@ function Sheet({ pdf, number, name, width, frame, measure }: {
   }, [source, backing, budget]);
 
   return <>
-    {failed ? <p role="alert">Impossible d’afficher la page {number}.</p> :
+    {failed ? <p role="alert">Impossible d&apos;afficher la page {number}.</p> :
       !painted && <p className="absolute left-4 top-4 text-muted-foreground">Lecture de la page {number}…</p>}
-    <canvas ref={canvas} role="img" aria-label={name + " — page " + number} width={0} height={0}
+    <canvas ref={canvas} role="img" aria-label={name + " - page " + number} width={0} height={0}
       className="block h-full w-full" style={{ visibility: painted ? "visible" : "hidden" }} />
     {painted && <PdfDetailLayer frame={frame} sheet={canvas} page={source ?? null} scale={scale} />}
   </>;
@@ -89,7 +89,7 @@ export default function ContinuousPdfPreview({ url, name }: { url: string; name:
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; void task.then(reader => reader.destroy()).catch(() => undefined); };
   }, [url]);
-  if (failed) return <p role="alert">Impossible d’afficher ce PDF. Vous pouvez télécharger l’original.</p>;
+  if (failed) return <p role="alert">Impossible d&apos;afficher ce PDF. Vous pouvez télécharger l&apos;original.</p>;
   return pdf ? <Pages pdf={pdf} name={name} /> : <p role="status">Ouverture du PDF…</p>;
 }
 
@@ -183,10 +183,10 @@ function Pages({ pdf, name }: { pdf: PDFDocumentProxy; name: string }) {
         <Button type="button" size="icon-sm" variant="ghost" aria-label="Page PDF suivante" disabled={page === pdf.numPages}
           onClick={() => go(page + 1)}><ChevronRight /></Button>
       </div>
-      <span className="hidden text-xs text-muted-foreground @min-[720px]:block">Molette pour défiler · Ctrl ou ⌘ + molette pour zoomer</span>
+      <span className="hidden text-xs text-muted-foreground @min-[720px]:block">Molette pour défiler - Ctrl ou ⌘ + molette pour zoomer</span>
       <div className="flex items-center gap-1">
         <Button type="button" size="icon-sm" variant="ghost" aria-pressed={nav.hand} aria-label="Déplacer le PDF"
-          title="Déplacer le PDF · Espace + glisser" onClick={() => nav.setHand(!nav.hand)}><Hand /></Button>
+          title="Déplacer le PDF - Espace + glisser" onClick={() => nav.setHand(!nav.hand)}><Hand /></Button>
         <Button type="button" size="icon-sm" variant="ghost" aria-label="Réduire le PDF" disabled={zoom <= nav.min}
           onClick={() => nav.change(pdfZoomStep(zoom, -1) / zoom)}><Minus /></Button>
         <Button type="button" size="xs" variant="ghost" className="min-w-12 tabular-nums" title="Ajuster à la largeur"

@@ -112,7 +112,7 @@ export function ApplicationStep({
 
       {hasInvalidMergeConfiguration ? (
         <Alert variant="warning">
-          Corrigez les lots signalés avant d’appliquer.
+          Corrigez les lots signalés avant d&apos;appliquer.
         </Alert>
       ) : null}
       {submitError ? <Alert variant="danger">{submitError}</Alert> : null}

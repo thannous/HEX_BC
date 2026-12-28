@@ -112,7 +112,7 @@ describe("the dossier's document preview", () => {
 
   it("keeps refusing inline a piece whose name gives no previewable format, before reading it", async () => {
     const { download } = storedPiece("Plan RDC.dwg", "application/octet-stream");
-    await expect(readAffaireDocumentPreview(AFFAIRE, DOCUMENT, false)).rejects.toThrow("L’aperçu de ce format n’est pas disponible");
+    await expect(readAffaireDocumentPreview(AFFAIRE, DOCUMENT, false)).rejects.toThrow("L'aperçu de ce format n'est pas disponible");
     expect(download).not.toHaveBeenCalled();
   });
 

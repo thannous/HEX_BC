@@ -64,7 +64,7 @@ describe("itemComparison", () => {
   it("says the witness gap whole, and why a post has none: never « no gap » for « no comparison »", () => {
     const witness = itemComparison(pvc({ observed: { quantity: 9, unit: "m", partial: false } }), affaire);
     expect(witness.unavailable).toBeNull();
-    expect(describeItemGapFigure(witness.gap!)).toBe("1 m de moins · -10 %");
+    expect(describeItemGapFigure(witness.gap!)).toBe("1 m de moins, soit -10 %");
     const reason = (line: Line, options = affaire) => {
       const { gap, unavailable } = itemComparison(line, options);
       expect(gap).toBeNull();
@@ -73,7 +73,7 @@ describe("itemComparison", () => {
     expect(reason(pvc({ reference: null }))).toBe("DPGF sans quantité");
     expect(reason(pvc({ reference: null, origin: "manual" }))).toBe("Absent de la DPGF");
     expect(reason(pvc({ reference: null, origin: "template" }), { wholeAffaire: true, listOrigin: "template" as never })).toBe("Sans DPGF");
-    expect(reason(pvc(), { ...affaire, wholeAffaire: false })).toBe("Sur l’affaire entière");
+    expect(reason(pvc(), { ...affaire, wholeAffaire: false })).toBe("Sur l'affaire entière");
     expect(reason(pvc({ state: "uncertain" }))).toBe("Mesure à vérifier");
     expect(reason(pvc({ observed: null, state: "not_found" }))).toBe("Non mesuré");
     expect(reason(pvc({ coverage: { expected: 2, answered: 1, inFlight: 1, ended: 0 } }))).toBe("Mesure partielle");

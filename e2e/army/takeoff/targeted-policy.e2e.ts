@@ -66,7 +66,7 @@ armyTest("TKQ01 targeted quantity review rounds whole priced lines once and expo
   // « Couverture » is a panel of its own, folded on arrival: open it from its heading, then its policy.
   await ui.screen.getByRole("button", "Couverture", { exact: true }).click();
   await ui.screen.getByText("Couverture des bâtiments, étages, zones et réseaux", { exact: true }).click();
-  await expect(ui.screen.getByText("Étage · R+1", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByText("Étage - R+1", { exact: true })).toBeVisible();
   await expect(ui.screen.getByText("Non analysé", { exact: true })).toBeVisible();
   await recordEvidence(ui.army, "TKQ01-quantity-policy", { ids, jobId: seed.jobId, applied,
     screenshot: await ui.app.screenshot("ti681-coverage-rounding") });
@@ -279,7 +279,7 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
   await expect(filters.getByText(LARGE_AMOUNTS, { exact: true })).toBeVisible();
   await expect(filters).not.toContainText("€");
   await expect(list.getByRole("option")).toHaveCount(2);
-  await filters.getByRole("checkbox", "EF · Eau froide 1", { exact: true }).check();
+  await filters.getByRole("checkbox", "EF - Eau froide 1", { exact: true }).check();
   // Expected after the two filters: one line, and each count read with the other kinds' filters. A view without a line
   // shows its name alone.
   const expected = async () => {
@@ -289,9 +289,9 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
       await expect(filters.getByRole("button", name, { exact: true })).toBeVisible();
     }
     await expect(filters.getByRole("button", "Gros montants 1", { exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(filters.getByRole("checkbox", "EF · Eau froide 1", { exact: true })).toBeChecked();
-    await expect(filters.getByRole("checkbox", "EU · Eaux usées 1", { exact: true })).not.toBeChecked();
-    await expect(filters.getByRole("checkbox", "ECS · Eau chaude sanitaire 0", { exact: true })).not.toBeChecked();
+    await expect(filters.getByRole("checkbox", "EF - Eau froide 1", { exact: true })).toBeChecked();
+    await expect(filters.getByRole("checkbox", "EU - Eaux usées 1", { exact: true })).not.toBeChecked();
+    await expect(filters.getByRole("checkbox", "ECS - Eau chaude sanitaire 0", { exact: true })).not.toBeChecked();
   };
   await expected();
   await expect(ui.browser).toHaveURL(/[?&]large=1(&|$)/);
@@ -320,7 +320,7 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
   });
   expect(phoneLayout).toEqual({ left: true, right: true, top: true, bottom: true });
   await fold();
-  await filters.getByRole("checkbox", "EU · Eaux usées 1", { exact: true }).check();
+  await filters.getByRole("checkbox", "EU - Eaux usées 1", { exact: true }).check();
   await expect(list.getByRole("option")).toHaveCount(2);
   const phone = await ui.app.screenshot("ti701-targeted-filters-390");
   await filters.getByRole("button", "Effacer les filtres", { exact: true }).click();
@@ -359,7 +359,7 @@ armyTest("TKQ05 the targeted review includes only the pending measurements from 
   await expect(affected.getByRole("listitem")).toHaveCount(1);
   await expect(affected).toContainText(candidate.designation);
   const screenshot = await ui.app.screenshot("ti697-perimetre-inclusion");
-  await confirm.getByRole("button", "Confirmer l’inclusion", { exact: true }).click();
+  await confirm.getByRole("button", "Confirmer l'inclusion", { exact: true }).click();
   await expect(confirm).toBeHidden();
 
   await ui.browser.reload();
@@ -390,7 +390,7 @@ armyTest("TKQ06 confirming all estimated quantities sends them to the estimate a
   const confirm = ui.screen.getByRole("dialog", "Inclure toutes les quantités estimées", { exact: true });
   await expect(confirm.getByRole("list", "Lignes concernées", { exact: true })).toContainText(candidate.designation);
   await expect(confirm).toContainText("provisions");
-  await confirm.getByRole("button", "Confirmer l’inclusion", { exact: true }).click();
+  await confirm.getByRole("button", "Confirmer l'inclusion", { exact: true }).click();
   await expect(confirm).toBeHidden();
 
   const dialog = await openTakeoffSend(ui, target.parent_id!, candidate.designation);

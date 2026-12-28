@@ -103,14 +103,14 @@ function DeliveryBadge({ delivery, onRecheck }: { delivery: EstimateDeliveryStat
       );
     case "unsaved":
       // The save comes first (the editor's own status says when): nothing to press here.
-      return <Badge variant="outline" size="sm" title="Vérifié après l’enregistrement">Non enregistré</Badge>;
+      return <Badge variant="outline" size="sm" title="Vérifié après l'enregistrement">Non enregistré</Badge>;
     case "unknown":
       // The control could not be read: nothing is claimed, and the read is one tap away.
       return (
         <span className="flex items-center gap-1">
           <Badge variant="outline" size="sm">Non vérifié</Badge>
           {onRecheck ? (
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Vérifier l’envoi à nouveau"
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="Vérifier l'envoi à nouveau"
               title="Vérifier à nouveau" onClick={onRecheck} data-testid="estimate-checklist-recheck">
               <RefreshCwIcon aria-hidden="true" />
             </Button>

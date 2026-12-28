@@ -68,7 +68,7 @@ armyTest("FO53401 catalogue families and transport are retained once before marg
     };
     await row.getByTestId("estimate-line-title-input").fill(designation);
     await chooseOffer("excluded");
-    await expect(ui.screen.getByLabel(`Prix d’achat unitaire HT pour ${designation}`, { exact: true })).toHaveValue("90");
+    await expect(ui.screen.getByLabel(`Prix d'achat unitaire HT pour ${designation}`, { exact: true })).toHaveValue("90");
     await saveLineEditsWithShortcut(ui, draft.versionId, designation, ui.army);
     await expect.poll(async () => {
       const selected = (await readEstimate(ui.browser, draft.versionId)).items.find(item => item.id === rows[0].id);
@@ -113,10 +113,10 @@ armyTest("FO53401 catalogue families and transport are retained once before marg
       expected_updated_at: refreshOffers.items.find(offer => offer.id === offers[0].id)!.updated_at,
     });
     await ui.screen.getByRole("button", `Plus d'actions pour ${designation}`, { exact: true }).click();
-    await ui.screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true }).click();
+    await ui.screen.getByRole("menuitem", "Associer ou remplacer l'article", { exact: true }).click();
     await ui.screen.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(designation);
     await ui.browser.locator('[role="dialog"] button').filter({ hasText: designation }).click();
-    await ui.screen.getByLabel(`Prix d’achat unitaire HT pour ${designation}`, { exact: true }).press("ControlOrMeta+s");
+    await ui.screen.getByLabel(`Prix d'achat unitaire HT pour ${designation}`, { exact: true }).press("ControlOrMeta+s");
     await expect.poll(async () => {
       const selected = (await readEstimate(ui.browser, draft.versionId)).items.find(item => item.id === rows[0].id);
       return [selected?.k_fo, (selected?.fo_price_origin as { transport_mode?: string } | null)?.transport_mode];

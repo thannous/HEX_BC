@@ -340,7 +340,7 @@ export function buildShownRoomSheet({
     hasDraft: roomEditor.draft !== null || roomEditor.batch !== null,
     propose: async (input, signal) => {
       if (busyWithOtherTool) {
-        return { erreur: "Terminez l’action déjà en cours dans le lecteur avant de proposer une pièce." };
+        return { erreur: "Terminez l'action déjà en cours dans le lecteur avant de proposer une pièce." };
       }
       if (!planPainted) {
         return { erreur: "Attendez la fin du rendu du plan avant de proposer une pièce." };

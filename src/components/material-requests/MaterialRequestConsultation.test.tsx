@@ -216,7 +216,7 @@ function quote(partial: Partial<Quote> = {}): Quote {
     supplier_name: "Négoce Alpha",
     status: "requested",
     with_references: true,
-    message: "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u Coude 90° — réf. NA-4471\nMerci !",
+    message: "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u Coude 90° — réf. NA-4471\nMerci !",
     requested_at: "2026-11-12T09:00:00.000Z",
     received_at: null,
     amount_ht_cents: null,
@@ -426,7 +426,7 @@ describe("consultation of suppliers", () => {
       },
     });
     const expected = [
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :",
       "- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)",
       "- 4 u x Té égal, DN 50, Inox 316L",
       "Livraison : chantier",
@@ -439,7 +439,7 @@ describe("consultation of suppliers", () => {
     expect(message).not.toHaveAttribute("readonly");
     // The line without supplier is said apart, with what to do, and is in no message.
     expect(screen.getByText("Sans fournisseur :")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Choisir les fournisseurs, à l’étape Lignes" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Choisir les fournisseurs, à l'étape Lignes" })).toBeVisible();
     expect(screen.getByText("Bride plate DN 50")).toBeVisible();
     expect(screen.getByRole("button", { name: "Préparer une consultation pour Négoce Alpha" })).toHaveTextContent("À consulter");
 
@@ -488,7 +488,7 @@ describe("consultation of suppliers", () => {
     const original = await screen.findByRole("button", { name: "Consulter le devis Négoce Alpha du 12/11/2026 (Clos)" });
     expect(original).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Consulter le devis Négoce Alpha du 13/11/2026 (Demandé)" })).toHaveAttribute("aria-pressed", "false");
-    expect(within(quoteCard("Négoce Alpha")).getByText(/ · clos le \d/)).toBeVisible();
+    expect(within(quoteCard("Négoce Alpha")).getByText(/ - clos le \d/)).toBeVisible();
   });
 
   it("offers the message only once the references at the supplier are read (1)", async () => {
@@ -540,7 +540,7 @@ describe("consultation of suppliers", () => {
       },
     });
     const competition = [
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :",
       "- 20 u x Coude 90°, DN 50, Inox 316L",
       "Merci !",
     ].join("\n");
@@ -583,7 +583,7 @@ describe("consultation of suppliers", () => {
     await user.click(screen.getByRole("button", { name: "Consultation envoyée à Dépôt Gamma" }));
     expect(
       await screen.findByText(
-        "Non enregistré : Dépôt Gamma a déjà une consultation en cours pour cette demande : retenez ou fermez d’abord son devis (« Clore »), puis consultez-le de nouveau.",
+        "Non enregistré : Dépôt Gamma a déjà une consultation en cours pour cette demande : retenez ou fermez d'abord son devis (« Clore »), puis consultez-le de nouveau.",
       ),
     ).toBeVisible();
     await waitFor(() => expect(reads(QUOTES).length).toBeGreaterThan(readsBefore));
@@ -612,13 +612,13 @@ describe("consultation of suppliers", () => {
     );
     await addCompetitor(user, "Comptoir Bêta");
     // Said beside the competitor's message, where the line would be named.
-    const asked = screen.getByText("Avant la mise en concurrence, donnez un type à l’étape Lignes :");
+    const asked = screen.getByText("Avant la mise en concurrence, donnez un type à l'étape Lignes :");
     expect(asked).toBeVisible();
     expect(within(asked.parentElement as HTMLElement).getByRole("listitem")).toHaveTextContent("« réf NA-4471 x4 »");
 
     const message = screen.getByRole("textbox", { name: "Message pour Comptoir Bêta" });
     expect(message).toHaveValue(
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L\n- 4 u x Article à préciser (ligne 2)\nMerci !",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L\n- 4 u x Article à préciser (ligne 2)\nMerci !",
     );
     expect((message as HTMLTextAreaElement).value).not.toMatch(/NA-4471|r[ée]f/i);
   });
@@ -653,7 +653,7 @@ describe("consultation of suppliers", () => {
     });
 
     const group = await screen.findByRole("group", { name: "Négoce Alpha" });
-    expect(within(group).getByText("2 lignes · 1 au prix retenu")).toBeVisible();
+    expect(within(group).getByText("2 lignes - 1 au prix retenu")).toBeVisible();
     // The message waits for the references at Alpha.
     expect(await within(group).findByRole("textbox", { name: "Message pour Négoce Alpha" })).toHaveValue(
       "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 4 u x Té égal, DN 50, Inox 316L\nMerci !",
@@ -669,7 +669,7 @@ describe("consultation of suppliers", () => {
           supplier_id: ALPHA,
           line_ids: [LINE_C],
           with_references: true,
-          message: "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 4 u x Té égal, DN 50, Inox 316L\nMerci !",
+          message: "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 4 u x Té égal, DN 50, Inox 316L\nMerci !",
         },
       },
     ]);
@@ -702,7 +702,7 @@ describe("consultation of suppliers", () => {
 
     expect(
       screen.getByText(
-        "Comptoir Bêta a déjà une consultation en cours pour d’autres lignes de cette demande : retenez ou fermez d’abord son devis (« Clore »), puis consultez-le de nouveau.",
+        "Comptoir Bêta a déjà une consultation en cours pour d'autres lignes de cette demande : retenez ou fermez d'abord son devis (« Clore »), puis consultez-le de nouveau.",
       ),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Consultation envoyée à Comptoir Bêta" })).not.toBeInTheDocument();
@@ -781,7 +781,7 @@ describe("consultation of suppliers", () => {
     await user.type(first, "12,505");
     await user.tab();
     expect(retain).toBeDisabled();
-    expect(retain).toHaveAccessibleDescription("Le prix de la ligne Coude 90° DN 50 n’est pas lisible.");
+    expect(retain).toHaveAccessibleDescription("Le prix de la ligne Coude 90° DN 50 n'est pas lisible.");
     expect(writes()).toEqual([]);
 
     // Corrected: saved, and the quote may be retained on what the field shows.
@@ -797,7 +797,7 @@ describe("consultation of suppliers", () => {
     await user.clear(second);
     await user.type(second, "4,0x");
     expect(retain).toBeDisabled();
-    expect(retain).toHaveAccessibleDescription("Le prix de la ligne Té égal DN 50 n’est pas lisible.");
+    expect(retain).toHaveAccessibleDescription("Le prix de la ligne Té égal DN 50 n'est pas lisible.");
     await user.keyboard("{Escape}");
     expect(second).toHaveValue("4,00");
     expect(retain).toBeEnabled();
@@ -889,7 +889,7 @@ describe("consultation of suppliers", () => {
     await user.click(screen.getByRole("button", { name: "Valider la ligne 1" }));
     await openStep(user, 2);
     await waitFor(() =>
-      expect(retain).toHaveAccessibleDescription("La ligne Té égal DN 50 n’est pas validée : validez-la avant de retenir ce devis."),
+      expect(retain).toHaveAccessibleDescription("La ligne Té égal DN 50 n'est pas validée : validez-la avant de retenir ce devis."),
     );
     await openStep(user, 1);
     await user.click(screen.getByRole("button", { name: "Valider la ligne 2" }));
@@ -936,7 +936,7 @@ describe("consultation of suppliers", () => {
     reopened();
 
     expect(
-      await screen.findByText("Non enregistré : La ligne Coude 90° DN 50 n’est pas validée : validez-la avant de retenir ce devis."),
+      await screen.findByText("Non enregistré : La ligne Coude 90° DN 50 n'est pas validée : validez-la avant de retenir ce devis."),
     ).toBeVisible();
     expect(writes().map((call) => `${call.method} ${call.path}`)).toEqual([`POST ${BASE}/lines/reopen`]);
     expect(retain).toBeDisabled();
@@ -965,7 +965,7 @@ describe("consultation of suppliers", () => {
         status: 422,
         error: {
           code: "MATERIAL_REQUEST_QUOTE_LINES_NOT_VALIDATED",
-          message: "La ligne 2 n’est pas validée : validez-la avant de retenir ce devis.",
+          message: "La ligne 2 n'est pas validée : validez-la avant de retenir ce devis.",
           details: { positions: [2], line_ids: [LINE_B] },
         },
       },
@@ -974,9 +974,9 @@ describe("consultation of suppliers", () => {
     await user.click(await screen.findByRole("button", { name: "Retenir ce devis (Négoce Alpha)" }));
 
     expect(
-      await screen.findByText("Non enregistré : La ligne 2 n’est pas validée : validez-la avant de retenir ce devis."),
+      await screen.findByText("Non enregistré : La ligne 2 n'est pas validée : validez-la avant de retenir ce devis."),
     ).toBeVisible();
-    expect(within(quoteCard("Négoce Alpha")).getByText(/ · reçu le [^·]+$/)).toBeVisible();
+    expect(within(quoteCard("Négoce Alpha")).getByText(/ - reçu le .+$/)).toBeVisible();
   });
 
   it("sends the price shown with a new lot after a refused save, and holds the retain until it is saved (18)", async () => {
@@ -1056,7 +1056,7 @@ describe("consultation of suppliers", () => {
     await user.type(price, "20,0x");
     await user.selectOptions(within(card).getByRole("combobox", { name: "Prix donné pour, ligne 1, Négoce Alpha" }), "10");
     expect(writes()).toEqual([]);
-    expect(retain).toHaveAccessibleDescription("Le prix de la ligne Coude 90° DN 50 n’est pas lisible.");
+    expect(retain).toHaveAccessibleDescription("Le prix de la ligne Coude 90° DN 50 n'est pas lisible.");
 
     await user.clear(price);
     await user.type(price, "20,00");
@@ -1154,7 +1154,7 @@ describe("consultation of suppliers", () => {
     await user.selectOptions(lot, "100");
     releaseFirst();
     await waitFor(() => expect(within(card).getByRole("button", { name: "Retenir ce devis (Négoce Alpha)" })).toHaveAccessibleDescription(
-      "Le prix de la ligne Coude 90° DN 50 n’est pas lisible.",
+      "Le prix de la ligne Coude 90° DN 50 n'est pas lisible.",
     ));
     expect(lot).toHaveValue("100");
 
@@ -1325,7 +1325,7 @@ describe("consultation of suppliers", () => {
     expect(second).toHaveValue("8,30");
     expect(retain).toBeDisabled();
     expect(retain).toHaveAccessibleDescription(
-      "Un prix saisi sur ce devis n’est pas enregistré : corrigez-le, ou appuyez sur Échap pour revenir au prix enregistré.",
+      "Un prix saisi sur ce devis n'est pas enregistré : corrigez-le, ou appuyez sur Échap pour revenir au prix enregistré.",
     );
 
     // Escape gives back the saved price: the quote then only lacks that line's price.
@@ -1366,7 +1366,7 @@ describe("consultation of suppliers", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Marquer reçu le devis Négoce Alpha" }));
-    expect(await within(quoteCard("Négoce Alpha")).findByText("Demandé le 12/11/2026 · reçu le 13/11/2026")).toBeVisible();
+    expect(await within(quoteCard("Négoce Alpha")).findByText("Demandé le 12/11/2026 - reçu le 13/11/2026")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Marquer reçu le devis Négoce Alpha" })).not.toBeInTheDocument();
     expect(retain).toHaveAccessibleDescription("Pour retenir ce devis, saisissez le prix de chaque ligne (il en manque 1).");
 
@@ -1429,7 +1429,7 @@ describe("consultation of suppliers", () => {
     expect(within(competitor).getByRole("combobox", { name: "Prix donné pour, ligne 2, Comptoir Bêta" })).toHaveValue("100");
     await user.click(screen.getByRole("button", { name: "Retenir ce devis (Comptoir Bêta)" }));
 
-    expect(await within(quoteCard("Comptoir Bêta")).findByText(/ · retenu le \d/)).toBeVisible();
+    expect(await within(quoteCard("Comptoir Bêta")).findByText(/ - retenu le \d/)).toBeVisible();
     expect(within(quoteCard("Comptoir Bêta")).getByText(`${euros(380)} les 100`)).toBeVisible();
     expect(writes()).toEqual([{ method: "POST", path: `${QUOTES}/${QUOTE_B}/retain`, body: null }]);
     // The lines are bought from the retained quote's supplier, at its prices, and that supplier no longer changes.
@@ -1445,7 +1445,7 @@ describe("consultation of suppliers", () => {
     expect(screen.queryByLabelText("Fournisseur, ligne 1")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Fournisseur, ligne 2")).not.toBeInTheDocument();
     await openStep(user, 2);
-    expect(within(quoteCard("Comptoir Bêta")).getByText(/ · retenu le \d/)).toBeVisible();
+    expect(within(quoteCard("Comptoir Bêta")).getByText(/ - retenu le \d/)).toBeVisible();
     // Bought lines are not asked again.
     expect(screen.queryByRole("textbox", { name: "Message pour Comptoir Bêta" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Négoce Alpha" })).not.toBeInTheDocument();
@@ -1453,12 +1453,12 @@ describe("consultation of suppliers", () => {
     // The competitor is closed, readable and read-only: its prices are shown, nothing writes.
     await selectQuote(user, "Négoce Alpha");
     const closed = quoteCard("Négoce Alpha");
-    expect(within(closed).getByText(/ · clos le \d/)).toBeVisible();
+    expect(within(closed).getByText(/ - clos le \d/)).toBeVisible();
     expect(within(closed).getByText(euros(1250))).toBeVisible();
     expect(within(closed).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(closed).queryByRole("button", { name: /Retenir|Clore|Marquer|Joindre/ })).not.toBeInTheDocument();
     expect(closed.querySelector('input[type="file"]')).toBeNull();
-    await waitFor(() => expect(within(closed).getByText("Demandé le 12/11/2026 · reçu le 13/11/2026 · clos le 14/11/2026")).toBeVisible());
+    await waitFor(() => expect(within(closed).getByText("Demandé le 12/11/2026 - reçu le 13/11/2026 - clos le 14/11/2026")).toBeVisible());
   });
 
   it("shows the gap between the quote's amount and its lines, and retains it only once the office accounts for it (19)", async () => {
@@ -1504,14 +1504,14 @@ describe("consultation of suppliers", () => {
       },
     });
     const card = await screen.findByRole("article", { name: "Devis Négoce Alpha" });
-    expect(within(card).getByText(`+${euros(3391)} d’écart`)).toBeVisible();
+    expect(within(card).getByText(`+${euros(3391)} d'écart`)).toBeVisible();
 
     await user.click(within(card).getByRole("button", { name: `Compter ${formatEUR(3391)} en port` }));
     await waitFor(() => expect(writes()).toEqual([{ method: "PATCH", path: `${QUOTES}/${QUOTE_A}`, body: { shipping_ht_cents: 3391 } }]));
     const row = (label: string) => within(card).getByText(label).closest("p")?.textContent?.replace(/\s/g, " ");
     await waitFor(() => expect(row("Port :")).toBe(`Port : +${euros(3391)} HT`));
     expect(row("Total du devis :")).toBe(`Total du devis : ${euros(26600 + 3391)} HT`);
-    expect(within(card).queryByText(/d’écart$/)).not.toBeInTheDocument();
+    expect(within(card).queryByText(/d'écart$/)).not.toBeInTheDocument();
     expect(within(card).queryByText(/^Écart de/)).not.toBeInTheDocument();
 
     // A discount above the lines and the shipping: the order would total less than zero.
@@ -1542,7 +1542,7 @@ describe("consultation of suppliers", () => {
     });
     const card = await screen.findByRole("article", { name: "Devis Négoce Alpha" });
     const retain = within(card).getByRole("button", { name: "Retenir ce devis (Négoce Alpha)" });
-    const held = "Le port ou la remise saisi sur ce devis n’est pas enregistré : corrigez-le, ou appuyez sur Échap pour revenir au montant enregistré.";
+    const held = "Le port ou la remise saisi sur ce devis n'est pas enregistré : corrigez-le, ou appuyez sur Échap pour revenir au montant enregistré.";
     expect(retain).toBeEnabled();
 
     // Refused: the amount stays typed with the reason, and the quote is not retained on the saved (empty) shipping.
@@ -1604,7 +1604,7 @@ describe("consultation of suppliers", () => {
     expect(writes()).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Confirmer la clôture du devis Négoce Alpha" }));
 
-    expect(await within(quoteCard("Négoce Alpha")).findByText(/ · clos le \d/)).toBeVisible();
+    expect(await within(quoteCard("Négoce Alpha")).findByText(/ - clos le \d/)).toBeVisible();
     expect(writes()).toEqual([{ method: "POST", path: `${QUOTES}/${QUOTE_A}/close`, body: null }]);
     expect(within(quoteCard("Négoce Alpha")).queryByRole("textbox")).not.toBeInTheDocument();
     // Closed, Alpha may be asked again.
@@ -1687,7 +1687,7 @@ describe("consultation of suppliers", () => {
     ]);
     // The original is read at the lines step, in its dialog: the quote's PDF is not among its photos.
     await openStep(user, 1);
-    await user.click(screen.getByRole("button", { name: "Voir l’original" }));
+    await user.click(screen.getByRole("button", { name: "Voir l'original" }));
     const original = await screen.findByRole("dialog", { name: "Original de la demande" });
     expect(within(original).getByRole("button", { name: "Joindre des fichiers" })).toBeVisible();
     expect(within(original).queryByText(/devis-alpha/)).not.toBeInTheDocument();
@@ -1833,7 +1833,7 @@ describe("the member's message template and the retouch before copying (TI-691)"
       [`GET ${PROPOSALS}`]: references({ [LINE_A]: "NA-4471" }),
       [`GET ${QUOTES}`]: { data: { items: [] } },
     });
-    expect(await screen.findByText(/Votre modèle de message n’a pas pu être lu/)).toBeVisible();
+    expect(await screen.findByText(/Votre modèle de message n'a pas pu être lu/)).toBeVisible();
     expect(screen.queryByRole("textbox", { name: "Message pour Négoce Alpha" })).not.toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Relire le modèle de message" }));
@@ -1889,7 +1889,7 @@ describe("review of PR #463 (TI-691)", () => {
     expect(await screen.findByRole("textbox", { name: "Message pour Négoce Alpha" })).toHaveValue(
       "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\nMerci !",
     );
-    expect(screen.queryByText(/n’a pas pu être lu/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/n'a pas pu être lu/)).not.toBeInTheDocument();
   });
 
   it("opens « Modifier mon modèle » in a new tab, keeping the retouches (27)", () => {
@@ -1929,8 +1929,8 @@ describe("the recipients beside their message, and a supplier created to compete
   });
 
   const DELTA = "f4f4f4f4-f4f4-4f4f-8f4f-f4f4f4f4f4f4";
-  const COMPETITION = "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L\nMerci !";
-  const USUAL = "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\nMerci !";
+  const COMPETITION = "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L\nMerci !";
+  const USUAL = "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\nMerci !";
 
   function routes(extra: Record<string, Route> = {}): Record<string, Route> {
     return {
@@ -1994,7 +1994,7 @@ describe("the recipients beside their message, and a supplier created to compete
     await user.type(beta, " Délai ?");
 
     await user.click(recipient("Négoce Alpha"));
-    expect(screen.getByRole("textbox", { name: "Message pour Négoce Alpha" })).toHaveValue(`${USUAL} Merci d’avance.`);
+    expect(screen.getByRole("textbox", { name: "Message pour Négoce Alpha" })).toHaveValue(`${USUAL} Merci d'avance.`);
     expect(screen.getByRole("button", { name: "Rétablir le texte généré" })).toBeVisible();
     await user.click(recipient("Comptoir Bêta"));
     expect(screen.getByRole("textbox", { name: "Message pour Comptoir Bêta" })).toHaveValue(`${COMPETITION} Délai ?`);
@@ -2002,7 +2002,7 @@ describe("the recipients beside their message, and a supplier created to compete
 
     await user.click(screen.getByRole("button", { name: "Consultation envoyée à Négoce Alpha" }));
     await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()[0].body).toEqual({ supplier_id: ALPHA, line_ids: [LINE_A], with_references: true, message: `${USUAL} Merci d’avance.` });
+    expect(writes()[0].body).toEqual({ supplier_id: ALPHA, line_ids: [LINE_A], with_references: true, message: `${USUAL} Merci d'avance.` });
   });
 
   it("walks the recipients with the arrow keys, Home and End, one tab stop for the list (33)", async () => {

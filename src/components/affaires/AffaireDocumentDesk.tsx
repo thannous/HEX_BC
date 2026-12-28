@@ -515,7 +515,7 @@ function DeskContents({
           const ceiling = aiCeiling("documentBatch", profile.sources.personal_api_key);
           setUpdatedCeiling({
             offerId: preset.expectedConnectionId,
-            notice: "Plafond de " + formatAiCeiling(ceiling) + " par demande. Cliquez à nouveau pour relancer l’analyse.",
+            notice: "Plafond de " + formatAiCeiling(ceiling) + " par demande. Cliquez à nouveau pour relancer l'analyse.",
           });
           return;
         }
@@ -576,7 +576,7 @@ function DeskContents({
   const validated = <><strong>{counts.valid}</strong> / {documents.length} validés</>;
   // How many pieces there are is said once: by the head, or by « Tous » where the dossier's head says what waits instead.
   // Nothing counts to zero.
-  const headCount = <>{pendingCount}{pendingCount ? " · " : null}{validated}</>;
+  const headCount = <>{pendingCount}{pendingCount ? " - " : null}{validated}</>;
   const headSaysTotal = !embedded || (!pendingCount && (!counts.awaiting_launch || workspace.launchRunning));
   const chipCount = (value: string) => (value === "all" && headSaysTotal ? 0 : counts[value as keyof typeof counts]) || undefined;
   const planPdfs = documents.filter(d => !d.isBeingDeleted && (!d.uploadStatus || d.uploadStatus === "uploaded") && /\.pdf$/i.test(d.fileName));
@@ -673,7 +673,7 @@ function DeskContents({
       )}
       {canManage && fallbackCount > 0 && (
         <p className="document-desk-analysis-notice" role="status">
-          {`${fallbackCount > 1 ? `${fallbackCount} documents classés d’après leur nom` : "1 document classé d’après son nom"} : l’analyse IA a échoué. Vous pouvez la relancer.`}
+          {`${fallbackCount > 1 ? `${fallbackCount} documents classés d'après leur nom` : "1 document classé d'après son nom"} : l'analyse IA a échoué. Vous pouvez la relancer.`}
         </p>
       )}
       {displayedCeiling && (
@@ -861,7 +861,7 @@ function DeskContents({
                   {canManage ? <td /> : null}
                   <td><span className="document-desk-file"><FileText size={19} /><span>{file.fileName}</span></span></td>
                   <FileTypeCell fileName={file.fileName} />
-                  <td>—</td>
+                  <td>-</td>
                   <td colSpan={2}>
                     <Badge variant={file.phase === "failed" ? "danger" : "info"} size="sm" className="document-desk-upload" role={file.phase === "failed" ? "alert" : "status"}>
                       {file.phase !== "failed" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
@@ -926,13 +926,13 @@ function DeskContents({
                         >
                           <FileText size={19} />
                           <span>{indexLabel && <strong className="block">
-                            {[indexLabel.reference, `indice ${indexLabel.index}`].filter(Boolean).join(" · ")}
+                            {[indexLabel.reference, `indice ${indexLabel.index}`].filter(Boolean).join(" - ")}
                           </strong>}{indexLabel?.description || document.fileName}</span>
                         </button>
                         {document.sizeBytes !== undefined && (
                           <small className="document-desk-file-size">
                             {formatFileSize(document.sizeBytes)}
-                            {hasScales && scaleLabel && ` · ${scaleLabel}`}
+                            {hasScales && scaleLabel && ` - ${scaleLabel}`}
                           </small>
                         )}
                         {canManage && state === "valid" && document.detectedCategory === "accepted_quote" && (
@@ -975,7 +975,7 @@ function DeskContents({
                           <button type="button" className="mt-1 block text-left text-xs text-primary underline" disabled={busy}
                             aria-label={`Voir la proposition IA pour ${document.fileName}`} onClick={() => setDetailsId(document.documentId)}>
                             IA : {AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.extractedMetadata.aiCategoryProposal.category]}
-                            {document.extractedMetadata.aiCategoryProposal.nature ? ` · ${document.extractedMetadata.aiCategoryProposal.nature}` : ""}
+                            {document.extractedMetadata.aiCategoryProposal.nature ? ` - ${document.extractedMetadata.aiCategoryProposal.nature}` : ""}
                           </button>
                         )}
                       </td>
@@ -985,14 +985,14 @@ function DeskContents({
                           aria-haspopup="dialog"
                           aria-describedby={showScore ? `confidence-${document.documentId}` : hintId ?? `state-${document.documentId}`}
                           onClick={() => setDetailsId(document.documentId)}
-                          title={!embedded && aiConfidence !== null ? "Confiance de l’IA dans la catégorie proposée" : "Voir les détails du classement"}
+                          title={!embedded && aiConfidence !== null ? "Confiance de l'IA dans la catégorie proposée" : "Voir les détails du classement"}
                         >
                           <Badge size="sm" id={hintId ?? `state-${document.documentId}`}
                             variant={changed || showScore ? "warning" : aiConfidence !== null ? "info" : stateTones[state]}>
                           {state === "processing" && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
                           {showScore ? <>À vérifier <span className="dossier-score" id={`confidence-${document.documentId}`} title="Confiance du classement">{Math.round(document.confidence * 100)} %</span></>
-                            : aiConfidence !== null ? <><span className="sr-only">Confiance de l’IA : </span><span>{aiConfidence} %</span></>
-                            : hint ? <><span className="sr-only">Catégorie proposée d’après la première page du PDF.</span>
+                            : aiConfidence !== null ? <><span className="sr-only">Confiance de l&apos;IA : </span><span>{aiConfidence} %</span></>
+                            : hint ? <><span className="sr-only">Catégorie proposée d&apos;après la première page du PDF.</span>
                               <span>{hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}</span></>
                             : changed
                               ? !drafts[document.documentId] && suggestedCategory(document) ? "Nom du fichier" : "À enregistrer"
@@ -1017,12 +1017,12 @@ function DeskContents({
                           <RowActionsMenu name={document.fileName} disabled={busy} actions={[
                             hasScales && { label: "Voir les échelles", icon: <Ruler />, onSelect: () => showScales(document.documentId) },
                             canManage && canRetryDossierDocument(document) && {
-                              label: hasPreviousAnalysis ? "Relancer l’analyse" : "Analyser",
+                              label: hasPreviousAnalysis ? "Relancer l'analyse" : "Analyser",
                               icon: hasPreviousAnalysis ? <RotateCw /> : <Play />,
                               onSelect: () => requestAnalysis([document]),
                             },
                             canManage && embedded && {
-                              label: document.driveSource ? "Retirer le lien de l’affaire" : "Supprimer la copie de l’affaire",
+                              label: document.driveSource ? "Retirer le lien de l'affaire" : "Supprimer la copie de l'affaire",
                               icon: <Trash2 />,
                               destructive: true,
                               disabled: document.isBeingDeleted || isAffaireIntakeDocumentProcessing(document),
@@ -1089,7 +1089,7 @@ function DeskContents({
           ) : (
             <div className="document-desk-empty">
               <FileText size={30} />
-              <p>Sélectionnez un document pour l’afficher ici.</p>
+              <p>Sélectionnez un document pour l&apos;afficher ici.</p>
             </div>
           )}
         </aside>

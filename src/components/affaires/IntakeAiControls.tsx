@@ -80,7 +80,7 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
       value={value}
       onChange={setSelection}
       locked={disabled}
-      sourcePicker={{ label: "Source de l’IA", rulesOnlyLabel: reviewByRules ? "Règles du dossier" : allowRules ? "Sans source personnelle" : undefined }}
+      sourcePicker={{ label: "Source de l'IA", rulesOnlyLabel: reviewByRules ? "Règles du dossier" : allowRules ? "Sans source personnelle" : undefined }}
       keyCeiling={{ nanoUsd: aiCeiling("documentBatch", data.sources.personal_api_key), message: batchCeiling }}
     />}
     {driveOnly && <p className="text-sm">Les fichiers Drive seront relus. Vos classements, copies de métré et lignes importées restent inchangés.</p>}
@@ -88,7 +88,7 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
       : reviewByRules && !personalAi ? <p className="text-sm text-muted-foreground">Classement par règles, sans IA. Vérifiez la catégorie proposée.</p>
       : <p className="text-sm text-muted-foreground">
       {personalAi && !data.decisionsSelected && !driveOnly ? "Le classement des pièces et la préparation du brief par ce lot utilisent ces réglages. " : <>
-        {data.decisionsSelected ? "Classement des pièces par Decisions. " : personalAi ? "Le classement des pièces utilise ces réglages. " : "Le classement s’appuie sur les règles du dossier. "}
+        {data.decisionsSelected ? "Classement des pièces par Decisions. " : personalAi ? "Le classement des pièces utilise ces réglages. " : "Le classement s'appuie sur les règles du dossier. "}
         {!driveOnly && (personalAi ? "La préparation du brief par ce lot utilise ces réglages. " : "La préparation du brief se fait sans source personnelle. ")}
       </>}
       {personalAi && transcriptionNotice}
@@ -106,7 +106,7 @@ export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstA
   onClose: () => void;
   onSubmit: (choice: IntakeAiChoice) => void;
 }) {
-  const title = isRelaunch ? "Relancer l’analyse" : "Analyser les pièces";
+  const title = isRelaunch ? "Relancer l'analyse" : "Analyser les pièces";
   const action = isRelaunch ? "réanalyser" : "analyser";
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent>
@@ -114,7 +114,7 @@ export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstA
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{count === 1 ? `1 pièce à ${action}.` : `${count} pièces à ${action} avec les mêmes réglages.`}</DialogDescription>
       </DialogHeader>
-      <IntakeAiControls projectId={projectId} retry={!firstAnalysis || driveOnly} driveOnly={driveOnly} submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l’analyse"} onSubmit={onSubmit} />
+      <IntakeAiControls projectId={projectId} retry={!firstAnalysis || driveOnly} driveOnly={driveOnly} submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l'analyse"} onSubmit={onSubmit} />
     </DialogContent>
   </Dialog>;
 }

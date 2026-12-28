@@ -10,8 +10,8 @@ import { translateTakeoffReason } from "@/lib/takeoff/launch-reason-copy";
  * the member's language where it is shown. Any other text is shown as written.
  */
 export function useTakeoffReason() {
-  const { language, text } = useUiLanguage();
-  return useCallback((message: string) => language === "fr" ? message : translateTakeoffReason(message, text), [language, text]);
+  const { text } = useUiLanguage();
+  return useCallback((message: string) => translateTakeoffReason(message, text), [text]);
 }
 
 export function TakeoffReasonText({ message }: { message: string }) {

@@ -25,7 +25,7 @@ function History({ entries }: { entries: PolicyHistory }) {
       {entries.slice(0, 10).map((entry, index) => {
         const previous = entries[index + 1]?.roles ?? DEFAULT_ROLES;
         return <li key={entry.revision} className="py-2">
-          <div className="font-medium">{entry.by} · {new Date(entry.at).toLocaleString("fr-FR", {
+          <div className="font-medium">{entry.by} - {new Date(entry.at).toLocaleString("fr-FR", {
             dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Paris",
           })}</div>
           <ul className="mt-1 text-muted-foreground">
@@ -74,7 +74,7 @@ export function RoleEditor({ tenantId, policy, history }: {
   }
 
   return <div className="space-y-4">
-    {!policy.installed && <Alert variant="info">Aperçu seulement : l’enregistrement attend la mise à jour de la base.</Alert>}
+    {!policy.installed && <Alert variant="info">Aperçu seulement : l&apos;enregistrement attend la mise à jour de la base.</Alert>}
     <section className="rounded-card border border-border bg-surface">
       <label className="block border-b border-border p-4 text-sm font-medium md:hidden">
         Profil à modifier
@@ -108,7 +108,7 @@ export function RoleEditor({ tenantId, policy, history }: {
               {ROLES.map((role) => {
                 const row = draft[role];
                 return <td key={role} className={column(role)}>
-                  <NativeSelect size="sm" aria-label={title + " · " + (row.name || DEFAULT_ROLES[role].name)}
+                  <NativeSelect size="sm" aria-label={title + " - " + (row.name || DEFAULT_ROLES[role].name)}
                     disabled={pending || (key === "edit" && row.open === "none")} value={row[key]}
                     onChange={(e) => {
                       const value = e.target.value as Scope;
@@ -124,13 +124,13 @@ export function RoleEditor({ tenantId, policy, history }: {
               <th scope="row" data-sticky="start" className={labelCell}>{ACTIONS[key]}</th>
               {ROLES.map((role) => {
                 const row = draft[role];
-                const why = !eligible(role, key) ? "Action réservée à d’autres profils"
-                  : row.open === "none" ? "Autorisez d’abord l’ouverture des affaires"
-                  : "Nécessite l’accès à toutes les affaires";
+                const why = !eligible(role, key) ? "Action réservée à d'autres profils"
+                  : row.open === "none" ? "Autorisez d'abord l'ouverture des affaires"
+                  : "Nécessite l'accès à toutes les affaires";
                 return <td key={role} className={column(role)}>
                   {available(role, row, key) ? <label className="flex min-h-11 cursor-pointer items-center justify-center">
                     <input type="checkbox" checked={row[key]}
-                      disabled={pending} aria-label={ACTIONS[key] + " · " + (row.name || DEFAULT_ROLES[role].name)}
+                      disabled={pending} aria-label={ACTIONS[key] + " - " + (row.name || DEFAULT_ROLES[role].name)}
                       onChange={(e) => patch(role, { [key]: e.target.checked })} />
                   </label> : <span className="flex min-h-11 items-center justify-center text-muted-foreground" title={why}>
                     <LockKeyholeIcon aria-hidden="true" size={14} /><span className="sr-only">{why}</span>
@@ -143,8 +143,8 @@ export function RoleEditor({ tenantId, policy, history }: {
       </div>
       <div className="space-y-1 border-t border-border-subtle px-6 py-2 text-xs leading-relaxed text-muted-foreground">
         <p>« Mes affaires » : celles dont le membre est responsable.</p>
-        <Disclosure label="Cadenas et limites d’accès">
-          <p>Un cadenas : action réservée à d’autres profils, ou à un accès plus large. Métrés, achats et coûts ont leurs propres accès. Les dépôts comprennent le tri des originaux.</p>
+        <Disclosure label="Cadenas et limites d'accès">
+          <p>Un cadenas : action réservée à d&apos;autres profils, ou à un accès plus large. Métrés, achats et coûts ont leurs propres accès. Les dépôts comprennent le tri des originaux.</p>
           <p>« Affecter » permet de changer le responsable. Seul le profil administrateur gère ces réglages, même renommé.</p>
         </Disclosure>
       </div>

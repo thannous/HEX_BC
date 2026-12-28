@@ -67,9 +67,9 @@ export function AcceptMeasuredDialog({ scopeLabel, busy, onClose, total, eligibl
         <DialogHeader>
           <DialogTitle {...start.title}>Accepter les postes mesurés sans anomalie</DialogTitle>
           <DialogDescription>
-            {scopeLabel} · {formatItemCount(eligible, "poste accepté", "postes acceptés")} sur{" "}
+            {scopeLabel} - {formatItemCount(eligible, "poste accepté", "postes acceptés")} sur{" "}
             {formatItemCount(total, "poste sélectionné", "postes sélectionnés")}. Les autres restent
-            à vérifier. Rien n’est envoyé au devis.
+            à vérifier. Rien n&apos;est envoyé au devis.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -102,8 +102,8 @@ export function SetAsideDialog({ scopeLabel, busy, onClose, total, eligible, ans
         <DialogHeader>
           <DialogTitle {...start.title}>Écarter la sélection</DialogTitle>
           <DialogDescription>
-            {scopeLabel} · {formatItemCount(eligible, "poste", "postes")} sur {COUNT_FORMAT.format(total)} et{" "}
-            {formatItemCount(answers, "lecture", "lectures")} écartés. Vous pourrez les réintégrer. Une ligne déjà au devis n’est pas modifiée.
+            {scopeLabel} - {formatItemCount(eligible, "poste", "postes")} sur {COUNT_FORMAT.format(total)} et{" "}
+            {formatItemCount(answers, "lecture", "lectures")} écartés. Vous pourrez les réintégrer. Une ligne déjà au devis n&apos;est pas modifiée.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4" onKeyDown={confirmOnEnter(confirm)}>
@@ -143,8 +143,8 @@ export function ReinstateDialog({ scopeLabel, busy, onClose, eligible, onConfirm
         <DialogHeader>
           <DialogTitle>Réintégrer les postes écartés</DialogTitle>
           <DialogDescription>
-            {scopeLabel} · {formatItemCount(eligible, "poste réintégré", "postes réintégrés")}. Ils redeviennent à vérifier ;
-            l’historique est gardé.
+            {scopeLabel} - {formatItemCount(eligible, "poste réintégré", "postes réintégrés")}. Ils redeviennent à vérifier ;
+            l&apos;historique est gardé.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -174,9 +174,9 @@ export function RemeasureDialog({ scopeLabel, busy, onClose, preview, loadError,
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle>Demander à l’IA de mesurer de nouveau la sélection</DialogTitle>
+          <DialogTitle>Demander à l&apos;IA de mesurer de nouveau la sélection</DialogTitle>
           <DialogDescription>
-            {scopeLabel}. L’acceptation des postes ne passe pas à la nouvelle mesure.
+            {scopeLabel}. L&apos;acceptation des postes ne passe pas à la nouvelle mesure.
           </DialogDescription>
         </DialogHeader>
         <TakeoffPaymentFields settings={payment} disabled={busy} stale={paymentStale} onReload={onReloadPayment} />
@@ -190,7 +190,7 @@ export function RemeasureDialog({ scopeLabel, busy, onClose, preview, loadError,
             </p> : null}
             {ready && !payment.choice ? (
               <p>
-                Réglage de Mon profil : {ready.model} · effort{" "}
+                Réglage de Mon profil : {ready.model} - effort{" "}
                 {ready.reasoningEffort ? CHATGPT_REASONING_EFFORT_LABELS[ready.reasoningEffort].toLocaleLowerCase("fr") : "par défaut"}.
                 {/* The Mac reads a request with its payer's profile as it is: no effort is offered for one request alone. */}
               </p>

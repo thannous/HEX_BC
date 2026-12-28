@@ -37,8 +37,8 @@ describe("TI-541 site cost control of a v3 line", () => {
     expect(screen.getByRole("dialog", { name: "Coût chantier" })).toBeTruthy();
     fill("Coût unitaire HT (€)", "9,50");
     fill("Fournisseur", " Négoce Fictif ");
-    fill("Référence de l’offre", "OF-2611-07");
-    fill("Date de l’offre", "2026-11-03");
+    fill("Référence de l'offre", "OF-2611-07");
+    fill("Date de l'offre", "2026-11-03");
     fireEvent.change(screen.getByLabelText("Transport"), { target: { value: "included" } });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer le coût chantier" }));
     expect(onPatchItem).toHaveBeenCalledTimes(1);
@@ -57,11 +57,11 @@ describe("TI-541 site cost control of a v3 line", () => {
     fill("Fournisseur", "Négoce Fictif");
     fill("Coût unitaire HT (€)", "0");
     fireEvent.submit(screen.getByRole("form"));
-    expect(screen.getByRole("alert").textContent).toBe("Saisissez le coût unitaire HT de l’offre.");
+    expect(screen.getByRole("alert").textContent).toBe("Saisissez le coût unitaire HT de l'offre.");
     fill("Coût unitaire HT (€)", "9");
     fill("Fournisseur", "   ");
     fireEvent.submit(screen.getByRole("form"));
-    expect(screen.getByRole("alert").textContent).toBe("Indiquez le fournisseur et la date de l’offre.");
+    expect(screen.getByRole("alert").textContent).toBe("Indiquez le fournisseur et la date de l'offre.");
     expect(onPatchItem).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
     expect(screen.queryByRole("form")).toBeNull();

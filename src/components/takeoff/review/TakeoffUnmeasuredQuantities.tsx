@@ -1,3 +1,4 @@
+import { clientText } from "@/lib/text/client-text";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { interruptedControl, isControlPending, ITEM_CHECK_LABEL } from "@/lib/takeoff/control-hold";
 import { currentItemCheck } from "@/lib/takeoff/item-recheck";
@@ -47,7 +48,7 @@ export function TakeoffUnmeasuredQuantities({ messages, items }: { messages: str
   return <Alert variant="warning">
     <AlertTitle>Quantités à vérifier</AlertTitle>
     <AlertDescription><ul className="list-disc space-y-1 pl-4">
-      {current.map((message) => <li key={message}>{message}</li>)}
+      {current.map((message) => <li key={message}>{clientText(message)}</li>)}
     </ul></AlertDescription>
   </Alert>;
 }

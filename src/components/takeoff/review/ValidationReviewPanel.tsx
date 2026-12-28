@@ -316,7 +316,7 @@ export function ValidationReviewPanel({
             <p className={`review-state text-sm ${hasSaveErrors ? "text-danger" : "text-muted-foreground"}`} role="status">
               <StateSign kind={hasSaveErrors ? "blocking" : "proposed"} />
               {hasSaveErrors
-                ? "Des décisions n’ont pas été enregistrées. Reprenez les lignes en erreur."
+                ? "Des décisions n'ont pas été enregistrées. Reprenez les lignes en erreur."
                 : "Enregistrement en cours…"}
             </p>
           )}
@@ -340,7 +340,7 @@ export function ValidationReviewPanel({
               {/* Alone to settle, the summary beside already counts them. */}
               {pendingItems.length < toSettle ? <span className="typo-meta">{plural(pendingItems.length, "ouvrage")}</span> : null}
             </div>
-            <p className="review-note">Hors du chiffrage tant qu’ils ne sont pas vérifiés.</p>
+            <p className="review-note">Hors du chiffrage tant qu&apos;ils ne sont pas vérifiés.</p>
             <ValidationItemsTable label="En attente de contrôle" rows={pendingItems.map(item => ({ item, issues: [] }))}
               onOpenEvidencePanel={onOpenEvidencePanel} requiresLocalizedProof={requiresLocalizedProof} />
           </section>
@@ -391,7 +391,7 @@ export function ValidationReviewPanel({
           ]} />
           {isApplyReady && !awaiting.length && summary.flaggedCount > 0 ? (
             <p className="review-note" role="status">
-              {plural(summary.flaggedCount, "contrôle recommandé", "contrôles recommandés")}. L’envoi reste possible.
+              {plural(summary.flaggedCount, "contrôle recommandé", "contrôles recommandés")}. L&apos;envoi reste possible.
             </p>
           ) : null}
           {nextStep ? (

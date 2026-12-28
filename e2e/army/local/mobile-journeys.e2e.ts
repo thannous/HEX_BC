@@ -20,7 +20,7 @@ async function openMobileLine(screen: Screen, title: string) {
 async function editAndSaveMobileLine(screen: Screen, title: string, quantity: string, unitPriceHt: string) {
   const editor = await openMobileLine(screen, title);
   const quantityInput = editor.getByLabel(`Quantité pour ${title}`, { exact: true });
-  const priceInput = editor.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true });
+  const priceInput = editor.getByLabel(`Prix d'achat unitaire HT pour ${title}`, { exact: true });
   await quantityInput.scrollIntoView();
   await quantityInput.fill(quantity);
   await expect(quantityInput).toHaveValue(quantity);
@@ -40,7 +40,7 @@ armyTest("MB01 mobile navigation reaches affaires and restores focus after closi
   expect(await browser.evaluate(() => window.innerWidth)).toBe(390);
   const open = screen.getByRole("button", "Ouvrir le menu principal", { exact: true });
   await open.tap();
-  const menu = screen.getByRole("dialog", "MergeOne — Menu", { exact: true });
+  const menu = screen.getByRole("dialog", "MergeOne - Menu", { exact: true });
   await menu.getByRole("link", "Affaires", { exact: true }).tap();
   await expect(browser).toHaveURL("/dashboard/affaires");
   await expect(screen.getByRole("heading", "Affaires", { level: 1, exact: true })).toBeVisible();
@@ -105,7 +105,7 @@ armyTest("MB02 mobile creation and decimal editing persist exact cents after rel
   await browser.reload();
   const reloadedEditor = await openMobileLine(screen, title);
   await expect(reloadedEditor.getByLabel(`Quantité pour ${title}`, { exact: true })).toHaveValue("2,5");
-  await expect(reloadedEditor.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true })).toHaveValue("12,5");
+  await expect(reloadedEditor.getByLabel(`Prix d'achat unitaire HT pour ${title}`, { exact: true })).toHaveValue("12,5");
   const state = await readEstimate(browser, ids.versionId), saved = state.items.find((item) => item.id === line.id)!;
   expect([saved.quantity, saved.unit_price_ht_cents, saved.line_total_ht_cents, state.version.total_tax_cents, state.version.total_ttc_cents]).toEqual([2.5, 1250, 3125, 625, 3750]);
   await recordEvidence(army, "mobile-persistence", { ids, saved, screenshots, totals: [3125, 625, 3750], rejected: "2oops" });

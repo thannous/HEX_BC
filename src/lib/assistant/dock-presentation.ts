@@ -39,7 +39,7 @@ export function assistantActionChips({ explainable, missingPrices, cctp, sendBlo
   }
   if (sendBlockers) {
     // Nothing blocking reads as no count: the chip stays, and its card says the version can be sent.
-    chips.push({ kind: "send_blockers", count: sendBlockers.count ? String(sendBlockers.count) : null, label: "Ce qui bloque l’envoi" });
+    chips.push({ kind: "send_blockers", count: sendBlockers.count ? String(sendBlockers.count) : null, label: "Ce qui bloque l'envoi" });
   }
   if (takeoffGaps) {
     const count = takeoffGaps.count || null;

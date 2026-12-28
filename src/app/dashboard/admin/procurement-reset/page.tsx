@@ -83,7 +83,7 @@ async function countTenantRows(
     .eq("tenant_id", tenantId);
 
   if (error) {
-    throw new Error("Impossible de compter les données d’achat.", { cause: error });
+    throw new Error("Impossible de compter les données d'achat.", { cause: error });
   }
 
   return count ?? 0;
@@ -100,7 +100,7 @@ async function countTenantOrderDocuments(tenantId: string) {
     .eq("purchase_orders.tenant_id", tenantId);
 
   if (error) {
-    throw new Error("Impossible de compter les documents d’achat.", { cause: error });
+    throw new Error("Impossible de compter les documents d'achat.", { cause: error });
   }
 
   return count ?? 0;
@@ -239,7 +239,7 @@ async function resetProcurementData(formData: FormData) {
         failed: resetResult.storage_cleanup_queued,
         skipped: false,
         errors: [
-          userErrorMessage(cleanupError, "La suppression des fichiers n’a pas démarré."),
+          userErrorMessage(cleanupError, "La suppression des fichiers n'a pas démarré."),
         ],
       };
     }

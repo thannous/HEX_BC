@@ -517,7 +517,7 @@ function renderFlags(
                       href={registerHref}
                       className="inline-flex text-xs font-medium text-primary underline underline-offset-2"
                     >
-                      Registre de l’affaire
+                      Registre de l&apos;affaire
                     </Link>
                   ) : null}
                 </div>
@@ -651,7 +651,7 @@ export function EstimateSendGatingDialog({
             <div className="flex flex-wrap items-center gap-2" data-agent-confirm="">
               <Button type="button" variant="outline" disabled={isSubmitting || reviewDisabled}
                 onClick={() => { onClose(); onReviewBeforeSend(); }}>
-                Revue de fin d’étude
+                Revue de fin d&apos;étude
               </Button>
               <span className="text-xs text-muted-foreground">
                 {reviewDisabled ? "Enregistrez le devis pour lancer la revue." : "Facultatif"}

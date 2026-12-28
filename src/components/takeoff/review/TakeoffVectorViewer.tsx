@@ -341,7 +341,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
         setPageId(current => pages.some(entry => entry.id === current) ? current : pages[0]?.id ?? null);
         setError("");
       })
-      .catch(() => active && setError("La lecture vectorielle de ce métré n’a pas pu être chargée."));
+      .catch(() => active && setError("La lecture vectorielle de ce métré n'a pas pu être chargée."));
     return () => {
       active = false;
     };
@@ -351,8 +351,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     return (reading?.pages ?? []).flatMap((sheet) => {
       const source = sheet.surface_sheet;
       if (!source) return [];
-      const revisionState = source.retained ? "" : " · Révision à revoir, bilan antérieur";
-      const sheetLabel = `${source.name} · Révision ${source.index ?? "non renseignée"} · page ${sheet.source_page}${revisionState}`;
+      const revisionState = source.retained ? "" : " - Révision à revoir, bilan antérieur";
+      const sheetLabel = `${source.name} - Révision ${source.index ?? "non renseignée"} - page ${sheet.source_page}${revisionState}`;
       return sheet.items.flatMap((item): MeasuredSurface[] => {
         if (isExcludedVectorSurface(item, surfaceLabelsById, savedRoomLabels, removedRoomIds)) return [];
         const itemId = item.takeoff_item_id;
@@ -364,7 +364,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
         const usable = item.surface_scale_usable ?? source.scale_usable;
         return [{ pageId: sheet.id, itemId,
           title: savedRoomLabels.get(itemId) ?? surfaceLabelsById.get(itemId)?.designation ?? item.dxf_label ?? "Surface mesurée",
-          sheetLabel: usable ? sheetLabel : `${sheetLabel} · Échelle à revoir, bilan antérieur`,
+          sheetLabel: usable ? sheetLabel : `${sheetLabel} - Échelle à revoir, bilan antérieur`,
           scaleUsable: usable, gross: report?.gross_m2 ?? item.geometry.area_m2, report }];
       });
     });
@@ -390,7 +390,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const attestedUrl = attestedPlan && planFileId
     ? attestedTakeoffPlanHref(jobId, planFileId) : null;
   const sourceKey = attestedUrl ?? planFileId ?? uploadUrl;
-  const unavailable = attestedPlan ? "Le plan d’origine n’est plus disponible ; la géométrie reste visible." : null;
+  const unavailable = attestedPlan ? "Le plan d'origine n'est plus disponible ; la géométrie reste visible." : null;
   // The page's plan, from its plan file (signed for the member), the attested bytes of a takeoff of an affaire, or the
   // job's upload: one source per page, drawn by the review's page reader. Its key holds everything its address is made
   // from (as the load's dependencies did before the reader was extracted): a plan set known after the first render, or
@@ -698,13 +698,13 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     }
   };
   const saveCalibration = async (input: CalibrationCheckInput) => {
-    if (!page || !plan.contentHash || !onCalibrationSaved) throw new Error("Affichez la feuille d’origine pour enregistrer son contrôle.");
+    if (!page || !plan.contentHash || !onCalibrationSaved) throw new Error("Affichez la feuille d'origine pour enregistrer son contrôle.");
     const source_sha256 = await plan.contentHash();
     const response = await fetch(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages/${encodeURIComponent(page.id)}/calibration-check`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, source_sha256 }),
     });
     const body = await response.json();
-    if (!response.ok) throw new Error(body.error?.message ?? "Le contrôle d’échelle n’a pas pu être enregistré.");
+    if (!response.ok) throw new Error(body.error?.message ?? "Le contrôle d'échelle n'a pas pu être enregistré.");
     const { check } = saveCalibrationCheckResultSchema.parse(body.data);
     setReading(current => current && { ...current, pages: current.pages.map(entry => {
       const currentScale = entry.reading.scale;
@@ -811,7 +811,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     if (!contextual || !interactive) return {};
     const id = item.takeoff_item_id;
     const label = item.geometry.kind === "surface" ? "Surface mesurée" : "Réseau " + networkDisplayLabel(item);
-    const name = focus.has(id) ? label + " · " + workshop?.postLabel : label;
+    const name = focus.has(id) ? label + " - " + workshop?.postLabel : label;
     return {
       "data-workshop-geometry": id,
       "data-workshop-selected": pickedItemId === id || undefined,
@@ -934,7 +934,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
       <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined || roomBusy} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
         {reading.pages.map((entry) => (
-          <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} · page {entry.source_page}</option>
+          <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} - page {entry.source_page}</option>
         ))}
       </NativeSelect>
     </div>}
@@ -998,12 +998,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     </div>
     {pageScale?.zones && <section aria-label="Échelles des zones" className="grid gap-1 text-xs">
       {pageScale.zones.map((part, i) => <p key={i}>
-        <strong>{part.title} · 1/{formatDenominator(part.denominator)}</strong>{" · "}
+        <strong>{part.title} - 1/{formatDenominator(part.denominator)}</strong>{" - "}
         {part.status === "verified" ? `cote vérifiée (${part.cotes[0]?.value_m.toLocaleString("fr-FR")} m)`
           : part.status === "dimension_mismatch" ? "cote contradictoire, longueurs écartées" : "cote manquante, longueurs écartées"}
       </p>)}
       {pageScale.crossings && pageScale.crossings.paths > 0 && <>
-        <p className="text-warning">{pageScale.crossings.paths === 1 ? "1 tracé traverse" : `${pageScale.crossings.paths} tracés traversent`} une limite d’échelle.
+        <p className="text-warning">{pageScale.crossings.paths === 1 ? "1 tracé traverse" : `${pageScale.crossings.paths} tracés traversent`} une limite d&apos;échelle.
           {" "}Longueur écartée du total. Reprenez chaque portion dans sa propre zone.</p>
         <Button size="sm" variant="outline" aria-pressed={crossingsOnPage === pageId}
           onClick={() => setCrossingsOnPage(crossingsOnPage === pageId ? null : pageId)}>Repérer les traversées sur le plan</Button>
@@ -1018,7 +1018,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       }}>
         <option value="" disabled>Choisir un parcours validé</option>
         {selectableReceipts.map(receipt => <option key={receipt.id} value={receipt.id}>
-          {receipt.network} · {metres(receipt.length_m)} · {receipt.reason}
+          {receipt.network} - {metres(receipt.length_m)} - {receipt.reason}
         </option>)}
       </NativeSelect>
     </label>}
@@ -1062,9 +1062,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       <svg width="26" height="10" aria-hidden="true">
         <path d="M3 5H23" stroke="var(--color-foreground)" strokeWidth="7" strokeLinecap="round" />
         <path d="M3 5H23" stroke="var(--color-surface)" strokeWidth="2" strokeDasharray="5 7" />
-      </svg>Parcours validé · {metres(visibleProof.length_m)}
+      </svg>Parcours validé - {metres(visibleProof.length_m)}
     </strong>
-    <span>Réseau {visibleProof.network} détecté · {metres(networks.find(entry => entry.name === visibleProof.network)?.length ?? 0)}</span>
+    <span>Réseau {visibleProof.network} détecté - {metres(networks.find(entry => entry.name === visibleProof.network)?.length ?? 0)}</span>
   </>;
   const unlocatedProof = proofSelection && !trace.active && ((proofSelection.id && !selectedReceipt && trace.receipts.length > 0)
     || (selectedReceipt && pdfHash !== undefined && !confirmedPath))
@@ -1107,7 +1107,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
           <svg aria-label="Géométrie mesurée" role={workshop ? "group" : "img"} className={`absolute left-0 top-0 ${questions.active || isDoubtShown ? "invisible" : ""}`} width={base.width * scale} height={base.height * scale}>
             {pageScale?.zones?.map((part, i) => part.bounds_pt && <rect key={i} x={part.bounds_pt.x0 * scale} y={part.bounds_pt.y0 * scale}
               width={(part.bounds_pt.x1 - part.bounds_pt.x0) * scale} height={(part.bounds_pt.y1 - part.bounds_pt.y0) * scale}
-              fill="none" stroke="var(--color-info)" strokeDasharray="6 3"><title>{part.title} · 1/{part.denominator}</title></rect>)}
+              fill="none" stroke="var(--color-info)" strokeDasharray="6 3"><title>{part.title} - 1/{part.denominator}</title></rect>)}
             {crossingsOnPage === pageId && pageScale?.crossings?.segments_pt.map((line, i) =>
               <line key={i} data-scale-crossing="" x1={line.x0 * scale} y1={line.y0 * scale} x2={line.x1 * scale} y2={line.y1 * scale}
                 stroke="var(--color-warning)" strokeWidth={4} strokeDasharray="6 3"><title>Traversée à reprendre</title></line>)}
@@ -1160,7 +1160,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
                   </g>
                 );
               })}
-            {visibleProof && confirmedPath && <g aria-label={"Parcours validé · " + metres(visibleProof.length_m)} pointerEvents="none">
+            {visibleProof && confirmedPath && <g aria-label={"Parcours validé - " + metres(visibleProof.length_m)} pointerEvents="none">
               {confirmedPath.map(segment => {
                 const [x1, y1, x2, y2] = segment.segment_m.map(value => value * scale / pointsToMetres(1, visibleProof.scale.denominator));
                 const ends = { x1, y1, x2, y2 };
@@ -1265,13 +1265,13 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const pages = reading?.pages ?? [];
   const pageControl = !page ? null : sourcePage !== undefined ? { position: `Page ${page.source_page}`, fixed: "page de la feuille" }
     // The sheet's own page number, then its rank among the pages read: reading pages 2 and 7, « Page 7 · 2 / 2 pages lues ».
-    : pages.length > 1 ? { position: `Page ${page.source_page} · ${pageIndex + 1} / ${pages.length} pages lues`,
+    : pages.length > 1 ? { position: `Page ${page.source_page} - ${pageIndex + 1} / ${pages.length} pages lues`,
       ...(roomBusy ? {} : {
         previous: pageIndex > 0 ? () => setPageId(pages[pageIndex - 1].id) : undefined,
         next: pageIndex < pages.length - 1 ? () => setPageId(pages[pageIndex + 1].id) : undefined,
         // The reading opens the list of the pages read, each with its file, worded as main's « Page lue ».
         choice: { value: page.id, choose: setPageId,
-          options: pages.map((entry) => ({ value: entry.id, label: `${entry.source_file_name ?? "Plan"} · page ${entry.source_page}` })) },
+          options: pages.map((entry) => ({ value: entry.id, label: `${entry.source_file_name ?? "Plan"} - page ${entry.source_page}` })) },
       }) }
     : null;
   const roomActive = roomEditor.draft !== null || roomEditor.batch !== null;
@@ -1361,7 +1361,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
             title={pickedItem.geometry.kind === "surface" ? "Surface mesurée" : `Réseau ${networkDisplayLabel(pickedItem)}`}
             color={pickedItem.geometry.kind === "surface" ? null : colorOf.get(networkLabel(pickedItem)) ?? PALETTE[0]}
             postLabel={focus.has(pickedItem.takeoff_item_id) ? workshop.postLabel : null}
-            sheet={`${page?.source_file_name ?? sourceName} · p. ${page?.source_page}`} metres={metres}
+            sheet={`${page?.source_file_name ?? sourceName} - p. ${page?.source_page}`} metres={metres}
             onEditRoom={pickedEditableRoom} />}
         </>}
         bottom={planShown ? <AtelierPlanToolbar panMode={toolbarToolsDisabled ? null : panMode} toolsDisabled={toolbarToolsDisabled}

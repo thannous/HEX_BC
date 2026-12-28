@@ -315,7 +315,7 @@ describe("createItemDetailReader", () => {
     // What the detail does with them: withdraws the screen for 401 and 403, says the plan is absent for 404.
     expect(refusals.map(([name, status]) => [name, isRightRefusal({ status }), itemDetailPlanErrorLabel(null, status, false)])).toEqual([
       ["no session, body cut", true, "Votre session a expiré : reconnectez-vous."],
-      ["no right, body cut", true, "Vous n’avez pas accès à ce plan."],
+      ["no right, body cut", true, "Vous n'avez pas accès à ce plan."],
       ["plan absent, body cut", false, "Ce plan est introuvable pour ce poste."],
     ]);
   });

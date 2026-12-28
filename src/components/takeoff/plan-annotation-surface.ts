@@ -57,7 +57,7 @@ function pick({ prefix, shape: shapeId, scene: { mark, page, repere } }: View, b
   const y0 = shape ? shape.box.y0 * height : Math.max(0, clientY - top - 8);
   const y1 = shape ? shape.box.y1 * height : Math.min(height, clientY - top + 8);
   const target: Target = {
-    id, name: `${name} · X ${display(x)}, Y ${display(y)}`, role: shape ? "repere-temporaire" : "point-du-plan",
+    id, name: `${name} - X ${display(x)}, Y ${display(y)}`, role: shape ? "repere-temporaire" : "point-du-plan",
     metadata: { page, repere, x, y },
     rect: { x: left + x0, y: top + y0, width: x1 - x0, height: y1 - y0 },
   };

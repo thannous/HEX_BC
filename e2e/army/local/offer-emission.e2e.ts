@@ -451,7 +451,7 @@ offerTest("RD01 while e-mails are redirected, the offer reaches the test mailbox
   await openPage(ui, `/dashboard/estimates/${p.ids.versionId}`);
   await expectEstimateSummaryStatus(ui, "Envoyé");
   await expect(ui.screen.getByTestId("estimate-last-send")).toHaveText(new RegExp(
-    `^Envoi de test le \\d{2}/\\d{2}/\\d{4} à \\d{2}:\\d{2} : redirigé vers la boîte de test, ${written.replaceAll(".", "\\.")} n’a rien reçu$`,
+    `^Envoi de test le \\d{2}/\\d{2}/\\d{4} à \\d{2}:\\d{2} : redirigé vers la boîte de test, ${written.replaceAll(".", "\\.")} n'a rien reçu$`,
   ));
   expect(await ui.browser.evaluate(() => document.body.innerText)).not.toContain(CALC_V3_EMAIL_REDIRECT_TO);
 });
@@ -575,7 +575,7 @@ offerTest("EC01 corrupt confirmation retains its request and replays one actual 
     await modal.getByLabel("Objet *", { exact: true }).fill("EC01 confirmation à vérifier");
     await modal.getByLabel("Message *", { exact: true }).fill("ARMY envoi unique malgré une confirmation perdue.");
     await modal.getByRole("button", "Envoyer", { exact: true }).click();
-    await expect(modal.getByText("La confirmation de l’envoi n’a pas pu être vérifiée. Réessayez avec les mêmes informations pour vérifier cet envoi.", { exact: true })).toBeVisible();
+    await expect(modal.getByText("La confirmation de l'envoi n'a pas pu être vérifiée. Réessayez avec les mêmes informations pour vérifier cet envoi.", { exact: true })).toBeVisible();
     const unconfirmed = await snapshot();
     const issued = await readEstimate(ui.browser, p.ids.versionId);
     const receiptsAfterFirst = await receiptNames();
@@ -819,7 +819,7 @@ offerTest("OF0L another page lease prevents confirmation without takeover", opti
     const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-lock@offer.invalid");
     await modal.getByLabel("Message *", { exact: true }).fill("ARMY contrôle du bail concurrent.");
-    await expect(modal.getByText("Devis ouvert dans une autre page. Fermez-la avant d’envoyer.", { exact: true })).toBeVisible();
+    await expect(modal.getByText("Devis ouvert dans une autre page. Fermez-la avant d'envoyer.", { exact: true })).toBeVisible();
     await expect(modal.getByRole("button", "Envoyer", { exact: true })).toBeDisabled();
     const retained = await apiRequest(ui.browser, "PATCH", `/api/estimates/${p.ids.versionId}/lock`, {}, leaseHeaders);
     expect(retained.status).toBe(200);

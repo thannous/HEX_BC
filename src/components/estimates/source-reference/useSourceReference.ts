@@ -118,7 +118,7 @@ export function useSourceReference(scope: SourceReferenceScope, initialReview: S
       let saved: SourceReferenceIntent;
       try { saved = readSourceReferenceIntent(scope); }
       catch {
-        setStorageError("Demande conservée illisible. Rien n’a été envoyé.");
+        setStorageError("Demande conservée illisible. Rien n'a été envoyé.");
         setBusy(null);
         return;
       }
@@ -179,7 +179,7 @@ export function useSourceReference(scope: SourceReferenceScope, initialReview: S
       setConsultedCopyId(null);
       const next = await sourceReferenceJson(`${endpoint}?copyId=${encodeURIComponent(copyId)}&limit=20`, sourceReferenceReviewSchema, signal);
       if (!current()) return;
-      if (next.selectedCopy?.copyId !== copyId || next.selectedCopy.state !== "verified") throw new Error("Cette copie n’est pas vérifiée.");
+      if (next.selectedCopy?.copyId !== copyId || next.selectedCopy.state !== "verified") throw new Error("Cette copie n'est pas vérifiée.");
       acceptReview(next, "keep");
       const blob = await readSourceReferencePdf(scope.versionId, next.selectedCopy, signal);
       if (!current()) return;

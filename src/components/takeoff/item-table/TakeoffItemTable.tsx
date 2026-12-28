@@ -116,7 +116,7 @@ const fetchTable = async ([, , projectId, address]: readonly [string, string, st
   ({ ...await fetchItemTable(projectId, address, false, { includeDpgfReference: true }), readFor: linesAsked(address) });
 
 function scopeLabel(scope: ItemTableScope, plans: Array<{ key: string; name: string }>) {
-  if (scope.kind === "affaire") return "Portée : toute l’affaire";
+  if (scope.kind === "affaire") return "Portée : toute l'affaire";
   return `Portée : plan « ${plans.find(({ key }) => key === scope.planKey)?.name ?? "choisi"} »`;
 }
 
@@ -407,7 +407,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
     if (stale) {
       const names = stale.slice(0, 5).map(({ label: name }) => name ?? "un poste retiré").join(", ");
       const verb = stale.length > 1 ? "ont changé" : "a changé";
-      const changed = `Rien n’a été appliqué : ${names}${stale.length > 5 ? ` et ${stale.length - 5} autres` : ""} ${verb} depuis la sélection.`;
+      const changed = `Rien n'a été appliqué : ${names}${stale.length > 5 ? ` et ${stale.length - 5} autres` : ""} ${verb} depuis la sélection.`;
       setNotice({ tone: "danger", text: changed });
       // Said refreshed once it is, and only if the selection was still the one refused.
       if (await refreshSelection(current)) {
@@ -417,7 +417,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
       void refresh();
       return;
     }
-    setNotice({ tone: "danger", text: isTakeoffApiError(caught) ? caught.message : "Impossible d’enregistrer la décision sur les postes." });
+    setNotice({ tone: "danger", text: isTakeoffApiError(caught) ? caught.message : "Impossible d'enregistrer la décision sur les postes." });
   }, [refreshSelection, readDraftTargets, drafts, refresh]);
 
   const runCommand = useCallback(async (command: ItemReviewCommand, done: string,
@@ -501,7 +501,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
         seen: dialog.seen ?? seenOfSelection() });
       if (completion.ownScreen()) {
         setNotice(result.outcome === "already_running"
-          ? { tone: "info", text: "Une analyse de l’affaire est en cours : la sélection reste prête pour la nouvelle mesure." }
+          ? { tone: "info", text: "Une analyse de l'affaire est en cours : la sélection reste prête pour la nouvelle mesure." }
           : { tone: "success", text: shownPreview.choice?.source === "personal_api_key"
             ? "Nouvelle mesure demandée : les postes seront lus de nouveau avec votre clé API."
             : "Nouvelle mesure demandée : les postes seront lus de nouveau sur votre forfait." });
@@ -572,7 +572,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
     if (!result || isLoading || !showResults) return null;
     const lines = result.page.lines.map((line) => blocked(line.itemId)
       ? { itemId: line.itemId, label: line.label, etat: reads[line.itemId]?.state === "reading"
-        ? `${UNKNOWN_ITEM_STATE} · ${READING_ITEM_STATE}` : `${UNKNOWN_ITEM_STATE} · Poste à relire` }
+        ? `${UNKNOWN_ITEM_STATE} - ${READING_ITEM_STATE}` : `${UNKNOWN_ITEM_STATE} - Poste à relire` }
       : { line });
     return { query: toolQuery, selected: counts.total, revisionId: result.list?.revisionId ?? null,
       page: { total: result.page.total, offset: result.page.offset, version: result.gapVersion, lines } };
@@ -676,8 +676,8 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                   resume: receipt })}>Reprendre les saisies du lot</Button>}
             </div>}
             {Object.values(reconciliation.reads).map(read => <p key={read.id} role="status">
-              {read.label} · {read.state === "read" ? `Après relecture · ${read.facts}` : read.state === "absent" ? "Poste absent de cette portée" : "État inconnu"}
-              {read.state === "reading" && ` · ${READING_ITEM_STATE}`}
+              {read.label} - {read.state === "read" ? `Après relecture - ${read.facts}` : read.state === "absent" ? "Poste absent de cette portée" : "État inconnu"}
+              {read.state === "reading" && ` - ${READING_ITEM_STATE}`}
               {read.state === "failed" && <Button size="sm" variant="outline" onClick={() => void reconciliation.reconcile([read])}>
                 Relire {read.label}</Button>}
             </p>)}
@@ -706,7 +706,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                     {pageLines.map((line) => {
                       const draft = drafts[line.itemId];
                       if (reconciliation.blocked(line.itemId)) return <tr key={line.itemId}><th scope="row">{line.label}</th>
-                        <td colSpan={columns - 1}>{UNKNOWN_ITEM_STATE}{draft && ` · Brouillon : ${draft.quantity} ${draft.unit || line.expectedUnit || ""}`}</td></tr>;
+                        <td colSpan={columns - 1}>{UNKNOWN_ITEM_STATE}{draft && ` - Brouillon : ${draft.quantity} ${draft.unit || line.expectedUnit || ""}`}</td></tr>;
                       const open = expanded[line.itemId] === true;
                       return (
                         <Fragment key={line.itemId}>
@@ -742,7 +742,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
               </div>
               <nav aria-label="Pagination des postes" className="flex flex-wrap items-center gap-4 text-sm">
                 <span>
-                  {data.page.offset + 1}–{Math.min(data.page.offset + data.page.limit, data.page.total)} sur{" "}
+                  {data.page.offset + 1}-{Math.min(data.page.offset + data.page.limit, data.page.total)} sur{" "}
                   {formatItemCount(data.page.total, "poste", "postes")}
                 </span>
                 {data.page.offset > 0 ? (

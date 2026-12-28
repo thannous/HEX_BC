@@ -69,7 +69,7 @@ export function TabularPdfRegionCells({ headers, rows, uncertainCells, disabled,
                           onChange={event => onCellChange(rowIndex, column, event.target.value)} />
                         {warnings && <ul id={description} className="space-y-1 px-1 pt-1 text-xs text-warning">
                           {warnings.map(({ reason, text }, index) => (
-                            <li key={index} className="break-all">{reasonLabels[reason]} · <q>{text}</q></li>
+                            <li key={index} className="break-all">{reasonLabels[reason]} - <q>{text}</q></li>
                           ))}
                         </ul>}
                       </td>

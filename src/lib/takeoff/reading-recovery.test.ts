@@ -38,9 +38,9 @@ function storage(...answers: unknown[]) {
 }
 
 it("nomme la prochaine opération de chaque fragment et refuse les bornes incohérentes", () => {
-  expect(recoveryLabel({ ...resume, mode: "list", total: 3 })).toBe("Reprendre la mesure · partie 2 sur 3");
+  expect(recoveryLabel({ ...resume, mode: "list", total: 3 })).toBe("Reprendre la mesure - partie 2 sur 3");
   expect(recoveryLabel(resume)).toBe("Reprendre le contrôle");
-  expect(recoveryLabel({ ...resume, calls: 2, total: 4 })).toBe("Reprendre la mesure · partie 2 sur 2");
+  expect(recoveryLabel({ ...resume, calls: 2, total: 4 })).toBe("Reprendre la mesure - partie 2 sur 2");
   expect(recoveryLabel({ ...resume, calls: 2 })).toBe("Reprendre la consolidation");
   expect(recoverySchema.safeParse({ ...resume, calls: 3 }).success).toBe(false);
   expect(readingFingerprint(["plan", "pages", "autre instruction"])).not.toBe(fingerprint);

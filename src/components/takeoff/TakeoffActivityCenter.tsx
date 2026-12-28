@@ -109,7 +109,7 @@ function AnalysisCompletionList({ label, completions }: { label: string; complet
         <li key={eventId} className="flex flex-wrap justify-between gap-2 py-2">
           <div className="min-w-0 wrap-anywhere">
             {plans && plans.length > 0 ? (
-              <p className="font-semibold">{plans.map(formatActivityPlan).join(" · ")}</p>
+              <p className="font-semibold">{plans.map(formatActivityPlan).join(" - ")}</p>
             ) : null}
             <p className="text-sm">{TAKEOFF_COMPLETION_LABELS[outcome]}</p>
           </div>
@@ -620,7 +620,7 @@ function TakeoffActivityCenterView({
       {/* Mounted in every state, in the same places: the reads settling change what the card says, never where things
           stand nor what holds the focus. */}
       <div className="journey-grid">
-        <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
+        <JourneyPanel headingId="takeoff-next-heading" title="Métré de l'affaire">
           <div className="takeoff-step-room">
             {pageError ? (
               <JourneyNext
@@ -866,7 +866,7 @@ function TakeoffActivityCenterView({
                     <AnalysisCompletionList label="Analyse sélectionnée" completions={listData.analysisCompletions} />
                   ) : (
                     <p className="px-4 py-6 text-sm text-muted-foreground sm:px-6">
-                      Cette analyse n’est pas visible avec votre profil, ou elle n’existe plus.
+                      Cette analyse n&apos;est pas visible avec votre profil, ou elle n&apos;existe plus.
                     </p>
                   )
                 ) : listError ? (
@@ -941,9 +941,9 @@ function TakeoffActivityCenterView({
                 {/* The affaire's ends, whatever the job list's filters. */}
                 {sharedCompletions.length > 0 ? (
                   <>
-                    <AnalysisCompletionList label="Fins d’analyse de l’affaire" completions={sharedCompletions} />
+                    <AnalysisCompletionList label="Fins d'analyse de l'affaire" completions={sharedCompletions} />
                     {endsOffset > 0 || listData?.analysisCompletionsHasOlder ? (
-                      <nav aria-label="Pages des fins d’analyse" className="journey-panel-body flex flex-wrap gap-4">
+                      <nav aria-label="Pages des fins d'analyse" className="journey-panel-body flex flex-wrap gap-4">
                         {endsOffset > 0 ? (
                           <button
                             type="button"

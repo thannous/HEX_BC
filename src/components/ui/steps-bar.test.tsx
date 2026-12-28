@@ -7,12 +7,12 @@ afterEach(cleanup);
 
 describe("StepsBar", () => {
   it("reads every step, the current one marked, and says « terminée » only of a step given as done", () => {
-    render(<StepsBar label="Étapes de l’import" steps={[
+    render(<StepsBar label="Étapes de l'import" steps={[
       { id: "file", title: "Fichier", state: "done" },
       { id: "columns", title: "Colonnes", state: "upcoming" },
       { id: "check", title: "Contrôle", state: "current" },
     ]} />);
-    const steps = within(screen.getByRole("list", { name: "Étapes de l’import" })).getAllByRole("listitem");
+    const steps = within(screen.getByRole("list", { name: "Étapes de l'import" })).getAllByRole("listitem");
     expect(steps[0]).toHaveTextContent(/1\.\s*Fichier\s*\(terminée\)/);
     expect(steps[1]).not.toHaveTextContent("terminée");
     expect(steps[2]).toHaveAttribute("aria-current", "step");

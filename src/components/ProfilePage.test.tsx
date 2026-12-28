@@ -41,7 +41,7 @@ it("reads the profile without starting the browser client and preserves the form
   writes.open.mockImplementationOnce(() => { throw new Error("module unavailable"); });
   const button = screen.getByRole("button", { name: "Enregistrer" });
   await user.click(button);
-  expect(await screen.findByText(/Impossible de confirmer l’enregistrement/)).toBeVisible();
+  expect(await screen.findByText(/Impossible de confirmer l'enregistrement/)).toBeVisible();
   expect(name).toHaveValue("  Camille Martin  ");
   const preview = screen.getByRole("button", { name: "Aperçu sur les bons de commande" });
   expect(preview).toHaveAttribute("aria-expanded", "false");
@@ -63,7 +63,7 @@ it("reads the profile without starting the browser client and preserves the form
   expect(saveProfile).not.toHaveBeenCalled();
 
   await user.click(button);
-  expect(await screen.findByText(/Le profil n’a pas été modifié/)).toBeVisible();
+  expect(await screen.findByText(/Le profil n'a pas été modifié/)).toBeVisible();
   expect(name).toHaveValue("  Camille Martin  ");
   expect(saveProfile).not.toHaveBeenCalled();
 

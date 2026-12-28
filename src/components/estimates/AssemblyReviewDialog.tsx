@@ -65,9 +65,9 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved, laborRole
   return <Dialog open closeOnOutsidePress={false} onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl">
       <DialogHeader>
-        <DialogTitle>{series ? "Valider par série" : "Fiabilité de l’ouvrage"}</DialogTitle>
+        <DialogTitle>{series ? "Valider par série" : "Fiabilité de l'ouvrage"}</DialogTitle>
         <DialogDescription>{series ? "Les kits incomplets restent hors devis." :
-          "Seule la validation autorise l’usage en devis."}</DialogDescription>
+          "Seule la validation autorise l'usage en devis."}</DialogDescription>
       </DialogHeader>
       <fieldset disabled={busy} className="min-h-0 space-y-4 overflow-y-auto pr-2 text-sm">
         {series && <div className="flex flex-wrap items-center justify-between gap-2">
@@ -89,15 +89,15 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved, laborRole
                 onChange={event => select(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))} />}
               {row.name}
             </label>
-            <span className="text-xs text-muted-foreground">{reviewLabels[row.review?.state ?? "legacy"]} · {formatEUR(row.directCostCents ?? 0)} HT{row.review?.issues.length ? " · à compléter" : ""}</span>
+            <span className="text-xs text-muted-foreground">{reviewLabels[row.review?.state ?? "legacy"]} - {formatEUR(row.directCostCents ?? 0)} HT{row.review?.issues.length ? " - à compléter" : ""}</span>
           </div>
           {awaitingReview(row.review) && !!row.review?.issues.length &&
-            <p className="mt-1 text-xs text-warning"><strong>Alertes automatiques</strong> · {row.review.issues.join(" · ")}</p>}
+            <p className="mt-1 text-xs text-warning"><strong>Alertes automatiques</strong> - {row.review.issues.join(" - ")}</p>}
           {!!row.review?.parents.length && <p className="text-xs">Utilisé dans {row.review.parents.join(", ")}</p>}
           <KitContents id={row.id} expanded={!series} laborRoles={laborRoles} />
         </section>)}
         <div className="space-y-2 rounded-control bg-muted p-4">
-          <strong>{series ? "Pour chaque kit sélectionné, j’ai vérifié" : "Contrôles manuels"}</strong>
+          <strong>{series ? "Pour chaque kit sélectionné, j'ai vérifié" : "Contrôles manuels"}</strong>
           {series && <p className="text-xs text-muted-foreground">Seuls les contrôles communs à toute la sélection sont précochés.</p>}
           {assemblyControls.map(({ key, summary }) => <label key={key} className="flex items-center gap-2">
             <input type="checkbox" disabled={!chosen.length} checked={checks[key]}
@@ -106,13 +106,13 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved, laborRole
           </label>)}
         </div>
         {single && <div className="grid gap-2">
-          <label className="flex items-center justify-between">Avis de l’équipe · facultatif
+          <label className="flex items-center justify-between">Avis de l&apos;équipe - facultatif
             <NativeSelect aria-label="Note sur dix" className="w-auto" value={score} onChange={e => setScore(e.target.value)}>
               <option value="">Sans note</option>
               {Array.from({ length: 11 }, (_, i) => <option key={i} value={i}>{i}/10</option>)}
             </NativeSelect>
           </label>
-          <span className="text-xs font-medium">Commentaire interne partagé avec l’équipe</span>
+          <span className="text-xs font-medium">Commentaire interne partagé avec l&apos;équipe</span>
           <Textarea aria-label="Commentaire partagé" className="rounded-control border border-border p-2" maxLength={1000}
             placeholder="Ex. Confirmer la longueur de tige." value={note} onChange={e => setNote(e.target.value)} />
         </div>}

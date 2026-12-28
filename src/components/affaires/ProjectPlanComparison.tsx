@@ -98,7 +98,7 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
         setNotice({ saved: true });
       }
     } catch {
-      setNotice({ error: "Impossible d’enregistrer la comparaison. Les modifications restent affichées." });
+      setNotice({ error: "Impossible d'enregistrer la comparaison. Les modifications restent affichées." });
     } finally {
       setSaving(false);
     }
@@ -144,7 +144,7 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
                 <span className="min-w-0 break-words">
                   <span className="block">{labelledPlanFile(file.name)}</span>
                   <span className="block text-xs text-muted-foreground">{proof?.before?.fileId === file.id && proof.after.fileId === afterId
-                    ? `p. ${proof.before.page} → p. ${proof.after.page} · Calage confirmé`
+                    ? `p. ${proof.before.page} → p. ${proof.after.page} - Calage confirmé`
                     : !match ? absence : file.hash && file.hash === match.hash ? "PDF identique" : "À superposer"}</span>
                 </span>
               </Button>

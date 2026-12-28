@@ -335,7 +335,7 @@ export function RevisionMeasureTransfer({
             result.review = "La quantité retenue diffère de la géométrie mesurée.";
           }
           if (!siteTarget || !preservesPhysicalScale(source, target, frame, siteTarget, registration))
-            result.review = "L’échelle physique du nouvel indice reste à vérifier.";
+            result.review = "L'échelle physique du nouvel indice reste à vérifier.";
           vectorRows.push({ ...previous, ...result });
         }
       }
@@ -344,7 +344,7 @@ export function RevisionMeasureTransfer({
       if (!handResult.ok) {
         setHandState(null);
         setHandLoadError(
-          `Les tracés à la main n’ont pas pu être chargés. ${userErrorMessage(handResult.error, "Réessayez.")}`,
+          `Les tracés à la main n'ont pas pu être chargés. ${userErrorMessage(handResult.error, "Réessayez.")}`,
         );
       } else if (handPreview && handPreview.sourceTraces.length > 0) {
         setHandLoadError("");
@@ -565,14 +565,14 @@ export function RevisionMeasureTransfer({
           {vectorRows.length > 0 && (
             <>
               <p>
-                {plural(vectorRows.filter((r) => !r.review).length, "contribution reportée", "contributions reportées")} ·{" "}
+                {plural(vectorRows.filter((r) => !r.review).length, "contribution reportée", "contributions reportées")} -{" "}
                 {vectorRows.filter((r) => r.review).length} à revoir à la résolution comparée.
               </p>
               <ul>
                 {vectorRows.map((r, i) => (
                   <li key={i}>
                     <Link prefetch={false} className="underline underline-offset-2" href={takeoffItemDetailHref({ projectId, itemId: r.itemId,
-                      answerId: r.answerId, jobId: sourceJobs.get(r.answerId), planKey: previousId, page: previousPage }) + "#poste-detail-preuve"}>{r.label} · {r.quantity} {r.unit} · {r.review ? uiText(r.review) : uiText("Tracé reporté")}</Link>
+                      answerId: r.answerId, jobId: sourceJobs.get(r.answerId), planKey: previousId, page: previousPage }) + "#poste-detail-preuve"}>{r.label} - {r.quantity} {r.unit} - {r.review ? uiText(r.review) : uiText("Tracé reporté")}</Link>
                   </li>
                 ))}
               </ul>
@@ -583,16 +583,16 @@ export function RevisionMeasureTransfer({
             <div className="space-y-2 rounded border border-border/60 p-4">
               <h3 className="text-sm font-medium">Tracés à la main</h3>
               <p>
-                {plural(transferableCount, "tracé intact reportable", "tracés intacts reportables")} · {reviewHandCount} à re-mesurer
-                {alreadyPresentCount > 0 ? ` · ${plural(alreadyPresentCount, "déjà présent", "déjà présents")}` : ""}
-                {frozenHandCount > 0 ? ` · ${plural(frozenHandCount, "figé", "figés")}` : ""}
+                {plural(transferableCount, "tracé intact reportable", "tracés intacts reportables")} - {reviewHandCount} à re-mesurer
+                {alreadyPresentCount > 0 ? ` - ${plural(alreadyPresentCount, "déjà présent", "déjà présents")}` : ""}
+                {frozenHandCount > 0 ? ` - ${plural(frozenHandCount, "figé", "figés")}` : ""}
               </p>
               <ul>
                 {projectedHand.map((entry) => (
                   <li key={entry.source.id}>
                     <Link prefetch={false} className="underline underline-offset-2" aria-label={`Ouvrir le poste ${entry.source.itemLabel}`}
-                      href={takeoffItemDetailHref({ projectId, itemId: entry.source.itemId })}>{entry.source.itemLabel} · {entry.source.kind === "length" ? "Longueur" : "Surface"} ·{" "}
-                    {formatPlanTraceValue(entry.source.value)} · {entry.statusReason}</Link>
+                      href={takeoffItemDetailHref({ projectId, itemId: entry.source.itemId })}>{entry.source.itemLabel} - {entry.source.kind === "length" ? "Longueur" : "Surface"} -{" "}
+                    {formatPlanTraceValue(entry.source.value)} - {entry.statusReason}</Link>
                     {entry.status === "already_present" && entry.review ? ` (${entry.review})` : ""}
                   </li>
                 ))}

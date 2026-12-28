@@ -78,7 +78,7 @@ describe("SuggestionLearningAdminClient purge confirmation", () => {
     expect(screen.getByRole("button", { name: "Actualiser" })).toBeInTheDocument();
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Plus · Autres actions des suggestions" }));
+    await user.click(screen.getByRole("button", { name: "Plus - Autres actions des suggestions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Supprimer les anciennes" }));
 
     // Outside the ConfirmProvider, useConfirm falls back to window.confirm(title).

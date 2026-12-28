@@ -151,7 +151,7 @@ describe("ImportWizard", () => {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
     await user.upload(fileInput, file);
-    const headerRow = await screen.findByLabelText("Ligne d’en-tête (ligne du tableau)");
+    const headerRow = await screen.findByLabelText("Ligne d'en-tête (ligne du tableau)");
 
     await user.type(headerRow, "0");
     await user.click(screen.getByRole("button", { name: /lancer l'import/i }));
@@ -230,8 +230,8 @@ describe("the header row of a workbook", () => {
         pdfReview={null} pdfReviewError={null} selectedFile={new File(["x"], "dpgf.xlsx")} submitError={null}
       />,
     );
-    expect(screen.getByLabelText("Ligne d’en-tête (ligne du tableau)")).toBeInTheDocument();
-    expect(screen.getByLabelText("Ligne d’en-tête (ligne du tableau)"))
+    expect(screen.getByLabelText("Ligne d'en-tête (ligne du tableau)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Ligne d'en-tête (ligne du tableau)"))
       .toHaveAccessibleDescription("Comptée depuis la première ligne remplie. Vide : détection automatique.");
   });
 });

@@ -75,7 +75,7 @@ export function DceSelection({
     if (initialLots === detected) return detected;
     const current = new Set(detected.map(lot => lot.name));
     const previous = initialLots.filter(lot => !current.has(lot.name)).map(lot => ({
-      ...lot, reason: "Lecture précédente · rattachement à vérifier", suggested: false,
+      ...lot, reason: "Lecture précédente - rattachement à vérifier", suggested: false,
     }));
     return [...detected, ...previous];
   }, [detected, initialLots]);
@@ -240,7 +240,7 @@ export function DceSelection({
         <>
           <Button className="mb-2" type="button" variant="link" onClick={() => navigate("overview")}>
             <ArrowLeft aria-hidden />
-            Vue d’ensemble
+            Vue d&apos;ensemble
           </Button>
           {saved && !saved.finished && (
             <p className="mb-2 text-warning" role="status">
@@ -251,7 +251,7 @@ export function DceSelection({
             <div className="space-y-4 pb-4">
               <h2 className="text-lg font-semibold">Quels lots souhaitez-vous chiffrer ?</h2>
               <p className="text-muted-foreground">
-                {files.length} fichiers · Lots proposés d’après les pièces.
+                {files.length} fichiers - Lots proposés d&apos;après les pièces.
               </p>
               <Originals project={project} dossier={dossier} />
               {lots.map((l) => (
@@ -267,9 +267,9 @@ export function DceSelection({
                     }
                   />
                   <span className="min-w-0 wrap-anywhere">
-                    <strong>{l.name}</strong> · {l.count} {l.count === 1 ? "pièce" : "pièces"}
+                    <strong>{l.name}</strong> - {l.count} {l.count === 1 ? "pièce" : "pièces"}
                     <span className="block text-sm text-muted-foreground">
-                      {l.reason} · <i>{l.source.split("/").at(-1)}</i>
+                      {l.reason} - <i>{l.source.split("/").at(-1)}</i>
                     </span>
                   </span>
                 </label>

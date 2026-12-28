@@ -14,8 +14,8 @@ describe("the provenance of a value proposed from an earlier revision", () => {
       level: { value: "L02", set_by_name: "Bob Fictif", set_at: "2026-11-21T09:00:00Z" },
     };
     expect(planLocationProvenanceLabel("building", carried("A"), null, earlier))
-      .toBe("Repris de la correction d’une version précédente (Alice Fictive le 20 nov. 2026) · à vérifier");
+      .toBe("Repris de la correction d'une version précédente (Alice Fictive le 20 nov. 2026) - à vérifier");
     expect(planLocationProvenanceLabel("level", carried("L02"), null, earlier))
-      .toBe("Repris de la correction d’une version précédente (Bob Fictif le 21 nov. 2026) · à vérifier");
+      .toBe("Repris de la correction d'une version précédente (Bob Fictif le 21 nov. 2026) - à vérifier");
   });
 });

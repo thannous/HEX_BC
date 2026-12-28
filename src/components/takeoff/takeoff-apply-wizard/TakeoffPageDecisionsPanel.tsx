@@ -33,7 +33,7 @@ import { plural } from "@/lib/text/plural";
 export const PAGE_DECISIONS_TITLE = "Pages déjà au devis";
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
-const quantity = (value: number | null) => (value === null ? "—" : formatTakeoffQuantity(value));
+const quantity = (value: number | null) => (value === null ? "-" : formatTakeoffQuantity(value));
 
 type Job = TakeoffPageReplacementResponse["jobs"][number];
 
@@ -42,7 +42,7 @@ function earlierLabel(jobIds: readonly string[], jobs: ReadonlyMap<string, Job>)
     const job = jobs.get(id);
     if (!job) return "un autre métré";
     const date = new Date(job.created_at);
-    return `le métré du ${Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date)}${job.level ? ` (niveau ${job.level})` : ""}`;
+    return `le métré du ${Number.isNaN(date.getTime()) ? "-" : dateFormat.format(date)}${job.level ? ` (niveau ${job.level})` : ""}`;
   }).join(" et ");
 }
 
@@ -67,7 +67,7 @@ function outcomeText(entry: ResolvedLine) {
       return `${quantity(entry.before)}, gardée avec ses pages`;
     case "dpgf":
       // TI-682 D4: what it will hold, the takeoffs it keeps summed; a fall says why and where the page's measure went.
-      return entry.dpgf ? dpgfFall(entry.dpgf) ?? `${dpgfChange(entry.dpgf)}, ligne DPGF (somme des métrés qu’elle garde)`
+      return entry.dpgf ? dpgfFall(entry.dpgf) ?? `${dpgfChange(entry.dpgf)}, ligne DPGF (somme des métrés qu'elle garde)`
         : `${quantity(entry.before)}, ligne DPGF`;
   }
 }
@@ -138,7 +138,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
                   Garder les deux
                 </label>
               </div>
-              {keepBoth?.disabled ? <p className="text-xs text-muted-foreground">Garder les deux n’est pas possible : {keepBoth.disabled}.</p> : null}
+              {keepBoth?.disabled ? <p className="text-xs text-muted-foreground">Garder les deux n&apos;est pas possible : {keepBoth.disabled}.</p> : null}
               {reason && reason.kind === "reason" ? (
                 <div className="space-y-2">
                   <label className="block text-sm">
@@ -159,7 +159,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
                 </div>
               ) : null}
               {page.ambiguous_document ? (
-                <p className="text-xs text-muted-foreground">Deux plans de même nom sont au devis sur cette page : une ligne qui ne connaît que le nom de son plan n’en remplace aucune.</p>
+                <p className="text-xs text-muted-foreground">Deux plans de même nom sont au devis sur cette page : une ligne qui ne connaît que le nom de son plan n&apos;en remplace aucune.</p>
               ) : null}
               {advice.map((entry) => (
                 <div key={entry.text} className="space-y-1 text-xs font-medium text-warning">
@@ -198,11 +198,11 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
               <li key={entry.line.id} aria-label={entry.line.title} className="space-y-1 border-t border-border-subtle py-2 first:border-t-0">
                 <div>
                   <span className="font-medium">{entry.line.title}</span> : {outcomeText(entry)}
-                  {entry.state === "updated" ? <span className="text-muted-foreground"> — titre, prix et catégorie gardés</span> : null}
+                  {entry.state === "updated" ? <span className="text-muted-foreground"> - titre, prix et catégorie gardés</span> : null}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {entry.pages.map((page) => `${page.label} : ${ROLE_LABELS[page.role]}`).join(" · ")}
-                  {entry.newLineIds.length > 0 ? ` · remplacée par ${plural(entry.newLineIds.length, "ligne")} du nouveau métré` : ""}
+                  {entry.pages.map((page) => `${page.label} : ${ROLE_LABELS[page.role]}`).join(" - ")}
+                  {entry.newLineIds.length > 0 ? ` - remplacée par ${plural(entry.newLineIds.length, "ligne")} du nouveau métré` : ""}
                 </p>
                 {take && take.kind === "take" ? (
                   <div role="radiogroup" aria-label={`Quantité de ${entry.line.title}`} className="flex flex-wrap gap-4 pl-2 text-xs">
@@ -221,7 +221,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
                   const part = controls.get(`part:${entry.line.id}:${page.key}`);
                   return part ? (
                     <label key={page.key} className="flex flex-wrap items-center gap-2 pl-2 text-xs">
-                      <span>Sa part de {page.label}, que le nouveau métré n’a plus :</span>
+                      <span>Sa part de {page.label}, que le nouveau métré n&apos;a plus :</span>
                       <NativeSelect aria-label={`Part de ${page.label} pour ${entry.line.title}`} wrapperClassName="w-auto" size="sm"
                         value={part.value ?? ""} disabled={disabled} onChange={(event) => set(part, event.target.value || null)}>
                         <option value="" disabled>Choisir…</option>
@@ -233,14 +233,14 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
                 })}
                 {removal && removal.kind === "vanished" ? (
                   <div className="flex flex-wrap items-center gap-2 pl-2 text-xs">
-                    <span>Le nouveau métré n’a plus cette ligne :</span>
+                    <span>Le nouveau métré n&apos;a plus cette ligne :</span>
                     <NativeSelect aria-label={`Choix pour ${entry.line.title}`} wrapperClassName="w-auto" size="sm" value={removal.value ?? ""} disabled={disabled}
                       onChange={(event) => set(removal, event.target.value || null)}>
                       <option value="" disabled>Choisir…</option>
                       <option value="remove" disabled={Boolean(removeOption?.disabled)}>Retirer du devis</option>
                       <option value="keep">Garder</option>
                     </NativeSelect>
-                    {removeOption?.disabled ? <span className="text-muted-foreground">Retirer n’est pas possible : {removeOption.disabled}.</span> : null}
+                    {removeOption?.disabled ? <span className="text-muted-foreground">Retirer n&apos;est pas possible : {removeOption.disabled}.</span> : null}
                   </div>
                 ) : null}
                 {entry.missing.length > 0 ? <p role="status" className="text-xs font-medium text-warning">{entry.missing.join(" ")}</p> : null}
@@ -251,7 +251,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
         {vanished.length > 1 ? (
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setAllVanished("remove")}>
-              Retirer les {plural(vanished.length, "ligne")} absentes (quand c’est possible)
+              Retirer les {plural(vanished.length, "ligne")} absentes (quand c&apos;est possible)
             </Button>
             <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setAllVanished("keep")}>
               Garder les {plural(vanished.length, "ligne")} absentes
@@ -269,7 +269,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
             return (
               <li key={entry.newLine.id} className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1">
-                  {entry.newLine.designation} — {quantity(entry.newLine.quantity)} {entry.newLine.unit}
+                  {entry.newLine.designation} - {quantity(entry.newLine.quantity)} {entry.newLine.unit}
                   <span className="text-xs text-muted-foreground"> ({pages.join(", ")})</span>
                 </span>
                 {pair && pair.kind === "pair" ? (

@@ -155,7 +155,7 @@ export function NetReview({
     <section className={css.sheet}>
       <div className={css.body}>
         <div className={css.toolbar}>
-          <h3>{archive ? "Archiver les tarifs" : deal ? "Prix d’achat du devis" : "Prix de référence à valider"}</h3>
+          <h3>{archive ? "Archiver les tarifs" : deal ? "Prix d'achat du devis" : "Prix de référence à valider"}</h3>
           <Button type="button" disabled={pending} variant="outline" onClick={close}>
             {receipt ? "Retour" : "Modifier les choix"}
           </Button>
@@ -169,8 +169,8 @@ export function NetReview({
             {archive.map((t) => (
               <div key={t.product + t.supplier} className={css.row}>
                 <span>
-                  {book.articles.find((a) => a.id === t.product)?.reference} ·{" "}
-                  {book.sellers.find((s) => s.id === t.supplier)?.name} · {t.sku}
+                  {book.articles.find((a) => a.id === t.product)?.reference} -{" "}
+                  {book.sellers.find((s) => s.id === t.supplier)?.name} - {t.sku}
                 </span>
                 <b>
                   {money(t.net)} / {t.unit}
@@ -194,22 +194,22 @@ export function NetReview({
                         r.reference,
                         frenchDateOnly(r.date),
                         r.validUntil
-                          ? "Valable jusqu’au " + frenchDateOnly(r.validUntil)
+                          ? "Valable jusqu'au " + frenchDateOnly(r.validUntil)
                           : p.offer.tariff
-                            ? "Catalogue jusqu’au " + frenchDateOnly(maxPriceValidTo(r.date))
+                            ? "Catalogue jusqu'au " + frenchDateOnly(maxPriceValidTo(r.date))
                             : "",
                         r.transport === "included" ? "Port inclus" : r.transport === "excluded" ? "Hors transport" : "",
                         r.articles[p.index].pack ? "Lot de " + number(p.offer.pack) + " " + l.unit : "",
                       ]
                         .filter(Boolean)
-                        .join(" · ")}
+                        .join(" - ")}
                     </small>
                   </span>
                   <span>
                     {number(l.quantity)} {l.unit}
                   </span>
                   <b>
-                    {p.old === null ? "—" : money(p.old)} → {money(p.offer.net!)} / {l.unit}
+                    {p.old === null ? "-" : money(p.old)} → {money(p.offer.net!)} / {l.unit}
                   </b>
                 </div>
               );
@@ -243,7 +243,7 @@ export function NetReview({
         )}
         {conflict && (
           <p role="alert">
-            Le transport doit correspondre à la référence actuelle de l’article. Vérifiez les conditions de l’offre.
+            Le transport doit correspondre à la référence actuelle de l&apos;article. Vérifiez les conditions de l&apos;offre.
           </p>
         )}
         {deal && book.admin && !handoff && (
@@ -272,11 +272,11 @@ export function NetReview({
                         setChecked(e.target.checked ? [...checked, p.index] : checked.filter((i) => i !== p.index))
                       }
                     />
-                    {p.product?.reference} · {batch.lines[p.index].title}
+                    {p.product?.reference} - {batch.lines[p.index].title}
                   </span>
                   {p.offer.tariff ? (
                     <b>
-                      {p.product?.price != null ? money(p.product.price) : "—"} → {money(p.offer.net!)}
+                      {p.product?.price != null ? money(p.product.price) : "-"} → {money(p.offer.net!)}
                     </b>
                   ) : (
                     p.offer.reason
@@ -296,7 +296,7 @@ export function NetReview({
             {impact.map((a) => (
               <div className={css.row} key={a.id}>
                 <span>
-                  {a.name} · {a.direct ? "Direct" : "Indirect"}
+                  {a.name} - {a.direct ? "Direct" : "Indirect"}
                 </span>
                 <b>
                   {money(a.before)} → {money(a.after)}
@@ -328,7 +328,7 @@ export function NetReview({
               {pending
                 ? "Vérification…"
                 : archive
-                  ? "Confirmer l’archivage"
+                  ? "Confirmer l'archivage"
                   : handoff
                     ? "Ouvrir le chiffrage pour valider"
                     : deal

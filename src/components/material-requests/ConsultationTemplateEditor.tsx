@@ -180,7 +180,7 @@ export function ConsultationTemplateEditor({
               }}
             />
             <p id={`${ids}-message-count`} className="text-xs text-muted-foreground">
-              {message.length} / {CONSULTATION_MESSAGE_TEMPLATE_MAX} caractères · doit contenir {"{lignes}"}
+              {message.length} / {CONSULTATION_MESSAGE_TEMPLATE_MAX} caractères - doit contenir {"{lignes}"}
             </p>
           </div>
 
@@ -202,14 +202,14 @@ export function ConsultationTemplateEditor({
               }}
             />
             <p id={`${ids}-line-count`} className="text-xs text-muted-foreground">
-              {line.length} / {CONSULTATION_LINE_TEMPLATE_MAX} caractères · doit contenir {"{désignation}"}
+              {line.length} / {CONSULTATION_LINE_TEMPLATE_MAX} caractères - doit contenir {"{désignation}"}
             </p>
           </div>
 
           <Disclosure label="Syntaxe des champs">
             <div id={`${ids}-syntax`} className="space-y-2 text-xs text-muted-foreground">
               <p>
-                Un champ entre accolades est remplacé par sa valeur ; {"{lignes}"} ne s’écrit qu’une fois. Le texte entre
+                Un champ entre accolades est remplacé par sa valeur ; {"{lignes}"} ne s&apos;écrit qu&apos;une fois. Le texte entre
                 crochets disparaît quand son champ est vide : <code className="text-foreground">[ (réf. {"{référence}"})]</code>.
               </p>
               <p>Une ligne dont les champs sont vides disparaît.</p>
@@ -225,7 +225,7 @@ export function ConsultationTemplateEditor({
             </Alert>
           ) : null}
           {refusals.length > 0 ? (
-            <ul aria-label="À corriger avant d’enregistrer" className="list-disc space-y-1 pl-6 text-sm font-medium text-danger">
+            <ul aria-label="À corriger avant d'enregistrer" className="list-disc space-y-1 pl-6 text-sm font-medium text-danger">
               {refusals.map((sentence) => <li key={sentence}>{sentence}</li>)}
             </ul>
           ) : null}
@@ -234,7 +234,7 @@ export function ConsultationTemplateEditor({
         <div className="flex min-w-0 flex-col gap-4 self-start border-t border-border-subtle pt-4 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-6">
           <Preview title={uiText("Au fournisseur habituel (avec références)")} text={preview(true, "Négoce Alpha", "site")} />
           <Preview title={uiText("En concurrence (sans référence)")} text={preview(false, "Comptoir Bêta", null)} />
-          <p className="text-xs text-muted-foreground">Lignes d’exemple, inventées.</p>
+          <p className="text-xs text-muted-foreground">Lignes d&apos;exemple, inventées.</p>
         </div>
       </div>
 

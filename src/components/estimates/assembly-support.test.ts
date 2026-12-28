@@ -63,7 +63,7 @@ describe("Supportage par mètre", () => {
     const next = applySupport(first.items, first.members, "Entraxe 2,5 m · 2 tubes par support · 25 % de colliers isolés. Suite.",
       { lined: first.items[0], insulated: first.items[1], point: first.members[0] }, { ...layout, insulated: 100 })!;
     expect(next.items.map(i => i.productId)).toEqual(["cold"]);
-    expect(next.description).toBe("Entraxe 2,5 m · 2 tubes par support · 100 % de colliers isolés. Suite.");
+    expect(next.description).toBe("Entraxe 2,5 m - 2 tubes par support - 100 % de colliers isolés. Suite.");
     const single = { insulated: next.items[0], point: next.members[0] };
     expect(applySupport(next.items, next.members, "", single, layout)).toBeNull();
     expect(applySupport(next.items, next.members, "", single, { ...layout, spacing: 4, insulated: 100 })?.items[0].defaultQuantity).toBe("0.25");

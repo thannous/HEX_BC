@@ -44,7 +44,7 @@ describe("order templates", () => {
     fireEvent.change(screen.getByLabelText("Nom du modèle"), { target: { value: "Fournitures" } });
     fireEvent.click(screen.getByText("Définir par défaut"));
     fireEvent.click(screen.getByText("Enregistrer les modèles"));
-    expect(await screen.findByText("Modèles de l’entreprise enregistrés.")).toBeVisible();
+    expect(await screen.findByText("Modèles de l'entreprise enregistrés.")).toBeVisible();
     const [tenantId, revision, bank] = vi.mocked(publishTemplates).mock.calls[0]!;
     expect([tenantId, revision, bank.preferred]).toEqual([company.tenantId, 0, bank.models[3]!.id]);
     expect(bank.models[3]!.title).toBe("Fournitures");

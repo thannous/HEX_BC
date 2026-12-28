@@ -39,19 +39,19 @@ export function planViews(plan: Source) {
   return Array.from(groups, ([kind, entries]) => ({
     kind, pages: entries, combined: entries.every(page => combined.has(page)),
     label: drawingLabels[kind] + (groups.size > 1 && (plan.pages.length || (count && count <= 2000))
-      ? ` · p. ${formatPageSelection(entries)}` : ""),
+      ? ` - p. ${formatPageSelection(entries)}` : ""),
   }));
 }
 
 const writtenRoles = {
-  cctp: "CCTP · prescriptions techniques",
-  dpgf: "DPGF · comparaison des quantités après import",
-  other: "Pièce documentaire · aucune mesure sur plan",
+  cctp: "CCTP - prescriptions techniques",
+  dpgf: "DPGF - comparaison des quantités après import",
+  other: "Pièce documentaire - aucune mesure sur plan",
 };
 const supportRoles = {
-  synoptique: "Synoptique · recoupement des repères et des liaisons",
-  coupe: "Coupe · contrôle des niveaux et des hauteurs cotées",
-  detail: "Détail · contrôle des cotes locales",
+  synoptique: "Synoptique - recoupement des repères et des liaisons",
+  coupe: "Coupe - contrôle des niveaux et des hauteurs cotées",
+  detail: "Détail - contrôle des cotes locales",
 };
 
 /** Explain the complement of the actual scale selection. A mixed PDF can occur in both lists. */
@@ -73,9 +73,9 @@ export function scaleExemptions(retained: readonly Source[], scalePlans: readonl
       const skipped = group.filter(page => !pages.has(page));
       if (!skipped.length) return [];
       const reason = kind === "synoptique" || kind === "coupe" || kind === "detail"
-        ? supportRoles[kind] : "Référence uniquement · recoupement avec les plans à mesurer";
+        ? supportRoles[kind] : "Référence uniquement - recoupement avec les plans à mesurer";
       return [plan || skipped.length < (selectedCount ?? 1)
-        ? "p. " + formatPageSelection(skipped) + " · " + reason : reason];
+        ? "p. " + formatPageSelection(skipped) + " - " + reason : reason];
     });
     if (reasons.length) entries.push({ id, name, reason: reasons.join(" / "), partial: Boolean(plan) });
   }
@@ -85,7 +85,7 @@ export function scaleExemptions(retained: readonly Source[], scalePlans: readonl
 export function describePlanRole(plan: Source, scope: TakeoffPreparation["scope"]) {
   const role = readingRole(plan);
   if (!role) return null;
-  if (role === "cross_check") return "Recoupement · sans comptage autonome";
+  if (role === "cross_check") return "Recoupement - sans comptage autonome";
   if (role !== "measure") return roleLabels[role];
   const areas = scope.plan_areas?.filter(area => retainedContour(plan, area)) ?? [];
   const pages = measurementPages(plan);
@@ -104,18 +104,18 @@ export function describePlanRole(plan: Source, scope: TakeoffPreparation["scope"
   if (full.length && (included.length || excluded.length)) parts.push("Pages entières " + formatPageSelection(full));
   if (!parts.length) parts.push("Plan entier");
   const current = currentSheets(plan);
-  if (current?.some(sheet => sheet.reading === "combined" && pages.includes(sheet.page))) parts.push("Repérage validé · Vues complémentaires");
+  if (current?.some(sheet => sheet.reading === "combined" && pages.includes(sheet.page))) parts.push("Repérage validé - Vues complémentaires");
   if (pages.some(page => drawingPurpose(plan, page) === "mixte" && !current?.some(sheet => sheet.page === page && sheet.zones.length))) {
     parts.push("Vues à distinguer avant comptage");
   }
-  return parts.join(" · ");
+  return parts.join(" - ");
 }
 
 export function describePlanSource(plan: Source, scope: TakeoffPreparation["scope"]) {
   const views = planViews(plan).map(view => view.label).join(", ");
   const selection = plan.pages.length ? `p. ${formatPageSelection(plan.pages)}` : "toutes les pages";
   return [plan.document_name, plan.revision && `indice ${plan.revision}`, selection, views, describePlanRole(plan, scope)]
-    .filter(Boolean).join(" · ");
+    .filter(Boolean).join(" - ");
 }
 
 /** Keep all selected contours in view, with context around small rooms. */

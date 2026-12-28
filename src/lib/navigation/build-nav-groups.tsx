@@ -38,7 +38,7 @@ export type BuildNavGroupsInput = {
 const HOME_ITEM: NavItem = {
   href: "/dashboard",
   label: "Accueil",
-  description: "Vue d’ensemble et raccourcis",
+  description: "Vue d'ensemble et raccourcis",
   icon: (
     <HouseIcon aria-hidden="true" strokeWidth="1.75" size={20} />
   ),

@@ -909,14 +909,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       .map((trace) => trace.value) ?? record.adds.slice(0, written).map(({ points }) => valueOf(points))
       .filter((value): value is PlanTraceValue => value !== null);
     const sum = values.length ? sumPlanTraceValues(values) : null;
-    const total = sum && !("refused" in sum) ? [formatHandQuantity(sum.total, HAND_MEASURE_UNIT.length), sum.note].filter(Boolean).join(" · ")
+    const total = sum && !("refused" in sum) ? [formatHandQuantity(sum.total, HAND_MEASURE_UNIT.length), sum.note].filter(Boolean).join(" - ")
       : uiText("Sans échelle");
     const skipped = record.skipped;
     // Facts joined by « · », each a message of its own.
     const text = complete ? [ids.length > 1 ? uiFill(uiText("{count} parcours ajoutés"), { count: ids.length }) : uiText("Parcours ajouté"), total,
       skipped ? uiFill(skipped > 1 ? uiText("{count} déjà mesurés, non repris") : uiText("{count} déjà mesuré, non repris"), { count: skipped }) : null]
-      .filter(Boolean).join(" · ")
-      : [uiFill(uiText("Prise arrêtée : {taken} parcours pris sur {count} · {total} ; le reste n’est pas mesuré."),
+      .filter(Boolean).join(" - ")
+      : [uiFill(uiText("Prise arrêtée : {taken} parcours pris sur {count} - {total} ; le reste n'est pas mesuré."),
         { taken: ids.length, count: record.adds.length, total }), stoppedBy ? uiText(stoppedBy) : null].filter(Boolean).join(" ");
     // A batch lost to the network is held (run): « Réessayer » sends it again beside « Annuler » for what was written.
     // « Réessayer » only while the batch lost is still held (Escape may have let it go while the page was read again).
@@ -1026,7 +1026,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     const own = before !== null && announced.current.count !== before ? announced.current.text : null;
-    setAnnouncement(own ? `${own.replace(/\.$/, "")} · ${sentence}` : sentence);
+    setAnnouncement(own ? `${own.replace(/\.$/, "")} - ${sentence}` : sentence);
   }, [busy, fillHere, fillTaken, notice, say]);
 
   /**
@@ -1095,7 +1095,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         // A zone that may not be saved is said so with it, not on Enter only: its outline is then no longer to check.
         const taken = fillTakenOf(zone);
         setAnnouncement([SAY.fillFound, value ? "refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value) : SAY.fillValueLater,
-          taken ? HAND_FILL_TAKEN_SENTENCES[taken] : SAY.fillCheck].join(" · "));
+          taken ? HAND_FILL_TAKEN_SENTENCES[taken] : SAY.fillCheck].join(" - "));
         return;
       }
       const pageSize = pageStrokes.index.strokes.pageSize;
@@ -1237,7 +1237,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     }
     const trace = traces.find((entry) => entry.id === id);
     setSelectedId((current) => (current === id ? null : current));
-    const said = trace?.value && !("refused" in trace.value) ? uiFill(uiText("Tracé retiré · {value}"), { value: formatPlanTraceValue(trace.value) })
+    const said = trace?.value && !("refused" in trace.value) ? uiFill(uiText("Tracé retiré - {value}"), { value: formatPlanTraceValue(trace.value) })
       : uiText("Tracé retiré.");
     send([{ type: "remove", id }], { kind: "remove", restore: trace && (trace.shape.kind === "length" || trace.shape.kind === "surface")
       ? { kind: trace.shape.kind, origin: trace.origin, points: [...trace.shape.points] } : null, said });
@@ -1289,7 +1289,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (!(length > 0)) return HAND_SCALE_TYPED_REFUSALS.length;
     if (scaleFrozen) return SAY.scaleFrozen;
     if (scaleDraft.view && planTraceView(basisScale, size, { kind: "length", points: [from, to] }) !== scaleDraft.view.index) {
-      return `Pointez les deux extrémités d’une cote dans « ${scaleDraft.view.title} ».`;
+      return `Pointez les deux extrémités d'une cote dans « ${scaleDraft.view.title} ».`;
     }
     const posed = handScaleDenominator({ from, to, length, unit }, size);
     if ("sentence" in posed) return posed.sentence;
@@ -1362,7 +1362,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   viewRef.current = view;
   const attachPicked = useCallback(async (to: string): Promise<TracePickAttach> => {
     const held = picked;
-    if (!held || held.page !== page) return { ok: false, message: uiText("Ce tracé n’est plus sur la page affichée.") };
+    if (!held || held.page !== page) return { ok: false, message: uiText("Ce tracé n'est plus sur la page affichée.") };
     if (busy) return { ok: false, message: SAY.busy };
     const at = identity;
     const reuse = (fresh: PlanTracesView | null): TracePickAttach | null => {
@@ -1407,7 +1407,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
           pickFailed.current = null;
           const names = [...new Set((result.overlaps ?? []).flatMap((entry) => entry.with.map((other) => other.itemId)))]
             .map((id) => viewRef.current?.postes[id] ?? uiText("un autre poste"));
-          return { ok: false, message: uiFill(uiText("Ce tracé recouvre un tracé déjà retenu sur cette page ({postes}) : rien n’est enregistré."),
+          return { ok: false, message: uiFill(uiText("Ce tracé recouvre un tracé déjà retenu sur cette page ({postes}) : rien n'est enregistré."),
             { postes: names.map((name) => `« ${name} »`).join(", ") }) };
         }
         // Stale: the page moved since it was read. Read again: written already, or sent once more on the revision now.

@@ -27,8 +27,8 @@ export function TakeoffPageSurfaceBases({ items, busy, readOnly, onSave }: Reado
     const basis = rule.details?.page_surface_basis ?? null;
     if (item.is_excluded && !basis?.declaration) continue;
     const source = rule.details?.surface_basis_sheet;
-    const revision = source?.revision ? ` · indice ${source.revision}` : "";
-    const label = source ? `${source.file_name ?? "Plan"}${revision} · p. ${source.page}` : "Feuille du métré";
+    const revision = source?.revision ? ` - indice ${source.revision}` : "";
+    const label = source ? `${source.file_name ?? "Plan"}${revision} - p. ${source.page}` : "Feuille du métré";
     const sheet = byPage.get(id) ?? { id, label, basis, pending: 0 };
     if (rule.code === "AREA_PRINTED_BASIS_TO_DECLARE" && !item.is_excluded) sheet.pending += 1;
     byPage.set(id, sheet);
@@ -37,7 +37,7 @@ export function TakeoffPageSurfaceBases({ items, busy, readOnly, onSave }: Reado
   const counts = new Map<string, number>();
   for (const sheet of byPage.values()) counts.set(sheet.label, (counts.get(sheet.label) ?? 0) + 1);
   const sheets = [...byPage.values()].map(sheet => (counts.get(sheet.label) ?? 0) > 1
-    ? { ...sheet, label: `${sheet.label} · feuille ${sheet.id.slice(0, 8)}` } : sheet);
+    ? { ...sheet, label: `${sheet.label} - feuille ${sheet.id.slice(0, 8)}` } : sheet);
 
   return (
     <section aria-label="Bases des surfaces par page" className="max-h-44 shrink-0 space-y-2 overflow-auto px-4 py-2">
@@ -48,7 +48,7 @@ export function TakeoffPageSurfaceBases({ items, busy, readOnly, onSave }: Reado
             <div className="min-w-0 break-words">
               <p className="font-medium">{sheet.label}</p>
               {declaration ? (
-                <p className="text-muted-foreground">{SURFACE_BASES[declaration.basis]} · {SURFACE_BASIS_SOURCES[declaration.source]} · {declaration.reference}</p>
+                <p className="text-muted-foreground">{SURFACE_BASES[declaration.basis]} - {SURFACE_BASIS_SOURCES[declaration.source]} - {declaration.reference}</p>
               ) : (
                 <p>Quelle est la base des surfaces imprimées ? <span className="text-muted-foreground">
                   {sheet.pending === 1 ? "1 ligne attend la déclaration." : `${sheet.pending} lignes attendent la déclaration.`}
@@ -57,7 +57,7 @@ export function TakeoffPageSurfaceBases({ items, busy, readOnly, onSave }: Reado
             </div>
             {!readOnly && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(sheet)}>
               {declaration ? "Modifier la déclaration" : "Déclarer la base"}
-              <span className="sr-only"> · {sheet.label}</span>
+              <span className="sr-only"> - {sheet.label}</span>
             </Button>}
           </div>
         );
@@ -84,7 +84,7 @@ function SurfaceBasisDialog({ sheet, busy, onSave, onClose }: Readonly<{ sheet: 
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>Base des surfaces imprimées</DialogTitle>
-          <DialogDescription>{sheet.label} · La déclaration s’applique aux étiquettes qui n’indiquent pas leur base.</DialogDescription>
+          <DialogDescription>{sheet.label} - La déclaration s&apos;applique aux étiquettes qui n&apos;indiquent pas leur base.</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={async event => {
           event.preventDefault();
@@ -94,7 +94,7 @@ function SurfaceBasisDialog({ sheet, busy, onSave, onClose }: Readonly<{ sheet: 
             await onSave(sheet.id, expectedRevision, pending.data.declaration);
             onClose();
           } catch (caught) {
-            setError(userErrorMessage(caught, "Impossible d’enregistrer la base des surfaces."));
+            setError(userErrorMessage(caught, "Impossible d'enregistrer la base des surfaces."));
           }
         }}>
           <Field>

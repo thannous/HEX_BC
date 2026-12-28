@@ -42,7 +42,7 @@ export const requirements = [
   { alias: "E5", name: "Diagnostic amiante", zone: "A", clause: 3, treatment: "excluded" },
   { alias: "E6", name: "Traçage électrique", zone: "B", clause: 4, treatment: "other_lot" },
   { alias: "E7", name: "Traitement des traversées", zone: "B", clause: 5, treatment: "provisional" },
-  { alias: "E8", name: "Conditions d’accès de pose", zone: "B", clause: 6, treatment: "provisional" },
+  { alias: "E8", name: "Conditions d'accès de pose", zone: "B", clause: 6, treatment: "provisional" },
 ] as const;
 export const s1Counts = {
   total: 8, treatments: { unresolved: 1, priced: 2, included: 1, excluded: 1, other_lot: 1, provisional: 2 },
@@ -250,7 +250,7 @@ export async function retainReference(c: Case, key: "A" | "B") {
   await prepared.getByRole("button", "Consulter la copie", { exact: true }).tap();
   await expect(c.browser.locator('iframe[title="Copie conservée du CCTP"]')).toBeVisible();
   await c.screen.getByRole("button", "Fermer la consultation", { exact: true }).tap();
-  await c.screen.getByLabel("J’ai consulté cette copie", { exact: true }).check();
+  await c.screen.getByLabel("J'ai consulté cette copie", { exact: true }).check();
   await c.screen.getByLabel("Motif de confirmation", { exact: true }).fill(`Recette synthétique DOS-CAL-01 : référence ${key} consultée.`);
   await c.screen.getByRole("button", "Confirmer la référence", { exact: true }).tap();
   await expect.poll(async () => {
@@ -321,7 +321,7 @@ export async function createRegister(c: Case) {
 }
 
 export async function selectRequirement(c: Case, id: string) {
-  await c.screen.getByTestId(`coverage-requirement-${id}`).getByRole("button", "Ouvrir l’exigence", { exact: true }).tap();
+  await c.screen.getByTestId(`coverage-requirement-${id}`).getByRole("button", "Ouvrir l'exigence", { exact: true }).tap();
   await expect(c.screen.getByTestId(`coverage-editor-${id}`)).toBeVisible();
   await expect(c.screen.getByRole("button", "Préparer la décision", { exact: true })).toBeEnabled();
   return c.screen.getByRole("region", "Exigence sélectionnée", { exact: true });
@@ -344,7 +344,7 @@ export async function decide(c: Case, requirement: CoverageRequirement, treatmen
   await c.screen.getByLabel("Motif de décision", { exact: true }).fill(`Recette synthétique ${requirement.prescription} : éléments explicitement examinés.`);
   if (treatment === "other_lot") await c.screen.getByLabel("Lot destinataire", { exact: true }).fill("Électricité");
   if (treatment === "provisional") await c.screen.getByLabel("Incertitude restante", { exact: true }).fill("Détail et accès à confirmer");
-  await c.screen.getByLabel("J’ai examiné les faits et le traitement proposé", { exact: true }).check();
+  await c.screen.getByLabel("J'ai examiné les faits et le traitement proposé", { exact: true }).check();
   await c.screen.getByRole("button", "Confirmer le traitement", { exact: true }).tap();
   await expect.poll(async () => (await workspace(c, requirement.id)).selectedRequirement?.validity).toBe("current");
 }
@@ -356,7 +356,7 @@ export async function verifyCitation(c: Case, requirementId: string) {
     await section.getByRole("button", "Consulter le passage", { exact: true }).tap();
     const consultation = c.screen.getByRole("region", "Consultation du passage cité", { exact: true });
     await expect(consultation).toBeVisible();
-    await consultation.getByLabel("J’ai vérifié ce passage dans cette copie", { exact: true }).check();
+    await consultation.getByLabel("J'ai vérifié ce passage dans cette copie", { exact: true }).check();
     await consultation.getByRole("button", "Vérifier la citation", { exact: true }).tap();
     await expect.poll(async () => Boolean((await workspace(c, requirementId)).selectedRequirement?.citations.find((entry) => entry.id === citation.id)?.verification)).toBe(true);
     await expect(consultation).toBeHidden();
@@ -389,7 +389,7 @@ export async function createRequirementsInEditor(c: Case, lines: Awaited<ReturnT
   await c.screen.getByRole("button", "Ajouter une exigence", { exact: true }).tap();
   for (const [kind, label] of coverageDimensions) {
     await c.screen.getByRole("button", "Ajouter une zone ou un réseau", { exact: true }).tap();
-    const dialog = c.screen.getByRole("dialog", "Déclarer un périmètre d’affaire", { exact: true });
+    const dialog = c.screen.getByRole("dialog", "Déclarer un périmètre d'affaire", { exact: true });
     await dialog.getByLabel("Type de périmètre", { exact: true }).selectOption({ value: kind });
     await dialog.getByLabel("Libellé du périmètre", { exact: true }).fill(label);
     await dialog.getByLabel("Étendue du périmètre", { exact: true }).fill(`Périmètre synthétique ${label}, sans inférence du lot DPGF.`);
@@ -450,7 +450,7 @@ export async function createRequirementsInEditor(c: Case, lines: Awaited<ReturnT
         await c.screen.getByRole("button", "Préparer la décision", { exact: true }).tap();
         await c.screen.getByLabel("Traitement", { exact: true }).selectOption({ value: "priced" });
         await c.screen.getByLabel("Motif de décision", { exact: true }).fill("L2 seule : lien partiel conservé, raccords encore non rapprochés.");
-        await c.screen.getByLabel("J’ai examiné les faits et le traitement proposé", { exact: true }).check();
+        await c.screen.getByLabel("J'ai examiné les faits et le traitement proposé", { exact: true }).check();
         await expect(c.screen.getByRole("button", "Confirmer le traitement", { exact: true })).toBeDisabled();
         const partial = (await workspace(c, id)).selectedRequirement!;
         expect([partial.completeness, partial.treatment, partial.lastDecision]).toEqual(["partial", "unresolved", null]);

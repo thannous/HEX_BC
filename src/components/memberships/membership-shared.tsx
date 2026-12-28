@@ -76,7 +76,7 @@ export function MemberIdentity({
 
 export function formatMembershipDate(value: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "-";
   return date.toLocaleDateString("fr-FR", {
     day: "2-digit",
     month: "2-digit",

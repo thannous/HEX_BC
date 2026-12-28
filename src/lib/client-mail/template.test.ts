@@ -186,10 +186,10 @@ describe("clientMailTextRefusals", () => {
   it("refuses a blank text, a text over its bound and a subject on two lines", () => {
     expect(clientMailTextRefusals("body", " \n\t")).toEqual(["Le corps du message ne peut pas être vide."]);
     expect(clientMailTextRefusals("subject", "s".repeat(CLIENT_MAIL_MAX.subject))).toEqual([]);
-    expect(clientMailTextRefusals("subject", "s".repeat(CLIENT_MAIL_MAX.subject + 1))).toEqual(["L’objet : 200 caractères au plus."]);
+    expect(clientMailTextRefusals("subject", "s".repeat(CLIENT_MAIL_MAX.subject + 1))).toEqual(["L'objet : 200 caractères au plus."]);
     expect(clientMailTextRefusals("body", "b".repeat(CLIENT_MAIL_MAX.body + 1))).toEqual(["Le corps du message : 4000 caractères au plus."]);
     expect(clientMailTextRefusals("signature", "g".repeat(CLIENT_MAIL_MAX.signature + 1))).toEqual(["La signature : 600 caractères au plus."]);
-    expect(clientMailTextRefusals("subject", "Devis\nsuite")).toEqual(["L’objet tient sur une seule ligne."]);
+    expect(clientMailTextRefusals("subject", "Devis\nsuite")).toEqual(["L'objet tient sur une seule ligne."]);
   });
 
   it("refuses a field that is not in the list, so that no tag reaches a message", () => {
@@ -197,13 +197,13 @@ describe("clientMailTextRefusals", () => {
       "Le corps du message contient des champs inconnus : {prenom}, {marge}, {prix de revient}. Choisissez un champ de la liste ou retirez les accolades.",
     ]);
     expect(clientMailTextRefusals("subject", "{affaire} {id}")).toEqual([
-      "L’objet contient un champ inconnu : {id}. Choisissez un champ de la liste ou retirez les accolades.",
+      "L'objet contient un champ inconnu : {id}. Choisissez un champ de la liste ou retirez les accolades.",
     ]);
   });
 
   it("refuses a brace left open and a bracket without its pair, which would be written as typed", () => {
-    const brace = "Le corps du message contient une accolade isolée : un champ s’écrit en entier, comme {affaire}.";
-    const bracket = "Le corps du message contient un crochet sans son pendant : un passage facultatif s’écrit [ … ], sans crochets à l’intérieur.";
+    const brace = "Le corps du message contient une accolade isolée : un champ s'écrit en entier, comme {affaire}.";
+    const bracket = "Le corps du message contient un crochet sans son pendant : un passage facultatif s'écrit [ … ], sans crochets à l'intérieur.";
     expect(clientMailTextRefusals("body", "Affaire {affaire\nsuite")).toEqual([brace]);
     expect(clientMailTextRefusals("body", "Affaire affaire}")).toEqual([brace]);
     expect(clientMailTextRefusals("body", "Affaire {affaire} [réf. {numéro de devis}")).toEqual([bracket]);
@@ -214,7 +214,7 @@ describe("clientMailTextRefusals", () => {
   });
 
   it("refuses {signature} outside the body", () => {
-    expect(clientMailTextRefusals("subject", "{affaire} {signature}")).toEqual(["{signature} ne s’écrit que dans le corps du message."]);
-    expect(clientMailTextRefusals("signature", "{émetteur}\n{Signature}")).toEqual(["{signature} ne s’écrit que dans le corps du message."]);
+    expect(clientMailTextRefusals("subject", "{affaire} {signature}")).toEqual(["{signature} ne s'écrit que dans le corps du message."]);
+    expect(clientMailTextRefusals("signature", "{émetteur}\n{Signature}")).toEqual(["{signature} ne s'écrit que dans le corps du message."]);
   });
 });

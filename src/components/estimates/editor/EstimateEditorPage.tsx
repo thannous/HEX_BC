@@ -483,7 +483,7 @@ export function EstimateEditorPage({
         <EmptyState
           headingLevel={1}
           icon={<CircleXIcon />}
-          title="Impossible d’ouvrir le chiffrage"
+          title="Impossible d'ouvrir le chiffrage"
           description={<span role="alert">{model.meta.message}</span>}
           action={
             <>

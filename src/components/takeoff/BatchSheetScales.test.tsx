@@ -73,11 +73,11 @@ describe("BatchSheetScales", () => {
     first.unmount();
     const onWarning = vi.fn();
     render(<BatchSheetScales {...props} sources={[source]} onApply={onApply} onWarning={onWarning} />);
-    expect(onWarning).toHaveBeenLastCalledWith(expect.stringContaining("p. 4 · Plusieurs échelles"));
+    expect(onWarning).toHaveBeenLastCalledWith(expect.stringContaining("p. 4 - Plusieurs échelles"));
     expect(screen.getAllByText("1/50")).toHaveLength(2);
     expect(screen.getByText("Plusieurs échelles")).toBeVisible();
     expect(screen.getByText("À saisir")).toBeVisible();
-    expect(screen.getAllByRole("button", { name: /Vérifier ·/ })).toHaveLength(4);
+    expect(screen.getAllByRole("button", { name: /Vérifier -/ })).toHaveLength(4);
     expect(screen.queryByText("Retenue")).toBeNull();
     expect(preview).toHaveBeenCalledTimes(1);
     expect(onApply).not.toHaveBeenCalled();
@@ -144,10 +144,10 @@ describe("BatchSheetScales", () => {
     const reference = plan({ document_id: "liaisons", document_name: "Réseaux.pdf", plan_scope: "reference",
       drawing_view: { kind: "synoptique", manual: true } });
     render(<BatchSheetScales {...props} sources={plans} retainedSources={[...plans, reference, plan({ active: false })]} />);
-    expect(screen.getByText("3 documents retenus · 2 échelles à vérifier")).toBeVisible();
+    expect(screen.getByText("3 documents retenus - 2 échelles à vérifier")).toBeVisible();
     expect(screen.getByText("Sans échelle requise")).toBeVisible();
-    expect(screen.getByText(/Synoptique · recoupement des repères/)).toBeVisible();
-    expect(screen.queryByText("Vérifier l’échelle sur une page")).toBeNull();
+    expect(screen.getByText(/Synoptique - recoupement des repères/)).toBeVisible();
+    expect(screen.queryByText("Vérifier l'échelle sur une page")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
     await waitFor(() => expect(screen.getAllByText("1/50")).toHaveLength(2));
     expect(preview.mock.calls.map(([request]) => request.documentId)).toEqual(["plan-1", "niveau"]);
@@ -160,8 +160,8 @@ describe("BatchSheetScales", () => {
     render(<BatchSheetScales {...props} sources={[]} retainedSources={retained} />);
     expect(screen.getByText("2 documents retenus")).toBeVisible();
     expect(screen.getAllByText("Sans échelle requise")).toHaveLength(2);
-    expect(screen.getByText(/CCTP · prescriptions techniques/)).toBeVisible();
-    expect(screen.getByText(/DPGF · comparaison des quantités après import/)).toBeVisible();
+    expect(screen.getByText(/CCTP - prescriptions techniques/)).toBeVisible();
+    expect(screen.getByText(/DPGF - comparaison des quantités après import/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Lire les échelles" })).toBeNull();
     expect(preview).not.toHaveBeenCalled();
   });
@@ -169,7 +169,7 @@ describe("BatchSheetScales", () => {
   it("opens the exact selected page even before reading the PDF", async () => {
     const user = userEvent.setup();
     render(<BatchSheetScales {...props} sources={[plan({ pages: [3] })]} />);
-    await user.click(screen.getByRole("button", { name: "Vérifier · " + NAME + " · page 3" }));
+    await user.click(screen.getByRole("button", { name: "Vérifier - " + NAME + " - page 3" }));
     expect(await screen.findByText("Feuille plan-1 / 3")).toBeVisible();
     expect(preview).not.toHaveBeenCalled();
   });
@@ -179,7 +179,7 @@ describe("BatchSheetScales", () => {
     const source = plan({ pages: [], page_count: null, drawing_view: { kind: "implantation", pages: [{ page: 1, kind: "synoptique" }] } });
     render(<BatchSheetScales {...props} sources={[source]} />);
     await user.click(screen.getByText("Lire les échelles"));
-    expect(await screen.findByText(/p. 1 · Synoptique/)).toBeVisible();
+    expect(await screen.findByText(/p. 1 - Synoptique/)).toBeVisible();
     expect(inspect.mock.calls.map(([page]) => page)).toEqual([2, 3, 4]);
     expect(screen.getByText("Plusieurs échelles")).toBeVisible();
     expect(screen.getByText("À saisir")).toBeVisible();
@@ -190,7 +190,7 @@ describe("BatchSheetScales", () => {
     render(<BatchSheetScales {...props} sources={[plan({ page_count: 5, pages: [page] })]} />);
     await user.click(screen.getByText("Lire les échelles"));
     await screen.findByText("Plusieurs échelles");
-    await user.click(screen.getByRole("button", { name: /Vérifier ·/ }));
+    await user.click(screen.getByRole("button", { name: /Vérifier -/ }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByRole("button", { name: "Cartouche" })).toBeDisabled();
     expect(dialog.getByRole("button", { name: "Plusieurs échelles" })).toHaveAttribute("aria-pressed", "true");
@@ -220,7 +220,7 @@ describe("BatchSheetScales", () => {
     await user.click(screen.getByText("Lire les échelles"));
     await within(screen.getByRole("region", { name: "Échelles des plans" })).findByRole("alert");
     expect(screen.getByText("1/100,1250")).toBeVisible();
-    expect(screen.getByRole("button", { name: /Vérifier · .*page 2/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Vérifier - .*page 2/ })).toBeEnabled();
   });
 
   it("offers an explicit way to discard stale scales on a replacement without a ratio", async () => {

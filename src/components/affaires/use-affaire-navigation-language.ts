@@ -15,7 +15,7 @@ export function useAffaireNavigationLanguage<T extends PageNavigation | null>(so
       items: source.items.map((item) => ({
         ...item,
         sourceLabel: item.label,
-        label: text(item.id === "submission" ? "Remise de l’offre" : item.label),
+        label: text(item.id === "submission" ? "Remise de l'offre" : item.label),
         description: item.description && text(item.description),
       })),
     } as T;

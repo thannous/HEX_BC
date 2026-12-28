@@ -41,6 +41,6 @@ export function currentAndAcceptedVersionLabel(
   if (item.currentVersionNumber === null) return null;
   const accepted = item.acceptedVersionNumber;
   return accepted !== null && accepted !== item.currentVersionNumber
-    ? `V${item.currentVersionNumber} · V${accepted} acceptée`
+    ? `V${item.currentVersionNumber} - V${accepted} acceptée`
     : `V${item.currentVersionNumber}`;
 }

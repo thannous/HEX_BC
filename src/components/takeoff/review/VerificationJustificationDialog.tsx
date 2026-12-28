@@ -102,9 +102,9 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle>Justifier l’acceptation</DialogTitle>
+          <DialogTitle>Justifier l&apos;acceptation</DialogTitle>
           <DialogDescription>
-            Chaque contrôle en échec s’accepte avec un motif et un texte de {ACCEPTANCE_NOTE.min} à {ACCEPTANCE_NOTE.max}{" "}
+            Chaque contrôle en échec s&apos;accepte avec un motif et un texte de {ACCEPTANCE_NOTE.min} à {ACCEPTANCE_NOTE.max}{" "}
             caractères, gardés au journal.
           </DialogDescription>
         </DialogHeader>
@@ -112,7 +112,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
         {required.includes("dn_network") ? (
           <FieldSet className="gap-4">
             <FieldLegend variant="label">{TAKEOFF_RULE_LABELS.dn_network}</FieldLegend>
-            <p className="text-xs text-muted-foreground">Indiquez la gamme, le fabricant, le certificat et les conditions d’emploi qui justifient cette ligne.</p>
+            <p className="text-xs text-muted-foreground">Indiquez la gamme, le fabricant, le certificat et les conditions d&apos;emploi qui justifient cette ligne.</p>
             <Field>
               <FieldLabel htmlFor="verification-reason">Motif</FieldLabel>
               <NativeSelect id="verification-reason" size="sm" value={network.reason}
@@ -132,7 +132,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
             <FieldLegend variant="label">{TAKEOFF_RULE_LABELS.scale_dimension}</FieldLegend>
             <p className="text-xs text-muted-foreground">Consultez la cote contradictoire sur le plan, puis indiquez la preuve utilisée pour retenir la quantité.</p>
             <Field>
-              <FieldLabel htmlFor="verification-scale-reason">Motif d’échelle</FieldLabel>
+              <FieldLabel htmlFor="verification-scale-reason">Motif d&apos;échelle</FieldLabel>
               <NativeSelect id="verification-scale-reason" size="sm" value={scale.reason}
                 onChange={(event) => setScale({ ...scale, reason: event.target.value })}>
                 <option value="">Choisir un motif</option>
@@ -150,7 +150,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
             {comparison ? (
               <p className="text-xs text-muted-foreground">
                 Surface écrite : <span className="font-mono tabular-nums">{squareMetres(comparison.printed_m2)}</span>
-                {" · "}quantité de la ligne : <span className="font-mono tabular-nums">{squareMetres(item.quantity)}</span>
+                {" - "}quantité de la ligne : <span className="font-mono tabular-nums">{squareMetres(item.quantity)}</span>
               </p>
             ) : null}
             <Field>
@@ -162,7 +162,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
               </NativeSelect>
             </Field>
             {comparison?.printed_basis ? (
-              <p className="text-xs text-foreground-secondary">Base de la surface écrite · {RETAINED_SURFACE_BASES[comparison.printed_basis]}</p>
+              <p className="text-xs text-foreground-secondary">Base de la surface écrite - {RETAINED_SURFACE_BASES[comparison.printed_basis]}</p>
             ) : <FieldSet className="gap-2">
               <FieldLegend variant="label">Base de la surface écrite</FieldLegend>
               {Object.entries(RETAINED_SURFACE_BASES).map(([code, label]) => (
@@ -191,7 +191,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
         {blocked && blocked !== error ? <Alert variant="warning" className="px-4 py-2 text-xs">{blocked}</Alert> : null}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Annuler</DialogClose>
-          <Button disabled={busy || !accepted} onClick={() => { if (parsed.success && accepted) onConfirm(parsed.data); }}>Confirmer l’acceptation</Button>
+          <Button disabled={busy || !accepted} onClick={() => { if (parsed.success && accepted) onConfirm(parsed.data); }}>Confirmer l&apos;acceptation</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

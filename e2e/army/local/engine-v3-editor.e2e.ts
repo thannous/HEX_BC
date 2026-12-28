@@ -35,13 +35,13 @@ type OracleRow = {
 // TI-534 : une ligne saisie sans type FO reçoit la provision FO 1,01 ; PU et PT ci-dessous l'appliquent
 // (FO_unitaire = P × 1,01 × k_fo). À provision 1, les mêmes saisies redonnent les valeurs du §5.2.
 const ORACLE: OracleRow[] = [
-  { ref: "O1", typedUnit: "ml", unit: "ml", unitText: "ml — mètre linéaire", quantity: "20", q: 20, pr: "54,66", prCents: 5466, h: "1,991", hPerUnit: 1.991, hMo: 39.82, hTotal: "39,82", pu: 16734, gross: 334680 },
+  { ref: "O1", typedUnit: "ml", unit: "ml", unitText: "ml - mètre linéaire", quantity: "20", q: 20, pr: "54,66", prCents: 5466, h: "1,991", hPerUnit: 1.991, hMo: 39.82, hTotal: "39,82", pu: 16734, gross: 334680 },
   { ref: "O2", typedUnit: "u", unit: "u", unitText: "u — unité", quantity: "3", q: 3, pr: "95,63", prCents: 9563, h: "1,75", hPerUnit: 1.75, hMo: 5.25, hTotal: "5,25", pu: 20956, gross: 62868 },
-  { ref: "O3", typedUnit: "m2", unit: "m2", unitText: "m2 — mètre carré", quantity: "21", q: 21, pr: "58,50", prCents: 5850, h: "0", hPerUnit: 0, hMo: 0, hTotal: "0", pu: 7681, gross: 161301 },
-  { ref: "O4", typedUnit: "ML", unit: "ml", unitText: "ml — mètre linéaire", quantity: "1139", q: 1139, pr: "3,02", prCents: 302, h: "0,2", hPerUnit: 0.2, hMo: 227.8, hTotal: "227,8", pu: 1357, gross: 1545623 },
+  { ref: "O3", typedUnit: "m2", unit: "m2", unitText: "m2 - mètre carré", quantity: "21", q: 21, pr: "58,50", prCents: 5850, h: "0", hPerUnit: 0, hMo: 0, hTotal: "0", pu: 7681, gross: 161301 },
+  { ref: "O4", typedUnit: "ML", unit: "ml", unitText: "ml - mètre linéaire", quantity: "1139", q: 1139, pr: "3,02", prCents: 302, h: "0,2", hPerUnit: 0.2, hMo: 227.8, hTotal: "227,8", pu: 1357, gross: 1545623 },
   { ref: "O5", typedUnit: "u", unit: "u", unitText: "u — unité", quantity: "1", q: 1, pr: "20,00", prCents: 2000, h: "6", hPerUnit: 6, hMo: 6, hTotal: "6", pu: 31426, gross: 31426 },
-  { ref: "O6", typedUnit: "ml", unit: "ml", unitText: "ml — mètre linéaire", quantity: "282", q: 282, pr: "91,86", prCents: 9186, h: "0,998", hPerUnit: 0.998, hMo: 281.436, hTotal: "281,436", pu: 16852, gross: 4752264 },
-  { ref: "O7", typedUnit: "ml", unit: "ml", unitText: "ml — mètre linéaire", quantity: "8", q: 8, pr: "8,83", prCents: 883, h: "1,30", hPerUnit: 1.3, hMo: 10.4, hTotal: "10,4", pu: 7399, gross: 59192 },
+  { ref: "O6", typedUnit: "ml", unit: "ml", unitText: "ml - mètre linéaire", quantity: "282", q: 282, pr: "91,86", prCents: 9186, h: "0,998", hPerUnit: 0.998, hMo: 281.436, hTotal: "281,436", pu: 16852, gross: 4752264 },
+  { ref: "O7", typedUnit: "ml", unit: "ml", unitText: "ml - mètre linéaire", quantity: "8", q: 8, pr: "8,83", prCents: 883, h: "1,30", hPerUnit: 1.3, hMo: 10.4, hTotal: "10,4", pu: 7399, gross: 59192 },
 ];
 // Totaux S1 à S5 : §5.2 de la conception, à provision FO 1,01 (TI-534). Autres états (1,3 / 1,3, O5 à Q 2, c_FO 2,60 à 10 %, S2 à 10 %) et
 // nets par ligne : moteur pur 2.4 (computeEstimateV3Breakdown) ; ces valeurs ne dépendent pas de l'ordre des
@@ -59,7 +59,7 @@ const PU_CFO_260 = [23911, 33512, 15362, 1753, 34052, 28913, 8559];
 const CFO_260 = { totals: [10038613, 2007723, 12046336] as Totals, gross: 11154015, applied: 1115402 };
 const S2_VAT10 = { totals: [6947253, 694725, 7641978] as Totals };
 // Message du refus nommé ESTIMATE_V3_SUPPLIER_PRESELECTION_UNSUPPORTED (repli de F26-17 ; doc 2.6 §9.4.6).
-const PRESELECTION_REFUSAL = "La présélection fournisseurs n’est pas disponible pour un devis au moteur de calcul 3.";
+const PRESELECTION_REFUSAL = "La présélection fournisseurs n'est pas disponible pour un devis au moteur de calcul 3.";
 // La marge historique (multiplicateur ×1 en v3) ne doit jamais s'afficher « 0% » au pied (F26-12).
 const HISTORICAL_MARGIN_CHIP = "Marge : 0%";
 
@@ -126,10 +126,10 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
       await typeTitle(ui, id, title);
       await fillCell(ui, `Unité pour ${title}`, row.typedUnit);
       await fillCell(ui, `Quantité pour ${title}`, row.quantity);
-      await fillCell(ui, `Prix d’achat unitaire HT pour ${title}`, row.pr);
+      await fillCell(ui, `Prix d'achat unitaire HT pour ${title}`, row.pr);
       // Fixed financial-ledger corpus: explicit coefficient, independent of company defaults.
       await fillCell(ui, `Coefficient fourniture K FO pour ${title}`, "1,01");
-      await fillCell(ui, `Heures de main-d’œuvre par unité pour ${title}`, row.h);
+      await fillCell(ui, `Heures de main-d'œuvre par unité pour ${title}`, row.h);
       await fillCell(ui, `Rôle de main-d'œuvre pour ${title}`, "Tuyauteur");
       await saveLineEditsWithShortcut(ui, draft.versionId, title, army);
       const expected = {
@@ -153,7 +153,7 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
       if (!node) return null;
       const editable = (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) && !node.readOnly && !node.disabled;
       return { tag: node.tagName.toLowerCase(), editable, ariaReadonly: node.getAttribute("aria-readonly") };
-    }, { id: placed[0].id, label: `Heures de main-d’œuvre totales pour ${placed[0].title}` });
+    }, { id: placed[0].id, label: `Heures de main-d'œuvre totales pour ${placed[0].title}` });
     await recordEvidence(army, "v3e-h-total-control", { control: hTotalControl });
     expect(hTotalControl?.editable, "« h MO total » is read-only").toBe(false);
     const s1Rows: RowExpectation[] = placed.map(({ id, title, row }) => ({ id, title, unit: row.unitText, pu: puText(row.pu), pt: eur(row.gross), hTotal: row.hTotal }));
@@ -174,7 +174,7 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
     await recordEvidence(army, "v3e-columns-help", { helpText });
     expect(helpText).toContain("h MO / u");
     expect(helpText).not.toContain("heures totales de la ligne");
-    await screen.getByRole("button", "Fermer l’aide des colonnes", { exact: true }).click();
+    await screen.getByRole("button", "Fermer l'aide des colonnes", { exact: true }).click();
     await expect(help).toBeHidden();
 
     // V3E-08 : Q de O5 (6 h/u) doublée → heures totales et PT doublés, exactement.
@@ -512,7 +512,7 @@ armyTest("V3E03 a catalogue suggestion keeps the v3 unit, and the supplier prese
     await checkpoint(ui, army, "suggestion", draft.versionId, {
       api: linkedApi,
       screen: { chips: chips([3978, 796, 4774], [["20", 796]]),
-        rows: [{ id: line.id, title: designation, unit: "ml — mètre linéaire", pu: "19,89", pt: eur(3978) }] },
+        rows: [{ id: line.id, title: designation, unit: "ml - mètre linéaire", pu: "19,89", pt: eur(3978) }] },
     });
 
     // V3E-11 : une offre B à 12,40 € ; appliquer la présélection recalcule et persiste (contrat F26-17), ou est
@@ -579,7 +579,7 @@ armyTest("V3E03 a catalogue suggestion keeps the v3 unit, and the supplier prese
     await openGrid(ui, draft.versionId);
     await checkpoint(ui, army, outcome.recomputed ? "preselection-recomputed" : "preselection-refused", draft.versionId, {
       api: settled.api,
-      screen: { chips: settled.chips, rows: [{ id: line.id, title: designation, unit: "ml — mètre linéaire", pu: settled.pu, pt: settled.pt }] },
+      screen: { chips: settled.chips, rows: [{ id: line.id, title: designation, unit: "ml - mètre linéaire", pu: settled.pu, pt: settled.pt }] },
     });
     // Writing lines without refreshing stored totals shows « Totaux à synchroniser ».
     expect(normalized(await browser.evaluate(() => document.body.innerText))).not.toContain("Totaux à synchroniser");
@@ -662,6 +662,6 @@ armyTest("V3E04 the per-line supplier comparison of a v3 line reads its unit_cod
     await checkpoint(ui, army, "v3e04-retained", draft.versionId, {
       api: { version: { totals: [3288, 658, 3946] }, lines: { [line.id]: { unit: "ml", offerId: offerMl.id, prFo: 1240, pu: 1644, net: 3288 } } },
       screen: { chips: chips([3288, 658, 3946], [["20", 658]]),
-        rows: [{ id: line.id, title: designation, unit: "ml — mètre linéaire", pu: "16,44", pt: eur(3288) }] },
+        rows: [{ id: line.id, title: designation, unit: "ml - mètre linéaire", pu: "16,44", pt: eur(3288) }] },
     });
   });

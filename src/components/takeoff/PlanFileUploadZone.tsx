@@ -155,12 +155,12 @@ export function PlanFileUploadZone({
 
           const baseMessage = isTakeoffApiError(err)
             ? err.message
-            : userErrorMessage(err, "Échec de l’envoi.");
+            : userErrorMessage(err, "Échec de l'envoi.");
           const msg = cleanupFailed
-            ? `${baseMessage} Le fichier incomplet n’a pas pu être nettoyé : actualisez le jeu puis supprimez-le avant de réessayer.`
+            ? `${baseMessage} Le fichier incomplet n'a pas pu être nettoyé : actualisez le jeu puis supprimez-le avant de réessayer.`
             : baseMessage;
           updateEntry(entry.id, { status: "error", error: msg });
-          setAnnouncement(`Erreur d’envoi pour "${entry.file.name}" : ${msg}`);
+          setAnnouncement(`Erreur d'envoi pour "${entry.file.name}" : ${msg}`);
         }
       }
 

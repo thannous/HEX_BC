@@ -33,22 +33,22 @@ export type PlanTraceScaleProvenance =
   | { kind: "hand" };
 
 export const PLAN_TRACE_SCALE_REFUSALS = {
-  no_reading: "Ce plan n’a pas d’échelle lue : posez l’échelle à la main sur une cote connue.",
-  no_scale: "Aucune échelle lue sur cette page : posez l’échelle à la main sur une cote connue.",
+  no_reading: "Ce plan n'a pas d'échelle lue : posez l'échelle à la main sur une cote connue.",
+  no_scale: "Aucune échelle lue sur cette page : posez l'échelle à la main sur une cote connue.",
   unverified: "Échelle non vérifiée : posez-la sur une cote connue.",
-  dimension_mismatch: "Une cote contredit l’échelle du cartouche : posez l’échelle à la main sur une cote connue.",
-  format_only: "L’échelle du cartouche n’est contrôlée par aucune cote : posez-la sur une cote connue avant de mesurer une longueur.",
+  dimension_mismatch: "Une cote contredit l'échelle du cartouche : posez l'échelle à la main sur une cote connue.",
+  format_only: "L'échelle du cartouche n'est contrôlée par aucune cote : posez-la sur une cote connue avant de mesurer une longueur.",
   ambiguous_scale: "Cette page porte plusieurs échelles sans cadre de détail reconnu : calibrez la zone de ce tracé sur une cote connue.",
-  crosses_zones: "Ce tracé traverse deux zones d’échelles différentes : mesurez chaque portion dans sa zone.",
-  zone_unverified: "Cette zone n’a pas d’échelle vérifiée par une cote : posez l’échelle à la main sur une cote de cette zone.",
+  crosses_zones: "Ce tracé traverse deux zones d'échelles différentes : mesurez chaque portion dans sa zone.",
+  zone_unverified: "Cette zone n'a pas d'échelle vérifiée par une cote : posez l'échelle à la main sur une cote de cette zone.",
   excluded_view: "Cette zone est hors du métré. Vérifiez les cadres retenus pour cette page.",
-  page_contradicted: "Une cote contrôlée contredit l’échelle de cette page : corrigez la calibration avant de mesurer.",
-  contradicted_here: "Une cote contrôlée contredit l’échelle à l’endroit de ce tracé : corrigez la calibration avant de mesurer ici.",
+  page_contradicted: "Une cote contrôlée contredit l'échelle de cette page : corrigez la calibration avant de mesurer.",
+  contradicted_here: "Une cote contrôlée contredit l'échelle à l'endroit de ce tracé : corrigez la calibration avant de mesurer ici.",
   outside_checked_zone: "Cette page porte plusieurs échelles : tracez entièrement dans une zone dont une cote a été contrôlée.",
   hand_several_scales: "Cette page porte plusieurs échelles : une échelle posée à la main ne vaut pas pour toute la feuille. Calibrez la zone de ce tracé sur une cote connue.",
-  hand_other_zone: "L’échelle posée à la main l’a été dans une autre zone que ce tracé : posez-en une sur une cote de sa zone.",
+  hand_other_zone: "L'échelle posée à la main l'a été dans une autre zone que ce tracé : posez-en une sur une cote de sa zone.",
   hand_too_short: "Pointez deux extrémités plus éloignées : la cote posée doit mesurer au moins 1 cm sur la feuille.",
-  hand_implausible: "L’échelle obtenue n’est pas plausible : vérifiez la longueur saisie et son unité.",
+  hand_implausible: "L'échelle obtenue n'est pas plausible : vérifiez la longueur saisie et son unité.",
   unusable: "Échelle non utilisable à cet endroit : posez-la sur une cote connue.",
 } as const;
 export type PlanTraceScaleRefusal = keyof typeof PLAN_TRACE_SCALE_REFUSALS;
@@ -269,10 +269,10 @@ export function planTraceScale(input: { scale: PageScale | null; hand: PlanTrace
 export function planTraceScaleLabel(scale: Extract<PlanTraceScale, { usable: true }>) {
   const ratio = planTraceRatio(scale.denominator);
   const { provenance } = scale;
-  if (provenance.kind === "hand") return `échelle posée à la main · ${ratio}`;
-  if (provenance.kind === "zone") return `zone « ${provenance.title} » vérifiée · ${ratio}`;
+  if (provenance.kind === "hand") return `échelle posée à la main - ${ratio}`;
+  if (provenance.kind === "zone") return `zone « ${provenance.title} » vérifiée - ${ratio}`;
   const status = { verified: "page vérifiée", calibrated: "page calibrée", format: "échelle du cartouche" }[provenance.status];
-  return `${status} · ${ratio}`;
+  return `${status} - ${ratio}`;
 }
 
 /**

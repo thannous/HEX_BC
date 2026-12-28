@@ -38,16 +38,16 @@ const states = { queued: "En attente de lecture", running: "Lecture en cours", s
 const failure = (error: unknown) => isTakeoffApiError(error) ? error.message : "La mesure du poste est momentanément indisponible.";
 
 function Reading({ title, reading }: { title: string; reading: NonNullable<ItemMeasureReadings>["latest"] }) {
-  if (!reading) return <p>{title} · Aucune réponse</p>;
+  if (!reading) return <p>{title} - Aucune réponse</p>;
   const value = reading.outcome === "measured" ? `${reading.quantity?.toLocaleString("fr-FR")} ${reading.unit ?? ""}`
     : reading.outcome === "not_found" ? "Non trouvé" : "Incertain";
   return <div className="min-w-0 space-y-1">
-    <p>{title} · {value}{reading.pages.length > 0 ? ` · pages ${reading.pages.join(", ")}` : ""}</p>
-    {reading.unreadablePages.length > 0 && <p>Pages illisibles · {reading.unreadablePages.join(", ")}</p>}
+    <p>{title} - {value}{reading.pages.length > 0 ? ` - pages ${reading.pages.join(", ")}` : ""}</p>
+    {reading.unreadablePages.length > 0 && <p>Pages illisibles - {reading.unreadablePages.join(", ")}</p>}
     {reading.coverage?.map((sheet) => <p key={sheet.page}>{describeMarkCoverage(sheet)}</p>)}
     {reading.reasons.map((reason, index) => <p key={index}>{reason}</p>)}
     {reading.observations.length > 0 && <details><summary>Observations ({reading.observations.length})</summary>
-      <ul>{reading.observations.map((o) => <li key={o.id}>Page {o.page} · {o.evidence || "Preuve absente"}</li>)}</ul>
+      <ul>{reading.observations.map((o) => <li key={o.id}>Page {o.page} - {o.evidence || "Preuve absente"}</li>)}</ul>
     </details>}
   </div>;
 }
@@ -232,9 +232,9 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
     {message && !open ? <p role="status">{message}</p> : null}
     {readings ? <div aria-live="polite" data-testid="poste-mesure-resultat">
       <p>{states[readings.state]} {readings.reason}</p>
-      <p>Reçu de la demande · {readings.requestId}</p>
+      <p>Reçu de la demande - {readings.requestId}</p>
       {readings.latest ? <><div className="grid gap-2 sm:grid-cols-2">
-        <Reading title={readings.previous && line.readings.some((r) => r.answer?.answerId === readings.previous!.answerId) ? "Lecture précédente · actuelle" : "Lecture précédente"} reading={readings.previous} /><Reading title="Nouvelle lecture" reading={readings.latest} /></div>
+        <Reading title={readings.previous && line.readings.some((r) => r.answer?.answerId === readings.previous!.answerId) ? "Lecture précédente - actuelle" : "Lecture précédente"} reading={readings.previous} /><Reading title="Nouvelle lecture" reading={readings.latest} /></div>
         {readings.latest.comparisonOnly && <div>
           <p>Nouvelle lecture, à comparer seulement : vos corrections restent sur la lecture actuelle.</p>
           {readings.latest.coverage?.length ? <>
@@ -248,29 +248,29 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
   </section> : null}
     <Dialog open={open} onOpenChange={(value) => { if (!value && !submitting.current && !unsure) { operation.current++; setOpen(false); } }}>
       <DialogContent><DialogHeader><DialogTitle>Mesurer ce poste</DialogTitle>
-        <DialogDescription>{line.label} · {line.expectedUnit ?? "Unité non renseignée"} · {plan.name}</DialogDescription></DialogHeader>
+        <DialogDescription>{line.label} - {line.expectedUnit ?? "Unité non renseignée"} - {plan.name}</DialogDescription></DialogHeader>
         <TakeoffPaymentFields settings={payment} disabled={busy || unsure} stale={paymentStale} onReload={() => {
           payment.reload({ live: true });
           show(singlePage, true);
         }} />
         <label className="grid gap-1 text-sm">Portée <NativeSelect size="sm" value={singlePage ? "page" : "plan"} disabled={busy || unsure} onChange={(e) => void show(e.target.value === "page", true)}>
-          <option value="plan">Toutes les pages admises du plan</option><option value="page">Page affichée seule · {page}</option>
+          <option value="plan">Toutes les pages admises du plan</option><option value="page">Page affichée seule - {page}</option>
         </NativeSelect></label>
         <label><input type="checkbox" checked={proposeMarks} disabled={busy || unsure}
           onChange={(e) => void show(singlePage, true, e.target.checked)} /> Proposer des repères à vérifier</label>
         {proposeMarks && preview?.detail?.markSchedule && <p>
           Au plus {plural(preview.detail.markSchedule.total_calls, "appel")}, dont {preview.detail.markSchedule.tile_calls} pour le repérage.
-          Lecture à l’essai, résultat à vérifier.
+          Lecture à l&apos;essai, résultat à vérifier.
         </p>}
         {proposeMarks && preview?.detail?.effect === "compare" && <p>
           Repères en lecture seule. La quantité se retient dans les propositions du plan.
         </p>}
         {preview ? <>
-          <p>Indice du document · {preview.detail?.revision ?? "Non renseigné"}</p>
-          {preview.detail ? <><p>Pages admises · {preview.detail.pages.length ? preview.detail.pages.join(", ") : `Tout le plan (${preview.detail.pageCount ?? "nombre inconnu"} pages)`}</p>
-            <p>Couverture précédente · {preview.detail.previousPages.join(", ") || "Aucune page connue"}</p>
+          <p>Indice du document - {preview.detail?.revision ?? "Non renseigné"}</p>
+          {preview.detail ? <><p>Pages admises - {preview.detail.pages.length ? preview.detail.pages.join(", ") : `Tout le plan (${preview.detail.pageCount ?? "nombre inconnu"} pages)`}</p>
+            <p>Couverture précédente - {preview.detail.previousPages.join(", ") || "Aucune page connue"}</p>
             <p>{effects[preview.detail.effect]}</p></> : null}
-          <p>Niveau · Détaillé</p><p>{preview.payment?.source === "personal_api_key" ? "Clé API" : "Forfait"} de {preview.payer.name ?? "la personne connectée"}</p>
+          <p>Niveau - Détaillé</p><p>{preview.payment?.source === "personal_api_key" ? "Clé API" : "Forfait"} de {preview.payer.name ?? "la personne connectée"}</p>
           {preview.subscription.state === "unavailable" ? <p role="alert">{preview.subscription.reason}</p> : !payment.explicitChoice && <>
             <label className="grid gap-1 text-sm">Modèle <NativeSelect size="sm" value={model} disabled={busy || unsure} onChange={(e) => { setModel(e.target.value); setEffort(null); }}>
               {!selected ? <option value={model}>{model} (indisponible)</option> : null}
@@ -279,10 +279,10 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
               onChange={(e) => setEffort(e.target.value as ChatGptReasoningEffort || null)}>
               <option value="">Automatique</option>{selected?.reasoningEfforts.map((f) => <option key={f} value={f}>{CHATGPT_REASONING_EFFORT_LABELS[f]}</option>)}
             </NativeSelect></label></>}
-          {preview.reading.state === "ready" ? <p>{preview.detail?.markSchedule && "Hors repérage · "}{preview.reading.summary} {keyCeilingCents
-            ? `Plafond de cette demande · ${formatAiCeiling(keyCeilingCents * TAKEOFF_NANO_USD_PER_CENT)}.`
-            : viaKey ? "Plafond de cette demande · celui de votre clé API OpenAI."
-            : `Budget réservé · ${preview.reading.budgetTokens.toLocaleString("fr-FR")} jetons.`}</p>
+          {preview.reading.state === "ready" ? <p>{preview.detail?.markSchedule && "Hors repérage - "}{preview.reading.summary} {keyCeilingCents
+            ? `Plafond de cette demande - ${formatAiCeiling(keyCeilingCents * TAKEOFF_NANO_USD_PER_CENT)}.`
+            : viaKey ? "Plafond de cette demande - celui de votre clé API OpenAI."
+            : `Budget réservé - ${preview.reading.budgetTokens.toLocaleString("fr-FR")} jetons.`}</p>
             : <p role="alert">{preview.reading.reason}</p>}
           {preview.running ? <p>{ALREADY_RUNNING}</p> : null}
         </> : !message ? <p role="status">Préparation du récapitulatif…</p> : null}
