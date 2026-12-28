@@ -32,7 +32,7 @@
 }
 .brief-clarification > svg { align-self: flex-start; }
 .brief-clarification > a { color: inherit; border-color: var(--warning-border); }
-.brief-clarification details[open] > summary { margin-bottom: var(--space-2); }
+.brief-decision-detail > button { color: inherit; width: fit-content; }
 .brief-choices { padding: calc(var(--space-4) + var(--space-1)) var(--decision-inset) calc(var(--space-2) + var(--space-1)); }
 .brief-choices h3 { font-weight: 600; font-size: var(--font-size-lg); letter-spacing: var(--tracking-section); }
 .brief-choices + .brief-choices { border-top: 1px solid var(--border-subtle); }

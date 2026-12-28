@@ -146,10 +146,9 @@ export function BriefDecisions({ review, projectId, current, remaining = [], pen
             <div className="min-w-0 flex-1">
               <strong className="text-sm">À clarifier</strong>
               <p className="mt-1 font-semibold text-foreground">{item.conflict}</p>
-              <details className="mt-1 text-sm">
-                <summary className="w-fit cursor-pointer">Voir ma réponse</summary>
+              <Disclosure className="brief-decision-detail" label="Voir ma réponse" contentClassName="border-0 py-2">
                 <DecisionReason item={item} projectId={projectId} showEffect={!manual} />
-              </details>
+              </Disclosure>
             </div>
             <Link prefetch={false} className={buttonVariants({ variant: "outline", size: "lg" })}
               href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: item.id })}>
@@ -169,10 +168,9 @@ export function BriefDecisions({ review, projectId, current, remaining = [], pen
               <li key={item.id} className="grid gap-1 py-2">
                 <strong>{labels[item.target]} - {saved ? ids.includes(item.id) ? "Retenu" : "Non retenu" : "En attente de validation"}</strong>
                 <p>{item.effect}</p>
-                <details>
-                  <summary className="w-fit cursor-pointer text-primary">Voir le motif</summary>
+                <Disclosure className="brief-decision-detail text-primary" label="Voir le motif" contentClassName="border-0 py-2">
                   <DecisionReason item={item} projectId={projectId} />
-                </details>
+                </Disclosure>
               </li>
             ))}
           </ul>

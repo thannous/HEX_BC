@@ -17,6 +17,22 @@ const props = { review, projectId, current: { mode: "filters" as const, text: "A
 afterEach(cleanup);
 
 describe("décisions du brief", () => {
+  it("unfolds a clarification and a saved reminder independently without changing the saved choice", () => {
+    const onSave = vi.fn();
+    render(<BriefDecisions {...props} review={{ ...review, accepted: [decisions[1].id] }} onSave={onSave} />);
+    fireEvent.click(screen.getByRole("button", { name: /1 proposition retenue/ }));
+    const answer = screen.getByRole("button", { name: "Voir ma réponse" });
+    const reminder = screen.getAllByRole("button", { name: "Voir le motif" })[1];
+    expect(answer).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(answer);
+    expect(screen.getByText(/Motif pour Étage/)).toBeVisible();
+    expect(reminder).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(reminder);
+    expect(screen.getByText(/Motif pour Tarif/)).toBeVisible();
+    expect(answer).toHaveAttribute("aria-expanded", "true");
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("groups optional reminders and only applies them on explicit confirmation", () => {
     const onSave = vi.fn();
     const quick = { ...review, items: review.items.slice(1) };
