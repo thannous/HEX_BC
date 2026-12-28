@@ -1,3 +1,4 @@
+import { manualSheets } from "./preparation-atelier";
 import type { ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
@@ -59,10 +60,10 @@ export function createAtelierPlanVisits() {
   };
 }
 
-export function atelierProofs(row: ItemTableResponseLine, planKey?: string): AtelierProof[] {
+export function atelierProofs(row: ItemTableResponseLine, planKey?: string, includeManual = false): AtelierProof[] {
   return row.readings.flatMap(({ answer, planKey: key }) => {
     if (!answer || (planKey && key !== planKey)) return [];
-    return [...new Set(answer.observations.map(({ page }) => page))].flatMap(page =>
+    return [...new Set([...answer.observations.map(({ page }) => page), ...(includeManual ? manualSheets(answer) : [])])].flatMap(page =>
       page === null ? [] : [{ itemId: row.itemId, answerId: answer.answerId, answerRevision: answer.revision, page }]);
   });
 }
@@ -140,13 +141,14 @@ export function createAtelierReviewNavigation({ projectId, lifetime, query, data
     if (!current() || ((assisted || (count !== onCount) || (onCount && !sameAnswer)) && !canLeavePlan())) return null;
     const row = count && countLine?.itemId === proof.itemId ? countLine : findLine(proof.itemId);
     const allowed = row && (count ? atelierCountProof(row, proof.answerId, proof.page)?.answerRevision === proof.answerRevision
-      : atelierProofs(row).some(target => target.answerId === proof.answerId &&
+      : atelierProofs(row, undefined, address.has("depuisPreparation")).some(target => target.answerId === proof.answerId &&
         target.answerRevision === proof.answerRevision && target.page === proof.page));
     if (!allowed) return null;
     if (currentProof(proof) && count === onCount) return visits.read();
     const repere = `${proof.answerId}:${proof.page}`;
     if (!workshop) move({ ligne: proof.itemId, repere }, true);
-    move({ ligne: proof.itemId, repere, lecture: proof.answerId, feuille: String(proof.page),
+    move({ ligne: proof.itemId, repere, ...(address.has("depuisPreparation") && { objetAtelier: null }),
+      lecture: proof.answerId, feuille: String(proof.page),
       preuve: null, surface: null, zoneDeduite: null, [ATELIER_COUNT_PARAM]: count ? "1" : null });
     return visits.read();
   }

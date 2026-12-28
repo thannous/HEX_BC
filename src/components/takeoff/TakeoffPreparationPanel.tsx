@@ -15,6 +15,7 @@ import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { PreparationPageEntry } from "@/components/takeoff/TakeoffPreparationFields";
+import { useDirectPreparation } from "./useDirectPreparation";
 import { useTakeoffPreparation } from "@/components/takeoff/useTakeoffPreparation";
 import { TakeoffPreparationProfiles } from "@/components/takeoff/TakeoffPreparationProfiles";
 import { TakeoffPreparationAssistance } from "@/components/takeoff/TakeoffPreparationAssistance";
@@ -175,7 +176,13 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
   const persistedRevision = saveState === "saved" && !record?.needsSave ? record?.revision : null;
   // Confirmed to be measured by hand only, without a subscription: a launch confirms it again, so it reads as not confirmed.
   const preparationConfirmed = Boolean(persistedRevision && record?.confirmedAt && !record.confirmedWithoutExecution);
-  const locked = disabled || confirming || renewing || triaging || Boolean(draft?.provenance && draft.provenance.plan_set_id !== planSetId);
+  const direct = useDirectPreparation({ projectId, planSetId, effective, record, confirmForHand, updateDraft, saveState,
+    enabled: Boolean(itemListOrder && planSetId && draft?.provenance?.plan_set_id === planSetId &&
+      !briefConfirmation && !isRelaunch && !launchWaiting && !launchRecovery),
+    previousChoice: Object.keys(planChoices).find(id => planChoices[id]),
+    refreshKey: `${record?.revision}:${record?.confirmedAt}:${handConfirmations}`, onBusyChange });
+  const [reviewedLaunch, setReviewedLaunch] = useState(false);
+  const locked = disabled || direct.busy || confirming || renewing || triaging || Boolean(draft?.provenance && draft.provenance.plan_set_id !== planSetId);
   const hasDraft = draft !== null;
   const saveUnlessPagesRefused = useCallback(async () => {
     const notice = refusedPagesNotice.current;
@@ -192,9 +199,12 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
 
   const choosePlans = planChoice === "required";
   const availablePlans = useMemo(() => effective?.sources.filter((source) => source.active && source.kind === "plan") ?? [], [effective]);
+  // The card proposes one plan for the optional reading until the member makes
+  // a selection in the full plan table. Never replace that explicit selection.
+  const suggested = !Object.keys(planChoices).length && direct.access?.selected.document_id;
   const chosen = useMemo(() => availablePlans.map((plan) => plan.document_id)
     .filter((id) => !relaunchPlans || relaunchPlans.currentIds.includes(id))
-    .filter((id) => planChoices[id] ?? relaunchPlans?.defaultIds.includes(id) ?? false), [availablePlans, planChoices, relaunchPlans]);
+    .filter((id) => planChoices[id] ?? relaunchPlans?.defaultIds.includes(id) ?? (id === suggested)), [availablePlans, planChoices, relaunchPlans, suggested]);
   const emptyChoice = choosePlans && !chosen.length;
   const offeredBriefPlans = briefConfirmation?.plans;
   const launchSources = useMemo(() => {
@@ -251,7 +261,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
   useEffect(() => {
     refusedPagesNotice.current = refusedPagesKey ? `${refusedPagesKey.split("\n")[0]} Corrigez ou videz ce champ pour continuer.` : null;
   }, [refusedPagesKey]);
-  const canLaunch = Boolean(readiness?.can_launch && refusedPages.length === 0 && !needsAnalysisDestination
+  const canLaunch = Boolean((!direct.access || reviewedLaunch) && readiness?.can_launch && refusedPages.length === 0 && !needsAnalysisDestination
     && !locked && !launchDisabled && !emptyChoice && !planCountInvalid
     && saveState !== "error" && !stale && paymentReady && !ceiling.needsConfirmation && !itemListMissing && !itemListUnsettled);
   // « Confirmer sans lancer » (to measure by hand): the plans and answers the launch needs, without its payment, list or
@@ -381,6 +391,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
     <p className="text-sm text-muted-foreground">{error ?? "Chargement de la préparation…"}</p>
     {error && <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>Réessayer le chargement</Button>}
   </div>;
+  if (direct.pending) return <p role="status" className="py-4 text-sm text-muted-foreground">Lecture des plans disponibles…</p>;
   const displayedSources = launchSources ?? effective.sources;
   const reviewedAt = briefConfirmation ? briefConfirmation.reviewedAt : record?.briefUpdatedAt;
   const selectedPlanCount = displayedSources.filter((source) => source.active && source.kind === "plan").length;
@@ -432,7 +443,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
   const launchLabel = renewing ? "Nouvelle préparation…" : confirming ? "Lancement…"
     : isRelaunch ? `Relancer ${chosen.length} plan${chosen.length > 1 ? "s" : ""}${!paymentReady || stale || !payment.value.source
       ? "" : keyPayment ? " avec ma clé API" : " avec mon forfait"}`
-    : "Lancer le métré";
+    : direct.access ? "Lancer la lecture IA" : "Lancer le métré";
   const launchButton = <Button type="button" disabled={!canLaunch} onClick={() => void launch()}>{launchLabel}</Button>;
   const relaunchWithoutCopy = relaunchPlans?.withoutCopy.length ? <Alert variant="warning"><AlertDescription>
     <TakeoffReasonText message={describeTakeoffRelaunchChoice({ withoutCopy: relaunchPlans.withoutCopy, remaining: [] })} />
@@ -466,6 +477,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
     : (!briefNotice || (payment.ready && (!paymentReady || !payment.hasExplicitSelection))) && briefPayer);
   const recovery = launchDisabled ? launchRecovery : null;
   return <TakeoffPreparationPage projectId={projectId} draft={draft} sources={displayedSources} availableSources={availableSources}
+    direct={direct.access ? { ...direct.access, reviewedLaunch, setReviewedLaunch, itemListReading: itemListUnsettled } : undefined}
     onChange={updatePreparationDraft} locked={locked} orderedQuestionIds={orderedQuestionIds}
     savedAreas={record?.revision ? record.draft.scope.plan_areas ?? [] : []}
     saveState={saveState === "saved" && !persistedRevision ? "pending" : saveState} briefPlans={briefConfirmation?.plans}
@@ -474,7 +486,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
     planChoice={choosePlans ? { relaunch: isRelaunch, states: relaunchPlans?.states, planIds: availablePlans.map((plan) => plan.document_id), chosen, describe: describeRelaunchPlan,
       unavailable: (id) => Boolean(relaunchPlans && !relaunchPlans.currentIds.includes(id)),
       onChoose: (ids, checked) => {
-        setPlanChoices(current => ({ ...current, ...Object.fromEntries(ids.map(id => [id, checked])) }));
+        setPlanChoices(current => ({ ...(suggested && { [suggested]: true }), ...current,
+          ...Object.fromEntries(ids.map(id => [id, checked])) }));
         updateDraft(reopenSourceConfirmation);
       },
       restoreChoices: () => { setPlanChoices(planChoices); updateDraft(reopenSourceConfirmation); },

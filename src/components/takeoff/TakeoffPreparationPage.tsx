@@ -57,6 +57,9 @@ import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "@/lib/takeoff/preparation-from-
 import type { PreparationItemList } from "@/lib/takeoff/preparation-item-list-server";
 import { dimensionSpan, formatDenominator } from "@/lib/takeoff/vectors/scale";
 
+import { DirectPreparation } from "./DirectPreparation";
+import type { DirectPreparation as DirectAccess } from "./useDirectPreparation";
+import { preparationObjective } from "./preparation-objective";
 import "./takeoff-preparation-page.css";
 
 /** Where a missing piece is set: the launch list leads there, opening the step and the settings that hold it. */
@@ -74,7 +77,6 @@ const OPERATIONS: Record<TakeoffSpecificObjective, { label: string; note: string
   compare_dpgf: { label: "Comparer les quantités à la DPGF", note: TAKEOFF_OBJECTIVE_DETAILS.compare_dpgf },
   prepare_purchase: { label: "Préparer les quantités d'achat", note: TAKEOFF_OBJECTIVE_DETAILS.prepare_purchase },
 };
-const MEASUREMENT_UNITS: Partial<Record<TakeoffSpecificObjective, string>> = { count: "u", measure_length: "m", measure_area: "m²" };
 const SHORT_MEASURES: Partial<Record<string, string>> = {
   count: "comptages", measure_length: "longueurs", measure_area: "surfaces", extract_quantities: "quantités écrites",
   compare_dpgf: "comparaison à la DPGF", prepare_purchase: "quantités d'achat",
@@ -150,6 +152,7 @@ export type TakeoffPreparationPageProps = {
   documentControls?: ReactNode;
   /** The plans to read are chosen one by one (a request read plan by plan, a relaunch). */
   planChoice?: PreparationPlanChoice;
+  direct?: DirectAccess & { reviewedLaunch: boolean; setReviewedLaunch: (reviewed: boolean) => void; itemListReading: boolean };
   /** What stops the launch on the current draft. */
   blockers: TakeoffPreparationIssue[];
   extraMissing: TakeoffPageMissing[];
@@ -222,7 +225,7 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
 /** Each editor stays mounted as the steps and the recap share the same fields. */
 export function TakeoffPreparationPage({
   projectId, draft, sources, availableSources, onChange, locked, orderedQuestionIds, saveState, savedAreas = [], unsaved = false,
-  onSaveNow, briefPlans, documentControls, planChoice, blockers, extraMissing, pageEntries, onPageEntry, launchDisabled, paymentReady, ceilingConfirmation, plansNotices,
+  onSaveNow, direct, briefPlans, documentControls, planChoice, blockers, extraMissing, pageEntries, onPageEntry, launchDisabled, paymentReady, ceilingConfirmation, plansNotices,
   documentFraming, assistance, profiles, triage, triageDisabled, aiSettings, newAnalysis, beforeLaunch, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
 }: TakeoffPreparationPageProps) {
   const id = useId();
@@ -232,6 +235,8 @@ export function TakeoffPreparationPage({
     triage: `${id}-triage`, conventions: `${id}-conventions`, launch: `${id}-launch`, postes: `${id}-postes`,
   } satisfies Record<TakeoffPageTarget, string>;
   const [address] = useState(requestedStep);
+  const [details, setDetails] = useState(Boolean(address));
+  const home = direct && !details;
   const fromBrief = address === "perimetre";
   const requested = fromBrief ? "scope" : address;
   // A métré already launched that waits on its list: the step that sets it is shown from the start.
@@ -299,6 +304,7 @@ export function TakeoffPreparationPage({
   const [seenRefusals, setSeenRefusals] = useState(refusals);
   if (refusals !== seenRefusals) {
     setSeenRefusals(refusals);
+    setDetails(true);
     setStep("plans");
     setFocus((previous) => ({ id: ids.plans, count: (previous?.count ?? 0) + 1 }));
   }
@@ -313,6 +319,7 @@ export function TakeoffPreparationPage({
   const pageId = (documentId: string) => `${ids.pages}-${encodeURIComponent(documentId)}`;
   const [focusPlan, setFocusPlan] = useState<{ id: string }>();
   function goTo(target: TakeoffPageTarget, documentId?: string) {
+    setDetails(true);
     const holder = STEP_OF[target];
     if (holder === "quantities") setDetailsVisited(true);
     setStep(holder);
@@ -342,27 +349,7 @@ export function TakeoffPreparationPage({
   }
   const goToPlace = (place: TakeoffAssistancePlace) => goTo(ASSISTANCE_TARGETS[place]);
 
-  function chooseObjective(objective: TakeoffObjective) {
-    const next = changeTakeoffObjective(draft, objective);
-    const conventions = next.conventions;
-    if (objective === "estimate") delete conventions.unit_mode;
-    if (objective && objective !== "measure_all" && objective !== "estimate") {
-      const geometry = getTakeoffObjectives(objective).some((value) => value === "measure_length" || value === "measure_area");
-      conventions.uncertainty_policy = draft.conventions.uncertainty_policy ?? "report_missing";
-      if (!Array.isArray(objective)) {
-        const unit = MEASUREMENT_UNITS[objective];
-        conventions.unit = unit ?? null;
-        if (!unit) conventions.unit_mode = "per_item";
-      }
-      if (!geometry) {
-        conventions.measurement_basis = "documented";
-        conventions.calibration = null;
-      } else if (conventions.measurement_basis === "unknown" || conventions.measurement_basis === "documented") {
-        conventions.measurement_basis = "documentary_evidence";
-      }
-    }
-    onChange(next);
-  }
+  const chooseObjective = (objective: TakeoffObjective) => onChange(preparationObjective(draft, objective));
   function toggleObjective(value: TakeoffSpecificObjective, checked: boolean) {
     const base: readonly string[] = draft.objective === "measure_all" ? TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES : estimate ? [] : objectives;
     const next = TAKEOFF_SPECIFIC_OBJECTIVES.filter((candidate) => candidate === value ? checked : base.includes(candidate));
@@ -937,13 +924,14 @@ export function TakeoffPreparationPage({
           onEdit={goTo} onExpand={setExpanded} assistance={assistance(goToPlace)} beforeLaunch={beforeLaunch}
           action={running ? <Badge variant="info" size="md">Métré en cours</Badge> : launch.button}
           locked={locked || Boolean(ceilingConfirmation?.invalid) || (itemListExpected && itemList === undefined)}
-          confirmed={!ceilingConfirmation && !method.needsConfirmation && isPreparationConfirmed(draft, retainedIds)}
+          confirmed={(!direct || direct.reviewedLaunch) && !ceilingConfirmation && !method.needsConfirmation && isPreparationConfirmed(draft, retainedIds)}
           onConfirm={(confirmed) => {
+            direct?.setReviewedLaunch(confirmed);
             if (confirmed) ceilingConfirmation?.confirm();
             onChange(confirmPreparation(
               confirmed && method.method ? { ...draft, measurement_method: method.method } : draft, retainedIds, confirmed));
           }} />
-        {reviewing && launch.byHand}
+        {reviewing && !direct && launch.byHand}
       </section>
       {reviewing ? newAnalysis && advanced("launch", newAnalysis) : foot(step)}
     </>;
@@ -1002,7 +990,7 @@ export function TakeoffPreparationPage({
   const saveStatus = <SaveStatus saveState={saveState} unsaved={unsaved} onSaveNow={onSaveNow} locked={locked} />;
   return <div className="takeoff-prep" data-save-state={saveState}>
     {headerSlot ? createPortal(saveStatus, headerSlot) : <div className="takeoff-prep-save-row">{saveStatus}</div>}
-    <div className="takeoff-prep-card">
+    <div id={`${id}-direct`} tabIndex={-1} className={home ? "takeoff-direct-home" : "takeoff-prep-card"}>
       {/* A launch that waits can be canceled from beside why it waits: the options then launch again. */}
       <div className={heldCancel ? "takeoff-prep-held-row" : undefined}>
         <div role="status">{held && <p className="takeoff-prep-sign-line takeoff-prep-held">
@@ -1017,6 +1005,26 @@ export function TakeoffPreparationPage({
           const plan_areas = drawing.area ? areas.map(previous => previous.id === area.id ? area : previous) : [...areas, area];
           onChange(changePlanAreas(draft, plan_areas));
         }} />}
+      {home && <>
+        {plansNotices}
+        {launch.errors}
+        <DirectPreparation projectId={projectId} draft={draft} access={direct} itemList={itemList} onChange={onChange}
+          locked={locked} saveState={saveState} pageEntries={pageEntries} replacesCalibration={replacesCalibration}
+          details={goTo} issueTarget={direct.issue ? targetOf(direct.issue) : "plans"}
+          scales={reviewPages.get(direct.selected.document_id)?.length ?? 0} points={openPoints}
+          filterLabel={scopeFilters === "Tous les ouvrages des plans retenus" ? "" : scopeFilters}
+          readingLabel={retainedPlans.length === 1 ? describePlanSource(retainedPlans[0], scope)
+            : plural(retainedPlans.length, "plan retenu", "plans retenus")} />
+      </>}
+      <div hidden={Boolean(home)}>
+      {direct && <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+        <Button type="button" variant="outline" disabled={locked} onClick={() => {
+          setStep("plans");
+          setDetails(false);
+          moveFocus(`${id}-direct`);
+        }}>Retour à la préparation</Button>
+        <span className="text-sm text-muted-foreground">{reviewing ? "Lecture IA · Vérification avant lancement" : "Préparation détaillée"}</span>
+      </div>}
       <div className="takeoff-prep-progress">
       <Steps mode="select" navigation className="takeoff-prep-nav" label="Étapes de préparation du métré"
         steps={steps} onSelect={(next) => goToStep(next as TakeoffPageStep)} />
@@ -1024,6 +1032,7 @@ export function TakeoffPreparationPage({
       <section aria-label={`${shownSteps.indexOf(step) + 1}. ${STEP_TITLES[step]}`} className="mt-2">
         <div className="takeoff-prep-step">{currentStep()}</div>
       </section>
+      </div>
     </div>
   </div>;
 }
