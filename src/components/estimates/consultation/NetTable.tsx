@@ -317,7 +317,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
           </Button>
         </div>
       </div>
-      {!deal && !book.admin && <p className="px-4 pb-3">Seul un responsable peut valider les références.</p>}
+      {!deal && !book.admin && <p className="px-4 pb-4">Seul un responsable peut valider les références.</p>}
       {edit && <OfferDialog {...props} {...edit} close={() => open(undefined)} />}
     </section>
   );
