@@ -135,7 +135,7 @@ armyTest("CAT04 a new article takes the company's reference format, and an exist
   // No family yet: the automatic number is the only proposal.
   await expect(dialog.getByText("ART-000002", { exact: true })).toBeVisible();
   await dialog.getByLabel("Désignation *", { exact: true }).fill("Tube multicouche");
-  await expect(dialog.getByText(/renseignez la dimension et l'épaisseur/)).toBeVisible();
+  await expect(dialog.getByText(/renseignez la dimension et l’épaisseur/)).toBeVisible();
   await dialog.getByText(/Détails techniques/).click();
   await dialog.getByLabel("Dimensions", { exact: true }).fill("16x2");
   await expect(dialog.getByText("TUB-MEC-D16-E2", { exact: true })).toBeVisible();
