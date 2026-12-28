@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, Check, ChevronRight, Layers, ScanLine } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -8,6 +9,7 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { HAND_ANALYSIS_REFUSALS } from "@/lib/takeoff/hand-analysis-contracts";
 import { formatPageSelection } from "@/lib/takeoff/page-selection";
 import { canDrawPlan, changePlanScope, planScopeChoice } from "@/lib/takeoff/plan-scope";
+import { measurementPages } from "@/lib/takeoff/scope-restrictions";
 import { plural } from "@/lib/text/plural";
 import { planLabel } from "./preparation-plan-list";
 import { DirectItemList, DirectReading } from "./DirectPreparationSheets";
@@ -18,16 +20,20 @@ import styles from "./DirectPreparation.module.css";
 type Props = Pick<TakeoffPreparationPageProps, "draft" | "itemList" | "projectId" | "onChange" | "locked" | "saveState" | "pageEntries"> & {
   access: NonNullable<TakeoffPreparationPageProps["direct"]>;
   details: (target: TakeoffPageTarget, id?: string) => void; issueTarget: TakeoffPageTarget;
+  draw: (page: number) => void;
   replacesCalibration: (id: string, page: number) => boolean;
   filterLabel: string; readingLabel: string; points: number; scales: number;
 };
 
-export function DirectPreparation({ projectId, draft, access, itemList, onChange, locked, details, replacesCalibration,
+export function DirectPreparation({ projectId, draft, access, itemList, onChange, locked, details, draw, replacesCalibration,
   saveState, pageEntries, issueTarget, filterLabel, readingLabel, points, scales }: Props) {
   const { choices, selected, resume, confirm, busy, error, issue, unavailable } = access;
   const { scope } = draft;
+  const router = useRouter();
   const id = selected.document_id;
   const areas = scope.plan_areas?.filter(area => area.document_id === id) ?? [];
+  const pages = measurementPages(selected);
+  const page = pages.includes(access.page) ? access.page : areas.find(area => pages.includes(area.page))?.page ?? pages[0];
   const scopeChoice = planScopeChoice(selected, scope);
   const scopeId = useId();
   const [sheet, show] = useState<"items" | "ai" | null>(null);
@@ -43,7 +49,7 @@ export function DirectPreparation({ projectId, draft, access, itemList, onChange
   const labels = choices.map(planLabel);
   const name = planLabel(selected);
   const canDraw = canDrawPlan(selected);
-  const pageSummary = selected.pages.length ? `Pages retenues · ${formatPageSelection(selected.pages)}` : "";
+  const pageSummary = selected.pages.length > 1 ? `Pages retenues · ${formatPageSelection(selected.pages)}` : "";
   const context = [scope.instruction?.text, filterLabel, pageSummary,
     ...areas.map(area => `${area.mode === "exclude" ? "Exclure" : "Mesurer"} ${area.label} (p. ${area.page})`)].filter(Boolean);
   return <>
@@ -59,7 +65,7 @@ export function DirectPreparation({ projectId, draft, access, itemList, onChange
       </button>
     </div>
     <div className={styles.board}>
-      <DirectPlanPreview key={`${id}:${selected.source_version}`} projectId={projectId} plan={selected} areas={areas}
+      <DirectPlanPreview page={page} select={access.selectPage} key={`${id}:${selected.source_version}`} projectId={projectId} plan={selected} areas={areas}
         replacesCalibration={replacesCalibration} details={() => go("scale")} />
       <section className={styles.sidebar} aria-label="Préparation par plan">
         <fieldset disabled={locked} className="min-w-0">
@@ -88,10 +94,10 @@ export function DirectPreparation({ projectId, draft, access, itemList, onChange
           </div>
           <NativeSelect id={scopeId} size="lg" disabled={locked || resume || !canDraw} value={scopeChoice} onChange={event => {
             const zone = event.target.value === "zone";
-            onChange(changePlanScope(draft, id, zone ? "zone" : "whole"));
-            if (zone && !selected.saved_plan_areas?.length) go("scope");
+            if (zone && !selected.saved_plan_areas?.length) draw(page);
+            else onChange(changePlanScope(draft, id, zone ? "zone" : "whole"));
           }}>
-            <option value="whole">{selected.pages.length ? "Pages retenues en entier" : "Plan entier"}</option>
+            <option value="whole">{selected.pages.length ? selected.pages.length === 1 ? `Page ${selected.pages[0]} en entier` : "Pages retenues en entier" : "Plan entier"}</option>
             {canDraw && <option value="zone">{areas.length ? "Zones et exclusions" : selected.saved_plan_areas?.length
               ? "Rétablir les tracés" : "Délimiter une zone sur le plan"}</option>}
           </NativeSelect>
@@ -106,7 +112,7 @@ export function DirectPreparation({ projectId, draft, access, itemList, onChange
             onClick={() => refused ? go("pages", refused) : noList ? show("items") : go(issueTarget, issue?.source_document_id ?? undefined)}>
             {noList && !refused ? "Choisir la liste des postes" : "Vérifier la préparation"} <ArrowRight aria-hidden />
           </Button> : <Button type="button" disabled={locked || pending || Boolean(stop)} loading={busy} size="xl"
-            onClick={() => void access.enter()} className="h-auto min-h-12 w-full whitespace-normal py-2">
+            onClick={() => { access.setReviewedLaunch(false); void access.enter(page, href => router.push(href)); }} className={`${styles.primary} h-auto min-h-12 w-full whitespace-normal py-2`}>
             {busy ? "Ouverture de l’atelier…" : resume ? "Reprendre dans l’atelier" : confirm ? "Confirmer et ouvrir l’atelier" : "Ouvrir l’atelier"}
             {!busy && <ArrowRight aria-hidden />}
           </Button>}

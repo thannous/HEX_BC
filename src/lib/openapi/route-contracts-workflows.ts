@@ -768,7 +768,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient), drapeau TAKEOFF_HAND_ANALYSIS_ENABLED allumé pour l’entreprise. En une commande : une analyse « à la main » de la copie courante du plan, scellée par l’empreinte de ses octets calculée par le serveur, avec une réponse à mesurer à la main par poste de la liste courante. Aucun moteur, jeton, coût ni budget. Rejouable par clé d’intention.",
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
-    body: { schema: handAnalysisRequestSchema, description: "Clé d’intention, copie du plan, pages nommées par la confirmation (nul pour le plan entier)." },
+    body: { schema: handAnalysisRequestSchema, description: "Clé d’intention, copie du plan, pages confirmées (nul pour le plan entier) et révision de préparation si connue." },
     success: [{ status: "200", description: "L’analyse ouverte, l’identité du plan, le nombre de postes et si la demande est rejouée.", schema: {
       schemaName: "ApiTakeoffHandAnalysisResponse", schema: z.object({ ok: z.literal(true), data: handAnalysisResultSchema }), io: "output",
     } }],

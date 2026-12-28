@@ -13,16 +13,15 @@ import { planLabel, planScale } from "./preparation-plan-list";
 import { TakeoffPlanChooserPreview } from "./TakeoffPlanChooserPreview";
 import styles from "./DirectPreparation.module.css";
 
-export function DirectPlanPreview({ projectId, plan, areas, replacesCalibration, details }: {
+export function DirectPlanPreview({ projectId, plan, areas, replacesCalibration, page, select, details }: {
   projectId: string; plan: TakeoffPreparationSource; areas: TakeoffPlanArea[];
+  page: number; select: (page: number) => void;
   replacesCalibration: (id: string, page: number) => boolean; details: () => void;
 }) {
   const { title, level, number } = planLabel(plan);
   const documentId = plan.document_id;
   const [url, setUrl] = useState<string | null>();
-  const [chosenPage, select] = useState<number>();
   const pages = measurementPages(plan);
-  const page = chosenPage && pages.includes(chosenPage) ? chosenPage : areas.find(area => pages.includes(area.page))?.page ?? pages[0];
   const index = pages.indexOf(page);
   const count = planReviewCount(plan);
   const scale = planScale(plan, page, { replacesCalibration });
@@ -39,7 +38,7 @@ export function DirectPlanPreview({ projectId, plan, areas, replacesCalibration,
     <div className={styles.toolbar}>
       <div className="min-w-0">
         <h3 className="text-base font-semibold tracking-tight wrap-anywhere">{title}</h3>
-        <span className="typo-data text-xs text-muted-foreground">{[number, level].filter(Boolean).join(" · ")}</span>
+        <span className="typo-data text-xs text-muted-foreground">{[number, level && !title.includes(level) && level].filter(Boolean).join(" · ")}</span>
       </div>
       <Dialog>
         <DialogTrigger render={<Button type="button" variant="outline" size="sm" disabled={!url} />}>

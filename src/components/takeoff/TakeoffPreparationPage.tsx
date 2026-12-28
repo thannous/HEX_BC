@@ -57,6 +57,8 @@ import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "@/lib/takeoff/preparation-from-
 import type { PreparationItemList } from "@/lib/takeoff/preparation-item-list-server";
 import { dimensionSpan, formatDenominator } from "@/lib/takeoff/vectors/scale";
 
+import directStyles from "./DirectPreparation.module.css";
+import { planLabel } from "./preparation-plan-list";
 import { DirectPreparation } from "./DirectPreparation";
 import type { DirectPreparation as DirectAccess } from "./useDirectPreparation";
 import { preparationObjective } from "./preparation-objective";
@@ -236,6 +238,8 @@ export function TakeoffPreparationPage({
   } satisfies Record<TakeoffPageTarget, string>;
   const [address] = useState(requestedStep);
   const [details, setDetails] = useState(Boolean(address));
+  const [section, setSection] = useState<"scope" | "scale" | "questions" | "postes">();
+  const only = direct && details ? section : undefined;
   const home = direct && !details;
   const fromBrief = address === "perimetre";
   const requested = fromBrief ? "scope" : address;
@@ -304,6 +308,7 @@ export function TakeoffPreparationPage({
   const [seenRefusals, setSeenRefusals] = useState(refusals);
   if (refusals !== seenRefusals) {
     setSeenRefusals(refusals);
+    setSection(undefined);
     setDetails(true);
     setStep("plans");
     setFocus((previous) => ({ id: ids.plans, count: (previous?.count ?? 0) + 1 }));
@@ -319,6 +324,7 @@ export function TakeoffPreparationPage({
   const pageId = (documentId: string) => `${ids.pages}-${encodeURIComponent(documentId)}`;
   const [focusPlan, setFocusPlan] = useState<{ id: string }>();
   function goTo(target: TakeoffPageTarget, documentId?: string) {
+    setSection(home && (target === "scope" || target === "scale" || target === "questions" || target === "postes") ? target : undefined);
     setDetails(true);
     const holder = STEP_OF[target];
     if (holder === "quantities") setDetailsVisited(true);
@@ -364,7 +370,10 @@ export function TakeoffPreparationPage({
 
   const retained = sources.filter((source) => source.active);
   const retainedIds = new Set(retained.map((source) => source.document_id));
-  const retainedPlans = retained.filter((source) => source.kind === "plan");
+  const launchPlans = retained.filter((source) => source.kind === "plan");
+  // A plan card and a multi-plan reading can legitimately name different plans.
+  const manual = direct && (home || only === "scope" || only === "scale") ? direct.selected : null;
+  const retainedPlans = manual ? [manual] : launchPlans;
   const measurePlans = retainedPlans.filter(plan => measurementPages(plan).length > 0);
   const [multipleScales, setMultipleScales] = useState("[]");
   const [hints, setHints] = useState<Map<string, PageHint>>(() => new Map());
@@ -574,7 +583,7 @@ export function TakeoffPreparationPage({
           </div>
           <ScopeFilterFields scope={scope} onChange={changeScope} />
           <TakeoffPlanAreas projectId={projectId} openOnMount={fromBrief} instruction={scope.instruction}
-            plans={drawable} sources={sources}
+            plans={drawable} sources={manual ? retainedPlans : sources}
             areas={scope.plan_areas ?? []} disabled={locked}
             onChange={(plan_areas) => onChange(changePlanAreas(draft, plan_areas))} />
         </fieldset>
@@ -669,7 +678,7 @@ export function TakeoffPreparationPage({
   const scaleFields = <fieldset id={ids.scale} tabIndex={-1} disabled={locked} className="takeoff-prep-scale">
     <legend className="sr-only">Échelles des plans</legend>
     <BatchSheetScales
-      projectId={projectId} sources={scalePlans} retainedSources={retained} areas={selectedAreas} target={scaleTarget}
+      projectId={projectId} sources={scalePlans} retainedSources={manual ? retainedPlans : retained} areas={selectedAreas} target={scaleTarget}
       onWarning={setScaleWarning} onMultipleScales={setMultipleScales} calibration={calibrated ? pointedScale : undefined}
       replacesCalibration={replacesCalibration} onCalibrate={applyCalibration}
       onApply={retainSheetScales} onRetainZones={retainViews} onRemoveZones={removeViews} />
@@ -776,11 +785,11 @@ export function TakeoffPreparationPage({
       : saveState !== "saved" ? "Enregistrement du périmètre…" : null);
     return <>
       {body(<>
-        {heading("postes", method.offered ? "Méthode de métré" : "Postes à mesurer")}
+        {heading("postes", only === "postes" ? "Postes de l’affaire" : method.offered ? "Méthode de métré" : "Postes à mesurer")}
         {/* A métré already launched waits on this list: launchDisabled leaves it usable, only the launch is held. */}
         {itemList ? edits(<TakeoffPreparationItemList projectId={projectId} state={itemList}
-          automatic={method.automatic}
-          onChoose={method.offered ? (automatic) => onChange({ ...draft,
+          automatic={only !== "postes" && method.automatic}
+          onChoose={only !== "postes" && method.offered ? (automatic) => onChange({ ...draft,
             measurement_method: { kind: automatic ? "automatic" : "item_list", list_revision: itemList.revision },
             conventions: { ...draft.conventions, confirmed: false },
           }) : undefined}
@@ -871,7 +880,7 @@ export function TakeoffPreparationPage({
         </li>)}</ul> },
     quantities: { term: "Quantités", icon: ListChecks, value: `${measureSummary}${perItem ? ", dans l'unité de chaque ouvrage"
       : draft.conventions.unit ? ` - ${draft.conventions.unit}` : ""}`, editor: quantitiesStep() },
-    scale: hasGeometry || mode === "measure_all" ? { term: "Échelle", icon: Ruler, ...scale, editor: scaleFields } : null,
+    scale: only === "scale" || hasGeometry || mode === "measure_all" ? { term: "Échelle", icon: Ruler, ...scale, editor: scaleFields } : null,
     conventions: { term: "Si incertain", icon: CircleHelp, value: estimatesAllowed ? "Estimée, avec son hypothèse à vérifier"
       : "Signalée pour vérification, sans chiffre" },
     purchase: purchaseFields ? { term: "Achats", icon: ShoppingCart,
@@ -896,7 +905,7 @@ export function TakeoffPreparationPage({
     return <>
       {/* The current step already shows this title: kept for the focus and for assistive technologies. */}
       {reviewing && <h3 id={ids.launch} tabIndex={-1} className="sr-only">Vérifier et lancer</h3>}
-      {renderDecisions()}
+      {!only && renderDecisions()}
       {launch.errors}
       {reviewing && <>
         {scaleAlert && <div className="flex flex-wrap items-center gap-2 text-sm text-warning" role="status">
@@ -920,7 +929,7 @@ export function TakeoffPreparationPage({
           {launch.notices}
           {launch.recovery}
         </>}
-        <TakeoffPreparationRecap id={`${id}-recap`} rows={recap} step={step} expanded={expanded}
+        <TakeoffPreparationRecap only={only} id={`${id}-recap`} rows={recap} step={step} expanded={expanded}
           onEdit={goTo} onExpand={setExpanded} assistance={assistance(goToPlace)} beforeLaunch={beforeLaunch}
           action={running ? <Badge variant="info" size="md">Métré en cours</Badge> : launch.button}
           locked={locked || Boolean(ceilingConfirmation?.invalid) || (itemListExpected && itemList === undefined)}
@@ -931,9 +940,9 @@ export function TakeoffPreparationPage({
             onChange(confirmPreparation(
               confirmed && method.method ? { ...draft, measurement_method: method.method } : draft, retainedIds, confirmed));
           }} />
-        {reviewing && !direct && launch.byHand}
+        {reviewing && launch.byHand}
       </section>
-      {reviewing ? newAnalysis && advanced("launch", newAnalysis) : foot(step)}
+      {reviewing ? newAnalysis && advanced("launch", newAnalysis) : !only && foot(step)}
     </>;
   }
 
@@ -990,7 +999,7 @@ export function TakeoffPreparationPage({
   const saveStatus = <SaveStatus saveState={saveState} unsaved={unsaved} onSaveNow={onSaveNow} locked={locked} />;
   return <div className="takeoff-prep" data-save-state={saveState}>
     {headerSlot ? createPortal(saveStatus, headerSlot) : <div className="takeoff-prep-save-row">{saveStatus}</div>}
-    <div id={`${id}-direct`} tabIndex={-1} className={home ? "takeoff-direct-home" : "takeoff-prep-card"}>
+    <div id={`${id}-direct`} tabIndex={-1} className={home ? directStyles.home : "takeoff-prep-card"}>
       {/* A launch that waits can be canceled from beside why it waits: the options then launch again. */}
       <div className={heldCancel ? "takeoff-prep-held-row" : undefined}>
         <div role="status">{held && <p className="takeoff-prep-sign-line takeoff-prep-held">
@@ -1010,26 +1019,35 @@ export function TakeoffPreparationPage({
         {launch.errors}
         <DirectPreparation projectId={projectId} draft={draft} access={direct} itemList={itemList} onChange={onChange}
           locked={locked} saveState={saveState} pageEntries={pageEntries} replacesCalibration={replacesCalibration}
+          draw={page => {
+            if (canAdd && canOutlinePage(direct.selected, page)) setDrawing({ area: null, document_id: direct.selected.document_id, page });
+            else goTo("scope");
+          }}
           details={goTo} issueTarget={direct.issue ? targetOf(direct.issue) : "plans"}
           scales={reviewPages.get(direct.selected.document_id)?.length ?? 0} points={openPoints}
           filterLabel={scopeFilters === "Tous les ouvrages des plans retenus" ? "" : scopeFilters}
-          readingLabel={retainedPlans.length === 1 ? describePlanSource(retainedPlans[0], scope)
-            : plural(retainedPlans.length, "plan retenu", "plans retenus")} />
+          readingLabel={launchPlans.length === 1 ? [
+            planLabel(launchPlans[0]).level || planLabel(launchPlans[0]).title,
+            launchPlans[0].pages.length ? `Pages · ${formatPageSelection(launchPlans[0].pages)}` : "Toutes les pages",
+            scope.plan_areas?.some(area => area.document_id === launchPlans[0].document_id) ? "Zones et exclusions" : "",
+          ].filter(Boolean).join(" · ") : plural(launchPlans.length, "plan retenu", "plans retenus")} />
       </>}
       <div hidden={Boolean(home)}>
       {direct && <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
         <Button type="button" variant="outline" disabled={locked} onClick={() => {
           setStep("plans");
+          setSection(undefined);
           setDetails(false);
+          direct.setReviewedLaunch(false);
           moveFocus(`${id}-direct`);
         }}>Retour à la préparation</Button>
-        <span className="text-sm text-muted-foreground">{reviewing ? "Lecture IA · Vérification avant lancement" : "Préparation détaillée"}</span>
+        <span className="text-sm text-muted-foreground">{only && manual ? manual.document_name : reviewing ? "Lecture IA · Vérification avant lancement" : "Préparation détaillée"}</span>
       </div>}
-      <div className="takeoff-prep-progress">
+      <div hidden={Boolean(only)} className="takeoff-prep-progress">
       <Steps mode="select" navigation className="takeoff-prep-nav" label="Étapes de préparation du métré"
         steps={steps} onSelect={(next) => goToStep(next as TakeoffPageStep)} />
       </div>
-      <section aria-label={`${shownSteps.indexOf(step) + 1}. ${STEP_TITLES[step]}`} className="mt-2">
+      <section aria-label={only ? undefined : `${shownSteps.indexOf(step) + 1}. ${STEP_TITLES[step]}`} className="mt-2">
         <div className="takeoff-prep-step">{currentStep()}</div>
       </section>
       </div>

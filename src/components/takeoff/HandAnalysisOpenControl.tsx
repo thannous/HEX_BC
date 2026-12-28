@@ -49,9 +49,10 @@ export function useHandAnalysisPlans(projectId: string, enabled = true, refreshK
   return { offered: read?.offered ?? false, plans: read?.offered ? read.plans : [], reading: read === null };
 }
 
-export async function openHandAnalysisOnce(projectId: string, plan: HandAnalysisPlan, intentKey: string) {
+export async function openHandAnalysisOnce(projectId: string, plan: HandAnalysisPlan, intentKey: string, revision?: number) {
   try {
-    const opened = await openHandAnalysis(projectId, { intent_key: intentKey, plan_file_id: plan.plan_file_id, pages: plan.pages });
+    const opened = await openHandAnalysis(projectId, { intent_key: intentKey, plan_file_id: plan.plan_file_id, pages: plan.pages,
+      ...(revision !== undefined && { preparation_revision: revision }) });
     return { jobId: opened.job_id, planKey: opened.plan_key, created: !opened.replayed };
   } catch (caught) {
     const jobId = isTakeoffApiError(caught) && caught.code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED"

@@ -1,3 +1,5 @@
+import type { TakeoffVectorViews } from "./review/AtelierVectorViews";
+import type { RegisterFilter } from "./atelier/atelier-register";
 import { UUID_PATTERN } from "@/lib/value-guards";
 import { atelierProofHref } from "@/lib/takeoff/atelier-proof";
 import { HAND_ANALYSIS_REASON } from "@/lib/takeoff/hand-analysis-contracts";
@@ -8,6 +10,23 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 type Answer = NonNullable<ItemTableResponseLine["readings"][number]["answer"]>;
 type Address = Pick<URLSearchParams, "get">;
+
+// One tab-local return, without persisting drawings, measurements or search text.
+// Map keys already include the answer revision, logical plan and sheet.
+type Framing = {
+  filters: RegisterFilter;
+  vectors: ReadonlyMap<string, TakeoffVectorViews>;
+  zoom: ReadonlyMap<string, number>;
+};
+let lastView: { owner: string; framing: Framing } | undefined;
+
+export function rememberPreparationView(owner: string, framing: Framing) {
+  lastView = { owner, framing };
+}
+
+export function previousPreparationView(owner: string) {
+  return lastView?.owner === owner ? lastView.framing : undefined;
+}
 
 // The hand command attests the pages but creates no observations. Make those sheets
 // navigable without manufacturing a proof, contribution or count.
@@ -38,7 +57,7 @@ export function preparationReturnHref(projectId: string, search: Address, vector
  * A historical analysis without an item table keeps its existing review destination. */
 export async function preparationAtelierHref(input: {
   projectId: string; planSetId: string; fileId: string; planKey: string | null; jobId: string;
-  measure: boolean; previous: URLSearchParams; signal: AbortSignal;
+  measure: boolean; page: number; previous: URLSearchParams; signal: AbortSignal;
 }) {
   const { projectId, planSetId, fileId, planKey, jobId, measure, previous, signal } = input;
   const fallback = takeoffReviewHref({ projectId, jobId });
@@ -53,13 +72,16 @@ export async function preparationAtelierHref(input: {
     const sheets = page.lines.flatMap(row => row.readings.flatMap(({ answer, planKey: key }) => {
       if (!answer || key !== planKey || answer.jobId !== jobId) return [];
       const pages = new Set(answer.observations.flatMap(obs => obs.page === null ? [] : [obs.page]));
-      return [...new Set([...pages, ...manualSheets(answer)])].map(number => ({
+      const manual = manualSheets(answer);
+      if (manual.length) pages.add(manual.includes(input.page) ? input.page : manual[0]);
+      return [...pages].map(number => ({
         answerId: answer.answerId, itemId: row.itemId, page: number, hasVectorReference: false,
       }));
     }));
-    const saved = resume && sheets.find(sheet => sheet.itemId === previous.get("ligne") &&
+    const saved = resume && input.page === Number(previous.get("feuille")) && sheets.find(sheet => sheet.itemId === previous.get("ligne") &&
       sheet.answerId === previous.get("lecture") && sheet.page === Number(previous.get("feuille")));
-    const sheet = saved || sheets[0];
+    const preferred = resume && sheets.find(sheet => sheet.itemId === previous.get("ligne") && sheet.page === input.page);
+    const sheet = saved || preferred || sheets.find(target => target.page === input.page) || sheets[0];
     if (sheet) {
       params.set("posteFocus", sheet.itemId);
       if (measure) params.set("mesurer", "1");
@@ -68,6 +90,7 @@ export async function preparationAtelierHref(input: {
       const [path, search] = href.split("?");
       const next = new URLSearchParams(search);
       copyPosition(previous, next);
+      next.set("reprendreAtelier", "1");
       return `${path}?${next}`;
     }
     const offset = page.offset + page.limit;

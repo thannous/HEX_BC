@@ -60,10 +60,14 @@ export function createAtelierPlanVisits() {
   };
 }
 
-export function atelierProofs(row: ItemTableResponseLine, planKey?: string, includeManual = false): AtelierProof[] {
+export function atelierProofs(row: ItemTableResponseLine, planKey?: string, includeManual = false, currentPage?: number): AtelierProof[] {
   return row.readings.flatMap(({ answer, planKey: key }) => {
     if (!answer || (planKey && key !== planKey)) return [];
-    return [...new Set([...answer.observations.map(({ page }) => page), ...(includeManual ? manualSheets(answer) : [])])].flatMap(page =>
+    const manual = includeManual ? manualSheets(answer) : [];
+    // The register links to the current sheet. The heading offers all the other
+    // sheets, without multiplying every row by the number of pages of the PDF.
+    const sheets = manual.length && currentPage ? [manual.includes(currentPage) ? currentPage : manual[0]] : manual;
+    return [...new Set([...answer.observations.map(({ page }) => page), ...sheets])].flatMap(page =>
       page === null ? [] : [{ itemId: row.itemId, answerId: answer.answerId, answerRevision: answer.revision, page }]);
   });
 }

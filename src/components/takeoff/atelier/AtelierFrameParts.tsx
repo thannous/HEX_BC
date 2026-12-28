@@ -294,7 +294,7 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
           const current = row.itemId === selected.itemId;
           const Unit = /^(m|ml)$/i.test(row.expectedUnit ?? "") ? Ruler : /^m[²2]$/i.test(row.expectedUnit ?? "") ? SquareDashed
             : /^u$/i.test(row.expectedUnit ?? "") ? Hash : FileText;
-          const targets = atelierProofs(row, planKey, register?.includeManual);
+          const targets = atelierProofs(row, planKey, register?.includeManual, selected.page);
           const names = targets.length > 1 ? targets.map((target, index) => proofName(target.answerId, target.page, index)) : [];
           const labels = compactChoices(names, 19);
           return <tr key={row.itemId} aria-current={current ? "true" : undefined} data-selected={current || undefined}>

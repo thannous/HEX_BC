@@ -31,7 +31,7 @@ import { ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
 import { attestedTakeoffPlanHref, takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isSquareMetreUnit } from "@/lib/takeoff/vectors/room-outline-summary";
 
-import { manualSheets, preparationReturnHref } from "./preparation-atelier";
+import { manualSheets, preparationReturnHref, previousPreparationView, rememberPreparationView } from "./preparation-atelier";
 import styles from "./AtelierTypography.module.css";
 import { AtelierCountReview } from "./count-marks/AtelierCountReview";
 import { isRightRefusal } from "./item-detail/useCompletions";
@@ -173,7 +173,10 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     enterMeasure.current = false;
     panels.set("settings", true);
   }, [register, workshopPlan, panels]);
-  const [filters, setFilters] = useState(INITIAL_REGISTER_FILTER);
+  const owner = JSON.stringify([viewerKey, projectId, params.get("depuisPreparation"), planScope]);
+  const [previousView] = useState(() => fromPreparation && params.get("reprendreAtelier") === "1"
+    ? previousPreparationView(owner) : undefined);
+  const [filters, setFilters] = useState(previousView?.filters ?? INITIAL_REGISTER_FILTER);
   const [showQuantities, setShowQuantities] = useState(false);
   const [pickedByProof, setPickedByProof] = useState<ReadonlyMap<string, string>>(() => new Map());
   const revision = data?.list?.revisionId;
@@ -254,8 +257,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     text: string;
   } | null>(null);
   const [roomReportLocked, setRoomReportLocked] = useState(false);
-  const [vectorViewsByProof, setVectorViewsByProof] = useState<ReadonlyMap<string, TakeoffVectorViews>>(() => new Map());
-  const [pdfZoomByProof, setPdfZoomByProof] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [vectorViewsByProof, setVectorViewsByProof] = useState<ReadonlyMap<string, TakeoffVectorViews>>(() => previousView?.vectors ?? new Map());
+  const [pdfZoomByProof, setPdfZoomByProof] = useState<ReadonlyMap<string, number>>(() => previousView?.zoom ?? new Map());
   const setVectorViews = useCallback((update: SetStateAction<TakeoffVectorViews>) => {
     setVectorViewsByProof(current => {
       const previous = current.get(proofKey) ?? EMPTY_VECTOR_VIEWS;
@@ -362,7 +365,10 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     = !workshop ? null
     : fromAnalysis ? { label: "Analyses", href: atelierAnalysisReturnHref(projectId, query), name: "Revenir aux analyses" }
     : preparation ? { label: "Préparation", href: preparation, name: "Revenir à la préparation du métré",
-      onNavigate: event => { if (!allowLeave()) event.preventDefault(); } }
+      onNavigate: event => {
+        if (correction || !allowLeave()) { event.preventDefault(); return; }
+        rememberPreparationView(owner, { filters, vectors: vectorViewsByProof, zoom: pdfZoomByProof });
+      } }
     : returnToItems && openingItemId ? { label: "Postes", href: returnToItems, name: "Revenir aux postes", onNavigate: event => {
       if (!allowLeave()) { event.preventDefault(); return; }
       rememberItemDetailOpener(projectId, openerViewerKey, new URL(returnToItems, window.location.origin).search, openingItemId, "label");
@@ -421,8 +427,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     const top = <AtelierTopStart trail={trail}
       sheets={sheets.length > 0 ? <AtelierSheetTabs sheets={sheets} value={current} onSelect={openSheet} /> : null} />;
     // From the count, « Vue du plan » opens the sheet the answer observed the post on, this page first. An answer that
-    // observed it on no sheet has no plan view to give (the count's canvas already shows its raster page): no switch.
-    const countTargets = countMode && tableSelection && countProof ? atelierProofs(tableSelection) : [];
+    // opened by hand has its attested sheets even before the first observation.
+    const countTargets = countMode && tableSelection && countProof ? atelierProofs(tableSelection, undefined, fromPreparation) : [];
     const planView = countTargets.find(({ answerId, page: targetPage }) => answerId === countProof?.answerId && targetPage === page)
       ?? countTargets.find(({ answerId }) => answerId === countProof?.answerId);
     const add = !fromAnalysis && data?.canReview ? (

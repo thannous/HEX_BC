@@ -32,7 +32,7 @@ export function DirectItemList({ projectId, state, manage }: {
   const filtered = items?.filter(item => foldText(`${item.label} ${item.qualifiers?.network ?? ""}`).includes(foldText(query.trim())));
   return <>
     <SheetHeader>
-      <SheetTitle>Postes de l’affaire</SheetTitle>
+      <SheetTitle className={styles.heading}>Postes de l’affaire</SheetTitle>
       <SheetDescription>La même liste sert à tous les plans. Choisissez les postes à mesurer dans l’atelier.</SheetDescription>
     </SheetHeader>
     <div className={styles.contents}>
@@ -89,7 +89,7 @@ export function DirectReading({ draft, itemList, scope, close, apply, disabled }
 
   return <>
     <SheetHeader>
-      <SheetTitle>Préparer une lecture IA</SheetTitle>
+      <SheetTitle className={styles.heading}>Préparer une lecture IA</SheetTitle>
       <SheetDescription className="wrap-anywhere">{scope}</SheetDescription>
     </SheetHeader>
     <div className={styles.contents}>
@@ -130,7 +130,7 @@ export function DirectReading({ draft, itemList, scope, close, apply, disabled }
     <div className={styles.actions}>
       <p>{missing ? "Cochez au moins une mesure pour continuer." : "Aucune lecture ne démarre à cette étape."}</p>
       <Button type="button" variant="outline" onClick={close}>Annuler</Button>
-      <Button type="button" disabled={disabled || missing} className="grow" onClick={() => proceed(false)}>
+      <Button type="button" disabled={disabled || missing} className={`${styles.primary} grow`} onClick={() => proceed(false)}>
         Vérifier la demande <ArrowRight aria-hidden />
       </Button>
     </div>

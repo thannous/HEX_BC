@@ -39,6 +39,10 @@ export function useDirectPreparation({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const [picked, pick] = useState(() => typeof window === "undefined" ? null : new URLSearchParams(location.search).get("metrePlan"));
+  const [pages, setPages] = useState<Record<string, number>>(() => {
+    if (!picked || typeof window === "undefined") return {};
+    return { [picked]: Number(new URLSearchParams(location.search).get("feuille")) };
+  });
   const [refresh, reread] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +61,7 @@ export function useDirectPreparation({
   const confirm = !resume && (!ready || plan?.state !== "open" || !samePages(selected, plan));
   const check = effective && selected && !resume ? manualReadiness(effective, selected.document_id) : null;
 
-  async function enter() {
+  async function enter(page: number, navigate: (href: string) => void) {
     if (!selected || !plan || !planSetId || !effective || active.current || check?.issue || saveState === "error") return;
     const fileId = selected.document_id;
     const controller = new AbortController();
@@ -69,6 +73,7 @@ export function useDirectPreparation({
     const previous = new URLSearchParams(location.search);
     try {
       let target = plan;
+      let revision = record?.revision;
       if (confirm && check) {
         updateDraft(latest => confirmPreparation(latest, check.retained, true));
         const confirmed = await confirmForHand([fileId]);
@@ -77,6 +82,7 @@ export function useDirectPreparation({
           setError("Le choix des plans a changé. Vérifiez les versions avant d’ouvrir l’atelier.");
           return;
         }
+        revision = confirmed.revision;
         // Never open a different plan or a different set of pages after sealing the PDF.
         const fresh = await readHandAnalysisPlans(projectId, signal);
         const current = fresh.offered && fresh.plans.find(row => row.plan_file_id === fileId);
@@ -90,13 +96,14 @@ export function useDirectPreparation({
       } else {
         if (target.state !== "open") { setError(target.reason ?? refusals.TAKEOFF_HAND_ANALYSIS_INVALID); return; }
         if (!samePages(selected, target)) { setError(refusals.TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED); return; }
-        const key = JSON.stringify([fileId, target.pages]);
+        if (!revision) { setError(refusals.TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED); return; }
+        const key = JSON.stringify([fileId, target.pages, revision]);
         if (key !== intent.current?.key) intent.current = { key, id: crypto.randomUUID() };
-        opened = await openHandAnalysisOnce(projectId, target, intent.current.id);
+        opened = await openHandAnalysisOnce(projectId, target, intent.current.id, revision);
       }
       if (signal.aborted) return;
-      const href = await preparationAtelierHref({ projectId, planSetId, fileId, ...opened, measure: opened.created, previous, signal });
-      if (!signal.aborted) location.assign(href);
+      const href = await preparationAtelierHref({ projectId, planSetId, fileId, ...opened, measure: opened.created, page, previous, signal });
+      if (!signal.aborted) navigate(href);
     } catch (cause) {
       if (!signal.aborted) setError(cause instanceof TakeoffActionError ? cause.message :
         userErrorMessage(cause, "Impossible d’ouvrir l’atelier. Vérifiez le plan et réessayez."));
@@ -111,6 +118,7 @@ export function useDirectPreparation({
   }
 
   return { busy, pending: enabled && reading, access: enabled && offered && selected && plan ? {
+    page: pages[selected.document_id], selectPage: (page: number) => setPages(prev => ({ ...prev, [selected.document_id]: page })),
     choices, selected, plan, offeredById, resume, confirm, busy, error, issue: check?.issue, enter,
     pick: (id: string) => { if (!active.current) { setError(null); pick(id); } },
     unavailable: plan.state === "unavailable" && plan.reason !== refusals.TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED

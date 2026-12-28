@@ -7637,7 +7637,7 @@
           }
         ],
         "requestBody": {
-          "description": "Clé d’intention, copie du plan, pages nommées par la confirmation (nul pour le plan entier).",
+          "description": "Clé d’intention, copie du plan, pages confirmées (nul pour le plan entier) et révision de préparation si connue.",
           "required": true,
           "content": {
             "application/json": {
@@ -61619,6 +61619,11 @@
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "preparation_revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "pages": {
             "anyOf": [

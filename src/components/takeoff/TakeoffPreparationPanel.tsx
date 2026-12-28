@@ -176,11 +176,12 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
   const persistedRevision = saveState === "saved" && !record?.needsSave ? record?.revision : null;
   // Confirmed to be measured by hand only, without a subscription: a launch confirms it again, so it reads as not confirmed.
   const preparationConfirmed = Boolean(persistedRevision && record?.confirmedAt && !record.confirmedWithoutExecution);
+  const [listRevision, setListRevision] = useState<number>();
   const direct = useDirectPreparation({ projectId, planSetId, effective, record, confirmForHand, updateDraft, saveState,
     enabled: Boolean(itemListOrder && planSetId && draft?.provenance?.plan_set_id === planSetId &&
       !briefConfirmation && !isRelaunch && !launchWaiting && !launchRecovery),
     previousChoice: Object.keys(planChoices).find(id => planChoices[id]),
-    refreshKey: `${record?.revision}:${record?.confirmedAt}:${handConfirmations}`, onBusyChange });
+    refreshKey: `${record?.revision}:${record?.confirmedAt}:${handConfirmations}:${listRevision}`, onBusyChange });
   const [reviewedLaunch, setReviewedLaunch] = useState(false);
   const locked = disabled || direct.busy || confirming || renewing || triaging || Boolean(draft?.provenance && draft.provenance.plan_set_id !== planSetId);
   const hasDraft = draft !== null;
@@ -235,7 +236,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
   const { data: itemList, error: itemListError, isValidating: itemListReading, mutate: rereadItemList } = useSWR(
     itemListRead ? ["preparation-item-list", viewerKey, projectId, planSetId ?? "", launchPlans] : null,
     async ([, , project, , plans]) => unwrapTakeoffActionResult(await readPreparationItemListAction(project, JSON.parse(plans))),
-    { revalidateOnFocus: false, shouldRetryOnError: false });
+    { revalidateOnFocus: false, shouldRetryOnError: false,
+      onSuccess: list => setListRevision(list?.revision) });
   // A list that the launch would not find holds it, and so does a list not read yet for these plans, being read again, or
   // that could not be read: only a list read for the plans shown and found lets the launch go.
   const method = preparationMethod(itemList, effective?.measurement_method, launchDisabled && launchWaiting?.itemList);
@@ -477,7 +479,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
     : (!briefNotice || (payment.ready && (!paymentReady || !payment.hasExplicitSelection))) && briefPayer);
   const recovery = launchDisabled ? launchRecovery : null;
   return <TakeoffPreparationPage projectId={projectId} draft={draft} sources={displayedSources} availableSources={availableSources}
-    direct={direct.access ? { ...direct.access, reviewedLaunch, setReviewedLaunch, itemListReading: itemListUnsettled } : undefined}
+    direct={direct.access ? { ...direct.access, reviewedLaunch, setReviewedLaunch, itemListReading: itemListUnsettled,
+      pick: id => { setReviewedLaunch(false); direct.access?.pick(id); } } : undefined}
     onChange={updatePreparationDraft} locked={locked} orderedQuestionIds={orderedQuestionIds}
     savedAreas={record?.revision ? record.draft.scope.plan_areas ?? [] : []}
     saveState={saveState === "saved" && !persistedRevision ? "pending" : saveState} briefPlans={briefConfirmation?.plans}

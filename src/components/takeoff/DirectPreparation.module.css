@@ -1,7 +1,11 @@
-:global(.takeoff-direct-home) {
+.home {
   container-type: inline-size;
   min-width: 0;
   scroll-margin-top: 5rem;
+}
+:global(#metre):has(.home) :global(#affaire-takeoff-preparation-title) {
+  font: 600 clamp(1.45rem, 3vw, 2rem)/1.25 var(--font-display-family);
+  letter-spacing: -.035em;
 }
 .row, .toolbar, .legend, .actions {
   display: flex;
@@ -146,9 +150,15 @@
 .modes [aria-pressed=true] { color: var(--primary); background: var(--surface); box-shadow: 0 1px 5px rgb(0 0 0 / .09); }
 .actions { padding: 1rem 1.5rem; border-top: 1px solid var(--border); }
 .actions p { width: 100%; color: var(--muted-foreground); font-size: .8125rem; text-align: center; }
-@container (max-width: 48rem) {
+.primary {
+  --action-primary: var(--primary);
+  --action-primary-hover: color-mix(in srgb, var(--primary) 88%, black);
+  --action-primary-foreground: var(--primary-foreground);
+}
+.drawer .heading { font: 600 1.4rem/1.35 var(--font-display-family); }
+@container (max-width: 53rem) {
   .board { grid-template-columns: minmax(0, 1fr); }
-  .document { border-right: 0; border-bottom: 1px solid var(--border); grid-template-rows: auto clamp(13rem, 43cqi, 21rem) auto; }
+  .document { border-right: 0; border-bottom: 1px solid var(--border); grid-template-rows: auto clamp(13rem, 48cqi, 24rem) auto; }
   .sidebar { gap: .85rem; }
   .entry { padding-block: .5rem; }
   .ai { padding-top: 1rem; }

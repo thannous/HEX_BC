@@ -31,6 +31,8 @@ export function describeHandAnalysisPages(pages: readonly number[] | null, pageC
 export const handAnalysisRequestSchema = z.object({
   intent_key: z.string().uuid(),
   plan_file_id: z.string().uuid(),
+  /** A direct opening must still see the scope its member confirmed. Older callers only name the pages. */
+  preparation_revision: z.number().int().positive().optional(),
   /** The pages the confirmation named: the retained ones in ascending order, or null for the whole plan. */
   pages: z.array(z.number().int().min(1).max(2000)).min(1).max(2000).nullable(),
 }).strict();
