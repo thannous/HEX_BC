@@ -1,6 +1,6 @@
 import { isLocalRuntimeBuild } from "@/lib/local-runtime";
 import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
-import { AFFAIRE_ANALYSIS_PROGRESS_PATH } from "@/lib/affaires/analysis-progress-path";
+import { AFFAIRE_ANALYSIS_PROGRESS_PATH, isBriefProgress } from "@/lib/affaires/analysis-progress-path";
 import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 
 // While a piece or a plan is being read, match the affaire's takeoff activity cadence. Work waiting for a worker
@@ -44,6 +44,10 @@ export function unreadAffaires(data: AnalysisProgress | undefined, seen: Seen, s
   })).filter(({ lines }) => lines.length > 0) ?? [];
 }
 
+export function isActiveAnalysis(line: AnalysisProgressLine) {
+  return line.state === "reading" || (line.state === "waiting" && isBriefProgress(line));
+}
+
 export function progressCadence(data: AnalysisProgress) {
   if (data.controls?.some(item => item.check === "running")) return 2_000;
   const lines = data.affaires.flatMap(({ lines }) => lines);
@@ -51,7 +55,7 @@ export function progressCadence(data: AnalysisProgress) {
   // poll. Keep the shared tab leader, conditional reads and hosted cadence.
   if (isLocalRuntimeBuild() && lines.some(line => line.kind === "takeoff" && line.state !== "finished" &&
     line.readings?.some(plan => plan.state === "running" || (plan.state === "waiting" && !plan.reason)))) return 1_000;
-  if (lines.some(({ state }) => state === "reading")) return READING_INTERVAL_MS;
+  if (lines.some(isActiveAnalysis)) return READING_INTERVAL_MS;
   if (lines.some(line => line.readings?.some(r => r.issue === "unavailable"))) return WAITING_INTERVAL_MS;
   if (lines.some(({ state }) => state === "waiting")) return WAITING_INTERVAL_MS;
   return IDLE_INTERVAL_MS;

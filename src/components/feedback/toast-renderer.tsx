@@ -7,6 +7,7 @@ import Link from "next/link";
 import { createToaster, Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle } from "@/components/ui/toast";
 import type { PendingToast, ToastController, ToastVariant } from "@/components/feedback/toast-provider";
 import { cn } from "@/lib/utils";
+import { followPageAnchor } from "@/lib/navigation/page-anchor";
 
 const variants = {
   success: { icon: CircleCheckIcon, color: "text-success" },
@@ -76,7 +77,8 @@ export function ToastRenderer({ connect }: RendererProps) {
           <ToastTitle className="font-semibold" />
           {notification.description ? <ToastDescription /> : null}
           {isAction(notification.data) ? (
-            <Link href={notification.data.href} className="text-sm font-medium underline underline-offset-2">{notification.data.label}</Link>
+            <Link href={notification.data.href} onNavigate={followPageAnchor(notification.data.href)}
+              className="text-sm font-medium underline underline-offset-2">{notification.data.label}</Link>
           ) : null}
         </div>
         <ToastClose />

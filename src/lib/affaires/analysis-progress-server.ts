@@ -4,6 +4,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { affaireOwnerFilter } from "@/lib/affaires/access-server";
+import { briefProgressLine, briefProgressPages, type BriefRows } from "@/lib/affaires/analysis-progress-briefs";
 import { boundHeld, CONTROL_LIMIT, REQUEST_JOB_COLUMNS, readStandaloneJobLanes, type Job } from "@/lib/affaires/analysis-progress-jobs";
 import {
   ANALYSIS_PROGRESS_HISTORY_WINDOW_MS,
@@ -143,18 +144,20 @@ export async function readAffaireAnalysisProgressConditional(
   const context = await getAuthenticatedContext();
   const now = Date.now();
   let pending = false;
+  let briefRows: BriefRows | undefined;
   // The marker could not vouch for this page recently: read the payload alone, as before the marker existed.
   const unmarked = ifNoneMatch ? matchingUnmarkedAnalysisProgressEtag(ifNoneMatch, now) : null;
   if (unmarked) return { notModified: false, etag: unmarked, data: (await readAnalysisProgressSnapshot(context, cursor)).progress };
   const marker = await readAnalysisProgressMarker({
     onQuestionMarker: value => { pending = value; },
+    onBriefRows: rows => { briefRows = rows; },
     includeControls: !cursor && (context.tenantRole === "admin" || context.tenantRole === "engineer"),
     supabase: context.supabase, tenantId: context.tenantId, userId: context.userId,
     owner: affaireOwnerFilter(context, "read"), cursor, takeoffDefault: takeoffModuleDefault(), now,
   });
   const current = marker && ifNoneMatch ? matchingAnalysisProgressEtag(ifNoneMatch, marker, now) : null;
   if (current) return { notModified: true, etag: current };
-  const { progress, changesAt } = await readAnalysisProgressSnapshot(context, cursor, pending);
+  const { progress, changesAt } = await readAnalysisProgressSnapshot(context, cursor, pending, briefRows);
   const etag = marker ? formatAnalysisProgressEtag(marker, Math.min(now + ANALYSIS_PROGRESS_SAFETY_MS, changesAt))
     : formatUnmarkedAnalysisProgressEtag(now + ANALYSIS_PROGRESS_SAFETY_MS);
   return { notModified: false, etag, data: progress };
@@ -168,7 +171,7 @@ export async function readAffaireAnalysisProgress(cursor: string | undefined): P
 /** The payload, and the first instant at which the clock alone could change it. */
 async function readAnalysisProgressSnapshot(
   { supabase, tenantId, userId, tenantRole }: AuthenticatedContext, cursor: string | undefined,
-  pending = true,
+  pending = true, briefRows?: BriefRows,
 ): Promise<{ progress: AnalysisProgress; changesAt: number }> {
   const observedAt = new Date();
   const pages = analysisProgressPages(cursor);
@@ -215,9 +218,10 @@ async function readAnalysisProgressSnapshot(
     if (flag.failed) throw internalError("Impossible de lire le suivi des analyses.");
     return flag.enabled;
   });
-  const [liveDocuments, endedDocuments, takeoff] = await Promise.all([
+  const [liveDocuments, endedDocuments, briefs, takeoff] = await Promise.all([
     pages.read("documentLive", () => readDocuments(true)),
     pages.read("documentEnd", () => readDocuments(false)),
+    briefProgressPages(pages).read(supabase, { tenantId, owner, cutoff }, briefRows),
     Promise.resolve(enabled).then((takeoffEnabled) => takeoffEnabled ? Promise.all([
       pages.read("requestLive", () => readRequests(true)),
       pages.read("requestEnd", () => readRequests(false)),
@@ -277,6 +281,16 @@ async function readAnalysisProgressSnapshot(
     const group = groups.get(project.id) ?? { project, lines: [] };
     group.lines.push({ line, own, updatedAt: line.updatedAt });
     groups.set(project.id, group);
+  }
+
+  for (const row of briefs) {
+    const line = briefProgressLine(row, now, completionKey);
+    if (!line) continue;
+    if (line.state === "reading" && row.processing_lease_expires_at) {
+      changesAt = Math.min(changesAt, Date.parse(row.processing_lease_expires_at));
+    }
+    if (row.completed_at) changesAt = Math.min(changesAt, Date.parse(row.completed_at) + HISTORY_WINDOW_MS);
+    add({ id: row.project.id, name: row.project.name }, line, row.created_by === userId);
   }
 
   type Dossier = {

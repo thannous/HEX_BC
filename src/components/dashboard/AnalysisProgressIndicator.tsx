@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 
 import { useToast } from "@/components/feedback/toast-provider";
 import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
+import { isBriefProgress } from "@/lib/affaires/analysis-progress-path";
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import { refreshProgress, useDceRefreshes } from "./DceRefreshProvider";
 
 import {
   createProgressReader,
+  isActiveAnalysis,
   type FeedState,
   type ProgressPage,
   type Seen,
@@ -56,6 +58,10 @@ function storedCompletions(key: string): Map<string, number> {
   }
 }
 
+function isDocumentProgress(line: AnalysisProgressLine) {
+  return line.kind === "dossier" && !isBriefProgress(line);
+}
+
 function newCompletions(previous: AnalysisProgress, current: AnalysisProgress) {
   const previousLinesByAffaire = new Map(previous.affaires.map(({ id, lines }) => [id, lines]));
   const previousReadAt = Date.parse(previous.observedAt);
@@ -63,17 +69,17 @@ function newCompletions(previous: AnalysisProgress, current: AnalysisProgress) {
   return current.affaires.flatMap(({ id, name, lines }) => {
     const previousLines = previousLinesByAffaire.get(id) ?? [];
     const previousKeys = new Set(previousLines.flatMap((line) => line.completionKeys));
-    const dossierInProgress = lines.some((line) => line.kind === "dossier" && line.state !== "finished");
+    const dossierInProgress = lines.some((line) => isDocumentProgress(line) && line.state !== "finished");
 
     return lines.flatMap((line) => {
-      if (line.state !== "finished" || (line.kind === "dossier" && dossierInProgress) ||
+      if (line.state !== "finished" || (isDocumentProgress(line) && dossierInProgress) ||
           !line.completionKeys.some((key) => !previousKeys.has(key))) return [];
 
       // A late commit can carry a timestamp older than the poll which still saw it in progress.
       const wasActive = previousLines.some((old) => old.state !== "finished" && old.kind === line.kind &&
-        (line.kind === "dossier" || old.id === line.id));
-      const recentTakeoff = line.kind === "takeoff" && Date.parse(line.updatedAt) >= previousReadAt;
-      return wasActive || recentTakeoff ? [{ name, line }] : [];
+        (isDocumentProgress(line) ? isDocumentProgress(old) : old.id === line.id));
+      const recent = !isDocumentProgress(line) && Date.parse(line.updatedAt) >= previousReadAt;
+      return wasActive || recent ? [{ name, line }] : [];
     });
   });
 }
@@ -131,7 +137,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
           toast.info({
             title: completion.line.status,
             description: completion.name,
-            action: { label: "Voir le suivi", href: completion.line.href },
+            action: { label: isBriefProgress(completion.line) ? "Voir le brief" : "Voir le suivi", href: completion.line.href },
           });
         }
       },
@@ -220,7 +226,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
   const affaires = unreadAffaires(progress?.data, seen, showRecent);
   const hasUnread = affaires.some(({ lines }) => lines.some(({ completionKeys }) => completionKeys.some(key => !seen.has(key))));
   const isReading = jobs.some(job => job.state === "running") ||
-    (feed.head?.data.affaires.some(({ lines }) => lines.some((line) => line.state === "reading")) ?? false);
+    (feed.head?.data.affaires.some(({ lines }) => lines.some(isActiveAnalysis)) ?? false);
   // Tab-local refreshes are independent of paginated server notifications.
   for (const job of jobs) {
     const line: AnalysisProgressLine = {

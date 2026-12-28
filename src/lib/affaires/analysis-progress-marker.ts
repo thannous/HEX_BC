@@ -2,6 +2,7 @@ import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import "server-only";
 
 import { createHash } from "node:crypto";
+import { briefProgressPages, type BriefRows } from "@/lib/affaires/analysis-progress-briefs";
 
 import {
   boundStandaloneJobLanes,
@@ -53,6 +54,7 @@ export type AnalysisProgressMarkerScope = {
   takeoffDefault: boolean;
   now: number;
   onQuestionMarker?: (pending: boolean) => void;
+  onBriefRows?: (rows: BriefRows) => void;
   includeControls?: boolean;
 };
 
@@ -75,6 +77,7 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
   const { supabase, tenantId, userId, owner, cursor, takeoffDefault, now } = scope;
   const windows = analysisProgressWindows(now);
   const pages = analysisProgressPages(cursor);
+  const briefs = briefProgressPages(pages);
   const documentLanes = DOCUMENT_LANES.flatMap(({ lane, live }) => {
     const page = pages.page(lane);
     return page ? [{ lane, live, page }] : [];
@@ -85,12 +88,14 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
     "id",
     ...cursor ? [] : ["takeoff_outline_marker"],
     ...scope.includeControls ? [controlColumns(true)] : [],
+    ...briefs.selects,
     ...documentLanes.map(({ lane }) => `${lane}:affaire_intake_documents!affaire_intake_documents_tenant_id_fkey(${DOCUMENT_COLUMNS})`),
     ...readsRequests ? [`requests:estimate_projects!estimate_projects_tenant_id_fkey(id, name, launches:takeoff_launch_requests!takeoff_launch_requests_project_fkey!inner(${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${REQUEST_JOB_COLUMNS})))`] : [],
     ...standaloneJobLaneSelects(jobLanes),
     ...takeoffDefault ? [] : ["flag:feature_flags!feature_flags_tenant_id_fkey(enabled)"],
   ].join(", ")).eq("id", tenantId);
 
+  briefs.bound(request, { tenantId, owner, cutoff: windows.cutoff });
   for (const { lane, live, page } of documentLanes) {
     request.eq(`${lane}.tenant_id`, tenantId).eq(`${lane}.project.tenant_id`, tenantId).eq(`${lane}.project.is_archived`, false)
       .eq(`${lane}.upload_status`, "uploaded").is(`${lane}.deleted_at`, null).is(`${lane}.deletion_started_at`, null)
@@ -121,6 +126,7 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
   if (error) throw mapSupabaseError(error, "Impossible de lire le suivi des analyses.");
   const row = data as Record<string, unknown> | null;
   scope.onQuestionMarker?.(Boolean(row?.takeoff_outline_marker));
+  scope.onBriefRows?.(row ?? {});
   const affaires = Array.isArray(row?.requests) ? row.requests as Array<{ launches?: unknown[] }> : [];
   if (affaires.length > REQUEST_AFFAIRE_LIMIT
     || affaires.some(({ launches }) => (launches?.length ?? 0) > LAUNCHES_PER_AFFAIRE_LIMIT)) return null;

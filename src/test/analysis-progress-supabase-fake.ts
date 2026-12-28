@@ -79,6 +79,21 @@ export function createAnalysisProgressSupabaseFake({ projectId, viewer }: {
     };
     const requestLanes = `and(state.eq.closed,closed_at.gt.${windows.cutoff}),and(state.eq.superseded,updated_at.gt.${windows.cutoff})`;
 
+    const hasBriefs = params.get("select")?.includes("briefLive:");
+    if (hasBriefs) {
+      for (const lane of ["briefLive", "briefEnd"]) {
+        expect(lane + ".tenant_id", "eq." + tenantId);
+        expect(lane + ".project.tenant_id", "eq." + tenantId);
+        expect(lane + ".project.user_id", owner && "eq." + owner);
+        expect(lane + ".project.is_archived", "eq.false");
+        expect(lane + ".launch_read_scans", "eq.false");
+        expect(lane + ".pieces", "is.null");
+      }
+      expect("briefLive.status", "in.(launch_queued,launch_processing)");
+      expect("briefEnd.completed_at", "gt." + windows.cutoff);
+      expect("briefEnd.project.latest.order", "created_at.desc,id.desc");
+      expect("briefEnd.project.latest.limit", "1");
+    }
     if (table === "tenants" && params.get("select")?.includes("documentLive:")) {
       expect("id", `eq.${tenantId}`);
       documents("documentLive.", false);
@@ -91,7 +106,7 @@ export function createAnalysisProgressSupabaseFake({ projectId, viewer }: {
       expect("flag.flag_key", "eq.TAKEOFF_MODULE_ENABLED");
     } else if (table === "tenants") {
       expect("id", `eq.${tenantId}`);
-      jobLanes(owner ? `in.(${projectId})` : null);
+      if (!hasBriefs) jobLanes(owner ? `in.(${projectId})` : null);
     } else if (table === "feature_flags") {
       expect("tenant_id", `eq.${tenantId}`);
       expect("flag_key", "eq.TAKEOFF_MODULE_ENABLED");
@@ -119,7 +134,7 @@ export function createAnalysisProgressSupabaseFake({ projectId, viewer }: {
   }
 
   function answer(table: string, params: URLSearchParams): unknown[] {
-    if (table === "tenants") return [params.get("select")?.includes("documentLive:") ? state.markerRow : {
+    if (table === "tenants") return [params.get("select")?.includes("briefLive:") ? state.markerRow : {
       id: viewer().tenantId, controls: params.get("select")?.includes("controls:") ? state.markerRow.controls : undefined,
       gaps: params.get("select")?.includes("gaps:") ? state.markerRow.gaps : undefined,
     }];
