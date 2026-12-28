@@ -285,7 +285,7 @@ armyTest("REG04 a motivated decision enters one review and the user chooses the 
   await app.open(root + "?view=dossier#brief");
   const brief = screen.getByRole("region", "Brief affaire", { exact: true });
   await expect(brief.getByText(/Votre motif.*Seuls les réseaux/)).toBeVisible();
-  await brief.getByRole("checkbox", "Ajouter à ma consigne de chiffrage").click();
+  await brief.getByRole("checkbox", "Ajouter à ma consigne de chiffrage - Métré - Limiter les réseaux au hall.", { exact: true }).click();
   const proposed = brief.getByRole("textbox", /Consigne après validation/);
   await expect(proposed).toHaveValue("Limiter les réseaux au hall.");
   await proposed.fill("Limiter les réseaux au hall nord.");

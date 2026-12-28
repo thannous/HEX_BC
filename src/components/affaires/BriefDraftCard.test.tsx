@@ -134,6 +134,18 @@ it("retains an earlier team note and the original object evidence in scope", asy
     "/dashboard/affaires/" + PROJECT + "?intakeDocument=doc1&briefBlock=project_object&briefEntry=0#intake");
 });
 
+it("opens the current instruction for reading without applying a selection", async () => {
+  const user = renderCard({ ...brief, scopeInstruction: { mode: "areas", text: "Réseaux du hall." },
+    decisionReview: { method: "ai", items: [{ id: PROJECT, subject: "Hall", reason: "Validé",
+      status: "validated", source: null, target: "record", effect: "Périmètre déjà défini.", conflict: null }] } });
+  expect(screen.getByText("1 décision analysée par l'IA")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Lire la consigne" }));
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Réseaux du hall.");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(updateAffaireBrief).not.toHaveBeenCalled();
+});
+
 it("prevents a confirmation until choices have been saved and while they are being corrected", async () => {
   const decisionReview = {
     method: "ai" as const, items: [{ id: PROJECT, subject: "Prix unitaires", reason: "Tarifs du marché cadre.",
@@ -145,7 +157,7 @@ it("prevents a confirmation until choices have been saved and while they are bei
   const confirm = () => screen.getByRole("button", { name: "Confirmer le brief" });
   expect(confirm()).toBeDisabled();
   await user.click(screen.getByRole("checkbox", { name: /Rappeler à l'étape Chiffrage/ }));
-  await user.click(screen.getByRole("button", { name: "Appliquer ma sélection au brief" }));
+  await user.click(screen.getByRole("button", { name: "Continuer avec 1 rappel" }));
   expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, decisionSelection: [PROJECT] });
   const saved = { ...draft, updatedAt: "2026-11-22T08:03:00.000Z", decisionReview: { ...decisionReview, accepted: [PROJECT] } };
   view.rerender(<ToastProvider><ReviewedBriefCard draft={saved} /></ToastProvider>);
@@ -181,7 +193,7 @@ it("keeps the decisions being reviewed when the plan sync only moves the brief's
   expect(row()).toHaveAttribute("aria-expanded", "true");
   // Applying the same selection again ends the revision, even if nothing changes.
   await user.click(screen.getByRole("button", { name: "Revoir ma sélection" }));
-  await user.click(screen.getByRole("button", { name: "Appliquer ma sélection au brief" }));
+  await user.click(screen.getByRole("button", { name: "Continuer avec 1 rappel" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled());
   expect(row()).toHaveAttribute("aria-expanded", "false");
   // Someone else confirms the brief during a revision: it ends too, with no way left to cancel it.
