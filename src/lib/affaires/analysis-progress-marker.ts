@@ -2,7 +2,7 @@ import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { briefProgressPages, type BriefRows } from "@/lib/affaires/analysis-progress-briefs";
+import { briefLaneSelects, briefProgressPages, type BriefRows } from "@/lib/affaires/analysis-progress-briefs";
 
 import {
   boundStandaloneJobLanes,
@@ -88,7 +88,7 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
     "id",
     ...cursor ? [] : ["takeoff_outline_marker"],
     ...scope.includeControls ? [controlColumns(true)] : [],
-    ...briefs.selects,
+    ...briefLaneSelects(briefs.lanes),
     ...documentLanes.map(({ lane }) => `${lane}:affaire_intake_documents!affaire_intake_documents_tenant_id_fkey(${DOCUMENT_COLUMNS})`),
     ...readsRequests ? [`requests:estimate_projects!estimate_projects_tenant_id_fkey(id, name, launches:takeoff_launch_requests!takeoff_launch_requests_project_fkey!inner(${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${REQUEST_JOB_COLUMNS})))`] : [],
     ...standaloneJobLaneSelects(jobLanes),

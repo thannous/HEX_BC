@@ -31,22 +31,25 @@ type Request = PageRequest & {
   not(column: string, operator: string, value: null): unknown;
 };
 
+const UPLOAD = "affaire_intake_uploads!affaire_intake_uploads_tenant_id_fkey";
+const COLUMNS = "id,status,created_by,updated_at,completed_at";
+const PIECES = "pieces:affaire_intake_documents!affaire_intake_documents_analysis_launch_id_fkey()";
+const PROJECT = "project:estimate_projects!affaire_intake_uploads_project_id_fkey!inner";
+const LATEST = "latest:affaire_intake_uploads!affaire_intake_uploads_project_id_fkey(id)";
+const DRAFT = "draft:affaire_briefs!affaire_briefs_project_id_fkey(upload_id,status)";
+
+export function briefLaneSelects(lanes: (keyof BriefRows)[]) {
+  return lanes.map(lane => lane === "briefLive"
+    ? `briefLive:${UPLOAD}(${COLUMNS},processing_lease_expires_at,${PIECES},${PROJECT}(id,name))`
+    : `briefEnd:${UPLOAD}(${COLUMNS},last_error,${PIECES},${PROJECT}(id,name,${LATEST},${DRAFT}))`);
+}
+
 // A brief-only launch reserves no documents. Rules-only classification also skips
 // scans, but reserves pieces and is already represented by the document lane.
 export function briefProgressPages(pages: ReturnType<typeof analysisProgressPages>) {
   const live = pages.page<BriefRow>("briefLive", "updated_at");
   const end = pages.page<BriefRow>("briefEnd", "completed_at");
   const lanes = (["briefLive", "briefEnd"] as const).filter(key => key === "briefLive" ? live : end);
-  const selects = lanes.map(key => {
-    const ended = key === "briefEnd";
-    const project = ["id", "name"];
-    if (ended) project.push("latest:affaire_intake_uploads!affaire_intake_uploads_project_id_fkey(id)",
-      "draft:affaire_briefs!affaire_briefs_project_id_fkey(upload_id,status)");
-    const fields = ["id,status,created_by,updated_at,completed_at", ended ? "last_error" : "processing_lease_expires_at",
-      "pieces:affaire_intake_documents!affaire_intake_documents_analysis_launch_id_fkey()",
-      `project:estimate_projects!affaire_intake_uploads_project_id_fkey!inner(${project.join(",")})`];
-    return `${key}:affaire_intake_uploads!affaire_intake_uploads_tenant_id_fkey(${fields.join(",")})`;
-  });
 
   function bound(request: Request, { tenantId, owner, cutoff }: Scope) {
     for (const lane of lanes) {
@@ -77,7 +80,7 @@ export function briefProgressPages(pages: ReturnType<typeof analysisProgressPage
     if (!lanes.length) return [];
     let rows = marked;
     if (!rows) {
-      const request = supabase.from("tenants").select(selects.join(",")).eq("id", scope.tenantId);
+      const request = supabase.from("tenants").select(["id", ...briefLaneSelects(lanes)].join(", ")).eq("id", scope.tenantId);
       bound(request, scope);
       const { data, error } = await request.maybeSingle();
       if (error) throw mapSupabaseError(error, "Impossible de lire le suivi des briefs.");
@@ -87,7 +90,7 @@ export function briefProgressPages(pages: ReturnType<typeof analysisProgressPage
     const recent = end?.settle(rows.briefEnd ?? []) ?? [];
     return [...active, ...recent.filter(row => row.project.latest?.[0]?.id === row.id)];
   }
-  return { selects, bound, read };
+  return { lanes, bound, read };
 }
 
 // The raw worker error can contain provider diagnostics or document content.
