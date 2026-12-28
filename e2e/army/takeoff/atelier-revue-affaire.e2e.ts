@@ -445,12 +445,16 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
 
     // Under 64rem the panels turn to sheets at the foot of the plan, folded until the member opens one; the picked
     // element and its inspector stay.
+    // Opening the inspector reserves its column. Wait for the drawing to use
+    // that space before taking the reference for the tablet round trip.
+    await expect.poll(async () => await settled() && (await browser.evaluate(planOnCanvas)).clearOfPanels).toBe(true);
     const zoomedSelection = await planState();
     await expect(posts).toBeVisible();
     await browser.setViewport({ width: 390, height: 844 });
     await expect(postsToggle).toHaveAttribute("aria-expanded", "false");
     await expect(posts).toBeHidden();
     await expect(inspector).toBeVisible();
+    await expect.poll(async () => await settled() && (await browser.evaluate(planOnCanvas)).clearOfPanels).toBe(true);
     const narrow = await planState();
     expect(narrow.selected).toBe(zoomedSelection.selected);
     expect(narrow.feuille).toBe("2");
