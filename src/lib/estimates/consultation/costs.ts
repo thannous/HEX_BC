@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { isValidDateOnly } from "@/lib/date-only";
 import { readSiteCostSource, siteFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
-import { offerCents, basisOf, provisionalDpgf, type Batch } from "./drafts";
+import { offerCents, packMatches, basisOf, provisionalDpgf, type Batch } from "./drafts";
 import { sourceIdentity, type Item, type Need, type Source } from "./needs";
 
 export type CostRow = {
@@ -49,7 +49,7 @@ export function consultationCosts(batch: Batch, supplier: number, needs: Need[],
       JSON.stringify(line.lines) !== JSON.stringify(need.lines.map(l => l.id))) {
       reject("Rapprochement manuel requis"); continue;
     }
-    if ((recipient.kind ?? "supply") !== "supply" || article.unitOnly || article.title !== line.title ||
+    if ((recipient.kind ?? "supply") !== "supply" || article.unitOnly || !packMatches(line.quantity,article.pack) || article.title !== line.title ||
         article.details !== line.details || article.ref || line.quantity !== need.estimate ||
         need.lines.some(l => l.quantity == null || l.quantity <= 0 || (l.kit && !l.coefficient))) {
       reject("Vérifier les caractéristiques ou les quantités"); continue;

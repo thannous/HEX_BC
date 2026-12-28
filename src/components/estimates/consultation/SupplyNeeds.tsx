@@ -138,7 +138,7 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
   const query = searchable(search);
   // What the search reads of each need, normalised once per list rather than at each render.
   const haystacks = useMemo(() => needs.map(need =>
-    [need.title, need.lot, need.details, ...need.lines.flatMap(l => [l.title, l.kit?.title, l.cost.supplier])]
+    [need.title, need.lot, need.details, ...need.lines.flatMap(l => [l.title, l.code, l.kit?.title, l.cost.supplier])]
       .flatMap(value => value ? [searchable(value)] : [])), [needs]);
   const empty = inline && needs.length === 0;
   const manualOnly = inline && groups.length === 0;
@@ -281,7 +281,7 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
           <div className="min-w-0 break-words">
             <label className="flex items-start gap-2 font-semibold"><input type="checkbox" checked={choice.selected}
               aria-label={"Inclure " + need.title} onChange={e => patch({ selected: e.target.checked })} />{need.title || "Sans désignation"}</label>
-            <p className="text-xs text-muted-foreground">{need.kind} · {need.lot || "Sans lot"}</p>
+            <p className="text-xs text-muted-foreground">{need.kind !== "Kit" && need.lines[0]?.code && <span className="font-mono text-primary">{need.lines[0].code} · </span>}{need.kind} · {need.lot || "Sans lot"}</p>
             <p className="mt-1 tabular-nums">Métré {amount(need.measured, need.unit)} · Devis {amount(need.estimate, need.unit)}</p>
             {delta != null && delta !== 0 && <p className="font-medium">Écart {signed.format(delta)} {displayUnit(need.unit)}</p>}
             {need.issue && <p className="font-medium text-warning">{need.issue} · saisir la quantité retenue</p>}

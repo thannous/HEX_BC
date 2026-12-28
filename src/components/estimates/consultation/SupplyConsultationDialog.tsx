@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import useSWR from "swr";
+import { loadBook } from "@/lib/estimates/consultation/catalogue-actions";
+import { sellerFor } from "@/lib/estimates/consultation/net-prices";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
 import { Alert, AlertTitle } from "@/components/ui/alert";
@@ -207,6 +210,8 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     return choice.selected ? [toDraftLine(need, choice.amount)] : [];
   });
   const requiresConsent = !work.early && selected.some(provisionalDpgf);
+  const account=data.scope.split("/").slice(0,2).join("/");
+  const {data:directory}=useSWR(tab==="prepare" ? ["seller-directory",account] : null,()=>loadBook(account,[]),{shouldRetryOnError:false});
   const recipients = names.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
   const validRecipients = recipients.length > 0 && recipients.every(s => s.length <= 120) &&
     new Set(recipients.map(s => s.toLocaleLowerCase("fr"))).size === recipients.length;
@@ -289,6 +294,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
       deadline < today || !await ready()) return;
     const next = createBatch(validated,
       recipients, deadline, data.currency, needs, latest, work.batches);
+    if(directory)for(const r of next.recipients)r.supplierId=sellerFor(directory,r.supplier)?.id;
     next.title = title.trim() || undefined;
     next.whole = work.whole;
     next.group = latest ? latest.group : crypto.randomUUID();
@@ -386,7 +392,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
           const choice = decision(n, work.choices);
           return <label key={n.key} className="flex items-center gap-2">
             <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [n.key]: { ...choice, selected: false } } })} />
-            {n.title} · {choice.amount || "À préciser"} {displayUnit(n.unit)} · {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}
+            {n.kind !== "Kit" && n.lines[0]?.code && <span className="font-mono text-xs text-primary">{n.lines[0].code}</span>}{n.title} · {choice.amount || "À préciser"} {displayUnit(n.unit)} · {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}
           </label>;
         })}
         {!!suppliers.length && <div>Fournisseurs des prix existants {suppliers.map(s => <Button type="button" key={s}
@@ -395,6 +401,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
       {inline && !savedSelection && tab === "needs" && needs.length > 0 && <div className="bottom-0 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface p-2 md:sticky">
         <p role="status" className="text-sm">{selected.length === 0 ? "Cochez au moins un article pour continuer."
           : plural(selected.length, "article sélectionné", "articles sélectionnés")}</p>
+        <span className="text-xs text-muted-foreground">Après préparation, ouvrez le tableau des prix nets dans « Réponses et comparaison ».</span>
         {lines.includes(null) && <p className="text-sm text-danger">Complétez ou décochez les articles incomplets.</p>}
         <Button type="button" disabled={!canSelect} onClick={() => setTab("prepare")}
           rightIcon={<ArrowRight aria-hidden="true" />}>Choisir les fournisseurs</Button>
@@ -406,6 +413,11 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         {selected.some(provisionalDpgf) && <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!work.early}
           onChange={e => change({ early: e.target.checked })} />Consulter avant métré sur DPGF provisoire (quantités du chiffrage à rapprocher)</label>}
         <div className="bottom-0 flex flex-wrap items-end gap-2 border-t border-border bg-surface py-2 md:sticky">
+          {!!directory?.sellers.length && <NativeSelect wrapperClassName="max-w-56" aria-label="Ajouter un fournisseur du catalogue"
+            value="" onChange={e=>change({names:[...recipients,e.target.value].join(" ; ")})}>
+            <option value="" disabled>Ajouter un fournisseur…</option>
+            {directory.sellers.map(s=><option key={s.id} disabled={recipients.includes(s.name)||/[;\n]/.test(s.name)||!sellerFor(directory,s.name)}>{s.name}</option>)}
+          </NativeSelect>}
           <label className="min-w-0 grow text-xs">Fournisseurs séparés par un point-virgule
             <Input placeholder="Fournisseur A ; Fournisseur B" value={names} onChange={e => change({ names: e.target.value })} /></label>
           <label className="text-xs">Réponse souhaitée
@@ -428,7 +440,8 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         {tab === "costs" ? <ConsultationCosts key={index} numbers={numbers} maxOperations={data.maxOperations} versionId={versionId} batch={batch} needs={needs}
           today={today} editable={editable} inline={inline} items={items} ready={ready}
           apply={onApplyCosts} onClose={onClose} /> :
-        <SupplierDrafts scope={data.scope} offers={tab === "offers"} key={index} editable={editable} ready={ready} today={today} batch={batch} currency={batch.currency}
+        <SupplierDrafts deal={{versionId, needs, items, apply:onApplyCosts, inline, maxOperations:data.maxOperations, onClose}}
+          scope={data.scope} offers={tab === "offers"} key={index} editable={editable} ready={ready} today={today} batch={batch} currency={batch.currency}
           attach={attachQuote}
           update={next => change({ batches: work.batches.map((b, n) => n === index ? next : b) })}
           canApply={id => !!onPatchItem && data.currency === "EUR" && targets.has(id)} onOffer={setProposal} />}

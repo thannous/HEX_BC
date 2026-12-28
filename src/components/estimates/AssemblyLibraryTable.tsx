@@ -51,6 +51,7 @@ const CELL_TARGET = "static pointer-coarse:after:absolute pointer-coarse:after:i
 const foldBelow = (column: keyof typeof columns) => FOLDED_COLUMNS.some(folded => folded === column) ? "60" : undefined;
 
 type AssemblyLibraryTableProps = {
+  canConsult?: boolean;
   filters?: ColumnFilters;
   hasQuery?: boolean;
   onFilter?: (filters: ColumnFilters) => void;
@@ -307,6 +308,7 @@ function AssemblyContentPreview({
 }
 
 export function AssemblyLibraryTable({
+  canConsult,
   assemblies,
   filters = {},
   onFilter,
@@ -504,6 +506,7 @@ export function AssemblyLibraryTable({
                           disabled={isBusy}
                           actions={[
                             { label: "Éditer", icon: <PencilIcon />, onSelect: edit },
+                            canConsult && { label: "Consulter les fournisseurs", icon: <LayersIcon />, href: "/dashboard/products/consultations?ouvrage=" + assembly.id },
                             { label: "Renommer", icon: <TypeIcon />, onSelect: () => onRename(assembly) },
                             { label: "Dupliquer", icon: <CopyIcon />, onSelect: () => onDuplicate(assembly) },
                             onDecline && {

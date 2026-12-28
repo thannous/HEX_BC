@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { z } from "zod";
 import { isValidDateOnly } from "@/lib/date-only";
 import { SUPPORTED_ESTIMATE_CURRENCIES, type SupportedEstimateCurrency } from "@/lib/money";
@@ -29,6 +30,7 @@ const recipientSchema = z.object({
   address: z.string().max(254).optional(), subject: z.string().max(240).optional(),
   greeting: z.string().max(160).optional(), closing: z.string().max(2000).optional(),
   requested: z.boolean().optional(), validUntil: z.string().optional(),
+  supplierId: z.uuid().optional(), transport: z.enum(["included","excluded"]).optional(),
   token: z.uuid().optional(), supplier: z.string(), deadline: z.string(), date: z.string(), reference: z.string(),
   kind: z.enum(["supply", "sizing", "service"]).optional(), intro: z.string().optional(),
   logo: z.string().max(140000).regex(/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/).optional(),
@@ -36,6 +38,8 @@ const recipientSchema = z.object({
   internalNote: z.string().max(INTERNAL_NOTE_LIMIT).optional(),
   quoteFiles: z.array(quoteFileSchema).max(20).optional(),
   articles: z.array(z.object({ family: z.string().optional(), ref: z.string().optional(), excluded: z.boolean().optional(),
+    retained: z.boolean().optional(), reusable: z.boolean().optional(), pack: z.number().positive().optional(),
+    publicPrice: z.string().max(30).optional(), discount: z.string().max(30).optional(),
     proof: z.string().max(200).optional(), articleName: z.string().max(240).optional(),
     quoteRef: z.string().max(120).optional(), sourceId: z.string().max(120).optional(),
     unitOnly: z.boolean().optional(), delay: z.string().optional(), title: z.string(), details: z.string(), price: z.string() })),
@@ -66,6 +70,10 @@ type DraftLine = Batch["lines"][number];
 export function manualNeed(entry: Workspace["manual"][number]): Need {
   return { ...entry, kind: "Hors catalogue", measured: null, estimate: null, proposed: entry.quantity,
     lines: [], measures: [], issue: "", state: "missing", details: "" };
+}
+
+export function packMatches(quantity: number, pack?: number) {
+  return pack == null || (pack > 0 && new Decimal(quantity).mod(pack).isZero());
 }
 
 export function quantityOf(text: string) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { selectedFoPriceOrigin } from "../fo-price-origin";
+import { evaluateOffer, type Book } from "./net-prices";
 import { consultationCosts, costPatches, costProof, costTotals } from "./costs";
 import { createBatch, sellerDocument, toDraftLine, workspaceSchema } from "./drafts";
 import { collectSupplies, consultationNeeds, type Item } from "./needs";
@@ -38,6 +39,22 @@ function scenario() {
 }
 
 describe("Reprise dans les composants du devis", () => {
+  it("sépare le prix chantier de la référence et bloque les lots incompatibles aussi dans Kits et prix", () => {
+    const {batch,needs,seller}=scenario();
+    const id=crypto.randomUUID();
+    seller.supplierId=id;
+    const link:Book={admin:true,sellers:[{name:seller.supplier,id}],links:[],
+      articles:[{id:product,reference:"V20",designation:"Vanne",unit:"u",price:null,revision:"1",transport:null,old:true,details:"",quantity:1}]};
+    const offer=()=>evaluateOffer(batch,0,0,link,today,needs);
+    const a=seller.articles[0];
+    a.quoteRef="VEN20";
+    expect(offer()).toMatchObject({tariff:null,reason:"Chantier seul",issue:""});
+    a.reusable=true;
+    expect(offer().tariff?.net).toBe(2400);
+    a.pack=7;
+    expect(offer().tariff).toBeNull();
+    expect(consultationCosts(batch,0,needs,today).rows.map(r=>r.target.id)).toEqual(["filter"]);
+  });
   it("répartit vingt vannes sur dix départs, sans multiplier les quantités ni imposer le nouveau filtre", () => {
     const { batch, needs, items } = scenario();
     const { rows, errors } = consultationCosts(batch, 0, needs, today);

@@ -13,6 +13,7 @@ export type PriceState = keyof typeof PRICE_STATES;
 export type Reference = { unit: string; cents: number; quantity: number | null; date: string | null; currency: string };
 export type Tariff = SupplierOfferConditions & { supplier: string | null; currency: string; date: string | null; product: string; adjusted?: number | null };
 export type PriceBook = {
+  codes?: Map<string,string|null>;
   tariffs: Map<string, Tariff>;
   references: Map<string, Reference>;
   currency: string;
