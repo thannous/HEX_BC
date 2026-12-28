@@ -485,7 +485,7 @@ async function readScreen(ui: Ui, expected: ScreenExpectation) {
       if (row.unit) out.unit = valueOf(labelled(scope, `Unité pour ${row.title}`));
       if (row.pu) out.pu = valueOf(labelled(scope, `Prix de vente unitaire HT pour ${row.title}`));
       if (row.pt) out.pt = clean(scope?.querySelector("[data-estimate-column=\"total_price\"]")?.textContent);
-      if (row.hTotal) out.hTotal = valueOf(labelled(scope, `Heures de main-d’œuvre totales pour ${row.title}`));
+      if (row.hTotal) out.hTotal = valueOf(labelled(scope, `Heures de main-d'œuvre totales pour ${row.title}`));
       if (row.status) {
         const select = labelled(scope, `Statut de chiffrage pour ${row.title}`);
         out.status = select instanceof HTMLSelectElement ? clean(select.selectedOptions[0]?.textContent) : null;

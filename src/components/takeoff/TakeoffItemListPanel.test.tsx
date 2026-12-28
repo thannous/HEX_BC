@@ -86,6 +86,11 @@ const inkButtons = (card: HTMLElement) => within(card).queryAllByRole("button")
 beforeEach(() => load.mockReset());
 
 describe("TakeoffItemListPanel", () => {
+  it("affiche l'origine du gabarit avec une ponctuation simple", async () => {
+    const card = await renderPanel(view({ originLine: "Gabarit d’entreprise appliqué · Sanitaires · version 2." }));
+    expect(within(card).getByText("Gabarit d'entreprise appliqué - Sanitaires - version 2.")).toBeVisible();
+  });
+
   it("shows a template line's changed reference in the costing bible before the proposal is accepted", async () => {
     const before = poste("p1", "Lavabo céramique", { kind: "template", version: 2, reference: "Car.bri.250" });
     const after = poste("p1", "Lavabo céramique", { kind: "template", version: 3, reference: "K_LavCer_60" });

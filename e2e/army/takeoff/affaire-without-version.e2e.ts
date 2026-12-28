@@ -111,10 +111,10 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   }).done;
 
   // The automatic method counts the plan a second time and joins that count to the proof of the first.
-  const proofText = "Pipe row, page 1 - Contrôle indépendant 12.5 m · Recomptage fictif";
+  const proofText = "Pipe row, page 1 · Contrôle indépendant 12.5 m · Recomptage fictif";
   // The two counts of the valve disagree: the first is kept, marked and shown to check.
   const disagreement = "Contrôle indépendant 4 u · Recomptage fictif";
-  const toCheck = `${name} - page 1 — ARMY worker valve · Relevé 3 u · ${disagreement}`;
+  const toCheck = `${name} · page 1 — ARMY worker valve · Relevé 3 u · ${disagreement}`;
   const full = takeoffReviewHref({ projectId, jobId });
   const targeted = takeoffReviewHref({ projectId, jobId, targeted: true });
   await ui.app.open(`/dashboard/affaires/${projectId}/plans`);
@@ -132,7 +132,7 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   const decision = ui.screen.getByRole("region", "Décision sur la ligne");
   await expect(decision.getByRole("heading", "ARMY worker valve", { exact: true })).toBeVisible();
   await expect(decision.getByText("Confiance moyenne", { exact: true })).toBeVisible();
-  await expect(decision.getByText(`Valve row, page 1 - ${disagreement}`, { exact: true })).toBeVisible();
+  await expect(decision.getByText(`Valve row, page 1 · ${disagreement}`, { exact: true })).toBeVisible();
   const targetLine = ui.screen.getByRole("option", /ARMY worker pipe/);
   await expect(targetLine).toContainText("12,5 m");
   await targetLine.click();

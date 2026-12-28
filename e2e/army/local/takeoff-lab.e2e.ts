@@ -683,7 +683,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await expect(panel.getByTestId("assistant-send")).toBeEnabled();
     await expect(panel.getByText("Clé API - 5,00 € (5,41 $ US) au plus par message", { exact: true })).toBeVisible();
     await panel.getByTestId("assistant-send").click();
-    await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText("Vous êtes sur l'accueil de MergeOne.", { timeout: 60_000 });
+    await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText("Vous êtes sur l’accueil de MergeOne.", { timeout: 60_000 });
     expect((await readTransport()).slice(transportStart + sent.length)).toEqual([
       { provider: "api-key-fixture", operation: "count", model: "gpt-6.3-astra", inputKind: "none" },
       { provider: "api-key-fixture", operation: "assistant", model: "gpt-6.3-astra", reasoningEffort: "high", maxOutputTokens: 4096 },

@@ -43,7 +43,7 @@ describe("the affaire's documents read by the assistant", () => {
     grantAccess(client);
     const read = loadAffaireDocument({ projectId: AFFAIRE, documentId: DOCUMENT });
     await expect(read).rejects.toBeInstanceOf(AssistantToolError);
-    await expect(read).rejects.toThrow("n’appartient pas à l’affaire de cette conversation");
+    await expect(read).rejects.toThrow("n'appartient pas à l'affaire de cette conversation");
     expect(requireAffaireAccess).toHaveBeenCalledWith(AFFAIRE, "read");
     // The lookup is bound to the conversation's affaire and tenant, not to the identifier alone.
     expect(filters).toEqual(expect.arrayContaining([["eq", "project_id", AFFAIRE], ["eq", "tenant_id", "tenant-1"], ["eq", "id", DOCUMENT]]));

@@ -46,7 +46,7 @@ describe("the document reads offered to the model", () => {
     const auth = { tenantId: "tenant-1", supabase: { from: () => query } } as never;
     const tool = buildAssistantTools({ context: auth, projectId: "affaire-1" }).find(({ name }) => name === "lire_metre")!;
     const run = () => tool.run({ jobId, offset: 100 }, new AbortController().signal);
-    await expect(run()).rejects.toThrow(/n’appartient pas/);
+    await expect(run()).rejects.toThrow(/n'appartient pas/);
     expect(query.eq).toHaveBeenCalledWith("id", jobId);
     expect(query.eq).toHaveBeenCalledWith("tenant_id", "tenant-1");
     expect(getTakeoffJobLines).not.toHaveBeenCalled();

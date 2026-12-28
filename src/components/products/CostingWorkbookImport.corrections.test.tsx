@@ -293,7 +293,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     renderImport();
     await user.upload(fileInput(), costingWorkbook(renamed));
 
-    expect(await screen.findByText(/Aucune colonne de référence n’a été reconnue dans l’onglet « All_data »\. Indiquez-la dans « Colonnes du classeur »\./)).toBeVisible();
+    expect(await screen.findByText(/Aucune colonne de référence n'a été reconnue dans l'onglet « All_data »\. Indiquez-la dans « Colonnes du classeur »\./)).toBeVisible();
     const missing = within(screen.getByRole("list", { name: "Colonnes absentes du classeur" }));
     expect(missing.getByText("obligatoire")).toBeVisible();
     await user.selectOptions(missing.getByLabelText("En-tête du classeur à lire comme ID"), "A - N° pièce");
@@ -323,7 +323,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.click(within(journal).getByRole("button", { name: "Tout annuler" }));
     await waitFor(() => expect(previews()).toHaveLength(3));
     expect(previews()[2].body?.rows?.[0]?.[0]).toBe("N° pièce");
-    expect(await screen.findByText(/Aucune colonne de référence n’a été reconnue dans l’onglet « All_data »\. Indiquez-la dans « Colonnes du classeur »\./)).toBeVisible();
+    expect(await screen.findByText(/Aucune colonne de référence n'a été reconnue dans l'onglet « All_data »\. Indiquez-la dans « Colonnes du classeur »\./)).toBeVisible();
     expect(screen.queryByRole("table", { name: "Articles proposés en brouillon" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("En-tête du classeur à lire comme ID")).toBeVisible();
   });

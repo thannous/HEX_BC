@@ -1604,7 +1604,7 @@ armyTest(
      * fit whole between them once the table is scrolled under the pinned block.
      */
     const layout = () => browser.evaluate(async () => {
-      let pinned = document.querySelector("[aria-label='Type d'import']")?.parentElement ?? null;
+      let pinned = document.querySelector("[aria-label=\"Type d'import\"]")?.parentElement ?? null;
       while (pinned && getComputedStyle(pinned).position !== "sticky") pinned = pinned.parentElement;
       const composer = document.querySelector("form[aria-label='Assistant du classeur']");
       const rows = [...document.querySelectorAll("table[aria-label='Articles proposés en brouillon'] tbody tr")];

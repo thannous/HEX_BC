@@ -1,5 +1,6 @@
 "use client";
 
+import { uiString } from "@/components/i18n/ui-copy";
 import { ProductEditLink } from "@/components/products/ProductEditLink";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
@@ -369,7 +370,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     {historical && <p className="text-sm text-muted-foreground">Ancienne version du {new Date(batch.created).toLocaleString("fr-FR")} - Lecture seule</p>}
     {!historical && !!changes.length && <Alert role="alert" variant="warning">
       <AlertTitle>Consultation à actualiser</AlertTitle>
-      {changes.map((c, i) => <p key={i}>{c}</p>)}
+      {changes.map((c, i) => <p key={i}>{uiString(c)}</p>)}
       <p>Quantités changées : confirmez-les dans Besoins.</p>
     </Alert>}
     <fieldset disabled={locked} className="min-w-0 space-y-4">

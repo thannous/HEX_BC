@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { uiString } from "@/components/i18n/ui-copy";
 import type { ReactNode } from "react";
 
 import { ApplyItemTemplateDialog, ItemTemplatesUnavailable } from "@/components/takeoff/ApplyItemTemplateDialog";
@@ -257,7 +256,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
   const namesPlans = typeof query.dossierPlans === "string" && query.dossierPlans !== "";
   const showSource = (!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans)
     && (!list.current?.templateApplication || list.sources.kind !== "template");
-  const sourceLine = [list.originLine && uiString(list.originLine), ...(showSource ? sourceParts(list) : [])].filter(Boolean);
+  const sourceLine = [list.originLine, ...(showSource ? sourceParts(list) : [])].filter(Boolean);
   // The register's rule for columns, over the whole list (registerColumnTells): no column of dashes where no item carries
   // a quantitative reference, and no « Origine » that would say on every row the template version the line above names.
   const said = sourceLine.filter((part): part is string => typeof part === "string").join(" ");
@@ -309,7 +308,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
         <div className="flex min-w-0 flex-col gap-1 pb-4">
           {sourceLine.length > 0 && (
             <p className="m-0 text-sm text-muted-foreground">
-              {sourceLine.map((part, index) => <span key={index}>{index > 0 ? " - " : null}<span>{part}</span></span>)}
+              {sourceLine.map((part, index) => <span key={index}>{index > 0 ? " - " : null}<span><UiText value={part} /></span></span>)}
             </p>
           )}
           {list.current ? (

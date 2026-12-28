@@ -109,7 +109,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:"Commencer la lecture",exact:true}).click();
   await expect(page.getByRole("img",{name:/Dessin.pdf.*page 1/})).toBeVisible({timeout:30000});
   const magentaPatch = () => page.browser.evaluate(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>('canvas[aria-label="Dessin.pdf — page 1"]');
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas[aria-label="Dessin.pdf - page 1"]');
     const pixel = canvas?.getContext("2d")?.getImageData(canvas.width >>> 1, canvas.height >>> 1, 1, 1).data;
     // Magenta is [234, 2, 140] with the installed ICC profile. The fallback
     // without that profile or the conversion module produces [251, 49, 153].
@@ -168,7 +168,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   const view = await page.browser.evaluate(() => {
     const frame = document.querySelector('[aria-label="Aperçu PDF"]')!;
     const box = frame.getBoundingClientRect();
-    const first = frame.querySelector('[aria-label="Dessin.pdf — page 1"]')!.getBoundingClientRect();
+    const first = frame.querySelector('[aria-label="Dessin.pdf - page 1"]')!.getBoundingClientRect();
     return { x: box.left + box.width / 2, y: box.top + box.height / 2,
       delta: Math.round(first.bottom - box.top - box.height / 2), height: box.height };
   });

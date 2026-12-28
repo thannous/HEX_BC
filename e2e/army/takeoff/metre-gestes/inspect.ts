@@ -56,7 +56,7 @@ export async function inspect(ui: NativeUi, projectId: string, items: string[], 
       const scale =
         chip
           ?.querySelector("span")
-          ?.textContent?.replace(/^\s*·\s*/, "")
+          ?.textContent?.replace(/^\s*-\s*/, "")
           .trim() ?? "";
       const paths = (svg?: SVGSVGElement | null) =>
         Array.from(svg?.querySelectorAll<SVGPolylineElement>("g > polyline:last-of-type") ?? []).map((line) =>

@@ -485,7 +485,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
         legend: [], detection: null, groups: [], groups_total: 0, labels: null, surfaces: [],
       };
       await querySql(`insert into public.takeoff_vector_pages(tenant_id, job_id, result_id, plan_file_id, source_file_name, source_page, reading, schema_version)
-        select tenant_id, job_id, id, '${plan.fileId}', 'plan-detail.pdf', n, '${JSON.stringify(reading)}'::jsonb, 1
+        select tenant_id, job_id, id, '${plan.fileId}', 'plan-detail.pdf', n, '${JSON.stringify(reading).replaceAll("'", "''")}'::jsonb, 1
         from public.takeoff_results cross join unnest(array[2, 7]) as pages(n) where job_id = '${plan.jobId}';`);
       await ui.browser.setViewport({ width: 820, height: 1180 });
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${seeded.items[label]}&plan=${plan.fileId}&lecture=${plan.jobId}`);

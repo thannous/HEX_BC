@@ -50,7 +50,7 @@ export function comparisonEstimateLines(items: Item[], usesSnapshot: boolean): C
 
   return items.flatMap(item => {
     if (hidden.has(item.id)) return [];
-    const title = numbering[item.id] ? `${numbering[item.id]} · ${item.title}` : item.title;
+    const title = numbering[item.id] ? `${numbering[item.id]} - ${item.title}` : item.title;
     const ouvrage = ouvrages.get(item.id);
     if (ouvrage) {
       const quantity = ouvrageQuantity(item);

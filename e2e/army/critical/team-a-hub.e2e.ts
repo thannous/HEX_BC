@@ -221,7 +221,7 @@ async function pricedDraftWithoutPdf({ app, browser, army }: ArmyUi, label: stri
 
 /** The blockers a send-blocked list names: the title of each, then its description when it says more. */
 const namedBlockers = (browser: ArmyUi["browser"]) => browser.evaluate(() => Array.from(
-  document.querySelectorAll("[aria-label='Points bloquant l'envoi'] > li"),
+  document.querySelectorAll("[aria-label=\"Points bloquant l'envoi\"] > li"),
   (item) => Array.from(item.querySelectorAll("p"), (line) => line.textContent?.trim() ?? ""),
 ));
 const MISSING_PDF = ["PDF absent"];

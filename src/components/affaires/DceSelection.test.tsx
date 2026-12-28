@@ -468,7 +468,7 @@ describe("Dossier de consultation", () => {
     const view = (value: Dossier) => <DceSelection project="demo" view="dossier" dossier={value} submit={submit}
       disabled={false} navigate={vi.fn()} />;
     const { rerender } = render(view({ ...source, legacy: true }));
-    await user.click(screen.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Lot 22 - Ventilation/ }));
     await user.click(button("Valider les lots"));
     for (const label of ["Toutes 242", "Retenues 67", "À vérifier 7", "Pour information 154", "Écartées 14"])
       expect(button(label)).toBeVisible();

@@ -336,7 +336,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   const download = await browser.waitForDownload(() => screen.getByRole("button", "Exporter les écarts (Excel)", { exact: true }).click());
   const workbook = XLSX.read(await readFile(await resolveDownload(download)));
   const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });
-  expect(exported.find(row => row[0] === "01.1 · Conduite EF DN 50")?.slice(6, 8)).toEqual([
+  expect(exported.find(row => row[0] === "01.1 - Conduite EF DN 50")?.slice(6, 8)).toEqual([
     "PLB-01_A.pdf - p. 1", "PLB-01_B.pdf - p. 1",
   ]);
   expect(exported.find(row => row[0] === "Feuilles de référence sans correspondance")).toEqual(["Feuilles de référence sans correspondance", 1]);
@@ -611,8 +611,8 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   const workbook = XLSX.read(await readFile(await resolveDownload(download)));
   const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });
   expect(exported.find(row => row[0] === "Solde HT des lignes chiffrées, avant remises du devis")?.[2]).toBe(260);
-  expect(exported.find(row => row[0] === "1 · Tube aller hors gaine avec raccords")?.[5]).toBe(360);
-  const reduction = exported.find(row => row[0] === "2 · Tube retour en gaine avec isolation");
+  expect(exported.find(row => row[0] === "1 - Tube aller hors gaine avec raccords")?.[5]).toBe(360);
+  const reduction = exported.find(row => row[0] === "2 - Tube retour en gaine avec isolation");
   expect(reduction?.[5]).toBe(-100);
   expect(reduction?.[6]).toMatch(/4403_0.*p\. 1/);
   expect(reduction?.[7]).toMatch(/4403_A.*p\. 1/);

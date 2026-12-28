@@ -11,7 +11,7 @@ import { charsetOf, documentReadType, UNREADABLE_FORMAT } from "@/lib/assistant/
 import { AssistantToolError, isUserFacingRefusal, withUserFacingRefusals } from "@/lib/assistant/loop";
 
 const NO_ACCESS = "Vous n’avez pas accès aux pièces de cette affaire.";
-const NOT_IN_AFFAIRE = "Cette pièce n’appartient pas à l’affaire de cette conversation, ou n’est plus disponible. Liste les pièces pour en choisir une.";
+const NOT_IN_AFFAIRE = "Cette pièce n'appartient pas à l'affaire de cette conversation, ou n'est plus disponible. Liste les pièces pour en choisir une.";
 const KIND_ORDER: AffaireIntakeDocumentKind[] = ["cctp", "dpgf", "commercial_quote", "accepted_quote", "bpu_dqe", "plans", "annexes", "emails", "a_classer"];
 const REGISTER_ENTRIES = 25;
 const REGISTER_TEXT = 500;

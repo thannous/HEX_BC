@@ -169,7 +169,7 @@ export function OrderSheetV1(p: Props) {
                     {item.designation !== kind && <span>{kind ? " - " : ""}{item.designation || item.reference}</span>}
                     {item.reference && item.designation && <div>Réf. {item.reference}</div>}
                     {item.origin && <Link className="no-print block underline" href={item.origin.href}>{item.origin.label}</Link>}
-                    {item.imputation && <div className="no-print">{item.imputation}</div>}
+                    {item.imputation && <div className="no-print">{item.imputation.replaceAll(" · ", " - ")}</div>}
                   </td>
                   <td>{!amount && formatOrderQuantity(item.quantity)}</td>
                   <td>{!amount && (item.unit || "À confirmer")}</td>
