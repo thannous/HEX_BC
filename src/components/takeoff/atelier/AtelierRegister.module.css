@@ -1,0 +1,444 @@
+/* Only the affaire's register uses this arrangement. Keep the Workspace slots as
+   measured surfaces so fit, pinch, full screen and plan-only share one geometry. */
+.workbench {
+  --workspace-panel-width-start: 22rem;
+  --workspace-panel-width-start-compact: 18rem;
+  --register-serif: var(--font-lora), Georgia, serif;
+  --register-hit: 2.125rem;
+}
+
+.workbench [data-workspace-overlay] > :has(> [data-workspace-slot="top"]):not([hidden]) {
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: var(--space-2);
+}
+
+.workbench [data-workspace] { container-name: atelier; }
+
+.workbench [data-workspace-slot="top"] {
+  flex: 1 1 10rem;
+}
+
+.workbench [data-workspace-slot="top"] nav,
+.workbench [data-workspace-slot="top-end"] > div,
+.views > div:not(.all) {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.workbench [data-workspace-slot="top"] nav::before {
+  content: "M" / "";
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-control);
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+  font: 500 var(--font-size-lg) var(--register-serif);
+}
+
+.workbench [data-workspace-slot="top-end"] > div {
+  min-inline-size: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.workbench [data-workspace-slot="top-end"] > div > :first-child,
+.workbench [data-workspace-slot="top-end"] button[aria-label*="écran"] span {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+.actions, .modes, .views, .identity, .identity p, .proof, .stepper, .summary, .filters label, .filters > div {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  gap: var(--space-2);
+}
+
+.actions {
+  flex: none;
+}
+
+.modes {
+  gap: 0;
+  padding: 0.1875rem;
+  border-radius: var(--radius-control);
+  background: var(--muted);
+}
+
+.actions button, .detail, .chapters, .all, .proof button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  color: var(--primary);
+  padding-inline: var(--space-2);
+  min-block-size: var(--register-hit);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.actions button {
+  color: var(--muted-foreground);
+}
+
+.actions button[aria-pressed="true"], .actions button:hover, .stepper button:hover, .justify:hover {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.actions svg, .proof svg, .heading svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.eye, .stepper, .justify {
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+}
+
+.heading, .proof, .popover {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.heading {
+  container: identity / inline-size;
+  inline-size: 100%;
+  flex: none;
+  padding: var(--space-4) var(--space-4) var(--space-1);
+}
+
+.identity > div:first-child, .proofText {
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+.identity h2, .identity p, .proofText :is(strong, p) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.identity h2 {
+  font: 500 var(--font-size-xl)/1.4 var(--register-serif);
+  letter-spacing: -0.035em;
+}
+
+.identity p, .proofText strong {
+  font-size: var(--type-table);
+  color: var(--primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.identity small, .number, .ref {
+  color: var(--muted-foreground);
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-normal);
+}
+
+.detail {
+  color: var(--action-primary-foreground);
+  background: var(--action-primary);
+}
+
+.detail:hover { background: var(--action-primary-hover); }
+.chapters:hover, .all:hover { background: var(--muted); }
+
+.popover {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: var(--space-4);
+  inline-size: min(26rem, 90vw);
+  overflow-wrap: anywhere;
+}
+
+.popover > * + * { margin-block-start: var(--space-2); }
+.popover::backdrop { background: rgb(0 0 0 / 15%); }
+.views { margin-block-start: var(--space-2); }
+.views > div:not(.all) { flex: 1; min-inline-size: 0; }
+.views [role="tab"][aria-selected="true"] { box-shadow: inset 0 -3px var(--primary); color: var(--primary); }
+.all { position: relative; flex: none; }
+.all [data-slot="native-select-wrapper"] { position: absolute; inset: 0; opacity: 0; }
+.all select { block-size: 100%; }
+.all:focus-within { outline: 2px solid var(--primary); }
+
+.register {
+  font-size: var(--type-body);
+}
+
+.filters {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--surface);
+  padding: var(--space-2) var(--space-2);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.filters label, .filters select {
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  min-block-size: var(--register-hit);
+  padding-inline: var(--space-2);
+}
+
+.filters input, .filters select {
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.filters input { padding-block: var(--space-2); }
+.filters select { padding-inline-end: 1.65rem; }
+.filters [data-slot="native-select-wrapper"] svg { inset-inline-end: var(--space-1); }
+.system button { height: auto; white-space: normal; overflow-wrap: anywhere; }
+.filters svg { flex: none; }
+.filters p { color: var(--muted-foreground); }
+.register tbody tr { scroll-margin-block-start: 6.75rem; }
+.register table tbody tr.system { background: var(--surface-subtle); padding: 0; }
+.system button {
+  display: flex;
+  inline-size: 100%;
+  min-block-size: var(--register-hit);
+  align-items: center;
+  padding: var(--space-2) var(--space-2);
+  text-align: start;
+  gap: var(--space-2);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.system button svg { flex: none; }
+.system button[aria-expanded="true"] svg { transform: rotate(90deg); }
+.dot {
+  display: inline-block;
+  flex: none;
+  background: var(--color-chart-1);
+  border-radius: 50%;
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+}
+
+.number { margin-inline-start: auto; }
+.register table th[scope="row"] { position: relative; padding-inline-start: 1.5rem; }
+.unit { position: absolute; inset-inline-start: 0; inset-block-start: 0.6rem; color: var(--muted-foreground); }
+.ref { float: inline-end; max-inline-size: 35%; overflow-wrap: anywhere; }
+.register table tr[data-selected] {
+  box-shadow: inset 3px 0 var(--primary);
+  color: var(--primary);
+  font-weight: var(--font-weight-semibold);
+}
+.register tbody th :is(span[tabindex], button) { font-size: var(--type-body); }
+.register table tbody tr:not(.system) { padding-block: var(--space-1); }
+.register table:not(:has(td)) tbody tr:not(.system) { gap: 0; }
+.summary { padding: var(--space-2); justify-content: space-between; font-size: var(--type-table); }
+.summary button, .evidence a { color: var(--primary); text-decoration: underline; }
+
+.evidence { margin: 0; padding: 0; }
+.evidence li { padding: var(--space-2); border-block-start: 1px solid var(--border); overflow-wrap: anywhere; }
+.evidence li[data-active] { background: var(--secondary); }
+.evidence li > * { display: block; margin-block: var(--space-1); }
+
+.proof {
+  container: proof / inline-size;
+  padding: var(--space-2) var(--space-2);
+  inline-size: 100%;
+}
+
+.workbench [data-workspace-slot="bottom"] > :has(> .proof) {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.workbench [data-plan-only] :is(.proof, .actions) { display: none; }
+.stepper { flex: none; gap: 0; }
+.actions button, .system button, .proof button, .chapters, .summary button { font-size: var(--type-action); }
+.stepper button { padding-inline: var(--space-2); color: var(--foreground); }
+.stepper button:disabled { opacity: 0.55; cursor: default; }
+.proofText strong { display: block; }
+.proofText p { font-size: var(--type-table); }
+
+@container identity (width < 44rem) {
+  .chapters span, .all span { display: none; }
+  .identity h2 { font-size: var(--font-size-lg); }
+}
+
+@container identity (width < 25rem) {
+  .detail { white-space: normal; max-inline-size: 5rem; padding: var(--space-1); }
+  .detail svg { display: none; }
+  .chapters { padding-inline: var(--space-1); }
+}
+
+@container proof (width < 30rem) {
+  .justify span { display: none; }
+  .justify { padding-inline: var(--space-2); }
+}
+@container proof (width < 19rem) { .proofText { display: none; } }
+
+@container (width < 78rem) {
+  .eye span, .modes svg { display: none; }
+  .actions button { padding-inline: var(--space-2); }
+}
+
+@container (width < 40rem) {
+  .workbench [data-workspace-overlay] > :has(> [data-workspace-slot="top"]):not([hidden]) {
+    padding: var(--space-1);
+    gap: var(--space-1);
+  }
+  .modes button { padding-inline: var(--space-1); }
+  .workbench [data-workspace-slot="top-end"] { max-inline-size: 100%; }
+  .heading { padding: var(--space-1) var(--space-2); }
+  .proof { padding: var(--space-1); gap: var(--space-1); }
+  .views { margin-block-start: 0; }
+}
+
+@media (pointer: coarse) {
+  .workbench { --register-hit: 2.75rem; }
+  .register tbody tr { scroll-margin-block-start: 8rem; }
+  .workbench [data-workspace-slot="end"] aside button { touch-action: manipulation; }
+  .filters label { min-block-size: 2.75rem; }
+}
+
+
+/* When collapsed the right-hand disclosure shares the header. The zero-width
+   slot releases the column to the plan, while the actual control stays focusable. */
+@container atelier (width >= 64rem) {
+  .workbench [data-workspace-slot="end"]:has([data-workspace-panel="poste"] h2 [aria-expanded="false"]):not(:has(aside, [data-workspace-panel]:not([data-workspace-panel="poste"]))) {
+    grid-area: notice;
+    place-self: start end;
+    align-items: end;
+    inline-size: 0;
+    margin-block-start: var(--space-2);
+  }
+
+  .workbench [data-workspace-slot="end"] [data-workspace-panel="poste"]:has(h2 [aria-expanded="false"]) {
+    inline-size: 11rem;
+    margin-inline-end: var(--space-2);
+    border-radius: var(--radius-control);
+    box-shadow: none;
+  }
+
+  .workbench [data-workspace-overlay]:has([data-workspace-panel="poste"] h2 [aria-expanded="false"]):not(:has([data-workspace-slot="end"] :is(aside, [data-workspace-panel]:not([data-workspace-panel="poste"])))) .identity {
+    padding-inline-end: 12rem;
+  }
+
+  .workbench [data-workspace-panel="posts"]:has(h2 [aria-expanded="true"]) {
+    flex-grow: 1;
+  }
+}
+
+/* Sheets keep all their triggers. Leave some canvas above a tall inspector
+   or several tools, even at 200% browser zoom. */
+@container (width < 64rem) {
+  .workbench [data-workspace-slot="start"]:not([hidden]):not(:has(h2 [aria-expanded="true"])) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: end;
+    gap: var(--space-1);
+  }
+  .workbench [data-workspace-slot="start"] > * { min-inline-size: 0; }
+  .workbench [data-workspace-slot="end"] { overflow-y: auto; justify-content: safe end; }
+}
+
+@container (width < 40rem) {
+  .workbench [data-workspace-slot="start"], .workbench [data-workspace-slot="end"] {
+    max-block-size: 31cqb;
+  }
+  .workbench [data-workspace-overlay] { gap: var(--space-1); }
+  .workbench [data-workspace-slot="start"]:not([hidden]):not(:has(h2 [aria-expanded="true"])) {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: minmax(11rem, 55%);
+    overflow-x: auto;
+    justify-content: start;
+  }
+}
+
+/* The active sheet occupies the first row. Other tools remain reachable
+   even when the drawing itself opened the last tool in the list. */
+@container (width < 64rem) {
+  .filters { position: static; }
+  .workbench [data-workspace-narrow] [data-workspace-slot="start"]:not([hidden]):has(h2 [aria-expanded="true"]) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr) auto;
+    max-block-size: clamp(10rem, 100cqb - 27rem, 36cqb);
+    gap: var(--space-1);
+  }
+  .workbench [data-workspace-narrow] [data-workspace-slot="start"] > :has(h2 [aria-expanded="true"]) {
+    order: -1;
+    grid-column: 1 / -1;
+  }
+}
+@container (height <= 30rem) and (width < 64rem) {
+  .workbench [data-workspace-narrow] [data-workspace-slot="start"]:not([hidden]):has(h2 [aria-expanded="true"]) {
+    display: flex;
+    max-block-size: 39cqb;
+  }
+}
+
+@media (height <= 30rem) {
+  .workbench [data-workspace-overlay] > :has(> [data-workspace-slot="top"]):not([hidden]) {
+    padding: 0 var(--space-1);
+    flex-wrap: nowrap;
+  }
+  .workbench [data-workspace-overlay] {
+    padding: var(--space-1);
+    gap: var(--space-1);
+  }
+  /* A source PDF has its own zoom controls. Keep the plan-only shortcut
+     at the end of the disclosure row, freeing another row for the drawing. */
+  .workbench [data-workspace-narrow]:not([data-plan-only]) [data-workspace-overlay]:has([data-workspace-slot="bottom"] .proof:only-child) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: "top top top" "notice notice notice" "start end bottom";
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, auto);
+  }
+  .workbench [data-workspace-narrow] [data-workspace-slot="bottom"]:has(.proof:only-child) { display: flex; }
+  .workbench .heading { display: flex; padding: 0 var(--space-1); }
+  .identity { flex: 1; }
+  .identity p, .detail svg, .chapters span, .all span, .proofText { display: none; }
+  .identity h2 { font: 600 var(--type-body) var(--font-body-family); }
+  .views { flex: 1; margin: 0; }
+  .detail, .chapters, .all { padding-inline: var(--space-1); }
+  .workbench [data-workspace-slot="bottom"] > :has(> .proof) { flex-direction: row; }
+  .workbench [data-workspace-slot="top"] { flex-basis: 3rem; }
+  .workbench .proof { padding: 0; inline-size: auto; flex: none; container-type: normal; }
+  .workbench .justify span { display: none; }
+  .workbench [data-workspace-slot="bottom"] > :has(> .proof:only-child) { display: none; }
+  .workbench [data-workspace-overlay]:has([data-workspace-panel="poste"] h2 [aria-expanded="false"]) .identity {
+    padding-inline-end: 0;
+  }
+  @container atelier (width >= 64rem) {
+    .workbench [data-workspace-overlay]:has([data-workspace-panel="poste"] h2 [aria-expanded="false"]) .heading {
+      padding-inline-end: 12rem;
+    }
+  }
+  .workbench [data-workspace-narrow] [data-workspace-slot="start"]:not([hidden]):not([inert]) {
+    display: flex;
+    flex-direction: row;
+    justify-content: start;
+    overflow: auto;
+  }
+  .workbench [data-workspace-narrow] [data-workspace-slot="start"] > * { flex: 0 0 100%; }
+  .workbench [data-workspace-narrow] [data-workspace-slot="start"]:not(:has(h2 [aria-expanded="true"])) > * { flex-basis: 12rem; }
+  .workbench [data-workspace-narrow] [data-workspace-overlay] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "top top" "notice notice" "start end" "bottom bottom";
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) auto;
+  }
+}
