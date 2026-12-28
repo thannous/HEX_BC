@@ -1,3 +1,4 @@
+import { BRIEF_POINT_MAX_LENGTH } from "./brief-limits";
 import { reconcileBriefQuestions } from "./brief-questions";
 import { buildDecisionReview, effectSchema, type BriefDecision } from "./brief-decisions";
 import { briefLotKeyFor, briefLotLabels, mergeBriefLots } from "./brief-lots";
@@ -124,7 +125,7 @@ function createBriefEntry(
   text: string,
   sourceDocumentIds: string[]
 ): AffaireBriefEntry {
-  return affaireBriefEntrySchema.parse({
+  return briefPointSchema.parse({
     text,
     sourceDocumentIds,
   });
@@ -309,7 +310,7 @@ function buildBriefGenerationPrompt(input: {
     "Le périmètre retenu ne prouve jamais le contenu d’une pièce.",
     "Le ton doit être professionnel, concis et exploitable par un chiffreur ou une validatrice.",
     "Rédige chaque texte en français correct, avec ses accents et sa ponctuation.",
-    "Limite chaque entrée de scope, assumptions, vigilancePoints et missingElements à 280 caractères, espaces compris. Conserve les repères et les réserves.",
+    `Reste concis. Pour scope, assumptions, vigilancePoints, missingElements et les effets ou conflits des décisions, chaque texte est limité à ${BRIEF_POINT_MAX_LENGTH} caractères, espaces compris. Conserve les repères et les réserves.`,
     "",
     "PROMPT_VERSION",
     AFFAIRE_BRIEF_PROMPT_VERSION,

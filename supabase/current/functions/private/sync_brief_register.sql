@@ -35,7 +35,7 @@ begin
 
   for item in
     with parts as (
-      select k.block, (a.ord-1)::integer idx, left(btrim(a.value),280) wording
+      select k.block, (a.ord-1)::integer idx, left(btrim(a.value),750) wording
       from (values ('assumptions',b.assumptions),('vigilance_points',b.vigilance_points)) k(block,items)
       cross join lateral jsonb_array_elements_text(k.items) with ordinality a(value,ord)
       where (confirmed or k.block='assumptions') and btrim(a.value)<>''

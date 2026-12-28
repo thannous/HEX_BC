@@ -1,5 +1,6 @@
 "use client";
 
+import { BRIEF_POINT_MAX_LENGTH } from "@/lib/affaires/brief-limits";
 import { BriefDecisions } from "./BriefDecisions";
 import { decisionsPending } from "@/lib/affaires/brief-decisions";
 import { briefLotLabels } from "@/lib/affaires/brief-lots";
@@ -202,7 +203,7 @@ export function BriefDraftCard({
     const { section, initial, revision: expectedUpdatedAt } = activeEditor;
     const values = section === "summary" || section === "project_object" ? [items[0].trim()]
       : section === "lots" ? briefLotLabels(items)
-      : normalizeAffaireIntakeTextList(items, { maxItems: 12, maxLength: 280 });
+      : normalizeAffaireIntakeTextList(items, { maxItems: 12, maxLength: BRIEF_POINT_MAX_LENGTH });
     if (section === "instruction" ? !teamNote && sameInstruction(instruction, briefDraft?.scopeInstruction)
       : !(section === "lots" && proposedLot) && JSON.stringify(values) === JSON.stringify(initial)) {
       closeEditor(section);

@@ -165,11 +165,12 @@ describe("affaire intake server brief regressions", () => {
     const input = { project, documents, uploadId: DOC_ALPHA, missingPieces: [] };
     const first = await generateAffaireBriefDraft({ ...input, ai: { source: "rules_only", run: vi.fn() } });
     const text = "Limiter le chiffrage au lot ventilation.";
+    const longPoint = "é".repeat(749) + "B";
     const previous = { ...first, assumptions: [text], sources: [{ blockKey: "assumptions" as const, entryIndex: 0,
       sourceDocumentId: DOC_ALPHA, sourceFileName: "A.pdf", rationale: null }] };
     const entry = { text: "Atelier", sourceDocumentIds: [] };
     const data = { summary: entry, projectObject: entry, lots: [], receivedPieces: [], scope: [], missingElements: [],
-      vigilancePoints: [], assumptions: [
+      vigilancePoints: [{ text: longPoint, sameAs: null, sourceDocumentIds: [DOC_BETA] }], assumptions: [
         { text: "Chiffrer la ventilation.", sourceDocumentIds: [DOC_ALPHA], sameAs: "A1" },
         { text, sourceDocumentIds: [DOC_ALPHA], sameAs: null },
         { text: "Confirmer les accès.", sourceDocumentIds: [DOC_BETA], sameAs: null },
@@ -179,6 +180,8 @@ describe("affaire intake server brief regressions", () => {
     expect(run).toHaveBeenCalledTimes(1);
     const { schema, prompt } = run.mock.calls[0][1];
     expect(prompt).toContain(text);
+    expect(prompt).toContain("750 caractères");
+    expect(result.vigilancePoints).toEqual([longPoint]);
     expect(schema.parse(data)).toEqual(data);
     expect(result.assumptions).toEqual([text, "Confirmer les accès."]);
     expect(result.sources.filter(s => s.blockKey === "assumptions")).toMatchObject([
@@ -187,8 +190,8 @@ describe("affaire intake server brief regressions", () => {
     for (const field of ["scope", "assumptions", "vigilancePoints", "missingElements"]) {
       const point = { ...entry, ...(["assumptions", "vigilancePoints"].includes(field) && { sameAs: null }) };
       const valid = (size: number) => schema.safeParse({ ...data, [field]: [{ ...point, text: "a".repeat(size) }] }).success;
-      expect(valid(280)).toBe(true);
-      expect(valid(281)).toBe(false);
+      expect(valid(750)).toBe(true);
+      expect(valid(751)).toBe(false);
     }
   });
 
@@ -222,7 +225,7 @@ describe("affaire intake server brief regressions", () => {
         extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), clientName } }],
     });
     expect(draft.assumptions[0]).toContain(clientName);
-    expect(draft.assumptions[0].length).toBeLessThanOrEqual(280);
+    expect(draft.assumptions[0].length).toBeLessThanOrEqual(750);
     expect(draft.summary).toContain("1 pièce retenue");
   });
 

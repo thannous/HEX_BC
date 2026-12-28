@@ -1,3 +1,4 @@
+import { BRIEF_POINT_MAX_LENGTH } from "./brief-limits";
 import type { AffaireIntakeBriefDraft } from "./intake";
 import type { DecisionReview } from "./brief-decisions";
 
@@ -35,7 +36,7 @@ export function reconcileBriefQuestions(
     const retained = new Map<string, Question>();
     for (const row of current[block]) {
       const match = row.sameAs && (known.get(row.sameAs) ?? byId.get(row.sameAs));
-      const prior = match && match.length <= 280 && equivalent(match, row.text) ? match : row.text;
+      const prior = match && match.length <= BRIEF_POINT_MAX_LENGTH && equivalent(match, row.text) ? match : row.text;
       const index = previous?.[block].findIndex(text => key(text) === key(prior)) ?? -1;
       const previousBlock = block === "assumptions" ? "assumptions" : "vigilance_points";
       const sources = previous?.sources.filter(s => s.blockKey === previousBlock && s.entryIndex === index) ?? [];

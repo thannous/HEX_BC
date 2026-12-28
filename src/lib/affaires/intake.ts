@@ -1,3 +1,4 @@
+import { BRIEF_POINT_MAX_LENGTH } from "./brief-limits.ts";
 import { decisionReviewSchema } from "./brief-decisions.ts";
 import { scopeInstructionSchema } from "./scope-instruction.ts";
 import { z } from "zod";
@@ -402,12 +403,12 @@ export const affaireIntakeBriefDraftSchema = z
     // Draft text for the editor only. It never sets the estimator's instruction.
     decisionReview: decisionReviewSchema.optional(),
     pricingScopeProposal: z.string().trim().min(1).max(900).optional(),
-    scope: z.array(z.string().trim().min(1).max(280)).max(12),
+    scope: z.array(z.string().trim().min(1).max(BRIEF_POINT_MAX_LENGTH)).max(12),
     lots: z.array(z.string().trim().min(1).max(160)).max(20),
     receivedPieces: z.array(z.string().trim().min(1).max(255)),
-    assumptions: z.array(z.string().trim().min(1).max(280)).max(12),
-    vigilancePoints: z.array(z.string().trim().min(1).max(280)).max(12),
-    missingElements: z.array(z.string().trim().min(1).max(280)).max(12),
+    assumptions: z.array(z.string().trim().min(1).max(BRIEF_POINT_MAX_LENGTH)).max(12),
+    vigilancePoints: z.array(z.string().trim().min(1).max(BRIEF_POINT_MAX_LENGTH)).max(12),
+    missingElements: z.array(z.string().trim().min(1).max(BRIEF_POINT_MAX_LENGTH)).max(12),
     resolvedPlanGapIndexes: z.array(z.number().int().min(0).max(11)).max(12).optional(),
     updatedAt: z.string().datetime({ offset: true }).optional(),
     sources: z.array(affaireIntakeBriefSourceSchema),

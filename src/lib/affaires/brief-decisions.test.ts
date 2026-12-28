@@ -8,6 +8,15 @@ const effect = { id: first.id, target: "scope", effect: "Inclure la cuisine.", c
 const another = { ...effect, id: second.id };
 
 describe("consolidation des décisions", () => {
+  it("preserves a full-length effect, conflict and human answer on review", () => {
+    const proposal = { ...effect, effect: "é".repeat(750), conflict: "à".repeat(750) };
+    const review = decisionReviewSchema.parse(buildDecisionReview([first], [proposal]));
+    expect(review.items).toEqual([{ ...first, ...proposal, target: "record" }]);
+    expect(selectEffects(review, [first.id])).toBeNull();
+    expect(decisionReviewSchema.safeParse({
+      ...review, items: [{ ...review.items[0], conflict: proposal.conflict + "!" }],
+    }).success).toBe(false);
+  });
   it.each([undefined, [effect], [another, another], [effect, { ...effect, id: "77777777-7777-4777-8777-777777777777" }]])(
     "keeps complete original answers on incomplete or duplicate output %#", effects => {
       const decisions = [first, { ...second, reason: "a".repeat(900) }];

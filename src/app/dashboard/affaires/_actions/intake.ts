@@ -1,5 +1,6 @@
 "use server";
 
+import { BRIEF_POINT_MAX_LENGTH } from "@/lib/affaires/brief-limits";
 import { scopeInstructionSchema } from "@/lib/affaires/scope-instruction";
 import { takeoffLaunchPaymentChoiceSchema, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { takeoffPaymentRefusal } from "@/lib/takeoff/action-errors-server";
@@ -102,10 +103,10 @@ const updateAffaireBriefInputSchema = z.object({
   lots: z.array(z.string().trim().min(1).max(160)).max(20).optional(),
   decisionSelection: z.array(z.string().uuid()).optional(),
   scopeInstruction: scopeInstructionSchema.nullish(),
-  scope: z.array(z.string()).max(12).optional(),
-  vigilancePoints: z.array(z.string()).max(12).optional(),
-  assumptions: z.array(z.string()).max(12).optional(),
-  missingElements: z.array(z.string()).max(12).optional(),
+  scope: z.array(z.string().trim().max(BRIEF_POINT_MAX_LENGTH)).max(12).optional(),
+  vigilancePoints: z.array(z.string().trim().max(BRIEF_POINT_MAX_LENGTH)).max(12).optional(),
+  assumptions: z.array(z.string().trim().max(BRIEF_POINT_MAX_LENGTH)).max(12).optional(),
+  missingElements: z.array(z.string().trim().max(BRIEF_POINT_MAX_LENGTH)).max(12).optional(),
 });
 
 export type UpdateAffaireBriefInput = z.infer<
