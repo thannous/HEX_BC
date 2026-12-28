@@ -27,6 +27,8 @@ export type Supply = {
   key: string; title: string; lot: string; unit: string; lines: Source[]; measures: Measure[]; issue: string;
 };
 export type Need = Supply & {
+  // A grouped manual purchase can reference an article without targeting any estimate line.
+  catalogue?: { id: string; reference: string };
   estimate: number | null; measured: number | null; proposed: number | null;
   kind: "Article" | "Composant" | "Kit" | "Hors catalogue"; details: string; state: PriceState;
 };

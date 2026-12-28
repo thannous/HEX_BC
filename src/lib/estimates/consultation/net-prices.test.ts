@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { comparisonTotals, evaluateOffer, materialList, type Book, type Part } from "./net-prices";
-import { createBatch, sellerDocument, workspaceSchema } from "./drafts";
+import { comparisonTotals, evaluateOffer, materialList, productOf, type Book, type Part } from "./net-prices";
+import { createBatch, manualNeed, sellerDocument, toDraftLine, workspaceSchema } from "./drafts";
 import { offerSummary } from "./quote";
 
 const id = crypto.randomUUID(),
@@ -167,4 +167,21 @@ describe("Tarifs personnalisés", () => {
       ]),
     ).toEqual({ total: 1183, delta: -69, comparable: 1 });
   });
+});
+
+it("rapproche un besoin manuel sans créer de ligne de devis ni divulguer la référence", () => {
+  const entry = { key: "manuel", title: "Coude", lot: "Tube", unit: "u", quantity: 3 };
+  const need = manualNeed({ ...entry, catalogue: { id, reference: "PRIVE-7" } });
+  const line = toDraftLine(need, "3")!;
+  expect(productOf(line, [need])).toBe(id);
+  expect(line.lines).toEqual([]);
+  expect(productOf(line, [manualNeed(entry)])).toBeUndefined();
+  expect(productOf({ ...line, unit: "m" }, [need])).toBeUndefined();
+  expect(productOf(line, [manualNeed({ ...entry, catalogue: { id: crypto.randomUUID(), reference: "PRIVE-7" } })])).toBeUndefined();
+  const batch = createBatch([line], ["Atelier"], "2027-01-05", "EUR", [need]);
+  const doc = sellerDocument(batch, batch.recipients[0]);
+  expect(doc).not.toBeNull();
+  expect(JSON.stringify(doc)).not.toContain("PRIVE-7");
+  expect(JSON.stringify(doc)).not.toContain(id);
+  expect(evaluateOffer(batch, 0, 0, book, today, [need]).tariff).toBeNull();
 });
