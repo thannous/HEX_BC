@@ -10,6 +10,9 @@ import { siteFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import SupplyConsultationDialog from "./SupplyConsultationDialog";
 import { openWorkspace } from "./workspace";
 
+vi.mock("@/lib/estimates/consultation/catalogue-actions", () => ({
+  loadBook: async () => ({sellers:[], articles:[], links:[], admin:false}),
+}));
 vi.mock("@/lib/estimates/consultation/read", () => ({ readSupplyConsultation: vi.fn(), readAcceptedConsultation: vi.fn() }));
 vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ tenantId: "entreprise", profile: { id: "membre" } }) }));
 

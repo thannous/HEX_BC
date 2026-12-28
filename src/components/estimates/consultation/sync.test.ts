@@ -33,7 +33,7 @@ it("transfère un ancien brouillon seulement sur demande", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
   fetchMock.mockResolvedValueOnce(reply({ revision: "A" }));
   await sync.resolve(true);
-  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ scope, work, revision: null, supportsPrivateFields: true });
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ scope, work, revision: null, supportsPrivateFields: true, supportsNetPrices: true });
   expect(openWorkspace(scope)?.pending).toBe(false);
 });
 
@@ -84,7 +84,7 @@ it("sérialise les saisies rapides pendant une écriture, puis reprend après un
   expect(openWorkspace(scope)?.base).toBe("A");
   fetchMock.mockResolvedValueOnce(reply({ revision: "B" }));
   expect(await sync.flush()).toBe(true);
-  expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ scope, revision: "A", work: remote.work, supportsPrivateFields: true });
+  expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ scope, revision: "A", work: remote.work, supportsPrivateFields: true, supportsNetPrices: true });
   expect(sync.unsaved()).toBe(false);
 });
 

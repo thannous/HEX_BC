@@ -39,9 +39,9 @@ export function ConsultationCosts(props: Props) {
 }
 
 function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOperations, today, ready, editable, apply, inline, onClose }: Props & { supplier: number }) {
-  const { rows, errors } = consultationCosts(batch, supplier, needs, today);
+  const [transport, setTransport] = useState<string>(batch.recipients[supplier].transport ?? "");
+  const { rows, errors } = consultationCosts(batch, supplier, needs, today, transport);
   const [choices, change] = useState(new Map<string, boolean>());
-  const [transport, setTransport] = useState("");
   const [pending, setPending] = useState(false);
   const [error, report] = useState("");
   const busy = useRef(false);

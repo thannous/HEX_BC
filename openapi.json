@@ -18874,7 +18874,7 @@
           }
         ],
         "requestBody": {
-          "description": "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes.",
+          "description": "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions.",
           "required": true,
           "content": {
             "application/json": {
@@ -106559,6 +106559,18 @@
                                   "validUntil": {
                                     "type": "string"
                                   },
+                                  "supplierId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "transport": {
+                                    "type": "string",
+                                    "enum": [
+                                      "included",
+                                      "excluded"
+                                    ]
+                                  },
                                   "token": {
                                     "type": "string",
                                     "format": "uuid",
@@ -106649,6 +106661,24 @@
                                         },
                                         "excluded": {
                                           "type": "boolean"
+                                        },
+                                        "retained": {
+                                          "type": "boolean"
+                                        },
+                                        "reusable": {
+                                          "type": "boolean"
+                                        },
+                                        "pack": {
+                                          "type": "number",
+                                          "exclusiveMinimum": 0
+                                        },
+                                        "publicPrice": {
+                                          "type": "string",
+                                          "maxLength": 30
+                                        },
+                                        "discount": {
+                                          "type": "string",
+                                          "maxLength": 30
                                         },
                                         "proof": {
                                           "type": "string",
@@ -106997,6 +107027,18 @@
                           "validUntil": {
                             "type": "string"
                           },
+                          "supplierId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "transport": {
+                            "type": "string",
+                            "enum": [
+                              "included",
+                              "excluded"
+                            ]
+                          },
                           "token": {
                             "type": "string",
                             "format": "uuid",
@@ -107086,6 +107128,24 @@
                                 },
                                 "excluded": {
                                   "type": "boolean"
+                                },
+                                "retained": {
+                                  "type": "boolean"
+                                },
+                                "reusable": {
+                                  "type": "boolean"
+                                },
+                                "pack": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                },
+                                "publicPrice": {
+                                  "type": "string",
+                                  "maxLength": 30
+                                },
+                                "discount": {
+                                  "type": "string",
+                                  "maxLength": 30
                                 },
                                 "proof": {
                                   "type": "string",
@@ -107187,6 +107247,10 @@
             ]
           },
           "supportsPrivateFields": {
+            "type": "boolean",
+            "const": true
+          },
+          "supportsNetPrices": {
             "type": "boolean",
             "const": true
           }

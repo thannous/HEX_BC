@@ -25,6 +25,10 @@ import { LibraryNameDialog } from "@/components/estimates/LibraryNameDialog";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
 import reading from "@/components/estimates/estimate-reading.module.css";
+import Link from "next/link";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
+import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
@@ -72,6 +76,7 @@ function describeDimensionVariants(outcome: DimensionVariantsCreation) {
 }
 
 export default function EstimateAssembliesPage() {
+  const canConsult = canWriteEstimateWorkflows(useOptionalUserContext()?.profile?.tenant_role);
   const confirm = useConfirm();
   const [search, setSearch] = useState("");
   const [mode, setMode] = useState<AssemblyLibraryBrowse["mode"]>("name");
@@ -311,6 +316,9 @@ export default function EstimateAssembliesPage() {
         title="Bibliothèque d'ouvrages"
         actions={
           <>
+            {canConsult && <Link className={buttonVariants({ variant: "outline" })} href="/dashboard/products/consultations?source=ouvrages">
+              Consulter les fournisseurs
+            </Link>}
             <AssemblyLibraryActionsMenu search={search} filtered={!!Object.keys(filters).length} onChanged={async () => { await mutate(); }} />
             <Button
               variant="primary"
@@ -369,6 +377,7 @@ export default function EstimateAssembliesPage() {
         ) : (
           <AssemblyLibraryTable
             key={catalogueRevision}
+            canConsult={canConsult}
             assemblies={assemblies}
             filters={filters}
             hasQuery={hasFilters || offset > 0}

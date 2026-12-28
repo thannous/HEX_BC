@@ -9,7 +9,7 @@ import { userErrorMessage } from "@/lib/http/user-error-message";
 import { SaveQuote, type AttachQuote } from "./QuoteFiles";
 
 export function ReplyImport({ batch, recipient, accept, attach }: {
-  attach: AttachQuote;
+  attach?: AttachQuote;
   batch: Batch; recipient: Recipient; accept: (rows: Recipient["articles"]) => void;
 }) {
   const [notice, setNotice] = useState("");
@@ -50,7 +50,7 @@ export function ReplyImport({ batch, recipient, accept, attach }: {
         if (file) void load(file);
       }} />
     </label>
-    {original && <SaveQuote supplier={recipient.supplier} attach={attach} file={original} />}
+    {original && attach && <SaveQuote supplier={recipient.supplier} attach={attach} file={original} />}
     <p role="status">{candidate && !current ? "Saisie modifiée, relisez le fichier." : notice}</p>
     {current && <Button type="button" variant="outline" onClick={() => {
       accept(candidate.rows); setCandidate(undefined); setNotice("Prix ajoutés au comparatif uniquement.");

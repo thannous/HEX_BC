@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import type { Deal } from "./NetReview";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ClipboardPaste, FileSpreadsheet, FileText, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -74,8 +76,10 @@ function SentRequest({ batch, recipient }: { batch: Batch; recipient: Recipient 
   </section>;
 }
 
+const NetTable = dynamic(() => import("./NetTable").then(m => m.NetTable));
+
 function SupplierResponse({ batch, recipient: r, editable, today, patch, scope, attach }: {
-  scope: string; attach: AttachQuote;
+  scope: string; attach?: AttachQuote;
   batch: Batch; recipient: Recipient; editable: boolean; today: string; patch: (value: Partial<Recipient>) => void;
 }) {
   const note = useRef<HTMLTextAreaElement>(null);
@@ -96,7 +100,8 @@ function SupplierResponse({ batch, recipient: r, editable, today, patch, scope, 
   const [source, setSource] = useState<"pdf" | "excel" | "text" | null>(null);
   const excel = editable && !!sellerDocument(batch, r)?.token;
   const importTrigger = useRef<HTMLButtonElement>(null);
-  const accept = (articles: Recipient["articles"]) => patch({ articles });
+  const accept = (articles: Recipient["articles"]) => patch({ articles: articles.map((a,n) => a === r.articles[n] ? a :
+    { ...a, retained: false, reusable: undefined, pack: undefined, publicPrice: undefined, discount: undefined }) });
   function addDate() {
     const value = noteText + datePrefix + frenchDateOnly(localDay()) + " ";
     if (value.length > INTERNAL_NOTE_LIMIT) return;
@@ -114,8 +119,8 @@ function SupplierResponse({ batch, recipient: r, editable, today, patch, scope, 
         </Badge>
     </div>
     <div className="flex flex-wrap items-center gap-2">
-      <QuoteLinks scope={scope} recipient={r} />
-      {editable && <SaveQuote supplier={r.supplier} attach={attach} />}
+      {attach && <QuoteLinks scope={scope} recipient={r} />}
+      {editable && attach && <SaveQuote supplier={r.supplier} attach={attach} />}
     </div>
     <fieldset className="min-w-0 space-y-2" disabled={!editable}>
     <div>
@@ -178,12 +183,15 @@ function SupplierResponse({ batch, recipient: r, editable, today, patch, scope, 
   </fieldset>;
 }
 
-export function SupplierDrafts({ scope, offers, batch, currency, editable, update, ready, onOffer, canApply, today, attach }: {
-  attach: (index: number, file: File) => Promise<string>;
+export function SupplierDrafts({ scope, offers, batch, currency, editable, update, ready, onOffer, canApply, today, attach, deal, catalogue }: {
+  deal?: Deal; catalogue?: boolean;
+  attach?: (index: number, file: File) => Promise<string>;
   scope: string; offers: boolean; batch: Batch; currency: SupportedEstimateCurrency; editable: boolean; today: string;
   update: (next: Batch) => void; ready: () => Promise<boolean>; onOffer: (offer: ProposedCost) => void;
   canApply: (id: string) => boolean;
 }) {
+  const [matrix, setMatrix] = useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("tableau") === "1");
+  const shared = currency === "EUR" && (catalogue || (deal && matrix));
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState("");
@@ -224,10 +232,16 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
   }
   function patch(i: number, fields: Partial<Recipient>) {
     setCopied("");
+    const current=batch.recipients[i];
+    if ((fields.reference!==undefined&&fields.reference!==current.reference) ||
+      (fields.date!==undefined&&fields.date!==current.date) ||
+      (fields.validUntil!==undefined&&fields.validUntil!==current.validUntil)) {
+      fields.articles=current.articles.map(a=>({...a,retained:false,reusable:deal?false:a.reusable}));
+    }
     update({ ...batch, recipients: batch.recipients.map((r, n) => n === i ? { ...r, ...fields, token: offers ? r.token : crypto.randomUUID() } : r) });
   }
   function article(i: number, row: number, value: Partial<Recipient["articles"][number]>) {
-    patch(i, { articles: batch.recipients[i].articles.map((a, n) => n === row ? { ...a, ...value } : a) });
+    patch(i, { articles: batch.recipients[i].articles.map((a, n) => n === row ? { ...a, ...value, ...(value.price !== undefined ? {retained: false, reusable: undefined} : {}) } : a) });
   }
   return <fieldset disabled={loading} className="min-w-0 space-y-4">
     {!offers && <><div className="flex flex-wrap gap-2">
@@ -344,7 +358,9 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
       {copied && <p role="status">{copied}</p>}
     </div>
     </>}
-    {offers && <section className="space-y-4 border-t border-border pt-4">
+    {offers && deal && currency === "EUR" && <Button type="button" variant="outline" onClick={()=>setMatrix(!matrix)}>
+      {matrix ? "Saisie détaillée" : "Tableau des prix nets"}</Button>}
+    {offers && <Disclosure key={String(!!shared)} folds={!!shared} label="Suivi et import des réponses" className="space-y-4 border-t border-border pt-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <div>
           <h3 className="font-semibold">Suivi par fournisseur</h3>
@@ -353,11 +369,12 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-start gap-4">
         {batch.recipients.map((r, i) => <SupplierResponse key={r.supplier} batch={batch} recipient={r}
-          scope={scope} attach={file => attach(i, file)}
+          scope={scope} attach={attach && (file => attach(i, file))}
           today={today} editable={editable} patch={fields => patch(i, fields)} />)}
       </div>
-      <ArticleComparison scope={scope} batch={batch} currency={currency} editable={editable} today={today}
-        article={article} canApply={canApply} ready={ready} onOffer={onOffer} />
-    </section>}
+      {!shared && <ArticleComparison scope={scope} batch={batch} currency={currency} editable={editable} today={today}
+        article={article} canApply={canApply} ready={ready} onOffer={onOffer} />}
+    </Disclosure>}
+    {offers && shared && <NetTable {...{scope, batch, editable, update, ready, today, deal}} />}
   </fieldset>;
 }

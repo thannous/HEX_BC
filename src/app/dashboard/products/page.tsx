@@ -13,6 +13,8 @@ import { useTableDensity } from "@/components/data-table/table-density";
 import { TableViewMenu } from "@/components/data-table/TableViewMenu";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
@@ -656,6 +658,10 @@ export default function ProductsPage() {
         context={data ? `${stats.active.toLocaleString("fr-FR")} articles actifs` : "Chargement…"}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {tenantRole && canAddToCatalogue(tenantRole) && <Link className={buttonVariants({ variant: "outline" })}
+              href={"/dashboard/products/consultations" + (kitArticles.length ? "?articles=" + kitArticles.map(p => p.id).join(",") : "")}>
+              Consulter les fournisseurs{kitArticles.length ? " (" + kitArticles.length + ")" : ""}
+            </Link>}
             <ProductCatalogueMenu
               onTemplateImport={openTemplateImport}
               onCsvImport={openCsvImport}

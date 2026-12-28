@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { offerCents, type Batch, type Recipient } from "./drafts";
+import { offerCents, packMatches, type Batch, type Recipient } from "./drafts";
 
 export type QuoteLine = { position: string; text: string };
 
@@ -32,7 +32,7 @@ export function offerSummary(batch: Batch, r: Recipient) {
   for (const [i, article] of r.articles.entries()) {
     const line = batch.lines[i];
     if (article.excluded || article.unitOnly || article.title !== line.title || article.details !== line.details ||
-      article.ref || line.provisional) comparable = false;
+      article.ref || line.provisional || !packMatches(line.quantity, article.pack)) comparable = false;
     if (article.excluded) continue;
     requested++;
     const cents = offerCents(article.price);
