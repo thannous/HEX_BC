@@ -133,6 +133,27 @@ describe("Tarifs personnalisés", () => {
     r.validUntil = "2027-07-08";
     expect(evaluate().tariff).toBeNull();
   });
+  it("réserve au responsable l’enregistrement des conditions de transport", () => {
+    const b = request();
+    b.recipients[0].transport = "included";
+    expect(evaluateOffer(b, 0, 0, { ...book, admin: false }, today)).toMatchObject({
+      tariff: null,
+      reason: "Transport à enregistrer par un responsable",
+    });
+    expect(evaluateOffer(b, 0, 0, book, today).tariff?.transport).toBe("included");
+  });
+  it("écarte du catalogue un lot dont le total est une fraction de centime", () => {
+    const b = request();
+    const a = b.recipients[0].articles[0];
+    a.pack = 0.5;
+    a.price = "3,51";
+    expect(evaluateOffer(b, 0, 0, book, today)).toMatchObject({
+      tariff: null,
+      reason: "Unité ou prix du lot à vérifier",
+    });
+    a.price = "3,50";
+    expect(evaluateOffer(b, 0, 0, book, today).tariff).toMatchObject({ lot: true, pack: 0.5, net: 350 });
+  });
   it("autorise les longueurs fractionnaires sans conditionnement imposé", () => {
     const b = request();
     b.lines[0].quantity = 1.5;
