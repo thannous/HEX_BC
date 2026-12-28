@@ -2,10 +2,16 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { previewTariffs, recordTariffs } from "./catalogue-actions";
 import type { Tariff } from "./net-prices";
 
-const api = vi.hoisted(() => ({ user: vi.fn(), proposal: vi.fn(), write: vi.fn(), validate: vi.fn() }));
+const api = vi.hoisted(() => ({
+  user: vi.fn(),
+  proposal: vi.fn(),
+  write: vi.fn(),
+  transport: vi.fn(),
+  validate: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedTenantContext: api.user }));
-vi.mock("@/lib/catalogue/server", () => ({ createSupplierPrice: api.write }));
+vi.mock("@/lib/catalogue/server", () => ({ createSupplierPrice: api.write, updateSupplierOffer: api.transport }));
 vi.mock("@/lib/feature-flags", () => ({ getStalePriceDaysForTenant: async () => 90 }));
 vi.mock("@/lib/catalogue/reference-price-server", () => ({
   getReferencePriceProposal: api.proposal,
@@ -160,6 +166,22 @@ it("réserve la validation au responsable, conserve le minimum et réutilise le 
   expect(api.validate).toHaveBeenCalledWith(
     expect.objectContaining({ action: "validate", fingerprint: "empreinte", manual_price_cents: 250, quantity: 10 }),
   );
+});
+it("archive le transport de l’offre créée par un ingénieur sans modifier de référence", async () => {
+  api.user.mockResolvedValueOnce({
+    tenantId: "company",
+    userId: "member",
+    tenantRole: "engineer",
+    isTenantAdmin: false,
+    supabase: { from },
+  });
+  expect(await recordTariffs(scope, [{ ...offer, transport: "included" }], false, "[]")).toEqual({
+    ok: true,
+    applied: 0,
+    archived: 1,
+  });
+  expect(api.transport).toHaveBeenCalledWith({ action: "update-offer", id, item: { transport_mode: "included" } });
+  expect(api.validate).not.toHaveBeenCalled();
 });
 it("signale l’archivage partiel si une mise à jour concurrente rend le prix caduc", async () => {
   api.proposal.mockResolvedValueOnce({ proposal: { offers: [], product_updated_at: "r2" } });

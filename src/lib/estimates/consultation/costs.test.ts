@@ -105,6 +105,11 @@ describe("Reprise dans les composants du devis", () => {
     Object.assign(items[2], patch.patch);
     const again = () => consultationCosts(batch, 0, consultationNeeds(collectSupplies(items, [], book), [], book), today);
     expect(again().rows[0].identical).toBe(true);
+    seller.transport = "included";
+    expect(again().rows[0].identical).toBe(false);
+    expect(costPatches(again().rows, new Set(["v1"]), items, "draft", batch, 0, true)?.[0].patch.fo_price_origin)
+      .toMatchObject({ transport_mode: "included" });
+    seller.transport = undefined;
     seller.reference = "DEV-9";
     expect(again().rows[0].identical).toBe(false);
     expect(again().rows[0].protected).toBe(true);

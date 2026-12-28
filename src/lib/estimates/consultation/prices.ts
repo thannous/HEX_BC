@@ -35,6 +35,7 @@ export type Cost = {
   siteProof?: boolean;
   catalogueProof?: boolean;
   siteDocument?: string | null;
+  siteTransport?: string | null;
   siteReference?: string | null;
 };
 
@@ -72,7 +73,7 @@ export function purchaseCost(line: FoPriceLine & { unit_code: string | null }, b
     reasons, reference, tariff,
     ...(!reasons.length && (origin?.kind === "reference" && reference || origin?.kind === "supplier" && tariff?.unit_price_cents != null)
       && { catalogueProof: true }),
-    ...(site && { siteProof, siteDocument: site.document, siteReference: site.offer_reference }) };
+    ...(site && { siteProof, siteTransport: origin?.transport_mode, siteDocument: site.document, siteReference: site.offer_reference }) };
 }
 
 export function priceReview(cost: Cost | null, quantity: number | null, unit: string,

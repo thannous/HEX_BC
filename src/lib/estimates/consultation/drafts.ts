@@ -57,11 +57,16 @@ export const workspaceSchema = z.object({
 });
 export const workspaceInput = z.object({
   scope: z.string(), revision: z.uuid().nullable(), work: workspaceSchema,
-  supportsPrivateFields: z.literal(true).optional(),
+  supportsPrivateFields: z.literal(true).optional(), supportsNetPrices: z.literal(true).optional(),
 }).strict();
 export type Workspace = z.infer<typeof workspaceSchema>;
 export function hasPrivateFields(work: Workspace) {
   return work.batches.some(b => b.recipients.some(r => r.internalNote || r.quoteFiles?.length));
+}
+export function hasNetPrices(work: Workspace) {
+  return work.batches.some(b => b.recipients.some(r => r.supplierId || r.transport ||
+    r.articles.some(a => a.retained !== undefined || a.reusable !== undefined || a.pack !== undefined ||
+      a.publicPrice !== undefined || a.discount !== undefined)));
 }
 export type Batch = z.infer<typeof batchSchema>;
 export type Recipient = z.infer<typeof recipientSchema>;

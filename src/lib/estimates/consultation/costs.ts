@@ -25,7 +25,8 @@ export function costProof(batch: Batch, supplier: number, line: number) {
 
 // A price is applied only to the saved leaves behind the original demand. Never
 // infer a new destination from a label or multiply a resized kit a second time.
-export function consultationCosts(batch: Batch, supplier: number, needs: Need[], today: string) {
+export function consultationCosts(batch: Batch, supplier: number, needs: Need[], today: string,
+  transport = batch.recipients[supplier].transport ?? "") {
   const recipient = batch.recipients[supplier];
   const errors: string[] = [];
   const rows: CostRow[] = [];
@@ -63,7 +64,7 @@ export function consultationCosts(batch: Batch, supplier: number, needs: Need[],
       rows.push({ target, old, price, proof, marker: line.marker,
         protected: target.cost.cents != null && (!target.cost.catalogueProof || old === 0),
         identical: old === price && target.cost.supplier === recipient.supplier && target.cost.date === recipient.date &&
-          target.cost.siteDocument === (proof || null) && target.cost.siteReference === (recipient.reference.trim() || null) });
+          (target.cost.siteTransport ?? "") === transport && target.cost.siteDocument === (proof || null) && target.cost.siteReference === (recipient.reference.trim() || null) });
     }
   }
   return { rows, errors };

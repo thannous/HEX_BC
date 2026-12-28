@@ -434,7 +434,7 @@ const estimateWorkflowContracts: RouteContract[] = [
     summary: "Enregistrer sa consultation fournisseurs",
     description: "Enregistre les choix, demandes et offres sans modifier le devis. La révision est nulle uniquement à la création.",
     tags: ["Estimates"], pathParameters: [versionIdParameter],
-    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes." },
+    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions." },
     success: [{ status: "200", description: "Nouvelle révision.",
       schema: { schemaName: "SupplierConsultationSaved", io: "output", schema: z.object({ ok: z.literal(true),
         data: z.object({ revision: z.uuid() }) }) } }],

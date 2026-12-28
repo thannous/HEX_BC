@@ -7,7 +7,7 @@ import { isPriceStale } from "@/lib/catalogue/stale-prices";
 import { areSupplierUnitsCompatible } from "../supplier-offer-units";
 import { ilikeLiteral, orIlike } from "@/lib/supabase/ilike";
 import { readAllRows, readAllRowsInChunks as read } from "@/lib/supabase/read-all";
-import { createSupplierPrice } from "@/lib/catalogue/server";
+import { createSupplierPrice, updateSupplierOffer } from "@/lib/catalogue/server";
 import { createSupplierPriceSchema } from "@/lib/catalogue/schemas";
 import { getReferencePriceProposal, actOnReferencePrice } from "@/lib/catalogue/reference-price-server";
 import { resolvePriceValidity } from "@/lib/catalogue/price-validity";
@@ -233,7 +233,13 @@ export async function recordTariffs(scope: string, input: Tariff[], validate: bo
       if (saved.error) throw new Error("Historique indisponible.");
       const item = saved.data ?? (await createSupplierPrice(request.item)).item;
       if (!saved.data) archived++;
-      if (t.transport && c.isTenantAdmin && !saved.data?.transport_mode) {
+      // Only the just-created offer may be completed here. Reusing an archive
+      // must never silently change conditions edited since the consultation.
+      if (saved.data && (saved.data.transport_mode ?? null) !== (t.transport ?? null))
+        throw new Error("Transport modifié sur le tarif archivé.");
+      if (t.transport && !saved.data && !c.isTenantAdmin) {
+        await updateSupplierOffer({ action: "update-offer", id: item.id, item: { transport_mode: t.transport } });
+      } else if (t.transport && !saved.data) {
         if (!item.updated_at) throw new Error("Offre non datée.");
         await actOnReferencePrice({
           action: "set-transport",

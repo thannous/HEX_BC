@@ -22,7 +22,7 @@ export function bundleComponentFixture(input: { entry: Entry }) {
     bundle: true, write: false, format: "iife", platform: "browser", jsx: "automatic",
     // esbuild needs an output name to emit the style sheets the components import (CSS Modules, and the plain sheets
     // a component imports for its own register, as Next loads them) beside the JS, even in memory.
-    ...(input.entry.startsWith("deslop-") ? { outfile: "component-fixture.js" } : {}),
+    ...(input.entry === "ui-polish" || input.entry.startsWith("deslop-") ? { outfile: "component-fixture.js" } : {}),
     define: { "process.env.NODE_ENV": '"development"',
       ...(input.entry.startsWith("deslop-") ? { "process.env": "{}" } : {}) },
     ...(input.entry === "ui-polish" ? {
@@ -33,6 +33,11 @@ export function bundleComponentFixture(input: { entry: Entry }) {
         builder.onResolve({ filter: /^@\/lib\/estimates\/consultation\/read$/ }, () => ({ path: "supply-consultation", namespace: "fixture" }));
         builder.onLoad({ filter: /^supply-consultation$/, namespace: "fixture" }, () => ({
           contents: 'export function readSupplyConsultation() { throw new Error("Unexpected supply consultation request in ui-polish fixture"); }',
+          loader: "js",
+        }));
+        builder.onResolve({ filter: /^@\/lib\/estimates\/consultation\/catalogue-actions$/ }, () => ({ path: "catalogue-actions", namespace: "fixture" }));
+        builder.onLoad({ filter: /^catalogue-actions$/, namespace: "fixture" }, () => ({
+          contents: 'function unexpected() { throw new Error("Unexpected catalogue request in ui-polish fixture"); } export { unexpected as loadBook, unexpected as previewTariffs, unexpected as recordTariffs };',
           loader: "js",
         }));
         builder.onResolve({ filter: /\/estimates\/price-gap-actions$/ }, () => ({ path: "price-gaps", namespace: "fixture" }));
