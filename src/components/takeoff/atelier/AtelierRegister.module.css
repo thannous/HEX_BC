@@ -5,6 +5,7 @@
   --workspace-panel-width-start-compact: 18rem;
   --register-serif: var(--font-lora), Georgia, serif;
   --register-hit: 2.125rem;
+  --register-disclosure-width: 11rem;
 }
 
 .workbench [data-workspace-overlay] > :has(> [data-workspace-slot="top"]):not([hidden]) {
@@ -32,7 +33,7 @@
 
 .workbench [data-workspace-slot="top"] nav::before {
   content: "M" / "";
-  padding: 0.25rem 0.5rem;
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-control);
   background: var(--action-primary);
   color: var(--action-primary-foreground);
@@ -68,7 +69,7 @@
 
 .modes {
   gap: 0;
-  padding: 0.1875rem;
+  padding: var(--space-1);
   border-radius: var(--radius-control);
   background: var(--muted);
 }
@@ -135,7 +136,7 @@
 
 .identity h2 {
   font: 500 var(--font-size-xl)/1.4 var(--register-serif);
-  letter-spacing: -0.035em;
+  letter-spacing: var(--tracking-display);
 }
 
 .identity p, .proofText strong {
@@ -169,7 +170,7 @@
 }
 
 .popover > * + * { margin-block-start: var(--space-2); }
-.popover::backdrop { background: rgb(0 0 0 / 15%); }
+.popover::backdrop { background: color-mix(in srgb, var(--foreground) 15%, transparent); }
 .views { margin-block-start: var(--space-2); }
 .views > div:not(.all) { flex: 1; min-inline-size: 0; }
 .views [role="tab"][aria-selected="true"] { box-shadow: inset 0 -3px var(--primary); color: var(--primary); }
@@ -206,7 +207,7 @@
 }
 
 .filters input { padding-block: var(--space-2); }
-.filters select { padding-inline-end: 1.65rem; }
+.filters select { padding-inline-end: calc(var(--space-6) + var(--space-1)); }
 .filters [data-slot="native-select-wrapper"] svg { inset-inline-end: var(--space-1); }
 .system button { height: auto; white-space: normal; overflow-wrap: anywhere; }
 .filters svg { flex: none; }
@@ -236,7 +237,7 @@
 }
 
 .number { margin-inline-start: auto; }
-.register table th[scope="row"] { position: relative; padding-inline-start: 1.5rem; }
+.register table th[scope="row"] { position: relative; padding-inline-start: var(--space-6); }
 .unit { position: absolute; inset-inline-start: 0; inset-block-start: 0.6rem; color: var(--muted-foreground); }
 .ref { float: inline-end; max-inline-size: 35%; overflow-wrap: anywhere; }
 .register table tr[data-selected] {
@@ -327,14 +328,14 @@
   }
 
   .workbench [data-workspace-slot="end"] [data-workspace-panel="poste"]:has(h2 [aria-expanded="false"]) {
-    inline-size: 11rem;
+    inline-size: var(--register-disclosure-width);
     margin-inline-end: var(--space-2);
     border-radius: var(--radius-control);
     box-shadow: none;
   }
 
   .workbench [data-workspace-overlay]:has([data-workspace-panel="poste"] h2 [aria-expanded="false"]):not(:has([data-workspace-slot="end"] :is(aside, [data-workspace-panel]:not([data-workspace-panel="poste"])))) .identity {
-    padding-inline-end: 12rem;
+    padding-inline-end: calc(var(--register-disclosure-width) + var(--space-4));
   }
 
   .workbench [data-workspace-panel="posts"]:has(h2 [aria-expanded="true"]) {
@@ -417,6 +418,7 @@
   .detail, .chapters, .all { padding-inline: var(--space-1); }
   .workbench [data-workspace-slot="bottom"] > :has(> .proof) { flex-direction: row; }
   .workbench [data-workspace-slot="top"] { flex-basis: 3rem; }
+  .workbench [data-workspace-overlay] [data-workspace-slot="top-end"] { max-inline-size: calc(100% - 7rem); }
   .workbench .proof { padding: 0; inline-size: auto; flex: none; container-type: normal; }
   .workbench .justify span { display: none; }
   .workbench [data-workspace-slot="bottom"] > :has(> .proof:only-child) { display: none; }
@@ -425,7 +427,7 @@
   }
   @container atelier (width >= 64rem) {
     .workbench [data-workspace-overlay]:has([data-workspace-panel="poste"] h2 [aria-expanded="false"]) .heading {
-      padding-inline-end: 12rem;
+      padding-inline-end: calc(var(--register-disclosure-width) + var(--space-4));
     }
   }
   .workbench [data-workspace-narrow] [data-workspace-slot="start"]:not([hidden]):not([inert]) {
