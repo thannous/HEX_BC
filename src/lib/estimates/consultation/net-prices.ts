@@ -1,5 +1,6 @@
 import Decimal from "decimal.js";
 import { z } from "zod";
+import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { isValidDateOnly } from "@/lib/date-only";
 import { maxPriceValidTo } from "@/lib/catalogue/price-validity";
 import { areSupplierUnitsCompatible } from "../supplier-offer-units";
@@ -111,6 +112,27 @@ export const tariffSchema = z
   .strict();
 export type Tariff = z.infer<typeof tariffSchema>;
 
+// A minimum is measured in article units. A pack is sold and billed as
+// one whole purchase unit, even when the quote gives only a net per article.
+export function tariffPurchase(t: Tariff) {
+  if (!t.lot)
+    return {
+      price: { unit: t.unit, min_quantity: t.pack, unit_price_cents: t.net },
+      conversion: null,
+    };
+  const code = normalizeMeasurementUnit(t.unit).unitCode;
+  const amount = new Decimal(t.pack).mul(t.net);
+  if (!code || t.pack >= 100_000_000 || !amount.isInteger() || amount.gt(2147483647)) return null;
+  return {
+    price: { unit: "lot de " + t.pack + " " + code, min_quantity: 1, unit_price_cents: amount.toNumber() },
+    conversion: {
+      estimate_unit_code: code,
+      estimate_units_per_purchase_unit: t.pack,
+      purchase_rounding: "ceil" as const,
+    },
+  };
+}
+
 export function productOf(line: Batch["lines"][number], needs?: Need[]) {
   if (!needs) return line.key;
   const need = needs.find((n) => n.key === line.key);
@@ -166,6 +188,7 @@ export function evaluateOffer(batch: Batch, row: number, col: number, book: Book
               : "";
   const catalogueIssue =
     issue ||
+    (r.transport && !book.admin ? "Transport à enregistrer par un responsable" : "") ||
     (!(a.reusable ?? !needs)
       ? "Chantier seul"
       : !product?.unit || !l.unit || !areSupplierUnitsCompatible(product.unit, l.unit)
@@ -201,7 +224,9 @@ export function evaluateOffer(batch: Batch, row: number, col: number, book: Book
     discount: a.discount ?? "",
     reusable: true,
   });
-  const reason = catalogueIssue || (!parsed.success ? "Conditions à vérifier" : "");
+  const tariff = !catalogueIssue && parsed.success && tariffPurchase(parsed.data) ? parsed.data : null;
+  const reason =
+    catalogueIssue || (!parsed.success ? "Conditions à vérifier" : !tariff ? "Unité ou prix du lot à vérifier" : "");
   return {
     product,
     sku,
@@ -209,7 +234,7 @@ export function evaluateOffer(batch: Batch, row: number, col: number, book: Book
     pack,
     issue: needs ? issue : reason,
     reason,
-    tariff: !catalogueIssue && parsed.success ? parsed.data : null,
+    tariff,
   };
 }
 
