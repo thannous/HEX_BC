@@ -763,3 +763,41 @@ describe("TakeoffVectorViewer in a workshop, « Rechercher dans les plans »", (
     expect(screen.getByText("Feuille ouverte depuis la recherche, en lecture seule.")).toBeInTheDocument();
   });
 });
+
+describe("comparison on the original sheet of the register", () => {
+  it.each(["Mesurer", "Vérifier"])("keeps the trace and the viewport in %s, without deciding a quantity", async mode => {
+    const source = page(1, 1);
+    source.items.push({ takeoff_item_id: itemOf(2), geometry: { ...geometry, segments_m: [[1.25, 2, 6.25, 2]] } });
+    stubReading([source]);
+    const paint = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      clearRect: vi.fn(), drawImage: paint, rect: vi.fn(), beginPath: vi.fn(), stroke: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    const remember = vi.fn();
+    const register = { itemId: "poste", showQuantities: false, strip: () => null, evidence: () => null, head: null,
+      observations: [1, 1, 2].map(n => ({ vectorItemId: itemOf(n), role: n === 1 ? "contribution" : "candidate", page: 1 })),
+      current: null, remember, matches: () => [], open: vi.fn() };
+    const host = workshop({ register, panels: { ...panels, open: { ...OPEN, settings: mode === "Mesurer" } } });
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} sourcePage={1} sourceName={source.source_file_name}
+      focusItemIds={[itemOf(1), itemOf(2)]} workshop={host} />);
+    await settle();
+    const trace = container.querySelector(`[data-workshop-geometry="${itemOf(1)}"]`)!;
+    const before = shown(container);
+    fireEvent.keyDown(trace, { key: "Enter" });
+    expect(remember).toHaveBeenCalledWith(itemOf(1));
+    if (mode === "Mesurer") {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Voir les vues" }));
+    }
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Comparaison visuelle");
+    expect(dialog).toHaveTextContent("Indice à vérifier");
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
+    expect(paint).toHaveBeenCalled();
+    expect(dialog).not.toHaveTextContent("Même élément");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retour au poste" }));
+    expect(trace).toHaveAttribute("aria-pressed", "true");
+    expect(shown(container)).toEqual(before);
+    expect(register.open).not.toHaveBeenCalled();
+  });
+});

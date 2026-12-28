@@ -8,6 +8,7 @@ import {
   useWorkspacePanel, useWorkspacePanelState, Workspace, workspaceContent, WorkspaceNote, WorkspacePanel,
 } from "@/components/workspace";
 import { PreparationCount, type CountPosition } from "./PreparationCount";
+import { CountComparisonScope } from "./CountComparison";
 import { CountMarksLayer } from "./CountMarksLayer";
 import { CountMarksPanel } from "./CountMarksPanel";
 import { CountMarksScope, useCountMarks } from "./CountMarksScope";
@@ -177,10 +178,12 @@ export function AtelierCountReview({ projectId, line, reading, answer, page, res
           onSaved={onSaved} onPage={(plan, next) => onPage(plan.answerId, next)} onRefused={onRefused}>
           <CountNavigationGuard blocksNavigation={blocksNavigation} />
           {position && <PreparationCount position={position} />}
-          <CountSymbolReviewReader className={styles.countReader}>
-            <CountWorkspace projectId={projectId} line={line} reading={reading} page={page} scopePages={scopePages} resolution={resolution} proof={proof}
-              showPage={showPage} frame={{ ...frame, confirmationHref: canReview && !reading.sent ? confirmationHref : null }} />
-          </CountSymbolReviewReader>
+          <CountComparisonScope label={line.label}>
+            <CountSymbolReviewReader className={styles.countReader}>
+              <CountWorkspace projectId={projectId} line={line} reading={reading} page={page} scopePages={scopePages} resolution={resolution} proof={proof}
+                showPage={showPage} frame={{ ...frame, confirmationHref: canReview && !reading.sent ? confirmationHref : null }} />
+            </CountSymbolReviewReader>
+          </CountComparisonScope>
         </CountSymbolSearchScope>
       </CountMarksScope>
     </CountSymbolReviewProvider>

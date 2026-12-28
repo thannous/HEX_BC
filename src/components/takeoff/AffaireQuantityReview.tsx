@@ -34,6 +34,7 @@ import { isSquareMetreUnit } from "@/lib/takeoff/vectors/room-outline-summary";
 import { preparationReturnHref, previousPreparationView, rememberPreparationView } from "./preparation-atelier";
 import styles from "./AtelierTypography.module.css";
 import { usePreparationCount } from "./count-marks/PreparationCount";
+import { CountComparisonModes } from "./count-marks/CountComparison";
 import { AtelierCountReview } from "./count-marks/AtelierCountReview";
 import { isRightRefusal } from "./item-detail/useCompletions";
 import { TakeoffVectorViewer, type RoomOutlineReportPayload, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
@@ -454,7 +455,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
         else if (planView) navigation.open(planView);
       } } : null}
       fullscreen={!fromAnalysis || proofPage ? { on: fullscreen, ref: fullscreenButton, toggle: () => void toggleFullscreen() } : null} />;
-    const topEnd = strip(add);
+    const topEnd = strip(countMode ? <><CountComparisonModes />{add}</> : add);
     // Never report a replacement reading as corrected, even if the old row was saved.
     const confirmedLength = savedLength && selectedAnswer?.answerId === savedLength.target.answerId
       && selectedAnswer.revision === savedLength.target.revision && reading?.planKey === savedLength.target.planKey

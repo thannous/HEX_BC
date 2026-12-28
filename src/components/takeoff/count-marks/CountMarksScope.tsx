@@ -55,6 +55,7 @@ import {
   type CountMarkPoint,
   type CountMarkShown,
 } from "@/lib/takeoff/count-marks-view";
+import { invalidViewDecision } from "@/lib/takeoff/count-view-link";
 import { countMarkZoneQuestions } from "@/lib/takeoff/count-marks-zones";
 import { plural } from "@/lib/text/plural";
 
@@ -817,6 +818,13 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const save = useCallback(async () => {
     const session_ = sessionRef.current;
     if (!draft?.entries.length || !session_ || savingRef.current || refuseGesture()) return;
+    const invalid = invalidViewDecision(draft);
+    if (invalid) {
+      setNotice(invalid.gesture.op === "restore"
+        ? `Le justificatif de la page ${invalid.page} est à vérifier. Annulez ce rétablissement et contrôlez à nouveau le lien.`
+        : `Le rapprochement de la page ${invalid.page} est à refaire. Annulez ce retrait et comparez à nouveau les deux repères.`);
+      return;
+    }
     // Never a batch the command must refuse: a page the session declares verified while a mark of it is still to decide,
     // judged on every page it verifies at the revision it is sent on (the revision read last, the session rebased on it).
     for (const entry of draft.entries) {
