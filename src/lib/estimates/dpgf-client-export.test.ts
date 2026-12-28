@@ -420,7 +420,7 @@ describe("DPGF client export", () => {
   });
 
   it("writes the service limits text the client document prints", async () => {
-    const { document } = frozenDocument({ exclusions: "Les prestations suivantes ne sont pas chiffrées :\n- Calorifuge des colonnes" });
+    const { document } = frozenDocument({ exclusions: "Les prestations suivantes ne sont pas chiffrées :\n• Calorifuge des colonnes" });
     const { workbook } = await exportWorkbook(document);
     const rows = readRows(workbook.worksheets[0]);
     const heading = rows.findIndex((row) => row.designation === "Précisions et limites de prestation");

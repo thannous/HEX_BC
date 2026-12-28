@@ -354,7 +354,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(table).not.toContain("Récapitulatif financier");
       expect(conditions).toContain("CONDITIONS, PRÉCISIONS & ACCORD");
       expect(conditions).toContain("CAPTURED PARAGRAPH A - CAPTURED BULLET A - CAPTURED BULLET B");
-      expect(conditions).not.toContain("- CAPTURED BULLET A");
+      expect(conditions).not.toMatch(/[•-] [•-] CAPTURED BULLET/u);
       expect(conditions).toContain("Récapitulatif financier");
       expect(conditions).toMatch(/TVA 20 % 30,00\s*€/);
       expect(conditions).toMatch(/180,00\s*€/);
@@ -593,7 +593,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     input.contract.project.clientName = "L’atelier · client";
     input.contract.company.name = "L’entreprise — services";
     const line = input.contract.rows[0]!;
-    if (line.kind === "line") line.unit = "N · m";
+    if (line.kind === "line" && "unit" in line) line.unit = "N · m";
     input.contract.exclusions = "Résumé : L’ouvrage – accès\n- L’entreprise — protections";
     input.contract.rows[0]!.title = "L’installation — pose";
     input.terms!.body = "L’accord – texte fictif";

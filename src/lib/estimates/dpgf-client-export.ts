@@ -188,7 +188,7 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
   const { references, limits } = splitBasis((document.version as { exclusions?: string | null }).exclusions);
   for (const [title, lines] of [
     [BASIS_TITLE, references.map(line => displayReference(line))],
-    [ESTIMATE_SERVICE_LIMITS_TITLE, limits.trim() ? clientText(limits.trim()).split(/\r?\n/) : []],
+    [ESTIMATE_SERVICE_LIMITS_TITLE, limits.trim() ? clientText(limits.trim()).replace(/^([ \t]*)[•*](?=[ \t])/gmu, "$1-").split(/\r?\n/) : []],
   ] as const) {
     if (!lines.length) continue;
     rows.push({ cells: [null, null, null, null, null, null], style: "note", amounts: false });
