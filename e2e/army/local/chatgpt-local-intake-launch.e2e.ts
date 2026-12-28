@@ -98,7 +98,7 @@ if (!existsSync(liveProbePath)) test("AUTO05 a running dossier analysis refuses 
     // The server must independently reject even a request from the earlier screen. No plan or payer is submitted.
     const refused = await callServerAction(browser, await serverActionId("confirmAffaireBrief", LOCAL_RUNTIME_ACTIONS),
       { reviewedSections, projectId: ids.projectId, expectedUpdatedAt, plans: [], payerNotice: null });
-    expect(refused).toMatchObject({ ok: false, errorMessage: "Attendez la fin de l'analyse du dossier avant de confirmer." });
+    expect(refused).toMatchObject({ ok: false, errorMessage: "Attendez la fin de l’analyse du dossier avant de confirmer." });
     expect(await readOwnedBrief(ids.projectId)).toMatchObject({ status: "a_confirmer", confirmed_by: null });
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
     await rm(store, { force: true });

@@ -6,7 +6,7 @@ import { sendVersionOf } from "@/components/takeoff/send-dialog/send-destination
 
 describe("sendVersionOf", () => {
   it("reads a draft's label: the version with its title, its number and variant alone, and its status", () => {
-    expect(sendVersionOf("V2 - brouillon")).toEqual({ name: "V2", short: "V2", status: "Brouillon" });
+    expect(sendVersionOf("V2 · brouillon")).toEqual({ name: "V2", short: "V2", status: "Brouillon" });
     expect(sendVersionOf("V2 B — Lot plomberie · brouillon")).toEqual({ name: "V2 B - Lot plomberie", short: "V2 B", status: "Brouillon" });
   });
 
@@ -21,6 +21,6 @@ describe("sendVersionOf", () => {
   });
 
   it("trims the label before reading it", () => {
-    expect(sendVersionOf("  V1 - brouillon  ")).toEqual({ name: "V1", short: "V1", status: "Brouillon" });
+    expect(sendVersionOf("  V1 · brouillon  ")).toEqual({ name: "V1", short: "V1", status: "Brouillon" });
   });
 });

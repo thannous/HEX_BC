@@ -506,7 +506,7 @@ describe("listActivityCenterJobs", () => {
     expect(supabase.rpc).toHaveBeenCalledWith("list_affaire_takeoff_completions", expect.objectContaining({ p_job_id: JOB_A_ID }));
     expect(response.jobs).toEqual([]);
     expect(response.analysisCompletions).toEqual([{ eventId: "99999999-9999-4999-8999-999999999998", outcome: "failure",
-      finishedAt: "2026-11-19T08:00:00.000Z", failureReason: "Le service d’analyse n’a pas pu terminer le métré." }]);
+      finishedAt: "2026-11-19T08:00:00.000Z", failureReason: "Le service d'analyse n'a pas pu terminer le métré." }]);
   });
 
   it("pages the shared ends for a reader who sees no job", async () => {

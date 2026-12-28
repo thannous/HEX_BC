@@ -17,7 +17,7 @@ import { localChatGptClient, writeDecisionsControl, type ChatGptLocalServer } fr
 
 // These requests share the CI runner with the other worker and the built application.
 export const DEV_SERVER_WORK = { timeout: 60_000 };
-export const PAYER_NOTICE = "Forfait ChatGPT · army-plan-model · Effort par défaut";
+export const PAYER_NOTICE = "Forfait ChatGPT - army-plan-model - Effort par défaut";
 
 export async function validateIntakeDocument(screen: ReturnType<typeof hydratedUi>["screen"], name: string, category?: string) {
   const table = screen.getByRole("table", "Documents reçus", { exact: true });

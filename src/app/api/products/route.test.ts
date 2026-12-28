@@ -316,7 +316,7 @@ describe("POST /api/products", () => {
     expect(response.status).toBe(409);
     expect((await response.json()).error).toMatchObject({
       code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS",
-      message: "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.",
+      message: "Cet import est en cours d'annulation : ses brouillons ne peuvent pas être validés tant qu'elle n'est pas terminée.",
     });
   });
 

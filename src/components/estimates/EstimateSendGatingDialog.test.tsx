@@ -428,7 +428,7 @@ describe("EstimateSendGatingDialog", () => {
     it("lists each reserved line with its basis and reason, and lets the offer leave once the limits are written", () => {
       const onConfirm = renderReserveDialog([]);
       expect(screen.getByText("Réseau enterré")).toBeInTheDocument();
-      expect(screen.getByText("Devis privé (hors marché public) — À chiffrer après relevé")).toBeInTheDocument();
+      expect(screen.getByText("Devis privé (hors marché public) - À chiffrer après relevé")).toBeInTheDocument();
       expect(screen.getByText(/RC article 5\.2/)).toBeInTheDocument();
       expect(screen.getByText(/En marché public à prix global et forfaitaire, une réserve peut rendre l'offre irrégulière/))
         .toBeInTheDocument();

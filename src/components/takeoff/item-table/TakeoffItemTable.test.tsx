@@ -769,8 +769,8 @@ describe("TakeoffItemTable", () => {
     // The quantity to retain above 1 % of the DPGF and the anomaly keep the line out of the acceptance: said in the
     // reasons and, for when « Motifs » folds, under the designation with how many reasons more; a remark is not.
     const blockedBy = (label: string) => within(row(label)).getByRole("rowheader");
-    expect(cellUnder("Évacuation EU", "Motifs")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(6 ml de plus - \+\d/);
-    expect(blockedBy("Évacuation EU")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(6 ml de plus - \+\d/);
+    expect(cellUnder("Évacuation EU", "Motifs")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(6 ml de plus, soit \+\d/);
+    expect(blockedBy("Évacuation EU")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(6 ml de plus, soit \+\d/);
     expect(cellUnder("Évier", "Motifs")).toHaveTextContent("Hypothèse");
     expect(blockedBy("Évier")).toHaveTextContent(/Hypothèse( - \d+ autres? motifs?)?$/);
     // The row's header is the designation alone: each cell of the row is not announced with the reason.
@@ -975,7 +975,7 @@ describe("TakeoffItemTable", () => {
     expect(within(cell("Canalisation", "Mesuré sur plan")).getByRole("link", { name: "Voir page 2 : « Canalisation PVC DN 40 »" }).getAttribute("href"))
       .toMatch(/[?&]feuille=2(&|$)/);
     expect(cell("Canalisation", "Prévu à la DPGF")).toHaveTextContent(/^C6\.1 - 10 m$/);
-    expect(cell("Canalisation", "Écart")).toHaveTextContent(/^10 m de plus - \+100 %Examiner l'écart$/);
+    expect(cell("Canalisation", "Écart")).toHaveTextContent(/^10 m de plus, soit \+100 %Examiner l'écart$/);
     expect(within(cell("Canalisation", "Écart")).getByRole("link", { name: "Examiner l'écart de « Canalisation PVC DN 40 »" }).getAttribute("href"))
       .toContain(`poste=${fixtureItemId(10)}`);
     expect(cell("Canalisation", "Quantité retenue")).toHaveTextContent(/^-$/);
@@ -991,7 +991,7 @@ describe("TakeoffItemTable", () => {
     renderTable();
     await waitFor(() => expect(cell("Canalisation", "Quantité retenue")).toHaveTextContent(/^12 m$/));
     expect(cell("Canalisation", "Mesuré sur plan")).toHaveTextContent(/^20 mVoir page 2$/);
-    expect(cell("Canalisation", "Écart")).toHaveTextContent(/^10 m de plus - \+100 %Examiner l'écart$/);
+    expect(cell("Canalisation", "Écart")).toHaveTextContent(/^10 m de plus, soit \+100 %Examiner l'écart$/);
   });
 
   // Two gaps, two names: the reading's gap in « Écart », neutral; the gap of the quantity an acceptance would retain in the
@@ -1015,7 +1015,7 @@ describe("TakeoffItemTable", () => {
     expect(cellUnder("en hausse", "Motifs")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (10 m de plus, soit +100 %)");
     expect(within(row("en hausse")).getByRole("rowheader")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (10 m de plus, soit +100 %)");
     // Read 20 m, corrected to 10 m: the reading is 10 m over the DPGF, said neutrally; nothing to retain is out of line.
-    expect(cell("en baisse", "Écart")).toHaveTextContent(/^10 m de plus - \+100 %Examiner l'écart$/);
+    expect(cell("en baisse", "Écart")).toHaveTextContent(/^10 m de plus, soit \+100 %Examiner l'écart$/);
     expect(row("en baisse")).not.toHaveTextContent(retainedGap);
   });
 

@@ -51,7 +51,7 @@ describe("client mail actions", () => {
       message: "Le corps du message contient un champ inconnu : {marge}. Choisissez un champ de la liste ou retirez les accolades.",
     });
     expect(await savePersonalClientMailTemplatesAction(TENANT, { ...NONE, signature: "x", user_id: "someone" })).toMatchObject({ ok: false });
-    expect(await saveCompanyClientMailTemplatesAction(TENANT, { ...NONE, quote_subject: "a\nb" })).toEqual({ ok: false, message: "L’objet tient sur une seule ligne." });
+    expect(await saveCompanyClientMailTemplatesAction(TENANT, { ...NONE, quote_subject: "a\nb" })).toEqual({ ok: false, message: "L'objet tient sur une seule ligne." });
     expect(await saveCompanyClientMailTemplatesAction(TENANT, { ...NONE, signature: "x" })).toMatchObject({ ok: false });
     expect(server.savePersonalClientMailTemplates).not.toHaveBeenCalled();
     expect(server.saveCompanyClientMailTemplates).not.toHaveBeenCalled();

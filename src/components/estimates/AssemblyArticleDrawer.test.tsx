@@ -131,7 +131,7 @@ it("keeps the kit label visible when the catalogue uses a shorter designation", 
   await click("Détail de la ligne 1");
   const label = within(screen.getAllByTestId("assembly-item-row")[0]).getByLabelText("Désignation de la ligne *");
   await user.type(label, " · DN 20");
-  const title = tube.designation + " - DN 20";
+  const title = tube.designation + " · DN 20";
   await click(title);
   expect(await screen.findByText("Catalogue - " + tube.designation)).toBeVisible();
   expect(screen.getByRole("heading", { name: title })).toBeVisible();

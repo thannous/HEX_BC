@@ -336,7 +336,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
               <>
                 {describeItemGap(comparison.gap)}
                 {describeItemGapPercent(comparison.gap)
-                  ? <span className="text-muted-foreground"> - {describeItemGapPercent(comparison.gap)}</span> : null}
+                  ? <span className="text-muted-foreground">, soit {describeItemGapPercent(comparison.gap)}</span> : null}
               </>
             ) : comparison.reference.kind === "value" ? "-" : null}
             {hasItemGapToExamine(line, comparison) ? (

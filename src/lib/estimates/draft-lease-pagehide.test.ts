@@ -115,7 +115,7 @@ describe("draft lease release on pagehide", () => {
   it("shows a second retirement as its real error without inventing a holder", async () => {
     const { renderHook } = await import("@testing-library/react/pure");
     const { useDraftLock } = await import("@/hooks/useDraftLock");
-    const message = "Cette page d’édition a libéré son verrou.";
+    const message = "Cette page d'édition a libéré son verrou.";
     const responses = ["Premier refus", message];
     const fetch = vi.fn(async () => {
       const refusal = responses.shift();

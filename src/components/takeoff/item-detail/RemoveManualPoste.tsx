@@ -1,5 +1,7 @@
 "use client";
 
+import { uiString } from "@/components/i18n/ui-copy";
+
 import { useRef, useState } from "react";
 
 import {
@@ -105,11 +107,11 @@ export function RemoveManualPoste({ projectId, itemId, label, onRemoved }: {
               {read.state === "loading" ? "Vérification du poste…"
                 : preview && !preview.reason ? summary ?? "Aucun tracé ni repère n'est rattaché à ce poste." : null}
             </span>
-            {read.state === "error" ? <span role="alert" className="text-sm text-danger">{read.message}</span> : null}
-            {preview?.reason ? <span role="alert" className="text-sm text-danger">{preview.reason}</span> : null}
+            {read.state === "error" ? <span role="alert" className="text-sm text-danger">{uiString(read.message)}</span> : null}
+            {preview?.reason ? <span role="alert" className="text-sm text-danger">{uiString(preview.reason)}</span> : null}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-danger">{uiString(error)}</p> : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Garder ce poste</AlertDialogCancel>
           <AlertDialogAction variant="danger" loading={busy} disabled={!preview || Boolean(preview.reason)}

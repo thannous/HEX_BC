@@ -67,7 +67,7 @@ export function assistantPageForPath(pathname: string): AssistantPage | undefine
 export const assistantPageDestinations = {
   affaire: { path: "", label: "Ouvrir l’affaire" },
   plans: { path: "/plans", label: "Plans de l’affaire" },
-  metre: { path: "/takeoff", label: "Métrés de l’affaire" },
+  metre: { path: "/takeoff", label: "Métrés de l'affaire" },
   prix: { path: "/prices", label: "Prix fournisseurs de l’affaire" },
 } as const;
 export type AssistantPageDestination = keyof typeof assistantPageDestinations;

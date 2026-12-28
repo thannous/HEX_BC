@@ -523,7 +523,7 @@ export async function readPricingStep(ui: Ui) {
     saleCoefficientMo: await valueOfLabel(ui, "Coefficient de vente MO"),
     marginControls,
     roundingOutsideV3: roundingLabels === null ? null
-      : roundingLabels.map(normalized).filter((label) => label !== "Aucun" && !label.endsWith("— palier inférieur")),
+      : roundingLabels.map(normalized).filter((label) => label !== "Aucun" && !label.endsWith("- palier inférieur")),
   };
 }
 

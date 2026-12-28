@@ -14,7 +14,7 @@ import { SURFACE_BASES } from "@/lib/takeoff/quantity-policy";
 // The reason lists are provisional (H2, pending the owner's agreement): data kept equal to the trigger's lists.
 
 export const VERIFICATION_REASONS = {
-  system_documented: "Système et conditions d’emploi documentés",
+  system_documented: "Système et conditions d'emploi documentés",
   gas_pe_buried_outside: "PE gaz enterré à l’extérieur, hors emprise du bâtiment",
   gas_pe_facade_transition: "PE gaz en remontée de façade jusqu’au raccord métal/plastique",
 } as const;

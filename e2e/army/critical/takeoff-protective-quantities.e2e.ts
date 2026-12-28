@@ -150,7 +150,7 @@ armyTest("TI680 accepts a printed surface with its declared basis, retaining the
         retained_basis: "net_floor", note } } } }] });
   expect(refused.status).toBe(200);
   expect(refused.body.data.results[0]).toMatchObject({ success: false,
-    error: "Même base que la prestation : les deux surfaces se comparent et la plus élevée est retenue. Retenez 20 m² avant d'accepter." });
+    error: "Même base que la prestation : les deux surfaces se comparent et la plus élevée est retenue. Retenez 20 m² avant d’accepter." });
 
   const accept = async (id: string, basis: "Sol net" | "SHAB", retain: boolean) => {
     await ui.app.open(targeted(id));

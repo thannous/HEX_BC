@@ -36,10 +36,10 @@ type OracleRow = {
 // (FO_unitaire = P × 1,01 × k_fo). À provision 1, les mêmes saisies redonnent les valeurs du §5.2.
 const ORACLE: OracleRow[] = [
   { ref: "O1", typedUnit: "ml", unit: "ml", unitText: "ml - mètre linéaire", quantity: "20", q: 20, pr: "54,66", prCents: 5466, h: "1,991", hPerUnit: 1.991, hMo: 39.82, hTotal: "39,82", pu: 16734, gross: 334680 },
-  { ref: "O2", typedUnit: "u", unit: "u", unitText: "u — unité", quantity: "3", q: 3, pr: "95,63", prCents: 9563, h: "1,75", hPerUnit: 1.75, hMo: 5.25, hTotal: "5,25", pu: 20956, gross: 62868 },
+  { ref: "O2", typedUnit: "u", unit: "u", unitText: "u - unité", quantity: "3", q: 3, pr: "95,63", prCents: 9563, h: "1,75", hPerUnit: 1.75, hMo: 5.25, hTotal: "5,25", pu: 20956, gross: 62868 },
   { ref: "O3", typedUnit: "m2", unit: "m2", unitText: "m2 - mètre carré", quantity: "21", q: 21, pr: "58,50", prCents: 5850, h: "0", hPerUnit: 0, hMo: 0, hTotal: "0", pu: 7681, gross: 161301 },
   { ref: "O4", typedUnit: "ML", unit: "ml", unitText: "ml - mètre linéaire", quantity: "1139", q: 1139, pr: "3,02", prCents: 302, h: "0,2", hPerUnit: 0.2, hMo: 227.8, hTotal: "227,8", pu: 1357, gross: 1545623 },
-  { ref: "O5", typedUnit: "u", unit: "u", unitText: "u — unité", quantity: "1", q: 1, pr: "20,00", prCents: 2000, h: "6", hPerUnit: 6, hMo: 6, hTotal: "6", pu: 31426, gross: 31426 },
+  { ref: "O5", typedUnit: "u", unit: "u", unitText: "u - unité", quantity: "1", q: 1, pr: "20,00", prCents: 2000, h: "6", hPerUnit: 6, hMo: 6, hTotal: "6", pu: 31426, gross: 31426 },
   { ref: "O6", typedUnit: "ml", unit: "ml", unitText: "ml - mètre linéaire", quantity: "282", q: 282, pr: "91,86", prCents: 9186, h: "0,998", hPerUnit: 0.998, hMo: 281.436, hTotal: "281,436", pu: 16852, gross: 4752264 },
   { ref: "O7", typedUnit: "ml", unit: "ml", unitText: "ml - mètre linéaire", quantity: "8", q: 8, pr: "8,83", prCents: 883, h: "1,30", hPerUnit: 1.3, hMo: 10.4, hTotal: "10,4", pu: 7399, gross: 59192 },
 ];

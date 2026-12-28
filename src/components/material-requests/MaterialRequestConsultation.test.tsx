@@ -216,7 +216,7 @@ function quote(partial: Partial<Quote> = {}): Quote {
     supplier_name: "Négoce Alpha",
     status: "requested",
     with_references: true,
-    message: "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u Coude 90° — réf. NA-4471\nMerci !",
+    message: "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u Coude 90° - réf. NA-4471\nMerci !",
     requested_at: "2026-11-12T09:00:00.000Z",
     received_at: null,
     amount_ht_cents: null,
@@ -426,7 +426,7 @@ describe("consultation of suppliers", () => {
       },
     });
     const expected = [
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :",
       "- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)",
       "- 4 u x Té égal, DN 50, Inox 316L",
       "Livraison : chantier",
@@ -506,7 +506,7 @@ describe("consultation of suppliers", () => {
     answer(references({ [LINE_A]: "NA-4471" }));
 
     expect(await screen.findByRole("textbox", { name: "Message pour Négoce Alpha" })).toHaveValue(
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\nMerci !",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\nMerci !",
     );
   });
 
@@ -540,7 +540,7 @@ describe("consultation of suppliers", () => {
       },
     });
     const competition = [
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :",
       "- 20 u x Coude 90°, DN 50, Inox 316L",
       "Merci !",
     ].join("\n");
@@ -608,7 +608,7 @@ describe("consultation of suppliers", () => {
 
     // The usual supplier still sees the technician's own words when the line has no type.
     expect(await screen.findByRole("textbox", { name: "Message pour Négoce Alpha" })).toHaveValue(
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\n- 4 u x réf NA-4471 x4\nMerci !",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\n- 4 u x réf NA-4471 x4\nMerci !",
     );
     await addCompetitor(user, "Comptoir Bêta");
     // Said beside the competitor's message, where the line would be named.
@@ -618,7 +618,7 @@ describe("consultation of suppliers", () => {
 
     const message = screen.getByRole("textbox", { name: "Message pour Comptoir Bêta" });
     expect(message).toHaveValue(
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L\n- 4 u x Article à préciser (ligne 2)\nMerci !",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L\n- 4 u x Article à préciser (ligne 2)\nMerci !",
     );
     expect((message as HTMLTextAreaElement).value).not.toMatch(/NA-4471|r[ée]f/i);
   });
@@ -656,7 +656,7 @@ describe("consultation of suppliers", () => {
     expect(within(group).getByText("2 lignes - 1 au prix retenu")).toBeVisible();
     // The message waits for the references at Alpha.
     expect(await within(group).findByRole("textbox", { name: "Message pour Négoce Alpha" })).toHaveValue(
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 4 u x Té égal, DN 50, Inox 316L\nMerci !",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 4 u x Té égal, DN 50, Inox 316L\nMerci !",
     );
     await user.click(within(group).getByRole("button", { name: "Consultation envoyée à Négoce Alpha" }));
 
@@ -669,7 +669,7 @@ describe("consultation of suppliers", () => {
           supplier_id: ALPHA,
           line_ids: [LINE_C],
           with_references: true,
-          message: "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 4 u x Té égal, DN 50, Inox 316L\nMerci !",
+          message: "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 4 u x Té égal, DN 50, Inox 316L\nMerci !",
         },
       },
     ]);
@@ -1887,7 +1887,7 @@ describe("review of PR #463 (TI-691)", () => {
       [`GET ${QUOTES}`]: { data: { items: [] } },
     });
     expect(await screen.findByRole("textbox", { name: "Message pour Négoce Alpha" })).toHaveValue(
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\nMerci !",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\nMerci !",
     );
     expect(screen.queryByText(/n'a pas pu être lu/)).not.toBeInTheDocument();
   });
@@ -1929,8 +1929,8 @@ describe("the recipients beside their message, and a supplier created to compete
   });
 
   const DELTA = "f4f4f4f4-f4f4-4f4f-8f4f-f4f4f4f4f4f4";
-  const COMPETITION = "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L\nMerci !";
-  const USUAL = "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\nMerci !";
+  const COMPETITION = "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L\nMerci !";
+  const USUAL = "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :\n- 20 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)\nMerci !";
 
   function routes(extra: Record<string, Route> = {}): Record<string, Route> {
     return {

@@ -162,10 +162,10 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
     await ui.app.open(address);
     await expect(row(PVC)).toContainText("13,7 ml de plus");
     const compared = (gap: string, planned: string) => [
-      { [COLUMNS[0]]: { text: "27,4 ml", links: ["Voir page 2"] }, [COLUMNS[1]]: { text: `${PVC_CODE} · ${planned}`, links: [] },
-        [COLUMNS[2]]: { text: gap, links: ["Examiner l'écart"] }, [COLUMNS[3]]: { text: "—", links: [] } },
-      { [COLUMNS[0]]: { text: "À vérifier", links: [] }, [COLUMNS[1]]: { text: "C6.2 · 4 u", links: [] },
-        [COLUMNS[2]]: { text: "—", links: [] }, [COLUMNS[3]]: { text: "—", links: [] } },
+      { [COLUMNS[0]]: { text: "27,4 ml", links: ["Voir page 2"] }, [COLUMNS[1]]: { text: `${PVC_CODE} - ${planned}`, links: [] },
+        [COLUMNS[2]]: { text: gap, links: ["Examiner l'écart"] }, [COLUMNS[3]]: { text: "-", links: [] } },
+      { [COLUMNS[0]]: { text: "À vérifier", links: [] }, [COLUMNS[1]]: { text: "C6.2 - 4 u", links: [] },
+        [COLUMNS[2]]: { text: "-", links: [] }, [COLUMNS[3]]: { text: "-", links: [] } },
     ];
     // Nothing is retained yet: « Décision » says each line is still to decide.
     const expectUndecided = async () => {

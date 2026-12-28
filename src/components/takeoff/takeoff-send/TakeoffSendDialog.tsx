@@ -418,7 +418,7 @@ function SendOutcome({ data, uncounted, disabled, onDestinationChange, onSection
         { term: "Statut", mono: false, value: kind === null ? "-" : kind === "existing_draft" ? "Brouillon" : "Créé à la confirmation" },
         // The choice under it names the section when there is one to make.
         ...(data.section && !choosesSection ? [{ term: "Section", mono: false,
-          value: data.section.kind === "new" ? `${data.section.title} (nouvelle)` : data.section.title }] : []),
+          value: data.section.kind === "new" ? `${uiString(data.section.title)} (nouvelle)` : data.section.title }] : []),
       ]}>
         {data.destinations.length > 1 ? (
           <div>
@@ -453,7 +453,7 @@ function SendOutcome({ data, uncounted, disabled, onDestinationChange, onSection
               {data.outline_conflict && <option value="" disabled>Choisir une section</option>}
               {data.outline_available && <option value="outline">Chapitres et sous-chapitres du métré</option>}
               {data.section_options.map((option) => <option key={option.id} value={option.id}>{uiString(option.label)}</option>)}
-              <option value="new">Nouvelle section « {data.new_section_title} »</option>
+              <option value="new">Nouvelle section « {uiString(data.new_section_title)} »</option>
             </NativeSelect>
           </div>
         ) : null}
@@ -560,7 +560,7 @@ function SendLines({ data }: { data: TakeoffSendPreviewResponse }) {
                 <span className="min-w-0">
                   <span className={cn("font-medium text-foreground", line.change === "removed" && "line-through")}>{line.title}</span>
                   <span className="text-muted-foreground"> - {CHANGE_LABELS[line.change]}</span>
-                  {line.section_title ? <span className="text-muted-foreground"> - {line.section_title}</span> : null}
+                  {line.section_title ? <span className="text-muted-foreground"> - {uiString(line.section_title)}</span> : null}
                 </span>
                 <span className={FIGURE}>
                   {line.change === "changed" && line.quantity_before !== null

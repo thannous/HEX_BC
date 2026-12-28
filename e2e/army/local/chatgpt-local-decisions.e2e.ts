@@ -467,7 +467,7 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
       runs.push({ durationMs, summaryMs, calls, reasons: source.page_triage!.pages.map((page) => page.reason) });
     };
     await expect(triage.getByText("API Decisions facturée séparément du forfait ChatGPT.", { exact: true })).toBeVisible();
-    await run(propose, { 1: { status: 402 } }, /^Page 2\b.*Façade/, [1, 2, 3, 4], "3 réponses conservées · 10 pages à reprendre");
+    await run(propose, { 1: { status: 402 } }, /^Page 2\b.*Façade/, [1, 2, 3, 4], "3 réponses conservées - 10 pages à reprendre");
     await expect(quota).toBeVisible();
     await expect(details).toHaveAttribute("aria-expanded", "false");
     await expect(planRow.getByText("Pages à reprendre - 1, 5, 6, 7, 8, 9, 10, 11, 12, 13", { exact: true })).toBeVisible();
@@ -498,13 +498,13 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
     expect((await readCalls()).length).toBe(beforeReload);
 
     await run(resume, { 5: { status: 429, code: "insufficient_quota" } }, /^Page 1\b.*Plan de réseau/, [1, 5, 6, 7],
-      "6 réponses conservées · 7 pages à reprendre");
+      "6 réponses conservées - 7 pages à reprendre");
     await pages.click();
     await details.click();
     await expect(quotaDetail).toHaveCount(1);
     await details.click();
     await run(resume, { 5: { status: 429 }, 8: { status: 422 } }, /^Page 9\b.*Façade/, [5, 8, 9, 10, 11, 12, 13],
-      "11 réponses conservées · 2 pages à reprendre");
+      "11 réponses conservées - 2 pages à reprendre");
     await expect(quota).toBeHidden();
     await expect(planRow.getByText("Pages à reprendre - 5, 8", { exact: true })).toBeVisible();
     await pages.click();

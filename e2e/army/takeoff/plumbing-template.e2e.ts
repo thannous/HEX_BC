@@ -161,8 +161,8 @@ describe("Gabarit de postes de l’entreprise", () => {
 
     // The affaire is asked whether the new line is the item it had, with what tells the two apart, never told.
     table = await openList(ui, existing);
-    const pairing = "« Lavabo sur colonne » (Plomberie / Appareils sanitaires · Gabarit, version 2) devient « Lavabo sur "
-      + "colonne » (Plomberie / Robinetterie · Gabarit, version 3)";
+    const pairing = "« Lavabo sur colonne » (Plomberie / Appareils sanitaires - Gabarit, version 2) devient « Lavabo sur "
+      + "colonne » (Plomberie / Robinetterie - Gabarit, version 3)";
     await expect(screen.getByRole("checkbox", pairing, { exact: true })).not.toBeChecked();
     const listed = await ui.request.get(`/api/affaires/${existing}/takeoff/item-list`);
     const { proposal: offered } = (await listed.json() as { data: { proposal: {

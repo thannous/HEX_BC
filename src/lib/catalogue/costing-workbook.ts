@@ -530,7 +530,7 @@ export function costingWorkbookCompetingHeadersMessage(column: CostingWorkbookCo
   const listed = headers.map((header) => `« ${header} »`).join(", ");
   return sheet === undefined
     ? `Plusieurs en-têtes peuvent être ${label} (${listed}) : ne gardez qu’un en-tête pour cette colonne.`
-    : `Plusieurs en-têtes peuvent être ${label} dans l’onglet « ${sheet} » : ${listed}. Indiquez le bon dans « Colonnes du classeur ».`;
+    : `Plusieurs en-têtes peuvent être ${label} dans l'onglet « ${sheet} » : ${listed}. Indiquez le bon dans « Colonnes du classeur ».`;
 }
 
 /** The refusal of a header row without its required columns: those contested, then those not found. */

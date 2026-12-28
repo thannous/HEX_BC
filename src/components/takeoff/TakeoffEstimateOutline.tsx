@@ -1,5 +1,6 @@
 "use client";
 
+import { uiString } from "@/components/i18n/ui-copy";
 import { CircleAlert, Folder, FolderOpen, FolderPlus, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -46,7 +47,7 @@ function WorkLine({ line, live, parent, edit }: { line: OutlineLine; live: boole
   return <li className="space-y-2 border-t border-border-subtle py-2 text-sm wrap-anywhere">
     <div className="flex items-baseline justify-between gap-2">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
-        <span className="font-medium">{line.title}</span>
+        <span className="font-medium">{uiString(line.title)}</span>
         {line.recheck && <Badge variant="warning">À revoir avec la consigne</Badge>}
         {line.ambiguous && <Badge variant="warning">Classement à arbitrer</Badge>}
         {line.manual && <span className="text-xs text-muted-foreground">Classement confirmé</span>}
@@ -56,7 +57,7 @@ function WorkLine({ line, live, parent, edit }: { line: OutlineLine; live: boole
             {decisions?.length ? "À mesurer" : live ? "En attente de relevé" : "Aucune quantité relevée"}{line.unit && " - " + line.unit}
           </span> : null}
       </div>
-      {edit && <Button variant="link" size="sm" aria-label={"Déplacer " + line.title}
+      {edit && <Button variant="link" size="sm" aria-label={"Déplacer " + uiString(line.title)}
         onClick={() => edit({ kind: "line", key: line.key, title: line.title, parent: parent.key })}>Déplacer</Button>}
     </div>
     {decisions?.map(q => <WorkDecision key={q.key} question={q} measured={!!line.origins.length} />)}

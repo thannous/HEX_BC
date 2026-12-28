@@ -190,7 +190,7 @@ if (!existsSync(liveProbePath)) test("ASSIST04 the assistant reads a dossier PDF
       { role: "assistant", status: "complete",
         content: `Le CCTP impose du cuivre écroui DN20 [[doc:${documentId}/2|CCTP-ARMY.pdf, p. 2]]. Rien sur la robinetterie art. 9 (source non vérifiée).`,
         activity: [{ name: "lister_pieces", activity: "Liste des pièces du dossier", ok: true },
-          { name: "lire_piece", activity: "Lecture d'une pièce du dossier", ok: true }] },
+          { name: "lire_piece", activity: "Lecture d’une pièce du dossier", ok: true }] },
     ]);
 
     // From another affaire the member owns, the same document is refused before any byte of it is read.

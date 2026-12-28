@@ -22,6 +22,6 @@ export function getTakeoffDecisionsCapability(): OpenAiDecisionsCapability {
     : {
         ...capability,
         status: "disabled",
-        message: "Decisions n’est pas activé pour le métré. La sélection manuelle des pages reste disponible.",
+        message: "Decisions n'est pas activé pour le métré. La sélection manuelle des pages reste disponible.",
       };
 }

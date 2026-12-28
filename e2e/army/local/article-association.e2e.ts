@@ -72,7 +72,7 @@ armyTest(
       const unit = screen.getByLabel(`Unité pour ${title}`, { exact: true });
       await expect(unit).toBeEnabled({ timeout: 30_000 });
       const expectedUnit = product.unit === "m" ? "ml" : product.unit;
-      const expectedUnitLabel = expectedUnit === "ml" ? "ml - mètre linéaire" : "u — unité";
+      const expectedUnitLabel = expectedUnit === "ml" ? "ml - mètre linéaire" : "u - unité";
       await unit.fill(expectedUnit);
       await unit.press("Tab");
 

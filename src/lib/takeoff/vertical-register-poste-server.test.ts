@@ -168,7 +168,7 @@ describe("writePosteVerticalPart (lot 2c)", () => {
     session(poste("m2"));
     await expect(writePosteVerticalPart(set())).rejects.toMatchObject({ status: 422 });
     session({ takeoff_list_revisions: { data: { id: REVISION, revision: 8 } }, takeoff_list_revision_entries: { data: null } });
-    await expect(writePosteVerticalPart(set())).rejects.toMatchObject({ status: 404, message: "Ce poste n’est plus dans la liste de l’affaire." });
+    await expect(writePosteVerticalPart(set())).rejects.toMatchObject({ status: 404, message: "Ce poste n'est plus dans la liste de l'affaire." });
     expect(writer).not.toHaveBeenCalled();
   });
 
@@ -181,9 +181,9 @@ describe("writePosteVerticalPart (lot 2c)", () => {
   it("words the writer's refusals itself", async () => {
     session(poste());
     const cases: Array<[string, number, string]> = [
-      ["TAKEOFF_VERTICAL_PART_WHOLE_ENTRY", 409, "Ce poste a un total saisi pour toute l’affaire : rattachez-le à un plan ou retirez-le avant d’ajouter les liaisons verticales."],
+      ["TAKEOFF_VERTICAL_PART_WHOLE_ENTRY", 409, "Ce poste a un total saisi pour toute l'affaire : rattachez-le à un plan ou retirez-le avant d'ajouter les liaisons verticales."],
       ["TAKEOFF_VERTICAL_PART_STALE", 409, "La rubrique a changé : relisez le total."],
-      ["TAKEOFF_VERTICAL_PART_FORBIDDEN", 403, "Seuls les chiffreurs de l’affaire ajoutent des liaisons verticales à un poste."],
+      ["TAKEOFF_VERTICAL_PART_FORBIDDEN", 403, "Seuls les chiffreurs de l'affaire ajoutent des liaisons verticales à un poste."],
       ["TAKEOFF_VERTICAL_PART_INTENT_CONFLICT", 409, "Cette modification a déjà été envoyée avec un autre contenu : relisez le poste avant de recommencer."],
     ];
     for (const [code, status, message] of cases) {

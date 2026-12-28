@@ -669,7 +669,7 @@ describe("a new measure of a plan after its answer", () => {
     jobRows = [{ id: LATER, error_code: "AI_PROVIDER" }];
     const line = (await readAffaireItemLine(PROJECT, itemId(1)))!.line;
     expect(line.readings[0].answer?.outcome).toBe("not_found");
-    expect(line.readings[0].attempt).toEqual({ unit: "failed", reason: "Le service d’analyse n’a pas pu terminer le métré." });
+    expect(line.readings[0].attempt).toEqual({ unit: "failed", reason: "Le service d'analyse n'a pas pu terminer le métré." });
     expect(reads).toContain("takeoff_jobs");
   });
 
@@ -677,7 +677,7 @@ describe("a new measure of a plan after its answer", () => {
     tableRows = [laterReading(1, "failed")];
     jobRows = [{ id: LATER, error_code: "TAKEOFF_SOMETHING_INTERNAL" }];
     expect((await readAffaireItemLine(PROJECT, itemId(1)))!.line.readings[0].attempt)
-      .toEqual({ unit: "failed", reason: "L’analyse a été interrompue pour une raison non répertoriée." });
+      .toEqual({ unit: "failed", reason: "L'analyse a été interrompue pour une raison non répertoriée." });
   });
 
   it("says a new measure still runs, and reads no job for it; none when the answer is the latest reading", async () => {
@@ -829,7 +829,7 @@ describe("uncertain readings", () => {
     for (const [text, page] of [["Diamètre illisible page 2.", 2], ["Vérifier le diamètre.", null]] as const) {
       const reading = await readUncertain({ observations, reasons: [{ code: "QUALIFIER_UNREADABLE", by: "model", text, chunk_id: "f1-b1" }] });
       expect(describeItemUncertainty(reading, "ml", false)).toMatchObject({ obstacle: text, page,
-        label: page === null ? "Vérifier le plan" : "Vérifier le plan · page 2" });
+        label: page === null ? "Vérifier le plan" : "Vérifier le plan - page 2" });
     }
   });
 
@@ -843,14 +843,14 @@ describe("uncertain readings", () => {
 
     expect(reading.uncertainty?.reasons).toEqual([{ code, by: "model", text, page: null }]);
     expect(describeItemUncertainty(reading, "ml", true)).toMatchObject({ obstacle: text, action: "check",
-      candidate: "Quantité provisoire · 3 ml", page: null, label: "Vérifier le plan" });
+      candidate: "Quantité provisoire - 3 ml", page: null, label: "Vérifier le plan" });
   });
 
   it("offers consultation on the page of the missing scale", async () => {
     const text = "Aucune cote sur le tronçon.";
     const reading = await readUncertain({ observations: [observation(2, text)],
       reasons: [{ code: "SCALE_UNKNOWN", by: "model", text, chunk_id: "f1-b1" }] });
-    expect(describeItemUncertainty(reading, "ml", true)).toMatchObject({ action: "check", page: 2, label: "Vérifier le plan · page 2" });
+    expect(describeItemUncertainty(reading, "ml", true)).toMatchObject({ action: "check", page: 2, label: "Vérifier le plan - page 2" });
   });
 
   it("labels a candidate partial when the worker excluded a distinct reading in the same fragment", async () => {
@@ -858,7 +858,7 @@ describe("uncertain readings", () => {
       observation(1, "Tronçon à l’axe", 3), observation(2, "Tronçon au nu", 8),
     ], reasons: [{ code: "UNIT_OR_BASIS_UNCLEAR", by: "model", text: "Bases différentes.", chunk_id: "f1-b1" },
       { code: "CANDIDATE_PARTIAL", by: "worker", text: null, chunk_id: null }] });
-    expect(describeItemUncertainty(reading, "ml", true).candidate).toBe("Quantité provisoire partielle · 3 ml");
+    expect(describeItemUncertainty(reading, "ml", true).candidate).toBe("Quantité provisoire partielle - 3 ml");
   });
 
   it("withholds the excerpt, pages and gesture when this member cannot read the sealed copy", async () => {

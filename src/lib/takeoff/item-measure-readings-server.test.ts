@@ -41,7 +41,7 @@ describe("readItemMeasureReadings: the reason of a stopped measure", () => {
 
   it("keeps the budget's fact on a plan's subscription, and any other code's fact with the key", async () => {
     expect((await read("chatgpt_plan", "TAKEOFF_REQUEST_BUDGET_EXHAUSTED"))?.reason)
-      .toBe("Le budget de cette analyse était épuisé : ce plan n’a pas été lu en entier.");
+      .toBe("Le budget de cette analyse était épuisé : ce plan n'a pas été lu en entier.");
     expect((await read("personal_api_key", "AI_TIMEOUT"))?.reason).toBe("Délai dépassé.");
   });
 });

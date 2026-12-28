@@ -1,5 +1,7 @@
 "use client";
 
+import { uiString } from "@/components/i18n/ui-copy";
+
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 
 import Link from "next/link";
@@ -893,7 +895,7 @@ export function CostingWorkbookImport({
 
   // One box for all there is to say, in the tone of its most serious line; an error keeps its own.
   const messages: Array<{ text: string; tone: "warning" | "success" | "info" }> = [];
-  if (unreadColumns?.expected) messages.push({ text: unreadColumns.message, tone: "warning" });
+  if (unreadColumns?.expected) messages.push({ text: uiString(unreadColumns.message), tone: "warning" });
   for (const { text, failed } of unfinishedValidations) messages.push({ text, tone: failed ? "warning" : "success" });
   if (articleResult && validationFeedback) {
     messages.push({ text: validationFeedback.text, tone: validationFeedback.failed ? "warning" : "success" });
@@ -1071,7 +1073,7 @@ export function CostingWorkbookImport({
               </PageActionsMenu>
               {fileWait.note}
               {unreadColumns && !unreadColumns.expected ? (
-                <p className="text-xs text-muted-foreground">{unreadColumns.message}</p>
+                <p className="text-xs text-muted-foreground">{uiString(unreadColumns.message)}</p>
               ) : null}
             </div>
           ) : null}
@@ -1098,7 +1100,7 @@ export function CostingWorkbookImport({
           ) : null}
 
           <div aria-live="polite" className="space-y-4 empty:hidden">
-            {error ? <Alert variant="danger">{error}</Alert> : null}
+            {error ? <Alert variant="danger">{uiString(error)}</Alert> : null}
             {messages.length > 0 ? (
               <Alert variant={messageTone}>
                 <div className="space-y-1">{messages.map(({ text }) => <p key={text}>{text}</p>)}</div>

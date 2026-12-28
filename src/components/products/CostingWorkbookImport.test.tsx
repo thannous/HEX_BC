@@ -345,7 +345,7 @@ describe("CostingWorkbookImport", () => {
 
   it("after a 409 on the confirmation, shows the server's sentence and previews again instead of the stale preview (9)", async () => {
     const user = userEvent.setup();
-    const conflict = "Un article de ce classeur vient d’être ajouté au catalogue : relancez l'import pour reprendre les articles qui manquent.";
+    const conflict = "Un article de ce classeur vient d'être ajouté au catalogue : relancez l'import pour reprendre les articles qui manquent.";
     fetchMock
       .mockImplementationOnce(() => success(report()))
       .mockImplementationOnce(() => respond(409, { ok: false, error: { code: "CONFLICT", message: conflict } }))
@@ -482,7 +482,7 @@ describe("CostingWorkbookImport", () => {
   it("stops saying the reader misses a far column once the office has pointed it to another header (11)", async () => {
     const user = userEvent.setup();
     // The costing workbook's sheet without its « Type_ligne » header: never read as a list, nothing sent until pointed.
-    const refusal = "L’onglet « All_data » a la forme du classeur de chiffrage, mais sa colonne « Type_ligne » n'a pas été reconnue. "
+    const refusal = "L'onglet « All_data » a la forme du classeur de chiffrage, mais sa colonne « Type_ligne » n'a pas été reconnue. "
       + "Indiquez-la dans « Colonnes du classeur ».";
     fetchMock.mockImplementation(() => success(report()));
     renderImport();
@@ -494,7 +494,7 @@ describe("CostingWorkbookImport", () => {
       sheet[XLSX.utils.encode_cell({ r: 1, c: 61 })] = { t: "s", v: "Art" };
       sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: 61 } });
     }));
-    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n'est pas lue : BJ · Type_ligne. "
+    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n'est pas lue : BJ - Type_ligne. "
       + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.";
     const warning = () => within(importPage()).getByText(message).closest("[data-slot='alert']");
     expect(await screen.findByText(refusal)).toBeVisible();
@@ -541,7 +541,7 @@ describe("CostingWorkbookImport", () => {
       sheet[XLSX.utils.encode_cell({ r: 1, c: 61 })] = { t: "s", v: "Tub.X4so.20" };
       sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: 61 } });
     }));
-    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n'est pas lue : BJ · ID. "
+    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n'est pas lue : BJ - ID. "
       + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.";
     const warning = () => within(importPage()).getByText(message).closest("[data-slot='alert']");
     expect(await screen.findByText(refusal)).toBeVisible();
@@ -569,7 +569,7 @@ describe("CostingWorkbookImport", () => {
     await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
 
     expect(within(importPage()).getByText(
-      "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BJ · PR. FO. "
+      "1 colonne est au-delà de la 60ᵉ colonne (BH) et n'est pas lue : BJ - PR. FO. "
         + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.",
     )).toBeInTheDocument();
     expect(sentBodies()).toEqual([{ rows: SHEET_ROWS, confirm: false, layout: "costing" }]);

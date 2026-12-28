@@ -409,7 +409,7 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
   await expect(brief).toBeVisible();
   await brief.click();
   await expect(page.getByText("À arbitrer avant remise", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Dossier de l'affaire", exact: true }).getByText("Accord écrit explicitement requis par le chargé d'étude", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Dossier de l'affaire", exact: true }).getByText("Accord écrit explicitement requis par le chargé d’étude", { exact: true })).toBeVisible();
 
   // Seed an existing explicit override on the synchronized DPGF itself. The register
   // currently exposes severity editing through its server action, without a UI control.

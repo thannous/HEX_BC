@@ -68,7 +68,7 @@ it("ouvre les sources sans confirmer la référence et permet de corriger les mo
   expect(screen.getByText("Tube")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "1 ligne non importée" }));
   expect(screen.getByText("Forfait indicatif")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "P. 2 · ligne 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "P. 2 - ligne 2" }));
   expect(screen.getByRole("dialog", { name: "devis.pdf" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
   const sold = screen.getByLabelText("Montant HT vendu");

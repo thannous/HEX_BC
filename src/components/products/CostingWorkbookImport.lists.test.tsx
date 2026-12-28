@@ -245,7 +245,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.upload(fileInput(), listFile("liste.xlsx", { "Tarif 2026": [["Article", "Nom", "Tarif"], ["X-1", "Tube", 3]] }));
 
     expect(await screen.findByText(
-      "Aucune colonne de référence ni de désignation n’a été reconnue dans l’onglet « Tarif 2026 ». Indiquez-les dans « Colonnes du classeur ».",
+      "Aucune colonne de référence ni de désignation n'a été reconnue dans l'onglet « Tarif 2026 ». Indiquez-les dans « Colonnes du classeur ».",
     )).toBeVisible();
     expect(screen.queryByText(/All_data|lignes envoyées/)).not.toBeInTheDocument();
     // Each missing column says on its own line that the workbook cannot be read without it.
@@ -255,7 +255,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
 
     await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Référence"), "A - Article");
     expect(await screen.findByText(
-      "Aucune colonne de désignation n’a été reconnue dans l’onglet « Tarif 2026 ». Indiquez-la dans « Colonnes du classeur ».",
+      "Aucune colonne de désignation n'a été reconnue dans l'onglet « Tarif 2026 ». Indiquez-la dans « Colonnes du classeur ».",
     )).toBeVisible();
     await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Désignation"), "B - Nom");
     await showWorkbookPreview(user);
@@ -280,7 +280,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.upload(fileInput(), listFile("liste.xlsx", { Tarif: [["ID", "Réf", "Libellé", "PU HT"], [101, "A", "Tube", 5]] }));
 
     expect(await screen.findByText(
-      "Plusieurs en-têtes peuvent être la colonne « Référence » dans l’onglet « Tarif » : « ID », « Réf ». Indiquez le bon dans « Colonnes du classeur ».",
+      "Plusieurs en-têtes peuvent être la colonne « Référence » dans l'onglet « Tarif » : « ID », « Réf ». Indiquez le bon dans « Colonnes du classeur ».",
     )).toBeVisible();
     expect(screen.getByText("Colonnes reconnues : « Libellé » → Désignation, « PU HT » → Prix. Modifiez-les dans « Colonnes du classeur ».")).toBeVisible();
     const missing = within(screen.getByRole("list", { name: "Colonnes absentes du classeur" }));
@@ -325,7 +325,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     renderImport();
     await user.upload(fileInput(), file);
     expect(await screen.findByText(
-      "Ce classeur est protégé par un mot de passe ou enregistré dans l’ancien format Excel (.xls). Enregistrez-le sans mot de passe au format .xlsx, puis choisissez-le de nouveau.",
+      "Ce classeur est protégé par un mot de passe ou enregistré dans l'ancien format Excel (.xls). Enregistrez-le sans mot de passe au format .xlsx, puis choisissez-le de nouveau.",
     )).toBeVisible();
     expect(sent).toEqual([]);
   });
@@ -410,7 +410,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
       await showWorkbookPreview(user);
       await screen.findByRole("table", { name: "Articles proposés en brouillon" });
       expect(screen.getByText(
-        `Plusieurs en-têtes peuvent être la colonne « Prix » dans l’onglet « Tarif » : « ${price} », « ${rival} ». Indiquez le bon dans « Colonnes du classeur ».`,
+        `Plusieurs en-têtes peuvent être la colonne « Prix » dans l'onglet « Tarif » : « ${price} », « ${rival} ». Indiquez le bon dans « Colonnes du classeur ».`,
       )).toBeVisible();
       expect(screen.getByText("Colonne « Prix » introuvable : tous les articles seraient importés sans prix (0 €).")).toBeVisible();
       expect(sent[0].rows[1]).toEqual(["A", "Tube", "u"]);

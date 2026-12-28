@@ -7,7 +7,7 @@ import { Loader2Icon, XIcon } from "lucide-react";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
 import { EstimateSendBlockerActions, type SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
 import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
-import { UiText } from "@/components/i18n/ui-copy";
+import { UiText, uiString } from "@/components/i18n/ui-copy";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -377,7 +377,7 @@ function renderReserveEntries(
               <li key={id} className="py-1" data-testid={missing
                 ? "estimate-send-gating-provisional-line" : "estimate-send-gating-hypothesis-line"}>
                 <span className="block text-xs font-medium text-foreground">{title}</span>
-                {missing && description ? <span className="block text-xs text-foreground-secondary">{description}</span> : null}
+                {missing && description ? <span className="block text-xs text-foreground-secondary">{uiString(description)}</span> : null}
               </li>
             );
           })}
@@ -409,7 +409,7 @@ function renderReserveEntries(
           return (
             <li key={id} className="py-1" data-testid="estimate-send-gating-reserve-line">
               <span className="block text-xs font-medium text-foreground">{title}</span>
-              {description ? <span className="block text-xs text-foreground-secondary">{description}</span> : null}
+              {description ? <span className="block text-xs text-foreground-secondary">{uiString(description)}</span> : null}
             </li>
           );
         })}

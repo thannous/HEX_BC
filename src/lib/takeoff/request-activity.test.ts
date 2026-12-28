@@ -290,7 +290,7 @@ describe("buildTakeoffRequestActivity: what each member sees and may do", () => 
             max_plan_calls: 40, max_plan_pages: 154 } } }),
       units: null, manifest: null, jobs: [], viewer: reader, now: NOW, visible: "all",
     });
-    expect(view.reason?.message).toContain("« B — Étage 1.pdf » dépassent les limites d'une lecture contre la liste des postes");
+    expect(view.reason?.message).toContain("« B — Étage 1.pdf » dépassent les limites d’une lecture contre la liste des postes");
     expect(view.reason?.message).toContain("43 appels de lecture, environ 1 h 05 sur un Mac. Au plus 480 appels de lecture par demande");
   });
 

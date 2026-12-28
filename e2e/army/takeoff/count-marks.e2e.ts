@@ -32,7 +32,7 @@ type MarksView = {
 };
 type EditResult = { replayed: boolean; commandId: string; revisions: Record<string, number>; added: Array<{ key: string; markId: string }>;
   summaries: Record<string, MarksView["summary"]> };
-const ITEM_LIST_JOB = "Ce métré a été lu contre la liste des postes : il s’envoie poste par poste. Rien n'a été écrit.";
+const ITEM_LIST_JOB = "Ce métré a été lu contre la liste des postes : il s’envoie poste par poste. Rien n’a été écrit.";
 type History = { events: Array<{ gesture: string; actorKind: string; actorId: string | null; reasonCode: string | null; page: number }>;
   next: { revision: number; ordinal: number } | null };
 

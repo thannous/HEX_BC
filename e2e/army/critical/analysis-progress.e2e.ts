@@ -147,7 +147,7 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
       WHERE id = '${job}';
     COMMIT;`);
   await report({ stage: "measuring", part: 1, total: 2 });
-  const measuring = "Identification et mesure IA · partie 1 sur 2";
+  const measuring = "Identification et mesure IA - partie 1 sur 2";
   await expect(panel.getByText(measuring, { exact: true })).toBeVisible({ timeout: 20_000 });
   await browser.setViewport({ width: 1366, height: 900 });
   await app.open("/dashboard/notifications");

@@ -286,7 +286,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
       ? Response.json({ ok: true, data: fixtureMeasureReview(String(input).split("/").at(-1)!, [reading]) }) : others(input)));
     open(address({}), { items: [item], readings: [reading] });
     await settle();
-    expect(screen.getByTestId("poste-detail-ecart")).toHaveTextContent(/^Écart - 2 u de plus - \+200 %$/);
+    expect(screen.getByTestId("poste-detail-ecart")).toHaveTextContent(/^Écart - 2 u de plus, soit \+200 %$/);
     expect(stateQuantities()).toContain("Écart : 2 u de plus, soit +200 %");
   });
 
@@ -305,7 +305,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
         ? Response.json({ ok: true, data: fixtureMeasureReview(String(input).split("/").at(-1)!, [reading]) }) : others(input)));
       open(address({}), { items: [item], readings: [reading] });
       await settle();
-      expect(screen.getByTestId("poste-detail-ecart")).toHaveTextContent(/^Écart - 2 u de plus - \+200 %$/);
+      expect(screen.getByTestId("poste-detail-ecart")).toHaveTextContent(/^Écart - 2 u de plus, soit \+200 %$/);
       expect(screen.getByTestId("poste-detail-ecart").getAttribute("data-variant") === "warning").toBe(alert);
       expect(details().queryAllByText(/écart à la DPGF à vérifier/)).toHaveLength(alert ? 1 : 0);
       cleanup();

@@ -66,13 +66,13 @@ export function changes(previous: RolePolicy, next: RolePolicy) {
     const before = previous[role], after = next[role], lines: string[] = [];
     if (before.name !== after.name) lines.push(before.name + " → " + after.name);
     for (const key of ["open", "edit"] as const) {
-      if (before[key] !== after[key]) lines.push(after.name + " · " +
-        (key === "open" ? "Ouvrir" : "Modifier la fiche") + " · " +
+      if (before[key] !== after[key]) lines.push(after.name + " - " +
+        (key === "open" ? "Ouvrir" : "Modifier la fiche") + " - " +
         SCOPE_NAMES[before[key]] + " → " + SCOPE_NAMES[after[key]]);
     }
     for (const key of ACTION_KEYS) {
-      if (before[key] !== after[key]) lines.push(after.name + " · " + ACTIONS[key] +
-        (after[key] ? " · autorisé" : " · retiré"));
+      if (before[key] !== after[key]) lines.push(after.name + " - " + ACTIONS[key] +
+        (after[key] ? " - autorisé" : " - retiré"));
     }
     return lines;
   });

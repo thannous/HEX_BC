@@ -246,14 +246,14 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
   await screen.getByRole("link", "Verdicts").click();
   await expect(browser).toHaveURL(/\/dashboard\/admin\/takeoff\/lab\/verdicts$/);
   const progress = (text: string) => expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText(text);
-  await progress("0 / 4 évalués · 0 bon · 0 pas bon · 4 à parcourir");
+  await progress("0 / 4 évalués - 0 bon - 0 pas bon - 4 à parcourir");
   await noPageScroll(browser);
   await browser.keyboard.press("g");
-  await progress("1 / 4 évalués · 1 bon · 0 pas bon · 3 à parcourir");
+  await progress("1 / 4 évalués - 1 bon - 0 pas bon - 3 à parcourir");
   await browser.keyboard.press("g");
-  await progress("2 / 4 évalués · 2 bons · 0 pas bon · 2 à parcourir");
+  await progress("2 / 4 évalués - 2 bons - 0 pas bon - 2 à parcourir");
   await browser.keyboard.press("b");
-  await progress("3 / 4 évalués · 2 bons · 1 pas bon · 1 à parcourir");
+  await progress("3 / 4 évalués - 2 bons - 1 pas bon - 1 à parcourir");
   const verdicts = await storedVerdicts(MAIN_CAMPAIGN);
   expect(verdicts.map(({ name, mode, verdict }) => [name, mode, verdict.verdict, verdict.reasoning_effort]).sort()).toEqual([
     [`${elementId("A", 0)}.json`, 0o600, "good", "low"], [`${elementId("A", 1)}.json`, 0o600, "good", "low"],
@@ -265,7 +265,7 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
     expect(Number.isFinite(Date.parse(verdict.at))).toBe(true);
   }
   await browser.reload();
-  await progress("3 / 4 évalués · 2 bons · 1 pas bon · 1 à parcourir");
+  await progress("3 / 4 évalués - 2 bons - 1 pas bon - 1 à parcourir");
   await expect(screen.getByRole("article", "Élément à juger")).toContainText("Vanne isolement DN20");
   await expect(screen.getByRole("status", "Chargement du plan")).toBeHidden();
   const verdictsScreenshot = await app.screenshot("takeoff-lab-verdicts-1440");
@@ -506,7 +506,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     expect(await browser.evaluate(() => document.querySelector<HTMLInputElement>("input[name=openai-api-key]")?.type ?? null)).toBe("password");
     await field.fill(secrets.get("lab-api-key"));
     await keyEntry.getByRole("button", "Vérifier et enregistrer", { exact: true }).click();
-    const masked = `OpenAI · •••• ${suffix} · Trousseau de test`;
+    const masked = `OpenAI - •••• ${suffix} - Trousseau de test`;
     await expect(keyEntry.getByText(masked, { exact: true })).toBeVisible();
     await expect(keyEntry.getByText("Clé reconnue", { exact: true })).toBeVisible();
     await expect(keyEntry.getByLabel("Clé API OpenAI", { exact: true })).toHaveCount(0);

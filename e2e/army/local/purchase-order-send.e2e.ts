@@ -116,7 +116,7 @@ armyTest(
     const refused = await sendThroughApi(browser, order.id, { expected_revision: 1, idempotency_key: randomUUID(), subject, message: "Bonjour" });
     expect([refused.status, refused.body.error?.code]).toEqual([422, "PURCHASE_ORDER_SEND_NO_RECIPIENT"]);
     expect(refused.body.error?.message).toBe(
-      `${army.runPrefix} Négoce sans adresse n'a pas d'adresse e-mail : renseignez-la sur sa fiche (Fournisseurs), ou saisissez le destinataire de cet envoi. Le bon reste en brouillon.`);
+      `${army.runPrefix} Négoce sans adresse n’a pas d’adresse e-mail : renseignez-la sur sa fiche (Fournisseurs), ou saisissez le destinataire de cet envoi. Le bon reste en brouillon.`);
     expect(await collectedMessages(subject)).toEqual([]);
     const before = await apiRequest<Envelope<{ orders: Array<{ id: string; status: string }> }>>(browser, "GET", `${one}/orders`);
     expect(before.body.data.orders.map((entry) => [entry.id, entry.status])).toEqual([[order.id, "draft"]]);

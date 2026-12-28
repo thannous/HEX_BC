@@ -255,7 +255,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       // The plan the member would confirm is no longer confirmable: refused as a stale preview, nothing written.
       expect(doubled.status).toBe(409);
       expect(doubled.body.error.message).toContain("elle compterait deux fois");
-      expect(doubled.body.error.message).toContain("Rien n'a été écrit.");
+      expect(doubled.body.error.message).toContain("Rien n’a été écrit.");
       expect([(await readOwnedLines(seeded.projectId)).find((line) => line.id === lavabo.id)!.quantity, await countOwnedReceipts(seeded.projectId)])
         .toEqual([5, 3]);
       await dialog().getByRole("button", "Annuler", { exact: true }).click();
@@ -275,7 +275,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       const refused = await apiRequest<{ error: { message: string } }>(ui.browser, "POST", `/api/takeoff/jobs/${planD.jobId}/item-send/confirm`, {
         request_id: crypto.randomUUID(), plan_digest: "0".repeat(64) });
       expect(refused.status).toBe(403);
-      expect(refused.body.error.message).toContain("Rien n'a été écrit.");
+      expect(refused.body.error.message).toContain("Rien n’a été écrit.");
       expect(await countOwnedReceipts(seeded.projectId)).toBe(3);
       await recordEvidence(army, "POSTE-ENVOI01", { projectId: seeded.projectId, parts: await readOwnedParts(seeded.projectId), screenshots: shots });
     });

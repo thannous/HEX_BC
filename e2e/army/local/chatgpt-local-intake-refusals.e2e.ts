@@ -406,7 +406,7 @@ for (const scenario of copyScenarios) {
           }, DEV_SERVER_WORK).toBe(true);
           const refused = await callServerAction(browser, action, { reviewedSections, projectId, plans: [], payerNotice: null,
             expectedUpdatedAt: (await readOwnedBrief(projectId))!.updated_at });
-          expect(refused).toMatchObject({ ok: false, errorMessage: "Lancez l'analyse pour actualiser le brief avant de confirmer." });
+          expect(refused).toMatchObject({ ok: false, errorMessage: "Lancez l’analyse pour actualiser le brief avant de confirmer." });
         } finally { await querySql("delete from private.intake_current_brief_activation;"); }
       }
       expect((await readOwnedBrief(projectId))?.status).toBe("a_confirmer");

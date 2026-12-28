@@ -691,7 +691,7 @@ function OrderFormOrLegacyDocument({
                           {item.origin.label}
                         </Link>
                       ) : null}
-                      {item.imputation ? <span>{item.imputation}</span> : null}
+                      {item.imputation ? <span>{item.imputation.replaceAll(" · ", " - ")}</span> : null}
                     </p>
                   ) : null}
                   {editable && item.validationError ? (

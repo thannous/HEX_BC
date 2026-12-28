@@ -169,7 +169,7 @@ describe("AI request resolver", () => {
 
     expect((await readAiRequestOptions(OWNER, POLICY)).defaultSource).toBeNull();
     expect(await resolveAiRequest(OWNER, POLICY)).toEqual({
-      ok: false, reason: "profile_unreadable", message: "Les préférences de Mon profil n’ont pas pu être lues.",
+      ok: false, reason: "profile_unreadable", message: "Les préférences de Mon profil n'ont pas pu être lues.",
     });
     expect(await resolveAiRequest(OWNER, POLICY, { source: "chatgpt_plan" })).toMatchObject({ ok: true, source: "chatgpt_plan" });
     expect(await resolveAiRequest(OWNER, { ...POLICY, sourcePolicy: "profile" }, { source: "chatgpt_plan" }))

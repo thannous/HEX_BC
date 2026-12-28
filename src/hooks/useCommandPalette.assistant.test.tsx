@@ -12,7 +12,7 @@ vi.mock("@/hooks/useUiMode", () => ({ useUiMode: () => ({ isExpert: true }) }));
 vi.mock("@/hooks/useTakeoffEnabled", () => ({ useTakeoffEnabled: () => ({ status: "ready", enabled: false }) }));
 
 const assistantItem = (result: { current: ReturnType<typeof useCommandPalette> }) =>
-  result.current.flatItems.find((item) => item.label === "Ouvrir l’assistant");
+  result.current.flatItems.find((item) => item.label === "Ouvrir l'assistant");
 
 it("opens the mounted assignment options and otherwise navigates to the anchor", () => {
   const { result } = renderHook(() => useCommandPalette());
@@ -31,7 +31,7 @@ it("opens the mounted assignment options and otherwise navigates to the anchor",
   expect(push).toHaveBeenCalledWith(path + "#affectation");
 });
 
-it("offers « Ouvrir l’assistant » only while the chatbox can open, and runs the dock's own function", () => {
+it("offers « Ouvrir l'assistant » only while the chatbox can open, and runs the dock's own function", () => {
   const { result } = renderHook(() => useCommandPalette());
   expect(assistantItem(result)).toBeUndefined();
 

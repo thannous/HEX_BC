@@ -1522,7 +1522,7 @@ armyTest("IO13 a section copy into a v3 is one atomic batch up to 1 000 operatio
     const after = await readEstimate(browser, versionId);
     const observed = {
       response: [response.status, response.body.ok, response.body.error?.code ?? null],
-      pointsToAffaireImport: (response.body.error?.message ?? "").includes("depuis l'affaire"),
+      pointsToAffaireImport: (response.body.error?.message ?? "").includes("depuis l’affaire"),
       unchanged: after.items.length === before.items.length && after.version.updated_at === before.version.updated_at,
     };
     await recordEvidence(army, "io-copy-too-large", { versionId, anchorId, largeSectionId, message: response.body.error?.message, observed });
@@ -1547,7 +1547,7 @@ armyTest("IO13 a section copy into a v3 is one atomic batch up to 1 000 operatio
     const afterHeavy = await readEstimate(browser, versionId);
     const heavyObserved = {
       response: [heavy.status, heavy.body.ok, heavy.body.error?.code ?? null],
-      pointsToAffaireImport: (heavy.body.error?.message ?? "").includes("depuis l'affaire"),
+      pointsToAffaireImport: (heavy.body.error?.message ?? "").includes("depuis l’affaire"),
       unchanged: afterHeavy.items.length === before.items.length && afterHeavy.version.updated_at === before.version.updated_at,
     };
     await recordEvidence(army, "io-copy-heavy-receipt", { versionId, heavyReceiptSectionId, message: heavy.body.error?.message, heavyObserved });
@@ -1560,7 +1560,7 @@ armyTest("IO13 a section copy into a v3 is one atomic batch up to 1 000 operatio
     const afterSpaced = await readEstimate(browser, versionId);
     const spacedObserved = {
       response: [spaced.status, spaced.body.ok, spaced.body.error?.code ?? null],
-      pointsToAffaireImport: (spaced.body.error?.message ?? "").includes("depuis l'affaire"),
+      pointsToAffaireImport: (spaced.body.error?.message ?? "").includes("depuis l’affaire"),
       unchanged: afterSpaced.items.length === before.items.length && afterSpaced.version.updated_at === before.version.updated_at,
     };
     await recordEvidence(army, "io-copy-jsonb-size", { versionId, spacedSectionId, message: spaced.body.error?.message, spacedObserved });

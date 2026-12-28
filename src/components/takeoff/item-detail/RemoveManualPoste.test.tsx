@@ -58,7 +58,7 @@ describe("RemoveManualPoste", () => {
   it("says why a poste with a retained quantity stays, and offers no removal", async () => {
     const user = userEvent.setup();
     vi.mocked(readManualPosteRemoval).mockResolvedValueOnce(preview({ refusal: "TAKEOFF_POSTE_REMOVAL_RETAINED",
-      reason: "Retirez d'abord la quantité retenue." }));
+      reason: "Retirez d’abord la quantité retenue." }));
     const onRemoved = mount();
 
     await user.click(screen.getByRole("button", { name: "Supprimer ce poste" }));

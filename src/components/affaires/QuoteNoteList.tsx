@@ -10,9 +10,9 @@ export function QuoteNoteList({ notes, openPdf, pdfHref }: {
       return <li key={`${note.source}-${index}`} className="break-words">
         <strong>{note.code}</strong> - {note.text}
         <span className="ml-2 text-muted-foreground">{page && openPdf
-          ? <Button type="button" size="xs" variant="link" className="font-normal underline" onClick={() => openPdf(Number(page))}>{note.source}</Button>
-          : page && pdfHref ? <a href={`${pdfHref}#page=${page}`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{note.source}</a>
-            : note.source}</span>
+          ? <Button type="button" size="xs" variant="link" className="font-normal underline" onClick={() => openPdf(Number(page))}>{note.source.replaceAll(" · ", " - ")}</Button>
+          : page && pdfHref ? <a href={`${pdfHref}#page=${page}`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{note.source.replaceAll(" · ", " - ")}</a>
+            : note.source.replaceAll(" · ", " - ")}</span>
       </li>;
     })}
   </ul>;

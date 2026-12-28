@@ -27,7 +27,7 @@ const columns = [
 function QuoteSource({ source, openPdf }: { source: string; openPdf: (page: number) => void }) {
   const page = source.match(/^P\. (\d+)/)?.[1];
   return page ? <Button type="button" size="xs" variant="link" className="font-normal underline"
-    onClick={() => openPdf(Number(page))}>{source}</Button> : <span>{source}</span>;
+    onClick={() => openPdf(Number(page))}>{source.replaceAll(" · ", " - ")}</Button> : <span>{source.replaceAll(" · ", " - ")}</span>;
 }
 
 export function AcceptedQuoteReview({ projectId, documentId, review }: {

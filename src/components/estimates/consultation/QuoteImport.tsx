@@ -71,7 +71,7 @@ export function QuoteImport({ batch, recipient, accept, source, attach }: {
   const filtered = file?.lines.filter(l => l.text.toLowerCase().includes(filter.trim().toLowerCase())) ?? [];
   function add() {
     if (!confirmed || !file || !row || !selected || !offerCents(price) || used.has(sourceId(row))) return;
-    const proof = file.label + " - " + row.position;
+    const proof = file.label + " · " + row.position;
     accept(recipient.articles.map((a, i) => i !== target ? a : {
       ...a, price, proof, sourceId: sourceId(row), articleName: name.trim() || a.title.slice(0, 240), quoteRef: reference.trim(),
     }));

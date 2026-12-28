@@ -32,12 +32,12 @@ describe("planEstimateV3ItemConversion", () => {
       ["root-empty"], "line"))
       .toEqual({ ok: false, message: "Une ligne doit être ajoutée sous une section." });
     expect(planEstimateV3ItemConversion(VERSION_ID, items, ["tube", "empty"], "section"))
-      .toEqual({ ok: false, message: "L’élément est déjà une section." });
+      .toEqual({ ok: false, message: "L'élément est déjà une section." });
     expect(planEstimateV3ItemConversion(VERSION_ID, items, ["tube"], "line"))
-      .toEqual({ ok: false, message: "L’élément est déjà une ligne." });
+      .toEqual({ ok: false, message: "L'élément est déjà une ligne." });
     expect(planEstimateV3ItemConversion(VERSION_ID, [...items, item("tmp:new", { item_type: "line", position: 4 })],
       ["tmp:new"], "section"))
-      .toEqual({ ok: false, message: "L’élément est en cours d’enregistrement : réessayez dans un instant." });
+      .toEqual({ ok: false, message: "L'élément est en cours d'enregistrement : réessayez dans un instant." });
     expect(planEstimateV3ItemConversion(VERSION_ID, items, ["missing"], "section"))
       .toEqual({ ok: false, message: "Élément introuvable." });
     expect(planEstimateV3ItemConversion(VERSION_ID, items, [], "section"))

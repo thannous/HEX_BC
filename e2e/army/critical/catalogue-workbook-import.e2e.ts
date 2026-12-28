@@ -397,8 +397,8 @@ armyTest(
     await expect(table.getByText(otherReference, { exact: true })).toBeVisible();
 
     for (const [label, exact, similar] of [
-      ["Fiabilité (/10) · A", "0", "10"],
-      ["Dimension · D", "DN15", "DN150"],
+      ["Fiabilité (/10) - A", "0", "10"],
+      ["Dimension - D", "DN15", "DN150"],
     ]) {
       const header = table.getByRole("button", `${label} - filtrer`, { exact: true });
       await header.tap();
@@ -730,7 +730,7 @@ armyTest(
     expect(refreshed.status).toBe(200);
     const recognised = again.getByRole("region", "Articles reconnus par leur code d'import", { exact: true });
     await expect(recognised.getByText(`Reconnu par son code d'import « ${tubeRef} » : article`, { exact: false })).toBeVisible();
-    await expect(recognised.getByRole("link", `« ${renamedRef} - Tube - Inox 304L soudé DN20 (21,3x1,6) » (nouvel onglet)`, { exact: true }))
+    await expect(recognised.getByRole("link", `« ${renamedRef} - Tube — Inox 304L soudé DN20 (21,3x1,6) » (nouvel onglet)`, { exact: true }))
       .toHaveAttribute("href", `/dashboard/products?product_id=${draftOf(tubeRef).id}`);
     await expect(again.getByText("4 déjà au catalogue (inchangés)", { exact: true })).toBeVisible();
     expect((await rename(tubeRef)).body.data.item.reference).toBe(tubeRef);

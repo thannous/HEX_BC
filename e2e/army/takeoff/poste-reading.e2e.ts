@@ -377,7 +377,7 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       where project_id = '${dossier.projectId}';`)).find((line) => /^\s*\d+\s*$/.test(line)));
     const requestsBefore = await requests();
     expect(await runOwnedTakeoffCommand(owner, ["remeasure", dossier.projectId, ids[WC], intentKey, "-", "-", "high"]))
-      .toMatchObject({ status: 422, rejected: expect.stringContaining("un autre effort pour elle seule n'est pas encore possible") });
+      .toMatchObject({ status: 422, rejected: expect.stringContaining("un autre effort pour elle seule n’est pas encore possible") });
     expect(await requests()).toBe(requestsBefore);
 
     // The member's confirmation with the profile's setting, run by the server on this Mac: admitted for the WC alone, on

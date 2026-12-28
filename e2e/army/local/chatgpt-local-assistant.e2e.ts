@@ -1595,7 +1595,7 @@ if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the op
 
 // TI-741: the item templates' tools, from the chatbox then from WebMCP, on the affaire's takeoff page. The agent lists
 // the member's templates, reads one and opens the preview of its application in « Postes à mesurer »; the affaire's list
-// keeps no revision until the member's « Confirmer l’application ». In the editor of the member's own template, the
+// keeps no revision until the member's « Confirmer l'application ». In the editor of the member's own template, the
 // agent's items wait for the member's check: the template keeps its revision until « Enregistrer mon gabarit ».
 if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l'aperçu d'un gabarit depuis la chatbox puis WebMCP, et rien n'est écrit avant le clic du membre", {
   tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
@@ -1688,7 +1688,7 @@ if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l'a
     expect(await call("ouvrir_apercu_gabarit", { gabarit: "entreprise:plomberie" })).toEqual({
       erreur: "Un aperçu de gabarit est déjà ouvert : confirmez-le ou fermez-le d'abord." });
     const components = await call("snapshot") as Array<{ label?: string; confirm?: string }>;
-    expect(components.find(({ label }) => label === "Confirmer l’application")?.confirm).toBe("Applique le gabarit à la liste des postes de l'affaire");
+    expect(components.find(({ label }) => label === "Confirmer l'application")?.confirm).toBe("Applique le gabarit à la liste des postes de l'affaire");
     expect(await call("act", { steps: [{ ref: "Confirmer l'application", action: "press" }] })).toMatchObject({ ok: false });
     await expect(preview).toBeVisible();
     expect(await revisions()).toBe(0);

@@ -45,7 +45,7 @@ const DEFAULT_DESIGNATION = "{désignation}[ (réf. {référence})]";
 const DEFAULT_LINE_WITHOUT_QUANTITY_NUMBER = `- {quantité} ${DEFAULT_DESIGNATION}`;
 
 export const DEFAULT_CONSULTATION_TEMPLATE: ConsultationTemplate = {
-  message: "Bonjour, pouvez-vous me faire un prix[ pour l’affaire {affaire}] :\n{lignes}\n{livraison}\nMerci !",
+  message: "Bonjour, pouvez-vous me faire un prix[ pour l'affaire {affaire}] :\n{lignes}\n{livraison}\nMerci !",
   line: `- [{quantité} x ]${DEFAULT_DESIGNATION}`,
 };
 

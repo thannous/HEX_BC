@@ -267,7 +267,7 @@ export function DceSelection({
                     }
                   />
                   <span className="min-w-0 wrap-anywhere">
-                    <strong>{l.name}</strong> - {l.count} {l.count === 1 ? "pièce" : "pièces"}
+                    <strong>{l.name.replaceAll(" · ", " - ")}</strong> - {l.count} {l.count === 1 ? "pièce" : "pièces"}
                     <span className="block text-sm text-muted-foreground">
                       {l.reason} - <i>{l.source.split("/").at(-1)}</i>
                     </span>

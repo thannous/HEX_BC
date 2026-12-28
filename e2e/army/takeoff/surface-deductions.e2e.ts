@@ -188,7 +188,7 @@ describe("Déductions de surface sur le plan", () => {
     };
     // The page is chosen in the plan's toolbar, by its arrows; its text says the sheet's page number, « Page 7 · 2 / 2 pages lues ».
     const planToolbar = screen.getByRole("toolbar", "Zoom du plan", { exact: true });
-    const showsPage = (sourcePage: number) => new RegExp(`Page ${sourcePage} ·`);
+    const showsPage = (sourcePage: number) => new RegExp(`Page ${sourcePage} -`);
     async function turnTo(sourcePage: number) {
       for (const name of ["Page précédente", "Page suivante"]) {
         const arrow = planToolbar.getByRole("button", name, { exact: true });
@@ -871,7 +871,7 @@ describe("Déductions de surface sur le plan", () => {
       zone: { id: zone.id, reason: "Motif refusé", outline: zone.outline },
     });
     expect(refused.status).toBe(409);
-    expect(refused.body.error.message).toBe("L'échelle de cette surface est à revoir.");
+    expect(refused.body.error.message).toBe("L’échelle de cette surface est à revoir.");
 
     await app.open(review);
     await settings.click();

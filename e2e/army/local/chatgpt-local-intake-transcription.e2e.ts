@@ -698,7 +698,7 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
     await panel.getByTestId("assistant-send").click();
     const answer = panel.getByTestId("assistant-message-assistant");
     await expect(answer).toHaveAttribute("data-status", "complete", DEV_SERVER_WORK);
-    await expect(answer).toContainText("Le bon de livraison mentionne 12 m de tube cuivre DN20 bon-relance-ARMY.png, p. 1, d'après sa transcription automatique non vérifiée.");
+    await expect(answer).toContainText("Le bon de livraison mentionne 12 m de tube cuivre DN20 bon-relance-ARMY.png, p. 1, d’après sa transcription automatique non vérifiée.");
     const citation = answer.getByTestId("assistant-document-link");
     await expect(citation).toHaveCount(1);
     await expect(citation).toHaveText("bon-relance-ARMY.png, p. 1");

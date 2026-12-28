@@ -754,7 +754,7 @@ armyTest("TKR06 a contradicted scale is accepted with a coded reason and what wa
       `/api/takeoff/jobs/${jobs.Z1}/items`, { items: [{ item_id: run.id, updated_at: run.updated_at, fields: { is_verified: true } }] });
     expect([bare.status, bare.body.ok]).toEqual([200, true]);
     expect(bare.body.data.results[0]).toMatchObject({ success: false,
-      error: "Une cote de la page contredit l'échelle : un motif codé et ce qui a été vérifié (10 à 500 caractères) sont obligatoires." });
+      error: "Une cote de la page contredit l’échelle : un motif codé et ce qui a été vérifié (10 à 500 caractères) sont obligatoires." });
 
     await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobs.Z1}/review/targeted?versionId=${ids.versionId}&line=${run.id}`);
     const panel = ui.screen.getByRole("region", "Décision sur la ligne", { exact: true });
