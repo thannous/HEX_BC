@@ -7,7 +7,10 @@ import { formatDecimalInput, parseAmountCents, parseQuantity } from "@/lib/numer
 
 import { type Need } from "./needs";
 
-const manualSchema = z.object({ key: z.string(), title: z.string(), unit: z.string(), lot: z.string(), quantity: z.number().positive() });
+const manualSchema = z.object({
+  key: z.string(), title: z.string(), unit: z.string(), lot: z.string(), quantity: z.number().positive(),
+  catalogue: z.object({ id: z.uuid(), reference: z.string().trim().min(1).max(255) }).optional(),
+});
 const lineSchema = z.object({
   marker: z.string().regex(/^A\d+$/).optional(), provisional: z.boolean().optional(),
   key: z.string(), basis: z.string(), title: z.string(), unit: z.string(), details: z.string(),
@@ -57,9 +60,12 @@ export const workspaceSchema = z.object({
 });
 export const workspaceInput = z.object({
   scope: z.string(), revision: z.uuid().nullable(), work: workspaceSchema,
-  supportsPrivateFields: z.literal(true).optional(), supportsNetPrices: z.literal(true).optional(),
+  supportsArticleLinks: z.literal(true).optional(), supportsPrivateFields: z.literal(true).optional(), supportsNetPrices: z.literal(true).optional(),
 }).strict();
 export type Workspace = z.infer<typeof workspaceSchema>;
+export function hasArticleLinks(work: Workspace) {
+  return work.manual.some(entry => !!entry.catalogue);
+}
 export function hasPrivateFields(work: Workspace) {
   return work.batches.some(b => b.recipients.some(r => r.internalNote || r.quoteFiles?.length));
 }
@@ -101,7 +107,8 @@ export function matchesSupplySelection(mode: SupplySelection, state: Need["state
 export function basisOf(need: Need) {
   return JSON.stringify([need.key, need.lot, need.unit, need.title, need.proposed, need.issue,
     need.lines.map(l => [l.id, l.title, l.path, l.unit, l.quantity, l.kit, l.provisional, ...(l.dpgf ? ["dpgf"] : [])]),
-    need.measures.map(m => [m.id, m.title, m.path, m.unit, m.quantity, m.revision, m.provisional, m.plans, m.vertical])]);
+    need.measures.map(m => [m.id, m.title, m.path, m.unit, m.quantity, m.revision, m.provisional, m.plans, m.vertical]),
+    ...(need.catalogue ? [need.catalogue.id] : [])]);
 }
 
 export function decision(need: Need, choices: Workspace["choices"]) {

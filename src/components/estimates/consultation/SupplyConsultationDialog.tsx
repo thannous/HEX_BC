@@ -1,5 +1,7 @@
 "use client";
 
+import { ProductEditLink } from "@/components/products/ProductEditLink";
+
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import useSWR from "swr";
 import { loadBook } from "@/lib/estimates/consultation/catalogue-actions";
@@ -316,6 +318,10 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     { id: "offers", label: "Réponses et comparaison", disabled: !inline && !latest },
     { id: "costs", label: "Kits et prix", disabled: !inline && !latest },
   ] as const;
+  // The page shares the viewport with the shell. The dialog scrolls inside its own frame.
+  const actionBarPosition = inline
+    ? "md:sticky md:bottom-(--shell-bottom-offset) md:z-10 mt-(--assistant-band-room,0px)"
+    : "md:sticky bottom-0";
   return <DialogBody ref={body} className={inline ? "min-w-0" : "overflow-y-auto overscroll-contain"}>
     <div className="flex flex-wrap items-center gap-2">
       {inline && work.batches.length > 0 && <BatchPicker batches={work.batches} index={index}
@@ -390,15 +396,20 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         </Button>}
         {selected.map(n => {
           const choice = decision(n, work.choices);
-          return <label key={n.key} className="flex items-center gap-2">
-            <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [n.key]: { ...choice, selected: false } } })} />
-            {n.kind !== "Kit" && n.lines[0]?.code && <span className="font-mono text-xs text-primary">{n.lines[0].code}</span>}{n.title} - {choice.amount || "À préciser"} {displayUnit(n.unit)} - {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}
-          </label>;
+          return <div key={n.key} className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [n.key]: { ...choice, selected: false } } })} />
+              {n.kind !== "Kit" && n.lines[0]?.code && <span className="font-mono text-xs text-primary">{n.lines[0].code}</span>}{n.title} - {choice.amount || "À préciser"} {displayUnit(n.unit)}
+              {!n.catalogue && <> - {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}</>}
+            </label>
+            {n.catalogue && <ProductEditLink productId={n.catalogue.id}>{n.catalogue.reference}</ProductEditLink>}
+          </div>;
         })}
         {!!suppliers.length && <div>Fournisseurs des prix existants {suppliers.map(s => <Button type="button" key={s}
           variant="outline" disabled={recipients.includes(s)} onClick={() => change({ names: [...recipients, s].join(" ; ") })}>{s}</Button>)}</div>}
       </>}
-      {inline && !savedSelection && tab === "needs" && needs.length > 0 && <div className="bottom-0 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface p-2 md:sticky">
+      {inline && !savedSelection && tab === "needs" && needs.length > 0 && <div data-page-bottom-band=""
+        className={`${actionBarPosition} flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface p-2`}>
         <p role="status" className="text-sm">{selected.length === 0 ? "Cochez au moins un article pour continuer."
           : plural(selected.length, "article sélectionné", "articles sélectionnés")}</p>
         <span className="text-xs text-muted-foreground">Après préparation, ouvrez le tableau des prix nets dans « Réponses et comparaison ».</span>
@@ -412,7 +423,8 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         </label>
         {selected.some(provisionalDpgf) && <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!work.early}
           onChange={e => change({ early: e.target.checked })} />Consulter avant métré sur DPGF provisoire (quantités du chiffrage à rapprocher)</label>}
-        <div className="bottom-0 flex flex-wrap items-end gap-2 border-t border-border bg-surface py-2 md:sticky">
+        <div data-page-bottom-band={inline ? "" : undefined}
+          className={`${actionBarPosition} flex flex-wrap items-end gap-2 border-t border-border bg-surface py-2`}>
           {!!directory?.sellers.length && <NativeSelect wrapperClassName="max-w-56" aria-label="Ajouter un fournisseur du catalogue"
             value="" onChange={e=>change({names:[...recipients,e.target.value].join(" ; ")})}>
             <option value="" disabled>Ajouter un fournisseur…</option>
