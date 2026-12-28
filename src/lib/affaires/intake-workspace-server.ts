@@ -1,3 +1,4 @@
+import { BRIEF_RETRY_COLUMNS, localBriefRetry } from "./intake-brief-retry";
 import { INTAKE_AI_BUDGET_STOP, INTAKE_AI_LEGACY_BUDGET_STOP, INTAKE_AI_COST_ABOVE_HOLD } from "@/lib/affaires/intake-ai-settings";
 import { readLaunchConnection } from "@/lib/affaires/intake-payer-server";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
@@ -58,6 +59,7 @@ export type AffaireIntakeWorkspace = {
    */
   pendingUploadIds?: string[];
   launchRunning?: boolean;
+  briefRetry?: { id: string; due: boolean; exhausted: boolean; reason: "temporary" | "expired" | "not_started" };
   briefPreparationDue?: boolean;
   briefOutdated?: boolean;
   briefNotes?: BriefNotesReceipt;
@@ -245,6 +247,9 @@ export const fetchAffaireIntakeWorkspace = cache(async (
   ]);
   if (publicationDebt.error) throw internalError("Impossible de vérifier si le brief doit être actualisé.", publicationDebt.error);
 
+  const briefRetry = canManageDocuments && pendingUploads.launch
+    ? await localBriefRetry(pendingUploads.launch, { projectId: project.id, payerId: context.userId, tenantId: context.tenantId })
+    : null;
   const briefNotes = briefNotesReceiptSchema.safeParse(brief?.brief.generation_metadata.pricing_notes_receipt).data;
   const stopped = publicationDebt.data[0];
   const connectionUnavailable = stopped?.last_error === "ai_connection_unavailable" ||
@@ -254,6 +259,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     uploadId: upload.id,
     pendingUploadIds: pendingUploads.ids,
     launchRunning: pendingUploads.launchRunning,
+    ...(briefRetry && { briefRetry: { id: briefRetry.id, due: briefRetry.due, exhausted: briefRetry.exhausted, reason: briefRetry.reason } }),
     ...(connectionUnavailable ? { launchConnectionUnavailable: true } : {}),
     ...(stopped?.last_error === INTAKE_AI_BUDGET_STOP || stopped?.last_error === INTAKE_AI_LEGACY_BUDGET_STOP || stopped?.last_error === INTAKE_AI_COST_ABOVE_HOLD
       ? { launchBudgetNotice: stopped.last_error } : {}),
@@ -277,7 +283,7 @@ async function readPendingUploads(supabase: Awaited<ReturnType<typeof requireAff
   const { data, error } = await resolveSupabaseQuery<{ data: unknown[] | null; error: unknown }>(
     supabase
       .from("affaire_intake_uploads")
-      .select("id, status")
+      .select(BRIEF_RETRY_COLUMNS)
       .eq("project_id", projectId)
       .in("status", ["queued", "processing", "launch_queued", "launch_processing"])
       .order("created_at", { ascending: true })
@@ -286,7 +292,8 @@ async function readPendingUploads(supabase: Awaited<ReturnType<typeof requireAff
   if (error) throw internalError("Impossible de lire l’analyse en cours du dossier.", error);
   const ids = (data ?? []).flatMap((row) =>
     isRecord(row) && typeof row.id === "string" ? [row.id] : []);
-  return { ids, launchRunning: (data ?? []).some(row => isRecord(row) && (row.status === "launch_queued" || row.status === "launch_processing")) };
+  const launch = (data ?? []).find(row => isRecord(row) && (row.status === "launch_queued" || row.status === "launch_processing"));
+  return { ids, launch, launchRunning: Boolean(launch) };
 }
 
 /** Readiness of a dossier from its stored documents; a document whose deletion is reserved no longer counts. */

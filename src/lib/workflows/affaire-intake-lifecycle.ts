@@ -7,8 +7,8 @@ import {
 } from "@/lib/affaires/intake";
 import type { Database } from "@/types/database";
 
-const AFFAIRE_INTAKE_LEASE_TTL_MS = 10 * 60 * 1000;
-const AFFAIRE_INTAKE_MAX_ATTEMPTS = 3;
+export const AFFAIRE_INTAKE_LEASE_TTL_MS = 10 * 60 * 1000;
+export const AFFAIRE_INTAKE_MAX_ATTEMPTS = 3;
 const AFFAIRE_INTAKE_RETRY_BACKOFF_SECONDS = [30, 120, 300] as const;
 
 type Functions = Database["public"]["Functions"];

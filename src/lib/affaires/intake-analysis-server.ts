@@ -505,10 +505,11 @@ export async function processAffaireIntakeUpload(uploadId: string) {
 }
 
 export async function processAffaireIntakeAnalysisLaunch(
-  uploadId: string, readingOwner: ChatGptOwner | null, scope?: IntakeAiBatchScope,
+  uploadId: string, readingOwner: ChatGptOwner | null, scope?: IntakeAiBatchScope, requiredPhase?: "brief",
 ) {
   const supabase = createServiceRoleClient();
   const aiBatch = scope ? await readIntakeAiBatch(supabase, uploadId, scope) : null;
+  if (requiredPhase && (!aiBatch || aiBatch.launch_id !== uploadId || aiBatch.finished_at || aiBatch.selection.phase !== requiredPhase)) return null;
   const active = !aiBatch && await intakeCurrentBriefActive(supabase);
   const recorded = !aiBatch && readingOwner ? await readLaunchConnection(uploadId, supabase) : null;
   const connection = recorded ?? (active ? null : undefined);

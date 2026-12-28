@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { PDFDocument } from "pdf-lib";
 import { beforeEach, expect, it, vi } from "vitest";
-import { launchAffaireIntakeAnalysis, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "./intake";
-import { createIntakeAiRunner, IntakeAiBudgetStopped, readIntakeAiBatch, resolveIntakeAiSelection } from "@/lib/affaires/intake-ai-server";
+import { resumeLocalBrief, launchAffaireIntakeAnalysis, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "./intake";
+import { canRunIntakeAiBatch, createIntakeAiRunner, IntakeAiBudgetStopped, readIntakeAiBatch, resolveIntakeAiSelection } from "@/lib/affaires/intake-ai-server";
 import { processAffaireIntakeAnalysisLaunch, retryAffaireDocumentAnalysis as retryDocument } from "@/lib/affaires/intake-analysis-server";
 import { forbidden, internalError } from "@/lib/http/api-error";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
@@ -15,6 +15,7 @@ import { scheduleIntakeTranscriptionAfterRetry } from "@/lib/affaires/intake-tra
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 const { rpc, after, access, planGrant } = vi.hoisted(() => ({ rpc: vi.fn(), after: vi.fn<(effect: () => Promise<void>) => void>(), access: vi.fn(), planGrant: vi.fn() }));
+vi.mock("@/lib/local-runtime", () => ({ isLocalRuntime: () => true }));
 vi.mock("next/server", async (actual) => ({ ...await actual<typeof import("next/server")>(), after }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: access }));
@@ -36,7 +37,7 @@ vi.mock("@/lib/ai/request-settings-server", () => ({
 }));
 vi.mock("@/lib/affaires/intake-ai-server", async (actual) => ({
   ...await actual<typeof import("@/lib/affaires/intake-ai-server")>(),
-  createIntakeAiRunner: vi.fn(), readIntakeAiBatch: vi.fn(), resolveIntakeAiSelection: vi.fn(),
+  canRunIntakeAiBatch: vi.fn(), createIntakeAiRunner: vi.fn(), readIntakeAiBatch: vi.fn(), resolveIntakeAiSelection: vi.fn(),
 }));
 vi.mock("@/lib/affaires/intake-analysis-server", () => ({
   processAffaireIntakeAnalysisLaunch: vi.fn(), retryAffaireDocumentAnalysis: vi.fn(),
@@ -338,4 +339,33 @@ it("answers a denied access to a launch or a retry, and still throws an unexpect
   access.mockRejectedValue(failure);
   await expect(launchAffaireIntakeAnalysis(projectId, choice, "brief")).rejects.toBe(failure);
   await expect(retryAffaireDocumentAnalysis({ projectId, choice, documentIds: [second] })).rejects.toBe(failure);
+});
+
+it("only resumes the writer's due, recorded brief and never starts a new batch", async () => {
+  const row = { id: batchId, created_by: userId, launch_read_scans: false, status: "launch_queued",
+    next_retry_at: "2025-01-01T00:00:00Z", processing_lease_expires_at: null };
+  const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn() };
+  access.mockResolvedValue({ project: { id: projectId }, context: { userId, tenantId, supabase: { from: () => query } } });
+  const resume = () => resumeLocalBrief(projectId, batchId);
+  for (const change of [{ created_by: third }, { launch_read_scans: true }, { status: "ready" }, { next_retry_at: null },
+    { next_retry_at: "2099-01-01T00:00:00Z" }, { status: "launch_processing", processing_lease_expires_at: "2099-01-01T00:00:00Z" }]) {
+    query.maybeSingle.mockResolvedValue({ data: { ...row, ...change }, error: null });
+    expect((await resume()).message).toBeTruthy();
+  }
+  query.maybeSingle.mockResolvedValue({ data: row, error: null });
+  vi.mocked(readIntakeAiBatch).mockResolvedValue({ ...batch, launch_id: batchId, selection: { ...selection, phase: "classify" } });
+  expect((await resume()).message).toBeTruthy();
+  expect(after).not.toHaveBeenCalled();
+  vi.mocked(readIntakeAiBatch).mockResolvedValue({ ...batch, launch_id: batchId, selection: { ...selection, phase: "brief" } });
+  vi.mocked(canRunIntakeAiBatch).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  expect((await resume()).message).toMatch(/connexion IA/);
+  expect(after).not.toHaveBeenCalled();
+  expect((await resume()).message).toBeNull();
+  expect(access).toHaveBeenCalledWith(projectId, "write");
+  expect(query.eq.mock.calls).toEqual(expect.arrayContaining([["id", batchId], ["project_id", projectId], ["tenant_id", tenantId], ["created_by", userId]]));
+  expect(after).toHaveBeenCalledOnce();
+  await after.mock.calls[0][0]();
+  expect(processAffaireIntakeAnalysisLaunch).toHaveBeenCalledExactlyOnceWith(batchId, null, { payerId: userId, tenantId, projectId }, "brief");
+  expect(rpc).not.toHaveBeenCalled();
+  expect(resolveIntakeAiSelection).not.toHaveBeenCalled();
 });

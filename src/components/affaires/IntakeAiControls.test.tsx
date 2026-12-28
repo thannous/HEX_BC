@@ -1,13 +1,13 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { launchAffaireIntakeAnalysis, readAffaireIntakeAiOptions } from "@/app/dashboard/affaires/_actions/intake";
+import { resumeLocalBrief, launchAffaireIntakeAnalysis, readAffaireIntakeAiOptions } from "@/app/dashboard/affaires/_actions/intake";
 import type { IntakeAiOptions } from "@/lib/affaires/intake-ai-settings";
 import { IntakeAnalysisRetryDialog } from "./IntakeAiControls";
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
 
 vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({
-  launchAffaireIntakeAnalysis: vi.fn(), readAffaireIntakeAiOptions: vi.fn(),
+  resumeLocalBrief: vi.fn(), launchAffaireIntakeAnalysis: vi.fn(), readAffaireIntakeAiOptions: vi.fn(),
 }));
 
 const options: IntakeAiOptions = {
@@ -134,4 +134,23 @@ it.each([true, false])("only offers a rules retry without personal sources for D
   const button = await screen.findByRole("button", { name: "Démarrer la relance" });
   if (driveOnly) expect(button).toBeEnabled();
   else expect(button).toBeDisabled();
+});
+
+it("offers one explicit retry of the due brief without requesting a fresh budget", async () => {
+  const user = userEvent.setup();
+  const reload = vi.fn();
+  const workspace = { projectId: "affaire", uploadId: "other", documents: [], missingPieces: [], briefDraft: null,
+    launchRunning: true, briefRetry: { id: "brief", reason: "temporary" as const, exhausted: false, due: true } };
+  vi.mocked(resumeLocalBrief).mockResolvedValue({ message: null });
+  const view = render(<IntakeAnalysisLaunch canManage={false} onReload={reload} workspace={workspace} />);
+  expect(screen.queryByRole("button", { name: "Reprendre le brief" })).toBeNull();
+  view.rerender(<IntakeAnalysisLaunch canManage onReload={reload} workspace={{ ...workspace, briefRetry: { id: "brief", reason: "temporary" as const, exhausted: false, due: false } }} />);
+  expect(screen.getByText(/interrompue/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Reprendre le brief" })).toBeNull();
+  view.rerender(<IntakeAnalysisLaunch canManage onReload={reload} workspace={workspace} />);
+  await user.click(screen.getByRole("button", { name: "Reprendre le brief" }));
+  expect(resumeLocalBrief).toHaveBeenCalledExactlyOnceWith("affaire", "brief");
+  expect(launchAffaireIntakeAnalysis).not.toHaveBeenCalled();
+  expect(readAffaireIntakeAiOptions).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledOnce();
 });
