@@ -6,7 +6,8 @@ import { OfficeView } from "./DcePreviewContent";
 import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
 
 import { Button } from "@/components/ui/button";
-import { affaireIntakeFileUrl, isAffaireIntakeCadDocument } from "@/lib/affaires/intake";
+import { PowerPointReading } from "./PowerPointReading";
+import { affaireIntakeFileUrl, isAffaireIntakeCadDocument, powerPointFormat } from "@/lib/affaires/intake";
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -149,7 +150,8 @@ export function IntakeDocumentPreview({
     !document.isBeingDeleted;
   const workbook = !detached && !cad && document.uploadStatus === "uploaded" &&
     !document.isBeingDeleted && previewKind(document.fileName) === "excel";
-  const canExpand = !pdfBusy && (cad ? cadEnlargeable : workbook || Boolean(resource));
+  const presentation = !detached && document.uploadStatus === "uploaded" && !document.isBeingDeleted && powerPointFormat(document.fileName);
+  const canExpand = !pdfBusy && (cad ? cadEnlargeable : workbook || Boolean(resource) || Boolean(presentation && document.extractedMetadata.presentation));
   const isPdf = resource?.format === "pdf";
   const endpoint = affaireIntakeFileUrl(projectId, document.documentId, "preview");
   function expand(next: boolean) {
@@ -201,6 +203,8 @@ export function IntakeDocumentPreview({
   ]);
 
   function canvas(large = false) {
+    if (presentation) return large || !expanded ? <PowerPointReading key={document.documentId}
+      format={presentation} presentation={document.extractedMetadata.presentation} issues={document.issues} /> : null;
     if (workbook) return large || !expanded ? (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
         <OfficeView key={endpoint} url={endpoint} />

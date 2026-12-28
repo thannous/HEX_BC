@@ -1,3 +1,4 @@
+import { readPowerPoint } from "./intake-powerpoint";
 import { StringDecoder } from "node:string_decoder";
 import { validateXlsxArchiveBudget } from "@/lib/affaires/intake-office-archive";
 import { getAffaireIntakeFileExtension, isMimeTypeSupportedForAiClassification } from "@/lib/affaires/intake";
@@ -115,15 +116,25 @@ function buildTextFilePayload(text: string, mimeType?: string) {
   return encodeTextSnippet(text.trim().slice(0, TEXT_SNIPPET_MAX_LENGTH), mimeType);
 }
 
+export type ClassificationPayload = StructuredCallFile & {
+  issues?: string[];
+  deck?: Awaited<ReturnType<typeof readPowerPoint>>;
+};
+
 export async function buildClassificationFilePayload(input: {
   fileName: string;
   mimeType: string;
   bytes: ArrayBuffer;
   readScans?: boolean;
   onPdfCover?: (text: string) => void;
-}): Promise<(StructuredCallFile & { issues?: string[] }) | null> {
+}): Promise<ClassificationPayload | null> {
   const normalizedMimeType = input.mimeType.trim().toLowerCase();
   const extension = getAffaireIntakeFileExtension(input.fileName);
+
+  if (extension === "pptx") {
+    const deck = await readPowerPoint(input.bytes, input.readScans !== false);
+    return { ...encodeTextSnippet(deck.text)!, deck, issues: deck.issues };
+  }
 
   if (isWordFile(input.fileName, normalizedMimeType)) {
     const extracted = await readWordText(input.bytes);

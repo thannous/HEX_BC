@@ -4,7 +4,8 @@ import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { AffaireIntakeLeaseUnavailableError } from "@/lib/workflows/affaire-intake-lifecycle";
 import { LocalChatGptConnectionWithdrawnError } from "@/lib/ai/chatgpt-sign-in-errors";
 import { IntakePayerAccessLost } from "@/lib/affaires/intake-payer-server";
-import { buildClassificationFilePayload } from "@/lib/affaires/intake-file-payload";
+import { PowerPointReadError } from "./intake-powerpoint";
+import { buildClassificationFilePayload, type ClassificationPayload } from "@/lib/affaires/intake-file-payload";
 import type { IntakeAnalysisFailure } from "@/lib/affaires/intake-analysis-feedback";
 import { WordReadError, isWordFile } from "@/lib/affaires/intake-word-reader";
 import { AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION, buildClassificationPrompt } from "@/lib/affaires/intake-classification-prompt";
@@ -14,9 +15,10 @@ import { StructuredAiError, structuredAiFailureMessage } from "@/lib/ai/structur
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { classifyAutonomousAffaireDocument, isIntakeDecisionsSelected } from "@/lib/affaires/intake-decisions";
 import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
-import type { StructuredCallFile } from "@/lib/ai/structured-call";
 import {
   isAffaireIntakeCadDocument,
+  LEGACY_PPT_NOTICE,
+  powerPointFormat,
   affaireIntakeClassificationAiResultSchema,
   getHeuristicAffaireDocumentClassification,
   intakeCoverCategory,
@@ -139,21 +141,42 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
   if (isAffaireIntakeCadDocument(input.fileName)) return { result: heuristicResult, source: "heuristic",
     analysisFailure: { code: "UNSUPPORTED_FORMAT", message: "Ce format CAO/BIM n’est pas lisible par l’IA. Ajoutez un export PDF pour les plans.", scope: "document" } };
 
-  let filePayload: (StructuredCallFile & { issues?: string[] }) | null = null;
+  const format = powerPointFormat(input.fileName);
+  if (format === "ppt") return {
+    result: { ...heuristicResult, issues: [LEGACY_PPT_NOTICE] }, source: "heuristic",
+    analysisFailure: { code: "UNSUPPORTED_FORMAT", message: LEGACY_PPT_NOTICE, scope: "document" },
+  };
+
+  let filePayload: ClassificationPayload | null = null;
   let payloadFailure: IntakeAnalysisFailure | undefined;
 
   try {
-    if (!isIntakeDecisionsSelected() || isWordFile(input.fileName, input.mimeType)) filePayload = await buildClassificationFilePayload(input);
+    if (format === "pptx") {
+      filePayload = await buildClassificationFilePayload({ ...input, readScans: input.readScans !== false && input.ai?.source !== "rules_only" });
+    } else if (!isIntakeDecisionsSelected() || isWordFile(input.fileName, input.mimeType)) {
+      filePayload = await buildClassificationFilePayload(input);
+    }
   } catch (error) {
-    payloadFailure = { code: error instanceof WordReadError ? error.code : "DOCUMENT_UNREADABLE",
-      message: error instanceof WordReadError ? error.message : "Le fichier est illisible, protégé ou dépasse les limites d’analyse. Réenregistrez-le puis relancez.", scope: "document" };
+    const known = error instanceof WordReadError || error instanceof PowerPointReadError;
+    payloadFailure = { code: known ? error.code : "DOCUMENT_UNREADABLE",
+      message: known ? error.message : "Le fichier est illisible, protégé ou dépasse les limites d’analyse. Réenregistrez-le puis relancez.", scope: "document" };
     console.error("Failed to build affaire intake classification payload", {
       error_code: "CLASSIFICATION_PAYLOAD_ERROR",
     });
   }
 
+  const deck = filePayload?.deck;
+  if (deck) {
+    // Replace any earlier reading (including observations from another Drive revision).
+    heuristicResult.extractedMetadata = { ...heuristicResult.extractedMetadata, presentation: deck.presentation };
+    heuristicResult.issues = [...deck.issues, ...heuristicResult.issues];
+  }
   if (isIntakeDecisionsSelected() && !payloadFailure) {
     const classified = await classifyAutonomousAffaireDocument({ ...input, heuristicResult,
+    presentationEvidence: deck && {
+      text: deck.text, images: deck.images, issues: deck.issues,
+      sampledPages: deck.presentation.slides.map(slide => slide.number), pageCount: deck.presentation.count,
+    },
     readLocalText: async () => {
       const payload = filePayload ?? await buildClassificationFilePayload(input);
       return payload?.mimeType.startsWith("text/") ? Buffer.from(payload.data, "base64").toString("utf8") : undefined;
@@ -164,7 +187,7 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
       : { ...classified, analysisFailure: classified.analysisFailure ?? { code: "AI_UNAVAILABLE", message: classified.result.issues.find(issue => issue.startsWith("Analyse IA :")) ?? "Le fournisseur IA n’a pas pu analyser cette pièce.", scope: "provider" } };
   }
 
-  if (input.ai?.source === "rules_only") return { result: heuristicResult, source: "heuristic" };
+  if (input.ai?.source === "rules_only" && !(format && payloadFailure)) return { result: heuristicResult, source: "heuristic" };
 
   if (!filePayload) {
     return {
@@ -198,7 +221,7 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
         mimeType: input.mimeType,
       }),
       schema: affaireIntakeClassificationAiResultSchema,
-      files: [filePayload],
+      files: [{ mimeType: filePayload.mimeType, data: filePayload.data }, ...(deck?.images ?? [])],
       beforeSend: input.beforeProviderCall,
       context: { promptVersion: AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION },
     };
@@ -208,6 +231,17 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
       aiResult: answer.data,
       heuristicResult,
     });
+    if (deck) {
+      // Only accept references to slides actually included in this request.
+      const notes = mergedResult.extractedMetadata.drawingNotes ?? [];
+      mergedResult.extractedMetadata = { ...mergedResult.extractedMetadata, presentation: {
+        ...deck.presentation,
+        slides: deck.presentation.slides.map(slide => ({
+          ...slide, observations: notes.filter(note => note.page === slide.number).map(note => note.text),
+        })),
+      } };
+      delete mergedResult.extractedMetadata.drawingNotes;
+    }
     const source =
       mergedResult.documentKind === answer.data.documentKind ? "ai" : "heuristic";
 

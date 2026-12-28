@@ -13,6 +13,7 @@ import {
   AFFAIRE_INTAKE_ALLOWED_EXTENSIONS,
   getAffaireIntakeAllowedMimeTypes,
   isAffaireIntakeCadDocument,
+  powerPointFormat,
   buildAffaireIntakeStoragePath,
   createEmptyAffaireIntakeExtractedMetadata,
   inferAffaireIntakeMimeType,
@@ -38,6 +39,7 @@ export type CreateAffaireIntakeUploadResult = {
 };
 
 function toSafeMimeType(file: File) {
+  if (powerPointFormat(file.name)) return inferAffaireIntakeMimeType(file.name)!;
   if (isAffaireIntakeCadDocument(file.name)) return "application/octet-stream";
   return file.type.trim().toLowerCase() || inferAffaireIntakeMimeType(file.name) || "application/octet-stream";
 }
@@ -49,7 +51,9 @@ function toSafeMimeType(file: File) {
  */
 function toStoredUpload(file: File): { mimeType: string; body: File } {
   const mimeType = toSafeMimeType(file);
-  return { mimeType, body: file.type === mimeType ? file : new File([file], file.name, { type: mimeType }) };
+  // The private bucket accepts binary originals. Keep the Office type on the dossier record.
+  const type = powerPointFormat(file.name) ? "application/octet-stream" : mimeType;
+  return { mimeType, body: file.type === type ? file : new File([file], file.name, { type }) };
 }
 
 function collectFilesFromFormData(formData: FormData) {
@@ -278,7 +282,7 @@ export async function createAffaireIntakeUpload(
 
     const [{ error: storageError }, pdfDeposit] = await Promise.all([
       context.supabase.storage.from(AFFAIRE_INTAKE_BUCKET).upload(storagePath, storedBody, {
-        contentType: mimeType,
+        contentType: storedBody.type,
         upsert: false,
       }),
       mimeType === "application/pdf" ? readIntakePdfDeposit(file) : undefined,

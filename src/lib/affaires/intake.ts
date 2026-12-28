@@ -16,7 +16,7 @@ export type BriefNotesReceipt = z.infer<typeof briefNotesReceiptSchema>;
 export const AFFAIRE_INTAKE_BUCKET = "affaire-intake";
 export const AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
 export const AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL = "50 Mo";
-export const AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL = "PDF, images, Excel, CSV, Word, TXT, EML, DWG, DXF, RVT, IFC, FCStd";
+export const AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL = "PDF, images, Excel, CSV, Word, PowerPoint (PPTX, PPT en dépôt seul), TXT, EML, DWG, DXF, RVT, IFC, FCStd";
 
 export const AFFAIRE_INTAKE_ALLOWED_EXTENSIONS = [
   "pdf",
@@ -31,6 +31,8 @@ export const AFFAIRE_INTAKE_ALLOWED_EXTENSIONS = [
   "xlsx",
   "doc",
   "docx",
+  "pptx",
+  "ppt",
   "dwg",
   "dxf",
   "rvt",
@@ -70,7 +72,7 @@ const CAD_MIME_TYPES: Record<string, readonly string[]> = {
   dwg: ["application/octet-stream", "image/vnd.dwg", "application/acad", "application/x-acad", "application/dwg", "application/x-dwg", "image/x-dwg"],
   dxf: ["application/octet-stream", "image/vnd.dxf", "application/dxf", "application/x-dxf", "image/x-dxf", "text/plain"],
   rvt: ["application/octet-stream", "application/vnd.autodesk.revit", "application/x-revit"],
-  // A FreeCAD document is a zip, and is the only original that may be announced as one.
+  // A FreeCAD document is a zip and may be announced as one.
   fcstd: ["application/octet-stream", "application/zip", "application/x-zip-compressed", "application/x-extension-fcstd"],
   // An IFC model is a STEP file, a text: browsers name it in several ways, or not at all.
   ifc: ["application/octet-stream", "application/x-step", "application/step", "model/ifc", "application/ifc", "application/x-ifc", "text/plain"],
@@ -100,7 +102,16 @@ export function affaireIntakeCadNotice(fileName: string): string | null {
   return extension === "fcstd" ? AFFAIRE_INTAKE_FCSTD_NOTICE : AFFAIRE_INTAKE_CAD_NOTICE;
 }
 
+export const LEGACY_PPT_NOTICE = "Original PPT conservé. Pour l'analyser, enregistrez-le en PPTX ou exportez-le en PDF.";
+export function powerPointFormat(name: string) {
+  const ext = getAffaireIntakeFileExtension(name);
+  return ext === "ppt" || ext === "pptx" ? ext : null;
+}
+
 export function getAffaireIntakeAllowedMimeTypes(fileName: string): readonly string[] {
+  const presentation = powerPointFormat(fileName);
+  if (presentation) return [DIRECT_EXTENSION_MIME_TYPES[presentation], "application/octet-stream",
+    ...(presentation === "pptx" ? ["application/zip", "application/x-zip-compressed"] : ["application/x-mspowerpoint"])];
   return isAffaireIntakeCadDocument(fileName)
     ? CAD_MIME_TYPES[getAffaireIntakeFileExtension(fileName)]
     : AFFAIRE_INTAKE_ALLOWED_MIME_TYPES;
@@ -236,6 +247,13 @@ export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchem
   })).optional(),
   drawingView: drawingViewSchema.optional(),
   drawingPartial: z.boolean().optional(),
+  presentation: z.strictObject({
+    count: z.int().positive(),
+    slides: z.array(z.strictObject({
+      number: z.int().positive(), text: z.string().max(12000),
+      observations: z.array(z.string().max(180)).max(80),
+    })).max(80),
+  }).optional(),
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
   planRevisionProof: intakePlanRevisionProofSchema.optional(),
   coverHint: intakeCoverHintSchema.optional(),
@@ -482,6 +500,8 @@ const DIRECT_EXTENSION_MIME_TYPES: Record<string, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   doc: "application/msword",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   dwg: "application/octet-stream",
   dxf: "application/octet-stream",
   rvt: "application/octet-stream",

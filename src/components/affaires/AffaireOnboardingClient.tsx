@@ -137,7 +137,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
             <FolderUp aria-hidden className="size-8 text-primary" />
             <div>
               <h2 className="text-sm font-semibold">{files.length ? "Pièces à déposer" : "Déposez vos pièces ici"}</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Plans, CCTP, DPGF ou autres pièces, {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} par fichier</p>
+              <p className="mt-1 text-xs text-muted-foreground">Plans, CCTP, DPGF, PowerPoint ou autres pièces, {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} par fichier</p>
             </div>
             <input ref={fileInput} hidden aria-label="Pièces à déposer" type="file" multiple disabled={saveBusy}
               accept={AFFAIRE_INTAKE_ALLOWED_EXTENSIONS.map(ext => "." + ext).join(",")}
