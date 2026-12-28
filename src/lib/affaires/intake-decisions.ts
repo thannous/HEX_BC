@@ -209,6 +209,7 @@ export async function classifyAutonomousAffaireDocument(input: {
     CategoryProposalInput,
     "owner" | "projectId" | "documentId" | "sourceVersion"
   >;
+  presentationEvidence?: IntakeDecisionEvidence;
   readLocalText: () => Promise<string | undefined>;
   onPdfCover?: (text: string) => void;
   beforeProviderCall?: () => Promise<void>;
@@ -253,7 +254,7 @@ export async function classifyAutonomousAffaireDocument(input: {
       mimeType !== "application/pdf" && !mimeType.startsWith("image/")
         ? await input.readLocalText()
         : undefined;
-    content = await buildIntakeDecisionEvidence({
+    content = input.presentationEvidence ?? await buildIntakeDecisionEvidence({
       mimeType,
       bytes: input.bytes,
       text,

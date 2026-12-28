@@ -1227,6 +1227,8 @@
       "paths": [
         "src/lib/affaires/intake.ts",
         "src/lib/affaires/intake-*.ts",
+        "src/components/affaires/PowerPointReading.tsx",
+        "e2e/fixtures/phasage-fictif.pptx",
         "src/lib/pdf/**",
         "src/components/affaires/Brief*.tsx",
         "src/components/affaires/Intake*.tsx",

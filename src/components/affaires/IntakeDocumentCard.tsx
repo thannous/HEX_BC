@@ -71,6 +71,7 @@ function getFileTypeIcon(fileName: string) {
   if (ext === "ifc") return { label: "IFC", color: "text-info" };
   if (ext === "pdf") return { label: "PDF", color: "text-danger" };
   if (["xlsx", "xls", "csv"].includes(ext)) return { label: "XLS", color: "text-success" };
+  if (["ppt", "pptx"].includes(ext)) return { label: ext.toUpperCase(), color: "text-warning" };
   if (["doc", "docx"].includes(ext)) return { label: "DOC", color: "text-info" };
   if (["png", "jpg", "jpeg", "gif", "svg", "webp"].includes(ext)) return { label: "IMG", color: "text-violet" };
   if (["eml", "msg"].includes(ext)) return { label: "MSG", color: "text-muted-foreground" };

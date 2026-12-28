@@ -15,6 +15,25 @@ vi.mock("@/lib/supabase/service-role",()=>({createServiceRoleClient:()=>{
 }}));
 
 describe("affaire intake server brief regressions", () => {
+  it("passes slide references to the requested brief without including old binary presentations", async () => {
+    const run = vi.fn().mockResolvedValue({ data: null });
+    const doc = { document_kind: "annexes" as const, confidence: 1, issues: [], extracted_metadata: createEmptyAffaireIntakeExtractedMetadata() };
+    await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Atelier", reference: null,
+        client_name: null, lot_name: null, is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [], ai: { source: "chatgpt_plan", run },
+      documents: [{ ...doc, id: DOC_ALPHA, file_name: "Archive.ppt" },
+        { ...doc, id: DOC_BETA, file_name: "Phasage.pptx", extracted_metadata: {
+          ...doc.extracted_metadata, presentation: { count: 3, slides: [{ number: 2, text: "12 juin | Zone Est", observations: ["Cour fermée"] }] },
+        } }],
+    });
+    const prompt = run.mock.calls[0][1].prompt;
+    expect(prompt).not.toContain("Archive.ppt");
+    expect(prompt).toContain("diapositive N");
+    expect(prompt).toContain("12 juin | Zone Est");
+    expect(prompt).toContain("Cour fermée");
+  });
+
   it("keeps qualified lots distinct and never assigns an ambiguous code to one of them", () => {
     const labels = ["Plomberie", "Plomberie – Bâtiment A", "Électricité", "Électricité (extérieur)",
       "Chauffage (CVC)", "Ventilation (CVC)", "CVC", "08 · Sols", "09 · Sols"];

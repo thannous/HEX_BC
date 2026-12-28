@@ -555,7 +555,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
             {!results.length && state?.enabled && <p className="mr-auto flex items-center gap-1 text-xs text-muted-foreground">
               50 Mo par fichier - {DRIVE_MAX_FILES} fichiers par lien
               <InfoPopover size="sm" label="Formats acceptés" title="Formats acceptés">
-                <p>PDF, PNG/JPEG/WebP, TXT, CSV, EML, XLS/XLSX, DOC/DOCX, DWG/DXF/RVT/IFC/FCStd.</p>
+                <p>PDF, PNG/JPEG/WebP, TXT, CSV, EML, XLS/XLSX, DOC/DOCX, PPTX, PPT (dépôt seul), DWG/DXF/RVT/IFC/FCStd.</p>
                 <p>Une copie de travail peut être conservée pour le métré ou l&apos;import DPGF.</p>
                 {!state.pickerRead && <p>Google Docs, Sheets et Slides sont consultables en PDF.</p>}
               </InfoPopover>
