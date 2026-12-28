@@ -58,7 +58,8 @@ const RULE_TYPE_OPTIONS: Array<{ value: RuleType; label: string }> = [
 const SCOPE_TYPE_OPTIONS: Array<{ value: ScopeType; label: string }> = [
   { value: "global", label: "Global" },
   { value: "category", label: "Catégorie" },
-  { value: "client", label: "Client" },
+  // The stored scope key compares scope_id with the affaire id.
+  { value: "client", label: "Affaire" },
 ];
 
 const ACTION_OPTIONS: Array<{ value: RuleAction; label: string }> = [
