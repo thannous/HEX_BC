@@ -88,6 +88,30 @@ it("costs one PostgREST request per unchanged poll while a piece is read, and re
   expect(costs.at(-1)).toBeGreaterThan(1);
 });
 
+it("actualise une synthèse en attente puis annonce le brief une seule fois indépendamment des pièces", async () => {
+  const project = { id: PROJECT, name: "Affaire fictive" };
+  const time = T0.toISOString();
+  const row = { id: uuid(8), status: "launch_queued", updated_at: time, created_by: USER, completed_at: null, project };
+  state.markerRow.briefLive = [row];
+  const view = render(<AnalysisProgressIndicator tenantId={TENANT} userId={USER} />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  state.markerRow.briefLive = [{ ...row, status: "launch_processing", processing_lease_expires_at: new Date(+T0 + MINUTE).toISOString() }];
+  await act(() => vi.advanceTimersByTimeAsync(5 * SECOND));
+  expect(costs).toHaveLength(2);
+  expect(notifications.info).not.toHaveBeenCalled();
+  state.documents.live = [{ id: uuid(7), classification_status: "processing", created_at: time, updated_at: time, issues: [], project }];
+  state.markerRow.documentLive = state.documents.live;
+  state.markerRow.briefLive = [];
+  state.markerRow.briefEnd = [{ ...row, status: "ready", completed_at: time,
+    project: { ...project, latest: [{ id: row.id }], draft: { upload_id: row.id, status: "a_confirmer" } } }];
+  await act(() => vi.advanceTimersByTimeAsync(10 * SECOND));
+  expect(notifications.info).toHaveBeenCalledExactlyOnceWith({
+    title: "Brief prêt à relire", description: project.name,
+    action: { label: "Voir le brief", href: `/dashboard/affaires/${PROJECT}?view=dossier#brief` },
+  });
+  view.unmount();
+});
+
 it("announces a new result once, including a late completion of a dossier already in progress", async () => {
   const project = { id: PROJECT, name: "Affaire fictive" };
   const completedAt = new Date(T0.getTime() - SECOND).toISOString();

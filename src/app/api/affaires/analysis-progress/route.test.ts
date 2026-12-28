@@ -230,6 +230,56 @@ it("reports the current selection position independently of deferred readings an
   expect((await read("[Sélection] Pièce 29 sur 28", next.tag)).line.detail).toBe("16 pièces en cours");
 });
 
+it("suit la seule synthèse du brief sans pièce, écarte les essais précédents et retire le brief confirmé", async () => {
+  const project = { id: PROJECT, name: "Affaire fictive" };
+  const time = T0.toISOString();
+  const row = { id: uuid(21), status: "launch_queued", updated_at: time, created_by: USER, completed_at: null, project,
+    processing_lease_expires_at: new Date(T0.getTime() + MINUTE).toISOString() };
+  const draft = { upload_id: uuid(20), status: "a_confirmer" };
+  const last = { ...project, latest: [{ id: row.id }], draft };
+  const previous = { ...row, project: last, id: uuid(20), completed_at: time, status: "ready" };
+  state.markerRow.briefLive = [row];
+  state.markerRow.briefEnd = [previous];
+  let tag: string | null = null;
+  async function change() {
+    const response = await poll(tag);
+    expect(response.status).toBe(200);
+    tag = response.headers.get("etag");
+    const { data } = await response.json();
+    return data.affaires;
+  }
+  const line = { id: "brief", kind: "dossier", href: `/dashboard/affaires/${PROJECT}?view=dossier#brief` };
+  expect(await change()).toEqual([{ ...project, lines: [{ ...line, state: "waiting", status: "Brief en attente de traitement",
+    detail: null, updatedAt: time, completionKeys: [] }] }]);
+  expect((await poll(tag)).status).toBe(304);
+  row.status = "launch_processing";
+  expect(await change()).toMatchObject([{ lines: [{ ...line, state: "reading", status: "Synthèse du brief en cours" }] }]);
+  vi.setSystemTime(T0.getTime() + MINUTE);
+  expect(await change()).toMatchObject([{ lines: [{ ...line, state: "waiting", completionKeys: [] }] }]);
+  state.markerRow.briefLive = [];
+  state.markerRow.briefEnd = [previous, { ...row, project: last, completed_at: time, status: "ready" }];
+  expect(await change()).toEqual([]);
+  draft.upload_id = row.id;
+  expect(await change()).toMatchObject([{ lines: [{ ...line, state: "finished", status: "Brief prêt à relire",
+    completionKeys: [expect.stringMatching(/^[a-f0-9]{64}$/)] }] }]);
+  draft.status = "confirme";
+  expect(await change()).toEqual([]);
+});
+
+it.each([
+  ["ai_connection_unavailable", "connexion"],
+  ["payer_access_lost", "accès"],
+  ["Des pièces restent à valider.", "valider"],
+  ["diagnostic confidentiel", "synthèse"],
+])("affiche seulement le motif public d’une synthèse interrompue (%s)", async (last_error, message) => {
+  const project = { id: PROJECT, name: "Projet test", latest: [{ id: uuid(31) }] };
+  state.markerRow.briefEnd = [{ id: uuid(31), status: "failed", last_error, project, completed_at: T0.toISOString() }];
+  const body = await (await poll()).json();
+  expect(body.data.affaires[0].lines).toMatchObject([{ state: "finished", status: "Analyse interrompue",
+    detail: expect.stringContaining(message) }]);
+  expect(JSON.stringify(body)).not.toContain("confidentiel");
+});
+
 it("answers an unchanged poll with 304 after a single PostgREST request carrying the lanes' filters", async () => {
   const first = await poll();
   expect(first.status).toBe(200);
@@ -250,7 +300,7 @@ it("answers an unchanged poll with 304 after a single PostgREST request carrying
   const [{ table, params }] = sent;
   expect(table).toBe("tenants");
   expect(params.get("id")).toBe(`eq.${TENANT}`);
-  for (const lane of ["documentLive", "documentEnd", "jobLive", "jobRetry", "jobAnalysisEnd", "jobCompletedEnd", "jobLegacyEnd"]) {
+  for (const lane of ["documentLive", "documentEnd", "briefLive", "briefEnd", "jobLive", "jobRetry", "jobAnalysisEnd", "jobCompletedEnd", "jobLegacyEnd"]) {
     expect(params.get(`${lane}.project.user_id`)).toBe(`eq.${USER}`);
     expect(params.get(`${lane}.project.is_archived`)).toMatch(/^(eq|is)\.false$/);
     expect(params.get(`${lane}.limit`)).toBe("17");
@@ -351,7 +401,8 @@ it("skips the marker while it cannot vouch for every affaire with launch request
   expect(next.status).toBe(200);
   expect(next.headers.get("etag")).toBe(etag);
   expect(sent.map(({ table }) => table).sort()).toEqual(["affaire_intake_documents", "affaire_intake_documents",
-    "estimate_projects", "feature_flags", "takeoff_launch_requests", "takeoff_launch_requests", "tenants"]);
+    "estimate_projects", "feature_flags", "takeoff_launch_requests", "takeoff_launch_requests", "tenants", "tenants"]);
+  expect(sent.filter(({ params }) => params.get("select")?.includes("briefLive:"))).toHaveLength(1);
   expect(sent.some(({ params }) => params.get("select")?.includes("documentLive:"))).toBe(false);
 
   // Once the tag expires, the marker is read again and may vouch for the page.
