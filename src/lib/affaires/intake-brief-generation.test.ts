@@ -212,6 +212,20 @@ describe("affaire intake server brief regressions", () => {
     expect(draft.decisionReview?.items).toMatchObject([decision]);
   });
 
+  it("keeps a full client name at the metadata limit when preparing the fallback", async () => {
+    const clientName = "X".repeat(255);
+    const draft = await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Y".repeat(255), reference: null,
+        client_name: null, is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [], ai: { source: "rules_only", run: vi.fn() },
+      documents: [{ id: DOC_BETA, file_name: "Plan.pdf", document_kind: "plans", confidence: 1, issues: [],
+        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), clientName } }],
+    });
+    expect(draft.assumptions[0]).toContain(clientName);
+    expect(draft.assumptions[0].length).toBeLessThanOrEqual(280);
+    expect(draft.summary).toContain("1 pièce retenue");
+  });
+
   it("uses the lot from the project without attributing it to an unrelated attachment", async () => {
     const draft = await generateAffaireBriefDraft({
       project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "École", reference: null, client_name: null,

@@ -184,9 +184,10 @@ function buildFallbackAffaireBrief(input: {
   const missingEntries: AffaireBriefEntry[] = [];
 
   if (clientName && clientName !== input.project.client_name) {
+    const hypothesis = `Le projet semble porté pour ${clientName}.`;
     assumptionEntries.push(
       createBriefEntry(
-        `Le projet semble porté pour ${clientName}.`,
+        briefPointSchema.shape.text.safeParse(hypothesis).success ? hypothesis : `Client pressenti — ${clientName}`,
         pickDocumentIdsForBrief(
           input.documents,
           (document) => document.extracted_metadata.clientName === clientName
@@ -266,8 +267,10 @@ function buildFallbackAffaireBrief(input: {
       : "Le lotissement reste à préciser.",
   ];
 
+  // Long names remain available in the project object and client hypothesis.
+  const summary = summaryParts.join(" ");
   return affaireBriefGenerationSchema.parse({
-    summary: createBriefEntry(summaryParts.join(" "), projectSourceIds),
+    summary: createBriefEntry(summary.length <= 320 ? summary : summaryParts.slice(2).join(" "), projectSourceIds),
     projectObject: createBriefEntry(
       lots.length > 0
         ? projectName.slice(0, 320)
