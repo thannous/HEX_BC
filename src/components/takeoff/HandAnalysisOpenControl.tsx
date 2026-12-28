@@ -40,13 +40,27 @@ export function useHandAnalysisPlans(projectId: string, enabled = true, refreshK
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    readHandAnalysisPlans(projectId, controller.signal).then(setRead, () => {
+    readHandAnalysisPlans(projectId, controller.signal).then(next => { if (!controller.signal.aborted) setRead(next); }, () => {
       // A failed read offers nothing: the screens stay as they were without the hand analysis.
       if (!controller.signal.aborted) setRead({ offered: false, plans: [] });
     });
     return () => controller.abort();
   }, [enabled, projectId, refreshKey]);
   return { offered: read?.offered ?? false, plans: read?.offered ? read.plans : [], reading: read === null };
+}
+
+export async function openHandAnalysisOnce(projectId: string, plan: HandAnalysisPlan, intentKey: string, revision?: number) {
+  try {
+    const opened = await openHandAnalysis(projectId, { intent_key: intentKey, plan_file_id: plan.plan_file_id, pages: plan.pages,
+      ...(revision !== undefined && { preparation_revision: revision }) });
+    return { jobId: opened.job_id, planKey: opened.plan_key, created: !opened.replayed };
+  } catch (caught) {
+    const jobId = isTakeoffApiError(caught) && caught.code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED"
+      && caught.details && typeof caught.details === "object" && "jobId" in caught.details
+      && typeof caught.details.jobId === "string" ? caught.details.jobId : null;
+    if (jobId) return { jobId, planKey: plan.plan_key, created: false };
+    throw caught;
+  }
 }
 
 /**
@@ -64,14 +78,10 @@ export function useOpenHandAnalysis(projectId: string, onOpened: (opened: HandAn
     setBusy(true);
     setError(null);
     try {
-      const opened = await openHandAnalysis(projectId, { intent_key: intentKey.current, plan_file_id: plan.plan_file_id, pages: plan.pages });
-      onOpened({ jobId: opened.job_id, planKey: opened.plan_key });
+      const { jobId, planKey } = await openHandAnalysisOnce(projectId, plan, intentKey.current);
+      onOpened({ jobId, planKey });
     } catch (caught) {
-      const jobId = isTakeoffApiError(caught) && caught.code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED"
-        && caught.details && typeof caught.details === "object" && "jobId" in caught.details
-        && typeof caught.details.jobId === "string" ? caught.details.jobId : null;
-      if (jobId) onOpened({ jobId, planKey: plan.plan_key });
-      else setError(userErrorMessage(caught, "Impossible d'ouvrir ce plan à la mesure à la main."));
+      setError(userErrorMessage(caught, "Impossible d'ouvrir ce plan à la mesure à la main."));
     } finally {
       setBusy(false);
     }

@@ -101,7 +101,7 @@ export function planLabel(plan: Plan) {
   return { title, ...planLocation(plan), number: [number, plan.revision && (number ? plan.revision : "Ind. " + plan.revision)].filter(Boolean).join(" - ") };
 }
 
-export function planScale(plan: Plan, page: number, props: SourcesProps) {
+export function planScale(plan: Plan, page: number, props: Pick<SourcesProps, "replacesCalibration">) {
   const book = scaleBook(plan);
   const frame = book?.sheets.find(sheet => sheet.page === page);
   if (frame && (!plan.content_hash || book?.sha256 === plan.content_hash)) {
