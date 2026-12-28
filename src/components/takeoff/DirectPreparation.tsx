@@ -57,12 +57,12 @@ export function DirectPreparation({ projectId, draft, access, itemList, onChange
       <Button type="button" variant="link" size="sm" className="min-h-11" disabled={busy} onClick={() => go("plans")}>
         Plans et pièces du dossier <ChevronRight aria-hidden />
       </Button>
-      <button type="button" className={styles.shortcut} disabled={busy} onClick={() => show("items")}>
+      <Button type="button" variant="outline" className={styles.shortcut} disabled={busy} onClick={() => show("items")}>
         <Layers aria-hidden size={20} />
         <span>{current ? `${plural(current.itemCount, "poste", "postes")} de l’affaire` : "Postes de l’affaire"}
           <small>{current ? `${current.origin}${!current.revision ? " · À enregistrer" : ""}` : "Choisir ou préparer la liste"}</small>
         </span><ChevronRight aria-hidden size={16} />
-      </button>
+      </Button>
     </div>
     <div className={styles.board}>
       <DirectPlanPreview page={page} select={access.selectPage} key={`${id}:${selected.source_version}`} projectId={projectId} plan={selected} areas={areas}
@@ -118,10 +118,10 @@ export function DirectPreparation({ projectId, draft, access, itemList, onChange
           </Button>}
           <small>{resume ? "Retrouvez vos pointages sans modifier les mesures." : "Tous les outils manuels sont disponibles sans IA. Choisissez vos postes dans l’atelier."}</small>
         </div>
-        <button type="button" className={styles.ai} onClick={() => show("ai")} disabled={locked}>
+        <Button type="button" variant="ghost" className={styles.ai} onClick={() => show("ai")} disabled={locked}>
           <ScanLine aria-hidden size={21} />
           <span>Lecture IA <em>Facultative</em><small>Définir les éléments à rechercher.</small></span><ChevronRight size={16} aria-hidden />
-        </button>
+        </Button>
       </section>
     </div>
     <Sheet open={sheet !== null} onOpenChange={open => { if (!open) close(); }}>

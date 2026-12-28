@@ -42,7 +42,7 @@ export function DirectItemList({ projectId, state, manage }: {
         : <>
           <Input type="search" value={query} onChange={event => search(event.target.value)} aria-label="Rechercher un poste" placeholder="Poste ou réseau…" />
           {filtered.length ? <ul className="divide-y divide-border">
-            {filtered.map(item => <li className="flex items-center justify-between gap-2 py-3" key={item.id}>
+            {filtered.map(item => <li className="flex items-center justify-between gap-2 py-2" key={item.id}>
               <span>{item.label}<small className="block text-muted-foreground">{item.qualifiers?.network}</small></span>
               <span className="typo-data">{item.expectedUnit}</span>
             </li>)}
@@ -93,7 +93,7 @@ export function DirectReading({ draft, itemList, scope, close, apply, disabled }
       <SheetDescription className="wrap-anywhere">{scope}</SheetDescription>
     </SheetHeader>
     <div className={styles.contents}>
-      <p className="border-l-2 border-success pl-3">Ces réglages guident uniquement l’IA. Vous gardez vos outils et vos pointages dans l’atelier.</p>
+      <p className="border-l-2 border-success pl-4">Ces réglages guident uniquement l’IA. Vous gardez vos outils et vos pointages dans l’atelier.</p>
       {itemList && <fieldset className={styles.options} disabled={disabled}>
         <legend>Quels ouvrages rechercher ?</legend>
         <label><input type="radio" name={id} checked={!automatic} onChange={() => setAutomatic(false)} />
@@ -107,8 +107,8 @@ export function DirectReading({ draft, itemList, scope, close, apply, disabled }
       <fieldset className={styles.options} disabled={disabled}>
         <legend>Quelles mesures relever ?</legend>
         <div className={styles.modes}>
-          {modes.map(([key, title]) => <button key={key} type="button" aria-pressed={mode === key}
-            onClick={() => { if (mode !== key) choose(key === "pick" ? null : key); }}>{title}</button>)}
+          {modes.map(([key, title]) => <Button variant="ghost" key={key} type="button" aria-pressed={mode === key}
+            onClick={() => { if (mode !== key) choose(key === "pick" ? null : key); }}>{title}</Button>)}
         </div>
         <p className="text-sm text-muted-foreground">{mode === "pick"
           ? "L’IA recherchera uniquement les mesures cochées."

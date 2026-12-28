@@ -1033,7 +1033,7 @@ export function TakeoffPreparationPage({
           ].filter(Boolean).join(" · ") : plural(launchPlans.length, "plan retenu", "plans retenus")} />
       </>}
       <div hidden={Boolean(home)}>
-      {direct && <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+      {direct && <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
         <Button type="button" variant="outline" disabled={locked} onClick={() => {
           setStep("plans");
           setSection(undefined);

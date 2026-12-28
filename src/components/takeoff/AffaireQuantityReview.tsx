@@ -357,8 +357,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   // review. Each keeps unsaved count decisions; the review is this page at another address, so it moves itself.
   // The way back at the start of the workshop's trail: its link's name says where it leads (« Revue » → « Revenir à la
   // revue de l’affaire »); following it may keep the page where it is (work not saved) or move it itself.
-  const savedObject = fromPreparation && selectedAnswer?.observations.find(entry =>
-    entry.page === page && entry.vectorItemId === params.get("objetAtelier"))?.vectorItemId;
+  const savedObject = fromPreparation ? selectedAnswer?.observations.find(entry =>
+    entry.page === page && entry.vectorItemId === params.get("objetAtelier"))?.vectorItemId : null;
   const selectedVector = pickedByProof.get(proofKey) ?? savedObject ?? null;
   const preparation = fromPreparation && preparationReturnHref(projectId, params, selectedVector);
   const back: { label: string; href: string; name: string; onNavigate?: (event: { preventDefault: () => void }) => void } | null
