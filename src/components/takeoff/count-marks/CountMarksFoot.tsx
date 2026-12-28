@@ -1,5 +1,6 @@
 "use client";
 
+import { viewNoteLabel } from "@/lib/takeoff/count-view-link";
 import { ChevronRight, Ellipsis } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from "react";
 
@@ -56,7 +57,7 @@ function entryLabel(entry: CountMarkDraftEntry, numbers: Record<string, number>)
   switch (gesture.op) {
     case "add": return `Ajout d'un repère, page ${entry.page}${gesture.object ? " (objet distinct)" : ""}`;
     case "move": return `Déplacement${which}, page ${entry.page}${gesture.object ? " (objet distinct)" : ""}`;
-    case "remove": return `Retrait${which} : ${(countMarkReasonLabel(gesture.reason) ?? "").toLowerCase()}${gesture.note ? ` - ${gesture.note}` : ""}`;
+    case "remove": return `Retrait${which} : ${(countMarkReasonLabel(gesture.reason) ?? "").toLowerCase()}${gesture.note ? ` - ${viewNoteLabel(gesture.note)}` : ""}`;
     case "retain": return `${gesture.object === "same" ? "Même objet" : "Retenue"}${which}${gesture.object === "distinct" ? " (objet distinct)" : ""}`;
     case "restore": return `${gesture.object === "same" ? "Même objet" : "Rétablissement"}${which}${gesture.object === "distinct" ? " (objet distinct)" : ""}`;
     case "reattribute": return `Affectation${which} à un autre poste${gesture.object ? " (objet distinct)" : ""}`;
@@ -83,7 +84,7 @@ function caption(marks: CountMarksContextValue, selected: Selected, numbers: Rec
   const listed = twins.length > 1 ? `${twins.slice(0, -1).join(", ")} et ${twins.at(-1)}` : String(twins[0] ?? "");
   const duplicate = selected.mark?.possibleDuplicates.length
     ? ` - doublon possible${twins.length > 1 ? ` avec les repères ${listed}` : twins.length ? ` avec le repère ${listed}` : ""}` : "";
-  const decided = selected.mark?.decidedAt ? [countMarkReasonLabel(selected.mark.reasonCode)?.toLowerCase(), selected.mark.reasonText,
+  const decided = selected.mark?.decidedAt ? [countMarkReasonLabel(selected.mark.reasonCode)?.toLowerCase(), viewNoteLabel(selected.mark.reasonText),
     selected.mark.decidedBy ? (selected.mark.decidedBy === viewerId ? "par vous" : `par ${names[selected.mark.decidedBy] ?? "un membre"}`) : null,
     dateFormat.format(new Date(selected.mark.decidedAt))].filter(Boolean).join(", ") : "";
   return `${number ? `Repère ${number}` : "Repère"} - ${CAPTION_STATES[selected.state]}${selected.unsaved ? " (non enregistré)" : ""}`

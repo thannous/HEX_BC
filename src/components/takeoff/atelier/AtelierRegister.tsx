@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChevronLeft, ChevronRight, Crosshair, Eye, EyeOff, Files, GitBranch, ListChecks, Ruler, Split } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Columns2, Crosshair, Eye, EyeOff, Files, GitBranch, ListChecks, Ruler, Split } from "lucide-react";
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 
@@ -35,6 +35,10 @@ export type WorkshopRegister = {
   open: (target: AtelierProof, id: string) => void;
 };
 
+export function verifyingRegister(panels: AtelierPanels, show: boolean) {
+  return !panels.open.settings && !(show && panels.open.poste);
+}
+
 export function RegisterModes({ panels, show, change, measure }: {
   panels: AtelierPanels;
   show: boolean;
@@ -46,7 +50,7 @@ export function RegisterModes({ panels, show, change, measure }: {
   return <div className={styles.actions}>
     <div className={styles.modes} role="group" aria-label="Travail sur le plan">
       <Button variant="ghost" size="sm" type="button" onClick={measure} aria-pressed={measuring}><Ruler aria-hidden />Mesurer</Button>
-      <Button variant="ghost" size="sm" type="button" aria-pressed={!measuring && !comparing} onClick={() => {
+      <Button variant="ghost" size="sm" type="button" aria-pressed={verifyingRegister(panels, show)} onClick={() => {
         if (measuring) panels.set("settings", false);
         change(false);
         panels.set("poste", true);
@@ -104,9 +108,9 @@ export function RegisterHeading({ line, system, sheets, current, onSelect, href,
 
 const roles = { contribution: "Contribution", alternative: "Variante non retenue", candidate: "Indice à vérifier" };
 
-export function RegisterProof({ register, scale, disabled, ids, select, open }: {
+export function RegisterProof({ register, scale, disabled, ids, select, open, compare }: {
   register: WorkshopRegister; scale: string | null; disabled: boolean; ids: readonly string[];
-  select: (id: string) => void; open: () => void;
+  select: (id: string) => void; open: () => void; compare?: () => void;
 }) {
   const index = register.current ? ids.indexOf(register.current) : -1;
   const active = index >= 0 ? register.observations.find(row => row.vectorItemId === register.current)
@@ -125,6 +129,9 @@ export function RegisterProof({ register, scale, disabled, ids, select, open }: 
       {ids.length > 1 && <Button variant="ghost" size="sm" type="button" aria-label="Tracé suivant" disabled={disabled}
         onClick={() => select(ids[(index + 1) % ids.length])}><ChevronRight aria-hidden /></Button>}
     </div>}
+    {compare && <Button variant="ghost" size="sm" type="button" aria-label="Voir les vues" title="Voir les vues" className={styles.justify} disabled={disabled} onClick={compare}>
+      <Columns2 aria-hidden /><span>Voir les vues</span>
+    </Button>}
     <Button variant="ghost" size="sm" type="button" aria-label="Justificatif" className={styles.justify} onClick={open}>
       <BookOpen aria-hidden /><span>Justificatif</span>
     </Button>

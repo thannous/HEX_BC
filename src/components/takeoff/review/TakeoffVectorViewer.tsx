@@ -54,7 +54,8 @@ import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, DrawnLettersMe
   type WorkshopPanel, type WorkshopPanelNames } from "./AtelierVectorParts";
 import { fitScale, fittedOrigin, FITTED, type TakeoffVectorViews, type View, viewIn, withView, zoomed } from "./AtelierVectorViews";
 import { PlanBroughtOutline } from "../item-detail/PlanBroughtOutline";
-import { RegisterProof, type WorkshopRegister } from "../atelier/AtelierRegister";
+import { RegisterComparison } from "../atelier/RegisterComparison";
+import { RegisterProof, verifyingRegister, type WorkshopRegister } from "../atelier/AtelierRegister";
 import { vectorGeometryBox } from "@/lib/takeoff/plan-bring";
 import { drawnGeometry, useWorkshopBring, type WorkshopAim } from "./useWorkshopBring";
 import { usePlanSearch } from "./plan-search/usePlanSearch";
@@ -222,6 +223,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const userMovedAt = useRef(0);
   const [panMode, setPanMode] = useState(false);
   const [pickedItemId, setPickedItemId] = useState<string | null>(workshop?.register?.current ?? null);
+  const [comparison, setComparison] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const pickedControl = useRef<SVGElement | null>(null);
   const inspectorClose = useRef<HTMLButtonElement>(null);
@@ -807,12 +809,18 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     else return false;
     return true;
   };
+  const compareKey = (id: string) => JSON.stringify([jobId, page?.id, workshop?.register?.itemId, answerRevision, id]);
   const selectGeometry = (id: string, control: SVGElement) => {
     if (!selectionMode) return;
     pickedControl.current = control;
     if (focus.has(id)) workshop?.register?.remember(id);
     setPickedItemId(id);
-    setInspectorOpen(true);
+    // With no second drawing the normal inspector stays available. Its
+    // selected trace can still be located on the sheet from the proof bar.
+    if (workshop?.register && occurrences.length > 1 && verifyingRegister(workshop.panels, workshop.register.showQuantities)
+      && !planWarning && plan.painted && occurrences.includes(id)) {
+      setComparison(compareKey(id));
+    } else setInspectorOpen(true);
   };
   const targetGeometry = (target: EventTarget | null) =>
     selectionMode && target instanceof SVGElement ? target.closest<SVGElement>("[data-workshop-geometry]") : null;
@@ -1302,8 +1310,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     setInspectorOpen(true);
   };
   const related = register && sourceShown && pickedItem && inspectorOpen ? register.matches(pickedItem.takeoff_item_id) : [];
+  const compared = register && pickedItem && !planWarning && occurrences.includes(pickedItem.takeoff_item_id)
+    ? pickedItem.takeoff_item_id : null;
   const proof = register && ((planShown && sourceShown) || sourcePdf) ? <RegisterProof register={register} ids={occurrences}
     scale={planShown ? trustedScale ?? SCALE_LABELS[scaleStatus] : null} disabled={held} select={inspect}
+    compare={compared ? () => setComparison(compareKey(compared)) : undefined}
     open={() => panels.set("poste", true)} /> : null;
   const panelProps = (name: AtelierPanelName) => atelierPanelProps(name, panels, trace.active);
   const titles = {
@@ -1440,6 +1451,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
             onEditRoom={pickedEditableRoom} />}
         </>}
         bottom={proof ? <WorkspaceToolbarStack>{toolbar}{proof}</WorkspaceToolbarStack> : toolbar} />
+      {register && page && compared && !held && comparison === compareKey(compared) &&
+        <RegisterComparison register={register} ids={occurrences} drawn={drawn} current={compared}
+          label={workshop.postLabel} sheet={plan.drawnCanvas} page={page.source_page} close={() => setComparison(null)} />}
     </section>
   );
 }

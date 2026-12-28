@@ -1,5 +1,6 @@
 "use client";
 
+import { viewNoteLabel } from "@/lib/takeoff/count-view-link";
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
@@ -131,7 +132,7 @@ function RemovedList({ marks }: { marks: CountMarksContextValue }) {
       {removed.marks.map((mark, index) => {
         const proposal = symbolSearchProposal(mark);
         const number = index + 1;
-        const reason = `${countMarkReasonLabel(mark.reasonCode) ?? "Retiré"}${mark.reasonText ? ` - ${mark.reasonText}` : ""}`;
+        const reason = `${countMarkReasonLabel(mark.reasonCode) ?? "Retiré"}${mark.reasonText ? ` - ${viewNoteLabel(mark.reasonText)}` : ""}`;
         const origin = countMarkShortOrigin({ markId: mark.markId, x: mark.x, y: mark.y, state: mark.state, origin: mark.origin, mark,
           unsaved: false }, names, viewerId);
         const place = proposal ?? mark;

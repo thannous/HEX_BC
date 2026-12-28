@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 
+import { useDirectComparison } from "./CountComparison";
 import { countMarkOriginLabel } from "@/lib/takeoff/count-marks-view";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import type { CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
@@ -49,7 +50,7 @@ function signClass(mark: CountMarkShown, active: boolean, claimed: boolean) {
 }
 
 function markSign(mark: CountMarkShown, { labels, loaded, active, choose, compact }: { labels: Record<string, string>;
-  loaded: CountMarksContextValue["loaded"]; active: boolean; compact: boolean; choose: (markId: string) => boolean }) {
+  loaded: CountMarksContextValue["loaded"]; active: boolean; compact: boolean; choose: (markId: string, event: ReactMouseEvent) => boolean }) {
   const claimed = (mark.mark?.others ?? []).filter((other) => other.state === "retained");
   const claim = claimed.length ? ` - retenu aussi pour ${claimed.map((other) => `« ${labels[other.itemId] ?? "un autre poste"} »`).join(", ")}` : "";
   const origin = mark.mark && loaded ? countMarkOriginLabel(mark.mark, loaded.view.names, loaded.view.viewerId) : null;
@@ -63,7 +64,7 @@ function markSign(mark: CountMarkShown, { labels, loaded, active, choose, compac
       className={cn("pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer",
         active ? "z-10 size-5" : "size-4", compact ? countMarkRadiusClass(mark.state) : sign)}
       style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }}
-      onClick={(event) => { if (choose(mark.markId)) event.stopPropagation(); }}>
+      onClick={(event) => { if (choose(mark.markId, event)) event.stopPropagation(); }}>
       {compact ? <span className={cn("pointer-events-none size-full scale-75", sign)}>{text}</span> : text}
     </span>
   );
@@ -120,11 +121,16 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const labels = marks?.itemLabels;
   const activeMark = marks?.activeId;
   const select = marks?.select;
+  const compare = useDirectComparison();
   const signOf = useMemo(() => {
     const signs = new WeakMap<CountMarkShown, ReactElement>();
-    const choose = (markId: string) => {
+    const choose = (markId: string, event: ReactMouseEvent) => {
       if (pointing) return false;
-      select?.(markId, { centre: false, inspect: true });
+      const start = press.current;
+      press.current = null;
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_SLOP) return true;
+      select?.(markId, { centre: false, inspect: !compare });
+      compare?.(markId);
       layer.current?.focus({ preventScroll: true });
       return true;
     };
@@ -135,7 +141,7 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
       signs.set(mark, made);
       return made;
     };
-  }, [activeMark, compact, labels, markLoaded, pointing, select]);
+  }, [activeMark, compact, compare, labels, markLoaded, pointing, select]);
 
   if (!marks || marks.status !== "ready") return null;
   const { shown, mode, activeId, loaded } = marks;

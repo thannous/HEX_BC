@@ -1,3 +1,4 @@
+import { restoresView, viewNoteLabel } from "@/lib/takeoff/count-view-link";
 import {
   TAKEOFF_COUNT_MARK_ORIGIN_LABELS,
   TAKEOFF_COUNT_MARK_REASON_LABELS,
@@ -85,6 +86,8 @@ export type CountMarkDraftEntry = {
    * shows it from it, operable like the others, until the session is saved.
    */
   mark?: TakeoffCountMark;
+  /** A restore was requested for this specific evidence. A conflicting save may have replaced it. */
+  proofRevision?: number;
 };
 
 export type CountMarkDraft = {
@@ -167,6 +170,7 @@ export function draftDecide(draft: CountMarkDraft, input: { id: string; op: "res
   const to: CountMarkShownState = input.word?.object === "same" ? "withdrawn" : input.op === "retain" ? "retained" : input.restoredTo;
   return withEntries(draft, [...draft.entries, { id: input.id, page: input.page, markId: input.markId, from: input.state, to,
     gesture, others: {}, ...(input.mark ? { mark: input.mark } : {}),
+    ...(input.op === "restore" && restoresView(input.mark) ? { proofRevision: draft.revision } : {}),
     ...(input.symbolCandidate && { symbolCandidate: true }) }], intentKey);
 }
 
@@ -555,7 +559,7 @@ export function countMarkEventLabel(event: Pick<CountMarkHistoryEvent, "gesture"
     }
     case "remove": {
       const reason = reasonLabel(event.reasonCode);
-      return `Retiré${reason ? ` : ${reason.toLowerCase()}` : ""}${event.reasonText ? ` - ${event.reasonText}` : ""}`;
+      return `Retiré${reason ? ` : ${reason.toLowerCase()}` : ""}${event.reasonText ? ` - ${viewNoteLabel(event.reasonText)}` : ""}`;
     }
     case "restore": {
       const to = stateLabel(event.after?.state);
