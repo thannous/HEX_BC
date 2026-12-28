@@ -595,7 +595,7 @@ describe("suppliers of request lines", () => {
     await user.click(screen.getByRole("button", { name: "Délier l'article de la ligne 1" }));
     await waitFor(() => expect(reads(PROPOSALS)).toHaveLength(2));
 
-    await pickSupplier(user, "Fournisseur, ligne 2", "—");
+    await pickSupplier(user, "Fournisseur, ligne 2", "-");
     await waitFor(() => expect(reads(PROPOSALS)).toHaveLength(3));
 
     // Another supplier chosen: its reference is read again with the proposals.

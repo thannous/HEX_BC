@@ -89,7 +89,7 @@ it("keeps a set's line left out in the summary and the CSV, and a spreadsheet ca
   fireEvent.change(screen.getByLabelText(/^Nomenclature -/), { target: { value: "P01;1;Q1" } });
   pick(/^Ensembles de quincaillerie/, fileOf("ensembles.csv", "Ensemble;Article;Par ouverture;Par vantail\nQ1;Paumelle;0;3\nQ1;Serrure;1,5;0"));
   expect(await screen.findByText("P01 - ensemble « Q1 » incomplet : 1 ligne(s) écartée(s)")).toBeTruthy();
-  expect(within(gapsList()).getByText("Ensembles · ensembles.csv, ligne 3 · Q1 · Serrure · quantité « 1,5 » : nombre entier attendu"))
+  expect(within(gapsList()).getByText("Ensembles - ensembles.csv, ligne 3 - Q1 - Serrure · quantité « 1,5 » : nombre entier attendu"))
     .toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Télécharger le bilan (CSV)" }));
   expect(downloads.map((download) => download.name)).toEqual(["portes-rapprochement.csv"]);
@@ -98,7 +98,7 @@ it("keeps a set's line left out in the summary and the CSV, and a spreadsheet ca
   expect(lines).toContain("Lignes écartées;1");
   expect(lines).toContain("Paumelle;;3");
   expect(lines).toContain("'=1+1;1;;;;absent de la nomenclature");
-  expect(lines).toContain("Ensembles;ensembles.csv;3;Q1;Serrure - quantité « 1,5 » : nombre entier attendu");
+  expect(lines).toContain("Ensembles;ensembles.csv;3;Q1;Serrure · quantité « 1,5 » : nombre entier attendu");
 });
 
 it("lists the typed lines it cannot read among the gaps", () => {

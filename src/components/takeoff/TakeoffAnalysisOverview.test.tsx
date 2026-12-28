@@ -199,7 +199,7 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
   const waiting = fixtureRequest(null, [], { createdAt: "2026-12-08T09:00:00.000Z", state: "blocked",
     reason: { code: "ITEM_LIST_TO_PREPARE", message: "Validez la liste des postes depuis les plans." } });
   const preparation = { plans: "11 plans", measures: "Comptages et longueurs", method: "Échelles des feuilles - quantité incertaine signalée",
-    scope: "Tous les ouvrages des plans retenus", items: null, points: "2 réponses retenues · 1 réserve",
+    scope: "Tous les ouvrages des plans retenus", items: null, points: "2 réponses retenues - 1 réserve",
     waiting: "Démarre dès que les postes sont choisis." };
   const renderWaiting = () => render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={waiting}
     history={[]} standaloneJobs={[]} canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} />);

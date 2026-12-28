@@ -21,7 +21,7 @@ describe("synthèse du périmètre", () => {
     const views = plan.pages.map(page => drawingPurpose(plan, page));
     expect(planViews(plan).map(row => row.kind)).toEqual(views);
     const summary = describePlanSource(plan, { ...preparation.scope, plan_areas: [area] });
-    expect(summary).toContain("Plan d’implantation · p. 1");
+    expect(summary).toContain("Plan d’implantation - p. 1");
     expect(summary).toContain("Synoptique - p. 2");
     expect(summary).toContain("Plan de coupe - p. 3");
     expect(summary).toContain("Zone délimitée");

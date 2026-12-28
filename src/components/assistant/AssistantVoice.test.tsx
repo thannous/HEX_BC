@@ -100,7 +100,7 @@ it("describes the price on the microphone, folds into the voice bar, adds each w
   expect(screen.getByText("02:14 / 10:00")).toBeVisible();
   expect(screen.getByText("≈ 0,11 $")).toBeVisible();
   const speaking = {
-    ...IDLE_VOICE, status: "speaking" as const, startedAt: now - 134_400, transcript: "Bonjour.\n\nL'écart est d’environ 2 140 euros HT.",
+    ...IDLE_VOICE, status: "speaking" as const, startedAt: now - 134_400, transcript: "Bonjour.\n\nL’écart est d’environ 2 140 euros HT.",
     answers: [{ id: "rep-1", text: "L'écart est de 2 140,50 € HT." }], activities: ["Comparaison de deux devis"],
   };
   act(() => update(speaking));

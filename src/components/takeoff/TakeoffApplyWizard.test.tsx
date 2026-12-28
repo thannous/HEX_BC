@@ -983,7 +983,7 @@ describe("TakeoffApplyWizard", () => {
       renderWizard();
       const panel = await screen.findByRole("region", { name: "Pages déjà au devis" });
       expect(within(within(panel).getByLabelText("Choix pour Vanne d’arrêt")).getByRole("option", { name: /Retirer du devis/ })).toBeDisabled();
-      expect(within(panel).getByRole("listitem", { name: "Vanne d’arrêt" })).toHaveTextContent("Retirer n’est pas possible : elle porte aussi des pages que ce métré ne relit pas");
+      expect(within(panel).getByRole("listitem", { name: "Vanne d’arrêt" })).toHaveTextContent("Retirer n'est pas possible : elle porte aussi des pages que ce métré ne relit pas");
       fireEvent.change(within(panel).getByLabelText("Choix pour Vanne d’arrêt"), { target: { value: "remove" } });
       expect(within(panel).getByLabelText("Choix pour Vanne d’arrêt")).toHaveValue("");
       await screen.findByRole("list", { name: "Lignes envoyées" });

@@ -694,10 +694,10 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.click(dialog.getByRole("button", { name: "Reprendre les corrections" }));
     // The display chosen for the first workbook is kept: no columns dialog this time.
     await waitFor(() => expect(previews()[2].body?.rows?.[2][4]).toBe(13));
-    expect(screen.getByText(/E3.*9,90.*la valeur d'origine a changé/)).toBeVisible();
+    expect(screen.getByText(/E3.*9,90.*la valeur d’origine a changé/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Exporter les corrections écartées" }));
     expect(exportToExcelWithSheets).toHaveBeenCalledWith([
-      expect.objectContaining({ data: [expect.objectContaining({ address: "E3", value: "9,90", reason: "la valeur d'origine a changé" })] }),
+      expect.objectContaining({ data: [expect.objectContaining({ address: "E3", value: "9,90", reason: "la valeur d’origine a changé" })] }),
     ], expect.anything());
   });
 
@@ -746,7 +746,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
       "1 correction lue dans corrections.xlsx ; 1 écartée : la valeur d’origine a changé.",
     )).toBeVisible();
     await user.click(screen.getByText("Voir les corrections écartées"));
-    expect(screen.getByText("Ligne 3 - G3 - la valeur d'origine a changé")).toBeVisible();
+    expect(screen.getByText("Ligne 3 - G3 - la valeur d’origine a changé")).toBeVisible();
   });
 
   it("shows the cell and next step when a legacy file cannot attest the source article", async () => {
@@ -764,7 +764,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
 
     expect(await screen.findByText(/Aucune correction à appliquer dans ce fichier/)).toBeVisible();
     await user.click(screen.getByText("Voir les corrections écartées"));
-    expect(screen.getByText(/^Ligne 2 - G2 - l'unicité de l'identifiant/)).toHaveTextContent(
+    expect(screen.getByText(/^Ligne 2 - G2 - l’unicité de l’identifiant/)).toHaveTextContent(
       "Vérifiez la ligne dans le classeur d’origine avant de reporter la correction",
     );
     expect(previews()).toHaveLength(1);

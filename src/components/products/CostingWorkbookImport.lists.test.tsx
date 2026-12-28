@@ -188,7 +188,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.click(within(familyWarning).getByRole("button", { name: "Changer d'onglet" }));
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2]).toEqual({ rows: [["Tarif CVC"], [], ["ID", "Caractéristique", "Type FO", "Unité", "PR. FO"], ["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]], confirm: false, layout: "list" });
-    expect(await screen.findByText("tarifs-par-metier.xlsx · 4 lignes lues dans l’onglet « CVC »")).toBeVisible();
+    expect(await screen.findByText("tarifs-par-metier.xlsx - 4 lignes lues dans l'onglet « CVC »")).toBeVisible();
     expect(screen.getByLabelText("Onglet lu")).toHaveValue("CVC");
 
     // A correction made on this sheet would be lost with it: the screen asks first.
@@ -255,7 +255,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
 
     await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Référence"), "A - Article");
     expect(await screen.findByText(
-      "Aucune colonne de désignation n'a été reconnue dans l'onglet « Tarif 2026 ». Indiquez-la dans « Colonnes du classeur ».",
+      "Aucune colonne de désignation n’a été reconnue dans l’onglet « Tarif 2026 ». Indiquez-la dans « Colonnes du classeur ».",
     )).toBeVisible();
     await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Désignation"), "B - Nom");
     await showWorkbookPreview(user);
@@ -354,7 +354,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await waitFor(() => expect(sent).toHaveLength(3));
     // The CVC sheet of the file on screen, not of the cancelled one.
     expect(sent[2].rows.at(-1)).toEqual(["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]);
-    expect(await screen.findByText("tarifs-par-metier.xlsx · 4 lignes lues dans l’onglet « CVC »")).toBeVisible();
+    expect(await screen.findByText("tarifs-par-metier.xlsx - 4 lignes lues dans l'onglet « CVC »")).toBeVisible();
   });
 
   it("takes over every correction of a list chosen again, its headers read at load or pointed by hand (8)", async () => {

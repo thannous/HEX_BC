@@ -1096,7 +1096,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     const list = missing();
     expect(list.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
-    expect(list).toHaveTextContent("Le cartouche de « Plan plomberie R+1.pdf » indique l'indice B, la préparation retient l'indice A. Choisissez l'indice à garder.");
+    expect(list).toHaveTextContent("Le cartouche de « Plan plomberie R+1.pdf » indique l’indice B, la préparation retient l’indice A. Choisissez l’indice à garder.");
     expect(list).not.toHaveTextContent(/Confirmez|Mes documents|Vérifier et lancer/);
 
     await user.click(step("Vérifier et lancer"));
@@ -1716,7 +1716,7 @@ describe("TakeoffPreparationPanel as a page, its points to clarify", () => {
     expect(decisions.getByRole("button", { name: "Garder en réserve" })).toHaveAttribute("aria-pressed", "true");
     expect(point.queryByText("Ajoutez la réponse et qui décide.")).not.toBeInTheDocument();
     expect(step("Postes et mesures")).toHaveAccessibleDescription(expect.stringContaining("1 point ouvert sur 2"));
-    await waitFor(() => expect(stored.unknowns[0]).toMatchObject({ status: "accepted", answer: "2,50 m", responsible: "Bureau d'études" }));
+    await waitFor(() => expect(stored.unknowns[0]).toMatchObject({ status: "accepted", answer: "2,50 m", responsible: "Bureau d’études" }));
     await user.click(step("Vérifier et lancer"));
     expect(within(recap()).getByText("Points").nextElementSibling).toHaveTextContent("1 réserve - 1 ouvert");
     await user.click(step("Postes et mesures"));

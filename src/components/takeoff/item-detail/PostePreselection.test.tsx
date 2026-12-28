@@ -250,7 +250,7 @@ describe("PostePreselection", () => {
   });
 
   it("keeps the choice and its source in view on the next poste, until cleared", () => {
-    const { onClear } = show(hand(null), { itemId: "p-eu100", label: "Tube PVC EU Ø100", reasons: "EU Ø100 · PVC · ml",
+    const { onClear } = show(hand(null), { itemId: "p-eu100", label: "Tube PVC EU Ø100", reasons: "EU Ø100 - PVC - ml",
       source: "« EU - PVC Ø100 » près du trait sélectionné, page 2" });
     expect(screen.getByTestId("postes-compatibles-choix")).toHaveTextContent(
       "Choisi : Tube PVC EU Ø100 - EU Ø100 - PVC - ml - d'après « EU - PVC Ø100 » près du trait sélectionné, page 2");

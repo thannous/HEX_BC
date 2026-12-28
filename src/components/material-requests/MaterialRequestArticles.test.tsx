@@ -909,7 +909,7 @@ describe("linking request lines to catalogue articles", () => {
     expect(calls.some((call) => call.path === searchPath)).toBe(true);
     expect(writes()[0].body).toEqual({ product_id: ARTICLE_2, via: "manual", expected_line: seen(line()) });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(within(screen.getByRole("group", { name: "Article, ligne 1" })).getByText("Goujon d'ancrage M10")).toBeVisible();
+    expect(within(screen.getByRole("group", { name: "Article, ligne 1" })).getByText("Goujon d’ancrage M10")).toBeVisible();
     expect(screen.getByText("Nom usuel mémorisé : « tige »")).toBeVisible();
   });
 

@@ -351,7 +351,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await askProposals(user, "Proposer des familles");
     await waitFor(() => expect(suggestions()).toEqual([{
       task: "supply_types",
-      groups: [{ key: "0", family_code: "CAL", product_type: "Coquille porteuse", material: "Kooltherm", samples: ["Coquille porteuse - Kooltherm"], count: 1 }],
+      groups: [{ key: "0", family_code: "CAL", product_type: "Coquille porteuse", material: "Kooltherm", samples: ["Coquille porteuse — Kooltherm"], count: 1 }],
     }]));
     expect(await groups.findByText("Support, comme les articles validés de ce type")).toBeVisible();
     expect(previews()).toHaveLength(1);

@@ -89,7 +89,7 @@ describe("RoomOutlineSummary", () => {
       groupLabel: "LVT-1",
       areaM2: 28.5,
       roomCount: 2,
-      proof: expect.stringContaining("Repère LVT-1 (2 pièces - 28,5 m²)"),
+      proof: expect.stringContaining("Repère LVT-1 (2 pièces · 28,5 m²)"),
     });
     expect(onReport.mock.calls[0]![0].proof).toContain("Bureau 101 (12,5 m²), Bureau 102 (16 m²)");
 
@@ -100,7 +100,7 @@ describe("RoomOutlineSummary", () => {
       groupLabel: null,
       areaM2: 36.75,
       roomCount: 3,
-      proof: expect.stringContaining("Total pièces mesurées (3 pièces - 36,75 m²)"),
+      proof: expect.stringContaining("Total pièces mesurées (3 pièces · 36,75 m²)"),
     });
 
     // CSV export
@@ -164,7 +164,7 @@ describe("RoomOutlineSummary", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer la quantité" }));
     expect(onConfirm).toHaveBeenCalledWith({
       category: "documented_calculation",
-      note: "Repère LVT-1 (2 pièces - 28,5 m²) - A9.1-sols.pdf (ind. B, p. 1) : Bureau 101 (12,5 m²), Bureau 102 (16 m²).",
+      note: "Repère LVT-1 (2 pièces · 28,5 m²) — A9.1-sols.pdf (ind. B, p. 1) : Bureau 101 (12,5 m²), Bureau 102 (16 m²).",
     });
   });
 

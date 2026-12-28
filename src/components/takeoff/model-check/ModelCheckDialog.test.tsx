@@ -133,7 +133,7 @@ describe("ModelCheckDialog", () => {
     const cells = within(row.closest("tr")!).getAllByRole("cell").map((cell) => cell.textContent);
     expect(cells.slice(1, 6)).toEqual(["12 m", "10 m", "+2 m", "+20 %", "Écart au-delà du seuil"]);
     // The sprinkler is excluded by default: no row, its box ticked.
-    expect(within(dialog).queryAllByText("Tube SPK - Ø 50").filter((element) => element.tagName === "TD")).toEqual([]);
+    expect(within(dialog).queryAllByText("Tube SPK · Ø 50").filter((element) => element.tagName === "TD")).toEqual([]);
     expect(within(dialog).getByRole("checkbox", { name: /SPK/ })).toHaveProperty("checked", true);
 
     // Only the table of postes was read; nothing of the model left the browser.
@@ -176,7 +176,7 @@ describe("ModelCheckDialog", () => {
       expect(build).not.toHaveBeenCalled();
       fireEvent.click(dialog.getByRole("checkbox", { name: /SPK/ }));
       expect(build).toHaveBeenCalled();
-      expect(dialog.getByText("Tube SPK - Ø 50", { selector: "td" })).toBeTruthy();
+      expect(dialog.getByText("Tube SPK · Ø 50", { selector: "td" })).toBeTruthy();
     } finally {
       build.mockRestore();
     }
@@ -231,6 +231,6 @@ describe("ModelCheckDialog", () => {
     fireEvent.change(dialog.querySelector("input[type=file]")!, {
       target: { files: [new File([MODEL_CSV.replace("Tube EUH", "Tuyau EUH")], "maquette-fictive-2.csv", { type: "text/csv" })] } });
     expect(await within(dialog).findByRole("button",
-      { name: /^Ligne de la maquette pour Chute EUH PVC Ø100 : Automatique : Tuyau EUH - Ø 100\. Changer$/ })).toBeTruthy();
+      { name: /^Ligne de la maquette pour Chute EUH PVC Ø100 : Automatique : Tuyau EUH · Ø 100\. Changer$/ })).toBeTruthy();
   });
 });

@@ -559,7 +559,7 @@ describe("TakeoffVectorViewer in the workshop: direct room tool and grouped fini
       groupLabel: "LVT-1",
       areaM2: 28.5,
       roomCount: 2,
-      proof: expect.stringContaining("Repère LVT-1 (2 pièces - 28,5 m²)"),
+      proof: expect.stringContaining("Repère LVT-1 (2 pièces · 28,5 m²)"),
     });
   });
 });

@@ -63,15 +63,15 @@ it("opens a failure on its own job, with a fresh activity page and the same Fren
   expect(markup).toMatch(
     /<a href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000005\/takeoff\?job=a1000000-0000-4000-8000-000000000006"[^>]*aria-label="Ouvrir le suivi du métré"[^>]*>Ouvrir<\/a>/,
   );
-  expect(markup).toContain("Le service d’analyse n’a pas pu terminer le métré.");
+  expect(markup).toContain("Le service d&#x27;analyse n&#x27;a pas pu terminer le métré.");
 });
 
 // A requester who launched as an administrator and is now a director still reads the affaire, so the notice is
 // theirs; the job's own rule hides the job. The reason and the link come from the notice itself.
 it("gives a requester who can no longer read the job its reason and a link they may open", async () => {
   const markup = await render({ ...failure, job: null }, { ...success, job: null });
-  expect(markup).toContain("Le service d’analyse n’a pas pu terminer le métré.");
-  expect(markup).not.toContain("Le traitement n’a pas pu terminer le métré. Consultez l’activité de l’affaire.");
+  expect(markup).toContain("Le service d&#x27;analyse n&#x27;a pas pu terminer le métré.");
+  expect(markup).not.toContain("Le traitement n&#x27;a pas pu terminer le métré. Consultez l&#x27;activité de l&#x27;affaire.");
   expect(markup).toMatch(
     /<a href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000005\/takeoff\?job=a1000000-0000-4000-8000-000000000006"[^>]*aria-label="Ouvrir le suivi du métré"[^>]*>Ouvrir<\/a>/,
   );
@@ -87,8 +87,8 @@ it("says which of the two happened when nobody took the analysis or it waited pa
     { ...failure, reason_code: "TAKEOFF_WORKER_NOT_STARTED", job: null },
     { ...failure, id: "a1000000-0000-4000-8000-000000000007", reason_code: "TAKEOFF_WORKER_QUEUE_EXPIRED", job: null },
   );
-  expect(markup).toContain("L’analyse n’a pas pu démarrer sur le poste autorisé.");
-  expect(markup).toContain("L’analyse attendait encore son tour sur le poste autorisé quand le délai d’attente maximal a expiré : elle n’a pas démarré.");
+  expect(markup).toContain("L&#x27;analyse n&#x27;a pas pu démarrer sur le poste autorisé.");
+  expect(markup).toContain("L&#x27;analyse attendait encore son tour sur le poste autorisé quand le délai d&#x27;attente maximal a expiré : elle n&#x27;a pas démarré.");
 });
 
 // The end of a launch request has no job of its own (one request may read several plans): its link opens the takeoff's
@@ -96,7 +96,7 @@ it("says which of the two happened when nobody took the analysis or it waited pa
 it("opens the end of a launch request on the takeoff's zone of its affaire", async () => {
   const markup = await render({ ...success, id: "a1000000-0000-4000-8000-000000000008", subject_kind: "request",
     request_id: "a1000000-0000-4000-8000-000000000009", job_id: null, job: null });
-  expect(markup).toMatch(/<a [^>]*href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000002\?view=takeoff#metre"[^>]*aria-label="Ouvrir l’état du métré"[^>]*>Ouvrir<\/a>/);
+  expect(markup).toMatch(/<a [^>]*href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000002\?view=takeoff#metre"[^>]*aria-label="Ouvrir l&#x27;état du métré"[^>]*>Ouvrir<\/a>/);
 });
 
 // Lot 4, the entries: the end of a request read against the affaire's list is reviewed in the table of items, the
@@ -115,14 +115,14 @@ it("tells a validator how many ouvrages wait and opens the library on them", asy
   try {
     const markup = await render(success);
     expect(markup).toContain("7 ouvrages attendent une validation");
-    expect(markup).toContain("Tant qu’ils ne sont pas validés, ils ne peuvent pas entrer dans un devis.");
+    expect(markup).toContain("Tant qu&#x27;ils ne sont pas validés, ils ne peuvent pas entrer dans un devis.");
     expect(markup).toMatch(
       /<a (?=[^>]*aria-label="Ouvrir les ouvrages à valider")[^>]*href="\/dashboard\/estimates\/assemblies\?statut=a-valider"[^>]*>Ouvrir<\/a>/,
     );
     listed.awaitingReview = 1;
     const single = await render();
     expect(single).toContain("1 ouvrage attend une validation");
-    expect(single).toContain("Ouvrir l'ouvrage à valider");
+    expect(single).toContain("Ouvrir l&#x27;ouvrage à valider");
   } finally {
     listed.awaitingReview = 0;
   }

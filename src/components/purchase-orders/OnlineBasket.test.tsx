@@ -48,13 +48,13 @@ it("copies the selected bills with their supplier reference, valid product link 
   await user.click(dialog.getByRole("button", { name: "Copier le panier" }));
   expect(await dialog.findByText("Panier copié.")).toBeInTheDocument();
   expect(await navigator.clipboard.readText()).toBe([
-    "Atelier · BC-001",
+    "Atelier - BC-001",
     "- Tube · Réf. DEMO-15 · 18 ml (3 barres de 6 m)",
     "  https://example.test/tube",
-    "- Raccord - 5 u",
+    "- Raccord · 5 u",
     "",
     "Dépôt - BC-002",
-    "- Vanne - 1 u",
+    "- Vanne · 1 u",
   ].join("\n"));
 
   await user.type(dialog.getByLabelText("Port HT"), "10,01");

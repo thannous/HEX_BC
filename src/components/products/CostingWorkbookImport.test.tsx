@@ -569,7 +569,7 @@ describe("CostingWorkbookImport", () => {
     await within(importPage()).findByRole("region", { name: "Aperçu de l'import" });
 
     expect(within(importPage()).getByText(
-      "1 colonne est au-delà de la 60ᵉ colonne (BH) et n'est pas lue : BJ - PR. FO. "
+      "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BJ · PR. FO. "
         + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.",
     )).toBeInTheDocument();
     expect(sentBodies()).toEqual([{ rows: SHEET_ROWS, confirm: false, layout: "costing" }]);

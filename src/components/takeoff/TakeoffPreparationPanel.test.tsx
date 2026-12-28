@@ -496,7 +496,7 @@ describe("TakeoffPreparationPanel", () => {
       render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
       await steps();
       const held = () => screen.queryByRole("list", { name: "Pour lancer le métré" });
-      expect(held()).toHaveTextContent(/Le cartouche de « Plan plomberie R\+1[.]pdf » indique l'indice B/);
+      expect(held()).toHaveTextContent(/Le cartouche de « Plan plomberie R\+1[.]pdf » indique l’indice B/);
       fireEvent.click(screen.getByRole("button", { name: choice }));
         await waitFor(() => expect(actions.save).toHaveBeenCalled());
       const saved = (actions.save.mock.lastCall![0].draft as TakeoffPreparation).sources[0];

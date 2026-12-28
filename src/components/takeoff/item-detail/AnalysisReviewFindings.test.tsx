@@ -193,7 +193,7 @@ describe("adding a find as postes", () => {
     const run = within(row.getByRole("group", { name: "Poste 1" }));
     const insulation = within(row.getByRole("group", { name: "Poste 2" }));
     expect(run.getByRole("textbox", { name: "Désignation" })).toHaveValue("Collecteur EP en fonte DN 150");
-    expect(insulation.getByRole("textbox", { name: "Désignation" })).toHaveValue("Calorifuge - Collecteur EP en fonte DN 150");
+    expect(insulation.getByRole("textbox", { name: "Désignation" })).toHaveValue("Calorifuge – Collecteur EP en fonte DN 150");
     expect(run.getByRole("button", { name: "m" })).toHaveAttribute("aria-pressed", "true");
     expect(insulation.getByRole("button", { name: "m" })).toHaveAttribute("aria-pressed", "true");
     // The list's own « Postes ajoutés » is the default one: offered once.
@@ -205,7 +205,7 @@ describe("adding a find as postes", () => {
     expect(sentCommands()).toEqual([{ kind: "add", intentKey: expect.any(String), expectedRevision: FOUND.revision, entries: [
       { jobId: JOB, index: INSULATED.index, article: 1, label: "Collecteur EP en fonte DN 150", unit: "m", section,
         qualifiers: expect.objectContaining({ diameter: "DN 150" }) },
-      { jobId: JOB, index: INSULATED.index, article: 2, label: "Calorifuge - Collecteur EP en fonte DN 150", unit: "m", section,
+      { jobId: JOB, index: INSULATED.index, article: 2, label: "Calorifuge – Collecteur EP en fonte DN 150", unit: "m", section,
         qualifiers: expect.objectContaining({ diameter: "DN 150" }) },
     ] }]);
     expect(await panel().findByText("Ajouté au métré - 2 postes - à mesurer")).toBeVisible();
@@ -281,7 +281,7 @@ describe("adding a find as postes", () => {
     expect(sentCommands()).toEqual([{ kind: "add", intentKey: expect.any(String), expectedRevision: FOUND.revision, entries: [
       { jobId: JOB, index: SIPHON.index, label: "Siphon de sol", unit: "u", section: { kind: "default" } },
       expect.objectContaining({ index: INSULATED.index, article: 1, label: "Collecteur EP en fonte DN 150" }),
-      expect.objectContaining({ index: INSULATED.index, article: 2, label: "Calorifuge - Collecteur EP en fonte DN 150" }),
+      expect.objectContaining({ index: INSULATED.index, article: 2, label: "Calorifuge – Collecteur EP en fonte DN 150" }),
     ] }]);
     expect(await panel().findByText("Ajouté au métré - 1 poste - à mesurer")).toBeVisible();
     expect(panel().getByText("Ajouté au métré - 2 postes - à mesurer")).toBeVisible();

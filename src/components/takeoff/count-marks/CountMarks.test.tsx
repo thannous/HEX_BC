@@ -99,7 +99,7 @@ describe("the list and its keys", () => {
     const grid = await screen.findByTestId("reperes-liste");
     expect(screen.getByTestId("reperes-lecture-seule")).toHaveTextContent("Lecture seule : un opérateur du métré de l’affaire peut corriger ces repères.");
     expect(screen.queryByRole("button", { name: "Ajouter un repère" })).toBeNull();
-    const dimmedAdd = screen.getByRole("button", { name: /^Ajouter un repère · Lecture seule : un opérateur du métré de l’affaire peut corriger ces repères\./ });
+    const dimmedAdd = screen.getByRole("button", { name: /^Ajouter un repère - Lecture seule : un opérateur du métré de l’affaire peut corriger ces repères\./ });
     expect(dimmedAdd).toHaveAttribute("aria-disabled", "true");
     key(grid, "ArrowDown");
     key(grid, "r", { ctrlKey: true });

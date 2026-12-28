@@ -290,7 +290,7 @@ describe("TakeoffReviewPage, refreshing the DPGF comparison (TI-721)", () => {
       warnings: [{ code, severity: "warning", message }] } });
     vi.mocked(fetchAllTakeoffDpgfComparison).mockResolvedValue(comparison("Mur"));
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
-    expect(await screen.findByText(message)).toBeVisible();
+    expect(await screen.findByText(message.replace(" — ", " - "))).toBeVisible();
   });
 
   it("shows the read asked for last, even when an earlier read answers after it", async () => {

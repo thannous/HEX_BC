@@ -484,7 +484,7 @@ it("demande si une liaison saisie sans repère est cette colonne, n’en compte 
   render(<PlanDeReperage project="affaire" initial={data} />);
   await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
   const row = (await screen.findByRole("checkbox", { name: "Sélectionner EU.2" })).closest("li")!;
-  expect(row).toHaveTextContent("3,00 mR+0 → R+1 - FONTE DN 100Hauteur : altitudes des niveauxEU.1 peut déjà compter ces niveaux. Si c'est elle, donnez son numéro.");
+  expect(row).toHaveTextContent("3,00 mR+0 → R+1 - FONTE DN 100Hauteur : altitudes des niveauxEU.1 peut déjà compter ces niveaux. Si c’est elle, donnez son numéro.");
   await user.click(screen.getByRole("button", { name: "Tout cocher" }));
   expect(screen.getByRole("checkbox", { name: "Sélectionner EU.2" })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Sélectionner EV.1" })).toBeChecked();
