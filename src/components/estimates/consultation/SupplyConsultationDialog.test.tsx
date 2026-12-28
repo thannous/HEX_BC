@@ -265,6 +265,23 @@ it("laisse parcourir les cinq étapes sans envoi et garde la saisie en cours", a
   expect(screen.getByLabelText("Désignation")).toHaveValue("Vanne");
 });
 
+it("réserve la barre du bas de l’application aux deux étapes de la page, sans décaler le dialogue", async () => {
+  const user = userEvent.setup();
+  const props = { versionId: "version", items: [item], numbers: {}, onClose: vi.fn() };
+  const page = render(<SupplyConsultationDialog {...props} inline />);
+  const next = await screen.findByRole("button", { name: "Choisir les fournisseurs" });
+  expect(next.closest("[data-page-bottom-band]")).toHaveClass("md:bottom-(--shell-bottom-offset)");
+  await user.click(screen.getByRole("button", { name: /Préparation/ }));
+  const prepare = screen.getByRole("button", { name: "Préparer le brouillon" });
+  expect(prepare.closest("[data-page-bottom-band]")).toHaveClass("md:bottom-(--shell-bottom-offset)");
+  page.unmount();
+
+  render(<SupplyConsultationDialog {...props} />);
+  const review = await screen.findByRole("button", { name: /Revoir la sélection/ });
+  expect(review.closest("[data-page-bottom-band]")).toBeNull();
+  expect(review.parentElement).toHaveClass("bottom-0");
+});
+
 it("bloque la validation d’une ligne sans quantité même après une sélection groupée", async () => {
   const user = userEvent.setup();
   vi.mocked(readSupplyConsultation).mockResolvedValue(snapshot({ ...item, quantity: null }));
