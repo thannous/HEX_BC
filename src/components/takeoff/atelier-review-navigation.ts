@@ -1,4 +1,4 @@
-import { manualSheets } from "./preparation-atelier";
+import { HAND_ANALYSIS_REASON } from "@/lib/takeoff/hand-analysis-contracts";
 import type { ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
@@ -58,6 +58,14 @@ export function createAtelierPlanVisits() {
     },
     dispose() { visit?.controller.abort(); },
   };
+}
+
+type Answer = NonNullable<ItemTableResponseLine["readings"][number]["answer"]>;
+
+// The hand command attests the pages but creates no observations. Make those sheets
+// navigable without manufacturing a proof, contribution or count.
+export function manualSheets(answer: Answer) {
+  return answer.reasonCode === HAND_ANALYSIS_REASON ? answer.searchedPages : [];
 }
 
 export function atelierProofs(row: ItemTableResponseLine, planKey?: string, includeManual = false, currentPage?: number): AtelierProof[] {
