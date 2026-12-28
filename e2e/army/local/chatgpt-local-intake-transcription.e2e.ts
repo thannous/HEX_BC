@@ -825,7 +825,7 @@ test("INTPPTX01 a presentation at creation and a second in the dossier wait for 
     await expect.poll(async () => new URL(await browser.url()).searchParams.get("view"), DEV_SERVER_WORK).toBe("dossier");
     const projectId = new URL(await browser.url()).pathname.split("/").at(-1)!;
     const documents = async () => {
-      const result = await client.from("affaire_intake_documents").select("file_name,storage_path,classification_status,extracted_metadata")
+      const result = await client.from("affaire_intake_documents").select("id,file_name,storage_path,upload_status,classification_status,extracted_metadata")
         .eq("project_id", projectId).order("created_at");
       if (result.error) throw new Error(result.error.code);
       return result.data;
@@ -843,18 +843,23 @@ test("INTPPTX01 a presentation at creation and a second in the dossier wait for 
     const next = path.join(directory, "Calendrier.pptx");
     await mkdir(directory, { recursive: true });
     await writeFile(next, zipSync(entries));
-    await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(next);
-    await expect(screen.getByText("2 pièces à classer", { exact: true }).first()).toBeVisible(DEV_SERVER_WORK);
+    await screen.getByRole("button", "Ajouter des pièces", { exact: true }).click(DEV_SERVER_WORK);
+    await screen.getByRole("dialog", "Ajouter des documents", { exact: true })
+      .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(next);
+    await expect.poll(async () => (await documents()).filter(row => row.upload_status === "uploaded").length, DEV_SERVER_WORK).toBe(2);
     const pending = await documents();
     expect(pending.map(row => row.classification_status)).toEqual(["awaiting_launch", "awaiting_launch"]);
     for (const row of pending) expect(row.extracted_metadata).not.toHaveProperty("presentation");
-    await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
+    await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click(DEV_SERVER_WORK);
     await expect.poll(async () => (await documents()).filter(row => row.classification_status === "classified").length, DEV_SERVER_WORK).toBe(2);
+    await waitForIntakeLaunchToClose(client, projectId);
     const [initial, updated] = await documents();
     expect(initial.extracted_metadata).toMatchObject({ presentation: { count: 2 } });
     expect(JSON.stringify(updated.extracted_metadata)).toContain("Pose | Zone Est | 17 juin");
-    await screen.getByRole("button", "Calendrier.pptx", { exact: true }).first().click();
-    await expect(screen.getByRole("heading", "Diapositive 2 sur 2", { exact: true }).first()).toBeVisible(DEV_SERVER_WORK);
+    await ui.app.open(`/dashboard/affaires/${projectId}?intakeDocument=${updated.id}#intake`);
+    const preview = screen.getByRole("complementary", "Aperçu de la pièce sélectionnée", { exact: true });
+    await expect(preview.getByRole("heading", "Diapositive 2 sur 2", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await recordEvidence({ runPrefix: prefix, projectName: prefix, ownedEstimates: [] }, "powerpoint-reading", {
       projectId, preservedOriginal: true, explicitLaunch: true, fictionalTransport: true,
     });
