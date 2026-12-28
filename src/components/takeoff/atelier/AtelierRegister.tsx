@@ -15,6 +15,7 @@ import type { AtelierPanels } from "./atelier-layout";
 import { AtelierSheetTabs, type AtelierSheet } from "./AtelierFrameParts";
 import { systemColor, type RegisterMatch } from "./atelier-register";
 
+import { editableLength } from "./RegisterCorrection";
 import styles from "./AtelierRegister.module.css";
 
 type Answer = NonNullable<ItemTableResponseLine["readings"][number]["answer"]>;
@@ -130,7 +131,8 @@ export function RegisterProof({ register, scale, disabled, ids, select, open }: 
   </div>;
 }
 
-export function RegisterEvidence({ answer, page, show, inspect, ids, current, projectId, allowLeave, canCorrect }: {
+export function RegisterEvidence({ answer, page, show, inspect, ids, current, projectId, allowLeave, canCorrect, correctLength }: {
+  correctLength?: (observation: Observation, number: number, linked: boolean) => void;
   answer: Answer; page: number; show: boolean; ids: readonly string[]; current: string | null;
   inspect?: (id: string) => void; projectId: string; allowLeave: () => boolean; canCorrect: boolean;
 }) {
@@ -142,13 +144,15 @@ export function RegisterEvidence({ answer, page, show, inspect, ids, current, pr
       const href = contribution && takeoffReviewHref({ projectId, jobId: answer.jobId, targeted: true, line: contribution })
         + "&" + new URLSearchParams({ reponse: answer.answerId, contribution });
       return <li key={row.observationId} data-active={linked && id === current || undefined}>
-        <strong>{i + 1} - {roles[row.role]}</strong>
+        <strong>{i + 1} - {roles[row.role]}{contribution && row.row?.quantity !== row.quantity ? " corrigée" : ""}</strong>
         {row.row?.isExcluded ? " - Écartée" : row.row?.isVerified ? " - Vérifiée" : null}
         {show && <p>{formatItemQuantity(row.row?.quantity ?? row.quantity, row.row?.unit ?? row.unit)}</p>}
         {show && row.evidence && <p>{row.evidence}</p>}
         {linked ? <Button type="button" variant="outline" size="sm" disabled={!inspect} onClick={() => inspect?.(id)}>
           Voir le tracé {ids.indexOf(id) + 1}
         </Button> : <p>Localisation à la feuille - aucun tracé précis disponible.</p>}
+        {canCorrect && correctLength && editableLength(row) && <Button variant="outline" type="button" size="sm"
+          onClick={() => { if (allowLeave()) correctLength(row, i + 1, Boolean(linked)); }}>Corriger la longueur</Button>}
         {href && canCorrect && <Link href={href} onNavigate={event => { if (!allowLeave()) event.preventDefault(); }}>Contrôler la contribution</Link>}
       </li>;
     })}

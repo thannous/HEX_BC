@@ -120,18 +120,20 @@ export function AtelierPostePanel({ line, affaireLine, listOrigin, wholeAffaire,
   const reference = describeItemReference(comparison.reference);
   const onSheet = shown ? itemSheetSummary(line, shown.answerId, shown.page) : null;
   const alternatives = onSheet ? describeSheetAlternatives(onSheet) : null;
+  const corrected = shown && line.readings.find(r => r.answer?.answerId === shown.answerId)?.answer?.observations
+    .some(o => o.page === shown.page && o.role === "contribution" && o.row && !o.row.isExcluded && o.row.quantity !== o.quantity);
   const details: DefinitionItem[] = [
     ...(reference ? [{ term: ITEM_COMPARISON_LABELS.reference, value: reference, mono: comparison.reference.kind === "value" }] : []),
     // One row, a figure or the reason there is none: « no comparison possible » never reads as « no gap ».
     // A list that comes from no DPGF has nothing to compare with: no row at all.
     // The words of `describeItemGapFigure`; in a narrow panel a long gap breaks between its quantity and its percentage.
-    ...(gap ? [{ term: ITEM_COMPARISON_LABELS.gap, value: gapPercent
+    ...(gap ? [{ term: corrected ? "Écart initial" : ITEM_COMPARISON_LABELS.gap, value: gapPercent
       ? <><span className="whitespace-nowrap">{describeItemGap(gap)}</span>, <span className="whitespace-nowrap">soit {gapPercent}</span></>
       : describeItemGap(gap),
       tone: gap.quantity !== 0 && itemGapToVerify(total) ? "warning" as const : "default" as const }]
       : unavailable !== "no_reference" ? [{ term: ITEM_COMPARISON_LABELS.gap,
         value: describeItemGapUnavailable(unavailable), tone: "muted" as const, mono: false }] : []),
-    ...(onSheet ? [{ term: "Sur cette feuille", value: describeSheetCounted(onSheet) }] : []),
+    ...(onSheet ? [{ term: corrected ? "Feuille après correction" : "Sur cette feuille", value: describeSheetCounted(onSheet) }] : []),
     ...(alternatives ? [{ term: "Variante non retenue", value: alternatives, tone: "muted" as const }] : []),
     // Keep the sheet suffix and page visible even on a touch screen without hover.
     ...(sheet ? [{ term: "Feuille", value: <span className="wrap-anywhere" title={sheet}>{compactPlanName(sheet, 19)}</span>, mono: false }] : []),
@@ -146,7 +148,7 @@ export function AtelierPostePanel({ line, affaireLine, listOrigin, wholeAffaire,
       {line.sectionPath.length > 0 && <OneLine as="p" className="typo-meta">{line.sectionPath.join(" › ")}</OneLine>}
       <p className={workspaceContent.sectionTitle}>{line.label}</p>
     </div>
-    {showQuantities && <KeyFigure size="atelier" label={ITEM_COMPARISON_LABELS.measured} value={observed ? QUANTITY_FORMAT.format(observed.quantity) : "-"}
+    {showQuantities && <KeyFigure size="atelier" label={corrected ? "Mesure initiale" : ITEM_COMPARISON_LABELS.measured} value={observed ? QUANTITY_FORMAT.format(observed.quantity) : "-"}
       unit={observed?.unit} note={note} />}
     {showQuantities && details.length > 0 && <DefinitionList items={details} />}
   </div>;

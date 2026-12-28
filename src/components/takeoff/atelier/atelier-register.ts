@@ -53,6 +53,12 @@ export function registerGroups(rows: readonly ItemTableResponseLine[], index: Re
     }
     group.rows.push(row);
   }
+  // A corrected gap can be the last one for the selected system. Keep its explicit
+  // filter visible even at zero, so the selector and the rows cannot disagree.
+  if (filters.system && !groups.has(filters.system)) {
+    const active = [...index.values()].map(registerSystem).find(system => system.key === filters.system);
+    groups.set(filters.system, { key: filters.system, name: (active?.name ?? "À classer") + " (0)", rows: [] });
+  }
   return [...groups.values()].sort((a, b) => Number(a.key === "unassigned") - Number(b.key === "unassigned"));
 }
 

@@ -1076,4 +1076,83 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     });
   });
 
+  nativeTest("ATELIER04 corrige la longueur du relevé sans quitter le plan ni compter sa variante", {
+    session: "army", tags: ["critical", "local"], trace: "off", timeout: 120_000,
+  }, async ({ ui: { app, army, browser, screen } }) => {
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "ATLONG" });
+    const sheet = await pipeFixture();
+    const pipe = "Conduite principale EF";
+    const affaire = await seedItemSendAffaire(owner, {
+      name: "Résidence des Tilleuls · Dossier témoin", labels: [pipe], unit: "m", dpgfLabels: [pipe],
+      referenceQuantities: { [pipe]: 7.25 }, qualifiers: { [pipe]: { network: "Eau froide sanitaire" } },
+      plans: [{ name: PIPE_SHEET.name, pdf: sheet.pdf, revision: PIPE_SHEET.revision,
+        measures: { [pipe]: { quantity: 6, page: 2 } },
+        vectorSurfaces: sheet.vectors.map(v => v.record.geometry.kind === "network" ? { ...v, itemLabel: pipe } : v) }],
+    });
+    (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: affaire.planSetId, projectId: affaire.projectId });
+    const before = await readOwnedLines(affaire.projectId);
+    await browser.setViewport({ width: 1440, height: 960 });
+    await app.open(`/dashboard/affaires/${affaire.projectId}/takeoff`);
+    await openAffaireReview(screen);
+    await screen.getByLabel("Quantités", { exact: true }).selectOption({ value: "review" });
+    await expect(browser).toHaveURL(/posteGap=review/);
+    await screen.getByRole("row", new RegExp(pipe)).getByRole("button", "Vue du plan", { exact: true }).click();
+    const viewer = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
+    const panel = viewer.getByRole("region", "Poste sélectionné", { exact: true });
+    await expect(viewer.getByRole("button", "Suivre cette conduite", { exact: true })).toBeEnabled();
+    await viewer.getByRole("button", "Comparer", { exact: true }).click();
+    const system = viewer.getByLabel("Système", { exact: true });
+    await system.selectOption({ label: "Eau froide sanitaire" });
+    const edit = panel.getByRole("button", "Corriger la longueur", { exact: true });
+    await expect(edit).toHaveCount(1);
+    await edit.click();
+    const length = screen.getByLabel("Nouvelle longueur (m)", { exact: true });
+    const save = screen.getByRole("button", "Enregistrer la correction", { exact: true });
+    await expect(length).toHaveValue("6");
+    await length.fill("8");
+    await expect(save).toBeEnabled();
+    await browser.keyboard.press("Escape");
+    await expect(length).toBeHidden();
+    await expect(panel).toContainText("6 m - à décider");
+    await browser.setViewport({ width: 820, height: 1180 });
+    await edit.click();
+    await expect(length).toHaveValue("6");
+    await length.fill("7,25");
+    await expect(save).toBeEnabled();
+    const settled = () => browser.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await Promise.allSettled(document.getAnimations().filter(motion => motion.effect?.getTiming().iterations === 1).map(m => m.finished));
+      return true;
+    });
+    await settled();
+    await app.screenshot("atelier-correction-tablette");
+    await browser.setViewport({ width: 1440, height: 960 });
+    await settled();
+    await app.screenshot("atelier-correction");
+    const framing = () => browser.evaluate(() => {
+      const frame = document.querySelector("[data-workshop-frame] svg")!;
+      return [location.search, frame.getAttribute("width"), frame.getAttribute("viewBox"),
+        frame.querySelector("g[data-focus]")?.getAttribute("data-workshop-geometry") ?? null];
+    });
+    const initial = await framing();
+    await save.click();
+    await expect(screen.getByText("Longueur enregistrée. Le relevé reste à vérifier.", { exact: true })).toBeVisible();
+    await expect(panel).toContainText("7,25 m - à décider");
+    await expect(panel).toContainText("Feuille après correction");
+    await expect(panel.getByText("Mesure initiale", { exact: true })).toBeVisible();
+    await expect(panel).toContainText("Écart initial");
+    await settled();
+    await app.screenshot("atelier-longueur-enregistree");
+    await expect(panel).toContainText("Variante non retenue");
+    await expect(panel.getByRole("link", "Contrôler la contribution", { exact: true })).toBeVisible();
+    expect(await framing()).toEqual(initial);
+    await expect(system).toHaveValue("network:eau froide sanitaire");
+    await expect(system.getByRole("option", "Eau froide sanitaire (0)", { exact: true })).toHaveCount(1);
+    await edit.click();
+    await expect(length).toHaveValue("7,25");
+    await screen.getByRole("button", "Annuler", { exact: true }).click();
+    expect(await readOwnedLines(affaire.projectId)).toEqual(before);
+    await recordEvidence(army, "ATELIER04-longueur", { original: 6, corrected: 7.25, framing: initial });
+  });
+
 });

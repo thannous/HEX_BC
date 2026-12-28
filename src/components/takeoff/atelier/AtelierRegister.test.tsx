@@ -28,6 +28,8 @@ describe("Atelier de métré · registre", () => {
       ["EF", [pipe.label, valve.label]], ["À classer", [other.label]],
     ]);
     expect(registerGroups(rows, new Map(), INITIAL_REGISTER_FILTER)[0].name).toBe("À classer");
+    expect(registerGroups([other], index, { ...INITIAL_REGISTER_FILTER, system: "network:ef" }))
+      .toContainEqual({ name: "EF (0)", key: "network:ef", rows: [] });
     expect(registerGroups(rows, index, { ...INITIAL_REGISTER_FILTER, query: "ef 114.3 INOX 3.17" })[0].rows).toEqual([pipe]);
     expect(registerGroups(rows, index, { ...INITIAL_REGISTER_FILTER, query: "arret" })[0].rows).toEqual([valve]);
     expect(registerGroups(rows, index, { ...INITIAL_REGISTER_FILTER, filter: "unlocated" })[1].rows).toEqual([other]);
