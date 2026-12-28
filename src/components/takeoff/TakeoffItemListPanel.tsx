@@ -308,7 +308,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
         <div className="flex min-w-0 flex-col gap-1 pb-4">
           {sourceLine.length > 0 && (
             <p className="m-0 text-sm text-muted-foreground">
-              {sourceLine.map((part, index) => <span key={index}>{index > 0 ? " - " : null}<span><UiText value={part} /></span></span>)}
+              {sourceLine.map((part, index) => <span key={index}>{index > 0 ? " - " : null}<span>{typeof part === "string" ? <UiText value={part} /> : part}</span></span>)}
             </p>
           )}
           {list.current ? (
