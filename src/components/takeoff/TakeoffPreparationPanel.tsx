@@ -479,6 +479,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, itemListOrder = 
     : (!briefNotice || (payment.ready && (!paymentReady || !payment.hasExplicitSelection))) && briefPayer);
   const recovery = launchDisabled ? launchRecovery : null;
   return <TakeoffPreparationPage projectId={projectId} draft={draft} sources={displayedSources} availableSources={availableSources}
+    validatedPlanIds={record?.validatedPlanIds}
     direct={direct.access ? { ...direct.access, reviewedLaunch, setReviewedLaunch, itemListReading: itemListUnsettled,
       pick: id => { setReviewedLaunch(false); direct.access?.pick(id); } } : undefined}
     onChange={updatePreparationDraft} locked={locked} orderedQuestionIds={orderedQuestionIds}

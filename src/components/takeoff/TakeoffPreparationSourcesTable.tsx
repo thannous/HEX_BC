@@ -56,6 +56,8 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
   const retained = plans.filter(row => row.checked);
   const issues = retained.filter(row => row.issue);
   const verified = retained.filter(row => row.verified);
+  const focusIssues = issues.length > 0 && (filter === "À vérifier" ||
+    (filter === "Tous les plans" && retained.some(row => row.dossierValidated && row.typeValidated && !row.issue)));
   const candidates = filter === "Vérifiés" ? verified : filter === "Retenus" ? retained
     : filter === "À vérifier" ? issues : filter === "Ignorés" ? plans.filter(row => !row.checked) : plans;
   const visible = candidates.filter(row => foldText([row.source.document_name, row.level, row.number].join(" ")).includes(foldText(query.trim())));
@@ -192,8 +194,8 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
           aria-label="Recherche et filtres des plans" onClick={() => showFilters(!filtersOpen)}>
           <SlidersHorizontal />{query || filter !== "Tous les plans" ? "Filtré" : "Filtres"}
         </Button>
-        <Button type="button" size="sm" variant="ghost" className="text-success" title="Plans vérifiés pendant cette session" aria-pressed={filter === "Vérifiés"}
-          onClick={() => quickFilter("Vérifiés")}><CircleCheck />{plural(verified.length, "vérifié", "vérifiés")}</Button>
+        {(verified.length > 0 || filter === "Vérifiés") && <Button type="button" size="sm" variant="ghost" className="text-success" title="Plans vérifiés pendant cette session" aria-pressed={filter === "Vérifiés"}
+          onClick={() => quickFilter("Vérifiés")}><CircleCheck />{plural(verified.length, "vérifié", "vérifiés")}</Button>}
         <Button type="button" size="sm" variant="ghost" className="text-warning" aria-pressed={filter === "À vérifier"}
           onClick={() => quickFilter("À vérifier")}><CircleAlert />{issues.length} à vérifier</Button>
         <label className="relative ml-auto">
@@ -209,7 +211,9 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
         </Button>
         <div className="plan-review-start" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) showMenu(false); }}
           onKeyDown={event => { if (event.key === "Escape") showMenu(false); }}>
-          <Button type="button" disabled={!retained.some(r => r.pdf)} onClick={() => start(false)}>Passer en revue</Button>
+          <Button type="button" disabled={!retained.some(r => r.pdf)} onClick={() => start(focusIssues)}>
+            {focusIssues ? "Vérifier " + plural(issues.length, "plan", "plans") : "Passer en revue"}
+          </Button>
           <Button type="button" aria-label="Choisir le parcours de revue" aria-expanded={menu} onClick={() => showMenu(!menu)}><ChevronDown /></Button>
           {menu && <div>
             <Button type="button" variant="ghost" disabled={!retained.some(r => r.pdf)} onClick={() => start(false)}>Plans retenus</Button>

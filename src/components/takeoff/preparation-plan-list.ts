@@ -9,14 +9,13 @@ import { getUnresolvedRevisionReading, type TakeoffPreparation, type TakeoffPrep
 import { takeoffSourceRetainedPages } from "@/lib/takeoff/page-triage";
 import { readLevelLabels } from "@/lib/takeoff/level-altitudes";
 import { comparePlanOrder, planSheetOrder } from "@/lib/takeoff/plan-sheet";
-import { planReviewCount } from "@/lib/takeoff/scope-restrictions";
 import { scaleBook, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import type { SheetScales } from "@/lib/takeoff/sheet-scale-retained";
 import { formatSheetScaleRatio } from "@/lib/takeoff/sheet-scale-input";
 import {
   getUnresolvedPlanRevisionIds, isPreparationSourceOutOfDossier, type PreparationPageEntry, type PreparationSourceOption,
 } from "./TakeoffPreparationFields";
-import { viewKey, type ViewIssue, type ReportHint, type PageHint, pageType } from "./TakeoffViewReview";
+import { reviewPageExtent, viewKey, type ViewIssue, type ReportHint, type PageHint, pageType } from "./TakeoffViewReview";
 import type { PlanWorkspace } from "./TakeoffCalibrationReferencePicker";
 
 export type ReviewTool = PlanWorkspace["tool"];
@@ -36,6 +35,7 @@ export type SourcesProps = {
   draft: TakeoffPreparation;
   onChange: (draft: TakeoffPreparation) => void;
   availableSources: PreparationSourceOption[];
+  validatedPlanIds?: readonly string[];
   effectiveSources: Plan[];
   areas: readonly TakeoffPlanArea[];
   savedAreas: readonly TakeoffPlanArea[];
@@ -118,6 +118,7 @@ export function planRows(props: SourcesProps, reviewed: ReadonlyMap<string, stri
   const { availableSources, draft, planChoice, briefPlans, effectiveSources, locked } = props;
   const effective = new Map(effectiveSources.map(plan => [plan.document_id, plan]));
   const availableIds = new Set(availableSources.map(s => s.document_id));
+  const validated = props.validatedPlanIds && new Set(props.validatedPlanIds);
   const unresolved = getUnresolvedPlanRevisionIds(draft);
   return draft.sources.map((source, index) => {
     const id = source.document_id;
@@ -142,10 +143,11 @@ export function planRows(props: SourcesProps, reviewed: ReadonlyMap<string, stri
     const scope = checked ? planScopeChoice(plan, draft.scope) : "excluded";
     const contours = scope === "zone" && retained && !missing ? props.areas.filter(a => a.document_id === id) : [];
     const first = plan.pages[0] ?? 1;
-    const count = planReviewCount(plan) ?? props.hints.get(viewKey(plan, first))?.count ?? 1;
-    const pages = plan.pages.length ? plan.pages : Array.from({ length: Math.min(count, 2000) }, (_, i) => i + 1);
+    const extent = reviewPageExtent(plan, props.hints);
+    const pages = plan.pages.length ? plan.pages : Array.from({ length: Math.min(extent ?? 1, 2000) }, (_, i) => i + 1);
     const pending = props.reviewPages.get(id) ?? [];
-    const typePage = pages.find(page => !pageType(plan, page, props.hints.get(viewKey(plan, page))).saved);
+    const dossierValidated = validated?.has(id);
+    const typePage = pages.find(page => !pageType(plan, page, props.hints.get(viewKey(plan, page)), dossierValidated, extent).saved);
     const state = choice?.relaunch ? choice.states?.[id] ?? "not_analysed" : brief?.state;
     const history = choice?.describe(id) || (brief ? briefLabels[brief.state] : briefPlans && isPlan ? "Indisponible pour le brief" : null);
     const stale = plan.content_hash && plan.sheet_scales && plan.sheet_scales.sha256 !== plan.content_hash;
@@ -161,6 +163,7 @@ export function planRows(props: SourcesProps, reviewed: ReadonlyMap<string, stri
     const scale = scope === "excluded" || scope === "reference" ? "" :
       pages.length === 1 ? planScale(plan, first, props) : plan.sheet_scales || scaleBook(plan) ? "Par page" : "";
     return { id, index, isPlan, source, plan, checked, choice, disabled, missing, conflict, suggested, retained, editable, pdf, scope, contours,
+      dossierValidated, extent, typeValidated: editable && pdf && !typePage,
       pages, pending, state, history, issue: issue && { ...issue, tool: issue.tool as ReviewTool }, stamp, verified, scale,
       canDraw: canDrawPlan(plan), canMeasure: measurablePlan(plan), ...planLabel(plan) };
   });
