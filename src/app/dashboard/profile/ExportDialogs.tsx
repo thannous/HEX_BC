@@ -6,6 +6,7 @@ import { Check, Eye, FileText } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { NativeSelect } from "@/components/ui/native-select";
 import { TaskDialogContent } from "@/components/ui/task-dialog";
 import {
   options, sections, toggle, type ExportOwner, type Inventory, type Option, type Section, type Selection,
@@ -30,13 +31,13 @@ export function CustomizeExport({ group, keys, owner, selection, apply, close }:
           {keys.map(key => {
             const active = draft.items.includes(key);
             return (
-              <div key={key} className="space-y-2 py-3 first:pt-0">
-                <label className="flex min-h-9 cursor-pointer items-center gap-3 text-sm font-semibold">
+              <div key={key} className="space-y-2 py-4 first:pt-0">
+                <label className="flex min-h-9 cursor-pointer items-center gap-4 text-sm font-semibold">
                   <input type="checkbox" className="size-4 accent-primary" checked={active}
                     onChange={event => setDraft({ ...draft, items: toggle(draft.items, [key], event.target.checked) })} />
                   {sections[key]}
                 </label>
-                {active ? <div className="pl-7 text-sm">
+                {active ? <div className="pl-8 text-sm">
                   {key === "assemblies" ? <p className="text-muted-foreground">Les compositions, quantités et liens entre articles et ouvrages sont toujours inclus.</p> : null}
                   {key === "summary" ? <p className="mb-2 text-muted-foreground">Une version courante par affaire, brouillons compris. Les totaux sont séparés par devise.</p> : null}
                   {key === "quotes" ? (
@@ -44,11 +45,11 @@ export function CustomizeExport({ group, keys, owner, selection, apply, close }:
                       <p className="text-muted-foreground">Choisissez au moins un format. Aucun devis ne sera émis ni validé.</p>
                       {choices ? (
                         <label className="block">Devis à inclure
-                          <select className="mt-1 block w-full rounded-control border border-border bg-surface p-2"
+                          <NativeSelect wrapperClassName="mt-1"
                             value={draft.quoteId ?? ""} onChange={e => setDraft({ ...draft, quoteId: e.target.value || null })}>
                             <option value="">Tous les devis courants</option>
                             {choices.map(q => <option key={q.id} value={q.id}>{q.label}</option>)}
-                          </select>
+                          </NativeSelect>
                         </label>
                       ) : (
                         <Button type="button" variant="outline" loading={Boolean(request.busy)}
@@ -62,7 +63,7 @@ export function CustomizeExport({ group, keys, owner, selection, apply, close }:
                     </div>
                   ) : null}
                   {Object.entries(options[key]).map(([id, label]) => (
-                    <label className="flex min-h-9 cursor-pointer items-center gap-3" key={id}>
+                    <label className="flex min-h-9 cursor-pointer items-center gap-4" key={id}>
                       <input type="checkbox" className="size-4 accent-primary" checked={draft.extras.includes(id as Option)}
                         disabled={key === "quotes" && !draft.extras.includes(id === "pdf" ? "internal" : "pdf")}
                         onChange={e => setDraft({ ...draft, extras: toggle(draft.extras, [id as Option], e.target.checked) })} />
@@ -95,7 +96,7 @@ function MediaPreview({ blob, name }: { blob: Blob; name: string }) {
 function FilePreview({ name, sample }: { name: string; sample: Sample }) {
   if ("blob" in sample) return <MediaPreview blob={sample.blob} name={name} />;
   if ("text" in sample) return <pre className="text-xs wrap-anywhere whitespace-pre-wrap">{sample.text}</pre>;
-  return <div className="space-y-5">
+  return <div className="space-y-4">
     <p className="text-xs text-muted-foreground">Extrait des premières lignes et colonnes de chaque feuille.</p>
     {sample.sheets.map(sheet => (
       <div key={sheet.name}>
@@ -103,7 +104,7 @@ function FilePreview({ name, sample }: { name: string; sample: Sample }) {
         <div className="overflow-auto rounded-control border border-border" tabIndex={0} role="region" aria-label={sheet.name}>
           <table className="w-full text-left text-xs">
             <tbody>{sheet.rows.map((row, i) => <tr key={i} className="border-b border-border-subtle first:bg-muted first:font-semibold">
-              {row.map((cell, j) => <td key={j} className="max-w-72 px-3 py-2 whitespace-nowrap">{cell}</td>)}
+              {row.map((cell, j) => <td key={j} className="max-w-72 px-2 py-2 whitespace-nowrap">{cell}</td>)}
             </tr>)}</tbody>
           </table>
         </div>
@@ -130,19 +131,19 @@ export function ExportFiles({ inventory, selection, owner, close, downloadButton
           {request.busy ? null : downloadButton}
         </>}>
         {preview ? <FilePreview {...preview} /> : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {inventory.notes.map((note, i) => <Alert key={i} variant="warning">{note}</Alert>)}
             <div className="divide-y divide-border">
               {inventory.files.map(file => (
-                <button key={file.name} type="button" disabled={busy || Boolean(request.busy)}
-                  className="flex w-full items-center gap-3 rounded-control px-2 py-3 text-left hover:bg-muted disabled:opacity-60"
+                <Button variant="ghost" key={file.name} type="button" disabled={busy || Boolean(request.busy)}
+                  className="flex h-auto w-full items-center gap-4 px-2 py-4 text-left whitespace-normal text-foreground"
                   onClick={() => void request.preview(selection, file.name, sample => setPreview({ name: file.name, sample }))}>
                   <FileText aria-hidden className="size-5 shrink-0 text-primary" />
                   <span className="min-w-0 flex-1 text-sm font-semibold wrap-anywhere">{file.name}
                     <span className="mt-1 block text-xs font-normal text-muted-foreground">{file.detail}</span>
                   </span>
                   <Eye className="size-4 shrink-0" aria-hidden />
-                </button>
+                </Button>
               ))}
             </div>
             {request.busy ? <p role="status">Ouverture de l’aperçu…</p> : null}

@@ -67,6 +67,29 @@ it("lists and previews real file names before requesting the selected ZIP", asyn
   expect(requests[2]).toMatchObject({ items: ["articles", "assemblies", "prices"], userId: "person", tenantId: "company" });
 });
 
+it("keeps the summary global while narrowing details to one quote and at least one format", async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ quotes: [{ id: "v2", label: "Bureau · V2" }] }))
+    .mockResolvedValueOnce(Response.json({ error: "Devis indisponible." }, { status: 409 }));
+  vi.stubGlobal("fetch", fetch);
+  const user = userEvent.setup();
+  render(<ProfileExport {...owner} />);
+  await user.click(screen.getByRole("button", { name: "Personnaliser Devis et affaires" }));
+  await user.click(screen.getByRole("button", { name: "Choisir un seul devis" }));
+  await user.selectOptions(await screen.findByRole("combobox", { name: "Devis à inclure" }), "v2");
+  await user.click(screen.getByRole("checkbox", { name: /Copies PDF/ }));
+  expect(screen.getByRole("checkbox", { name: /Excel avec/ })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Confirmer" }));
+  expect(screen.getByText("Récapitulatif de toutes les affaires · 1 devis détaillé")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Métier + devis" })).toHaveAttribute("aria-pressed", "false");
+  await user.click(screen.getByRole("button", { name: "Voir les fichiers" }));
+  expect(await screen.findByText("Devis indisponible.")).toBeVisible();
+  const selection = JSON.parse(fetch.mock.calls[1][1].body);
+  expect(selection.quoteId).toBe("v2");
+  expect(selection.extras).not.toContain("pdf");
+  expect(selection.items).toContain("summary");
+});
+
 it("does not offer restricted sections and discards a late download on a profile change", async () => {
   let complete!: (response: Response) => void;
   const fetch = vi.fn().mockReturnValue(new Promise<Response>(resolve => { complete = resolve; }));

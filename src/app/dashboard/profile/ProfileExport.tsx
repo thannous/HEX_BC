@@ -62,13 +62,13 @@ export function ProfileExport({ takeoffEnabled, ...owner }: ExportOwner & { take
       description={expanded ? "Choisissez les données à garder dans une archive ZIP." : undefined}
       actions={<>
         {expanded ? (
-          <div className="flex flex-wrap gap-0.5 rounded-control bg-muted p-1" role="group" aria-label="Sélections rapides">
+          <div className="flex flex-wrap gap-1 rounded-control bg-muted p-1" role="group" aria-label="Sélections rapides">
             {presets.map((label, index) => {
               if (index === 1 && !allowed.includes("quotes")) return null;
               const keys = selectionFor(allowed, index);
               const active = !selection.quoteId && keys.length === count && keys.every(key => items.includes(key));
               return <Button key={label} type="button" variant="ghost" size="sm" aria-pressed={active}
-                disabled={Boolean(action.busy)} className="px-3 text-xs aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-sm"
+                disabled={Boolean(action.busy)} className="px-2 text-xs @xl:px-4 aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-sm"
                 onClick={() => change({ ...selection, items: keys, quoteId: null })}>{label}</Button>;
             })}
           </div>
@@ -80,7 +80,7 @@ export function ProfileExport({ takeoffEnabled, ...owner }: ExportOwner & { take
         </Button>
       </>}>
       <div id="profile-export" hidden={!expanded}>
-        <div className="grid gap-3 p-card @xl:grid-cols-6">
+        <div className="grid gap-4 p-card @xl:grid-cols-6">
           {groups.map((group, i) => {
             const keys = byGroup[i];
             if (!keys.length) return null;
@@ -119,8 +119,8 @@ export function ProfileExport({ takeoffEnabled, ...owner }: ExportOwner & { take
             );
           })}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-subtle px-card py-4">
-          <div className="flex items-center gap-3" role="status">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-surface-subtle px-card py-4">
+          <div className="flex items-center gap-4" role="status">
             <FolderArchive className="size-5 text-primary" aria-hidden />
             <div>
               <p className="text-sm font-semibold">
