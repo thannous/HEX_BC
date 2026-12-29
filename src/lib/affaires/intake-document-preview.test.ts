@@ -121,3 +121,21 @@ describe("the dossier's document preview", () => {
     expect((await readAffaireDocumentPreview(AFFAIRE, DOCUMENT, false)).mimeType).toBe("text/plain");
   });
 });
+
+it.each([["Piece.EML", "application/octet-stream"], ["courriel", "message/rfc822; charset=utf-8"]])("protects the original mail %s and enforces a separate reading limit", async (name, type) => {
+  const { download } = storedPiece(name, type);
+  const request = new Request("http://localhost/page");
+  const params = Promise.resolve({ projectId: AFFAIRE, documentId: DOCUMENT });
+  const response = await GET(request, { params });
+  expect(requireAffaireAccess).toHaveBeenCalledWith(AFFAIRE, "read");
+  expect(response.headers.get("content-disposition")).toMatch(/^attachment;/);
+  expect(response.headers.get("content-type")).toBe("message/rfc822");
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const large = new Blob();
+  Object.defineProperty(large, "size", { value: 17 * 1024 ** 2 });
+  download.mockResolvedValue({ data: large, error: null });
+  await expect(readAffaireDocumentPreview(AFFAIRE, DOCUMENT, false)).rejects.toThrow("16 Mo");
+  const original = await GET(new Request("http://localhost/page?download=1"), { params });
+  expect(original.status).toBe(200);
+  expect(original.headers.get("content-type")).toBe("application/octet-stream");
+});

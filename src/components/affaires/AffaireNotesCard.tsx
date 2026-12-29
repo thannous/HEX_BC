@@ -1,5 +1,6 @@
 "use client";
 
+import { onPricingNoteAppend } from "./pricing-note-updates";
 import { LockKeyhole, NotebookPen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -160,6 +161,18 @@ function NotesEditor(props: PanelProps & { initial: AffaireNotes; descriptionId:
       return pending;
     },
   });
+
+  useEffect(() => {
+    if (kind !== "pricing") return;
+    return onPricingNoteAppend(update => {
+      if (update.projectId !== projectId || update.viewerId !== viewerId || inFlight.current ||
+        conflict || field.current?.value !== confirmed.current || leavingDraft.current !== null) return;
+      confirmed.current = update.notes.body;
+      setDraft(update.notes.body);
+      setSaved(update.notes);
+      setError(null);
+    });
+  }, [kind, projectId, viewerId, conflict]);
 
   async function save(body = draft, revision = saved.revision): Promise<AutoSaveResult> {
     try {

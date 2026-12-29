@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 
 import { degrees, PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
 
-import { inferAffaireIntakeMimeType } from "@/lib/affaires/intake";
+import { decodeEmail, emailEvidence, MailReadError } from "@/lib/email/message";
+import { isIntakeEmail, inferAffaireIntakeMimeType } from "@/lib/affaires/intake";
 import { AssistantDocumentLedger, DOCUMENT_READ_LIMITS, type DocumentReadLimits } from "@/lib/assistant/document-citations";
 import { AssistantToolError } from "@/lib/assistant/loop";
 
@@ -86,6 +87,7 @@ const BUDGET_SPENT = "Limite de pages lues atteinte pour cette réponse. Répond
 
 /** The format a read sends, from the stored type or else the name (as the dossier's preview does); null when the assistant does not read it. */
 export function documentReadType(fileName: string, mimeType: string | null) {
+  if (isIntakeEmail(fileName, mimeType)) return "message/rfc822";
   const mime = mimeType?.split(";")[0]?.trim().toLowerCase() ?? "";
   const type = mime && mime !== "application/octet-stream" ? mime : inferAffaireIntakeMimeType(fileName) ?? "";
   return type === "application/pdf" || IMAGE_TYPES.has(type) || TEXT_TYPES.has(type) ? type : null;
@@ -123,7 +125,7 @@ function decodeDocumentText(bytes: Uint8Array, charset: string | null) {
   throw new AssistantToolError(UNDECODABLE_TEXT);
 }
 
-export const UNREADABLE_FORMAT = "Ce format n’est pas encore lu par l’assistant : seuls les PDF, les images (PNG, JPEG, WebP) et les fichiers texte le sont. "
+export const UNREADABLE_FORMAT = "Ce format n’est pas encore lu par l’assistant : seuls les PDF, les images (PNG, JPEG, WebP) les courriels EML et les fichiers texte le sont. "
   + "Pour une DPGF en tableur, lis plutôt le devis qui l’a importée. L’utilisateur peut ouvrir la pièce dans le dossier.";
 
 /**
@@ -249,7 +251,11 @@ export async function prepareDocumentRead(input: {
         parts: [{ type: "input_image", image_url: `data:${type};base64,${Buffer.from(input.bytes).toString("base64")}` }],
       };
     } else {
-      const whole = decodeDocumentText(input.bytes, input.charset ?? charsetOf(input.mimeType));
+      const whole = type === "message/rfc822"
+        ? await decodeEmail(input.bytes).then(emailEvidence).catch(error => {
+          throw new AssistantToolError(error instanceof MailReadError ? error.message : "Courriel illisible.");
+        })
+        : decodeDocumentText(input.bytes, input.charset ?? charsetOf(input.mimeType));
       let text = whole.slice(0, limits.textCharacters);
       // Quotes and control characters weigh several characters once encoded: what is recorded as read must reach the model.
       while (JSON.stringify(text).length > TEXT_RESULT_CHARACTERS) text = text.slice(0, Math.floor(text.length * 0.8));

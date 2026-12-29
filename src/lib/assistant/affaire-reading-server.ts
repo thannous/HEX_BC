@@ -109,7 +109,7 @@ export async function loadAffaireDocument(input: {
     documentId: row.id, fileName: row.file_name, type: kindLabel(row.document_kind), mimeType,
     // The type above drops its parameters; a text file is decoded in the charset it was stored with.
     charset: charsetOf(row.mime_type), bytes,
-    transcription: mimeType.startsWith("text/") ? null : await readStoredTranscription(context, row.id),
+    transcription: mimeType === "message/rfc822" || mimeType.startsWith("text/") ? null : await readStoredTranscription(context, row.id),
   };
 }
 

@@ -24,7 +24,7 @@ import {
   AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES,
   deriveAffaireIntakeClassificationStatus,
   deriveAffaireIntakeUploadStatusFromDocuments,
-  inferAffaireIntakeMimeType,
+  intakeReadingMimeType,
   intakeDocumentSourceMetadata,
   withoutIntakeReservation,
   isAffaireIntakeAnalysisStale,
@@ -242,10 +242,7 @@ async function processClaimedAffaireIntakeUpload(input: {
     if (claim.launch && !launchSource) continue;
     try {
       const { linked, bytes } = launchSource ?? await readDocumentBytes(document);
-      const mimeType =
-        document.mime_type ??
-        inferAffaireIntakeMimeType(document.file_name) ??
-        "application/octet-stream";
+      const mimeType = intakeReadingMimeType(document);
       const classification = await classifyAffaireIntakeDocument({
         fileName: document.file_name,
         mimeType,
@@ -361,7 +358,7 @@ async function processClaimedAffaireIntakeUpload(input: {
   // On recovery, terminal classifications stay in place. Readings deduplicate by content.
   const readingOwner = ai ? payer : aiOwner;
   const toTranscribe = readingOwner && (claim.launch?.readScans ?? true) && isLocalChatGptEnabled() ? documents.flatMap((document) => {
-    const mimeType = document.mime_type ?? inferAffaireIntakeMimeType(document.file_name) ?? "";
+    const mimeType = intakeReadingMimeType(document);
     return !skipHistoricalReading.has(document.id) && document.upload_status === "uploaded" && !document.analysis_completed_at && !document.deletion_token && (document.storage_path || document.drive_file_id)
       && canTranscribeIntakeDocument(mimeType) ? [{ document, mimeType }] : [];
   }) : [];
@@ -664,7 +661,7 @@ export async function retryAffaireDocumentAnalysis(input: {
       return { linked, bytes };
     };
     const { linked, bytes } = await readSource();
-    const mimeType = document.mime_type ?? inferAffaireIntakeMimeType(document.file_name) ?? "application/octet-stream";
+    const mimeType = intakeReadingMimeType(document);
     const sourceSha256 = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
     const classification = await classifyAffaireIntakeDocument({
       fileName: document.file_name, mimeType, bytes, aiOwner: context, ai: input.ai,
