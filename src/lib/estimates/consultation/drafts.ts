@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isValidDateOnly } from "@/lib/date-only";
 import { SUPPORTED_ESTIMATE_CURRENCIES, type SupportedEstimateCurrency } from "@/lib/money";
 import { consultationLineParts, competitionNeedsType, type ConsultationLine } from "@/lib/material-requests/consultation-message";
+import { consultationMessageProblem, consultationTemplateRefusals, renderPreparedConsultation, type ConsultationTemplate } from "@/lib/material-requests/consultation-template";
 import { formatDecimalInput, parseAmountCents, parseQuantity } from "@/lib/numeric-input/parsers";
 
 import { type Need } from "./needs";
@@ -209,7 +210,8 @@ function commercialLabel(title: string, precision: string, unit: string) {
     .replace(/\b(DN\d+)(?:[\s,;/·-]+\1\b)+/giu, "$1"));
 }
 
-export function sellerDocument(batch: Batch, recipient: Recipient) {
+// A supplier email never needs the internal row keys used to reconcile the workbook.
+export function sellerDocument(batch: Batch, recipient: Recipient, format?: "mail" | ConsultationTemplate) {
   if (!isValidDateOnly(recipient.deadline) || batch.lines.length !== recipient.articles.length) return null;
   const competitors = batch.recipients.filter(r => r.supplier !== recipient.supplier)
     .map(r => r.supplier.toLocaleLowerCase("fr").trim()).filter(name => name.length >= 3);
@@ -217,7 +219,9 @@ export function sellerDocument(batch: Batch, recipient: Recipient) {
   const project = clean(recipient.project);
   const intro = recipient.intro?.trim() || requestTypes[recipient.kind ?? "supply"];
   const signature = recipient.signature?.trim() || "Merci.";
-  const unsafeNote = (s: string) => unsafe(s.replace(/\b(?:un prix|vos prix(?: unitaires?)?(?: HT)?)\b(?!\s*(?:[:=]|\d|interne))/giu, ""));
+  const unsafeNote = (s: string) => unsafe(s
+    .replace(/\bindiquer\s+les prix(?=\s+pour cela\b)/giu, "")
+    .replace(/\b(?:un prix|vos prix(?: unitaires?)?(?: HT)?)\b(?!\s*(?:[:=]|\d|interne))/giu, ""));
   if (unsafe(project) || unsafeNote(recipient.intro ?? "") || unsafeNote(signature)) return null;
   const rows: { marker: string; family: string; label: string; ref: string; unit: string; quantity: number | null }[] = [];
   for (const [i, line] of batch.lines.entries()) {
@@ -240,18 +244,71 @@ export function sellerDocument(batch: Batch, recipient: Recipient) {
   const subject = custom || ["Demande de prix", project, groups.length === 1 ? groups[0] : ""].filter(Boolean).join(" - ");
   const parts = [clean(recipient.greeting) || "Bonjour,", "", intro];
   const headings: number[] = [];
+  const mail = format === "mail";
+  const showFamilies = groups.length <= 6 && (groups.length > 1 || groups[0] !== "Articles");
+  if (mail && !showFamilies) parts.push("");
   for (const family of groups) {
-    parts.push("");
-    headings.push(parts.length);
-    parts.push(family);
+    if (!mail || showFamilies) {
+      parts.push("");
+      headings.push(parts.length);
+      parts.push(family);
+    }
     for (const r of rows.filter(row => row.family === family)) {
       const amount = r.quantity == null ? "PU/" + r.unit : formatDecimalInput(r.quantity) + " " + r.unit;
-      parts.push([amount, r.label, r.ref].filter(Boolean).join(" × ") + " [" + r.marker + "]");
+      if (!mail) parts.push([amount, r.label, r.ref].filter(Boolean).join(" × ") + " [" + r.marker + "]");
+      else {
+        const label = !showFamilies && family !== "Articles" ? family + " - " + r.label : r.label;
+        parts.push(amount + "  " + label + (r.ref ? " - " + r.ref : ""));
+      }
     }
   }
   if (recipient.closing?.trim()) parts.push("", recipient.closing.trim());
   parts.push("", "Réponse souhaitée le " + recipient.deadline.split("-").reverse().join("/") + ".", "", signature);
-  return { address, logo: recipient.logo, token: recipient.token, currency: batch.currency, subject, parts, headings, rows: groups.flatMap(f => rows.filter(r => r.family === f)) };
+  const document = { address, logo: recipient.logo, token: recipient.token, currency: batch.currency, subject, parts, headings,
+    omittedQuantity: false, rows: groups.flatMap(f => rows.filter(r => r.family === f)) };
+  if (!format || format === "mail" || recipient.requested) return document;
+  const template = format;
+
+  // Only public, recipient-specific rows enter the template. Keep the saved text and workbook intact.
+  if (unsafeNote(template.message) || unsafeNote(template.line) || unsafe(recipient.supplier) ||
+      consultationTemplateRefusals(template).length) return null;
+  const grouped = showFamilies && template.message.split("\n").some(s => s.trim() === "{lignes}");
+  const titles = new Set<string>();
+  const rendered = renderPreparedConsultation({
+    template, affaireName: project, supplierName: recipient.supplier, deliveryPlace: null, withReferences: true,
+    lines: document.rows.map((row, i) => ({
+      position: i + 1, quantity: row.quantity,
+      designation: grouped || row.family === "Articles" ? row.label : row.family + " - " + row.label,
+      unit: row.quantity === null ? "PU/" + row.unit : row.unit,
+      supplierSku: row.ref, dimension: null, material: null, precision: null,
+      originalText: null, reference: null,
+    })),
+  }, items => {
+    if (!grouped) return items.join("\n");
+    const lines: string[] = [];
+    for (const [i, item] of items.entries()) {
+      const family = document.rows[i].family;
+      if (!titles.has(family)) {
+        if (lines.length) lines.push("");
+        lines.push(family);
+        titles.add(family);
+      }
+      lines.push(item);
+    }
+    return lines.join("\n");
+  });
+  let message = rendered.message;
+  const saved = recipient.signature?.trim();
+  if (saved && !message.trimEnd().endsWith("\n" + saved)) {
+    const signatureLines = saved.split("\n");
+    const sameClosing = message.trimEnd().split("\n").at(-1)?.trim() === signatureLines[0].trim();
+    if (sameClosing) signatureLines.shift();
+    if (signatureLines.length) message += (sameClosing ? "\n" : "\n\n") + signatureLines.join("\n");
+  }
+  if (consultationMessageProblem(message)) return null;
+  const mailParts = message.split("\n");
+  return { ...document, omittedQuantity: rendered.omittedQuantity, parts: mailParts,
+    headings: mailParts.flatMap((s, i) => titles.has(s) ? [i] : []) };
 }
 
 export function previewMessage(batch: Batch, recipient: Recipient) {

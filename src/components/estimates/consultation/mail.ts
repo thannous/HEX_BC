@@ -5,7 +5,8 @@ type Document = NonNullable<ReturnType<typeof sellerDocument>>;
 const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\n", "<br>");
 
 export function messageHtml(doc: Document, embedded = false) {
-  const body = doc.parts.map((line, i) => doc.headings.includes(i) ? "<u>" + escape(line) + "</u>" : escape(line)).join("<br>");
+  const content = doc.parts.map((line, i) => doc.headings.includes(i) ? "<strong>" + escape(line) + "</strong>" : escape(line)).join("<br>");
+  const body = '<div style="font:13px/1.55 Arial,sans-serif;white-space:pre-wrap">' + content + '</div>';
   if (!doc.logo || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(doc.logo)) return body;
   return body + '<br><img width="140" alt="Logo" src="' + (embedded ? "cid:signature@mergeone.local" : doc.logo) + '">';
 }

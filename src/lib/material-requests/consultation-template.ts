@@ -77,43 +77,59 @@ function renderTemplate(source: string, kind: TemplateKind, values: ReadonlyMap<
   return TEMPLATES[kind].render(source, values);
 }
 
-/** The message a member's template writes. The lines are written in the order given. */
-export function renderConsultationMessage(input: {
+type ConsultationMessageInput = {
   template: ConsultationTemplate;
   affaireName: string;
   supplierName: string;
   lines: readonly ConsultationLine[];
   withReferences: boolean;
   deliveryPlace: MaterialRequestDeliveryPlace | null;
-}): string {
-  const items = sumConsultationLines(input.lines, input.withReferences)
+};
+
+export function renderConsultationMessage(input: ConsultationMessageInput): string {
+  return renderPreparedConsultation({ ...input, lines: sumConsultationLines(input.lines, input.withReferences) }).message;
+}
+
+/** An estimate has already grouped articles by identity. Do not merge items with similar labels again. */
+export function renderPreparedConsultation(input: ConsultationMessageInput, formatItems?: (items: string[]) => string) {
+  const checkOptional = formatItems && !TEMPLATES.line.writtenOutsideOptionalParts(input.template.line, "quantité");
+  let omittedQuantity = false;
+  const items = input.lines
     .map((line) => {
       const parts = consultationLineParts(line, input.withReferences);
       // {quantité} can hold a unit alone. The default keeps it without the separator.
       const lineTemplate = input.template.line === DEFAULT_CONSULTATION_TEMPLATE.line && !parts.hasQuantityNumber
         ? DEFAULT_LINE_WITHOUT_QUANTITY_NUMBER
         : input.template.line;
-      return renderTemplate(lineTemplate, "line", new Map([
+      const values = new Map([
         ["quantité", parts.quantity ?? ""],
         ["désignation", parts.designation],
         ["référence", parts.reference ?? ""],
         ["ligne", String(line.position)],
         ["conditionnement", usualPackagingConditionnement(line, line.usualPackaging) ?? ""],
-      ]));
-    })
-    .filter((item) => item.trim().length > 0);
-  return renderTemplate(
+      ]);
+      const rendered = renderTemplate(lineTemplate, "line", values);
+      if (checkOptional && parts.quantity && !omittedQuantity) {
+        // Change just this nonempty value. A hidden optional block is unaffected, even if the
+        // same number occurs elsewhere in the designation or supplier reference.
+        values.set("quantité", parts.quantity + "!");
+        omittedQuantity = rendered === renderTemplate(lineTemplate, "line", values);
+      }
+      return rendered;
+    });
+  const message = renderTemplate(
     input.template.message,
     "message",
     new Map([
       ["affaire", consultationText(input.affaireName) ?? ""],
       ["fournisseur", consultationText(input.supplierName) ?? ""],
-      ["lignes", items.join("\n")],
+      ["lignes", formatItems ? formatItems(items) : items.filter(item => item.trim()).join("\n")],
       ["livraison", consultationDeliveryText(input.deliveryPlace) ?? ""],
     ]),
   )
     .replace(/^(?:[ \t]*\n)+/, "")
     .trimEnd();
+  return { message, omittedQuantity };
 }
 
 /** The message for one supplier: the member's template when they have one, today's message otherwise. */

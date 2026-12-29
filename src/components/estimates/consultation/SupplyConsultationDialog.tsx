@@ -327,6 +327,11 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     <div className="flex flex-wrap items-center gap-2">
       {inline && work.batches.length > 0 && <BatchPicker batches={work.batches} index={index}
         pending={pending} select={n => selectBatch(n, tab)} />}
+      {inline && savedSelection && tab !== "drafts" && !historical && batch.recipients.some(r => !r.requested) &&
+        <Button type="button" disabled={pending} onClick={() => {
+          positions.current.delete(index + "/drafts");
+          setTab("drafts");
+        }}>Voir le mail</Button>}
       {work.batches.length > 0 && <Button type="button" disabled={locked}
         variant="outline" onClick={startNew}>Nouvelle consultation</Button>}
       {historical && latest && <Button type="button" variant="outline" disabled={pending}
