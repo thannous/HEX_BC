@@ -12,6 +12,7 @@ import type { IntakeAnalysisFailure } from "@/lib/affaires/intake-analysis-feedb
 import { WordReadError, isWordFile } from "@/lib/affaires/intake-word-reader";
 import { AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION, buildClassificationPrompt } from "@/lib/affaires/intake-classification-prompt";
 import { withAffaireAiCategoryProposal } from "@/lib/affaires/intake-reanalysis";
+import { isChatGptResponseTimeout } from "@/lib/ai/chatgpt-local-inference";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { StructuredAiError, structuredAiFailureMessage } from "@/lib/ai/structured-ai-diagnostic";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
@@ -33,6 +34,10 @@ import {
 import { addIssue } from "@/lib/affaires/intake-rows";
 import { inspectDrawing } from "./drawing-evidence";
 import { canBeCommercialQuote, conflictsWithQuoteNature, hasCommercialQuoteCover, namesCommercialQuote } from "./intake-commercial-quote";
+
+// A drawing can require a long streamed answer. Stay within the plan adapter's
+// three-minute ceiling without changing the personal key's own timeout.
+const VISUAL_CLASSIFICATION_TIMEOUT_MS = 180_000;
 
 export function getSafeProviderErrorCode(error: unknown) {
   if (error instanceof StructuredAiError || isApiKeyError(error)) return error.code;
@@ -100,7 +105,10 @@ export async function classifyAffaireIntakeDocument(input: ClassificationInput):
     if (!drawing.drawingView.pages?.length) return classified;
     result.documentKind = "plans";
     result.confidence = 0.6;
-    result.issues = ["Titre de plan repéré dans le PDF. Vérifiez le type de vue."];
+    result.issues = [
+      ...(classified.analysisFailure ? [`Analyse IA : ${classified.analysisFailure.message}`] : []),
+      "Titre de plan repéré dans le PDF. Vérifiez le type de vue.",
+    ];
   }
   result.extractedMetadata = { ...result.extractedMetadata, ...drawing };
   return classified;
@@ -232,6 +240,9 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
 
   await input.beforeProviderCall?.();
 
+  const onPlan = !input.ai || input.ai.source === "chatgpt_plan";
+  const files = [{ mimeType: filePayload.mimeType, data: filePayload.data }, ...(deck?.images ?? [])];
+  const visual = files.some(file => file.mimeType === "application/pdf" || file.mimeType.startsWith("image/"));
   try {
     const options = {
       prompt: buildClassificationPrompt({
@@ -240,7 +251,8 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
       }),
       schema: mailText ? affaireIntakeClassificationAiResultSchema.extend({ mailFindings: mailFindingsSchema })
         : affaireIntakeClassificationAiResultSchema,
-      files: [{ mimeType: filePayload.mimeType, data: filePayload.data }, ...(deck?.images ?? [])],
+      files,
+      ...(onPlan && visual ? { timeoutMs: VISUAL_CLASSIFICATION_TIMEOUT_MS } : {}),
       beforeSend: input.beforeProviderCall,
       context: { promptVersion: AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION },
     };
@@ -280,21 +292,24 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
   } catch (error) {
     if (error instanceof IntakePayerAccessLost || error instanceof AffaireIntakeLeaseUnavailableError || error instanceof IntakeAiBudgetStopped ||
         error instanceof IntakeAiLedgerError || ((input.ai || input.aiOwner?.connection) && error instanceof LocalChatGptConnectionWithdrawnError)) throw error;
+    const timedOut = onPlan && isChatGptResponseTimeout(error);
+    const code = timedOut ? "AI_TIMEOUT" : getSafeProviderErrorCode(error);
     console.error("Affaire intake AI classification failed", {
-      error_code: getSafeProviderErrorCode(error),
+      error_code: code,
       ...(error instanceof StructuredAiError && error.providerStatus ? { provider_status: error.providerStatus } : {}),
     });
 
-    const message = isApiKeyError(error) ? error.message : structuredAiFailureMessage(error);
+    const message = timedOut
+      ? "Le délai d'analyse de cette pièce est dépassé. Relancez cette pièce seule."
+      : isApiKeyError(error) ? error.message : structuredAiFailureMessage(error);
     return {
       result: {
         ...heuristicResult,
-        issues: addIssue(addIssue(heuristicResult.issues,
-          "Classification heuristique retenue car l'analyse IA a echoue."),
-          `Analyse IA : ${message}`),
+        issues: addIssue(timedOut ? heuristicResult.issues : addIssue(heuristicResult.issues,
+          "Classification heuristique retenue car l'analyse IA a echoue."), `Analyse IA : ${message}`),
       },
       source: "heuristic",
-      analysisFailure: { code: getSafeProviderErrorCode(error), message, scope: "provider" },
+      analysisFailure: { code, message, scope: timedOut ? "document" : "provider" },
     };
   }
 }

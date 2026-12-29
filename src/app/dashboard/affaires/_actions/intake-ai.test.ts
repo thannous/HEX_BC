@@ -124,6 +124,20 @@ it("replaces a demoted primary only after all reading reservations are released"
   expect(syncAffaireIntakeDocumentPriorities).toHaveBeenCalledBefore(vi.mocked(refreshAffaireIntakeFromActiveDocuments));
 });
 
+it("reports one timed out document and still analyses both remaining selections", async () => {
+  rpc.mockResolvedValue({ data: [{ outcome: "retry", batch_id: batchId, piece_count: 0 }] });
+  const result = { uploadId: batchId, analyzed: true, usedFallback: false, preservedManualClassification: true,
+    failure: undefined, warning: null };
+  vi.mocked(retryDocument).mockResolvedValueOnce({ ...result, usedFallback: true,
+    failure: { code: "AI_TIMEOUT", message: "Délai dépassé.", scope: "document" } }).mockResolvedValue(result);
+
+  const ids = [projectId, second, third];
+  const report = await retryAffaireDocumentAnalysis({ projectId, choice, documentIds: ids });
+  expect(vi.mocked(retryDocument).mock.calls.map(([input]) => input.documentId)).toEqual(ids);
+  expect(report.failures).toEqual(["1.txt : Délai dépassé."]);
+  expect(report.message).toMatch(/2 pièces analysées.*1 pièce non analysée.*3 classements manuels conservés/);
+});
+
 it("gives all retry documents the same persisted batch and leaves later documents untouched at the cap", async () => {
   rpc.mockResolvedValue({ data: [{ outcome: "retry", batch_id: batchId, piece_count: 0 }] });
   const readPage = vi.fn();
