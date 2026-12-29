@@ -14,7 +14,7 @@ const planRoles = {
 
 const usable = (file: DossierDocument) => !file.isBeingDeleted && (!file.uploadStatus || file.uploadStatus === "uploaded");
 
-function documentRole(document?: DossierDocument): { role: string; view?: DrawingKind } {
+export function documentRole(document?: DossierDocument): { role: string; view?: DrawingKind } {
   if (!document) return { role: planRoles.autre, view: "autre" };
   const category = savedCategory(document);
   if (category !== "plans") return { role: {
@@ -48,12 +48,25 @@ export type BriefDocumentRow = {
   view?: DrawingKind;
   inventorySource?: AffaireIntakeBriefSource;
   available: boolean;
+  document?: DossierDocument;
+  finding?: AffaireIntakeBriefSource;
 };
 
 // Project the evidence into the brief only. It never sets a measurement role,
 // selects a plan or creates a new lot for a manually restricted scope.
 export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: readonly DossierDocument[], proposedLot?: string) {
   const labels = proposedLot ? [proposedLot] : briefLotLabels(draft.lots);
+  const findings = new Map<string, AffaireIntakeBriefSource>();
+  for (const source of draft.sources) {
+    const text = source.blockKey === "scope" ? draft.scope[source.entryIndex]
+      : source.blockKey === "assumptions" ? draft.assumptions[source.entryIndex]
+      : source.blockKey === "vigilance_points" ? draft.vigilancePoints[source.entryIndex] : null;
+    // The rules also link inventory reminders to planning and methodology files.
+    if (!text || text === "Vérifier les dates, les zones et les chevauchements de travaux." ||
+      text === "Vérifier les accès, les moyens de levage et les contraintes de pose." ||
+      text.endsWith("doivent encore être confirmées ou reclassées avant le cadrage final.")) continue;
+    findings.set(source.sourceDocumentId, source);
+  }
   const inventory = draft.sources.filter(source => source.blockKey === "received_pieces")
     .sort((left, right) => left.entryIndex - right.entryIndex);
   const ids = new Set(inventory.map(source => source.sourceDocumentId));
@@ -73,7 +86,7 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
     if (known) return known;
     const file = files.get(id);
     const row: BriefDocumentRow = {
-      id, context: isContext(id), name: file?.fileName ?? name, lots: new Map(), otherLots: [], ...documentRole(file),
+      id, document: file, finding: findings.get(id), context: isContext(id), name: file?.fileName ?? name, lots: new Map(), otherLots: [], ...documentRole(file),
       available: !documents || Boolean(file && usable(file)),
     };
     rows.set(id, row);
@@ -85,6 +98,7 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
       if (usable(file)) rowFor(file.documentId, file.fileName);
     }
   }
+  for (const source of findings.values()) rowFor(source.sourceDocumentId, source.sourceFileName);
   // Older briefs may have links to documents only in their original summary.
   // Keep the link to the cited block without guessing lot membership.
   for (const source of draft.sources) {

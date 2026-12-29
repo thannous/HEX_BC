@@ -253,6 +253,10 @@ export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchem
   drawingView: drawingViewSchema.optional(),
   drawingPartial: z.boolean().optional(),
   mailFindings: mailFindingsSchema.optional(),
+  contentReading: z.strictObject({
+    status: z.enum(["unread", "completed", "partial", "failed"]),
+    sourceSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  }).optional(),
   presentation: z.strictObject({
     count: z.int().positive(),
     slides: z.array(z.strictObject({

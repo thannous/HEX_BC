@@ -69,7 +69,7 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
       issues,
       extracted_metadata: analysisSucceeded || input.rulesApplied || (localQuote && !preserveManualClassification)
         ? { ...metadata, ...intakeDocumentSourceMetadata(previous), ...drawing }
-        : { ...previous, ...drawing },
+        : { ...previous, ...drawing, contentReading: reading.contentReading },
     },
   };
 }

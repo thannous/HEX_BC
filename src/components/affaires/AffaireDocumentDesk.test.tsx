@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { categoryFromName, classificationChoice, proposedCategory, suggestedCategory, type DossierDocument } from "@/lib/affaires/document-triage";
 import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
 import type { IntakeAiOptions } from "@/lib/affaires/intake-ai-settings";
-import { reclassifyAffaireDocuments, deleteAffaireIntakeDocument, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "@/app/dashboard/affaires/_actions/intake";
+import { setClientRequestDocument, reclassifyAffaireDocuments, deleteAffaireIntakeDocument, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "@/app/dashboard/affaires/_actions/intake";
 import { AffaireDocumentsDrawer } from "./AffaireDocumentsDrawer";
 import { useProfileKeyCeiling } from "@/components/ai/useProfileKeyCeiling";
 import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
@@ -14,7 +14,7 @@ import { DossierDeposits } from "./useAffairePieceSources";
 import { addressOpensDocuments } from "./useAffaireDocumentsDrawer";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => "/", useRouter: () => ({}) }));
-vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ reclassifyAffaireDocuments: vi.fn(), readAffaireIntakeAiOptions: vi.fn(), retryAffaireDocumentAnalysis: vi.fn(), deleteAffaireIntakeDocument: vi.fn() }));
+vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ setClientRequestDocument: vi.fn(), reclassifyAffaireDocuments: vi.fn(), readAffaireIntakeAiOptions: vi.fn(), retryAffaireDocumentAnalysis: vi.fn(), deleteAffaireIntakeDocument: vi.fn() }));
 vi.mock("@/components/ai/useProfileKeyCeiling", () => ({ useProfileKeyCeiling: vi.fn() }));
 vi.mock("./PlanDocumentTools", () => ({
   PlanDocumentTools: () => null,
@@ -111,13 +111,13 @@ it.each([false, true])("keeps the number of pieces in view while choices wait to
   render(<AffaireDocumentDesk embedded={embedded} canManage documentScope="intake" projectId={projectId} projectName="Les Tilleuls"
     workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
     onReload={vi.fn()} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
-  expect(screen.getByText(/\/ 2 validés/)).toHaveTextContent("0 / 2 validés");
+  expect(screen.getByText(/\/ 2 classements validés/)).toHaveTextContent("0 / 2 classements validés");
   if (embedded) expect(screen.getByRole("option", { name: "Tous" })).toBeInTheDocument();
   fireEvent.change(screen.getByRole("combobox", { name: "Catégorie de Piece-1.txt" }), { target: { value: "cctp" } });
   expect(screen.getByText(/choix à enregistrer/)).toHaveTextContent("1 choix à enregistrer");
   if (embedded) expect(screen.getByRole("option", { name: "Tous (2)" })).toBeInTheDocument();
   else {
-    expect(screen.getByText(/\/ 2 validés/)).toHaveTextContent("1 choix à enregistrer - 0 / 2 validés");
+    expect(screen.getByText(/\/ 2 classements validés/)).toHaveTextContent("1 choix à enregistrer - 0 / 2 classements validés");
     expect(screen.getByRole("button", { name: "Tous" })).toBeVisible();
   }
 });
@@ -299,7 +299,7 @@ it("keeps a manually confirmed CCTP editable in the dossier until its next expli
   const reload = showSharedList([{ ...row("a", "Cahier.pdf"), detectedCategory: "cctp" }]);
   const category = await screen.findByRole("combobox", { name: "Catégorie de Cahier.pdf" });
   expect(category).toHaveValue("cctp");
-  expect(screen.getByRole("button", { name: "Détails de Cahier.pdf" })).toHaveTextContent("Validé");
+  expect(screen.getByRole("button", { name: "Détails de Cahier.pdf" })).toHaveTextContent("Classé à la main");
   fireEvent.change(category, { target: { value: "annexes" } });
   expect(screen.getByRole("button", { name: "Enregistrer la classification de Cahier.pdf" })).toBeEnabled();
   expect(reload).not.toHaveBeenCalled();
@@ -510,4 +510,21 @@ it("keeps initial analysis confirmation for a file never analysed", async () => 
   await choose("a.pdf", "Analyser");
   expect(await screen.findByRole("dialog", { name: "Analyser les pièces" })).toBeVisible();
   expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
+});
+
+it("distinguishes a filed mail from a read request and separates replacement from analysis", async () => {
+  vi.mocked(setClientRequestDocument).mockResolvedValue({ ok: true });
+  const reload = showSharedList([{ ...row("a", "CCTP.pdf"), clientRequest: true },
+    { ...row("b", "Demande.eml"), detectedCategory: "emails" }]);
+  expect(screen.getAllByText("Non analysée")).toHaveLength(2);
+  expect(screen.getByTitle("Document principal de la demande client")).toBeVisible();
+  await choose("Demande.eml", "Remplacer le document principal de la demande client");
+  expect(setClientRequestDocument).toHaveBeenCalledWith({ projectId, expectedId: "a", documentId: "b" });
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
+  await choose("Demande.eml", "Analyser");
+  expect(await screen.findByText(/Seul le message est analysé/)).toBeVisible();
+  expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Lancer l'analyse" }));
+  expect(retryAffaireDocumentAnalysis).toHaveBeenCalledWith({ projectId, documentIds: ["b"], firstAnalysisIds: [], choice: { source: "rules_only" } });
 });

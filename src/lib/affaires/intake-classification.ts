@@ -62,6 +62,22 @@ type Classification = {
 };
 
 export async function classifyAffaireIntakeDocument(input: ClassificationInput): Promise<Classification> {
+  const classification = await classifyWithLocalChecks(input);
+  const { result, analysisSucceeded, analysisFailure, receipt } = classification;
+  const metadata = result.extractedMetadata;
+  const mail = isIntakeEmail(input.fileName, input.mimeType) && metadata.mailFindings !== undefined;
+  const limited = metadata.drawingPartial || result.issues.some(issue => /lecture limitée/i.test(issue)) ||
+    (!mail && (receipt?.source === "decisions" || input.readScans === false ||
+      /\.(?:docx?|xlsx?|pptx)$/i.test(input.fileName) || (/\.(?:txt|csv)$/i.test(input.fileName) && input.bytes.byteLength > 12000)));
+  const status = analysisFailure ? "failed" : mail || analysisSucceeded ? limited ? "partial" : "completed"
+    : metadata.presentation || metadata.drawingNotes?.length ? "partial" : "unread";
+  result.extractedMetadata = { ...metadata, contentReading: {
+    status, ...(/^[a-f0-9]{64}$/.test(input.decisionsContext?.sourceVersion ?? "") && { sourceSha256: input.decisionsContext?.sourceVersion }),
+  } };
+  return classification;
+}
+
+async function classifyWithLocalChecks(input: ClassificationInput): Promise<Classification> {
   let cover: string | undefined;
   const email = isIntakeEmail(input.fileName, input.mimeType);
   const classified = await classifyDocument({ ...input, mimeType: email ? "message/rfc822" : input.mimeType, onPdfCover: text => { cover = text; } });

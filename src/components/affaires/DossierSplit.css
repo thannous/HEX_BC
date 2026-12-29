@@ -66,18 +66,18 @@
   .dossier-split .document-desk-table-scroll .document-desk-file > span { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
 /* The file name already ends with the type: its column gives its room to the name. */
-@container (540px < width <= 720px) {
+@container (660px < width <= 720px) {
   .dossier-split .document-desk-table-scroll .document-desk-type { display: none; }
 }
-@container (max-width: 540px) {
+@container (max-width: 660px) {
   /* Keep Type beside the filename. Category, state and actions stay available below it. */
   .dossier-split .document-desk-table-scroll tbody tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 120px 92px;
+    grid-template-columns: minmax(0, 1fr) 116px 56px;
     align-items: center;
     border-bottom: 1px solid var(--border);
   }
-  .dossier-split .document-desk-table-scroll[data-manage] tbody tr { grid-template-columns: 28px minmax(0, 1fr) 120px 92px; }
+  .dossier-split .document-desk-table-scroll[data-manage] tbody tr { grid-template-columns: 28px minmax(0, 1fr) 116px 56px; }
   .dossier-split .document-desk-table-scroll :is(thead,tbody,table) { display: block; width: 100%; }
   .dossier-split .document-desk-table-scroll tbody tr > td:nth-child(n) {
     min-width: 0; width: auto; height: auto; border: none; padding: var(--space-1); background: none;
@@ -90,7 +90,7 @@
   .dossier-split .document-desk-table-scroll[data-manage] tbody tr > :first-child { grid-row: 1 / span 2; align-self: start; padding-top: var(--space-2); }
   .dossier-split .document-desk-table-scroll tbody tr > .document-desk-type { grid-column: -2; align-self: start; padding-top: var(--space-2); text-align: right; padding-inline-end: calc(var(--space-1) + var(--space-2)); }
   .dossier-split .document-desk-table-scroll tbody tr > [colspan] { grid-column: span 2; }
-  .dossier-split .document-desk-table-scroll .document-desk-row-actions { gap: 0; }
+  .dossier-split .document-desk-table-scroll .document-desk-row-actions { gap: 0; flex-wrap: wrap; }
   .dossier-split .document-desk-table-scroll .document-desk-file-size { line-height: var(--line-height-compact); }
   /* No column lines up with the two lines of a piece: the names stay for a screen reader, the selection stays in view. */
   .dossier-split .document-desk-table-scroll thead { position: sticky; top: 0; z-index: 2; background: var(--surface); }

@@ -1,5 +1,8 @@
 "use client";
 
+import { ClientRequestNotice } from "./ClientRequestNotice";
+import { documentReading, readingLabels } from "@/lib/affaires/document-reading";
+import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { FileTextIcon } from "lucide-react";
 import type { ScopeDetails } from "./brief-scope-display";
@@ -33,7 +36,7 @@ function DocumentLine({ row, projectId, lot, duplicate, scopeDetails }: {
   const name = duplicate ? `${row.name} - copie ${row.id.slice(-8)}` : row.name;
   const details = scopeDetails?.get(row.id);
   const evidence = lot ? row.lots.get(lot) : undefined;
-  const source = evidence?.source ?? row.inventorySource;
+  const source = evidence?.source ?? row.inventorySource ?? row.finding;
   const href = source ? buildBriefSourceHref(projectId, source)
     : `/dashboard/affaires/${projectId}?intakeDocument=${encodeURIComponent(row.id)}&briefBlock=received_pieces#intake`;
   const origin = evidence?.origin === "constat" ? "Selon le constat"
@@ -43,10 +46,16 @@ function DocumentLine({ row, projectId, lot, duplicate, scopeDetails }: {
       <div>
         {row.available ? <a href={href}><FileTextIcon size={16} aria-hidden="true" /><span>{name}</span></a>
           : <span>{name} - indisponible</span>}
+        {row.document && <small>
+          {dossierLabels[savedCategory(row.document)]} - {row.document.classificationSource === "manual" || row.document.manuallyOverriddenAt
+            ? "Classement manuel" : "Classement proposé"} - {readingLabels[documentReading(row.document)]}
+        </small>}
         {!lot && row.otherLots.length > 0 && <small>{[...new Set(row.otherLots)].join(", ")}</small>}
       </div>
       <div className="brief-file-role" data-view={row.view}>
-        <span><span className="sr-only">Rôle indicatif - </span>{!lot && row.otherLots.length ? "Coordination uniquement" : row.role}</span>
+        <span><span className="sr-only">Rôle indicatif - </span>{!lot && row.otherLots.length ? "Coordination uniquement" : row.role}
+          <span className="block font-medium">{row.finding ? "Source de constats" : "Aucun constat cité"}</span>
+        </span>
         {(details || origin) && <InfoPopover
           label={details ? `Détails de ${name}` : `Origine du rattachement de ${name} à ${lot}`}
           title={details ? "Constats sur la pièce" : origin ?? name} className="size-7 sm:size-7">
@@ -133,6 +142,8 @@ export function BriefDocuments({ projectId, draft, documents, proposedLot, inven
   ].filter(Boolean);
   return (
     <section className="brief-files" aria-labelledby={titleId}>
+      <ClientRequestNotice projectId={projectId} documents={documents}
+        cited={rows.some(row => row.document?.clientRequest && row.finding)} />
       <div className="brief-lots-heading">
         <h4 id={titleId} className="sr-only">Pièces et rôles par lot</h4>
         {inventory}

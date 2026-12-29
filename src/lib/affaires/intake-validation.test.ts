@@ -17,6 +17,9 @@ vi.mock("@/lib/affaires/register-sync-server", () => ({
   syncAffairePlanGap: vi.fn(), syncAffaireRegisterFromBrief: vi.fn(), syncAffaireRegisterMissingPieces: vi.fn(),
 }));
 
+import { generateAffaireBriefDraft } from "./intake-brief-generation";
+import { retryAffaireDocumentAnalysis } from "./intake-analysis-server";
+import { normalizeDocumentRow } from "./intake-rows";
 import { after } from "next/server";
 import { reclassifyAffaireDocument as classifyOne, reclassifyAffaireDocuments } from "@/app/dashboard/affaires/_actions/intake";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -56,7 +59,7 @@ function harness(options: { active?: boolean; enrolled?: () => boolean; conflict
   };
   const tables: Record<string, Row[]> = {
     estimate_projects: [{ id: projectId, tenant_id: tenantId, user_id: options.owner ?? userId, name: "Affaire fictive", reference: null, client_name: null, is_archived: false }],
-    affaire_intake_uploads: [{ id: uploadId, project_id: projectId, status: options.document?.classification_status === "awaiting_launch" ? "deposited" : "ready" }],
+    affaire_intake_uploads: [{ id: uploadId, tenant_id: tenantId, project_id: projectId, status: options.document?.classification_status === "awaiting_launch" ? "deposited" : "ready" }],
     affaire_intake_documents: [document], affaire_briefs: options.brief === null ? [] : [brief], affaire_intake_events: [], affaire_brief_source_links: [],
   };
   const supabase = { storage: { from: () => ({ download: localPdf.download }) }, from: (table: string) => {
@@ -349,4 +352,52 @@ describe("human classification confirmation", () => {
     expect(state.document.classification_source).toBe("ai");
     expect(state.tables.affaire_intake_events).toEqual([]);
   });
+});
+
+it("classifies three deposits by hand, reads only the selected EML and refreshes the brief with literal evidence", async () => {
+  vi.clearAllMocks();
+  vi.stubEnv("MERGEONE_INTAKE_DECISIONS", "0");
+  const { tables, document } = harness({ brief: null, document: {
+    file_name: "Demande.eml", mime_type: "message/rfc822", document_kind: "a_classer",
+    classification_status: "awaiting_launch", classification_source: null,
+  } });
+  const planId = "11111111-2222-4333-8444-555555555555";
+  const phaseId = "22222222-2222-4333-8444-555555555555";
+  const documents = tables.affaire_intake_documents;
+  documents.push({ ...document, id: planId, file_name: "Plan.pdf", mime_type: "application/pdf" },
+    { ...document, id: phaseId, file_name: "Phasage.pptx", mime_type: null });
+  localPdf.download.mockResolvedValue({ data: null, error: null });
+  const saved = await reclassifyAffaireDocuments({ projectId, documents: [
+    { documentId, category: "emails" }, { documentId: planId, category: "plans" },
+    { documentId: phaseId, category: "annexes", documentUse: "planning" },
+  ] });
+  expect(saved.map(result => result.error)).toEqual([null, null, null]);
+  const run = vi.fn();
+  const ai = { source: "rules_only" as const, run };
+  const draft = () => ({
+    project: { id: projectId, user_id: userId, tenant_id: tenantId, name: "Atelier", client_name: null, reference: null, is_archived: false },
+    documents: documents.map(row => normalizeDocumentRow(row)!), uploadId, missingPieces: [], ai, requestDocumentId: documentId,
+  });
+  const before = await generateAffaireBriefDraft(draft());
+  expect(before.sources.filter(source => source.sourceDocumentId === documentId).map(source => source.blockKey)).toEqual(["received_pieces"]);
+  const others = structuredClone(documents.slice(1));
+  localPdf.download.mockClear().mockResolvedValue({ data: new Blob(["Subject: Atelier\r\n\r\nPose de 12 robinets."]), error: null });
+  const read = () => retryAffaireDocumentAnalysis({ projectId, documentId, ai });
+  await expect(read()).resolves.toMatchObject({ preservedManualClassification: true, usedFallback: false });
+  expect(document).toMatchObject({ classification_source: "manual", document_kind: "emails", classification_status: "classified",
+    extracted_metadata: { contentReading: { status: "completed" } } });
+  const refreshed = await generateAffaireBriefDraft({ ...draft(), previous: before, editedLots: ["Plomberie"] });
+  expect(refreshed.vigilancePoints[0]).toContain("Demande client à vérifier");
+  expect(refreshed.vigilancePoints[0]).toContain("12 robinets");
+  expect(refreshed.sources).toContainEqual(expect.objectContaining({ sourceDocumentId: documentId, entryIndex: 0, blockKey: "vigilance_points" }));
+  expect(refreshed.scope).toEqual([]);
+  expect(refreshed.status).toBe("a_confirmer");
+  await read();
+  const again = await generateAffaireBriefDraft({ ...draft(), previous: refreshed, editedLots: refreshed.lots });
+  expect(again.vigilancePoints).toEqual(refreshed.vigilancePoints);
+  expect(localPdf.download).toHaveBeenCalledTimes(2);
+  expect(documents.slice(1)).toEqual(others);
+  expect(run).not.toHaveBeenCalled();
+  expect(callStructuredAi).not.toHaveBeenCalled();
+  vi.unstubAllEnvs();
 });

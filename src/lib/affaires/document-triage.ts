@@ -163,6 +163,7 @@ export function canRetryDossierDocument(document: DossierDocument) {
 
 export function hasPreviousDossierDocumentAnalysis(document: DossierDocument): boolean {
   return Boolean(
+    document.extractedMetadata.mailFindings || document.extractedMetadata.contentReading?.status === "failed" ||
     document.analysisLaunched || document.historicalRetryAvailable || document.extractedMetadata.aiCategoryProposal ||
     document.classificationSource === "ai" || document.classificationSource === "heuristic" ||
     document.classificationStatus === "failed" || isAffaireIntakeAnalysisStale(document)

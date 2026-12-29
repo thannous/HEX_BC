@@ -135,3 +135,47 @@ it.each([bytesOf("Fichier quelconque"), bytesOf("Subject: test\r\n\r\n"), new Ar
   await expect(prepareDocumentRead({ ...input, bytes: new Uint8Array(bytes), documentId, ledger })).rejects.toThrow(/Courriel illisible|16 Mo/);
   expect(ledger.resolveCitations(`[[doc:${documentId}/1|source]]`)).not.toContain(documentId);
 });
+
+it("prioritizes verified client passages over an invented quantity even with a full generated list", async () => {
+  const { result } = await classifyAffaireIntakeDocument({ ...input, ai: { source: "rules_only", run: vi.fn() } });
+  const falseClaim = { text: "90 robinets validés", sourceDocumentIds: [documentId] };
+  const run = vi.fn().mockResolvedValue({ data: {
+    summary: falseClaim, projectObject: falseClaim, scope: [falseClaim], assumptions: [falseClaim], lots: [falseClaim],
+    vigilancePoints: [falseClaim, ...Array.from({ length: 11 }, (_, i) => ({ text: "Vigilance " + i, sourceDocumentIds: [] }))],
+    missingElements: [], receivedPieces: [],
+  } });
+  const draft = await generateAffaireBriefDraft({
+    requestDocumentId: documentId, project: { id: projectId, tenant_id: projectId, user_id: projectId,
+      name: "Les Lilas", reference: null, client_name: null, is_archived: false },
+    uploadId: projectId, missingPieces: [], ai: { source: "chatgpt_plan", run },
+    documents: [{ id: documentId, file_name: input.fileName, document_kind: "emails",
+      extracted_metadata: result.extractedMetadata, issues: [], confidence: 1 }],
+  });
+  expect(run.mock.calls[0][1].prompt).toContain("Document principal de la demande client : " + documentId);
+  expect(JSON.stringify(draft)).not.toContain("90 robinets");
+  expect(draft.vigilancePoints[0]).toContain("12 robinets");
+  expect(draft.lots).toEqual([]);
+  expect(draft.sources).toContainEqual(expect.objectContaining({ sourceDocumentId: documentId, blockKey: "vigilance_points", entryIndex: 0 }));
+});
+
+it("drops superseded excerpts from refresh prompts and rules while keeping inventory and manual instructions", async () => {
+  const { result } = await classifyAffaireIntakeDocument({ ...input, ai: { source: "rules_only", run: vi.fn() } });
+  const mail = { id: documentId, file_name: input.fileName, document_kind: result.documentKind, issues: [], confidence: 1,
+    extracted_metadata: { ...result.extractedMetadata, clientName: "Client périmé", detectedLots: ["Lot périmé"] } };
+  const dossier = { project: { id: projectId, tenant_id: projectId, user_id: projectId,
+    name: "Les Lilas", reference: null, client_name: null, is_archived: false }, uploadId: projectId, missingPieces: [] };
+  const previous = await generateAffaireBriefDraft({ ...dossier, requestDocumentId: documentId, documents: [mail],
+    ai: { source: "rules_only", run: vi.fn() } });
+  expect(previous.vigilancePoints[0]).toContain("12 robinets");
+  const other = { ...mail, id: projectId, file_name: "Autre.eml", extracted_metadata: { ...result.extractedMetadata, mailFindings: [] } };
+  for (const requestDocumentId of [documentId, undefined]) {
+    const run = vi.fn().mockResolvedValue({ data: null });
+    const refreshed = await generateAffaireBriefDraft({ ...dossier, requestDocumentId, ai: { source: "chatgpt_plan", run },
+      previous: { ...previous, scopeInstruction: { mode: "areas", text: "Respecter la cour" } },
+      documents: [{ ...mail, extracted_metadata: { ...mail.extracted_metadata, contentReading: { status: "failed" } } }, other] });
+    expect(run.mock.calls[0][1].prompt).toContain("Respecter la cour");
+    expect(run.mock.calls[0][1].prompt).not.toMatch(/12 robinets|périmé/);
+    expect(JSON.stringify(refreshed)).not.toMatch(/12 robinets|périmé/);
+    expect(refreshed.receivedPieces).toHaveLength(2);
+  }
+});
