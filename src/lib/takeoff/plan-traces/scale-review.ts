@@ -1,4 +1,5 @@
-import { activeCalibrationChecks } from "@/lib/takeoff/vectors/calibration-check";
+import { activeCalibrationChecks, calibrationZone } from "@/lib/takeoff/vectors/calibration-check";
+import { boxWithin } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { excludedScaleView, type Cote } from "@/lib/takeoff/vectors/scale";
 
@@ -44,9 +45,18 @@ function assessed(denominator: number | null, dimensions: readonly Dimension[], 
 export function reviewViews(scale: Scale, hand: PlanTraceHandScale | null, size: PlanPageSize) {
   const manual = hand && handScaleDenominator(hand, size);
   const posed = hand ? planTraceView(scale, size, { kind: "length", points: [hand.from, hand.to] }) : -1;
-  const conflict = activeCalibrationChecks(scale.calibration?.checks).some(check => !check.comparison.consistent);
+  const failures = activeCalibrationChecks(scale.calibration?.checks)
+    .filter(check => !check.comparison.consistent)
+    .map(check => check.zone && calibrationZone(check.zone));
   return (scale.zones ?? []).flatMap((zone, index) => {
     if (excludedScaleView(scale.zones, index)) return [];
+    const frame = zone.bounds_pt;
+    const conflict = failures.some(box => {
+      if (!box) return true;
+      if (frame) return box.x0 < frame.x1 && box.x1 > frame.x0 && box.y0 < frame.y1 && box.y1 > frame.y0;
+      // The unframed main view excludes the interior of every detail.
+      return !scale.zones?.some(detail => detail.bounds_pt && boxWithin(box, detail.bounds_pt));
+    });
     const result: ScaleReview = index === posed && manual && "denominator" in manual && zone.status !== "verified" && !conflict
       ? { state: "confirmed", denominator: manual.denominator, agreement: null }
       : assessed(zone.denominator, zone.cotes, zone.status === "verified", conflict || zone.status === "dimension_mismatch");

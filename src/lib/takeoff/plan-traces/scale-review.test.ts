@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 
 import { printedDimensions } from "./printed-dimensions";
-import { reviewPageScale, scaleAgreement } from "./scale-review";
+import { reviewPageScale, reviewViews, scaleAgreement } from "./scale-review";
 
 const title = { denominator: 50, text: "Échelle 1/50", labelled: true };
 const sizeOnly: VectorPageRecord["scale"] = {
@@ -24,6 +25,27 @@ function dimension(metres: number, clipped?: Uint8Array) {
 }
 
 describe("scale corroborated by the drawing", () => {
+  it("limits a failed check to its own view and preserves unrelated manual and automatic evidence", () => {
+    const size = { width: 1000, height: 1000 };
+    const hand = { from: { x: 0.6, y: 0.7 }, to: { x: 0.9, y: 0.7 }, length: 5, unit: "m" as const };
+    const states = (zone: CalibrationCheck["zone"]) => reviewViews({
+      ...sizeOnly, status: "zoned", denominator: null,
+      zones: [
+        { title: "Ensemble", bounds_pt: null, denominator: 50, status: "verified", cotes: dimension(5) },
+        { title: "A", bounds_pt: { x0: 500, y0: 0, x1: 1000, y1: 500 }, denominator: 50, status: "verified", cotes: dimension(5) },
+        { title: "B", bounds_pt: { x0: 500, y0: 500, x1: 1000, y1: 1000 }, denominator: 25, status: "no_dimension", cotes: [] },
+      ],
+      calibration: { denominator: 50, source: "Contrôle", multiple_scales: true, checks: [{
+        id: "c".repeat(64), calibration_line: [{ x: 600, y: 100 }, { x: 800, y: 100 }],
+        check_line: [{ x: 600, y: 200 }, { x: 900, y: 200 }], zone, expected: "5", unit: "m",
+        comparison: { ...dimension(4.5)[0], tolerance: 0.1, tolerance_rate: 0.02 },
+      }] },
+    }, hand, size).map(view => view.state);
+    expect(states([{ x: 500, y: 0 }, { x: 1000, y: 500 }])).toEqual(["verified", "check", "confirmed"]);
+    expect(states([{ x: 400, y: 900 }, { x: 0, y: 0 }])).toEqual(["check", "verified", "confirmed"]);
+    expect(states(null)).toEqual(["check", "check", "check"]);
+  });
+
   it("measures a real span and uses the least concordant control, not a probability", () => {
     const cotes = [...dimension(5), ...dimension(4.96)];
     expect(cotes).toHaveLength(2);
