@@ -49,7 +49,7 @@ export function SupplierMail({ doc, template, feedback, notify, editable, expire
     } catch { notify("Export Excel indisponible."); }
   }
   return <section aria-label="Aperçu du mail" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-sm">
-    <div className="flex flex-wrap items-center gap-2 bg-surface-subtle px-4 py-3">
+    <div className="flex flex-wrap items-center gap-2 bg-surface-subtle px-4 py-2">
       <h3 className="mr-auto text-sm font-semibold">Mail à copier</h3>
       {toggleTemplate && <Button type="button" variant="outline" size="sm" aria-pressed={!!template}
         onClick={toggleTemplate}>{template ? "Revoir le brouillon" : "Utiliser mon modèle"}</Button>}
@@ -74,15 +74,15 @@ export function SupplierMail({ doc, template, feedback, notify, editable, expire
         <Button type="button" size="sm" variant="ghost" disabled={!editable} aria-label="Copier l'objet"
           onClick={() => copyField("Objet", doc.subject)}>Copier</Button>
       </div>
-      <div key={template ? "profile" : "draft"} className="max-h-[48dvh] overflow-y-auto bg-white p-5 text-black">
-        <div className="whitespace-pre-wrap break-words font-[Arial,sans-serif] text-[13px] leading-[1.55]"
+      <div key={template ? "profile" : "draft"} className="max-h-[48dvh] overflow-y-auto bg-surface p-4 text-foreground">
+        <div className="whitespace-pre-wrap break-words font-[Arial,sans-serif] text-sm leading-relaxed"
           data-testid="supply-consultation-preview">{doc.parts.map((line, i) =>
             <span key={i}>{i > 0 && "\n"}{doc.headings.includes(i) ? <strong>{line}</strong> : line}</span>)}</div>
         {doc.logo && <Image src={doc.logo} width={140} height={60} unoptimized alt="Logo de signature" className="h-auto" />}
       </div>
     </> : <p role="alert" className="p-4 text-sm">{template ? "Vérifiez les champs du modèle et les données de la demande avant la copie."
       : "Vérifiez le destinataire et la date. Relisez le texte et retirez prix, marge et concurrents."}</p>}
-    <div className="space-y-2 border-t border-border-subtle px-4 py-3">
+    <div className="space-y-2 border-t border-border-subtle px-4 py-2">
       <p className="text-xs text-muted-foreground">{template
         ? "Le modèle remplace le texte et la date du brouillon pour cette copie."
         : "Collez ce texte dans votre messagerie. Aucun envoi depuis MergeOne."}</p>
