@@ -179,10 +179,12 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   await expect(aiRow.getByText("99 %", { exact: true })).toHaveCount(0);
   await aiCategory.selectOption({ value: "dpgf" });
   await expect(aiRow.getByText("99 %", { exact: true })).toBeVisible();
-  await expect(aiRow.getByText("Validé", { exact: true })).toHaveCount(0);
+  await expect(aiRow.getByText("Classé à la main", { exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Importer cette DPGF", exact: true })).toBeVisible();
   await expect(drawer.getByRole("row", { name: /Confidence-format.txt/ })).toContainText("À vérifier");
-  await expect(drawer.getByRole("row", { name: /Confidence-humain.txt/ })).toContainText("Validé");
+  const manualRow = drawer.getByRole("row", { name: /Confidence-humain.txt/ });
+  await expect(manualRow).toContainText("Classé à la main");
+  await expect(manualRow).toContainText("Non analysée");
   await page.app.screenshot("confidence-drawer-desktop");
   const validated = drawer.getByRole("button", { name: /^Validés/ });
   await expect(validated).toContainText("1");
@@ -198,7 +200,7 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
     .eq("id", documents[0].id).single();
   expect(stored.data).toEqual({ document_kind: "cctp", classification_source: "manual", classified_by: userId, confidence: 1 });
   await drawer.getByRole("button", { name: /^Validés/ }).click();
-  await expect(aiRow.getByText("Validé", { exact: true })).toBeVisible();
+  await expect(aiRow.getByText("Classé à la main", { exact: true })).toBeVisible();
   await expect(aiRow.getByText("99 %", { exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: /^Validés/ })).toContainText("2");
   await drawer.getByRole("button", { name: "Fermer", exact: true }).click();
@@ -214,7 +216,7 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
     .eq("id", documents[1].id).single();
   expect(beforeConfirmation.data).toEqual({ document_kind: "cctp", classification_source: "heuristic" });
   await inlineRow.getByRole("button", { name: `Valider la classification de ${documents[1].name}`, exact: true }).click();
-  await expect(inlineRow.getByText("Validé", { exact: true })).toBeVisible();
+  await expect(inlineRow.getByText("Classé à la main", { exact: true })).toBeVisible();
   await expect(inlineCategory).toHaveValue("annexes");
   const savedInline = await client.from("affaire_intake_documents")
     .select("document_kind,classification_source,classified_by,confidence,storage_path,file_name,size_bytes,extracted_metadata")
@@ -222,9 +224,24 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   expect(savedInline.data).toEqual({ ...original.data, document_kind: "annexes", classification_source: "manual", classified_by: userId, confidence: 1 });
   await page.reload();
   await expect(inlineCategory).toHaveValue("annexes");
-  await expect(inlineRow.getByText("Validé", { exact: true })).toBeVisible();
+  await expect(inlineRow.getByText("Classé à la main", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Documents du dossier", exact: true })).not.toBeVisible();
+  await expect(inlineRow).toContainText("Non analysée");
   await page.app.screenshot("inline-classification-saved-desktop");
+  async function changeRequest(name: string, action: string) {
+    await received.getByRole("button", { name: "Actions pour " + name, exact: true }).click();
+    await page.getByRole("menuitem", { name: action, exact: true }).click();
+  }
+  await changeRequest(documents[1].name, "Définir comme document principal de la demande client");
+  await expect(inlineRow).toContainText("Demande principale");
+  await page.reload();
+  await expect(inlineRow).toContainText("Demande principale");
+  await expect(inlineRow).toContainText("Non analysée");
+  await changeRequest(documents[0].name, "Remplacer le document principal de la demande client");
+  await expect(inlineAiRow).toContainText("Demande principale");
+  await expect(received.getByText(/Demande principale/)).toHaveCount(1);
+  await changeRequest(documents[0].name, "Retirer le rôle de document principal");
+  await expect(received.getByText(/Demande principale/)).toHaveCount(0);
   await expect(splitGrip).toBeVisible();
   await page.browser.setViewport({ width: 390, height: 844 });
   await expect(splitGrip).toHaveCount(0);
