@@ -1,7 +1,7 @@
 import "server-only";
 
 import { normalizeIntakeTranscription, type IntakeTranscription } from "@/lib/affaires/intake-transcription";
-import { inferAffaireIntakeMimeType } from "@/lib/affaires/intake";
+import { intakeReadingMimeType } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { canTranscribeIntakeDocument, isIntakeRetryReadingRunning } from "@/lib/affaires/intake-transcription-server";
 import { isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
@@ -29,7 +29,7 @@ export async function readAffaireDocumentTranscription(projectId: string, docume
   if (error) throw internalError("Impossible de charger la transcription.", error);
   if (data) return { transcription: normalizeIntakeTranscription(data), pending: isIntakeRetryReadingRunning(document.id) };
   // Only an instance that reads on the ChatGPT plan reads images and PDFs: elsewhere nothing will follow.
-  const mimeType = document.mime_type ?? inferAffaireIntakeMimeType(document.file_name) ?? "";
+  const mimeType = intakeReadingMimeType(document);
   if (!isLocalChatGptEnabled() || !canTranscribeIntakeDocument(mimeType)) return { transcription: null, pending: false };
   if (isIntakeRetryReadingRunning(document.id)) return { transcription: null, pending: true };
   const { data: upload, error: uploadError } = await context.supabase.from("affaire_intake_uploads").select("status,launch_read_scans")

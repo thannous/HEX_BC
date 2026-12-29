@@ -8,6 +8,7 @@ import {
   isAffaireIntakeAnalysisStale,
   isAffaireIntakeReanalysisPending,
   isAffaireIntakeCadDocument,
+  isIntakeEmail,
 } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 
@@ -36,6 +37,7 @@ export function isConsultationRule(doc: DossierDocument) {
 }
 
 export function categoryFromName(fileName: string): DossierCategory | undefined {
+  if (isIntakeEmail(fileName)) return "emails";
   const name = fileName.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ");
   const matches = ([
     ["reglement", /\b(?:rc|reglement (?:de (?:la )?)?consultation)\b/],
@@ -125,7 +127,8 @@ export function hasPreviousDossierDocumentAnalysis(document: DossierDocument): b
 
 export function dossierPreviewFormat(
   document: DossierDocument,
-): "pdf" | "image" | "text" | null {
+): "pdf" | "image" | "text" | "email" | null {
+  if (isIntakeEmail(document.fileName, document.mimeType)) return "email";
   if (isAffaireIntakeCadDocument(document.fileName)) return null;
   const mime = document.mimeType?.split(";")[0].toLowerCase();
   if (

@@ -1,3 +1,4 @@
+import { mailFindingsSchema } from "./intake-mail.ts";
 import { BRIEF_POINT_MAX_LENGTH } from "./brief-limits.ts";
 import { decisionReviewSchema } from "./brief-decisions.ts";
 import { scopeInstructionSchema } from "./scope-instruction.ts";
@@ -247,6 +248,7 @@ export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchem
   })).optional(),
   drawingView: drawingViewSchema.optional(),
   drawingPartial: z.boolean().optional(),
+  mailFindings: mailFindingsSchema.optional(),
   presentation: z.strictObject({
     count: z.int().positive(),
     slides: z.array(z.strictObject({
@@ -732,6 +734,16 @@ export function isAffaireIntakeAnalysisStale(document: { classificationStatus?: 
     && updated < Date.now() - AFFAIRE_INTAKE_ANALYSIS_STALE_MS;
 }
 
+export function isIntakeEmail(fileName: string, mimeType?: string | null) {
+  return mimeType?.split(";")[0].trim().toLowerCase() === "message/rfc822" || getAffaireIntakeFileExtension(fileName) === "eml";
+}
+
+/** Old uploads may carry a browser-supplied image type. Never send a mail to OCR. */
+export function intakeReadingMimeType(document: { file_name: string; mime_type: string | null }) {
+  return isIntakeEmail(document.file_name, document.mime_type) ? "message/rfc822"
+    : document.mime_type ?? inferAffaireIntakeMimeType(document.file_name) ?? "application/octet-stream";
+}
+
 export function getHeuristicAffaireDocumentClassification(input: {
   fileName: string;
   mimeType?: string | null;
@@ -751,10 +763,7 @@ export function getHeuristicAffaireDocumentClassification(input: {
   const normalizedName = input.fileName.trim().toLowerCase()
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[_\u2010-\u2015-]+/g, " ");
 
-  if (
-    (input.mimeType?.trim().toLowerCase() ?? "") === "message/rfc822" ||
-    extension === "eml"
-  ) {
+  if (isIntakeEmail(input.fileName, input.mimeType)) {
     return {
       documentKind: "emails",
       confidence: 0.99,

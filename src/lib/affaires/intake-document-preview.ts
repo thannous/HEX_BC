@@ -1,7 +1,9 @@
 import "server-only";
+import { MAIL_LIMIT, MAIL_TOO_LARGE } from "@/lib/email/message";
 
 import {
   AFFAIRE_INTAKE_BUCKET,
+  isIntakeEmail,
   inferAffaireIntakeMimeType,
 } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
@@ -16,6 +18,7 @@ import {
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const INLINE_TYPES = new Set([
+  "message/rfc822",
   "application/pdf",
   "image/png",
   "image/jpeg",
@@ -53,7 +56,9 @@ export async function readAffaireDocumentSource(
   const storedType = data.mime_type?.split(";")[0].trim().toLowerCase();
   // A piece stored without a type is known by its name, as the assistant's
   // reader knows it: a PDF it cites must open at the cited page.
-  const mimeType =
+  const email = isIntakeEmail(data.file_name, storedType);
+  if (email && !download && data.size_bytes > MAIL_LIMIT) throw badRequest(MAIL_TOO_LARGE);
+  const mimeType = email ? "message/rfc822" :
     storedType && storedType !== "application/octet-stream"
       ? storedType
       : (inferAffaireIntakeMimeType(data.file_name) ??
@@ -88,6 +93,7 @@ export async function readAffaireDocumentSource(
     }
   }
   const byteLength = content instanceof Blob ? content.size : content.byteLength;
+  if (email && !download && byteLength > MAIL_LIMIT) throw badRequest(MAIL_TOO_LARGE);
   if (!byteLength || byteLength > MAX_BYTES)
     throw badRequest("Le document est vide ou dépasse la taille autorisée.");
   return {

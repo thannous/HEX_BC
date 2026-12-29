@@ -116,6 +116,7 @@
     "clsx": "^2.1.1",
     "dxf-writer": "1.18.4",
     "exceljs": "^4.4.0",
+    "htmlparser2": "8.0.2",
     "jose": "6.3.1",
     "libheif-js": "1.23.7",
     "lucide-react": "^1.94.0",

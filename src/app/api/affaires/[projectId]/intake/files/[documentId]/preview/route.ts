@@ -62,7 +62,7 @@ export async function GET(
       headers: {
         "Content-Type": document.mimeType,
         "Content-Length": String(document.byteLength),
-        "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${filename}"; filename*=UTF-8''${encoded}`,
+        "Content-Disposition": `${download || document.mimeType === "message/rfc822" ? "attachment" : "inline"}; filename="${filename}"; filename*=UTF-8''${encoded}`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
         "Cross-Origin-Resource-Policy": "same-origin",

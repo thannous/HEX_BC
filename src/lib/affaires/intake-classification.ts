@@ -1,3 +1,5 @@
+import { MailReadError } from "@/lib/email/message";
+import { mailFindings, mailFindingsSchema } from "./intake-mail";
 import { IntakeAiBudgetStopped, IntakeAiLedgerError, intakeMayUsePlanWithoutBatch, type IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
 import { INTAKE_PROFILE_KEY_ERROR, INTAKE_PROFILE_KEY_NEEDS_LAUNCH, type IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
@@ -17,6 +19,7 @@ import { classifyAutonomousAffaireDocument, isIntakeDecisionsSelected } from "@/
 import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import {
   isAffaireIntakeCadDocument,
+  isIntakeEmail,
   LEGACY_PPT_NOTICE,
   powerPointFormat,
   affaireIntakeClassificationAiResultSchema,
@@ -60,8 +63,17 @@ type Classification = {
 
 export async function classifyAffaireIntakeDocument(input: ClassificationInput): Promise<Classification> {
   let cover: string | undefined;
-  const classified = await classifyDocument({ ...input, onPdfCover: text => { cover = text; } });
+  const email = isIntakeEmail(input.fileName, input.mimeType);
+  const classified = await classifyDocument({ ...input, mimeType: email ? "message/rfc822" : input.mimeType, onPdfCover: text => { cover = text; } });
   const { result } = classified;
+  if (email) {
+    // The carrier remains a mail even when its text mentions a drawing or an offer.
+    result.documentKind = "emails";
+    result.extractedMetadata.deadlineAt = null;
+    delete result.extractedMetadata.drawingNotes;
+    if (result.extractedMetadata.aiCategoryProposal) result.extractedMetadata.aiCategoryProposal.category = "emails";
+    return classified;
+  }
   const pdf = input.mimeType.split(";")[0].trim().toLowerCase() === "application/pdf";
   const weakFallback = classified.source === "heuristic" && result.documentKind === "annexes" && result.confidence < 0.5;
   const inspectViews = pdf && (result.documentKind === "plans" || weakFallback);
@@ -129,7 +141,8 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
     fileName: input.fileName,
     mimeType: input.mimeType,
   });
-  if (input.existingMetadata) heuristicResult.extractedMetadata = input.existingMetadata;
+  const email = isIntakeEmail(input.fileName, input.mimeType);
+  if (!email && input.existingMetadata) heuristicResult.extractedMetadata = input.existingMetadata;
   // A local title can correct a misleading filename. Never treat it as a confirmed classification.
   const hint = input.existingMetadata?.coverHint;
   if (hint && intakeCoverCategory(hint) !== heuristicResult.documentKind && input.mimeType === "application/pdf") {
@@ -153,11 +166,11 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
   try {
     if (format === "pptx") {
       filePayload = await buildClassificationFilePayload({ ...input, readScans: input.readScans !== false && input.ai?.source !== "rules_only" });
-    } else if (!isIntakeDecisionsSelected() || isWordFile(input.fileName, input.mimeType)) {
+    } else if (email || !isIntakeDecisionsSelected() || isWordFile(input.fileName, input.mimeType)) {
       filePayload = await buildClassificationFilePayload(input);
     }
   } catch (error) {
-    const known = error instanceof WordReadError || error instanceof PowerPointReadError;
+    const known = error instanceof MailReadError || error instanceof WordReadError || error instanceof PowerPointReadError;
     payloadFailure = { code: known ? error.code : "DOCUMENT_UNREADABLE",
       message: known ? error.message : "Le fichier est illisible, protégé ou dépasse les limites d’analyse. Réenregistrez-le puis relancez.", scope: "document" };
     console.error("Failed to build affaire intake classification payload", {
@@ -165,6 +178,11 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
     });
   }
 
+  const mailText = filePayload?.mailText;
+  if (mailText) {
+    heuristicResult.extractedMetadata.mailFindings = mailFindings(mailText);
+    heuristicResult.issues = filePayload?.issues ?? [];
+  }
   const deck = filePayload?.deck;
   if (deck) {
     // Replace any earlier reading (including observations from another Drive revision).
@@ -187,7 +205,7 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
       : { ...classified, analysisFailure: classified.analysisFailure ?? { code: "AI_UNAVAILABLE", message: classified.result.issues.find(issue => issue.startsWith("Analyse IA :")) ?? "Le fournisseur IA n’a pas pu analyser cette pièce.", scope: "provider" } };
   }
 
-  if (input.ai?.source === "rules_only" && !(format && payloadFailure)) return { result: heuristicResult, source: "heuristic" };
+  if (input.ai?.source === "rules_only" && !((format || email) && payloadFailure)) return { result: heuristicResult, source: "heuristic" };
 
   if (!filePayload) {
     return {
@@ -220,7 +238,8 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
         fileName: input.fileName,
         mimeType: input.mimeType,
       }),
-      schema: affaireIntakeClassificationAiResultSchema,
+      schema: mailText ? affaireIntakeClassificationAiResultSchema.extend({ mailFindings: mailFindingsSchema })
+        : affaireIntakeClassificationAiResultSchema,
       files: [{ mimeType: filePayload.mimeType, data: filePayload.data }, ...(deck?.images ?? [])],
       beforeSend: input.beforeProviderCall,
       context: { promptVersion: AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION },
@@ -231,6 +250,12 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
       aiResult: answer.data,
       heuristicResult,
     });
+    if (mailText) {
+      const proposed = mailFindingsSchema.safeParse("mailFindings" in answer.data ? answer.data.mailFindings : []);
+      mergedResult.extractedMetadata.mailFindings = mailFindings(mailText, proposed.success ? proposed.data : []);
+      // Only metadata belongs to the persisted classification.
+      if ("mailFindings" in mergedResult) delete mergedResult.mailFindings;
+    }
     if (deck) {
       // Only accept references to slides actually included in this request.
       const notes = mergedResult.extractedMetadata.drawingNotes ?? [];

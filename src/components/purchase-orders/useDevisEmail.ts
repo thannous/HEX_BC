@@ -3,85 +3,8 @@
 import { useLayoutEffect, useState } from "react";
 import { useSWRConfig, type Cache } from "swr";
 
-type EmailAddress = {
-  name?: string | null;
-  address?: string | null;
-};
-
-type EmailPreview = {
-  subject: string;
-  from: string;
-  to: string;
-  date: string;
-  text: string;
-  html: string;
-  attachments: EmailAttachment[];
-};
-
-export type EmailAttachment = {
-  id: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  content: Uint8Array | null;
-};
-
-type ParsedEmailResponse = {
-  subject?: string | null;
-  from?: EmailAddress | EmailAddress[] | null;
-  to?: EmailAddress[] | null;
-  date?: string | null;
-  text?: string | null;
-  html?: string | null;
-  attachments?: Array<{
-    filename?: string | null;
-    mimeType?: string | null;
-    content?: unknown;
-    size?: number | null;
-  }> | null;
-};
-
-function formatEmailDate(value?: string | null) {
-  if (!value) return "";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "";
-  return new Intl.DateTimeFormat("fr-FR", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(parsed);
-}
-
-function formatAddress(address?: EmailAddress | null) {
-  if (!address) return "";
-  const name = address.name?.trim();
-  const email = address.address?.trim();
-  if (name && email) return `${name} <${email}>`;
-  return name || email || "";
-}
-
-function formatAddressList(value?: EmailAddress | EmailAddress[] | null) {
-  if (!value) return "";
-  const list = Array.isArray(value) ? value : [value];
-  return list.map(formatAddress).filter(Boolean).join(", ");
-}
-
-function toUint8Array(value: unknown): Uint8Array | null {
-  if (!value) return null;
-  if (value instanceof Uint8Array) return value;
-  if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  if (Array.isArray(value)) return new Uint8Array(value);
-  if (typeof value === "string") {
-    return new TextEncoder().encode(value);
-  }
-  return null;
-}
-
-export function attachmentBlob(bytes: Uint8Array, type: string) {
-  const view = bytes.buffer instanceof ArrayBuffer
-    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    : bytes.slice();
-  return new Blob([view], { type });
-}
+import { attachmentBlob, decodeEmail, type EmailAttachment, type EmailPreview } from "@/lib/email/message";
+export { attachmentBlob, type EmailAttachment };
 
 async function readMessage(downloadUrl: string, signal: AbortSignal) {
   // A mount that was already disposed need not issue any request.
@@ -95,34 +18,7 @@ async function readMessage(downloadUrl: string, signal: AbortSignal) {
 
   const buffer = await response.arrayBuffer();
   signal.throwIfAborted();
-  const { default: PostalMime } = await import("postal-mime");
-  signal.throwIfAborted();
-  const parser = new PostalMime();
-  const parsed = (await parser.parse(buffer)) as ParsedEmailResponse;
-
-  signal.throwIfAborted();
-  const attachments = (parsed.attachments ?? []).map((attachment, index) => {
-    const content = toUint8Array(attachment.content);
-    const size = attachment.size ?? content?.byteLength ?? 0;
-    const filename = attachment.filename?.trim() || `piece-jointe-${index + 1}`;
-    return {
-      id: `${index}-${filename}`,
-      filename,
-      mimeType: attachment.mimeType?.trim() || "application/octet-stream",
-      size,
-      content,
-    };
-  });
-
-  return {
-    subject: parsed.subject?.trim() || "(Sans objet)",
-    from: formatAddressList(parsed.from),
-    to: formatAddressList(parsed.to),
-    date: formatEmailDate(parsed.date ?? undefined),
-    text: parsed.text?.trim() || "",
-    html: parsed.html?.trim() || "",
-    attachments,
-  } satisfies EmailPreview;
+  return decodeEmail(buffer, "supplier");
 }
 
 type Reading = {

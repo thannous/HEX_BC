@@ -190,7 +190,7 @@ describe("the affaire's documents read by the assistant", () => {
       { id: "d-1", nom: "CCTP.pdf", type: "CCTP", principale: true, pages: null, lisible: true, taille_ko: 488 },
       { id: "d-3", nom: "DPGF.xlsx", type: "DPGF", principale: true, pages: null, lisible: false, taille_ko: 39 },
       { id: "d-2", nom: "Plan RDC.pdf", type: "Plans", principale: false, pages: null, lisible: true, taille_ko: 1953 },
-      { id: "d-4", nom: "Courrier.eml", type: "Emails / courriers", principale: false, pages: null, lisible: false, taille_ko: 3 },
+      { id: "d-4", nom: "Courrier.eml", type: "Emails / courriers", principale: false, pages: null, lisible: true, taille_ko: 3 },
     ] });
   });
 

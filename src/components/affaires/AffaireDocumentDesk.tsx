@@ -1058,6 +1058,9 @@ function DeskContents({
                 key={`${projectId}:${active.documentId}:${active.uploadStatus}:${active.isBeingDeleted}:${active.driveSource?.revision}:${active.driveSource?.connectionAvailable}`}
                 projectId={projectId}
                 document={active}
+                documents={documents}
+                pricingEditorId={workspace.pricingEditorId}
+                onPricingSaved={onReload}
                 importDpgf={canManage && active.driveSource?.connectionAvailable !== false && active.detectedCategory === "dpgf" &&
                   categoryFor(active) === "dpgf" && dossierDocumentClassificationState(active) === "valid"
                   ? { busy, open: () => onImportDpgf(active.documentId) } : undefined}

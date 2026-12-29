@@ -1,3 +1,4 @@
+import { inScope, policyOf } from "@/lib/auth/role-policy";
 import { INTAKE_AI_BUDGET_STOP, INTAKE_AI_LEGACY_BUDGET_STOP, INTAKE_AI_COST_ABOVE_HOLD } from "@/lib/affaires/intake-ai-settings";
 import { readLaunchConnection } from "@/lib/affaires/intake-payer-server";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
@@ -64,6 +65,7 @@ export type AffaireIntakeWorkspace = {
   launchConnectionUnavailable?: boolean;
   launchBudgetNotice?: string;
   canManageDocuments?: boolean;
+  pricingEditorId?: string;
   documents: Array<{
     documentId: string;
     fileName: string;
@@ -74,6 +76,7 @@ export type AffaireIntakeWorkspace = {
     historicalRetryAvailable?: boolean;
     driveSource?: DriveProvenance;
     sizeBytes?: number;
+    contentSha256?: string;
     detectedCategory: AffaireIntakeDocumentKind;
     classificationStatus?: AffaireIntakeClassificationStatus;
     classificationSource?: AffaireIntakeClassificationSource | null;
@@ -220,6 +223,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     ...(retryableIds.has(document.id) ? { historicalRetryAvailable: true } : {}),
     driveSource: document.drive_file_id ? driveProvenance({ ...document, drive_file_id: document.drive_file_id }) : undefined,
     sizeBytes: document.size_bytes,
+    ...(document.storage_path && document.content_sha256 && { contentSha256: document.content_sha256 }),
     detectedCategory: document.document_kind,
     classificationStatus: document.classification_status,
     classificationSource: document.classification_source,
@@ -265,6 +269,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
         (doc.analysis_completed_at || doc.classification_source === "manual" || doc.manually_overridden_at)))),
     analysisAvailability,
     canManageDocuments,
+    ...(context.tenantRole && inScope(policyOf(context)[context.tenantRole].edit, project.user_id === context.userId) && { pricingEditorId: context.userId }),
     documents: workspaceDocuments,
     missingPieces,
     readiness: buildStoredDocumentsReadiness(documents, missingPieces),

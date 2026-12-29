@@ -1,5 +1,7 @@
 "use client";
 
+import { decodeEmail, type EmailPreview } from "@/lib/email/message";
+import { IntakeEmailReading } from "./IntakeEmailReading";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { OfficeView } from "./DcePreviewContent";
 
@@ -111,6 +113,9 @@ export function IntakeDocumentPreview({
   preferDrawing,
   projectId,
   document,
+  documents,
+  pricingEditorId,
+  onPricingSaved,
   onQuoteCover,
   onReviewDriveVersion,
   onRelinkDrive,
@@ -120,6 +125,9 @@ export function IntakeDocumentPreview({
 }: {
   projectId: string;
   document: DossierDocument;
+  documents?: DossierDocument[];
+  pricingEditorId?: string;
+  onPricingSaved?: () => void;
   target?: { page: number };
   preferDrawing?: boolean;
   onQuoteCover?: () => void;
@@ -133,7 +141,7 @@ export function IntakeDocumentPreview({
   const [resource, setResource] = useState<{
     url: string;
     format: "pdf" | "image" | "text";
-  } | null>(null);
+  } | { format: "email"; mail: EmailPreview; url: string } | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -178,6 +186,13 @@ export function IntakeDocumentPreview({
           throw new Error(
             payload?.error?.message ?? "Impossible d'ouvrir ce document.",
           );
+        }
+        if (format === "email") {
+          const bytes = await response.arrayBuffer();
+          if (abort.signal.aborted) return;
+          const mail = await decodeEmail(bytes);
+          if (!abort.signal.aborted) setResource({ format, mail, url: endpoint });
+          return;
         }
         const blob = await response.blob();
         if (abort.signal.aborted) return;
@@ -251,6 +266,12 @@ export function IntakeDocumentPreview({
           <p>Ouverture du document…</p>
         </div>
       );
+    if (resource.format === "email") {
+      return large === expanded && resource.url === endpoint && format === "email" && (
+        <IntakeEmailReading key={endpoint + pricingEditorId} mail={resource.mail} document={document} documents={documents}
+          projectId={projectId} pricingEditorId={pricingEditorId} onPricingSaved={onPricingSaved} />
+      );
+    }
     if (resource.format === "pdf")
       return large === expanded && <IntakePdfPreview ref={pdfReader} url={resource.url} name={document.fileName} preferDrawing={preferDrawing} target={target} onQuoteCover={onQuoteCover}
         initialView={pdfView?.url === resource.url ? pdfView.view : undefined}
@@ -341,7 +362,7 @@ export function IntakeDocumentPreview({
           {!detached && document.uploadStatus === "uploaded" && !document.isBeingDeleted && (
             <a className="document-desk-button" href={`${endpoint}?download=1`}>
               <Download size={14} />
-              Télécharger
+              {format === "email" ? "Télécharger le courriel" : "Télécharger"}
             </a>
           )}
           {document.driveSource && (
