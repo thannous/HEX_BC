@@ -11,6 +11,7 @@ import { UserProvider, useUserContext, type UserProfile } from "@/lib/auth/user-
 import { createEmptyTakeoffPreparation, evaluateTakeoffPreparation, takeoffPreparationSchema, takeoffPreparationSourceSchema, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { buildDeducedTakeoffPreparation, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import { planLabel } from "./preparation-plan-list";
+import { pageType } from "./TakeoffViewReview";
 import type { TakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance";
 import type { RelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
 import { FIXTURE_KEY_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
@@ -109,8 +110,9 @@ let storedRevision: number | null;
 let storedConfirmedAt: string | null;
 let needsSave: boolean;
 let availableSources: TakeoffPreparation["sources"];
+let validatedPlanIds: string[] | undefined;
 function state() {
-  return { draft: structuredClone(stored), revision: storedRevision, availableSources, changedSourceIds: [], needsSave, confirmedAt: storedConfirmedAt, confirmedBy: storedConfirmedAt ? "user" : null, sourceFingerprint: "files-a", briefUpdatedAt: "2026-12-01T00:00:00Z", readiness: evaluateTakeoffPreparation(stored) };
+  return { draft: structuredClone(stored), revision: storedRevision, availableSources, validatedPlanIds, changedSourceIds: [], needsSave, confirmedAt: storedConfirmedAt, confirmedBy: storedConfirmedAt ? "user" : null, sourceFingerprint: "files-a", briefUpdatedAt: "2026-12-01T00:00:00Z", readiness: evaluateTakeoffPreparation(stored) };
 }
 
 /** What the server checks before sealing a page launch (preparation-server.ts, requireExplicitConfirmations). */
@@ -133,6 +135,7 @@ beforeEach(() => {
   storedConfirmedAt = null;
   needsSave = true;
   availableSources = [SOURCE];
+  validatedPlanIds = undefined;
   actions.chatGpt.mockResolvedValue(null);
   actions.load.mockImplementation(async () => success(state()));
   actions.save.mockImplementation(async ({ draft, expectedRevision }) => {
@@ -394,6 +397,73 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.click(toList());
     expect(reading(plan.document_name)).toHaveValue("reference");
     expect(reading(SECOND_PLAN.document_name)).toHaveValue("whole");
+  });
+
+  it("keeps confirmed categories, reference-only schematics and local corrections on reopening", async () => {
+    const plan = { ...SOURCE, document_name: "Atelier.pdf", drawing_view: { kind: "implantation" as const } };
+    const scheme = { ...SECOND_PLAN, document_name: "Principe.pdf", page_count: 3, pages: [],
+      drawing_view: { kind: "synoptique" as const, pages: [{ page: 1, kind: "synoptique" as const }] } };
+    stored.sources = [plan, scheme];
+    availableSources = stored.sources;
+    validatedPlanIds = stored.sources.map(s => s.document_id);
+    const open = () => render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    const view = open();
+    const user = userEvent.setup();
+    await steps();
+    expect(screen.queryByText("Type à valider")).toBeNull();
+    expect(screen.getAllByText("Type validé")).toHaveLength(2);
+    expect(reading(plan.document_name)).toHaveValue("whole");
+    expect(reading(scheme.document_name)).toHaveValue("reference");
+    await user.click(screen.getByRole("button", { name: /^Voir le plan Atelier/ }));
+    await user.click(screen.getByRole("button", { name: "Vérification" }));
+    expect(screen.queryByRole("button", { name: /^Valider le type/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Corriger le type/ }));
+    await user.selectOptions(screen.getByRole("combobox", { name: /^Type de plan/ }), "coupe");
+    await user.click(screen.getByRole("button", { name: "Valider" }));
+    await waitFor(() => expect(stored.sources[0].reviewed_views).toEqual([{ page: 1, kind: "coupe" }]));
+    view.unmount();
+    open();
+    await steps();
+    expect(reading(plan.document_name)).toHaveValue("reference");
+    expect(reading(scheme.document_name)).toHaveValue("reference");
+    expect(screen.queryByText("Type à valider")).toBeNull();
+    expect(stored.sources[0].drawing_view).toEqual(plan.drawing_view);
+    expect(stored.sources[1].reviewed_views).toBeUndefined();
+  });
+
+  it("only inherits an unambiguous type on the page concerned", () => {
+    const plan = { ...SOURCE, drawing_view: { kind: "implantation" as const } };
+    expect(pageType(plan, 1, undefined, false).saved).toBeUndefined();
+    expect(pageType(SOURCE, 1, undefined, true).saved).toBeUndefined();
+    expect(pageType({ ...plan, drawing_view: { kind: "autre" } }, 1, undefined, true).saved).toBeUndefined();
+    expect(pageType(plan, 1, { kind: "coupe", multiple: false, count: 1 }, true).saved).toBeUndefined();
+    const pages = [{ page: 1, kind: "coupe" as const }];
+    expect(pageType({ ...plan, drawing_view: { ...plan.drawing_view, pages } }, 1, undefined, true).saved).toBeUndefined();
+    const mixed = { ...plan, page_count: 2, drawing_view: { kind: "mixte" as const, pages } };
+    expect(pageType(mixed, 1, undefined, true).saved).toBe("coupe");
+    expect(pageType(mixed, 2, undefined, true).saved).toBeUndefined();
+    expect(pageType({ ...mixed, reviewed_views: [{ page: 1, kind: "detail" }] }, 1, undefined, true).saved).toBe("detail");
+  });
+
+  it("reviews only the unresolved page of a mixed PDF even before the page count is sealed", async () => {
+    const mixed = { ...SOURCE, document_name: "Atelier.pdf", page_count: null, pages: [],
+      drawing_view: { kind: "mixte" as const, pages: [{ page: 1, kind: "implantation" as const }, { page: 2, kind: "coupe" as const }] } };
+    const pending = { ...SECOND_PLAN, document_name: "Annexe.pdf", page_count: null, pages: [],
+      drawing_view: { kind: "mixte" as const, pages: [{ page: 1, kind: "implantation" as const }, { page: 2, kind: "autre" as const }] } };
+    stored.sources = [mixed, pending];
+    availableSources = stored.sources;
+    validatedPlanIds = stored.sources.map(s => s.document_id);
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    const user = userEvent.setup();
+    await steps();
+    expect(screen.getByText("Type validé")).toBeVisible();
+    expect(screen.getByText("Type à valider")).toBeVisible();
+    expect(screen.queryByText("0 vérifié")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Vérifier 1 plan" }));
+    const review = within(await screen.findByRole("dialog"));
+    expect(review.getByLabelText("Plan").querySelectorAll("option")).toHaveLength(1);
+    expect(reviewPage()).toHaveValue("2");
+    expect(pageType({ ...mixed, drawing_view: { kind: "mixte" } }, 1, undefined, true).saved).toBeUndefined();
   });
 
   it("proposes the plan type, leaves the dossier intact and applies a correction to just the reviewed page", async () => {

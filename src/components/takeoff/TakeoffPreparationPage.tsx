@@ -23,7 +23,7 @@ import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPre
 import { confirmPreparation, isPreparationConfirmed, TakeoffPreparationRecap, type RecapRows, type RecapTarget } from "@/components/takeoff/TakeoffPreparationRecap";
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
 import { drawingPurpose } from "@/lib/takeoff/drawing-view";
-import { viewKey, type ViewIssue, type PageHint } from "./TakeoffViewReview";
+import { reviewPageExtent, viewKey, type ViewIssue, type PageHint } from "./TakeoffViewReview";
 import { scaleBook, preparationBookSchema, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { MAX_TAKEOFF_PLAN_AREAS, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { canOutlinePage, measurementPages } from "@/lib/takeoff/scope-restrictions";
@@ -142,6 +142,7 @@ export type TakeoffPreparationPageProps = {
   draft: TakeoffPreparation;
   sources: PreparationSourceOption[];
   availableSources: PreparationSourceOption[];
+  validatedPlanIds?: readonly string[];
   onChange: (draft: TakeoffPreparation) => void;
   locked: boolean;
   orderedQuestionIds: string[];
@@ -226,7 +227,7 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
 
 /** Each editor stays mounted as the steps and the recap share the same fields. */
 export function TakeoffPreparationPage({
-  projectId, draft, sources, availableSources, onChange, locked, orderedQuestionIds, saveState, savedAreas = [], unsaved = false,
+  projectId, draft, sources, availableSources, validatedPlanIds, onChange, locked, orderedQuestionIds, saveState, savedAreas = [], unsaved = false,
   onSaveNow, direct, briefPlans, documentControls, planChoice, blockers, extraMissing, pageEntries, onPageEntry, launchDisabled, paymentReady, ceilingConfirmation, plansNotices,
   documentFraming, assistance, profiles, triage, triageDisabled, aiSettings, newAnalysis, beforeLaunch, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
 }: TakeoffPreparationPageProps) {
@@ -394,7 +395,7 @@ export function TakeoffPreparationPage({
       const hint = hints.get(key);
       const mixed = drawingPurpose(plan, page) === "mixte" && (plan.reviewed_views?.some(p => p.page === page)
         || plan.drawing_view?.pages?.some(p => p.page === page && p.kind === "mixte")
-        || (plan.sealed_page_count ?? plan.page_count) === 1);
+        || reviewPageExtent(plan, hints) === 1);
       const reason = sheet ? "La version des cadres a changé" : scaleKeys.has(key) || hint?.multiple ? "Plusieurs échelles repérées"
         : mixed ? "Plusieurs vues à distinguer" : null;
       if (reason) pending.push({ page, reason });
@@ -622,6 +623,7 @@ export function TakeoffPreparationPage({
         {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
         {edits(<PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />)}
         {draft.sources.length > 0 ? <TakeoffPreparationSourcesTable projectId={projectId} draft={draft} onChange={onChange} availableSources={availableSources}
+          validatedPlanIds={validatedPlanIds}
           hints={hints} onPreview={(key, hint) => setHints(prev => new Map(prev).set(key, hint))}
           calibration={pointedScale} replacesCalibration={replacesCalibration} onRemoveViews={removeViews}
           reviewPages={reviewPages} onReview={(id, hash, sheet) => retainViews(id, hash, sheet, true)}

@@ -2,12 +2,14 @@ import "server-only";
 
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { canAccessAffaire, readAffaireRow } from "@/lib/affaires/access-server";
+import { isAffaireIntakeReanalysisPending } from "@/lib/affaires/intake";
+import { isSameIntakePlanGeneration } from "@/lib/affaires/intake-plan-sync";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
-import { toPreparationPlanSource, toPreparationIntakeSource, type PreparationPlanFile, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
+import { toPreparationPlanSource, toPreparationIntakeSource, type PreparationPlanFile } from "@/lib/takeoff/preparation-sources";
 import type { Json } from "@/types/database";
 
 type Context = AuthenticatedTenantContext;
@@ -65,7 +67,12 @@ export type PreparationDocumentRow = { size_bytes: number; upload_id: string | n
  * The dossier's pieces as a preparation names them, with what each document's row records of its stored file: what
  * the sealing of a preparation checks before any download.
  */
-export type PreparationSourceRows = { sources: TakeoffPreparationSource[]; documents: ReadonlyMap<string, PreparationDocumentRow>; intakeByPlan?: ReadonlyMap<string, string> };
+export type PreparationSourceRows = {
+  sources: TakeoffPreparationSource[];
+  documents: ReadonlyMap<string, PreparationDocumentRow>;
+  intakeByPlan?: ReadonlyMap<string, string>;
+  validatedPlanIds?: string[];
+};
 
 export async function readPreparationSources(context: ReadContext, projectId: string): Promise<TakeoffPreparationSource[]> {
   return (await readPreparationSourceRows(context, projectId)).sources;
@@ -95,30 +102,39 @@ export async function readPreparationPlanFiles(context: ReadContext, projectId: 
 
 export async function readPreparationIntakeDocuments(context: ReadContext, projectId: string) {
   const intake = await readAllRows(() => context.supabase.from("affaire_intake_documents")
-    .select("id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,revision:extracted_metadata->revision,drawing_view:extracted_metadata->drawingView", { count: "exact" })
+    .select("id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,revision:extracted_metadata->revision,drawing_view:extracted_metadata->drawingView,classification_status,classification_source,manually_overridden_at,issues,classified_at,plan_copy_generation,source_provider,drive_file_id", { count: "exact" })
     .eq("tenant_id", context.tenantId).eq("project_id", projectId)
     .eq("upload_status", "uploaded").is("deleted_at", null).is("deletion_token", null)
     .order("id").abortSignal(new AbortController().signal));
   if (intake.error) throw mapSupabaseError(intake.error, "Impossible de charger les pièces de référence du métré.");
-  return (intake.data as PreparationIntakeDocument[] ?? []);
+  return intake.data ?? [];
 }
 
 export async function readPreparationSourceRows(context: ReadContext, projectId: string): Promise<PreparationSourceRows> {
   const plans = await readPreparationPlanFiles(context, projectId);
   const rows = await readPreparationIntakeDocuments(context, projectId);
   const drawings = new Map(rows.filter(doc => doc.document_kind === "plans").map(doc => [doc.id, doc]));
+  // Confirming the proposed category leaves drawingView.manual unset. Keep this
+  // evidence outside the draft, bound to the current working copy only.
+  const validatedPlanIds: string[] = [];
+  const intakeByPlan = new Map<string, string>();
+  const planSources = plans.map(file => {
+    const id = file.metadata?.intake_document_id;
+    const piece = typeof id === "string" ? drawings.get(id) : undefined;
+    if (piece) intakeByPlan.set(file.id, piece.id);
+    if (piece?.classification_status === "classified" && (piece.classification_source === "manual" || piece.manually_overridden_at)
+      && !isAffaireIntakeReanalysisPending(piece) && file.metadata?.source === "affaire-intake"
+      && !file.metadata.intake_cleanup_pending && isSameIntakePlanGeneration({ metadata: file.metadata }, piece)) {
+      validatedPlanIds.push(file.id);
+    }
+    return toPreparationPlanSource({ ...file, drawingView: piece?.drawing_view });
+  });
   const documents = rows.filter(doc => doc.document_kind !== "plans")
     .filter((document) => document.document_kind === "dpgf" || document.document_kind === "cctp" || (Boolean(document.storage_path) && document.document_kind !== "plan"));
   return {
-    intakeByPlan: new Map(plans.flatMap(file => {
-      const id = file.metadata?.intake_document_id;
-      return typeof id === "string" && drawings.has(id) ? [[file.id, id] as const] : [];
-    })),
-    sources: [...plans.map(file => {
-      const id = file.metadata?.intake_document_id;
-      const piece = typeof id === "string" ? drawings.get(id) : undefined;
-      return toPreparationPlanSource({ ...file, drawingView: piece?.drawing_view });
-    }), ...documents.map(toPreparationIntakeSource)],
+    validatedPlanIds,
+    intakeByPlan,
+    sources: [...planSources, ...documents.map(toPreparationIntakeSource)],
     documents: new Map(documents.map((document) => [document.id, { size_bytes: document.size_bytes, upload_id: document.upload_id ?? null }])),
   };
 }

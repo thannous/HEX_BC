@@ -83,7 +83,7 @@ type IntakePlanFileMetadata = {
   intake_generation: string | null;
   [PLAN_FILE_ORIGINAL_NAME_KEY]?: string;
 };
-function isDrivePlanSource(document: SyncDocument) {
+function isDrivePlanSource(document: Pick<SyncDocument, "source_provider" | "storage_path" | "drive_file_id">) {
   return document.source_provider === "google_drive" && !document.storage_path && Boolean(document.drive_file_id);
 }
 
@@ -122,7 +122,8 @@ function toIntakeDocumentId(planFile: PlanFileRow) {
  * Whether a working copy holds its dossier piece's current generation: its generation marker, or, for a copy made before
  * generations were recorded, the classification it was made from (also what an analysis's « Dossier modifié » compares).
  */
-export function isSameIntakePlanGeneration(file: Pick<PlanFileRow, "metadata">, document: SyncDocument) {
+export function isSameIntakePlanGeneration(file: Pick<PlanFileRow, "metadata">,
+  document: Pick<SyncDocument, "storage_path" | "source_provider" | "drive_file_id" | "plan_copy_generation" | "classified_at">) {
   if (file.metadata.intake_storage_path !== document.storage_path) return false;
   if (isDrivePlanSource(document) && file.metadata.intake_drive_file_id !== document.drive_file_id) return false;
   // Older copies predate the generation marker; keep them until a cleanup has

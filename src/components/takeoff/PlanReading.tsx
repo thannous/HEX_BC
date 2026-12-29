@@ -38,6 +38,7 @@ export function ControlStatus({ row }: { row: PlanRow }) {
   if (!row.checked) return <span className="text-muted-foreground">Ignoré</span>;
   if (row.issue) return <span className="text-warning"><CircleAlert />{row.issue.label}</span>;
   return row.verified ? <span className="text-success"><CircleCheck />Vérifié</span>
+    : row.typeValidated ? <span className="text-muted-foreground"><CircleCheck />Type validé</span>
     : <span className="text-muted-foreground"><CircleDashed />Non revu</span>;
 }
 
@@ -66,6 +67,7 @@ export function PlanChecks({ row, page, props, count, onDirty }: {
   const views = planViews(plan);
   return <>
     {row.checked && row.editable && <PlanTypeChoice onDirty={onDirty} key={viewKey(plan, page)} plan={plan} page={page} disabled={row.disabled}
+      dossierValidated={row.dossierValidated} extent={count ?? row.extent}
       hasMeasurement={Boolean(draft.scope.plan_areas?.some(a => a.document_id === id && a.page === page)
         || plan.view_scales?.sheets.some(s => s.page === page) || props.replacesCalibration(id, page))}
       hint={props.hints.get(viewKey(plan, page))} onAccept={entry => {
