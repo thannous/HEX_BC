@@ -1,0 +1,85 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { ProfileExport } from "@/app/dashboard/profile/ProfileExport";
+import { downloadBlob } from "@/lib/browser-download";
+
+vi.mock("@/lib/browser-download", () => ({ downloadBlob: vi.fn() }));
+
+const owner = { tenantId: "company", role: "engineer", userId: "person", takeoffEnabled: true } as const;
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+it("keeps changes local, distinguishes partial groups and allows an empty selection", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const user = userEvent.setup();
+  render(<ProfileExport {...owner} />);
+  expect(screen.getByRole("button", { name: "Métier + devis" })).toHaveAttribute("aria-pressed", "true");
+  await user.click(screen.getByRole("button", { name: "Tout" }));
+  expect(screen.getByText("12 rubriques")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Métier" }));
+  const edit = screen.getByRole("button", { name: "Personnaliser Bibliothèque métier" });
+  await user.click(edit);
+  await user.click(screen.getByRole("checkbox", { name: "Articles" }));
+  await user.click(screen.getByRole("button", { name: "Annuler" }));
+  expect(screen.getByText("3 rubriques")).toBeVisible();
+  await user.click(edit);
+  await user.click(screen.getByRole("checkbox", { name: "Tarifs fournisseurs" }));
+  await user.click(screen.getByRole("button", { name: "Confirmer" }));
+  const checkbox = screen.getByRole("checkbox", { name: "Bibliothèque métier" });
+  expect(checkbox).toBePartiallyChecked();
+  await user.click(checkbox);
+  expect(checkbox).toBeChecked();
+  await user.click(checkbox);
+  expect(screen.getByRole("button", { name: "Télécharger le ZIP" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Voir les fichiers" })).toBeDisabled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("lists and previews real file names before requesting the selected ZIP", async () => {
+  const file = { name: "Bibliotheque/Articles.xlsx", detail: "Références" };
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ files: [file, { name: "Inventaire.txt", detail: "Contenu" }], notes: [], quotes: [] }))
+    .mockResolvedValueOnce(Response.json({ sheets: [{ name: "Articles", rows: [["Tube démo"]] }] }))
+    .mockResolvedValueOnce(new Response("zip", { headers: {
+      "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="MergeOne-2026-03-26.zip"',
+    } }));
+  vi.stubGlobal("fetch", fetch);
+  const user = userEvent.setup();
+  render(<ProfileExport {...owner} />);
+  await user.click(screen.getByRole("button", { name: "Métier" }));
+  await user.click(screen.getByRole("button", { name: "Voir les fichiers" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await user.click(dialog.getByRole("button", { name: /Articles.xlsx/ }));
+  expect(await dialog.findByText("Tube démo")).toBeVisible();
+  await user.click(dialog.getByRole("button", { name: "Retour aux fichiers" }));
+  await user.click(dialog.getByRole("button", { name: "Télécharger le ZIP" }));
+  await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.anything(), "MergeOne-2026-03-26.zip"));
+  const requests = fetch.mock.calls.map(([, options]) => JSON.parse(options.body));
+  expect(requests.map(r => r.mode)).toEqual(["inventory", "preview", "archive"]);
+  expect(requests[1].file).toBe(file.name);
+  expect(requests[2]).toMatchObject({ items: ["articles", "assemblies", "prices"], userId: "person", tenantId: "company" });
+});
+
+it("does not offer restricted sections and discards a late download on a profile change", async () => {
+  let complete!: (response: Response) => void;
+  const fetch = vi.fn().mockReturnValue(new Promise<Response>(resolve => { complete = resolve; }));
+  vi.stubGlobal("fetch", fetch);
+  const user = userEvent.setup();
+  const view = render(<ProfileExport key="first" {...owner} />);
+  await user.click(screen.getByRole("button", { name: "Télécharger le ZIP" }));
+  view.rerender(<ProfileExport key="next" {...owner} role="viewer" takeoffEnabled={false} />);
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  complete(new Response("zip", { headers: { "Content-Type": "application/zip" } }));
+  expect(screen.queryByRole("button", { name: "Métier + devis" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "Devis et affaires" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: /Personnaliser Modèles/ }));
+  expect(screen.queryByRole("checkbox", { name: "Gabarits de postes" })).toBeNull();
+  expect(downloadBlob).not.toHaveBeenCalled();
+});

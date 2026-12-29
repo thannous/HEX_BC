@@ -185,6 +185,14 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     await screen.getByRole("textbox", "Fonction", { exact: true }).fill(fields.job_title);
     await screen.getByRole("textbox", "Téléphone", { exact: true }).fill(fields.phone);
     await screen.getByRole("textbox", "E-mail professionnel", { exact: true }).fill(fields.work_email);
+    // The export block lives outside the profile form. Keep this edit while narrowing the library.
+    await screen.getByRole("button", "Métier", { exact: true }).tap();
+    await screen.getByRole("button", "Personnaliser Bibliothèque métier", { exact: true }).tap();
+    await screen.getByRole("checkbox", "Tarifs fournisseurs", { exact: true }).tap();
+    await screen.getByRole("button", "Confirmer", { exact: true }).tap();
+    await expect(screen.getByText("2 rubriques", { exact: true })).toBeVisible();
+    await screen.getByRole("button", "Réduire le bloc d’export", { exact: true }).tap();
+    await expect(screen.getByRole("textbox", "Nom complet", { exact: false })).toHaveValue(fields.full_name);
     await screen.getByText("Aperçu sur les bons de commande", { exact: true }).click();
     const preview = screen.getByRole("region", "Aperçu sur les bons de commande", { exact: true });
     for (const value of Object.values(fields)) await expect(preview.getByText(value, { exact: true })).toBeVisible();
