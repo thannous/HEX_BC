@@ -79,6 +79,11 @@ export type Batch = z.infer<typeof batchSchema>;
 export type Recipient = z.infer<typeof recipientSchema>;
 type DraftLine = Batch["lines"][number];
 
+export function hasSupplierReply(recipient: Recipient) {
+  return !!recipient.quoteFiles?.length || recipient.articles.some(a => a.price.trim() || a.delay?.trim()) ||
+    !!(recipient.date || recipient.reference || recipient.conditions || recipient.validUntil);
+}
+
 export function manualNeed(entry: Workspace["manual"][number]): Need {
   return { ...entry, kind: "Hors catalogue", measured: null, estimate: null, proposed: entry.quantity,
     lines: [], measures: [], issue: "", state: "missing", details: "" };
