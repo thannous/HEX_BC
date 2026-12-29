@@ -150,7 +150,8 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
           ) : (
             <div className="flex flex-col gap-2">
               {/* Beside a ratio offered, whose line says where it comes from, the reason would only say it again. */}
-              <p className="text-sm" data-testid="mesures-main-echelle">{offersScale && hand.cartoucheScales.length ? "Sans échelle"
+              <p className="text-sm" data-testid="mesures-main-echelle">{offersScale && hand.cartoucheScales.length
+                ? hand.scaleBasis?.printed.cotes.length ? "Échelle à appliquer" : "Sans échelle"
                 : <UiText value="Sans échelle : {reason}" values={{ reason: uiText(offer.reason) }} />}</p>
               {offersScale ? <HandScaleChoice hand={hand} point /> : null}
             </div>

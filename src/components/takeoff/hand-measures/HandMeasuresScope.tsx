@@ -445,11 +445,13 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const basisSize = pageView ? size : probeHere?.value?.size ?? null;
   const frozen = Boolean(view && (view.sentItemIds.includes(itemId) || view.edit.reason === "sent"));
   const scaleFrozen = Boolean(view && pageScaleFrozen(pageView, view.sentItemIds));
-  const readOnly = !view ? null : frozen ? SAY.frozen : view.edit.allowed ? null
+  const displayOnly = Boolean(pickOnly && planAreas?.length);
+  const readOnly = !view ? null : frozen ? SAY.frozen : displayOnly ? "Ouvrez un poste à mesurer pour modifier l’échelle de ce plan cadré."
+    : view.edit.allowed ? null
     : view.edit.reason ? PLAN_TRACE_READ_ONLY_LABELS[view.edit.reason] : null;
   const pointingBlocked = !shownFrame ? null : pageView && !sameCountPage(pageView.size, shownFrame.size) ? SAY.pageChanged
     : !pageView && !shownFrame.geometry ? SAY.noGeometry : null;
-  const canEdit = status === "ready" && Boolean(view?.edit.allowed) && !frozen && !pointingBlocked && shownFrame !== null;
+  const canEdit = status === "ready" && Boolean(view?.edit.allowed) && !displayOnly && !frozen && !pointingBlocked && shownFrame !== null;
   // Known on a registered page or one its probe read; unknown while the probe reads, or where it could not.
   const offerSize = basisSize ?? size;
   const registered = pageView !== null || probeHere?.value != null;

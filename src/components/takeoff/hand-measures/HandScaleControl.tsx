@@ -12,6 +12,7 @@ import { allowsPageRatio, reviewPageScale, reviewViews, type ScaleReview } from 
 import { formatSheetScaleDenominator, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
 import { cn } from "@/lib/utils";
 
+import { ScaleReplacementWarning } from "./HandScaleParts";
 import { useHandMeasuresScope, type HandMeasuresContextValue } from "./handMeasuresContext";
 
 const labels = {
@@ -38,9 +39,9 @@ function Proof({ review }: { review: ScaleReview }) {
   return <>
     {review.note && <p className="text-sm">{review.note}</p>}
     {cote && <p className="text-sm">
-      {review.state === "verified" ? "Vérification automatique" : "Contrôle du plan"} sur le repère « {cote.text} ».
-      {" "}{decimal.format(cote.measured_m)} m mesurés pour {decimal.format(cote.value_m)} m indiqués.
-      {" "}Concordance minimale de {decimal.format(agreement.percent)} %.
+      {review.state === "check" ? "Contrôle" : "Vérification automatique"} sur la cote « {cote.text} ».
+      {" "}{decimal.format(cote.measured_m)} m mesurés pour {decimal.format(cote.value_m)} m indiqués.
+      {" "}Concordance minimale de {decimal.format(agreement.percent)} %.
     </p>}
   </>;
 }
@@ -60,7 +61,9 @@ function scaleDetails(hand: HandMeasuresContextValue, { size, scale, printed }: 
     review.denominator = null;
     review.agreement = null;
     review.state = views.length && views.every(view => view.state === "verified") ? "verified" : "check";
-    review.note = views.length ? undefined : "Plusieurs échelles. Vérifiez les vues dans la préparation du métré.";
+    review.note = views.length ? undefined : manual && "denominator" in manual
+      ? `L’échelle ${ratio(manual.denominator)} est appliquée à toute la page. Vérifiez chaque vue avant de mesurer.`
+      : "Plusieurs échelles. Vérifiez les vues dans la préparation du métré.";
   }
   const offer = hand.scaleOffer;
   const canPose = hand.canEdit && !hand.scaleFrozen && (offer?.kind === "hand" || (offer?.kind === "none" && offer.canPose));
@@ -85,7 +88,9 @@ function PageRatio({ hand, basis, details, close }: {
   const drawing = hand.laid > 0 || Boolean(hand.scaleDraft.from);
   const disabled = hand.busy || drawing;
   return <>
-    {canType ? <form className="flex flex-col gap-3" onSubmit={(event) => {
+    {canType && review.state === "verified" && !changed &&
+      <p className="text-sm">Échelle vérifiée, à appliquer aux mesures de cette page.</p>}
+    {canType ? <form className="flex flex-col gap-2" onSubmit={(event) => {
       event.preventDefault();
       if (!choice || disabled || (review.state === "confirmed" && !changed)) return;
       hand.applyCartoucheScale(choice, true);
@@ -97,9 +102,9 @@ function PageRatio({ hand, basis, details, close }: {
           {source}
         </div>
         <div className="relative">
-          {!/[/:]/.test(typed) && <span aria-hidden="true" className="absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground">1 /</span>}
+          {!/[/:]/.test(typed) && <span aria-hidden="true" className="absolute start-2 top-1/2 -translate-y-1/2 text-muted-foreground">1 /</span>}
           <Input id={id} value={typed} onChange={(event) => setValue(event.target.value)} onFocus={event => event.currentTarget.select()}
-            inputMode="decimal" placeholder="50" className={cn("w-full tabular-nums", !/[/:]/.test(typed) && "ps-10")}
+            inputMode="decimal" placeholder="50" className={cn("w-full tabular-nums", !/[/:]/.test(typed) && "ps-8")}
             aria-invalid={Boolean(typed && !choice)} aria-describedby={id + "-help"} />
         </div>
         <span id={id + "-help"} className={typed && !choice ? "text-xs text-danger" : "sr-only"}>
@@ -116,6 +121,8 @@ function PageRatio({ hand, basis, details, close }: {
     </form> : source}
     {basis.printed.checking && <p role="status">Recherche de cotes sur le plan…</p>}
     {!changed && <Proof review={review} />}
+    {details.views.length > 0 && hand.scaleOffer?.views?.missing.length && hand.canEdit && !hand.scaleFrozen
+      ? <ScaleReplacementWarning hand={hand} /> : null}
     {details.views.map(view => {
       const editable = hand.scaleOffer?.views?.missing.find(entry => entry.index === view.index);
       return <div key={view.index} className="flex flex-col gap-1 border-t pt-2">
@@ -140,14 +147,14 @@ function ScaleButton({ hand, basis }: { hand: HandMeasuresContextValue; basis: B
   const { review, multiple } = details;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button type="button" variant="outline" />}
-      className="min-h-10 shrink-0 gap-2 bg-surface px-2 shadow-md pointer-coarse:min-h-11">
+      className="min-h-11 shrink-0 gap-2 bg-surface px-2 shadow-md">
       <Ruler aria-hidden="true" /><span className="max-lg:sr-only">Échelle</span>
       {(multiple || review.denominator) && <strong className="text-base tabular-nums">{multiple ? "Par vue" : ratio(review.denominator)}</strong>}
       <Badge review={review} /><ChevronDown aria-hidden="true" className="max-sm:hidden" />
     </PopoverTrigger>
     <PopoverContent ref={content} align="start" sideOffset={8} collisionPadding={12}
       initialFocus={() => content.current?.querySelector("input")}
-      className="max-h-(--available-height) w-[21.5rem] max-w-[calc(100vw-1.5rem)] gap-3 overflow-y-auto p-4">
+      className="max-h-(--available-height) w-[21.5rem] max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto p-4">
       <div className="flex items-center justify-between">
         <PopoverTitle>{multiple ? "Échelles par vue" : "Échelle du plan"} · Page {hand.page}</PopoverTitle>
         <Button type="button" size="icon-xs" variant="ghost" aria-label="Fermer" onClick={() => setOpen(false)}><X aria-hidden="true" /></Button>

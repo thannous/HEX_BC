@@ -61,10 +61,9 @@ export function reviewPageScale(scale: Scale | null, manual: number | null, prin
   const checks = activeCalibrationChecks(calibration?.checks);
   const conflict = checks.some(check => !check.comparison.consistent);
   if (manual && !conflict) {
-    if (printed && Math.abs(printed - manual) < 1e-6 && localCotes.some(cote => !cote.consistent)) {
-      return assessed(manual, localCotes, false, true);
-    }
-    return { state: "confirmed", denominator: manual, agreement: null };
+    const matching = printed && Math.abs(printed - manual) < 1e-6 ? localCotes : [];
+    if (matching.some(cote => !cote.consistent)) return assessed(manual, matching, false, true);
+    return { state: "confirmed", denominator: manual, agreement: scaleAgreement(matching) };
   }
   if (scale?.reason === "ambiguous_scale" || calibration?.multiple_scales) {
     return { state: "check", denominator: null, agreement: null, note: "Plusieurs échelles. Vérifiez les vues dans la préparation du métré." };

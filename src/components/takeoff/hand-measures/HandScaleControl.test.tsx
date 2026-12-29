@@ -64,6 +64,17 @@ describe("scale in the permanent plan tools", () => {
     expect(screen.queryByLabelText("Échelle à appliquer")).toBeNull();
   });
 
+  it("warns before replacing the one hand calibration with the scale of another view", async () => {
+    const main = { title: "Plan", bounds_pt: null, denominator: 50, status: "no_dimension" as const, cotes: [] };
+    const detail = { ...main, title: "Coupe", bounds_pt: { x0: 650, y0: 50, x1: 980, y1: 450 }, denominator: 20 };
+    const hand = { from: at(100, 100), to: at(360, 100), unit: "m" as const, length: 5 };
+    const { client, state } = double({ pages: [page({ hand, scale: { ...verified, status: "zoned", denominator: null, zones: [main, detail] } })] });
+    mount(client, { children });
+    fireEvent.click(await control(/Par vue.*À vérifier/));
+    expect(await screen.findByText(/remplacera la cote de « Plan »/)).toBeVisible();
+    expect(state.commands).toEqual([]);
+  });
+
   it("distinguishes a checked main view from an unverified detail", async () => {
     const main = { title: "Implantation", bounds_pt: null, denominator: 50, status: "verified" as const, cotes: [cote] };
     const detail = { title: "Coupe", bounds_pt: { x0: 650, y0: 50, x1: 980, y1: 450 }, denominator: 20,

@@ -97,6 +97,12 @@ export function HandScaleChoice({ hand, point, size = "xs", className }: { hand:
   );
 }
 
+/** Only one pointed scale can be retained per page, including on a sheet with several views. */
+export function ScaleReplacementWarning({ hand }: { hand: HandMeasuresContextValue }) {
+  const posed = hand.scaleOffer?.views?.posed;
+  return posed ? <p className="text-sm text-warning">Changer de vue remplacera la cote de « {posed.title} ». Ses tracés perdront leur échelle.</p> : null;
+}
+
 /**
  * The real length of the dimension pointed, its unit, « Poser l’échelle » (Enter) and « Annuler » (or Escape); the
  * refusal said under it, before anything is sent when it can be. Shown once both ends are pointed, where the member may
@@ -134,6 +140,7 @@ export function HandScaleLengthForm({ hand, className }: { hand: HandMeasuresCon
       <p className="text-xs text-foreground-secondary">
         <UiText value="Cote pointée sur la page {page} : saisissez sa longueur réelle." values={{ page: hand.scaleDraft.page }} />
       </p>
+      {hand.scaleDraft.view?.index !== hand.scaleOffer?.views?.posed?.index && <ScaleReplacementWarning hand={hand} />}
       {Boolean(hand.pageView?.traces.length) && <p className="text-sm">Les tracés concernés sur cette page seront recalculés.</p>}
       {/* Compact: a length of a few digits and its unit beside it, wherever the form stands. */}
       <div className="flex items-end gap-2">

@@ -33,6 +33,12 @@ describe("scale corroborated by the drawing", () => {
     expect(scaleAgreement([{ ...cotes[0], measured_m: 5 }])?.percent).toBe(100);
   });
 
+  it("keeps the independent check when applying the printed scale, never when confirming a different one", () => {
+    expect(reviewPageScale(null, 50, 50, dimension(4.96))).toMatchObject({ state: "confirmed", agreement: { percent: 99.2 } });
+    expect(reviewPageScale(null, 50, 50, dimension(4.6))).toMatchObject({ state: "check", agreement: { percent: 92 } });
+    expect(reviewPageScale(null, 100, 50, dimension(4.96))).toMatchObject({ state: "confirmed", agreement: null });
+  });
+
   it("keeps a contradicting control visible and vetoes a favourable one", () => {
     const cotes = [...dimension(5), ...dimension(4.6)];
     expect(reviewPageScale(null, null, 50, cotes)).toMatchObject({ state: "check", agreement: { percent: 92 } });
