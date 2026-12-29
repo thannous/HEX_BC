@@ -5,7 +5,7 @@ import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/browser-download";
 import type { sellerDocument } from "@/lib/estimates/consultation/drafts";
-import { consultationIncludesQuantity, type ConsultationTemplate } from "@/lib/material-requests/consultation-template";
+import type { ConsultationTemplate } from "@/lib/material-requests/consultation-template";
 import { draftFile, messageHtml } from "./mail";
 
 export function SupplierMail({ doc, template, feedback, notify, editable, expired, ready, toggleTemplate }: {
@@ -58,8 +58,8 @@ export function SupplierMail({ doc, template, feedback, notify, editable, expire
       </Button>
     </div>
     {feedback && <p role="status" className="px-4 pt-2 text-sm">{feedback}</p>}
-    {template && !consultationIncludesQuantity(template) && <p role="alert" className="px-4 pt-2 text-sm">
-      Ce modèle omet les quantités. Joignez le tableau Excel ou revenez au brouillon.
+    {doc?.omittedQuantity && <p role="alert" className="px-4 pt-2 text-sm">
+      Au moins une quantité manque dans ce modèle. Joignez le tableau Excel ou revenez au brouillon.
     </p>}
     {doc ? <>
       {doc.address && <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-1 text-sm">

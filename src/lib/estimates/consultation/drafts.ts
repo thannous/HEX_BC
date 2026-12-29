@@ -264,7 +264,8 @@ export function sellerDocument(batch: Batch, recipient: Recipient, format?: "mai
   }
   if (recipient.closing?.trim()) parts.push("", recipient.closing.trim());
   parts.push("", "Réponse souhaitée le " + recipient.deadline.split("-").reverse().join("/") + ".", "", signature);
-  const document = { address, logo: recipient.logo, token: recipient.token, currency: batch.currency, subject, parts, headings, rows: groups.flatMap(f => rows.filter(r => r.family === f)) };
+  const document = { address, logo: recipient.logo, token: recipient.token, currency: batch.currency, subject, parts, headings,
+    omittedQuantity: false, rows: groups.flatMap(f => rows.filter(r => r.family === f)) };
   if (!format || format === "mail" || recipient.requested) return document;
   const template = format;
 
@@ -273,7 +274,7 @@ export function sellerDocument(batch: Batch, recipient: Recipient, format?: "mai
       consultationTemplateRefusals(template).length) return null;
   const grouped = showFamilies && template.message.split("\n").some(s => s.trim() === "{lignes}");
   const titles = new Set<string>();
-  let message = renderPreparedConsultation({
+  const rendered = renderPreparedConsultation({
     template, affaireName: project, supplierName: recipient.supplier, deliveryPlace: null, withReferences: true,
     lines: document.rows.map((row, i) => ({
       position: i + 1, quantity: row.quantity,
@@ -296,6 +297,7 @@ export function sellerDocument(batch: Batch, recipient: Recipient, format?: "mai
     }
     return lines.join("\n");
   });
+  let message = rendered.message;
   const saved = recipient.signature?.trim();
   if (saved && !message.trimEnd().endsWith("\n" + saved)) {
     const signatureLines = saved.split("\n");
@@ -305,7 +307,8 @@ export function sellerDocument(batch: Batch, recipient: Recipient, format?: "mai
   }
   if (consultationMessageProblem(message)) return null;
   const mailParts = message.split("\n");
-  return { ...document, parts: mailParts, headings: mailParts.flatMap((s, i) => titles.has(s) ? [i] : []) };
+  return { ...document, omittedQuantity: rendered.omittedQuantity, parts: mailParts,
+    headings: mailParts.flatMap((s, i) => titles.has(s) ? [i] : []) };
 }
 
 export function previewMessage(batch: Batch, recipient: Recipient) {

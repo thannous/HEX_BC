@@ -179,6 +179,20 @@ describe("Réponses privées et messages fournisseurs", () => {
       expect(sellerDocument(batch, seller, { ...template, message: note + "\n{lignes}" })).toBeNull();
     }
   });
+  it("signale une quantité masquée par un champ optionnel pour les seuls articles demandés", () => {
+    const { batch, seller } = scenario();
+    const template = { message: "{lignes}", line: "- [{Quantite} x {référence}] {désignation}" };
+    seller.articles[0].ref = "R-20";
+    seller.articles[1].ref = "";
+    expect(sellerDocument(batch, seller, template)?.omittedQuantity).toBe(true);
+    seller.articles[1].ref = "F-20";
+    expect(sellerDocument(batch, seller, template)?.omittedQuantity).toBe(false);
+    seller.articles[1].ref = "";
+    seller.articles[1].excluded = true;
+    expect(sellerDocument(batch, seller, template)?.omittedQuantity).toBe(false);
+    expect(sellerDocument(batch, seller, { ...template, line: "{désignation}" })?.omittedQuantity).toBe(true);
+    expect(sellerDocument(batch, seller, { ...template, line: "[{quantité} {conditionnement}] {désignation}" })?.omittedQuantity).toBe(true);
+  });
   it("rapproche par repère sans prendre le montant total ou un prix TTC pour le PU net HT", () => {
     const { batch } = scenario();
     const recipient = batch.recipients[1];

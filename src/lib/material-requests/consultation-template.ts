@@ -87,12 +87,13 @@ type ConsultationMessageInput = {
 };
 
 export function renderConsultationMessage(input: ConsultationMessageInput): string {
-  return renderPreparedConsultation({ ...input, lines: sumConsultationLines(input.lines, input.withReferences) });
+  return renderPreparedConsultation({ ...input, lines: sumConsultationLines(input.lines, input.withReferences) }).message;
 }
 
 /** An estimate has already grouped articles by identity. Do not merge items with similar labels again. */
-export function renderPreparedConsultation(input: ConsultationMessageInput,
-  formatItems: (items: string[]) => string = items => items.filter(item => item.trim()).join("\n")): string {
+export function renderPreparedConsultation(input: ConsultationMessageInput, formatItems?: (items: string[]) => string) {
+  const checkOptional = formatItems && !TEMPLATES.line.writtenOutsideOptionalParts(input.template.line, "quantité");
+  let omittedQuantity = false;
   const items = input.lines
     .map((line) => {
       const parts = consultationLineParts(line, input.withReferences);
@@ -100,26 +101,35 @@ export function renderPreparedConsultation(input: ConsultationMessageInput,
       const lineTemplate = input.template.line === DEFAULT_CONSULTATION_TEMPLATE.line && !parts.hasQuantityNumber
         ? DEFAULT_LINE_WITHOUT_QUANTITY_NUMBER
         : input.template.line;
-      return renderTemplate(lineTemplate, "line", new Map([
+      const values = new Map([
         ["quantité", parts.quantity ?? ""],
         ["désignation", parts.designation],
         ["référence", parts.reference ?? ""],
         ["ligne", String(line.position)],
         ["conditionnement", usualPackagingConditionnement(line, line.usualPackaging) ?? ""],
-      ]));
+      ]);
+      const rendered = renderTemplate(lineTemplate, "line", values);
+      if (checkOptional && parts.quantity && !omittedQuantity) {
+        // Change just this nonempty value. A hidden optional block is unaffected, even if the
+        // same number occurs elsewhere in the designation or supplier reference.
+        values.set("quantité", parts.quantity + "!");
+        omittedQuantity = rendered === renderTemplate(lineTemplate, "line", values);
+      }
+      return rendered;
     });
-  return renderTemplate(
+  const message = renderTemplate(
     input.template.message,
     "message",
     new Map([
       ["affaire", consultationText(input.affaireName) ?? ""],
       ["fournisseur", consultationText(input.supplierName) ?? ""],
-      ["lignes", formatItems(items)],
+      ["lignes", formatItems ? formatItems(items) : items.filter(item => item.trim()).join("\n")],
       ["livraison", consultationDeliveryText(input.deliveryPlace) ?? ""],
     ]),
   )
     .replace(/^(?:[ \t]*\n)+/, "")
     .trimEnd();
+  return { message, omittedQuantity };
 }
 
 /** The message for one supplier: the member's template when they have one, today's message otherwise. */
@@ -168,10 +178,6 @@ function issuesOf(source: string, kind: TemplateKind): ConsultationTemplateIssue
 /** Whether a template writes this field anywhere, optional parts included. */
 function writtenAnywhere(source: string, kind: TemplateKind, field: string): boolean {
   return TEMPLATES[kind].fieldCounts(source).has(field);
-}
-
-export function consultationIncludesQuantity(template: ConsultationTemplate) {
-  return writtenAnywhere(template.line, "line", "quantité");
 }
 
 /** What the editor flags (unknown fields) and what a save refuses ({lignes} twice, a required field missing). */
