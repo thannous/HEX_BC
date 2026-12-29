@@ -465,7 +465,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     basisSize, shownFrame?.drawnStrokes);
   const cartoucheScales = useMemo(() => {
     if (!scaleSize) return [];
-    if (!basisScale) return printed.checking || printed.cotes.some(cote => !cote.consistent) ? [] : printed.scales;
+    if (!basisScale) return printed.checking || printed.contradicted ? [] : printed.scales;
     const offered = cartoucheHandScale(basisScale, scaleSize);
     return offered ? [offered] : [];
   }, [basisScale, printed, scaleSize]);
@@ -1320,7 +1320,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
    */
   const applyCartoucheScale = useCallback((offered: RatioHandScale, typed = false) => {
     if (!canEdit || scaleFrozen || !basisSize) return;
-    if (typed && (printed.checking || printed.multiple || printed.cotes.some(cote => !cote.consistent))) return;
+    if (typed && !printed.canType) return;
     if (busy) {
       sayBusy();
       return;

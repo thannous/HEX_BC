@@ -67,7 +67,7 @@ function scaleDetails(hand: HandMeasuresContextValue, { size, scale, printed }: 
   }
   const offer = hand.scaleOffer;
   const canPose = hand.canEdit && !hand.scaleFrozen && (offer?.kind === "hand" || (offer?.kind === "none" && offer.canPose));
-  const canType = canPose && !multiple && !printed.checking && allowsPageRatio(scale, size) && !review.note;
+  const canType = canPose && !multiple && printed.canType && allowsPageRatio(scale, size) && !review.note;
   return { review, views, cartouche, canType, canPose, multiple, labelled: scale?.cartouche?.labelled ?? printed.labelled };
 }
 

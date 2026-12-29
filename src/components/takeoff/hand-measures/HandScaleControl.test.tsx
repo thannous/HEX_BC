@@ -60,6 +60,27 @@ describe("scale in the permanent plan tools", () => {
     }
   });
 
+  it("offers a new dimension instead of a dead ratio form when a manual correction supersedes a contradicted cartouche", async () => {
+    const hand = { from: at(100, 100), to: at(460, 100), unit: "m" as const, length: 12.7, setBy: VIEWER, setAt: "2026-01-02T00:00:00Z" };
+    const { client, state } = double({ pages: [page({ scale: null, hand })] });
+    const texts = ["Échelle 1/50", "5,00"].map((str, index) => ({ str, x: 700, y: 300 + 50 * index, width: 90, height: 8, angle: 0 }));
+    vi.stubGlobal("Worker", class {
+      onmessage?: (event: unknown) => void;
+      postMessage() { this.onmessage?.({ data: [{ ...cote, consistent: false, measured_m: 2.5 }] }); }
+      terminate() {}
+    });
+    try {
+      mount(client, { children, frame: frame({ printedLabels: async () => ({ status: "read", labels: [], lines: [], texts }) }) });
+      fireEvent.click(await control(/1\/100.*Confirmée/));
+      expect(await screen.findByText(/échelle imprimée contradictoire/)).toBeVisible();
+      expect(screen.queryByLabelText("Échelle à appliquer")).toBeNull();
+      expect(await control(/Vérifier sur une cote/)).toBeEnabled();
+      expect(state.commands).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows a verified ratio and its independent control without writing on open", async () => {
     const { client, state } = double();
     state.probeScale = { ...verified, cotes: [cote] };

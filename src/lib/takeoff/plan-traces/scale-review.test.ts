@@ -39,6 +39,15 @@ describe("scale corroborated by the drawing", () => {
     expect(reviewPageScale(null, 100, 50, dimension(4.96))).toMatchObject({ state: "confirmed", agreement: null });
   });
 
+  it("treats a corrected scale as confirmed unless checks on the calibration fail", () => {
+    const corrected: VectorPageRecord["scale"] = {
+      ...sizeOnly, status: "calibrated", denominator: 75,
+      calibration: { denominator: 75, source: "Plan témoin", multiple_scales: false },
+    };
+    expect(reviewPageScale(corrected, null, null)).toMatchObject({ state: "confirmed", denominator: 75, agreement: null });
+    expect(reviewPageScale({ ...corrected, cotes: dimension(4.5) }, null, null)).toMatchObject({ state: "check" });
+  });
+
   it("keeps a contradicting control visible and vetoes a favourable one", () => {
     const cotes = [...dimension(5), ...dimension(4.6)];
     expect(reviewPageScale(null, null, 50, cotes)).toMatchObject({ state: "check", agreement: { percent: 92 } });

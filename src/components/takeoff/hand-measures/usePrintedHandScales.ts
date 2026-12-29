@@ -54,13 +54,17 @@ export function usePrintedHandScales(reader: ReadShownPageLabels | undefined, si
   const value = source && read?.source === source ? read.value : empty;
   return useMemo(() => {
     const { multipleScales, scale } = cartoucheScale(value.texts);
+    const checking = Boolean(source && value === empty) || value.checking;
+    const contradicted = value.cotes.some(cote => !cote.consistent);
     return {
       multiple: multipleScales,
       scales: size ? printedHandScales(value.texts, size) : [],
       labelled: Boolean(scale?.labelled),
       cotes: value.cotes,
       tooDense: value.tooDense,
-      checking: Boolean(source && value === empty) || value.checking,
+      checking,
+      contradicted,
+      canType: !checking && !multipleScales && !contradicted,
     };
   }, [source, size, value]);
 }

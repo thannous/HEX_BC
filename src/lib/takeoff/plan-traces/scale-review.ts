@@ -63,6 +63,10 @@ export function reviewPageScale(scale: Scale | null, manual: number | null, prin
   if (manual && !conflict) {
     const matching = printed && Math.abs(printed - manual) < 1e-6 ? localCotes : [];
     if (matching.some(cote => !cote.consistent)) return assessed(manual, matching, false, true);
+    if (localCotes.some(cote => !cote.consistent)) {
+      return { state: "confirmed", denominator: manual, agreement: null,
+        note: "La cote posée remplace une échelle imprimée contradictoire. Pointez une autre cote pour la modifier." };
+    }
     return { state: "confirmed", denominator: manual, agreement: scaleAgreement(matching) };
   }
   if (scale?.reason === "ambiguous_scale" || calibration?.multiple_scales) {
@@ -70,12 +74,14 @@ export function reviewPageScale(scale: Scale | null, manual: number | null, prin
   }
   const denominator = scale?.denominator ?? cartouche?.denominator ?? printed;
   const dimensions = [...(scale?.cotes ?? localCotes), ...checks.map(check => check.comparison)];
-  const mismatch = scale?.reason === "dimension_mismatch" || Boolean(cartouche && denominator !== cartouche.denominator);
+  // A calibration can correct a title block after printing to fit. Its checks refer to the corrected denominator.
+  const mismatch = scale?.reason === "dimension_mismatch" ||
+    Boolean(scale?.status !== "calibrated" && cartouche && denominator !== cartouche.denominator);
   const proven = scale ? cartouche?.labelled && scale.status === "verified" : Boolean(printed && localCotes.length);
   const review = assessed(denominator, dimensions, Boolean(proven), conflict || mismatch);
   if (review.note || review.state === "verified") return review;
   if (calibration && scale?.status === "calibrated") {
-    return { state: "confirmed", denominator, agreement: null, note: "Échelle calibrée lors de la préparation." };
+    return { state: "confirmed", denominator, agreement: scaleAgreement(dimensions), note: "Échelle calibrée lors de la préparation." };
   }
   if (scale?.pipes && scale.status === "verified" && cartouche?.labelled && scale.pipes.matched > 0) {
     return { ...review, state: "verified", note: `${scale.pipes.matched} diamètres concordants sur ${scale.pipes.labels} repérés.` };
