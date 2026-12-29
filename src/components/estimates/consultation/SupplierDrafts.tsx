@@ -18,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { frenchDateOnly } from "@/lib/date-only";
 import { NativeSelect } from "@/components/ui/native-select";
-import { INTERNAL_NOTE_LIMIT, requestTypes, sellerDocument, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
+import { hasSupplierReply, INTERNAL_NOTE_LIMIT, requestTypes, sellerDocument, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 import { localDay } from "@/lib/estimates/kit-price-sources";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
@@ -199,7 +199,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
   const revision = useRef(0);
   useLayoutEffect(() => () => { revision.current++; }, [update, index, offers, editable]);
 
-  const answered = !!recipient.quoteFiles?.length || recipient.articles.some(a => a.price.trim() || a.delay?.trim()) || !!(recipient.date || recipient.reference || recipient.conditions || recipient.validUntil);
+  const answered = hasSupplierReply(recipient);
   const frozen = answered || recipient.requested;
   const template = profile?.scope === scope && !frozen && editable ? profile.template : undefined;
   const doc = sellerDocument(batch, recipient, template ?? "mail");

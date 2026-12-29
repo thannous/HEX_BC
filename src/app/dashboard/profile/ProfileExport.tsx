@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import {
-  BookMarked, Boxes, ChevronDown, ChevronRight, ChevronUp, Download, FileStack,
+  BookMarked, Boxes, ChevronDown, ChevronRight, ChevronUp, Download, FileStack, FileText,
   FolderArchive, ListChecks, SlidersHorizontal, Users,
 } from "lucide-react";
 
@@ -17,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { CustomizeExport, ExportFiles } from "./ExportDialogs";
 import { useExportRequest } from "./useExportRequest";
 
+const ModelDocument = dynamic(() => import("./document/ModelDocument"), { ssr: false });
+
 const icons = [Boxes, FileStack, SlidersHorizontal, Users, BookMarked];
 const colors = [
   "bg-success-light text-success", "bg-info-light text-primary", "bg-warning-light text-warning",
@@ -29,6 +32,7 @@ export function ProfileExport({ takeoffEnabled, ...owner }: ExportOwner & { take
   const [selection, setSelection] = useState<Selection>(() => ({
     items: selectionFor(allowed, 1), extras: optionIds, quoteId: null,
   }));
+  const [documentOpen, setDocumentOpen] = useState(false);
   const [expanded, setExpanded] = useState(true);
   const [customize, setCustomize] = useState<number | null>(null);
   const [inventory, setInventory] = useState<Inventory | null>(null);
@@ -115,6 +119,12 @@ export function ProfileExport({ takeoffEnabled, ...owner }: ExportOwner & { take
                   onClick={() => { action.reset(); setCustomize(i); }}>
                   {selected ? `${selected} sur ${keys.length} · ` : ""}Personnaliser <ChevronRight aria-hidden />
                 </Button>
+                {keys.some(key => key === "models") && (
+                  <Button type="button" variant="link" size="xs" className="mt-2 self-start"
+                    disabled={Boolean(action.busy)} aria-haspopup="dialog" onClick={() => setDocumentOpen(true)}>
+                    <FileText aria-hidden />Exporter en Word (.docx)
+                  </Button>
+                )}
               </div>
             );
           })}
@@ -144,6 +154,7 @@ export function ProfileExport({ takeoffEnabled, ...owner }: ExportOwner & { take
           {action.error && !review ? <Alert variant="danger">{action.error}</Alert> : null}
         </div>
       </div>
+      {documentOpen && <ModelDocument owner={owner} close={() => setDocumentOpen(false)} />}
       {customize !== null ? <CustomizeExport group={groups[customize].title} keys={byGroup[customize]}
         owner={owner} selection={selection} close={() => setCustomize(null)} apply={next => {
           change(next);
