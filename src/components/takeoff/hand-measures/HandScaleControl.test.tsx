@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { handScaleDenominator } from "@/lib/takeoff/plan-traces/scale";
 
-import { OTHER_ITEM, SIZE, at, double, frame, mount, page, setUpHandMeasuresTests, trace, verified } from "./HandMeasures.test-utils";
+import { OTHER_ITEM, SIZE, VIEWER, at, double, frame, mount, page, setUpHandMeasuresTests, trace, verified } from "./HandMeasures.test-utils";
 import { HandScaleControl } from "./HandScaleControl";
 
 setUpHandMeasuresTests();
@@ -67,12 +67,21 @@ describe("scale in the permanent plan tools", () => {
   it("warns before replacing the one hand calibration with the scale of another view", async () => {
     const main = { title: "Plan", bounds_pt: null, denominator: 50, status: "no_dimension" as const, cotes: [] };
     const detail = { ...main, title: "Coupe", bounds_pt: { x0: 650, y0: 50, x1: 980, y1: 450 }, denominator: 20 };
-    const hand = { from: at(100, 100), to: at(360, 100), unit: "m" as const, length: 5 };
+    const hand = { from: at(100, 100), to: at(360, 100), unit: "m" as const, length: 5, setBy: VIEWER, setAt: "2026-01-02T00:00:00Z" };
     const { client, state } = double({ pages: [page({ hand, scale: { ...verified, status: "zoned", denominator: null, zones: [main, detail] } })] });
     mount(client, { children });
     fireEvent.click(await control(/Par vue.*À vérifier/));
     expect(await screen.findByText(/remplacera la cote de « Plan »/)).toBeVisible();
     expect(state.commands).toEqual([]);
+  });
+
+  it("keeps the active ratio visible in the details when the PDF names several scales", async () => {
+    const hand = { from: at(100, 100), to: at(460, 100), unit: "m" as const, length: 6.35, setBy: VIEWER, setAt: "2026-01-02T00:00:00Z" };
+    const { client } = double({ pages: [page({ scale: null, hand })] });
+    mount(client, { children, frame: printed("Échelles 1/50 et 1/20") });
+    fireEvent.click(await control(/Par vue.*À vérifier/));
+    expect(await screen.findByText(/1\/50 est appliquée à toute la page/)).toBeVisible();
+    expect(screen.queryByLabelText("Échelle à appliquer")).toBeNull();
   });
 
   it("distinguishes a checked main view from an unverified detail", async () => {
