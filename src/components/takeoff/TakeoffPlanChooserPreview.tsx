@@ -14,7 +14,10 @@ import { areasForPlan, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { svgPointsOf } from "./plan-overlay-geometry";
 
 export type PreviewScope = { documentId: string; areas: readonly TakeoffPlanArea[] };
-type Props = { href: string | null; name: string; firstPage: number; scope?: PreviewScope; fixedPage?: boolean; overview?: boolean };
+type Props = {
+  href: string | null; name: string; firstPage: number; scope?: PreviewScope; fixedPage?: boolean; overview?: boolean;
+  onPageCount?: (count: number) => void;
+};
 
 /** Fit the actual polygon on a fitted sheet. The viewport can have generous margins around a landscape PDF. */
 function focusBox(area: TakeoffPlanArea, width: number, height: number, frame: HTMLElement) {
@@ -25,12 +28,12 @@ function focusBox(area: TakeoffPlanArea, width: number, height: number, frame: H
   return { zoom, x: (left + right) / 2, y: (top + bottom) / 2 };
 }
 
-export function TakeoffPlanChooserPreview({ href, name, firstPage, scope, fixedPage, overview }: Props) {
+export function TakeoffPlanChooserPreview({ href, ...props }: Props) {
   if (!href) return <p className="text-sm text-muted-foreground" role="status">Aperçu du plan indisponible.</p>;
-  return <PdfPreview key={JSON.stringify([href, firstPage, fixedPage])} href={href} name={name} firstPage={firstPage} scope={scope} fixedPage={fixedPage} overview={overview} />;
+  return <PdfPreview key={JSON.stringify([href, props.firstPage, props.fixedPage])} href={href} {...props} />;
 }
 
-function PdfPreview({ href, name, firstPage, scope, fixedPage, overview }: Omit<Props, "href"> & { href: string }) {
+function PdfPreview({ href, name, firstPage, scope, fixedPage, overview, onPageCount }: Omit<Props, "href"> & { href: string }) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [page, setPage] = useState(Number.isSafeInteger(firstPage) && firstPage > 0 ? firstPage : 1);
@@ -40,6 +43,9 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage, overview }: Omit<
   const reader = usePdfPage({ canvas, scale: scale * zoom, page, source: { key: href, url: async () => href } });
   const navigation = usePlanNavigation({ frame, sheet: canvas, zoom, setZoom, min: 1, max: PLAN_MAX_ZOOM });
   const pageCount = reader.pageCount;
+  useEffect(() => {
+    if (pageCount !== null) onPageCount?.(pageCount);
+  }, [pageCount, onPageCount]);
   // PdfPreview is keyed by the PDF URL. Never reuse the digest of a previous file.
   const [hash, setHash] = useState<string>();
   const hasScope = Boolean(scope?.areas.length);

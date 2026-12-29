@@ -14,6 +14,7 @@ const io = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), hand: vi.fn(), paym
   items: vi.fn(), preview: vi.fn(), launch: vi.fn(), href: vi.fn(), push: vi.fn(), automatic: vi.fn() }));
 vi.mock("@/lib/takeoff/hand-analysis-client", () => ({ readHandAnalysisPlans: io.read, openHandAnalysis: io.open }));
 vi.mock("./preparation-atelier", () => ({ preparationAtelierHref: io.href }));
+vi.mock("./review/usePdfPage", () => ({ usePdfPage: () => ({ pageCount: 6, painted: true }) }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({
   loadTakeoffPreparationPanelAction: io.load, saveTakeoffPreparationAction: io.save,
   confirmTakeoffPreparationForHandMeasureAction: io.hand, confirmTakeoffPreparationAction: io.automatic,
@@ -86,6 +87,45 @@ beforeEach(() => {
 afterEach(() => { cleanup(); expect(io.launch).not.toHaveBeenCalled(); expect(io.automatic).not.toHaveBeenCalled(); });
 
 describe("préparation par plan", () => {
+  it("counts the whole PDF while navigating only selected pages and resets the format and count on plan change", async () => {
+    draft = buildDeducedTakeoffPreparation({ planSetId: set, sources: [
+      { ...sources[0], document_name: "Plan étage", mime_type: "application/pdf", page_count: null, pages: [2, 5] },
+      { ...sources[1], document_name: "Plan RDC.PnG", page_count: 1, pages: [1] },
+    ] });
+    io.preview.mockResolvedValueOnce(ok({ url: "/etage.pdf" }));
+    const home = await mount();
+    const preview = within(screen.getByRole("region", { name: "Plan retenu" }));
+    expect(preview.getByText("PDF")).toBeVisible();
+    expect(await preview.findByText("Page 2 / 6")).toBeVisible();
+    const next = preview.getByRole("button", { name: "Page de mesure suivante" });
+    fireEvent.click(next);
+    expect(preview.getByText("Page 5 / 6")).toBeVisible();
+    expect(next).toBeDisabled();
+    fireEvent.click(within(home).getByRole("radio", { name: /RDC/ }));
+    const other = within(screen.getByRole("region", { name: "Plan retenu" }));
+    expect(other.getByText("PNG")).toBeVisible();
+    expect(other.getByText("Page 1 / 1")).toBeVisible();
+    expect(other.queryByRole("button", { name: "Page de mesure suivante" })).toBeNull();
+    expect(io.save).not.toHaveBeenCalled();
+  });
+
+  it("uses the MIME type when the plan name ends in a revision number", async () => {
+    draft = buildDeducedTakeoffPreparation({ planSetId: set, sources: [
+      { ...sources[0], document_name: "Plan R.01", mime_type: "application/pdf" },
+    ] });
+    await mount();
+    expect(within(screen.getByRole("region", { name: "Plan retenu" })).getByText("PDF")).toBeVisible();
+  });
+
+  it("does not substitute the number of retained pages for an unknown total", async () => {
+    draft = buildDeducedTakeoffPreparation({ planSetId: set, sources: [
+      { ...sources[0], pages: [2, 5], page_count: null },
+    ] });
+    await mount();
+    expect(await screen.findByText("Aperçu du plan indisponible.")).toBeVisible();
+    expect(screen.getByText("Page 2 / ?")).toBeVisible();
+  });
+
   it("confirms exactly one plan, opens its displayed page and leaves other plans alone", async () => {
     await mount();
     const button = await screen.findByRole("button", { name: "Confirmer et ouvrir l’atelier" });
