@@ -677,7 +677,7 @@ export async function retryAffaireDocumentAnalysis(input: {
     });
     // A reanalysis updates a proposal. Confirmation and derived dossier/brief
     // updates stay in the existing explicit manual validation action.
-    const rulesApplied = (firstAnalysis || Boolean(linked)) && input.ai?.source === "rules_only"
+    const rulesApplied = (firstAnalysis || Boolean(linked) || mimeType === "message/rfc822") && input.ai?.source === "rules_only"
       && classification.source === "heuristic" && !classification.analysisFailure;
     const { analysisSucceeded, values } = buildAffaireIntakeReanalysisUpdate({
       document, classification, preserveManualClassification, preservePlan, rulesApplied, now: new Date().toISOString(),
@@ -713,7 +713,9 @@ export async function retryAffaireDocumentAnalysis(input: {
         proposed_document_kind: classification.result.documentKind, proposal_source: classification.source,
         analysis_source: analysisSucceeded ? "ai" : "heuristic",
         preserved_manual_classification: preserveManualClassification, ...(classification.receipt ? { ai: classification.receipt } : {}) } });
-    return { uploadId: lot.id, analyzed: true, usedFallback: !analysisSucceeded && !rulesApplied, preservedManualClassification: preserveManualClassification,
+    return { uploadId: lot.id, analyzed: true,
+      ...(values.extracted_metadata.contentReading?.status === "unread" && { unread: true }),
+      usedFallback: !analysisSucceeded && !rulesApplied, preservedManualClassification: preserveManualClassification,
       ...(document.document_priority === "primary" && values.document_priority === "secondary" ? { primaryDemoted: true } : {}),
       failure: classification.analysisFailure,
       warning: classification.analysisFailure?.message ?? classification.result.issues.find((issue) => issue.startsWith("Analyse IA :")) ?? null };
@@ -726,6 +728,7 @@ export async function retryAffaireDocumentAnalysis(input: {
     const { data: released, error: releaseError } = await fence(table().update({ classification_status: budgetStop || preservePlan
       ? document.classification_status : preserveManualClassification
       ? (document.document_kind === "a_classer" ? "ambiguous" : "classified") : "failed",
+      ...(!budgetStop && { extracted_metadata: { ...document.extracted_metadata, contentReading: { status: "failed" } } }),
       issues: addIssue(priorIssues, (budgetStop ? cause.message : documentFailure?.message) ?? "Analyse interrompue. Vous pouvez relancer cette pièce.") })).select("id").maybeSingle();
     if (releaseError) throw internalError("Impossible d’enregistrer l’échec de l’analyse. Actualisez le dossier.", releaseError);
     if (!released) throw conflict("La pièce a changé pendant l’analyse. Actualisez le dossier.");

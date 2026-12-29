@@ -9,10 +9,14 @@ import { planIndexLabel } from "@/lib/takeoff/plan-index-label";
 import { canBeCommercialQuote } from "@/lib/affaires/intake-commercial-quote";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { briefDocumentRows, documentRole } from "@/lib/affaires/brief-documents";
+import { documentReading, readingLabels } from "@/lib/affaires/document-reading";
+import { clientRequestLabel } from "./ClientRequestNotice";
+import { useMemo, useContext, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
+  Star,
   Check,
   ChevronDown,
   FileText,
@@ -29,11 +33,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  setClientRequestDocument,
   readAffaireIntakeAiOptions,
   readAffaireIntakeRetryStatus,
   retryAffaireDocumentAnalysis,
 } from "@/app/dashboard/affaires/_actions/intake";
 import {
+  isIntakeEmail,
   getAffaireIntakeFileTypeLabel,
   isAffaireIntakeDocumentProcessing,
 } from "@/lib/affaires/intake";
@@ -260,7 +266,8 @@ function DeskContents({
   const [page, setPage] = useState(0);
   const [previewTarget, setPreviewTarget] = useState<{ id: string; page: number }>();
   const [activeId, setActiveId] = useState<string | null>(
-    () => embedded ? workspace.documents.find(doc => !doc.isBeingDeleted && doc.uploadStatus === "uploaded" &&
+    () => embedded ? workspace.documents.find(doc => doc.clientRequest)?.documentId
+      ?? workspace.documents.find(doc => !doc.isBeingDeleted && doc.uploadStatus === "uploaded" &&
       /\.pdf$/i.test(doc.fileName) && (doc.detectedCategory === "plans" || suggestedCategory(doc) === "plans"))?.documentId ?? null
       : params.get("intakeDocument"),
   );
@@ -282,6 +289,10 @@ function DeskContents({
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const appliedFocus = useRef<string | null>(null);
   const documents = workspace.documents;
+  const request = documents.find(doc => doc.clientRequest);
+  const briefRows = useMemo(() => new Map(workspace.briefDraft
+    ? briefDocumentRows(workspace.briefDraft, documents).rows.map(row => [row.id, row]) : []),
+    [workspace.briefDraft, documents]);
   const counts = {
     awaiting_launch: 0,
     review: 0,
@@ -483,9 +494,29 @@ function DeskContents({
     showDepositedFiles();
     void onReload();
   }
+  async function changeRequest(item: DossierDocument) {
+    if (!canManage || busy || running.current) return;
+    running.current = true;
+    setSaving(true);
+    setFailures([]);
+    setMessage("");
+    try {
+      const result = await setClientRequestDocument({
+        projectId, expectedId: request?.documentId ?? null, documentId: item.clientRequest ? null : item.documentId,
+      });
+      if (!result.ok) setFailures([result.message]);
+      else setMessage(item.clientRequest ? "Rôle retiré." : "Document principal enregistré. Aucune analyse lancée.");
+      await onReload();
+    } catch {
+      setFailures(["Actualisez le dossier pour vérifier le document principal."]);
+    } finally {
+      running.current = false;
+      setSaving(false);
+    }
+  }
   function requestAnalysis(items: DossierDocument[]) {
     if (!canManage || busy || running.current || !items.length) return;
-    if (items.every(hasPreviousDossierDocumentAnalysis)) {
+    if (items.every(hasPreviousDossierDocumentAnalysis) && !items.every(doc => isIntakeEmail(doc.fileName, doc.mimeType))) {
       void retryAnalysis(items);
     } else {
       // A first analysis (including a mixed batch) keeps the initial launch flow.
@@ -583,7 +614,7 @@ function DeskContents({
   const pendingCount = canManage && ready > 0
     ? <span role="status">{batchCategory ? <>Appliquer « {dossierLabels[batchCategory]} » {ready === 1 ? "à la pièce" : "aux " + ready + " pièces"}</>
       : <><strong>{ready}</strong> choix à enregistrer</>}</span> : null;
-  const validated = <><strong>{counts.valid}</strong> / {documents.length} validés</>;
+  const validated = <><strong>{counts.valid}</strong> / {documents.length} classements validés</>;
   // How many pieces there are is said once: by the head, or by « Tous » where the dossier's head says what waits instead.
   // Nothing counts to zero.
   const headCount = batchCategory ? pendingCount : <>{pendingCount}{pendingCount ? " - " : null}{validated}</>;
@@ -875,7 +906,7 @@ function DeskContents({
                       </InfoPopover>
                     </span>
                   </th>
-                  <th className="document-desk-state">État</th>
+                  <th className="document-desk-state">Classement</th>
                   <th className="document-desk-action">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -920,6 +951,12 @@ function DeskContents({
                   const hint = eligible && !drafts[document.documentId] && !isDocumentUse(category) ? depositHint(document) : undefined;
                   const hintId = hint ? "cover-hint-" + document.documentId : undefined;
                   const hasPreviousAnalysis = hasPreviousDossierDocumentAnalysis(document);
+                  const briefRow = briefRows.get(document.documentId);
+                  const use = isDocumentUse(savedCategory(document));
+                  const role = documentRole(document).role;
+                  const usage = !briefRow ? "Reçue" : briefRow.finding ? "Source de constats" : "Aucun constat";
+                  const lot = use ? "Contexte ou référence" : !briefRow ? null : briefRow.lots.size
+                    ? [...briefRow.lots.keys()].join(", ") : briefRow.otherLots.length ? "Hors lot retenu" : "Sans lot";
                   return (
                     <tr
                       key={document.documentId}
@@ -956,6 +993,10 @@ function DeskContents({
                             {[indexLabel.reference, `indice ${indexLabel.index}`].filter(Boolean).join(" - ")}
                           </strong>}{indexLabel?.description || document.fileName}</span>
                         </button>
+                        {document.uploadStatus === "uploaded" && !document.isBeingDeleted && <div className="desk-document-use">
+                          {document.clientRequest && <strong className="text-primary" title={clientRequestLabel}>Demande principale - </strong>}
+                          {[document.clientRequest && document.detectedCategory === "emails" ? null : role, lot, usage].filter(Boolean).join(" - ")}
+                        </div>}
                         {document.sizeBytes !== undefined && (
                           <small className="document-desk-file-size">
                             {formatFileSize(document.sizeBytes)}
@@ -1027,9 +1068,14 @@ function DeskContents({
                               <span>{hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}</span></>
                             : changed
                               ? !drafts[document.documentId] && suggestedCategory(document) ? isDocumentUse(category) ? "Proposition" : "Nom du fichier" : "À enregistrer"
-                              : stateLabels[state]}
+                              : (state === "valid" || state === "processing") && (document.classificationSource === "manual" || document.manuallyOverriddenAt)
+                                ? "Classé à la main" : stateLabels[state]}
                           </Badge>
                         </Button>
+                        {document.uploadStatus === "uploaded" && !document.isBeingDeleted &&
+                          <span className="desk-document-reading" data-reading={documentReading(document)}>
+                            {readingLabels[documentReading(document)]}
+                          </span>}
                       </td>
                       <td>
                         <div className="document-desk-row-actions">
@@ -1047,6 +1093,12 @@ function DeskContents({
                             )}
                           <RowActionsMenu name={document.fileName} disabled={busy} actions={[
                             hasScales && { label: "Voir les échelles", icon: <Ruler />, onSelect: () => showScales(document.documentId) },
+                            canManage && document.uploadStatus === "uploaded" && !document.isBeingDeleted && {
+                              label: document.clientRequest ? "Retirer le rôle de document principal"
+                                : request ? "Remplacer le document principal de la demande client" : "Définir comme document principal de la demande client",
+                              icon: <Star />, disabled: batchPending,
+                              onSelect: () => void changeRequest(document),
+                            },
                             canManage && canRetryDossierDocument(document) && {
                               label: hasPreviousAnalysis ? "Relancer l'analyse" : "Analyser",
                               icon: hasPreviousAnalysis ? <RotateCw /> : <Play />,
@@ -1085,6 +1137,16 @@ function DeskContents({
         >
           {active ? (
             <>
+              {canManage && canAnalyzeSelectedDocument(active) &&
+                <div className="document-desk-preview-actions">
+                  <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                    {active.clientRequest ? "Demande principale" : readingLabels[documentReading(active)]}
+                  </span>
+                  <Button type="button" size="sm" variant="outline" disabled={busy || batchPending}
+                    onClick={() => setRetrySelection([active])}>
+                    <Play aria-hidden="true" />{hasPreviousDossierDocumentAnalysis(active) ? "Réanalyser la pièce" : "Analyser la pièce"}
+                  </Button>
+                </div>}
               <IntakeDocumentPreview
                 key={`${projectId}:${active.documentId}:${active.uploadStatus}:${active.isBeingDeleted}:${active.driveSource?.revision}:${active.driveSource?.connectionAvailable}`}
                 projectId={projectId}
@@ -1139,6 +1201,7 @@ function DeskContents({
         />
       )}
       {retrySelection.length > 0 && <IntakeAnalysisRetryDialog projectId={projectId} count={retrySelection.length}
+        mailOnly={retrySelection.every(item => isIntakeEmail(item.fileName, item.mimeType))}
         driveOnly={retrySelection.every(item => Boolean(item.driveSource))}
         isRelaunch={retrySelection.every(hasPreviousDossierDocumentAnalysis)}
         firstAnalysis={retrySelection.every(item => item.classificationStatus === "awaiting_launch")}

@@ -130,3 +130,17 @@ it("distinguishes namesakes and respects manual and mixed drawing roles", () => 
   expect(screen.getByText("Contrôle des hauteurs")).toBeVisible();
   expect(screen.getByText("Rôles à préciser par vue")).toBeVisible();
 });
+
+it("does not mistake summary or inventory links for findings, even when the principal mail has no lot", () => {
+  const request = { ...file("mail", "Demande.eml", "emails"), clientRequest: true, classificationSource: "manual" as const };
+  const draft = brief([request]);
+  draft.sources.push({ ...draft.sources[0], blockKey: "summary" });
+  const view = render(<BriefDocuments projectId="demo" draft={draft} documents={[request]} />);
+  expect(screen.getByText(/Ouvrez la pièce et lancez son analyse/)).toBeVisible();
+  expect(screen.getByText("Aucun constat cité")).toBeVisible();
+  const read = { ...request, extractedMetadata: { ...request.extractedMetadata, mailFindings: [] } };
+  view.rerender(<BriefDocuments projectId="demo" documents={[read]} draft={{ ...draft, vigilancePoints: ["Pose à vérifier"],
+    sources: [...draft.sources, { ...draft.sources[0], blockKey: "vigilance_points" }] }} />);
+  expect(within(screen.getByRole("list", { name: "Sans lot identifié" })).getByText("Source de constats")).toBeVisible();
+  expect(screen.queryByText(/Ouvrez la pièce et lancez son analyse/)).toBeNull();
+});

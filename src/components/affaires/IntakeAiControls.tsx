@@ -13,9 +13,10 @@ import { INTAKE_TRANSCRIPTION_MODEL, INTAKE_TRANSCRIPTION_REASONING_EFFORT } fro
 
 const batchCeiling = (ceiling: string) => `Plafond de ${ceiling} pour tout le lot, facturé sur votre compte OpenAI.`;
 
-export function IntakeAiControls({ projectId, retry = false, driveOnly = false, briefOnly = false, quiet = false, disabled, submitLabel, onSubmit }: {
+export function IntakeAiControls({ projectId, retry = false, mailOnly = false, driveOnly = false, briefOnly = false, quiet = false, disabled, submitLabel, onSubmit }: {
   projectId: string;
   retry?: boolean;
+  mailOnly?: boolean;
   driveOnly?: boolean;
   briefOnly?: boolean;
   /** Beside a screen's own main action. */
@@ -45,7 +46,7 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
   if (!data) return retry ? <p role="status">Chargement des réglages IA…</p>
     : <Button type="button" variant={quiet ? "outline" : "primary"} loading>{submitLabel}</Button>;
 
-  const reviewByRules = driveOnly && retry && !data.decisionsSelected;
+  const reviewByRules = (mailOnly || driveOnly) && retry && !data.decisionsSelected;
   const allowRules = !retry || data.decisionsSelected || reviewByRules;
   const value = selection ?? defaultAiRequestSettings(reviewByRules ? null : data.defaultSource, data.sources);
   const { source } = value;
@@ -80,11 +81,15 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
       value={value}
       onChange={setSelection}
       locked={disabled}
-      sourcePicker={{ label: "Source de l'IA", rulesOnlyLabel: reviewByRules ? "Règles du dossier" : allowRules ? "Sans source personnelle" : undefined }}
+      sourcePicker={{ label: "Source de l'IA", rulesOnlyLabel: mailOnly && reviewByRules ? "Lecture locale sans IA" : reviewByRules ? "Règles du dossier" : allowRules ? "Sans source personnelle" : undefined }}
       keyCeiling={{ nanoUsd: aiCeiling("documentBatch", data.sources.personal_api_key), message: batchCeiling }}
     />}
     {driveOnly && <p className="text-sm">Les fichiers Drive seront relus. Vos classements, copies de métré et lignes importées restent inchangés.</p>}
     {!choice ? <p role="status" className="text-sm text-muted-foreground">Choisissez une source IA disponible ou vérifiez vos réglages dans Mon profil.</p>
+      : mailOnly ? <p className="text-sm text-muted-foreground">
+        {data.decisionsSelected ? "Classement par Decisions. " : !personalAi ? "Lecture locale sans IA. " : ""}
+        Seul le message est analysé. Le classement manuel est conservé. Actualisez ensuite le brief.
+      </p>
       : reviewByRules && !personalAi ? <p className="text-sm text-muted-foreground">Classement par règles, sans IA. Vérifiez la catégorie proposée.</p>
       : <p className="text-sm text-muted-foreground">
       {personalAi && !data.decisionsSelected && !driveOnly ? "Le classement des pièces et la préparation du brief par ce lot utilisent ces réglages. " : <>
@@ -97,11 +102,12 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
   </div>;
 }
 
-export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstAnalysis = false, driveOnly, onClose, onSubmit }: {
+export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstAnalysis = false, mailOnly, driveOnly, onClose, onSubmit }: {
   projectId: string;
   count: number;
   isRelaunch: boolean;
   firstAnalysis?: boolean;
+  mailOnly?: boolean;
   driveOnly?: boolean;
   onClose: () => void;
   onSubmit: (choice: IntakeAiChoice) => void;
@@ -114,7 +120,7 @@ export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstA
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{count === 1 ? `1 pièce à ${action}.` : `${count} pièces à ${action} avec les mêmes réglages.`}</DialogDescription>
       </DialogHeader>
-      <IntakeAiControls projectId={projectId} retry={!firstAnalysis || driveOnly} driveOnly={driveOnly} submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l'analyse"} onSubmit={onSubmit} />
+      <IntakeAiControls projectId={projectId} mailOnly={mailOnly} retry={mailOnly || !firstAnalysis || driveOnly} driveOnly={driveOnly} submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l'analyse"} onSubmit={onSubmit} />
     </DialogContent>
   </Dialog>;
 }

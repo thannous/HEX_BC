@@ -215,3 +215,14 @@
 @media (max-width: 700px) {
   .document-desk-frame { flex: 1 0 auto; }
 }
+
+.desk-document-use, .desk-document-reading {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+  color: var(--muted-foreground);
+}
+.desk-document-reading[data-reading="partial"] { color: var(--warning); }
+.desk-document-reading[data-reading="failed"] { color: var(--danger); }

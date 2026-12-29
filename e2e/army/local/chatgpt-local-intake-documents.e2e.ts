@@ -297,7 +297,12 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
       const failed = (await documents())[0];
       for (const field of ["document_kind", "classification_status", "classification_source", "classified_by", "classified_at",
         "manually_overridden_at", "confidence", "document_priority", "plan_copy_generation"] as const) expect(failed[field]).toEqual(before[field]);
-      expect(failed.extracted_metadata).toEqual(after.extracted_metadata);
+      // The evidence stays available for inspection. Only the reading receipt changes.
+      const saved = after.extracted_metadata;
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) throw new Error("Missing reading evidence");
+      const sourceSha256 = createHash("sha256").update(await readFile("e2e/fixtures/sample-plan.pdf")).digest("hex");
+      expect(saved.contentReading).toMatchObject({ sourceSha256 });
+      expect(failed.extracted_metadata).toEqual({ ...saved, contentReading: { status: "failed", sourceSha256 } });
       expect(await readPlanFiles(browser, sets[0].id)).toEqual(copiesBefore);
     } finally { await setDecisionsControl({}); }
     const transport = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
@@ -504,7 +509,7 @@ test("INTEMPTY01 retires an empty dossier brief and preserves it when other piec
     const second = await deposit("Autre plan.pdf");
     await validateIntakeDocument(screen, "Autre plan.pdf", "plans");
     const remainingPlan = screen.getByRole("table", "Documents reçus", { exact: true }).getByRole("row", /Autre plan\.pdf/);
-    await expect(remainingPlan.getByText("Validé", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(remainingPlan.getByText("Classé à la main", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await remove(replacement, "Plan de remplacement.pdf");
     expect(await readBrief()).toEqual(replaced);
     await prepareIntakeBrief(screen);
