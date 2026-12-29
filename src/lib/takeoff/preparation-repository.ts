@@ -2,7 +2,7 @@ import "server-only";
 
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { canAccessAffaire, readAffaireRow } from "@/lib/affaires/access-server";
-import { isAffaireIntakeReanalysisPending } from "@/lib/affaires/intake";
+import { documentUseSchema, isAffaireIntakeReanalysisPending } from "@/lib/affaires/intake";
 import { isSameIntakePlanGeneration } from "@/lib/affaires/intake-plan-sync";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -102,7 +102,7 @@ export async function readPreparationPlanFiles(context: ReadContext, projectId: 
 
 export async function readPreparationIntakeDocuments(context: ReadContext, projectId: string) {
   const intake = await readAllRows(() => context.supabase.from("affaire_intake_documents")
-    .select("id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,revision:extracted_metadata->revision,drawing_view:extracted_metadata->drawingView,classification_status,classification_source,manually_overridden_at,issues,classified_at,plan_copy_generation,source_provider,drive_file_id", { count: "exact" })
+    .select("id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,document_use:extracted_metadata->>documentUse,revision:extracted_metadata->revision,drawing_view:extracted_metadata->drawingView,classification_status,classification_source,manually_overridden_at,issues,classified_at,plan_copy_generation,source_provider,drive_file_id", { count: "exact" })
     .eq("tenant_id", context.tenantId).eq("project_id", projectId)
     .eq("upload_status", "uploaded").is("deleted_at", null).is("deletion_token", null)
     .order("id").abortSignal(new AbortController().signal));
@@ -129,7 +129,9 @@ export async function readPreparationSourceRows(context: ReadContext, projectId:
     }
     return toPreparationPlanSource({ ...file, drawingView: piece?.drawing_view });
   });
-  const documents = rows.filter(doc => doc.document_kind !== "plans")
+  // Contextual pieces remain readable in the dossier, outside quantity evidence.
+  const documents = rows.filter(doc => doc.document_kind !== "plans" &&
+    !(doc.document_kind === "annexes" && documentUseSchema.safeParse(doc.document_use).success))
     .filter((document) => document.document_kind === "dpgf" || document.document_kind === "cctp" || (Boolean(document.storage_path) && document.document_kind !== "plan"));
   return {
     validatedPlanIds,

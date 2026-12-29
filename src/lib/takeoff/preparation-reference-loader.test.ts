@@ -117,6 +117,14 @@ async function scannedPdf() {
 }
 
 describe("confirmed preparation reference contents", () => {
+  it.each(["planning", "methodology", "reference_estimate"])("skips a %s annex without downloading any bytes", async documentUse => {
+    const bytes = Buffer.from("Ancien dossier fictif");
+    const { document, source } = fixture(bytes, { document_kind: "annexes", extracted_metadata: { documentUse } });
+    const { supabase, download } = database([document], bytes);
+    await expect(loadPlanReadingReferences({ supabase, job, snapshot: snapshot([source]) })).resolves.toEqual([]);
+    expect(download).not.toHaveBeenCalled();
+  });
+
   it("loads a deduced reference by its attested identity and bytes without human reservation acceptance", async () => {
     const bytes = Buffer.from("Notice fictive : accessoires de plomberie");
     const { document, source } = fixture(bytes, { file_name: "CCTP fictif.txt", mime_type: "text/plain" });

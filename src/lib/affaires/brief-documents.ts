@@ -1,6 +1,6 @@
 import type { AffaireIntakeBriefDraft, AffaireIntakeBriefSource } from "./intake";
 import { briefLotKeyFor, briefLotLabels } from "./brief-lots";
-import { savedCategory, type DossierDocument } from "./document-triage";
+import { isDocumentUse, savedCategory, type DossierDocument } from "./document-triage";
 import { drawingPurpose, type DrawingKind } from "../takeoff/drawing-view";
 
 const planRoles = {
@@ -19,7 +19,9 @@ function documentRole(document?: DossierDocument): { role: string; view?: Drawin
   const category = savedCategory(document);
   if (category !== "plans") return { role: {
     cctp: "Prescriptions techniques", dpgf: "Postes à chiffrer", bpu_dqe: "Prix et quantités de référence",
-    commercial_quote: "Offre commerciale", accepted_quote: "Devis de référence",
+    commercial_quote: "Offre commerciale", accepted_quote: "Devis accepté",
+    planning: "Dates et enchaînement des travaux", methodology: "Contraintes de pose",
+    reference_estimate: "Comparaison des prix historiques",
     reglement: "Règles de consultation", annexes: "Document complémentaire",
     emails: "Échanges et précisions", a_classer: planRoles.autre,
   }[category] };
@@ -42,6 +44,7 @@ export type BriefDocumentRow = {
   lots: Map<string, LotEvidence>;
   otherLots: string[];
   role: string;
+  context?: boolean;
   view?: DrawingKind;
   inventorySource?: AffaireIntakeBriefSource;
   available: boolean;
@@ -57,7 +60,12 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
   const cited = new Set(draft.sources.map(source => source.sourceDocumentId));
   const files = new Map(documents?.filter(file => ids.size ? cited.has(file.documentId)
     : file.classificationStatus !== "awaiting_launch").map(file => [file.documentId, file]));
-  const keyFor = briefLotKeyFor([...labels, ...draft.lots, ...[...files.values()].flatMap(file => file.extractedMetadata.detectedLots)]);
+  function isContext(id: string) {
+    const file = files.get(id);
+    return file && isDocumentUse(savedCategory(file));
+  }
+  const keyFor = briefLotKeyFor([...labels, ...draft.lots,
+    ...[...files.values()].flatMap(file => isContext(file.documentId) ? [] : file.extractedMetadata.detectedLots)]);
   const retained = new Map(labels.map(label => [keyFor(label), label]));
   const rows = new Map<string, BriefDocumentRow>();
   const rowFor = (id: string, name: string) => {
@@ -65,7 +73,7 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
     if (known) return known;
     const file = files.get(id);
     const row: BriefDocumentRow = {
-      id, name: file?.fileName ?? name, lots: new Map(), otherLots: [], ...documentRole(file),
+      id, context: isContext(id), name: file?.fileName ?? name, lots: new Map(), otherLots: [], ...documentRole(file),
       available: !documents || Boolean(file && usable(file)),
     };
     rows.set(id, row);
@@ -85,7 +93,7 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
     }
   }
   for (const source of draft.sources) {
-    if (source.blockKey !== "lots" || (ids.size && !ids.has(source.sourceDocumentId))) continue;
+    if (source.blockKey !== "lots" || isContext(source.sourceDocumentId) || (ids.size && !ids.has(source.sourceDocumentId))) continue;
     const row = rowFor(source.sourceDocumentId, source.sourceFileName);
     const candidate = draft.lots[source.entryIndex];
     if (!candidate) continue;
@@ -97,7 +105,7 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
   // A legacy edit may have removed the direct link. Show the surviving
   // evidence and its origin, only for explicit, unambiguous lot references.
   for (const source of draft.sources) {
-    if (source.blockKey !== "scope") continue;
+    if (source.blockKey !== "scope" || isContext(source.sourceDocumentId)) continue;
     const scope = draft.scope[source.entryIndex];
     const match = scope?.match(/^Lot\s+(.+?)\s+(?:—|–|-|:)\s+/i);
     if (!match) continue;
@@ -107,6 +115,7 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
     if (label && !row.lots.has(label)) row.lots.set(label, { origin: "constat", source });
   }
   for (const row of rows.values()) {
+    if (isContext(row.id)) continue;
     for (const detected of briefLotLabels(files.get(row.id)?.extractedMetadata.detectedLots ?? [])) {
       const label = retained.get(keyFor(detected));
       if (!label) row.otherLots.push(detected);

@@ -8,7 +8,7 @@ import {
 import { decisionsPending, pendingScopeProposal } from "@/lib/affaires/brief-decisions";
 import { briefLotLabels } from "@/lib/affaires/brief-lots";
 import { briefDocumentRows } from "@/lib/affaires/brief-documents";
-import type { DossierDocument } from "@/lib/affaires/document-triage";
+import { isDocumentUse, savedCategory, type DossierDocument } from "@/lib/affaires/document-triage";
 import { sha256Hex } from "@/lib/takeoff/launch-intent-key";
 
 type Approval = { digest: string | null; revision: string };
@@ -36,7 +36,7 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
   const [ficheLot] = briefLotLabels(projectLot ? [projectLot] : []);
   const proposedLot = ficheLot && draft?.status === "a_confirmer" && draft.updatedAt &&
     !draft.lotsEdited &&
-    !documents?.some(file => file.extractedMetadata.dceScopes?.length) &&
+    !documents?.some(file => !isDocumentUse(savedCategory(file)) && file.extractedMetadata.dceScopes?.length) &&
     (draft.lots.length !== 1 || draft.lots[0] !== ficheLot) ? ficheLot : undefined;
   const digests = useMemo(() => {
     if (!draft) return null;

@@ -34,7 +34,6 @@ import {
   retryAffaireDocumentAnalysis,
 } from "@/app/dashboard/affaires/_actions/intake";
 import {
-  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   getAffaireIntakeFileTypeLabel,
   isAffaireIntakeDocumentProcessing,
 } from "@/lib/affaires/intake";
@@ -47,6 +46,9 @@ import {
   dossierDocumentState,
   depositHint,
   classificationChoice,
+  categoryPurpose,
+  isDocumentUse,
+  proposedCategory,
   dossierLabels,
   savedCategory,
   suggestedCategory,
@@ -55,6 +57,7 @@ import {
   type DossierDocument,
 } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { ListPagination } from "@/components/catalogue/ListPagination";
 import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
@@ -116,8 +119,12 @@ function categoryOptions(bulk = false) {
       {drawingKindSchema.options.filter(kind => kind !== "autre").map(kind =>
         <option key={kind} value={`plans:${kind}`}>{drawingLabels[kind]}</option>)}
     </optgroup>
+    <optgroup label="Contexte et références">
+      {categories.filter(([value]) => isDocumentUse(value))
+        .map(([value, label]) => <option key={value} value={value} title={categoryPurpose[value]}>{label}</option>)}
+    </optgroup>
     <optgroup label="Documents">
-      {categories.filter(([value]) => value !== "plans" && !(bulk && value === "a_classer"))
+      {categories.filter(([value]) => value !== "plans" && !isDocumentUse(value) && !(bulk && value === "a_classer"))
         .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </optgroup>
   </>;
@@ -569,14 +576,17 @@ function DeskContents({
     (dossierDocumentState(document) !== "valid" || categoryFor(document) !== savedCategory(document) || viewDrafts[document.documentId]));
   const actions = selectedDocuments.length ? selectedDocuments : pendingRows;
   const batchChoice = selectedDocuments.length ? bulkCategory : "";
+  const batchCategory = batchChoice ? decodeChoice(batchChoice).category : undefined;
+  const activeCategory = active && categoryFor(active);
   const ready = batchChoice ? actions.length : actions.filter(document => categoryFor(document) !== "a_classer").length;
 
   const pendingCount = canManage && ready > 0
-    ? <span role="status"><strong>{ready}</strong> choix à enregistrer</span> : null;
+    ? <span role="status">{batchCategory ? <>Appliquer « {dossierLabels[batchCategory]} » {ready === 1 ? "à la pièce" : "aux " + ready + " pièces"}</>
+      : <><strong>{ready}</strong> choix à enregistrer</>}</span> : null;
   const validated = <><strong>{counts.valid}</strong> / {documents.length} validés</>;
   // How many pieces there are is said once: by the head, or by « Tous » where the dossier's head says what waits instead.
   // Nothing counts to zero.
-  const headCount = <>{pendingCount}{pendingCount ? " - " : null}{validated}</>;
+  const headCount = batchCategory ? pendingCount : <>{pendingCount}{pendingCount ? " - " : null}{validated}</>;
   const headSaysTotal = !embedded || (!pendingCount && (!counts.awaiting_launch || workspace.launchRunning));
   const chipCount = (value: string) => (value === "all" && headSaysTotal ? 0 : counts[value as keyof typeof counts]) || undefined;
   const planPdfs = documents.filter(d => !d.isBeingDeleted && (!d.uploadStatus || d.uploadStatus === "uploaded") && /\.pdf$/i.test(d.fileName));
@@ -766,6 +776,7 @@ function DeskContents({
                 aria-label="Catégorie de la sélection"
                 disabled={busy}
                 value={bulkCategory}
+                title={batchCategory && dossierLabels[batchCategory]}
                 onChange={event => setBulkCategory(event.target.value)}
               >
                 <option value="">Catégories actuelles</option>
@@ -799,6 +810,9 @@ function DeskContents({
                   {embedded ? <X aria-hidden="true" /> : "Désélectionner"}
                 </Button>
               </>}
+              {batchCategory && <p role="status" className="basis-full col-span-full text-xs">
+                {categoryPurpose[batchCategory]}
+              </p>}
             </div>
           )}
           <div className="document-desk-table-scroll" data-manage={canManage || undefined}>
@@ -849,7 +863,18 @@ function DeskContents({
                   )}
                   <th>{embedded ? "Pièce" : "Document"}</th>
                   <th scope="col" className="document-desk-type">Type</th>
-                  <th className="document-desk-category">Catégorie</th>
+                  <th className="document-desk-category">
+                    <span className="inline-flex items-center gap-1">Catégorie
+                      <InfoPopover size="sm" label="Aide au classement" title="Quelle catégorie choisir ?">
+                        <dl className="space-y-2 text-left">
+                          {categories.filter(([value]) => value !== "a_classer").sort(([a], [b]) =>
+                            Number(isDocumentUse(b)) - Number(isDocumentUse(a))).map(([value, label]) =>
+                            <div key={value}><dt className="font-medium text-foreground">{label}</dt>
+                              <dd>{categoryPurpose[value]}</dd></div>)}
+                        </dl>
+                      </InfoPopover>
+                    </span>
+                  </th>
                   <th className="document-desk-state">État</th>
                   <th className="document-desk-action">
                     <span className="sr-only">Actions</span>
@@ -890,7 +915,9 @@ function DeskContents({
                     document.confidence >= 0 && document.confidence <= 1;
                   const eligible =
                     canManage && canClassifyDossierDocument(document);
-                  const hint = eligible && !drafts[document.documentId] ? depositHint(document) : undefined;
+                  const proposal = document.extractedMetadata.aiCategoryProposal;
+                  const proposed = proposal && proposedCategory(proposal.category, proposal.nature);
+                  const hint = eligible && !drafts[document.documentId] && !isDocumentUse(category) ? depositHint(document) : undefined;
                   const hintId = hint ? "cover-hint-" + document.documentId : undefined;
                   const hasPreviousAnalysis = hasPreviousDossierDocumentAnalysis(document);
                   return (
@@ -948,34 +975,38 @@ function DeskContents({
                       <td>
                         {eligible && (embedded || state !== "valid" || plan || document.detectedCategory === "plans" || document.detectedCategory === "annexes" ||
                           document.detectedCategory === "commercial_quote" || category !== document.detectedCategory) ? (
-                          <select
-                            aria-label={`Catégorie de ${document.fileName}`}
-                            aria-describedby={hintId}
-                            data-drawing-kind={plan ? view : undefined}
-                            title={plan ? drawingMethod[view] : dossierLabels[category]}
-                            disabled={busy}
-                            value={plan && view !== "autre" ? `plans:${view}` : category}
-                            onChange={event => {
-                              const choice = decodeChoice(event.target.value);
-                              setDrafts(prior => ({ ...prior, [document.documentId]: choice.category }));
-                              setViewDrafts(prior => {
-                                const next = { ...prior };
-                                if (choice.kind) next[document.documentId] = choice.kind;
-                                else if (choice.category === "plans" && plan) next[document.documentId] = "autre";
-                                else delete next[document.documentId];
-                                return next;
-                              });
-                              setActiveId(document.documentId);
-                            }}
-                          >
-                            {categoryOptions()}
-                          </select>
+                          <span className="desk-classification">
+                            <select
+                              aria-label={`Catégorie de ${document.fileName}`}
+                              aria-describedby={hintId}
+                              data-drawing-kind={plan ? view : undefined}
+                              title={plan ? drawingMethod[view] : dossierLabels[category] + ". " + categoryPurpose[category]}
+                              data-document-use={isDocumentUse(category) ? category : undefined}
+                              disabled={busy}
+                              value={plan && view !== "autre" ? `plans:${view}` : category}
+                              onChange={event => {
+                                const choice = decodeChoice(event.target.value);
+                                setDrafts(prior => ({ ...prior, [document.documentId]: choice.category }));
+                                setViewDrafts(prior => {
+                                  const next = { ...prior };
+                                  if (choice.kind) next[document.documentId] = choice.kind;
+                                  else if (choice.category === "plans" && plan) next[document.documentId] = "autre";
+                                  else delete next[document.documentId];
+                                  return next;
+                                });
+                                setActiveId(document.documentId);
+                              }}
+                            >
+                              {categoryOptions()}
+                            </select>
+                            {category === "methodology" && <span aria-hidden="true">Méthodologie</span>}
+                          </span>
                         ) : plan ? drawingLabels[view] : dossierLabels[savedCategory(document)]}
-                        {document.extractedMetadata.aiCategoryProposal && document.extractedMetadata.aiCategoryProposal.category !== document.detectedCategory && (
+                        {proposal && proposed && proposed !== savedCategory(document) && proposed !== category && (
                           <button type="button" className="mt-1 block text-left text-xs text-primary underline" disabled={busy}
                             aria-label={`Voir la proposition IA pour ${document.fileName}`} onClick={() => setDetailsId(document.documentId)}>
-                            IA : {AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.extractedMetadata.aiCategoryProposal.category]}
-                            {document.extractedMetadata.aiCategoryProposal.nature ? ` - ${document.extractedMetadata.aiCategoryProposal.nature}` : ""}
+                            IA : {dossierLabels[proposed]}
+                            {proposal.nature && proposal.nature !== dossierLabels[proposed] ? ` - ${proposal.nature}` : ""}
                           </button>
                         )}
                       </td>
@@ -995,7 +1026,7 @@ function DeskContents({
                             : hint ? <><span className="sr-only">Catégorie proposée d&apos;après la première page du PDF.</span>
                               <span>{hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}</span></>
                             : changed
-                              ? !drafts[document.documentId] && suggestedCategory(document) ? "Nom du fichier" : "À enregistrer"
+                              ? !drafts[document.documentId] && suggestedCategory(document) ? isDocumentUse(category) ? "Proposition" : "Nom du fichier" : "À enregistrer"
                               : stateLabels[state]}
                           </Badge>
                         </Button>
@@ -1077,17 +1108,16 @@ function DeskContents({
                 canManage={canManage}
                 onQuoteCover={canManage && activeKey && !quoteCovers.has(activeKey) ? rememberCover : undefined}
               />
-              {categoryFor(active) === "reglement" && <div className="document-desk-preview-actions">
-                <p className="text-sm">Vérifiez la date de remise, la limite des questions et les livrables.</p>
-              </div>}
-              {canManage && categoryFor(active) === "commercial_quote" && (
-                <div className="document-desk-preview-actions">
-                  <p className="text-sm">
-                    {activeKey && quoteCovers.has(activeKey) ? "Offre commerciale repérée en première page. " : ""}
-                    Accepté par le client ? Choisissez « Devis accepté », puis validez.
+              {activeCategory && activeCategory !== "plans" && activeCategory !== "a_classer" &&
+                <div className="document-desk-preview-actions" role="status">
+                  <p className="text-xs">
+                    <strong className="mb-1 block">{dossierLabels[activeCategory]}</strong>
+                    {activeCategory === "commercial_quote" && canManage && activeKey && quoteCovers.has(activeKey)
+                      ? "Offre commerciale repérée en première page. " : ""}
+                    {categoryPurpose[activeCategory]}
+                    {activeCategory === "commercial_quote" && canManage && " Accepté par le client ? Choisissez « Devis accepté », puis validez."}
                   </p>
-                </div>
-              )}
+                </div>}
             </>
           ) : (
             <div className="document-desk-empty">

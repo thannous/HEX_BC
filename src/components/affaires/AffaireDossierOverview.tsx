@@ -19,7 +19,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { formatFileSize } from "@/lib/file-validation";
 import { canClassifyDossierDocument, classificationChoice, depositHint, dossierDocumentAiConfidence, dossierDocumentState,
-  dossierLabels, savedCategory, suggestedCategory, type DossierCategory, type DossierDocument } from "@/lib/affaires/document-triage";
+  categoryPurpose, dossierLabels, isDocumentUse, savedCategory, suggestedCategory, type DossierCategory, type DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { buildAffaireRegisterSectionHref, registerKindLabel, type AffaireRegisterEntry, type AffaireRegisterSummary } from "@/lib/affaires/register";
 import { customerContactLabel, customerContactReach, type AffaireCustomerContact } from "@/lib/customers/contracts";
@@ -247,7 +247,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
               <tbody>
                 {visibleDocuments.map((document) => {
                   const category = categoryFor(document);
-                  const hint = canManage && !drafts[document.documentId] && depositHint(document);
+                  const hint = canManage && !isDocumentUse(category) && !drafts[document.documentId] && depositHint(document);
                   const hintId = hint && !errors[document.documentId] ? "piece-hint-" + document.documentId : undefined;
                   const changed = category !== savedCategory(document);
                   const aiConfidence = changed ? null : dossierDocumentAiConfidence(document);
@@ -280,6 +280,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                             aria-label={`Catégorie de ${document.fileName}`}
                             aria-describedby={hintId}
                             value={category}
+                            title={dossierLabels[category] + ". " + categoryPurpose[category]}
                             disabled={pending}
                             onChange={(event) => {
                               const value = event.target.value as DossierCategory;
@@ -294,6 +295,8 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                           </NativeSelect> : <span>{document.isBeingDeleted ? "Suppression en cours" : dossierLabels[savedCategory(document)]}</span>}
                           {aiConfidence !== null ? <span className="typo-data text-muted-foreground" title="Confiance de l'IA dans la catégorie proposée"><span className="sr-only">Confiance de l&apos;IA : </span><span>{aiConfidence} %</span></span> : null}
                         </span>
+                        {changed && isDocumentUse(category) &&
+                          <p className="max-w-44 whitespace-normal text-xs text-muted-foreground">{categoryPurpose[category]}</p>}
                       </td>
                       <td>
                         <span className="affaire-piece-state">
@@ -303,7 +306,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                               <StateSign kind="proposed" /><span className="sr-only">Catégorie proposée d&apos;après la première page du PDF.</span>
                               {hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}
                             </span> : <span className="affaire-piece-state-word"><StateSign kind={state.sign} />
-                              {changed && category !== "a_classer" ? drafts[document.documentId] ? "À enregistrer" : "D'après le nom" : state.label}</span>}
+                              {changed && category !== "a_classer" ? drafts[document.documentId] ? "À enregistrer" : isDocumentUse(category) ? "Proposition" : "D'après le nom" : state.label}</span>}
                           {editable && !validated ? <Button
                             type="button" variant="outline" size="sm"
                             aria-label={`Valider la classification de ${document.fileName}`}

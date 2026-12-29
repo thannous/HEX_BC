@@ -57,6 +57,16 @@ describe("the affaire's documents read by the assistant", () => {
     expect(readAffaireDocumentPreview).not.toHaveBeenCalled();
   });
 
+  it("distinguishes historical prices in the list and the requested document", async () => {
+    const row = { id: DOCUMENT, file_name: "Historique.txt", mime_type: "text/plain", document_kind: "annexes",
+      document_use: "reference_estimate", storage_path: "example.txt", size_bytes: 10, document_priority: "secondary" };
+    grantAccess(recordingClient({ data: [row], error: null }).client);
+    expect((await listAffaireDocuments(AFFAIRE)).pieces[0]).toMatchObject({ type: "Chiffrage de référence", principale: false });
+    grantAccess(recordingClient({ data: row, error: null }).client);
+    vi.mocked(readAffaireDocumentPreview).mockResolvedValue({ bytes: new Uint8Array([1]), fileName: row.file_name, mimeType: row.mime_type });
+    expect((await loadAffaireDocument({ projectId: AFFAIRE, documentId: DOCUMENT })).type).toBe("Chiffrage de référence");
+  });
+
   it("reads a document of the affaire through the dossier's own preview, with the member's rights", async () => {
     const { client } = recordingClient({ data: { id: DOCUMENT, file_name: "CCTP.pdf", mime_type: "application/pdf; charset=binary", document_kind: "cctp" }, error: null });
     grantAccess(client);

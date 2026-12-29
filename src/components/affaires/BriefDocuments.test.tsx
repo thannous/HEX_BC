@@ -26,6 +26,20 @@ function brief(files: DossierDocument[]): AffaireIntakeBriefDraft {
   };
 }
 
+it("groups contextual pieces outside current lots, including after reclassification", () => {
+  const historical = file("1", "Archive.pdf", "annexes", ["VMC", "Autre lot"]);
+  historical.extractedMetadata.documentUse = "reference_estimate";
+  const draft = brief([historical]);
+  draft.sources.push({ ...draft.sources[0], blockKey: "lots" });
+  render(<BriefDocuments projectId="demo" draft={draft} documents={[historical]} />);
+  const context = within(screen.getByRole("list", { name: "Contexte et références" }));
+  expect(context.getByRole("link", { name: "Archive.pdf" })).toHaveAttribute("href",
+    "/dashboard/affaires/demo?intakeDocument=1&briefBlock=received_pieces&briefEntry=0#intake");
+  expect(context.getByText("Comparaison des prix historiques")).toBeVisible();
+  expect(screen.queryByText("Autre lot")).toBeNull();
+  expect(screen.queryByText("Sans lot identifié")).toBeNull();
+});
+
 it("shows shared files in each lot with their own sources but counts them once", async () => {
   const user = userEvent.setup();
   const files = [

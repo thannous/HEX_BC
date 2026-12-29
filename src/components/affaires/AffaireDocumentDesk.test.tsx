@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { DossierDocument } from "@/lib/affaires/document-triage";
+import { categoryFromName, classificationChoice, proposedCategory, suggestedCategory, type DossierDocument } from "@/lib/affaires/document-triage";
 import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
 import type { IntakeAiOptions } from "@/lib/affaires/intake-ai-settings";
-import { deleteAffaireIntakeDocument, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "@/app/dashboard/affaires/_actions/intake";
+import { reclassifyAffaireDocuments, deleteAffaireIntakeDocument, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "@/app/dashboard/affaires/_actions/intake";
 import { AffaireDocumentsDrawer } from "./AffaireDocumentsDrawer";
 import { useProfileKeyCeiling } from "@/components/ai/useProfileKeyCeiling";
 import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
@@ -14,7 +14,7 @@ import { DossierDeposits } from "./useAffairePieceSources";
 import { addressOpensDocuments } from "./useAffaireDocumentsDrawer";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => "/", useRouter: () => ({}) }));
-vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ readAffaireIntakeAiOptions: vi.fn(), retryAffaireDocumentAnalysis: vi.fn(), deleteAffaireIntakeDocument: vi.fn() }));
+vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ reclassifyAffaireDocuments: vi.fn(), readAffaireIntakeAiOptions: vi.fn(), retryAffaireDocumentAnalysis: vi.fn(), deleteAffaireIntakeDocument: vi.fn() }));
 vi.mock("@/components/ai/useProfileKeyCeiling", () => ({ useProfileKeyCeiling: vi.fn() }));
 vi.mock("./PlanDocumentTools", () => ({
   PlanDocumentTools: () => null,
@@ -59,6 +59,37 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
+});
+
+it("suggests explicit names only, leaving a manual category and mail intact", () => {
+  expect(categoryFromName("Phasage des travaux V2.pptx")).toBe("planning");
+  expect(categoryFromName("Mode opératoire.pdf")).toBe("methodology");
+  expect(categoryFromName("Ancien devis.pdf")).toBe("reference_estimate");
+  expect(categoryFromName("Devis V6.pdf")).toBeUndefined();
+  expect(categoryFromName("CCTP - planning.pdf")).toBeUndefined();
+  expect(categoryFromName("Planning.eml")).toBe("emails");
+  expect(suggestedCategory(row("a", "Planning.pdf"))).toBeUndefined();
+  const proposal = proposedCategory("annexes", "Planning / Phasage");
+  expect(classificationChoice(proposal, row("a", "test.pdf"))).toEqual({ category: "annexes", documentUse: "planning" });
+});
+
+it("explains the selected role before saving it in bulk", async () => {
+  const files = [row("a", "Offre A.pdf"), row("b", "Offre B.pdf")].map(doc => ({ ...doc, detectedCategory: "commercial_quote" as const }));
+  vi.mocked(reclassifyAffaireDocuments).mockResolvedValue(files.map(({ documentId }) => ({ documentId, error: null })));
+  render(<AffaireDocumentDesk canManage projectId={projectId} projectName="Site fictif" documentScope="intake"
+    workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
+    onReload={vi.fn()} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
+  const field = screen.getByLabelText("Catégorie de Offre A.pdf");
+  expect(within(field).getByRole("option", { name: "Planning / Phasage" })).toBeInTheDocument();
+  fireEvent.change(field, { target: { value: "methodology" } });
+  expect(screen.getByText(/Vérifiez les accès/)).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Sélectionner les documents de cette page" }));
+  fireEvent.change(screen.getByLabelText("Catégorie de la sélection"), { target: { value: "reference_estimate" } });
+  expect(screen.getByText(/Aucun prix, lot ou métré/)).toBeVisible();
+  expect(reclassifyAffaireDocuments).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Valider la sélection" }));
+  await waitFor(() => expect(reclassifyAffaireDocuments).toHaveBeenCalledWith({ projectId,
+    documents: files.map(({ documentId }) => ({ documentId, category: "annexes", documentUse: "reference_estimate" })) }));
 });
 
 it("offers the download in the full list only for an explicit selection", () => {

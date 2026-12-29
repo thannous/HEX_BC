@@ -11,6 +11,7 @@ import {
   isAffaireIntakeAnalysisStale,
   withoutIntakeReservation,
   type AffaireIntakeDocumentKind,
+  type DocumentUse,
 } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import {
@@ -60,6 +61,7 @@ export async function reclassifyAffaireDocument(input: {
   category: AffaireIntakeDocumentKind;
   drawingKind?: DrawingKind;
   consultationRules?: boolean;
+  documentUse?: DocumentUse;
 }, schedulePlanSync: (task: () => Promise<void>) => void = after) {
   const { context, project } = await requireAffaireAccess(input.projectId, "write");
 
@@ -72,8 +74,16 @@ export async function reclassifyAffaireDocument(input: {
   const drawingView = input.category !== "plans" ? null : input.drawingKind
     ? { ...document.extracted_metadata.drawingView, kind: input.drawingKind, manual: true }
     : await readMissingViews(context, document);
-  const consultationRules = input.category === "annexes" ? input.consultationRules
-    : document.extracted_metadata.consultationRules ? false : undefined;
+  const previous = document.extracted_metadata;
+  const documentUse = input.category === "annexes" ? input.documentUse : undefined;
+  const consultationRules = input.category === "annexes" && !documentUse ? input.consultationRules
+    : previous.consultationRules ? false : undefined;
+  const useChanged = documentUse !== previous.documentUse ||
+    (consultationRules !== undefined && consultationRules !== Boolean(previous.consultationRules));
+  const metadata = { ...previous, ...(drawingView && { drawingView }),
+    ...(consultationRules !== undefined && { consultationRules }) };
+  if (documentUse) metadata.documentUse = documentUse;
+  else delete metadata.documentUse;
   const classificationStatus = deriveAffaireIntakeClassificationStatus({
     documentKind: input.category,
     confidence: input.category === "a_classer" ? 0.4 : 1,
@@ -81,12 +91,13 @@ export async function reclassifyAffaireDocument(input: {
 
   const beforePayload = {
     document_kind: document.document_kind,
+    ...(previous.documentUse && { document_use: previous.documentUse }),
     classification_status: document.classification_status,
     confidence: document.confidence,
   };
 
   const previousIssues = withoutIntakeReservation(document.issues);
-  const confirmsExistingClassification =
+  const confirmsExistingClassification = !useChanged &&
     input.category === document.document_kind &&
     document.classification_status === "classified" &&
     classificationStatus === "classified" &&
@@ -106,10 +117,7 @@ export async function reclassifyAffaireDocument(input: {
       .from("affaire_intake_documents")
       .update({
         document_kind: input.category,
-        ...((drawingView || consultationRules !== undefined) && { extracted_metadata: {
-          ...document.extracted_metadata, ...(drawingView && { drawingView }),
-          ...(consultationRules !== undefined && { consultationRules }),
-        } }),
+        ...((drawingView || useChanged || consultationRules !== undefined) && { extracted_metadata: metadata }),
         ...(input.category !== document.document_kind ? { document_priority: "secondary" } : {}),
         classification_status: classificationStatus,
         confidence: input.category === "a_classer" ? 0.4 : 1,
@@ -154,6 +162,7 @@ export async function reclassifyAffaireDocument(input: {
     beforePayload,
     afterPayload: {
       ...(drawingView && { drawing_view: drawingView.kind }),
+      ...(documentUse && { document_use: documentUse }),
       document_kind: input.category,
       classification_status: classificationStatus,
       classification_source: "manual",

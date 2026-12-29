@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 import { IntakePlanRevision } from "./IntakePlanRevision";
 import { PLAN_EXPORT_SOURCES, isPlanExportDrawing } from "@/lib/affaires/plan-export-origin";
 import { PlanExportProvenance } from "./PlanExportProvenance";
-import { classificationChoice, dossierLabels, savedCategory, type DossierCategory } from "@/lib/affaires/document-triage";
+import { categoryPurpose, classificationChoice, proposedCategory, dossierLabels, savedCategory, type DossierCategory } from "@/lib/affaires/document-triage";
 import { accepted } from "@/lib/http/action-refusal";
 
 export type IntakeDocumentData = {
@@ -180,13 +180,14 @@ export function IntakeDocumentCard({
   const revision = doc.planRevisionNotice;
   const revisionNotice = revision ? <IntakePlanRevision canManage={canManage} projectId={projectId} documentId={doc.documentId} name={doc.fileName} notice={revision} impacts={doc.planRevisionImpacts} /> : null;
   const proposal = meta.aiCategoryProposal;
+  const proposed = proposal && proposedCategory(proposal.category, proposal.nature);
   const applyProposal = () => {
-    if (!proposal || !canManage || !canClassify || isPending || proposal.category === doc.detectedCategory) return;
+    if (!proposed || !canManage || !canClassify || isPending || proposed === savedCategory(doc)) return;
     setError(null);
     startTransition(async () => {
       try {
-        accepted(await reclassifyAffaireDocument({ projectId, documentId: doc.documentId, category: proposal.category }));
-        setSelectedCategory(proposal.category);
+        accepted(await reclassifyAffaireDocument({ projectId, documentId: doc.documentId, ...classificationChoice(proposed, doc) }));
+        setSelectedCategory(proposed);
         onReclassified();
       } catch (cause) { setError(userErrorMessage(cause, "Impossible d'appliquer cette catégorie.")); }
     });
@@ -297,7 +298,7 @@ export function IntakeDocumentCard({
       </div>
 
       {canManage && canClassify && isEditing && (
-        <div className="mt-4 flex items-center gap-2 rounded-control border border-border bg-surface-subtle p-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface-subtle p-2">
           <label htmlFor={`reclassify-${doc.documentId}`} className="sr-only">
             Nouvelle catégorie
           </label>
@@ -306,6 +307,7 @@ export function IntakeDocumentCard({
             size="sm"
             wrapperClassName="flex-1"
             value={selectedCategory}
+            aria-describedby={"usage-" + doc.documentId}
             onChange={(e) => setSelectedCategory(e.target.value as DossierCategory)}
             disabled={isPending}
           >
@@ -331,6 +333,7 @@ export function IntakeDocumentCard({
           >
             Annuler
           </button>
+          <p id={"usage-" + doc.documentId} className="basis-full text-xs">{categoryPurpose[selectedCategory]}</p>
         </div>
       )}
 
@@ -338,14 +341,14 @@ export function IntakeDocumentCard({
         <p className="mt-2 text-xs font-medium text-danger" role="alert">{error}</p>
       )}
 
-      {proposal && !isProcessing && (
+      {proposal && proposed && !isProcessing && (
         <section className="mt-4 rounded-control border border-primary/20 bg-primary/5 p-4" aria-label="Proposition de catégorie IA">
-          <p className="text-sm font-semibold">Proposition IA : {CATEGORY_LABELS[proposal.category]}</p>
-          {proposal.nature && <p className="mt-1 text-sm">{proposal.nature}</p>}
+          <p className="text-sm font-semibold">Proposition IA : {CATEGORY_LABELS[proposed]}</p>
+          {proposal.nature && proposal.nature !== CATEGORY_LABELS[proposed] && <p className="mt-1 text-sm">{proposal.nature}</p>}
           <p className="mt-1 text-xs text-muted-foreground">
             Confiance : {formatPercent(proposal.confidence * 100, 0)} - Analyse du {new Date(proposal.analyzedAt).toLocaleString("fr-FR")}
           </p>
-          {proposal.category !== doc.detectedCategory && canManage && canClassify && (
+          {proposed !== savedCategory(doc) && canManage && canClassify && (
             <Button type="button" variant="primary" size="md" className="mt-2" disabled={isPending} onClick={applyProposal}>
               Appliquer la catégorie proposée
             </Button>
