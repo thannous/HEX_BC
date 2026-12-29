@@ -1,5 +1,7 @@
 import {
+act,
 cleanup,
+fireEvent,
 render,
 screen,
 within,
@@ -901,6 +903,41 @@ describe("AssemblyEditorDialog", () => {
         sourceMetadata: { k_fo_manual: false },
       }),
     ]);
+  });
+
+  it("keeps an oversized designation intact and resumes suggestions once it is short enough", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ ok: true, data: { items: [] } }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={null} supplyTypes={SUPPLY_TYPES}
+      laborRoles={LABOR_ROLES} onClose={() => undefined} onSubmit={vi.fn()} />);
+    const field = screen.getByLabelText("Désignation *");
+    const title = "Tube-".repeat(100);
+    fireEvent.focus(field);
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: title + "suite" } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(350); });
+      expect(field).toHaveValue(title + "suite");
+      expect(fetchMock).not.toHaveBeenCalled();
+      fireEvent.change(field, { target: { value: title } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(350); });
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`search=${title}`), expect.anything());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("limits the pasted catalogue search without changing the new ouvrage", async () => {
+    const user = userEvent.setup();
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={null} supplyTypes={SUPPLY_TYPES}
+      laborRoles={LABOR_ROLES} onClose={() => undefined} onSubmit={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Ajouter plusieurs articles" }));
+    const search = screen.getByLabelText("Rechercher des articles du catalogue");
+    const term = "Tube-".repeat(100);
+    await user.click(search);
+    await user.paste(term + "suite");
+    expect(search).toHaveValue(term);
+    expect(screen.getByLabelText("Nom de l'ouvrage *")).toHaveValue("");
   });
 
   it("adds several catalogue articles at once, in place of the empty line (kits, lot B)", async () => {

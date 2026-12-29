@@ -18,6 +18,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
+import { directorySearchParams } from "@/lib/http/search-limits";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { ServerTableFilterBar } from "@/components/TableFilterBar";
@@ -188,7 +189,8 @@ function isIncompleteValidationRefusal(error: unknown) {
 export default function ProductsPage() {
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const address = useSearchParams();
+  const searchParams = useMemo(() => directorySearchParams(address), [address]);
   const confirm = useConfirm();
   // The dashboard layout reads the member of the active tenant on the server. Only its administrators create a
   // supply type (`createSupplyType` checks it again): no « Nouvelle famille » the server would refuse.

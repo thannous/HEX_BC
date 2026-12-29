@@ -362,6 +362,7 @@ export default function EstimateAssembliesPage() {
             size="sm"
             aria-label="Rechercher"
             placeholder={mode === "name" ? "Nom de l'ouvrage" : mode === "code" ? "Nom ou code" : "Nom, code, description ou composant"}
+            maxLength={200}
             value={search}
             onChange={(event) => { setSearch(event.target.value); setOffset(0); }}
           />

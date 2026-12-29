@@ -90,6 +90,17 @@ describe("SupplierReferenceQueue", () => {
     vi.restoreAllMocks();
   });
 
+  it("keeps a pasted supplier code within the review filter limit", async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    const field = await screen.findByRole("searchbox", { name: "Référence fournisseur" });
+    await user.click(field);
+    const term = "AT-3-".repeat(20);
+    await user.paste(term + "suite");
+    expect(field).toHaveValue(term);
+    await waitFor(() => expect(lists().at(-1)?.url).toContain(`q=${term}`));
+  });
+
   it("validates a selection in one act, and never a reference the member may not check (1, 3)", async () => {
     const user = userEvent.setup();
     renderQueue();

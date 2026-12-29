@@ -32,6 +32,7 @@ import { registerColumnTells } from "@/components/ui/register-columns";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NumberInput, parseLocalizedNumberInput } from "@/components/ui-legacy/NumberInput";
 import { formatPercent } from "@/lib/format/fr";
+import { URL_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR, parseEuroToCents } from "@/lib/money";
 import { pluralCount } from "@/lib/text/plural";
@@ -405,6 +406,7 @@ export function CatalogueManager() {
               onClear={searchInput ? () => setSearchInput("") : undefined}
             >
               <FilterSearch
+                maxLength={URL_SEARCH_MAX_LENGTH}
                 value={searchInput}
                 onChange={setSearchInput}
                 placeholder="Référence ou désignation…"

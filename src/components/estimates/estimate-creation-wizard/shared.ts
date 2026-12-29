@@ -82,7 +82,7 @@ export type WizardData = {
   projectFamily: string;
   creationMode: "blank" | "template";
   selectedTemplateId: string;
-  dpgfImportMode: "none" | "source";
+  dpgfImportMode: "auto" | "none" | "source";
 };
 
 export type StepErrors = Record<string, string>;
@@ -91,9 +91,11 @@ export type EstimateCreationResourcesState = {
   templates: EstimateTemplateSummary[];
   isLoadingTemplates: boolean;
   templatesError: string | null;
+  retryTemplates: () => void;
   linkedDpgfSource: AffaireLinkedDpgfSource;
   isLoadingLinkedDpgfSource: boolean;
   linkedDpgfSourceError: string | null;
+  retryLinkedDpgfSource: () => void;
   templateModeDisabled: boolean;
   templateModeUnavailable: boolean;
   hasLinkedDpgfSource: boolean;
@@ -145,7 +147,7 @@ export function initialWizardData(
     projectFamily: "",
     creationMode: "blank",
     selectedTemplateId: "",
-    dpgfImportMode: "none",
+    dpgfImportMode: "auto",
   };
 }
 
@@ -156,11 +158,12 @@ export function normalizeStoredDraft(
   const normalizedImportMode =
     rawImportMode === "source" || rawImportMode === "later"
       ? "source"
-      : "none";
+      : rawImportMode === "none" ? "none" : "auto";
 
   return {
     ...(parsed as Partial<WizardData>),
-    creationMode: parsed.creationMode === "template" ? "template" : "blank",
+    creationMode: parsed.creationMode === "template" && typeof parsed.selectedTemplateId === "string" && parsed.selectedTemplateId
+      ? "template" : "blank",
     selectedTemplateId:
       typeof parsed.selectedTemplateId === "string"
         ? parsed.selectedTemplateId

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import useSWR from "swr";
 import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
@@ -30,6 +29,7 @@ import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
 import { OrderFormActions } from "../_components/OrderFormActions";
 import { readOrderProjects } from "../_components/order-pickers";
 import { useOrderPickers } from "../_components/use-order-pickers";
+import { useOrderSubmission } from "../_components/use-order-submission";
 import { OrderDeliveryFields, siteDelivery } from "../_components/OrderDeliveryFields";
 import { emptyDelivery } from "@/lib/purchase-orders/delivery";
 import { useDeliveryDateState } from "../_components/use-delivery-date-state";
@@ -40,7 +40,6 @@ export default function NewOrderForm({ library }: { library: CompanyBank | null 
 }
 
 function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
-  const router = useRouter();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   // A new order is made in the active company (create_purchase_order_draft): its pickers offer that company's rows.
   const { profile: userProfile, tenantId } = useUserContext();
@@ -53,8 +52,7 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
   const [notes, setNotes] = useState<string>("");
   const [items, setItems] = useState<DraftItem[]>(() => [newDraftItem()]);
   const [newLineTaxRateBp, setNewLineTaxRateBp] = useState(PURCHASE_ORDER_DEFAULT_TAX_RATE_BP);
-  const [creating, setCreating] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const { pending: creating, receipt, submitOrder, formError, setFormError } = useOrderSubmission();
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
   const [isDeliverySiteModalOpen, setIsDeliverySiteModalOpen] = useState(false);
 
@@ -186,46 +184,21 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
       setFormError("Actualisez les modèles avant de créer le bon.");
       return;
     }
-    setCreating(true);
-
-    let response: Response;
-    try {
-      response = await fetch("/api/purchase-orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          supplierId,
-          projectId: assignment === "overhead" ? null : assignment,
-          manualDelivery: delivery,
-          expectedDeliveryDate: deliveryDate.payloadValue,
-          notes: notes.trim() || null,
-          items: cleanedItems,
-          template: choice,
-        }),
-      });
-    } catch {
-      setCreating(false);
-      setFormError("Impossible de créer le bon de commande : vérifiez votre connexion.");
-      return;
-    }
-
-    setCreating(false);
-
-    let result: { id?: string; error?: string } | null = null;
-    try {
-      result = (await response.json()) as { id?: string; error?: string };
-    } catch {
-      result = null;
-    }
-
-    if (!response.ok || !result?.id) {
-      setFormError(result?.error ?? "Impossible de créer le bon de commande.");
-      return;
-    }
-
-    router.push(`/dashboard/orders/${result.id}`);
-    router.refresh();
+    await submitOrder({
+      method: "POST",
+      body: {
+        supplierId,
+        projectId: assignment === "overhead" ? null : assignment,
+        manualDelivery: delivery,
+        expectedDeliveryDate: deliveryDate.payloadValue,
+        notes: notes.trim() || null,
+        items: cleanedItems,
+        template: choice,
+      },
+    });
   }
+
+  if (receipt) return receipt;
 
   return (
     <div className="animate-fade-in">
@@ -248,44 +221,46 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
       ) : null}
 
       <form noValidate id="order-form" onSubmit={onCreateOrder} aria-label="Nouveau bon de commande">
-        <div className="no-print mb-4 max-w-[210mm]">{picker}</div>
-        <OrderDocumentViewport className="max-w-[210mm]" label="Bon de commande à compléter">
-          <PurchaseOrderDocument
-            template={template}
-            editable={true}
-            issuerName={userProfile?.full_name ?? "Chargement…"}
-            issuerRole={userProfile?.job_title ?? ""}
-            issuerPhone={userProfile?.phone ?? undefined}
-            issuerEmail={userProfile?.work_email ?? undefined}
-            orderDate={new Date().toISOString()}
-            supplier={selectedSupplier}
-            supplierId={supplierId}
-            onSupplierChange={(id) => { setSupplierId(id); setFormError(null); }}
-            supplierOptions={suppliers.map((s) => ({ id: s.id, name: s.name }))}
-            onSupplierCreate={() => setIsSupplierModalOpen(true)}
-            isSupplierCreateDisabled={creating || isLoading}
-            deliverySite={null}
-            deliveryEditor={<OrderDeliveryFields
-              assignment={{ value: assignment, change: (id) => { setAssignment(id); setFormError(null); }, projects,
-                canEditProject: canWriteEstimateWorkflows(userProfile?.tenant_role) }}
-              value={delivery} change={setDelivery} sites={sites}
-              addSite={() => setIsDeliverySiteModalOpen(true)}
-            />}
-            expectedDeliveryDate={deliveryDate.documentValue}
-            onExpectedDeliveryDateChange={deliveryDate.onDocumentChange}
-            notes={notes}
-            onNotesChange={setNotes}
-            items={documentItems}
-            onItemChange={handleItemChange}
-            onItemRemove={removeItem}
-            onItemAdd={addItem}
-            onApplyTaxRate={applyTaxRate}
-            totalHtCents={orderTotals.totalHtCents}
-            totalTaxCents={orderTotals.totalTaxCents}
-            totalTtcCents={orderTotals.totalTtcCents}
-            totalsPending={totalsError !== null}
-          />
-        </OrderDocumentViewport>
+        <fieldset className="min-w-0" disabled={creating}>
+          <div className="no-print mb-4 max-w-[210mm]">{picker}</div>
+          <OrderDocumentViewport className="max-w-[210mm]" label="Bon de commande à compléter">
+            <PurchaseOrderDocument
+              template={template}
+              editable={true}
+              issuerName={userProfile?.full_name ?? "Chargement…"}
+              issuerRole={userProfile?.job_title ?? ""}
+              issuerPhone={userProfile?.phone ?? undefined}
+              issuerEmail={userProfile?.work_email ?? undefined}
+              orderDate={new Date().toISOString()}
+              supplier={selectedSupplier}
+              supplierId={supplierId}
+              onSupplierChange={(id) => { setSupplierId(id); setFormError(null); }}
+              supplierOptions={suppliers.map((s) => ({ id: s.id, name: s.name }))}
+              onSupplierCreate={() => setIsSupplierModalOpen(true)}
+              isSupplierCreateDisabled={creating || isLoading}
+              deliverySite={null}
+              deliveryEditor={<OrderDeliveryFields
+                assignment={{ value: assignment, change: (id) => { setAssignment(id); setFormError(null); }, projects,
+                  canEditProject: canWriteEstimateWorkflows(userProfile?.tenant_role) }}
+                value={delivery} change={setDelivery} sites={sites}
+                addSite={() => setIsDeliverySiteModalOpen(true)}
+              />}
+              expectedDeliveryDate={deliveryDate.documentValue}
+              onExpectedDeliveryDateChange={deliveryDate.onDocumentChange}
+              notes={notes}
+              onNotesChange={setNotes}
+              items={documentItems}
+              onItemChange={handleItemChange}
+              onItemRemove={removeItem}
+              onItemAdd={addItem}
+              onApplyTaxRate={applyTaxRate}
+              totalHtCents={orderTotals.totalHtCents}
+              totalTaxCents={orderTotals.totalTaxCents}
+              totalTtcCents={orderTotals.totalTtcCents}
+              totalsPending={totalsError !== null}
+            />
+          </OrderDocumentViewport>
+        </fieldset>
 
         <OrderFormActions
           cancelHref="/dashboard/orders"

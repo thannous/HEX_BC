@@ -482,9 +482,14 @@ export function estimateFacts(state: ArmyEstimate) {
   };
 }
 
-/** Opens the wizard with no restored draft (the draft survives a refused creation in localStorage). */
+/** A refused creation leaves a draft in this test tab. */
 export async function openWizard(ui: Ui, projectId?: string) {
-  await ui.browser.evaluate((key) => { try { localStorage.removeItem(key); } catch { /* none */ } return true; }, WIZARD_DRAFT_KEY);
+  await ui.browser.evaluate((prefix) => {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(prefix + ":")) sessionStorage.removeItem(key);
+    }
+    return true;
+  }, WIZARD_DRAFT_KEY);
   await ui.app.open(projectId ? `/dashboard/estimates/new?projectId=${projectId}` : "/dashboard/estimates/new");
   await expect(ui.screen.getByRole("heading", projectId ? "Nouvelle version" : "Nouveau chiffrage", { exact: true }))
     .toBeVisible({ timeout: 60_000 });

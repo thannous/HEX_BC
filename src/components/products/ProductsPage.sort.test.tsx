@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,6 +49,31 @@ describe("catalogue page, sort by header", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("bounds an oversized search from a saved address before fetching or sorting the catalogue", async () => {
+    const user = userEvent.setup();
+    const term = "Tube-".repeat(40);
+    open(`sort=reference&dir=asc&q=${term}x`);
+    expect(await screen.findByRole("searchbox")).toHaveValue(term);
+    const request = vi.mocked(fetch).mock.calls.find(([url]) => String(url).startsWith("/api/catalogue?"));
+    expect(new URL(String(request?.[0]), "http://localhost").searchParams.get("q")).toBe(term);
+    await user.click(await screen.findByRole("button", { name: /^Référence/ }));
+    expect(new URLSearchParams(window.location.search).get("q")).toBe(term);
+    expect(urlSort()).toEqual(["reference", "desc"]);
+  });
+
+  it("keeps a long pasted reference within the catalogue limit without losing the sort", async () => {
+    const user = userEvent.setup();
+    open("sort=reference&dir=desc&page=2");
+    const field = await screen.findByRole("searchbox", { name: /Référence, matière/ });
+    await user.click(field);
+    const term = "Tube-".repeat(40);
+    await user.paste(term + "suite");
+    expect(field).toHaveValue(term);
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("q")).toBe(term));
+    expect(urlSort()).toEqual(["reference", "desc"]);
+    expect(new URLSearchParams(window.location.search).has("page")).toBe(false);
   });
 
   it("shows the URL's sort on the header and on the sort control (2)", async () => {

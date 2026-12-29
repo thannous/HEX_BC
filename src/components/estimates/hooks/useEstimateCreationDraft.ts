@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   FIELD_STEP_INDEX,
   DEFAULT_CREATION_ENGINE,
-  STORAGE_KEY,
   getStepValidationErrors,
   initialWizardData,
   normalizeStoredDraft,
@@ -14,44 +13,33 @@ import {
   type WizardData,
 } from "@/components/estimates/estimate-creation-wizard/shared";
 
-function loadDraft(): Partial<WizardData> | null {
+// Each tab owns its draft. The previous localStorage entry has no owner or project
+// information, so leave it untouched and never attach it to the current account.
+function loadDraft(key: string | null) {
+  if (!key) return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(key);
     if (!raw) return null;
-    return normalizeStoredDraft(JSON.parse(raw) as Record<string, unknown>);
+    const { pendingAttempt, ...draft } = JSON.parse(raw) as Record<string, unknown>;
+    return { interrupted: Boolean(pendingAttempt), data: normalizeStoredDraft(draft) };
   } catch {
     return null;
   }
 }
 
-function saveDraft(data: WizardData) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch {
-    // Quota exceeded, ignore draft persistence failures.
-  }
-}
-
-export function clearEstimateCreationDraft() {
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // ignore
-  }
-}
-
 export function useEstimateCreationDraft(
+  draftKey: string | null,
   projectId?: string,
   creationEngine: EstimateCreationEngine = DEFAULT_CREATION_ENGINE
 ) {
   const [validatedSteps, setValidatedSteps] = useState<Set<number>>(
     () => new Set()
   );
+  const [stored] = useState(() => loadDraft(draftKey));
   const [data, setData] = useState<WizardData>(() => {
     const initial = initialWizardData(creationEngine);
-    const draft = loadDraft();
-    if (!draft) return initial;
-    const restored = { ...initial, ...draft };
+    if (!stored) return initial;
+    const restored = { ...initial, ...stored.data };
     // Sous-lot 2.10a : un brouillon sans coefficient reprend ceux de la politique.
     return {
       ...restored,
@@ -60,10 +48,39 @@ export function useEstimateCreationDraft(
     };
   });
   const [errors, setErrors] = useState<StepErrors>({});
+  const lastData = useRef(data);
 
   useEffect(() => {
-    saveDraft(data);
-  }, [data]);
+    // Only edits write storage. Mounting or returning via Back must not revive a submitted draft.
+    if (!draftKey || lastData.current === data) return;
+    lastData.current = data;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(data));
+    } catch {
+      // Creation still works in memory when the browser blocks storage.
+    }
+  }, [data, draftKey]);
+
+  // A full navigation can destroy the document before the server replies. Keep a warning
+  // with the draft until a definite outcome, and never touch a later edit or submission.
+  function beginSubmission() {
+    if (!draftKey) return;
+    try {
+      const pending = JSON.stringify({ ...data, pendingAttempt: crypto.randomUUID() });
+      sessionStorage.setItem(draftKey, pending);
+      return (outcome: "created" | "refused") => {
+        try {
+          if (sessionStorage.getItem(draftKey) !== pending) return;
+          if (outcome === "created") sessionStorage.removeItem(draftKey);
+          else sessionStorage.setItem(draftKey, JSON.stringify(data));
+        } catch {
+          // A storage error must not turn a successful creation into a retry.
+        }
+      };
+    } catch {
+      // Storage is optional.
+    }
+  }
 
   const updateField = useCallback(
     <K extends keyof WizardData>(key: K, value: WizardData[K]) => {
@@ -119,11 +136,12 @@ export function useEstimateCreationDraft(
     data,
     errors,
     validatedSteps,
-    setData,
     setErrors,
     updateField,
     clearErrors,
     validateStep,
     markStepValidated,
+    beginSubmission,
+    interrupted: stored?.interrupted,
   };
 }

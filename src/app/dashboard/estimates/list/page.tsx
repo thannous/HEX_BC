@@ -14,12 +14,14 @@ import { fetchEstimateList, type EstimateListItem } from "@/lib/estimates/versio
 import { estimateListRefreshInterval } from "@/lib/estimates/list-refresh";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import { formatDay, formatPercent } from "@/lib/format/fr";
+import { URL_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import {
   formatCurrency,
   normalizeEstimateCurrency,
   type SupportedEstimateCurrency,
 } from "@/lib/money";
+import { cutToCodeUnits } from "@/lib/text-cut";
 import { useTableFilter } from "@/components/TableFilterBar/useTableFilter";
 import { FilterRow, FilterRowEnd } from "@/components/TableFilterBar/FilterRow";
 import { FilterSearch } from "@/components/TableFilterBar/FilterSearch";
@@ -154,7 +156,7 @@ export default function EstimatesPage() {
   const runWithFeedback = useActionFeedback();
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const initialQ = searchParams.get("q") ?? "";
+  const initialQ = cutToCodeUnits(searchParams.get("q") ?? "", URL_SEARCH_MAX_LENGTH);
   const initialStatus = parseStatusParam(searchParams.get("status"));
   const initialSort = searchParams.get("sort") ?? "updatedAt";
   const initialDir = (searchParams.get("dir") ?? "desc") as "asc" | "desc";
@@ -443,6 +445,7 @@ export default function EstimatesPage() {
             value={searchValue}
             onChange={setSearchValue}
             placeholder={SEARCH_LABEL}
+            maxLength={URL_SEARCH_MAX_LENGTH}
             isPending={isSearchPending}
           />
           <SortControl

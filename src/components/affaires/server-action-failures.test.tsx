@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // What each screen shows when its server action does not go through: the sentence of a refusal, and for a failure the
@@ -122,7 +123,7 @@ describe("the deletion of a plan set", () => {
   });
 });
 
-describe("a favourite", () => {
+describe("the affaire list", () => {
   const item: AffaireListItem = {
     projectId: "p-1", projectName: "Résidence fictive", projectReference: null, projectClient: null, isFavorite: false,
     versionCount: 1, hasCurrentVersion: true, currentVersionId: "v-1", currentVersionNumber: 1, currentStatus: "draft",
@@ -134,10 +135,27 @@ describe("a favourite", () => {
     counters: { totalCount: 1, filteredCount: 1, statusCounts: { draft: 1, sent: 0, accepted: 0, archived: 0 } },
   } as unknown as AffairePageDataResult;
 
-  it("goes back to what it was, and says so in the screen's own sentence", async () => {
-    actions.favorite.mockRejectedValue(masked());
+  function renderList() {
     render(<AffairesPageClient initialData={data} initialQ="" initialStatuses={[]} initialFavoritesOnly={false} initialManager="all"
       initialCursor={null} initialSize={20} initialSort="updatedAt" initialDir="desc" />);
+  }
+
+  it("keeps the affaire list filtered by the visible search after a long paste", async () => {
+    const user = userEvent.setup();
+    renderList();
+    const field = screen.getByRole("searchbox", { name: /Rechercher par nom/ });
+    await user.click(field);
+    const term = "Bâtiment A".repeat(12);
+    await user.paste(term + " - suite");
+    expect(field).toHaveValue(term);
+    await waitFor(() => expect(router.replace).toHaveBeenLastCalledWith(
+      `/dashboard/affaires?${new URLSearchParams({ q: term })}`, { scroll: false },
+    ));
+  });
+
+  it("restores a favourite and explains a failed save in the screen's own sentence", async () => {
+    actions.favorite.mockRejectedValue(masked());
+    renderList();
     fireEvent.click(screen.getAllByRole("button", { name: "Ajouter aux favoris" })[0]);
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith({
       title: "Favori non enregistré", description: "Impossible de mettre à jour le favori.",

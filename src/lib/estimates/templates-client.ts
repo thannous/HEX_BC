@@ -258,13 +258,12 @@ export async function instantiateEstimateFromTemplate(
     requestBody.projectName = projectName;
   }
 
-  const payload = await requestJson<unknown>(
+  return requestJson(
     `/api/estimates/templates/${templateId}/instantiate`,
     jsonRequest("POST", requestBody),
-    "Impossible d'instancier le template."
+    "Impossible d'instancier le template.",
+    parseInstantiateTemplateResult
   );
-
-  return parseInstantiateTemplateResult(payload);
 }
 
 export async function insertTemplateIntoVersion(

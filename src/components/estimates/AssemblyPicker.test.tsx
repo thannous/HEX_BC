@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { parseKitPriceOptions, type KitPriceChoice, type KitPriceOptions } from "@/lib/estimates/kit-price-sources";
@@ -182,6 +183,17 @@ describe("AssemblyPicker, kits lot B", () => {
 });
 
 describe("AssemblyPicker, search", () => {
+  it("keeps a large paste within the library query limit", async () => {
+    const user = userEvent.setup();
+    renderPicker({ tariffs: false });
+    const field = screen.getByLabelText("Rechercher");
+    const term = "tube-".repeat(100);
+    await user.click(field);
+    await user.paste(term + "suite");
+    expect(field).toHaveValue(term);
+    await waitFor(() => expect(fetchEstimateAssemblies).toHaveBeenCalledWith({ search: term, limit: 100, order: "recent" }));
+  });
+
   it("asks the server for an ouvrage the recent list does not hold, and inserts it", async () => {
     const older = { id: id("409"), name: "Tuyauterie inox 304L sertie - 18,0x1,0", description: null, unit: "ml",
       itemCount: 9, targetPriceCents: null };

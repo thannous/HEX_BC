@@ -22,7 +22,9 @@ import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggest
 import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-price";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { ReferencePriceWarning } from "./editor/ReferenceQuantity";
+import { URL_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
 import { userErrorMessage } from "@/lib/http/user-error-message";
+import { cutToCodeUnits } from "@/lib/text-cut";
 import { formatCurrency } from "@/lib/money";
 import type { SupportedEstimateCurrency } from "@/lib/money";
 import { displayUnit } from "@/lib/units/display";
@@ -109,7 +111,8 @@ export function EstimateArticleSheet({
   onAssociate,
   onDetach,
 }: EstimateArticleSheetProps) {
-  const [query, setQuery] = useState(lineTitle);
+  const initialQuery = cutToCodeUnits(lineTitle, URL_SEARCH_MAX_LENGTH);
+  const [query, setQuery] = useState(initialQuery);
   const [suggestions, setSuggestions] = useState<CataloguePriceSuggestion[]>([]);
   const [product, setProduct] = useState<CatalogueItem | null>(null);
   const familyName = typeof product?.supply_type_id === "string"
@@ -120,11 +123,11 @@ export function EstimateArticleSheet({
 
   useEffect(() => {
     if (!isOpen) return;
-    setQuery(lineTitle);
+    setQuery(initialQuery);
     setSuggestions([]);
     setProduct(null);
     setError(null);
-  }, [isOpen, lineTitle, mode, productId]);
+  }, [isOpen, initialQuery, mode, productId]);
 
   useEffect(() => {
     if (!isOpen || mode !== "view" || !productId) return;
@@ -225,6 +228,7 @@ export function EstimateArticleSheet({
               <Input
                 id="estimate-article-sheet-search"
                 type="search"
+                maxLength={URL_SEARCH_MAX_LENGTH}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Désignation ou référence"

@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -62,6 +63,7 @@ vi.mock("@/lib/money", () => ({
 
 // Lazy-import after mocks are wired
 import { EstimateCreationWizard } from "@/components/estimates/EstimateCreationWizard";
+import { UserProvider } from "@/lib/auth/user-context";
 import { createEstimate } from "@/lib/estimates/version-creation-client";
 import {
   fetchAffaireLinkedDpgfSource,
@@ -72,6 +74,17 @@ import {
   instantiateEstimateFromTemplate,
 } from "@/lib/estimates/templates-client";
 
+function wizard(onCreated: () => void, projectId?: string, member = "member", company = "company") {
+  return (
+    <UserProvider initialUserEmail={`${member}@example.test`} initialProfile={{
+      id: member, full_name: "Membre", phone: null, job_title: null, work_email: null, role: "buyer",
+      tenant_id: company, tenant_role: "engineer", ui_mode: "expert",
+    }}>
+      <EstimateCreationWizard onCreated={onCreated} projectId={projectId} />
+    </UserProvider>
+  );
+}
+
 function setup(
   onCreated = vi.fn(),
   options: { projectId?: string } = {}
@@ -80,10 +93,7 @@ function setup(
   const container = document.createElement("div");
   document.body.appendChild(container);
   const result = render(
-    <EstimateCreationWizard
-      onCreated={onCreated}
-      projectId={options.projectId}
-    />,
+    wizard(onCreated, options.projectId),
     {
       container,
     }
@@ -98,7 +108,44 @@ describe("EstimateCreationWizard", () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     vi.clearAllMocks();
+  });
+
+  it("restores only this tab's draft after another tab creates an estimate", async () => {
+    const first = setup();
+    await first.user.type(screen.getByLabelText(/Nom du projet/), "École");
+    first.unmount();
+
+    // A fresh tab has separate session storage but shares local storage.
+    const firstTab = Object.entries(sessionStorage);
+    sessionStorage.clear();
+    const second = setup();
+    expect(screen.getByLabelText(/Nom du projet/)).toHaveValue("");
+    await second.user.type(screen.getByLabelText(/Nom du projet/), "Gare");
+    await second.user.click(screen.getByRole("button", { name: /Créer directement/ }));
+    await waitFor(() => expect(second.onCreated).toHaveBeenCalledOnce());
+    second.unmount();
+    const reopened = setup();
+    expect(screen.getByLabelText(/Nom du projet/)).toHaveValue("");
+    reopened.unmount();
+
+    sessionStorage.clear();
+    for (const [key, value] of firstTab) sessionStorage.setItem(key, value);
+    await act(async () => { setup(); });
+    expect(screen.getByLabelText(/Nom du projet/)).toHaveValue("École");
+  });
+
+  it("separates drafts when switching project, user or company in the same tab", async () => {
+    const { user, rerender, onCreated } = setup(vi.fn(), { projectId: "a" });
+    const title = () => screen.getByLabelText("Titre de la version");
+    await user.type(title(), "Plomberie");
+    for (const other of [wizard(onCreated, "b"), wizard(onCreated, "a", "other"), wizard(onCreated, "a", "member", "other")]) {
+      rerender(other);
+      expect(title()).toHaveValue("");
+      await act(async () => rerender(wizard(onCreated, "a")));
+      expect(title()).toHaveValue("Plomberie");
+    }
   });
 
   it("defaults the estimate date to the Paris day across midnight", async () => {
@@ -130,6 +177,82 @@ describe("EstimateCreationWizard", () => {
 
     await user.click(quickCreateButton);
     expect(vi.mocked(createEstimate)).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])("a late receipt after Back clears only the submitted draft (new edits: %s)", async (edited) => {
+    const receipt = Promise.withResolvers<string>();
+    vi.mocked(createEstimate).mockReturnValueOnce(receipt.promise);
+    const first = setup();
+    const name = () => screen.getByLabelText(/Nom du projet/);
+    await first.user.type(name(), "Gare");
+    await first.user.click(screen.getByRole("button", { name: /Créer directement/ }));
+    expect(name()).toBeDisabled();
+    first.unmount();
+    if (edited) {
+      const newer = setup();
+      await newer.user.type(name(), " Nord");
+      newer.unmount();
+    }
+    await act(async () => receipt.resolve("version-abc-123"));
+    expect(first.onCreated).not.toHaveBeenCalled();
+    await act(async () => { setup(); });
+    expect(name()).toHaveValue(edited ? "Gare Nord" : "");
+  });
+
+  it("warns before retry when the server's receipt is incomplete", async () => {
+    vi.mocked(createEstimate).mockRejectedValueOnce(Object.assign(new Error("Impossible de créer le chiffrage."), {
+      code: "BATCH_OUTCOME_UNKNOWN",
+    }));
+    const { user } = setup();
+    await user.type(screen.getByLabelText(/Nom du projet/), "Gare");
+    await user.click(screen.getByRole("button", { name: /Créer directement/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/vérifiez avant de recommencer/);
+  });
+
+  it("warns when Back or a reload interrupted the previous submission before a receipt arrived", async () => {
+    const receipt = Promise.withResolvers<string>();
+    vi.mocked(createEstimate).mockReturnValueOnce(receipt.promise);
+    const first = setup();
+    await first.user.type(screen.getByLabelText(/Nom du projet/), "Gare");
+    await first.user.click(screen.getByRole("button", { name: /Créer directement/ }));
+    first.unmount();
+    await act(async () => { setup(); });
+    expect(screen.getByLabelText(/Nom du projet/)).toHaveValue("Gare");
+    expect(screen.getByRole("alert")).toHaveTextContent(/vérifiez avant de recommencer/);
+    expect(createEstimate).toHaveBeenCalledOnce();
+    await act(async () => receipt.resolve("version-abc-123"));
+  });
+
+  it("rejects an oversized pasted name before quick creation and accepts a correction", async () => {
+    const { user } = setup();
+    const name = screen.getByLabelText(/Nom du projet/);
+    await user.click(name);
+    await user.paste("Le passage du train. ".repeat(5000));
+    const create = screen.getByRole("button", { name: /Créer directement/ });
+    await user.click(create);
+    expect(createEstimate).not.toHaveBeenCalled();
+    expect(name).toHaveAccessibleDescription("Texte trop long.");
+    await user.clear(name);
+    await user.paste("École");
+    await user.click(create);
+    expect(createEstimate).toHaveBeenCalledWith(expect.objectContaining({ projectName: "École" }));
+  });
+
+  it("allows retry after a lost connection but never resubmits a confirmed estimate during navigation", async () => {
+    vi.mocked(createEstimate).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { user, onCreated } = setup();
+    await user.type(screen.getByLabelText(/Nom du projet/), "Gare");
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    const create = screen.getByRole("button", { name: /Créer le chiffrage/ });
+    await user.click(create);
+    expect(await screen.findByText(/vérifiez avant de recommencer/)).toBeVisible();
+    expect(create).toBeEnabled();
+    await user.click(create);
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith("version-abc-123"));
+    await user.click(create);
+    expect(createEstimate).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("link", { name: "Ouvrir le chiffrage" })).toHaveAttribute("href", "/dashboard/estimates/version-abc-123/edit");
   });
 
   it("keeps decimal typing stable in numeric step-2 fields", async () => {
@@ -175,9 +298,54 @@ describe("EstimateCreationWizard", () => {
     expect(screen.getByLabelText(/Nom du projet/)).toHaveValue("Étude");
   });
 
+  it("keeps a selected template across an offline reload without submitting a blank estimate", async () => {
+    const template = {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Modèle du port",
+      description: null, sourceVersionId: null, createdBy: null, itemCount: 2,
+      createdAt: "2026-03-05T09:00:00.000Z", updatedAt: "2026-03-05T09:00:00.000Z",
+    };
+    vi.mocked(fetchEstimateTemplates)
+      .mockResolvedValueOnce([template])
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce([template]);
+    const first = setup();
+    const next = () => first.user.click(screen.getByRole("button", { name: /Suivant/ }));
+    await first.user.type(screen.getByLabelText(/Nom du projet/), "Port");
+    await next();
+    await next();
+    await first.user.click(screen.getByRole("button", { name: /Depuis un modèle/ }));
+    await first.user.selectOptions(screen.getByLabelText(/Modèle \(10 plus récents\)/), template.id);
+    first.unmount();
+
+    const offline = setup();
+    await next();
+    await next();
+    expect(screen.getByRole("button", { name: /Créer le chiffrage/ })).toBeDisabled();
+    expect(screen.getByText(/Connexion interrompue/)).toBeVisible();
+    expect(screen.queryByText("Aucun modèle disponible.")).not.toBeInTheDocument();
+    await offline.user.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByLabelText(/Modèle \(10 plus récents\)/)).toHaveValue(template.id);
+    await offline.user.click(screen.getByRole("button", { name: /Créer le chiffrage/ }));
+    expect(instantiateEstimateFromTemplate).toHaveBeenCalledWith(template.id, expect.anything());
+    expect(createEstimate).not.toHaveBeenCalled();
+  });
+
+  it("requires a new choice when the saved template is no longer listed", async () => {
+    sessionStorage.setItem("est-wizard-draft:company:member:new", JSON.stringify({
+      projectName: "Atelier", creationMode: "template", selectedTemplateId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    }));
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    const create = screen.getByRole("button", { name: /Créer le chiffrage/ });
+    expect(create).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Nouveau (vide)" }));
+    expect(create).toBeEnabled();
+  });
+
   it("falls back to blank creation and disables template mode when list is empty", async () => {
-    localStorage.setItem(
-      "est-wizard-draft",
+    sessionStorage.setItem(
+      "est-wizard-draft:company:member:new",
       JSON.stringify({
         projectName: "Flow sans template",
         creationMode: "template",
@@ -225,6 +393,43 @@ describe("EstimateCreationWizard", () => {
       );
       expect(onCreated).toHaveBeenCalledWith("version-abc-123");
     });
+  });
+
+  it("requires an explicit opt-out when the automatic DPGF check fails", async () => {
+    vi.mocked(fetchAffaireLinkedDpgfSource).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { user } = setup(vi.fn(), { projectId: "22222222-2222-4222-8222-222222222222" });
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    const create = screen.getByRole("button", { name: /Créer le chiffrage/ });
+    expect(create).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Démarrer sans DPGF" }));
+    expect(create).toBeEnabled();
+  });
+
+  it("preserves an explicit choice to skip the linked DPGF across reload", async () => {
+    const projectId = "22222222-2222-4222-8222-222222222222";
+    const source = {
+      importId: "11111111-1111-4111-8111-111111111111", filename: "Prix.xlsx",
+      sourceFormat: "xlsx", importStatus: "completed", mappingStatus: "mapped", parseMode: "strict",
+      importedAt: "2026-03-05T08:00:00.000Z", mappingUpdatedAt: "2026-03-05T08:15:00.000Z",
+      rowCount: 2, mappedRowCount: 2,
+    } as const;
+    vi.mocked(fetchAffaireLinkedDpgfSource).mockResolvedValueOnce(source).mockResolvedValueOnce(source);
+    async function openImport() {
+      const view = setup(vi.fn(), { projectId });
+      await view.user.click(screen.getByRole("button", { name: /Suivant/ }));
+      await view.user.click(screen.getByRole("button", { name: /Suivant/ }));
+      await screen.findByText(/Prix.xlsx/);
+      return view;
+    }
+    const first = await openImport();
+    expect(screen.getByRole("button", { name: "DPGF source à importer" })).toHaveAttribute("aria-pressed", "true");
+    await first.user.click(screen.getByRole("button", { name: "Démarrer sans DPGF" }));
+    first.unmount();
+    const second = await openImport();
+    expect(screen.getByRole("button", { name: "Démarrer sans DPGF" })).toHaveAttribute("aria-pressed", "true");
+    await second.user.click(screen.getByRole("button", { name: /Créer le chiffrage/ }));
+    expect(vi.mocked(createEstimate).mock.calls[0][0].creationMode).toBeUndefined();
   });
 
   it("continues to created version when linked DPGF import fails after template creation", async () => {

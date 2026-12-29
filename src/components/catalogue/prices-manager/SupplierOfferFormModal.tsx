@@ -25,6 +25,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useToast } from "@/components/feedback/toast-provider";
+import { DIRECTORY_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { parseEuroToCents } from "@/lib/money";
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
@@ -560,6 +561,7 @@ export function SupplierOfferFormModal({
                   </FieldLabel>
                   <Combobox
                     id="offer-product-id"
+                    maxLength={DIRECTORY_SEARCH_MAX_LENGTH}
                     value={priceDraft.product_id}
                     options={productOptions}
                     placeholder="Rechercher une désignation ou une référence…"
@@ -688,6 +690,7 @@ export function SupplierOfferFormModal({
                   </FieldLabel>
                   <Combobox
                     id="offer-supplier-id"
+                    maxLength={DIRECTORY_SEARCH_MAX_LENGTH}
                     value={priceDraft.supplier_id}
                     options={supplierOptions}
                     placeholder="Rechercher un fournisseur…"

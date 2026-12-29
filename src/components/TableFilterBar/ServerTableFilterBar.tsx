@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 
+import { DIRECTORY_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
+
 import { emptyFilterValue, FilterControls, hasFilterValue } from "./FilterControls";
 import { FilterRow } from "./FilterRow";
 import { FilterSearch } from "./FilterSearch";
@@ -63,6 +65,7 @@ export function ServerTableFilterBar({
     <FilterRow>
       <FilterSearch
         value={searchValue}
+        maxLength={DIRECTORY_SEARCH_MAX_LENGTH}
         onChange={onSearchChange}
         placeholder={searchPlaceholder}
         isPending={isPending}

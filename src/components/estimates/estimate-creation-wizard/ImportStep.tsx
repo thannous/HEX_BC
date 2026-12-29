@@ -10,7 +10,7 @@ import {
   type WizardData,
 } from "@/components/estimates/estimate-creation-wizard/shared";
 import { Alert } from "@/components/ui/alert";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Chip, ChipRow } from "@/components/ui/chips";
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -22,6 +22,7 @@ type ImportStepProps = {
   errors: StepErrors;
   projectId?: string;
   resources: EstimateCreationResourcesState;
+  templateMissing: boolean;
   updateField: <K extends keyof WizardData>(key: K, value: WizardData[K]) => void;
 };
 
@@ -35,6 +36,7 @@ export function ImportStep({
   errors,
   projectId,
   resources,
+  templateMissing,
   updateField,
 }: ImportStepProps) {
   const {
@@ -66,7 +68,7 @@ export function ImportStep({
             </Chip>
             <Chip
               variant="filter"
-              aria-pressed={!templateModeDisabled && data.creationMode === "template"}
+              aria-pressed={data.creationMode === "template"}
               onClick={() => updateField("creationMode", "template")}
               disabled={templateModeDisabled}
               aria-describedby={templateModeUnavailable ? "wiz-template-unavailable" : undefined}
@@ -81,6 +83,11 @@ export function ImportStep({
             Modèles de chiffrage
           </Link>
         </div>
+        {templatesError && (
+          <Alert variant="danger" action={<Button variant="outline" onClick={resources.retryTemplates}>Réessayer</Button>}>
+            Modèles indisponibles. {templatesError}
+          </Alert>
+        )}
         {templateModeUnavailable && (
           <p id="wiz-template-unavailable" className="text-xs text-muted-foreground">
             Aucun modèle disponible.
@@ -88,12 +95,12 @@ export function ImportStep({
         )}
       </div>
 
-      {data.creationMode === "template" && (
+      {data.creationMode === "template" && !templatesError && (
         <div className="flex min-w-0 flex-col gap-2">
           <FieldLabel htmlFor="wiz-template-id">Modèle (10 plus récents)</FieldLabel>
           <NativeSelect
             id="wiz-template-id"
-            value={data.selectedTemplateId}
+            value={templateMissing ? "" : data.selectedTemplateId}
             onChange={(event) => updateField("selectedTemplateId", event.target.value)}
             disabled={isLoadingTemplates || templates.length === 0}
             aria-invalid={errors.selectedTemplateId ? true : undefined}
@@ -124,9 +131,9 @@ export function ImportStep({
               {errors.selectedTemplateId}
             </FieldError>
           )}
-          {templatesError && (
-            <Alert variant="danger" className="mt-1">
-              {templatesError}
+          {templateMissing && !isLoadingTemplates && (
+            <Alert variant="warning">
+              Le modèle choisi ne figure plus dans la liste. Choisissez un autre modèle ou « Nouveau (vide) ».
             </Alert>
           )}
         </div>
@@ -141,7 +148,9 @@ export function ImportStep({
         ) : isLoadingLinkedDpgfSource ? (
           <p role="status" className="text-sm text-muted-foreground">Vérification de la source DPGF liée…</p>
         ) : linkedDpgfSourceError ? (
-          <Alert variant="danger">{linkedDpgfSourceError}</Alert>
+          <Alert variant="danger" action={<Button variant="outline" onClick={resources.retryLinkedDpgfSource}>Réessayer</Button>}>
+            DPGF indisponible. {linkedDpgfSourceError}
+          </Alert>
         ) : hasLinkedDpgfSource && linkedDpgfSource ? (
           <p className="text-sm text-muted-foreground">
             Source détectée : {linkedDpgfSource.filename} ({plural(linkedDpgfSource.mappedRowCount, "ligne importable", "lignes importables")}).
@@ -149,7 +158,7 @@ export function ImportStep({
         ) : (
           <p className="text-sm text-muted-foreground">Aucune DPGF importée dans cette affaire.</p>
         )}
-        {projectId && (hasLinkedDpgfSource || isLoadingLinkedDpgfSource) ? (
+        {projectId && (hasLinkedDpgfSource || isLoadingLinkedDpgfSource || linkedDpgfSourceError || data.dpgfImportMode === "source") ? (
           <ChipRow label="Import DPGF">
             <Chip
               variant="filter"

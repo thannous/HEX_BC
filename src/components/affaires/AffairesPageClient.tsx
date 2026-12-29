@@ -46,7 +46,7 @@ import type {
 } from "./types";
 import type { SortOption, SortState } from "@/components/TableFilterBar/types";
 import { AFFAIRE_PAGE_SIZE_OPTIONS } from "@/lib/affaires/list-page-sizes";
-import { normalizeAffaireSearch } from "@/lib/affaires/list-search";
+import { AFFAIRE_SEARCH_MAX_LENGTH, normalizeAffaireSearch } from "@/lib/affaires/list-search";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import { ArchiveIcon, PlusIcon, StarIcon, TrashIcon } from "lucide-react";
 
@@ -626,6 +626,7 @@ export function AffairesPageClient({
             value={searchValue}
             onChange={setSearchValue}
             placeholder="Rechercher par nom, référence ou client…"
+            maxLength={AFFAIRE_SEARCH_MAX_LENGTH}
             isPending={isSearchPending}
           />
           <SortControl

@@ -53,6 +53,21 @@ describe("SupplierOfferFormModal", () => {
     mocks.fetchApi.mockResolvedValue({ item: { id: "price-1" } });
   });
 
+  it("only sends the visible part of a long paste to the article and supplier lookups", async () => {
+    const user = userEvent.setup();
+    const product = vi.fn();
+    const supplier = vi.fn();
+    renderOffer({ onProductQueryChange: product, onSupplierQueryChange: supplier });
+    const term = "Tube-".repeat(40);
+    for (const [label, lookup] of [["Article *", product], ["Fournisseur *", supplier]] as const) {
+      const field = screen.getByLabelText(label);
+      await user.click(field);
+      await user.paste(term + "suite");
+      expect(field).toHaveValue(term);
+      expect(lookup).toHaveBeenLastCalledWith(term);
+    }
+  });
+
   // Long user-event flow: under a loaded CI runner it exceeded the 5 s default (17/10/2026).
   // Free-text values are pasted (one input event each, not one re-render per
   // key); the price keeps its typed decimal comma.

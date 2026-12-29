@@ -8,6 +8,7 @@ import { MAX_ASSEMBLY_LINES, toLinkedArticle } from "@/components/estimates/asse
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { URL_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { pluralCount } from "@/lib/text/plural";
@@ -59,7 +60,8 @@ export function AssemblyCatalogueInput({
   const listId = `${id}-catalogue-list`;
   const hintId = `${id}-catalogue-hint`;
   const normalizedQuery = value.trim();
-  const canSearch = searchEnabled && isFocused && normalizedQuery.length >= 2;
+  // The designation is editable text. Skip an oversized lookup while preserving the full line.
+  const canSearch = searchEnabled && isFocused && normalizedQuery.length >= 2 && normalizedQuery.length <= URL_SEARCH_MAX_LENGTH;
   const visibleSuggestions =
     canSearch && resolvedQuery === normalizedQuery ? suggestions : [];
   const visibleError =
@@ -237,6 +239,7 @@ export function AssemblyArticlesPicker({
         <FieldLabel htmlFor="assembly-articles-picker-search">Rechercher des articles du catalogue</FieldLabel>
         <Input
           id="assembly-articles-picker-search"
+          maxLength={URL_SEARCH_MAX_LENGTH}
           value={query}
           autoComplete="off"
           placeholder="Désignation ou référence, 2 caractères au moins"

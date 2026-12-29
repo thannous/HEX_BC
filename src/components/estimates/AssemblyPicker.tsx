@@ -30,6 +30,7 @@ import {
   type KitPriceChoice,
   type KitPriceOptions,
 } from "@/lib/estimates/kit-price-sources";
+import { URL_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { displayUnit } from "@/lib/units/display";
@@ -392,6 +393,7 @@ export function AssemblyPicker({
                 ref={searchInputRef}
                 id="assembly-picker-search"
                 type="search"
+                maxLength={URL_SEARCH_MAX_LENGTH}
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
                 placeholder="Nom, référence ou composant"
