@@ -328,6 +328,24 @@
 
 /* « Rechercher dans le plan » over the plan, beside its tabs (ItemDetailPlanSearch): a field in the floating parts'
    paper, the card of what it found under it, over the plan and the columns, never wider than the screen. */
+.documentTools {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--workspace-inset);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.documentTools:has(> button) .planSearch {
+  min-inline-size: var(--workspace-tool-size-coarse);
+}
+
+@container (width < 40rem) {
+  .documentTools {
+    flex-wrap: wrap;
+  }
+}
+
 .planSearch {
   position: relative;
   z-index: 2;

@@ -21,6 +21,7 @@ import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/val
 import type { SharedBandExclusion } from "@/lib/takeoff/shared-bands/bands";
 import type { PdfPageGeometry } from "@/components/takeoff/review/usePdfPage";
 import type { TracePicked } from "@/lib/takeoff/plan-traces/trace-pick";
+import type { usePrintedHandScales } from "./usePrintedHandScales";
 
 /**
  * What the hand measures' scope (HandMeasuresScope) shares with its layer on the plan, its tools and its panel.
@@ -239,6 +240,8 @@ export type HandMeasuresContextValue = {
   /** Reads again a page whose strokes could not be read. */
   retryStrokes: () => void;
   scaleOffer: HandScaleOffer | null;
+  scaleUnavailable: boolean;
+  scaleBasis: { size: PlanPageSize; scale: PlanTracesPageView["scale"]; printed: ReturnType<typeof usePrintedHandScales> } | null;
   /** The two ends of the dimension pointed, while the scale is posed. */
   scaleDraft: { page: number; from: PlanTracePoint | null; to: PlanTracePoint | null; view?: HandScaleView };
   poseScale: (view?: HandScaleView) => void;
@@ -254,7 +257,7 @@ export type HandMeasuresContextValue = {
    */
   cartoucheScales: readonly RatioHandScale[];
   /** Poses a ratio offered as the page's hand scale, through the same command as a dimension pointed. */
-  applyCartoucheScale: (offered: RatioHandScale) => void;
+  applyCartoucheScale: (offered: RatioHandScale, typed?: boolean) => void;
   /**
    * A stroke card is mounted (it registers itself through hostScaleEntry): the real length of the dimension pointed is
    * typed there, where the member works, and the page's scale it offers (cardOffersScale) is not offered again in the

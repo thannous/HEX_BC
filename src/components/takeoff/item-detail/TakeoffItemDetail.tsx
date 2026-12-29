@@ -37,6 +37,7 @@ import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantit
 import { PipeProposalLayer } from "./PipeProposalLayer";
 import { AnnotationScope } from "@/components/takeoff/plan-annotations/AnnotationScope";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
+import { HandScaleControl } from "@/components/takeoff/hand-measures/HandScaleControl";
 import { PlanPickWindows, PlanShapesLayer, PlanShapesScope } from "@/components/takeoff/plan-shapes";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { PlanAreasLayer } from "@/components/takeoff/item-detail/PlanAreasLayer";
@@ -1424,6 +1425,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   function renderWorkspace({ search: planSearch, pageCount, planAreasVerified, planAreasWrongCopy }: ItemPlanWorkspace) {
     const planAreas = planAreasVerified ? handPlan?.planAreas : undefined;
     const scopedHandTarget = !hasPlanAreas || planAreasVerified ? handTarget : null;
+    // A count on a framed plan still needs its page scale, without opening new measuring tools.
+    const scaleTarget = scopedHandTarget ?? (planAreasVerified ? shapeTarget : null);
     const pipeAvailable = process.env.NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS === "1" && showItem && !hasPlanAreas && scopedHandTarget;
     const onPipe = pipeAvailable ? () => openPipe.current?.() : undefined;
     const actionsMenu = <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe}
@@ -1461,7 +1464,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             <SharedBandsScope projectId={projectId} canEdit={canReview}
               sheet={layersSheet ? { planContentSha256: layersSheet.planContentSha256, page: layersSheet.page } : null}
               suggestedName={`${view?.plan.name ?? "Cette feuille"}${(pageCount ?? 1) > 1 ? ` - p. ${opening.page}` : ""}`}>
-            <HandMeasuresScope projectId={projectId} target={scopedHandTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
+            <HandMeasuresScope showDocumentScale projectId={projectId} target={scaleTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
               planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried} showPage={(next) => go({ page: next, observationId: null })}>
               <PlanShapesScope projectId={projectId} target={shapeTarget} unverified={hasPlanAreas && !planAreasVerified} page={opening.page} unavailable={handUnavailable} onRefused={onRefused}>
               <AnnotationScope projectId={projectId} page={opening.page} canReview={canReview}
@@ -1559,7 +1562,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       ...planMenu,
                       onOpenPlan: otherPlans && openAddress ? openPlan : undefined } : null} onPlan={onPlan} />}</WithItemPlan> : null}
                 </> : null}
-                topEnd={<ItemDetailPlanOnlyTrail items={shownTrail ?? null} reading={readingLabel ?? null} progress={progress} />} topTools={planSearch.field}
+                topEnd={<ItemDetailPlanOnlyTrail items={shownTrail ?? null} reading={readingLabel ?? null} progress={progress} />}
+                topTools={scaleTarget ? <div className={styles.documentTools}><HandScaleControl />{planSearch.field}</div> : planSearch.field}
                 start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{cadrePanel}</> : null}
                 end={narrow ? laid([postePanel, apportPanel]) : itemDetailEndZones({ postes: postesPanel, poste: postePanel,
                   shown: Boolean((postesPanel && panels.open.postes) || (postePanel && panels.open.poste)),

@@ -140,7 +140,9 @@ type After = { kind: "trace" } | { kind: "fill" } | { kind: "take"; ids: string[
   | { kind: "remove"; restore: HandNotice["restore"] | null; said: string } | { kind: "restore" } | { kind: "scale" };
 
 export function HandMeasuresScope({ projectId, target, page, showPage, retain = null, client: given, onRefused, carry = null, onCarried,
-  children, planAreas }: {
+  children, planAreas, showDocumentScale = false }: {
+  /** The permanent scale tool needs the page even when this particular item counts pieces. */
+  showDocumentScale?: boolean;
   projectId: string;
   /** The poste and its plan's sealed copy; null where the screen offers no hand measure. */
   target: HandMeasuresTarget | null;
@@ -378,7 +380,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return next;
     });
   }, [probes]);
-  const readLazily = Boolean(target) && !handMeasureOf(target?.unit) && !pickWanted;
+  const readLazily = !(showDocumentScale && shownFrame?.geometry) && Boolean(target) && !handMeasureOf(target?.unit) && !pickWanted;
   useEffect(() => {
     if (!readLazily) void read();
   }, [read, attempt, readLazily]);
@@ -443,11 +445,13 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const basisSize = pageView ? size : probeHere?.value?.size ?? null;
   const frozen = Boolean(view && (view.sentItemIds.includes(itemId) || view.edit.reason === "sent"));
   const scaleFrozen = Boolean(view && pageScaleFrozen(pageView, view.sentItemIds));
-  const readOnly = !view ? null : frozen ? SAY.frozen : view.edit.allowed ? null
+  const displayOnly = Boolean(pickOnly && planAreas?.length);
+  const readOnly = !view ? null : frozen ? SAY.frozen : displayOnly ? "Ouvrez un poste à mesurer pour modifier l’échelle de ce plan cadré."
+    : view.edit.allowed ? null
     : view.edit.reason ? PLAN_TRACE_READ_ONLY_LABELS[view.edit.reason] : null;
   const pointingBlocked = !shownFrame ? null : pageView && !sameCountPage(pageView.size, shownFrame.size) ? SAY.pageChanged
     : !pageView && !shownFrame.geometry ? SAY.noGeometry : null;
-  const canEdit = status === "ready" && Boolean(view?.edit.allowed) && !frozen && !pointingBlocked && shownFrame !== null;
+  const canEdit = status === "ready" && Boolean(view?.edit.allowed) && !displayOnly && !frozen && !pointingBlocked && shownFrame !== null;
   // Known on a registered page or one its probe read; unknown while the probe reads, or where it could not.
   const offerSize = basisSize ?? size;
   const registered = pageView !== null || probeHere?.value != null;
@@ -457,12 +461,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // or a hand one, on a contradicted page (canPose), by a member who may not draw, or under a scale a sent poste froze.
   // Where no automatic reading gave the page a scale, its printed text says the ratio (usePrintedHandScales).
   const scaleSize = scaleOffer?.kind === "none" && scaleOffer.canPose && canEdit && !scaleFrozen ? basisSize : null;
-  const printedScales = usePrintedHandScales(scaleSize && !basisScale ? shownFrame?.printedLabels : undefined, scaleSize);
+  const printed = usePrintedHandScales(!basisScale && !pointingBlocked ? shownFrame?.printedLabels : undefined,
+    basisSize, shownFrame?.drawnStrokes);
   const cartoucheScales = useMemo(() => {
-    if (!scaleSize || !basisScale) return printedScales;
+    if (!scaleSize) return [];
+    if (!basisScale) return printed.checking || printed.contradicted ? [] : printed.scales;
     const offered = cartoucheHandScale(basisScale, scaleSize);
     return offered ? [offered] : [];
-  }, [basisScale, printedScales, scaleSize]);
+  }, [basisScale, printed, scaleSize]);
 
   /** The page a command writes on: the copy, the page and its geometry, registered or as the screen shows it. */
   const commandPage = useCallback(() => (target && shownFrame ? handMeasureCommandPage({ plan: target.plan, page,
@@ -1312,7 +1318,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
    * it serves (cartoucheHandScale): on a contradicted page planTraceScale would ignore a hand scale anyway. Once it is
    * written, on the page and poste it was asked for, the tool asked first goes on, or pointing a dimension, if on, stops.
    */
-  const applyCartoucheScale = useCallback((offered: RatioHandScale) => {
+  const applyCartoucheScale = useCallback((offered: RatioHandScale, typed = false) => {
+    if (!canEdit || scaleFrozen || !basisSize) return;
+    if (typed && !printed.canType) return;
     if (busy) {
       sayBusy();
       return;
@@ -1320,13 +1328,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const command = commandOf([{ type: "set_scale", ...offered.hand }]);
     if (!command) return;
     const asked = { identity, page };
-    const said = uiFill(uiText("Échelle {ratio} du cartouche posée : les tracés de cette page ont leur valeur."), { ratio: offered.ratio });
+    const said = typed ? uiFill(uiText("Échelle {ratio} confirmée pour cette page."), { ratio: offered.ratio })
+      : uiFill(uiText("Échelle {ratio} du cartouche posée : les tracés de cette page ont leur valeur."), { ratio: offered.ratio });
     void run(command, { kind: "scale" }).then((applied) => {
       if (!applied || !stillAsked(asked)) return;
       if (!resumeAfterScale(asked) && toolRef.current === "scale") applyTool(null);
       say(said, "success");
     });
-  }, [applyTool, busy, commandOf, identity, page, resumeAfterScale, run, sayBusy, stillAsked, uiText, say]);
+  }, [applyTool, basisSize, busy, canEdit, commandOf, identity, page, printed, resumeAfterScale, run, sayBusy, scaleFrozen, stillAsked, uiText, say]);
 
   const retry = useCallback(() => {
     if (!failed || busy) return;
@@ -1542,6 +1551,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     tool, setTool, pausedTrace: draft.paused?.tool ?? null, draft: draftPoints, laid: draftPoints.length, pointer, movePointer: setPointer, act,
     finish, undoVertex, escape,
     cancelStroke, snap, setSnap, strokes: pageStrokes, retryStrokes, scaleOffer, poseScale,
+    scaleUnavailable: probeFailed || (probeEntry?.status === "read" && !probeEntry.value),
+    scaleBasis: basisSize ? { size: basisSize, scale: basisScale, printed } : null,
     scaleDraft: scaleDraft.page === page ? scaleDraft : { page, from: null, to: null }, scaleFrozen, setScale, clearScale,
     cartoucheScales, applyCartoucheScale, scaleEntryInCard: entryHosts > 0, hostScaleEntry,
     cancelScale: () => {
