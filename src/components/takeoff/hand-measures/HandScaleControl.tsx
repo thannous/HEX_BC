@@ -120,6 +120,10 @@ function PageRatio({ hand, basis, details, close }: {
       </Button>
     </form> : source}
     {basis.printed.checking && <p role="status">Recherche de cotes sur le plan…</p>}
+    {!changed && !basis.printed.checking && review.state === "check" && !review.note && !multiple && (
+      <p className="text-sm">{basis.printed.tooDense ? "Ce plan est trop dense pour vérifier les cotes automatiquement."
+        : "Aucune cote indépendante ne confirme cette échelle."}</p>
+    )}
     {!changed && <Proof review={review} />}
     {details.views.length > 0 && hand.scaleOffer?.views?.missing.length && hand.canEdit && !hand.scaleFrozen
       ? <ScaleReplacementWarning hand={hand} /> : null}

@@ -10,7 +10,7 @@ import { printedHandScales } from "@/lib/takeoff/plan-traces/scale";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 import { cartoucheScale, parseCote, type Cote } from "@/lib/takeoff/vectors/scale";
 
-type Reading = { texts: readonly VectorText[]; cotes: Cote[]; checking: boolean };
+type Reading = { texts: readonly VectorText[]; cotes: Cote[]; checking: boolean; tooDense?: boolean };
 const empty: Reading = { texts: [], cotes: [], checking: false };
 
 /** A page opened manually may have no stored vector reading. Compare its visible dimensions against a single
@@ -25,9 +25,9 @@ export function usePrintedHandScales(reader: ReadShownPageLabels | undefined, si
     const { signal } = controller;
     let worker: Worker | undefined;
     let texts: readonly VectorText[] = [];
-    const publish = (cotes: Cote[] = [], checking = false) => {
+    const publish = (cotes: Cote[] = [], checking = false, tooDense = false) => {
       if (!checking) worker?.terminate();
-      if (!signal.aborted) setRead({ source, value: { texts, cotes, checking } });
+      if (!signal.aborted) setRead({ source, value: { texts, cotes, checking, tooDense } });
     };
     void source.reader().then(async page => {
       if (signal.aborted) return;
@@ -37,7 +37,9 @@ export function usePrintedHandScales(reader: ReadShownPageLabels | undefined, si
           !texts.some(text => parseCote(text.str))) return publish();
       publish([], true);
       const drawing = await source.strokes(signal);
-      if (signal.aborted || drawing.status !== "read" || !sameCountPage(source.size, drawing.strokes.pageSize)) return publish();
+      if (signal.aborted) return;
+      if (drawing.status === "too_dense") return publish([], false, true);
+      if (!sameCountPage(source.size, drawing.strokes.pageSize)) return publish();
       const { segments, clippedEnds } = drawing.strokes;
       worker = new Worker(new URL("../../../workers/printed-dimensions.worker.ts", import.meta.url), { type: "module" });
       worker.onmessage = (event: MessageEvent<Cote[]>) => publish(event.data);
@@ -57,6 +59,7 @@ export function usePrintedHandScales(reader: ReadShownPageLabels | undefined, si
       scales: size ? printedHandScales(value.texts, size) : [],
       labelled: Boolean(scale?.labelled),
       cotes: value.cotes,
+      tooDense: value.tooDense,
       checking: Boolean(source && value === empty) || value.checking,
     };
   }, [source, size, value]);

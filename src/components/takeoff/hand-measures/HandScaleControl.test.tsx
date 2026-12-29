@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { handScaleDenominator } from "@/lib/takeoff/plan-traces/scale";
 
@@ -38,6 +38,26 @@ describe("scale in the permanent plan tools", () => {
     expect(await control(/Échelle.*Non renseignée/)).toBeVisible();
     expect(screen.queryByLabelText("Échelle à appliquer")).toBeNull();
     expect(state.commands).toHaveLength(1);
+  });
+
+  it("keeps the printed scale editable without claiming evidence on a dense page", async () => {
+    const { state, client } = double({ pages: [page({ scale: null })] });
+    const texts = ["Échelle 1/50", "5,00"].map((str, index) => ({ str, x: 700, y: 300 + 50 * index, width: 90, height: 8, angle: 0 }));
+    const dense = frame({ printedLabels: async () => ({ status: "read", labels: [], lines: [], texts }) },
+      { status: "too_dense", refusal: "Trop de traits", limit: 500000 });
+    vi.stubGlobal("Worker", class {});
+    try {
+      mount(client, { children, frame: dense });
+      const button = await control(/1\/50.*À vérifier/);
+      expect(button).not.toHaveTextContent("%");
+      fireEvent.click(button);
+      expect(await screen.findByText(/trop dense/)).toBeVisible();
+      expect(screen.getByLabelText("Échelle à appliquer")).toHaveValue("50");
+      expect(await control(/Vérifier sur une cote/)).toBeEnabled();
+      expect(state.commands).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows a verified ratio and its independent control without writing on open", async () => {
