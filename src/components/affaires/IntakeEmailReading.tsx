@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Copy, NotebookPen, Paperclip } from "lucide-react";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { readAffaireNotesAction, saveAffaireNotesAction } from "@/app/dashboard/affaires/_actions/notes";
@@ -98,14 +99,14 @@ export function IntakeEmailReading({ mail, document: source, documents, projectI
           <span className="w-full text-xs text-muted-foreground">Sélectionnez un passage pour l&apos;ajouter aux notes.</span>}
       </div>}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 wrap-anywhere">
-        <div className="mb-3 flex items-start justify-between gap-2">
+        <div className="mb-2 flex items-start justify-between gap-2">
           <h3 className="text-base font-semibold">{mail.subject}</h3>
           {mail.attachments.length > 0 && <Button size="sm" type="button" variant="outline" aria-label="Voir les pièces jointes"
             onClick={() => attachments.current?.scrollIntoView({ block: "nearest" })}>
             <Paperclip />{mail.attachments.length}
           </Button>}
         </div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
           <dt className="text-muted-foreground">De</dt><dd>{mail.from || "Expéditeur inconnu"}</dd>
           <dt className="text-muted-foreground">À</dt><dd>{mail.to || "Non précisé"}</dd>
           {mail.cc && <><dt className="text-muted-foreground">Copie</dt><dd>{mail.cc}</dd></>}
@@ -114,10 +115,9 @@ export function IntakeEmailReading({ mail, document: source, documents, projectI
         <p ref={body} className="mt-4 border-t border-border pt-4 leading-relaxed whitespace-pre-wrap select-text">
           {mail.text || "Ce courriel ne contient que des pièces jointes."}
         </p>
-        {findings?.length && !source.driveSource ? <details className="mt-4 border-t border-border pt-3">
-          <summary className="cursor-pointer font-semibold">Constats à vérifier</summary>
+        {findings?.length && !source.driveSource ? <Disclosure label="Constats à vérifier" className="mt-4 border-t border-border">
           <ul className="mt-2 list-disc space-y-2 pl-4">{groupMailFindings(findings).map(line => <li key={line}>{line}</li>)}</ul>
-        </details> : null}
+        </Disclosure> : null}
         <div ref={attachments}>
           <MailAttachments files={mail.attachments} documents={documents} projectId={projectId} sourceId={source.documentId} />
         </div>
@@ -129,7 +129,7 @@ export function IntakeEmailReading({ mail, document: source, documents, projectI
             <DialogDescription>Ce passage sera ajouté à la fin des notes. Il pourra servir à préparer le brief.</DialogDescription>
           </DialogHeader>
           <div className="max-h-[45dvh] overflow-auto rounded-control bg-surface-subtle p-4 wrap-anywhere">
-            <p className="mb-3 text-xs text-muted-foreground">{citation}</p>
+            <p className="mb-2 text-xs text-muted-foreground">{citation}</p>
             <blockquote className="text-sm whitespace-pre-wrap">{passage}</blockquote>
           </div>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}

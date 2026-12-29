@@ -40,7 +40,7 @@ function Attachment({ file, documents, projectId }: { file: EmailAttachment; doc
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
-    <li className="space-y-2 border-t border-border py-3">
+    <li className="space-y-2 border-t border-border py-4">
       <div>{file.filename} <span className="text-xs text-muted-foreground">({formatFileSize(file.size)})</span></div>
       {match && <a className="block text-xs underline" href={`/dashboard/affaires/${projectId}?intakeDocument=${match.documentId}#intake`}>
         Déjà au dossier{match.fileName !== file.filename && ` sous le nom ${match.fileName}`}

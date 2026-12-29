@@ -107,3 +107,11 @@ it("shows a clear error with the original still available for malformed mail", a
   expect(await screen.findByRole("alert")).toHaveTextContent("Courriel illisible");
   expect(screen.getByRole("link", { name: "Télécharger le courriel" })).toBeVisible();
 });
+
+it("opens saved findings without rerunning the analysis", async () => {
+  render(<IntakeDocumentPreview projectId="demo" document={{ ...file, detectedCategory: "emails",
+    extractedMetadata: { ...file.extractedMetadata, mailFindings: [{ topic: "Prestations", quote: "Pose en juin" }] } }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Constats à vérifier" }));
+  expect(screen.getByText("Prestations : « Pose en juin »")).toBeVisible();
+  expect(fetchFile).toHaveBeenCalledOnce();
+});
