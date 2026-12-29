@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { collectSupplies, type Item } from "@/lib/estimates/consultation/needs";
-import { readAcceptedConsultation, readSupplyConsultation } from "@/lib/estimates/consultation/read";
+import { readAcceptedConsultation, readMyConsultationTemplate, readSupplyConsultation } from "@/lib/estimates/consultation/read";
 import { createBatch, manualNeed, toDraftLine } from "@/lib/estimates/consultation/drafts";
 import { ConsultationPage } from "./ConsultationPage";
 import { ArticleComparison } from "./ArticleComparison";
@@ -13,7 +13,7 @@ import { openWorkspace } from "./workspace";
 vi.mock("@/lib/estimates/consultation/catalogue-actions", () => ({
   loadBook: async () => ({sellers:[], articles:[], links:[], admin:false}),
 }));
-vi.mock("@/lib/estimates/consultation/read", () => ({ readSupplyConsultation: vi.fn(), readAcceptedConsultation: vi.fn() }));
+vi.mock("@/lib/estimates/consultation/read", () => ({ readSupplyConsultation: vi.fn(), readAcceptedConsultation: vi.fn(), readMyConsultationTemplate: vi.fn() }));
 vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ tenantId: "entreprise", profile: { id: "membre" } }) }));
 
 const item = { id: "ligne", version_id: "version", title: "Coude DN 20", unit_code: "u", unit_price_ht_cents: 510,
@@ -326,6 +326,45 @@ it("propose une première saisie vide, retient l’article ajouté puis prépare
   await user.click(prepare);
   expect(await screen.findByLabelText("Objet du mail")).toBeVisible();
   expect(screen.getByRole("button", { name: "Brouillons" })).toHaveAttribute("aria-current", "step");
+});
+
+it("ouvre le mail depuis les besoins et copie le modèle complet sans changer le brouillon personnalisé", async () => {
+  const user = userEvent.setup();
+  vi.mocked(readMyConsultationTemplate).mockResolvedValueOnce({
+    message: "Bonjour {fournisseur},\n{lignes}\n{livraison}\nMerci !",
+    line: "- {quantité} {désignation}[ - {référence}]",
+  });
+  render(<SupplyConsultationDialog inline versionId="version" items={[item]} numbers={{}} onClose={vi.fn()} />);
+  await user.click(await screen.findByRole("button", { name: "Choisir les fournisseurs" }));
+  await user.type(screen.getByLabelText(/Fournisseurs séparés/), "Atelier A");
+  await user.type(screen.getByLabelText("Réponse souhaitée"), "2026-12-21");
+  await user.click(screen.getByRole("button", { name: "Préparer le brouillon" }));
+  await user.type(await screen.findByLabelText("Introduction personnalisée"), "Texte enregistré");
+  await user.type(screen.getByLabelText("Signature"), "Bureau étude");
+  await user.type(screen.getByLabelText("Adresse du fournisseur"), "devis@example.test");
+  await user.click(screen.getByRole("button", { name: /^Besoins/ }));
+  await user.click(screen.getByRole("button", { name: "Voir le mail" }));
+  const preview = () => screen.getByTestId("supply-consultation-preview");
+  const saved = preview().textContent;
+  expect(saved).toContain("Texte enregistré");
+  expect(saved).not.toContain("[A001]");
+  const write = vi.spyOn(navigator.clipboard, "writeText");
+  await user.click(screen.getByRole("button", { name: "Copier l’adresse" }));
+  expect(write).toHaveBeenLastCalledWith("devis@example.test");
+  await user.click(screen.getByRole("button", { name: "Copier l'objet" }));
+  expect(write).toHaveBeenLastCalledWith(expect.stringContaining("Demande de prix"));
+  await user.click(screen.getByRole("button", { name: "Utiliser mon modèle" }));
+  await screen.findByRole("button", { name: "Revoir le brouillon" });
+  expect(preview().textContent).toBe("Bonjour Atelier A,\n- 3 u Coude DN20\nMerci !\n\nBureau étude");
+  const copy = screen.getByRole("button", { name: "Copier le mail" });
+  expect(copy.compareDocumentPosition(preview()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.click(copy);
+  await waitFor(() => expect(write).toHaveBeenLastCalledWith(preview().textContent));
+  write.mockRestore();
+  await user.click(screen.getByRole("button", { name: "Revoir le brouillon" }));
+  expect(preview().textContent).toBe(saved);
+  expect(screen.getByLabelText("Signature")).toHaveValue("Bureau étude");
+  expect(screen.getByRole("checkbox", { name: /envoyé cette demande/ })).not.toBeChecked();
 });
 
 it("conserve la ligne en cours en revenant des fournisseurs, sans l’ajouter d’office", async () => {

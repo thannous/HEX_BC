@@ -195,7 +195,7 @@ it("distingue tube extérieur, calibre et compatibilité, avec un repère commun
   expect(message).not.toMatch(/DN63|DN40 DN40|99,50/);
   expect(previewMessage(batch, batch.recipients[1])).toContain("[A001]");
   const { draftFile, messageHtml } = await import("@/components/estimates/consultation/mail");
-  expect(messageHtml(doc)).toContain("<u>Comptage</u>");
+  expect(messageHtml(doc)).toContain("<strong>Comptage</strong>");
   const mail = await draftFile(doc).text();
   expect(mail).toContain("X-Unsent: 1");
   expect(mail).not.toMatch(/^To:|^Cc:|^Bcc:/mi);

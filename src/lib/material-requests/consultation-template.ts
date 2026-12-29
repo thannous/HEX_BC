@@ -77,16 +77,23 @@ function renderTemplate(source: string, kind: TemplateKind, values: ReadonlyMap<
   return TEMPLATES[kind].render(source, values);
 }
 
-/** The message a member's template writes. The lines are written in the order given. */
-export function renderConsultationMessage(input: {
+type ConsultationMessageInput = {
   template: ConsultationTemplate;
   affaireName: string;
   supplierName: string;
   lines: readonly ConsultationLine[];
   withReferences: boolean;
   deliveryPlace: MaterialRequestDeliveryPlace | null;
-}): string {
-  const items = sumConsultationLines(input.lines, input.withReferences)
+};
+
+export function renderConsultationMessage(input: ConsultationMessageInput): string {
+  return renderPreparedConsultation({ ...input, lines: sumConsultationLines(input.lines, input.withReferences) });
+}
+
+/** An estimate has already grouped articles by identity. Do not merge items with similar labels again. */
+export function renderPreparedConsultation(input: ConsultationMessageInput,
+  formatItems: (items: string[]) => string = items => items.filter(item => item.trim()).join("\n")): string {
+  const items = input.lines
     .map((line) => {
       const parts = consultationLineParts(line, input.withReferences);
       // {quantité} can hold a unit alone. The default keeps it without the separator.
@@ -100,15 +107,14 @@ export function renderConsultationMessage(input: {
         ["ligne", String(line.position)],
         ["conditionnement", usualPackagingConditionnement(line, line.usualPackaging) ?? ""],
       ]));
-    })
-    .filter((item) => item.trim().length > 0);
+    });
   return renderTemplate(
     input.template.message,
     "message",
     new Map([
       ["affaire", consultationText(input.affaireName) ?? ""],
       ["fournisseur", consultationText(input.supplierName) ?? ""],
-      ["lignes", items.join("\n")],
+      ["lignes", formatItems(items)],
       ["livraison", consultationDeliveryText(input.deliveryPlace) ?? ""],
     ]),
   )
@@ -162,6 +168,10 @@ function issuesOf(source: string, kind: TemplateKind): ConsultationTemplateIssue
 /** Whether a template writes this field anywhere, optional parts included. */
 function writtenAnywhere(source: string, kind: TemplateKind, field: string): boolean {
   return TEMPLATES[kind].fieldCounts(source).has(field);
+}
+
+export function consultationIncludesQuantity(template: ConsultationTemplate) {
+  return writtenAnywhere(template.line, "line", "quantité");
 }
 
 /** What the editor flags (unknown fields) and what a save refuses ({lignes} twice, a required field missing). */
