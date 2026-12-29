@@ -866,7 +866,7 @@ function DeskContents({
                   <th className="document-desk-category">
                     <span className="inline-flex items-center gap-1">Catégorie
                       <InfoPopover size="sm" label="Aide au classement" title="Quelle catégorie choisir ?">
-                        <dl className="space-y-3 text-left">
+                        <dl className="space-y-2 text-left">
                           {categories.filter(([value]) => value !== "a_classer").sort(([a], [b]) =>
                             Number(isDocumentUse(b)) - Number(isDocumentUse(a))).map(([value, label]) =>
                             <div key={value}><dt className="font-medium text-foreground">{label}</dt>
