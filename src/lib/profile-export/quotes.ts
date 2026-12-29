@@ -1,0 +1,136 @@
+import "server-only";
+
+import { prepareEstimateVersionExport } from "@/lib/estimates/export-stream";
+import { sanitizeFilenameSegment } from "@/lib/estimates/legacy-export-projection";
+import { assertEstimateVersionUnchanged } from "@/lib/estimates/read-all-items-server";
+import { formatEstimateReference } from "@/lib/estimates/reference";
+import { estimateStatusLabel } from "@/lib/estimates/status";
+import { conflict } from "@/lib/http/api-error";
+import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
+import type { Selection } from "./selection";
+import { excel, price, rows, type Context, type Output, type Sheet } from "./workbook";
+
+async function versions({ supabase, tenantId, userId, isTenantAdmin, has }: Context) {
+  const versions = await rows(() => {
+    let query = supabase.from("estimate_versions").select(
+      "id, project_id, version_number, variant_label, status, title, updated_at, content_revision, total_ht_cents, total_tax_cents, total_ttc_cents, date_devis, currency, seal_hash, estimate_projects!inner(id, name, reference, estimate_reference, client_name, is_archived)",
+      { count: "exact" }
+    ).eq("tenant_id", tenantId).eq("estimate_projects.tenant_id", tenantId);
+    if (!isTenantAdmin) query = query.eq("estimate_projects.user_id", userId);
+    if (!has("archived")) query = query.eq("estimate_projects.is_archived", false);
+    return query.order("version_number", { ascending: false }).order("updated_at", { ascending: false });
+  });
+  return versions.map(({ estimate_projects, ...v }) => {
+    const project = resolveEmbeddedOne(estimate_projects);
+    if (!project || project.id !== v.project_id) throw new Error("Affaire introuvable.");
+    return { ...v, project };
+  });
+}
+type Version = Awaited<ReturnType<typeof versions>>[number];
+
+/** Same ordering as listLatestEstimates. A second version never increases a project's total. */
+function partition(ordered: Version[]) {
+  const latest = new Map<string, Version>();
+  const archived: Version[] = [];
+  const history: Version[] = [];
+  for (const version of ordered) {
+    if (version.project.is_archived || version.status === "archived") archived.push(version);
+    else if (latest.has(version.project_id)) history.push(version);
+    else latest.set(version.project_id, version);
+  }
+  return { current: [...latest.values()], history, archived };
+}
+
+function summary({ has }: Context, { current, history, archived }: ReturnType<typeof partition>) {
+  const table = (title: string, list: Version[]): Sheet => ({
+    title,
+    headers: ["Affaire", "Réf. affaire", "Réf. devis", "Version", "Variante", "Titre", "Statut", "Date devis", "HT", "Devise",
+      ...(has("tax") ? ["Client", "TVA", "TTC"] : []), "Modifié le", "ID affaire", "ID version"],
+    rows: list.map(v => [v.project.name, v.project.reference, formatEstimateReference(v.project.estimate_reference, v.version_number), v.version_number, v.variant_label,
+      v.title, estimateStatusLabel(v.status), v.date_devis, price(v.total_ht_cents), v.currency,
+      ...(has("tax") ? [v.project.client_name, price(v.total_tax_cents), price(v.total_ttc_cents)] : []),
+      v.updated_at, v.project_id, v.id]),
+  });
+  const totals = new Map<string, { count: number; ht: number; tax: number; ttc: number }>();
+  for (const v of current) {
+    const sum = totals.get(v.currency) ?? { count: 0, ht: 0, tax: 0, ttc: 0 };
+    sum.count++;
+    sum.ht += v.total_ht_cents;
+    sum.tax += v.total_tax_cents;
+    sum.ttc += v.total_ttc_cents;
+    totals.set(v.currency, sum);
+  }
+  const sheets: Sheet[] = [table("Devis courants", current), {
+    title: "Totaux courants",
+    headers: ["Devise", "Affaires", "HT", ...(has("tax") ? ["TVA", "TTC"] : [])],
+    rows: Array.from(totals, ([currency, t]) => [currency, t.count, price(t.ht),
+      ...(has("tax") ? [price(t.tax), price(t.ttc)] : [])]),
+  }];
+  if (has("history")) sheets.push(table("Historique hors total", history));
+  if (has("archived")) sheets.push(table("Archives hors total", archived));
+  return sheets;
+}
+
+async function pdf(v: Version) {
+  // Native read path only. Never publish, issue, validate or persist a draft preview.
+  const { readNativeEstimatePdf } = await import("@/lib/estimates/pdf-generator");
+  try {
+    const { buffer } = await readNativeEstimatePdf(v.id, v.content_revision);
+    return new Uint8Array(buffer);
+  } catch {
+    throw conflict("Un PDF est indisponible. Réessayez sans les PDF ou choisissez un seul devis.");
+  }
+}
+
+export async function estimateFiles(ctx: Context, { items, quoteId }: Selection, notes: string[]) {
+  const data = partition(await versions(ctx));
+  const files: Output[] = [];
+  // Only keep the small totals, never all the workbooks and their line items at once.
+  const totals = new Map<string, Awaited<ReturnType<typeof prepareEstimateVersionExport>>["totals"]>();
+  const check = (v: Version) => assertEstimateVersionUnchanged({
+    supabase: ctx.supabase, version: { ...v, tenant_id: ctx.tenantId },
+  });
+  const quotes: { id: string; label: string }[] = [];
+  if (items.includes("quotes")) {
+    const selected = data.current.filter(v => !quoteId || v.id === quoteId);
+    if (quoteId && !selected.length) throw conflict("Devis indisponible. Actualisez la sélection.");
+    if (!selected.length) notes.push("Aucun devis courant à détailler.");
+    for (const v of selected) {
+      const ref = v.project.estimate_reference || v.project.reference;
+      const label = [ref, v.project.name, "V" + v.version_number].filter(Boolean).join(" · ");
+      const code = sanitizeFilenameSegment(ref || v.project.name, "affaire").slice(0, 60);
+      const name = `Devis/${code}-V${v.version_number}-${v.id}`;
+      quotes.push({ id: v.id, label });
+      if (ctx.has("internal")) files.push({ name: name + ".xlsx", detail: label, read: async () => {
+        const prepared = await prepareEstimateVersionExport(v.id);
+        const bytes = new Uint8Array(await new Response(prepared.xlsx().stream).arrayBuffer());
+        await check(v);
+        totals.set(v.id, prepared.totals);
+        return bytes;
+      } });
+      if (!ctx.has("pdf")) continue;
+      if (v.status !== "draft" && !v.seal_hash) {
+        notes.push(label + " · Aucune copie PDF scellée.");
+        continue;
+      }
+      const draft = v.status === "draft";
+      files.push({ name: name + (draft ? "-brouillon.pdf" : ".pdf"),
+        detail: label + (draft ? " · Aperçu du brouillon" : " · Copie vérifiée"), read: () => pdf(v) });
+    }
+  }
+  if (items.includes("summary")) {
+    files.push(excel("Devis/Recapitulatif", "Une version courante par affaire, totaux par devise", async () => {
+      const current: Version[] = [];
+      for (const v of data.current) {
+        if (v.status === "draft" && !totals.has(v.id)) {
+          const prepared = await prepareEstimateVersionExport(v.id);
+          await check(v);
+          totals.set(v.id, prepared.totals);
+        }
+        current.push({ ...v, ...totals.get(v.id) });
+      }
+      return summary(ctx, { ...data, current });
+    }));
+  }
+  return { files, quotes };
+}

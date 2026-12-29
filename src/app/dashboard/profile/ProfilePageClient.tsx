@@ -22,6 +22,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
+import { ProfileExport } from "./ProfileExport";
 
 // Below the first screen and read when it mounts: its editor stays out of the profile's first JavaScript.
 const ClientMailTemplateSettings = dynamic(
@@ -198,6 +199,15 @@ export default function ProfilePageClient({ takeoffEnabled = false, claudeKey = 
         }
       />
 
+      {contextProfile?.tenant_id && contextProfile.tenant_role ? (
+        <ProfileExport
+          key={`${contextProfile.id}:${contextProfile.tenant_id}:${contextProfile.tenant_role}:${takeoffEnabled}`}
+          userId={contextProfile.id}
+          tenantId={contextProfile.tenant_id}
+          role={contextProfile.tenant_role}
+          takeoffEnabled={takeoffEnabled}
+        />
+      ) : null}
       <div className="@container">
       <div className="grid items-start gap-4 @3xl:grid-cols-2">
         <div className="grid min-w-0 gap-4">
