@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 
-import { dossierLabels, type DossierCategory } from "@/lib/affaires/document-triage";
+import { dossierLabels, isDocumentUse, type DossierCategory } from "@/lib/affaires/document-triage";
 import { isAffaireIntakePrimaryEligibleKind } from "@/lib/affaires/intake";
 import { Badge } from "@/components/ui/badge";
 import { IntakeDocumentCard, type IntakeDocumentData } from "./IntakeDocumentCard";
-import { ChevronDownIcon, CircleAlertIcon, DownloadIcon, FileIcon, FileTextIcon, MailIcon, PanelsTopLeftIcon, PaperclipIcon } from "lucide-react";
+import { CalendarDaysIcon, ClipboardListIcon, CalculatorIcon, ChevronDownIcon, CircleAlertIcon, DownloadIcon, FileIcon, FileTextIcon, MailIcon, PanelsTopLeftIcon, PaperclipIcon } from "lucide-react";
 
 type IntakeCategoryCardProps = {
   category: DossierCategory;
@@ -23,6 +23,9 @@ type IntakeCategoryCardProps = {
 };
 
 const CATEGORY_ICONS: Record<DossierCategory, React.ReactNode> = {
+  planning: <CalendarDaysIcon aria-hidden="true" size={16} />,
+  methodology: <ClipboardListIcon aria-hidden="true" size={16} />,
+  reference_estimate: <CalculatorIcon aria-hidden="true" size={16} />,
   reglement: <FileTextIcon aria-hidden="true" size={16} />,
   commercial_quote: <FileTextIcon aria-hidden="true" size={16} />,
   accepted_quote: <FileTextIcon aria-hidden="true" size={16} />,
@@ -50,6 +53,9 @@ const CATEGORY_ICONS: Record<DossierCategory, React.ReactNode> = {
 };
 
 const CATEGORY_COLORS: Record<DossierCategory, string> = {
+  planning: "text-primary",
+  methodology: "text-primary",
+  reference_estimate: "text-info",
   reglement: "text-primary",
   dpgf: "text-info",
   commercial_quote: "text-info",
@@ -71,6 +77,9 @@ const CATEGORY_ORDER: DossierCategory[] = [
   "plans",
   "cctp",
   "bpu_dqe",
+  "planning",
+  "methodology",
+  "reference_estimate",
   "emails",
   "annexes",
   "a_classer",
@@ -92,7 +101,7 @@ export function IntakeCategoryCard({
   canManage = true,
 }: IntakeCategoryCardProps) {
   const label = dossierLabels[category];
-  const priorityEligible = category !== "reglement" && isAffaireIntakePrimaryEligibleKind(category);
+  const priorityEligible = category !== "reglement" && !isDocumentUse(category) && isAffaireIntakePrimaryEligibleKind(category);
   const icon = CATEGORY_ICONS[category];
   const colorClass = CATEGORY_COLORS[category];
   const count = documents.length;

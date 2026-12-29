@@ -473,6 +473,16 @@ describe("persisted preparation server boundary", () => {
     expect(f.getRecord()?.confirmed_snapshot).toMatchObject({ execution_selection: key });
   });
 
+  it.each(["planning", "methodology", "reference_estimate"])("keeps the %s annex out of takeoff preparation", async document_use => {
+    const f = fixture();
+    const id = "99999999-9999-4999-8999-999999999999";
+    const annex = { id, file_name: "Contexte.txt", upload_id: DOSSIER_UPLOAD, storage_path: dossierKey(id, "Contexte.txt"),
+      document_kind: "annexes", mime_type: "text/plain", size_bytes: CCTP_SIZE, updated_at: "2026-11-20T00:00:00Z", document_use };
+    f.intake.push(annex);
+    const { draft } = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    expect(draft.sources.map(source => source.document_id)).toEqual([f.file.id]);
+  });
+
   it("reopens selection for a plan and CCTP added before the first save", async () => {
     const f = fixture();
     const { draft } = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);

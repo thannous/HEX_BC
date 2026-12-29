@@ -3,7 +3,7 @@ import { isIntakeEmail } from "./intake";
 import { mailRules, mailTopics } from "./intake-mail";
 import { COMMERCIAL_QUOTE_INSTRUCTIONS } from "./intake-commercial-quote";
 
-export const AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION = "affaire_intake_mail_v7";
+export const AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION = "affaire_intake_roles_v8";
 
 export function buildClassificationPrompt(input: { fileName: string; mimeType: string }) {
   return [
@@ -18,6 +18,9 @@ export function buildClassificationPrompt(input: { fileName: string; mimeType: s
     "CATÉGORIES",
     "dpgf | commercial_quote | plans | cctp | bpu_dqe | annexes | emails | a_classer",
     COMMERCIAL_QUOTE_INSTRUCTIONS,
+    "Pour un calendrier ou un phasage de travaux, classe en annexes avec documentNature Planning / Phasage. Pour une méthode de pose ou une note d'organisation de chantier, utilise annexes et Méthodologie / Organisation chantier.",
+    "Pour ces deux annexes, laisse deadlineAt à null. Dans drawingNotes, relève uniquement les phases, dates, zones ou contraintes explicites avec leur page ou diapositive, sans déduire de quantités.",
+    "Un numéro de version ne prouve ni l'acceptation d'un devis ni son utilisation comme historique.",
     "",
     "OBJECTIF",
     "Retourner la catégorie la plus probable, un score de confiance entre 0 et 1, les ambiguities, et les metadonnees utiles pour ouvrir l'affaire.",

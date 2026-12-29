@@ -18,7 +18,7 @@ vi.mock("@/lib/affaires/register-sync-server", () => ({
 }));
 
 import { after } from "next/server";
-import { reclassifyAffaireDocuments } from "@/app/dashboard/affaires/_actions/intake";
+import { reclassifyAffaireDocument as classifyOne, reclassifyAffaireDocuments } from "@/app/dashboard/affaires/_actions/intake";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
@@ -122,6 +122,35 @@ describe("human classification confirmation", () => {
     vi.clearAllMocks();
     vi.mocked(callStructuredAi).mockResolvedValue({ data: null } as never);
     vi.mocked(syncTakeoffPlanSetFromAffaireIntake).mockResolvedValue({ syncedDocumentCount: 0, removedDocumentCount: 0 });
+  });
+
+  it("saves a batch role, changes it, and clears it when returning to a generic or primary category", async () => {
+    const { document, tables } = harness({ document: { document_kind: "annexes", classification_status: "awaiting_launch" } });
+    const first = { documentId, category: "annexes" as const, documentUse: "planning" as const };
+    await expect(reclassifyAffaireDocuments({ projectId, documents: [first] })).resolves.toEqual([{ documentId, error: null }]);
+    expect(document.extracted_metadata).toMatchObject({ documentUse: "planning" });
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(syncTakeoffPlanSetFromAffaireIntake).not.toHaveBeenCalled();
+    await classifyOne({ ...first, projectId, documentUse: "reference_estimate" });
+    expect(document).toMatchObject({ document_kind: "annexes", document_priority: "secondary",
+      extracted_metadata: { documentUse: "reference_estimate" } });
+    expect(tables.affaire_intake_events[1]).toMatchObject({ before_payload: { document_use: "planning" },
+      after_payload: { document_use: "reference_estimate" } });
+    await classifyOne({ documentId, category: "annexes", projectId });
+    expect(document.extracted_metadata).not.toHaveProperty("documentUse");
+    await classifyOne({ documentId, category: "annexes", projectId, consultationRules: true });
+    await classifyOne({ ...first, projectId, documentUse: "methodology" });
+    expect(document.extracted_metadata).toMatchObject({ documentUse: "methodology", consultationRules: false });
+    await classifyOne({ documentId, category: "cctp", projectId });
+    expect(document.extracted_metadata).not.toHaveProperty("documentUse");
+  });
+
+  it("rejects contradictory roles in both actions before changing a document", async () => {
+    const { document } = harness();
+    const item = { documentId, category: "annexes" as const, documentUse: "reference_estimate" as const };
+    await expect(classifyOne({ ...item, projectId, category: "accepted_quote" })).rejects.toThrow();
+    await expect(reclassifyAffaireDocuments({ projectId, documents: [{ ...item, consultationRules: true }] })).rejects.toThrow();
+    expect(document.document_kind).toBe("plans");
   });
 
   it("keeps every successful audit and reconciles the whole dossier once despite a rejected plan", async () => {

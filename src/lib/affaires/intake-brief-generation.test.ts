@@ -15,6 +15,39 @@ vi.mock("@/lib/supabase/service-role",()=>({createServiceRoleClient:()=>{
 }}));
 
 describe("affaire intake server brief regressions", () => {
+  it("keeps contextual documents in the inventory without deriving deadlines, clients or lots from them", async () => {
+    const run = vi.fn();
+    const metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), detectedLots: ["Archives"], clientName: "Ancien client",
+      projectName: "Ancien projet", deadlineAt: "2024-06-02T18:00:00Z",
+      dceScopes: [{ id: "c".repeat(64), receipt: "d".repeat(64), date: "2025-02-02T00:00:00.000Z", lots: ["Plomberie", "Ventilation"] }] };
+    const documents = (["planning", "methodology", "reference_estimate"] as const).map((documentUse, index) => ({
+      id: [DOC_ALPHA, DOC_BETA, "cccccccc-cccc-4ccc-8ccc-cccccccccccc"][index], file_name: documentUse + ".pdf",
+      document_kind: "annexes" as const, confidence: 1, issues: [], extracted_metadata: { ...metadata, documentUse },
+    }));
+    const project = { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Atelier", reference: null,
+      client_name: null, is_archived: false };
+    const input = { project, documents, uploadId: DOC_ALPHA, missingPieces: [] };
+    const draft = await generateAffaireBriefDraft({ ...input, ai: { source: "rules_only", run } });
+    expect(draft.receivedPieces).toEqual([expect.stringContaining("Planning / Phasage"),
+      expect.stringContaining("Méthodologie / Organisation chantier"), expect.stringContaining("Chiffrage de référence")]);
+    expect(draft.lots).toEqual([]);
+    expect(draft.summary).not.toContain("Ancien");
+    expect(draft.vigilancePoints).toEqual([expect.stringContaining("chevauchements"), expect.stringContaining("levage")]);
+    expect(draft.sources.filter(source => source.blockKey === "vigilance_points").map(source => source.sourceDocumentId))
+      .toEqual([DOC_ALPHA, DOC_BETA]);
+    await generateAffaireBriefDraft({ ...input, documents: [documents[2]], ai: { source: "chatgpt_plan", run } });
+    expect(run).not.toHaveBeenCalled();
+    const bad = { text: "Ancien lot", sourceDocumentIds: [DOC_ALPHA] };
+    run.mockResolvedValue({ data: { summary: bad, projectObject: bad, lots: [bad], scope: [bad], assumptions: [],
+      missingElements: [], receivedPieces: [], vigilancePoints: [{ text: "Accès nord à vérifier", sourceDocumentIds: [DOC_BETA] }] } });
+    const aiDraft = await generateAffaireBriefDraft({ ...input, ai: { source: "chatgpt_plan", run } });
+    expect(run.mock.calls[0][1].prompt).not.toMatch(/Ancien client|reference_estimate|2024-06-02|Archives/);
+    expect(aiDraft.lots).toEqual([]);
+    expect(aiDraft.scope).toEqual([]);
+    expect(aiDraft.summary).not.toContain("Ancien");
+    expect(aiDraft.vigilancePoints).toEqual(["Accès nord à vérifier", expect.stringContaining("chevauchements")]);
+  });
+
   it("passes slide references to the requested brief without including old binary presentations", async () => {
     const run = vi.fn().mockResolvedValue({ data: null });
     const doc = { document_kind: "annexes" as const, confidence: 1, issues: [], extracted_metadata: createEmptyAffaireIntakeExtractedMetadata() };

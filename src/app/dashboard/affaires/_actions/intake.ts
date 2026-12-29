@@ -27,6 +27,7 @@ import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-docum
 
 import {
   affaireIntakeDocumentKindSchema,
+  documentUseSchema,
   BRIEF_REVIEW_SECTIONS, reviewedBriefSectionsSchema,
 } from "@/lib/affaires/intake";
 import {
@@ -47,18 +48,24 @@ import {
 import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
 import { drawingKindSchema } from "@/lib/takeoff/drawing-view";
 
-const reclassifyAffaireDocumentInputSchema = z.object({
+const classificationFields = z.object({
+  documentUse: documentUseSchema.optional(),
   consultationRules: z.boolean().optional(),
   drawingKind: drawingKindSchema.optional(),
   projectId: z.string().uuid("projectId invalide."),
   documentId: z.string().uuid("documentId invalide."),
   category: affaireIntakeDocumentKindSchema,
 });
+function validClassification(item: Omit<z.infer<typeof classificationFields>, "projectId">) {
+  return (!item.drawingKind || item.category === "plans")
+    && (item.consultationRules === undefined || item.category === "annexes")
+    && (!item.documentUse || (item.category === "annexes" && !item.consultationRules));
+}
+const reclassifyAffaireDocumentInputSchema = classificationFields.refine(validClassification);
 const classificationBatchSchema = z.strictObject({
-  projectId: reclassifyAffaireDocumentInputSchema.shape.projectId,
-  documents: z.array(reclassifyAffaireDocumentInputSchema.omit({ projectId: true }).strict()
-    .refine((item) => item.category !== "a_classer" && (!item.drawingKind || item.category === "plans")
-      && (item.consultationRules === undefined || item.category === "annexes")))
+  projectId: classificationFields.shape.projectId,
+  documents: z.array(classificationFields.omit({ projectId: true }).strict()
+    .refine((item) => item.category !== "a_classer" && validClassification(item)))
     .min(1).max(CLASSIFICATION_BATCH_SIZE)
     .refine((items) => new Set(items.map(item => item.documentId.toLowerCase())).size === items.length),
 });

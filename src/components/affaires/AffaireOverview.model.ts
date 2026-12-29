@@ -1,4 +1,4 @@
-import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
+import { dossierLabels, isDocumentUse, savedCategory } from "@/lib/affaires/document-triage";
 import {
   AFFAIRE_INTAKE_PROCESSING_LABEL,
   type AffaireIntakeBriefDraft,
@@ -131,7 +131,7 @@ function describeKinds(documents: AffaireIntakeWorkspace["documents"]) {
  * none when nothing says which.
  */
 export function dossierDeadline(documents: AffaireIntakeWorkspace["documents"] | null): string | null {
-  const dated = keptDocuments(documents).filter((document) => document.extractedMetadata.deadlineAt);
+  const dated = keptDocuments(documents).filter((document) => !isDocumentUse(savedCategory(document)) && document.extractedMetadata.deadlineAt);
   const days = new Set(dated.map((document) => document.extractedMetadata.deadlineAt!.slice(0, 10)));
   if (days.size === 1) return dated[0].extractedMetadata.deadlineAt;
   const primary = dated.filter((document) => document.documentPriority === "primary");

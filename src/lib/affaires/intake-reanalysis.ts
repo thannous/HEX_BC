@@ -1,5 +1,4 @@
 import {
-  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
   intakeDocumentSourceMetadata,
   type AffaireIntakeClassificationResult,
@@ -7,6 +6,8 @@ import {
   type AffaireIntakeDocumentKind,
   type AffaireIntakeExtractedMetadata,
 } from "@/lib/affaires/intake";
+
+import { dossierLabels, proposedCategory, savedCategory } from "./document-triage";
 
 export function withAffaireAiCategoryProposal(result: AffaireIntakeClassificationResult, now: string) {
   return { ...result, extractedMetadata: { ...result.extractedMetadata, aiCategoryProposal: {
@@ -51,7 +52,7 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
   const origin = input.rulesApplied ? "Règles du dossier" : localQuote ? "Vérification locale" : "Analyse IA relancée";
   const kept = preserveManualClassification ? "Classement manuel" : "Classement du plan";
   const manualNotice = analysisSucceeded || input.rulesApplied
-    ? `${origin} : catégorie proposée « ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[classification.result.documentKind]} ». ${kept} « ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.document_kind]} » conservé.`
+    ? `${origin} : catégorie proposée « ${dossierLabels[proposedCategory(classification.result.documentKind, reading.documentNature)]} ». ${kept} « ${dossierLabels[savedCategory({ detectedCategory: document.document_kind, extractedMetadata: previous })]} » conservé.`
     : preserveManualClassification ? "L’analyse IA n’a pas abouti. Le classement manuel et les informations précédentes sont conservés."
     : "La relecture n’a pas abouti. Le plan conserve son classement précédent.";
   const issues = keepCategory ? [manualNotice, ...resultIssues].slice(0, 10) : resultIssues;

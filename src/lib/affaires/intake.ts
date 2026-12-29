@@ -240,6 +240,10 @@ const intakeCoverHintSchema = z.enum(["plans", "cctp", "bpu_dqe", "dpgf", "nomen
 export type IntakeCoverHint = z.infer<typeof intakeCoverHintSchema>;
 export const intakeCoverCategory = (hint: IntakeCoverHint) => hint === "nomenclature" ? "annexes" : hint;
 
+// These are dossier roles attached to an annex, never a new DPGF or an accepted quote.
+export const documentUseSchema = z.enum(["planning", "methodology", "reference_estimate"]);
+export type DocumentUse = z.infer<typeof documentUseSchema>;
+
 export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchema.extend({
   dce: z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), index: z.number().int().nonnegative() }).optional(),
   dceScopes: z.array(z.object({
@@ -260,6 +264,7 @@ export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchem
   planRevisionProof: intakePlanRevisionProofSchema.optional(),
   coverHint: intakeCoverHintSchema.optional(),
   consultationRules: z.boolean().optional(),
+  documentUse: documentUseSchema.optional(),
   planOrigin: planExportOriginSchema.optional(),
 }).strict();
 
@@ -598,16 +603,18 @@ export function normalizeAffaireIntakeExtractedMetadata(
   }
 
   if (value && typeof value === "object") {
-    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, coverHint, ...facts } = value as Record<string, unknown>;
+    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, coverHint, documentUse, ...facts } = value as Record<string, unknown>;
     const base = affaireIntakeAiMetadataSchema.safeParse(facts);
     const category = affaireIntakeCategoryProposalSchema.safeParse(proposal);
     const plan = intakePlanRevisionProofSchema.safeParse(proof);
     const origin = planExportOriginSchema.safeParse(planOrigin);
     const cover = intakeCoverHintSchema.safeParse(coverHint);
+    const use = documentUseSchema.safeParse(documentUse);
     return { ...(base.success ? base.data : createEmptyAffaireIntakeExtractedMetadata()),
       ...(base.success && category.success && { aiCategoryProposal: category.data }),
       ...(plan.success && { planRevisionProof: plan.data }),
       ...(origin.success && { planOrigin: origin.data }),
+      ...(use.success && { documentUse: use.data }),
       ...(cover.success && { coverHint: cover.data }) };
   }
   return createEmptyAffaireIntakeExtractedMetadata();
@@ -621,6 +628,7 @@ export function intakeDocumentSourceMetadata(metadata: AffaireIntakeExtractedMet
     ...(metadata.planRevisionProof !== undefined && { planRevisionProof: metadata.planRevisionProof }),
     ...(metadata.planOrigin && { planOrigin: metadata.planOrigin }),
     ...(metadata.coverHint && { coverHint: metadata.coverHint }),
+    ...(metadata.documentUse && { documentUse: metadata.documentUse }),
     ...(metadata.consultationRules !== undefined && { consultationRules: metadata.consultationRules }),
   };
 }
