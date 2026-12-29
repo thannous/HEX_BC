@@ -295,10 +295,47 @@ function buildFallbackAffaireBrief(input: {
   });
 }
 
+type PreviousContext = Pick<AffaireIntakeBriefDraft,
+  "assumptions" | "vigilancePoints" | "lots" | "scope" | "scopeInstruction" | "missingElements" | "sources"
+> & { projectObject?: string };
+
+// A changed role also applies to the evidence of a previous generation. Keep
+// manual text, instructions and decisions. Reindex A/V for sameAs and citations.
+function previousBriefContext(previous: AffaireIntakeBriefDraft | undefined,
+  documents: AffaireBriefGenerationDocument[]): PreviousContext | undefined {
+  if (!previous) return;
+  const roles = new Map(documents.map(doc => [doc.id, documentUse(doc)]));
+  const originalSources = previous.sources;
+  const sources: PreviousContext["sources"] = [];
+  function keep(block: AffaireIntakeBriefBlockKey, entries: string[]) {
+    const kept: string[] = [];
+    for (const [index, text] of entries.entries()) {
+      const evidence = originalSources.filter(row => row.blockKey === block && row.entryIndex === index);
+      if (evidence.some(row => {
+        const use = roles.get(row.sourceDocumentId);
+        return use && (use === "reference_estimate" || block !== "vigilance_points");
+      })) continue;
+      for (const source of evidence) sources.push({ ...source, entryIndex: kept.length });
+      kept.push(text);
+    }
+    return kept;
+  }
+  return {
+    projectObject: keep("project_object", [previous.projectObject])[0],
+    lots: previous.lotsEdited ? previous.lots : keep("lots", previous.lots),
+    scopeInstruction: previous.scopeInstruction,
+    scope: keep("scope", previous.scope),
+    assumptions: keep("assumptions", previous.assumptions),
+    vigilancePoints: keep("vigilance_points", previous.vigilancePoints),
+    missingElements: keep("missing_elements", previous.missingElements),
+    sources,
+  };
+}
+
 function buildBriefGenerationPrompt(input: {
   retainedLots?: string[];
   decisions?: BriefDecision[];
-  previous?: AffaireIntakeBriefDraft;
+  previous?: PreviousContext;
   pricingNotes?: string;
   project: AffaireAccessProject;
   documents: AffaireBriefGenerationDocument[];
@@ -629,7 +666,8 @@ export async function generateAffaireBriefDraft(input: {
 
   const aiDocuments = input.documents.filter((document) => documentUse(document) !== "reference_estimate" &&
     !isAffaireIntakeCadDocument(document.file_name) && powerPointFormat(document.file_name) !== "ppt");
-  const refresh = Boolean(input.previous || input.decisions?.length);
+  const previous = previousBriefContext(input.previous, input.documents);
+  const refresh = Boolean(previous || input.decisions?.length);
   let generated: AffaireBriefGeneration | null = null;
   let pricingScopeProposal: string | undefined;
   let effects: unknown;
@@ -645,7 +683,7 @@ export async function generateAffaireBriefDraft(input: {
           retainedLots,
           project: input.project,
           documents: aiDocuments,
-          decisions: input.decisions, previous: input.previous,
+          decisions: input.decisions, previous,
           pricingNotes: input.pricingNotes,
           missingPieces: input.missingPieces,
         }),
@@ -726,7 +764,7 @@ export async function generateAffaireBriefDraft(input: {
   }
   const reconciled = reconcileBriefQuestions({
     assumptions: questions("assumptions"), vigilancePoints: questions("vigilancePoints"),
-  }, input.previous, decisionReview);
+  }, previous, decisionReview);
   generation.assumptions = reconciled.assumptions;
   generation.vigilancePoints = reconciled.vigilancePoints;
   // Scope is a human decision. Cite only pieces with independent evidence for that lot.
