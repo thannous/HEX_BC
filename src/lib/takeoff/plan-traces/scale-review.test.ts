@@ -48,6 +48,22 @@ describe("scale corroborated by the drawing", () => {
     expect(reviewPageScale({ ...corrected, cotes: dimension(4.5) }, null, null)).toMatchObject({ state: "check" });
   });
 
+  it("respects a stored pipe proof over a rejected number, without inventing dimensional precision", () => {
+    const byPipes: VectorPageRecord["scale"] = {
+      ...sizeOnly, status: "verified", pipes: { matched: 20, labels: 24 }, cotes: dimension(4.5),
+    };
+    expect(reviewPageScale(byPipes, null, null)).toMatchObject({
+      state: "verified", denominator: 50, agreement: null, note: expect.stringContaining("20 diamètres concordants sur 24"),
+    });
+    expect(reviewPageScale({ ...byPipes, cartouche: null }, null, null).state).toBe("verified");
+    expect(reviewPageScale({ ...byPipes, status: "unverified" }, null, null).state).toBe("check");
+    expect(reviewPageScale({ ...byPipes, calibration: {
+      denominator: 50, source: "Contrôle", multiple_scales: false,
+      checks: [{ id: "c".repeat(64), calibration_line: [{ x: 0, y: 0 }, { x: 1, y: 0 }], check_line: [{ x: 0, y: 1 }, { x: 1, y: 1 }],
+        zone: null, expected: "5", unit: "m", comparison: { ...dimension(4.5)[0], tolerance: 0.1, tolerance_rate: 0.02 } }],
+    } }, null, null).state).toBe("check");
+  });
+
   it("keeps a contradicting control visible and vetoes a favourable one", () => {
     const cotes = [...dimension(5), ...dimension(4.6)];
     expect(reviewPageScale(null, null, 50, cotes)).toMatchObject({ state: "check", agreement: { percent: 92 } });

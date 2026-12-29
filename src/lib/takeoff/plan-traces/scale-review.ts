@@ -77,14 +77,17 @@ export function reviewPageScale(scale: Scale | null, manual: number | null, prin
   // A calibration can correct a title block after printing to fit. Its checks refer to the corrected denominator.
   const mismatch = scale?.reason === "dimension_mismatch" ||
     Boolean(scale?.status !== "calibrated" && cartouche && denominator !== cartouche.denominator);
-  const proven = scale ? cartouche?.labelled && scale.status === "verified" : Boolean(printed && localCotes.length);
-  const review = assessed(denominator, dimensions, Boolean(proven), conflict || mismatch);
+  // scaleProvenByPipes keeps rejected numeric candidates in cotes. They are not measurements of the accepted ratio.
+  // Never turn a share of matching pipe labels into a geometric accuracy percentage.
+  if (!conflict && !mismatch && !calibration && scale?.status === "verified" && scale.denominator && scale.pipes?.matched) {
+    return { state: "verified", denominator, agreement: null,
+      note: `Vérification automatique sur les réseaux. ${scale.pipes.matched} diamètres concordants sur ${scale.pipes.labels} repérés.` };
+  }
+  const proven = scale ? Boolean(cartouche && scale.status === "verified") : Boolean(printed && localCotes.length);
+  const review = assessed(denominator, dimensions, proven, conflict || mismatch);
   if (review.note || review.state === "verified") return review;
   if (calibration && scale?.status === "calibrated") {
     return { state: "confirmed", denominator, agreement: scaleAgreement(dimensions), note: "Échelle calibrée lors de la préparation." };
-  }
-  if (scale?.pipes && scale.status === "verified" && cartouche?.labelled && scale.pipes.matched > 0) {
-    return { ...review, state: "verified", note: `${scale.pipes.matched} diamètres concordants sur ${scale.pipes.labels} repérés.` };
   }
   return review;
 }
