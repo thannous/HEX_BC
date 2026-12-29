@@ -135,7 +135,7 @@ export function cartoucheHandScale(scale: PageScale | null, size: PlanPageSize):
 /** A printed ratio, its words and the hand scale that carries it on the page's physical size. */
 export type RatioHandScale = { denominator: number; ratio: string; hand: PlanTraceHandScale };
 
-function ratioHandScale(denominator: number, size: PlanPageSize): RatioHandScale | null {
+export function ratioHandScale(denominator: number, size: PlanPageSize): RatioHandScale | null {
   const hand = handScaleForDenominator(denominator, size);
   return hand ? { denominator, ratio: planTraceRatio(denominator), hand } : null;
 }

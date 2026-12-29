@@ -75,8 +75,9 @@ export function HandScaleChoice({ hand, point, size = "xs", className }: { hand:
       {offered.length ? (
         <>
           <p className="text-xs text-foreground-secondary">
-            {offered.length === 1
-              ? <UiText value="Le cartouche indique {ratio}, non vérifié par une cote." values={{ ratio: offered[0].ratio }} />
+            {hand.scaleBasis?.printed.cotes.length
+              ? <span>Échelle {offered[0].ratio} vérifiée sur le plan.</span>
+              : offered.length === 1 ? <UiText value="Le cartouche indique {ratio}, non vérifié par une cote." values={{ ratio: offered[0].ratio }} />
               : "Plusieurs échelles sur le plan : celle choisie vaut pour toute la page."}
           </p>
           {offered.map((scale) => (
@@ -133,6 +134,7 @@ export function HandScaleLengthForm({ hand, className }: { hand: HandMeasuresCon
       <p className="text-xs text-foreground-secondary">
         <UiText value="Cote pointée sur la page {page} : saisissez sa longueur réelle." values={{ page: hand.scaleDraft.page }} />
       </p>
+      {Boolean(hand.pageView?.traces.length) && <p className="text-sm">Les tracés concernés sur cette page seront recalculés.</p>}
       {/* Compact: a length of a few digits and its unit beside it, wherever the form stands. */}
       <div className="flex items-end gap-2">
         <Field className="w-36 flex-none">
