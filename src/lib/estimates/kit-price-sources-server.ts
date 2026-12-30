@@ -71,7 +71,7 @@ export async function getEstimateLinePriceSources(input: { versionId: string; it
     readSelectedReferencePrices(supabase, context.tenantId, [sources.product_id]),
     supabase.from("products").select("supply_type_id, product_type").eq("tenant_id", context.tenantId).eq("id", sources.product_id).maybeSingle(),
   ]);
-  if (article.error) throw mapSupabaseError(article.error, "Impossible de charger l’article de la ligne.");
+  if (article.error) throw mapSupabaseError(article.error, "Impossible de charger l'article de la ligne.");
   const familyOf = await readArticleFoTypes(supabase, context.tenantId, article.data ? [article.data] : []);
   sources = { ...sources, article_supply_type_id: article.data ? familyOf(article.data) : null };
   const reference = prices.get(sources.product_id);

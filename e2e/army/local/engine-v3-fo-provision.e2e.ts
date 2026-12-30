@@ -128,7 +128,7 @@ armyTest("FO53401 catalogue families and transport are retained once before marg
 
     // The same sheet gives a line without a family the one of its article.
     await ui.screen.getByRole("button", `Plus d'actions pour ${rows[3].title}`, { exact: true }).click();
-    await ui.screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true }).click();
+    await ui.screen.getByRole("menuitem", "Associer ou remplacer l'article", { exact: true }).click();
     await ui.screen.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(designation);
     await ui.browser.locator('[role="dialog"] button').filter({ hasText: designation }).click();
     await expectEditorSavedByShortcut(ui);
