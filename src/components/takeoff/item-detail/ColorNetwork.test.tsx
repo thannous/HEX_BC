@@ -173,7 +173,7 @@ describe("useColorNetwork", () => {
     render(<Harness onRetain={onRetain} />);
     fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
     answers.push({ status: 200, body: { data: PREVIEW } },
-      { status: 409, body: { error: { message: "La longueur a changé depuis l’aperçu : vérifiez-la de nouveau avant de la retenir." } } });
+      { status: 409, body: { error: { message: "La longueur a changé depuis l'aperçu : vérifiez-la de nouveau avant de la retenir." } } });
     await act(async () => tapPlan(119, 168.4));
     await screen.findByTestId("couleur-reseau-apercu");
     fireEvent.click(screen.getByTestId("couleur-reseau-retenir"));
@@ -192,15 +192,37 @@ describe("useColorNetwork", () => {
     expect(calls.find((call) => call.body?.action === "remove")!.body).toEqual({ action: "remove", id: ROW });
   });
 
-  it("says that a member answered « pas du tuyau », and keeps the pen only as one who saw it", async () => {
+  it("says that a member answered « Ne pas compter », and keeps the pen only as one who saw it", async () => {
     render(<Harness onRetain={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
     answers.push({ status: 200, body: { data: { ...PREVIEW, previous: "pas du tuyau" } } }, { status: 200, body: { data: SAVED } });
     await act(async () => tapPlan(119, 168.4));
-    expect(await screen.findByRole("note")).toHaveTextContent("Un membre a répondu que ce n’est pas du tuyau : retenir cette longueur remplace sa réponse.");
+    expect(await screen.findByRole("note")).toHaveTextContent("Un membre a choisi de ne pas compter ces traits : retenir cette longueur remplace sa réponse.");
     fireEvent.click(screen.getByTestId("couleur-reseau-retenir"));
     await waitFor(() => expect(calls.find((call) => call.body?.action === "save")?.body).toEqual({ action: "save", network: "EF",
       group_id: "c:#0000ff|w:0.7|d:", expected_length_m: 42.1, dismissed: true }));
+  });
+
+  it("says in one line what the length leaves out: what waits for a person, whatever the reason", async () => {
+    render(<Harness onRetain={vi.fn()} />);
+    for (const [answer, said] of [[{ ...PREVIEW, background_m: 10 }, ["10,00 m à vérifier, non comptés."]], [PREVIEW, []]] as const) {
+      fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
+      answers.push({ status: 200, body: { data: answer } });
+      await act(async () => tapPlan(119, 168.4));
+      const shown = await screen.findByTestId("couleur-reseau-apercu");
+      expect([...shown.querySelectorAll("p")].map((line) => line.textContent).filter((line) => /non comptés/.test(line ?? ""))).toEqual(said);
+      expect(screen.getByTestId("couleur-reseau-retenir")).toHaveTextContent("Retenir 42,10 ml pour ce poste");
+    }
+  });
+
+  it("proposes no length where all of it waits for a person", async () => {
+    render(<Harness onRetain={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
+    answers.push({ status: 200, body: { data: { ...PREVIEW, length_m: 0, added_m: 0, background_m: 26.4, segments: [] } } });
+    await act(async () => tapPlan(119, 168.4));
+    expect(await screen.findByTestId("couleur-reseau-apercu")).toHaveTextContent("26,40 m à vérifier, non comptés : tracez la longueur à la main.");
+    expect(screen.queryByTestId("couleur-reseau-retenir")).toBeNull();
+    expect(screen.getByRole("button", { name: "Annuler" })).toBeEnabled();
   });
 
   it("lists only the network's own kept pens, a layer without a width", async () => {
@@ -208,9 +230,9 @@ describe("useColorNetwork", () => {
     kept = [said(1, "EF", "oc:6R"), said(2, "EF", "c:#0000ff|w:0.7|d:"), said(3, "ECS", "c:#ff0000|w:0.7|d:")];
     render(<Harness onRetain={vi.fn()} />);
     const list = await screen.findByTestId("couleur-reseau-associees");
-    expect(within(list).getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^calque = EF/), expect.stringMatching(/^#0000ff · 0,70 pt = EF/)]);
+    expect(within(list).getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^calque = EF/), expect.stringMatching(/^#0000ff - 0,70 pt = EF/)]);
     fireEvent.change(screen.getByLabelText("Réseau"), { target: { value: "ECS" } });
-    expect(within(list).getByRole("listitem")).toHaveTextContent("#ff0000 · 0,70 pt = ECS");
+    expect(within(list).getByRole("listitem")).toHaveTextContent("#ff0000 - 0,70 pt = ECS");
   });
 
   it("opens the entry at the length less a shared band this sheet does not count, the note saying what was left out", async () => {

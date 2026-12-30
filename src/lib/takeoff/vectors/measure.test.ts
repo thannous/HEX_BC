@@ -1137,7 +1137,7 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     const colours = read(page([...LEGEND, { strokes: [...dashes(BLUE, 100, 300, 5), ...dashes(ORANGE, 167.5, 300, 5)] }]));
     expect(row(colours, 300)).toEqual([{ network: "EF", x: 100, length: 63 }, { network: "EU", x: 167.5, length: 63 }]);
     const layers = read(page([{ strokes: [...dashes(BLUE, 100, 300, 5, { layer: "1" }), ...dashes(BLUE, 167.5, 300, 5, { layer: "2" })] }],
-      [{ id: "1", name: "FICTIF_EF" }, { id: "2", name: "FICTIF_EF_EXISTANT" }]));
+      [{ id: "1", name: "FICTIF_EF" }, { id: "2", name: "FICTIF_EF_NIVEAU 2" }]));
     expect(row(layers, 300)).toEqual([{ network: "EF", x: 100, length: 63 }, { network: "EF", x: 167.5, length: 63 }]);
   });
 

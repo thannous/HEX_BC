@@ -170,6 +170,21 @@ it.runIf(enabled)("answers a changed payload, never 304, for each kind of change
   const { engineer, colleague, admin } = viewers;
   const now = () => at(Date.now() - T0.getTime());
 
+  const launch = id();
+  await expectSeen("a brief is queued without reading any document", engineer, () => write(`insert into public.affaire_intake_uploads
+    (id, tenant_id, project_id, created_by, status, launch_read_scans) values
+    ('${launch}', '${ids.tenant}', '${ids.own}', '${engineer.userId}', 'launch_queued', false)`));
+  await expectSeen("rules-only classification has a piece and is not a brief", engineer, () => write(`update public.affaire_intake_documents
+    set analysis_launch_id = '${launch}' where id = '${ids.classified}'`));
+  await expectSeen("a brief starts without reading pieces", engineer, () => write(`update public.affaire_intake_documents
+    set analysis_launch_id = null where id = '${ids.classified}';
+    update public.affaire_intake_uploads set status = 'launch_processing', processing_lease_token = gen_random_uuid(),
+    processing_lease_expires_at = ${at(HOUR)} where id = '${launch}'`));
+  await expectSeen("the brief linked to the launch is ready", engineer, () => write(`update public.affaire_intake_uploads
+    set status = 'ready', completed_at = ${now()}, processing_lease_token = null, processing_lease_expires_at = null where id = '${launch}';
+    insert into public.affaire_briefs (tenant_id, project_id, upload_id, summary, project_object)
+    values ('${ids.tenant}', '${ids.own}', '${launch}', 'Synthèse fictive', 'Affaire fictive')`));
+
   await expectSeen("another member queues a piece in the affaire", engineer, () => write(document(id(), "own", "queued")));
   await expectSeen("a piece being read is classified", engineer, () => write(`update public.affaire_intake_documents
     set classification_status = 'classified', classified_at = ${now()}, updated_at = ${now()} where id = '${ids.reading}'`));

@@ -113,7 +113,9 @@ import {
   versionIdParameter,
   type RouteContract,
 } from "@/lib/openapi/route-contracts";
+import { takeoffDrawingCheckContracts } from "@/lib/openapi/route-contracts-takeoff-drawing-checks";
 import { takeoffObjectContracts } from "@/lib/openapi/route-contracts-takeoff-objects";
+import { takeoffSheetLookContracts } from "@/lib/openapi/route-contracts-takeoff-sheet-looks";
 import type { OpenApiOperationDefinition } from "@/lib/openapi/registry";
 const portalAndProcurementContracts: RouteContract[] = [
   {
@@ -432,7 +434,7 @@ const estimateWorkflowContracts: RouteContract[] = [
     summary: "Enregistrer sa consultation fournisseurs",
     description: "Enregistre les choix, demandes et offres sans modifier le devis. La révision est nulle uniquement à la création.",
     tags: ["Estimates"], pathParameters: [versionIdParameter],
-    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes." },
+    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions. Indiquer supportsArticleLinks si le client conserve les liens des besoins manuels vers les articles du catalogue." },
     success: [{ status: "200", description: "Nouvelle révision.",
       schema: { schemaName: "SupplierConsultationSaved", io: "output", schema: z.object({ ok: z.literal(true),
         data: z.object({ revision: z.uuid() }) }) } }],
@@ -766,7 +768,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient), drapeau TAKEOFF_HAND_ANALYSIS_ENABLED allumé pour l’entreprise. En une commande : une analyse « à la main » de la copie courante du plan, scellée par l’empreinte de ses octets calculée par le serveur, avec une réponse à mesurer à la main par poste de la liste courante. Aucun moteur, jeton, coût ni budget. Rejouable par clé d’intention.",
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
-    body: { schema: handAnalysisRequestSchema, description: "Clé d’intention, copie du plan, pages nommées par la confirmation (nul pour le plan entier)." },
+    body: { schema: handAnalysisRequestSchema, description: "Clé d’intention, copie du plan, pages confirmées (nul pour le plan entier) et révision de préparation si connue." },
     success: [{ status: "200", description: "L’analyse ouverte, l’identité du plan, le nombre de postes et si la demande est rejouée.", schema: {
       schemaName: "ApiTakeoffHandAnalysisResponse", schema: z.object({ ok: z.literal(true), data: handAnalysisResultSchema }), io: "output",
     } }],
@@ -1018,6 +1020,8 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
   },
   ...takeoffObjectContracts,
+  ...takeoffSheetLookContracts,
+  ...takeoffDrawingCheckContracts,
   {
     id: "get-affaire-takeoff-plan-traces-revision-transfer",
     method: "get",

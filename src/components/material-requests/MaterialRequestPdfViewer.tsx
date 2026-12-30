@@ -129,7 +129,7 @@ export function MaterialRequestPdfViewer({
         reader?.invalidate();
         reader?.release();
         if (active) {
-          setError("Impossible d’afficher ce PDF ici. Vous pouvez le télécharger pour le consulter.");
+          setError("Impossible d'afficher ce PDF ici. Vous pouvez le télécharger pour le consulter.");
           setLoading(false);
         }
       });
@@ -172,7 +172,7 @@ export function MaterialRequestPdfViewer({
           // without interrupting the other canvas if it still has a working page.
           opened.reader.invalidate();
           opened.reader.show();
-          setError("Cette page du PDF n’a pas pu être affichée.");
+          setError("Cette page du PDF n'a pas pu être affichée.");
           setLoading(false);
         }
       });
@@ -266,7 +266,7 @@ export function MaterialRequestPdfViewer({
         <canvas
           ref={canvas}
           role="img"
-          aria-label={`${name} — page ${page}`}
+          aria-label={`${name} - page ${page}`}
           className="mx-auto block max-w-none bg-paper shadow-xs"
           style={{ visibility: loading || error ? "hidden" : "visible" }}
         />

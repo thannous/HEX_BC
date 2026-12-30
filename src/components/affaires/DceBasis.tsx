@@ -74,7 +74,7 @@ export function DceBasis({
         const { fetchEstimateEditorData } = await import("@/lib/estimates/editor-read-client");
         const { version: v } = await fetchEstimateEditorData(version.id);
         if (v.project_id !== project || v.version_number !== version.number || v.status !== "draft")
-          throw new Error("Cette version n’est plus disponible en brouillon.");
+          throw new Error("Cette version n'est plus disponible en brouillon.");
         const { references, limits } = splitBasis(v.exclusions);
         setPreview({
           choices: await referenceChoices(rows, principal, references, supplements),
@@ -93,7 +93,7 @@ export function DceBasis({
       const { hasEstimateEditorMutationSession } = await import("@/lib/estimates/editor-mutations");
       const assertAvailable = () => {
         if (hasEstimateEditorMutationSession(version.id))
-          throw new Error("Fermez l’éditeur du devis avant de valider les références.");
+          throw new Error("Fermez l'éditeur du devis avant de valider les références.");
       };
       assertAvailable();
       const lock = await ensureTakeoffApplyDraftLock(version.id);
@@ -157,7 +157,7 @@ export function DceBasis({
         <p role="status" className="text-success">
           {message}{" "}
           <Link className="underline" prefetch={false} href={`/dashboard/estimates/${version.id}/print`}>
-            Ouvrir l’aperçu
+            Ouvrir l&apos;aperçu
           </Link>
         </p>
       )}

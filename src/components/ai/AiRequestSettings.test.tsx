@@ -26,7 +26,7 @@ const SOURCES: AiRequestSourceOptions = {
 };
 
 type SettingsProps = React.ComponentProps<typeof AiRequestSettings>;
-const sourcePicker = { label: "Source d’IA", rulesOnlyLabel: "Règles seules" };
+const sourcePicker = { label: "Source d'IA", rulesOnlyLabel: "Règles seules" };
 const keyCeiling = { nanoUsd: AI_REQUEST_CEILINGS_NANO_USD.shortQuestion };
 
 function Settings({ onChange, ...props }: SettingsProps) {
@@ -39,7 +39,7 @@ describe("AiRequestSettings", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<Settings sources={SOURCES} defaultSource="personal_api_key" sourcePicker={sourcePicker} keyCeiling={keyCeiling} onChange={onChange} />);
-    const source = screen.getByLabelText("Source d’IA");
+    const source = screen.getByLabelText("Source d'IA");
     expect(source).toHaveValue("personal_api_key");
     expect(source).toHaveAccessibleDescription(/5,00 € \(5,41 \$ US\) au plus par demande/);
     expect(within(screen.getByLabelText("Modèle")).getAllByRole("option")).toHaveLength(1);
@@ -57,12 +57,12 @@ describe("AiRequestSettings", () => {
   });
 
   it.each([
-    [null, "Les préférences de Mon profil n’ont pas pu être lues."],
+    [null, "Les préférences de Mon profil n'ont pas pu être lues."],
     ["chatgpt_plan", "Source par défaut indisponible : Reconnectez votre forfait."],
   ] as const)("requires an explicit choice when the default %s cannot be used", (defaultSource, message) => {
     const sources = { ...SOURCES, chatgpt_plan: { available: false, message: "Reconnectez votre forfait." } };
     render(<AiRequestSettings sources={sources} defaultSource={defaultSource} sourcePicker={sourcePicker} onChange={vi.fn()} />);
-    const source = screen.getByLabelText("Source d’IA");
+    const source = screen.getByLabelText("Source d'IA");
     expect(source).toHaveValue("");
     expect(source).toHaveAccessibleDescription(message);
     expect(within(source).getByRole("option", { name: "Forfait ChatGPT (indisponible)" })).toBeDisabled();
@@ -75,7 +75,7 @@ describe("AiRequestSettings", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<Settings sources={SOURCES} defaultSource="chatgpt_plan" effortFallback={effortFallback} onChange={onChange} />);
-    expect(screen.queryByLabelText("Source d’IA")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Source d'IA")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Effort de raisonnement")).toHaveValue("high");
     await user.selectOptions(screen.getByLabelText("Modèle"), "lecture");
     expect(screen.getByLabelText("Effort de raisonnement")).toHaveValue(selected);
@@ -87,7 +87,7 @@ describe("AiRequestSettings", () => {
     const onChange = vi.fn();
     const props = { sources: SOURCES, defaultSource: "chatgpt_plan", sourcePicker, onChange } as const;
     const { rerender } = render(<Settings {...props} locked />);
-    const source = screen.getByLabelText("Source d’IA");
+    const source = screen.getByLabelText("Source d'IA");
     const model = screen.getByLabelText("Modèle");
     const effort = screen.getByLabelText("Effort de raisonnement");
     expect(source).toBeDisabled();

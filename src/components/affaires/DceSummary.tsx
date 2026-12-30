@@ -18,11 +18,11 @@ export function DceMethod({ volume, extracts }: { volume: number; extracts: numb
       contentClassName="text-sm text-muted-foreground space-y-2"
     >
       <p>
-        {volume.toLocaleString("fr", { maximumFractionDigits: 1 })} Mio · {extracts} extraits lus
+        {volume.toLocaleString("fr", { maximumFractionDigits: 1 })} Mio - {extracts} extraits lus
       </p>
       <p>
-        Tri d’après les chemins et les deux premières pages de chaque PDF ; pour Excel, les feuilles visibles
-        (256 lignes par feuille, 5 000 par classeur). Scans et maquettes ne sont pas lus. Rien n’est envoyé à l’IA.
+        Tri d&apos;après les chemins et les deux premières pages de chaque PDF ; pour Excel, les feuilles visibles
+        (256 lignes par feuille, 5 000 par classeur). Scans et maquettes ne sont pas lus. Rien n&apos;est envoyé à l&apos;IA.
       </p>
       <p>
         Fichiers identiques : un seul exemplaire est gardé dans le lot choisi. Vos classements passent avant.
@@ -85,8 +85,8 @@ export function DceSummary({
           <p className="wrap-anywhere text-muted-foreground">
             {lots.length > 0 && (
               <>
-                <strong className="text-foreground">{lots.join(" · ")}</strong>
-                {proposed && " (proposition)"} ·{" "}
+                <strong className="text-foreground">{lots.join(" - ")}</strong>
+                {proposed && " (proposition)"} -{" "}
               </>
             )}
             {total} {total === 1 ? "fichier conservé" : "fichiers conservés"}
@@ -94,7 +94,7 @@ export function DceSummary({
         </div>
         <Button type="button" variant="outline" onClick={open}>
           {saved === "interrupted"
-            ? "Reprendre l’ajout"
+            ? "Reprendre l'ajout"
             : proposed
               ? "Vérifier les lots"
               : stats.review

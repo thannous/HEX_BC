@@ -13,12 +13,11 @@ import { assertTakeoffJobUsesLocalProvider, takeoffChatGptConnectionWithdrawn, T
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { StructuredCall, StructuredCallOptions } from "@/lib/ai/structured-call";
 import { chatGptPreferencesSchema, type ChatGptPreferences, type ChatGptReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
-import type { TakeoffLevel, TakeoffProvider } from "@/lib/takeoff/types";
+import type { TakeoffProvider } from "@/lib/takeoff/types";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
 import type { TakeoffPaidCall, TakeoffPaidCallBranch, TakeoffPaidCallLedger } from "@/lib/takeoff/launch-call-ledger";
 import { takeoffExecutionSelectionSchema, type TakeoffExecutionSelection } from "@/lib/takeoff/preparation";
 import { assertTakeoffWorkerConfiguration } from "@/lib/takeoff/default-on-flags";
-import { DETAILED_TAKEOFF_PROCESSING } from "@/lib/takeoff/preparation-from-dossier";
 import { assertTakeoffApiConnection, readTakeoffApiMandate, takeoffPaymentHostId, takeoffPaymentError, usesExplicitTakeoffPayment, usesTakeoffApiKey,
   type TakeoffApiMandate } from "@/lib/takeoff/payment-mandate-server";
 import { rejectedTakeoffProviderAnswer } from "@/lib/takeoff/rejected-provider-answer";
@@ -33,15 +32,6 @@ export function parseTakeoffProvider(value: unknown): TakeoffProvider {
 export function assertTakeoffProviderAvailable(provider: TakeoffProvider) {
   if (provider === "gemini") throw new TakeoffError({ status: 422, code: TakeoffErrorCode.AI_PROVIDER, retryable: false,
     message: "Cet ancien fournisseur n’est plus disponible. Choisissez le forfait ChatGPT local et confirmez à nouveau la préparation." });
-}
-
-export function requireDetailedTakeoffProcessing({ level, provider }: { level?: TakeoffLevel; provider?: TakeoffProvider }) {
-  assertTakeoffProviderAvailable(provider ?? "auto");
-  if (level !== DETAILED_TAKEOFF_PROCESSING.level || provider !== DETAILED_TAKEOFF_PROCESSING.provider) {
-    throw new TakeoffError({ status: 422, code: TakeoffErrorCode.BAD_REQUEST, retryable: false, level,
-      message: "Les nouveaux métrés utilisent l’analyse détaillée avec le forfait ChatGPT. Confirmez à nouveau la préparation." });
-  }
-  return DETAILED_TAKEOFF_PROCESSING;
 }
 
 /** Why the member's ChatGPT subscription on this Mac cannot pay: what a launch request names when it waits. */

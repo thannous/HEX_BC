@@ -42,7 +42,7 @@ function ReviewDecision({ row }: { row: ItemTableResponseLine }) {
     return <span className="inline-flex items-center gap-1"><StateSign kind="validated" />
       {row.retained.partial ? "Quantité retenue partielle" : "Quantité retenue"}</span>;
   }
-  return row.decision === "none" ? <span className="text-muted-foreground">—</span> : <ItemDecisionLabel decision={row.decision} />;
+  return row.decision === "none" ? <span className="text-muted-foreground">-</span> : <ItemDecisionLabel decision={row.decision} />;
 }
 
 /**
@@ -56,7 +56,7 @@ function ReviewGap({ row, listOrigin, wholeAffaire }: { row: ItemTableResponseLi
     const percent = describeItemGapPercent(gap);
     return <span className={gap.quantity !== 0 && itemGapToVerify(row) ? "text-warning" : undefined}>
       <span className={styles.gapPart}>{describeItemGap(gap)}</span>
-      {percent ? <><span className={styles.gapBetween}> · </span><span className={styles.gapPart}>{percent}</span></> : null}</span>;
+      {percent ? <><span className={styles.gapBetween}>, soit </span><span className={styles.gapPart}>{percent}</span></> : null}</span>;
   }
   return <span className={`font-sans text-muted-foreground ${styles.gapReason}`}>{describeItemGapUnavailable(unavailable)}</span>;
 }
@@ -113,7 +113,7 @@ export function AffaireReviewList({
   return <div className="journey-page">
     {pilot}
     <AffairePageHead projectId={projectId} projectName={name} parents={[{ label: <UiText value="Métrés" />, href: metres }]}
-      title="Revue de l’affaire"
+      title="Revue de l'affaire"
       context={acceptedAmount !== null ? <>Montant validé <span className="typo-data">{acceptedAmount} HT</span></> : undefined}
       actions={<>
         {canAddPoste ? (
@@ -140,7 +140,7 @@ export function AffaireReviewList({
         </label>
       </div> : undefined}
       footer={page && (page.offset > 0 || page.total > page.limit) ? <nav aria-label="Pages des postes" className={styles.pages}>
-        <span className="typo-data">{page.offset + 1}–{Math.min(page.offset + page.limit, page.total)} sur {page.total}</span>
+        <span className="typo-data">{page.offset + 1}-{Math.min(page.offset + page.limit, page.total)} sur {page.total}</span>
         <span className={styles.pageButtons}>
           <Button size="sm" variant="ghost" disabled={!page.offset}
             onClick={() => navigation?.paginate(Math.max(0, page.offset - page.limit))}>Précédent</Button>
@@ -172,9 +172,9 @@ export function AffaireReviewList({
               return <tr key={row.itemId}>
                 <th scope="row" className={styles.label}><OneLine>{row.label}</OneLine></th>
                 <td data-column="lot"><OneLine className="text-muted-foreground">{row.sectionPath.join(" › ")}</OneLine></td>
-                <td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>DPGF</span>{row.reference ? formatItemQuantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
+                <td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>DPGF</span>{row.reference ? formatItemQuantity(row.reference.quantity, row.expectedUnit) : "-"}</td>
                 <td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>Observé</span>{row.observed ? <>{formatItemQuantity(row.observed.quantity, row.observed.unit)}
-                  {row.observed.partial ? <span className="font-sans text-muted-foreground"> partiel</span> : null}</> : "—"}</td>
+                  {row.observed.partial ? <span className="font-sans text-muted-foreground"> partiel</span> : null}</> : "-"}</td>
                 {showGap ? <td data-figure data-column="gap"><span aria-hidden="true" className={postRegister.figureLabel}>Écart</span>
                   <ReviewGap row={row} listOrigin={data.listOrigin} wholeAffaire={wholeAffaire} /></td> : null}
                 <td data-column="decision"><ReviewDecision row={row} /></td>

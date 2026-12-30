@@ -278,8 +278,8 @@ export function resolveConfirmation(proposal: TakeoffPageReplacementResponse, dr
     const forced = forcedBy.get(page.key);
     const named = forced?.pages.map((key) => labels.get(key)).join(", ");
     return [page.key, keepBothRefusal(page) ?? (!forced ? null : forced.leaves
-      ? `une ligne DPGF y garde une part d’un métré appliqué avant le cumul, qui ne sort qu’entière avec ${named}, toujours remplacée`
-      : `une ligne DPGF y garde une part d’un métré appliqué avant le cumul que ${named}, toujours remplacée, coupe : elle ne peut sortir de ce métré`)] as const;
+      ? `une ligne DPGF y garde une part d'un métré appliqué avant le cumul, qui ne sort qu'entière avec ${named}, toujours remplacée`
+      : `une ligne DPGF y garde une part d'un métré appliqué avant le cumul que ${named}, toujours remplacée, coupe : elle ne peut sortir de ce métré`)] as const;
   }));
   const choiceOf = (key: string) => {
     const choice = draft.pages[key] ?? REPLACE;
@@ -337,7 +337,7 @@ export function resolveConfirmation(proposal: TakeoffPageReplacementResponse, dr
       // A unit key without a code (« status:… ») is not a unit the estimator reads.
       const unit = outcome?.target.unit_key && !outcome.target.unit_key.startsWith("status:") ? ` ${outcome.target.unit_key}` : "";
       const measure = held === null ? "" : ` (${formatTakeoffQuantity(held)}${unit})`;
-      const named = (entry: (typeof cut)[number]) => `La ligne DPGF « ${line.title} »${measure} tient la mesure d’un métré appliqué avant `
+      const named = (entry: (typeof cut)[number]) => `La ligne DPGF « ${line.title} »${measure} tient la mesure d'un métré appliqué avant `
         + `le cumul, qui mêle ${listOf([...entry.mixes.map((page) => page.label), ...(entry.outside ? ["des pages que ce métré ne relit pas"] : [])])}`
         + ` sans la part de chacune : elle ne sort pas avec ${entry.label} seule.`;
       const relaunch = "Recommandé : relancez le métré en lisant aussi ces autres pages, puis remplacez ces pages ensemble : la mesure "
@@ -367,7 +367,7 @@ export function resolveConfirmation(proposal: TakeoffPageReplacementResponse, dr
         // A part that cannot leave lies partly on a page this takeoff does not read (else replacing its pages would take
         // it out whole): a relaunch reading them is the way out recommended.
         const outside = stuck.some((entry) => entry.outside);
-        advice.push({ text: `La ligne DPGF « ${line.title} »${measure} tient la mesure d’un métré appliqué avant le cumul, qui mêle `
+        advice.push({ text: `La ligne DPGF « ${line.title} »${measure} tient la mesure d'un métré appliqué avant le cumul, qui mêle `
             + `${listOf([...new Set(stuck.flatMap((entry) => entry.mixes.map((page) => page.label))), ...(outside ? ["des pages que ce métré ne relit pas"] : [])])}`
             + ` sans la part de chacune : elle ne sort pas avec ${listOf(stuck.map(({ label }) => label))} ; ni remplacer ni garder les deux ne se confirme ici.`,
           choose: [], elsewhere: [...(outside ? ["read_pages_again" as const] : []), ...(imposed ? ["exclude_at_review" as const] : [])],
@@ -427,8 +427,8 @@ export function resolveConfirmation(proposal: TakeoffPageReplacementResponse, dr
     const options = [...(removeRefused ? [] : ["retirez-la"]), ...(keepLine ? ["gardez-la"] : keepBothPages.length > 0 ? [
       `gardez les deux mesures ${keepBothPages.length > 1 ? "de ses pages" : "de la page"}`] : [])];
     const advice: Advice[] = vanished !== null || advisable.length === 0 ? [] : [{
-      text: `« ${line.title} » : le nouveau métré ne l’a plus${options.length > 0 ? `, ${options.join(", ou ")}` : ""}`
-        + `${removeRefused ? ` (la retirer n’est pas possible : ${removeRefused})` : ""}.`,
+      text: `« ${line.title} » : le nouveau métré ne l'a plus${options.length > 0 ? `, ${options.join(", ou ")}` : ""}`
+        + `${removeRefused ? ` (la retirer n'est pas possible : ${removeRefused})` : ""}.`,
       choose: [...(removeRefused ? [] : [{ control: `vanished:${line.id}`, value: "remove" }]),
         ...(keepLine ? [{ control: `vanished:${line.id}`, value: "keep" }] : keepBothPages.map((page) => ({ control: `page:${page.key}`, value: "keep_both" })))],
       elsewhere: [], exits: [] }];
@@ -485,8 +485,8 @@ export function resolveConfirmation(proposal: TakeoffPageReplacementResponse, dr
     const replaces = held.some((entry) => entry.line.dpgf_target || actionOn(entry, page.key) !== "keep");
     if (!replaces && !pending) {
       advice.push(keepBothOpen
-        ? { text: `${label} : rien n’y est remplacé. Gardez les deux mesures avec un motif.`, choose: [keepBoth], elsewhere: [], exits: [] }
-        : { text: `${label} : rien n’y est remplacé ; remplacez ou retirez au moins une de ses lignes.`, choose: [], elsewhere: [], exits: [] });
+        ? { text: `${label} : rien n'y est remplacé. Gardez les deux mesures avec un motif.`, choose: [keepBoth], elsewhere: [], exits: [] }
+        : { text: `${label} : rien n'y est remplacé ; remplacez ou retirez au moins une de ses lignes.`, choose: [], elsewhere: [], exits: [] });
     }
     return done();
   });
@@ -520,11 +520,11 @@ export function resolveConfirmation(proposal: TakeoffPageReplacementResponse, dr
     const line = `« ${refusal.designation} » (${formatTakeoffQuantity(refusal.quantity)}${refusal.unit.trim() ? ` ${refusal.unit.trim()}` : ""}) de ce métré`;
     const why = "Une ligne DPGF ne reçoit une mesure que par le rapprochement, qui garde au moins sa quantité du DPGF : la base refuse cette fusion.";
     return refusal.linked
-      ? { text: `La fusion enverrait ${line}, que le rapprochement relie à une autre ligne DPGF, aussi sur ${dpgf}, que ce métré n’alimente pas. ${why}`,
+      ? { text: `La fusion enverrait ${line}, que le rapprochement relie à une autre ligne DPGF, aussi sur ${dpgf}, que ce métré n'alimente pas. ${why}`,
         choose: [], elsewhere: ["link_in_dpgf_review" as const], exits: ["Vérifiez les rattachements DPGF de cette ligne dans le rapprochement."] }
-      : { text: `La fusion enverrait ${line} sur ${dpgf}, ${refusal.fed ? "à laquelle le rapprochement ne la relie pas" : "que ce métré n’alimente pas"}. ${why}`,
+      : { text: `La fusion enverrait ${line} sur ${dpgf}, ${refusal.fed ? "à laquelle le rapprochement ne la relie pas" : "que ce métré n'alimente pas"}. ${why}`,
         choose: [], elsewhere: ["link_in_dpgf_review" as const, "exclude_at_review" as const],
-        exits: ["Reliez cette ligne à la ligne DPGF dans le rapprochement : elle l’alimentera, sa quantité du DPGF gardée.",
+        exits: ["Reliez cette ligne à la ligne DPGF dans le rapprochement : elle l'alimentera, sa quantité du DPGF gardée.",
           "Sinon, excluez-la à la revue du métré."] };
   });
   const missing = [...pages.flatMap((page) => page.missing), ...lines.flatMap((entry) => entry.missing), ...merges.map(adviceMessage)];
@@ -534,8 +534,8 @@ export function resolveConfirmation(proposal: TakeoffPageReplacementResponse, dr
   const advised = [...(replaceablePages.length > 0 ? ["remplacez leur mesure précédente"] : []),
     ...(keepablePages.length > 0 ? ["gardez les deux avec un motif"] : [])];
   const introduction: Advice = {
-    text: `Une page n’entre qu’une fois : ${advised.length > 0 ? `${advised.join(", ou ")}.`
-      : "aucune ne se confirme ici, la suite se fait hors de cette étape, comme chaque page l’indique."}`,
+    text: `Une page n'entre qu'une fois : ${advised.length > 0 ? `${advised.join(", ou ")}.`
+      : "aucune ne se confirme ici, la suite se fait hors de cette étape, comme chaque page l'indique."}`,
     choose: [...replaceablePages.map((page) => ({ control: `page:${page.key}`, value: "replace" })),
       ...keepablePages.map((page) => ({ control: `page:${page.key}`, value: "keep_both" }))],
     elsewhere: [], exits: [] };

@@ -71,10 +71,10 @@ function planTabsOf(line: ItemDetailLine, planNames: Record<string, string>, sho
   return [
     ...line.readings.map((entry) => ({
       value: entry.planKey, jobId: entry.answer?.jobId ?? null,
-      label: [entry.planName, entry.location, entry.sent ? "envoyé" : null, readingWord(entry)].filter(Boolean).join(" · "),
+      label: [entry.planName, entry.location, entry.sent ? "envoyé" : null, readingWord(entry)].filter(Boolean).join(" - "),
     })),
     ...line.remeasurePlans.filter((key) => !line.readings.some((entry) => entry.planKey === key)).map((key) => ({
-      value: key, jobId: null, label: `${planNames[key] ?? (key === shown && shownName ? shownName : "Plan du dossier")} · À mesurer`,
+      value: key, jobId: null, label: `${planNames[key] ?? (key === shown && shownName ? shownName : "Plan du dossier")} - À mesurer`,
     })),
   ];
 }
@@ -110,7 +110,7 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
   // A plan opened by its dossier piece is that plan: its tab is selected, so choosing it does not open it again.
   const shown = choice.kind === "reading" || choice.kind === "dossier" ? choice.planKey
     : choice.kind === "source" ? choice.documentId : null;
-  const tabs: PlanTab[] = review ? [{ value: review.planKey, label: shownName ?? review.planName ?? "Plan de l’analyse", jobId: null }]
+  const tabs: PlanTab[] = review ? [{ value: review.planKey, label: shownName ?? review.planName ?? "Plan de l'analyse", jobId: null }]
     : line ? planTabsOf(line, planNames, shown, shownName) : [];
   const others = review?.poste && review.onOpenPlan ? planTabsOf(review.poste.line, review.poste.planNames, review.planKey, shownName) : [];
   const change = review?.onOpenPlan
@@ -213,7 +213,7 @@ export function ItemDetailPlanOnlyTrail({ items, reading, progress }: {
 /** The perimeters the screen reads a poste in: the list over the whole affaire, the list of the plan shown, one analysis's reading of it. */
 export type ItemDetailPerimeterKey = "affaire" | "plan" | "analyse";
 
-const PERIMETER_LABELS: Record<ItemDetailPerimeterKey, string> = { affaire: "Toute l’affaire", plan: "Ce plan", analyse: "Cette analyse" };
+const PERIMETER_LABELS: Record<ItemDetailPerimeterKey, string> = { affaire: "Toute l'affaire", plan: "Ce plan", analyse: "Cette analyse" };
 const PERIMETERS = Object.keys(PERIMETER_LABELS) as ItemDetailPerimeterKey[];
 
 /** « Périmètre » as the screen gives it: where it stands, what cannot be opened for what is shown and why, and the way to another. */
@@ -388,14 +388,14 @@ export function ItemDetailPlanToolbar({
             <WorkspaceToolAction icon={<Shapes aria-hidden="true" />} shortcut={SYMBOL_TOOL_KEY}
               pressed={plan.symbolTool.engaged} compactLabel onClick={plan.symbolTool.toggle}>Symboles identiques</WorkspaceToolAction>
           ) : symbolUnavailableReason ? (
-            <WorkspaceToolButton label={`Symboles identiques · ${symbolUnavailableReason}`} text="Symboles"
+            <WorkspaceToolButton label={`Symboles identiques - ${symbolUnavailableReason}`} text="Symboles"
               icon={<Shapes />} disabled
               onDisabledPress={() => onDisabledTool?.(symbolUnavailableReason)} onClick={() => {}} />
           ) : null}
           {posteHighlight ? (
             <PosteHighlightToggle />
           ) : posteHighlightReason ? (
-            <WorkspaceToolButton label={`${POSTE_HIGHLIGHT_WORDS.tool} · ${posteHighlightReason}`} text="Surbrillance"
+            <WorkspaceToolButton label={`${POSTE_HIGHLIGHT_WORDS.tool} - ${posteHighlightReason}`} text="Surbrillance"
               icon={<Highlighter />} disabled
               onDisabledPress={() => onDisabledTool?.(posteHighlightReason)} onClick={() => {}} />
           ) : null}
@@ -637,13 +637,13 @@ export function ItemDetailPlanRail({
             <WorkspaceToolButton label="Symboles identiques" shortcut={SYMBOL_TOOL_KEY.toLowerCase()} icon={<Shapes />}
               pressed={plan.symbolTool.engaged} onClick={plan.symbolTool.toggle} />
           ) : symbolUnavailableReason ? (
-            <WorkspaceToolButton label={`Symboles identiques · ${symbolUnavailableReason}`}
+            <WorkspaceToolButton label={`Symboles identiques - ${symbolUnavailableReason}`}
               icon={<Shapes />} disabled onDisabledPress={() => onDisabledTool?.(symbolUnavailableReason)} onClick={() => {}} />
           ) : null}
           {posteHighlight ? (
             <PosteHighlightToggle rail />
           ) : posteHighlightReason ? (
-            <WorkspaceToolButton label={`${POSTE_HIGHLIGHT_WORDS.tool} · ${posteHighlightReason}`}
+            <WorkspaceToolButton label={`${POSTE_HIGHLIGHT_WORDS.tool} - ${posteHighlightReason}`}
               icon={<Highlighter />} disabled onDisabledPress={() => onDisabledTool?.(posteHighlightReason)} onClick={() => {}} />
           ) : null}
           {alreadyTaken ? <AlreadyTakenToggle rail /> : null}
@@ -681,7 +681,7 @@ export function ItemDetailNarrowFacts({ reading, place, progress, actions = null
     <div className={cn("flex items-center gap-2", reading ? "min-w-0" : "shrink-0")} data-testid="poste-detail-repere-etroit">
       {/* The place stays whole: cut, « Poste 2 … » says nothing. Its row's other parts, and the reading, give way. */}
       {at || reading ? <p className="typo-data m-0 flex min-w-0 overflow-hidden px-2 text-muted-foreground">
-        {at ? <span className="shrink-0 whitespace-pre">{reading ? `${at} · ` : at}</span> : null}
+        {at ? <span className="shrink-0 whitespace-pre">{reading ? `${at} - ` : at}</span> : null}
         {reading ? <span className="min-w-0 truncate">{reading}</span> : null}
       </p> : null}
       {actions}
@@ -718,7 +718,7 @@ export function ItemDetailWindowsRail({ main, tools, context, actions }: {
 }) {
   const button = ({ id, onToggle, ...rest }: ItemDetailWindow) => <WorkspaceRailWindow key={id} controls={id} onToggle={onToggle} {...rest} />;
   const steps = actions?.steps;
-  const place = steps ? ` · ${steps.index + 1} sur ${steps.total}` : "";
+  const place = steps ? ` - ${steps.index + 1} sur ${steps.total}` : "";
   return (
     <WorkspaceRail label="Fenêtres">
       <WorkspaceRailGroup>{main.map(button)}</WorkspaceRailGroup>

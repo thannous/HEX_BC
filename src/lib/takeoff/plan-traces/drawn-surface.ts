@@ -154,13 +154,13 @@ export const DRAWN_SURFACE_LIMITS = {
 } as const;
 
 export const DRAWN_SURFACE_REFUSALS = {
-  noZone: "Aucune zone fermée trouvée autour de ce point : cliquez à l’intérieur d’une pièce dont les murs se rejoignent, ou tracez son contour à la main.",
+  noZone: "Aucune zone fermée trouvée autour de ce point : cliquez à l'intérieur d'une pièce dont les murs se rejoignent, ou tracez son contour à la main.",
   tooLarge: "Zone trop grande ou non fermée : la pièce est sans doute ouverte (une porte, un mur manquant). Tracez son contour à la main.",
   tooSmall: "Zone trop petite pour être une surface : cliquez au milieu de la pièce, ou tracez son contour à la main.",
-  tooDense: "Plan trop chargé autour de ce point pour trouver la zone d’un clic : tracez son contour à la main.",
+  tooDense: "Plan trop chargé autour de ce point pour trouver la zone d'un clic : tracez son contour à la main.",
   tooDetailed: "Contour trop détaillé ou trop enchevêtré pour être gardé : tracez-le à la main.",
-  onStroke: "Ce point est sur un trait du plan : cliquez franchement à l’intérieur de la zone.",
-  outsidePage: "Ce point est hors de la page : cliquez à l’intérieur d’une pièce du plan.",
+  onStroke: "Ce point est sur un trait du plan : cliquez franchement à l'intérieur de la zone.",
+  outsidePage: "Ce point est hors de la page : cliquez à l'intérieur d'une pièce du plan.",
   beyondPage: "La zone sort de la page : tracez son contour à la main.",
   pageMismatch: "Les traits lus ne correspondent pas à cette page : rechargez le plan, puis cliquez de nouveau.",
 } as const;

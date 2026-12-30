@@ -1,6 +1,12 @@
 "use client";
 
+import { uiString } from "@/components/i18n/ui-copy";
+import { ProductEditLink } from "@/components/products/ProductEditLink";
+
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import useSWR from "swr";
+import { loadBook } from "@/lib/estimates/consultation/catalogue-actions";
+import { sellerFor } from "@/lib/estimates/consultation/net-prices";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
 import { Alert, AlertTitle } from "@/components/ui/alert";
@@ -68,8 +74,8 @@ export default function SupplyConsultationDialog(props: Props) {
   return <Dialog open onOpenChange={open => { if (!open) void beforeClose.current().then(ok => { if (ok) onClose(); }); }}>
     <DialogContent size="xl" className="sm:max-w-5xl">
       <DialogHeader>
-        <DialogTitle>Prix d’achat et consultations</DialogTitle>
-        <DialogDescription>Rien n’est envoyé ni commandé. Le devis ne change pas.</DialogDescription>
+        <DialogTitle>Prix d&apos;achat et consultations</DialogTitle>
+        <DialogDescription>Rien n&apos;est envoyé ni commandé. Le devis ne change pas.</DialogDescription>
       </DialogHeader>
       {content}
     </DialogContent>
@@ -122,7 +128,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
   const [uploading, setUploading] = useState(false);
   useAutoSaveNavigationGuard({
     enabled: uploading, hasPendingChanges: uploading, isSaving: uploading,
-    onBlockedNavigation: () => setNotice("Attendez la fin de l’enregistrement du devis avant de quitter la consultation."),
+    onBlockedNavigation: () => setNotice("Attendez la fin de l'enregistrement du devis avant de quitter la consultation."),
   });
   const locked = pending || status === "legacy" || status === "conflict";
   const [proposal, setProposal] = useState<ProposedCost>();
@@ -186,7 +192,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         return false;
       }
       if (today !== localDay()) {
-        setNotice("Le jour a changé. Vérifiez les dates de réponse et d’offre.");
+        setNotice("Le jour a changé. Vérifiez les dates de réponse et d'offre.");
         return false;
       }
       return true;
@@ -207,6 +213,8 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     return choice.selected ? [toDraftLine(need, choice.amount)] : [];
   });
   const requiresConsent = !work.early && selected.some(provisionalDpgf);
+  const account=data.scope.split("/").slice(0,2).join("/");
+  const {data:directory}=useSWR(tab==="prepare" ? ["seller-directory",account] : null,()=>loadBook(account,[]),{shouldRetryOnError:false});
   const recipients = names.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
   const validRecipients = recipients.length > 0 && recipients.every(s => s.length <= 120) &&
     new Set(recipients.map(s => s.toLocaleLowerCase("fr"))).size === recipients.length;
@@ -289,6 +297,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
       deadline < today || !await ready()) return;
     const next = createBatch(validated,
       recipients, deadline, data.currency, needs, latest, work.batches);
+    if(directory)for(const r of next.recipients)r.supplierId=sellerFor(directory,r.supplier)?.id;
     next.title = title.trim() || undefined;
     next.whole = work.whole;
     next.group = latest ? latest.group : crypto.randomUUID();
@@ -310,10 +319,19 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     { id: "offers", label: "Réponses et comparaison", disabled: !inline && !latest },
     { id: "costs", label: "Kits et prix", disabled: !inline && !latest },
   ] as const;
+  // The page shares the viewport with the shell. The dialog scrolls inside its own frame.
+  const actionBarPosition = inline
+    ? "md:sticky md:bottom-(--shell-bottom-offset) md:z-10 mt-(--assistant-band-room,0px)"
+    : "md:sticky bottom-0";
   return <DialogBody ref={body} className={inline ? "min-w-0" : "overflow-y-auto overscroll-contain"}>
     <div className="flex flex-wrap items-center gap-2">
       {inline && work.batches.length > 0 && <BatchPicker batches={work.batches} index={index}
         pending={pending} select={n => selectBatch(n, tab)} />}
+      {inline && savedSelection && tab !== "drafts" && !historical && batch.recipients.some(r => !r.requested) &&
+        <Button type="button" disabled={pending} onClick={() => {
+          positions.current.delete(index + "/drafts");
+          setTab("drafts");
+        }}>Voir le mail</Button>}
       {work.batches.length > 0 && <Button type="button" disabled={locked}
         variant="outline" onClick={startNew}>Nouvelle consultation</Button>}
       {historical && latest && <Button type="button" variant="outline" disabled={pending}
@@ -340,7 +358,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
       {status === "tooLarge" && "Consultation trop volumineuse. Réduisez la taille des logos avant de réessayer."}
       {status === "legacy" && <>Ce brouillon est uniquement sur cet appareil.
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Enregistrer sur mon compte</Button></>}
-      {status === "conflict" && <>Une autre version existe sur votre compte ({sync.other()?.names || "sans fournisseur"}, {plural(sync.other()?.batches.length ?? 0, "version")}). Elle n’a pas été remplacée.
+      {status === "conflict" && <>Une autre version existe sur votre compte ({sync.other()?.names || "sans fournisseur"}, {plural(sync.other()?.batches.length ?? 0, "version")}). Elle n&apos;a pas été remplacée.
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(false)}>Charger la version du compte</Button>
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Garder cette copie</Button></>}
     </div>
@@ -354,10 +372,10 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     </label>}
     {storageFailed && <p role="alert">Copie locale indisponible ou modifiée dans une autre fenêtre.</p>}
     {notice && <p role="status">{notice}</p>}
-    {historical && <p className="text-sm text-muted-foreground">Ancienne version du {new Date(batch.created).toLocaleString("fr-FR")} · Lecture seule</p>}
+    {historical && <p className="text-sm text-muted-foreground">Ancienne version du {new Date(batch.created).toLocaleString("fr-FR")} - Lecture seule</p>}
     {!historical && !!changes.length && <Alert role="alert" variant="warning">
       <AlertTitle>Consultation à actualiser</AlertTitle>
-      {changes.map((c, i) => <p key={i}>{c}</p>)}
+      {changes.map((c, i) => <p key={i}>{uiString(c)}</p>)}
       <p>Quantités changées : confirmez-les dans Besoins.</p>
     </Alert>}
     <fieldset disabled={locked} className="min-w-0 space-y-4">
@@ -384,17 +402,23 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         </Button>}
         {selected.map(n => {
           const choice = decision(n, work.choices);
-          return <label key={n.key} className="flex items-center gap-2">
-            <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [n.key]: { ...choice, selected: false } } })} />
-            {n.title} · {choice.amount || "À préciser"} {displayUnit(n.unit)} · {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}
-          </label>;
+          return <div key={n.key} className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [n.key]: { ...choice, selected: false } } })} />
+              {n.kind !== "Kit" && n.lines[0]?.code && <span className="font-mono text-xs text-primary">{n.lines[0].code}</span>}{n.title} - {choice.amount || "À préciser"} {displayUnit(n.unit)}
+              {!n.catalogue && <> - {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}</>}
+            </label>
+            {n.catalogue && <ProductEditLink productId={n.catalogue.id}>{n.catalogue.reference}</ProductEditLink>}
+          </div>;
         })}
         {!!suppliers.length && <div>Fournisseurs des prix existants {suppliers.map(s => <Button type="button" key={s}
           variant="outline" disabled={recipients.includes(s)} onClick={() => change({ names: [...recipients, s].join(" ; ") })}>{s}</Button>)}</div>}
       </>}
-      {inline && !savedSelection && tab === "needs" && needs.length > 0 && <div className="bottom-0 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface p-2 md:sticky">
+      {inline && !savedSelection && tab === "needs" && needs.length > 0 && <div data-page-bottom-band=""
+        className={`${actionBarPosition} flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface p-2`}>
         <p role="status" className="text-sm">{selected.length === 0 ? "Cochez au moins un article pour continuer."
           : plural(selected.length, "article sélectionné", "articles sélectionnés")}</p>
+        <span className="text-xs text-muted-foreground">Après préparation, ouvrez le tableau des prix nets dans « Réponses et comparaison ».</span>
         {lines.includes(null) && <p className="text-sm text-danger">Complétez ou décochez les articles incomplets.</p>}
         <Button type="button" disabled={!canSelect} onClick={() => setTab("prepare")}
           rightIcon={<ArrowRight aria-hidden="true" />}>Choisir les fournisseurs</Button>
@@ -405,7 +429,13 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         </label>
         {selected.some(provisionalDpgf) && <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!work.early}
           onChange={e => change({ early: e.target.checked })} />Consulter avant métré sur DPGF provisoire (quantités du chiffrage à rapprocher)</label>}
-        <div className="bottom-0 flex flex-wrap items-end gap-2 border-t border-border bg-surface py-2 md:sticky">
+        <div data-page-bottom-band={inline ? "" : undefined}
+          className={`${actionBarPosition} flex flex-wrap items-end gap-2 border-t border-border bg-surface py-2`}>
+          {!!directory?.sellers.length && <NativeSelect wrapperClassName="max-w-56" aria-label="Ajouter un fournisseur du catalogue"
+            value="" onChange={e=>change({names:[...recipients,e.target.value].join(" ; ")})}>
+            <option value="" disabled>Ajouter un fournisseur…</option>
+            {directory.sellers.map(s=><option key={s.id} disabled={recipients.includes(s.name)||/[;\n]/.test(s.name)||!sellerFor(directory,s.name)}>{s.name}</option>)}
+          </NativeSelect>}
           <label className="min-w-0 grow text-xs">Fournisseurs séparés par un point-virgule
             <Input placeholder="Fournisseur A ; Fournisseur B" value={names} onChange={e => change({ names: e.target.value })} /></label>
           <label className="text-xs">Réponse souhaitée
@@ -415,20 +445,21 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
             {prepareLabel}{!inline && " (" + lines.length + ")"}
           </Button>
           {inline && (!names.trim() || !isValidDateOnly(deadline) || deadline < today) &&
-            <p className="w-full text-xs text-muted-foreground">Indiquez au moins un fournisseur et une date de réponse à partir d’aujourd’hui.</p>}
+            <p className="w-full text-xs text-muted-foreground">Indiquez au moins un fournisseur et une date de réponse à partir d&apos;aujourd&apos;hui.</p>}
           {names && !validRecipients && <p className="w-full text-xs text-danger">Indiquez des noms distincts de 120 caractères maximum.</p>}
           {lines.includes(null) && <p className="w-full text-xs text-danger">Complétez ou décochez les besoins incomplets, y compris dans les autres lots.</p>}
         </div>
       </>}
       {browsing && batch && <>
         {!inline && <NativeSelect aria-label="Historique des consultations" value={index} onChange={e => selectBatch(Number(e.target.value), tab)}>
-          {work.batches.map((b, n) => <option key={n} value={n}>{batchTitle(b)} · {new Date(b.created).toLocaleString("fr-FR")}</option>)}
+          {work.batches.map((b, n) => <option key={n} value={n}>{batchTitle(b)} - {new Date(b.created).toLocaleString("fr-FR")}</option>)}
         </NativeSelect>}
         {!editable && !historical && <p>Version en lecture seule</p>}
         {tab === "costs" ? <ConsultationCosts key={index} numbers={numbers} maxOperations={data.maxOperations} versionId={versionId} batch={batch} needs={needs}
           today={today} editable={editable} inline={inline} items={items} ready={ready}
           apply={onApplyCosts} onClose={onClose} /> :
-        <SupplierDrafts scope={data.scope} offers={tab === "offers"} key={index} editable={editable} ready={ready} today={today} batch={batch} currency={batch.currency}
+        <SupplierDrafts deal={{versionId, needs, items, apply:onApplyCosts, inline, maxOperations:data.maxOperations, onClose}}
+          scope={data.scope} offers={tab === "offers"} key={index} editable={editable} ready={ready} today={today} batch={batch} currency={batch.currency}
           attach={attachQuote}
           update={next => change({ batches: work.batches.map((b, n) => n === index ? next : b) })}
           canApply={id => !!onPatchItem && data.currency === "EUR" && targets.has(id)} onOffer={setProposal} />}

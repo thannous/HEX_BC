@@ -34,21 +34,6 @@ vi.mock("@/lib/takeoff/client", () => ({
   resubmitTakeoffJob: vi.fn(),
 }));
 
-vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
-  LaunchMetreDialog: ({
-    open,
-    initialPlanSetId,
-  }: {
-    open: boolean;
-    initialPlanSetId?: string | null;
-  }) =>
-    open ? (
-      <div role="dialog">
-        Lancement du premier métré · {initialPlanSetId ?? "défaut"}
-      </div>
-    ) : null,
-}));
-
 vi.mock("./TakeoffExceptionsTab", () => ({
   default: () => <div>Exceptions</div>,
 }));
@@ -99,8 +84,6 @@ type CenterInput = {
   /** The list request's answer, when it differs from the summary's. */
   listResponse?: TakeoffActivityCenterResponse;
   withPlanSet?: boolean;
-  secondaryPlanFileCount?: number;
-  defaultPlanSetId?: string | null;
   requestActivity?: TakeoffRequestActivityResponse;
   /** The synthesis page's reading card above the activity (its own tests: TakeoffAnalysisOverview.test.tsx). */
   analysisOverview?: boolean;
@@ -144,38 +127,8 @@ function centerElement(input?: CenterInput) {
               metadata: {},
               fileCount: 2,
             },
-            ...(input?.secondaryPlanFileCount === undefined
-              ? []
-              : [
-                  {
-                    id: "plan-set-2",
-                    name: "Plans plomberie",
-                    metadata: {},
-                    fileCount: input.secondaryPlanFileCount,
-                  },
-                ]),
           ]
         : []}
-      launchContext={
-        withPlanSet
-          ? {
-              currentVersion: {
-                id: "version-1",
-                status: "draft",
-                versionNumber: 1,
-              },
-              plansContext: {
-                defaultPlanSetId:
-                  input?.defaultPlanSetId === undefined
-                    ? "plan-set-1"
-                    : input.defaultPlanSetId,
-                defaultPlanSetName: "Plans architecte",
-                defaultPlanSetFileCount: 2,
-              },
-              availableVersions: [{ id: "version-1", versionNumber: 1 }],
-            }
-          : null
-      }
       analysisOverview={input?.analysisOverview ? { canManageTemplate: false } : undefined}
       itemList={input?.itemList}
       latestJobContext={input?.latestJobContext}
@@ -208,14 +161,14 @@ describe("TakeoffActivityCenter", () => {
     renderCenter({ response: { ...EMPTY_RESPONSE, analysisCompletions: [{
       eventId: "event-1", outcome: "success", finishedAt: "2026-11-20T08:00:00.000Z", failureReason: null,
     }] } });
-    expect(screen.getByRole("list", { name: "Fins d’analyse de l’affaire" })).toHaveTextContent("Analyse terminée");
+    expect(screen.getByRole("list", { name: "Fins d'analyse de l'affaire" })).toHaveTextContent("Analyse terminée");
     expect(screen.queryByRole("link", { name: "Revue" })).not.toBeInTheDocument();
   });
 
   it("shows the end a failure link names, with its French reason, to a reader the job is hidden from", () => {
     searchParams = new URLSearchParams(`job=${FAILED_JOB_ID}`);
     const failure = { eventId: "event-2", outcome: "failure" as const, finishedAt: "2026-11-19T08:00:00.000Z",
-      failureReason: "Le service d’analyse n’a pas pu terminer le métré." };
+      failureReason: "Le service d'analyse n'a pas pu terminer le métré." };
     renderCenter({
       response: { ...EMPTY_RESPONSE, analysisCompletions: [{
         eventId: "event-1", outcome: "success", finishedAt: "2026-11-20T08:00:00.000Z", failureReason: null,
@@ -228,8 +181,8 @@ describe("TakeoffActivityCenter", () => {
     );
     const selected = screen.getByRole("list", { name: "Analyse sélectionnée" });
     expect(selected).toHaveTextContent("Analyse échouée");
-    expect(selected).toHaveTextContent("Le service d’analyse n’a pas pu terminer le métré.");
-    expect(screen.queryByRole("list", { name: "Fins d’analyse de l’affaire" })).not.toBeInTheDocument();
+    expect(selected).toHaveTextContent("Le service d'analyse n'a pas pu terminer le métré.");
+    expect(screen.queryByRole("list", { name: "Fins d'analyse de l'affaire" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Voir toutes les analyses" }));
     expect(routerPushMock).toHaveBeenCalledWith("/dashboard/affaires/project-1/takeoff?tab=jobs", { scroll: false });
   });
@@ -274,18 +227,18 @@ describe("TakeoffActivityCenter", () => {
   it("says so when the job a link names is not visible", () => {
     searchParams = new URLSearchParams(`job=${FAILED_JOB_ID}`);
     renderCenter({ listResponse: EMPTY_RESPONSE });
-    expect(screen.getByText("Cette analyse n’est pas visible avec votre profil, ou elle n’existe plus.")).toBeInTheDocument();
+    expect(screen.getByText("Cette analyse n'est pas visible avec votre profil, ou elle n'existe plus.")).toBeInTheDocument();
   });
 
   it("pages the shared ends for a reader who sees no job", () => {
     const page = (ids: string[], hasOlder: boolean): TakeoffActivityCenterResponse => ({
       ...EMPTY_RESPONSE, analysisCompletionsHasOlder: hasOlder,
       analysisCompletions: ids.map((eventId) => ({ eventId, outcome: "failure" as const,
-        finishedAt: "2026-11-20T08:00:00.000Z", failureReason: "Le service d’analyse n’a pas pu terminer le métré." })),
+        finishedAt: "2026-11-20T08:00:00.000Z", failureReason: "Le service d'analyse n'a pas pu terminer le métré." })),
     });
     renderCenter({ response: page(["event-1"], true), listResponse: page(["event-1"], true) });
-    const shared = screen.getByRole("list", { name: "Fins d’analyse de l’affaire" });
-    expect(shared).toHaveTextContent("Le service d’analyse n’a pas pu terminer le métré.");
+    const shared = screen.getByRole("list", { name: "Fins d'analyse de l'affaire" });
+    expect(shared).toHaveTextContent("Le service d'analyse n'a pas pu terminer le métré.");
     expect(screen.queryByRole("button", { name: "Plus récentes" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Plus anciennes" }));
     expect(routerPushMock).toHaveBeenCalledWith("/dashboard/affaires/project-1/takeoff?ends=20", { scroll: false });
@@ -293,7 +246,7 @@ describe("TakeoffActivityCenter", () => {
 
     searchParams = new URLSearchParams("ends=20");
     renderCenter({ response: page(["event-1"], true), listResponse: page(["event-21"], false) });
-    expect(screen.getByRole("list", { name: "Fins d’analyse de l’affaire" })).toHaveTextContent("Analyse échouée");
+    expect(screen.getByRole("list", { name: "Fins d'analyse de l'affaire" })).toHaveTextContent("Analyse échouée");
     expect(screen.queryByRole("button", { name: "Plus anciennes" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Plus récentes" }));
     expect(routerPushMock).toHaveBeenLastCalledWith("/dashboard/affaires/project-1/takeoff", { scroll: false });
@@ -304,12 +257,12 @@ describe("TakeoffActivityCenter", () => {
     const ends: TakeoffActivityCenterResponse = {
       ...EMPTY_RESPONSE, jobs: [readable], pagination: { limit: 20, offset: 0, total: 1 }, analysisCompletionsHasOlder: true,
       analysisCompletions: [{ eventId: "event-hidden", outcome: "failure", finishedAt: "2026-11-18T08:00:00.000Z",
-        failureReason: "Le service d’analyse n’a pas pu terminer le métré." }],
+        failureReason: "Le service d'analyse n'a pas pu terminer le métré." }],
     };
     renderCenter({ response: ends, listResponse: ends });
     expect(screen.getByText(readable.jobId)).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Fins d’analyse de l’affaire" }))
-      .toHaveTextContent("Le service d’analyse n’a pas pu terminer le métré.");
+    expect(screen.getByRole("list", { name: "Fins d'analyse de l'affaire" }))
+      .toHaveTextContent("Le service d'analyse n'a pas pu terminer le métré.");
     expect(screen.getByRole("button", { name: "Plus anciennes" })).toBeInTheDocument();
   });
 
@@ -322,22 +275,8 @@ describe("TakeoffActivityCenter", () => {
     };
     renderCenter({ response: filtered, listResponse: filtered });
     expect(screen.getByText(matching.jobId)).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Fins d’analyse de l’affaire" })).toHaveTextContent("Analyse terminée");
+    expect(screen.getByRole("list", { name: "Fins d'analyse de l'affaire" })).toHaveTextContent("Analyse terminée");
     expect(screen.getByRole("button", { name: "Plus anciennes" })).toBeInTheDocument();
-  });
-
-  it("opens a usable non-default plan set from a deep link", () => {
-    searchParams = new URLSearchParams(
-      "launch=1&launchPlanSet=plan-set-2"
-    );
-
-    renderCenter({
-      withPlanSet: true,
-      defaultPlanSetId: null,
-      secondaryPlanFileCount: 3,
-    });
-
-    expect(screen.getByRole("dialog")).toHaveTextContent("plan-set-2");
   });
 
   // Fix round 1, point 4: a link to a job of the latest request keeps the step on that request's plans.
@@ -363,7 +302,7 @@ describe("TakeoffActivityCenter", () => {
     const reviewA = takeoffReviewHref({ projectId: "project-1", jobId: fixtureJob("a"), versionId: null });
     const step = () => screen.queryByRole("heading", { name: "Premiers plans prêts à revoir" });
     // The plans' table offers each plan's review too: the step's own link is the one in its card.
-    const stepLink = () => within(screen.getByRole("region", { name: "Métré de l’affaire" }))
+    const stepLink = () => within(screen.getByRole("region", { name: "Métré de l'affaire" }))
       .getByRole("link", { name: "Revoir Plan A — niveau 1.pdf" });
     const leads = () => {
       expect(step()).toBeVisible();
@@ -376,7 +315,7 @@ describe("TakeoffActivityCenter", () => {
       // Named once on the page, as its card's heading; the card has no control of its own.
       expect(screen.getAllByRole("heading", { name: "Premiers plans prêts à revoir" })).toHaveLength(1);
       expect(step()).toBeVisible();
-      const card = screen.getByRole("region", { name: "Métré de l’affaire" });
+      const card = screen.getByRole("region", { name: "Métré de l'affaire" });
       expect(within(card).queryByRole("link")).toBeNull();
       expect(within(card).queryByRole("button")).toBeNull();
       expect(overviewProps.last?.reviewLeads).toBe(true);
@@ -453,7 +392,7 @@ describe("TakeoffActivityCenter", () => {
     it("gives the ink to the list of items while none is saved: the reading's review steps back", () => {
       renderCenter({ response: standalone, analysisOverview: true });
       expect(overviewProps.last?.reviewLeads).toBe(true);
-      expect(within(screen.getByRole("region", { name: "Métré de l’affaire" })).queryByRole("link")).toBeNull();
+      expect(within(screen.getByRole("region", { name: "Métré de l'affaire" })).queryByRole("link")).toBeNull();
       cleanup();
       // The list holds the step (no list saved yet): what it blocks comes after it.
       renderCenter({ response: standalone, analysisOverview: true, itemList: <ClaimTakeoffPageStep /> });
@@ -475,7 +414,7 @@ describe("TakeoffActivityCenter", () => {
       // The overview's empty history is shown; nothing in it is the page's primary action.
       renderCenter({ analysisOverview: true });
       expect(overviewProps.last?.reviewLeads).toBe(false);
-      expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Métré de l'affaire" })).toBeInTheDocument();
     });
 
     it.each([
@@ -491,7 +430,7 @@ describe("TakeoffActivityCenter", () => {
             pending: [...pending] });
           // Which control leads depends on the read: the step's card stands with a loading line, neither the step nor its
           // announcement yet, and the reading's review does not lead meanwhile.
-          expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBeVisible();
+          expect(screen.getByRole("region", { name: "Métré de l'affaire" })).toBeVisible();
           expect(step()).toBeNull();
           expect(overviewProps.last?.reviewLeads ?? false).toBe(false);
           expect(screen.getAllByRole("status").map((status) => status.textContent)).not.toContain("Premiers plans prêts à revoir");
@@ -522,12 +461,12 @@ describe("TakeoffActivityCenter", () => {
       if (outcome === "step") searchParams = new URLSearchParams(`lectureAnalyse=request%3A${older.id}`);
       const settled = { requestActivity, response: withJobs, historyActivity: historyWithOlder, analysisOverview: true };
       const view = renderCenter({ ...settled, pending: ["history"] });
-      const card = screen.getByRole("region", { name: "Métré de l’affaire" });
+      const card = screen.getByRole("region", { name: "Métré de l'affaire" });
       const facts = screen.getByRole("complementary", { name: "Repères des métrés" });
       const plans = within(facts).getByRole("link", { name: "Gérer les plans" });
       plans.focus();
       view.settle(settled);
-      expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBe(card);
+      expect(screen.getByRole("region", { name: "Métré de l'affaire" })).toBe(card);
       expect(screen.getByRole("complementary", { name: "Repères des métrés" })).toBe(facts);
       expect(within(facts).getByRole("link", { name: "Gérer les plans" })).toBe(plans);
       expect(plans).toHaveFocus();
@@ -559,7 +498,7 @@ describe("TakeoffActivityCenter", () => {
 
     it("keeps its own loading line without a reading card, where nothing replaces it", () => {
       renderCenter({ analysisOverview: false, pending: ["summary"] });
-      expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toHaveTextContent("Chargement des analyses…");
+      expect(screen.getByRole("region", { name: "Métré de l'affaire" })).toHaveTextContent("Chargement des analyses…");
     });
   });
 

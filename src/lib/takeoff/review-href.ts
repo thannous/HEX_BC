@@ -1,8 +1,8 @@
 /**
  * The address of a takeoff's review in its affaire: `/dashboard/affaires/{projectId}/takeoff/{jobId}/review`, or its
  * targeted review (TI-664 L5c) under `/review/targeted`. When supplied, the estimate version comes first, followed in order by
- * the review mode, the view, the DPGF view, the comparison's other job and threshold, and the line: the journeys compare
- * these addresses as strings.
+ * the review mode, the view, the DPGF view, the comparison's other job and threshold, the line, and what the questions open
+ * on: the journeys compare these addresses as strings.
  */
 export type TakeoffReviewHrefInput = {
   projectId: string;
@@ -18,8 +18,10 @@ export type TakeoffReviewHrefInput = {
   threshold?: string;
   line?: string;
   surface?: string;
-  /** The targeted review, opened on what the plan's strokes leave to ask. */
-  questions?: boolean;
+  /** The targeted review, opened on what the plan's strokes leave to ask, or on the strokes the reading set aside. */
+  questions?: boolean | "ecartes";
+  /** The sheet these were counted on (a page of the reading), where the first of them shows. */
+  sheet?: string;
 };
 
 export function takeoffReviewHref(input: TakeoffReviewHrefInput): string {
@@ -33,7 +35,8 @@ export function takeoffReviewHref(input: TakeoffReviewHrefInput): string {
     ["threshold", input.threshold],
     ["line", input.line],
     ["surface", input.surface],
-    ["questions", input.questions ? "1" : undefined],
+    ["questions", input.questions === true ? "1" : input.questions || undefined],
+    ["feuille", input.sheet],
   ];
   const search = query
     .filter((entry): entry is [string, string] => entry[1] !== undefined)

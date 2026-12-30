@@ -31,15 +31,15 @@ armyTest("FIN01 only the company admin opens Finance and saves its worksheet", {
 
   // The example stays in the page: nothing reaches the database.
   await button("Essayer un exemple").click();
-  await expect(screen.getByText(/Atelier Boréal · Données fictives/)).toBeVisible();
+  await expect(screen.getByText(/Atelier Boréal - Données fictives/)).toBeVisible();
   await button("Données entreprise").click();
   const sample = screen.getByRole("dialog");
   await sample.getByLabel("Solde disponible (€)").fill("390000");
-  await sample.getByRole("button", "Appliquer à l’exemple", { exact: true }).click();
+  await sample.getByRole("button", "Appliquer à l'exemple", { exact: true }).click();
   // The browser groups thousands with a narrow no-break space, which \s matches.
-  await expect(screen.getByText(/Départ · 390\s000/)).toBeVisible();
-  await button("Quitter l’exemple").click();
-  await expect(screen.getByText(/Départ · 390\s000/)).toHaveCount(0);
+  await expect(screen.getByText(/Départ - 390\s000/)).toBeVisible();
+  await button("Quitter l'exemple").click();
+  await expect(screen.getByText(/Départ - 390\s000/)).toHaveCount(0);
   expect(await saved()).toBe("0");
 
   // The admin's own entry is saved under the admin's name and survives a reload.
@@ -47,10 +47,10 @@ armyTest("FIN01 only the company admin opens Finance and saves its worksheet", {
   const sheet = screen.getByRole("dialog");
   await sheet.getByLabel("Solde disponible (€)").fill("125000");
   await sheet.getByRole("button", "Enregistrer", { exact: true }).click();
-  await expect(screen.getByText(/Départ · 125\s000/)).toBeVisible();
+  await expect(screen.getByText(/Départ - 125\s000/)).toBeVisible();
   expect(await saved()).toBe(`1 12500000 ${userId}`);
   await open("/dashboard/finance");
-  await expect(screen.getByText(/Départ · 125\s000/)).toBeVisible();
+  await expect(screen.getByText(/Départ - 125\s000/)).toBeVisible();
   await app.screenshot("FIN01-administrateur");
 
   // A profile lowered while the worksheet is still open cannot save from it.
@@ -74,7 +74,7 @@ armyTest("FIN01 only the company admin opens Finance and saves its worksheet", {
     await browser.setViewport({ width: 390, height: 844 });
     await open("/dashboard");
     await button("Ouvrir le menu principal").click();
-    const menu = screen.getByRole("dialog", "MergeOne — Menu", { exact: true });
+    const menu = screen.getByRole("dialog", "MergeOne - Menu", { exact: true });
     await expect(menu.getByRole("button", /Finance.*À venir/)).toBeDisabled();
     await expect(menu.getByRole("link", "Finance", { exact: true })).toHaveCount(0);
     if (role === "director") await app.screenshot("FIN01-directeur-mobile");

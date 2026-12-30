@@ -20,7 +20,7 @@ test(
       { action: "Importer un CSV produits", heading: "Importer des produits" },
       { action: "Importer produits et tarifs", heading: "Importer des produits et tarifs" },
     ]) {
-      const menu = screen.getByRole("button", "Plus · Actions du catalogue", { exact: true });
+      const menu = screen.getByRole("button", "Plus - Actions du catalogue", { exact: true });
       await menu.tap();
       await screen.getByRole("menuitem", entry.action, { exact: true }).tap();
       await expect(screen.getByRole("heading", entry.heading, { exact: true })).toBeVisible();

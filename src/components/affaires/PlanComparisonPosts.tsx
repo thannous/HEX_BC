@@ -15,7 +15,7 @@ import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { parseQuantity } from "@/lib/numeric-input/parsers";
 import { displayUnit } from "@/lib/units/display";
 
-const quantityText = (value: number | null, unit: string) => value === null ? "—" : `${QUANTITY_FORMAT.format(value)} ${displayUnit(unit)}`;
+const quantityText = (value: number | null, unit: string) => value === null ? "-" : `${QUANTITY_FORMAT.format(value)} ${displayUnit(unit)}`;
 const signedMoney = (cents: number, currency: SupportedEstimateCurrency) =>
   (cents > 0 ? "+" : "") + formatCurrency(cents, currency);
 const decisions = { pending: "À vérifier", retained: "Retenu", excluded: "Écarté" } as const;
@@ -48,7 +48,7 @@ function PostForm({ lines, proof, currentProof, label, rows, newPost, onRow, onC
   const line = lines.find(line => line.id === lineId);
   const proofMatches = currentProof !== null && sameProof(proof, currentProof);
   const needsReference = Boolean(line && currentProof && !currentProof.before);
-  return <form ref={formRef} tabIndex={-1} aria-label="Saisie de l’écart" className="grid gap-4 rounded-card border p-4" onSubmit={event => {
+  return <form ref={formRef} tabIndex={-1} aria-label="Saisie de l'écart" className="grid gap-4 rounded-card border p-4" onSubmit={event => {
     event.preventDefault();
     if (!proofMatches) return;
     const data = new FormData(event.currentTarget);
@@ -64,7 +64,7 @@ function PostForm({ lines, proof, currentProof, label, rows, newPost, onRow, onC
     if (lineId === "new") {
       const title = String(data.get("title") ?? "").trim();
       const unit = String(data.get("unit") ?? "").trim();
-      if (!title || !unit) { setIssue("Renseignez le libellé et l’unité du nouveau poste."); return; }
+      if (!title || !unit) { setIssue("Renseignez le libellé et l'unité du nouveau poste."); return; }
       const decision = newPost && sameProof(newPost.proof, proof)
         && newPost.title === title && newPost.unit === unit && newPost.quantity === quantity
         ? rows.find(row => row.id === newPost.id)?.decision ?? "pending" : "pending";
@@ -79,14 +79,14 @@ function PostForm({ lines, proof, currentProof, label, rows, newPost, onRow, onC
     onClose();
   }}>
     <div className="grid gap-1 text-sm">
-      <p>Preuve de la saisie · {label(proof.before)} → {label(proof.after)}</p>
+      <p>Preuve de la saisie - {label(proof.before)} → {label(proof.after)}</p>
       <div role="status" className="text-muted-foreground">
         {!proofMatches && <>
           <p>La preuve affichée a changé.</p>
           {currentProof ? <>
             <p>{samePages(proof, currentProof)
               ? "Les repères de calage des mêmes pages ont changé."
-              : <>Pages affichées · {label(currentProof.before)} → {label(currentProof.after)}</>}</p>
+              : <>Pages affichées - {label(currentProof.before)} → {label(currentProof.after)}</>}</p>
             {needsReference && <p>Pour ce poste du devis, confirmez aussi une page de référence.</p>}
           </> : <p>Confirmez les pages et leur calage dans le lecteur pour poursuivre.</p>}
         </>}
@@ -94,13 +94,13 @@ function PostForm({ lines, proof, currentProof, label, rows, newPost, onRow, onC
       {!proofMatches && currentProof && !needsReference && <Button className="justify-self-start" type="button" variant="outline"
         onClick={() => { onUseProof(currentProof); quantityRef.current?.focus(); }}>Utiliser la preuve affichée</Button>}
     </div>
-    {line?.referenceSource && <p className="text-sm text-muted-foreground">Source dans le devis · {line.referenceSource}</p>}
+    {line?.referenceSource && <p className="text-sm text-muted-foreground">Source dans le devis - {line.referenceSource}</p>}
     {!newPost ? <label className="grid gap-1 text-sm font-medium">Poste à examiner
       <NativeSelect value={lineId} onChange={event => { setLineId(event.target.value); setIssue(""); }} required>
         <option value="">Choisir un poste</option>
         <option value="new">Nouveau poste</option>
         {proof.before ? lines.map(line => (
-          <option key={line.id} value={line.id}>{line.title} · {quantityText(line.quantity, line.unit)}</option>
+          <option key={line.id} value={line.id}>{line.title} - {quantityText(line.quantity, line.unit)}</option>
         )) : null}
       </NativeSelect>
     </label> : null}
@@ -111,7 +111,7 @@ function PostForm({ lines, proof, currentProof, label, rows, newPost, onRow, onC
     <label className="grid max-w-xs gap-1 text-sm font-medium">Quantité révisée{line ? ` (${displayUnit(line.unit)})` : ""}
       <Input ref={quantityRef} name="quantity" defaultValue={newPost?.quantity} inputMode="decimal" maxLength={17} required />
     </label>
-    {line ? <p className="text-sm text-muted-foreground">Quantité du devis accepté · {quantityText(line.quantity, line.unit)}</p> : null}
+    {line ? <p className="text-sm text-muted-foreground">Quantité du devis accepté - {quantityText(line.quantity, line.unit)}</p> : null}
     {issue ? <p role="alert" className="text-sm text-danger">{issue}</p> : null}
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={!proofMatches}>{editing ? "Mettre à jour le poste" : "Ajouter au tableau"}</Button>
@@ -131,7 +131,7 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
   const byLine = new Map(lines.map(line => [line.id, line]));
   const byFile = new Map(files.map(file => [file.id, file.name]));
   const totals = comparisonTotals(rows, byLine);
-  const label = (side: ComparisonProof["before"]) => side ? `${byFile.get(side.fileId) ?? "Plan"} · p. ${side.page}` : "—";
+  const label = (side: ComparisonProof["before"]) => side ? `${byFile.get(side.fileId) ?? "Plan"} - p. ${side.page}` : "-";
   const detail = (row: ComparisonRow) => {
     const line = byLine.get(row.id);
     return {
@@ -184,7 +184,7 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div>
         <h2 id="plan-comparison-posts" className="text-lg font-semibold">Plus et moins par poste</h2>
-        <p className="text-sm text-muted-foreground" aria-live="polite">{rows.length > 0 && <>{totals.review} à vérifier · {totals.unpriced} à chiffrer</>}</p>
+        <p className="text-sm text-muted-foreground" aria-live="polite">{rows.length > 0 && <>{totals.review} à vérifier - {totals.unpriced} à chiffrer</>}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {!readOnly && proof && !form ? <Button variant="outline" onClick={() => openForm(proof)}><Plus aria-hidden="true" />Relever un écart</Button> : null}
@@ -193,7 +193,7 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
         ) : null}
       </div>
     </div>
-    {exportError ? <p role="alert" className="text-danger">Impossible d’exporter les écarts.</p> : null}
+    {exportError ? <p role="alert" className="text-danger">Impossible d&apos;exporter les écarts.</p> : null}
     {!readOnly && form ? (
       <PostForm lines={lines} proof={form.proof} currentProof={proof} label={label} rows={rows} newPost={form.newPost}
         onRow={onRow} onClose={closeForm} onUseProof={next => setForm({ ...form, proof: next })} />
@@ -211,10 +211,10 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
                 {row.kind === "existing" && byLine.get(row.id)?.referenceSource &&
                   <small className="block text-muted-foreground">{byLine.get(row.id)?.referenceSource}</small>}
                 <Button variant="ghost" size="sm" onClick={() => onProof(row.proof)}
-                  aria-label={`Voir la preuve · ${title}`}>Voir les pages</Button>
+                  aria-label={`Voir la preuve - ${title}`}>Voir les pages</Button>
                 {!readOnly && row.kind === "new" ? (
                   <Button variant="ghost" size="sm" disabled={Boolean(form)} onClick={() => openForm(row.proof, row)}
-                    aria-label={`Modifier le poste · ${title}`}>Modifier</Button>
+                    aria-label={`Modifier le poste - ${title}`}>Modifier</Button>
                 ) : null}
               </th>
               <td className="whitespace-nowrap">{quantityText(before, unit)}</td>
@@ -222,7 +222,7 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
               <td className="whitespace-nowrap">{(delta ?? 0) > 0 ? "+" : ""}{quantityText(delta, unit)}</td>
               <td className="whitespace-nowrap">{impact === null ? "À chiffrer" : signedMoney(impact, currency)}</td>
               <td>{readOnly ? decisions[row.decision] : (
-                <NativeSelect size="sm" aria-label={`Décision · ${title}`} value={row.decision}
+                <NativeSelect size="sm" aria-label={`Décision - ${title}`} value={row.decision}
                   onChange={event => onRow({ ...row, decision: event.target.value as ComparisonRow["decision"] })}>
                   {Object.entries(decisions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                 </NativeSelect>

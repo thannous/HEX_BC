@@ -70,7 +70,7 @@ export function AffairesCardList({
                     <span className={styles.cardTotal}>
                       {item.currentTotalHtCents !== null && item.currentCurrency !== null
                         ? `${formatCurrency(item.currentTotalHtCents, item.currentCurrency)} HT`
-                        : "—"}
+                        : "-"}
                     </span>
                     <span className={styles.date}>{formatAffaireListDate(item.currentUpdatedAt)}</span>
                   </p>

@@ -20,7 +20,6 @@ import {
   type ChatGptLiveProbe,
 } from "./chatgpt-local-journey-support";
 import { createBlankEstimateFixture } from "./blank-estimate-fixture";
-import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { verifyV3TakeoffCreation } from "./engine-v3-takeoff-journey";
 import { localTakeoffWorkerClient } from "../takeoff/fixtures";
 import { readOwnedAffaireNotices, readOwnedLaunchRequests } from "./automatic-start-support";
@@ -76,22 +75,17 @@ test("LOCAL01 no ChatGPT connection never launches or offers Gemini", {
   const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
   await expect(browser.locator('select option[value="gemini"]')).toHaveCount(0);
   // The assistance sits beside the steps; with no plan connected, Mon profil's default (the plan) names what is missing.
-  await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
+  await dialog.getByText("Ouvrir l'assistant", { exact: true }).click();
   await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
   await expect(dialog.getByText(/Connectez ChatGPT dans Mon profil/).first()).toBeVisible();
   await dialog.getByRole("button", /^Réglages IA /).click();
   await expect(dialog.getByRole("region", "Réglages IA", { exact: true })).toContainText(/ChatGPT/);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeDisabled();
   expect(await jobs.list()).toEqual([]);
-  // The former command on a version, forged with an API provider: refused before the provider is even read.
-  const forged = await callServerAction(browser, await serverActionId("launchPreparedTakeoffFromPlanSetAction", LOCAL_RUNTIME_ACTIONS),
-    { projectId: estimate.projectId, planSetId: planSet.id, versionId: estimate.versionId, level: "B", provider: "gemini" });
-  expect(forged).toMatchObject({ ok: false, errorStatus: 409, errorCode: "CONFLICT" });
-  expect(await jobs.list()).toEqual([]);
   const transport = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
   expect(transport.filter(entry => entry.provider === "forbidden")).toEqual([]);
   await recordEvidence(army, "local-only-no-provider", { estimate, geminiKeyFixturePresent: true,
-    noGeminiOption: true, assistanceUnavailable: true, noJobsCreated: true, forgedProviderRejected: forged.errorStatus, forbiddenRequests: 0 });
+    noGeminiOption: true, assistanceUnavailable: true, noJobsCreated: true, forbiddenRequests: 0 });
 });
 
 if (!existsSync(liveProbePath)) test("LOCAL02 a legacy drafting choice converts to detailed ChatGPT with no data entry", {
@@ -278,7 +272,7 @@ for (const [testId, failure] of [["LOCAL04", "disconnected"], ["LOCAL06", "expir
     await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
-    await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
+    await dialog.getByText("Ouvrir l'assistant", { exact: true }).click();
     await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
     await dialog.getByRole("button", /^Réglages IA /).click();
     await expect(dialog.getByRole("region", "Assistance au cadrage", { exact: true })).toContainText(/Reconnectez.*ChatGPT/i);
@@ -618,7 +612,7 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
   };
   const beforeAssistance = await readPreparation();
   const instruction = `${probe.inclusions} ${probe.exclusions}`;
-  await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
+  await dialog.getByText("Ouvrir l'assistant", { exact: true }).click();
   await dialog.getByLabel("Consigne pour le métré", { exact: true }).fill(instruction);
   await dialog.getByRole("button", "Analyser la consigne", { exact: true }).click();
   // The answer came through the plan: its source line shows once it is read, proposals or not.

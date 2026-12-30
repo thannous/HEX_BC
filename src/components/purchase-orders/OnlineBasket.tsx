@@ -44,7 +44,7 @@ export function OnlineBasket({ orderId, children }: Readonly<{
 
   const selected = checkout?.orders.filter((order) => order.status === "draft" && selection.includes(order.id)) ?? [];
   const lists = selected.map((order) => ({ order, ...prepareOnlineBasket(order.articles) }));
-  const text = lists.map((list) => lists.length > 1 ? `${list.order.project_name} · ${list.order.reference}\n${list.text}` : list.text).join("\n\n");
+  const text = lists.map((list) => lists.length > 1 ? `${list.order.project_name} - ${list.order.reference}\n${list.text}` : list.text).join("\n\n");
   const canEditCharges = selected.length >= 2 && (!checkout?.grouped ||
     (checkout.complete_group && checkout.orders.every((order) => order.status === "draft")));
   const initialDraft = checkout?.orders.find((order) => order.id === orderId);
@@ -196,15 +196,15 @@ export function OnlineBasket({ orderId, children }: Readonly<{
                         else void loadSelection([...selection, order.id]);
                         setAllocation(null);
                       }} />
-                    {order.project_name} · {order.reference}
-                    {order.article_total_cents !== null ? ` · ${formattedAmount(order.article_total_cents)} HT` : ""}
-                    {order.status !== "draft" ? <span className="text-muted-foreground"> · hors panier</span> : null}
+                    {order.project_name} - {order.reference}
+                    {order.article_total_cents !== null ? ` - ${formattedAmount(order.article_total_cents)} HT` : ""}
+                    {order.status !== "draft" ? <span className="text-muted-foreground"> - hors panier</span> : null}
                   </label>
                 );
               })}
               {checkout.next_offset !== null ? (
                 <Button type="button" variant="outline" disabled={phase !== null}
-                  onClick={() => void loadSelection(selection, checkout.next_offset ?? undefined)}>Afficher d’autres bons</Button>
+                  onClick={() => void loadSelection(selection, checkout.next_offset ?? undefined)}>Afficher d&apos;autres bons</Button>
               ) : null}
             </fieldset>
           ) : null}
@@ -213,7 +213,7 @@ export function OnlineBasket({ orderId, children }: Readonly<{
               {lists.some((list) => list.rounded) ? (
                 <Alert variant="warning">
                   <ul>{lists.flatMap((list) => list.roundings.map((line, index) => (
-                    <li key={`${list.order.id}-${index}`}>{list.order.reference} · {line.article} · demandé {line.requested} · panier {line.ordered}</li>
+                    <li key={`${list.order.id}-${index}`}>{list.order.reference} - {line.article} - demandé {line.requested} - panier {line.ordered}</li>
                   )))}</ul>
                 </Alert>
               ) : null}
@@ -229,7 +229,7 @@ export function OnlineBasket({ orderId, children }: Readonly<{
               <div className="grid gap-2 sm:grid-cols-2">
                 {selected.map((order) => (
                   <label key={order.id} className="space-y-1 text-sm">
-                    Articles HT · {order.reference}
+                    Articles HT - {order.reference}
                     <Input inputMode="decimal" value={bases[order.id] ?? ""} placeholder={formatDecimalInput((order.article_total_cents ?? 0) / 100)}
                       disabled={phase !== null} onChange={(event) => {
                         const value = event.target.value;
@@ -247,7 +247,7 @@ export function OnlineBasket({ orderId, children }: Readonly<{
           ) : null}
           {checkout?.grouped && !canEditCharges ? (
             <p className="text-sm">
-              {checkout.complete_group ? "Répartition existante" : "Sous-total des bons accessibles"} · port {formattedAmount(checkout.shipping_cents)} · remise {formattedAmount(checkout.discount_cents)}
+              {checkout.complete_group ? "Répartition existante" : "Sous-total des bons accessibles"} - port {formattedAmount(checkout.shipping_cents)} - remise {formattedAmount(checkout.discount_cents)}
             </p>
           ) : null}
           {checkout?.grouped && initialDraft ? (
@@ -265,8 +265,8 @@ export function OnlineBasket({ orderId, children }: Readonly<{
             <div className="space-y-2">
               <p role="status">Répartition enregistrée.</p>
               <ul className="text-sm">
-                {allocation.map((share) => <li key={share.id}>{selected.find((order) => order.id === share.id)?.reference} · port {formattedAmount(share.shipping_cents)} · remise {formattedAmount(share.discount_cents)} · total actuel {formattedAmount(share.total_ht_cents)} HT
-                  {share.pending_discount_cents > 0 ? <span> · remise imputée à la confirmation</span> : null}
+                {allocation.map((share) => <li key={share.id}>{selected.find((order) => order.id === share.id)?.reference} - port {formattedAmount(share.shipping_cents)} - remise {formattedAmount(share.discount_cents)} - total actuel {formattedAmount(share.total_ht_cents)} HT
+                  {share.pending_discount_cents > 0 ? <span> - remise imputée à la confirmation</span> : null}
                 </li>)}
               </ul>
             </div>

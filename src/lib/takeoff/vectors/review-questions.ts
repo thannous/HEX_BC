@@ -1,36 +1,41 @@
-import type { NetworkCode } from "@/lib/takeoff/trade-keys";
+import type { NetworkCode, PipeNetworkCode } from "@/lib/takeoff/trade-keys";
 import { isAirNetwork, NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { candidateFilterReasons, type CandidateFilterReason } from "@/lib/takeoff/vectors/candidate-filter";
-import { acceptedConfidence, isMeasuredNetwork, LABEL_AGREEMENT, undecidedGroups } from "@/lib/takeoff/vectors/classify";
-import { isGrey, parseHexColor } from "@/lib/takeoff/vectors/colors";
-import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, SegmentIndex, segmentLength, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { acceptedConfidence, dismissedGroups, isMarked, isMeasuredNetwork, LABEL_AGREEMENT, undecidedGroups } from "@/lib/takeoff/vectors/classify";
+import { areFrankColors, hueOf, isGrey, isPen } from "@/lib/takeoff/vectors/colors";
+import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, polylineLength, SegmentIndex, segmentLength, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readMergedLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, networksJoin } from "@/lib/takeoff/vectors/legend";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { besideName } from "@/lib/takeoff/vectors/pipe-names";
-import { networksNamedAnywhere, normalizeToken, saysNotToLay } from "@/lib/takeoff/vectors/vocabulary";
+import { airMayBePipes, networksNamedAnywhere, normalizeToken, ownLayer, saysNotToLay } from "@/lib/takeoff/vectors/vocabulary";
 
 // What a member is asked of a sheet, and in what order: the pens (or layers) the reading leaves without a network. The
-// member's answer is a correspondence (user-correspondence.ts): a group of the page, and its network, or « pas du tuyau ».
+// member's answer is a correspondence (user-correspondence.ts): a group of the page, and its network, or « Ne pas compter ».
 // - One question per convention of the office: a layer copied by floor, a legend row drawn with several widths, and across
 //   sheets the same pen or layer (officeQuestions).
 // - Ranked by the pipe an answer probably frees, not by the ink: the length drawn in straight runs, times how much of the
 //   evidence of a pipe the pen carries. A pen that is almost surely no pipe is no question: it is told in `aside`, pen by
-//   pen, with its reason, and a member may still answer it.
+//   pen, with its reason, and a member may still answer it. So is a pen a model said to be no pipe.
+// - What the legend or a layer says nobody has to lay (classify.ts isMarked) is set aside too, whatever its length, with the
+//   network it names. Where the layer's words may speak of the place, the member is asked.
+// - A colour printed as wide filled lines is asked however little it covers: a pipe drawn at its true width, or the arrows
+//   of a flow, or a fire wall. Only the member can tell.
 // - With the likeliest network and what says so, for the member to confirm. Nothing is chosen for them.
 // The sheet is read WITHOUT the member's own answers (pipeline.ts `withoutMember`): what was asked or set aside before an
 // answer still is after it, whatever the answer. The screen takes the answered ones out.
 // Nothing here classes or measures anything: an unanswered question stays « à revoir ».
 
-/** What a member says of a group: its network, or « Ce n'est pas du tuyau ». */
+/** What a member says of a group: its network, or « Ne pas compter » (« autre »). */
 export type ReviewAnswer = NetworkCode | "autre";
 /** What the questions read of a page: its groups as classed without the member, never its measure. */
 export type ReviewedSheet = { model: PageModel; reading: Pick<VectorPageReading, "mode" | "legend" | "groups"> };
 
-export const PIPE_SIGNS = ["labels", "layer", "legend", "tint", "same", "few"] as const;
+export const PIPE_SIGNS = ["status", "labels", "layer", "legend", "tint", "same", "few"] as const;
 /** One thing the plan says of these strokes: a pipe, and its network when it names one. `count`: how many labels say it.
- *  `few`: labels too few to prove anything; they are said to the member, and rank nothing. */
+ *  `few`: labels too few to prove anything; they are said to the member, and rank nothing. `status`: its layer, which may also
+ *  say that nobody has to lay it. */
 export type PipeSign = { kind: (typeof PIPE_SIGNS)[number]; network: NetworkCode | null; count: number };
 /** What the sheet says of these strokes: the network it proves, or null (« du tuyau, mais lequel ? »), and the networks to offer first. */
 export type ReviewProposal = { network: NetworkCode | null; evidence: PipeSign[]; choices: NetworkCode[] };
@@ -56,11 +61,14 @@ export type ReviewAside = {
   length_pt: number;
   /** False where an answer would not count: labels already say its strokes, one by one. */
   answerable: boolean;
+  /** The plan says nobody has to lay it: the pipe networks it names. */
+  existing?: PipeNetworkCode[];
 };
 
 export const ASIDE_REASONS = {
-  tail: "très peu de tuyau possible", labels: "ses étiquettes nomment plusieurs réseaux", title: "même dessin sur plusieurs feuilles : cadre ou cartouche",
+  tail: "très peu de tuyau possible", model: "l’IA a répondu : pas du tuyau", labels: "ses étiquettes nomment plusieurs réseaux", title: "même dessin sur plusieurs feuilles : cadre ou cartouche",
   backdrop: "gris ou noir, sans plus d’étiquettes que le reste du plan", small: "moins d’un millième des traits de la feuille",
+  layer: "dit par le calque", legend: "dit par la légende",
 } as const;
 
 /** Shortest straight run that counts as drawing, in points. */
@@ -71,6 +79,18 @@ const RUN_GAP_PT = 6, DASH_GAP_PT = 20;
 const LABEL_REACH_HEIGHTS = 2.5;
 /** Labels a pen needs, and how many times more than its share of the drawing, to be a labelled pipe and no backdrop. */
 const LABELS_MIN = 2, LABELS_LIFT = 4;
+/** Straight runs that wide filled lines of one colour need to be asked, and not taken for a mark. */
+const WIDE_RUNS = 3;
+
+/**
+ * The coloured pens drawn mostly as wide filled lines (extraction.ts `body`): pipes at their true width, and also arrows and
+ * fire walls. A layer is none: its name speaks for it.
+ */
+function widePens({ extraction: { groups: styles, paths, points }, groups, groupOf }: PageModel): ReadonlySet<number> {
+  const wide = groups.map(() => 0);
+  if (styles.some(({ body }) => body)) for (const { group, start, count } of paths) if (styles[group].body) wide[groupOf[group]] += polylineLength(points, start, count);
+  return new Set(groups.flatMap(({ layer, grey, length_pt }, group) => (layer === null && !grey && wide[group] > length_pt / 2 ? [group] : [])));
+}
 
 /** The straight runs of each group, pieces on one line joined over short blanks. */
 function straightRuns(model: PageModel, reading: ReviewedSheet["reading"]) {
@@ -206,13 +226,11 @@ const PIPE_WORDS = /(?:\bEAUX?\b|\bEVACU|\bTU[BY]|\bCANALIS|\bRESEAU|\bCOLLECT|\
 const BUILDING_WORDS = /(?:\bMURS?\b|\bWALL|\bCLOISON|\bPORTES?\b|\bDOOR|\bFENET|\bWINDOW|\bGLAZ|\bFLO?OR|\bSERRUR|^SANITAIRES?$|\bTOPO|\bFONCIER|\bAXES?\b|\bGRID|\bSTRUCT|\bPOUTRE|\bPOTEAU|\bDALLE|\bLONGRINE|\bFDP\b|\bFOND\b|\bPLAN MASSE|\bVEGET|\bARBRE|\bELEC)/;
 const AIR_WORDS = /(?:\bSOUFFL|\bREPRISE|\bGAINE|\bVENTIL|\bVMC\b|\bEXTRACTION|\bAIR\b(?! COMPR))/;
 
-const ownLayer = (name: string) => normalizeToken(name.split(/[|]|\$\d+\$/).at(-1) ?? name).replace(/[_\-./]+/g, " ").replace(/\s+/g, " ").trim();
-
 function layerSays(name: string | null): "pipe" | "none" | "air" | null {
   if (name === null) return null;
   const own = ownLayer(name), whole = normalizeToken(name).replace(/[_\-./|$]+/g, " ");
   if (BESIDE_PIPE_WORDS.test(own)) return "none";
-  if (AIR_WORDS.test(own)) return "air";
+  if (AIR_WORDS.test(own) && !airMayBePipes(own)) return "air";
   if (PIPE_WORDS.test(own) || networksNamedAnywhere(own).length > 0) return "pipe";
   return BUILDING_WORDS.test(own) || BESIDE_PIPE_WORDS.test(whole) || BUILDING_WORDS.test(whole) ? "none" : null;
 }
@@ -223,7 +241,7 @@ const FILTERED: Record<CandidateFilterReason, string> = {
 };
 
 /** The network most of these name, when LABEL_AGREEMENT of them agree. */
-function agreed(networks: readonly NetworkCode[]): NetworkCode | null {
+export function agreed(networks: readonly NetworkCode[]): NetworkCode | null {
   const common = networks.length > 0 ? commonNetwork(networks) : null;
   if (common) return common;
   const [network] = mostNamed(networks);
@@ -241,7 +259,9 @@ type Sheet = { black: boolean; named: boolean };
 const STRAIGHT_FLOOR = 0.2;
 type Pen = { group: number; evidence: Evidence; probable: number; aside: string | null; proposal: ReviewProposal | null;
   /** One thing on the sheet says it is a pipe, however little: a label, the legend, a colour close to it or already read, its layer. */
-  signed: boolean };
+  signed: boolean;
+  /** Set aside because the plan says nobody has to lay it: the networks it names. */
+  existing?: PipeNetworkCode[] };
 
 /** Signs of several pens or sheets, each once: the labels that say the same add up, and so do the sheets. */
 function allSigns<Sign extends PipeSign & { pages?: readonly number[] }>(signs: readonly Sign[]): Sign[] {
@@ -259,11 +279,8 @@ const USUAL_COLOURS: Array<{ from: number; to: number; networks: NetworkCode[] }
   { from: 170, to: 250, networks: ["EF"] },
 ];
 function usualNetworks(color: string): NetworkCode[] {
-  const rgb = parseHexColor(color);
-  if (!rgb || isGrey(color)) return [];
-  const { r, g, b } = rgb, top = Math.max(r, g, b), spread = top - Math.min(r, g, b);
-  const sixth = top === r ? ((g - b) / spread + 6) % 6 : top === g ? (b - r) / spread + 2 : (r - g) / spread + 4, hue = sixth * 60;
-  return USUAL_COLOURS.find(({ from, to }) => (hue >= from && hue < to) || (hue + 360 >= from && hue + 360 < to))?.networks ?? [];
+  const hue = isGrey(color) ? null : hueOf(color);
+  return hue === null ? [] : USUAL_COLOURS.find(({ from, to }) => (hue >= from && hue < to) || (hue + 360 >= from && hue + 360 < to))?.networks ?? [];
 }
 
 function mostNamed(networks: readonly NetworkCode[]) {
@@ -283,23 +300,23 @@ function fewLabels({ labels, named, led, written }: Evidence): PipeSign[] {
 }
 
 function readPen(reading: ReviewedSheet["reading"], group: number, evidence: Evidence, filtered: CandidateFilterReason | null, sheet: Sheet): Pen {
-  const pen = reading.groups[group], says = layerSays(pen.layerName), length = Math.max(evidence.straight, STRAIGHT_FLOOR * pen.length_pt);
+  const pen = reading.groups[group], says = pen.unclearStatus ? "pipe" : layerSays(pen.layerName), length = Math.max(evidence.straight, STRAIGHT_FLOOR * pen.length_pt);
   const named = [...evidence.named, ...evidence.led, ...evidence.written], labels = evidence.labelled ? agreed(named) : null;
   // A label may both lie along the pen, or in its line, and point at it: it is one label.
   const saying = (networks: readonly NetworkCode[]) => networks.filter((other) => labels !== null && networksJoin(labels, other)).length;
-  const words = pen.layerName !== null && says === "pipe" ? networksNamedAnywhere(ownLayer(pen.layerName)) : [];
-  const layer = agreed(words), legend = agreed(pen.candidates), tint = pen.legendReview === "detached_tint" ? agreed(pen.legendReviewNetworks ?? []) : null;
+  const words = pen.unclearStatus ? pen.legendReviewNetworks ?? [] : pen.layerName !== null && says === "pipe" ? networksNamedAnywhere(ownLayer(pen.layerName)) : [];
+  const byLayer = pen.source === "keyword", layer = agreed(words), legend = agreed(pen.unclearStatus && !byLayer ? words : pen.candidates), tint = pen.legendReview === "detached_tint" ? agreed(pen.legendReviewNetworks ?? []) : null;
   const same = pen.grey ? null : agreed(reading.groups.flatMap((other, id) => (id !== group && isMeasuredNetwork(other) && !other.grey
     && pen.colors.some((own) => other.colors.includes(own) || other.colors.some((color) => isTintOrShade(own, color))) ? [other.class] : [])));
   const proofs = [
     ...(labels ? [{ kind: "labels" as const, network: labels, count: Math.max(saying(evidence.named), saying(evidence.led), saying(evidence.written)) }] : []),
-    ...(layer ? [{ kind: "layer" as const, network: layer, count: 0 }] : []), ...(legend ? [{ kind: "legend" as const, network: legend, count: 0 }] : []),
+    ...(layer ? [{ kind: pen.unclearStatus ? "status" as const : "layer" as const, network: layer, count: 0 }] : []), ...(legend ? [{ kind: "legend" as const, network: legend, count: 0 }] : []),
   ];
   // A shade of a legend colour, or a colour already read, is as often a wall's or a frame's: said, and offered first, never a proof.
   // Nor is a colour the legend gives to several networks: each is said.
   const signs: PipeSign[] = [
     ...(evidence.labelled && !labels ? [{ kind: "labels" as const, network: null, count: Math.max(evidence.labels, evidence.led.length, evidence.written.length) }] : []),
-    ...(says === "pipe" && !layer ? [{ kind: "layer" as const, network: null, count: 0 }] : []),
+    ...(says === "pipe" && !layer ? [{ kind: pen.unclearStatus ? "status" as const : "layer" as const, network: null, count: 0 }] : []),
     ...(tint ? [{ kind: "tint" as const, network: tint, count: 0 }] : []), ...(same && !legend ? [{ kind: "same" as const, network: same, count: 0 }] : []),
     ...(legend ? [] : pen.candidates.map((network) => ({ kind: "legend" as const, network, count: 0 }))),
     ...(evidence.labelled ? [] : fewLabels(evidence)),
@@ -317,27 +334,30 @@ function readPen(reading: ReviewedSheet["reading"], group: number, evidence: Evi
   else if (!pen.grey && (proofs.length > 0 || tint || same || pen.legendReview === "non_project")) kept.chance = 0.4;
   else if (!pen.grey && evidence.straight < SYMBOLS_BELOW * pen.length_pt) Object.assign(kept, { chance: 0, aside: "petits traits et symboles, aucun tracé droit" });
   // The legend gives a colour to the pipes already there; the pen of that colour that prints the sizes of pipes to lay may
-  // draw them (« Réseau EP existant » in thick dashes, « Réseau EP à créer » by its two edges, both blue).
-  const existing = pen.legendReview === "non_project" && evidence.sized === 0;
+  // draw them (« Réseau EP existant » in thick dashes, « Réseau EP à créer » by its two edges, both blue). A layer has one name.
+  const existing = isMarked(pen) && !pen.unclearStatus && (byLayer || evidence.sized === 0);
+  const mark = byLayer ? ASIDE_REASONS.layer : ASIDE_REASONS.legend;
   const reason = readByLabels(reading, { group }) ? ASIDE_REASONS.labels : filtered && filtered !== "grey" ? FILTERED[filtered]
-    : says === "none" ? `calque « ${pen.layerName} » : pas du tuyau` : says === "air" ? `calque « ${pen.layerName} » : gaine d’air`
-    : existing ? "la légende le dit existant ou à déposer"
+    : says === "air" ? `calque « ${pen.layerName} » : gaine d’air` : existing ? mark
+    : says === "none" ? `calque « ${pen.layerName} » : pas du tuyau`
     : sheet.named && pen.layerName?.trim() === "0" ? "calque « 0 » : tout y est mêlé, les réseaux ont leurs calques" : null;
   if (reason) Object.assign(kept, { chance: 0, aside: reason });
   return { group, evidence, probable: length * kept.chance, aside: kept.chance === 0 ? kept.aside : null, proposal,
-    signed: proofs.length + signs.length + (pen.legendReviewNetworks?.length ?? 0) > 0 };
+    signed: proofs.length + signs.length + (pen.legendReviewNetworks?.length ?? 0) > 0,
+    ...(existing && reason === mark && { existing: (pen.legendReviewNetworks ?? []).filter((one): one is PipeNetworkCode => !isAirNetwork(one)) }) };
 }
 /** Share of the sheet's probable pipe under which a question is not worth asking. */
 const TAIL_SHARE = 0.005;
 
-/** The groups the reading leaves to a person: `undecidedGroups` (classify.ts), and those the legend leaves between networks. */
+/** The groups the reading leaves to a person: `undecidedGroups` (classify.ts), those the legend leaves between networks, and the
+ *  marks (isMarked), however little they draw. */
 function openGroups({ model, reading }: ReviewedSheet) {
   if (reading.mode === "raster") return [];
   const undecided = new Set(undecidedGroups(model, reading.groups));
   return reading.groups.flatMap((group, id) => {
     const { hidden, nearWhite, visibleLength_pt } = model.groups[id];
-    const shared = group.class === null && group.candidates.length > 0 && !group.sharedLabelStyle && !hidden && !nearWhite && visibleLength_pt > 0;
-    return shared || undecided.has(id) ? [id] : [];
+    const kept = group.class === null && ((group.candidates.length > 0 && !group.sharedLabelStyle) || isMarked(group)) && !hidden && !nearWhite && visibleLength_pt > 0;
+    return kept || undecided.has(id) ? [id] : [];
   });
 }
 
@@ -355,16 +375,20 @@ function smallPens({ model, reading }: ReviewedSheet, open: readonly number[]) {
 /** Words of a layer that say how its pipes are drawn, not what they carry. */
 const DRAWING_WORDS = /\b(?:TUBES?|TUBOS?|TUBULURES?|TUYAUX?|CANALISATIONS?|RESEAUX?|SECTIONS?|SECAO|DETAILS?|DETALHE|CONTOURS?|AXES?|TRAITS?|GENERAL|\d+)\b/g;
 
-/** The office's convention of a group: its pen, or its layer whatever the referenced drawing it comes from. */
-export function conventionOf(pen: Pick<VectorPageReading["groups"][number], "id" | "layer" | "layerName" | "colors" | "width" | "dash">) {
+/** The office's convention of a group: its pen, or its layer whatever the referenced drawing it comes from, with its colour where the layer draws in two. */
+export function conventionOf(pen: Pick<VectorPageReading["groups"][number], "id" | "layer" | "layerName" | "tint" | "colors" | "width" | "dash">) {
   if (pen.layerName !== null) {
     const own = ownLayer(pen.layerName) || pen.id, bare = layerSays(pen.layerName) === "pipe" ? own.replace(DRAWING_WORDS, " ").replace(/\s+/g, " ").trim() : "";
-    return `calque:${bare || own}`;
+    return `calque:${[bare || own, pen.tint].filter(Boolean).join(" ")}`;
   }
   if (pen.layer !== null) return `calque:${pen.id}`;
   const dash = pen.dash?.split("@", 1)[0] ?? "";
-  return `stylo:${pen.colors.join("+")}|${pen.width}|${dash}`;
+  return `${PEN}${pen.colors.join("+")}|${pen.width}|${dash}`;
 }
+/** How the convention of a pen starts, and that of a question asked only because its pen is printed wide: officeQuestions joins these. */
+const PEN = "stylo:", WIDE_PEN = "large:";
+/** The convention of a pen without its width. */
+const colourOf = (convention: string) => convention.split("|").filter((_, part) => part !== 1).join("|");
 
 /** The bands along the edges of a sheet where a frame stands, and where a title block starts, in shares of its sides. */
 const EDGE = 0.08, TITLE = 2 / 3;
@@ -377,9 +401,11 @@ const ON_LINE_PT = 2;
  * - a frame runs along the four edges, and nothing that draws in the plan passes it;
  * - a title block is a box closed on its four sides, down to the bottom right corner: small, or all the way down the right
  *   or along the bottom.
- * One stroke of the pen elsewhere, or a side missing, and it is asked.
+ * One stroke of the pen elsewhere, or a side missing, and it is asked. But a pen that draws too little to be asked, were its
+ * lines not wide (`slight`), may be a logo when they are all in that corner: it needs no box, and has a colour near the
+ * legend's as often as another.
  */
-function aroundPlan(model: PageModel, pens: readonly Pen[]) {
+function aroundPlan(model: PageModel, pens: readonly Pen[], slight: ReadonlySet<number>) {
   const { width, height } = model.extraction, strokeAt = readStrokes(model);
   const left = EDGE * width, right = width - left, top = EDGE * height, bottom = height - top;
   const beside = ({ x0, y0, x1, y1 }: Segment) => Math.max(x0, x1) <= left || Math.min(x0, x1) >= right || Math.max(y0, y1) <= top || Math.min(y0, y1) >= bottom;
@@ -410,6 +436,7 @@ function aroundPlan(model: PageModel, pens: readonly Pen[]) {
     && (other.all.x0 < all.x0 - ON_LINE_PT || other.all.y0 < all.y0 - ON_LINE_PT || other.all.x1 > all.x1 + ON_LINE_PT || other.all.y1 > all.y1 + ON_LINE_PT));
   return new Set(pens.flatMap(({ group, evidence: { runs } }) => {
     const { all, away } = drawn[group];
+    if (slight.has(group) && all.x0 >= TITLE * width && all.y0 >= TITLE * height) return [group];
     return (frame(runs) && !passes(all) ? nothing(away) || title(runs, away) : title(runs, all)) ? [group] : [];
   }));
 }
@@ -430,16 +457,21 @@ export type ReviewPlan = {
 
 /** What a sheet asks and what it sets aside: every group the reading leaves open is in one of the two, once. */
 export function reviewPlan({ model, reading }: ReviewedSheet): ReviewPlan {
-  const open = openGroups({ model, reading }), small = smallPens({ model, reading }, open);
-  if (open.length + small.length === 0) return { questions: [], aside: [], strokes: new Map() };
-  const wanted = new Set(open), evidence = evidenceOf(model, reading, wanted), filtered = candidateFilterReasons(model, reading, wanted);
+  const open = openGroups({ model, reading }), few = smallPens({ model, reading }, open), dismissed = reading.mode === "raster" ? [] : dismissedGroups(model, reading.groups);
+  if (open.length + few.length + dismissed.length === 0) return { questions: [], aside: [], strokes: new Map() };
+  const wide = widePens(model), slight = few.filter((group) => wide.has(group)), wanted = new Set([...open, ...slight]);
+  const evidence = evidenceOf(model, reading, wanted), filtered = candidateFilterReasons(model, reading, wanted);
   // A class a rule spreads (same colour, band) never tells a sheet apart: it may come from a member's own answer.
-  const sheet = { black: !reading.groups.some((group, id) => !group.grey && !model.groups[id].hidden && (wanted.has(id) || isMeasuredNetwork(group))),
+  const opened = new Set(open), sheet = { black: !reading.groups.some((group, id) => !group.grey && !model.groups[id].hidden && (opened.has(id) || isMeasuredNetwork(group))),
     named: reading.groups.some((group) => group.layerName !== null && group.source !== "rule" && isMeasuredNetwork(group)) };
-  const pens = open.map((group) => readPen(reading, group, evidence.get(group)!, filtered[group], sheet));
-  const idOf = (pen: Pen) => model.groups[pen.group].id, ink = (pen: Pen) => model.groups[pen.group].visibleLength_pt;
-  const convention = (pen: Pen) => conventionOf(reading.groups[pen.group]);
+  const read = (group: number) => readPen(reading, group, evidence.get(group)!, filtered[group], sheet);
+  const convention = ({ group }: Pick<Pen, "group">) => conventionOf(reading.groups[group]);
+  const idOf = (pen: Pen) => model.groups[pen.group].id, ink = (pen: Pen) => model.groups[pen.group].visibleLength_pt, runs = (pen: Pen) => pen.evidence.runs.length;
   const total = (list: readonly Pen[], of: (pen: Pen) => number) => list.reduce((sum, pen) => sum + of(pen), 0);
+  // Drawn too little to be asked, but as wide lines: a pipe changes size along its way, so the runs of its widths add up.
+  const widths = Map.groupBy(slight.map(read).filter(({ aside }) => aside === null), (pen) => colourOf(convention(pen)));
+  const widened = [...widths.values()].filter((list) => total(list, runs) >= WIDE_RUNS).flat(), onlyWide = new Set(widened.map(({ group }) => group));
+  const usual = open.map(read), pens = [...usual, ...widened];
   // Two pens of one convention whose evidence names two networks are two questions.
   const asked = new Map<string, Pen[]>();
   for (const pen of pens) {
@@ -447,30 +479,42 @@ export function reviewPlan({ model, reading }: ReviewedSheet): ReviewPlan {
     const key = `${convention(pen)}§${pen.evidence.labelled ? pen.proposal?.network ?? "" : ""}`;
     asked.set(key, [...(asked.get(key) ?? []), pen]);
   }
-  const around = aroundPlan(model, pens.filter((pen) => pen.aside === null && !pen.signed));
-  const least = TAIL_SHARE * total(pens, (pen) => (pen.aside === null ? pen.probable : 0));
-  const set = (pen: Pen, reason: string): ReviewAside => ({ id: idOf(pen), convention: convention(pen), reason, length_pt: ink(pen), answerable: !readByLabels(reading, pen) });
+  const least = TAIL_SHARE * total(usual, (pen) => (pen.aside === null ? pen.probable : 0));
+  // The two colours of a layer (layer-tints.ts) are worth asking when the layer is.
+  const halves = Map.groupBy(pens.filter(({ group, aside }) => aside === null && model.groups[group].tint), ({ group }) => model.groups[group].layer);
+  const worth = (list: readonly Pen[]) => total([...new Set(list.flatMap((pen) => (model.groups[pen.group].tint && halves.get(model.groups[pen.group].layer)) || [pen]))], (pen) => pen.probable);
+  // A pen that carries a label stays a question, however little it draws.
+  const tail = new Set([...asked.values()].filter((list) => worth(list) < least && !list.some(({ evidence: { spoken } }) => spoken)));
+  const little = new Set([...onlyWide, ...[...tail].flat().map(({ group }) => group)]);
+  // The colour of the pipes the plan reads is more than a logo's.
+  const drawsRead = (group: number) => reading.groups.some((other, id) => id !== group && isMeasuredNetwork(other) && other.colors.some((color) => reading.groups[group].colors.includes(color)));
+  const colourOnly = ({ group, proposal }: Pen) => little.has(group) && !drawsRead(group) && (proposal?.evidence ?? []).every(({ kind }) => kind === "tint" || kind === "same");
+  const around = aroundPlan(model, pens.filter((pen) => pen.aside === null && (!pen.signed || colourOnly(pen))), little);
+  const set = (pen: Pen, reason: string): ReviewAside => ({ id: idOf(pen), convention: convention(pen), reason, length_pt: ink(pen), answerable: !readByLabels(reading, pen),
+    ...(pen.existing && { existing: pen.existing }) });
   const questions: ReviewQuestion[] = [], aside = pens.flatMap((pen) => (pen.aside === null ? [] : [set(pen, pen.aside)]));
   for (const list of asked.values()) {
     list.sort((left, right) => ink(right) - ink(left));
-    const probable_pt = total(list, (pen) => pen.probable);
-    // A pen that carries a label stays a question, however little it draws.
-    if (probable_pt < least && !list.some((pen) => pen.evidence.spoken)) {
+    const probable_pt = total(list, (pen) => pen.probable), { group: longest } = list[0];
+    // A pen printed as wide lines stays a question too.
+    if (tail.has(list) && !onlyWide.has(longest) && !list.some((pen) => wide.has(pen.group) && runs(pen) >= WIDE_RUNS)) {
       aside.push(...list.map((pen) => set(pen, ASIDE_REASONS.tail)));
       continue;
     }
+    // The sign of labels that disagree names no network: a wide pen that carries them joins no other width.
+    const torn = list.some(({ evidence: { labelled, named, led, written } }) => labelled && named.length + led.length + written.length > 0 && !agreed([...named, ...led, ...written]));
     const proposals = list.flatMap((pen) => (pen.proposal ? [pen.proposal] : [])), network = agreed(proposals.flatMap((proposal) => proposal.network ?? []));
     questions.push({
-      ids: list.map(idOf), convention: convention(list[0]), length_pt: total(list, ink), probable_pt,
+      ids: list.map(idOf), convention: onlyWide.has(longest) && !torn ? convention(list[0]).replace(PEN, WIDE_PEN) : convention(list[0]), length_pt: total(list, ink), probable_pt,
       print: list.every((pen) => around.has(pen.group)) ? list.map((pen) => printOf(model, pen.group)).join(";") : null,
       proposal: proposals.length > 0 ? { network, evidence: allSigns(proposals.flatMap((proposal) => proposal.evidence)),
         choices: [...new Set([...(network ? [network] : []), ...proposals.flatMap((proposal) => proposal.choices)])].slice(0, CHOICES) } : null,
       shared: list.some((pen) => reading.groups[pen.group].candidates.length > 0),
     });
   }
-  for (const group of small) {
+  for (const [groups, reason] of [[few.filter((group) => !onlyWide.has(group)), ASIDE_REASONS.small], [dismissed, ASIDE_REASONS.model]] as const) for (const group of groups) {
     const { id, visibleLength_pt } = model.groups[group];
-    aside.push({ id, convention: conventionOf(reading.groups[group]), reason: ASIDE_REASONS.small, length_pt: visibleLength_pt, answerable: !readByLabels(reading, { group }) });
+    aside.push({ id, convention: convention({ group }), reason, length_pt: visibleLength_pt, answerable: !readByLabels(reading, { group }) });
   }
   questions.sort((left, right) => right.probable_pt - left.probable_pt);
   aside.sort((left, right) => right.length_pt - left.length_pt);
@@ -508,45 +552,71 @@ function draw(sheets: Sheets, page: number, ids: readonly string[]) {
   else sheets.push({ page, ids: [...ids] });
 }
 
-const asideKey = ({ convention, reason, answerable }: Pick<ReviewAside, "convention" | "reason" | "answerable">) => `${convention}§${reason}§${answerable}`;
+const asideKey = ({ convention, reason, answerable, existing }: Pick<ReviewAside, "convention" | "reason" | "answerable" | "existing">) => `${convention}§${reason}§${answerable}§${existing ?? ""}`;
+
+/** What a sheet asks and sets aside; `pens`: the colours of its groups, by id. */
+type AskedSheet = { page: number; questions: readonly ReviewQuestion[]; aside: readonly ReviewAside[]; pens?: ReadonlyArray<{ id: string; colors: readonly string[] }> };
+
+/** A layer that one sheet draws in two colours (layer-tints.ts) is asked by its colour where another sheet draws it in that one alone. */
+function withTints(sheets: readonly AskedSheet[]): readonly AskedSheet[] {
+  const halves = [...new Set(sheets.flatMap(({ questions, aside }) => [...questions, ...aside].map(({ convention }) => convention)))]
+    .flatMap((convention) => { const [, layer, color] = /^(calque:.*) (#[0-9a-f]{6})$/.exec(convention) ?? []; return layer ? [{ convention, layer, color }] : []; });
+  if (halves.length === 0) return sheets;
+  return sheets.map((sheet) => {
+    const inks = new Map(sheet.pens?.map(({ id, colors }) => [id, colors.filter(isPen)]));
+    const named = <One extends { convention: string }>(one: One, ids: readonly string[]): One => {
+      const own = ids.flatMap((id) => inks.get(id) ?? []);
+      const same = halves.filter(({ layer, color }) => layer === one.convention && own.length > 0 && own.every((ink) => !areFrankColors(ink, color)));
+      return same.length === 1 ? { ...one, convention: same[0].convention } : one;
+    };
+    return { ...sheet, questions: sheet.questions.map((one) => named(one, one.ids)), aside: sheet.aside.map((one) => named(one, [one.id])) };
+  });
+}
 
 /**
  * One question for all the sheets of a file that draw one convention: the same pen, or the same layer. Two sheets whose
  * evidence proves different networks stay two questions: a pen may change its meaning from a sheet to another. A sheet
  * that draws too little of a pen to ask it still takes the answer given on the others. What draws the very same strokes
  * on several sheets, around the plan and without a sign of a pipe, is the title block's: it is set aside.
+ * The widths asked only because they are printed wide are one question, colour by colour. A width a sheet asks alone keeps
+ * its own, and so do those that labels name, were it one label, but with the widths they name alike: the same red may be hot
+ * water and a fire wall.
  */
-export function officeQuestions(sheets: ReadonlyArray<{ page: number; questions: readonly ReviewQuestion[]; aside: readonly ReviewAside[] }>): {
-  questions: OfficeQuestion[]; aside: OfficeAside[];
-} {
-  const questions: OfficeQuestion[] = [], aside = new Map<string, OfficeAside>(), drawn = new Map<string, number>();
-  const setAside = (page: number, ids: readonly string[], { convention, reason, length_pt, answerable }: Omit<ReviewAside, "id">) => {
-    const key = asideKey({ convention, reason, answerable }), known = aside.get(key);
-    if (known) known.length_pt += length_pt;
-    else aside.set(key, { convention, reason, length_pt, answerable, sheets: [] });
+export function officeQuestions(given: readonly AskedSheet[]): { questions: OfficeQuestion[]; aside: OfficeAside[] } {
+  const sheets = withTints(given);
+  const questions: OfficeQuestion[] = [], alone = new Set<OfficeQuestion>(), aside = new Map<string, OfficeAside>(), drawn = new Map<string, number>();
+  const setAside = (page: number, ids: readonly string[], pen: Omit<ReviewAside, "id">) => {
+    const key = asideKey(pen), known = aside.get(key);
+    if (known) known.length_pt += pen.length_pt;
+    else aside.set(key, { ...pen, sheets: [] });
     draw(aside.get(key)!.sheets, page, ids);
   };
-  for (const { convention, print } of sheets.flatMap((sheet) => sheet.questions)) if (print) drawn.set(`${convention}§${print}`, (drawn.get(`${convention}§${print}`) ?? 0) + 1);
-  for (const { page, questions: own } of sheets) for (const { ids, print, proposal, ...question } of own) {
-    if ((drawn.get(`${question.convention}§${print}`) ?? 0) >= SAME_DRAWING_SHEETS) {
-      setAside(page, ids, { convention: question.convention, reason: ASIDE_REASONS.title, length_pt: question.length_pt, answerable: true });
-      continue;
-    }
-    const proven = proposal?.network ?? null, evidence = (proposal?.evidence ?? []).map((sign) => ({ ...sign, pages: [page] }));
-    const same = questions.find((other) => other.convention === question.convention
-      && (proven === null || !other.proposal?.network || networksJoin(proven, other.proposal.network)));
-    if (!same) {
-      questions.push({ ...question, proposal: proposal && { ...proposal, evidence }, framed: 0, sheets: [{ page, ids: [...ids] }] });
-      continue;
-    }
-    draw(same.sheets, page, ids);
+  const join = (same: OfficeQuestion, { sheets: on, proposal, ...question }: OfficeQuestion) => {
+    for (const { page, ids } of on) draw(same.sheets, page, ids);
     same.length_pt += question.length_pt;
     same.probable_pt += question.probable_pt;
     same.shared ||= question.shared;
-    if (!proposal) continue;
-    const before = same.proposal ?? { network: null, evidence: [], choices: [] }, network = before.network ?? proven;
-    same.proposal = { network, evidence: allSigns([...before.evidence, ...evidence]),
+    if (!proposal) return;
+    const before = same.proposal ?? { network: null, evidence: [], choices: [] }, network = before.network ?? proposal.network;
+    same.proposal = { network, evidence: allSigns([...before.evidence, ...proposal.evidence]),
       choices: [...new Set([...(network ? [network] : []), ...before.choices, ...proposal.choices])].slice(0, CHOICES) };
+  };
+  const printed = ({ convention, print }: ReviewQuestion) => `${convention.replace(WIDE_PEN, PEN)}§${print}`;
+  for (const question of sheets.flatMap((sheet) => sheet.questions)) if (question.print) drawn.set(printed(question), (drawn.get(printed(question)) ?? 0) + 1);
+  // A pen printed wide that another sheet draws in its plan is no title block's.
+  const inPlan = new Set(sheets.flatMap((sheet) => sheet.questions.flatMap(({ convention, print }) => (print ? [] : [convention.replace(WIDE_PEN, PEN)]))));
+  for (const { page, questions: own } of sheets) for (const asked of own) {
+    const { ids, print, proposal, ...rest } = asked, convention = rest.convention.replace(WIDE_PEN, PEN), proven = proposal?.network ?? null;
+    if (print && !(rest.convention !== convention && inPlan.has(convention)) && drawn.get(printed(asked))! >= SAME_DRAWING_SHEETS) {
+      setAside(page, ids, { convention, reason: ASIDE_REASONS.title, length_pt: rest.length_pt, answerable: true });
+      continue;
+    }
+    const question: OfficeQuestion = { ...rest, convention, framed: 0, sheets: [{ page, ids: [...ids] }],
+      proposal: proposal && { ...proposal, evidence: proposal.evidence.map((sign) => ({ ...sign, pages: [page] })) } };
+    const same = questions.find((other) => other.convention === convention && (proven === null || !other.proposal?.network || networksJoin(proven, other.proposal.network)));
+    if (same) join(same, question);
+    else questions.push(question);
+    if (rest.convention === convention) alone.add(same ?? question);
   }
   for (const { page, aside: own } of sheets) for (const { id, ...pen } of own) {
     const asked = pen.reason === ASIDE_REASONS.tail || (pen.reason === ASIDE_REASONS.small && pen.answerable) ? questions.filter(({ convention }) => convention === pen.convention) : [];
@@ -556,6 +626,18 @@ export function officeQuestions(sheets: ReadonlyArray<{ page: number; questions:
     }
     draw(asked[0].sheets, page, [id]);
     asked[0].length_pt += pen.length_pt;
+  }
+  const named = ({ proposal }: OfficeQuestion) => {
+    const networks = proposal?.evidence.flatMap(({ kind, network }) => ((kind === "labels" || kind === "few") && network ? [network] : [])) ?? [];
+    return networks.length > 0 ? [...new Set(networks)] : [proposal?.network ?? ""];
+  };
+  // A width whose labels change from a sheet to another says nothing of the next width.
+  const single = questions.filter((question) => !alone.has(question) && named(question).length === 1);
+  for (const [first, ...others] of Map.groupBy(single, (question) => `${colourOf(question.convention)}§${named(question)[0]}`).values()) {
+    for (const other of others) {
+      join(first, other);
+      questions.splice(questions.indexOf(other), 1);
+    }
   }
   for (const question of questions) {
     question.sheets.sort((left, right) => left.page - right.page);
@@ -574,7 +656,7 @@ export function signSentences(signs: readonly OfficeSign[]): Array<{ text: strin
     .sort((left, right) => rank(left) - rank(right) || right.count - left.count);
   return [...Map.groupBy(sorted, ({ kind, network }) => `${kind} ${kind === "labels" || kind === "few" ? network : network !== null}`).values()].slice(0, SENTENCES).map((alike) => {
     const [{ kind, count }] = alike, network = alike[0].network && AND.format(alike.flatMap((sign) => sign.network ?? []).sort(byTrade));
-    const text = kind === "labels" || kind === "few" ? `${count} étiquette${count > 1 ? "s" : ""} ${network ?? "de tuyau"}${kind === "few" ? ", à vérifier" : " le long de ces traits"}`
+    const text = kind === "status" ? `${network === null ? "Le plan" : signs.some((sign) => sign.kind === "legend") ? "La légende" : "Le nom du calque"} ne dit pas clairement si ce réseau est à poser` : kind === "labels" || kind === "few" ? `${count} étiquette${count > 1 ? "s" : ""} ${network ?? "de tuyau"}${kind === "few" ? ", à vérifier" : " le long de ces traits"}`
       : kind === "layer" ? network ? `Le nom du calque dit ${network}` : "Le nom du calque parle de tuyaux"
       : kind === "legend" ? `Même couleur que ${network} dans la légende`
       : kind === "tint" ? `Couleur proche de celle de ${network} dans la légende` : `Même couleur que des traits ${network} déjà reconnus`;

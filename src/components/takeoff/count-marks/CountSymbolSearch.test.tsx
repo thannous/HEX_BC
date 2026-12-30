@@ -161,7 +161,7 @@ describe("the search by example's rectangle", () => {
     render(<Screen pageFrame={drawn} />);
 
     await user.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
-    const rectangle = screen.getByRole("group", { name: "Rectangle de l’exemple" });
+    const rectangle = screen.getByRole("group", { name: "Rectangle de l'exemple" });
     sheetBox(rectangle, drawn);
     fireEvent.pointerDown(rectangle, { button: 0, isPrimary: true, pointerId: 1, clientX: 90, clientY: 45 });
     fireEvent.pointerUp(rectangle, { button: 0, isPrimary: true, pointerId: 1, clientX: 135, clientY: 90 });
@@ -179,12 +179,12 @@ describe("the search by example's rectangle", () => {
     expect(toggle).toHaveFocus();
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(controls).not.toBeVisible();
-    expect(screen.queryByRole("button", { name: "Changer d’exemple" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Changer d'exemple" })).not.toBeInTheDocument();
 
     await user.keyboard("{Enter}");
     expect(toggle).toHaveFocus();
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: "Changer d’exemple" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Changer d'exemple" })).toBeVisible();
     expect(screen.getByRole("radio", { name: "Symbole" })).toBe(equipment);
     expect(equipment).toBeChecked();
   });
@@ -197,19 +197,19 @@ describe("the search by example's rectangle", () => {
     const { rerender } = render(<Screen pageFrame={drawn} />);
     const start = await screen.findByRole("button", { name: "Encadrer le symbole" });
     fireEvent.click(start);
-    expect(screen.getByRole("group", { name: "Rectangle de l’exemple" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Rectangle de l'exemple" })).toBeInTheDocument();
 
     // Fitted again to the room the panels leave: the same page, drawn again at another scale.
     const redrawing = frame({ scale: 0.9, painted: false });
     rerender(<Screen pageFrame={redrawing} />);
-    const rectangle = screen.getByRole("group", { name: "Rectangle de l’exemple" });
+    const rectangle = screen.getByRole("group", { name: "Rectangle de l'exemple" });
     sheetBox(rectangle, redrawing);
     fireEvent.pointerDown(rectangle, { button: 0, isPrimary: true, pointerId: 1, clientX: 90, clientY: 45 });
     rerender(<Screen pageFrame={frame({ scale: 0.9 })} />);
-    fireEvent.pointerUp(screen.getByRole("group", { name: "Rectangle de l’exemple" }), { button: 0, isPrimary: true, pointerId: 1, clientX: 135, clientY: 90 });
+    fireEvent.pointerUp(screen.getByRole("group", { name: "Rectangle de l'exemple" }), { button: 0, isPrimary: true, pointerId: 1, clientX: 135, clientY: 90 });
 
-    expect(screen.queryByRole("group", { name: "Rectangle de l’exemple" })).not.toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Changer d’exemple" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Rectangle de l'exemple" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Changer d'exemple" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Exclure une zone de légende" })).toBeInTheDocument();
   });
 
@@ -222,7 +222,7 @@ describe("the search by example's rectangle", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
     expect(panel).toBeVisible();
     expect(within(panel).getByText("Tracez un rectangle serré autour du symbole sur la feuille.")).toHaveAttribute("role", "status");
-    fireEvent.keyDown(screen.getByRole("group", { name: "Rectangle de l’exemple" }), { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("group", { name: "Rectangle de l'exemple" }), { key: "Escape" });
     expect(within(panel).queryByText("Tracez un rectangle serré autour du symbole sur la feuille.")).not.toBeInTheDocument();
   });
 
@@ -254,7 +254,7 @@ describe("the search by example's rectangle", () => {
     // meanwhile: ending the hold is the member's later gesture, made in the marks' task (Escape, the rectangle drawn, a
     // mark placed), whose outcome shows only there; « Poste » pressed while both showed hid nothing. « Poste » folds.
     // Opening « Poste » then folds them.
-    fireEvent.keyDown(screen.getByRole("group", { name: "Rectangle de l’exemple" }), { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("group", { name: "Rectangle de l'exemple" }), { key: "Escape" });
     expect(panel).toBeVisible();
     expect(poste).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(poste);
@@ -268,17 +268,17 @@ describe("the search by example's rectangle", () => {
     const drawing = (answerId: string) => ({ answerId, canvas: createRef<HTMLCanvasElement>() });
     const { rerender } = render(<Screen pageFrame={frame({ drawing: drawing(ANSWER) })} />);
     fireEvent.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
-    expect(screen.getByRole("group", { name: "Rectangle de l’exemple" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Rectangle de l'exemple" })).toBeInTheDocument();
     act(() => rerender(<Screen pageFrame={frame({ drawing: drawing("a0000000-0000-4000-8000-000000000002"), painted: false })} />));
-    expect(screen.queryByRole("group", { name: "Rectangle de l’exemple" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Rectangle de l'exemple" })).not.toBeInTheDocument();
   });
 
   it("leaves the plan when the sheet shown is another page", async () => {
     const { rerender } = render(<Screen pageFrame={frame()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
-    expect(screen.getByRole("group", { name: "Rectangle de l’exemple" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Rectangle de l'exemple" })).toBeInTheDocument();
     act(() => rerender(<Screen pageFrame={frame({ page: 7, painted: false })} />));
-    expect(screen.queryByRole("group", { name: "Rectangle de l’exemple" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Rectangle de l'exemple" })).not.toBeInTheDocument();
   });
 });
 

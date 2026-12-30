@@ -31,8 +31,8 @@ export function useEntryReconciliation(projectId: string, screen: string, addres
         await onRead(target.id, line, scoped?.canReview ?? full.canReview);
         if (!completion.ownScreen()) return;
         if (!line) { update({ ...target, state: "absent" }); continue; }
-        const entries = [ ...(full.line.entry ? [`Toute l’affaire · ${formatEntryQuantity(full.line.entry.quantity, full.line.entry.unit)}`] : []),
-          ...full.line.readings.flatMap(r => r.entry ? [`${r.planName} · ${formatEntryQuantity(r.entry.quantity, r.entry.unit)}`] : []) ];
+        const entries = [ ...(full.line.entry ? [`Toute l'affaire - ${formatEntryQuantity(full.line.entry.quantity, full.line.entry.unit)}`] : []),
+          ...full.line.readings.flatMap(r => r.entry ? [`${r.planName} - ${formatEntryQuantity(r.entry.quantity, r.entry.unit)}`] : []) ];
         update({ ...target, state: "read", facts: entries.join(" / ") || "Aucune saisie" });
       } catch (error) {
         if (!completion.ownScreen() || onRefused(error)) return;

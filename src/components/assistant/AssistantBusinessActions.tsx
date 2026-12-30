@@ -36,7 +36,7 @@ export type BusinessActionsHandle = {
 };
 
 const moved = { erreur: changedPage };
-const unavailable = { erreur: "La demande n’a pas abouti. Vérifiez la page, les droits et la version avant de réessayer." };
+const unavailable = { erreur: "La demande n'a pas abouti. Vérifiez la page, les droits et la version avant de réessayer." };
 
 function snapshot(screen: Screen) {
   const { round, review, scope } = screen;
@@ -110,7 +110,7 @@ export function AssistantBusinessActions({ handle, owner, screen, webMcp }: {
     refuse?: (text: string) => void, fromAgent = confirmed?.fromAgent ?? false): Promise<BusinessReceipt> {
     if (caller.aborted) return moved;
     if (ticket.current || proposed.current !== (confirmed ?? null)) {
-      const erreur = "Terminez ou annulez la demande précédente avant d’en préparer une autre.";
+      const erreur = "Terminez ou annulez la demande précédente avant d'en préparer une autre.";
       refuse?.(erreur);
       return { erreur };
     }
@@ -136,7 +136,7 @@ export function AssistantBusinessActions({ handle, owner, screen, webMcp }: {
       }
       return result;
     };
-    setNotice({ busy: true, text: "Vérification de l’affaire et des droits…" });
+    setNotice({ busy: true, text: "Vérification de l'affaire et des droits…" });
     try {
       if (!originCurrent() || (confirmed && Date.now() >= confirmed.expires)) return message(moved);
       if (modalDialogOpen() || live.current.blocked) return message({ erreur: occupied });
@@ -152,7 +152,7 @@ export function AssistantBusinessActions({ handle, owner, screen, webMcp }: {
       const navigate = command.action !== "lire_total_devis" && from !== path;
       if (navigate && !confirmed) {
         const pending = { fromAgent, current: originCurrent, target, scope, command, expires: Date.now() + 180_000 };
-        return message({ etat: "destination_a_confirmer", message: businessActions[command.action] + " · " + targetName(target) }, pending);
+        return message({ etat: "destination_a_confirmer", message: businessActions[command.action] + " - " + targetName(target) }, pending);
       }
       if (navigate) {
         if (memberIsTyping() || modalDialogOpen() || live.current.blocked) return message({ erreur: occupied });

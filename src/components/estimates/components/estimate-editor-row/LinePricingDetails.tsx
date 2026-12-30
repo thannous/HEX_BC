@@ -49,7 +49,7 @@ export function LinePricingDetails({ item, isV3, split, disabled, save }: {
           onValueCommit={value => save({ h_mo_majoration: value })} />
       </label>
       {hideWorkshop && <div className="text-xs tabular-nums">
-        Atelier · {hours.toLocaleString("fr-FR", { maximumFractionDigits: 6 })} {isV3 ? "h/u" : "h"} · K {(labor.k_mo_atelier ?? 1).toLocaleString("fr-FR", { maximumFractionDigits: 6 })}
+        Atelier - {hours.toLocaleString("fr-FR", { maximumFractionDigits: 6 })} {isV3 ? "h/u" : "h"} - K {(labor.k_mo_atelier ?? 1).toLocaleString("fr-FR", { maximumFractionDigits: 6 })}
       </div>}
       {control && control.view !== "detailed" && <Button type="button" variant="link" size="xs" className="justify-start"
         onClick={() => control.select("detailed")}>Passer en vue détaillée</Button>}

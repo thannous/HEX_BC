@@ -1,22 +1,24 @@
 import {
-  applyCorrespondences, applyDecisions, classifyByKeywords, detectionShare, groupsToReview, type DecisionsAnswer, type GroupClass,
+  applyCorrespondences, applyDecisions, classifyByKeywords, detectionShare, groupsToReview, isMarked, openToProposal, type DecisionsAnswer, type GroupClass,
 } from "@/lib/takeoff/vectors/classify";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { type SegmentGrid, boxContains } from "@/lib/takeoff/vectors/geometry";
+import { groupsNearLabels, groupsUnderLabel } from "@/lib/takeoff/vectors/labelled-lines";
 import { mergeTextLines, readMergedLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
-import { LEGEND_RULE_VERSION, readLegend, type PageLegend } from "@/lib/takeoff/vectors/legend";
-import { classifyByLabels, measureNetworks, type NetworkMeasure } from "@/lib/takeoff/vectors/measure";
+import { LEGEND_RULE_VERSION, networksJoin, readLegend, type PageLegend } from "@/lib/takeoff/vectors/legend";
+import { classifyByLabels, measureNetworks, type NetworkMeasure, type ReviewExtent } from "@/lib/takeoff/vectors/measure";
 import { namePageCodes } from "@/lib/takeoff/vectors/page-codes";
 import { isRasterExtraction, isScannedPage } from "@/lib/takeoff/vectors/page-images";
-import { buildPageModel, pageStrokes, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
+import { answersByGroup, buildPageModel, pageStrokes, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import { readPageScale, scaleProvenByPipes, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { ZoneSheet } from "../sheet-zones";
-import { DETAIL_TITLE, measureAtLocalScales, reviewedScaleZones, withoutOmittedViews } from "@/lib/takeoff/vectors/scale-regions";
+import type { NetworkCode } from "../trade-keys";
+import { DETAIL_TITLE, measureAtLocalScales, reviewedScaleZones, withoutOmittedViews, type SecondMeasure } from "@/lib/takeoff/vectors/scale-regions";
 import { readTubes } from "@/lib/takeoff/vectors/tubes/read-tubes";
 import { readRisers, type Riser } from "@/lib/takeoff/vectors/tubes/risers";
 import { provePageScale, proveScale } from "@/lib/takeoff/vectors/tubes/scale-proof";
-import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
+import { saysNotToLay, statusOfText, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // The vector reading of one page (TI-662 steps 1 to 4):
 // extraction → groups → scale → legend, keyword and label-vote classes, then
@@ -82,10 +84,28 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // name on a slope or a curve (pipe-names.ts). A wide line printed as two triangles is one pipe on its axis (pipe-outlines.ts).
 // Radiators drawn as repeated boxes (repeated-boxes.ts), the cross of a trap, an arrow head in two halves (riser-arrows.ts)
 // and the filled-in forms of manholes (label-frames.ts) are no pipe. Two pipes side by side stay two (side-by-side.ts).
-export const VECTOR_READING_VERSION = 41;
+// 42: what is there already is no longer counted as new. The grey another layer proves to be the background waits for review
+// (measure rule 31). A layer or a legend row that says « existant », « à déposer », « hors lot »… (legend rule 10,
+// pipe-status.ts) is set aside whatever its labels or a model say of it, and only a member counts it; where the words may
+// speak of the place (« EU bâtiment existant »), the member is asked.
+// 43: what the page asks is stored otherwise (review-questions.ts): a colour printed as wide filled lines is a question however
+// little it draws, and a pen a model said to be no pipe is told, and holds the lengths of its page as a member's word does
+// (classify.ts dismissedGroups). The classes and the lengths are those of 42.
+// 44: what may not be the pipe it is counted as waits for review, one line for each network, sub-network and reason (measure
+// rule 32): the surfaces as wide as a duct, the second colour of the hot water beside the first, the small strokes away from
+// the pipes.
+// 45: « neuf » on a layer of the heating or of the plumbing is new work, no fresh air, and « reprise », « rejet » or « soufflage »
+// beside a word that only speaks of pipes name no duct (vocabulary.ts airNetworkOfLayerSegments). The ways offices shorten « existant », « déposé » or
+// « hors lot » are read on a layer and in a legend (pipe-status.ts, legend rule 11): set aside where they can mean nothing else
+// (« EXI »), asked about where they can (« DEP », « EX »), as the row « Branchement existant » of a legend is.
+// 46: on a plan of sewers drawn at their true width, a label written in the ink of its pipe speaks of that ink first, and clay and
+// concrete have the widths of their makers (measure rule 33, tubes/).
+// Also in 46: a layer whose name tells no network and that draws in two frank colours is two groups, each with its own question,
+// unless the layer already has an answer (layer-tints.ts).
+export const VECTOR_READING_VERSION = 46;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
-export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
+export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "tint" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
   length_pt: number;
   bbox: [number, number, number, number] | null;
 } & GroupClass;
@@ -120,6 +140,8 @@ type ReadOptions = {
   correspondenceSource?: "document" | "user";
   /** Decisions answers by group id (classify.ts applyDecisions): only groups without class nor candidates take them. */
   decisions?: ReadonlyMap<string, DecisionsAnswer>;
+  /** What a look at the whole sheet proposes for the pens left open, by group id: lines of their own, and nothing else (withProposed). */
+  card?: ReadonlyMap<string, NetworkCode>;
   clock?: () => number;
 };
 
@@ -132,16 +154,18 @@ export function readVectorPage(extraction: VectorPageExtraction, options: ReadOp
  * Keep the model and the inputs that precede decisions. The index of its strokes
  * lives only for the reading, never across an asynchronous classifier call.
  */
-export function prepareVectorPage(extraction: VectorPageExtraction, options: ReadOptions = {}) {
-  const clock = options.clock ?? (() => performance.now());
+export function prepareVectorPage(extraction: VectorPageExtraction, given: ReadOptions = {}) {
+  const clock = given.clock ?? (() => performance.now());
   const startedAt = clock();
   // Large plans can have hundreds of thousands of strokes but only a
   // few eligible networks. Keep hand-picked measurements sparse.
-  const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000 });
+  const { correspondences, decisions: classified, card } = given, named = new Set([correspondences, classified, card].flatMap((answers) => [...answers?.keys() ?? []]));
+  const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000, named });
+  const options: ReadOptions = { ...given, correspondences: correspondences && answersByGroup(model, correspondences), decisions: classified && answersByGroup(model, classified), card: card && answersByGroup(model, card) };
   const index = pageStrokes(model);
   const context = pageContext(model, options, index), page = classifyPage(context, options);
   // Count both local passes before rounding, leaving the classifier's wait out.
-  const { reading, elapsedMs } = measurePage(page, options, index, clock, startedAt);
+  const { reading, elapsedMs, spoken } = measurePage(page, options, index, clock, startedAt);
   return {
     model, reading,
     withDecisions: (decisions: ReadonlyMap<string, DecisionsAnswer>) =>
@@ -156,6 +180,8 @@ export function prepareVectorPage(extraction: VectorPageExtraction, options: Rea
       return { model: withoutOmittedViews(model, options.sheet),
         reading: { mode: page.mode, legend: page.legend, groups: groupReadings(model, answeredClasses(drawn, kept)) } };
     },
+    /** The test a card's names are put to, so that a pen is only asked for what the reader would take (openToCard). */
+    openToCard: () => openToCard(page, answeredClasses(page, options), spoken, pageStrokes(model)).takes,
   };
 }
 
@@ -169,7 +195,7 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
     const { groups, networks } = measureDrawing(classifyPage(context, options), options, index);
     return { groups, networks };
   };
-  return { before: read(before), after: read(after) };
+  return { before: read(answersByGroup(model, before)), after: read(answersByGroup(model, after)) };
 }
 
 /** The risers of a page whose labels prove that its pipes are drawn at their true width (tubes/risers.ts); none elsewhere. */
@@ -201,6 +227,9 @@ function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOpti
   let tintHeldLabels: LabelBlock[] = [];
   if (mode === "colours" || labels.some((block) => block.label.unlistedFluid)) {
     ({ classes, labels, tintHeldLabels } = classifyByLabels(model, classes, labels, options.correspondences));
+  } else if (classes.some(isMarked)) {
+    // The size printed on a pipe its layer sets aside is not its neighbour's. The layers keep their classes.
+    ({ labels } = classifyByLabels(model, classes, labels, options.correspondences));
   }
   return { ...context, labels, tintHeldLabels, classes };
 }
@@ -217,7 +246,7 @@ function answeredClasses({ model, mode, classes }: ReturnType<typeof classifyPag
 
 function groupReadings(model: PageModel, classes: readonly GroupClass[]): VectorGroupReading[] {
   return model.groups.map((group, position) => ({
-    id: group.id, layer: group.layer, layerName: group.layerName, colors: group.colors, width: group.width, dash: group.dash,
+    id: group.id, layer: group.layer, layerName: group.layerName, ...(group.tint && { tint: group.tint }), colors: group.colors, width: group.width, dash: group.dash,
     paths: group.paths, segments: group.segments, closed: group.closed, nearWhite: group.nearWhite, grey: group.grey,
     length_pt: round(group.length_pt),
     bbox: Number.isFinite(group.bbox.x0) ? [round(group.bbox.x0), round(group.bbox.y0), round(group.bbox.x1), round(group.bbox.y1)] : null,
@@ -229,9 +258,12 @@ function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOpti
   const { model, mode, pageScale, legend, labels, tintHeldLabels } = page;
   const { extraction } = model;
   const classes = answeredClasses(page, options);
+  // The groups whose pipes the labels name, of any of its views: the first measure says them, a card leaves them alone.
+  const spoken = new Set<number>();
   // Keep the measurements derived from a contradicted calibration as proposals for review.
-  const local = mode === "raster" ? null : measureAtLocalScales({ sheet: options.sheet, model, classes,
-    get index() { return index(); }, scale: pageScale, legend, labels, tintHeldLabels });
+  const locally = (read: GroupClass[], again?: SecondMeasure) => measureAtLocalScales({ sheet: options.sheet, model, classes: read,
+    get index() { return index(); }, scale: pageScale, legend, labels, tintHeldLabels, again, spoken });
+  const local = mode === "raster" ? null : locally(classes);
   // A preparation can attest a ruler without identifying its view. Never apply it to a printed detail with an unresolved frame.
   const unboundedDetail = !local && pageScale.calibration?.multiple_scales &&
     (pageScale.cartouche === null || extraction.texts.some(text => DETAIL_TITLE.test(text.str)));
@@ -241,17 +273,69 @@ function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOpti
     ? { ...pageScale, status: "unverified", reason: "ambiguous_scale", denominator: null }
     : pageScale);
   const measurementDenominator = local || rasterZones || unboundedDetail ? null : scale.denominator ?? scale.calibration?.denominator ?? null;
-  const networks = mode === "raster" ? null : local?.networks ?? measureNetworks({
-    model, classes, legend, labels, tintHeldLabels, denominator: measurementDenominator, allStrokes: index,
+  const measure = (read: GroupClass[], proposed?: ReadonlySet<number>) => measureNetworks({
+    model, classes: read, legend, labels, tintHeldLabels, denominator: measurementDenominator, allStrokes: index, proposed, spoken,
   });
-  return { classes, local, scale, measurementDenominator, networks, groups: groupReadings(model, classes) };
+  let networks = mode === "raster" ? null : local?.networks ?? measure(classes);
+  if (networks && options.card?.size) {
+    // A card is an aid: its failure never costs the page its reading.
+    try {
+      networks = withProposed(page, classes, options.card, spoken, index, networks,
+        (read, proposed) => (local ? locally(read, { proposed, zones: local.scale.zones ?? [] })?.networks : measure(read, proposed)));
+    } catch (error) {
+      console.error("takeoff.vector.card_failed", { page: extraction.page, message: (error instanceof Error ? error.message : String(error)).slice(0, 500) });
+    }
+  }
+  return { classes, local, scale, measurementDenominator, networks, spoken, groups: groupReadings(model, classes) };
+}
+
+/**
+ * Whether a card may name a pen, by its index, for a network, and the labels that say so. A pen the plan speaks of is left as it is:
+ * one whose pipes the first measure read by their labels (`spoken`), or near a label that says its pipe is not to lay, though it
+ * names neither its network nor its size (« Conduite existante »).
+ */
+function openToCard({ model, mergedLines }: ReturnType<typeof classifyPage>, classes: readonly GroupClass[], spoken: ReadonlySet<number>, index: () => SegmentGrid) {
+  const isStatus = (text: string) => statusOfText(text) === "out";
+  const labels = readMergedLabelBlocks(mergedLines ?? [], { air: true, writings: true, alsoKeeps: isStatus });
+  let staying: ReadonlySet<number> | undefined;
+  const readStaying = () => groupsNearLabels(model, classes, labels.filter(({ label, text }) => (label.network === null ? isStatus(text) : saysNotToLay(text))), index());
+  return { labels, takes: (position: number, network: NetworkCode) => openToProposal(model, classes, position, network) && !spoken.has(position) && !(staying ??= readStaying()).has(position) };
+}
+
+/**
+ * The reading with what a card proposes. The page is measured once more with the pens the card names, and only what they draw by
+ * themselves is added, in runs and totals of its own (« proposed »): with or without a card, everything else of the page is the same.
+ * A pen under a complete label, of any ink, that gives it another network than the card is left as it is too.
+ */
+function withProposed(page: ReturnType<typeof classifyPage>, classes: readonly GroupClass[], card: ReadonlyMap<string, NetworkCode>,
+  spoken: ReadonlySet<number>, index: () => SegmentGrid, drawn: NetworkMeasure, again: (classes: GroupClass[], proposed: ReadonlySet<number>) => NetworkMeasure | undefined): NetworkMeasure {
+  const { model } = page, { labels, takes } = openToCard(page, classes, spoken, index);
+  const named = new Map(model.groups.flatMap(({ id }, position) => {
+    const network = card.get(id);
+    return network && takes(position, network) ? [[position, network] as const] : [];
+  }));
+  if (!named.size) return drawn;
+  const withNames = () => classes.map((entry, position): GroupClass => {
+    const network = named.get(position);
+    return network ? { class: network, source: "rule", confidence: null, candidates: [] } : entry;
+  });
+  const under = groupsUnderLabel(model, withNames(), index());
+  for (const block of labels) {
+    const { network, dn } = block.label;
+    if (network !== null && dn !== null) for (const position of under(block)) if (!networksJoin(network, named.get(position) ?? null)) named.delete(position);
+  }
+  if (!named.size) return drawn;
+  const read = again(withNames(), new Set(named.keys()));
+  const isProposed = ({ reviewExtent }: { reviewExtent?: ReviewExtent }) => reviewExtent === "proposed";
+  return !read ? drawn : { ...drawn, runs: [...drawn.runs, ...read.runs.filter(isProposed)], totals: [...drawn.totals, ...read.totals.filter(isProposed)
+    .map((total) => ({ ...total, proposedGroups: [...named].flatMap(([position, network]) => (network === total.network ? [model.groups[position].id] : [])) }))] };
 }
 
 function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentGrid,
   clock: () => number, startedAt: number, previousMs = 0) {
   const { model, mode, legend } = page;
   const { extraction } = model;
-  const { classes, local, scale, measurementDenominator, networks, groups } = measureDrawing(page, options, index);
+  const { classes, local, scale, measurementDenominator, networks, spoken, groups } = measureDrawing(page, options, index);
   // The walls of a page covered by images are in the images: none to fill between, even where its pipes are strokes.
   const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, isRasterExtraction(extraction) ? undefined : { model, classes, mergedLines: page.mergedLines });
   const reading: VectorPageReading = {
@@ -265,5 +349,5 @@ function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions
   };
   const elapsedMs = previousMs + (clock() - startedAt);
   reading.timings.reading_ms = Math.round(elapsedMs);
-  return { reading, elapsedMs };
+  return { reading, elapsedMs, spoken };
 }

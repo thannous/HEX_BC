@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { frenchDateOnly, isValidDateOnly } from "@/lib/date-only";
 import { costProof } from "@/lib/estimates/consultation/costs";
-import { offerCents, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
+import { offerCents, packMatches, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { displayUnit } from "@/lib/units/display";
@@ -76,7 +76,7 @@ function ComparisonRow({ batch, n, currency, editable, today, article, ready, ca
       </Button>
       {expanded && <div className="space-y-1 pl-6 text-xs text-muted-foreground">
         {l.details && <p className="break-words">{l.details}</p>}
-        <p>{applicable ? "Quantité du devis " + formatDecimalInput(l.estimate) + " " + l.unit + " · vérifiez les conditions de volume."
+        <p>{applicable ? "Quantité du devis " + formatDecimalInput(l.estimate) + " " + l.unit + " - vérifiez les conditions de volume."
           : "Rapprochement manuel requis pour ce besoin."}</p>
       </div>}
     </th>
@@ -86,8 +86,8 @@ function ComparisonRow({ batch, n, currency, editable, today, article, ready, ca
     </td>
     {batch.recipients.map((r, i) => {
       const a = r.articles[n], cents = offerCents(a.price);
-      const changed = (r.kind ?? "supply") !== "supply" || a.unitOnly || l.provisional || !!a.ref || a.title !== l.title || a.details !== l.details;
-      const evidence = [a.articleName, a.quoteRef, a.proof].filter(Boolean).join(" · ");
+      const changed = (r.kind ?? "supply") !== "supply" || a.unitOnly || !packMatches(l.quantity,a.pack) || l.provisional || !!a.ref || a.title !== l.title || a.details !== l.details;
+      const evidence = [a.articleName, a.quoteRef, a.proof].filter(Boolean).join(" - ");
       return <td key={r.supplier} className="space-y-1 break-words border-b border-l border-border px-4 py-2 text-right text-xs group-last:border-b-0">
         {a.excluded ? <span className="block py-2 text-muted-foreground">Non demandé</span> : <>
           <div className="relative ml-auto max-w-48">
@@ -102,15 +102,15 @@ function ComparisonRow({ batch, n, currency, editable, today, article, ready, ca
             </span>}
           </div>
           {a.price && !cents && <p className="text-danger">Prix invalide</p>}
-          {a.unitOnly && <p className="font-medium text-brand-blue">PU seul · quantité non transmise</p>}
+          {a.unitOnly && <p className="font-medium text-brand-blue">PU seul - quantité non transmise</p>}
           {evidence && (!a.price || expanded) && <p className="text-muted-foreground">{evidence}</p>}
           {expanded && <div className="space-y-2 pt-1">
             <label className="flex flex-wrap items-center justify-end gap-2">Délai
               <Input size="sm" className="max-w-48 px-2 text-right" aria-label={"Délai de " + l.title + " chez " + r.supplier}
                 disabled={!editable} value={a.delay ?? ""} onChange={e => article(i, n, { delay: e.target.value })} />
             </label>
-            {(r.date || r.reference) && <p>{[r.reference, frenchDateOnly(r.date)].filter(Boolean).join(" · ")}</p>}
-            {changed && <p>Caractéristiques à rapprocher · {a.title} {a.details} {a.ref}</p>}
+            {(r.date || r.reference) && <p>{[r.reference, frenchDateOnly(r.date)].filter(Boolean).join(" - ")}</p>}
+            {changed && <p>Caractéristiques à rapprocher - {a.title} {a.details} {a.ref}</p>}
           </div>}
           {!expanded && changed && cents && <p className="text-muted-foreground">Caractéristiques à vérifier</p>}
           {applicable && <Button type="button" size="sm" variant="outline"

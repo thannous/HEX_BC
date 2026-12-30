@@ -66,7 +66,7 @@ armyTest("CAT-C01 UI references persist and concurrent automatic allocations sta
   await expect(dialog.getByLabel("Référence", { exact: true })).toHaveValue("");
   await dialog.getByLabel("Désignation *", { exact: true }).fill(`${ui.army.runPrefix} Référence vide UI`);
   const automaticResponse = ui.browser.waitForResponse("**/api/products");
-  await dialog.getByRole("button", "Ajouter l’article", { exact: true }).click();
+  await dialog.getByRole("button", "Ajouter l'article", { exact: true }).click();
   const response = await automaticResponse;
   expect(response.status).toBe(201);
   const automatic = (await response.json<Envelope<{ item: Product }>>()).data.item;
@@ -74,7 +74,7 @@ armyTest("CAT-C01 UI references persist and concurrent automatic allocations sta
   expect(automatic.reference).toMatch(/^ART-\d{6,}$/);
   await expect(ui.screen.getByText(new RegExp(`Référence : ${automatic.reference}`))).toBeVisible();
   await ui.app.open(`/dashboard/products?product_id=${automatic.id}`);
-  const reopened = ui.screen.getByRole("dialog", "Modifier l’article");
+  const reopened = ui.screen.getByRole("dialog", "Modifier l'article");
   await expect(reopened.getByLabel("Référence", { exact: true })).toHaveValue(automatic.reference);
   await reopened.getByRole("button", "Fermer le formulaire").click();
   await ui.app.open("/dashboard/products");
@@ -83,7 +83,7 @@ armyTest("CAT-C01 UI references persist and concurrent automatic allocations sta
   await dialog.getByLabel("Référence", { exact: true }).fill(manualReference);
   await dialog.getByLabel("Désignation *", { exact: true }).fill(`${ui.army.runPrefix} Référence manuelle UI`);
   const manualResponse = ui.browser.waitForResponse("**/api/products");
-  await dialog.getByRole("button", "Ajouter l’article", { exact: true }).click();
+  await dialog.getByRole("button", "Ajouter l'article", { exact: true }).click();
   const manual = (await (await manualResponse).json<Envelope<{ item: Product }>>()).data.item;
   await retainFixture(ui.army, "product", manual.id, manual.designation);
   expect(manual.reference).toBe(manualReference);
@@ -143,7 +143,7 @@ armyTest("CAT-C02 targeted offer edit persists without changing another offer or
   phase = "closed";
   await dialog.getByRole("button", "Annuler", { exact: true }).click();
   await ui.screen.getByRole("link", "Ouvrir la fiche article", { exact: true }).click();
-  const productDialog = ui.screen.getByRole("dialog", "Modifier l’article");
+  const productDialog = ui.screen.getByRole("dialog", "Modifier l'article");
   await expect(productDialog.getByLabel("Référence", { exact: true })).toHaveValue(product.reference);
   await productDialog.getByRole("button", "Fermer le formulaire").click();
   await expect(productDialog).not.toBeVisible();
@@ -179,7 +179,7 @@ armyTest("CAT-C03 selected supplier survives navigation and later catalogue chan
   const row = ui.screen.getByTestId("estimate-line-row").filter({
     has: ui.screen.getByLabel(`Quantité pour ${line.title}`, { exact: true }),
   });
-  const change = row.getByRole("button", `Changer d’offre pour ${line.title}`, { exact: true });
+  const change = row.getByRole("button", `Changer d'offre pour ${line.title}`, { exact: true });
   await expect(change).toBeEnabled();
   const comparison = ui.browser.waitForResponse(`**/api/estimates/${versionId}/supplier-comparisons`);
   await change.click();

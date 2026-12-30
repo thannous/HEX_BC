@@ -90,7 +90,7 @@ export default async function OrderPrintPage({
         <PurchaseOrderDocument
           {...documentProps}
           template={template}
-          reference={draft ? `BROUILLON · ${order.reference}` : order.reference}
+          reference={draft ? `BROUILLON - ${order.reference}` : order.reference}
         />
       </OrderDocumentViewport>
     </div>

@@ -1,12 +1,17 @@
+import Decimal from "decimal.js";
 import { z } from "zod";
 import { isValidDateOnly } from "@/lib/date-only";
 import { SUPPORTED_ESTIMATE_CURRENCIES, type SupportedEstimateCurrency } from "@/lib/money";
 import { consultationLineParts, competitionNeedsType, type ConsultationLine } from "@/lib/material-requests/consultation-message";
+import { consultationMessageProblem, consultationTemplateRefusals, renderPreparedConsultation, type ConsultationTemplate } from "@/lib/material-requests/consultation-template";
 import { formatDecimalInput, parseAmountCents, parseQuantity } from "@/lib/numeric-input/parsers";
 
 import { type Need } from "./needs";
 
-const manualSchema = z.object({ key: z.string(), title: z.string(), unit: z.string(), lot: z.string(), quantity: z.number().positive() });
+const manualSchema = z.object({
+  key: z.string(), title: z.string(), unit: z.string(), lot: z.string(), quantity: z.number().positive(),
+  catalogue: z.object({ id: z.uuid(), reference: z.string().trim().min(1).max(255) }).optional(),
+});
 const lineSchema = z.object({
   marker: z.string().regex(/^A\d+$/).optional(), provisional: z.boolean().optional(),
   key: z.string(), basis: z.string(), title: z.string(), unit: z.string(), details: z.string(),
@@ -29,6 +34,7 @@ const recipientSchema = z.object({
   address: z.string().max(254).optional(), subject: z.string().max(240).optional(),
   greeting: z.string().max(160).optional(), closing: z.string().max(2000).optional(),
   requested: z.boolean().optional(), validUntil: z.string().optional(),
+  supplierId: z.uuid().optional(), transport: z.enum(["included","excluded"]).optional(),
   token: z.uuid().optional(), supplier: z.string(), deadline: z.string(), date: z.string(), reference: z.string(),
   kind: z.enum(["supply", "sizing", "service"]).optional(), intro: z.string().optional(),
   logo: z.string().max(140000).regex(/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/).optional(),
@@ -36,6 +42,8 @@ const recipientSchema = z.object({
   internalNote: z.string().max(INTERNAL_NOTE_LIMIT).optional(),
   quoteFiles: z.array(quoteFileSchema).max(20).optional(),
   articles: z.array(z.object({ family: z.string().optional(), ref: z.string().optional(), excluded: z.boolean().optional(),
+    retained: z.boolean().optional(), reusable: z.boolean().optional(), pack: z.number().positive().optional(),
+    publicPrice: z.string().max(30).optional(), discount: z.string().max(30).optional(),
     proof: z.string().max(200).optional(), articleName: z.string().max(240).optional(),
     quoteRef: z.string().max(120).optional(), sourceId: z.string().max(120).optional(),
     unitOnly: z.boolean().optional(), delay: z.string().optional(), title: z.string(), details: z.string(), price: z.string() })),
@@ -53,19 +61,36 @@ export const workspaceSchema = z.object({
 });
 export const workspaceInput = z.object({
   scope: z.string(), revision: z.uuid().nullable(), work: workspaceSchema,
-  supportsPrivateFields: z.literal(true).optional(),
+  supportsArticleLinks: z.literal(true).optional(), supportsPrivateFields: z.literal(true).optional(), supportsNetPrices: z.literal(true).optional(),
 }).strict();
 export type Workspace = z.infer<typeof workspaceSchema>;
+export function hasArticleLinks(work: Workspace) {
+  return work.manual.some(entry => !!entry.catalogue);
+}
 export function hasPrivateFields(work: Workspace) {
   return work.batches.some(b => b.recipients.some(r => r.internalNote || r.quoteFiles?.length));
+}
+export function hasNetPrices(work: Workspace) {
+  return work.batches.some(b => b.recipients.some(r => r.supplierId || r.transport ||
+    r.articles.some(a => a.retained !== undefined || a.reusable !== undefined || a.pack !== undefined ||
+      a.publicPrice !== undefined || a.discount !== undefined)));
 }
 export type Batch = z.infer<typeof batchSchema>;
 export type Recipient = z.infer<typeof recipientSchema>;
 type DraftLine = Batch["lines"][number];
 
+export function hasSupplierReply(recipient: Recipient) {
+  return !!recipient.quoteFiles?.length || recipient.articles.some(a => a.price.trim() || a.delay?.trim()) ||
+    !!(recipient.date || recipient.reference || recipient.conditions || recipient.validUntil);
+}
+
 export function manualNeed(entry: Workspace["manual"][number]): Need {
   return { ...entry, kind: "Hors catalogue", measured: null, estimate: null, proposed: entry.quantity,
     lines: [], measures: [], issue: "", state: "missing", details: "" };
+}
+
+export function packMatches(quantity: number, pack?: number) {
+  return pack == null || (pack > 0 && new Decimal(quantity).mod(pack).isZero());
 }
 
 export function quantityOf(text: string) {
@@ -88,7 +113,8 @@ export function matchesSupplySelection(mode: SupplySelection, state: Need["state
 export function basisOf(need: Need) {
   return JSON.stringify([need.key, need.lot, need.unit, need.title, need.proposed, need.issue,
     need.lines.map(l => [l.id, l.title, l.path, l.unit, l.quantity, l.kit, l.provisional, ...(l.dpgf ? ["dpgf"] : [])]),
-    need.measures.map(m => [m.id, m.title, m.path, m.unit, m.quantity, m.revision, m.provisional, m.plans, m.vertical])]);
+    need.measures.map(m => [m.id, m.title, m.path, m.unit, m.quantity, m.revision, m.provisional, m.plans, m.vertical]),
+    ...(need.catalogue ? [need.catalogue.id] : [])]);
 }
 
 export function decision(need: Need, choices: Workspace["choices"]) {
@@ -189,7 +215,8 @@ function commercialLabel(title: string, precision: string, unit: string) {
     .replace(/\b(DN\d+)(?:[\s,;/·-]+\1\b)+/giu, "$1"));
 }
 
-export function sellerDocument(batch: Batch, recipient: Recipient) {
+// A supplier email never needs the internal row keys used to reconcile the workbook.
+export function sellerDocument(batch: Batch, recipient: Recipient, format?: "mail" | ConsultationTemplate) {
   if (!isValidDateOnly(recipient.deadline) || batch.lines.length !== recipient.articles.length) return null;
   const competitors = batch.recipients.filter(r => r.supplier !== recipient.supplier)
     .map(r => r.supplier.toLocaleLowerCase("fr").trim()).filter(name => name.length >= 3);
@@ -197,7 +224,9 @@ export function sellerDocument(batch: Batch, recipient: Recipient) {
   const project = clean(recipient.project);
   const intro = recipient.intro?.trim() || requestTypes[recipient.kind ?? "supply"];
   const signature = recipient.signature?.trim() || "Merci.";
-  const unsafeNote = (s: string) => unsafe(s.replace(/\b(?:un prix|vos prix(?: unitaires?)?(?: HT)?)\b(?!\s*(?:[:=]|\d|interne))/giu, ""));
+  const unsafeNote = (s: string) => unsafe(s
+    .replace(/\bindiquer\s+les prix(?=\s+pour cela\b)/giu, "")
+    .replace(/\b(?:un prix|vos prix(?: unitaires?)?(?: HT)?)\b(?!\s*(?:[:=]|\d|interne))/giu, ""));
   if (unsafe(project) || unsafeNote(recipient.intro ?? "") || unsafeNote(signature)) return null;
   const rows: { marker: string; family: string; label: string; ref: string; unit: string; quantity: number | null }[] = [];
   for (const [i, line] of batch.lines.entries()) {
@@ -220,18 +249,71 @@ export function sellerDocument(batch: Batch, recipient: Recipient) {
   const subject = custom || ["Demande de prix", project, groups.length === 1 ? groups[0] : ""].filter(Boolean).join(" - ");
   const parts = [clean(recipient.greeting) || "Bonjour,", "", intro];
   const headings: number[] = [];
+  const mail = format === "mail";
+  const showFamilies = groups.length <= 6 && (groups.length > 1 || groups[0] !== "Articles");
+  if (mail && !showFamilies) parts.push("");
   for (const family of groups) {
-    parts.push("");
-    headings.push(parts.length);
-    parts.push(family);
+    if (!mail || showFamilies) {
+      parts.push("");
+      headings.push(parts.length);
+      parts.push(family);
+    }
     for (const r of rows.filter(row => row.family === family)) {
       const amount = r.quantity == null ? "PU/" + r.unit : formatDecimalInput(r.quantity) + " " + r.unit;
-      parts.push([amount, r.label, r.ref].filter(Boolean).join(" × ") + " [" + r.marker + "]");
+      if (!mail) parts.push([amount, r.label, r.ref].filter(Boolean).join(" × ") + " [" + r.marker + "]");
+      else {
+        const label = !showFamilies && family !== "Articles" ? family + " - " + r.label : r.label;
+        parts.push(amount + "  " + label + (r.ref ? " - " + r.ref : ""));
+      }
     }
   }
   if (recipient.closing?.trim()) parts.push("", recipient.closing.trim());
   parts.push("", "Réponse souhaitée le " + recipient.deadline.split("-").reverse().join("/") + ".", "", signature);
-  return { address, logo: recipient.logo, token: recipient.token, currency: batch.currency, subject, parts, headings, rows: groups.flatMap(f => rows.filter(r => r.family === f)) };
+  const document = { address, logo: recipient.logo, token: recipient.token, currency: batch.currency, subject, parts, headings,
+    omittedQuantity: false, rows: groups.flatMap(f => rows.filter(r => r.family === f)) };
+  if (!format || format === "mail" || recipient.requested) return document;
+  const template = format;
+
+  // Only public, recipient-specific rows enter the template. Keep the saved text and workbook intact.
+  if (unsafeNote(template.message) || unsafeNote(template.line) || unsafe(recipient.supplier) ||
+      consultationTemplateRefusals(template).length) return null;
+  const grouped = showFamilies && template.message.split("\n").some(s => s.trim() === "{lignes}");
+  const titles = new Set<string>();
+  const rendered = renderPreparedConsultation({
+    template, affaireName: project, supplierName: recipient.supplier, deliveryPlace: null, withReferences: true,
+    lines: document.rows.map((row, i) => ({
+      position: i + 1, quantity: row.quantity,
+      designation: grouped || row.family === "Articles" ? row.label : row.family + " - " + row.label,
+      unit: row.quantity === null ? "PU/" + row.unit : row.unit,
+      supplierSku: row.ref, dimension: null, material: null, precision: null,
+      originalText: null, reference: null,
+    })),
+  }, items => {
+    if (!grouped) return items.join("\n");
+    const lines: string[] = [];
+    for (const [i, item] of items.entries()) {
+      const family = document.rows[i].family;
+      if (!titles.has(family)) {
+        if (lines.length) lines.push("");
+        lines.push(family);
+        titles.add(family);
+      }
+      lines.push(item);
+    }
+    return lines.join("\n");
+  });
+  let message = rendered.message;
+  const saved = recipient.signature?.trim();
+  if (saved && !message.trimEnd().endsWith("\n" + saved)) {
+    const signatureLines = saved.split("\n");
+    const sameClosing = message.trimEnd().split("\n").at(-1)?.trim() === signatureLines[0].trim();
+    if (sameClosing) signatureLines.shift();
+    if (signatureLines.length) message += (sameClosing ? "\n" : "\n\n") + signatureLines.join("\n");
+  }
+  if (consultationMessageProblem(message)) return null;
+  const mailParts = message.split("\n");
+  return { ...document, omittedQuantity: rendered.omittedQuantity, parts: mailParts,
+    headings: mailParts.flatMap((s, i) => titles.has(s) ? [i] : []) };
 }
 
 export function previewMessage(batch: Batch, recipient: Recipient) {

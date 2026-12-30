@@ -240,6 +240,7 @@ it("says of a network line whether it is excluded, its quantity as reviewed and 
   const pageId = "cccccccc-3333-4333-8333-cccccccccccc";
   const excludedItem = "ffffffff-6666-4666-8666-ffffffffffff";
   const olderItem = "eeeeeeee-5555-4555-8555-eeeeeeeeeeee";
+  const [waitingItem, keptItem] = ["aaaaaaaa-7777-4777-8777-aaaaaaaaaaaa", "bbbbbbbb-8888-4888-8888-bbbbbbbbbbbb"];
   const scope = { tenant_id: M3_TENANT_ID, job_id: JOB_ID };
   const reading = {
     schema_version: 1, reading_version: 19, mode: "layers", size_pt: [1190, 842], rotate: 0,
@@ -258,6 +259,7 @@ it("says of a network line whether it is excluded, its quantity as reviewed and 
       row(M3_ITEM_ID, { quantity: 4.8, unit: "ml", metadata: { confidence: { rule_version: 3, doubts: ["SCALE_NOT_CHECKED"] } } }),
       row(excludedItem, { is_excluded: true, exclusion_reason: "Doublon", quantity: 5, unit: "ml", metadata: {} }),
       row(olderItem, { quantity: "5", unit: "ml", metadata: { vector: { kind: "network" } } }),
+      ...[waitingItem, keptItem].map((id) => ({ ...row(id, { designation: "EF cuivre Ø 22 · Proposé par l’IA, à vérifier", is_excluded: id === waitingItem, quantity: 5, unit: "ml", metadata: {} }), geometry: { ...geometry, proposed: true } })),
     ], query),
   } });
   vi.mocked(getAuthenticatedTakeoffContext).mockResolvedValue({ supabase: session.client, tenantId: M3_TENANT_ID } as never);
@@ -270,6 +272,8 @@ it("says of a network line whether it is excluded, its quantity as reviewed and 
   expect(byId.get(excludedItem)).toEqual({ takeoff_item_id: excludedItem, geometry, is_excluded: true });
   // A line read before the confidence rule says so.
   expect(byId.get(olderItem)).toMatchObject({ current_quantity: { quantity: 5, unit: "ml" }, confidence_doubts: ["RULE_NOT_APPLIED"] });
+  // What a card proposes is traced and exported once a person includes it.
+  expect([waitingItem, keptItem].map((id) => byId.get(id)?.pipe_trace_excluded)).toEqual([true, undefined]);
 });
 
 it("exposes room_outline updated_at and note only for included room_outline_proposal surfaces", async () => {

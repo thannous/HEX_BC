@@ -88,7 +88,7 @@ describe("ApiKeyAccessEntry", () => {
     expect(await screen.findByText(/seront facturées sur votre compte API OpenAI/)).toBeTruthy();
     await typeKey(KEY);
     fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
-    expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeTruthy();
+    expect(await screen.findByText("OpenAI - •••• 7K2F - Sur ce Mac")).toBeTruthy();
     expect(screen.getByText("Clé reconnue")).toBeTruthy();
     expect(screen.getByText(/Clé vérifiée par OpenAI et enregistrée dans votre profil local/)).toBeVisible();
     expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
@@ -108,12 +108,12 @@ describe("ApiKeyAccessEntry", () => {
     const help = screen.getByRole("button", { name: "À propos de la clé API" });
     fireEvent.click(help);
     expect(await screen.findByText(/Sur ce serveur, MergeOne chiffre la clé.*profil/)).toBeVisible();
-    expect(document.body).not.toHaveTextContent(/Mac|Trousseau|variable d’environnement/);
+    expect(document.body).not.toHaveTextContent(/Mac|Trousseau|variable d'environnement/);
     expect(requests.map(({ method }) => method)).toEqual(["GET"]);
     fireEvent.click(help);
     await typeKey(KEY);
     fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
-    expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce serveur")).toBeVisible();
+    expect(await screen.findByText("OpenAI - •••• 7K2F - Sur ce serveur")).toBeVisible();
     expect(screen.getByText(/Clé vérifiée par OpenAI et enregistrée dans votre profil local/)).toBeVisible();
     expect(document.body).not.toHaveTextContent(/Mac|Trousseau/);
     expect(document.body.innerHTML).not.toContain(KEY);
@@ -133,7 +133,7 @@ describe("ApiKeyAccessEntry", () => {
     expect(requests.map(({ method }) => method)).toEqual(["GET"]);
     await typeKey(KEY);
     fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
-    expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeVisible();
+    expect(await screen.findByText("OpenAI - •••• 7K2F - Sur ce Mac")).toBeVisible();
     expect(requests.map(({ method }) => method)).toEqual(["GET", "PUT"]);
     expect(requests[1].body).toMatchObject({ provider: "openai", key: KEY });
     expect(screen.queryByText(notice)).toBeNull();
@@ -156,6 +156,10 @@ describe("ApiKeyAccessEntry", () => {
     // Review round 2, item J: never stated as a fact that the key lacks the permission (a 401 may mean it is invalid).
     expect(await screen.findByText("Cette clé ne donne pas la liste des modèles : elle est peut-être restreinte ou invalide.")).toBeTruthy();
     expect(screen.queryByText(/refusé/)).toBeNull();
+    expect(screen.getByLabelText("Modèle à tester")).toHaveFocus();
+    // Enter never starts a test, which is billed.
+    fireEvent.keyDown(screen.getByLabelText("Clé API OpenAI"), { key: "Enter" });
+    expect(requests.filter(({ method }) => method === "PUT")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Tester le modèle et enregistrer" }));
     expect(await screen.findByText(/Clé enregistrée : le modèle a répondu. Coût estimé du test : moins de 0,01 \$ US./)).toBeTruthy();
     expect(requests.filter((request) => request.method === "PUT").at(-1)?.body).toMatchObject({ testModel: "gpt-6.1-terra" });
@@ -168,11 +172,23 @@ describe("ApiKeyAccessEntry", () => {
     refuse.add(candidate);
     render(<ApiKeyAccessEntry />);
     fireEvent.click(await screen.findByRole("button", { name: "Remplacer" }));
-    expect(screen.getByText(/La clé actuelle reste en service tant que la nouvelle n’est pas vérifiée./)).toBeTruthy();
+    expect(screen.getByText(/La clé actuelle reste en service tant que la nouvelle n'est pas vérifiée./)).toBeTruthy();
     await typeKey(candidate);
     fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
     expect(await screen.findByText("OpenAI a refusé cette clé. Remplacez-la dans Mon profil pour poursuivre.")).toBeTruthy();
-    expect(screen.getByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeTruthy();
+    expect(screen.getByText("OpenAI - •••• 7K2F - Sur ce Mac")).toBeTruthy();
+  });
+
+  it("recognizes a Claude key typed here, which also begins with « sk- »", async () => {
+    render(<ApiKeyAccessEntry />);
+    await typeKey(`sk-ant-${"0".repeat(40)}`);
+    const code = "AI_KEY_FORMAT";
+    vi.mocked(fetch).mockImplementation(async () => reply({ code, message: apiKeyErrorMessage(code) }, 400));
+    fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^C'est une clé Claude, pas une clé OpenAI\.$/);
+    await typeKey("sk-court");
+    fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(apiKeyErrorMessage(code)));
   });
 
   it("removes the key and says to revoke it at OpenAI", async () => {
@@ -198,7 +214,7 @@ describe("ApiKeyAccessEntry", () => {
     expect(screen.queryByText(/reste en service/)).toBeNull();
     await typeKey(fictionalKey("2", "NEW2"));
     fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
-    expect(await screen.findByText("OpenAI · •••• NEW2 · Sur ce Mac")).toBeVisible();
+    expect(await screen.findByText("OpenAI - •••• NEW2 - Sur ce Mac")).toBeVisible();
     expect(screen.getByText("Clé reconnue")).toBeVisible();
   });
 
@@ -220,7 +236,7 @@ describe("ApiKeyAccessEntry", () => {
       render(<ApiKeyAccessEntry />);
       await typeKey(KEY);
       fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
-      expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeTruthy();
+      expect(await screen.findByText("OpenAI - •••• 7K2F - Sur ce Mac")).toBeTruthy();
       expect(requests.filter((request) => request.method === "PUT" && request.body?.key === KEY)).toHaveLength(1);
       expect(screen.queryByText(apiKeyErrorMessage("AI_KEY_LOOPBACK_ONLY"))).toBeNull();
     });
@@ -232,7 +248,7 @@ describe("ApiKeyAccessEntry", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Remplacer" }));
       await typeKey(fictionalKey("1", "9XYZ"));
       fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
-      expect(await screen.findByText("OpenAI · •••• 9XYZ · Sur ce Mac")).toBeTruthy();
+      expect(await screen.findByText("OpenAI - •••• 9XYZ - Sur ce Mac")).toBeTruthy();
     });
 
     it.each([
@@ -260,7 +276,7 @@ describe("ApiKeyAccessEntry", () => {
     cleanup();
     state = saved("7K2F");
     render(<ApiKeyAccessEntry />);
-    expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeTruthy();
+    expect(await screen.findByText("OpenAI - •••• 7K2F - Sur ce Mac")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remplacer" })).toBeNull();
     expect(screen.getByRole("button", { name: "Retirer" })).toBeTruthy();
   });
@@ -279,7 +295,7 @@ describe("ApiKeyAccessEntry", () => {
     render(<ApiKeyAccessEntry />);
     expect(await screen.findByText(/stockage chiffré.*administrateur/)).toBeVisible();
     expect(screen.getByText("Indisponible")).toBeVisible();
-    expect(document.body).not.toHaveTextContent(/Mac|Trousseau|variable d’environnement/);
+    expect(document.body).not.toHaveTextContent(/Mac|Trousseau|variable d'environnement/);
     expect(requests.map(({ method }) => method)).toEqual(["GET"]);
     expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
   });

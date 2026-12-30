@@ -71,7 +71,7 @@ async function openMajorationLine(ui: Ui, army: ArmyState, label: string, labour
     async bulkLaborRole(laborRoleId: string) {
       await withSelection(async () => {
         await screen.getByTestId("estimate-editor-bulk-selection-bar")
-          .getByLabel("Rôle de main-d’œuvre", { exact: true }).selectOption({ value: laborRoleId });
+          .getByLabel("Rôle de main-d'œuvre", { exact: true }).selectOption({ value: laborRoleId });
         await screen.getByTestId("estimate-editor-bulk-labor-role-apply-button").click();
         await expect.poll(persistedRole, { timeout: 30_000, intervals: [500] }).toBe(laborRoleId);
       });

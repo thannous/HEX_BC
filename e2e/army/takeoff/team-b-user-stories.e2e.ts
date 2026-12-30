@@ -377,7 +377,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await uploadInput.setInputFiles(pdfFixturePath);
 
     await expect(page.getByText(/Validation légère/i)).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("Colonnes : Code article · Description · Qt · PU HT")).toBeVisible();
+    await expect(page.getByText("Colonnes : Code article - Description - Qt - PU HT")).toBeVisible();
     await expect(page.getByRole("cell", { name: "450.00", exact: true })).toBeVisible();
     await expect(
       page.getByRole("button", { name: /Valider les tableaux et lancer l'import/i })
@@ -557,7 +557,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
 
     await page.getByRole("button", { name: "Analyser" }).first().click();
     await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /^Fournisseurs inconnus : \d+ · Produits inconnus : \d+$/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Fournisseurs inconnus : \d+ - Produits inconnus : \d+$/ })).toBeVisible();
     await expect(page.getByRole("cell", { name: /Fournisseur inconnu/i }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Importer les lignes prêtes/i })).toBeDisabled();
   });
@@ -588,7 +588,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       await Promise.race([suppliersPending, new Promise<never>((_, reject) => {
         requestTimer = setTimeout(() => reject(new Error("The import never requested its supplier lookups.")), 60_000);
       })]).finally(() => clearTimeout(requestTimer));
-      await expect(page.getByText("Chargement des référentiels pour l’import…")).toBeVisible();
+      await expect(page.getByText("Chargement des référentiels pour l'import…")).toBeVisible();
 
       await page.getByLabel("Fichier CSV", { exact: true }).setInputFiles(fixtureFile(page, "us41-lookups.csv", Buffer.from(
         ["fournisseur;reference_produit;prix_unitaire;devise", `${knownSupplier.name};${page.army.runPrefix}-REF;21.00;EUR`].join("\n"),
@@ -601,12 +601,12 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       releaseSuppliers();
     }
 
-    await expect(page.getByText("Chargement des référentiels pour l’import…")).toBeHidden();
+    await expect(page.getByText("Chargement des référentiels pour l'import…")).toBeHidden();
     await expect(page.getByText(/^us41-lookups\.csv/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Analyser" })).toBeEnabled();
     await page.getByRole("button", { name: "Analyser" }).click();
     await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
-    await expect(page.getByText("Fournisseurs inconnus : 0 · Produits inconnus : 1", { exact: true })).toBeVisible();
+    await expect(page.getByText("Fournisseurs inconnus : 0 - Produits inconnus : 1", { exact: true })).toBeVisible();
   });
 
   test("US-4.1c keeps the supplier CSV wizard state after creating its unknowns", async ({ ui: page }) => {
@@ -635,7 +635,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     const importResponse = await importCreated;
     expect(importResponse.status).toBe(201);
     const sourceImportId = (await importResponse.json<{ data: { id: string } }>()).data.id;
-    await expect(page.getByText("Fournisseurs inconnus : 1 · Produits inconnus : 1", { exact: true })).toBeVisible();
+    await expect(page.getByText("Fournisseurs inconnus : 1 - Produits inconnus : 1", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /Importer les lignes prêtes/i })).toBeDisabled();
 
     const createMissing = page.browser.waitForResponse(/\/api\/prices\/import\/create-missing$/, { timeout: 60_000 });
@@ -659,7 +659,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await expect(page.getByText(/^us41-create-missing\.csv/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
     await expectSummaryValue(page, "Total détecté", "1");
-    await expect(page.getByText("Fournisseurs inconnus : 0 · Produits inconnus : 0", { exact: true })).toBeVisible();
+    await expect(page.getByText("Fournisseurs inconnus : 0 - Produits inconnus : 0", { exact: true })).toBeVisible();
     await expectSummaryValue(page, "Importables", "1");
     await expect(page.getByRole("button", { name: /Importer les lignes prêtes/i })).toBeEnabled();
 
@@ -718,7 +718,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await expect(page.getByRole("button", { name: "Analyser" })).toBeEnabled();
     await page.getByRole("button", { name: "Analyser" }).click();
     await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
-    await expect(page.getByText("Fournisseurs inconnus : 0 · Produits inconnus : 1", { exact: true })).toBeVisible();
+    await expect(page.getByText("Fournisseurs inconnus : 0 - Produits inconnus : 1", { exact: true })).toBeVisible();
   });
 
   test("US-4.1e turns a supplier lookup read that never answers into a retryable failure", async ({ ui: page }) => {
@@ -749,9 +749,9 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       await expect(page.getByRole("heading", { name: "Prix fournisseurs", exact: true })).toBeVisible();
       // The client reads this list after hydration: the page menu then responds.
       expect((await pricesListed).status).toBe(200);
-      await page.getByRole("button", { name: "Plus · Actions des prix fournisseurs", exact: true }).click();
+      await page.getByRole("button", { name: "Plus - Actions des prix fournisseurs", exact: true }).click();
       await page.getByRole("menuitem", { name: "Importer un CSV de prix", exact: true }).click();
-      await expect(page.getByText("Chargement des référentiels pour l’import…")).toBeVisible();
+      await expect(page.getByText("Chargement des référentiels pour l'import…")).toBeVisible();
       await page.getByLabel("Fichier CSV", { exact: true }).setInputFiles(fixtureFile(page, "us41-lookups-hung.csv", Buffer.from(
         ["fournisseur;reference_produit;prix_unitaire;devise", `${knownSupplier.name};${page.army.runPrefix}-REF;21.00;EUR`].join("\n"),
         "utf8"
@@ -761,7 +761,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
 
       // The read never answers: only a bounded wait on the client can turn it into a failure.
       await expect(failure).toBeVisible({ timeout: 40_000 });
-      await expect(page.getByText("Chargement des référentiels pour l’import…")).toBeHidden();
+      await expect(page.getByText("Chargement des référentiels pour l'import…")).toBeHidden();
       await expect(page.getByRole("button", { name: "Analyser" })).toBeDisabled();
       expect(heldSupplierReads).toBeGreaterThan(0);
     } finally {
@@ -780,7 +780,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await expect(page.getByRole("button", { name: "Analyser" })).toBeEnabled();
     await page.getByRole("button", { name: "Analyser" }).click();
     await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
-    await expect(page.getByText("Fournisseurs inconnus : 0 · Produits inconnus : 1", { exact: true })).toBeVisible();
+    await expect(page.getByText("Fournisseurs inconnus : 0 - Produits inconnus : 1", { exact: true })).toBeVisible();
   });
 
   test("US-4.3 reports missing supplier coverage without inventing alternatives", async ({ ui: page }) => {
@@ -953,7 +953,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       await expect(deliveryDate).toHaveValue("2026-03-25");
       const createDraft = purchasePanel.getByRole("button", { name: "Créer le brouillon", exact: true });
       await expect(createDraft).toBeDisabled();
-      await purchasePanel.getByRole("checkbox", { name: "J’ai vérifié les lignes, les montants et la livraison.", exact: true }).check();
+      await purchasePanel.getByRole("checkbox", { name: "J'ai vérifié les lignes, les montants et la livraison.", exact: true }).check();
       await expect(createDraft).toBeEnabled();
       const draftResponsePromise = page.browser.waitForResponse(
         `**/api/estimates/${versionId}/purchase-order-drafts`
@@ -1023,14 +1023,14 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
         }
         await page.goto(costsPath);
         if (status === "canceled") {
-          await expect(costSection.getByText("Aucun budget ni aucune commande pour l’instant.", { exact: true })).toBeVisible();
+          await expect(costSection.getByText("Aucun budget ni aucune commande pour l'instant.", { exact: true })).toBeVisible();
         } else {
           await waitForHydration(page.browser);
           await expect(detail).toBeVisible();
           await detail.click();
           await expect(table.getByRole("row", {
-            name: ordered > 0 ? /^Total HT\s+—\s+252,00\s€\s+0,00\s€\s+—$/
-              : /^Total HT\s+—\s+0,00\s€\s+252,00\s€\s+—$/,
+            name: ordered > 0 ? /^Total HT\s+-\s+252,00\s€\s+0,00\s€\s+-$/
+              : /^Total HT\s+-\s+0,00\s€\s+252,00\s€\s+-$/,
           })).toBeVisible();
         }
         const response = await page.request.get(`/api/affaires/${projectId}/supply-cost`);
@@ -1071,6 +1071,6 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     const ambiguous = pieces.getByRole("row").filter({ hasText: `${page.army.runPrefix}-piece-a-revoir.pdf` });
     await expect(ambiguous).toContainText("À vérifier");
     await expect(ambiguous.getByRole("link")).toBeVisible();
-    await expect(flowHierarchy.getByRole("link", { name: "Ouvrir l’ancien parcours" })).toHaveCount(0);
+    await expect(flowHierarchy.getByRole("link", { name: "Ouvrir l'ancien parcours" })).toHaveCount(0);
   });
 });

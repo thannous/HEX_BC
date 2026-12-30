@@ -146,9 +146,9 @@ async function openOriginal(routes: Record<string, Route>) {
   const user = userEvent.setup();
   render(<MaterialRequestEditor projectId={PROJECT_ID} requestId={REQUEST_ID} />);
   await screen.findByRole("heading", { name: "Lignes" });
-  await user.click(screen.getByRole("button", { name: "Voir l’original" }));
+  await user.click(screen.getByRole("button", { name: "Voir l'original" }));
   const original = await screen.findByRole("dialog", { name: "Original de la demande" });
-  await waitFor(() => expect(within(original).queryByText("Chargement des modèles d’IA…")).not.toBeInTheDocument());
+  await waitFor(() => expect(within(original).queryByText("Chargement des modèles d'IA…")).not.toBeInTheDocument());
   return { user, original };
 }
 
@@ -183,7 +183,7 @@ describe("AI reading of the photos of a material request", () => {
       [`POST ${BASE}/lines`]: { status: 201, data: { lines: created } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser les photos avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser les photos avec l'IA" }));
     expect(await within(original).findByText(/^3 lignes créées en brouillon\./)).toBeTruthy();
 
     await waitFor(() => expect(writes()).toHaveLength(3));
@@ -201,7 +201,7 @@ describe("AI reading of the photos of a material request", () => {
     ["without a photo", { files: [] }],
   ])("is not offered %s (1)", async (_label, options) => {
     const { original } = await openOriginal({ [`GET ${BASE}`]: { data: detail(options) } });
-    expect(within(original).queryByRole("button", { name: /Analyser .* avec l’IA/ })).not.toBeInTheDocument();
+    expect(within(original).queryByRole("button", { name: /Analyser .* avec l'IA/ })).not.toBeInTheDocument();
   });
 
   it("says what to do, on a button that cannot start a reading, while the ChatGPT plan is not connected (1)", async () => {
@@ -210,7 +210,7 @@ describe("AI reading of the photos of a material request", () => {
         data: detail({ photoAnalysis: { status: "unavailable", message: "Connectez votre forfait ChatGPT dans Mon profil pour analyser les documents." } }),
       },
     });
-    const button = within(original).getByRole("button", { name: "Analyser la photo avec l’IA" });
+    const button = within(original).getByRole("button", { name: "Analyser la photo avec l'IA" });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(expect.stringContaining("Connectez votre forfait ChatGPT dans Mon profil"));
     expect(within(original).getByRole("link", { name: "Ouvrir Mon profil" })).toHaveAttribute("href", "/dashboard/profile");
@@ -224,19 +224,19 @@ describe("AI reading of the photos of a material request", () => {
       [analysisOf(FILE_2)]: () => {
         secondAttempts += 1;
         return secondAttempts === 1
-          ? { status: 503, error: { code: "MATERIAL_REQUEST_PHOTO_ANALYSIS_FAILED", message: "La limite du forfait ChatGPT est atteinte : la photo n’a pas été lue.", details: { reason: "AI_QUOTA" } } }
+          ? { status: 503, error: { code: "MATERIAL_REQUEST_PHOTO_ANALYSIS_FAILED", message: "La limite du forfait ChatGPT est atteinte : la photo n'a pas été lue.", details: { reason: "AI_QUOTA" } } }
           : read(FILE_2, SHEET_2);
       },
       [`POST ${BASE}/lines`]: { status: 201, data: { lines: [line({ original_text: "12 coudes cuivre Ø22" })] } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser les photos avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser les photos avec l'IA" }));
 
     const alert = await within(original).findByRole("alert");
-    expect(alert).toHaveTextContent("Photo 2 sur 2 : La limite du forfait ChatGPT est atteinte : la photo n’a pas été lue. Aucune ligne n’a été créée. Les photos déjà lues ne seront pas relues.");
+    expect(alert).toHaveTextContent("Photo 2 sur 2 : La limite du forfait ChatGPT est atteinte : la photo n'a pas été lue. Aucune ligne n'a été créée. Les photos déjà lues ne seront pas relues.");
     expect(writes().some((call) => call.path === `${BASE}/lines`)).toBe(false);
 
-    await user.click(within(original).getByRole("button", { name: "Analyser les photos avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser les photos avec l'IA" }));
     await waitFor(() => expect(writes().some((call) => call.path === `${BASE}/lines`)).toBe(true));
     expect(readings()).toEqual([`${BASE}/files/${FILE_1}/analysis`, `${BASE}/files/${FILE_2}/analysis`, `${BASE}/files/${FILE_2}/analysis`]);
     expect(writes().at(-1)?.body).toEqual({ lines: [...SHEET_1, ...SHEET_2] });
@@ -250,7 +250,7 @@ describe("AI reading of the photos of a material request", () => {
       [`POST ${BASE}/lines/replace`]: { data: { lines: [line({ id: LINE_C, original_text: "12 coudes cuivre Ø22", product_type: "coude" })] } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
     // Nothing is read before the office has chosen.
     expect(writes()).toEqual([]);
     expect(within(original).getByRole("button", { name: "Ajouter à la suite" })).toHaveFocus();
@@ -265,10 +265,10 @@ describe("AI reading of the photos of a material request", () => {
   it("reads nothing when the office gives the choice up, and hands the focus back (4)", async () => {
     const { user, original } = await openOriginal({ [`GET ${BASE}`]: { data: detail({ lines: [line()] }) } });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
     await user.click(within(original).getByRole("button", { name: "Annuler" }));
 
-    await waitFor(() => expect(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" })).toHaveFocus());
+    await waitFor(() => expect(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" })).toHaveFocus());
     expect(writes()).toEqual([]);
   });
 
@@ -280,7 +280,7 @@ describe("AI reading of the photos of a material request", () => {
       [`POST ${BASE}/lines`]: { status: 201, data: { lines: [line({ id: LINE_C, position: 3, product_type: "tube" })] } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
 
     await waitFor(() => expect(writes()).toHaveLength(2));
     expect(within(original).queryByRole("button", { name: /^Remplacer/ })).not.toBeInTheDocument();
@@ -298,7 +298,7 @@ describe("AI reading of the photos of a material request", () => {
       [`POST ${BASE}/lines`]: { status: 201, data: { lines: [line({ id: LINE_B, position: 2, quantity: null, product_type: null, material: null })] } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
     await user.click(within(original).getByRole("button", { name: "Remplacer la ligne" }));
     await within(original).findByText(/Lecture de la photo/);
     // The reading runs; the office closes the original and adds a line by hand.
@@ -307,9 +307,9 @@ describe("AI reading of the photos of a material request", () => {
     await screen.findByLabelText("Type, ligne 2");
     release(read(FILE_1, SHEET_1));
 
-    await user.click(screen.getByRole("button", { name: "Voir l’original" }));
+    await user.click(screen.getByRole("button", { name: "Voir l'original" }));
     const reopened = await screen.findByRole("dialog", { name: "Original de la demande" });
-    expect(await within(reopened).findByRole("alert")).toHaveTextContent("Les lignes ont changé pendant la lecture : rien n’a été remplacé.");
+    expect(await within(reopened).findByRole("alert")).toHaveTextContent("Les lignes ont changé pendant la lecture : rien n'a été remplacé.");
     expect(writes().some((call) => call.path === `${BASE}/lines/replace`)).toBe(false);
   });
 
@@ -324,7 +324,7 @@ describe("AI reading of the photos of a material request", () => {
       [`PATCH ${BASE}/lines/${LINE_A}`]: { data: { line: line({ quantity: 25 }) } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
     await user.click(within(original).getByRole("button", { name: "Remplacer la ligne" }));
     await within(original).findByText(/Lecture de la photo/);
     await user.click(within(original).getByRole("button", { name: "Fermer" }));
@@ -336,12 +336,12 @@ describe("AI reading of the photos of a material request", () => {
     await waitFor(() => expect(screen.getByLabelText("Quantité, ligne 1")).toHaveValue("25"));
     release(read(FILE_1, SHEET_1));
 
-    await user.click(screen.getByRole("button", { name: "Voir l’original" }));
+    await user.click(screen.getByRole("button", { name: "Voir l'original" }));
     const reopened = await screen.findByRole("dialog", { name: "Original de la demande" });
-    expect(await within(reopened).findByRole("alert")).toHaveTextContent("Les lignes ont changé pendant la lecture : rien n’a été remplacé.");
+    expect(await within(reopened).findByRole("alert")).toHaveTextContent("Les lignes ont changé pendant la lecture : rien n'a été remplacé.");
     expect(writes().some((call) => call.path === `${BASE}/lines/replace`)).toBe(false);
     // The photo is not read again when the office chooses anew.
-    await user.click(within(reopened).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(reopened).getByRole("button", { name: "Analyser la photo avec l'IA" }));
     await user.click(within(reopened).getByRole("button", { name: "Ajouter à la suite" }));
     await waitFor(() => expect(writes().some((call) => call.path === `${BASE}/lines`)).toBe(true));
     expect(readings()).toHaveLength(1);
@@ -362,7 +362,7 @@ describe("AI reading of the photos of a material request", () => {
       [`PATCH ${BASE}/lines/${LINE_A}`]: () => save,
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
     await user.click(within(original).getByRole("button", { name: "Remplacer la ligne" }));
     await within(original).findByText(/Lecture de la photo/);
     await user.click(within(original).getByRole("button", { name: "Fermer" }));
@@ -375,9 +375,9 @@ describe("AI reading of the photos of a material request", () => {
     releaseReading(read(FILE_1, SHEET_1));
     releaseSave({ status: 500, error: { code: "INTERNAL_ERROR", message: "Enregistrement impossible." } });
 
-    await user.click(screen.getByRole("button", { name: "Voir l’original" }));
+    await user.click(screen.getByRole("button", { name: "Voir l'original" }));
     const reopened = await screen.findByRole("dialog", { name: "Original de la demande" });
-    expect(await within(reopened).findByRole("alert")).toHaveTextContent("Les lignes ont changé pendant la lecture : rien n’a été remplacé.");
+    expect(await within(reopened).findByRole("alert")).toHaveTextContent("Les lignes ont changé pendant la lecture : rien n'a été remplacé.");
     expect(writes().some((call) => call.path === `${BASE}/lines/replace`)).toBe(false);
   });
 
@@ -392,9 +392,9 @@ describe("AI reading of the photos of a material request", () => {
     await user.type(quantity, "25{Enter}");
     await waitFor(() => expect(writes().some((call) => call.method === "PATCH")).toBe(true));
 
-    await user.click(screen.getByRole("button", { name: "Voir l’original" }));
+    await user.click(screen.getByRole("button", { name: "Voir l'original" }));
     const reopened = await screen.findByRole("dialog", { name: "Original de la demande" });
-    await user.click(within(reopened).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(reopened).getByRole("button", { name: "Analyser la photo avec l'IA" }));
 
     expect(await within(reopened).findByRole("button", { name: "Remplacer la ligne" })).toBeDisabled();
     expect(within(reopened).getByText(/Enregistrez ou abandonnez la modification en cours/)).toBeVisible();
@@ -412,7 +412,7 @@ describe("AI reading of the photos of a material request", () => {
       [`PATCH ${BASE}/lines/${LINE_A}`]: { data: { line: line({ product_type: "Raccord union double" }) } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
     await user.click(within(original).getByRole("button", { name: "Remplacer la ligne" }));
     await within(original).findByText(/Lecture de la photo/);
     await user.click(within(original).getByRole("button", { name: "Fermer" }));
@@ -422,7 +422,7 @@ describe("AI reading of the photos of a material request", () => {
     expect(writes().some((call) => call.method === "PATCH")).toBe(false);
     release(read(FILE_1, SHEET_1));
 
-    const status = await screen.findByText(/Une ligne était en cours de saisie à la fin de la lecture : rien n’a été remplacé\./);
+    const status = await screen.findByText(/Une ligne était en cours de saisie à la fin de la lecture : rien n'a été remplacé\./);
     expect(status).toBeInTheDocument();
     expect(writes().some((call) => call.path === `${BASE}/lines/replace`)).toBe(false);
     expect(screen.getByLabelText("Type, ligne 1")).toHaveValue("Raccord union double");
@@ -448,12 +448,12 @@ describe("AI reading of the photos of a material request", () => {
       ]);
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
     await user.click(await within(original).findByRole("button", { name: "Arrêter" }));
 
-    expect(await within(original).findByText(/^Lecture arrêtée : aucune ligne n’a été créée\./)).toBeVisible();
+    expect(await within(original).findByText(/^Lecture arrêtée : aucune ligne n'a été créée\./)).toBeVisible();
     expect(writes().map((call) => call.path)).toEqual([`${BASE}/files/${FILE_1}/analysis`]);
-    await waitFor(() => expect(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" })).toHaveFocus());
+    await waitFor(() => expect(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" })).toHaveFocus());
   });
 
   it("leads to the profile when the reading is refused because the plan must be reconnected (7)", async () => {
@@ -465,10 +465,10 @@ describe("AI reading of the photos of a material request", () => {
       },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
 
     const alert = await within(original).findByRole("alert");
-    expect(alert).toHaveTextContent("Reconnectez votre forfait ChatGPT dans Mon profil. Aucune ligne n’a été créée.");
+    expect(alert).toHaveTextContent("Reconnectez votre forfait ChatGPT dans Mon profil. Aucune ligne n'a été créée.");
     expect(within(alert).getByRole("link", { name: "Ouvrir Mon profil" })).toHaveAttribute("href", "/dashboard/profile");
   });
 
@@ -478,7 +478,7 @@ describe("AI reading of the photos of a material request", () => {
       [analysisOf(FILE_1)]: read(FILE_1, []),
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
 
     expect(await within(original).findByText("Aucun article lu sur la photo : saisissez les lignes à la main.")).toBeVisible();
     expect(within(original).queryByRole("alert")).not.toBeInTheDocument();
@@ -498,7 +498,7 @@ describe("AI reading of the photos of a material request", () => {
     expect(within(original).queryByRole("button", { name: "Tourner à droite" })).not.toBeInTheDocument();
     expect(within(original).getByRole("link", { name: "Télécharger" })).toHaveAttribute("download", "demande.pdf");
 
-    await user.click(within(original).getByRole("button", { name: "Analyser le PDF avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser le PDF avec l'IA" }));
     expect(await within(original).findByText(/^2 lignes créées en brouillon\./)).toBeVisible();
     expect(readings()).toEqual([`${BASE}/files/${FILE_1}/analysis`]);
   });
@@ -512,7 +512,7 @@ describe("AI reading of the photos of a material request", () => {
       [`POST ${BASE}/lines`]: { status: 201, data: { lines: [line({ id: LINE_A, product_type: "tube" })] } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser les originaux avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser les originaux avec l'IA" }));
 
     const status = await within(original).findByText(/1 ligne créée en brouillon\./);
     expect(status).toHaveTextContent(/Original ignoré : « plan-lourd\.pdf » \(dépasse 15 Mo\)\. À reprendre à la main\./);
@@ -531,7 +531,7 @@ describe("AI reading of the photos of a material request", () => {
       [`POST ${BASE}/lines`]: { status: 201, data: { lines: [line({ id: LINE_A, product_type: "tube" })] } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser les originaux avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser les originaux avec l'IA" }));
 
     const status = await within(original).findByText(/1 ligne créée en brouillon\./);
     expect(status).toHaveTextContent(/Original ignoré : « verrouille\.pdf » \(Ce PDF ne peut pas être lu\)\. À reprendre à la main\./);
@@ -544,11 +544,11 @@ describe("AI reading of the photos of a material request", () => {
       [`GET ${BASE}`]: { data: detail({ files: [heavy] }) },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
 
     const alert = await within(original).findByRole("alert");
     expect(alert).toHaveTextContent(/Original ignoré : « trop-lourd\.jpg » \(dépasse 15 Mo\)/);
-    expect(alert).toHaveTextContent(/Aucune ligne n’a été créée\./);
+    expect(alert).toHaveTextContent(/Aucune ligne n'a été créée\./);
     expect(writes()).toEqual([]);
   });
 
@@ -565,7 +565,7 @@ describe("AI reading of the photos of a material request", () => {
       [`POST ${BASE}/lines`]: { status: 201, data: { lines: [line({ id: LINE_A, product_type: "tube" })] } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser les photos avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser les photos avec l'IA" }));
     await within(original).findByText(/Lecture de la photo 2 sur 2/);
     // Remove FILE_1 while FILE_2 is still being read.
     await user.click(within(original).getByRole("button", { name: "Retirer la photo" }));
@@ -575,7 +575,7 @@ describe("AI reading of the photos of a material request", () => {
     releaseSecond(read(FILE_2, SHEET_2));
 
     const status = await within(original).findByText(/1 ligne créée en brouillon\./);
-    expect(status).toHaveTextContent(/« retiree\.jpg » a été retiré pendant la lecture et n’a pas été repris\./);
+    expect(status).toHaveTextContent(/« retiree\.jpg » a été retiré pendant la lecture et n'a pas été repris\./);
     expect(writes().find((call) => call.path === `${BASE}/lines`)?.body).toEqual({ lines: SHEET_2 });
   });
 
@@ -587,10 +587,10 @@ describe("AI reading of the photos of a material request", () => {
       [`POST ${BASE}/lines`]: { status: 201, data: { lines: [line({ id: LINE_A, product_type: "tube" })] } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser les photos avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser les photos avec l'IA" }));
 
     const status = await within(original).findByText(/1 ligne créée en brouillon\./);
-    expect(status).toHaveTextContent(/« disparue\.jpg » a été retiré pendant la lecture et n’a pas été repris\./);
+    expect(status).toHaveTextContent(/« disparue\.jpg » a été retiré pendant la lecture et n'a pas été repris\./);
     expect(writes().at(-1)?.body).toEqual({ lines: SHEET_2 });
   });
 
@@ -611,7 +611,7 @@ describe("AI reading of the photos of a material request", () => {
       [`POST ${BASE}/lines`]: { status: 201, data: { lines: [line({ id: LINE_A }), line({ id: LINE_B, position: 2 })] } },
     });
 
-    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l’IA" }));
+    await user.click(within(original).getByRole("button", { name: "Analyser la photo avec l'IA" }));
     await within(original).findByText(/Lecture de la photo/);
 
     const pdfFile = new File(["%PDF-1.4\n%"], "ajout.pdf", { type: "application/pdf" });
@@ -621,7 +621,7 @@ describe("AI reading of the photos of a material request", () => {
     releaseFirst(read(FILE_1, SHEET_1));
 
     const status = await within(original).findByText(/2 lignes créées en brouillon\./);
-    expect(status).toHaveTextContent(/1 original ajouté pendant la lecture \(« ajout\.pdf »\) n’a pas été lu : relancez l’analyse pour l’inclure\./);
+    expect(status).toHaveTextContent(/1 original ajouté pendant la lecture \(« ajout\.pdf »\) n'a pas été lu : relancez l'analyse pour l'inclure\./);
     expect(readings()).toEqual([`${BASE}/files/${FILE_1}/analysis`]);
   });
 
@@ -630,12 +630,12 @@ describe("AI reading of the photos of a material request", () => {
       [`GET ${BASE}`]: { data: detail({ files: [file(FILE_1, { file_name: "trop-cher.pdf", mime_type: "application/pdf" }), file(FILE_2, { file_name: "ok.jpg" })] }) },
       [analysisOf(FILE_1)]: {
         status: 503,
-        error: { code: "MATERIAL_REQUEST_PHOTO_ANALYSIS_FAILED", message: "Le plafond serait dépassé avant l’envoi.", details: { reason: "AI_KEY_CEILING" } },
+        error: { code: "MATERIAL_REQUEST_PHOTO_ANALYSIS_FAILED", message: "Le plafond serait dépassé avant l'envoi.", details: { reason: "AI_KEY_CEILING" } },
       },
       [analysisOf(FILE_2)]: read(FILE_2, SHEET_2),
       [`POST ${BASE}/lines`]: { status: 201, data: { lines: [line({ id: LINE_A, product_type: "tube" })] } },
     });
-    await first.user.click(within(first.original).getByRole("button", { name: "Analyser les originaux avec l’IA" }));
+    await first.user.click(within(first.original).getByRole("button", { name: "Analyser les originaux avec l'IA" }));
     expect(await within(first.original).findByText(/1 ligne créée en brouillon\./)).toHaveTextContent(/Original ignoré : « trop-cher\.pdf »/);
     expect(readings()).toEqual([`${BASE}/files/${FILE_1}/analysis`, `${BASE}/files/${FILE_2}/analysis`]);
 
@@ -644,11 +644,11 @@ describe("AI reading of the photos of a material request", () => {
       [`GET ${BASE}`]: { data: detail({ files: [file(FILE_1, { file_name: "depasse.pdf", mime_type: "application/pdf" }), file(FILE_2, { file_name: "suivant.jpg" })] }) },
       [analysisOf(FILE_1)]: {
         status: 503,
-        error: { code: "MATERIAL_REQUEST_PHOTO_ANALYSIS_FAILED", message: "Le coût réel a dépassé le plafond. Les configurations suivantes n’ont pas été lancées.", details: { reason: "AI_KEY_CEILING_EXCEEDED" } },
+        error: { code: "MATERIAL_REQUEST_PHOTO_ANALYSIS_FAILED", message: "Le coût réel a dépassé le plafond. Les configurations suivantes n'ont pas été lancées.", details: { reason: "AI_KEY_CEILING_EXCEEDED" } },
       },
       [analysisOf(FILE_2)]: read(FILE_2, SHEET_2),
     });
-    await second.user.click(within(second.original).getByRole("button", { name: "Analyser les originaux avec l’IA" }));
+    await second.user.click(within(second.original).getByRole("button", { name: "Analyser les originaux avec l'IA" }));
     expect(await within(second.original).findByRole("alert")).toHaveTextContent(/Le coût réel a dépassé le plafond/);
     // Never sends FILE_2 after a billing ceiling breach.
     expect(readings()).toEqual([`${BASE}/files/${FILE_1}/analysis`]);

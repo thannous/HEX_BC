@@ -28,14 +28,14 @@ export type QuotesStatus = "loading" | "ready" | "error";
 
 /** A price typed on the quote was refused and is still on screen: the quote is not retained on another one. */
 export const QUOTE_PRICE_HELD =
-  "Un prix saisi sur ce devis n’est pas enregistré : corrigez-le, ou appuyez sur Échap pour revenir au prix enregistré.";
+  "Un prix saisi sur ce devis n'est pas enregistré : corrigez-le, ou appuyez sur Échap pour revenir au prix enregistré.";
 
 /**
  * A quote is retained only on validated lines: what is bought is what was checked. « La ligne Coude 90° DN 50 n’est
  * pas validée : validez-la avant de retenir ce devis. », or the plural. The lines are named by what they ask.
  */
 export function linesNotValidated(names: readonly string[]): string {
-  return `${linesSubject(names)} ${names.length === 1 ? "n’est pas validée : validez-la" : "ne sont pas validées : validez-les"} avant de retenir ce devis.`;
+  return `${linesSubject(names)} ${names.length === 1 ? "n'est pas validée : validez-la" : "ne sont pas validées : validez-les"} avant de retenir ce devis.`;
 }
 
 /**
@@ -43,21 +43,21 @@ export function linesNotValidated(names: readonly string[]): string {
  * amount, and the purchase order would carry it instead of the one shown.
  */
 export const QUOTE_CHARGE_HELD =
-  "Le port ou la remise saisi sur ce devis n’est pas enregistré : corrigez-le, ou appuyez sur Échap pour revenir au montant enregistré.";
+  "Le port ou la remise saisi sur ce devis n'est pas enregistré : corrigez-le, ou appuyez sur Échap pour revenir au montant enregistré.";
 
 /** A quote's shipping or discount, as the card writes them one at a time. */
 export type QuoteChargeKind = "shipping_ht_cents" | "discount_ht_cents";
 
 /** A price on screen cannot be read: a retain would apply the saved price, not the one shown. */
-export const QUOTE_PRICE_UNREADABLE = "Un prix saisi sur ce devis n’est pas lisible : corrigez-le, ou appuyez sur Échap.";
+export const QUOTE_PRICE_UNREADABLE = "Un prix saisi sur ce devis n'est pas lisible : corrigez-le, ou appuyez sur Échap.";
 
 /**
  * The server refused a consultation because this supplier already has one in progress (requested or received) for
  * this request, for these lines or for others: one at a time per supplier.
  */
 export function supplierAlreadyConsulted(supplierName: string, forOtherLines = false): string {
-  const which = forOtherLines ? "pour d’autres lignes de cette demande" : "pour cette demande";
-  return `${supplierName} a déjà une consultation en cours ${which} : retenez ou fermez d’abord son devis (« Clore »), puis consultez-le de nouveau.`;
+  const which = forOtherLines ? "pour d'autres lignes de cette demande" : "pour cette demande";
+  return `${supplierName} a déjà une consultation en cours ${which} : retenez ou fermez d'abord son devis (« Clore »), puis consultez-le de nouveau.`;
 }
 
 export type QuoteCreationResult = { ok: true; quoteId: string } | Extract<SaveResult, { ok: false }>;
@@ -262,7 +262,7 @@ export function useMaterialRequestQuotes(editor: MaterialRequestEditorApi): Mate
         if (isEstimateApiError(error) && error.code === MATERIAL_REQUEST_QUOTE_SUPPLIER_OPEN) {
           return { ok: false, message: supplierAlreadyConsulted(supplierName) };
         }
-        return { ok: false, message: materialRequestErrorMessage(error, "La consultation n’a pas pu être enregistrée.") };
+        return { ok: false, message: materialRequestErrorMessage(error, "La consultation n'a pas pu être enregistrée.") };
       }
     },
     [projectId, queueWrite, reload, requestId, upsert],
@@ -295,7 +295,7 @@ export function useMaterialRequestQuotes(editor: MaterialRequestEditorApi): Mate
         return { ok: true };
       } catch (error) {
         if (isStale(error)) reload();
-        return { ok: false, message: materialRequestErrorMessage(error, "Le montant n’a pas pu être enregistré.") };
+        return { ok: false, message: materialRequestErrorMessage(error, "Le montant n'a pas pu être enregistré.") };
       }
     },
     [markCharge, projectId, queueWrite, reload, requestId, upsert],
@@ -356,7 +356,7 @@ export function useMaterialRequestQuotes(editor: MaterialRequestEditorApi): Mate
       } catch (error) {
         // The quote as the server holds it; the cell keeps the typed price with the reason.
         reload();
-        return { ok: false, message: materialRequestErrorMessage(error, "Le prix n’a pas pu être enregistré.") };
+        return { ok: false, message: materialRequestErrorMessage(error, "Le prix n'a pas pu être enregistré.") };
       } finally {
         publish();
       }
@@ -374,7 +374,7 @@ export function useMaterialRequestQuotes(editor: MaterialRequestEditorApi): Mate
 
   const saveDetails = useCallback(
     (quoteId: string, patch: QuoteDetailsPatch) =>
-      write(() => updateMaterialRequestQuote(projectId, requestId, quoteId, patch), "Le devis n’a pas pu être enregistré."),
+      write(() => updateMaterialRequestQuote(projectId, requestId, quoteId, patch), "Le devis n'a pas pu être enregistré."),
     [projectId, requestId, write],
   );
 
@@ -382,7 +382,7 @@ export function useMaterialRequestQuotes(editor: MaterialRequestEditorApi): Mate
     (quoteId: string) =>
       write(
         () => updateMaterialRequestQuote(projectId, requestId, quoteId, { received: true }),
-        "Le devis n’a pas pu être marqué reçu.",
+        "Le devis n'a pas pu être marqué reçu.",
       ),
     [projectId, requestId, write],
   );
@@ -423,7 +423,7 @@ export function useMaterialRequestQuotes(editor: MaterialRequestEditorApi): Mate
         return { ok: true };
       } catch (error) {
         if (isStale(error)) reload();
-        return { ok: false, message: materialRequestErrorMessage(error, "Le devis n’a pas pu être retenu.") };
+        return { ok: false, message: materialRequestErrorMessage(error, "Le devis n'a pas pu être retenu.") };
       }
     },
     [holdsChargeEdit, holdsUnreadablePrice, holdsUnsavedPrice, mergeServerLines, projectId, queueWrite, reload, requestId, unvalidatedNames],
@@ -431,7 +431,7 @@ export function useMaterialRequestQuotes(editor: MaterialRequestEditorApi): Mate
 
   const closeQuote = useCallback(
     (quoteId: string) =>
-      write(() => closeMaterialRequestQuote(projectId, requestId, quoteId), "Le devis n’a pas pu être clos."),
+      write(() => closeMaterialRequestQuote(projectId, requestId, quoteId), "Le devis n'a pas pu être clos."),
     [projectId, requestId, write],
   );
 

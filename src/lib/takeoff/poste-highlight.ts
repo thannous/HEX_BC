@@ -150,7 +150,7 @@ const countedWords = (counted: number, overall: boolean) =>
 export function posteHighlightStatus(groups: { label: number; room: number }, counted: number | null, overall = false) {
   const total = groups.label + groups.room;
   if (groups.label && groups.room) {
-    const text = `${groups.label} dans le schéma · ${groups.room} dans les pièces${counted === null ? "" : ` · ${countedWords(counted, overall)}`}`;
+    const text = `${groups.label} dans le schéma - ${groups.room} dans les pièces${counted === null ? "" : ` - ${countedWords(counted, overall)}`}`;
     return { text, announced: `${elements(total)} : ${text}` };
   }
   const text = `${elements(total)} ${groups.label ? "dans le schéma" : "dans les pièces"}${counted === null ? "" : ` sur ${countedWords(counted, overall)}`}`;
@@ -249,7 +249,7 @@ const CITED_NAMED = 2;
 export function posteHighlightCitedStatus(terms: readonly string[]) {
   const named = terms.slice(0, CITED_NAMED).map((term) => `« ${term} »`).join(", ");
   const more = terms.length > CITED_NAMED ? ` et ${terms.length - CITED_NAMED} autre${terms.length - CITED_NAMED > 1 ? "s" : ""}` : "";
-  return `Aucun élément situé · texte cité par la lecture : ${named}${more}`;
+  return `Aucun élément situé - texte cité par la lecture : ${named}${more}`;
 }
 
 export const POSTE_HIGHLIGHT_WORDS = {

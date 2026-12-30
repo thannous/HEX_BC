@@ -127,12 +127,12 @@ describe("US-6.2 - reprise apres attente, erreur ou echec partiel", { session: "
     // relaunch it. This seeded job names no provider, so it reads as the former one: only a new analysis remains.
     await expect(
       plansSection.getByText(
-        "Ce fournisseur IA ne permet plus de relancer cette analyse. Préparez une nouvelle analyse depuis l’affaire."
+        "Ce fournisseur IA ne permet plus de relancer cette analyse. Préparez une nouvelle analyse depuis l'affaire."
       )
     ).toBeVisible();
     await expect(plansSection.getByText(/Corrigez ou relancez/)).toHaveCount(0);
     // One line of counts, without those at zero: nothing waits here.
-    await expect(plansSection.getByText("1 acquis · 1 à corriger", { exact: true })).toBeVisible();
+    await expect(plansSection.getByText("1 acquis - 1 à corriger", { exact: true })).toBeVisible();
     await expect(plansSection.getByText(/en attente/i)).toHaveCount(0);
     const partialRecoveryHistory = plansSection.getByRole("list").first();
     await expect(
@@ -204,7 +204,7 @@ describe("US-6.2 - reprise apres attente, erreur ou echec partiel", { session: "
 
     await expect(plansSection.getByText("Reprise en attente")).toBeVisible();
     // One line of counts, without those at zero: nothing to correct here.
-    await expect(plansSection.getByText("1 acquis · 1 en attente", { exact: true })).toBeVisible();
+    await expect(plansSection.getByText("1 acquis - 1 en attente", { exact: true })).toBeVisible();
     await expect(plansSection.getByText(/à corriger/i)).toHaveCount(0);
     const pendingRecoveryHistory = plansSection.getByRole("list").first();
     await expect(

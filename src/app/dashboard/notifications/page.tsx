@@ -97,9 +97,9 @@ export default async function NotificationsPage({
                 <div className={styles.content}>
                   <h2 className="text-sm font-semibold">
                     {pending > 0 && notice.outcome === "success" ? "Contrôle partiel"
-                      : notice.outcome === "success" && notice.pendingControls === null ? "Lecture terminée · contrôles à consulter"
+                      : notice.outcome === "success" && notice.pendingControls === null ? "Lecture terminée - contrôles à consulter"
                       : TAKEOFF_COMPLETION_LABELS[notice.outcome]}
-                    {" · "}{notice.project?.name ?? "Affaire"}
+                    {" - "}{notice.project?.name ?? "Affaire"}
                   </h2>
                   {pending > 0 && <p className={styles.detail}>
                     {pending === 1 ? "1 ouvrage à vérifier" : pending + " ouvrages à vérifier"} dans « Suivi des analyses ».
@@ -121,7 +121,7 @@ export default async function NotificationsPage({
                   )}
                   <NoticeLink href={reviewHref ?? activityHref ?? zoneHref ?? projectHref} className={linkClassName}
                     aria-label={reviewHref ? "Ouvrir la revue" : activityHref ? "Ouvrir le suivi du métré"
-                      : zoneHref ? notice.readsList ? "Ouvrir les postes du métré" : "Ouvrir l’état du métré" : "Ouvrir l’affaire"}>
+                      : zoneHref ? notice.readsList ? "Ouvrir les postes du métré" : "Ouvrir l'état du métré" : "Ouvrir l'affaire"}>
                     Ouvrir
                   </NoticeLink>
                 </div>

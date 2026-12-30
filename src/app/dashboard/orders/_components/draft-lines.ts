@@ -82,7 +82,7 @@ export function computeDraftOrder(items: readonly DraftItem[]) {
       : quantity === null
         ? "saisissez une quantité de 0,001 à 2 147 483 647, avec au maximum trois décimales."
         : unitRequired && !item.unitInput.trim()
-          ? "confirmez l’unité avant de créer la ligne ou de modifier sa quantité ou son prix."
+          ? "confirmez l'unité avant de créer la ligne ou de modifier sa quantité ou son prix."
           : amount && (unitPriceCents === null || unitPriceCents <= 0)
             ? "renseignez le montant HT."
             : unitPriceCents === null || unitPriceCents < 0

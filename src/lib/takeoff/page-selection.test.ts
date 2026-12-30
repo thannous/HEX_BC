@@ -31,10 +31,10 @@ describe("parsePageSelection", () => {
   });
 
   it("refuses an entry that names no page, and says which part", () => {
-    expect(parsePageSelection("1, invalid")).toEqual({ error: "« invalid » n’est ni une page ni une plage de pages." });
-    expect(parsePageSelection("1-")).toEqual({ error: "« 1- » n’est ni une page ni une plage de pages." });
-    expect(parsePageSelection("1.5")).toEqual({ error: "« 1.5 » n’est ni une page ni une plage de pages." });
-    expect(parsePageSelection("-2")).toEqual({ error: "« -2 » n’est ni une page ni une plage de pages." });
+    expect(parsePageSelection("1, invalid")).toEqual({ error: "« invalid » n'est ni une page ni une plage de pages." });
+    expect(parsePageSelection("1-")).toEqual({ error: "« 1- » n'est ni une page ni une plage de pages." });
+    expect(parsePageSelection("1.5")).toEqual({ error: "« 1.5 » n'est ni une page ni une plage de pages." });
+    expect(parsePageSelection("-2")).toEqual({ error: "« -2 » n'est ni une page ni une plage de pages." });
     expect(parsePageSelection("0")).toEqual({ error: "« 0 » : la première page est la page 1." });
     expect(parsePageSelection("0-2")).toEqual({ error: "« 0-2 » : la première page est la page 1." });
   });
@@ -42,8 +42,8 @@ describe("parsePageSelection", () => {
   it("refuses a page past the end of the piece, and a range wider than a piece may retain", () => {
     expect(parsePageSelection("1-4", 3)).toEqual({ error: "« 1-4 » dépasse la dernière page de la pièce (3)." });
     expect(parsePageSelection("1-3", 3)).toEqual({ pages: [1, 2, 3] });
-    expect(parsePageSelection("99999999999999999")).toEqual({ error: "« 99999999999999999 » : aucune pièce n’a autant de pages." });
-    expect(parsePageSelection("100000")).toEqual({ error: "« 100000 » : aucune pièce n’a autant de pages." });
+    expect(parsePageSelection("99999999999999999")).toEqual({ error: "« 99999999999999999 » : aucune pièce n'a autant de pages." });
+    expect(parsePageSelection("100000")).toEqual({ error: "« 100000 » : aucune pièce n'a autant de pages." });
     expect(parsePageSelection("99999")).toEqual({ pages: [99999] });
     expect(parsePageSelection("1-99999999")).toEqual({ error: expect.stringMatching(/^Au plus 2\s000 pages par pièce\.$/u) });
     expect(parsePageSelection(`1-${MAX_SELECTED_PAGES}`)).toEqual({ pages: Array.from({ length: MAX_SELECTED_PAGES }, (_, index) => index + 1) });

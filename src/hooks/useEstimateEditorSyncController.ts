@@ -806,7 +806,7 @@ export function useEstimateEditorSyncController({
       setTotalsOutOfSync(true);
       reportError(
         receipt?.linesCommitted
-          ? "Les lignes sont enregistrées, mais les totaux n’ont pas pu être synchronisés. Une nouvelle tentative va être effectuée."
+          ? "Les lignes sont enregistrées, mais les totaux n'ont pas pu être synchronisés. Une nouvelle tentative va être effectuée."
           : resolveErrorMessage(
               error instanceof Error
                 ? error.message
@@ -880,7 +880,7 @@ export function useEstimateEditorSyncController({
 
   const handleBlockedNavigation = useCallback(() => {
     reportError(
-      "L’enregistrement n’a pas abouti. Vos modifications sont conservées sur cette page. Enregistrez de nouveau avant de quitter."
+      "L'enregistrement n'a pas abouti. Vos modifications sont conservées sur cette page. Enregistrez de nouveau avant de quitter."
     );
   }, [reportError]);
 
@@ -959,7 +959,7 @@ export function useEstimateEditorSyncController({
     reportError(null);
     reportNotice(
       skippedItemCount > 0
-        ? "Les modifications des lignes encore présentes ont été restaurées. Certaines différences de structure n’ont pas été réappliquées afin de préserver les données serveur."
+        ? "Les modifications des lignes encore présentes ont été restaurées. Certaines différences de structure n'ont pas été réappliquées afin de préserver les données serveur."
         : `Modifications locales restaurées. Les lignes restent en attente de synchronisation${settingsRestored === false ? "" : " ; enregistrez le paramétrage pour confirmer les réglages"}.`
     );
   }, [
@@ -980,7 +980,7 @@ export function useEstimateEditorSyncController({
       if (!document.isCurrent(documentScope)) return false;
       if (hasPendingSettingsChanges && !options?.allowPendingSettings) {
         reportError(
-          `Le paramétrage comporte des modifications non enregistrées. Enregistrez-le avant l’action « ${actionLabel} ».`
+          `Le paramétrage comporte des modifications non enregistrées. Enregistrez-le avant l'action « ${actionLabel} ».`
         );
         return false;
       }

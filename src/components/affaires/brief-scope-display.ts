@@ -22,7 +22,7 @@ function documentaryLocation(text: string) {
     if (rest && !/^(?:zone\s*)?Z?\d{1,2}\.?$/iu.test(rest)) return null;
     const zone = extractTakeoffLevelZoneCandidates(rest).zones[0];
     if ((!level && !zone) || (rest && !zone)) return null;
-    return { lot: null, room: null, label: [level?.value, zone && "Zone " + zone].filter(Boolean).join(" · ") };
+    return { lot: null, room: null, label: [level?.value, zone && "Zone " + zone].filter(Boolean).join(" - ") };
   }
 
   const [, lot, subject, evidence] = match;
@@ -33,7 +33,7 @@ function documentaryLocation(text: string) {
   if (levels.length > 1 || zones.length > 1) return null;
   if (noLocation.test(text) && (levels.length || zones.length)) return null;
   const room = /^(?:local|salle|atelier|hall|chaufferie|toiture|terrasse|parking)\b/iu.test(subject) ? subject : null;
-  const label = [levels[0], zones[0] && "Zone " + zones[0]].filter(Boolean).join(" · ");
+  const label = [levels[0], zones[0] && "Zone " + zones[0]].filter(Boolean).join(" - ");
   if (!label && !room && !noLocation.test(text)) return null;
   return { lot, room, label };
 }
@@ -65,7 +65,7 @@ export function briefScopeDisplay(draft: AffaireIntakeBriefDraft, lookup: Map<st
     if (!place.room && !place.label) return;
     const lot = lotKey(place.lot ?? lots[0] ?? "");
     const showLot = place.lot && (lots.length !== 1 || lotKey(lots[0]) !== lot);
-    const prefix = showLot ? "Lot " + place.lot + " · " : "";
+    const prefix = showLot ? "Lot " + place.lot + " - " : "";
     const key = JSON.stringify([lot, place.label || place.room]);
     const location: Location = locations.get(key) ?? {
       label: prefix + (place.label || place.room), rooms: new Set(), sources: [],

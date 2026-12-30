@@ -34,8 +34,8 @@ import {
  * member's own gesture and save.
  */
 
-const NOT_KEPT = "Le navigateur n’a pas gardé la bande (stockage local refusé ou plein) : rien n’a changé.";
-const SAME_SHEET = "L’autre feuille doit porter un autre nom que celle-ci.";
+const NOT_KEPT = "Le navigateur n'a pas gardé la bande (stockage local refusé ou plein) : rien n'a changé.";
+const SAME_SHEET = "L'autre feuille doit porter un autre nom que celle-ci.";
 
 const subscribe = (listener: () => void) => subscribeSharedBands(listener);
 
@@ -154,20 +154,20 @@ export function SharedBandsScope({ projectId, sheet, suggestedName, canEdit, chi
           sides: [{ name: hereName, key, outline: drawn.outline }, { name: otherName, key: null, outline: null }] };
         if (!write((current) => ({ ...current, bands: [...current.bands, band], sheetNames: { ...current.sheetNames, [key]: hereName } }))) return NOT_KEPT;
         setDrawn(null);
-        setNotice({ text: `Bande commune enregistrée : comptée ${countedHere ? "ici" : `sur ${otherName}`}. Ouvrez ${otherName} pour l’y placer.`, tone: "neutral" });
+        setNotice({ text: `Bande commune enregistrée : comptée ${countedHere ? "ici" : `sur ${otherName}`}. Ouvrez ${otherName} pour l'y placer.`, tone: "neutral" });
         return null;
       },
       place: () => {
         const placing = drawn?.placing ? state.bands.find((band) => band.id === drawn.placing) : null;
-        if (!drawn || !placing) return "Cette bande n’existe plus.";
-        if (placing.sides[0].key === key) return "La bande a été déclarée sur cette feuille : placez-la sur l’autre.";
+        if (!drawn || !placing) return "Cette bande n'existe plus.";
+        if (placing.sides[0].key === key) return "La bande a été déclarée sur cette feuille : placez-la sur l'autre.";
         const name = placing.sides[1].name;
         // Checked again against the bands as stored: another tab may have placed it meanwhile, its outline is never replaced.
         let refused = null as string | null;
         const kept = write((current) => {
           const stored = current.bands.find((band) => band.id === placing.id);
-          if (!stored) refused = "Cette bande n’existe plus.";
-          else if (stored.sides[1].key !== null) refused = `Cette bande a déjà été placée sur ${stored.sides[1].name}, dans un autre onglet : rien n’est remplacé.`;
+          if (!stored) refused = "Cette bande n'existe plus.";
+          else if (stored.sides[1].key !== null) refused = `Cette bande a déjà été placée sur ${stored.sides[1].name}, dans un autre onglet : rien n'est remplacé.`;
           return refused ? current : { ...current,
             bands: current.bands.map((band) => (band.id === placing.id ? { ...band, sides: [band.sides[0], { name, key, outline: drawn.outline }] } : band)),
             sheetNames: { ...current.sheetNames, [key]: name } };

@@ -238,7 +238,7 @@ async function importWorkbook(ui: Ui, army: ArmyState, projectId: string, lot: L
   await expect(nextMapping).toBeEnabled();
   await nextMapping.tap();
   // E4, E5: the preview proposes the workbook coefficients for the v3 and lists no control gap.
-  await expect(screen.getByText("Coefficients du classeur proposés : FO 1,3 · MO 1,3", { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(screen.getByText("Coefficients du classeur proposés : FO 1,3 - MO 1,3", { exact: true })).toBeVisible({ timeout: 120_000 });
   await expect(screen.getByText(/^Contrôle « Prix unitaire de vente » : \d+ lignes? vérifiées?, 0 écart supérieur à 0,5 c\.$/)).toBeVisible();
   // TI-534 : l'aperçu annonce le K FO 1,02 des lignes créées, que le contrôle (provision 1) ne voit pas.
   await expect(screen.getByText("K FO appliqué à la création. Sans famille, sa base 1,02 ajoute 2 % à la fourniture.", { exact: true })).toBeVisible();
@@ -1337,7 +1337,7 @@ armyTest("IO12 line ↔ section conversion on a v3 runs as one batch in place wi
     await lineConvert.tap();
     const toSection = screen.getByRole("alertdialog", "Convertir 2 lignes sélectionnées en sections ?", { exact: true });
     await expect(toSection.getByText("Chaque ligne est recréée en section vide à sa place : prix, quantité, unité, statut et heures " +
-      "ne sont pas gardés, ni ce qui est rattaché à la ligne (métré, justificatifs, détail d’import).", { exact: true })).toBeVisible();
+      "ne sont pas gardés, ni ce qui est rattaché à la ligne (métré, justificatifs, détail d'import).", { exact: true })).toBeVisible();
     await toSection.getByRole("button", "Convertir", { exact: true }).tap();
     await expect(toSection).toBeHidden();
     const afterLine = await waitState((estimate) => !estimate.items.some((item) => item.id === tube.id || item.id === provision.id));
@@ -1357,7 +1357,7 @@ armyTest("IO12 line ↔ section conversion on a v3 runs as one batch in place wi
     await sectionConvert.tap();
     const toLine = screen.getByRole("alertdialog", "Convertir cette section en ligne ?", { exact: true });
     await expect(toLine.getByText("La section est recréée en ligne à sa place, en fourniture seule, à Q 1 et PR FO 0, sans " +
-      "unité : saisissez-la avant le gel. Ce qui est rattaché à la section n’est pas gardé.", { exact: true })).toBeVisible();
+      "unité : saisissez-la avant le gel. Ce qui est rattaché à la section n'est pas gardé.", { exact: true })).toBeVisible();
     await toLine.getByRole("button", "Convertir", { exact: true }).tap();
     await expect(toLine).toBeHidden();
     const final = await waitState((estimate) => !estimate.items.some((item) => item.id === empty.body.data.item.id));

@@ -515,9 +515,9 @@ export function MaterialRequestLineRow(props: LineRowProps) {
   // A change the server refused is still in its cell: validating now would validate the older value.
   const unsaved = change === "failed";
   const proposedArticle = props.proposals.status === "ready" ? props.proposals.candidates[0]?.article : undefined;
-  const shownArticle = props.article?.designation ?? proposedArticle?.designation ?? (line.product_id ? "Article rattaché" : "—");
+  const shownArticle = props.article?.designation ?? proposedArticle?.designation ?? (line.product_id ? "Article rattaché" : "-");
   const inheritedSupplier = supplierFromRequest(request, props.supplierOptions);
-  const shownSupplier = supplierName(props.supplierOptions, line.supplier_id) ?? (inheritedSupplier ? fromRequest(inheritedSupplier) : "—");
+  const shownSupplier = supplierName(props.supplierOptions, line.supplier_id) ?? (inheritedSupplier ? fromRequest(inheritedSupplier) : "-");
 
   const act = async (action: () => Promise<SaveResult>) => {
     const result = await action();
@@ -684,7 +684,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
                   value={line.reference}
                   maxLength={120}
                   // The one the technician wrote: the catalogue's « référence » or a supplier's « référence fournisseur ».
-                  placeholder="Référence d’origine"
+                  placeholder="Référence d'origine"
                   onCommit={(reference) => onSave({ reference })}
                   onAbandon={() => onForget(["reference"])}
                 />

@@ -73,7 +73,7 @@ const TakeoffApplyWizard = dynamic(
   () => import("@/components/takeoff/TakeoffApplyWizard").then((module) => module.TakeoffApplyWizard),
   {
     ssr: false,
-    loading: () => <LoadingState label="Chargement des options d’application…" />,
+    loading: () => <LoadingState label="Chargement des options d'application…" />,
   }
 );
 // Lot 2 M2: a takeoff of the affaire without a version is sent through its own preview (destination chosen there).
@@ -647,7 +647,7 @@ export default function TakeoffReviewPage({
         )
       );
       toast.error({
-        title: "Erreur d’enregistrement",
+        title: "Erreur d'enregistrement",
         description: isTakeoffApiError(err) ? err.message : "Erreur inconnue.",
       });
     } finally {
@@ -815,7 +815,7 @@ export default function TakeoffReviewPage({
       if (patchEntries.length === 0) {
         toast.info({
           title: "Aucun changement à appliquer",
-          description: "La sélection correspond déjà à l’état actuel du métré.",
+          description: "La sélection correspond déjà à l'état actuel du métré.",
         });
         return;
       }
@@ -835,7 +835,7 @@ export default function TakeoffReviewPage({
 
         if (failedCount > 0) {
           setApplySelectionError(
-            plural(failedCount, "ligne n’a pas pu être mise à jour.", "lignes n’ont pas pu être mises à jour.")
+            plural(failedCount, "ligne n'a pas pu être mise à jour.", "lignes n'ont pas pu être mises à jour.")
           );
           toast.warning({
             title: "Sélection partielle",
@@ -844,7 +844,7 @@ export default function TakeoffReviewPage({
         } else {
           toast.success({
             title: "Sélection appliquée",
-            description: `${plural(selectedBaseItemIds.length, "ligne gardée", "lignes gardées")} pour l’envoi.`,
+            description: `${plural(selectedBaseItemIds.length, "ligne gardée", "lignes gardées")} pour l'envoi.`,
           });
         }
       } catch (error) {
@@ -1006,7 +1006,7 @@ export default function TakeoffReviewPage({
         aria-label={file ? "Revue du plan sélectionné" : readsItemList ? TAKEOFF_REVIEW_TITLE : undefined}
         className="review-register"
       >
-      {file && <p>Plan sélectionné · {file.name ?? "Document de la lecture"} · <Link className="underline" href={takeoffReviewHref({ projectId, jobId, versionId })}>Voir toute la lecture</Link></p>}
+      {file && <p>Plan sélectionné - {file.name ?? "Document de la lecture"} - <Link className="underline" href={takeoffReviewHref({ projectId, jobId, versionId })}>Voir toute la lecture</Link></p>}
       {!file && <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={hasAlreadyBeenApplied}
         jobHref={(earlier) => takeoffReviewHref({ projectId, jobId: earlier.id, versionId: earlier.estimate_version_id })} />}
       {/* Lot 3: a plan sent whose comparison changed since names the lines it sent, to review. */}
@@ -1018,7 +1018,7 @@ export default function TakeoffReviewPage({
       </p>}
 
       {jobLevel === "C" && <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={jobPlanSetId} projectId={projectId} sourcePlanFileId={file?.id} sourceName={file?.name ?? undefined} attestedPlan={!versionId}
-        questionsHref={takeoffReviewHref({ projectId, jobId, versionId, targeted: true, questions: true })}
+        questionsAt={{ projectId, jobId, versionId }}
         editDeductions={canEdit && jobStatus === "completed"} reviewQuery={searchParams.toString()} surfaceLabels={visibleItems}
         calibrationDisabled={hasDirtyOrSaving}
         onCalibrationSaved={canEdit && jobStatus === "completed" ? readLinesAgain : undefined}
@@ -1102,7 +1102,7 @@ export default function TakeoffReviewPage({
           onSetCompareThreshold={setCompareThreshold}
           onApplyDiffSelection={handleApplyDiffSelection}
           compareReadOnlyNote={readsItemList ? (
-            <p role="note" aria-label="Comparaison d’une analyse lue contre la liste des postes">
+            <p role="note" aria-label="Comparaison d'une analyse lue contre la liste des postes">
               Analyse lue contre la liste des postes : consultation seule. Corrigez ses lignes dans{" "}
               <Link className="underline" href={takeoffReviewHref({ projectId, jobId, versionId, targeted: true })}>la revue ciblée</Link>
               {" "}et ses postes dans{" "}

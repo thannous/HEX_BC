@@ -1357,7 +1357,7 @@ describe("one resume policy for the jobs list, the detail and the retry command"
 
     change(supabase, projects);
     await expect(resubmitTakeoffJob(JOB_ID)).rejects.toMatchObject({
-      status: 403, code: "FORBIDDEN", message: "Ce profil ne peut pas relancer l’analyse. Contactez un ingénieur ou un administrateur.",
+      status: 403, code: "FORBIDDEN", message: "Ce profil ne peut pas relancer l'analyse. Contactez un ingénieur ou un administrateur.",
       details: { resume: { action: "none", reason: "read_only", available_at: null } },
     });
     expect(supabase.__state.jobsById.get(JOB_ID)).toEqual(job);

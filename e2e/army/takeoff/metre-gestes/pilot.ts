@@ -112,7 +112,7 @@ export async function pilot(ui: NativeUi, fixture: Fixture) {
     await tap(ui, point(85, 580));
     await tap(ui, point(905, 580));
     await ui.getByLabel("Longueur réelle de la cote", exact).fill("12,05");
-    await button("Poser l’échelle");
+    await button("Poser l'échelle");
     await expect(stroke).toContainText("Terminer");
     await watchPlan(ui, guided);
     result.step = "Poser les sommets sur la conduite";

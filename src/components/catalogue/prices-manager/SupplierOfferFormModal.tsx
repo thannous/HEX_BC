@@ -490,7 +490,7 @@ export function SupplierOfferFormModal({
       handleClose();
       await onSaved();
     } catch (error) {
-      setFormError(userErrorMessage(error, "Impossible d’enregistrer l’offre fournisseur."));
+      setFormError(userErrorMessage(error, "Impossible d'enregistrer l'offre fournisseur."));
     } finally {
       setIsSaving(false);
     }
@@ -840,7 +840,7 @@ export function SupplierOfferFormModal({
                       >
                         <option value="">Aucune conversion</option>
                         {MEASUREMENT_UNITS.filter((unit) => unit.active).map((unit) => (
-                          <option key={unit.code} value={unit.code}>{unit.code} — {unit.label}</option>
+                          <option key={unit.code} value={unit.code}>{unit.code} - {unit.label}</option>
                         ))}
                       </NativeSelect>
                     </label>
@@ -857,7 +857,7 @@ export function SupplierOfferFormModal({
                           updatePrice("purchase_rounding", event.target.value as PriceDraft["purchase_rounding"])
                         }
                       >
-                        <option value="">—</option>
+                        <option value="">-</option>
                         <option value="none">Quantité exacte</option>
                         <option value="ceil">Unités entières (arrondi supérieur)</option>
                       </NativeSelect>

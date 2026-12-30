@@ -126,7 +126,7 @@ async function readSources(access: AffaireAccess, selection: ComparisonSelection
   const lineItems = version
     ? comparisonEstimateLines(items, usesSaleCoefficients(requireEstimateEngineVersion(version)))
     : quote!.lines.map(({ id, title, unit, quantity, priceCents, source }, index) => ({
-      id, title: `${index + 1} · ${title}`, unit, quantity, priceCents, referenceSource: source,
+      id, title: `${index + 1} - ${title}`, unit, quantity, priceCents, referenceSource: source,
     }));
   const estimateRevision = version ? version.content_revision : `reprise:${quote!.sha256}`;
   const sources = { selection, estimateRevision, before, after };

@@ -19,7 +19,7 @@ export const fetchObjectBook = (projectId: string) => callTakeoffApi(bookUrl(pro
 
 /** Linking a kind proposes its finds again on its poste: some seconds on a sheet already read. */
 export const saveObjectBook = (projectId: string, book: ObjectBook) => callTakeoffApi(bookUrl(projectId), { method: "PUT", body: JSON.stringify(book) },
-  objectBookSchema, "Le carnet n’est pas enregistré : vérifiez votre connexion.", TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
+  objectBookSchema, "Le carnet n'est pas enregistré : vérifiez votre connexion.", TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
 
 export const fetchObjectBookPictures = (projectId: string) => callTakeoffApi(picturesUrl(projectId), { method: "GET", cache: "no-store" },
   objectBookPicturesSchema, "Impossible de dessiner les exemples.", DRAWING_TIMEOUT_MS);
@@ -31,12 +31,12 @@ export const fetchSheetReading = (projectId: string, { sha256, page }: ObjectRea
 
 /** `readingId`: of what is left of that reading. */
 export const previewObjectReading = (projectId: string, at: { planFileId: string; page: number; readingId?: string }) => callTakeoffApi(...readings(projectId, { action: "preview", ...at }),
-  objectReadingPreviewSchema, "Le prix n’a pas pu être calculé : réessayez.", DRAWING_TIMEOUT_MS);
+  objectReadingPreviewSchema, "Le prix n'a pas pu être calculé : réessayez.", DRAWING_TIMEOUT_MS);
 
 /** Sent again with the same intention after a lost answer, it is the same reading. */
 export const launchObjectReading = (projectId: string, launch: ObjectReadingLaunch) => callTakeoffApi(...readings(projectId, { action: "launch", ...launch }),
-  objectReadingStatusSchema, "La réponse n’est pas arrivée. Réessayez : rien ne sera payé deux fois.", DRAWING_TIMEOUT_MS);
+  objectReadingStatusSchema, "La réponse n'est pas arrivée. Réessayez : rien ne sera payé deux fois.", DRAWING_TIMEOUT_MS);
 
 export const commandObjectReading = (projectId: string, readingId: string, command: ObjectReadingCommand) => callTakeoffApi(
   readingUrl(projectId, readingId), { method: "POST", body: JSON.stringify(command) },
-  objectReadingStatusSchema, "La réponse n’est pas arrivée : réessayez.", DRAWING_TIMEOUT_MS);
+  objectReadingStatusSchema, "La réponse n'est pas arrivée : réessayez.", DRAWING_TIMEOUT_MS);

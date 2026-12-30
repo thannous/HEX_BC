@@ -9,7 +9,7 @@ import { userErrorMessage } from "@/lib/http/user-error-message";
 import { SaveQuote, type AttachQuote } from "./QuoteFiles";
 
 export function ReplyImport({ batch, recipient, accept, attach }: {
-  attach: AttachQuote;
+  attach?: AttachQuote;
   batch: Batch; recipient: Recipient; accept: (rows: Recipient["articles"]) => void;
 }) {
   const [notice, setNotice] = useState("");
@@ -35,7 +35,7 @@ export function ReplyImport({ batch, recipient, accept, attach }: {
         const match = prices.get(batch.lines[i].marker ?? "A" + (i + 1));
         if (!match || a.price || a.excluded) return a;
         added++;
-        return { ...a, price: match.price, proof: file.name.slice(0, 140) + " · Articles L" + match.row, delay: a.delay || match.delay };
+        return { ...a, price: match.price, proof: file.name.slice(0, 140) + " - Articles L" + match.row, delay: a.delay || match.delay };
       });
       setNotice(added + " prix à ajouter. " + (doc.rows.length - prices.size) + " sans réponse. Les saisies existantes sont conservées.");
       if (added) setCandidate({ basis: recipient, rows });
@@ -50,7 +50,7 @@ export function ReplyImport({ batch, recipient, accept, attach }: {
         if (file) void load(file);
       }} />
     </label>
-    {original && <SaveQuote supplier={recipient.supplier} attach={attach} file={original} />}
+    {original && attach && <SaveQuote supplier={recipient.supplier} attach={attach} file={original} />}
     <p role="status">{candidate && !current ? "Saisie modifiée, relisez le fichier." : notice}</p>
     {current && <Button type="button" variant="outline" onClick={() => {
       accept(candidate.rows); setCandidate(undefined); setNotice("Prix ajoutés au comparatif uniquement.");

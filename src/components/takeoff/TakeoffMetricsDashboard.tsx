@@ -189,7 +189,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
             <RegisterCard flush title="Corrections enregistrées">
               <CorrectionEventsTable events={data.corrections.eventCounts} />
             </RegisterCard>
-            <RegisterCard flush title="Codes d’erreur fréquents">
+            <RegisterCard flush title="Codes d'erreur fréquents">
               <ErrorsTable errors={data.topErrors} />
             </RegisterCard>
           </Pair>

@@ -72,7 +72,7 @@ function PointPicker({
   return (
     <section className="space-y-2">
       <p>
-        {sheet.name} · page {sheet.page} · {points.length}/3 repères
+        {sheet.name} - page {sheet.page} - {points.length}/3 repères
       </p>
       <PlanViewport label={"Calage de " + sheet.name}>
         <canvas
@@ -195,7 +195,7 @@ function AssemblyCanvas({
   return (
     <section className="space-y-2" aria-label="Réseau assemblé">
       <p>
-        Raccords vérifiés · écarts {assembly.residuals.map((v) => formatDecimal(v, 3) + " m").join(", ")}. Cliquez
+        Raccords vérifiés - écarts {assembly.residuals.map((v) => formatDecimal(v, 3) + " m").join(", ")}. Cliquez
         pour tracer le réseau.
       </p>
       <PlanViewport label="Feuilles assemblées">
@@ -207,7 +207,7 @@ function AssemblyCanvas({
         />
       </PlanViewport>
       <p role="status">
-        Longueur du réseau · {QUANTITY_FORMAT.format(length)} m
+        Longueur du réseau - {QUANTITY_FORMAT.format(length)} m
       </p>
       <div className="flex flex-wrap items-end gap-2">
         <label>
@@ -298,7 +298,7 @@ export function PlanSheetAssembly({
             page = await doc.getPage(source.page),
             info = await inspectPlanPage(page, task);
           if (info.multiple)
-            throw new Error("Isolez la vue d’une feuille à plusieurs échelles avant son assemblage.");
+            throw new Error("Isolez la vue d'une feuille à plusieurs échelles avant son assemblage.");
           const canvas = document.createElement("canvas"),
             viewport = page.getViewport({ scale: Math.min(3, 1800 / Math.max(info.width, info.height)) });
           canvas.width = Math.ceil(viewport.width);
@@ -431,7 +431,7 @@ export function PlanSheetAssembly({
           </div>
           <div className="flex items-end gap-2">
             <label>
-              Échelle de la première feuille · 1 /
+              Échelle de la première feuille - 1 /
               <Input
                 inputMode="decimal"
                 value={base}

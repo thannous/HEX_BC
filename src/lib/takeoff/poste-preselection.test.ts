@@ -38,7 +38,7 @@ const clue = (overrides: Partial<PlanClue>): PlanClue => ({
 describe("rankPostesForClue", () => {
   it("puts the poste of the run's label first, with why in a few words, and leaves out every look-alike that differs", () => {
     const ranked = rankPostesForClue(clueFromLabel("EU - PVC Ø100", { measure: "length", places: [] }), all);
-    expect(ranked[0]).toEqual({ itemId: list.euPvc100.itemId, score: 11, reasons: "EU Ø100 · PVC · ml", agreeing: 3 });
+    expect(ranked[0]).toEqual({ itemId: list.euPvc100.itemId, score: 11, reasons: "EU Ø100 - PVC - ml", agreeing: 3 });
     const proposed = ranked.map(({ itemId }) => itemId);
     // Another diameter, material or network (EV is not EU), a fitting counted in units, an insulation, a lump sum.
     for (const other of [list.euPvc110, list.euPvc40, list.euFonte100, list.evPvc100, list.epPvc100, list.euCoude100, list.euCalo100,
@@ -47,7 +47,7 @@ describe("rankPostesForClue", () => {
     }
     // A poste that names its network in its section and no material still goes, after the one that names everything.
     expect(proposed).toEqual([list.euPvc100.itemId, list.eu100Bare.itemId]);
-    expect(ranked.find(({ itemId }) => itemId === list.eu100Bare.itemId)?.reasons).toBe("EU Ø100 · ml");
+    expect(ranked.find(({ itemId }) => itemId === list.eu100Bare.itemId)?.reasons).toBe("EU Ø100 - ml");
   });
 
   it("reads EU and EV printed together as holding both, after a poste of that same confounded network", () => {
@@ -55,25 +55,25 @@ describe("rankPostesForClue", () => {
     const ranked = rankPostesForClue(clueFromLabel("EU/EV - PVC Ø100", { measure: "length", places: [] }), [list.evPvc100, list.euPvc100, confounded,
       list.epPvc100]);
     expect(ranked.map(({ itemId }) => itemId)).toEqual([confounded.itemId, list.evPvc100.itemId, list.euPvc100.itemId]);
-    expect(ranked[1]?.reasons).toBe("EU/EV Ø100 · PVC · ml");
+    expect(ranked[1]?.reasons).toBe("EU/EV Ø100 - PVC - ml");
   });
 
   it("gives a mark to a poste counted in units, never to one in metres", () => {
     const ranked = rankPostesForClue(clue({ network: "EU", size: "Ø 100", material: "pvc", materialLabel: "PVC", measure: "count" }), all);
     expect(ranked.map(({ itemId }) => itemId)).toEqual([list.euCoude100.itemId]);
-    expect(ranked[0]?.reasons).toBe("EU Ø100 · PVC · u");
+    expect(ranked[0]?.reasons).toBe("EU Ø100 - PVC - u");
   });
 
   it("tells cold from hot water at the same size and material", () => {
     const ranked = rankPostesForClue(clueFromLabel("EF - Cuivre 20/22", { measure: "length", places: [] }), all);
     expect(ranked.map(({ itemId }) => itemId)).toEqual([list.efCuivre22.itemId]);
-    expect(ranked[0]?.reasons).toBe("EF 20/22 · Cuivre · ml");
+    expect(ranked[0]?.reasons).toBe("EF 20/22 - Cuivre - ml");
   });
 
   it("matches a size printed as a DN to the same tube printed by its outer diameter", () => {
     const fonte = [poste("Tube fonte SMU EU Ø110", "ml", EVACUATION)];
     expect(rankPostesForClue(clue({ network: "EU", size: "DN 100", material: "fonte", materialLabel: "fonte SMU", measure: "length" }), fonte))
-      .toEqual([{ itemId: fonte[0]!.itemId, score: 11, reasons: "EU DN100 · Fonte SMU · ml", agreeing: 3 }]);
+      .toEqual([{ itemId: fonte[0]!.itemId, score: 11, reasons: "EU DN100 - Fonte SMU - ml", agreeing: 3 }]);
   });
 
   it("ranks the level of the sheet first and leaves out a poste of another level", () => {
@@ -82,7 +82,7 @@ describe("rankPostesForClue", () => {
     const anywhere = poste("Tube PVC EU Ø100", "ml", ["LOT 12 PLOMBERIE"]);
     const ranked = rankPostesForClue(clueFromLabel("EU - PVC Ø100", { measure: "length", places: ["R+1"] }), [anywhere, r2, r1]);
     expect(ranked.map(({ itemId }) => itemId)).toEqual([r1.itemId, anywhere.itemId]);
-    expect(ranked[0]?.reasons).toBe("EU Ø100 · PVC · ml · R+1");
+    expect(ranked[0]?.reasons).toBe("EU Ø100 - PVC - ml - R+1");
   });
 
   it("compares levels and zones each on its own: one that differs leaves the poste out, whatever the other", () => {
@@ -93,7 +93,7 @@ describe("rankPostesForClue", () => {
     const ranked = rankPostesForClue(clueFromLabel("EU - PVC Ø100", { measure: "length", places: ["R+1", "Z2"] }),
       [sameZoneOtherLevel, sameLevelOtherZone, levelOnly, both]);
     expect(ranked.map(({ itemId }) => itemId)).toEqual([levelOnly.itemId, both.itemId]);
-    expect(ranked.find(({ itemId }) => itemId === both.itemId)?.reasons).toBe("EU Ø100 · PVC · ml · R+1 Z2");
+    expect(ranked.find(({ itemId }) => itemId === both.itemId)?.reasons).toBe("EU Ø100 - PVC - ml - R+1 Z2");
   });
 
   it("ranks nothing when nothing is readable: a unit alone, or no clue", () => {
@@ -116,7 +116,7 @@ describe("rankPostesForClue", () => {
     expect(readPosteKey(inox110).sizes).toEqual([{ printed: "Ø 110", outer: [110] }]);
     const label = clueFromLabel("EU inox Ø110", { measure: "length", places: [] });
     for (const order of [[inox125, inox110], [inox110, inox125]]) {
-      expect(rankPostesForClue(label, order)).toEqual([{ itemId: inox110.itemId, score: 11, reasons: "EU Ø110 · Inox · ml", agreeing: 3 }]);
+      expect(rankPostesForClue(label, order)).toEqual([{ itemId: inox110.itemId, score: 11, reasons: "EU Ø110 - Inox - ml", agreeing: 3 }]);
     }
     // An outer diameter printed that differs rules the poste out: one naming no network (read in the label's), one of a
     // size the series does not have.
@@ -131,7 +131,7 @@ describe("rankPostesForClue", () => {
     const reducer = poste("Réduction PVC EU Ø100 Ø50", "ml", [...EVACUATION, "EU Ø125"]);
     const ranked = (printed: string) => rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), [reducer]);
     expect(ranked("EU - PVC Ø125")).toEqual([]);
-    expect(ranked("EU - PVC Ø50")).toEqual([{ itemId: reducer.itemId, score: 11, reasons: "EU Ø50 · PVC · ml", agreeing: 3 }]);
+    expect(ranked("EU - PVC Ø50")).toEqual([{ itemId: reducer.itemId, score: 11, reasons: "EU Ø50 - PVC - ml", agreeing: 3 }]);
     expect(ranked("EU - PVC Ø100").map(({ itemId }) => itemId)).toEqual([reducer.itemId]);
     expect(readPosteKey(reducer).sizes.map(({ printed }) => printed)).toEqual(["Ø 100", "Ø 50"]);
   });

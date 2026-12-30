@@ -198,7 +198,7 @@ armyTest(
       const linesPreview = screen.getByTestId("import-lines-preview");
       await expect(linesPreview).toBeVisible({ timeout: 30_000 });
       await expect(linesPreview).toContainText("Total : 570,706 h sur 6 lignes.");
-      await expect(linesPreview).toContainText("Aucun rôle actif n’a le taux horaire du classeur");
+      await expect(linesPreview).toContainText("Aucun rôle actif n'a le taux horaire du classeur");
       const role = screen.getByLabel("Rôle MO des heures importées", { exact: true });
       await expect(role).toHaveAttribute("aria-invalid", "true");
       // The refused choice names its reason to screen readers (aria-describedby), only while refused.
@@ -206,7 +206,7 @@ armyTest(
         const ids = (document.getElementById("import-labor-role")?.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
         return ids.map((id) => document.getElementById(id)?.textContent ?? `<missing #${id}>`).join(" ").trim();
       });
-      await expect.poll(roleReason).toContain("Aucun rôle actif n’a le taux horaire du classeur");
+      await expect.poll(roleReason).toContain("Aucun rôle actif n'a le taux horaire du classeur");
       const nextPreview = screen.getByRole("button", "Suivant : Confirmation", { exact: true });
       await expect(nextPreview).toBeDisabled();
 

@@ -26,7 +26,7 @@ export function SupplyPriceForecast({
       className="border-t border-border-subtle">
         {open && forecast?.order_scope === "own" && (
           <p className="mb-2 text-sm text-muted-foreground">
-            Calculé sur vos bons seulement ; un administrateur voit tous les bons de l’affaire.
+            Calculé sur vos bons seulement ; un administrateur voit tous les bons de l&apos;affaire.
           </p>
         )}
         {open &&
@@ -49,14 +49,14 @@ export function SupplyPriceForecast({
                     <tr>
                       <th scope="col">Article du devis</th>
                       <th scope="col" data-figure>Reste à acheter</th>
-                      <th scope="col" data-figure>Prix d’achat du devis HT</th>
+                      <th scope="col" data-figure>Prix d&apos;achat du devis HT</th>
                       <th scope="col" data-figure>Offre fournisseur HT</th>
                       <th scope="col" data-figure>
                         <span className="inline-flex items-center gap-1">
                           Surcoût prévisible HT
                           <InfoPopover size="sm" label="Calcul du surcoût" title="Calcul du surcoût">
                             <p>Reste à acheter : quantités du devis moins celles des bons.</p>
-                            <p>Surcoût : prix du fournisseur, conditionnement compris, moins prix d’achat du devis avant coefficients.</p>
+                            <p>Surcoût : prix du fournisseur, conditionnement compris, moins prix d&apos;achat du devis avant coefficients.</p>
                           </InfoPopover>
                         </span>
                       </th>
@@ -68,17 +68,17 @@ export function SupplyPriceForecast({
                         <th scope="row" className="min-w-48 whitespace-normal">{row.title}</th>
                         <td data-figure>
                           {row.remaining === null
-                            ? "—"
+                            ? "-"
                             : `${formatQuantity(row.remaining)} ${displayUnit(row.unit)}`}
                         </td>
                         <td data-figure>
                           {row.base_cents === null
-                            ? "—"
+                            ? "-"
                             : `${formatEUR(row.base_cents)} / ${displayUnit(row.unit ?? "?")}`}
                         </td>
                         <td data-figure>
                           {row.price_cents === null ? (
-                            "—"
+                            "-"
                           ) : (
                             <>
                               <span>
@@ -95,7 +95,7 @@ export function SupplyPriceForecast({
                                   prefetch={false}
                                   href={`/dashboard/prices?product_id=${row.product_id}`}
                                 >
-                                  Voir les tarifs de l’article
+                                  Voir les tarifs de l&apos;article
                                 </Link>
                               )}
                             </>

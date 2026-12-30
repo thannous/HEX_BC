@@ -22,7 +22,7 @@ type EditorState = {
   retry: { key: string; intent: string } | null;
 };
 const EMPTY: EditorState = { draft: null, pending: false, error: null, stale: false, linked: false, retry: null };
-const FAILURE = "Les déductions n’ont pas pu être enregistrées. Réessayez.";
+const FAILURE = "Les déductions n'ont pas pu être enregistrées. Réessayez.";
 
 export function useSurfaceDeductionEditor(jobId: string, target: { item_id: string; page_id: string } | null,
   report: SurfaceDeductionReport | null, onSaved: (itemId: string, next: SurfaceDeductionReport, zoneId: string | null) => void) {
@@ -55,7 +55,7 @@ export function useSurfaceDeductionEditor(jobId: string, target: { item_id: stri
   async function propose(point: SurfacePoint, draft: Draft, signal?: AbortSignal) {
     const run = `${key}:${generation}`;
     if (!target || signal?.aborted || state.pending || state.stale || inFlight.current === run) {
-      return { erreur: "La surface n’est pas disponible pour une nouvelle proposition." };
+      return { erreur: "La surface n'est pas disponible pour une nouvelle proposition." };
     }
     inFlight.current = run;
     update((current) => ({ ...current, draft, pending: true, error: null }));

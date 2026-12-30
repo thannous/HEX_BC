@@ -9,7 +9,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 export function OpenEstimateTakeoffMenuItem({ versionId, lineId }: { versionId: string; lineId: string }) {
   const router = useRouter();
   const toast = useToast();
-  const failure = "Impossible d’ouvrir le métré de cette ligne";
+  const failure = "Impossible d'ouvrir le métré de cette ligne";
   async function open() {
     try {
       const result = await readEstimateLineTakeoffPlan(versionId, lineId);

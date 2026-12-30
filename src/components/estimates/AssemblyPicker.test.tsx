@@ -62,14 +62,14 @@ describe("AssemblyPicker, kits lot B", () => {
   it("shows each ouvrage's code and direct cost per unit beside its target price", async () => {
     renderPicker({ tariffs: false });
     const row = await screen.findByRole("button", { name: /Kit tube/ });
-    expect(row.textContent?.replace(/\s/g, " ")).toContain("K_Fictif_20 ·2 composants· u· coût direct 47,14 € / u· sans prix cible");
+    expect(row.textContent?.replace(/\s/g, " ")).toContain("K_Fictif_20 -2 composants- u- coût direct 47,14 € / u- sans prix cible");
     expect(screen.getByRole("button", { name: /Kit raccord/ }).textContent).not.toContain("coût direct");
   });
 
   it("says before the insertion that a recorded cost is not what the lines give (#1588)", async () => {
     renderPicker({ tariffs: false });
     const row = await screen.findByRole("button", { name: /Ancien ouvrage/ });
-    expect(row.textContent?.replace(/\s/g, " ")).toContain("coût direct 30,00 € / u· lignes 0,00 €");
+    expect(row.textContent?.replace(/\s/g, " ")).toContain("coût direct 30,00 € / u- lignes 0,00 €");
     fireEvent.click(row);
     expect(await screen.findByText(/^Les lignes donnent 0,00\s€, pas le coût enregistré\./)).toBeVisible();
   });
@@ -77,7 +77,7 @@ describe("AssemblyPicker, kits lot B", () => {
   it("keeps the single-kit button and inserts at reference prices when no line has a valid tariff", async () => {
     const { onInsert, onClose, loadPriceOptions } = renderPicker({ tariffs: false });
     fireEvent.click(await screen.findByRole("button", { name: /Kit tube/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube » — sans prix cible" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube » - sans prix cible" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(loadPriceOptions).toHaveBeenCalledWith([id("401")]);
     expect(onInsert).toHaveBeenCalledWith(id("401"), []);
@@ -91,7 +91,7 @@ describe("AssemblyPicker, kits lot B", () => {
     loadPriceOptions.mockResolvedValueOnce(data);
     fireEvent.click(await screen.findByRole("button", { name: /Kit tube/ }));
     fireEvent.click(screen.getByRole("button", { name: /Ajouter « Kit tube »/ }));
-    expect(await screen.findByText(/Tube · K FO 1,15 → 1,05 · préférence/)).toBeVisible();
+    expect(await screen.findByText(/Tube - K FO 1,15 → 1,05 - préférence/)).toBeVisible();
     expect(screen.queryByLabelText("Prendre les prix chez")).toBeNull();
     expect(onInsert).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube »" }));
@@ -171,7 +171,7 @@ describe("AssemblyPicker, kits lot B", () => {
     render(<AssemblyPicker isOpen isReadOnly={false} anchorItemId={null} onClose={onClose} onInsert={onInsert}
       loadPriceOptions={request} />);
     fireEvent.click(await screen.findByRole("button", { name: /Kit tube/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube » — sans prix cible" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube » - sans prix cible" }));
     expect(await screen.findByText(/Prix indisponibles\./)).toBeInTheDocument();
     expect(onInsert).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Réessayer la vérification des prix et K FO" }));

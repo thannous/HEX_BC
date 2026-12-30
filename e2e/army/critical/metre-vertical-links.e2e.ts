@@ -34,7 +34,7 @@ armyTest("MVL01 the estimator declares a series of verticals in a gaine, checks 
 
   // From the métré of the affaire, its « Liaisons verticales ».
   await app.open(`/dashboard/affaires/${estimate.projectId}/takeoff`);
-  await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
+  await screen.getByRole("button", /^Plus - Autres actions du métré$/).click();
   await screen.getByRole("menuitem", "Liaisons verticales", { exact: true }).click();
   await expect(screen.getByRole("heading", "Liaisons verticales", { exact: true })).toBeVisible();
   await expect(screen.getByText("Aucune liaison verticale", { exact: true })).toBeVisible();
@@ -66,7 +66,7 @@ armyTest("MVL01 the estimator declares a series of verticals in a gaine, checks 
   // The subtotal under GT 1: the DN 100 line (EU.3: 37,80 m, 12 slabs), then the Ø100 line (EU.1 and EU.2: 13,10 + 37,80 m,
   // 4 + 12 slabs); the affaire's totals say the same.
   for (const table of [screen.getByRole("table", "Sous-total GT 1", { exact: true }),
-    screen.getByRole("table", "Totaux de l’affaire par nature, matériau et diamètre", { exact: true })]) {
+    screen.getByRole("table", "Totaux de l'affaire par nature, matériau et diamètre", { exact: true })]) {
     await expect(table.getByRole("row")).toHaveCount(3);
     await expect(table.getByRole("row").nth(1)).toHaveText("EU PVC DN 100 1 37,80 12 aucun");
     await expect(table.getByRole("row").nth(2)).toHaveText("EU PVC Ø100 2 50,90 16 aucun");

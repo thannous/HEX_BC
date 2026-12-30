@@ -75,6 +75,6 @@ export async function assertCompletePurchaseOrderSnapshot(
     throw new Error(changedMessage);
   }
   if (countResult.count !== itemCount) {
-    throw new Error("Lecture incomplète. Consultez l’export complet depuis la liste des commandes.");
+    throw new Error("Lecture incomplète. Consultez l'export complet depuis la liste des commandes.");
   }
 }

@@ -57,7 +57,7 @@ export function DesktopAgentConnection({ scope, initialPage }: { scope: string; 
     const pick = (window as Window & { showDirectoryPicker?: Picker }).showDirectoryPicker;
     if (!pick) {
       setMessage(
-        "Ce navigateur permet l’échange via le fichier de métré exporté. La liaison avec l’onglet nécessite un navigateur avec accès aux dossiers locaux.",
+        "Ce navigateur permet l'échange via le fichier de métré exporté. La liaison avec l'onglet nécessite un navigateur avec accès aux dossiers locaux.",
       );
       return;
     }
@@ -86,7 +86,7 @@ export function DesktopAgentConnection({ scope, initialPage }: { scope: string; 
         handshake.expires <= Date.now() ||
         handshake.expires > Date.now() + 30 * 60_000
       )
-        throw new Error("Dossier ou code d’appairage invalide.");
+        throw new Error("Dossier ou code d'appairage invalide.");
       let last = "";
       const stop = () =>
         controller.signal.aborted ||
@@ -207,11 +207,11 @@ export function DesktopAgentConnection({ scope, initialPage }: { scope: string; 
                 choisissez le dossier de session indiqué.
               </p>
               <label>
-                Code d’appairage
+                Code d&apos;appairage
                 <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" />
               </label>
               <p>
-                Outils de lecture partagés pour cet écran ·{" "}
+                Outils de lecture partagés pour cet écran -{" "}
                 {desktopReadTools()
                   .filter((t) => t.annotations.readOnlyHint === true)
                   .map((t) => t.name)
@@ -220,7 +220,7 @@ export function DesktopAgentConnection({ scope, initialPage }: { scope: string; 
               </p>
               {desktopReadTools().some((t) => t.annotations.desktopProposalHint === true) && (
                 <p id="desktop-agent-proposals-note">
-                  Propositions en brouillon (validation manuelle à l’écran requise) ·{" "}
+                  Propositions en brouillon (validation manuelle à l&apos;écran requise) -{" "}
                   {desktopReadTools()
                     .filter((t) => t.annotations.desktopProposalHint === true && t.annotations.readOnlyHint !== true)
                     .map((t) => t.name)

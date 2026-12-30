@@ -26,7 +26,7 @@ const brief = {
 } as unknown as AffaireIntakeBriefDraft;
 
 function show(reviewed: readonly string[], onReviewBrief = vi.fn(), onConfirmed = vi.fn(), analysisAvailable = true,
-  more: { waitingPieces?: string[]; onOpenDocuments?: () => void; launchHold?: "not_activated" | "analysis_running" | "no_plan" } = {}) {
+  more: { waitingPieces?: string[]; onOpenDocuments?: () => void; launchHold?: "analysis_running" | "no_plan" } = {}) {
   render(<SWRConfig value={{ provider: () => new Map() }}>
     <BriefTakeoffPreparation projectId={PROJECT_ID} profileId="profil-fictif" brief={brief} reviewedSections={[...reviewed] as never}
       planSetId={PLAN_SET_ID} analysisAvailable={analysisAvailable} pageNavigating={false} onRegisterSave={vi.fn()} onBusyChange={vi.fn()}
@@ -50,7 +50,7 @@ describe("BriefTakeoffPreparation", () => {
     show(BRIEF_REVIEW_SECTIONS);
     await waitFor(() => expect(panel).toHaveBeenLastCalledWith(expect.objectContaining({ launchDisabled: true,
       briefConfirmation: expect.objectContaining({ plans: undefined }),
-      launchNotice: "Le lancement par plan est indisponible pour l’instant. Les plans du dossier ne sont pas en cause." })));
+      launchNotice: "Le lancement par plan est indisponible pour l'instant. Les plans du dossier ne sont pas en cause." })));
   });
 
   it("says why the affaire's takeoff is held when the zone does not open the launch", async () => {
@@ -90,7 +90,7 @@ describe("BriefTakeoffPreparation", () => {
 
   // The reason says why and what to do; the title says once that the takeoff did not start.
   it("says once that the takeoff did not start, beside the reason the request gives", async () => {
-    const message = "La confirmation du dossier n’a engagé aucun forfait ChatGPT. Un métreur peut le prendre en charge.";
+    const message = "La confirmation du dossier n'a engagé aucun forfait ChatGPT. Un métreur peut le prendre en charge.";
     confirmBrief.mockResolvedValue({ ok: true, takeoff: { requestId: "r", state: "blocked", reason: "MANDATE_REQUIRED", message, action: "none", actionLabel: null } });
     show(BRIEF_REVIEW_SECTIONS);
     await userEvent.setup().click(await screen.findByRole("button", { name: "Confirmer le brief sans lancer" }));

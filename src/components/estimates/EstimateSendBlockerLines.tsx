@@ -56,7 +56,7 @@ export function EstimateSendBlockerLines({ target, versionId, onShowLine, disabl
       ) : null}
       {/* A title above is already the way to its line. */}
       {hasInlineTitles ? (
-        <LineLink line={firstLine} versionId={versionId} onShowLine={onShowLine} disabled={disabled}>Corriger dans l’éditeur</LineLink>
+        <LineLink line={firstLine} versionId={versionId} onShowLine={onShowLine} disabled={disabled}>Corriger dans l&apos;éditeur</LineLink>
       ) : null}
     </div>
   );

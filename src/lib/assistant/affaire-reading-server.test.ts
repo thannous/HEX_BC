@@ -43,7 +43,7 @@ describe("the affaire's documents read by the assistant", () => {
     grantAccess(client);
     const read = loadAffaireDocument({ projectId: AFFAIRE, documentId: DOCUMENT });
     await expect(read).rejects.toBeInstanceOf(AssistantToolError);
-    await expect(read).rejects.toThrow("n’appartient pas à l’affaire de cette conversation");
+    await expect(read).rejects.toThrow("n'appartient pas à l'affaire de cette conversation");
     expect(requireAffaireAccess).toHaveBeenCalledWith(AFFAIRE, "read");
     // The lookup is bound to the conversation's affaire and tenant, not to the identifier alone.
     expect(filters).toEqual(expect.arrayContaining([["eq", "project_id", AFFAIRE], ["eq", "tenant_id", "tenant-1"], ["eq", "id", DOCUMENT]]));
@@ -55,6 +55,16 @@ describe("the affaire's documents read by the assistant", () => {
     await expect(loadAffaireDocument({ projectId: AFFAIRE, documentId: DOCUMENT })).rejects.toThrow("Vous n’avez pas accès aux pièces de cette affaire.");
     await expect(listAffaireDocuments(AFFAIRE)).rejects.toBeInstanceOf(AssistantToolError);
     expect(readAffaireDocumentPreview).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes historical prices in the list and the requested document", async () => {
+    const row = { id: DOCUMENT, file_name: "Historique.txt", mime_type: "text/plain", document_kind: "annexes",
+      document_use: "reference_estimate", storage_path: "example.txt", size_bytes: 10, document_priority: "secondary" };
+    grantAccess(recordingClient({ data: [row], error: null }).client);
+    expect((await listAffaireDocuments(AFFAIRE)).pieces[0]).toMatchObject({ type: "Chiffrage de référence", principale: false });
+    grantAccess(recordingClient({ data: row, error: null }).client);
+    vi.mocked(readAffaireDocumentPreview).mockResolvedValue({ bytes: new Uint8Array([1]), fileName: row.file_name, mimeType: row.mime_type });
+    expect((await loadAffaireDocument({ projectId: AFFAIRE, documentId: DOCUMENT })).type).toBe("Chiffrage de référence");
   });
 
   it("reads a document of the affaire through the dossier's own preview, with the member's rights", async () => {
@@ -190,7 +200,7 @@ describe("the affaire's documents read by the assistant", () => {
       { id: "d-1", nom: "CCTP.pdf", type: "CCTP", principale: true, pages: null, lisible: true, taille_ko: 488 },
       { id: "d-3", nom: "DPGF.xlsx", type: "DPGF", principale: true, pages: null, lisible: false, taille_ko: 39 },
       { id: "d-2", nom: "Plan RDC.pdf", type: "Plans", principale: false, pages: null, lisible: true, taille_ko: 1953 },
-      { id: "d-4", nom: "Courrier.eml", type: "Emails / courriers", principale: false, pages: null, lisible: false, taille_ko: 3 },
+      { id: "d-4", nom: "Courrier.eml", type: "Emails / courriers", principale: false, pages: null, lisible: true, taille_ko: 3 },
     ] });
   });
 

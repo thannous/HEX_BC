@@ -51,9 +51,9 @@ async function readRequestPreparation(member: Client, scope: Scope, sealed: { pr
  */
 async function readsItemList(service: Client, reasonCode: string | null) {
   if (reasonCode === "ITEM_LIST_TO_PREPARE") return true;
-  const flags = await Promise.all(["takeoff_launch_is_active", "takeoff_plan_dispatch_is_active", "takeoff_item_list_order_is_active"]
+  const flags = await Promise.all((["takeoff_plan_dispatch_is_active", "takeoff_item_list_order_is_active"] as const)
     .map(async (name) => {
-      const { data, error } = await service.rpc(name as "takeoff_launch_is_active");
+      const { data, error } = await service.rpc(name);
       if (error) throw mapSupabaseError(error, FAILURE);
       return data === true;
     }));

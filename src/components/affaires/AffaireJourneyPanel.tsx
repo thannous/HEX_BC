@@ -146,7 +146,7 @@ export function JourneyStageContent({ stage, journey, hash = "", underStep = fal
     {props.plansError ? <p role="alert">Les métrés sont indisponibles. Rechargez la page avant de préparer la remise.</p> : null}
   </StageContent>;
   if (stage === "remise") return <StageContent
-    title={titled(journey.accepted ? "Devis accepté par le client" : currentVersion?.status === "archived" ? "Version archivée" : currentVersion?.status === "sent" ? "Devis envoyé au client" : currentVersion?.status === "sending" ? "Envoi à reprendre" : "Remettre l’offre au client")}
+    title={titled(journey.accepted ? "Devis accepté par le client" : currentVersion?.status === "archived" ? "Version archivée" : currentVersion?.status === "sent" ? "Devis envoyé au client" : currentVersion?.status === "sending" ? "Envoi à reprendre" : "Remettre l'offre au client")}
     sentence={!journey.accepted && currentVersion?.status === "sent" && !underStep ? "Réponse du client attendue." : undefined}
   >
     {journey.canShowOutput ? <AffaireFinishLineActions projectId={projectId} projectName={projectName} currentVersion={currentVersion} finishLineSummary={props.finishLineSummary} recipientEmail={props.recipientEmail} /> : null}

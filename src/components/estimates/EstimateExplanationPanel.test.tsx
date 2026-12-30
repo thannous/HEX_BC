@@ -113,14 +113,14 @@ describe("EstimateExplanationPanel", () => {
       revision: "generated",
     });
     const { rerender } = render(<EstimateExplanationPanel {...panel} />);
-    expect(await screen.findByLabelText("Source d’IA")).toHaveValue("personal_api_key");
+    expect(await screen.findByLabelText("Source d'IA")).toHaveValue("personal_api_key");
 
     rerender(<EstimateExplanationPanel {...panel} open={false} />);
     rerender(<EstimateExplanationPanel {...panel} />);
 
-    expect(screen.getByText("Chargement de l’explication…")).toBeInTheDocument();
+    expect(screen.getByText("Chargement de l'explication…")).toBeInTheDocument();
     expect(screen.queryByText(summaryFixture.summary_short)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Régénérer l’explication" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Régénérer l'explication" })).not.toBeInTheDocument();
     nextRead.resolve({
       ...initial,
       settings: {
@@ -130,11 +130,11 @@ describe("EstimateExplanationPanel", () => {
       },
     });
 
-    expect(await screen.findByLabelText("Source d’IA")).toHaveValue("chatgpt_plan");
+    expect(await screen.findByLabelText("Source d'IA")).toHaveValue("chatgpt_plan");
     expect(screen.getByLabelText("Modèle")).toHaveValue(planOption.preferences.model);
     expect(screen.getByLabelText("Effort de raisonnement")).toHaveValue("high");
     expect(generateEstimateLineExplanation).not.toHaveBeenCalled();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Régénérer l’explication" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Régénérer l'explication" }));
     expect(generateEstimateLineExplanation).toHaveBeenCalledExactlyOnceWith(panel.versionId, panel.lineId, {
       source: "chatgpt_plan", revision: initial.revision, ...planOption.preferences,
     });
@@ -148,11 +148,11 @@ describe("EstimateExplanationPanel", () => {
       .mockResolvedValueOnce({ explanation: { ...summaryFixture, summary_short: "Résumé régénéré." }, revision: "regenerated" });
     const { rerender } = render(<EstimateExplanationPanel {...panel} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Générer l’explication" }));
+    await user.click(await screen.findByRole("button", { name: "Générer l'explication" }));
 
     rerender(<EstimateExplanationPanel {...panel} open={false} />);
     rerender(<EstimateExplanationPanel {...panel} />);
-    expect(await screen.findByRole("button", { name: "Générer l’explication" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Générer l'explication" })).toBeDisabled();
     expect(fetchEstimateLineExplanation).toHaveBeenCalledTimes(2);
 
     generation.resolve({ explanation: { ...summaryFixture, summary_short: "Résumé généré." }, revision: "generated" });
@@ -160,7 +160,7 @@ describe("EstimateExplanationPanel", () => {
     expect(fetchEstimateLineExplanation).toHaveBeenCalledTimes(2);
     expect(generateEstimateLineExplanation).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: "Régénérer l’explication" }));
+    await user.click(screen.getByRole("button", { name: "Régénérer l'explication" }));
     expect(generateEstimateLineExplanation).toHaveBeenLastCalledWith(panel.versionId, panel.lineId, expect.objectContaining({ revision: "generated" }));
     expect(await screen.findByText("Résumé régénéré.")).toBeInTheDocument();
   });
@@ -178,18 +178,18 @@ describe("EstimateExplanationPanel", () => {
       .mockResolvedValueOnce({ explanation: { ...summaryFixture, summary_short: "Résumé régénéré." }, revision: "regenerated" });
     const { rerender } = render(<EstimateExplanationPanel {...panel} />);
     const user = userEvent.setup();
-    expect(await screen.findByLabelText("Source d’IA")).toHaveValue("personal_api_key");
-    await user.click(screen.getByRole("button", { name: "Générer l’explication" }));
+    expect(await screen.findByLabelText("Source d'IA")).toHaveValue("personal_api_key");
+    await user.click(screen.getByRole("button", { name: "Générer l'explication" }));
 
     rerender(<EstimateExplanationPanel {...panel} open={false} />);
     rerender(<EstimateExplanationPanel {...panel} />);
-    expect(await screen.findByLabelText("Source d’IA")).toHaveValue("chatgpt_plan");
+    expect(await screen.findByLabelText("Source d'IA")).toHaveValue("chatgpt_plan");
 
     generation.resolve({ explanation: { ...summaryFixture, summary_short: "Résumé généré." }, revision: "generated" });
     expect(await screen.findByText("Résumé généré.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Source d’IA")).toHaveValue("chatgpt_plan");
+    expect(screen.getByLabelText("Source d'IA")).toHaveValue("chatgpt_plan");
 
-    await user.click(screen.getByRole("button", { name: "Régénérer l’explication" }));
+    await user.click(screen.getByRole("button", { name: "Régénérer l'explication" }));
     expect(generateEstimateLineExplanation).toHaveBeenLastCalledWith(panel.versionId, panel.lineId, {
       source: "chatgpt_plan", revision: "generated", ...planOption.preferences,
     });
@@ -203,7 +203,7 @@ describe("EstimateExplanationPanel", () => {
       ...settings, canRefreshPlanModels: true, sources: { ...settings.sources, chatgpt_plan: planOption },
     });
     render(<EstimateExplanationPanel {...panel} />);
-    expect(await screen.findByLabelText("Source d’IA")).toHaveValue("personal_api_key");
+    expect(await screen.findByLabelText("Source d'IA")).toHaveValue("personal_api_key");
     expect(screen.getByRole("option", { name: "Forfait ChatGPT (indisponible)" })).toBeDisabled();
 
     const user = userEvent.setup();
@@ -212,7 +212,7 @@ describe("EstimateExplanationPanel", () => {
 
     expect(refreshEstimateLineExplanationSettings).toHaveBeenCalledExactlyOnceWith(panel.versionId, panel.lineId);
     expect(await screen.findByRole("option", { name: "Forfait ChatGPT" })).toBeEnabled();
-    expect(screen.getByLabelText("Source d’IA")).toHaveValue("personal_api_key");
+    expect(screen.getByLabelText("Source d'IA")).toHaveValue("personal_api_key");
     expect(screen.getByLabelText("Effort de raisonnement")).toHaveValue("medium");
     expect(generateEstimateLineExplanation).not.toHaveBeenCalled();
   });
@@ -243,7 +243,7 @@ describe("EstimateExplanationPanel", () => {
 
     render(<EstimateExplanationPanel {...panel} />);
 
-    expect(await screen.findByLabelText("Source d’IA")).toHaveValue("personal_api_key");
+    expect(await screen.findByLabelText("Source d'IA")).toHaveValue("personal_api_key");
     expect(screen.getByLabelText("Modèle")).toHaveValue(MODEL.id);
     expect(screen.getByLabelText("Effort de raisonnement")).toHaveValue("low");
     expect(screen.getByText(/5,00 € \(5,41 \$ US\).*par explication/)).toBeInTheDocument();
@@ -251,7 +251,7 @@ describe("EstimateExplanationPanel", () => {
 
     const user = userEvent.setup();
     await user.selectOptions(screen.getByLabelText("Effort de raisonnement"), "medium");
-    await user.click(screen.getByRole("button", { name: "Générer l’explication" }));
+    await user.click(screen.getByRole("button", { name: "Générer l'explication" }));
 
     expect(generateEstimateLineExplanation).toHaveBeenCalledTimes(1);
     expect(generateEstimateLineExplanation).toHaveBeenCalledWith(panel.versionId, panel.lineId, {
@@ -259,7 +259,7 @@ describe("EstimateExplanationPanel", () => {
       model: MODEL.id, reasoningEffort: "medium",
     });
     expect(await screen.findByText("Résumé généré.")).toBeInTheDocument();
-    expect(screen.getByText("gpt-5-mini-2025-08-07 · Moyen")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Régénérer l’explication" })).toBeEnabled();
+    expect(screen.getByText("gpt-5-mini-2025-08-07 - Moyen")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Régénérer l'explication" })).toBeEnabled();
   });
 });

@@ -252,7 +252,7 @@ async function openEditor(routes: Record<string, Route>) {
 }
 
 async function openOriginal(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Voir l’original" }));
+  await user.click(screen.getByRole("button", { name: "Voir l'original" }));
   return screen.findByRole("dialog", { name: "Original de la demande" });
 }
 
@@ -300,7 +300,7 @@ describe("MaterialRequestEditor", () => {
     expect(missing.closest('[data-line-field="quantity"]')).toHaveClass("bg-warning-light");
 
     // No banner names the line: the count beside the title leads to the first value to fix.
-    expect(screen.queryByRole("region", { name: "À corriger d’abord" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "À corriger d'abord" })).not.toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Lignes" })).queryByText(/Ligne \d/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "1 à compléter" }));
     expect(missing).toHaveFocus();
@@ -315,7 +315,7 @@ describe("MaterialRequestEditor", () => {
     expect(within(screen.getByRole("list", { name: "Points à régler, ligne 2" })).getByText("Quantité à renseigner.")).toBeVisible();
     expect(screen.queryByRole("list", { name: "Points à régler, ligne 1" })).not.toBeInTheDocument();
 
-    const trigger = screen.getByRole("button", { name: "Voir l’original" });
+    const trigger = screen.getByRole("button", { name: "Voir l'original" });
     const original = await openOriginal(user);
     expect(within(original).getByRole("heading", { name: "Message reçu" })).toBeVisible();
     await user.click(within(original).getByRole("button", { name: "Fermer" }));
@@ -442,7 +442,7 @@ describe("MaterialRequestEditor", () => {
 
     const report = await screen.findByRole("alert");
     expect(writes()[0].body).toEqual({ ids: [LINE_A, LINE_B] });
-    expect(report).toHaveTextContent("Rien n’a été validé");
+    expect(report).toHaveTextContent("Rien n'a été validé");
     // The blocked line is named by what it asks, as the sheet shows it: no number points at it.
     expect(report).toHaveTextContent("Bouchon fileté DN 32");
     expect(report).toHaveTextContent("Quantité à renseigner.");
@@ -591,7 +591,7 @@ describe("MaterialRequestEditor", () => {
     // Exact whitelist: no write control is enabled.
     expect(enabledButtons.sort()).toEqual([
       "Afficher les détails de la ligne 1", "Afficher les détails de la ligne 2",
-      "Message au technicien", "Options de la demande", "Voir l’original",
+      "Message au technicien", "Options de la demande", "Voir l'original",
     ].sort());
     // The request's details and the technician's history moved into the options menu: a reader still reads both, and
     // is offered no deletion.
@@ -637,7 +637,7 @@ describe("MaterialRequestEditor", () => {
     const original = await openOriginal(user);
     await user.click(within(original).getByRole("button", { name: "Découper le texte en lignes" }));
     expect(writes()).toEqual([]);
-    await user.click(within(original).getByRole("button", { name: "Annuler l’aperçu" }));
+    await user.click(within(original).getByRole("button", { name: "Annuler l'aperçu" }));
     expect(writes()).toEqual([]);
     await user.click(within(original).getByRole("button", { name: "Découper le texte en lignes" }));
     const preview = within(original).getByRole("region", { name: "Lignes proposées" });
@@ -673,7 +673,7 @@ describe("MaterialRequestEditor", () => {
     await user.clear(quantity);
     await user.type(quantity, "8");
     await user.click(within(preview).getByRole("button", { name: "Enregistrer le message et ajouter les lignes" }));
-    expect(await within(original).findByText(/L’ajout n’a pas pu être confirmé/)).toBeVisible();
+    expect(await within(original).findByText(/L'ajout n'a pas pu être confirmé/)).toBeVisible();
     expect(within(preview).getByLabelText("Quantité", { exact: true })).toHaveValue("8");
     expect(within(preview).getByRole("button", { name: "Ajouter les lignes" })).toBeDisabled();
     expect(writes().map(({ method }) => method)).toEqual(["PATCH", "POST"]);
@@ -760,11 +760,11 @@ describe("MaterialRequestEditor", () => {
       // Share page 2 with the embedded reader, then leave it behind in the dialog.
       const forward = large.getByRole("button", { name: "Page PDF suivante" });
       await user.click(forward);
-      await waitFor(() => expect(large.getByLabelText("Plan.pdf — page 2")).toBeVisible());
+      await waitFor(() => expect(large.getByLabelText("Plan.pdf - page 2")).toBeVisible());
       await user.click(large.getByRole("button", { name: "Agrandir le PDF" }));
       expect(pdf.pages[1].cleanup).not.toHaveBeenCalled();
       await user.click(forward);
-      await waitFor(() => expect(large.getByLabelText("Plan.pdf — page 3")).toBeVisible());
+      await waitFor(() => expect(large.getByLabelText("Plan.pdf - page 3")).toBeVisible());
       expect(pdf.pages[1].cleanup).not.toHaveBeenCalled();
       await user.click(large.getByRole("button", { name: "Fermer" }));
       await waitFor(() => expect(dialog).not.toBeInTheDocument());
@@ -789,7 +789,7 @@ describe("MaterialRequestEditor", () => {
       [`GET ${BASE}/files/${FILE_ID}`]: { data: null },
     });
     const original = await openOriginal(user);
-    expect(await within(original).findByText(/Impossible d’afficher ce PDF/)).toBeVisible();
+    expect(await within(original).findByText(/Impossible d'afficher ce PDF/)).toBeVisible();
     expect(first).toHaveBeenCalledOnce();
     await user.click(within(original).getByRole("button", { name: "Agrandir" }));
     const large = within(await screen.findByRole("dialog", { name: "Plan.pdf" }));
@@ -820,7 +820,7 @@ describe("MaterialRequestEditor", () => {
     await user.click(within(original).getByRole("button", { name: "Agrandir" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Plan.pdf" }));
     expect(await dialog.findByText("1 / 2")).toBeVisible();
-    await waitFor(() => expect(dialog.getByLabelText("Plan.pdf — page 1")).toBeVisible());
+    await waitFor(() => expect(dialog.getByLabelText("Plan.pdf - page 1")).toBeVisible());
     expect(openPdf).toHaveBeenCalledTimes(2);
     cleanup();
     expect(first).toHaveBeenCalledOnce();
@@ -844,11 +844,11 @@ describe("MaterialRequestEditor", () => {
     const original = await openOriginal(user);
     await waitFor(() => expect(pdf.getPage).toHaveBeenCalledWith(1));
     await user.click(within(original).getByRole("button", { name: "Page PDF suivante" }));
-    await waitFor(() => expect(within(original).getByLabelText("Plan.pdf — page 2")).toBeVisible());
+    await waitFor(() => expect(within(original).getByLabelText("Plan.pdf - page 2")).toBeVisible());
     fail(new Error("late rejection"));
     await user.click(within(original).getByRole("button", { name: "Agrandir" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Plan.pdf" }));
-    await waitFor(() => expect(dialog.getByLabelText("Plan.pdf — page 1")).toBeVisible());
+    await waitFor(() => expect(dialog.getByLabelText("Plan.pdf - page 1")).toBeVisible());
     expect(openPdf).toHaveBeenCalledTimes(2);
     expect(pdf.pages[1].cleanup).not.toHaveBeenCalled();
     expect(first).not.toHaveBeenCalled();
@@ -1142,7 +1142,7 @@ describe("MaterialRequestEditor", () => {
       await user.upload(screen.getByLabelText("Fichiers à ajouter"), photos());
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        "L’envoi de « photo-essai-2.jpg » a échoué. Aucune pièce n’a été gardée : vous pouvez réessayer.",
+        "L'envoi de « photo-essai-2.jpg » a échoué. Aucune pièce n'a été gardée : vous pouvez réessayer.",
       );
       expect(events.slice(0, 3)).toEqual([
         `POST ${BASE}/files`,
@@ -1272,7 +1272,7 @@ describe("MaterialRequestEditor", () => {
       await user.upload(screen.getByLabelText("Fichiers à ajouter"), photos());
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        "L’envoi a été refusé : « photo-essai-2.jpg » est arrivée incomplète. Aucune pièce n’a été gardée : vous pouvez réessayer.",
+        "L'envoi a été refusé : « photo-essai-2.jpg » est arrivée incomplète. Aucune pièce n'a été gardée : vous pouvez réessayer.",
       );
       expect(events.at(-1)).toBe(`POST ${BASE}/files/complete`);
       expect(events.filter((event) => event.startsWith("DELETE"))).toEqual([]);
@@ -1646,7 +1646,7 @@ describe("MaterialRequestEditor", () => {
       const confirm = screen.getByRole("button", { name: "Confirmer la matière" });
       expect(confirm).toHaveAttribute("aria-disabled", "true");
       expect(confirm).toHaveAccessibleDescription(
-        "Matière en cours d’enregistrement.",
+        "Matière en cours d'enregistrement.",
       );
 
       // Pressing it leaves the field, which saves the material; it confirms nothing while that save runs.
@@ -1678,7 +1678,7 @@ describe("MaterialRequestEditor", () => {
       },
     });
     const twoLines = () => [line(), line({ id: LINE_B, position: 2, product_type: "Réduction" })];
-    const notValidated = "La ligne Raccord union DN 32 n’a pas été validée : sa dernière modification n’a pas été enregistrée.";
+    const notValidated = "La ligne Raccord union DN 32 n'a pas été validée : sa dernière modification n'a pas été enregistrée.";
 
     it("is not validated by its own button when the save queued before the validation fails (22)", async () => {
       let reject!: () => void;
@@ -1841,7 +1841,7 @@ describe("MaterialRequestEditor", () => {
 
       expect(
         await screen.findByText(
-          "La ligne Raccord union DN 32 n’a pas été modifiée : une valeur saisie dans cette colonne n’y est pas enregistrée.",
+          "La ligne Raccord union DN 32 n'a pas été modifiée : une valeur saisie dans cette colonne n'y est pas enregistrée.",
         ),
       ).toBeVisible();
       expect(writes()[1]).toEqual({
@@ -1885,14 +1885,14 @@ describe("the steps of a request", () => {
     await open([line()]);
 
     expect(tab(1)).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByText("Rattachez un article à la ligne qui n’en a pas", { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText("Rattachez un article à la ligne qui n'en a pas", { exact: true })).not.toBeInTheDocument();
     expect(tab(1)).toHaveTextContent("0 validée sur 1");
     expect(screen.getByRole("heading", { name: "Lignes" })).toBeVisible();
     // The other steps are there, not shown: their headings are not offered.
     expect(screen.queryByRole("heading", { name: "Devis" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Bons de commande" })).not.toBeInTheDocument();
     // On the step where the work is, nothing sends elsewhere.
-    expect(screen.queryByRole("button", { name: /^Aller à l’étape/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Aller à l'étape/ })).not.toBeInTheDocument();
   });
 
   it("opens validated lines on the quotes and keeps step navigation on the tabs", async () => {
@@ -1909,7 +1909,7 @@ describe("the steps of a request", () => {
     expect(window.location.search).toBe("?etape=lignes");
 
     expect(screen.getAllByText("1 ligne validée", { exact: true })).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Aller à l’étape Devis" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aller à l'étape Devis" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Consulter les devis" })).not.toBeInTheDocument();
     await user.click(tab(2));
     expect(tab(2)).toHaveAttribute("aria-selected", "true");
@@ -1945,8 +1945,8 @@ describe("the steps of a request", () => {
     // Not « Rattachez un article… »: the actions are not a reader's.
     const lines = screen.getByRole("region", { name: "Lignes" });
     expect(within(tab(1)).getByText("0 validée sur 1", { exact: true })).toBeVisible();
-    expect(within(lines).queryByText("1 ligne · 0 validée", { exact: true })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "À corriger d’abord" })).not.toBeInTheDocument();
+    expect(within(lines).queryByText("1 ligne - 0 validée", { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "À corriger d'abord" })).not.toBeInTheDocument();
     expect(tab(1)).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByText(/^Rattachez/)).not.toBeInTheDocument();
     expect(screen.queryByText(/apporte à la ligne/)).not.toBeInTheDocument();
@@ -2176,7 +2176,7 @@ describe("a lighter lines table (TI-690)", () => {
   it("hides a bulk action with nothing to do: each line keeps its own gesture (25)", async () => {
     await openEditor({ [`GET ${BASE}`]: { data: detail({ lines: [line()] }) } });
 
-    expect(await screen.findByRole("button", { name: "Chercher ou créer l’article, ligne 1" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Chercher ou créer l'article, ligne 1" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Rattacher les références et noms connus/ })).not.toBeInTheDocument();
   });
 });

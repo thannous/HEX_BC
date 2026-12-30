@@ -167,7 +167,7 @@ export function LaborSplitCells({
           formulaCell={{ item, field: perUnit ? "h_mo_atelier_per_unit" : "h_mo_atelier" }}
           value={atelierHours.value}
           parseValue={atelierHours.parseValue}
-          aria-label={`Heures de main-d’œuvre en atelier${atelierHours.suffix} pour ${item.title || "sans titre"}`}
+          aria-label={`Heures de main-d'œuvre en atelier${atelierHours.suffix} pour ${item.title || "sans titre"}`}
           onFocus={hMoAtelierEditorProps.onFocus}
           onKeyDown={hMoAtelierEditorProps.onKeyDown}
           onValueCommit={(value) => onPatchItem(item.id, atelierHours.patch(value), { persist: true })}
@@ -190,7 +190,7 @@ export function LaborSplitCells({
         <EstimateTypeCombobox
           value={splitFields.labor_role_atelier_id ?? null}
           options={atelierRoleOptions}
-          label={`Rôle de main-d’œuvre en atelier pour ${item.title || "sans titre"}`}
+          label={`Rôle de main-d'œuvre en atelier pour ${item.title || "sans titre"}`}
           emptyLabel="Aucun rôle"
           editorProps={laborRoleAtelierEditorProps}
           onCommit={(id) => onPatchItem(item.id, { labor_role_atelier_id: id }, { persist: true })}
@@ -217,7 +217,7 @@ export function LaborSplitCells({
           value={splitFields.k_mo_atelier}
           emptyValue={1}
           parseValue={parseCoefficientDraft}
-          aria-label={`Coefficient de main-d’œuvre en atelier pour ${item.title || "sans titre"}`}
+          aria-label={`Coefficient de main-d'œuvre en atelier pour ${item.title || "sans titre"}`}
           onFocus={kMoAtelierEditorProps.onFocus}
           onKeyDown={kMoAtelierEditorProps.onKeyDown}
           onValueCommit={(value) => onPatchItem(item.id, { k_mo_atelier: value }, { persist: true })}
@@ -251,7 +251,7 @@ export function LaborSplitCells({
             : (perUnit ? "h_mo_chantier_per_unit" : "h_mo_chantier") }}
           value={chantierHours.value}
           parseValue={chantierHours.parseValue}
-          aria-label={`Heures de main-d’œuvre${standard ? "" : " sur chantier"}${chantierHours.suffix} pour ${item.title || "sans titre"}`}
+          aria-label={`Heures de main-d'œuvre${standard ? "" : " sur chantier"}${chantierHours.suffix} pour ${item.title || "sans titre"}`}
           onFocus={hMoChantierEditorProps.onFocus}
           onKeyDown={hMoChantierEditorProps.onKeyDown}
           onValueCommit={(value) => onPatchItem(item.id, chantierHours.patch(value), { persist: true })}
@@ -274,7 +274,7 @@ export function LaborSplitCells({
         <EstimateTypeCombobox
           value={standard ? item.labor_role_id : splitFields.labor_role_chantier_id ?? null}
           options={chantierRoleOptions}
-          label={`Rôle de main-d’œuvre${standard ? "" : " sur chantier"} pour ${item.title || "sans titre"}`}
+          label={`Rôle de main-d'œuvre${standard ? "" : " sur chantier"} pour ${item.title || "sans titre"}`}
           emptyLabel="Aucun rôle"
           editorProps={laborRoleChantierEditorProps}
           onCommit={(id) => onPatchItem(item.id, standard ? { labor_role_id: id } : { labor_role_chantier_id: id }, { persist: true })}
@@ -302,7 +302,7 @@ export function LaborSplitCells({
           value={standard ? item.k_mo ?? 1 : splitFields.k_mo_chantier}
           emptyValue={1}
           parseValue={parseCoefficientDraft}
-          aria-label={`Coefficient de main-d’œuvre${standard ? "" : " sur chantier"} pour ${item.title || "sans titre"}`}
+          aria-label={`Coefficient de main-d'œuvre${standard ? "" : " sur chantier"} pour ${item.title || "sans titre"}`}
           onFocus={kMoChantierEditorProps.onFocus}
           onKeyDown={kMoChantierEditorProps.onKeyDown}
           onValueCommit={(value) => onPatchItem(item.id, standard ? { k_mo: value } : { k_mo_chantier: value }, { persist: true })}

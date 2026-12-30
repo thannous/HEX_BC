@@ -34,7 +34,7 @@ describe("Contrôle écrit et relevé", () => {
     expect(choose).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Choisir le relevé" }));
     expect(choose).toHaveBeenCalledWith(expect.objectContaining({ quantity: "8", unit: "u", planKey: key }));
-    await user.click(screen.getByRole("button", { name: "Choisir l’écrit" }));
+    await user.click(screen.getByRole("button", { name: "Choisir l'écrit" }));
     const entry = choose.mock.calls[1][0];
     expect(entry.quantity).toBe("10");
     expect(entry.note).toContain("p. 2");

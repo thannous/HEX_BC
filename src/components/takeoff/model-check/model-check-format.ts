@@ -8,14 +8,14 @@ const amount = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 
 export function formatModelQuantity(value: number | null, unit = "", digits = 2) {
-  if (value === null) return "—";
+  if (value === null) return "-";
   const number = digits === 2 ? amount.format(value) : digits === 1 ? percent.format(value)
     : value.toLocaleString("fr-FR", { maximumFractionDigits: digits });
   return unit ? `${number} ${unit}` : number;
 }
 
 export function formatModelGap(value: number | null, unit = "", digits = 2) {
-  if (value === null) return "—";
+  if (value === null) return "-";
   const text = formatModelQuantity(Math.abs(value), unit, digits);
   return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text;
 }

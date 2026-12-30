@@ -138,7 +138,7 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
   await openLocation(A_NAME);
   await expect(field("building")).toHaveAttribute("data-state", "proposed");
   await expect(field("building")).toContainText("A");
-  await expect(field("building")).toContainText("Lu dans le cartouche, page 1 · à vérifier");
+  await expect(field("building")).toContainText("Lu dans le cartouche, page 1 - à vérifier");
   await expect(field("building")).toContainText("Autre lecture : B (nom du fichier)");
   await expect(field("level")).toHaveAttribute("data-state", "proposed");
   await expect(field("level")).toContainText("L00");
@@ -150,7 +150,7 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
       level: { value: "L00", origin: "title_block", pages: [1] } } });
   await closeLocation();
   await openLocation(B_NAME);
-  await expect(field("building")).toContainText("Lu dans le cartouche, pages 1, 2 · à vérifier");
+  await expect(field("building")).toContainText("Lu dans le cartouche, pages 1, 2 - à vérifier");
   await expect(field("level")).toHaveAttribute("data-state", "multiple");
   await expect(field("level")).toContainText("Plusieurs niveaux");
   await expect(field("level")).toContainText("R+1 (cartouche, page 1), R+2 (cartouche, page 2)");
@@ -181,7 +181,7 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
   await dialog.getByRole("button", "Enregistrer", { exact: true }).click();
   await expect(dialog.getByTestId("plan-location-notice")).toContainText("Localisation enregistrée pour cette version du plan.");
   await expect(field("building")).toHaveAttribute("data-state", "proposed");
-  await expect(field("building")).toContainText("Lu dans le cartouche, page 1 · à vérifier");
+  await expect(field("building")).toContainText("Lu dans le cartouche, page 1 - à vérifier");
   await expect(field("level")).toHaveAttribute("data-state", "corrected");
   await expect(field("level")).toContainText("L01");
   await expect(field("level")).toContainText(/Corrigé par .+ le /);
@@ -219,7 +219,7 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
   await dialog.getByLabel("Niveau", { exact: true }).fill("L03");
   await dialog.getByRole("button", "Enregistrer", { exact: true }).click();
   await expect(dialog.getByTestId("plan-location-notice")).toContainText("a été enregistrée entre-temps");
-  await expect(dialog.getByTestId("plan-location-notice")).toContainText("niveau L03) n’a pas été enregistrée");
+  await expect(dialog.getByTestId("plan-location-notice")).toContainText("niveau L03) n'a pas été enregistrée");
   await expect(field("level")).toContainText("L02");
   await expect(dialog.getByLabel("Niveau", { exact: true })).toHaveValue("L02");
   const stale = await apiRequest<{ error: { code: string; details: { reason: string } } }>(ui.browser, "PUT",
@@ -237,7 +237,7 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
   await dialog.getByRole("button", "Enregistrer", { exact: true }).click();
   await expect(dialog.getByTestId("plan-location-notice")).toContainText("Localisation enregistrée pour cette version du plan.");
   await expect(field("building")).toHaveAttribute("data-state", "proposed");
-  await expect(field("building")).toContainText("Lu dans le cartouche, pages 1, 2 · à vérifier");
+  await expect(field("building")).toContainText("Lu dans le cartouche, pages 1, 2 - à vérifier");
   await expect(field("level")).toHaveAttribute("data-state", "unknown");
   await expect(field("level")).toContainText("À préciser");
   await expect(field("level")).toContainText(/Marqué à préciser par .+ le /);
@@ -334,7 +334,7 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
   await openLocation(D_NAME);
   await expect(field("level")).toHaveAttribute("data-state", "proposed");
   await expect(field("level")).toContainText("L02");
-  await expect(field("level")).toContainText("Repris de la correction d’une version précédente");
+  await expect(field("level")).toContainText("Repris de la correction d'une version précédente");
   await expect(field("level")).toContainText("Autre lecture : L00 (cartouche, page 1)");
   await expect(dialog.getByText(/Le contenu du plan a changé/)).toBeVisible();
   await expect(dialog.getByText(new RegExp(A_NAME.replaceAll(/[.+]/g, "\\$&")))).toBeVisible();
@@ -356,7 +356,7 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
   expect([aMoved.status, aMoved.body.data.annotation?.revision]).toEqual([200, 4]);
   await dialog.getByRole("button", "Valider pour cette version", { exact: true }).click();
   await expect(dialog.getByTestId("plan-location-notice")).toContainText("La correction de la version précédente a changé");
-  await expect(dialog.getByTestId("plan-location-notice")).toContainText("niveau L02) n’a pas été enregistrée");
+  await expect(dialog.getByTestId("plan-location-notice")).toContainText("niveau L02) n'a pas été enregistrée");
   await expect(field("level")).toContainText("L03");
   await expect(dialog.getByLabel("Niveau", { exact: true })).toHaveValue("L03");
   expect((await rows()).filter((row) => row.source_id === dId)).toEqual([]);
@@ -402,7 +402,7 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
   await ui.screen.getByRole("heading", "Plans localisés", { exact: true }).click();
   await openLocation(A_NAME);
   await expect(field("level")).toContainText("L03");
-  await expect(dialog.getByText("Lecture seule : seuls les opérateurs de l’affaire corrigent la localisation d’un plan.", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Lecture seule : seuls les opérateurs de l'affaire corrigent la localisation d'un plan.", { exact: true })).toBeVisible();
   await expect(dialog.getByLabel("Niveau", { exact: true })).toHaveCount(0);
   const readerWrite = await apiRequest<{ error: { code: string } }>(ui.browser, "PUT", `/api/takeoff/plan-sets/${planSetId}/files/${ids.a}/location`,
     { content_hash: sha256(bytes.a), expected_revision: 4, building: valueOf("A"), level: valueOf("L09") });
@@ -518,8 +518,8 @@ armyTest("TKPL02 a dossier plan replaced while its location is open: the member 
   // the piece's correction (same bytes) applies; the value typed is not written.
   await dialog.getByLabel("Niveau", { exact: true }).fill("L02");
   await dialog.getByRole("button", "Enregistrer", { exact: true }).click();
-  await expect(notice).toContainText("Ce plan a été remplacé dans le dossier : sa version actuelle est affichée, avec ce qui s’y applique.");
-  await expect(notice).toContainText("Votre saisie (bâtiment selon la lecture du plan, niveau L02) n’a pas été enregistrée.");
+  await expect(notice).toContainText("Ce plan a été remplacé dans le dossier : sa version actuelle est affichée, avec ce qui s'y applique.");
+  await expect(notice).toContainText("Votre saisie (bâtiment selon la lecture du plan, niveau L02) n'a pas été enregistrée.");
   await expect(field("level")).toContainText("L01");
   await expect(field("level")).toContainText(/Corrigé par .+ le /);
   await expect(dialog.getByLabel("Niveau", { exact: true })).toHaveValue("L01");

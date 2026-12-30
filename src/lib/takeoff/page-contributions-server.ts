@@ -9,15 +9,12 @@ import { earlierLinesTakenOutByDefault } from "@/lib/takeoff/dpgf-composition";
 import {
   estimateLineTakeoffItemIds,
   findPagesAlreadyInEstimate,
-  launchLinesOf,
   takeoffLinePageIdentity,
   type EarlierTakeoffLine,
   type EstimateLineProvenance,
-  type NewTakeoffLine,
   type PageDocumentSource,
 } from "@/lib/takeoff/page-contributions";
 import {
-  takeoffLaunchPageContributionsRequestSchema,
   takeoffPageContributionsResponseSchema,
   type TakeoffPageContributionsResponse,
 } from "@/lib/takeoff/page-contributions-contracts";
@@ -98,38 +95,37 @@ const sourcesOf = (job: JobRow | undefined): PageDocumentSource[] | null => {
 };
 
 /** What « pages already in the estimate » compares a takeoff's lines with, read once (the version's provenance, the earlier lines, their takeoffs). */
-async function readPageInputs(context: Context, input: { jobId: string | null; versionId: string; ownLines: readonly TakeoffLineRow[] }) {
+async function readPageInputs(context: Context, input: { jobId: string; versionId: string; ownLines: readonly TakeoffLineRow[] }) {
   const estimateLines = await readEstimateProvenance(context, input.versionId);
   // The source lines the estimate names, read by id (chunked): this takeoff's own are already read.
   const own = new Set(input.ownLines.map((line) => line.id));
   const referenced = [...new Set(estimateLines.flatMap((line) => estimateLineTakeoffItemIds(line.source_metadata, line.source_job_id)))]
     .filter((id) => !own.has(id));
   const sourceRows = [...input.ownLines, ...await readTakeoffLinesById(context, referenced)];
-  const jobs = new Map((await readJobs(context, [...new Set([...(input.jobId ? [input.jobId] : []),
+  const jobs = new Map((await readJobs(context, [...new Set([input.jobId,
     ...estimateLines.flatMap((line) => line.source_job_id ? [line.source_job_id] : []), ...sourceRows.map((line) => line.job_id)])]))
     .map((job) => [job.id, job]));
   const earlierItems = new Map<string, EarlierTakeoffLine>(sourceRows.map((line) => [line.id, { id: line.id, job_id: line.job_id,
     identity: takeoffLinePageIdentity(line, sourcesOf(jobs.get(line.job_id))) }]));
-  const ownSources = input.jobId ? sourcesOf(jobs.get(input.jobId)) : null;
+  const ownSources = sourcesOf(jobs.get(input.jobId));
   const jobSources = new Map([...jobs.values()].map((job) => [job.id.toLowerCase(), sourcesOf(job)]));
   return { estimateLines, earlierItems, jobs, jobSources, ownSources };
 }
 
 async function readPagesAlreadyInEstimate(context: Context, input: {
-  jobId: string | null;
+  jobId: string;
   versionId: string;
   ownLines: readonly TakeoffLineRow[];
-  launchLines?: readonly NewTakeoffLine[];
 }): Promise<TakeoffPageContributionsResponse> {
   const { estimateLines, earlierItems, jobs, jobSources, ownSources } = await readPageInputs(context, input);
   // Every line of the takeoff, excluded or not: the review's notice hides a page once its lines are all excluded
   // (pagesToShow), without reading again at each inclusion.
-  const newLines = input.launchLines ?? input.ownLines.map((line) => ({ id: line.id, identity: takeoffLinePageIdentity(line, ownSources) }));
+  const newLines = input.ownLines.map((line) => ({ id: line.id, identity: takeoffLinePageIdentity(line, ownSources) }));
   const result = findPagesAlreadyInEstimate({ jobId: input.jobId, newLines, estimateLines, earlierItems, jobSources });
   const named = new Set(result.pages.flatMap((page) => page.earlier.map((earlier) => earlier.job_id)));
   return parseWithSchema(takeoffPageContributionsResponseSchema, {
     version_id: input.versionId,
-    pages: result.pages.map((page) => ({ file_name: page.file_name, page: page.page, item_ids: input.launchLines ? [] : page.item_ids,
+    pages: result.pages.map((page) => ({ file_name: page.file_name, page: page.page, item_ids: page.item_ids,
       earlier: page.earlier.map((earlier) => ({ job_id: earlier.job_id, line_count: earlier.estimate_item_ids.length,
         takeoff_item_ids: earlier.takeoff_item_ids })),
       own_line_count: page.own_estimate_item_ids.length })),
@@ -138,7 +134,7 @@ async function readPagesAlreadyInEstimate(context: Context, input: {
       // Never without a version: an estimate line names a takeoff that was sent, and its version is then fixed.
       return job ? [{ id: job.id, estimate_version_id: job.estimate_version_id, created_at: job.created_at, source_file_name: job.source_file_name }] : [];
     }).sort((left, right) => left.created_at.localeCompare(right.created_at)),
-    unidentified_item_ids: input.launchLines ? [] : result.unidentified_item_ids,
+    unidentified_item_ids: result.unidentified_item_ids,
     other_takeoff_line_count: result.other_takeoff_line_count,
   }, "Lecture des pages déjà au devis invalide.");
 }
@@ -218,14 +214,4 @@ async function readPageDecisions(context: Context, jobId: string) {
     .order("source_page", { ascending: true, nullsFirst: false }).limit(2000);
   if (error) readFailed(error, "Impossible de lire les choix des pages déjà au devis.", jobId);
   return parseWithSchema(pageDecisionsSchema, data ?? [], "Choix des pages déjà au devis invalides.");
-}
-
-/** POST /api/takeoff/page-contributions: before a launch, the pages of the chosen plans the target version already holds. */
-export async function getLaunchPageContributions(body: unknown): Promise<TakeoffPageContributionsResponse> {
-  const context = await getAuthenticatedTakeoffContext();
-  const request = parseWithSchema(takeoffLaunchPageContributionsRequestSchema, body, "Documents du lancement invalides.");
-  // 404 for a version the user cannot read, as every takeoff read of a version.
-  await getEstimateVersionProjectIdOrThrow({ supabase: context.supabase as Supabase, tenantId: context.tenantId, versionId: request.estimate_version_id });
-  return readPagesAlreadyInEstimate(context, { jobId: null, versionId: request.estimate_version_id, ownLines: [],
-    launchLines: launchLinesOf(request.documents) });
 }

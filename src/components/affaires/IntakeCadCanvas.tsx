@@ -250,7 +250,7 @@ export function IntakeCadCanvas({
   return (
     <div className="document-cad-viewer">
       <div className="document-pdf-toolbar">
-        <div>Glissez pour déplacer · Ctrl/⌘ + molette pour zoomer</div>
+        <div>Glissez pour déplacer - Ctrl/⌘ + molette pour zoomer</div>
         <div>
           <button type="button" className="document-desk-icon" aria-label="Zoom arrière" onClick={() => view.current?.zoom(1 / ZOOM_STEP)}>
             <Minus size={15} />

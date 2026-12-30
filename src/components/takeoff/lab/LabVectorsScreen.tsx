@@ -51,12 +51,12 @@ const SCALE_LABELS: Record<LabVectorPage["scale"]["status"], string> = {
 const SOURCE_LABELS: Record<LabVectorClassSource, string> = CLASS_SOURCE_LABELS;
 
 function classText(group: Pick<LabVectorGroup, "class" | "confidence" | "candidates" | "proposal">) {
-  if (group.class === null) return group.candidates.length > 0 ? `${group.candidates.join(" ou ")} ?` : group.proposal ? `à revoir · ${group.proposal}` : "à revoir";
+  if (group.class === null) return group.candidates.length > 0 ? `${group.candidates.join(" ou ")} ?` : group.proposal ? `à revoir - ${group.proposal}` : "à revoir";
   return group.confidence === null ? group.class : `${group.class} ${formatPercent(group.confidence)}`;
 }
 
 function lengthText(metres: number | null) {
-  return metres === null ? "— m" : `${formatRatio(metres)} m`;
+  return metres === null ? "- m" : `${formatRatio(metres)} m`;
 }
 
 /** One SVG path per group: its segments as move / line pairs, in page points. */
@@ -237,7 +237,7 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
         setRunId(result.id);
         results.set("results", true);
       } else {
-        setLaunchNotice(`Classement rangé dans l’historique de ${result.document.id}, page ${result.crop?.page ?? 1}.`);
+        setLaunchNotice(`Classement rangé dans l'historique de ${result.document.id}, page ${result.crop?.page ?? 1}.`);
       }
       await Promise.all([refresh(), loadHistory()]);
     } catch (error) {
@@ -339,9 +339,9 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
         <div role="toolbar" aria-label="Sélection des groupes" className="-mx-2 flex flex-wrap gap-1">
           <Button size="xs" variant="ghost" leftIcon={<EyeOff />} disabled={!reading} onClick={() => setHidden(new Set(groups.map((group) => group.id)))}>Tout masquer</Button>
           <Button size="xs" variant="ghost" leftIcon={<Eye />} disabled={!reading} onClick={() => setHidden(new Set())}>Tout afficher</Button>
-          <Button size="xs" variant="ghost" leftIcon={<Sparkles />} disabled={!reading} title="N’afficher que les groupes classés par Decisions"
+          <Button size="xs" variant="ghost" leftIcon={<Sparkles />} disabled={!reading} title="N'afficher que les groupes classés par Decisions"
             onClick={() => showOnly((group) => group.source === "decisions")}>Choix du modèle</Button>
-          <Button size="xs" variant="ghost" leftIcon={<Tags />} disabled={!reading} title="N’afficher que les groupes que les mots-clés classent"
+          <Button size="xs" variant="ghost" leftIcon={<Tags />} disabled={!reading} title="N'afficher que les groupes que les mots-clés classent"
             onClick={() => showOnly((group) => group.keyword.class !== null)}>Mots-clés</Button>
           <Button size="xs" variant="ghost" leftIcon={<ClipboardCopy />} disabled={!reading} title="Copier le JSON truth/groups des groupes cochés"
             onClick={() => void copySelection()}>Copier la sélection</Button>
@@ -371,7 +371,7 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
             const checked = !hidden.has(group.id);
             const changed = group.keyword.class !== group.class;
             return (
-              <li key={group.id} className="border-t border-border-subtle pb-2 first:border-t-0" title="Alt-clic sur la case : n’afficher que ce groupe">
+              <li key={group.id} className="border-t border-border-subtle pb-2 first:border-t-0" title="Alt-clic sur la case : n'afficher que ce groupe">
                 <div className={workspaceContent.row}>
                   <span className="flex min-w-0 items-center gap-2">
                     {/* One handler: Alt is read from the change's click, as the review viewer does. */}
@@ -386,8 +386,8 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
                 <div className="flex min-w-0 items-baseline gap-2 pr-2 pl-12 text-xs">
                   <span className={cn("min-w-0 flex-1", group.class === null ? "text-warning" : "text-foreground-secondary")}>
                     <span className="font-semibold">{classText(group)}</span>
-                    {group.source ? <span className="text-muted-foreground"> · {SOURCE_LABELS[group.source]}</span> : null}
-                    {changed ? <span className="text-muted-foreground"> · mots-clés : {group.keyword.class ?? "—"}</span> : null}
+                    {group.source ? <span className="text-muted-foreground"> - {SOURCE_LABELS[group.source]}</span> : null}
+                    {changed ? <span className="text-muted-foreground"> - mots-clés : {group.keyword.class ?? "-"}</span> : null}
                     {!group.visible ? <span className="block text-muted-foreground">Calque masqué par le document : non lu</span> : null}
                     {group.near_white ? <span className="block text-muted-foreground">Quasi blanc : jamais mesuré</span> : null}
                   </span>
@@ -427,7 +427,7 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
           <WorkspacePanel title="Classement Decisions" bodyClassName={workspaceContent.flush} control={results.control("results")}>
             {run ? (
               <OneLine as="p" className="typo-data m-0 border-b border-border-subtle px-4 py-2 text-muted-foreground">
-                {`${new Date(run.created_at).toLocaleString("fr-FR")} · ${promptVersionLabel(run.prompt.version)}`}
+                {`${new Date(run.created_at).toLocaleString("fr-FR")} - ${promptVersionLabel(run.prompt.version)}`}
               </OneLine>
             ) : null}
             {reading?.run ? (
@@ -457,13 +457,13 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
                       {/* Two lines a cell, so the history reads in the column's width. */}
                       <td className="py-2 align-top whitespace-normal">
                         <span className="typo-data block text-foreground">{entry.campaign}</span>
-                        <span className="typo-data block text-muted-foreground">{new Date(entry.created_at).toLocaleString("fr-FR")} · page {entry.crop?.page ?? 1}</span>
+                        <span className="typo-data block text-muted-foreground">{new Date(entry.created_at).toLocaleString("fr-FR")} - page {entry.crop?.page ?? 1}</span>
                       </td>
                       <td className="py-2 align-top whitespace-normal">
                         {summary ? <ConfigStatusBadge status={summary.status} /> : null}
                         <span className="typo-data block pt-1 text-muted-foreground">
-                          {summary?.elements ?? 0} groupe{(summary?.elements ?? 0) > 1 ? "s" : ""} · {summary?.usage ? `${formatInteger(summary.usage.total)} jetons` : "—"}
-                          {" · "}{formatLatency(summary?.latency_ms ?? null)}
+                          {summary?.elements ?? 0} groupe{(summary?.elements ?? 0) > 1 ? "s" : ""} - {summary?.usage ? `${formatInteger(summary.usage.total)} jetons` : "-"}
+                          {" - "}{formatLatency(summary?.latency_ms ?? null)}
                         </span>
                       </td>
                       <td data-figure="" className="align-top py-2"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>

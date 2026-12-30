@@ -62,6 +62,7 @@
       "src/lib/takeoff/page-contributions-vectors.test.ts",
       "src/lib/takeoff/plan-selection-limit.test.ts",
       "src/lib/takeoff/poste-reading-bounds.test.ts",
+      "src/lib/takeoff/sheet-look/contracts.test.ts",
       "src/lib/takeoff/unit-state-parity.test.ts",
       "src/lib/takeoff/vertical-send-prices.test.ts",
       "src/lib/units/normalize.test.ts",

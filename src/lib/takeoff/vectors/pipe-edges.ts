@@ -82,7 +82,8 @@ function onItsStrokes(run: Run): Run {
     a: line.x0 * u.x + line.y0 * u.y, b: line.x1 * u.x + line.y1 * u.y };
 }
 
-function covered(intervals: ReadonlyArray<[number, number]>) {
+/** The length of the union of the intervals. */
+export function covered(intervals: ReadonlyArray<[number, number]>) {
   let total = 0, end = -Infinity;
   for (const [lo, hi] of [...intervals].sort((a, b) => a[0] - b[0])) {
     total += Math.max(0, hi - Math.max(lo, end));
@@ -96,7 +97,7 @@ function printedSizes(model: PageModel, labels: readonly LabelBlock[]): Size[] {
   const sizes: Size[] = labels.flatMap((block) => {
     const { label } = block;
     if (!isTubeSize(label)) return [];
-    const outers = sizeSystems(label.material).flatMap((system) => system.outerDiameter(label.dn) ?? []);
+    const outers = sizeSystems(block).flatMap((system) => system.outerDiameter(label.dn) ?? []);
     return [{ at: block.centre, angle: block.angle, height: block.height, dn: label.dn, notation: label.notation, outers, network: label.network }];
   });
   for (const text of model.extraction.texts) {
@@ -359,7 +360,7 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
 }
 
 /** Two strokes this close are one line on paper: how far beyond the wider of two bands the other may reach. */
-const ON_LINE_PT = 0.5;
+export const ON_LINE_PT = 0.5;
 
 /**
  * The runs of a page, each length of a network drawn once: where a run lies along a longer one of its network (in another

@@ -41,13 +41,13 @@ it("offers no assistant place nor entry when the screen has no assistant", () =>
   const { container } = render(<ToolScreen />);
   expect(container.querySelector("[data-workspace-assistant]")).toBeNull();
   expect(container.querySelector("[data-workspace-assistant-entry]")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Message à l’assistant" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Message à l'assistant" })).not.toBeInTheDocument();
 });
 
 it("opens the assistant from the status bar's entry, says it is open, and brings the focus back on folding", async () => {
   const user = userEvent.setup();
   const { container } = withAssistant();
-  const entry = await screen.findByRole("button", { name: "Message à l’assistant" });
+  const entry = await screen.findByRole("button", { name: "Message à l'assistant" });
   expect(entry).toHaveAttribute("aria-expanded", "false");
   // One entry, in the status bar: none beside the toolbar out of « Plan seul ».
   expect(entry.closest("footer")).not.toBeNull();
@@ -58,9 +58,9 @@ it("opens the assistant from the status bar's entry, says it is open, and brings
   await user.click(entry);
   expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
   expect(entry).toHaveAttribute("aria-expanded", "true");
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l'assistant" })).toHaveFocus());
 
-  await user.click(screen.getByRole("button", { name: "Réduire l’assistant" }));
+  await user.click(screen.getByRole("button", { name: "Réduire l'assistant" }));
   expect(screen.getByRole("region", { name: "Assistant MergeOne", hidden: true })).not.toBeVisible();
   expect(entry).toHaveAttribute("aria-expanded", "false");
   await waitFor(() => expect(entry).toHaveFocus());
@@ -68,7 +68,7 @@ it("opens the assistant from the status bar's entry, says it is open, and brings
   // Ctrl+J still opens it, and folding then goes back to the header's toggle.
   await user.keyboard("{Control>}j{/Control}");
   expect(entry).toHaveAttribute("aria-expanded", "true");
-  await user.click(screen.getByRole("button", { name: "Réduire l’assistant" }));
+  await user.click(screen.getByRole("button", { name: "Réduire l'assistant" }));
   await waitFor(() => expect(screen.getByTestId("assistant-toggle")).toHaveFocus());
 });
 
@@ -87,28 +87,28 @@ it("moves the entry beside the toolbar in « Plan seul », brings the focus back
   }
   const user = userEvent.setup();
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Shell><ToolScreen /></Shell></DashboardAssistantWorkspace>);
-  expect((await screen.findByRole("button", { name: "Message à l’assistant" })).closest("footer")).not.toBeNull();
+  expect((await screen.findByRole("button", { name: "Message à l'assistant" })).closest("footer")).not.toBeNull();
   await user.click(screen.getByRole("button", { name: "Plan seul" }));
   expect(screen.getByTestId("assistant-toggle")).not.toBeVisible();
   // One entry still, now beside the toolbar.
-  const entry = screen.getByRole("button", { name: "Message à l’assistant" });
+  const entry = screen.getByRole("button", { name: "Message à l'assistant" });
   expect(entry.closest("[data-workspace-assistant-entry]")).not.toBeNull();
 
   await user.keyboard("{Control>}j{/Control}");
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toHaveFocus());
-  await user.click(screen.getByRole("button", { name: "Réduire l’assistant" }));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l'assistant" })).toHaveFocus());
+  await user.click(screen.getByRole("button", { name: "Réduire l'assistant" }));
   await waitFor(() => expect(entry).toHaveFocus());
 
   // « Plan seul » ends from the entry (M): the entry goes back to the status bar, the focus with it.
   await user.keyboard("m");
-  await waitFor(() => expect(screen.getByRole("button", { name: "Message à l’assistant" })).toHaveFocus());
-  expect(screen.getByRole("button", { name: "Message à l’assistant" }).closest("footer")).not.toBeNull();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Message à l'assistant" })).toHaveFocus());
+  expect(screen.getByRole("button", { name: "Message à l'assistant" }).closest("footer")).not.toBeNull();
 });
 
 it("floats over the place the frame shows, and becomes the page's bar again once the screen leaves", async () => {
   const user = userEvent.setup();
   const view = render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><ToolScreen /><StatusBar /></DashboardAssistantWorkspace>);
-  await user.click(await screen.findByRole("button", { name: "Message à l’assistant" }));
+  await user.click(await screen.findByRole("button", { name: "Message à l'assistant" }));
   const chatbox = screen.getByRole("region", { name: "Assistant MergeOne" });
   const docked = () => chatbox.closest("[data-docked]") !== null;
   // jsdom lays out nothing: the place has no size, so the chatbox stays the page's bar.
@@ -119,7 +119,7 @@ it("floats over the place the frame shows, and becomes the page's bar again once
   place.getBoundingClientRect = () => DOMRect.fromRect({ x: 320, y: 80, width: 720, height: 560 });
   act(() => window.dispatchEvent(new Event("resize")));
   await waitFor(() => expect(docked()).toBe(true));
-  expect(await screen.findByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
+  expect(await screen.findByRole("textbox", { name: "Votre message à l'assistant" })).toBeVisible();
 
   // A client navigation to a page without a frame: the place goes, and the chatbox with it.
   view.rerender(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><p>Liste des affaires</p><StatusBar /></DashboardAssistantWorkspace>);
@@ -148,12 +148,12 @@ it("under 64rem, takes the place of the frame's folded sheets while open, and gi
 
     const toggle = screen.getByTestId("assistant-toggle");
     await user.click(toggle);
-    await screen.findByRole("textbox", { name: "Votre message à l’assistant" });
+    await screen.findByRole("textbox", { name: "Votre message à l'assistant" });
     // Open, the assistant is the sheet in use: the folded sheets' headings are not offered.
     await waitFor(() => expect(screen.queryByRole("button", { name: "Postes" })).not.toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Poste" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Réduire l’assistant" }));
+    await user.click(screen.getByRole("button", { name: "Réduire l'assistant" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Postes" })).toBeVisible());
     expect(screen.getByRole("button", { name: "Poste" })).toBeVisible();
     await waitFor(() => expect(toggle).toHaveFocus());

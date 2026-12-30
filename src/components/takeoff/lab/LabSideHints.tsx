@@ -13,7 +13,7 @@ export function LabSideHints({ hints }: { hints: LabSideHint[] | null | undefine
           <li key={hint.color + hint.nearby_size} className="grid gap-1">
             <span className="typo-data">
               <span className="mr-1 inline-block size-2 rounded-full border border-border-subtle" style={{ backgroundColor: hint.color }} />
-              {hint.nearby_size} à proximité · {hint.pairs} {hint.pairs === 1 ? "paire" : "paires"} · {formatRatio(hint.paper_mm)} mm
+              {hint.nearby_size} à proximité - {hint.pairs} {hint.pairs === 1 ? "paire" : "paires"} - {formatRatio(hint.paper_mm)} mm
             </span>
             {!!hint.linked_pairs && (
               <span className="text-muted-foreground">Dont {hint.linked_pairs} {hint.linked_pairs === 1 ? "paire reliée" : "paires reliées"} à un tronçon coté</span>

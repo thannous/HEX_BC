@@ -11,7 +11,7 @@ import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 
 const panels = {
-  checks: "Vérifier l’ouvrage",
+  checks: "Vérifier l'ouvrage",
   score: "Note interne",
   note: "Commentaire interne",
 };
@@ -39,14 +39,14 @@ export function AssemblyEditorReview(props: Props) {
     <div className="flex shrink-0 items-center gap-1">
       <Button type="button" size="sm" variant="ghost" aria-haspopup="dialog"
         className={cn("bg-muted", review?.state === "validated" && "text-success", review?.state === "review" && "text-warning")}
-        disabled={disabled} title="Vérifier l’ouvrage" onClick={() => setPanel("checks")}>
+        disabled={disabled} title="Vérifier l'ouvrage" onClick={() => setPanel("checks")}>
         {status}<ChevronDown aria-hidden="true" />
       </Button>
       <Button type="button" size="sm" variant="ghost" aria-haspopup="dialog"
-        disabled={disabled} aria-label={`Note interne sur dix · ${review?.score ?? "sans note"}`}
+        disabled={disabled} aria-label={`Note interne sur dix - ${review?.score ?? "sans note"}`}
         title="Note interne sur dix" onClick={() => setPanel("score")}>
         <Star aria-hidden="true" className={review?.score != null ? "fill-current text-warning" : undefined} />
-        {review?.score ?? "—"}/10
+        {review?.score ?? "-"}/10
       </Button>
       <Button type="button" size="icon-sm" variant="ghost" aria-haspopup="dialog" className="relative"
         disabled={disabled} aria-label="Commentaire interne" title={review?.note || "Ajouter un commentaire interne"}
@@ -70,7 +70,7 @@ function ReviewPanel({ assembly, dirty, panel, close, priceIssue, timeIssue, onS
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const count = Object.values(checks).filter(Boolean).length;
-  const locked = !assembly || dirty ? "Enregistrez d’abord l’ouvrage pour modifier ces informations." :
+  const locked = !assembly || dirty ? "Enregistrez d'abord l'ouvrage pour modifier ces informations." :
     !awaitingReview(review) || !onSaved ? "Ces informations sont en lecture seule pour cet ouvrage." : "";
   const issues = review?.issues ?? [];
   const canValidate = !locked && count === 3 && !priceIssue && !timeIssue && !issues.length &&
@@ -95,13 +95,13 @@ function ReviewPanel({ assembly, dirty, panel, close, priceIssue, timeIssue, onS
       <DialogContent size="md" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>{panels[panel]}</DialogTitle>
-          {panel === "note" ? null : <DialogDescription>{panel === "checks" ? "Seule la validation autorise l’utilisation en devis." :
+          {panel === "note" ? null : <DialogDescription>{panel === "checks" ? "Seule la validation autorise l'utilisation en devis." :
             "Cette appréciation est indépendante de la validation."}</DialogDescription>}
         </DialogHeader>
         {locked && <p className="text-sm text-muted-foreground">{locked}</p>}
         {panel === "checks" && !dirty && (
           <>
-            {!!issues.length && <p className="text-sm text-warning">{issues.join(" · ")}</p>}
+            {!!issues.length && <p className="text-sm text-warning">{issues.join(" - ")}</p>}
             {assembly && !assembly.unit?.trim() && <p className="text-sm text-warning">Unité à renseigner.</p>}
             {onShowIssues && <Button type="button" variant="outline" disabled={busy}
               onClick={() => { close(); onShowIssues(); }}>Voir les lignes à compléter</Button>}
@@ -109,7 +109,7 @@ function ReviewPanel({ assembly, dirty, panel, close, priceIssue, timeIssue, onS
         )}
         <fieldset disabled={busy || !!locked} className="space-y-4 text-sm">
           {panel === "checks" && <>
-            <strong>Contrôles manuels · {count}/3</strong>
+            <strong>Contrôles manuels - {count}/3</strong>
             {assemblyControls.map(({ key, label, hint }) => (
               <label key={key} className="flex items-start gap-2">
                 <input type="checkbox" aria-label={label}

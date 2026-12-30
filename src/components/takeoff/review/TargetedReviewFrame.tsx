@@ -24,12 +24,12 @@ import styles from "./targeted-review.module.css";
 /** The review's panels, named alike in both of its frames. */
 export function useTargetedPanelTitles() {
   const { text: uiText } = useUiLanguage();
-  return { posts: uiText("Lignes à revoir"), coverage: uiText("Couverture"), poste: uiText("Décision") };
+  return { posts: uiText("Lignes à revoir"), coverage: uiText("Couverture"), check: "Contrôle du dessin", poste: uiText("Décision") };
 }
 
 /** The review's panels: the workshop's own (the lines in `posts`, the decision in `poste`), the coverage and, over a vector
- *  reading, the questions its strokes leave. */
-export type TargetedPanelName = AtelierPanelName | "coverage" | "questions";
+ *  reading, the questions its strokes leave and the check of its drawing. */
+export type TargetedPanelName = AtelierPanelName | "coverage" | "questions" | "check";
 export type TargetedPanels = {
   layout: AtelierLayout;
   /** Whether each panel shows open now (a fold of the frame included). */
@@ -43,9 +43,9 @@ export type TargetedPanels = {
 /** The lines and the decision side by side from 64rem; under it, the plan first, each panel a sheet on demand, one at a
  *  time (the frame's rule for its sheets). */
 const PANEL_DEFAULTS: Record<AtelierLayout, Record<TargetedPanelName, boolean>> = {
-  wide: { posts: true, poste: true, networks: false, settings: false, coverage: false, questions: false },
-  columns: { posts: true, poste: true, networks: false, settings: false, coverage: false, questions: false },
-  overlay: { posts: false, poste: false, networks: false, settings: false, coverage: false, questions: false },
+  wide: { posts: true, poste: true, networks: false, settings: false, coverage: false, questions: false, check: false },
+  columns: { posts: true, poste: true, networks: false, settings: false, coverage: false, questions: false, check: false },
+  overlay: { posts: false, poste: false, networks: false, settings: false, coverage: false, questions: false, check: false },
 };
 const PANEL_NAMES = Object.keys(PANEL_DEFAULTS.wide) as TargetedPanelName[];
 
@@ -61,8 +61,11 @@ const PANEL_NAMES = Object.keys(PANEL_DEFAULTS.wide) as TargetedPanelName[];
  */
 export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceRequest: string | null, lineChosen: boolean, questionsAsked = false): TargetedPanels {
   const layout = useAtelierLayout(root, true);
-  const defaults = { ...PANEL_DEFAULTS[layout], poste: PANEL_DEFAULTS[layout].poste && lineChosen };
+  // Each needs the height of its column: while the check of the drawing is open, the lines are folded by default.
+  const [isChecking, setIsChecking] = useState(false);
+  const defaults = { ...PANEL_DEFAULTS[layout], posts: PANEL_DEFAULTS[layout].posts && !isChecking, poste: PANEL_DEFAULTS[layout].poste && lineChosen };
   const panels = useWorkspacePanels(PANEL_NAMES, defaults, surfaceRequest ? { settings: true } : questionsAsked ? { questions: true } : {});
+  if (Boolean(panels.open.check) !== isChecking) setIsChecking(!isChecking);
   const [namedSurface, setNamedSurface] = useState(surfaceRequest);
   if (surfaceRequest !== namedSurface) {
     setNamedSurface(surfaceRequest);
@@ -119,11 +122,11 @@ export function TargetedReviewStrip({ job, pendingRetention, reviewHref, metresH
   questions?: ReactNode;
   send: ReactNode;
 }>) {
-  const meta = job ? `${job.name}${job.version ? ` · V${job.version}` : ""}` : null;
+  const meta = job ? `${job.name}${job.version ? ` - V${job.version}` : ""}` : null;
   return (
     <WorkspaceStrip label={<>
       <h1><span className="font-semibold text-foreground">Revue ciblée</span></h1>
-      {meta ? <span title={meta} className="max-sm:hidden"> · {meta}</span> : null}
+      {meta ? <span title={meta} className="max-sm:hidden"> - {meta}</span> : null}
     </>}>
       <Link href={metresHref} className={buttonVariants({ variant: "ghost", size: "sm", className: "order-first shrink-0" })}>
         <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">Métrés</span>

@@ -31,7 +31,7 @@ import { ClientMailTemplateEditor, type ClientMailEditorValues } from "./ClientM
  */
 
 /** Where the migration is not applied yet, no template exists and none can be saved. */
-const NOT_INSTALLED = "Modèles pas encore disponibles sur cette installation : les textes standard s’appliquent.";
+const NOT_INSTALLED = "Modèles pas encore disponibles sur cette installation : les textes standard s'appliquent.";
 
 type Load = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; templates: ClientMailTemplates };
 
@@ -45,7 +45,7 @@ function useTemplates() {
         if (current) setLoad(result.ok ? { status: "ready", templates: result.value } : { status: "error", message: result.message });
       },
       () => {
-        if (current) setLoad({ status: "error", message: "Les modèles d’e-mail n’ont pas pu être lus." });
+        if (current) setLoad({ status: "error", message: "Les modèles d'e-mail n'ont pas pu être lus." });
       },
     );
     return () => {
@@ -98,10 +98,10 @@ export function ClientMailTemplateSettings() {
             withSignature
             initial={editorValues(load.templates, "member")}
             inherited={editorValues({ personal: null, company: load.templates.company }, "member")}
-            inheritedLabel={(key) => (key !== "signature" && load.templates.company?.[key] ? "De l’entreprise" : "Standard")}
+            inheritedLabel={(key) => (key !== "signature" && load.templates.company?.[key] ? "De l'entreprise" : "Standard")}
             unavailable={load.templates.available ? null : NOT_INSTALLED}
             canReset={load.templates.personal !== null}
-            resetLabel="Revenir aux modèles de l’entreprise"
+            resetLabel="Revenir aux modèles de l'entreprise"
             onSave={async (record) => {
               const result = await savePersonalClientMailTemplatesAction(load.templates.tenant_id, record);
               if (result.ok) update({ personal: result.value.personal });

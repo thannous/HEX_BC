@@ -1,5 +1,6 @@
 "use client";
 
+import { uiString } from "@/components/i18n/ui-copy";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -128,7 +129,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
           setRequest((current) => ({ read: current.read + 1 }));
           return;
         }
-        setPreview({ read, data: null, error: userErrorMessage(error, "Impossible de calculer l’aperçu de l’envoi.") });
+        setPreview({ read, data: null, error: userErrorMessage(error, "Impossible de calculer l'aperçu de l'envoi.") });
       });
     return () => controller.abort();
   }, [jobId, open, request]);
@@ -238,7 +239,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
     try {
       await gesture();
     } catch (error) {
-      setSubmitError(userErrorMessage(error, "Les doublons n’ont pas pu être enregistrés."));
+      setSubmitError(userErrorMessage(error, "Les doublons n'ont pas pu être enregistrés."));
     } finally {
       pending.current = false;
       setSettling(false);
@@ -255,7 +256,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
         item_id: line.item_id, updated_at: line.updated_at,
         fields: line.restores === null ? { is_excluded: false, exclusion_reason: null } : { quantity: line.restores } })) });
       const refused = results.find((result) => !result.success);
-      if (refused) throw new Error(refused.error ?? "Des longueurs n’ont pas pu être rétablies.");
+      if (refused) throw new Error(refused.error ?? "Des longueurs n'ont pas pu être rétablies.");
     }
   });
 
@@ -279,13 +280,13 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
     : "Des lignes sont bloquées par les contrôles : seul un administrateur peut forcer leur envoi.";
   // The one line beside the confirmation: the first reason it is disabled, kept beside a refusal (the frame lets only the
   // reassurance give way to one).
-  const note: ReactNode = submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
+  const note: ReactNode = submitting ? "Envoi en cours : rien d'autre n'est possible avant sa réponse."
     // A failed first reading and a reading awaited are said in the body, with their way out.
     : current?.error || (loading && !data) ? null
-      : loading ? "Calcul de l’aperçu de l’envoi…"
+      : loading ? "Calcul de l'aperçu de l'envoi…"
         : data?.blocked ? <TaskReason kind={data.blocked.reason === "choose_destination" ? "proposed" : "blocking"}>{data.blocked.message}</TaskReason>
           : !pagesReady || data?.outcome_pending === "page_decisions"
-            ? <TaskReason kind="proposed">Décidez des pages déjà au devis : les lignes du devis s’affichent ensuite.</TaskReason>
+            ? <TaskReason kind="proposed">Décidez des pages déjà au devis : les lignes du devis s&apos;affichent ensuite.</TaskReason>
             // The server holds the outcome back for a member who cannot force: « seul un administrateur » is said to them.
             : data?.outcome_pending === "blocked" || (guardBlocking && !isAdmin) ? <TaskReason kind="blocking">{guardMessage}</TaskReason>
               : guardBlocking ? <TaskReason kind="blocking">Des lignes sont bloquées par les contrôles : forcez leur application ci-dessus.</TaskReason>
@@ -301,10 +302,10 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
   return (
     <Dialog open={open} onOpenChange={handleOpenChange} closeOnOutsidePress={!busy}>
       <TaskDialogContent showCloseButton={!busy} title="Envoyer au devis" name={TAKEOFF_SEND_NAME}
-        meta={shownPlan ? <OneLine>{shownPlan}</OneLine> : !data ? null : "Métré de l’affaire"}
-        bodyLabel="Contenu de l’envoi" footerNote={note} footerNoteId={noteId}
+        meta={shownPlan ? <OneLine>{shownPlan}</OneLine> : !data ? null : "Métré de l'affaire"}
+        bodyLabel="Contenu de l'envoi" footerNote={note} footerNoteId={noteId}
         // A lost answer may have written: its own message says so, and the reassurance gives way to it.
-        footerReassurance="Rien n’est écrit dans un devis avant votre confirmation : ni version, ni section, ni quantité."
+        footerReassurance="Rien n'est écrit dans un devis avant votre confirmation : ni version, ni section, ni quantité."
         footerAlert={submitError ? (
           <p role="alert" className="m-0 flex items-start gap-2 text-sm text-danger">
             <StateSign kind="blocking" className="mt-1" /><span>{submitError}</span>
@@ -315,7 +316,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
           <Button className="h-10" onClick={() => void confirm(false)} disabled={!canConfirm} aria-describedby={noteId}>{confirmLabel}</Button>
         </>}>
         {reminder}
-        {loading && !data ? <p className="m-0 text-sm text-muted-foreground">Calcul de l’aperçu de l’envoi…</p> : null}
+        {loading && !data ? <p className="m-0 text-sm text-muted-foreground">Calcul de l&apos;aperçu de l&apos;envoi…</p> : null}
         {current?.error ? (
           <Alert variant="danger">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -330,7 +331,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
         {proposal ? null : duplicates}
         {/* The decisions come before the tables: the confirmation waits for them. */}
         {decisions ? (
-          <TaskSection id={`takeoff-send-decisions-${jobId}`} title="Choix à faire avant l’envoi">
+          <TaskSection id={`takeoff-send-decisions-${jobId}`} title="Choix à faire avant l'envoi">
             {proposal ? (
               <TakeoffPageDecisionsPanel proposal={proposal} error={null} loading={false} draft={pageDraft} disabled={busy}
                 onDraftChange={(next) => setPageChoices((choices) => recordConfirmationChoices(choices, next, proposal))}
@@ -362,7 +363,7 @@ const UNREAD_LABELS: Record<TakeoffSendPlanScope["unread"][number]["state"], str
 function crossTakeoffSummary(data: TakeoffSendPreviewResponse) {
   const { controls } = data;
   if (controls.cross_takeoff === null) {
-    return "Doublons et couverture entre métrés : comparaison au devis disponible à l’envoi, une fois la destination choisie.";
+    return "Doublons et couverture entre métrés : comparaison au devis disponible à l'envoi, une fois la destination choisie.";
   }
   // The send of one plan is also compared with the affaire's other plans already read (« 2 autres plans déjà lus »), and
   // never with a plan not read or not compared, which the summary says.
@@ -372,17 +373,17 @@ function crossTakeoffSummary(data: TakeoffSendPreviewResponse) {
     ? ", hors plans non lus ou non comparés" : "";
   const where = (controls.evaluated_for === "existing_draft" ? `avec les métrés de ce brouillon${peers ? ` et ${peers}` : ""}`
     : controls.evaluated_for === "version_copy" ? `avec les métrés de la version copiée${peers ? ` et ${peers}` : ""}`
-      : peers ? `avec ${peers} de l’affaire, ce nouveau devis ne portant encore aucun autre métré`
+      : peers ? `avec ${peers} de l'affaire, ce nouveau devis ne portant encore aucun autre métré`
         : "pour ce nouveau devis, qui ne porte encore aucun autre métré") + outside;
   const { duplicates, coverage } = controls.cross_takeoff;
   if (duplicates === coverage) {
     return duplicates === "evaluated" ? `Doublons et couverture entre métrés : vérifiés ${where}.`
-      : "Doublons et couverture entre métrés : non évalués : aucune ligne de ce métré ne porte les repères qu’ils comparent.";
+      : "Doublons et couverture entre métrés : non évalués : aucune ligne de ce métré ne porte les repères qu'ils comparent.";
   }
-  const notEvaluated = "non évaluée : aucune ligne de ce métré ne porte les repères qu’elle compare";
+  const notEvaluated = "non évaluée : aucune ligne de ce métré ne porte les repères qu'elle compare";
   return duplicates === "evaluated"
     ? `Doublons entre métrés : vérifiés ${where}. Couverture entre métrés : ${notEvaluated}.`
-    : `Couverture entre métrés : vérifiée ${where}. Doublons entre métrés : non évalués : aucune ligne de ce métré ne porte les repères qu’ils comparent.`;
+    : `Couverture entre métrés : vérifiée ${where}. Doublons entre métrés : non évalués : aucune ligne de ce métré ne porte les repères qu'ils comparent.`;
 }
 
 /**
@@ -403,8 +404,8 @@ function SendOutcome({ data, uncounted, disabled, onDestinationChange, onSection
   const version = sendVersionOf(data.destination_label);
   const choosesSection = data.outline_conflict || data.outline_available || (data.destination?.kind === "existing_draft" && data.section_options.length > 0);
   return (
-    <TaskOutcome label="Résultat de l’envoi"
-      figure={uncounted ? { label: "Lignes du métré", value: "—",
+    <TaskOutcome label="Résultat de l'envoi"
+      figure={uncounted ? { label: "Lignes du métré", value: "-",
         note: data.destination ? "Lignes non comptées : ce devis ne peut pas recevoir ce métré."
           : "Lignes non comptées." }
       : { label: "Lignes du métré", value: String(sent), unit: sent > 1 ? "lignes partent" : "ligne part",
@@ -414,10 +415,10 @@ function SendOutcome({ data, uncounted, disabled, onDestinationChange, onSection
       details={[
         { term: "Devis", mono: false, value: kind === null ? "À choisir" : kind === "first_draft" ? "Nouveau devis"
           : kind === "version_copy" ? "Copie de la version émise" : version?.name ?? "Brouillon" },
-        { term: "Statut", mono: false, value: kind === null ? "—" : kind === "existing_draft" ? "Brouillon" : "Créé à la confirmation" },
+        { term: "Statut", mono: false, value: kind === null ? "-" : kind === "existing_draft" ? "Brouillon" : "Créé à la confirmation" },
         // The choice under it names the section when there is one to make.
         ...(data.section && !choosesSection ? [{ term: "Section", mono: false,
-          value: data.section.kind === "new" ? `${data.section.title} (nouvelle)` : data.section.title }] : []),
+          value: data.section.kind === "new" ? `${uiString(data.section.title)} (nouvelle)` : data.section.title }] : []),
       ]}>
         {data.destinations.length > 1 ? (
           <div>
@@ -434,14 +435,14 @@ function SendOutcome({ data, uncounted, disabled, onDestinationChange, onSection
               {data.destinations.map((option) => (
                 // Said before the choice: a draft made from the DPGF refuses a whole takeoff.
                 <option key={destinationKey(option.destination)} value={destinationKey(option.destination)}>
-                  {option.label}{option.blocked === "dpgf_reconciliation_required" ? " (lignes DPGF : envoi impossible)" : ""}
+                  {uiString(option.label)}{option.blocked === "dpgf_reconciliation_required" ? " (lignes DPGF : envoi impossible)" : ""}
                 </option>
               ))}
             </NativeSelect>
           </div>
         ) : null}
         {data.destination?.kind === "version_copy" ? (
-          <p className="m-0 text-xs text-muted-foreground">La version émise n’est jamais modifiée.</p>
+          <p className="m-0 text-xs text-muted-foreground">La version émise n&apos;est jamais modifiée.</p>
         ) : null}
         {choosesSection ? (
           <div>
@@ -451,8 +452,8 @@ function SendOutcome({ data, uncounted, disabled, onDestinationChange, onSection
               onChange={(event) => onSectionChange(event.target.value === "outline" ? { kind: "new", outline: true } : event.target.value === "new" ? { kind: "new" } : { kind: "existing", id: event.target.value })}>
               {data.outline_conflict && <option value="" disabled>Choisir une section</option>}
               {data.outline_available && <option value="outline">Chapitres et sous-chapitres du métré</option>}
-              {data.section_options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-              <option value="new">Nouvelle section « {data.new_section_title} »</option>
+              {data.section_options.map((option) => <option key={option.id} value={option.id}>{uiString(option.label)}</option>)}
+              <option value="new">Nouvelle section « {uiString(data.new_section_title)} »</option>
             </NativeSelect>
           </div>
         ) : null}
@@ -478,7 +479,7 @@ function SendDuplicates({ id, duplicates: { open, settled, to_check: toCheck }, 
     const lines = settled.filter((line) => line.counted === counted);
     return { key: counted ? "settled" : "elsewhere", figure: `−${metres(lines.map(taken))}`, action: "Rétablir", onAction: () => onPutBack(lines),
       says: counted ? plural(lines.length, "ligne comptée une seule fois", "lignes comptées une seule fois")
-        : `${plural(lines.length, "ligne", "lignes")} dont la copie n’est pas comptée telle quelle dans ce devis`,
+        : `${plural(lines.length, "ligne", "lignes")} dont la copie n'est pas comptée telle quelle dans ce devis`,
       label: counted ? "Lignes comptées une seule fois" : "Lignes à rétablir",
       lines: lines.map((line) => ({ ...line, from: line.restores ?? line.quantity, to: line.restores === null ? 0 : line.quantity })) };
   };
@@ -493,7 +494,7 @@ function SendDuplicates({ id, duplicates: { open, settled, to_check: toCheck }, 
         <div key={row.key} className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p id={`${id}-${row.key}`} className="m-0 min-w-0 text-sm"><span className="font-medium text-foreground">{row.figure}</span>
-              <span className="text-muted-foreground"> · {row.says}</span></p>
+              <span className="text-muted-foreground"> - {row.says}</span></p>
             <Button type="button" variant="outline" className="h-10" disabled={disabled} aria-describedby={`${id}-${row.key}`} onClick={row.onAction}>
               {settling ? "Enregistrement…" : row.action}
             </Button>
@@ -506,7 +507,7 @@ function SendDuplicates({ id, duplicates: { open, settled, to_check: toCheck }, 
         <div className="flex flex-col gap-1">
           <p className="m-0 flex items-start gap-2 text-sm"><StateSign kind="proposed" className="mt-1" />
             <span><span className="font-medium text-foreground">{metres(toCheck.map((line) => line.length))}</span>
-              <span className="text-muted-foreground"> · {plural(toCheck.length, "ligne", "lignes")} d’un métré déjà envoyé à revoir : cet envoi remplace la copie
+              <span className="text-muted-foreground"> - {plural(toCheck.length, "ligne", "lignes")} d&apos;un métré déjà envoyé à revoir : cet envoi remplace la copie
                 qui comptait cette longueur</span></span></p>
           <DuplicateLines label="Lignes à revoir" lines={toCheck.map((line) => ({ ...line, detail: line.other && `comptée par ${line.other}`,
             figures: quantity.format(line.length) }))} />
@@ -525,7 +526,7 @@ function DuplicateLines({ label, lines }: {
         {lines.map((line) => (
           <li key={line.item_id} className={ROW}>
             <span className="min-w-0"><span className="font-medium text-foreground">{line.designation}</span>
-              {line.detail ? <span className="text-muted-foreground [overflow-wrap:anywhere]"> · {line.detail}</span> : null}</span>
+              {line.detail ? <span className="text-muted-foreground [overflow-wrap:anywhere]"> - {line.detail}</span> : null}</span>
             <span className={FIGURE}>{line.figures} {line.unit}</span>
           </li>
         ))}
@@ -551,15 +552,15 @@ function SendLines({ data }: { data: TakeoffSendPreviewResponse }) {
       {data.estimate_lines ? (
         <>
           <p className="m-0 text-xs text-muted-foreground">
-            L’envoi arrondit les longueurs au mètre et réunit les longueurs identiques en une ligne.
+            L&apos;envoi arrondit les longueurs au mètre et réunit les longueurs identiques en une ligne.
           </p>
-          <ul aria-label="Lignes du devis après l’envoi" className="m-0 flex list-none flex-col p-0 text-sm">
+          <ul aria-label="Lignes du devis après l'envoi" className="m-0 flex list-none flex-col p-0 text-sm">
             {data.estimate_lines.map((line, index) => (
               <li key={`${line.change}-${index}`} aria-label={line.title} className={ROW}>
                 <span className="min-w-0">
                   <span className={cn("font-medium text-foreground", line.change === "removed" && "line-through")}>{line.title}</span>
-                  <span className="text-muted-foreground"> · {CHANGE_LABELS[line.change]}</span>
-                  {line.section_title ? <span className="text-muted-foreground"> · {line.section_title}</span> : null}
+                  <span className="text-muted-foreground"> - {CHANGE_LABELS[line.change]}</span>
+                  {line.section_title ? <span className="text-muted-foreground"> - {uiString(line.section_title)}</span> : null}
                 </span>
                 <span className={FIGURE}>
                   {line.change === "changed" && line.quantity_before !== null
@@ -576,7 +577,7 @@ function SendLines({ data }: { data: TakeoffSendPreviewResponse }) {
       </h4>
       {added.length > 0 ? (
         <p className="m-0 text-xs text-muted-foreground">
-          {plural(added.length, "ligne s’ajoute", "lignes s’ajoutent")} à une ligne déjà mesurée par un autre métré : sa quantité augmente, son prix ne change pas.
+          {plural(added.length, "ligne s'ajoute", "lignes s'ajoutent")} à une ligne déjà mesurée par un autre métré : sa quantité augmente, son prix ne change pas.
         </p>
       ) : null}
       <ul aria-label="Lignes envoyées" className="m-0 flex list-none flex-col p-0 text-sm">
@@ -585,11 +586,11 @@ function SendLines({ data }: { data: TakeoffSendPreviewResponse }) {
             <span className="min-w-0">
               <span className="font-medium text-foreground">{line.designation}</span>
               {line.renamed_from ? <span className="text-muted-foreground"> (renommée depuis « {line.renamed_from} »)</span> : null}
-              {line.source_file_name ? <span className="text-muted-foreground [overflow-wrap:anywhere]"> · {line.source_file_name}</span> : null}
-              {line.source_page ? <span className="text-muted-foreground"> · p. {line.source_page}</span> : null}
+              {line.source_file_name ? <span className="text-muted-foreground [overflow-wrap:anywhere]"> - {line.source_file_name}</span> : null}
+              {line.source_page ? <span className="text-muted-foreground"> - p. {line.source_page}</span> : null}
               {line.target.kind === "existing_line" ? (
                 <span className="block text-xs text-muted-foreground">
-                  S’ajoute à « {line.target.title} » : {quantity.format(line.target.quantity_before)} → {quantity.format(line.target.quantity_after)} {line.unit}
+                  S&apos;ajoute à « {line.target.title} » : {quantity.format(line.target.quantity_before)} → {quantity.format(line.target.quantity_after)} {line.unit}
                 </span>
               ) : null}
             </span>
@@ -639,13 +640,13 @@ function SendLeftOut({ data }: { data: TakeoffSendPreviewResponse }) {
                 <span className="flex min-w-0 items-baseline gap-2">
                   <StateSign kind="manual" />
                   <span><span className="font-medium text-foreground">{lines[0]!.designation}</span>
-                    <span className="text-muted-foreground"> · {reason}</span></span>
+                    <span className="text-muted-foreground"> - {reason}</span></span>
                 </span>
               ) : (
                 <Disclosure className="w-full" contentClassName="pt-2" label={<span className="flex items-baseline gap-2">
                   <StateSign kind="manual" />
                   <span><span className="font-medium text-foreground">{plural(lines.length, "ligne", "lignes")}</span>
-                    <span className="text-muted-foreground"> · {reason}</span></span>
+                    <span className="text-muted-foreground"> - {reason}</span></span>
                 </span>}>
                   <ul className="m-0 flex list-none flex-col gap-1 p-0 ps-6 text-muted-foreground">
                     {lines.map((line) => <li key={line.takeoff_item_id}>{line.designation}</li>)}
@@ -658,7 +659,7 @@ function SendLeftOut({ data }: { data: TakeoffSendPreviewResponse }) {
       ) : null}
       {data.price_rules_ignored.length > 0 ? (
         <p className="m-0 text-xs text-muted-foreground">
-          {plural(data.price_rules_ignored.length, "règle de correspondance", "règles de correspondance")} fixerait un prix ou un ouvrage : sans effet ici, les prix ne sont jamais modifiés par l’envoi.
+          {plural(data.price_rules_ignored.length, "règle de correspondance", "règles de correspondance")} fixerait un prix ou un ouvrage : sans effet ici, les prix ne sont jamais modifiés par l&apos;envoi.
         </p>
       ) : null}
     </TaskSection>
@@ -736,7 +737,7 @@ function PlanScope({ scope }: { scope: TakeoffSendPlanScope }) {
       {scope.unread.length > 0 ? (
         <div className="text-sm">
           <p className="text-foreground">
-            {plural(scope.unread.length, "plan de la demande n’est pas encore lu", "plans de la demande ne sont pas encore lus")} :
+            {plural(scope.unread.length, "plan de la demande n'est pas encore lu", "plans de la demande ne sont pas encore lus")} :
             les contrôles entre plans ne couvrent pas leur lecture à venir.
           </p>
           <ul aria-label="Plans non lus" className="mt-1 list-disc space-y-1 pl-6 text-muted-foreground">
@@ -758,8 +759,8 @@ function PlanScope({ scope }: { scope: TakeoffSendPlanScope }) {
       ) : null}
       {uncompared.length > 0 ? (
         <p className="text-sm text-foreground">
-          {uncompared.join(" et ")} de l’affaire, {scope.uncompared.grouped + scope.uncompared.outside_request > 1
-            ? "lues et pas encore envoyées, ne sont pas comparées" : "lue et pas encore envoyée, n’est pas comparée"} avec ce plan.
+          {uncompared.join(" et ")} de l&apos;affaire, {scope.uncompared.grouped + scope.uncompared.outside_request > 1
+            ? "lues et pas encore envoyées, ne sont pas comparées" : "lue et pas encore envoyée, n'est pas comparée"} avec ce plan.
         </p>
       ) : null}
     </section>

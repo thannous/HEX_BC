@@ -1,6 +1,8 @@
 "use client";
 
-import { BriefDecisions } from "./BriefDecisions";
+import { BRIEF_POINT_MAX_LENGTH } from "@/lib/affaires/brief-limits";
+import { BriefDecisions, ReadBriefInstruction } from "./BriefDecisions";
+import { plural } from "@/lib/text/plural";
 import { decisionsPending } from "@/lib/affaires/brief-decisions";
 import { briefLotLabels } from "@/lib/affaires/brief-lots";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
@@ -182,7 +184,7 @@ export function BriefDraftCard({
   function startEdit(section: EditableSection) {
     if (!briefDraft || isReadOnly || isPending || isEditing) return;
     if (section === "project_object" && !briefDraft.updatedAt) {
-      setError("Actualisez le dossier avant de modifier l’objet de l’étude.");
+      setError("Actualisez le dossier avant de modifier l'objet de l'étude.");
       return;
     }
     setError(null);
@@ -202,7 +204,7 @@ export function BriefDraftCard({
     const { section, initial, revision: expectedUpdatedAt } = activeEditor;
     const values = section === "summary" || section === "project_object" ? [items[0].trim()]
       : section === "lots" ? briefLotLabels(items)
-      : normalizeAffaireIntakeTextList(items, { maxItems: 12, maxLength: 280 });
+      : normalizeAffaireIntakeTextList(items, { maxItems: 12, maxLength: BRIEF_POINT_MAX_LENGTH });
     if (section === "instruction" ? !teamNote && sameInstruction(instruction, briefDraft?.scopeInstruction)
       : !(section === "lots" && proposedLot) && JSON.stringify(values) === JSON.stringify(initial)) {
       closeEditor(section);
@@ -230,7 +232,7 @@ export function BriefDraftCard({
         setAnnouncement("Modification enregistrée.");
         router.refresh();
       } catch (err) {
-        setError(userErrorMessage(err, "Impossible d’enregistrer la modification."));
+        setError(userErrorMessage(err, "Impossible d'enregistrer la modification."));
       }
     });
   }
@@ -266,25 +268,31 @@ export function BriefDraftCard({
     : null;
   const isConfirmedBrief = !briefOutdated && briefDraft?.status === "confirme";
   const requiresConfirmation = !briefOutdated && briefDraft?.status === "a_confirmer";
+  const decisions = !briefOutdated ? briefDraft?.decisionReview : undefined;
+  const analysis = decisions?.method === "ai" && !decisions.accepted
+    ? plural(decisions.items.length, "décision analysée par l'IA", "décisions analysées par l'IA") : null;
   return (
     <section ref={sectionRef} className="brief-review" aria-label="Brief affaire">
       <header className="brief-review-header">
         <div className="brief-review-heading">
           <h2>Revoir le brief</h2>
           {briefDraft && <BriefStatusBadge status={briefOutdated ? "outdated" : briefDraft.status} />}
-          {generationDate && (
-            <p className="brief-generation-date">Généré le {generationDate}</p>
-          )}
+          {analysis ? (
+            <p className="basis-full text-sm text-muted-foreground">
+              {analysis}{generationDate && <> - <span className="whitespace-nowrap">{generationDate}</span></>}
+            </p>
+          ) : generationDate && <p className="brief-generation-date">Généré le {generationDate}</p>}
         </div>
+        {decisions && briefDraft?.scopeInstruction?.text && <ReadBriefInstruction text={briefDraft.scopeInstruction.text} />}
       </header>
 
       {briefOutdated && (briefDraft?.decisionReview || briefPoints?.some(point => point.forBrief)) && (
         <p className="brief-section-explanation">Vos décisions du registre seront relues à la prochaine synthèse.</p>
       )}
-      {briefDraft?.decisionReview && !briefOutdated && (
-        <BriefDecisions key={reviewKey} review={briefDraft.decisionReview}
+      {briefDraft && decisions && (
+        <BriefDecisions key={reviewKey} review={decisions}
           onEditingChange={active => setRevising(active ? reviewKey : null)}
-          remaining={briefPoints?.filter(point => !point.covered && (point.status === "open" || point.status === "clarify_with_client")).length}
+          remaining={briefPoints?.filter(point => !point.covered && (point.status === "open" || point.status === "clarify_with_client"))}
           current={briefDraft.scopeInstruction} projectId={projectId} pending={isPending || Boolean(activeEditor)}
           readOnly={isReadOnly || Boolean(proposedLot) || isConfirmedBrief}
           onSave={(decisionSelection, instruction) => saveChanges("instruction", {
@@ -345,7 +353,7 @@ export function BriefDraftCard({
           {requiresConfirmation && !isReadOnly && !hideConfirmAction ? <div className="brief-confirm-action">
             <span id={reviewCountId} role="status" className="brief-review-count">
               {proposedLot ? "Appliquez ou modifiez le lot en tête du brief." : revising === reviewKey ? "Appliquez ou annulez la sélection en cours." : decisionsPending(briefDraft) ? "Relisez les décisions du registre en tête du brief." : simple ? "Vous validez le périmètre en continuant." : outstanding.length
-                ? <>À relire · {outstanding.join(" · ")}</> : "Brief relu"}
+                ? <>À relire - {outstanding.join(" - ")}</> : "Brief relu"}
             </span>
             {onPrepareTakeoff && (
               <Button onClick={() => confirmBrief("prepare", true)}

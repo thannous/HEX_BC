@@ -222,7 +222,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   const zones = screen.getByRole("group", "Localiser les écarts sur la superposition");
   const scanFalseZones = await zones.getByRole("button").count();
   expect(scanFalseZones).toBe(0);
-  await expect(screen.getByRole("button", /PLB-01_A.pdf.*p. 2 → p. 2 · Calage confirmé/)).toBeVisible();
+  await expect(screen.getByRole("button", /PLB-01_A.pdf.*p. 2 → p. 2 - Calage confirmé/)).toBeVisible();
   const calibration = screen.getByRole("button", "Réglages du calage", { exact: true });
   await expect(calibration).toHaveAttribute("aria-expanded", "false");
   await app.screenshot("TKPC01-scan");
@@ -233,7 +233,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(marks).toHaveAttribute("aria-pressed", "true");
   await raw.click();
   // Identical rasters need not have visible sampling fringes. Check raw edits on page 5.
-  await expect(screen.getByText(/· Écarts bruts$/)).toBeVisible();
+  await expect(screen.getByText(/- Écarts bruts$/)).toBeVisible();
   await expect(screen.getByText(/visibles? à cette résolution/)).toBeVisible();
   await expect(raw).toHaveAttribute("aria-pressed", "true");
   await raw.click();
@@ -259,7 +259,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await screen.getByRole("img", "Superposition", { exact: true }).scrollIntoView();
   await app.screenshot("TKPC01-proposal");
   // The added length crosses the middle column and the two removed valves are inside it.
-  const addedZone = zones.getByRole("button", "Centre · ajout, retrait", { exact: true });
+  const addedZone = zones.getByRole("button", "Centre - ajout, retrait", { exact: true });
   await expect(zones.getByRole("button", /^(Haut|Bas|Milieu gauche)/)).toHaveCount(0);
   await expect(zones.getByRole("button", /couleur/)).toHaveCount(0);
   // A black label must stay visible and neutral, even on a runner using LCD text.
@@ -316,15 +316,15 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
 
   await app.open(`/dashboard/affaires/${projectId}/plans/comparer?devis=${versionId}&reference=${referenceId}&revision=${revisedId}`);
   await expect(screen.getByText(/\+220,00/)).toBeVisible();
-  await screen.getByRole("button", "Modifier le poste · Disconnecteur", { exact: true }).click();
+  await screen.getByRole("button", "Modifier le poste - Disconnecteur", { exact: true }).click();
   await screen.getByLabel("Libellé", { exact: true }).fill("Disconnecteur DN 50");
   await screen.getByLabel(/Quantité révisée/).fill("2");
   await screen.getByRole("link", "Plans", { exact: true }).click();
   await expect(guard).toBeVisible();
   await guard.getByRole("button", "Rester", { exact: true }).click();
   await screen.getByRole("button", "Mettre à jour le poste").click();
-  await expect(screen.getByRole("button", "Modifier le poste · Disconnecteur", { exact: true })).toHaveCount(0);
-  await screen.getByLabel("Décision · Disconnecteur DN 50").selectOption({ value: "retained" });
+  await expect(screen.getByRole("button", "Modifier le poste - Disconnecteur", { exact: true })).toHaveCount(0);
+  await screen.getByLabel("Décision - Disconnecteur DN 50").selectOption({ value: "retained" });
   await screen.getByRole("button", "Enregistrer la comparaison").click();
   await expect(screen.getByText("Comparaison enregistrée", { exact: true })).toBeVisible();
   await screen.getByRole("button", /Voir la preuve.*Vannes/).click();
@@ -336,8 +336,8 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   const download = await browser.waitForDownload(() => screen.getByRole("button", "Exporter les écarts (Excel)", { exact: true }).click());
   const workbook = XLSX.read(await readFile(await resolveDownload(download)));
   const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });
-  expect(exported.find(row => row[0] === "01.1 · Conduite EF DN 50")?.slice(6, 8)).toEqual([
-    "PLB-01_A.pdf · p. 1", "PLB-01_B.pdf · p. 1",
+  expect(exported.find(row => row[0] === "01.1 - Conduite EF DN 50")?.slice(6, 8)).toEqual([
+    "PLB-01_A.pdf - p. 1", "PLB-01_B.pdf - p. 1",
   ]);
   expect(exported.find(row => row[0] === "Feuilles de référence sans correspondance")).toEqual(["Feuilles de référence sans correspondance", 1]);
   expect(exported.find(row => row[0] === "Solde HT des lignes chiffrées, avant remises du devis")).toEqual([
@@ -356,12 +356,12 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await screen.getByRole("button", "Proposer un calage", { exact: true }).click();
   await expect(confirmProposal).toBeEnabled();
   await expect(zones.getByRole("button")).toHaveCount(1);
-  await expect(zones.getByRole("button", "Haut gauche · ajout, retrait", { exact: true })).toBeVisible();
+  await expect(zones.getByRole("button", "Haut gauche - ajout, retrait", { exact: true })).toBeVisible();
   await screen.getByRole("img", "Superposition", { exact: true }).scrollIntoView();
   await app.screenshot("TKPC01-letter");
   await calibration.click();
   await raw.click();
-  await expect(screen.getByText(/· Écarts bruts$/)).toBeVisible();
+  await expect(screen.getByText(/- Écarts bruts$/)).toBeVisible();
   await expect(screen.getByText(/Différences visibles à cette résolution/)).toBeVisible();
   await recordEvidence(army, "plan-comparison", { reference: 24, revised: 32, positiveCents: 46000, negativeCents: -24000,
     netCents: 22000, scanFalseZones, letterZone: "Haut gauche", scanMs, drawingMs, maxErrorPx, anchors: pipe.proof.anchors });
@@ -440,10 +440,10 @@ armyTest("TKPC02 reprendre un devis externe et valoriser un écart sans devis é
   await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Confirmer les pages et le calage").click();
   await screen.getByRole("button", "Relever un écart").click();
-  await screen.getByLabel("Poste à examiner").selectOption({ label: "1 · Tube fictif · 24 m" });
+  await screen.getByLabel("Poste à examiner").selectOption({ label: "1 - Tube fictif - 24 m" });
   await screen.getByLabel(/Quantité révisée/).fill("32");
   await screen.getByRole("button", "Ajouter au tableau").click();
-  await screen.getByLabel(/Décision.*1 · Tube fictif/).selectOption({ value: "retained" });
+  await screen.getByLabel(/Décision.*1 - Tube fictif/).selectOption({ value: "retained" });
   await screen.getByRole("button", "Enregistrer la comparaison").click();
   await expect(screen.getByText("Comparaison enregistrée", { exact: true })).toBeVisible();
   await browser.reload();
@@ -532,7 +532,7 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await expect(screen.getByLabel("PU HT 2", { exact: true })).toHaveValue("50,00");
   await expect(screen.getByLabel("Poste 1", { exact: true })).toHaveValue("Tube aller hors gaine avec raccords");
   await app.open(await browser.evaluate(() => window.location.pathname));
-  await screen.getByRole("button", "Consulter l’original", { exact: true }).click();
+  await screen.getByRole("button", "Consulter l'original", { exact: true }).click();
   const preview = screen.getByRole("dialog", "Vente fictive.pdf", { exact: true });
   await expect(preview.getByRole("button", "Agrandir le PDF", { exact: true })).toBeEnabled();
   const previewGeometry = () => browser.evaluate(() => {
@@ -554,13 +554,13 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await expect(screen.getByRole("heading", "Plomberie", { exact: true })).toBeVisible();
   const note = screen.getByRole("listitem").filter({ hasText: "Collecteur existant" });
   await expect(note).toContainText("PM");
-  await note.getByRole("button", /^P\. 1 · ligne /).click();
-  await expect(preview.getByRole("img", "Vente fictive.pdf — page 1", { exact: true })).toBeVisible();
+  await note.getByRole("button", /^P\. 1 - ligne /).click();
+  await expect(preview.getByRole("img", "Vente fictive.pdf - page 1", { exact: true })).toBeVisible();
   await preview.getByRole("button", "Fermer", { exact: true }).click();
   await expect(screen.getByLabel("Montant HT vendu")).toHaveValue("2270,00");
   await expect(screen.getByLabel("Remise globale HT")).toHaveValue("10,00");
-  await screen.getByRole("button", "P. 2 · ligne 3", { exact: true }).click();
-  await expect(preview.getByRole("img", "Vente fictive.pdf — page 2", { exact: true })).toBeVisible();
+  await screen.getByRole("button", "P. 2 - ligne 3", { exact: true }).click();
+  await expect(preview.getByRole("img", "Vente fictive.pdf - page 2", { exact: true })).toBeVisible();
   await preview.getByRole("button", "Fermer", { exact: true }).click();
   const accepted = screen.getByLabel(/Je confirme que le client/);
   await expect(accepted).toBeDisabled();
@@ -572,7 +572,7 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await accepted.check();
   await screen.getByRole("button", "Figer la référence").click();
   await expect(screen.getByText(/Référence figée/)).toBeVisible();
-  await expect(note.getByRole("link", /^P\. 1 · ligne /)).toHaveAttribute("href", /#page=1$/);
+  await expect(note.getByRole("link", /^P\. 1 - ligne /)).toHaveAttribute("href", /#page=1$/);
   const frozen = async () => (await setup.from("affaire_accepted_quotes").select("lines,total_ht_cents")
     .eq("project_id", projectId).single()).data;
   const reference = await frozen();
@@ -593,7 +593,7 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
     [1, "aller", "hors gaine avec raccords", "32"], [2, "retour", "en gaine avec isolation", "22"],
   ] as const) {
     await screen.getByRole("button", "Relever un écart").click();
-    await screen.getByLabel("Poste à examiner").selectOption({ label: `${ordinal} · Tube ${side} ${details} · 24 m` });
+    await screen.getByLabel("Poste à examiner").selectOption({ label: `${ordinal} - Tube ${side} ${details} - 24 m` });
     await screen.getByLabel(/Quantité révisée/).fill(quantity);
     await screen.getByRole("button", "Ajouter au tableau").click();
     const decision = screen.getByLabel(new RegExp(`Décision.*Tube ${side}`));
@@ -611,8 +611,8 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   const workbook = XLSX.read(await readFile(await resolveDownload(download)));
   const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });
   expect(exported.find(row => row[0] === "Solde HT des lignes chiffrées, avant remises du devis")?.[2]).toBe(260);
-  expect(exported.find(row => row[0] === "1 · Tube aller hors gaine avec raccords")?.[5]).toBe(360);
-  const reduction = exported.find(row => row[0] === "2 · Tube retour en gaine avec isolation");
+  expect(exported.find(row => row[0] === "1 - Tube aller hors gaine avec raccords")?.[5]).toBe(360);
+  const reduction = exported.find(row => row[0] === "2 - Tube retour en gaine avec isolation");
   expect(reduction?.[5]).toBe(-100);
   expect(reduction?.[6]).toMatch(/4403_0.*p\. 1/);
   expect(reduction?.[7]).toMatch(/4403_A.*p\. 1/);

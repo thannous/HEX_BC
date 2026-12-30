@@ -1,3 +1,4 @@
+import { clientText } from "@/lib/text/client-text";
 import { z } from "zod";
 
 /**
@@ -64,15 +65,19 @@ export function customerContactName(contact: Pick<ContactWords, "firstName" | "l
   return cleanCustomerText([contact.firstName ?? "", contact.lastName].join(" "));
 }
 
-/** L'interlocuteur tel qu'une liste le propose : « Prénom Nom — Fonction », la fonction quand elle est renseignée. */
+/** L'interlocuteur tel qu'une liste le propose : « Prénom Nom, fonction », la fonction quand elle est renseignée. */
 export function customerContactLabel(contact: ContactWords): string {
-  const jobTitle = contact.jobTitle?.trim();
-  return jobTitle ? `${customerContactName(contact)} — ${jobTitle}` : customerContactName(contact);
+  const name = clientText(customerContactName(contact));
+  const title = contact.jobTitle?.trim();
+  if (!title) return name;
+  // Garder les sigles et les intitulés en capitales (DAF, BIM, etc.).
+  const role = clientText(title).replace(/^\p{Lu}(?=\p{Ll})/u, initial => initial.toLocaleLowerCase("fr"));
+  return [name, role].join(", ");
 }
 
-/** Comment le joindre, sur une ligne : « téléphone · e-mail », ce qui est renseigné ; vide sinon. */
+/** Comment le joindre, sur une ligne : « téléphone ou e-mail », ce qui est renseigné ; vide sinon. */
 export function customerContactReach(contact: ContactWords): string {
-  return [contact.phone?.trim(), contact.email?.trim()].filter(Boolean).join(" · ");
+  return [contact.phone?.trim(), contact.email?.trim()].filter(Boolean).join(" ou ");
 }
 
 /** Un texte rogné, ses suites d'espaces réduites à une espace. */

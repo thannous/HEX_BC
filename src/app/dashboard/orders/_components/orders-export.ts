@@ -200,17 +200,17 @@ async function fetchOrderExportSnapshot(selection: ExportSelection, request?: Pi
   const data = await fetchApi<OrderExportSnapshot>(`/api/orders?${query.toString()}`, request);
   if (!data || !Array.isArray(data.orders) || !data.itemsByOrderId ||
       typeof data.itemsByOrderId !== "object" || Array.isArray(data.itemsByOrderId)) {
-    throw new Error("La préparation de l’export est incomplète. Rechargez la liste puis réessayez.");
+    throw new Error("La préparation de l'export est incomplète. Rechargez la liste puis réessayez.");
   }
   const ordersById = new Map(data.orders.map(order => [order.id, order]));
   const expectedCount = selectedIds?.length ?? data.selection_count;
   if (!Number.isSafeInteger(expectedCount) || ordersById.size !== data.orders.length || ordersById.size !== expectedCount) {
-    throw new Error("La sélection de commandes a changé. Rechargez la liste avant d’exporter.");
+    throw new Error("La sélection de commandes a changé. Rechargez la liste avant d'exporter.");
   }
   const orders = (selectedIds ?? data.orders.map(order => order.id)).map(id => {
     const order = ordersById.get(id);
     if (!order || !Array.isArray(data.itemsByOrderId[id])) {
-      throw new Error("Une commande sélectionnée est absente ou incomplète. Rechargez la liste avant d’exporter.");
+      throw new Error("Une commande sélectionnée est absente ou incomplète. Rechargez la liste avant d'exporter.");
     }
     return order;
   });

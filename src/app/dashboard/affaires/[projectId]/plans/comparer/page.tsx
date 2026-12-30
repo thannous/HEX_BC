@@ -63,7 +63,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
       {ready ? <Disclosure key={comparison && "sourceKey" in comparison ? comparison.sourceKey : "select"} folds={!!context}
         label={context && <span className="break-words">
           <span className="font-medium text-foreground">{context.reference} → {context.revised}</span>
-          {" · "}{context.estimate} · Modifier la sélection
+          {" - "}{context.estimate} - Modifier la sélection
         </span>}>
         <RegisterCard title="Jeux à comparer"><form action={`${plansHref}/comparer`} className="grid gap-4 md:grid-cols-3">
           {estimateField}
@@ -71,13 +71,13 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
           <label className="grid gap-1 text-sm font-medium">Jeu de référence
           <NativeSelect name="reference" required defaultValue={selectedReference?.id ?? ""}>
             <option value="">Choisir un jeu</option>
-            {sets.map(set => <option key={set.id} value={set.id}>{set.name} · {set.fileCount} PDF</option>)}
+            {sets.map(set => <option key={set.id} value={set.id}>{set.name} - {set.fileCount} PDF</option>)}
           </NativeSelect>
         </label>
         <label className="grid gap-1 text-sm font-medium">Jeu à comparer
           <NativeSelect name="revision" required defaultValue={typeof search.revision === "string" ? search.revision : ""}>
             <option value="">Choisir un jeu</option>
-            {sets.map(set => <option key={set.id} value={set.id}>{set.name} · {set.fileCount} PDF</option>)}
+            {sets.map(set => <option key={set.id} value={set.id}>{set.name} - {set.fileCount} PDF</option>)}
           </NativeSelect>
         </label>
           {indexSet && <Alert variant="warning" role="alert" className="md:col-span-3">Choisissez deux jeux différents ou un jeu contenant au moins deux PDF.</Alert>}
@@ -93,7 +93,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
           </label>
           <label className="grid min-w-0 gap-1 text-sm font-medium">PDF révisé
             <NativeSelect name="feuilleRevision" required defaultValue={typeof search.feuilleRevision === "string" ? search.feuilleRevision : ""}>
-              <option value="">Choisir le PDF d’exécution</option>
+              <option value="">Choisir le PDF d&apos;exécution</option>
               {indices.files.map(file => <option key={file.id} value={file.id}>{labelledPlanFile(file.name)}</option>)}
             </NativeSelect>
           </label>
@@ -119,7 +119,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
         <Link className="underline" href={affaireSectionHref(projectId, "dossier")}>dossier</Link>, puis reprenez ses postes.</p>}
       {selectedEstimate?.documentId && <Link className="text-sm text-primary underline"
         href={`/dashboard/affaires/${projectId}/devis-accepte/${selectedEstimate.documentId}`}>
-        Consulter la référence figée · {selectedEstimate.label}
+        Consulter la référence figée - {selectedEstimate.label}
       </Link>}
       {comparison && "error" in comparison ? <Alert variant="danger">{comparison.error}</Alert> : null}
       {parsed.success && comparison && !("error" in comparison) ? (

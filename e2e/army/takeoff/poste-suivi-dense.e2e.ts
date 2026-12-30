@@ -137,12 +137,12 @@ describe("Métré sur deux feuilles", () => {
     };
     const scale = async () => {
       await expect(panel.getByTestId("mesures-main-echelle")).toContainText("Sans échelle");
-      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      await panel.getByRole("button", "Poser l'échelle", exact).click();
       await press(ui, 400, 950);
       await press(ui, 400 + 5 * metre, 950);
       await card.getByLabel("Longueur réelle de la cote").fill("5");
-      await card.getByRole("button", "Poser l’échelle", exact).click();
-      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
+      await card.getByRole("button", "Poser l'échelle", exact).click();
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main - 1\/(49|50)/);
     };
     const turn = async (scan: boolean) => {
       if (await follow.getAttribute("aria-pressed") === "true") await follow.click();
@@ -345,7 +345,7 @@ test("ZOOM01 revient sur la même zone nette du dessin et du scan à 400 et 800 
           const ready = new Promise<number>((resolve, reject) => {
             const timeout = AbortSignal.timeout(15_000);
             const fail = () => { observer.disconnect(); reject(Error("Tuile manquante " + zoom + "/" + step + " · " +
-              base().getBoundingClientRect().width + "/" + target + " · " + tile()?.style.cssText)); };
+              base().getBoundingClientRect().width + "/" + target + " - " + tile()?.style.cssText)); };
             const observer = new MutationObserver(records => {
               tally();
               for (const { target, attributeName } of records) {

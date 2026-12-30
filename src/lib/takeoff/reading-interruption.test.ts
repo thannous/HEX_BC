@@ -18,12 +18,12 @@ it.each([
 
 it.each<[ReadingRecovery["mode"], number, number, string, string]>([
   ["automatic", 1, 2, "Mesure conservée", "Reprendre le contrôle"],
-  ["automatic", 2, 6, "1 partie conservée", "Reprendre la mesure · partie 2 sur 3"],
-  ["automatic", 3, 6, "Mesure conservée · partie 2 sur 3", "Reprendre le contrôle · partie 2 sur 3"],
+  ["automatic", 2, 6, "1 partie conservée", "Reprendre la mesure - partie 2 sur 3"],
+  ["automatic", 3, 6, "Mesure conservée - partie 2 sur 3", "Reprendre le contrôle - partie 2 sur 3"],
   ["automatic", 6, 6, "Lectures terminées", "Reprendre la consolidation"],
-  ["direct", 2, 4, "2 parties conservées", "Reprendre la mesure · partie 3 sur 4"],
+  ["direct", 2, 4, "2 parties conservées", "Reprendre la mesure - partie 3 sur 4"],
   ["direct", 2, 2, "Lectures terminées", "Reprendre la consolidation"],
-  ["list", 1, 2, "1 partie conservée", "Reprendre la mesure · partie 2 sur 2"],
+  ["list", 1, 2, "1 partie conservée", "Reprendre la mesure - partie 2 sur 2"],
   ["list", 2, 2, "Postes relevés", "Reprendre après la lecture des postes"],
 ])("explique ce qui reste après %s %i/%i", (mode, calls, total, title, action) => {
   const saved = { mode, calls, total, jobId: "job" };

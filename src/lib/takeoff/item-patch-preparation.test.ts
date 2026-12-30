@@ -6,7 +6,7 @@ import {
   prepareTakeoffItemPatch,
   takeoffItemBatchPatchSchema,
 } from "@/lib/takeoff/item-patch-preparation";
-import { AIR_DUCT_CATEGORY, AIR_DUCT_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives";
+import { AIR_DUCT_CATEGORY, AIR_DUCT_EXCLUSION_REASON, PROPOSED_EXTENT } from "@/lib/takeoff/vectors/alternatives";
 import type { TakeoffItemPatchField, TakeoffJobItem } from "@/lib/takeoff/types";
 
 const ITEM_ID = "77777777-7777-4777-8777-777777777777";
@@ -43,6 +43,14 @@ function patch(fields: TakeoffItemPatchField, overrides: Partial<TakeoffJobItem>
 }
 
 describe("takeoff item patch preparation", () => {
+  // Way it could go wrong: once included, the words of the proposal hide the line from the DPGF and the estimate, which look for its name.
+  it("gives what a card proposes its plain name once a person includes it, and no other line another name", () => {
+    const named = (designation: string, fields: TakeoffItemPatchField) => { const plan = patch(fields, { designation, is_excluded: true, exclusion_reason: "À comparer." }); return plan.success && plan.updatePayload.designation; };
+    for (const name of ["EU PVC Ø 100", "EU calorifuge Ø 100", "EU"]) expect(named(`${name} · ${PROPOSED_EXTENT}`, { is_excluded: false, exclusion_reason: null })).toBe(name);
+    expect(named(`EU · ${PROPOSED_EXTENT}`, { is_excluded: false, designation: "Chute du hall" })).toBe("Chute du hall");
+    expect(named(`EU · ${PROPOSED_EXTENT}`, { quantity: 3 })).toBeUndefined();
+    expect(named("EU · En gris, comme l’existant, à vérifier", { is_excluded: false })).toBeUndefined();
+  });
   it("réserve la reprise à une décision individuelle justifiée et conserve la validation humaine", () => {
     const held = { is_excluded: true, is_verified: false, exclusion_reason: CONTROL_HOLD, metadata: { interrupted_control: "Omis" } };
     expect(patch({ is_excluded: false }, held).success).toBe(false);

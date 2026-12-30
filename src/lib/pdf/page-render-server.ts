@@ -67,6 +67,15 @@ export type PdfPageImageIssue = "canvas_unavailable" | "too_large" | "render_fai
 
 type PageBox = { x0: number; y0: number; x1: number; y1: number };
 
+/**
+ * What is drawn over a crop, in page space. `lines` and the box of a label are in points, a stroke's width in pixels. A label is
+ * tied to the point it names; its text fills its box.
+ */
+export type PdfCropOverlay = {
+  strokes: Array<{ color: string; widthPx: number; lines: Array<{ x0: number; y0: number; x1: number; y1: number }> }>;
+  labels: Array<{ text: string; color: string; box: PageBox; to: { x: number; y: number } }>;
+};
+
 /** One picture of the `crops` mode. Boxes are in page space (points after /Rotate and UserUnit, origin top left, y down). */
 export type PdfPageCrop = {
   /** What the picture shows. It may pass the page's edges: white there, whatever the page draws outside its own box. */
@@ -79,6 +88,8 @@ export type PdfPageCrop = {
   code?: string;
   /** Parts of the page whose pixels that are not pure white are counted one by one (`partsInk`). */
   parts?: PageBox[];
+  /** The picture is then twice as high: above, the page greyed under these strokes and labels, below, the page as it is without them. */
+  overlay?: PdfCropOverlay;
 };
 
 export type PdfCropImage = {
@@ -241,6 +252,8 @@ export const PDF_THUMBNAIL_DEFAULTS = { maxEdgePx: 1200, jpegQualities: [75], ma
 export const PDF_CROP_LIMITS = { count: 8, edgePx: 3200, maxBytes: 16_000_000 } as const;
 /** How a crop is marked: the veil of its margin, its outline, its code. The colours the reading was tried with. */
 const CROP_STYLE = { veil: "rgba(205, 210, 220, 0.62)", outline: "rgb(255, 0, 200)", outlinePx: 3, ink: 250 } as const;
+/** The veil of the page under an overlay: its lines stay readable, behind the strokes drawn over them. */
+const OVERLAY_STYLE = { grey: "rgb(128, 128, 128)", veil: "rgba(255, 255, 255, 0.45)" } as const;
 export const PDF_TEXT_DEFAULTS = { maxTextCharsPerPage: 12_000, maxTextItemsPerPage: 20_000 } as const;
 /** The characters read of one text item of a page: a longer item is cut there, without the page's text being marked truncated. */
 export const PDF_TEXT_ITEM_MAX_CHARS = 2_000;
@@ -264,7 +277,10 @@ export const PDF_DRAWING_WARNINGS = {
 
 const CHILD_SCRIPT = String.raw`
 const input = JSON.parse(process.argv[1]);
-const bytes = require("node:fs").readFileSync(0);
+const received = require("node:fs").readFileSync(0);
+// The overlays follow the PDF: a dense one is longer than an argument may be.
+const bytes = received.subarray(0, received.length - input.overlayBytes);
+if (input.overlayBytes) JSON.parse(received.subarray(bytes.length).toString()).forEach((overlay, index) => { input.image.crops[index].overlay = overlay; });
 const MARK = ${JSON.stringify(MARK)};
 const send = message => process.stdout.write(MARK + JSON.stringify(message) + "\n");
 // What the drawing reading leaves out, as pdfjs-dist 6.5.438 warns it (module comment of page-render-server.ts).
@@ -419,6 +435,12 @@ async function renderImage(graphics, strictReading, drawingReading, number, opti
     return { issue: "render_failed" };
   }
 }
+// PDF.js's own font, so that a code is printed on a machine without fonts too.
+function printedFont(graphics) {
+  const family = "MergeOneCode";
+  if (!graphics.GlobalFonts.has(family) && !graphics.GlobalFonts.registerFromPath(input.packageRoot + "/standard_fonts/LiberationSans-Bold.ttf", family)) throw new Error("code font");
+  return family;
+}
 // One picture of the crops mode: the page, then what must not leave painted white, then the marks around the frame.
 function finishCrop(graphics, canvas, page, crop, options) {
   const ctx = canvas.getContext("2d");
@@ -467,11 +489,8 @@ function finishCrop(graphics, canvas, page, crop, options) {
   ctx.fillRect(frame.x0 - line, frame.y0, line, frame.y1 - frame.y0);
   ctx.fillRect(frame.x1, frame.y0, line, frame.y1 - frame.y0);
   if (crop.code) {
-    // PDF.js's own font, so that the code is printed on a machine without fonts too.
-    const family = "MergeOneCode";
-    if (!graphics.GlobalFonts.has(family) && !graphics.GlobalFonts.registerFromPath(input.packageRoot + "/standard_fonts/LiberationSans-Bold.ttf", family)) throw new Error("code font");
     const size = Math.round(Math.min(112, frame.y0 * 0.45));
-    ctx.font = size + "px " + family;
+    ctx.font = size + "px " + printedFont(graphics);
     ctx.textBaseline = "middle";
     const width = Math.ceil(ctx.measureText(crop.code).width + size * 0.6), height = Math.round(size * 1.35);
     const y = Math.round((frame.y0 - height) / 2);
@@ -480,9 +499,56 @@ function finishCrop(graphics, canvas, page, crop, options) {
     ctx.fillStyle = ${JSON.stringify(DESIGN_TOKENS.foreground)};
     ctx.fillText(crop.code, frame.x0 + size * 0.3, y + height / 2);
   }
-  const png = canvas.encodeSync("png");
+  const picture = crop.overlay ? overlaid(graphics, canvas, crop, place) : canvas;
+  const png = picture.encodeSync("png"), { width, height } = picture;
+  if (picture !== canvas) picture.width = picture.height = 1;
   if (png.length > options.maxBytes) return { issue: "too_large" };
-  return { image: { mimeType: "image/png", data: png.toString("base64"), width: canvas.width, height: canvas.height, bytes: png.length, inkPixels, partsInk } };
+  return { image: { mimeType: "image/png", data: png.toString("base64"), width, height, bytes: png.length, inkPixels, partsInk } };
+}
+// The page under its overlay, and the page itself below, on one picture.
+function overlaid(graphics, canvas, crop, place) {
+  const { width, height } = canvas, picture = graphics.createCanvas(width, 2 * height), ctx = picture.getContext("2d");
+  ctx.drawImage(canvas, 0, 0);
+  // Without its colours, so that the only ones are the overlay's, and pale.
+  ctx.globalCompositeOperation = "saturation";
+  ctx.fillStyle = ${JSON.stringify(OVERLAY_STYLE.grey)};
+  ctx.fillRect(0, 0, width, height);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = ${JSON.stringify(OVERLAY_STYLE.veil)};
+  ctx.fillRect(0, 0, width, height);
+  ctx.lineCap = "round";
+  const line = ({ x0, y0, x1, y1 }) => { ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); };
+  for (const stroke of crop.overlay.strokes) {
+    ctx.strokeStyle = stroke.color;
+    ctx.lineWidth = stroke.widthPx;
+    ctx.beginPath();
+    for (const segment of stroke.lines) line(place(segment));
+    ctx.stroke();
+  }
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 2;
+  const labels = crop.overlay.labels.map(({ text, color, box, to }) => ({ text, color, ...place(box), to: place({ x0: to.x, y0: to.y, x1: to.x, y1: to.y }) }));
+  for (const { color, x0, y0, x1, y1, to } of labels) {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    line({ x0: (x0 + x1) / 2, y0: (y0 + y1) / 2, x1: to.x0, y1: to.y0 });
+    ctx.stroke();
+  }
+  for (const { text, color, x0, y0, x1, y1 } of labels) {
+    ctx.fillStyle = ${JSON.stringify(DESIGN_TOKENS.paper)};
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = color;
+    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.fillStyle = ${JSON.stringify(DESIGN_TOKENS.foreground)};
+    ctx.font = Math.round((y1 - y0) * 0.86) + "px " + printedFont(graphics);
+    ctx.fillText(text, (x0 + x1) / 2, (y0 + y1) / 2);
+  }
+  // Over what the strokes drew past their half.
+  ctx.drawImage(canvas, 0, height);
+  ctx.fillStyle = ${JSON.stringify(DESIGN_TOKENS.foreground)};
+  ctx.fillRect(0, height - 2, width, 4);
+  return picture;
 }
 /** Each picture leaves as its own message; what the page lacks is known once it has been read, and holds for them all. */
 async function renderCrops(graphics, strictReading, drawingReading, number, options) {
@@ -637,9 +703,9 @@ function resolveRuntime() {
 
 const isPageBox = (box: PageBox) => [box.x0, box.y0, box.x1, box.y1].every(Number.isFinite) && box.x1 > box.x0 && box.y1 > box.y0;
 
-function drawableCrop({ box, frame, scale, code, parts = [] }: PdfPageCrop) {
-  const fits = (side: number) => Math.round(side * scale) >= 1 && Math.round(side * scale) <= PDF_CROP_LIMITS.edgePx;
-  return [box, frame, ...parts].every(isPageBox) && fits(box.x1 - box.x0) && fits(box.y1 - box.y0) && (code === undefined || /^[A-Z0-9]{4}$/.test(code));
+function drawableCrop({ box, frame, scale, code, parts = [], overlay }: PdfPageCrop) {
+  const fits = (side: number, times = 1) => Math.round(side * scale) >= 1 && times * Math.round(side * scale) <= PDF_CROP_LIMITS.edgePx;
+  return [box, frame, ...parts].every(isPageBox) && fits(box.x1 - box.x0) && fits(box.y1 - box.y0, overlay ? 2 : 1) && (code === undefined || /^[A-Z0-9]{4}$/.test(code));
 }
 
 type ChildMessage = {
@@ -671,7 +737,9 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
   if (cropped && (pages.length !== 1 || cropped.crops.length < 1 || cropped.crops.length > PDF_CROP_LIMITS.count || !cropped.crops.every(drawableCrop)
     || !(cropped.masks ?? []).every(isPageBox))) return done();
   if (options.signal?.aborted) return { ...done(), timedOut: true };
-  const image = cropped ? { mode: cropped.mode, crops: cropped.crops, masks: cropped.masks ?? [], maxBytes: cropped.maxBytes ?? PDF_CROP_LIMITS.maxBytes }
+  // JSON leaves out what is undefined: without an overlay, the reading is asked for as it always was.
+  const overlays = cropped?.crops.some(({ overlay }) => overlay) ? Buffer.from(JSON.stringify(cropped.crops.map(({ overlay }) => overlay ?? null))) : Buffer.alloc(0);
+  const image = cropped ? { mode: cropped.mode, crops: cropped.crops.map((crop) => ({ ...crop, overlay: undefined })), masks: cropped.masks ?? [], maxBytes: cropped.maxBytes ?? PDF_CROP_LIMITS.maxBytes }
     : options.image && options.image.mode !== "crops"
     ? { ...PDF_THUMBNAIL_DEFAULTS, ...options.image, jpegQualities: options.image.jpegQualities?.length ? options.image.jpegQualities : [...PDF_THUMBNAIL_DEFAULTS.jpegQualities] }
     : null;
@@ -702,6 +770,7 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
           textItems: options.textItems,
           maxEmbeddedImagePixels: limits.maxEmbeddedImagePixels,
           image,
+          overlayBytes: overlays.length,
         }),
       ],
       {
@@ -775,7 +844,8 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
       child.once("close", () => finish());
       child.stdin.on("error", () => finish());
       child.stdout.on("error", () => finish());
-      child.stdin.end(Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)));
+      child.stdin.write(Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)));
+      child.stdin.end(overlays);
     });
   } catch {
     return done();

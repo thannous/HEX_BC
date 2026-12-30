@@ -7,7 +7,7 @@ import { resolveEditorEngineContext } from "@/lib/estimates/editor-engine";
 import type { EstimateVersionRow } from "@/lib/estimates/editor-items";
 import { isOlderEstimateVersionToken } from "@/lib/estimates/version-token";
 
-const AMOUNTS_NOT_READ_MESSAGE = "Le devis est envoyé, mais ses montants n’ont pas pu être relus. Rechargez la page.";
+const AMOUNTS_NOT_READ_MESSAGE = "Le devis est envoyé, mais ses montants n'ont pas pu être relus. Rechargez la page.";
 
 /**
  * Publishes a confirmed status change to the open editor. Issuing an engine 3 draft freezes the amounts of its lines on

@@ -533,13 +533,25 @@ export async function streamEstimateVersionXlsx(
     isLaborSplitEnabled?: boolean;
   }
 ): Promise<EstimateExportStreamResult> {
-  const payload = await buildEstimateExportPayload(
-    versionId,
-    options?.isLaborSplitEnabled === true
-  );
-  return streamWorkbook(
+  const prepared = await prepareEstimateVersionExport(versionId, options?.isLaborSplitEnabled === true);
+  return prepared.xlsx(options?.workbookWriterFactory);
+}
+
+/** The profile summary and its optional workbook must use the same live draft or frozen document. */
+export async function prepareEstimateVersionExport(versionId: string, isLaborSplitEnabled = false) {
+  const payload = await buildEstimateExportPayload(versionId, isLaborSplitEnabled);
+  const totals = "document" in payload ? {
+    total_ht_cents: payload.document.prepared.v3.totals.netHtCents,
+    total_tax_cents: payload.document.prepared.v3.totals.taxCents,
+    total_ttc_cents: payload.document.prepared.v3.totals.payableTtcCents,
+  } : {
+    total_ht_cents: payload.totals.saleTotalCents,
+    total_tax_cents: payload.totals.taxCents,
+    total_ttc_cents: payload.totals.roundedTtcCents,
+  };
+  const xlsx = (writer?: WorkbookWriterFactory) => streamWorkbook(
     buildEstimateExportFilename(payload, ".xlsx"),
-    options?.workbookWriterFactory,
+    writer,
     (target) => "document" in payload
       ? writeEstimateV3Workbook({
           identity: { ...payload, dateDevis: payload.document.version.date_devis },
@@ -548,4 +560,5 @@ export async function streamEstimateVersionXlsx(
         })
       : writeWorkbook({ payload, ...target })
   );
+  return { totals, xlsx };
 }

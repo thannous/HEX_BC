@@ -110,7 +110,7 @@ export function MaterialRequestWorkbookImport({ editor, file, onImported }: Read
       })
       .catch((cause: unknown) => {
         if (abort.signal.aborted) return;
-        setError(materialRequestErrorMessage(cause, "L’aperçu du classeur n’a pas pu être affiché."));
+        setError(materialRequestErrorMessage(cause, "L'aperçu du classeur n'a pas pu être affiché."));
         setReading(false);
       });
     return () => abort.abort();
@@ -181,7 +181,7 @@ export function MaterialRequestWorkbookImport({ editor, file, onImported }: Read
       const data = await fetchMaterialRequestWorkbookPreview(projectId, requestId, file.id, { sheet: detection.sheet_name, headerRow: detection.header_row, mapping, splitDimension: split }, abort.signal);
       if (!abort.signal.aborted) showPreview(data);
     } catch (cause) {
-      if (!abort.signal.aborted) setError(materialRequestErrorMessage(cause, "L’aperçu du classeur n’a pas pu être affiché."));
+      if (!abort.signal.aborted) setError(materialRequestErrorMessage(cause, "L'aperçu du classeur n'a pas pu être affiché."));
     } finally {
       if (!abort.signal.aborted) setReading(false);
     }
@@ -224,7 +224,7 @@ export function MaterialRequestWorkbookImport({ editor, file, onImported }: Read
             if (existing) {
               setFoundOptions((current) => (current.some((option) => option.id === existing.id) ? current : [...current, existing]));
               setChoices((current) => new Map(current).set(entry.name, { kind: "link", supplierId: existing.id }));
-              failure = `Le fournisseur « ${existing.label} » existe déjà. Il est proposé à l’association avec « ${entry.name} » : vérifiez, puis continuez.`;
+              failure = `Le fournisseur « ${existing.label} » existe déjà. Il est proposé à l'association avec « ${entry.name} » : vérifiez, puis continuez.`;
               break;
             }
           }
@@ -241,8 +241,8 @@ export function MaterialRequestWorkbookImport({ editor, file, onImported }: Read
         done.set(entry.name, supplierId);
       } catch (cause) {
         failure = made.has(entry.name)
-          ? materialRequestErrorMessage(cause, `Le fournisseur « ${entry.name} » est créé, mais ce nom n’a pas pu lui être associé. Continuez pour réessayer.`)
-          : materialRequestErrorMessage(cause, `« ${entry.name} » n’a pas pu être associé.`);
+          ? materialRequestErrorMessage(cause, `Le fournisseur « ${entry.name} » est créé, mais ce nom n'a pas pu lui être associé. Continuez pour réessayer.`)
+          : materialRequestErrorMessage(cause, `« ${entry.name} » n'a pas pu être associé.`);
         break;
       }
     }
@@ -296,7 +296,7 @@ export function MaterialRequestWorkbookImport({ editor, file, onImported }: Read
       <DialogContent size="xl" className="sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Importer les lignes Excel</DialogTitle>
-          <DialogDescription className="break-words">{file.file_name} · {STEP_TITLES[step]}</DialogDescription>
+          <DialogDescription className="break-words">{file.file_name} - {STEP_TITLES[step]}</DialogDescription>
         </DialogHeader>
         {step === "columns" && (reading && !detection ? <LoadingState label="Lecture du classeur…" /> : detection && (
           <MaterialRequestWorkbookColumns

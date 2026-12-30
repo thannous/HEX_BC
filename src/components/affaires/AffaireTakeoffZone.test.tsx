@@ -23,7 +23,7 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   readTakeoffPaymentOptionsAction: payment,
 }));
 vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
-  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: { waiting?: { cancel?: ReactNode } }; launchRecovery?: ReactNode; launchTracking?: ReactNode;
+  LaunchMetreDialog: (props: { launchMode: { waiting?: { cancel?: ReactNode } }; launchRecovery?: ReactNode; launchTracking?: ReactNode;
     onRegisterSave?: (callback: typeof save | null) => void }) => {
     dialog(props);
     const { onRegisterSave } = props;
@@ -31,8 +31,8 @@ vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
       onRegisterSave?.(saveRegistration());
       return () => onRegisterSave?.(null);
     }, [onRegisterSave]);
-    return props.open && props.asPage ? <><p>Choisissez les documents</p>
-      <section aria-label="Vérifier et lancer">{props.launchRecovery}{props.launchTracking}{props.launchMode.waiting?.cancel}</section></> : null;
+    return <><p>Choisissez les documents</p>
+      <section aria-label="Vérifier et lancer">{props.launchRecovery}{props.launchTracking}{props.launchMode.waiting?.cancel}</section></>;
   },
 }));
 vi.mock("@/components/affaires/BriefTakeoffPreparation", () => ({ BriefTakeoffPreparation: () => null }));
@@ -50,7 +50,7 @@ const DIRECTOR = { tenantId: TENANT, userId: "55555555-5555-4555-8555-5555555555
 
 function blocked(overrides: Partial<NonNullable<AffaireTakeoffZoneData["request"]>> = {}): AffaireTakeoffZoneData {
   return {
-    active: true, canOperate: true, confirmedWithoutRequest: false, dossierChangedSinceAnalysis: null, latestJob: null, latestReview: null, latestEnd: null,
+    canOperate: true, confirmedWithoutRequest: false, dossierChangedSinceAnalysis: null, latestJob: null, latestReview: null, latestEnd: null,
     unrequestedRunning: false, viewer: OPERATOR,
     request: { id: requestId, origin: "automatic", state: "blocked", mandateRevision: 4, reason: "MANDATE_REQUIRED", pieces: [],
       hasPayer: false, payerIsViewer: false, createdAt: "2026-11-21T08:00:00.000Z", admittedAt: null, closedAt: null, outcome: null,
@@ -67,7 +67,7 @@ function ZoneWithNavigation(props: Omit<ComponentProps<typeof AffaireTakeoffZone
 function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn(), condensed = false) {
   render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
     <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate={canOperate}
-      currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
+      plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
       onAddDocuments={vi.fn()} onChanged={onChanged} condensed={condensed} />
   </SWRConfig>);
   return { onChanged };
@@ -81,7 +81,7 @@ function showAs(viewer: { tenantId: string; userId: string }, data: AffaireTakeo
   const zone = (shown: boolean) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache as never }}>
     <UserProvider initialUserEmail="membre@example.test" initialProfile={profile}>
       <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
-        currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
+        plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
         onAddDocuments={vi.fn()} onChanged={vi.fn()} onView={shown} />
     </UserProvider>
   </SWRConfig>;
@@ -129,7 +129,7 @@ describe("AffaireTakeoffZone", () => {
 
   // A gesture answered by a request still held is no success: its title says it did not start, its reason under it.
   it("says a request taken on but still held did not start, never that it was taken on", async () => {
-    const message = "La confirmation du dossier n’a engagé aucun forfait ChatGPT. Un métreur peut le prendre en charge.";
+    const message = "La confirmation du dossier n'a engagé aucun forfait ChatGPT. Un métreur peut le prendre en charge.";
     assume.mockResolvedValue({ ok: true, data: { requestId, state: "blocked", reason: "MANDATE_REQUIRED", message, action: "none", actionLabel: null } });
     show(blocked());
     await userEvent.setup().click(screen.getByRole("button", { name: "Prendre en charge avec mon forfait" }));
@@ -156,7 +156,7 @@ describe("AffaireTakeoffZone", () => {
   it("takes the request on with the revision and the action the zone showed, then reads the affaire again", async () => {
     assume.mockResolvedValue({ ok: true, data: { requestId, state: "evaluating", reason: null, message: null, action: "none", actionLabel: null } });
     const { onChanged } = show(blocked());
-    expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Métré de l'affaire" })).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Prendre en charge avec mon forfait" }));
     expect(assume).toHaveBeenCalledWith({ projectId, requestId, seenRevision: 4, action: "take_on" });
     expect(onChanged).toHaveBeenCalledTimes(1);
@@ -180,7 +180,7 @@ describe("AffaireTakeoffZone", () => {
     expect(save).not.toHaveBeenCalled();
     expect(assume).not.toHaveBeenCalled();
     await user.click(resume);
-    expect(await launch.findByRole("alert")).toHaveTextContent("Impossible d’enregistrer les options du métré. Réessayez.");
+    expect(await launch.findByRole("alert")).toHaveTextContent("Impossible d'enregistrer les options du métré. Réessayez.");
     expect(assume).not.toHaveBeenCalled();
     await user.click(resume);
     expect(assume).toHaveBeenCalledExactlyOnceWith({ projectId, requestId, seenRevision: 4, action: "resume", paymentChoice: {
@@ -189,7 +189,7 @@ describe("AffaireTakeoffZone", () => {
     } });
     expect(save.mock.invocationCallOrder[1]).toBeLessThan(assume.mock.invocationCallOrder[0]!);
     expect(onChanged).toHaveBeenCalledTimes(1);
-    expect(await screen.findByRole("region", { name: "Métré de l’affaire" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Métré de l'affaire" })).toBeVisible();
   });
 
   it("offers the waiting request's own resume with the key chosen since the plan was disconnected, and starts nothing by itself (#1577)", async () => {
@@ -242,7 +242,7 @@ describe("AffaireTakeoffZone", () => {
 
   it("keeps the launch and says why when its cancel is refused", async () => {
     cancel.mockResolvedValue({ ok: false, error: { status: 409, code: "CONFLICT", retryable: false,
-      message: "Le métré a déjà démarré : il ne peut plus être annulé. Suivez-le dans le centre d’activité." } });
+      message: "Le métré a déjà démarré : il ne peut plus être annulé. Suivez-le dans le centre d'activité." } });
     const waiting = blocked({ reason: "ITEM_LIST_TO_PREPARE", action: "none", hasPayer: true, canCancel: true });
     read.mockResolvedValue({ ok: true, data: waiting });
     const { onChanged } = show(waiting);
@@ -270,7 +270,7 @@ describe("AffaireTakeoffZone", () => {
     const user = userEvent.setup();
     const launch = await openPreparation(user);
     await user.click(await launch.findByRole("button", { name: "Reprendre avec ma clé API" }));
-    expect(await launch.findByRole("alert")).toHaveTextContent("Impossible d’enregistrer les options du métré. Réessayez.");
+    expect(await launch.findByRole("alert")).toHaveTextContent("Impossible d'enregistrer les options du métré. Réessayez.");
     expect(save).not.toHaveBeenCalled();
     expect(assume).not.toHaveBeenCalled();
   });
@@ -303,7 +303,7 @@ describe("AffaireTakeoffZone", () => {
     read.mockImplementation(async () => ({ ok: true, data: blocked({ coverage: { plansRetained: 1,
       plansOmitted: [{ name: "Plan confidentiel indice C.pdf", reason: "alternate" }], referencesOmitted: [] } }) }));
     showAs(DIRECTOR, null, new Map());
-    expect(await screen.findByText("L’état du métré n’a pas pu être lu. Réessayez dans un instant.")).toBeInTheDocument();
+    expect(await screen.findByText("L'état du métré n'a pas pu être lu. Réessayez dans un instant.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Prendre en charge|Options du métré/ })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain("Plan confidentiel indice C");
     // Nothing of its coverage either: neither the count of plans retained nor an omitted plan's reason (« retenue »).
@@ -318,10 +318,10 @@ describe("AffaireTakeoffZone", () => {
     await openPreparation(user);
     await waitFor(() => expect(saveRegistration).toHaveReturnedWith(save));
     await user.click(screen.getByRole("button", { name: "Retour aux métrés" }));
-    expect(await screen.findByText("L’enregistrement a échoué. Vos réponses restent affichées.")).toBeVisible();
+    expect(await screen.findByText("L'enregistrement a échoué. Vos réponses restent affichées.")).toBeVisible();
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Retour aux métrés" }));
-    expect(await screen.findByRole("region", { name: "Métré de l’affaire" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Métré de l'affaire" })).toBeVisible();
     expect(save).toHaveBeenCalledTimes(2);
   });
 
@@ -360,16 +360,16 @@ describe("AffaireTakeoffZone", () => {
     latestEnd: { eventId: "event-1", outcome: "success" as const, finishedAt: "2026-12-07T22:53:00.000Z", reason: null } };
     read.mockImplementation(async () => ({ ok: true, data }));
     show(data);
-    const zone = screen.getByRole("region", { name: "Métré de l’affaire" });
+    const zone = screen.getByRole("region", { name: "Métré de l'affaire" });
     expect(zone.textContent?.match(/termin/gi)).toHaveLength(1);
     expect(within(zone).getByText("Vérifiez les quantités proposées avant de les envoyer au devis.")).toBeVisible();
-    expect(within(zone).getByText(`11 plans · ${formatAffaireTakeoffZoneDate("2026-12-07T22:53:00.000Z")}`)).toBeVisible();
+    expect(within(zone).getByText(`11 plans - ${formatAffaireTakeoffZoneDate("2026-12-07T22:53:00.000Z")}`)).toBeVisible();
     expect(within(zone).getAllByRole("link", { name: /^Revoir/ }).map((link) => [link.textContent, link.getAttribute("href")]))
       .toEqual([["Revoir le dernier plan lu", "/review/job-11"]]);
     const disclosure = within(zone).getByRole("button", { name: "Revoir un plan 11" });
     expect(disclosure).toHaveAttribute("aria-expanded", "false");
     await userEvent.setup().click(disclosure);
-    const plans = within(zone).getByRole("list", { name: "Plans de l’analyse" });
+    const plans = within(zone).getByRole("list", { name: "Plans de l'analyse" });
     expect(within(plans).getAllByRole("link").map((link) => link.textContent)).toEqual(["Plan RDC.pdf",
       ...Array.from({ length: 10 }, (_, index) => `Plan ${index + 2}`)]);
     expect(within(plans).getByRole("link", { name: "Plan 5" })).toHaveAttribute("href", "/review/job-5");
@@ -377,7 +377,7 @@ describe("AffaireTakeoffZone", () => {
 
   // « Chiffrage »: the estimate comes first, so the zone is one line; what it does stays under its fold.
   it("condenses to one line that says a failure's cause once, and keeps every action under one fold", async () => {
-    const cause = "Aucun résultat exploitable n’a été enregistré.";
+    const cause = "Aucun résultat exploitable n'a été enregistré.";
     const job = { id: "job-1", name: "Plan RDC.pdf", status: "action_required" as const, statusLabel: "Échec", failure: cause,
       reviewHref: null, createdAt: "2026-12-07T20:00:00.000Z", finishedAt: "2026-12-07T22:10:00.000Z" };
     const data = { ...blocked({ state: "closed", reason: null, outcome: "failure", action: "none", closedAt: "2026-12-07T22:53:00.000Z",
@@ -389,20 +389,20 @@ describe("AffaireTakeoffZone", () => {
     const user = userEvent.setup();
     const zone = (revealRequest: number) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
       <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
-        currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
+        plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
         onAddDocuments={vi.fn()} onChanged={vi.fn()} condensed revealRequest={revealRequest}
         renderPlans={(inZone) => <p>{inZone?.saidCause?.includes(cause) ? "Plans, cause déjà dite" : "Plans seuls"}</p>} />
     </SWRConfig>;
     const { rerender } = render(zone(0));
-    const region = screen.getByRole("region", { name: "Métré de l’affaire" });
+    const region = screen.getByRole("region", { name: "Métré de l'affaire" });
     expect(within(region).getByText("Échoué")).toBeVisible();
     expect(within(region).getAllByText(new RegExp(cause))).toHaveLength(1);
-    expect(within(region).getByText("Dossier modifié depuis l’analyse")).toBeVisible();
+    expect(within(region).getByText("Dossier modifié depuis l'analyse")).toBeVisible();
     expect(within(region).getByRole("link", { name: "Ouvrir le métré" })).toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff`);
     expect(within(region).queryByRole("button", { name: "Options du métré" })).not.toBeInTheDocument();
     const fold = within(region).getByRole("button", { name: "Détails et actions du métré" });
     await user.click(fold);
-    expect(within(region).getByRole("link", { name: "Revoir l’analyse précédente" })).toBeVisible();
+    expect(within(region).getByRole("link", { name: "Revoir l'analyse précédente" })).toBeVisible();
     expect(within(region).getByRole("button", { name: "Options du métré" })).toBeVisible();
     expect(within(region).getByRole("link", { name: "Consultations fournisseurs" })).toBeVisible();
     expect(within(region).getByText("Ajoutés : Plan ajouté.pdf")).toBeVisible();
@@ -419,7 +419,7 @@ describe("AffaireTakeoffZone", () => {
     await openPreparation();
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, asPage: true, launchMode: expect.objectContaining({ kind: "save_only" }) }));
+    expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: expect.objectContaining({ kind: "save_only" }) }));
     cleanup();
     // Launched and waiting for its list of items: the options say so, to lead the member to « Postes à mesurer ».
     const waiting = blocked({ reason: "ITEM_LIST_TO_PREPARE", action: "none" });
@@ -521,7 +521,7 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     const evaluating = { ...blocked({ state: "evaluating", reason: null, action: "none", canStart: true }), activityMarker: marker.value };
     showAs(OPERATOR, evaluating, new Map());
     await advance(100);
-    const before = screen.getByText("Métré de l’affaire").parentElement!.textContent;
+    const before = screen.getByText("Métré de l'affaire").parentElement!.textContent;
     // The launch from this page: its gesture wakes the check.
     await act(async () => { wakeAnalysisProgress(); await vi.advanceTimersByTimeAsync(100); });
 
@@ -532,7 +532,7 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     read.mockImplementation(async () => ({ ok: true, data: running() }));
     await advance(15_000);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Métré de l’affaire").parentElement!.textContent).not.toBe(before);
+    expect(screen.getByText("Métré de l'affaire").parentElement!.textContent).not.toBe(before);
   });
 
   // The app's SWR configuration dedupes reads within 4 s: a read the marker asks for 1 s after another is still sent.
@@ -548,7 +548,7 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     read.mockImplementation(async () => ({ ok: true, data: ended() }));
     await act(async () => { wakeAnalysisProgress(); await vi.advanceTimersByTimeAsync(1_000); });
     expect(read).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("Métré de l’affaire").parentElement!.textContent).toContain("Terminé");
+    expect(screen.getByText("Métré de l'affaire").parentElement!.textContent).toContain("Terminé");
   });
 
   // The affaire's hub keeps the zone mounted in a section that is not on view: it reads nothing there, and reads once
@@ -582,7 +582,7 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     await advance(60_000);
     expect(checks).toHaveLength(8);
     expect(read).not.toHaveBeenCalled();
-    const before = screen.getByText("Métré de l’affaire").parentElement!.textContent;
+    const before = screen.getByText("Métré de l'affaire").parentElement!.textContent;
 
     marker.value = "m2";
     marker.pace = null;
@@ -590,7 +590,7 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     await advance(10_000);
     expect(read).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledWith({ projectId });
-    expect(screen.getByText("Métré de l’affaire").parentElement!.textContent).not.toBe(before);
+    expect(screen.getByText("Métré de l'affaire").parentElement!.textContent).not.toBe(before);
     await advance(30 * 60_000);
     expect(read).toHaveBeenCalledTimes(1);
     expect(checks).toHaveLength(9);
@@ -654,7 +654,7 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     marker.value = "m3";
     await advance(16_000);
     expect(read).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("Métré de l’affaire")).toBeTruthy();
+    expect(screen.getByText("Métré de l'affaire")).toBeTruthy();
     // The chain began with the failure at 8 s: it tries again at 38 s; two failures since, so the next step is 110 s.
     await advance(12_000);
     expect(read).toHaveBeenCalledTimes(2);
@@ -749,7 +749,7 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     await advance(1_000);
     read.mockResolvedValue({ ok: true, data: { ...ended(), canOperate: false } });
     await act(async () => { screen.getByRole("button", { name: "Options du métré" }).click(); });
-    expect(toast.error).toHaveBeenCalledWith({ title: "Préparation indisponible. Actualisez l’affaire." });
+    expect(toast.error).toHaveBeenCalledWith({ title: "Préparation indisponible. Actualisez l'affaire." });
     expect(screen.queryByRole("region", { name: "Préparer le métré" })).toBeNull();
   });
 
@@ -786,8 +786,8 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     read.mockImplementation(async () => ({ ok: true, data: ended() }));
     await advance(30_000);
     expect(read).not.toHaveBeenCalled();
-    const { onOpenChange } = dialog.mock.calls.at(-1)![0] as { onOpenChange: (open: boolean) => void };
-    act(() => onOpenChange(false));
+    const { onClose } = dialog.mock.calls.at(-1)![0] as { onClose: () => void };
+    act(() => onClose());
     await advance(1_000);
     expect(read).toHaveBeenCalledTimes(1);
     // Followed again: the next move reads it.

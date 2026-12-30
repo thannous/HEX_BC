@@ -49,10 +49,10 @@ it("edits a draft and reads a version that left the draft", () => {
       <EstimatesPage />
     </SWRConfig>,
   );
-  for (const link of screen.getAllByRole("link", { name: "Éditer le chiffrage de l’affaire Atelier" })) {
+  for (const link of screen.getAllByRole("link", { name: "Éditer le chiffrage de l'affaire Atelier" })) {
     expect(link).toHaveAttribute("href", "/dashboard/estimates/v1/edit");
   }
-  for (const link of screen.getAllByRole("link", { name: "Voir le chiffrage de l’affaire Dépôt" })) {
+  for (const link of screen.getAllByRole("link", { name: "Voir le chiffrage de l'affaire Dépôt" })) {
     expect(link).toHaveAttribute("href", "/dashboard/estimates/v2");
   }
 });
@@ -73,5 +73,5 @@ it("offers only the states that hold a chiffrage, and says the count and the lat
   expect(chips.map((chip) => chip.textContent)).toEqual(["Brouillon 1", "Archivé 1"]);
   // The archived one is left out of the list until its chip is pressed: the head says so.
   expect(screen.getByRole("heading", { level: 1 }).parentElement).toHaveTextContent("1 sur 2");
-  expect(within(screen.getByRole("table")).getByText("Client fictif · Plomberie · V3")).toBeVisible();
+  expect(within(screen.getByRole("table")).getByText("Client fictif - Plomberie - V3")).toBeVisible();
 });

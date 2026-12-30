@@ -78,7 +78,7 @@ async function readMeasurePreparation(context: Context, projectId: string, detai
   if (!record) return { refusal: "La préparation du métré de l’affaire n’est pas confirmée : confirmez-la avant une nouvelle mesure." };
   let confirmed: TakeoffPreparationSnapshot;
   try {
-    confirmed = await assertConfirmedTakeoffPreparation({ context, estimateVersionId: null, projectId,
+    confirmed = await assertConfirmedTakeoffPreparation({ context, projectId,
       preparationRevision: record.revision, level: "C", provider: "chatgpt", planReading: true });
   } catch (caught) {
     if (caught instanceof TakeoffError) return { refusal: caught.message };

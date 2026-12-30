@@ -74,7 +74,7 @@ export function WorkbookPreviewFilterControls({ rows, articles, index, field, la
         Mode de filtre
         <NativeSelect size="sm" value={current.mode} disabled={disabled} onChange={(event) => selectMode(event.currentTarget.value)}>
           {modes.map(({ mode, label: name }: { mode: WorkbookColumnFilterMode; label: string }) => (
-            <option key={mode} value={mode}>{name}{mode === profile.suggestedMode ? " · suggéré" : ""}</option>
+            <option key={mode} value={mode}>{name}{mode === profile.suggestedMode ? " - suggéré" : ""}</option>
           ))}
         </NativeSelect>
       </label>
@@ -94,7 +94,7 @@ export function WorkbookPreviewFilterControls({ rows, articles, index, field, la
           aria-label={`Filtre ${label}`} disabled={disabled} aria-invalid={invalidNumber}
           value={current.value} onChange={(event) => onChange({ ...current, value: event.currentTarget.value })} />
       )}
-      {invalidNumber ? <p role="status" className="text-xs text-danger">Saisissez un nombre valide ou des bornes dans l’ordre croissant.</p> : null}
+      {invalidNumber ? <p role="status" className="text-xs text-danger">Saisissez un nombre valide ou des bornes dans l&apos;ordre croissant.</p> : null}
       {hasValue ? <Button size="xs" variant="link" className="self-start" disabled={disabled} onClick={clear}>Effacer le filtre</Button> : null}
     </>
   );

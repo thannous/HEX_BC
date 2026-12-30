@@ -6,7 +6,7 @@ import { expect } from "e2e";
 import { recordEvidence, type ArmyState } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "../critical/plans-support";
-import { confirmPreparationStep, expectLaunchSent, expectLaunchWithoutVersion, fillTakeoffPreparation, LAUNCH_TAKEOFF, openPreparationStep, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
+import { expectLaunchSent, expectLaunchWithoutVersion, fillTakeoffPreparation, LAUNCH_TAKEOFF, openPreparationStep, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { readOwnedLaunchRequests } from "./automatic-start-support";
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, captureScreen, confirmTakeoffPreparationViaAction, seedAffaire, createV3Version,
@@ -93,7 +93,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       await expect(dialog.getByText("Fichier téléversé indisponible dans le dossier.", { exact: true })).toBeVisible();
       await dialog.getByRole("button", `Retirer ${csvName} de la préparation`, { exact: true }).click();
       await expect(dialog.getByText("Fichier téléversé indisponible dans le dossier.", { exact: true })).toHaveCount(0);
-      await confirmPreparationStep(dialog, "Mes documents");
+      await validateTakeoffPreparation(dialog);
       await saveTakeoffPreparation({ ...ui, army });
       const preparationRevision = async () => {
         const [row] = await querySql(`select revision from public.takeoff_preparations where project_id='${anchor.projectId}' and tenant_id='${owner.tenantId}' and current_user='postgres';`);
@@ -124,10 +124,6 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       expect(refusal).toMatchObject({ status: 200, digest: null, ok: false, errorStatus: 422, errorCode: "AI_PROVIDER" });
       expect(await readOwnedLaunchRequests(anchor.projectId)).toEqual([]);
       expect(await jobs.list()).toEqual([]);
-      // The former command on a source version, sent by an old tab: refused before any copy of that version.
-      const former = await callServerAction(browser, await serverActionId("launchPreparedTakeoffFromSourceVersionPlanSetAction", actionManifest),
-        { projectId: anchor.projectId, planSetId: planSet.id, sourceVersionId: versionId, level: "C", provider: "chatgpt", preparationRevision: confirmation.revision });
-      expect(former).toMatchObject({ status: 200, digest: null, ok: false, errorStatus: 409, errorCode: "CONFLICT" });
 
       const beforeReopenRevision = await preparationRevision();
       const reopened = await openPlanPreparation();
@@ -152,7 +148,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
         versionsAdded: versionsAfter.length - versionsBefore.length,
         versionsInserted: (await versionInsertsLogged(owner, anchor.projectId)) - insertsBefore,
         policyUnchanged: samePolicy(await policySnapshot(owner), policy) };
-      await recordEvidence(army, "v3c08", { owner, estimate, planSetId: planSet.id, refusal, former, written, observed, savedProcessing,
+      await recordEvidence(army, "v3c08", { owner, estimate, planSetId: planSet.id, refusal, written, observed, savedProcessing,
         replayBoundary: "The reopened preparation launches the detailed ChatGPT analysis; the replayed command answers with the same request." });
       expect(observed).toEqual({
         proposal: { reasonShown: false, launchEnabled: true },

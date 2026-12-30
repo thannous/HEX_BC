@@ -138,7 +138,7 @@ async function recordConfirmedEstimate(ui: NativeUi, format: Format, file: strin
   ));
   // The confirmation that created the estimate recorded its structure decisions in the same transaction.
   await ui.app.open(`/dashboard/affaires/${projectId}/takeoff?postes=liste`);
-  await expect(screen.getByText("Choix de structure de la confirmation de l’import appliqués.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Choix de structure de la confirmation de l'import appliqués.", { exact: true })).toBeVisible();
   await recordEvidence(army, `POSTE-devis-${format}`, { ...stored, estimate: items.data });
 }
 
@@ -164,7 +164,7 @@ describe("Aperçu des postes à mesurer", () => {
     await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/affaires/${projectId}\\?view=takeoff&postes=liste#postes-a-mesurer$`));
     await expect(takeoff).toHaveAttribute("aria-current", "page");
 
-    await expect(screen.getByText("Gabarit Plomberie · version 1 livrée avec l’application", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Gabarit Plomberie - version 1 livrée avec l'application", { exact: true })).toBeVisible();
     // Reading the page stores nothing, and the template is one choice among others: the operator applies it.
     const revisions = () => client.from("takeoff_list_revisions").select("revision, cause, item_count")
       .eq("project_id", projectId).order("revision");
@@ -174,8 +174,8 @@ describe("Aperçu des postes à mesurer", () => {
     await selectNamedTemplate(await openTemplateSelection(screen), "Entreprise", "Plomberie");
     const preview = await showTemplatePreview(screen);
     await expect(preview).toContainText("23 postes à ajouter");
-    await preview.getByRole("button", "Confirmer l’application", { exact: true }).click();
-    await expect(screen.getByText("23 postes · révision 1", { exact: false })).toBeVisible();
+    await preview.getByRole("button", "Confirmer l'application", { exact: true }).click();
+    await expect(screen.getByText("23 postes - révision 1", { exact: false })).toBeVisible();
     for (const family of ["Réseaux", "Appareils sanitaires", "Robinetterie", "Calorifuge"]) {
       await expect(table.getByRole("cell", `Plomberie / ${family}`, { exact: true }).first()).toBeVisible();
     }
@@ -189,7 +189,7 @@ describe("Aperçu des postes à mesurer", () => {
     await form.getByRole("textbox", "Désignation", { exact: true }).fill("Siphon de sol");
     await form.getByRole("textbox", "Unité (vide : à préciser)", { exact: true }).fill("u");
     await form.getByRole("button", "Ajouter le poste", { exact: true }).click();
-    await expect(screen.getByText("24 postes · révision 2", { exact: false })).toBeVisible();
+    await expect(screen.getByText("24 postes - révision 2", { exact: false })).toBeVisible();
     // The same gesture sent twice (a lost answer, a double click) adds nothing more; another content under its key refuses.
     const gesture = { expected_revision: 2, intent_key: randomUUID(), label: "Clapet anti-retour", expected_unit: "u" };
     const first = await ui.request.post(`/api/affaires/${projectId}/takeoff/item-list/items`, { data: gesture });
@@ -205,7 +205,7 @@ describe("Aperçu des postes à mesurer", () => {
     expect(elsewhere.status()).toBe(409);
     expect((await elsewhere.json() as { error: { code: string } }).error.code).toBe("TAKEOFF_ITEM_LIST_INTENT_CONFLICT");
     await ui.browser.reload();
-    await expect(screen.getByText("25 postes · révision 3", { exact: false })).toBeVisible();
+    await expect(screen.getByText("25 postes - révision 3", { exact: false })).toBeVisible();
     const added = table.getByRole("row", /^Siphon de sol /);
     await expect(added).toContainText("Postes ajoutés");
     await expect(added).toContainText("Ajouté");
@@ -295,7 +295,7 @@ describe("Aperçu des postes à mesurer", () => {
     expect(upload.ok()).toBe(true);
 
     await app.open(href);
-    await expect(screen.getByText("DPGF à préparer : choisissez les colonnes de l’import.", { exact: false })).toBeVisible();
+    await expect(screen.getByText("DPGF à préparer : choisissez les colonnes de l'import.", { exact: false })).toBeVisible();
     await expect(screen.getByRole("table", "Postes à mesurer", { exact: true })).toHaveCount(0);
   });
 
@@ -325,7 +325,7 @@ describe("Aperçu des postes à mesurer", () => {
       await app.open(href);
       const table = screen.getByRole("table", "Postes à mesurer", { exact: true });
       // The structure decisions of the confirmation are stored with their proof, and the list applies them.
-      await expect(screen.getByText("Choix de structure de la confirmation de l’import appliqués.", { exact: true })).toBeVisible();
+      await expect(screen.getByText("Choix de structure de la confirmation de l'import appliqués.", { exact: true })).toBeVisible();
       await expect(screen.getByText("DPGF à préparer", { exact: false })).toHaveCount(0);
       const homonyms = table.getByRole("row").filter({ hasText: "Lavabo en céramique" });
       await expect(homonyms).toHaveCount(2);
@@ -343,15 +343,15 @@ describe("Aperçu des postes à mesurer", () => {
         // Read alone, « Bâtiment B » would start a section of its own: the decision of the confirmation nests it.
         await expect(homonyms.nth(1).getByRole("cell", "Bâtiment A / Bâtiment B", { exact: true })).toBeVisible();
         await expect(table.getByRole("row").filter({ hasText: "Attente de raccordement" })
-          .getByRole("cell", "—", { exact: true })).toBeVisible();
+          .getByRole("cell", "-", { exact: true })).toBeVisible();
       }
       await expect(table.getByRole("row").filter({ hasText: /Sous-total|55,75/ })).toHaveCount(0);
       if (format === "csv" || format === "pdf") {
         await screen.getByText("Détail de la lecture des lignes sources", { exact: true }).click();
         await expect(screen.getByText(/55,75|Sous-total|249,50/)).toHaveCount(0);
         if (format === "csv") {
-          await expect(screen.getByText("Enregistrement importé 6 · Désignation illisible", { exact: true })).toBeVisible();
-          await expect(screen.getByText("Enregistrement importé 7 · Total ou pied de tableau", { exact: true })).toBeVisible();
+          await expect(screen.getByText("Enregistrement importé 6 - Désignation illisible", { exact: true })).toBeVisible();
+          await expect(screen.getByText("Enregistrement importé 7 - Total ou pied de tableau", { exact: true })).toBeVisible();
         } else {
           await expect(screen.getByText(/Page 2.*Total ou pied de tableau/)).toBeVisible();
         }
@@ -366,7 +366,7 @@ describe("Aperçu des postes à mesurer", () => {
       // Recorded, the list keeps the identities it proposed; the import's own rows stay as they were.
       await waitForHydration(browser);
       await screen.getByRole("button", "Enregistrer la liste proposée", { exact: true }).click();
-      await expect(screen.getByText(/^\d+ postes? · révision 1$/i)).toBeVisible();
+      await expect(screen.getByText(/^\d+ postes? - révision 1$/i)).toBeVisible();
       await expect(screen.getByText(`Liste issue du DPGF ${filename}.`, { exact: true })).toBeVisible();
       expect([await homonyms.nth(0).getAttribute("id"), await homonyms.nth(1).getAttribute("id")]).toEqual(ids);
       const versions = await client.from("estimate_versions").select("id").eq("project_id", projectId);

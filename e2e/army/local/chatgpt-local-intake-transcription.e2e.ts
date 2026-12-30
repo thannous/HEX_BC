@@ -570,8 +570,8 @@ test("INTOCR03 a historical Drive reconnection during an individual transcriptio
     await signInAs({ app, screen, browser }, caller.email);
     await ui.app.open(`/dashboard/affaires/${projectId}?intakeDocument=${piece}#intake`);
     await screen.getByRole("button", "Actions pour photo.png", { exact: true }).click();
-    await screen.getByRole("menuitem", "Relancer l’analyse", { exact: true }).click();
-    await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
+    await screen.getByRole("menuitem", "Relancer l'analyse", { exact: true }).click();
+    await expect(screen.getByRole("dialog", "Relancer l'analyse", { exact: true })).toHaveCount(0);
     const expected = [{ page: null, fixtureProfile: "second" }];
     await expect.poll(async () => (await pages()).slice(before), DEV_SERVER_WORK).toEqual(expected);
     expect((await sibling.attach()).resumed).toEqual([lot]);
@@ -654,11 +654,11 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
     const desk = `/dashboard/affaires/${ids.projectId}?intakeDocument=${documentId}#intake`;
     await ui.app.open(desk);
     const rowActions = screen.getByRole("button", "Actions pour bon-relance-ARMY.png", { exact: true });
-    const retry = screen.getByRole("menuitem", "Relancer l’analyse", { exact: true });
+    const retry = screen.getByRole("menuitem", "Relancer l'analyse", { exact: true });
     await expect(rowActions).toBeEnabled(DEV_SERVER_WORK);
     await rowActions.click();
     await retry.click();
-    await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
+    await expect(screen.getByRole("dialog", "Relancer l'analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/1 pièce analysée\./)).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(readings, DEV_SERVER_WORK).toBe(readingsAtArrival + 1);
     expect(await transcription()).toMatchObject({ status: "failed", error_code: "MODEL_UNAVAILABLE" });
@@ -686,7 +686,7 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
     await expect(rowActions).toBeEnabled(DEV_SERVER_WORK);
     await rowActions.click();
     await retry.click();
-    await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
+    await expect(screen.getByRole("dialog", "Relancer l'analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/1 pièce analysée\./)).toBeVisible(DEV_SERVER_WORK);
 
     // The assistant reads the image with its stored text, and cites the piece's page.
@@ -776,7 +776,7 @@ test("INTWORD01 Word analysis reports per-file failures and preserves manual cho
     }
     await screen.getByRole("checkbox", "Sélectionner les documents de cette page", { exact: true }).check();
     await screen.getByRole("button", "Réanalyser (4)", { exact: true }).click();
-    await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
+    await expect(screen.getByRole("dialog", "Relancer l'analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/3 pièces analysées. 1 pièce non analysée./)).toBeVisible(DEV_SERVER_WORK);
     await expect(screen.getByText("01-corrompu.docx : Le fichier Word est invalide ou corrompu. Réenregistrez-le en DOCX ou exportez-le en PDF.", { exact: true })).toBeVisible();
     await expect(screen.getByText(/sélection restante/)).toHaveCount(0);
@@ -801,6 +801,70 @@ test("INTWORD01 Word analysis reports per-file failures and preserves manual cho
       successful: 3, failed: "01-corrompu.docx", manualChoicePreservedBeforeAcceptance: true, categoryAfterExplicitAcceptance: "plans",
       boundary: "Fictional documents, isolated DB/Storage and simulated provider transport; no private file or live inference." });
   } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+test("INTPPTX01 a presentation at creation and a second in the dossier wait for an explicit reading", {
+  tags: ["critical", "local", "chatgpt", "intake"], session: "army", trace: "off", timeout: 240_000,
+}, async ({ app, screen, browser }) => {
+  if (liveProbe || !await preparePlanFixture()) throw new Error("INTPPTX01 requires an isolated fictional provider.");
+  const prefix = `ARMY-pptx-${randomUUID()}`;
+  const directory = path.resolve(".build/intake-fixtures", prefix);
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    const { client } = await localClient();
+    const original = "e2e/fixtures/phasage-fictif.pptx";
+    const bytes = await readFile(original);
+    await ui.app.open("/dashboard/affaires/new");
+    await browser.locator("#details-project-name").fill(prefix);
+    await browser.locator('input[aria-label="Pièces à déposer"]').setInputFiles(original);
+    await screen.getByRole("button", "Créer et déposer les pièces", { exact: true }).click();
+    await expect.poll(async () => new URL(await browser.url()).searchParams.get("view"), DEV_SERVER_WORK).toBe("dossier");
+    const projectId = new URL(await browser.url()).pathname.split("/").at(-1)!;
+    const documents = async () => {
+      const result = await client.from("affaire_intake_documents").select("id,file_name,storage_path,upload_status,classification_status,extracted_metadata")
+        .eq("project_id", projectId).order("created_at");
+      if (result.error) throw new Error(result.error.code);
+      return result.data;
+    };
+    const [first] = await documents();
+    expect(first).toMatchObject({ file_name: "phasage-fictif.pptx", classification_status: "awaiting_launch" });
+    const copy = await client.storage.from("affaire-intake").download(first.storage_path!);
+    expect(copy.error).toBeNull();
+    expect(Buffer.from(await copy.data!.arrayBuffer()).equals(bytes)).toBe(true);
+
+    const { unzipSync, zipSync, strFromU8, strToU8 } = await import("fflate");
+    const entries = unzipSync(bytes);
+    const part = "ppt/slides/slide2.xml";
+    entries[part] = strToU8(strFromU8(entries[part]).replace("12 juin", "17 juin"));
+    const next = path.join(directory, "Calendrier.pptx");
+    await mkdir(directory, { recursive: true });
+    await writeFile(next, zipSync(entries));
+    await screen.getByRole("button", "Ajouter des pièces", { exact: true }).click(DEV_SERVER_WORK);
+    await screen.getByRole("dialog", "Ajouter des documents", { exact: true })
+      .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(next);
+    await expect.poll(async () => (await documents()).filter(row => row.upload_status === "uploaded").length, DEV_SERVER_WORK).toBe(2);
+    const pending = await documents();
+    expect(pending.map(row => row.classification_status)).toEqual(["awaiting_launch", "awaiting_launch"]);
+    for (const row of pending) expect(row.extracted_metadata).not.toHaveProperty("presentation");
+    await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click(DEV_SERVER_WORK);
+    await expect.poll(async () => (await documents()).filter(row => row.classification_status === "classified").length, DEV_SERVER_WORK).toBe(2);
+    await waitForIntakeLaunchToClose(client, projectId);
+    const [initial, updated] = await documents();
+    expect(initial.extracted_metadata).toMatchObject({ presentation: { count: 2 } });
+    expect(JSON.stringify(updated.extracted_metadata)).toContain("Pose | Zone Est | 17 juin");
+    await ui.app.open(`/dashboard/affaires/${projectId}?intakeDocument=${updated.id}#intake`);
+    const preview = screen.getByRole("complementary", "Aperçu de la pièce sélectionnée", { exact: true });
+    await expect(preview.getByRole("heading", "Diapositive 2 sur 2", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await recordEvidence({ runPrefix: prefix, projectName: prefix, ownedEstimates: [] }, "powerpoint-reading", {
+      projectId, preservedOriginal: true, explicitLaunch: true, fictionalTransport: true,
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;
   }

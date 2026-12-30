@@ -92,7 +92,7 @@ export const annualCapacity = 99_999;
 export function numberPreview(nature: "COM"|"DEV"|import("@/lib/finance/numbering").FinanceSeries, config: Settings, month: string, counters: Naming["counters"]) {
   const used = counters[nature] ?? 0;
   const remaining = Math.max(0, annualCapacity - used);
-  const parts = [config.issuer || "…", nature, month, remaining ? String(used + 1) : "—"];
+  const parts = [config.issuer || "…", nature, month, remaining ? String(used + 1) : "-"];
   const maxLength = [config.issuer || "XXXXX", nature, month, annualCapacity].join("-").length;
   return { parts, remaining, maxLength };
 }

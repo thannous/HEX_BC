@@ -309,7 +309,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
         setDuplicates(data.duplicates ?? null);
       } catch (previewError) {
         if (requestId !== previewRequestIdRef.current) return;
-        setError(userErrorMessage(previewError, "Impossible de charger l’aperçu des lignes."));
+        setError(userErrorMessage(previewError, "Impossible de charger l'aperçu des lignes."));
       } finally {
         if (requestId !== previewRequestIdRef.current) return;
         setIsPreviewLoading(false);
@@ -393,7 +393,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
       await loadBaseData();
       await refreshPreview(selectedImportId, visibleMapping, previewLimit);
     } catch (createError) {
-      setError(userErrorMessage(createError, "Impossible d’enregistrer les colonnes.", OUTCOME_UNKNOWN_MESSAGE));
+      setError(userErrorMessage(createError, "Impossible d'enregistrer les colonnes.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSubmitting(false);
     }
@@ -441,7 +441,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
                 ) : (
                   imports.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.filename} — {pluralCount(item.row_count, "ligne")}
+                      {item.filename} - {pluralCount(item.row_count, "ligne")}
                     </option>
                   ))
                 )}
@@ -460,7 +460,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
                 {templates.map((template) => (
                   <option key={template.id} value={template.id}>
                     {template.name}
-                    {template.supplier_name ? ` — ${template.supplier_name}` : ""}
+                    {template.supplier_name ? ` - ${template.supplier_name}` : ""}
                     {template.is_default ? " (par défaut)" : ""}
                   </option>
                 ))}
@@ -548,7 +548,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
       >
         <Link href="/dashboard/imports" className={buttonVariants({ variant: "outline" })}>
           <ArrowLeftIcon aria-hidden="true" />
-          Retour à l’import
+          Retour à l&apos;import
         </Link>
         {/* Once saved, the ink goes to the next step. */}
         <Button

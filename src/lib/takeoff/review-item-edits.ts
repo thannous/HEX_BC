@@ -4,6 +4,7 @@ import { validNote } from "@/lib/takeoff/rules/acceptance-note";
 import { ruleFailuresAppear, ruleFailuresReopen } from "@/lib/takeoff/rules/failure-keys";
 import { verificationError } from "@/lib/takeoff/rules/verification";
 import type { TakeoffItemPatchField, TakeoffJobItem } from "@/lib/takeoff/types";
+import { includedDesignation } from "@/lib/takeoff/vectors/alternatives";
 
 export type ReviewItem = TakeoffJobItem & {
   _dirty: boolean;
@@ -69,7 +70,8 @@ export function reviewPatch(item: ReviewItem): TakeoffItemPatchField {
 /** Only an explicit verification control can send a signature. Reverting the whole edit before autosave restores the stored state. */
 export function editReviewItem(item: ReviewItem, changes: Partial<Pick<TakeoffJobItem, ContentKey | "is_verified">>): ReviewItem {
   const original = item._original ?? item;
-  const next = { ...item, ...changes };
+  // As the server names a line it includes (prepareTakeoffItemPatch): a name it changed alone would hold the V back.
+  const next = { ...item, ...(changes.is_excluded === false && { designation: includedDesignation(item.designation) }), ...changes };
   const contentEdited = CONTENT.some((key) => item[key] !== next[key]);
   if (!contentEdited && (changes.is_verified === undefined || changes.is_verified === item.is_verified)) return item;
   const contentDirty = CONTENT.some((key) => original[key] !== next[key]);

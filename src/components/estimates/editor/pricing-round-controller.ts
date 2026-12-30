@@ -87,23 +87,23 @@ export type PricingRoundView = {
 };
 
 export const PRICING_ROUND_REFUSALS = {
-  readOnly: "Ce devis n’est pas modifiable par vous : la tournée est en lecture, rien n’a été préparé.",
-  pending: "Attendez l’enregistrement des modifications du devis (Ctrl+S l’enregistre tout de suite) : rien n’a été préparé.",
-  applying: "Une proposition est en cours d’application : attendez son résultat.",
-  otherLine: "La ligne sélectionnée n’est pas dans la tournée de chiffrage : rien n’a été préparé.",
-  changed: "Le devis a changé depuis la simulation : rien n’a été appliqué. Préparez une nouvelle proposition.",
-  offerChanged: "L’offre a changé ou n’est plus proposable depuis la simulation : rien n’a été appliqué.",
-  stale: "Cette proposition n’est plus celle affichée : rien n’a été appliqué.",
-  notWritten: "L’enregistrement de cette ligne ne porterait pas ce changement : rien n’a été préparé.",
-  lineLeft: "La tournée a quitté cette ligne depuis la question : rien n’a été préparé. Redemandez sur la ligne affichée.",
-  sameKFo: "La ligne a déjà ce K FO : rien n’a été préparé.",
-  offerRead: "Les offres de la ligne n’ont pas pu être relues : rien n’a été préparé.",
-  offerMissing: "Cette offre n’est plus une offre de la ligne : rien n’a été préparé.",
-  simulation: "Le moteur du devis n’a pas pu simuler ce changement : rien n’a été préparé.",
-  writer: "Le comparateur de la grille n’est pas prêt : rien n’a été appliqué.",
+  readOnly: "Ce devis n'est pas modifiable par vous : la tournée est en lecture, rien n'a été préparé.",
+  pending: "Attendez l'enregistrement des modifications du devis (Ctrl+S l'enregistre tout de suite) : rien n'a été préparé.",
+  applying: "Une proposition est en cours d'application : attendez son résultat.",
+  otherLine: "La ligne sélectionnée n'est pas dans la tournée de chiffrage : rien n'a été préparé.",
+  changed: "Le devis a changé depuis la simulation : rien n'a été appliqué. Préparez une nouvelle proposition.",
+  offerChanged: "L'offre a changé ou n'est plus proposable depuis la simulation : rien n'a été appliqué.",
+  stale: "Cette proposition n'est plus celle affichée : rien n'a été appliqué.",
+  notWritten: "L'enregistrement de cette ligne ne porterait pas ce changement : rien n'a été préparé.",
+  lineLeft: "La tournée a quitté cette ligne depuis la question : rien n'a été préparé. Redemandez sur la ligne affichée.",
+  sameKFo: "La ligne a déjà ce K FO : rien n'a été préparé.",
+  offerRead: "Les offres de la ligne n'ont pas pu être relues : rien n'a été préparé.",
+  offerMissing: "Cette offre n'est plus une offre de la ligne : rien n'a été préparé.",
+  simulation: "Le moteur du devis n'a pas pu simuler ce changement : rien n'a été préparé.",
+  writer: "Le comparateur de la grille n'est pas prêt : rien n'a été appliqué.",
 } as const;
 /** What a preparation another request replaced resolves with: nothing is shown, and no refusal either. */
-export const PRICING_ROUND_SUPERSEDED = "Une autre demande a remplacé cette proposition : rien n’est affiché.";
+export const PRICING_ROUND_SUPERSEDED = "Une autre demande a remplacé cette proposition : rien n'est affiché.";
 
 function createStore<T>(initial: T) {
   let value = initial;
@@ -122,7 +122,7 @@ function createStore<T>(initial: T) {
 }
 
 export const formatRoundAmount = (cents: number | null, currency: string) =>
-  cents === null ? "—" : formatSupplierPrice(cents, currency);
+  cents === null ? "-" : formatSupplierPrice(cents, currency);
 
 export function createPricingRoundController(editor: PricingRoundEditor) {
   const store = createStore<PricingRoundView | null>(null);
@@ -225,7 +225,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     if (typeof offer === "string") return offer;
     const unit = editor.lineUnit(item);
     return {
-      patch: offerSelectionPatch(offer.row.offer, unit, isV3), change: "Retenir l’offre",
+      patch: offerSelectionPatch(offer.row.offer, unit, isV3), change: "Retenir l'offre",
       offer: {
         cheapest: change.type === "cheapest", unit: offer.row.linePrice.unit, transport: offer.row.offer.transport_mode,
         supplier: offer.row.offer.supplier_name, reference: offer.row.offer.supplier_reference ?? null,
@@ -249,9 +249,9 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     const { isV3, currency } = editor.read();
     const { offers, cheapest } = compareOffersForLine(comparison.alternatives, { currency, quantity: item.quantity, unit: editor.lineUnit(item), isV3 });
     const row = offerId === null ? cheapest : offers.find(({ offer }) => offer.supplier_price_id === offerId);
-    if (!row && offerId === null) return "Aucune offre applicable à la quantité, l’unité et la devise de cette ligne.";
+    if (!row && offerId === null) return "Aucune offre applicable à la quantité, l'unité et la devise de cette ligne.";
     if (!row) return PRICING_ROUND_REFUSALS.offerMissing;
-    if (row.ineligibility) return `Cette offre n’est pas proposable (${row.ineligibility}) : rien n’a été préparé.`;
+    if (row.ineligibility) return `Cette offre n'est pas proposable (${row.ineligibility}) : rien n'a été préparé.`;
     const { offer, linePrice } = row;
     return { row, fingerprint: JSON.stringify([
       offer.supplier_price_id, offer.supplier_id, offer.supplier_name, offer.supplier_reference, linePrice.priceCents, linePrice.unit,
@@ -306,7 +306,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
       preview = await editor.simulate(token, lineId, write.data);
     } catch (error) {
       if (own !== ticket) return PRICING_ROUND_SUPERSEDED;
-      return refuse(error instanceof Error && error.message ? `${error.message} Rien n’a été préparé.` : PRICING_ROUND_REFUSALS.simulation);
+      return refuse(error instanceof Error && error.message ? `${error.message} Rien n'a été préparé.` : PRICING_ROUND_REFUSALS.simulation);
     }
     if (own !== ticket) return PRICING_ROUND_SUPERSEDED;
     const now = editor.read();
@@ -379,7 +379,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     editor.showLine(proposal.lineId, { focus: true });
     update({
       busy: null, proposal: null,
-      notice: { tone: "applied", text: `Appliqué sur « ${proposal.title} » : total HT ${formatRoundAmount(proposal.after.total, editor.read().currency)}. Ctrl+Z dans la grille la défait jusqu’à son enregistrement.` },
+      notice: { tone: "applied", text: `Appliqué sur « ${proposal.title} » : total HT ${formatRoundAmount(proposal.after.total, editor.read().currency)}. Ctrl+Z dans la grille la défait jusqu'à son enregistrement.` },
     });
     return null;
   }
@@ -406,7 +406,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     const current = view();
     if (!current?.proposal || current.proposal.id !== proposalId || current.busy) return;
     ticket++;
-    update({ proposal: null, notice: { tone: "info", text: "Proposition ignorée : rien n’a été écrit." } });
+    update({ proposal: null, notice: { tone: "info", text: "Proposition ignorée : rien n'a été écrit." } });
   }
 
   function openPreselection() {
@@ -431,7 +431,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     const line = findBusinessLine(matches, title);
     if (typeof line === "string") return line;
     if (eligible && !eligible.has(line.id)) return PRICING_ROUND_REFUSALS.otherLine;
-    if (action === "menu" && !editor.showLine(line.id, { focus: false })) return "La ligne n’est pas visible dans la grille.";
+    if (action === "menu" && !editor.showLine(line.id, { focus: false })) return "La ligne n'est pas visible dans la grille.";
     return { id: line.id, title: line.title, revision: token };
   }
 

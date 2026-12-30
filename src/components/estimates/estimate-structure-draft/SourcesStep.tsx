@@ -36,7 +36,7 @@ export function SourcesStep({
       {draft ? (
         <>
           {draft.generationKind === "fallback" && draft.nodes.length > 0 ? (
-            <Alert variant="info">Lots tirés des sources, sans réponse de l’IA.</Alert>
+            <Alert variant="info">Lots tirés des sources, sans réponse de l&apos;IA.</Alert>
           ) : null}
           <KeyFigureGrid framed label="Résumé de la proposition">
             <KeyFigure label="Lots proposés" value={draft.summary.rootCount} />
@@ -77,7 +77,7 @@ export function SourcesStep({
                 <AlertDescription className="mt-1">
                   {isAssemblyOnlyWeakMode
                     ? "Les ouvrages seuls ne suffisent pas."
-                    : "Pas assez de sources dans l’affaire."}
+                    : "Pas assez de sources dans l'affaire."}
                 </AlertDescription>
               </Alert>
             ) : null}

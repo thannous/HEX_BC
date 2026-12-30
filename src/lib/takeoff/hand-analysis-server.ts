@@ -109,9 +109,13 @@ async function readReplay(access: AffaireAccess, input: HandAnalysisRequest): Pr
     .eq("intent_key", input.intent_key.toLowerCase()).maybeSingle();
   if (error) throw mapSupabaseError(error, FAILURE);
   if (!request) return null;
-  const sealed = (request.manifest as { plans?: Array<{ plan_file_id?: string; logical_id?: string; pages?: number[] }> } | null)
-    ?.plans?.[0];
+  const manifest = request.manifest as {
+    plans?: Array<{ plan_file_id?: string; logical_id?: string; pages?: number[] }>;
+    preparation?: { revision?: number };
+  } | null;
+  const sealed = manifest?.plans?.[0];
   if (request.intent !== HAND_ANALYSIS_INTENT || sealed?.plan_file_id?.toLowerCase() !== input.plan_file_id.toLowerCase()
+    || (input.preparation_revision !== undefined && manifest?.preparation?.revision !== input.preparation_revision)
     || JSON.stringify(sealed?.pages?.length ? sealed.pages : null) !== JSON.stringify(input.pages)) {
     refusal("TAKEOFF_HAND_ANALYSIS_INTENT_REUSED");
   }
@@ -240,6 +244,11 @@ export async function openHandAnalysis(projectId: string, input: HandAnalysisReq
     refusal("TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED");
   }
   const confirmed = await readConfirmedPreparation(access);
+  // Before the database checks this revision again under lock, compare it with
+  // what the member actually confirmed. The contours may change on the same PDF.
+  if (input.preparation_revision !== undefined && input.preparation_revision !== confirmed.revision) {
+    refusal("TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED");
+  }
   const source = confirmed.prepared?.sources.find(entry => entry.document_id === file.id && entry.active
     && entry.kind === "plan" && entry.content_hash === contentSha256);
   if (confirmed.prepared && (!source || source.plan_scope === "reference")) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
@@ -262,6 +271,13 @@ export async function openHandAnalysis(projectId: string, input: HandAnalysisReq
   }
   const [opened] = (data ?? []) as Array<{ job_id: string; plan_logical_id: string; answer_count: number; replayed: boolean }>;
   if (!opened) throw internalError(FAILURE);
+  // A concurrent request can win after the first lookup. The command matches
+  // the file and pages, so verify the revision of the winning snapshot too.
+  if (opened.replayed && input.preparation_revision !== undefined) {
+    const winner = await readReplay(access, input);
+    if (!winner || winner.job_id !== opened.job_id) throw internalError(FAILURE);
+    return winner;
+  }
   return handAnalysisResultSchema.parse({ job_id: opened.job_id, plan_key: opened.plan_logical_id,
     answer_count: opened.answer_count, replayed: opened.replayed });
 }

@@ -34,7 +34,7 @@ export function useLocalSheetTool(view: z.infer<typeof output> | null) {
 
   const [tools] = useState(() => withToolOutputs([{
     name: "lire_classement_feuilles",
-    description: "Lit les indices du classement local affiché après « Classer sans IA ». Seule la tranche affichée est rendue. Les lots sont indicatifs. Une case cochée ne valide pas le contenu. Aucun fichier n’est ouvert ni aucune sélection modifiée.",
+    description: "Lit les indices du classement local affiché après « Classer sans IA ». Seule la tranche affichée est rendue. Les lots sont indicatifs. Une case cochée ne valide pas le contenu. Aucun fichier n'est ouvert ni aucune sélection modifiée.",
     annotations: { readOnlyHint: true, untrustedContentHint: true },
     inputSchema: z.toJSONSchema(input),
     async execute(args, { signal }) {
@@ -43,7 +43,7 @@ export function useLocalSheetTool(view: z.infer<typeof output> | null) {
       const element = list.current;
       if (signal.aborted || current?.href !== window.location.href || !element?.isConnected
         || element.closest('[hidden], [inert], [aria-hidden="true"]') || element.checkVisibility?.({ visibilityProperty: true }) === false) {
-        return { erreur: "Le classement des feuilles n’est plus affiché." };
+        return { erreur: "Le classement des feuilles n'est plus affiché." };
       }
       return current.view;
     },

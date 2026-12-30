@@ -50,11 +50,11 @@ export function IntakeDeleteDialog({
   return (
     <AlertDialog open onOpenChange={open => { if (!open && !pending) onClose(); }}>
       <AlertDialogContent>
-        <AlertDialogTitle>{doc.driveSource ? "Retirer ce lien Google Drive de l’affaire ?" : "Supprimer cette copie de l’affaire ?"}</AlertDialogTitle>
+        <AlertDialogTitle>{doc.driveSource ? "Retirer ce lien Google Drive de l'affaire ?" : "Supprimer cette copie de l'affaire ?"}</AlertDialogTitle>
         <AlertDialogDescription className="break-words">
           {doc.driveSource
-            ? <>Le lien vers « {doc.fileName} » sera retiré du dossier de l’affaire{doc.detectedCategory === "plans" ? ", avec la copie de travail du plan pour le métré" : ""}. Le fichier reste dans Google Drive.</>
-            : <>Le fichier « {doc.fileName} » et ses copies dans les plans seront retirés du stockage de l’affaire.</>}
+            ? <>Le lien vers « {doc.fileName} » sera retiré du dossier de l&apos;affaire{doc.detectedCategory === "plans" ? ", avec la copie de travail du plan pour le métré" : ""}. Le fichier reste dans Google Drive.</>
+            : <>Le fichier « {doc.fileName} » et ses copies dans les plans seront retirés du stockage de l&apos;affaire.</>}
           {" "}Les lignes de chiffrage et les références historiques existantes restent conservées.
         </AlertDialogDescription>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}

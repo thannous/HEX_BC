@@ -228,7 +228,7 @@ async function openEditor(routes: Record<string, Route>) {
   return user;
 }
 
-const unsavedNotice = "Une modification de cette ligne n’est pas enregistrée : elle ne peut pas être validée en l’état.";
+const unsavedNotice = "Une modification de cette ligne n'est pas enregistrée : elle ne peut pas être validée en l'état.";
 
 /** A supplier picked in the searchable field (TI-691): its list opened, then the entry chosen. */
 async function pickSupplier(user: ReturnType<typeof userEvent.setup>, field: string, option: string) {
@@ -266,7 +266,7 @@ describe("suppliers of request lines", () => {
     });
 
     const retain = await screen.findByRole("button", { name: "Retenir le fournisseur proposé, ligne 1" });
-    expect(screen.getByText("Négoce Alpha · fournisseur de la famille Inox")).toBeVisible();
+    expect(screen.getByText("Négoce Alpha - fournisseur de la famille Inox")).toBeVisible();
     // Read once the line is unfolded: a folded row keeps the article, its supplier and one gesture.
     await user.click(screen.getByRole("button", { name: "Détails de la ligne 1" }));
     expect(retain).toHaveAccessibleDescription(expect.stringContaining("Réf. fournisseur : NA-4471"));
@@ -305,11 +305,11 @@ describe("suppliers of request lines", () => {
       }),
     });
 
-    expect(await screen.findByText("Négoce Alpha · nommé par le technicien")).toBeVisible();
-    expect(screen.getByText("Négoce Alpha · nommé par le technicien, à confirmer")).toBeVisible();
-    expect(screen.getByText("Comptoir Bêta · exception de l’article")).toBeVisible();
-    expect(screen.getByText("Négoce Alpha · fournisseur de la famille Inox")).toBeVisible();
-    expect(screen.getByText("Dépôt Gamma · dernier achat")).toBeVisible();
+    expect(await screen.findByText("Négoce Alpha - nommé par le technicien")).toBeVisible();
+    expect(screen.getByText("Négoce Alpha - nommé par le technicien, à confirmer")).toBeVisible();
+    expect(screen.getByText("Comptoir Bêta - exception de l'article")).toBeVisible();
+    expect(screen.getByText("Négoce Alpha - fournisseur de la famille Inox")).toBeVisible();
+    expect(screen.getByText("Dépôt Gamma - dernier achat")).toBeVisible();
     expect(screen.queryByText(/Réf\. fournisseur/)).not.toBeInTheDocument();
   });
 
@@ -432,7 +432,7 @@ describe("suppliers of request lines", () => {
       { method: "POST", path: RETAIN, body: { choices: [{ line_id: LINE_B, supplier_id: ALPHA }] } },
     ]);
     await waitFor(() => expect(screen.getByLabelText("Fournisseur, ligne 1")).toHaveValue("Dépôt Gamma"));
-    expect(screen.getByText(/^La ligne .+ n’a pas été modifiée/)).toBeVisible();
+    expect(screen.getByText(/^La ligne .+ n'a pas été modifiée/)).toBeVisible();
   });
 
   it("shows a reader each supplier with its reference, from the proposals' answer, and no control (4, 6)", async () => {
@@ -459,7 +459,7 @@ describe("suppliers of request lines", () => {
     // In the row's own cell: the details opened under it do not say it again.
     expect(within(rows[1]).getByText("Comptoir Bêta")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Retenir/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Négoce Alpha ·/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Négoce Alpha -/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Fournisseur, ligne 1")).not.toBeInTheDocument();
     expect(calls.some((call) => call.path.includes("/supplier-items"))).toBe(false);
   });
@@ -535,7 +535,7 @@ describe("suppliers of request lines", () => {
     await user.click(await screen.findByRole("button", { name: "Retenir les fournisseurs proposés (2)" }));
 
     expect(
-      await screen.findByText("2 lignes n’ont pas reçu leur fournisseur : Enregistrement impossible pour le moment."),
+      await screen.findByText("2 lignes n'ont pas reçu leur fournisseur : Enregistrement impossible pour le moment."),
     ).toBeVisible();
     expect(screen.getByLabelText("Fournisseur, ligne 1")).toHaveValue("");
     expect(screen.getByLabelText("Fournisseur, ligne 2")).toHaveValue("");
@@ -587,15 +587,15 @@ describe("suppliers of request lines", () => {
       [`PATCH ${BASE}`]: { data: { request: request({ presumed_supplier_id: GAMMA }), reopened_line_ids: [] } },
     });
 
-    await screen.findByText("Négoce Alpha · fournisseur de la famille Inox");
+    await screen.findByText("Négoce Alpha - fournisseur de la famille Inox");
     expect(reads(PROPOSALS)).toHaveLength(1);
 
     // Read once the line is unfolded: a folded row keeps the article, its supplier and one gesture.
     await user.click(screen.getByRole("button", { name: "Détails de la ligne 1" }));
-    await user.click(screen.getByRole("button", { name: "Délier l’article de la ligne 1" }));
+    await user.click(screen.getByRole("button", { name: "Délier l'article de la ligne 1" }));
     await waitFor(() => expect(reads(PROPOSALS)).toHaveLength(2));
 
-    await pickSupplier(user, "Fournisseur, ligne 2", "—");
+    await pickSupplier(user, "Fournisseur, ligne 2", "-");
     await waitFor(() => expect(reads(PROPOSALS)).toHaveLength(3));
 
     // Another supplier chosen: its reference is read again with the proposals.
@@ -641,7 +641,7 @@ describe("suppliers of request lines", () => {
 
     await user.click(await screen.findByRole("button", { name: "Recharger les fournisseurs proposés" }));
 
-    expect(await screen.findByText("Négoce Alpha · fournisseur de la famille Inox")).toBeVisible();
+    expect(await screen.findByText("Négoce Alpha - fournisseur de la famille Inox")).toBeVisible();
     expect(screen.queryByText("Fournisseurs proposés indisponibles.")).not.toBeInTheDocument();
   });
 

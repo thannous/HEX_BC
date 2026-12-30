@@ -49,7 +49,7 @@ export function previewMergeOneImport(file: MergeOneReadFile, sourceName: string
 
 export function applyMergeOneImport(file: MergeOneReadFile, sourceName: string | null, fingerprint: string) {
   return post<MergeOneImportResult>(MERGEONE_IMPORT_URL, mergeOneImportRequest(file, sourceName, fingerprint),
-    "Impossible d’importer le classeur.");
+    "Impossible d'importer le classeur.");
 }
 
 /** What an import did, in one line. */
@@ -65,8 +65,8 @@ export function mergeOneImportSummary(result: MergeOneImportResult) {
   // A created kit is a draft: the estimate picker offers it once validated.
   const drafts = result.created_kits > 1
     ? " Les ouvrages créés sont en brouillon : validez-les avant de les placer dans un devis."
-    : result.created_kits === 1 ? " L’ouvrage créé est en brouillon : validez-le avant de le placer dans un devis." : "";
-  return `${parts.join(" · ")}. Annulable depuis l’historique.${drafts}`;
+    : result.created_kits === 1 ? " L'ouvrage créé est en brouillon : validez-le avant de le placer dans un devis." : "";
+  return `${parts.join(" - ")}. Annulable depuis l'historique.${drafts}`;
 }
 
 const STATUS_LABEL = { create: "créé", update: "modifié", unchanged: "inchangé", error: "en erreur" } as const;
@@ -94,14 +94,14 @@ export function MergeOneImportPreview({ file, preview }: Readonly<{ file: MergeO
           {`Classeur MergeOne ${file.version}`}
         </h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          Une ligne absente du fichier n’est pas supprimée ; « Archiver » = oui l’archive.
+          Une ligne absente du fichier n&apos;est pas supprimée ; « Archiver » = oui l&apos;archive.
         </p>
       </div>
       {preview ? (
         <>
           {preview.error_count > 0 ? (
             <Alert variant="danger">
-              {`${pluralCount(preview.error_count, "ligne est en erreur", "lignes sont en erreur")} : l’import se fait en une fois, corrigez le fichier puis sélectionnez-le à nouveau.`}
+              {`${pluralCount(preview.error_count, "ligne est en erreur", "lignes sont en erreur")} : l'import se fait en une fois, corrigez le fichier puis sélectionnez-le à nouveau.`}
             </Alert>
           ) : preview.change_count === 0 ? (
             <Alert variant="info">Le fichier ne change rien au catalogue.</Alert>
@@ -127,7 +127,7 @@ function SheetPreview({ sheet }: Readonly<{ sheet: MergeOneImportPreviewData["sh
         <h4 className="text-sm font-semibold">{sheet.name}</h4>
         <p className="text-sm text-muted-foreground">
           {counts.length > 0
-            ? counts.map((text, index) => <span key={text}>{index > 0 ? " · " : ""}<span>{text}</span></span>)
+            ? counts.map((text, index) => <span key={text}>{index > 0 ? " - " : ""}<span>{text}</span></span>)
             : "Aucune ligne"}
         </p>
         {sheet.counts.errors > 0 ? (

@@ -9,5 +9,5 @@ export default function DashboardAdminError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="Cette page d’administration n’a pas pu être chargée" source="route.admin" />;
+  return <RouteError error={error} retry={retry} title="Cette page d'administration n'a pas pu être chargée" source="route.admin" />;
 }

@@ -142,7 +142,7 @@ describe("useSurfaceProposalTools + useSurfaceDeductionEditor (WebMCP, Agent du 
       surface_brute_m2: 40, surface_nette_m2: 40, brouillon_en_cours: false,
     });
     expect(await registered.get("lire_surface_metre")!.execute({ surface: ITEM }, { signal: signal() }))
-      .toEqual({ erreur: "Cet outil n’attend aucun argument." });
+      .toEqual({ erreur: "Cet outil n'attend aucun argument." });
   });
 
   it("keeps the tools for the desktop agent but off browser WebMCP when TakeoffPageTools does not allow browser tools", async () => {

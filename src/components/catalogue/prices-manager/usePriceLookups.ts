@@ -33,7 +33,7 @@ async function fetchAllLookupRows<T>(
     const timedOut = new Promise<never>((_, reject) => {
       timeout = window.setTimeout(() => {
         load.abort();
-        reject(new Error("Les référentiels n’ont pas répondu à temps."));
+        reject(new Error("Les référentiels n'ont pas répondu à temps."));
       }, LOOKUP_PAGE_TIMEOUT_MS);
     });
     let page: LookupRows<T>;

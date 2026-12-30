@@ -51,7 +51,7 @@ describe("a new affaire", () => {
   function create() {
     render(<AffaireOnboardingClient />);
     fireEvent.click(screen.getByRole("button", { name: "Nommer" }));
-    fireEvent.click(screen.getByRole("button", { name: "Créer l’affaire" }));
+    fireEvent.click(screen.getByRole("button", { name: "Créer l'affaire" }));
   }
 
   it("shows the reason of a refusal", async () => {

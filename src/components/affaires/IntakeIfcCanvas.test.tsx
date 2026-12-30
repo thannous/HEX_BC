@@ -294,13 +294,13 @@ describe("IntakeIfcCanvas", () => {
     installFrames();
     const view = render(<IntakeIfcCanvas mesh={MESH} shown={ALL} label="Maquette Chaufferie.ifc" />);
 
-    expect(screen.getByRole("status")).toHaveTextContent("La vue 3D n’est pas disponible dans ce navigateur. Les quantités de la maquette restent disponibles.");
+    expect(screen.getByRole("status")).toHaveTextContent("La vue 3D n'est pas disponible dans ce navigateur. Les quantités de la maquette restent disponibles.");
     expect(screen.queryByRole("button", { name: "Ajuster" })).toBeNull();
     view.unmount();
 
     installWebgl("webgl", { wideIndices: false });
     render(<IntakeIfcCanvas mesh={MESH} shown={ALL} label="Maquette Chaufferie.ifc" />);
-    expect(screen.getByRole("status")).toHaveTextContent("La vue 3D n’est pas disponible");
+    expect(screen.getByRole("status")).toHaveTextContent("La vue 3D n'est pas disponible");
   });
 
   it("draws with the first WebGL where the second is missing", () => {
@@ -320,7 +320,7 @@ describe("IntakeIfcCanvas", () => {
     installFrames();
     const view = render(<IntakeIfcCanvas mesh={MESH} shown={ALL} label="Maquette Chaufferie.ifc" />);
 
-    expect(screen.getByRole("status")).toHaveTextContent("La vue 3D n’est pas disponible");
+    expect(screen.getByRole("status")).toHaveTextContent("La vue 3D n'est pas disponible");
     // The context it opened is given back, once.
     view.unmount();
     expect(gl.loseContext).toHaveBeenCalledTimes(1);

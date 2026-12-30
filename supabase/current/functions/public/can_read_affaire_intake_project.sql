@@ -14,6 +14,14 @@ AS $function$
         p.user_id = (select auth.uid())
         or (select public.has_tenant_role(p_tenant_id, array['admin'::public.tenant_role, 'director'::public.tenant_role]))
       )
+      -- The latest roles set by the company, if any, open this affaire to the member.
+      and coalesce((
+        select case latest.roles -> (
+            select m.role::text from public.tenant_memberships m
+            where m.tenant_id = p.tenant_id and m.user_id = (select auth.uid())
+          ) ->> 'open' when 'all' then true when 'own' then p.user_id = (select auth.uid()) else false end
+        from private.tenant_role_revisions latest where latest.tenant_id = p.tenant_id order by latest.revision desc limit 1
+      ), true)
   );
 $function$;
 

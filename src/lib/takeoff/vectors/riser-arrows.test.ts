@@ -108,6 +108,23 @@ describe("the slanted arrows of risers", () => {
     expect(read([MAIN, ...lines], names)).toEqual([["EU", null, 6.1]]);
   });
 
+  // A fifth arrow, its tip on a pipe of another network: both its ends touch something.
+  it.each(["outline", "fill", "strokes"] as const)("counts no arrow drawn as the others of the sheet, whatever its ends touch (%s)", (head) => {
+    const across = ([x, y]: Point): Line => ({ layer: COLD, points: [[x - 20, y], [x + 20, y]] }), foot: Point = [290, 600];
+    const drains = (...lines: Line[]) => read([MAIN, ...FEET.flatMap((one) => arrow(one, head)), ...lines]).find(([network]) => network === "EU")?.[2];
+    expect(drains(...arrow(foot, head), across(onAxis(foot, 60, 32)), across(onAxis(foot, 60, 30)))).toBe(5);
+    // Longer than the arrows, or slanted otherwise, it is a pipe: 0.7 m and 0.5 m.
+    expect(drains(...arrow(foot, head, 60, 40), across(onAxis(foot, 60, 40)))).toBeGreaterThan(5.6);
+    expect(drains(...arrow(foot, head, 50), across(onAxis(foot, 50, 32)), across(onAxis(foot, 50, 30)))).toBeGreaterThan(5.4);
+  });
+
+  it("keeps the slanted leg of a drain with its flow arrow, as long and as slanted as the arrows of the sheet", () => {
+    const foot: Point = [600, 500], [x, y] = onAxis(foot, 60, 30);
+    const drain: Line[] = [{ points: [[500, 500], [500 + FIVE_M, 500]] }, ...arrow(foot, "outline"), { points: [[x, y], [x, y - FIVE_M]] }];
+    // Two pipes of 5 m more, and the leg of 0.5 m between them.
+    expect(read([MAIN, ...FEET.flatMap((one) => arrow(one, "outline")), ...drain])[0][2]).toBeGreaterThan(15.4);
+  });
+
   // The branches of a drain, slanted, as on site at 1/50: 0,9 m to 2,1 m, or all of one length but longer than any arrow.
   it.each([["of several lengths", [51, 74, 96, 119, 85]], ["of close lengths", [51, 60, 57, 74, 84]], ["half of them alike", [51, 52, 53, 64, 74, 84]], ["of one length", [113, 113, 113, 113, 113]]])("keeps the slanted branches of a drain, %s", (_, lengths) => {
     const feet = lengths.map((_long, k): Point => [130 + 55 * k, 600]), all = 5 + lengths.reduce((sum, long) => sum + long, 0) * (5 / FIVE_M);

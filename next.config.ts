@@ -150,7 +150,7 @@ const nextConfig: NextConfig = {
     "/api/admin/takeoff/**": PDF_READERS,
     "/api/affaires/*/hub/**": PDF_READERS,
     "/api/affaires/*/intake/**": DOCUMENT_READERS,
-    "/api/affaires/*/takeoff/{count-marks,hand-analyses,item-detail,item-list/templates,items,object-book,object-readings,reperage}/**": DOCUMENT_READERS,
+    "/api/affaires/*/takeoff/{count-marks,hand-analyses,item-detail,item-list/templates,items,object-book,object-readings,reperage,sheet-looks}/**": DOCUMENT_READERS,
     "/api/assistant/**": DOCUMENT_READERS,
     "/api/google-drive/oauth/callback": DOCUMENT_READERS,
     "/api/imports": PDF_READERS,
@@ -158,7 +158,7 @@ const nextConfig: NextConfig = {
     "/api/internal/workflows/**": DOCUMENT_READERS,
     "/api/takeoff/{activity-center,plan-sets}/**": DOCUMENT_READERS,
     "/api/takeoff/jobs/*/{dpgf-compare,risk-alerts,risk-radar}/**": PDF_READERS,
-    "/api/takeoff/jobs/*/{item-send,plan-locations,resubmit,room-outlines,surface-deductions,vector-pages,vector-plans}/**": DOCUMENT_READERS,
+    "/api/takeoff/jobs/*/{drawing-checks,item-send,plan-locations,resubmit,room-outlines,surface-deductions,vector-pages,vector-plans}/**": DOCUMENT_READERS,
     "/assets/pdfjs/*/*": PDF_READER_ASSETS,
     // The DWG converter loads LibreDWG's WebAssembly build in a separate Node process (src/lib/cad/dwg-conversion-server.ts).
     "/api/affaires/*/intake/files/*/drawing": [

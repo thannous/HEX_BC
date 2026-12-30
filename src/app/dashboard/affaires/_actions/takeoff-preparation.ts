@@ -9,22 +9,24 @@ import {
 import type { TakeoffPreparation, TakeoffPreparationProfile } from "@/lib/takeoff/preparation";
 import { loadTakeoffPreparationProfiles, saveTakeoffPreparationProfile } from "@/lib/takeoff/preparation-profiles-server";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
+import { offersSheetLook } from "@/lib/takeoff/sheet-look/access-server";
 
 /**
  * Everything the preparation panel reads, in one request when it opens: the preparation, the business profiles,
  * the page triage availability and the ChatGPT selection. Next.js sends a page's Server Actions one at a time, so a
  * read sent later by a step (they used to read when they appeared) went in front of the save, the assistance or the
  * page triage the person asked for, and kept « Enregistrement… » on screen for as long as it took (TI-720).
- * Each part fails on its own; an unavailable ChatGPT selection reads as none.
+ * Each part fails on its own; an unavailable ChatGPT selection reads as none, and so does the AI card.
  */
 export async function loadTakeoffPreparationPanelAction(projectId: string, planSetId?: string) {
-  const [preparation, profiles, pageTriage, chatGpt] = await Promise.all([
+  const [preparation, profiles, pageTriage, chatGpt, sheetCard] = await Promise.all([
     runSafeTakeoffAction(() => loadTakeoffPreparation(projectId, planSetId)),
     runSafeTakeoffAction(() => loadTakeoffPreparationProfiles()),
     runSafeTakeoffAction(() => getTakeoffPageTriageAvailability(projectId)),
     loadTakeoffExecutionPreview().catch(() => null),
+    offersSheetLook(projectId, "card").catch(() => false),
   ]);
-  return { preparation, profiles, pageTriage, chatGpt };
+  return { preparation, profiles, pageTriage, chatGpt, sheetCard };
 }
 
 export async function saveTakeoffPreparationAction(input: {
@@ -39,14 +41,13 @@ export async function loadTakeoffExecutionPreviewAction(input?: { projectId: str
 
 export async function confirmTakeoffPreparationAction(input: {
   projectId: string; expectedRevision: number; expectedExecutionFingerprint?: string; planFileIds?: string[]; paymentChoice?: TakeoffPaymentChoice;
-  combineIdenticalPlans?: true;
 }) {
   return runSafeTakeoffAction(() => confirmTakeoffPreparation({ ...input, requireExplicitConfirmations: true }));
 }
 
 /** « Confirmer sans lancer »: the plans confirmed to be measured by hand, with no subscription, payment or reading. */
 export async function confirmTakeoffPreparationForHandMeasureAction(input: {
-  projectId: string; expectedRevision: number; planFileIds?: string[]; combineIdenticalPlans?: true;
+  projectId: string; expectedRevision: number; planFileIds?: string[];
 }) {
   return runSafeTakeoffAction(() => confirmTakeoffPreparationForHandMeasure(input));
 }

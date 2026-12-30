@@ -56,7 +56,7 @@ export function SavedTraceScales({ hand }: { hand: HandMeasuresContextValue }) {
   return views.missing.filter(view => targets.has(view.index)).map(view =>
     hand.canEdit && !hand.scaleFrozen ? (
       <Button key={view.index} size="sm" variant="outline" className="min-h-11 min-w-11 max-w-full whitespace-normal"
-        disabled={hand.busy} onClick={() => hand.poseScale(view)}>Poser l’échelle dans « {view.title} »</Button>
+        disabled={hand.busy} onClick={() => hand.poseScale(view)}>Poser l&apos;échelle dans « {view.title} »</Button>
     ) : <span key={view.index}>« {view.title} » est sans échelle.</span>
   );
 }
@@ -75,8 +75,9 @@ export function HandScaleChoice({ hand, point, size = "xs", className }: { hand:
       {offered.length ? (
         <>
           <p className="text-xs text-foreground-secondary">
-            {offered.length === 1
-              ? <UiText value="Le cartouche indique {ratio}, non vérifié par une cote." values={{ ratio: offered[0].ratio }} />
+            {hand.scaleBasis?.printed.cotes.length
+              ? <span>Échelle {offered[0].ratio} vérifiée sur le plan.</span>
+              : offered.length === 1 ? <UiText value="Le cartouche indique {ratio}, non vérifié par une cote." values={{ ratio: offered[0].ratio }} />
               : "Plusieurs échelles sur le plan : celle choisie vaut pour toute la page."}
           </p>
           {offered.map((scale) => (
@@ -89,11 +90,17 @@ export function HandScaleChoice({ hand, point, size = "xs", className }: { hand:
       ) : null}
       {point ? (
         <Button size={size} variant="outline" className={touch} onClick={() => hand.setTool("scale")}>
-          {offered.length ? "Poser sur une cote" : "Poser l’échelle"}
+          {offered.length ? "Poser sur une cote" : "Poser l'échelle"}
         </Button>
       ) : null}
     </div>
   );
+}
+
+/** Only one pointed scale can be retained per page, including on a sheet with several views. */
+export function ScaleReplacementWarning({ hand }: { hand: HandMeasuresContextValue }) {
+  const posed = hand.scaleOffer?.views?.posed;
+  return posed ? <p className="text-sm text-warning">Changer de vue remplacera la cote de « {posed.title} ». Ses tracés perdront leur échelle.</p> : null;
 }
 
 /**
@@ -133,6 +140,8 @@ export function HandScaleLengthForm({ hand, className }: { hand: HandMeasuresCon
       <p className="text-xs text-foreground-secondary">
         <UiText value="Cote pointée sur la page {page} : saisissez sa longueur réelle." values={{ page: hand.scaleDraft.page }} />
       </p>
+      {hand.scaleDraft.view?.index !== hand.scaleOffer?.views?.posed?.index && <ScaleReplacementWarning hand={hand} />}
+      {Boolean(hand.pageView?.traces.length) && <p className="text-sm">Les tracés concernés sur cette page seront recalculés.</p>}
       {/* Compact: a length of a few digits and its unit beside it, wherever the form stands. */}
       <div className="flex items-end gap-2">
         <Field className="w-36 flex-none">
@@ -148,7 +157,7 @@ export function HandScaleLengthForm({ hand, className }: { hand: HandMeasuresCon
       </div>
       {error ? <FieldDescription role="alert" className="text-danger">{uiText(error)}</FieldDescription> : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="xs" className={touch} disabled={hand.busy}>Poser l’échelle</Button>
+        <Button type="submit" size="xs" className={touch} disabled={hand.busy}>Poser l&apos;échelle</Button>
         <Button type="button" size="xs" variant="ghost" className={touch} onClick={cancel}>Annuler</Button>
       </div>
     </form>

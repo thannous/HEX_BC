@@ -46,7 +46,7 @@ describe("the alerts line of the hub's other sections", () => {
     const { container } = render(<AffaireDirectionAlertsLine onOpen={vi.fn()} href={OVERVIEW} alerts={[alert("a", { label: "Quantités hors tendance" })]} />);
     expect(screen.getByText(/Quantités hors tendance/).textContent).toBe("Alerte de direction à traiter : Quantités hors tendance");
     expect(signOf(container)).toBe("proposed");
-    expect(screen.getByRole("link", { name: "Voir l’alerte" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Voir l'alerte" })).toBeVisible();
   });
 
   it("says nothing once no alert is to process", () => {

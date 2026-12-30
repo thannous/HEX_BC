@@ -90,14 +90,14 @@ export function RevisionPanel({
     }
   }
   async function read(c: RevisionChoices, head = receipt) {
-    if (!head) throw new Error("L’envoi initial de ce poste est introuvable.");
+    if (!head) throw new Error("L'envoi initial de ce poste est introuvable.");
     const result = await requestContributionRevision(job, {
       action: "preview",
       version_id: versionId,
       receipt_id: head,
       choices: c,
     });
-    if (result.action !== "preview") throw new Error("Impossible de lire l’aperçu de correction.");
+    if (result.action !== "preview") throw new Error("Impossible de lire l'aperçu de correction.");
     return result.preview;
   }
   function display(c: RevisionChoices, next: Preview) {
@@ -119,7 +119,7 @@ export function RevisionPanel({
         setPreview(null);
         setChoices({});
         questions.current.clear();
-        setMessage("Correction préparée. Le devis garde sa quantité jusqu’à la confirmation.");
+        setMessage("Correction préparée. Le devis garde sa quantité jusqu'à la confirmation.");
       }
     });
   }

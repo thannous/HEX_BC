@@ -48,7 +48,7 @@ describe("French display formatters", () => {
   });
 
   it.each([null, undefined, "", "bientôt"])("shows a missing or unreadable day %j as a dash", (value) => {
-    expect([formatDay(value), formatLongDay(value)]).toEqual(["—", "—"]);
+    expect([formatDay(value), formatLongDay(value)]).toEqual(["-", "-"]);
   });
 
   it("writes a percentage counted in points with a comma and no useless decimal", () => {

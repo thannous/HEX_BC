@@ -13,15 +13,15 @@ export default function PortalNotFound() {
       </div>
       <h1 className="typo-h1 text-foreground">Lien de consultation invalide</h1>
       <p className="mt-4 max-w-md text-muted-foreground">
-        Ce lien est incomplet, a été désactivé ou n’existe pas.
+        Ce lien est incomplet, a été désactivé ou n&apos;existe pas.
       </p>
       <ul className="mt-4 max-w-md list-disc space-y-2 pl-6 text-left text-sm text-foreground-secondary">
         <li>
-          Vérifiez que l’adresse a été copiée en entier depuis l’e-mail reçu, ou
-          cliquez directement sur le bouton de l’e-mail.
+          Vérifiez que l&apos;adresse a été copiée en entier depuis l&apos;e-mail reçu, ou
+          cliquez directement sur le bouton de l&apos;e-mail.
         </li>
         <li>
-          Si le problème persiste, demandez un nouveau lien à l’entreprise qui
+          Si le problème persiste, demandez un nouveau lien à l&apos;entreprise qui
           vous a envoyé le devis.
         </li>
       </ul>

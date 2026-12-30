@@ -111,7 +111,7 @@ function ShapeCard({ shape, poste, at }: { shape: PlanShapeView; poste: string |
       }}>
       <p className="px-1">
         <span className="font-medium">{PLAN_SHAPE_KIND_NAMES[shape.kind]}</span>
-        {" · "}
+        {" - "}
         {poste ? <>Poste <span className="font-medium">{poste}</span></> : <span data-testid="formes-a-rattacher">À rattacher</span>}
       </p>
       {editable ? (
@@ -324,7 +324,7 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
         return (
           // eslint-disable-next-line mergeone/no-raw-primitive -- a label laid on the plan's sheet at its shape, sized to its words: no house button sits there.
           <button key={shape.id} type="button" data-testid="formes-etiquette" data-shape={shape.id}
-            aria-label={erasing ? `Retirer la forme · ${description}` : description} aria-pressed={erasing ? undefined : shape.id === selectedId}
+            aria-label={erasing ? `Retirer la forme - ${description}` : description} aria-pressed={erasing ? undefined : shape.id === selectedId}
             aria-disabled={locked || undefined}
             className={cn(chip, "pointer-events-auto outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2",
               locked ? "cursor-not-allowed" : "cursor-pointer", over === shape.id && "ring-2 ring-danger",

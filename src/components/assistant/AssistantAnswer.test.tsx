@@ -13,7 +13,7 @@ it("renders the page tools' activity in French in the reading line and under a r
     </UiLanguageProvider>,
   );
   expect(screen.getByTestId("assistant-reading")).toHaveTextContent("Lecture de la surface mesurée…");
-  expect(screen.getByTestId("assistant-activity")).toHaveTextContent("Proposition d’un symbole d’exemple (refusée)");
+  expect(screen.getByTestId("assistant-activity")).toHaveTextContent("Proposition d'un symbole d'exemple (refusée)");
 });
 
 it("keeps the French activity as written when rendered directly", () => {

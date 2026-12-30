@@ -109,7 +109,7 @@ describe("ProductFormModal, sale packagings", () => {
     renderForm();
 
     const region = await section();
-    const list = await within(region).findByRole("list", { name: "Conditionnements de l’article" });
+    const list = await within(region).findByRole("list", { name: "Conditionnements de l'article" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByRole("combobox", { name: "Conditionnement : Barre de 6 ml" })).toHaveValue("Barre");
@@ -117,7 +117,7 @@ describe("ProductFormModal, sale packagings", () => {
     expect(within(rows[0]).getByRole("checkbox", { name: "Usuel : Barre de 6 ml" })).toBeChecked();
     expect(within(rows[1]).getByRole("textbox", { name: "Quantité en ml : Touret de 100 ml" })).toHaveValue("100");
     expect(within(rows[1]).getByRole("checkbox", { name: "Usuel : Touret de 100 ml" })).not.toBeChecked();
-    expect(within(region).getByText(/Quantité d’unités de l’article/)).toBeVisible();
+    expect(within(region).getByText(/Quantité d'unités de l'article/)).toBeVisible();
   });
 
   it("says what « usuel » drives, once, beside the title (12)", async () => {
@@ -135,7 +135,7 @@ describe("ProductFormModal, sale packagings", () => {
     renderForm();
 
     const region = await section();
-    const list = await within(region).findByRole("list", { name: "Conditionnements de l’article" });
+    const list = await within(region).findByRole("list", { name: "Conditionnements de l'article" });
     expect(within(list).getByText("Barre de 6 ml")).toBeVisible();
     expect(within(list).getByText("Touret de 100 ml")).toBeVisible();
     expect(within(list).getByText("Usuel")).toBeVisible();
@@ -299,24 +299,24 @@ describe("ProductFormModal, sale packagings", () => {
 
     const region = await section();
     await within(region).findByDisplayValue("Barre");
-    expect(within(region).queryByText(/avant de changer l’unité/)).not.toBeInTheDocument();
+    expect(within(region).queryByText(/avant de changer l'unité/)).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText("Unité"), "kg");
 
     expect(
       within(region).getByText(
-        "Retirez les conditionnements de vente avant de changer l’unité de l’article : leurs quantités sont exprimées en ml.",
+        "Retirez les conditionnements de vente avant de changer l'unité de l'article : leurs quantités sont exprimées en ml.",
       ),
     ).toBeVisible();
     expect(within(region).getByRole("textbox", { name: "Quantité en ml : Barre de 6 ml" })).toHaveValue("6");
     expect(within(region).queryByRole("button", { name: "Ajouter un conditionnement" })).not.toBeInTheDocument();
     // Tied to the unit field, and announced when it appears (9).
     expect(screen.getByLabelText("Unité")).toHaveAccessibleDescription(
-      "Retirez les conditionnements de vente avant de changer l’unité de l’article : leurs quantités sont exprimées en ml.",
+      "Retirez les conditionnements de vente avant de changer l'unité de l'article : leurs quantités sont exprimées en ml.",
     );
     expect(
       within(region)
-        .getByText("Retirez les conditionnements de vente avant de changer l’unité de l’article : leurs quantités sont exprimées en ml.")
+        .getByText("Retirez les conditionnements de vente avant de changer l'unité de l'article : leurs quantités sont exprimées en ml.")
         .closest('[role="status"]'),
     ).not.toBeNull();
   });
@@ -366,7 +366,7 @@ describe("ProductFormModal, sale packagings", () => {
     await user.selectOptions(screen.getByLabelText("Unité"), "kg");
 
     expect(
-      within(region).getByText("Enregistrez d’abord la nouvelle unité de l’article pour lui ajouter des conditionnements de vente."),
+      within(region).getByText("Enregistrez d'abord la nouvelle unité de l'article pour lui ajouter des conditionnements de vente."),
     ).toBeVisible();
     expect(within(region).queryByRole("button", { name: "Ajouter un conditionnement" })).not.toBeInTheDocument();
   });
@@ -394,7 +394,7 @@ describe("ProductFormModal, sale packagings", () => {
     renderForm();
 
     const region = await section();
-    expect(await within(region).findByText("Les conditionnements n’ont pas pu être chargés.")).toBeVisible();
+    expect(await within(region).findByText("Les conditionnements n'ont pas pu être chargés.")).toBeVisible();
     expect(within(region).queryByText("Aucun conditionnement renseigné.")).not.toBeInTheDocument();
   });
 });

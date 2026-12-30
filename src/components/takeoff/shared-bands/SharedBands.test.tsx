@@ -163,7 +163,7 @@ describe("a shared band on the sheet that does not count it", () => {
     const { client } = double({ pages: [page({ traces: [trace(1, RUN)] })] });
     mount(client);
     await declareBand("z2", "other");
-    expect(await screen.findByRole("alert")).toHaveTextContent("L’autre feuille doit porter un autre nom que celle-ci.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("L'autre feuille doit porter un autre nom que celle-ci.");
     expect(readSharedBands(PROJECT).bands).toEqual([]);
   });
 
@@ -227,7 +227,7 @@ describe("the other sheet of the band", () => {
     const elsewhere = { name: "Z1", key: `${"e".repeat(64)}#1`, outline: rectangleOutline({ x: 0.2, y: 0 }, { x: 0.3, y: 1 }) };
     writeSharedBands(PROJECT, (state) => ({ ...state, bands: state.bands.map((band) => ({ ...band, sides: [band.sides[0], elsewhere] })) }));
     fireEvent.click(within(placing).getByRole("button", { name: "Enregistrer la bande" }));
-    expect(await screen.findByText(/a déjà été placée sur Z1, dans un autre onglet : rien n’est remplacé/)).toBeInTheDocument();
+    expect(await screen.findByText(/a déjà été placée sur Z1, dans un autre onglet : rien n'est remplacé/)).toBeInTheDocument();
     expect(readSharedBands(PROJECT).bands[0]!.sides[1]).toEqual(elsewhere);
   });
 });

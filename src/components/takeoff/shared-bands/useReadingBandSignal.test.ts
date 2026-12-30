@@ -32,7 +32,7 @@ describe("the automatic reading inside a shared band", () => {
     expect(found).toMatchObject({ count: 1, countedOn: ["Z1"] });
     expect(found!.metres).toBeCloseTo(5);
     expect(readingInBandsSentence(found!)).toBe("Lecture automatique : 1 longueur du poste passe par la bande commune comptée sur Z1 "
-      + "(5,00 m dedans). Sa quantité n’est pas recalculée : vérifiez-la ou mesurez à la main.");
+      + "(5,00 m dedans). Sa quantité n'est pas recalculée : vérifiez-la ou mesurez à la main.");
   });
 
   it("says nothing on the sheet that counts the band, or for another copy", () => {

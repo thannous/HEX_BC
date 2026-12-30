@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONFIDENCE_RULE_VERSION } from "@/lib/takeoff/confidence-doubts";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { PageAnchorsSchema, type PageAnchors } from "@/lib/takeoff/rules/registration";
+import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { buildTakeoffVectorPersistence, storableVectorOutcomes } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "@/lib/takeoff/hypothesis";
@@ -116,8 +117,8 @@ describe("source selection with an hypothesis that arrived excluded", () => {
 describe("arrival of a line whose network a rule or a model classed", () => {
   const record = { location: null, mode: "layers", to_review: 0, scale: { status: "verified" },
     labels: { incomplete: 0 } } as unknown as VectorPageRecord;
-  const arrival = (doubts: string[], dismissed?: number) => buildTakeoffVectorPersistence([{
-    document: { kind: "job_upload", job_id: JOB.id }, fileName: "plan-fictif.pdf", page: 1, record, error: null, dismissed,
+  const arrival = (doubts: string[], dismissed?: number, marked?: NetworkCode[]) => buildTakeoffVectorPersistence([{
+    document: { kind: "job_upload", job_id: JOB.id }, fileName: "plan-fictif.pdf", page: 1, record, error: null, dismissed, marked,
     items: [{
       doubts,
       item: { designation: "ECS cuivre DN 16", quantity: 17, unit: "ml", confidence: 0.9, evidence: "Lecture vectorielle",
@@ -137,8 +138,13 @@ describe("arrival of a line whose network a rule or a model classed", () => {
     }
   });
 
-  it("does not take a sheet as read whole when a member's « pas du tuyau » alone left nothing undecided", () => {
+  it("does not take a sheet as read whole when a member's « Ne pas compter » alone left nothing undecided", () => {
     expect(arrival([], 1)).toMatchObject({ arrival_evidence: false, quantity_source: { exploitable: false } });
+  });
+
+  it("holds back only the lines of the network the plan says is there already, not the whole sheet", () => {
+    expect(arrival([], undefined, ["ECS"])).toMatchObject({ arrival_evidence: false, quantity_source: { exploitable: false } });
+    expect(arrival([], undefined, ["EU", "EF"])).toMatchObject({ arrival_evidence: true, quantity_source: { exploitable: true } });
   });
 });
 

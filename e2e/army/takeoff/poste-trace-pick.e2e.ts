@@ -53,13 +53,13 @@ async function calibrateSheet(ui: NativeUi) {
   const windows = detail.getByRole("toolbar", "Fenêtres", exact);
   await windows.getByRole("button", "Mesures à la main", exact).click();
   const panel = detail.getByTestId("mesures-main-panneau");
-  await panel.getByRole("button", "Poser l’échelle", exact).click();
+  await panel.getByRole("button", "Poser l'échelle", exact).click();
   await tapSheet(ui, DIMENSION.from, DIMENSION.y);
   await tapSheet(ui, DIMENSION.to, DIMENSION.y);
   const card = detail.getByTestId("mesures-main-trait");
   await card.getByLabel("Longueur réelle de la cote").fill("5");
-  await card.getByRole("button", "Poser l’échelle", exact).click();
-  await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
+  await card.getByRole("button", "Poser l'échelle", exact).click();
+  await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main - 1\/(49|50)/);
   await windows.getByRole("button", "Mesures à la main", exact).click();
 }
 
@@ -102,7 +102,7 @@ describe("Tracer puis choisir", () => {
       await tapSheet(ui, RUN.to, RUN.y);
       await card.getByRole("button", "Terminer", exact).click();
       const window = screen.getByRole("dialog", /^Longueur tracée : [67],\d\d m$/);
-      await expect(window).toContainText("Rien n’est enregistré avant votre choix.");
+      await expect(window).toContainText("Rien n'est enregistré avant votre choix.");
       expect(await traces(seeded.projectId)).toEqual([]);
       await expect(window.getByRole("radio", new RegExp(`^${shown}`))).toBeChecked();
       const chosen = await app.screenshot("tracer-choisir-fenetre");
@@ -188,10 +188,10 @@ describe("Proposition de conduite", () => {
       const branch = branches.getByRole("option", /EF DN25/);
       await branches.selectOption({ value: (await branch.getAttribute("value"))! });
       await expect(screen.getByText("Le PDF indique DN25.", {exact:false})).toBeVisible({timeout:60_000});
-      await screen.getByRole("button", "Garder l’écart à vérifier", exact).click();
+      await screen.getByRole("button", "Garder l'écart à vérifier", exact).click();
       await expect(screen.getByRole("button", "Écart gardé sur cet appareil", exact)).toBeDisabled();
       await screen.getByRole("button","Étalonner ici",exact).click();
-      await expect(screen.getByText(/d’au moins 1 cm sur la feuille/)).toHaveCount(1);
+      await expect(screen.getByText(/d'au moins 1 cm sur la feuille/)).toHaveCount(1);
       // The reader has returned to the full page for the printed dimension.
       await expect.poll(async () => {
         const card = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
@@ -203,7 +203,7 @@ describe("Proposition de conduite", () => {
       await tapSheet(ui, DIMENSION.to, DIMENSION.y);
       const scale = screen.getByTestId("mesures-main-trait");
       await scale.getByLabel("Longueur réelle de la cote").fill("5");
-      await scale.getByRole("button","Poser l’échelle",exact).click();
+      await scale.getByRole("button","Poser l'échelle",exact).click();
       await expect(screen.getByRole("region","Tracé de conduite proposé",exact)).toContainText("en plan");
       await screen.getByRole("button",/^Repère 1/).click();
       await screen.getByRole("button","Revenir au tronçon",exact).click();
@@ -242,15 +242,15 @@ describe("Proposition de conduite", () => {
       await proposal.getByRole("button","Voir la quantité retenue",exact).click();
       await expect(proposal).toContainText("Quantité retenue sur le poste");
       await proposal.getByRole("button","Préparer le chiffrage",exact).click();
-      await proposal.getByLabel("Longueur d’une barre fournisseur (m)").fill("4");
+      await proposal.getByLabel("Longueur d'une barre fournisseur (m)").fill("4");
       await expect(proposal.getByRole("region","Brouillon de chiffrage")).toContainText("8,00 m à acheter");
       await screen.getByRole("region","Tracé de conduite proposé",exact).getByRole("button","Fermer",exact).click();
       await ask();
-      await screen.getByRole("button", /Revoir l’écart 1 · DN20 demandé, DN25 lu/).click();
+      await screen.getByRole("button", /Revoir l'écart 1 - DN20 demandé, DN25 lu/).click();
       await proposal.getByRole("button", "Délimiter entre A et B", exact).click();
       await expect(proposal).toContainText("Pointez le départ A");
       await tapSheet(ui, 150, 420);
-      await expect(proposal).toContainText("Pointez l’arrivée B");
+      await expect(proposal).toContainText("Pointez l'arrivée B");
       await tapSheet(ui, 320, 420);
       await expect(proposal).toContainText(/(?:2,9\d|3,0\d) m en plan/);
       expect(await traces(seeded.projectId)).toEqual([seeded.items[actual]]);

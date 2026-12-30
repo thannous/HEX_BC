@@ -28,10 +28,10 @@ it("closes only the affaire's conversations menu on Escape, then folds the assis
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /></DashboardAssistantWorkspace>);
   await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
   const chatbox = screen.getByRole("region", { name: "Assistant MergeOne" });
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l'assistant" })).toHaveFocus());
   // Opening the panel also focuses the composer on the next animation frame.
   await new Promise((done) => requestAnimationFrame(done));
-  const conversations = screen.getByRole("button", { name: "Conversations de l’affaire" });
+  const conversations = screen.getByRole("button", { name: "Conversations de l'affaire" });
   // UI SDK restores the previously focused element for jsdom's synthetic pointer events.
   act(() => conversations.focus());
   await user.click(conversations);

@@ -169,8 +169,8 @@ export default function DcePreview({
               className="flex min-h-8 items-center gap-2 rounded-control px-2 hover:bg-surface-subtle"
               href={source}
               download
-              aria-label="Télécharger l’original"
-              title="Télécharger l’original"
+              aria-label="Télécharger l'original"
+              title="Télécharger l'original"
             >
               <Download className="size-4" aria-hidden />
               <span className="hidden lg:inline">Télécharger</span>
@@ -186,7 +186,7 @@ export default function DcePreview({
               {expanded ? <Minimize /> : <Maximize />}
               <span className="hidden md:inline">{fullLabel}</span>
             </Button>
-            <Button type="button" variant="ghost" size="sm" aria-label="Fermer l’aperçu" disabled={saving} onClick={() => navigate("close")}>
+            <Button type="button" variant="ghost" size="sm" aria-label="Fermer l'aperçu" disabled={saving} onClick={() => navigate("close")}>
               <X />
             </Button>
           </div>
@@ -195,13 +195,13 @@ export default function DcePreview({
           <div className="flex flex-wrap items-baseline gap-x-2">
             <SheetTitle className="min-w-0 wrap-anywhere text-lg">{row.title}</SheetTitle>
             {values[row.index] === "skip" && row.copy !== undefined && (
-              <span className="text-xs text-muted-foreground">Écartée (doublon exact) · pièce {row.copy + 1}</span>
+              <span className="text-xs text-muted-foreground">Écartée (doublon exact) - pièce {row.copy + 1}</span>
             )}
             <SheetDescription className="min-w-0 wrap-anywhere italic">{row.name}</SheetDescription>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="min-w-0 wrap-anywhere text-xs text-muted-foreground">
-              {row.heading && headingLabel(row) + " · "}{formatFileSize(row.file.size)} · {row.folder || "Racine du dépôt"}
+              {row.heading && headingLabel(row) + " - "}{formatFileSize(row.file.size)} - {row.folder || "Racine du dépôt"}
             </p>
             {pdf && pdf.file.size > 0 && pdf.file.size <= AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES && (
               <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setCompare(!compare)}>
@@ -215,7 +215,7 @@ export default function DcePreview({
             <DceCadPreview url={source} name={row.name} size={row.file.size} kind={kind} />
           ) : row.file.size > AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES ? (
             <p className="m-auto p-4 text-center" role="status">
-              Cette pièce dépasse 50 Mio. Téléchargez l’original pour la consulter.
+              Cette pièce dépasse 50 Mio. Téléchargez l&apos;original pour la consulter.
             </p>
           ) : kind === "pdf" ? (
             <ContinuousPdfPreview url={source} name={row.name} />
@@ -235,9 +235,9 @@ export default function DcePreview({
                 : row.reading === "excerpt"
                   ? "Extrait lu"
                   : "Chemin seul"}{" "}
-              ·{" "}
+              -{" "}
               {kind === "ifc" && row.copy === undefined && row.file.size > AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES
-                ? "Original seul · Plus de 50 Mio, aucune copie de travail"
+                ? "Original seul - Plus de 50 Mio, aucune copie de travail"
                 : row.reason}
             </span>
             {row.copy !== undefined && (
@@ -248,7 +248,7 @@ export default function DcePreview({
           </div>
           {advice && (
             <div className="space-y-1 text-sm">
-              <p><strong>{roleName[advice.role]}</strong> · {advice.detail}</p>
+              <p><strong>{roleName[advice.role]}</strong> - {advice.detail}</p>
               {advice.sources.map((line, i) => <p className="wrap-anywhere text-muted-foreground" key={i}>{line}</p>)}
             </div>
           )}
@@ -256,7 +256,7 @@ export default function DcePreview({
             <p className="wrap-anywhere text-sm italic text-muted-foreground">« {row.passage} »</p>
           )}
           {compare ? (
-            <p className="text-sm">Vérifiez que l’indice du PDF correspond à celui du DWG.</p>
+            <p className="text-sm">Vérifiez que l&apos;indice du PDF correspond à celui du DWG.</p>
           ) : null}
         </div>
         {!compare && <fieldset disabled={saving} className="min-w-0 max-h-[45dvh] shrink-0 space-y-2 overflow-auto border-t border-border px-2 py-2 sm:px-4">

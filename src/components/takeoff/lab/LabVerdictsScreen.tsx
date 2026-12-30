@@ -32,7 +32,7 @@ const ANSWER_PANEL = ["answer"] as const;
 export function progressText(input: { total: number; good: number; bad: number; skipped: number }) {
   const judged = input.good + input.bad;
   const toBrowse = Math.max(0, input.total - judged - input.skipped);
-  return `${judged} / ${input.total} évalués · ${plural(input.good, "bon", "bons")} · ${plural(input.bad, "pas bon", "pas bons")} · ${toBrowse} à parcourir`;
+  return `${judged} / ${input.total} évalués - ${plural(input.good, "bon", "bons")} - ${plural(input.bad, "pas bon", "pas bons")} - ${toBrowse} à parcourir`;
 }
 
 /** A filter of the verdict strip: its label inline before the select. */
@@ -324,18 +324,18 @@ export function LabVerdictsScreen() {
                 </div>
                 <p className="typo-data m-0 truncate text-foreground" title={current.document.id}>{current.document.id}</p>
                 <p className="typo-data m-0 truncate text-muted-foreground">
-                  {current.config_id} · {configLabel(current)} · {promptVersionLabel(current.prompt_version)}
+                  {current.config_id} - {configLabel(current)} - {promptVersionLabel(current.prompt_version)}
                 </p>
                 <p className="m-0 text-xs text-muted-foreground">
                   Source : {current.crop?.box ? "zone recadrée" : `page ${shownPage}`}
-                  {current.source_page ? ` · page annoncée ${current.source_page}` : ""}
+                  {current.source_page ? ` - page annoncée ${current.source_page}` : ""}
                 </p>
               </header>
               <div className="flex flex-col gap-4 p-4">
                 {current.schema_error || current.config_message ? (
                   <Alert variant={current.schema_error ? "danger" : "warning"} className="px-4 py-2 text-xs">{current.config_message ?? current.detail}</Alert>
                 ) : null}
-                <p className="m-0 text-sm text-foreground">{current.label}{current.detail && !current.schema_error ? ` · ${current.detail}` : ""}</p>
+                <p className="m-0 text-sm text-foreground">{current.label}{current.detail && !current.schema_error ? ` - ${current.detail}` : ""}</p>
                 {current.answer ? <AnswerBars answer={current.answer} /> : null}
                 {current.evidence ? (
                   <p className="m-0 text-xs"><span className="text-muted-foreground">Preuve : </span>« {current.evidence} »</p>

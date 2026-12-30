@@ -126,6 +126,14 @@ function extraction(input: { texts: string[]; lines: number }): Pick<VectorPageE
 }
 
 describe("registration anchors within the column's byte budget", () => {
+  it("keeps every shade of the colour that draws the walls of a layer of two", () => {
+    // One layer: a red line, twenty of a darker red, and as much blue. The reading gives each colour its own class.
+    const { points, paths } = extraction({ texts: [], lines: 42 }), colors = ["#ff0000", "#990000", "#0000ff"];
+    const anchors = pageAnchors({ texts: [], points, layers: [{ id: "L1", name: "0", visible: true }], groups: colors.map((color) => ({ layer: "L1", color, width: 0.1, dash: null })),
+      paths: paths.map((path, index) => ({ ...path, group: index === 0 ? 0 : index <= 20 ? 1 : 2 })) }, null, new Map([["oc:L1|#990000", "mur"], ["oc:L1|#0000ff", "EF"]]));
+    expect(anchors.lines).toHaveLength(21);
+  });
+
   it("keeps the longest building anchors when lines alone exceed the byte budget", () => {
     const anchors = pageAnchors({ ...extraction({ texts: [], lines: 3 }),
       points: Float32Array.of(0, 0, 0, 200, 1, 0, 1, 100, 2, 0, 2, 300) }, null);

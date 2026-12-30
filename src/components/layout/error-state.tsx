@@ -25,7 +25,7 @@ export function ErrorState({
   description = "Vérifiez votre connexion, puis réessayez. Si le problème persiste, contactez votre administrateur.",
   onRetry,
   homeHref,
-  homeLabel = "Retour à l’accueil",
+  homeLabel = "Retour à l'accueil",
   reloadHome = false,
   digest,
   headingLevel = 1,

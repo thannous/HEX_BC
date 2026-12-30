@@ -623,7 +623,7 @@ export function prepareEstimateV3DocumentData(input: PrepareEstimateDocumentV3In
     vatReverseCharge: reverseCharge,
     discountLabel: discountCents > 0 ? `-${formatCurrency(discountCents, resolvedCurrency)}` : formatCurrency(0, resolvedCurrency),
     validiteLabel: input.validiteJours > 0 ? `${input.validiteJours} jours` : "-",
-    taxLabel: reverseCharge ? "" : (rates.length > 0 ? rates.join(" · ") : `${formatPercent(version.tax_rate_bp)} %`),
+    taxLabel: reverseCharge ? "" : (rates.length > 0 ? rates.join(", ") : `${formatPercent(version.tax_rate_bp)} %`),
     footerAddress: `${COMPANY_INFO.registeredOffice.street} ${COMPANY_INFO.registeredOffice.postalCode} ${COMPANY_INFO.registeredOffice.city}`,
     qrLikeCells: input.portalUrl ? buildQrLikeCells(input.portalUrl) : [],
     v3: { linesById, totals },

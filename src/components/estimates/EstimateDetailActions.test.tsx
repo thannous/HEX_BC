@@ -7,6 +7,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 
 afterEach(cleanup);
 
+it("offers the counter-study on a permitted draft even without another version", async () => {
+  render(<EstimateDetailActions versionId="v1" versionStatus="draft" canEditVersion canStudy canCompare={false} canPrepareMail={false} canOpenReference={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "Plus d'actions" }));
+  expect(await screen.findByRole("link", { name: "Contre-étude" })).toHaveAttribute("href", "/dashboard/estimates/v1/contre-etude");
+});
+
 it("leads a reader who cannot edit an issued version to its CCTP reference, and offers nothing else", async () => {
   render(<EstimateDetailActions versionId="v1" versionStatus="sent" canEditVersion={false} canCompare={false} canPrepareMail={false} canOpenReference />);
   fireEvent.click(screen.getByRole("button", { name: "Plus d'actions" }));

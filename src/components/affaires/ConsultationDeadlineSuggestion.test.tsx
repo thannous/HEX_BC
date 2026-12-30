@@ -42,8 +42,8 @@ it("propose la page de remise en édition, ne remplit le champ qu'au clic et ne 
     const choose = await form.findByRole("button", { name: /Reprendre le 22/ });
     expect(openPlanPdf).toHaveBeenCalledExactlyOnceWith("/api/affaires/projet/intake/files/rc-1/preview");
     expect(destroy).toHaveBeenCalledTimes(1);
-    expect(form.getByRole("link", { name: /Règlement.pdf · p. 2/ })).toHaveAttribute("href", "/api/affaires/projet/intake/files/rc-1/preview#page=2");
-    const input = form.getByLabelText(/Remise de l’offre/);
+    expect(form.getByRole("link", { name: /Règlement.pdf - p. 2/ })).toHaveAttribute("href", "/api/affaires/projet/intake/files/rc-1/preview#page=2");
+    const input = form.getByLabelText(/Remise de l'offre/);
     expect(input).toHaveValue("");
     fireEvent.click(choose);
     expect(input).toHaveValue("2027-01-22T12:00");
@@ -60,7 +60,7 @@ it("ne lit aucun PDF lorsque la date est déjà connue, même si elle est effac�
   const portal = document.body.appendChild(document.createElement("div"));
   const view = render(editor(portal, "2027-01-21T12:00"));
   try {
-    fireEvent.change(within(portal).getByLabelText(/Remise de l’offre/), { target: { value: "" } });
+    fireEvent.change(within(portal).getByLabelText(/Remise de l'offre/), { target: { value: "" } });
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(openPlanPdf).not.toHaveBeenCalled();
   } finally {

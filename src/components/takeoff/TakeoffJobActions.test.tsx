@@ -48,7 +48,7 @@ describe("TakeoffJobActions", () => {
   it("shows the list's decision, its French reason and the retry it allows, without reading the job's detail", () => {
     const { onAction } = renderRow(row({ canResubmit: true, resume: { action: "retry_now", reason: "retry_available", availableAt: null } }));
 
-    expect(screen.getByText("Échec : Le service d’analyse n’a pas pu terminer le métré.")).toBeVisible();
+    expect(screen.getByText("Échec : Le service d'analyse n'a pas pu terminer le métré.")).toBeVisible();
     expect(screen.getByText("Relances utilisées : 1 sur 3")).toBeVisible();
     expect(screen.getByText(/^Vous pouvez soumettre cette analyse à nouveau/)).toBeVisible();
     screen.getByRole("button", { name: "Relancer" }).click();
@@ -57,12 +57,12 @@ describe("TakeoffJobActions", () => {
   });
 
   it.each([
-    [{ action: "new_analysis", reason: "analysis_closed" }, "Cette analyse est close. Préparez une nouvelle analyse depuis l’affaire."],
-    [{ action: "none", reason: "read_only" }, "Ce profil ne peut pas relancer l’analyse. Contactez un ingénieur ou un administrateur."],
+    [{ action: "new_analysis", reason: "analysis_closed" }, "Cette analyse est close. Préparez une nouvelle analyse depuis l'affaire."],
+    [{ action: "none", reason: "read_only" }, "Ce profil ne peut pas relancer l'analyse. Contactez un ingénieur ou un administrateur."],
     [{ action: "new_analysis", reason: "launched_by_other" },
       "Seule la personne qui a lancé cette analyse peut la démarrer avec son forfait. Préparez une nouvelle analyse avec votre forfait."],
     [{ action: "new_analysis", reason: "legacy_provider" },
-      "Ce fournisseur IA ne permet plus de relancer cette analyse. Préparez une nouvelle analyse depuis l’affaire."],
+      "Ce fournisseur IA ne permet plus de relancer cette analyse. Préparez une nouvelle analyse depuis l'affaire."],
   ] as const)("offers no retry for %o", (decision, text) => {
     renderRow(row({ resume: { ...decision, availableAt: null } }));
 
@@ -74,7 +74,7 @@ describe("TakeoffJobActions", () => {
     renderRow(row({ errorCode: "SOME_FUTURE_CODE" }));
     renderRow(row({ errorCode: null }));
 
-    expect(screen.getByText(/L’analyse a été interrompue pour une raison non répertoriée/)).toBeVisible();
+    expect(screen.getByText(/L'analyse a été interrompue pour une raison non répertoriée/)).toBeVisible();
     expect(screen.getByText(/Échec sans code disponible/)).toBeVisible();
     expect(document.body.textContent).not.toMatch(/SOME_FUTURE_CODE|AI_PROVIDER|read_only|\(code /);
   });

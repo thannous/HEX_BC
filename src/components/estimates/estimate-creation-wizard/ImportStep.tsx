@@ -112,7 +112,7 @@ export function ImportStep({
                 <option value="">Sélectionnez un modèle</option>
                 {templates.map((template) => (
                   <option key={template.id} value={template.id}>
-                    {template.name} · {template.itemCount} lignes ·{" "}
+                    {template.name} - {template.itemCount} lignes -{" "}
                     {formatDateLabel(template.createdAt)}
                   </option>
                 ))}
@@ -181,7 +181,7 @@ export function ImportStep({
           <div className="min-w-0">
             <dt className="text-muted-foreground">Projet</dt>
             <dd className="break-words font-medium text-foreground">
-              {projectId ? "Projet existant" : data.projectName || "—"}
+              {projectId ? "Projet existant" : data.projectName || "-"}
             </dd>
           </div>
           {data.clientName && (
@@ -197,7 +197,7 @@ export function ImportStep({
           <div>
             <dt className="text-muted-foreground">Coefficients de vente</dt>
             <dd className="font-medium text-foreground">
-              FO {data.saleCoefficientFo || "—"} · MO {data.saleCoefficientMo || "—"}
+              FO {data.saleCoefficientFo || "-"} - MO {data.saleCoefficientMo || "-"}
             </dd>
           </div>
           <div>

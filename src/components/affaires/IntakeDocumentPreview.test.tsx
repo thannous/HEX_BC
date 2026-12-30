@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { IntakeDocumentPreview } from "./IntakeDocumentPreview";
 
@@ -43,6 +44,26 @@ afterEach(() => {
 });
 
 describe("IntakeDocumentPreview", () => {
+  it("shows saved slide evidence, the legacy conversion hint and the original without starting any read", async () => {
+    const fetch = installFetch();
+    const document = dossierDocument("Phasage.pptx", "application/octet-stream", {
+      issues: [], extractedMetadata: createEmptyAffaireIntakeExtractedMetadata(),
+    });
+    const view = (piece: DossierDocument) => <IntakeDocumentPreview projectId={PROJECT} document={piece} />;
+    const { rerender } = render(view(document));
+    expect(screen.getByText(/après l'analyse/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Télécharger" })).toHaveAttribute("href", ENDPOINT + "?download=1");
+    rerender(view({ ...document, extractedMetadata: { ...document.extractedMetadata, presentation: {
+      count: 4, slides: [{ number: 3, text: "Pose | Zone Est | 12 juin", observations: ["Accès par la cour"] }],
+    } } }));
+    expect(screen.getByRole("heading", { name: "Diapositive 3 sur 4" })).toBeVisible();
+    expect(screen.getByText("Pose | Zone Est | 12 juin")).toBeVisible();
+    expect(screen.getByText("Accès par la cour")).toBeVisible();
+    rerender(view({ ...document, fileName: "Ancien.ppt" }));
+    expect(screen.getByText(/enregistrez-le en PPTX/)).toBeVisible();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("shows a read-only workbook beside its import action without sending the original to the browser", async () => {
     const open = vi.fn();
     const fetch = vi.fn(async () => Response.json({ ok: true, data: {
@@ -102,7 +123,7 @@ describe("IntakeDocumentPreview", () => {
     installFetch();
     render(<IntakeDocumentPreview projectId={PROJECT} document={dossierDocument("Plan.dwg", "image/vnd.dwg", { uploadStatus: "rejected" })} />);
     expect(screen.queryByTestId("cad-preview")).toBeNull();
-    expect(screen.getByText("Ce fichier n’est pas disponible.")).toBeInTheDocument();
+    expect(screen.getByText("Ce fichier n'est pas disponible.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Télécharger" })).toBeNull();
   });
 

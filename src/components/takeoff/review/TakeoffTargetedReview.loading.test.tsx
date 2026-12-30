@@ -30,7 +30,6 @@ vi.mock("@/lib/takeoff/client", () => ({
 }));
 vi.mock("@/lib/takeoff/page-contributions-client", () => ({
   fetchTakeoffJobPageContributions: vi.fn(),
-  fetchLaunchPageContributions: vi.fn(),
 }));
 vi.mock("@/components/takeoff/useTakeoffRequestActivity", () => ({ useTakeoffRequestActivity: () => ({ data: undefined }) }));
 
@@ -78,7 +77,7 @@ describe("TakeoffTargetedReview while the reading's frame loads (level C)", () =
     await screen.findByText("Chargement de la lecture vectorielle…");
     await waitFor(() => expect(fetchTakeoffReview).toHaveBeenCalled());
     expect(screen.getByText("Chargement de la décision…")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Corriger l’unité (kg)" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Corriger l'unité (kg)" })).toBeNull();
     // The other points of the note, unfolded while the plan loads: they used to fold again under the member's finger.
     const others = await screen.findByRole("button", { name: /autres? points?$/ });
     fireEvent.click(others);
@@ -88,8 +87,8 @@ describe("TakeoffTargetedReview while the reading's frame loads (level C)", () =
     const frame = await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
     expect(others).not.toBeInTheDocument();
     expect(await within(frame).findByRole("button", { name: /autres? points?$/ })).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(await within(frame).findByRole("button", { name: "Corriger l’unité (kg)" }));
-    const dialog = await screen.findByRole("dialog", { name: "Corriger l’unité" });
+    fireEvent.click(await within(frame).findByRole("button", { name: "Corriger l'unité (kg)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Corriger l'unité" });
     fireEvent.change(within(dialog).getByLabelText("Unité"), { target: { value: "u" } });
     expect(within(dialog).getByRole("button", { name: "Enregistrer" })).toBeEnabled();
     expect(screen.queryByText("Chargement de la décision…")).toBeNull();

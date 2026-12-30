@@ -45,7 +45,7 @@ function SaleCoefficientFields({
           Coefficients de vente <span aria-hidden="true">*</span>
         </span>
         <InfoPopover size="sm" label="Aide : coefficients de vente" title="Coefficients de vente">
-          PU = fourniture × coefficient FO + main-d’œuvre × coefficient MO
+          PU = fourniture × coefficient FO + main-d&apos;œuvre × coefficient MO
         </InfoPopover>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -195,7 +195,7 @@ export function PricingStep({
           ))}
         </NativeSelect>
         <FieldDescription id="wiz-rounding-hint" className="text-xs">
-          HT arrondi au palier inférieur : l’écart est une remise, la TVA se calcule ensuite.
+          HT arrondi au palier inférieur : l&apos;écart est une remise, la TVA se calcule ensuite.
         </FieldDescription>
       </div>
 

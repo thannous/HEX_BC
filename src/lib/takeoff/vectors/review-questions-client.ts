@@ -15,4 +15,4 @@ export const fetchQuestionStrokes = (jobId: string, pageId: string, signal?: Abo
 /** The questions left once the answer is kept. Sent again after a lost answer, it changes nothing more. */
 export const sendReviewAnswer = (jobId: string, command: ReviewAnswerCommand) => callTakeoffApi(
   `/api/takeoff/jobs/${encodeURIComponent(jobId)}/questions`, { method: "POST", body: JSON.stringify(command) },
-  reviewQuestionsSchema, "La réponse n’est pas enregistrée.", TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
+  reviewQuestionsSchema, "La réponse n'est pas enregistrée.", TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);

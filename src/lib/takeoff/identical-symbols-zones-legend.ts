@@ -5,6 +5,7 @@ import { shownGroups, type CompactVectorPage, type VectorPath, type VectorText }
 import type { Point } from "./vectors/geometry";
 import { readLegend } from "./vectors/legend";
 import { buildPageModel } from "./vectors/page-model";
+import { mayStartStatus } from "./vectors/pipe-status";
 import { sampleHeading } from "./vectors/sample-heading";
 import { networkOfLegendText, normalizeToken } from "./vectors/vocabulary";
 
@@ -44,7 +45,7 @@ export async function zoneInstallationOf(page: CompactVectorPage): Promise<ZoneL
   let maskCells = 0;
   for (const text of texts) {
     const { str, height, width, angle, x, y } = text;
-    const split = /EXIST|CONSERV|DEPOS/.test(normalizeToken(str));
+    const split = mayStartStatus(normalizeToken(str).trim());
     if (height <= 0 || (!split && !networkOfLegendText(str))) continue;
     const along = split ? 82 * maxH + maxW : 42 * height + Math.abs(width);
     const across = split ? 3 * maxH : 2 * height;

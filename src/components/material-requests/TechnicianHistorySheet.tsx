@@ -80,7 +80,7 @@ export function TechnicianHistorySheet({
         setHistory({
           technicianId,
           status: "error",
-          message: materialRequestErrorMessage(error, "Les demandes précédentes n’ont pas pu être chargées."),
+          message: materialRequestErrorMessage(error, "Les demandes précédentes n'ont pas pu être chargées."),
         });
       });
     return () => abort.abort();
@@ -129,7 +129,7 @@ export function TechnicianHistorySheet({
           {previous.map((entry) => (
             <section key={entry.request.id} aria-label={`Demande du ${formatDateOnly(entry.request.requested_on)}`}>
               <h3 className="text-sm font-semibold text-foreground">
-                {formatDateOnly(entry.request.requested_on)} · {entry.request.project_name}
+                {formatDateOnly(entry.request.requested_on)} - {entry.request.project_name}
               </h3>
               {entry.lines.length === 0 ? (
                 <p className="mt-1 text-sm text-muted-foreground">Aucune ligne.</p>
@@ -145,7 +145,7 @@ export function TechnicianHistorySheet({
                         <span className="block text-xs text-muted-foreground">
                           {[line.material, line.material_precision, line.reference, line.zone]
                             .filter(Boolean)
-                            .join(" · ")}
+                            .join(" - ")}
                         </span>
                       </p>
                       {canCopy ? (

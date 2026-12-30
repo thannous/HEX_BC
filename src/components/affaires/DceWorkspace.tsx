@@ -75,7 +75,7 @@ export function DceWorkspace(props: Props) {
   return <ScopedWorkspace key={tracker.scope + "/" + props.projectId} {...props} tracker={tracker} />;
 }
 
-function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier de l’affaire", onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview, quiet = false, onReferences }: Props & { tracker: ReturnType<typeof useDceTracker> }) {
+function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier de l'affaire", onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview, quiet = false, onReferences }: Props & { tracker: ReturnType<typeof useDceTracker> }) {
   const phase = useSyncExternalStore(tracker.subscribe, () => tracker.get(projectId)?.state, () => undefined);
   const generation = useSyncExternalStore(tracker.subscribe, () => tracker.version(projectId), () => 0);
   const refreshing = phase === "running";
@@ -318,13 +318,13 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
         </p>
       )}
       {!!missing.length && <p className="mb-2 text-warning" role="status">
-        Dossier partiel · {missing.length} {missing.length === 1 ? "import" : "imports"} à reprendre dans « Gérer les dépôts ». Les références du devis restent inchangées.
+        Dossier partiel - {missing.length} {missing.length === 1 ? "import" : "imports"} à reprendre dans « Gérer les dépôts ». Les références du devis restent inchangées.
       </p>}
       {current?.legacy && view === "dossier" && !refreshing && !checking && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" disabled={!!progress || saving}
             onClick={refresh}>
-            Actualiser l’analyse des pièces
+            Actualiser l&apos;analyse des pièces
           </Button>
           <span className="text-xs text-muted-foreground">
             Relit cartouches et indices des anciens imports. Vos choix sont conservés.

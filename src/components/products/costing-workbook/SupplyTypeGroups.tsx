@@ -104,7 +104,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
       setSuggestions(next);
       setOutcome({ status: answer.status, message: answer.message });
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, "Les propositions de familles n’ont pas pu être demandées."));
+      setError(catalogueErrorMessage(failure, "Les propositions de familles n'ont pas pu être demandées."));
     } finally {
       release();
       setLoading(false);
@@ -115,7 +115,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
   return (
     <section aria-labelledby="costing-workbook-classify-title" className="space-y-4 border-t border-border pt-4">
       <h4 id="costing-workbook-classify-title" className="text-sm font-semibold">
-        {`${formatCount(articles.length)} ${plural(articles.length, "brouillon", "brouillons")} à classer, en ${formatCount(groups.length)} ${plural(groups.length, "type d’article", "types d’article")}`}
+        {`${formatCount(articles.length)} ${plural(articles.length, "brouillon", "brouillons")} à classer, en ${formatCount(groups.length)} ${plural(groups.length, "type d'article", "types d'article")}`}
       </h4>
       <div className="flex flex-wrap items-center gap-2">
         <SuggestButton label="Proposer des familles" withAi loading={loading} disabled={busy || companyTypes.length === 0}
@@ -150,7 +150,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
                   <td>
                     <label htmlFor={id} className="font-medium">{group.productType}</label>
                     <p className="text-xs text-muted-foreground">
-                      {[group.familyCode ? `code ${group.familyCode}` : "", group.samples[0] !== group.productType ? group.samples[0] : ""].filter(Boolean).join(" · ")}
+                      {[group.familyCode ? `code ${group.familyCode}` : "", group.samples[0] !== group.productType ? group.samples[0] : ""].filter(Boolean).join(" - ")}
                     </p>
                   </td>
                   <td className="text-right tabular-nums">{formatCount(group.rows.length)}</td>
@@ -190,7 +190,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
                         ) : null}
                       </span>
                     ) : suggestion ? (
-                      <span className="text-muted-foreground">Aucune famille ne convient selon l’IA.</span>
+                      <span className="text-muted-foreground">Aucune famille ne convient selon l&apos;IA.</span>
                     ) : null}
                   </td>
                 </tr>

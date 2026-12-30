@@ -92,7 +92,7 @@ describe("the settings of a reading launched but not started", () => {
     const settings = await readTakeoffAnalysisSettings(projectId, { kind: "request", id: requestId });
 
     expect(loadPreparation).toHaveBeenCalledWith({ supabase, tenantId }, projectId, "dossier-set");
-    expect(settings.preparation).toMatchObject({ plans: "3 plans", items: "DPGF du dossier · 7 postes", waiting: null });
+    expect(settings.preparation).toMatchObject({ plans: "3 plans", items: "DPGF du dossier - 7 postes", waiting: null });
   });
 
   it("are not said once the request has an analysis, nor for a request closed before it started", async () => {

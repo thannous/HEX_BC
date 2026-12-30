@@ -733,7 +733,7 @@ export async function runProductionBuildSmoke(
     });
     for (const [path, bodyMarker] of [
       ["/confidentialite", "Politique de confidentialité"],
-      ["/conditions", "Conditions d’utilisation"],
+      ["/conditions", "Conditions d&#x27;utilisation"],
       ["/suppression-des-donnees", "Supprimer vos données ou déconnecter Drive"],
     ]) {
       await assertTextResponse({

@@ -34,7 +34,7 @@ const blockedMaterial: TakeoffRuleResult = { rule: "dn_network", status: "fail",
 const materialToJustify: TakeoffRuleResult = { rule: "dn_network", status: "fail", code: "DN_NETWORK_MATERIAL_REQUIRES_JUSTIFICATION",
   version: 3, acceptable: true, reason: "Matériau à justifier (fictif)." };
 const scaleMismatch: TakeoffRuleResult = { rule: "scale_dimension", status: "fail", code: "SCALE_DIMENSION_MISMATCH", version: 2,
-  acceptable: true, reason: "Une cote contredit l’échelle (fictif)." };
+  acceptable: true, reason: "Une cote contredit l'échelle (fictif)." };
 const duplicate: TakeoffRuleResult = { rule: "zone_overlap", status: "fail", code: "ZONE_OVERLAP_DUPLICATE", version: 101,
   acceptable: true, reason: "Tronçon compté aussi sur Z2 (fictif).", details: { partner_count: 1, overlap_m: 1,
     partners: [{ item_id: ids.partner, job_id: ids.c, zone: "Z2", designation: "EF", overlap_m: 1, resolved: false }] } };

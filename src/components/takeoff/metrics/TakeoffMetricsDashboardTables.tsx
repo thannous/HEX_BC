@@ -94,7 +94,7 @@ export function RecentJobsTable({ jobs }: { jobs: TakeoffMetricsRecentJob[] }) {
             <tr key={job.id}>
               <td data-sticky="start"><StatusBadge status={job.status} /></td>
               <td className="typo-data">{job.level}</td>
-              <td className="typo-data text-muted-foreground">{job.model ?? "—"}</td>
+              <td className="typo-data text-muted-foreground">{job.model ?? "-"}</td>
               <td data-figure>{formatDurationMs(job.durationMs)}</td>
               <td data-figure>{formatCostCents(job.costCents)}</td>
               <td data-figure className={job.confidence == null ? "text-muted-foreground" : undefined}>
@@ -123,7 +123,7 @@ export function CostByLevelTable({ data }: { data: TakeoffMetricsCostByLevel[] }
             <th scope="col" data-figure>Coût</th>
             <th scope="col" data-figure>Analyses</th>
             <th scope="col" data-figure>Durée moy.</th>
-            <th scope="col" data-figure>Taux d’échec</th>
+            <th scope="col" data-figure>Taux d&apos;échec</th>
             <th scope="col" data-figure>Lignes / analyse</th>
           </tr>
         </thead>
@@ -244,7 +244,7 @@ export function RuleForcingTable({ data }: { data: TakeoffRuleForcingMetrics }) 
                   {!row.canBlock
                     ? "Sans objet"
                     : row.falsePositiveRate === null
-                      ? "—"
+                      ? "-"
                       : `${formatPercent(row.falsePositiveRate)} (${formatNumber(row.falsePositiveLines)}/${formatNumber(row.failedLines)})`}
                 </td>
               </tr>

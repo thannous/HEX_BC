@@ -42,7 +42,7 @@ type Group = PriceProposalConfidence | "none";
 
 const GROUPS: Array<{ key: Group; title: string; help: string }> = [
   { key: "high", title: "Confiance élevée",
-    help: "Même article, prix récent : cochées d’office, sauf fourniture seule." },
+    help: "Même article, prix récent : cochées d'office, sauf fourniture seule." },
   { key: "medium", title: "Confiance moyenne", help: "Désignation proche ou prix ancien : à vérifier." },
   { key: "low", title: "Confiance faible", help: "Désignation seulement voisine : à vérifier ligne par ligne." },
   { key: "none", title: "Aucun prix comparable", help: "Rien au catalogue ni dans les devis émis, dans cette unité." },
@@ -77,22 +77,22 @@ function sourceText(proposal: PriceProposalView, money: Money) {
   if (proposal.source === "previous_estimate" && proposal.origin_estimate) {
     const origin = proposal.origin_estimate;
     return `Devis ${STATUS_LABEL[origin.status] ?? origin.status} « ${origin.project_name} » v${origin.version_number}` +
-      `${date ? ` du ${date}` : ""} — ligne « ${proposal.designation} »` +
+      `${date ? ` du ${date}` : ""} - ligne « ${proposal.designation} »` +
       `${origin.sold_pu_ht_cents !== null ? `, vendue ${money(origin.sold_pu_ht_cents)} HT/u` : ""}`;
   }
   const article = `article « ${proposal.designation} »${proposal.product_reference ? ` (réf. ${proposal.product_reference})` : ""}`;
   if (proposal.source === "supplier_offer") {
     return `Offre ${proposal.supplier_name ?? "fournisseur"}${proposal.supplier_reference ? ` réf. ${proposal.supplier_reference}` : ""}` +
-      `${date ? ` du ${date}` : ""} — ${article}`;
+      `${date ? ` du ${date}` : ""} - ${article}`;
   }
-  return `Prix de référence du catalogue${date ? ` du ${date}` : ""} — ${article}`;
+  return `Prix de référence du catalogue${date ? ` du ${date}` : ""} - ${article}`;
 }
 
 function optionLabel(proposal: PriceProposalView, money: Money) {
   const source = proposal.source === "previous_estimate" ? `Devis « ${proposal.origin_estimate?.project_name ?? ""} »`
     : proposal.source === "supplier_offer" ? `Offre ${proposal.supplier_name ?? ""}` : "Prix catalogue";
   const scope = proposal.explicit_choice_required ? SUPPLY_ONLY_WARNING : SCOPE_LABEL[proposal.scope];
-  return `${money(proposal.pu_ht_cents)} HT/u · ${source} · ${scope} · confiance ${CONFIDENCE_LABEL[proposal.confidence].toLowerCase()}`;
+  return `${money(proposal.pu_ht_cents)} HT/u - ${source} - ${scope} - confiance ${CONFIDENCE_LABEL[proposal.confidence].toLowerCase()}`;
 }
 
 function groupOf(line: PriceProposalPreviewLine): Group {
@@ -206,7 +206,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
       await navigator.clipboard.writeText(consultationTsv(consultation));
       setCopyStatus(`${plural(consultation.length, "article copié", "articles copiés")} : collez-les dans un tableur ou un courriel.`);
     } catch {
-      setCopyStatus("La copie a été refusée par le navigateur. Utilisez l’export CSV.");
+      setCopyStatus("La copie a été refusée par le navigateur. Utilisez l'export CSV.");
     }
   }
 
@@ -227,7 +227,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
       await onConfirm({ ...request, operation_key: operationRef.current.key });
       onClose();
     } catch (error) {
-      setSubmitError(userErrorMessage(error, "Impossible d’appliquer les prix."));
+      setSubmitError(userErrorMessage(error, "Impossible d'appliquer les prix."));
     } finally {
       setIsSubmitting(false);
     }
@@ -243,7 +243,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
         <DialogHeader>
           <DialogTitle>Proposer les prix</DialogTitle>
           <DialogDescription>
-            Prix cherchés au catalogue et dans les devis émis. Une ligne déjà chiffrée n’est jamais modifiée.
+            Prix cherchés au catalogue et dans les devis émis. Une ligne déjà chiffrée n&apos;est jamais modifiée.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="max-h-[70vh] overflow-y-auto">
@@ -258,14 +258,14 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                 <>
                   <div className="grid gap-1">
                     <p data-testid="price-proposal-summary" className="text-sm font-medium text-foreground">
-                      {plural(preview.searched_line_count, "ligne sans prix", "lignes sans prix")} ·{" "}
-                      {proposedCount} avec un prix proposé · {preview.searched_line_count - proposedCount} sans prix comparable
+                      {plural(preview.searched_line_count, "ligne sans prix", "lignes sans prix")} -{" "}
+                      {proposedCount} avec un prix proposé - {preview.searched_line_count - proposedCount} sans prix comparable
                     </p>
                     <p className="text-xs text-foreground-secondary">
                       Sources : catalogue ({plural(preview.sources.catalogue_searches, "recherche")}
                       {preview.sources.catalogue_failures > 0
                         ? `, dont ${preview.sources.catalogue_failures} indisponible${preview.sources.catalogue_failures > 1 ? "s" : ""}`
-                        : ""}) ·{" "}
+                        : ""}) -{" "}
                       {preview.sources.previous_estimates.length > 0
                         ? `devis émis : ${preview.sources.previous_estimates
                           .map((source) => `${source.project_name} v${source.version_number}`).join(", ")}`
@@ -300,7 +300,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                       </div>
                       <Disclosure label="Lignes concernées" count={preview.lines.length}>
                         <ul className="max-h-44 overflow-y-auto text-sm">{preview.lines.map((line) => (
-                          <li key={line.line_id}>{line.title} · {line.quantity ?? "—"} {line.unit_code}</li>
+                          <li key={line.line_id}>{line.title} - {line.quantity ?? "-"} {line.unit_code}</li>
                         ))}</ul>
                       </Disclosure>
                     </section>
@@ -310,7 +310,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                     <h3 id="price-proposal-impact-title" className="text-sm font-medium text-foreground">Impact sur le total HT</h3>
                     <p data-testid="price-proposal-impact" className="mt-1 text-sm text-foreground">
                       {plural(selections.length, "prix coché", "prix cochés")} : {impactCents >= 0 ? "+" : "−"}
-                      {money(Math.abs(impactCents))} HT · total HT actuel {money(preview.version.total_ht_cents)}, soit environ{" "}
+                      {money(Math.abs(impactCents))} HT - total HT actuel {money(preview.version.total_ht_cents)}, soit environ{" "}
                       {money(preview.version.total_ht_cents + impactCents)} HT
                     </p>
                     <p className="mt-1 text-xs text-foreground-secondary">
@@ -403,7 +403,7 @@ function ProposalRow({ line, row, disabled, money, onChange }: {
     line.unit_code ?? "Sans unité",
     line.quantity !== null ? `Q ${QUANTITY_FORMAT.format(line.quantity)}` : null,
     line.section_path.length > 0 ? line.section_path.join(" › ") : null,
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" - ");
   return (
     <li data-testid="price-proposal-row" data-line-id={line.line_id} className="rounded-control border border-border p-4">
       <div className="flex items-start gap-4">
@@ -438,9 +438,9 @@ function ProposalRow({ line, row, disabled, money, onChange }: {
             <>
               <p data-testid="price-proposal-price" className="text-sm text-foreground">
                 PU proposé <strong>{money(proposal.pu_ht_cents)} HT</strong>
-                {line.unit_code ? ` /${line.unit_code}` : ""} · ligne {money(proposal.line_gross_ht_cents)} HT
-                {proposal.supply_cost_cents !== null ? ` · coût fourniture ${money(proposal.supply_cost_cents)}` : ""}
-                {proposal.hours_per_unit ? ` · ${hours.format(proposal.hours_per_unit)} h/u` : ""}
+                {line.unit_code ? ` /${line.unit_code}` : ""} - ligne {money(proposal.line_gross_ht_cents)} HT
+                {proposal.supply_cost_cents !== null ? ` - coût fourniture ${money(proposal.supply_cost_cents)}` : ""}
+                {proposal.hours_per_unit ? ` - ${hours.format(proposal.hours_per_unit)} h/u` : ""}
               </p>
               <p className="text-xs text-foreground-secondary">{sourceText(proposal, money)}</p>
               {proposal.explicit_choice_required ? (

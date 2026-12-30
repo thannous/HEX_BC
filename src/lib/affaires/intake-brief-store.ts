@@ -1,3 +1,4 @@
+import { BRIEF_POINT_MAX_LENGTH } from "./brief-limits";
 import { hasEditedSummary, studyObjectOverride } from "./brief-context";
 import { briefLotLabels, remapLotSources } from "./brief-lots";
 import { restoreBriefEdits } from "./intake-brief-edits";
@@ -152,14 +153,14 @@ export function normalizeAffaireBriefRow(row: unknown): AffaireBriefRow | null {
     status: status.data,
     summary: row.summary.trim(),
     project_object: row.project_object.trim(),
-    scope: normalizeJsonTextArray(row.scope, 12, 280),
+    scope: normalizeJsonTextArray(row.scope, 12, BRIEF_POINT_MAX_LENGTH),
     // Keep historical indexes until the source links can be reindexed together.
     lots: readJsonTextArray(row.lots).slice(0, 20),
     // Keep distinct documents with identical names in their original positions.
     received_pieces: readJsonTextArray(row.received_pieces).map((text) => text.trim().slice(0, 255).trim()).filter(Boolean),
-    assumptions: normalizeJsonTextArray(row.assumptions, 12, 280),
-    vigilance_points: normalizeJsonTextArray(row.vigilance_points, 12, 280),
-    missing_elements: normalizeJsonTextArray(row.missing_elements, 12, 280),
+    assumptions: normalizeJsonTextArray(row.assumptions, 12, BRIEF_POINT_MAX_LENGTH),
+    vigilance_points: normalizeJsonTextArray(row.vigilance_points, 12, BRIEF_POINT_MAX_LENGTH),
+    missing_elements: normalizeJsonTextArray(row.missing_elements, 12, BRIEF_POINT_MAX_LENGTH),
     generation_metadata: isRecord(row.generation_metadata)
       ? row.generation_metadata
       : {},

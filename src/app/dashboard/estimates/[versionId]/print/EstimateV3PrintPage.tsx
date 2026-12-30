@@ -171,7 +171,7 @@ export async function EstimateV3PrintPage({
   if (!draft && !issuedCopy) {
     return (
       <Alert variant="warning" className="mx-auto my-8 max-w-5xl">
-        <AlertTitle>Copie émise non vérifiable : le document client n’est pas imprimé.</AlertTitle>
+        <AlertTitle>Copie émise non vérifiable : le document client n&apos;est pas imprimé.</AlertTitle>
       </Alert>
     );
   }
@@ -204,7 +204,7 @@ export async function EstimateV3PrintPage({
           description={
             <>
               Configuration : {describeEstimatePdfLayout(layout)}
-              {version.status === "draft" && version.project_id && <>{" · "}<OfferReferencesLink projectId={version.project_id}
+              {version.status === "draft" && version.project_id && <>{" - "}<OfferReferencesLink projectId={version.project_id}
                 versionId={versionId} number={version.version_number} /></>}
             </>
           }

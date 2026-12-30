@@ -112,7 +112,7 @@ export function EstimateBulkSelectionBar({
             buttonVariants({ variant: "outline", size: "md" }),
             "cursor-pointer list-none [&::-webkit-details-marker]:hidden",
           )}
-          title="Modifier la majoration, la catégorie ou le rôle de main-d’œuvre."
+          title="Modifier la majoration, la catégorie ou le rôle de main-d'œuvre."
         >
           Modifier les attributs
         </summary>
@@ -214,7 +214,7 @@ export function EstimateBulkSelectionBar({
               className="text-xs font-medium text-foreground-secondary"
               htmlFor="estimate-bulk-labor-role"
             >
-              Rôle de main-d’œuvre
+              Rôle de main-d&apos;œuvre
             </label>
             <div className="mt-1 flex gap-2">
               <NativeSelect
@@ -245,7 +245,7 @@ export function EstimateBulkSelectionBar({
                 size="md"
                 onClick={() => void onApplyBulkLaborRole()}
                 disabled={meta.isReadOnly}
-                aria-label="Appliquer le rôle de main-d’œuvre"
+                aria-label="Appliquer le rôle de main-d'œuvre"
                 data-testid="estimate-editor-bulk-labor-role-apply-button"
               >
                 Appliquer

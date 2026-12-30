@@ -10,7 +10,7 @@ import type { Result } from "./useBeforeSendReview";
 
 const labels = {
   quantified: "Quantifiées sans prix", estimated: "Écarts chiffrés", unknown: "Autres impacts inconnus",
-  zero: "Sans prix à quantité nulle", information: "Informations", overview: "Vue d’ensemble",
+  zero: "Sans prix à quantité nulle", information: "Informations", overview: "Vue d'ensemble",
 } as const;
 const priorities = ["quantified", "estimated", "unknown", "zero"] as const;
 
@@ -26,14 +26,14 @@ function DpgfChoice({ dpgf, disabled, annotated, choose }: {
       <label className="grid min-w-0 flex-1 basis-64 gap-1 font-medium">
         DPGF contractuelle de référence
         <NativeSelect value={id} disabled={disabled} onChange={event => setId(event.target.value)}>
-          {!dpgf.selected && <option value="">Choisir parmi les pièces et imports de l’affaire</option>}
+          {!dpgf.selected && <option value="">Choisir parmi les pièces et imports de l&apos;affaire</option>}
           {dpgf.options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
         </NativeSelect>
       </label>
       <Button type="button" disabled={!pending || disabled} onClick={() => choose(id)}>Comparer cette DPGF</Button>
     </div>
     {status}
-    {pending && annotated && <p className="text-warning">Changer de pièce relance ses contrôles. Copiez d’abord vos décisions.</p>}
+    {pending && annotated && <p className="text-warning">Changer de pièce relance ses contrôles. Copiez d&apos;abord vos décisions.</p>}
   </div>;
 }
 
@@ -56,7 +56,7 @@ export function BeforeSendSummary({ result, money, disabled, choose, show }: {
   const { excluded = [], unread = [], dpgf } = details ?? {};
   return <section className="grid min-w-0 shrink-0 gap-2 rounded-control bg-surface-subtle p-2 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-      {!details?.study && <h3 className="font-semibold">Version {bilan.numero} · {money(bilan.montantHtCentimes)} HT</h3>}
+      {!details?.study && <h3 className="font-semibold">Version {bilan.numero} - {money(bilan.montantHtCentimes)} HT</h3>}
       <span className="text-xs text-muted-foreground">Enregistrée le {new Date(report.revision).toLocaleString("fr-FR")}</span>
       <Badge variant={bilan.alertes ? "danger" : "neutral"}>{bilan.alertes} alerte{bilan.alertes > 1 ? "s" : ""}</Badge>
       <Badge variant={bilan.aVerifier ? "warning" : "neutral"}>{bilan.aVerifier} à vérifier</Badge>
@@ -74,7 +74,7 @@ export function BeforeSendSummary({ result, money, disabled, choose, show }: {
         </Button>)}
       </div>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
-        {details.largest != null && <span className="font-semibold">Plus grand écart estimé · {money(details.largest)} HT</span>}
+        {details.largest != null && <span className="font-semibold">Plus grand écart estimé - {money(details.largest)} HT</span>}
         <span>{details.pairs ? details.pairs + (details.pairs === 1 ? " paire de DN comparée" : " paires de DN comparées")
           : "Aucune paire de DN comparable"}</span>
         <span className="text-muted-foreground">Les écarts peuvent se recouper. Ne les additionnez pas.</span>
@@ -95,12 +95,12 @@ export function BeforeSendSummary({ result, money, disabled, choose, show }: {
     </Disclosure>}
     {details && <div className="flex flex-wrap items-center gap-x-4 text-xs">
       <Button type="button" variant="link" size="xs" disabled={disabled || !details.groups.overview.count}
-        aria-pressed={group === "overview"} onClick={() => show("overview")}>Vue d’ensemble</Button>
+        aria-pressed={group === "overview"} onClick={() => show("overview")}>Vue d&apos;ensemble</Button>
       <Button type="button" variant="link" size="xs" disabled={disabled || !bilan.informations}
         aria-pressed={group === "information"} onClick={() => show("information")}>
         {bilan.informations} information{bilan.informations > 1 ? "s" : ""}
       </Button>
-      {group !== "overview" && <span role="status" className="font-semibold">Filtre actif · {labels[group]}</span>}
+      {group !== "overview" && <span role="status" className="font-semibold">Filtre actif - {labels[group]}</span>}
     </div>}
   </section>;
 }

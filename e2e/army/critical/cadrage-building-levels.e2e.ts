@@ -80,7 +80,7 @@ armyTest("LVL01 the cadrage reads the building's levels, the member completes th
   await expect(section.getByText(/^5 feuilles lues, 5 avec une altitude\./)).toBeVisible({ timeout: 60_000 });
   const names = () => section.getByRole("textbox", /^Nom du niveau /);
   await expect(names()).toHaveCount(4);
-  await expect(section.getByText("Hauteur de SS1 à RDC : 2,80 m — natures différentes (fini au-dessus, brut au-dessous)", { exact: true })).toBeVisible();
+  await expect(section.getByText("Hauteur de SS1 à RDC : 2,80 m - natures différentes (fini au-dessus, brut au-dessous)", { exact: true })).toBeVisible();
   await expect(section.getByText("Hauteur de R+1 à R+7 : 18,60 m", { exact: true })).toBeVisible();
   const readScreenshot = await app.screenshot("LVL01-levels-read");
 

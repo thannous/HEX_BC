@@ -69,7 +69,7 @@ describe("TakeoffJobsTable", () => {
   // Fix round 1, point 3: a refusal carries the decision now in force; the row adopts it and the list is read again.
   it("adopts the decision a refusal carries and reads the list again", async () => {
     const before = response([job({ canResubmit: true, resume: { action: "retry_now", reason: "retry_available", availableAt: null } })]);
-    resubmitTakeoffJob.mockRejectedValue(new TakeoffApiError("Ce profil ne peut pas relancer l’analyse.", 403,
+    resubmitTakeoffJob.mockRejectedValue(new TakeoffApiError("Ce profil ne peut pas relancer l'analyse.", 403,
       { resume: { action: "none", reason: "read_only", available_at: null } }, "FORBIDDEN"));
     const { rerender } = renderTable(before);
 
@@ -86,7 +86,7 @@ describe("TakeoffJobsTable", () => {
     rerender(<TakeoffJobsTable projectId="project-1" data={after} onPageChange={vi.fn()} onPageSizeChange={vi.fn()} pageSize={10} />);
     expect(screen.queryByRole("button", { name: "Relancer" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Détails"));
-    expect(screen.getByText("Ce profil ne peut pas relancer l’analyse. Contactez un ingénieur ou un administrateur.")).toBeVisible();
+    expect(screen.getByText("Ce profil ne peut pas relancer l'analyse. Contactez un ingénieur ou un administrateur.")).toBeVisible();
   });
 
   it("reads the list again after a refusal without a decision", async () => {

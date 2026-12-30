@@ -235,7 +235,7 @@ export function useEstimateEditorAutoSave({
       return "Non enregistré";
     }
     if (autoSaveStatus === "pending" && hasPendingRecovery) {
-      return "Saisie récupérée · en attente";
+      return "Saisie récupérée - en attente";
     }
     return autoSaveStatus === rawAutoSaveStatus
       ? rawAutoSaveStatusLabel

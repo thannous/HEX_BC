@@ -5,6 +5,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
 
 import { localProfileRuntime } from "@/lib/ai/local-profile-root";
 import { isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
+import type { ApiKeyProvider } from "@/lib/ai/access/api-key-errors";
 import { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
 
 // The Mac's Keychain holds only a random encryption key under a separate service.
@@ -23,7 +24,8 @@ import { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
 
 export const PROFILE_KEY_SERVICE = "fr.mergeone.ai-profile-encryption";
 type SealedConnection = { connection_id: string; sealed?: string };
-export type SecretItem = { service: string; account: string };
+/** `provider`: whose key the item protects, OpenAI's when absent. The account name binds it too. */
+export type SecretItem = { service: string; account: string; provider?: ApiKeyProvider };
 
 export class SecretStoreError extends Error {
   constructor(readonly reason: "locked" | "unavailable" | "failed" | "mismatch") {
@@ -184,7 +186,7 @@ function encryptedProfile(protection: Protection): SecretStore {
       decipher.setAuthTag(bytes.subarray(12, 28));
       const plaintext = Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
       try {
-        const value = ApiKeySecret.fromStore(plaintext.toString("utf8"));
+        const value = ApiKeySecret.fromStore(plaintext.toString("utf8"), item.provider);
         if (!value) throw new SecretStoreError("mismatch");
         return value;
       } finally { plaintext.fill(0); }

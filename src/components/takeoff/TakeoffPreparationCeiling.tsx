@@ -10,10 +10,10 @@ import { euroInputFromCents } from "@/lib/money";
 import type { TakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
 
 /** A custom amount belongs only to this launch and this read of the payer's profile. */
-export function usePreparationCeiling(payment: TakeoffPaymentSettings, asPage: boolean, planSetId: string | null | undefined) {
+export function usePreparationCeiling(payment: TakeoffPaymentSettings, planSetId: string | null | undefined) {
   const { data, choice } = payment;
   const [edit, setEdit] = useState<{ data: typeof data; planSetId: typeof planSetId; text: string | null; confirmed: boolean }>();
-  const defaultCost = asPage && payment.value.source === "personal_api_key" && data ? choice?.expectedMaxCostCents : undefined;
+  const defaultCost = payment.value.source === "personal_api_key" && data ? choice?.expectedMaxCostCents : undefined;
   const current = edit && edit.data === data && edit.planSetId === planSetId ? edit : undefined;
   const defaultEuros = defaultCost ? euroCentsForUsd(defaultCost) : 0;
   const text = current?.text ?? euroInputFromCents(defaultEuros);
@@ -22,7 +22,7 @@ export function usePreparationCeiling(payment: TakeoffPaymentSettings, asPage: b
   const cost = !custom ? defaultCost : cents && usdCentsForEuros(cents);
   const maximum = data?.tenantMaxCostCents ?? defaultCost;
   const error = !defaultCost ? null : !cost ? "Saisissez un montant positif avec deux décimales au maximum."
-    : maximum && cost > maximum ? `La limite de l’entreprise est de ${formatUsdCeiling(maximum * NANO_USD_PER_CENT)}. Saisissez au maximum ${euroInputFromCents(euroCentsForUsd(maximum + 1) - 1)} €.` : null;
+    : maximum && cost > maximum ? `La limite de l'entreprise est de ${formatUsdCeiling(maximum * NANO_USD_PER_CENT)}. Saisissez au maximum ${euroInputFromCents(euroCentsForUsd(maximum + 1) - 1)} €.` : null;
   const launchChoice = useMemo(() => {
     if (!defaultCost || !custom) return choice;
     if (!choice || error || !cost || !cents) return undefined;

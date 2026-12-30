@@ -20,8 +20,8 @@ import { publishTemplates } from "./actions";
 
 const fields = {
   name: "Dénomination ou nom", form: "Forme juridique", capital: "Capital social (€)",
-  seat: "Siège social", siren: "SIREN", registry: "Ville du RCS", siret: "SIRET de l’établissement",
-  vat: "N° de TVA", address: "Adresse de l’établissement", phone: "Téléphone",
+  seat: "Siège social", siren: "SIREN", registry: "Ville du RCS", siret: "SIRET de l'établissement",
+  vat: "N° de TVA", address: "Adresse de l'établissement", phone: "Téléphone",
   additional: "Mention complémentaire",
 };
 const colorField = "h-9 cursor-pointer rounded-control border border-border bg-surface p-1 pointer-coarse:h-11";
@@ -49,7 +49,7 @@ async function logoData(file: File) {
 
 function Example({ bank, model, count }: { bank: OrderBank; model: Model; count: number }) {
   const items = Array.from({ length: count }, (_, i) => ({
-    key: String(i), designation: count === 1 ? "Remplacement du réseau en fonte, dépose et évacuation des canalisations existantes" : `Fourniture de chantier · article ${i + 1}`,
+    key: String(i), designation: count === 1 ? "Remplacement du réseau en fonte, dépose et évacuation des canalisations existantes" : `Fourniture de chantier - article ${i + 1}`,
     unit: count === 1 ? "ens" : "u", priceUnit: count === 1 ? "ens" : "u", quantity: 1, unitPriceHtCents: 15000, lineTotalHtCents: 15000, taxRateBp: 2000,
   }));
   return (
@@ -85,7 +85,7 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
   async function save() {
     const checked = bankSchema.safeParse(bank);
     if (!checked.success) {
-      setError("Renseignez le nom de l’entreprise, le nom et le message de chaque modèle.");
+      setError("Renseignez le nom de l'entreprise, le nom et le message de chaque modèle.");
       return;
     }
     setBusy(true);
@@ -95,7 +95,7 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
       if (result.revision == null) { setError(result.error); return; }
       setBank(checked.data);
       setRevision(result.revision);
-      setStatus("Modèles de l’entreprise enregistrés.");
+      setStatus("Modèles de l'entreprise enregistrés.");
     } catch { setError("Enregistrement impossible. Vérifiez votre connexion."); }
     finally { setBusy(false); }
   }
@@ -122,7 +122,7 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
               onClick={() => change({ preferred: selected })}>Définir par défaut</Button>
             <Button type="button" size="sm" variant="outline" disabled={bank.models.length >= 20} onClick={() => {
               const id = crypto.randomUUID();
-              change({ models: [...bank.models, { ...model, id, title: model.title.slice(0, 39) + " · copie" }] });
+              change({ models: [...bank.models, { ...model, id, title: model.title.slice(0, 39) + " - copie" }] });
               select(id);
             }}>Dupliquer</Button>
             </div>
@@ -150,7 +150,7 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
               <FieldLabel htmlFor="order-template-message">Confirmation de commande</FieldLabel>
               <Textarea id="order-template-message" rows={5} maxLength={240} value={model.message} onChange={e => update({ message: e.target.value })} />
             </Field>
-            <Disclosure id="identite" className="scroll-mt-24" contentClassName="grid gap-4" defaultOpen={showIdentity} label="Identité et logo de l’entreprise">
+            <Disclosure id="identite" className="scroll-mt-24" contentClassName="grid gap-4" defaultOpen={showIdentity} label="Identité et logo de l'entreprise">
               <p className="text-muted-foreground">Imprimées sur les nouveaux devis et bons de commande.</p>
               <Field>
                 <FieldLabel htmlFor="order-template-logo">Logo PNG ou JPEG (4 Mo maximum)</FieldLabel>
@@ -171,7 +171,7 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
                 </Field>
               ))}
             </Disclosure>
-            {!bank.company.siren && <p>Complétez les mentions légales de l’entreprise avant le premier envoi.</p>}
+            {!bank.company.siren && <p>Complétez les mentions légales de l&apos;entreprise avant le premier envoi.</p>}
           </fieldset>
         ) : <p className="text-muted-foreground">Modifiables par un administrateur.</p>}
       </div>
@@ -182,7 +182,7 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
               <option value="1">1 ligne</option><option value="10">10 lignes</option><option value="44">44 lignes</option>
             </NativeSelect>
           </label>
-          <Button type="button" variant="outline" onClick={() => window.print()}>Imprimer l’exemple</Button>
+          <Button type="button" variant="outline" onClick={() => window.print()}>Imprimer l&apos;exemple</Button>
         </div>
         <Example model={model} bank={bank} count={count} />
       </div>

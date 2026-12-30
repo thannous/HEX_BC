@@ -188,7 +188,7 @@ function ConfidenceState({ confidence, level }: { confidence: number | null; lev
   return <span className="review-state">
     <StateSign kind={CONFIDENCE_SIGN[level]} />
     {({ high: "Élevée", medium: "Moyenne", low: "Faible" } as const)[level]}
-    {confidence === null ? " · non évaluée" : ""}
+    {confidence === null ? " - non évaluée" : ""}
   </span>;
 }
 
@@ -203,7 +203,7 @@ function ClickableConfidenceBadge({
   level: QuantityConfidenceLevel;
   onClick?: () => void;
 }) {
-  const label = `Confiance ${{ high: "élevée", medium: "moyenne", low: "faible" }[level]}, ${hasEvidence ? "preuve disponible" : "aucune preuve"} — ouvrir la preuve`;
+  const label = `Confiance ${{ high: "élevée", medium: "moyenne", low: "faible" }[level]}, ${hasEvidence ? "preuve disponible" : "aucune preuve"} - ouvrir la preuve`;
 
   return (
     <button
@@ -262,7 +262,7 @@ function CategoryTag({ category }: { category: string | null }) {
   if (!category) {
     return (
       <span className="text-xs text-muted-foreground">
-        <span aria-hidden="true">—</span>
+        <span aria-hidden="true">-</span>
         <span className="sr-only">Sans catégorie</span>
       </span>
     );
@@ -283,7 +283,7 @@ function SourceReference({
   if (!sourceFileName && sourcePage === null) {
     return (
       <span className="text-xs text-muted-foreground">
-        <span aria-hidden="true">—</span>
+        <span aria-hidden="true">-</span>
         <span className="sr-only">{fileAbove ? "Page non localisée" : "Source non localisée"}</span>
       </span>
     );
@@ -321,10 +321,10 @@ function readSharedFacts(items: readonly ReviewItem[]): SharedFacts {
 function sharedFactsLine(shared: SharedFacts) {
   const facts: string[] = [];
   const page = shared.page === undefined || shared.page === null ? null : `p. ${shared.page}`;
-  if (shared.file) facts.push(`Source : ${shared.file}${page ? ` · ${page}` : ""}`);
+  if (shared.file) facts.push(`Source : ${shared.file}${page ? ` - ${page}` : ""}`);
   else if (shared.file === null && page) facts.push(`Source : ${page}`);
   if (shared.category) facts.push(`Catégorie : ${shared.category}`);
-  return facts.join(" · ");
+  return facts.join(" - ");
 }
 
 function SortableHeader({
@@ -780,12 +780,12 @@ export default function TakeoffReviewTable({
                         <span className="review-state">
                           <StateSign kind={inclusion} />
                           {arrival ? "À inclure" : isExcluded ? "Exclu" : "Inclus"}
-                          {item.is_verified ? <span>· Vérifié</span> : null}
+                          {item.is_verified ? <span>- Vérifié</span> : null}
                         </span>
                         {item._error ? (
                           <span className="review-state text-danger">
                             <StateSign kind="blocking" />
-                            Erreur d’enregistrement
+                            Erreur d&apos;enregistrement
                           </span>
                         ) : null}
                         {isExcluded && item.exclusion_reason ? (

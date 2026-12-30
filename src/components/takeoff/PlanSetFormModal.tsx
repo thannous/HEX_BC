@@ -81,7 +81,7 @@ export function PlanSetFormModal({
                 ref={nameInputRef}
                 id="plan-set-name"
                 type="text"
-                placeholder="Ex. : Plans architecte — Lot 01"
+                placeholder="Ex. : Plans architecte - Lot 01"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={255}

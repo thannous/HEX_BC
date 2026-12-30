@@ -147,7 +147,7 @@ armyTest("PU04 a converted offer is applied from the article sheet, the purchase
     await app.open(`/dashboard/estimates/${estimate.versionId}/edit`);
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     await screen.getByRole("button", `Plus d'actions pour ${lines.puSheet.title}`, { exact: true }).tap();
-    const associate = screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true });
+    const associate = screen.getByRole("menuitem", "Associer ou remplacer l'article", { exact: true });
     await expect(associate).toBeEnabled({ timeout: 30_000 });
     await associate.tap();
     await screen.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(products.p4.designation);
@@ -161,7 +161,7 @@ armyTest("PU04 a converted offer is applied from the article sheet, the purchase
     // Comparison panel on a line in metres: the converted price is labelled per metre.
     await browser.reload();
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
-    await screen.getByRole("button", `Changer d’offre pour ${lines.puUiConverted.title}`, { exact: true }).tap();
+    await screen.getByRole("button", `Changer d'offre pour ${lines.puUiConverted.title}`, { exact: true }).tap();
     const panel = screen.getByRole("dialog", "Comparer fournisseurs");
     await expect(panel.getByText("/ ml", { exact: false }).first()).toBeVisible({ timeout: 30_000 });
     await expect(panel.getByText("/ barre", { exact: false })).toHaveCount(0);

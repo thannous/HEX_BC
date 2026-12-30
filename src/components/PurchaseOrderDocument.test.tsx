@@ -73,10 +73,10 @@ const FROM_REQUEST: OrderItemData[] = [
     unitPriceHtCents: 420,
     lineTotalHtCents: 4200,
     origin: { href: "/dashboard/affaires/p-1/demandes-materiel/r-1", label: "Demande du 12/11, ligne 3" },
-    imputation: "Frais généraux · EPI",
+    imputation: "Frais généraux - EPI",
   }),
   item({ key: "shipping", designation: "Frais de port", quantity: 1, unit: null, priceUnit: null, unitPriceHtCents: 1500, lineTotalHtCents: 1500, lineKind: "shipping", imputation: "Affaire" }),
-  item({ key: "discount", designation: "Remise de fin d’année", quantity: 1, unit: null, priceUnit: null, unitPriceHtCents: 1000, lineTotalHtCents: -1000, lineKind: "discount", imputation: "Affaire" }),
+  item({ key: "discount", designation: "Remise de fin d'année", quantity: 1, unit: null, priceUnit: null, unitPriceHtCents: 1000, lineTotalHtCents: -1000, lineKind: "discount", imputation: "Affaire" }),
 ];
 
 function rowOf(designation: string): HTMLElement {
@@ -194,7 +194,7 @@ describe("purchase order document", () => {
     expect(within(shipping).getByText("Port")).toBeVisible();
     // One time its amount: price and total.
     expect(within(shipping).getAllByText(euros(1500))).toHaveLength(2);
-    const discount = rowOf("Remise de fin d’année");
+    const discount = rowOf("Remise de fin d'année");
     expect(within(discount).getByText("Remise")).toBeVisible();
     expect(within(discount).getAllByText(euros(-1000))).toHaveLength(2);
     expect(within(discount).queryByText(euros(1000))).not.toBeInTheDocument();
@@ -219,11 +219,11 @@ describe("purchase order document", () => {
     const gloves = rowOf("Gants de manutention");
     const link = within(gloves).getByRole("link", { name: "Demande du 12/11, ligne 3" });
     expect(link).toHaveAttribute("href", "/dashboard/affaires/p-1/demandes-materiel/r-1");
-    expect(within(gloves).getByText("Frais généraux · EPI")).toBeVisible();
+    expect(within(gloves).getByText("Frais généraux - EPI")).toBeVisible();
     expect(within(rowOf("Coude 90° inox 316L DN 50")).getByText("Affaire")).toBeVisible();
     // The browser's print of the detail page drops them: the supplier's copy says nothing of our imputation.
     expect(link.closest(".no-print")).not.toBeNull();
-    expect(within(gloves).getByText("Frais généraux · EPI").closest(".no-print")).not.toBeNull();
+    expect(within(gloves).getByText("Frais généraux - EPI").closest(".no-print")).not.toBeNull();
   });
 
   it("reads an existing order from an estimate exactly as before (6)", () => {

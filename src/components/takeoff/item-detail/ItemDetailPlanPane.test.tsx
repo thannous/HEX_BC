@@ -111,7 +111,7 @@ describe("the plan's frame mounted again under the same hook", () => {
     expect(atelierFrame?.owner).toBe(plan);
     const mark = { kind: "rectangle", label: "WC", box: { x0: 0.2, y0: 0.5, x1: 0.3, y1: 0.7 } } as const;
     act(() => { expect(planMark?.preview(mark)).toBe(true); });
-    const overlay = () => screen.getByRole("img", { name: "Repère temporaire · WC" });
+    const overlay = () => screen.getByRole("img", { name: "Repère temporaire - WC" });
     expect(overlay().parentElement).toBe(page().parentElement);
     const fitted = shownWidth();
     act(() => { expect(tools.read().atelierFrame?.move({ x: 25, y: 60, zoom: 3 })).toBe(true); });
@@ -213,12 +213,12 @@ describe("the plan's frame mounted again under the same hook", () => {
     const label = () => zoom.getByRole("button", { name: /Rétablir le zoom à 100 %$/ });
     const frame = screen.getByTestId("poste-detail-plan");
     expect(label()).toHaveTextContent(/^100 %$/);
-    expect(label()).toHaveAccessibleName("100 % · Rétablir le zoom à 100 %");
+    expect(label()).toHaveAccessibleName("100 % - Rétablir le zoom à 100 %");
 
     fireEvent.click(zoom.getByRole("button", { name: "Zoom avant" }));
     await settle();
     expect(label()).toHaveTextContent(/^125 %$/);
-    expect(label()).toHaveAccessibleName("125 % · Rétablir le zoom à 100 %");
+    expect(label()).toHaveAccessibleName("125 % - Rétablir le zoom à 100 %");
 
     fireEvent.wheel(frame, { ctrlKey: true, deltaY: -100, clientX: 400, clientY: 300 });
     await wheelRest();

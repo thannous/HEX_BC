@@ -35,7 +35,7 @@ export function ReviewTools({ projectId, versionId, token }: Omit<ReviewScope, "
         pending = true;
         try {
           const result = await readDraftReview({ projectId, versionId, token, query: parsed.data });
-          if (!current()) return { erreur: "Le devis n’est plus affiché." };
+          if (!current()) return { erreur: "Le devis n'est plus affiché." };
           if ("erreur" in result) return { erreur: result.erreur };
           if (!sameEstimateVersionToken(result.report.revision, token) || result.report.version !== versionId) return { erreur: "La version a changé." };
           return toolResult.parse(result.report);

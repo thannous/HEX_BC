@@ -46,7 +46,7 @@ export function ApprovalQueueStateActions({
         onStateChange?.(state);
         toast.success({ title: `Marqué comme « ${label} »` });
       } catch {
-        toast.error({ title: "Le triage n’a pas pu être enregistré.", description: "Réessayez dans un instant." });
+        toast.error({ title: "Le triage n'a pas pu être enregistré.", description: "Réessayez dans un instant." });
       }
     });
   };

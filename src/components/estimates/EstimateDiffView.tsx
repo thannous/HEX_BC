@@ -51,7 +51,7 @@ function formatFieldValue(
   currency: SupportedEstimateCurrency,
   unit?: string | null,
 ) {
-  if (value === null) return "—";
+  if (value === null) return "-";
   if (change.kind === "money") {
     if (typeof value !== "number") return value;
     return <span className={reading.money}>{formatCurrency(value, currency)}</span>;
@@ -88,7 +88,7 @@ function EntryHeader({ entry }: { entry: EstimateDiffEntry }) {
         {changeLabel(entry.changeType)}
       </Badge>
       <h3 className="min-w-0 text-sm font-medium break-words text-foreground">{entry.title}</h3>
-      <p className="typo-meta">{formatItemType(entry.entityType)} · {formatSectionPath(entry.sectionPath)}</p>
+      <p className="typo-meta">{formatItemType(entry.entityType)} - {formatSectionPath(entry.sectionPath)}</p>
     </header>
   );
 }
@@ -105,8 +105,8 @@ function formatSectionPath(sectionPath: string[]) {
 function renderSnapshotLine(entry: EstimateDiffEntry, currency: SupportedEstimateCurrency) {
   const item = entry.afterItem ?? entry.beforeItem;
   if (!item || item.item_type !== "line") return null;
-  const quantity = item.quantity === null ? "—" : formatNumericValue(item.quantity);
-  const money = (cents: number | null) => cents === null ? "—" : formatCurrency(cents, currency);
+  const quantity = item.quantity === null ? "-" : formatNumericValue(item.quantity);
+  const money = (cents: number | null) => cents === null ? "-" : formatCurrency(cents, currency);
   const unitPrice = item.pricing_status && item.pricing_status !== "priced"
     ? null
     : item.pu_ht_cents ?? item.unit_price_ht_cents;
@@ -124,7 +124,7 @@ function renderSnapshotLine(entry: EstimateDiffEntry, currency: SupportedEstimat
 const evidenceScope = { before: "Référence", after: "Version comparée", both: "Deux versions" } as const;
 const proofStatus = {
   available: "Comptage envoyé",
-  changed: "Repères corrigés après l’envoi",
+  changed: "Repères corrigés après l'envoi",
   unknown: "Révision des repères indisponible",
   unavailable: "Source du comptage envoyé indisponible",
 } as const;
@@ -138,8 +138,8 @@ function EquipmentPlanEvidence({ title, proofs }: { title: string; proofs?: Vari
         {proofs.map(({ key, href, fileName, page, state, scope }) => (
           <li key={key}>
             {href ? <Link href={href} prefetch={false} className="inline-block min-h-6 text-primary underline underline-offset-2">
-              {fileName} · p. {page} · {proofStatus[state]}<span className="sr-only"> pour {title}</span>
-            </Link> : <span>{fileName ?? "Plan"} · p. {page} · {proofStatus[state]}</span>}
+              {fileName} - p. {page} - {proofStatus[state]}<span className="sr-only"> pour {title}</span>
+            </Link> : <span>{fileName ?? "Plan"} - p. {page} - {proofStatus[state]}</span>}
             <span className="ml-2 text-xs text-muted-foreground">{evidenceScope[scope]}</span>
           </li>
         ))}
@@ -273,8 +273,8 @@ export function EstimateDiffView({
             compareVersionId={compareVersionId}
             currentVersionLabel={currentVersionLabel}
             compareVersionLabel={previousVersionLabel}
-            triggerLabel="Expliquer l’écart"
-            surfaceLabel="Explication de l’écart entre versions"
+            triggerLabel="Expliquer l'écart"
+            surfaceLabel="Explication de l'écart entre versions"
           /> : null}
         </>
       }

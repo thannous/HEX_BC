@@ -5,7 +5,7 @@ import { waitForHydration } from "../critical/hydration-support";
 
 /**
  * TI-768 : la fiche client d'une affaire, par l'écran « Vue d'ensemble → Modifier la fiche » : le champ « Client »
- * cherche les fiches de l'espace et crée celle d'un nom qu'aucune ne porte, « Destinataire de l’offre » choisit l'un de
+ * cherche les fiches de l'espace et crée celle d'un nom qu'aucune ne porte, « Destinataire de l'offre » choisit l'un de
  * ses interlocuteurs, « Fiche client » les ajoute ou les modifie, enregistrés aussitôt. Données fictives seulement.
  */
 type Ui = { app: App; screen: Screen; browser: Browser };
@@ -14,8 +14,8 @@ export type FicheContact = { lastName: string; firstName: string; jobTitle: stri
 
 /** « Prénom Nom » d'un interlocuteur, comme l'offre l'imprime. */
 export const contactName = (contact: FicheContact) => `${contact.firstName} ${contact.lastName}`;
-/** L'interlocuteur tel que la liste « Destinataire de l’offre » le propose. */
-export const contactLabel = (contact: FicheContact) => `${contactName(contact)} — ${contact.jobTitle}`;
+/** L'interlocuteur tel que la liste « Destinataire de l'offre » le propose. */
+export const contactLabel = (contact: FicheContact) => `${contactName(contact)}, ${contact.jobTitle.toLocaleLowerCase("fr")}`;
 /** Les lignes que le bloc « Client » du devis imprime sous le nom du client. */
 export const printedContact = (contact: FicheContact) =>
   [`À l'attention de ${contactName(contact)}`, contact.jobTitle, `Tél. ${contact.phone}`, contact.email];
@@ -36,12 +36,12 @@ export async function chooseFiche(ui: Ui, name: string, how: "create" | "existin
   await client.fill(name);
   await ui.screen.getByRole("option", how === "create" ? `Créer la fiche « ${name} »` : name, { exact: true }).click({ timeout: 30_000 });
   await expect(client).toHaveValue(name, { timeout: 30_000 });
-  await expect(ui.screen.getByRole("combobox", "Destinataire de l’offre", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(ui.screen.getByRole("combobox", "Destinataire de l'offre", { exact: true })).toBeVisible({ timeout: 30_000 });
 }
 
 /** Choisit l'interlocuteur du devis de l'affaire (« Aucun » pour aucun). */
 export async function chooseInterlocutor(ui: Ui, label: string) {
-  const select = ui.screen.getByRole("combobox", "Destinataire de l’offre", { exact: true });
+  const select = ui.screen.getByRole("combobox", "Destinataire de l'offre", { exact: true });
   await select.selectOption({ label });
 }
 
@@ -67,7 +67,7 @@ async function fillContact(form: Locator, contact: FicheContact) {
   await form.getByLabel("Fonction", { exact: true }).fill(contact.jobTitle);
   await form.getByLabel("Téléphone", { exact: true }).fill(contact.phone);
   await form.getByLabel("E-mail", { exact: true }).fill(contact.email);
-  await form.getByRole("button", "Enregistrer l’interlocuteur", { exact: true }).click();
+  await form.getByRole("button", "Enregistrer l'interlocuteur", { exact: true }).click();
 }
 
 /** Ajoute un interlocuteur à la fiche ouverte ; il est enregistré aussitôt. */
@@ -81,7 +81,7 @@ export async function addInterlocutor(dialog: Locator, contact: FicheContact) {
 export async function editInterlocutor(dialog: Locator, before: FicheContact, after: FicheContact) {
   await dialog.getByRole("button", `Modifier ${contactName(before)}`, { exact: true }).click();
   await fillContact(dialog.getByRole("form", `Modifier ${contactName(before)}`, { exact: true }), after);
-  await expect(dialog.getByText(`${after.phone} · ${after.email}`, { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByText(`${after.phone} ou ${after.email}`, { exact: true })).toBeVisible({ timeout: 30_000 });
 }
 
 /** Renomme la fiche ouverte. */

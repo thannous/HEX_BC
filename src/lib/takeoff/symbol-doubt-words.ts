@@ -5,9 +5,9 @@ import type { SymbolDoubt } from "./bench/count-pins/symbol-doubts";
  * identiques » announces of a doubtful copy, what the search across sheets says of a candidate in its review.
  */
 export const SYMBOL_DOUBT_WORDS: Record<SymbolDoubt, string> = {
-  pen: "trait d’une autre couleur",
+  pen: "trait d'une autre couleur",
   size: "autre taille",
-  fill: "rempli au lieu de creux, ou l’inverse",
+  fill: "rempli au lieu de creux, ou l'inverse",
   notext: "sans le texte du symbole",
   text: "texte ou marque en plus",
   stroke: "hachures ou trait fragmenté",
@@ -28,5 +28,5 @@ export function symbolDoubtSummary(page: { doubtful: number; unpresented?: numbe
     page.doubtful ? count(page.doubtful, "copie douteuse à vérifier", "copies douteuses à vérifier") : "",
     page.unpresented ? count(page.unpresented, "autre douteuse non présentée", "autres douteuses non présentées") : "",
     page.setAside ? count(page.setAside, "écartée : texte différent", "écartées : texte différent") : "",
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" - ");
 }

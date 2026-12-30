@@ -141,8 +141,8 @@ describe("LabVectorsScreen", () => {
     });
     render(<LabVectorsScreen />);
     fireEvent.click(await screen.findByRole("button", { name: /Verticales à vérifier/ }));
-    expect(screen.getByText(/SS1 · niveau brut à 40,12 m NVP/)).toBeVisible();
-    expect(screen.getByText(/Arrivée du haut · EF DN 22 à proximité/)).toBeVisible();
+    expect(screen.getByText(/SS1 - niveau brut à 40,12 m NVP/)).toBeVisible();
+    expect(screen.getByText(/Arrivée du haut - EF DN 22 à proximité/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Traits parallèles à vérifier/ }));
     expect(screen.getByText(/Dont 1 paire reliée/)).toBeVisible();
     expect(screen.getByRole("list", { name: "Longueurs mesurées" })).toHaveTextContent("EF 5,00 m");
@@ -157,7 +157,7 @@ describe("LabVectorsScreen", () => {
     });
     render(<LabVectorsScreen />);
     fireEvent.click(await screen.findByRole("button", { name: /Verticales à vérifier/ }));
-    expect(screen.getByText(/SS1 · niveau brut à 40,12 m NVP/)).toBeVisible();
+    expect(screen.getByText(/SS1 - niveau brut à 40,12 m NVP/)).toBeVisible();
     expect(screen.getByText(/Sens des flèches non confirmé/)).toBeVisible();
     expect(screen.getByText(/Seuls les tracés superposés/)).toBeVisible();
   });

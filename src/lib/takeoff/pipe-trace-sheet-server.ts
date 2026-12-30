@@ -4,20 +4,21 @@ import type { PipeTraceSheet } from "@/lib/takeoff/pipe-trace-contracts";
 import { pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { PIPE_TRACE_SCOPE_READING_VERSION } from "@/lib/takeoff/vectors/pipe-trace";
-import { UNRESOLVED_EXTENT } from "@/lib/takeoff/vectors/items";
+import { EXTENTS_TO_CHECK } from "@/lib/takeoff/vectors/items";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 
-export function pipeTraceExcluded(designation: string | null, exclusionReason: string | null, geometry: unknown) {
-  const stored = geometry as { kind?: string; groups?: string[] } | null;
+/** `included`: what a card proposes is a pipe like the others once a person includes it, and only then, whatever its name says. */
+export function pipeTraceExcluded(designation: string | null, exclusionReason: string | null, geometry: unknown, included = false) {
+  const stored = geometry as { kind?: string; groups?: string[]; proposed?: true } | null;
   if (stored?.kind !== "network") return false;
   const namedOutside = (value: string) =>
     /\b(?:hors perimetre|existant(?:e|es|s)? (?:a conserver|conserve(?:e|es|s)?))\b/u.test(
       value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[_-]/g, " "),
     );
   return Boolean(
-    designation?.includes(UNRESOLVED_EXTENT) ||
+    (stored.proposed ? !included : EXTENTS_TO_CHECK.some((words) => designation?.includes(words))) ||
     namedOutside(designation ?? "") ||
     namedOutside(exclusionReason ?? "") ||
     (stored.groups?.length && stored.groups.every(namedOutside)),

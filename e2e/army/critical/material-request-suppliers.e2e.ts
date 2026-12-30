@@ -91,7 +91,7 @@ armyTest(
     // The elbow's supplier, its reference there without a price, and its exception: from the article form.
     const sku = `${army.runPrefix}-CB-9050`;
     await browser.goto(`/dashboard/products?product_id=${elbow}`, { waitUntil: "domcontentloaded" });
-    await expect(screen.getByRole("heading", "Fournisseurs de l’article", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(screen.getByRole("heading", "Fournisseurs de l'article", { exact: true })).toBeVisible({ timeout: 60_000 });
     await screen.getByRole("button", "Ajouter un fournisseur", { exact: true }).tap();
     await screen.getByLabel("Fournisseur à ajouter", { exact: true }).selectOption({ value: beta });
     await screen.getByLabel("Référence chez ce fournisseur", { exact: true }).fill(sku);
@@ -144,15 +144,15 @@ armyTest(
 
     // The screen says why, and one gesture retains them all; the validated line stays validated.
     await browser.goto(`/dashboard/affaires/${ids.projectId}/demandes-materiel/${requestId}`, { waitUntil: "domcontentloaded" });
-    await expect(screen.getByText(`${betaName} · exception de l’article`, { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(screen.getByText(`${betaName} - exception de l'article`, { exact: true })).toBeVisible({ timeout: 60_000 });
     // The article's reference at the supplier is read once the line is unfolded; the line stays unfolded below.
     await screen.getByRole("button", "Détails de la ligne 1", { exact: true }).tap();
     await expect(screen.getByText(`Réf. fournisseur : ${sku}`, { exact: true })).toBeVisible();
     // Among drafts, a validated line's details open on request only (TI-690): the third line's proposal is read there.
     await screen.getByRole("button", "Afficher les détails de la ligne 3", { exact: true }).tap();
     await expect(screen.getByRole("complementary", "Détails de la ligne 3", { exact: true })
-      .getByText(`${gammaName} · fournisseur de la famille ${typeName}`, { exact: true })).toBeVisible();
-    await expect(screen.getByText(`${gammaName} · fournisseur de la famille ${typeName}`, { exact: true })).toHaveCount(2);
+      .getByText(`${gammaName} - fournisseur de la famille ${typeName}`, { exact: true })).toBeVisible();
+    await expect(screen.getByText(`${gammaName} - fournisseur de la famille ${typeName}`, { exact: true })).toHaveCount(2);
     await screen.getByRole("button", "Retenir les fournisseurs proposés (3)", { exact: true }).tap();
     await expect(screen.getByText("3 fournisseurs retenus.", { exact: true })).toBeVisible({ timeout: 30_000 });
     const retained = await read();
@@ -189,7 +189,7 @@ armyTest(
     await expect(namedLink).toBeVisible({ timeout: 60_000 });
     await namedLink.tap();
     // Named on the sheet, not confirmed yet: the screen says so.
-    await expect(screen.getByText(`${alphaName} · nommé par le technicien, à confirmer`, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(screen.getByText(`${alphaName} - nommé par le technicien, à confirmer`, { exact: true })).toBeVisible({ timeout: 30_000 });
     const namedLine = namedLines.body.data.lines[0].id;
     const namedProposal = async () => {
       const response = await apiRequest<Envelope<Proposals>>(browser, "GET", `${base}/${namedId}/supplier-proposals`);

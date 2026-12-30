@@ -55,7 +55,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
       : fact.kind === "register" ? { ...base, kind: "register", registerEntryId: fact.registerEntryId }
       : { ...base, kind: "component", itemId: fact.itemId, applicationId: fact.applicationId, snapshotId: fact.snapshotId, componentId: fact.componentId };
     const identity = (entry: CoverageLink) => entry.kind === "line" ? `line:${entry.itemId}` : entry.kind === "register" ? `register:${entry.registerEntryId}` : `component:${entry.itemId}:${entry.applicationId}:${entry.snapshotId}:${entry.componentId}`;
-    if (form.links.some((entry) => identity(entry) === identity(link))) { setError("Cette cible est déjà liée à l’exigence."); return; }
+    if (form.links.some((entry) => identity(entry) === identity(link))) { setError("Cette cible est déjà liée à l'exigence."); return; }
     if (form.links.length >= 100) { setError("Une exigence peut conserver au plus 100 liens."); return; }
     setNewFacts((previous) => ({ ...previous, [id]: fact }));
     change({ ...form, links: [...form.links, link] });
@@ -64,7 +64,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
   function save() {
     const payload = coverageRequirementPayloadSchema.safeParse({ ...form, prescription: form.prescription.trim(), expectedService: form.expectedService.trim(), completenessReason: form.completenessReason?.trim() || null,
       citations: form.citations.map((citation) => ({ ...citation, excerpt: citation.excerpt.trim(), folio: citation.folio?.trim() || null })), links: form.links.map((link) => ({ ...link, justification: link.justification.trim() })) });
-    if (!payload.success) { setError(payload.error.issues[0]?.message ?? "Vérifiez les champs de l’exigence."); return; }
+    if (!payload.success) { setError(payload.error.issues[0]?.message ?? "Vérifiez les champs de l'exigence."); return; }
     onSave(payload.data);
   }
   return <div className="space-y-4">
@@ -76,7 +76,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
       <label className="block space-y-1 text-sm"><span>Périmètre</span><NativeSelect value={form.scope.mode} onChange={(event) => {
         const mode = event.target.value as typeof form.scope.mode;
         change({ ...form, scope: { ...form.scope, mode, ...(mode === "specified" ? {} : { zoneId: null, networkId: null }) } });
-      }}><option value="unspecified">Non précisé</option><option value="specified">Zones et réseaux précisés</option><option value="whole_project">Ensemble de l’affaire</option></NativeSelect></label>
+      }}><option value="unspecified">Non précisé</option><option value="specified">Zones et réseaux précisés</option><option value="whole_project">Ensemble de l&apos;affaire</option></NativeSelect></label>
       {form.scope.mode === "specified" ? <div className="grid gap-4 sm:grid-cols-2">{(["zone", "network"] as const).map((kind) => <label key={kind} className="space-y-1 text-sm"><span>{kind === "zone" ? "Zone" : "Réseau"}</span>
         <NativeSelect value={(kind === "zone" ? form.scope.zoneId : form.scope.networkId) ?? ""} onChange={(event) => change({ ...form, scope: { ...form.scope, [kind === "zone" ? "zoneId" : "networkId"]: event.target.value || null } })}>
           <option value="">Non précisé</option>{dimensions.filter((dimension) => dimension.kind === kind).map((dimension) => <option key={dimension.id} value={dimension.id} disabled={dimension.archived}>{dimension.label}{dimension.archived ? " (archivé)" : ""}</option>)}
@@ -88,7 +88,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
       </div>
     </fieldset>
 
-    <section aria-label="Citations de l’exigence" className="space-y-4">
+    <section aria-label="Citations de l'exigence" className="space-y-4">
       <h3 className="font-semibold">Citations</h3>
       <p className="text-sm text-muted-foreground">Page physique : la première porte le numéro 1.</p>
       {form.citations.map((citation, index) => {
@@ -110,7 +110,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
 
     <section aria-label="Liens de couverture" className="space-y-4">
       <h3 className="font-semibold">Liens de couverture</h3>
-      <p className="text-sm text-muted-foreground">Un lien n’ajoute ni quantité ni coût au devis.</p>
+      <p className="text-sm text-muted-foreground">Un lien n&apos;ajoute ni quantité ni coût au devis.</p>
       {form.links.map((link) => {
         const target = value?.targets.find((entry) => entry.linkId === link.id);
         const fact = newFacts[link.id] ?? target?.fact;
@@ -139,6 +139,6 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
       {form.completeness === "complete" ? <label className="block space-y-1 text-sm"><span>Motif de complétude</span><Textarea value={form.completenessReason ?? ""} maxLength={1000} onChange={(event) => change({ ...form, completenessReason: event.target.value || null })} /></label> : <p className="text-sm">Prestation partielle : ni « Chiffré » ni « Inclus ailleurs » possible.</p>}
     </fieldset>
     <Button type="button" disabled={disabled || (!dirty && value !== null)} onClick={save}>Enregistrer les modifications</Button>
-    {dirty ? <p className="text-sm text-warning" role="status">Enregistrez pour voir l’aperçu et vérifier les citations.</p> : null}
+    {dirty ? <p className="text-sm text-warning" role="status">Enregistrez pour voir l&apos;aperçu et vérifier les citations.</p> : null}
   </div>;
 }

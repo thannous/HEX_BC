@@ -37,7 +37,7 @@ describe("Tableau des postes", () => {
       await expect(row(20).getByText("Hypothèse", { exact: false, visible: true }).first()).toBeVisible();
       await expect(row(21)).toContainText("Incertain");
       await expect(row(22)).toContainText("Non trouvé");
-      await expect(row(22)).toContainText("—");
+      await expect(row(22)).toContainText("-");
 
       // A selection across two pages: three items that are not accepted in bulk and two measured ones.
       for (const index of [19, 20, 21, 22]) await tick(index);
@@ -73,7 +73,7 @@ describe("Tableau des postes", () => {
       await acceptElsewhere(owner, seeded.projectId, item(3));
       await screen.getByRole("button", "Accepter les mesurés sans anomalie (2)", { exact: true }).click();
       await screen.getByRole("button", "Accepter 2 postes", { exact: true }).click();
-      await expect(notice).toContainText(`Rien n’a été appliqué : ${label(3)} a changé depuis la sélection.`);
+      await expect(notice).toContainText(`Rien n'a été appliqué : ${label(3)} a changé depuis la sélection.`);
       const afterStale = await readOwnedDecisions(seeded.projectId);
       expect(afterStale.find(({ item_id }) => item_id === item(2))).toBeUndefined();
       expect(afterStale.find(({ item_id }) => item_id === item(3))).toMatchObject({ kind: "accepted" });

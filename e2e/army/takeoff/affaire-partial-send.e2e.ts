@@ -31,7 +31,7 @@ const SEND_DIALOG = "Envoyer le métré au devis";
 // The confirmation says what goes where: « Créer le devis et y envoyer 2 lignes », « Envoyer 1 ligne dans V1 ».
 const CREATE_AND_SEND = /^Créer le devis et y envoyer \d+ lignes?$/;
 const CONFIRM_SEND = /^Envoyer \d+ lignes? dans /;
-const LINES = "Lignes du devis après l’envoi";
+const LINES = "Lignes du devis après l'envoi";
 const VALVE = "Vanne d'arrêt DN20";
 const NETWORK = "Réseau EF";
 
@@ -41,7 +41,7 @@ async function includeReviewedReadings(ui: WorkerUi, projectId: string, jobId: s
   await ui.screen.getByRole("button", label, { exact: true }).click();
   const confirm = ui.screen.getByRole("dialog", label, { exact: true });
   await expect(confirm.getByRole("list", "Lignes concernées", { exact: true }).getByRole("listitem")).toHaveCount(count);
-  await confirm.getByRole("button", "Confirmer l’inclusion", { exact: true }).click();
+  await confirm.getByRole("button", "Confirmer l'inclusion", { exact: true }).click();
   await expect(confirm).toBeHidden();
 }
 
@@ -49,7 +49,7 @@ async function openSend(ui: WorkerUi, projectId: string, jobId: string) {
   await ui.app.open(takeoffReviewHref({ projectId, jobId }));
   await ui.screen.getByRole("button", SEND, { exact: true }).click();
   const dialog = ui.screen.getByRole("dialog", SEND_DIALOG, { exact: true });
-  await expect(dialog.getByRole("region", "Contenu de l’envoi", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("region", "Contenu de l'envoi", { exact: true })).toBeVisible({ timeout: 30_000 });
   return dialog;
 }
 
@@ -105,7 +105,7 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
       // A's preview while B is read: the plan sent, the plans not read yet, A's two lines; closed, it leaves nothing.
       await includeReviewedReadings(ui, dossier.projectId, jobA.id, 2);
       let dialog = await openSend(ui, dossier.projectId, jobA.id);
-      const scope = dialog.getByRole("region", "Contenu de l’envoi", { exact: true });
+      const scope = dialog.getByRole("region", "Contenu de l'envoi", { exact: true });
       await expect(scope.getByRole("heading", "Envoi du plan « plan-a.pdf »", { exact: true })).toBeVisible();
       const unread = scope.getByRole("list", "Plans non lus", { exact: true });
       await expect(unread.getByRole("listitem")).toHaveText(["« plan-b.pdf » : en lecture", "« plan-c.pdf » : en attente de lecture"]);
@@ -169,8 +169,8 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
       expect([patched.status, patched.body.ok]).toEqual([200, true]);
       await dialog.getByRole("button", CONFIRM_SEND).click();
       // The server's own preview at the confirmation already differs (its context names C's line set aside): refused at once.
-      await expect(dialog.getByText("Le métré, le devis ou un autre plan de l’affaire a changé depuis l’aperçu : vérifiez le nouvel aperçu "
-        + "puis confirmez. Rien n’a été écrit.", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(dialog.getByText("Le métré, le devis ou un autre plan de l'affaire a changé depuis l'aperçu : vérifiez le nouvel aperçu "
+        + "puis confirmez. Rien n'a été écrit.", { exact: true })).toBeVisible({ timeout: 30_000 });
       expect((await linesOf(versionId)).find((line) => line.title === VALVE)?.quantity).toBe(3);
       expect(await receiptContext(jobB.id)).toBeNull();
 
@@ -188,8 +188,8 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
           '${owner.userId}', now(), 1, 'value', 'R+1', '${owner.userId}', now(), 1, '${planB.id}', 'plan-b.pdf', '${owner.userId}',
           '${owner.userId}') returning 'located';`)).toContain("located");
       await dialog.getByRole("button", CONFIRM_SEND).click();
-      await expect(dialog.getByText("Le métré, le devis ou un autre plan de l’affaire a changé depuis l’aperçu : vérifiez le nouvel aperçu "
-        + "puis confirmez. Rien n’a été écrit.", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(dialog.getByText("Le métré, le devis ou un autre plan de l'affaire a changé depuis l'aperçu : vérifiez le nouvel aperçu "
+        + "puis confirmez. Rien n'a été écrit.", { exact: true })).toBeVisible({ timeout: 30_000 });
       expect((await linesOf(versionId)).find((line) => line.title === VALVE)?.quantity).toBe(3);
       await expect(dialog.getByText("Localisation du plan saisie par un opérateur : bâtiment A, niveau R+1. Une page sans niveau lu est "
         + "comparée sous ce niveau.", { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -218,9 +218,9 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
         item_id: faucet.id, updated_at: faucetNow.updated_at, fields: { is_excluded: false, exclusion_reason: null } }] });
       expect([restored.status, restored.body.ok]).toEqual([200, true]);
       await ui.app.open(takeoffReviewHref({ projectId: dossier.projectId, jobId: jobB.id, versionId }));
-      const changedSinceSend = ui.screen.getByRole("region", "Contexte modifié depuis l’envoi : à revoir", { exact: true });
+      const changedSinceSend = ui.screen.getByRole("region", "Contexte modifié depuis l'envoi : à revoir", { exact: true });
       await expect(changedSinceSend).toBeVisible({ timeout: 30_000 });
-      await expect(changedSinceSend.getByRole("list", "Changements depuis l’envoi", { exact: true }).getByRole("listitem"))
+      await expect(changedSinceSend.getByRole("list", "Changements depuis l'envoi", { exact: true }).getByRole("listitem"))
         .toHaveText(["les lignes de « plan-c.pdf », avec lesquelles ce plan a été comparé, ont changé"]);
       await expect(changedSinceSend.getByRole("list", "Lignes envoyées à revoir", { exact: true }).getByRole("listitem"))
         .toHaveText([`« ${VALVE} » (2 u)`]);

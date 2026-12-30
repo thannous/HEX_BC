@@ -24,7 +24,7 @@ export function ReasoningEffortSelect({ id, efforts, value, disabled, onChange, 
       <NativeSelect id={id} value={value ?? "auto"} disabled={disabled || (efforts.length === 0 && value === null)}
         onChange={(event) => onChange(efforts.find((effort) => effort === event.target.value) ?? null)}>
         <option value="auto">Automatique</option>
-        {value !== null && !efforts.includes(value) ? <option value={value} disabled>{CHATGPT_REASONING_EFFORT_LABELS[value]} · sélection actuelle</option> : null}
+        {value !== null && !efforts.includes(value) ? <option value={value} disabled>{CHATGPT_REASONING_EFFORT_LABELS[value]} - sélection actuelle</option> : null}
         {efforts.map((effort) => <option key={effort} value={effort}>{CHATGPT_REASONING_EFFORT_LABELS[effort]}</option>)}
       </NativeSelect>
     </div>

@@ -31,7 +31,7 @@ export type CadOriginalState =
 
 const READ_TIMEOUT_MS = 120_000;
 const PLOT_TIMEOUT_MS = 180_000;
-const UNREACHED = "Le dessin de ce DWG n’a pas pu être demandé au serveur.";
+const UNREACHED = "Le dessin de ce DWG n'a pas pu être demandé au serveur.";
 
 /** What a refusal says, or the sentence kept for one that says nothing. */
 async function refusalMessage(response: Response, fallback: string): Promise<string> {
@@ -138,7 +138,7 @@ export function useCadOriginal(source: CadOriginalSource | null) {
     void (async () => {
       if (typeof Worker === "undefined") return fail("Ce navigateur ne permet pas de lire les plans.");
       const response = await fetch(url, { cache: "no-store", signal: abort.signal });
-      if (!response.ok) return fail(await refusalMessage(response, "Impossible d’ouvrir ce document."));
+      if (!response.ok) return fail(await refusalMessage(response, "Impossible d'ouvrir ce document."));
       const model = depositSize !== undefined && /\.ifc$/i.test(fileName);
       const buffer = model
         ? await receiveModel(response, depositSize, (received) => {
@@ -199,7 +199,7 @@ export function useCadOriginal(source: CadOriginalSource | null) {
       }
       if (drawn === "closed" || !drawn.ok) return undrawn(cadReadMessage(drawn === "closed" ? "failed" : drawn.reason));
       if (drawn.type === "read") setState({ status: "ready", original: drawn.original, source: original.summary });
-    })().catch(() => fail("Impossible d’ouvrir ce document."));
+    })().catch(() => fail("Impossible d'ouvrir ce document."));
 
     return () => {
       abort.abort();

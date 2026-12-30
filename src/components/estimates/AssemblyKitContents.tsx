@@ -25,7 +25,7 @@ export function ComponentKind({ kit = false }: { kit?: boolean }) {
 
 export function LaborRate({ roles, id }: { roles: EstimateAssemblyLaborRole[]; id: string | null }) {
   const role = roles.find((item) => item.id === id);
-  if (!role) return id ? "Métier indisponible" : "—";
+  if (!role) return id ? "Métier indisponible" : "-";
   return <>{role.name}<span className="block text-xs">{formatHourlyRate(role.hourly_rate_cents)}</span></>;
 }
 
@@ -42,14 +42,14 @@ export function KitContents({ id, expanded = false, laborRoles }: {
       <div className="mt-2 grid gap-2 border-l border-info-border pl-4">
         {data.items.map(line => <div key={line.id} className="flex flex-wrap items-center gap-2">
           <AssemblyIllustration title={line.title} type={line.cost_type} className="size-7" />
-          <span className="grow">{line.default_quantity ?? "—"} {displayUnit(line.unit)} ×{" "}
+          <span className="grow">{line.default_quantity ?? "-"} {displayUnit(line.unit)} ×{" "}
             <ProductEditLink productId={line.product_id}>{line.title}</ProductEditLink>
           </span>
           {line.cost_type !== "labor" && <span className="text-info">
             {line.unit_cost_ht_cents ? formatEUR(line.unit_cost_ht_cents) + " / " + (line.unit || "u") :
               zeroLabel(line.source_metadata, "supply_reason", line.linked_article?.has_reference_price)}
             <span className="block">{isAutomaticAssemblyKfo(line.k_fo ?? 1, line.source_metadata, line.supply_type_id)
-              ? "K FO " + PRECISE_FORMAT.format(line.k_fo ?? 1) + " · automatique"
+              ? "K FO " + PRECISE_FORMAT.format(line.k_fo ?? 1) + " - automatique"
               : "K FO fixe " + PRECISE_FORMAT.format(line.k_fo ?? 1)}</span>
           </span>}
           {line.labor_role_id && <span><LaborRate roles={laborRoles} id={line.labor_role_id} /></span>}
@@ -68,7 +68,7 @@ export function KitContents({ id, expanded = false, laborRoles }: {
 
 function roundedTimeLabel(metadata: unknown, quantity: number | null) {
   const rate = quantity && quantity > 0 ? readLineHoursPerUnit(metadataRecord(metadata), quantity, 0) : null;
-  return rate ? rate.toLocaleString("fr-FR", { maximumFractionDigits: 4 }) + " h par unité · total arrondi" :
+  return rate ? rate.toLocaleString("fr-FR", { maximumFractionDigits: 4 }) + " h par unité - total arrondi" :
     zeroLabel(metadata, "labor_reason");
 }
 

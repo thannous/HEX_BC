@@ -55,7 +55,7 @@ export const ModelCheckLinks = memo(function ModelCheckLinks({ keys, levels, loc
       <section aria-labelledby="model-check-levels-title" className="space-y-2">
         <h4 id="model-check-levels-title" className="text-sm font-semibold">Niveaux</h4>
         {locations.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Aucune quantité retenue n’a de niveau : comparaison sous « Non localisé » ou tous niveaux confondus.</p>
+          <p className="text-sm text-muted-foreground">Aucune quantité retenue n&apos;a de niveau : comparaison sous « Non localisé » ou tous niveaux confondus.</p>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {locations.map(({ location, auto }) => (

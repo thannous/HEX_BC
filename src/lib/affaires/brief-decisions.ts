@@ -1,3 +1,4 @@
+import { BRIEF_POINT_MAX_LENGTH } from "./brief-limits.ts";
 import { z } from "zod";
 
 // This is the entire exchange between the register and the brief. Source facts
@@ -15,8 +16,8 @@ export type BriefDecision = z.infer<typeof briefDecisionSchema>;
 export const effectSchema = z.strictObject({
   id: z.string().uuid(),
   target: z.enum(["scope", "takeoff", "estimate", "submission", "record"]),
-  effect: z.string().trim().min(1).max(280),
-  conflict: z.string().trim().min(1).max(280).nullable(),
+  effect: z.string().trim().min(1).max(BRIEF_POINT_MAX_LENGTH),
+  conflict: z.string().trim().min(1).max(BRIEF_POINT_MAX_LENGTH).nullable(),
 });
 const reviewedItem = briefDecisionSchema.extend(effectSchema.shape);
 export const decisionReviewSchema = z.strictObject({

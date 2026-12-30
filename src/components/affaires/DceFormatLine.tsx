@@ -33,7 +33,7 @@ export function DceFormatLine({ line, guide, preview, checked, children }: {
             <ReadingButton variant="ghost" size="sm" className="w-full gap-0 px-0 text-xs"
               hint={open ? "Masquer les fichiers" : "Déplier pour modifier chaque fichier séparément"}
               aria-expanded={open} onClick={() => setOpen(!open)}
-              aria-label={`Favoris (${starred}/2), principales (${marked}/2) · ${primary.name}`}>
+              aria-label={`Favoris (${starred}/2), principales (${marked}/2) - ${primary.name}`}>
               <span className="flex w-8 items-center justify-center gap-1 @2xl:w-12">
                 <Star aria-hidden className={starred ? "fill-current text-warning" : undefined} />{starred}
               </span>
@@ -44,12 +44,12 @@ export function DceFormatLine({ line, guide, preview, checked, children }: {
           }
           format={files.map(row => {
             const role = row.index === link.source ? "source" : "impression";
-            const label = twoPdfs ? row.name + " · " + role : row.name;
+            const label = twoPdfs ? row.name + " - " + role : row.name;
             const ext = row.name.split(".").at(-1)!.toUpperCase();
             return (
               <ReadingButton key={row.index} variant="ghost" size="sm" hint={label}
                 className={"min-w-11 gap-1 px-1 text-xs " + formatTone(ext)}
-                aria-description={nature + (read.has(row.index) ? " · Lu" : " · Non lu") + (favorites.has(row.index) ? " · Favori" : "")}
+                aria-description={nature + (read.has(row.index) ? " - Lu" : " - Non lu") + (favorites.has(row.index) ? " - Favori" : "")}
                 aria-label={"Aperçu de " + label} onClick={() => preview(row)}>
                 {read.has(row.index) && <Check aria-label="Lu" className="text-success" />}
                 {ext}{twoPdfs && " " + role}
@@ -59,12 +59,12 @@ export function DceFormatLine({ line, guide, preview, checked, children }: {
         />
         <Button type="button" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}
           className="h-auto min-h-12 min-w-0 flex-1 basis-full justify-between px-0 text-left whitespace-normal @2xl:basis-40"
-          aria-label={(open ? "Masquer" : "Détailler") + " les deux fichiers · " + primary.name}>
+          aria-label={(open ? "Masquer" : "Détailler") + " les deux fichiers - " + primary.name}>
           <span className="min-w-0 wrap-anywhere">
             <span className="block font-semibold text-foreground">{primary.title}</span>
             <span className="block text-xs font-normal text-muted-foreground">
               {link.uncertain ? <strong className="text-warning">Lien à vérifier</strong> : "Indice " + link.index}
-              {purpose && " · " + purpose}
+              {purpose && " - " + purpose}
             </span>
           </span>
           <ChevronRight className={"shrink-0 " + (open ? "rotate-90" : "")} aria-hidden />

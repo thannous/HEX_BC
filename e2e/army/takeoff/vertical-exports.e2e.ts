@@ -123,7 +123,7 @@ test(
     await screen.getByRole("button", "Choisir comme référence").click();
     await screen.getByRole("button", "EU.1", { exact: true }).click();
     await screen.getByTestId("repere-points").click();
-    await expect(screen.getByText("EU.1 · repère confirmé", { exact: true })).toBeVisible();
+    await expect(screen.getByText("EU.1 - repère confirmé", { exact: true })).toBeVisible();
 
     const files = [];
     async function download(label: string) {

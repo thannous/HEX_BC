@@ -225,7 +225,7 @@ export async function callOpenAiDecisions(input: {
       const failure = quota ? "quota" : response.status === 429 ? "rate_limit"
         : document ? "document" : undefined;
       return { status: "failed", failure, capability, answers: unresolved, provenance,
-        message: quota ? "Le quota de l’API Decisions est épuisé. Vérifiez le plafond du compte ou du modèle avant de reprendre."
+        message: quota ? "Le quota de l'API Decisions est épuisé. Vérifiez le plafond du compte ou du modèle avant de reprendre."
           : response.status === 429 ? "La limite API Decisions est temporairement atteinte. Réessayez plus tard."
           : response.status === 401 || response.status === 403 ? "L’accès API Decisions est indisponible. Vérifiez sa configuration serveur."
           : "Decisions n’a pas répondu. La préparation reste disponible sans classement assisté.",

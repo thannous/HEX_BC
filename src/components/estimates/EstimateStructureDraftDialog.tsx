@@ -80,7 +80,7 @@ function EstimateStructureDraftWizard({
       setDraft(generated);
       setSelectedRootIds(getDefaultSelectedRootIds(generated));
     } catch (error) {
-      setDraftError(userErrorMessage(error, "Impossible de générer l’aperçu de structure."));
+      setDraftError(userErrorMessage(error, "Impossible de générer l'aperçu de structure."));
     } finally {
       isGenerating.current = false;
       setIsLoadingDraft(false);
@@ -337,7 +337,7 @@ function EstimateStructureDraftWizard({
                   disabled={isLoadingDraft || !settings.request}
                   onClick={() => { if (settings.request) void handleGenerate(settings.request); }}
                 >
-                  Générer l’aperçu
+                  Générer l&apos;aperçu
                 </Button>
               </>
             ) : step < 3 ? (

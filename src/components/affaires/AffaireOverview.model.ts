@@ -1,4 +1,4 @@
-import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
+import { dossierLabels, isDocumentUse, savedCategory } from "@/lib/affaires/document-triage";
 import {
   AFFAIRE_INTAKE_PROCESSING_LABEL,
   type AffaireIntakeBriefDraft,
@@ -131,7 +131,7 @@ function describeKinds(documents: AffaireIntakeWorkspace["documents"]) {
  * none when nothing says which.
  */
 export function dossierDeadline(documents: AffaireIntakeWorkspace["documents"] | null): string | null {
-  const dated = keptDocuments(documents).filter((document) => document.extractedMetadata.deadlineAt);
+  const dated = keptDocuments(documents).filter((document) => !isDocumentUse(savedCategory(document)) && document.extractedMetadata.deadlineAt);
   const days = new Set(dated.map((document) => document.extractedMetadata.deadlineAt!.slice(0, 10)));
   if (days.size === 1) return dated[0].extractedMetadata.deadlineAt;
   const primary = dated.filter((document) => document.documentPriority === "primary");
@@ -182,7 +182,7 @@ export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plan
     const said = describeAffaireTakeoffRequest(request);
     // The stored reason describes the last attempt. Only the takeoff screen reads the viewer’s current sources.
     const message = request.state === "blocked" && request.reason === "CHATGPT_NOT_CONNECTED"
-      ? "Métré en attente — vérifiez la source IA."
+      ? "Métré en attente - vérifiez la source IA."
       : said.message ?? said.status;
     const base = { result: null, jobs: [], message, startedAt: request.createdAt, finishedAt: null };
     if (request.state === "admitted" || request.jobs.some((job) => isTakeoffVisibleJobInFlight(job.status))) {
@@ -276,7 +276,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
   const planFileCount = input.plansSummary?.planFileCount ?? 0;
   const received = documents.filter(doc => doc.detectedCategory === "plans").length;
   const plans = input.plansError ? "Disponibilité du métré inconnue"
-    : received ? `${plural(received, "plan reçu", "plans reçus")} · ${plural(planFileCount, "fichier de métré", "fichiers de métré")}`
+    : received ? `${plural(received, "plan reçu", "plans reçus")} - ${plural(planFileCount, "fichier de métré", "fichiers de métré")}`
       : planFileCount ? plural(planFileCount, "fichier de métré", "fichiers de métré")
         : input.documents ? "Aucun plan au dossier" : "Dossier indisponible";
   const reading = overviewReading(input);

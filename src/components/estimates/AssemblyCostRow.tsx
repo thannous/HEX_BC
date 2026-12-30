@@ -71,8 +71,8 @@ export function AssemblyCostRow({
   const article = item.linkedArticle;
   const metadata = metadataRecord(item.sourceMetadata);
   const manual = !cost.automatic;
-  const kFoOrigin = manual ? "Manuel" : "Automatique · " + (cost.family?.name ?? "Par défaut") +
-    (cost.transport === "included" ? " · transport inclus" : "");
+  const kFoOrigin = manual ? "Manuel" : "Automatique - " + (cost.family?.name ?? "Par défaut") +
+    (cost.transport === "included" ? " - transport inclus" : "");
   const reason = (key: string) => typeof metadata[key] === "string" ? metadata[key] : "";
   const family = cost.family;
   const role = cost.role;
@@ -102,7 +102,7 @@ export function AssemblyCostRow({
             className={cn("h-auto p-0 text-foreground", style.thumb)}
             onClick={item.productId ? showArticle : select}
             aria-pressed={selected}
-            aria-label={item.productId ? `Afficher l’article de la ligne ${number}` : `Sélectionner la ligne ${number}`}
+            aria-label={item.productId ? `Afficher l'article de la ligne ${number}` : `Sélectionner la ligne ${number}`}
           >
             <span>{number}</span>
             <AssemblyIllustration
@@ -148,7 +148,7 @@ export function AssemblyCostRow({
               ) : (
                 <span>
                   {laborOnly
-                    ? "Main-d’œuvre"
+                    ? "Main-d'œuvre"
                     : item.costType === "equipment"
                       ? "Matériel"
                       : item.costType === "subcontract"
@@ -196,7 +196,7 @@ export function AssemblyCostRow({
         </div>
         <div className={style.cell}>
           {laborOnly ? (
-            <span className="text-xs text-muted-foreground">Main-d’œuvre</span>
+            <span className="text-xs text-muted-foreground">Main-d&apos;œuvre</span>
           ) : item.productId ? (
             <>
               <FieldLabel className={style.mobile} htmlFor={id + "-unit-cost"}>
@@ -251,7 +251,7 @@ export function AssemblyCostRow({
         <div className={style.cell}>
           <span className={style.mobile}>Fournitures</span>
           <span className={cn(style.value, "text-info")}>
-            {laborOnly || cost.missingPrice ? "—" : formatDraftCost(cost.fo)}
+            {laborOnly || cost.missingPrice ? "-" : formatDraftCost(cost.fo)}
           </span>
           {!laborOnly && (
             <div className={foClass} data-neutral={!manual && cost.kFo === 1}>
@@ -264,7 +264,7 @@ export function AssemblyCostRow({
                 id={id + "-k-fo"}
                 value={manual ? item.kFo : ""}
                 placeholder={String(cost.kFo)}
-                title={"K FO " + PRECISE_FORMAT.format(cost.kFo) + " · " + kFoOrigin}
+                title={"K FO " + PRECISE_FORMAT.format(cost.kFo) + " - " + kFoOrigin}
                 onChange={(event) =>
                   update({
                     kFo: event.target.value,
@@ -280,7 +280,7 @@ export function AssemblyCostRow({
         </div>
         <div className={style.cell}>
           <FieldLabel className={style.mobile} htmlFor={id + "-labor-role"}>
-            Rôle de main-d’œuvre
+            Rôle de main-d&apos;œuvre
           </FieldLabel>
           <NativeSelect
             id={id + "-labor-role"}
@@ -295,7 +295,7 @@ export function AssemblyCostRow({
             {laborRoles.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
-                {r.id !== item.laborRoleId && " — " + formatHourlyRate(r.hourly_rate_cents)}
+                {r.id !== item.laborRoleId && " - " + formatHourlyRate(r.hourly_rate_cents)}
               </option>
             ))}
           </NativeSelect>
@@ -308,10 +308,10 @@ export function AssemblyCostRow({
             {role
               ? formatHourlyRate(role.hourly_rate_cents)
               : laborOnly && counted.unit_cost_ht_cents > 0
-                ? "Ancien taux · " + formatHourlyRate(counted.unit_cost_ht_cents)
+                ? "Ancien taux - " + formatHourlyRate(counted.unit_cost_ht_cents)
                 : cost.missingRate
                   ? "Taux manquant"
-                  : "—"}
+                  : "-"}
           </span>
         </div>
         <div className={style.cell}>
@@ -332,7 +332,7 @@ export function AssemblyCostRow({
             }
           />
           {cost.hasTime && !cost.hours && item.laborHoursPerUnit !== null &&
-            <span className="text-xs text-muted-foreground">{PRECISE_FORMAT.format(item.laborHoursPerUnit)} h par unité · total arrondi</span>}
+            <span className="text-xs text-muted-foreground">{PRECISE_FORMAT.format(item.laborHoursPerUnit)} h par unité - total arrondi</span>}
           <div className={moClass} data-neutral={Number(item.kMo || 1) === 1}>
             <FieldLabel className="sr-only" htmlFor={id + "-k-mo"}>
               Coefficient MO
@@ -350,13 +350,13 @@ export function AssemblyCostRow({
           <span className={style.mobile}>Pose avec K MO</span>
           <span className={cn(style.value, "text-warning")}>{formatHours(cost.adjusted)}</span>
           <span className="text-xs tabular-nums">
-            {cost.missingRate && (!laborOnly || !counted.unit_cost_ht_cents) ? "—" : formatDraftCost(cost.mo)}
+            {cost.missingRate && (!laborOnly || !counted.unit_cost_ht_cents) ? "-" : formatDraftCost(cost.mo)}
           </span>
         </div>
         <div className={style.cell}>
           <span className={style.mobile}>Coût direct HT</span>
           <output aria-label={`Coût direct de la ligne ${number}`} className={cn(style.value, "font-semibold")}>
-            {(cost.missingPrice || cost.missingRate) && cost.cents === 0 ? "—" : formatDraftCost(cost.cents)}
+            {(cost.missingPrice || cost.missingRate) && cost.cents === 0 ? "-" : formatDraftCost(cost.cents)}
           </output>
           <AssemblyCostBar index={index} cost={cost} />
         </div>
@@ -407,7 +407,7 @@ export function AssemblyCostRow({
       {hoursNote && <p className={style.notice}>{hoursNote}</p>}
       {item.articleRoleNotTaken && !item.laborRoleId && (
         <p className={style.notice}>
-          Rôle de l’article non repris. Choisissez-en un dans la liste.
+          Rôle de l&apos;article non repris. Choisissez-en un dans la liste.
         </p>
       )}
       <div hidden={!detail} id={id + "-detail"} className={style.detail}>
@@ -446,7 +446,7 @@ export function AssemblyCostRow({
               variant="link"
               disabled={disabled}
               onClick={() => update(UNLINKED)}
-              aria-label={`Délier l’article de la ligne ${number}`}
+              aria-label={`Délier l'article de la ligne ${number}`}
             >
               Délier
             </Button>
@@ -457,7 +457,7 @@ export function AssemblyCostRow({
               onClick={() => update({ productId: null, linkedArticle: null, unitCostEuros: "0", sourceMetadata: { ...metadata, supply_reason: "third" } })}>
               Fourni par un tiers
             </Button>
-            <p className="mt-1 text-xs text-muted-foreground">Délie l’article et retire son achat. La pose est conservée.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Délie l&apos;article et retire son achat. La pose est conservée.</p>
           </div>}
         <div>
           <FieldLabel htmlFor={id + "-cost-type"}>Type de coût</FieldLabel>
@@ -486,18 +486,18 @@ export function AssemblyCostRow({
             }}
           >
             <option value="material">Fourniture</option>
-            <option value="labor">Main-d’œuvre</option>
+            <option value="labor">Main-d&apos;œuvre</option>
             <option value="equipment">Matériel</option>
             <option value="subcontract">Sous-traitance</option>
           </NativeSelect>
         </div>
         {!laborOnly && (
           <div>
-            <strong className="text-info">Fourniture · {family?.name ?? "Non classé"}</strong>
-            <p>{article ? "Prix de référence" : "Prix saisi"} × quantité × K FO {PRECISE_FORMAT.format(cost.kFo)} · {kFoOrigin}.</p>
+            <strong className="text-info">Fourniture - {family?.name ?? "Non classé"}</strong>
+            <p>{article ? "Prix de référence" : "Prix saisi"} × quantité × K FO {PRECISE_FORMAT.format(cost.kFo)} - {kFoOrigin}.</p>
             <p>
               {manual
-                ? "K FO manuel. Effacez-le pour revenir à l’automatique."
+                ? "K FO manuel. Effacez-le pour revenir à l'automatique."
                 : "Base du devis, sauf transport ou préférence du chiffreur."}
             </p>
             {family ? (
@@ -511,21 +511,21 @@ export function AssemblyCostRow({
           </div>
         )}
         <div>
-          <strong className="text-warning">Pose · {role?.name ?? "Métier à préciser"}</strong>
+          <strong className="text-warning">Pose - {role?.name ?? "Métier à préciser"}</strong>
           <p>
             {item.laborHoursPerUnit !== null
               ? PRECISE_FORMAT.format(item.laborHoursPerUnit) +
                 " h par unité × " +
                 QUANTITY_FORMAT.format(readLineQuantity(item)) +
                 " = "
-              : "Temps de ligne saisi · "}
+              : "Temps de ligne saisi - "}
             {formatHours(cost.hours)} de référence.
           </p>
           <p>
             {formatHours(cost.hours)} × {item.kMo.replace(".", ",") || "1"} = {formatHours(cost.adjusted)} avec K
             MO{role ? " à " + formatHourlyRate(role.hourly_rate_cents) : ""}.
           </p>
-          <p>Les taux se règlent dans « Rôles main-d’œuvre » du devis.</p>
+          <p>Les taux se règlent dans « Rôles main-d&apos;œuvre » du devis.</p>
         </div>
       </div>
     </section>

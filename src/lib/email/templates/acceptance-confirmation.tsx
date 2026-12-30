@@ -78,7 +78,7 @@ export function AcceptanceConfirmationEmailTemplate({
 
           <Section style={contentStyle}>
             <Text style={footerStyle}>
-              Ce message est un accuse de réception automatique envoyé par{" "}
+              Cet accusé de réception vous est envoyé automatiquement par{" "}
               {companyName}. Un interlocuteur vous contactera prochainement pour
               la suite du projet.
             </Text>

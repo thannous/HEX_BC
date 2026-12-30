@@ -67,7 +67,7 @@ export function ArticleFacts(props: Line & {
       <Fact label="Famille" value={family?.name ?? (product ? "Non classée" : cost.family?.name ?? "")} />
       <Fact label="Matière" value={[product?.material, product?.grade].filter(Boolean).join(" ")} />
       <Fact label={pack?.is_usual ? "Conditionnement usuel" : "Conditionnement"}
-        value={pack ? describePackaging(pack, pack.unit) : packaging ? "Non renseigné" : "—"} />
+        value={pack ? describePackaging(pack, pack.unit) : packaging ? "Non renseigné" : "-"} />
       <Fact label="Prix unitaire HT" value={cost.missingPrice ? "Sans prix" : [price(props), displayUnit(item.unit)].filter(Boolean).join(" / ")} />
       {product?.product_type && <Fact label="Type" value={product.product_type} />}
       {product?.standard && <Fact label="Norme" value={product.standard} />}
@@ -78,8 +78,8 @@ export function ArticleFacts(props: Line & {
       </h4>
       <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-2 text-right wrap-anywhere [&_dd]:font-medium [&_dt]:text-left [&_dt]:text-muted-foreground">
         <dt>Quantité</dt><dd>{quantity(item)}</dd>
-        <dt>Temps de pose</dt><dd>{cost.missingHours ? "À renseigner" : formatHours(cost.adjusted)}{cost.role && " · " + cost.role.name}</dd>
-        <dt>Coefficients</dt><dd>K FO {PRECISE_FORMAT.format(cost.kFo)} · K MO {factor(item.kMo)}</dd>
+        <dt>Temps de pose</dt><dd>{cost.missingHours ? "À renseigner" : formatHours(cost.adjusted)}{cost.role && " - " + cost.role.name}</dd>
+        <dt>Coefficients</dt><dd>K FO {PRECISE_FORMAT.format(cost.kFo)} - K MO {factor(item.kMo)}</dd>
       </dl>
     </div>
     <Notice cost={cost} />
@@ -92,8 +92,8 @@ export function ArticleFacts(props: Line & {
         <span style={{ flexGrow: cost.mo }} className="bg-warning" />
       </div>}
       <div className="flex flex-wrap justify-between gap-2 text-xs">
-        <span className="text-info">Fourniture <b>{cost.missingPrice ? "—" : formatDraftCost(cost.fo)}</b></span>
-        <span className="text-warning">Pose <b>{cost.missingHours || cost.missingRate ? "—" : formatDraftCost(cost.mo)}</b></span>
+        <span className="text-info">Fourniture <b>{cost.missingPrice ? "-" : formatDraftCost(cost.fo)}</b></span>
+        <span className="text-warning">Pose <b>{cost.missingHours || cost.missingRate ? "-" : formatDraftCost(cost.mo)}</b></span>
       </div>
     </div>
   </div>;
@@ -120,13 +120,13 @@ export function ArticleCost(props: Line & { total: number }) {
       </div>
     </div>
     <section className="grid gap-1 border-t border-border pt-4">
-      <h4 className="flex justify-between font-semibold text-info">Fourniture <span>{cost.missingPrice ? "—" : formatDraftCost(cost.fo)}</span></h4>
-      <p>{quantity(item)} pour 1 {displayUnit(unit)} · K FO {PRECISE_FORMAT.format(cost.kFo)}</p>
+      <h4 className="flex justify-between font-semibold text-info">Fourniture <span>{cost.missingPrice ? "-" : formatDraftCost(cost.fo)}</span></h4>
+      <p>{quantity(item)} pour 1 {displayUnit(unit)} - K FO {PRECISE_FORMAT.format(cost.kFo)}</p>
       {!cost.missingPrice && <p className="font-mono text-xs text-primary">{QUANTITY_FORMAT.format(readLineQuantity(item))} × {price(props)} × {PRECISE_FORMAT.format(cost.kFo)}</p>}
     </section>
     <section className="grid gap-1 border-t border-border pt-4">
-      <h4 className="flex justify-between font-semibold text-warning">Main-d’œuvre <span>{cost.missingRate || cost.missingHours ? "—" : formatDraftCost(cost.mo)}</span></h4>
-      <p>{cost.role?.name || "Métier non renseigné"} · K MO {factor(item.kMo)}</p>
+      <h4 className="flex justify-between font-semibold text-warning">Main-d&apos;œuvre <span>{cost.missingRate || cost.missingHours ? "-" : formatDraftCost(cost.mo)}</span></h4>
+      <p>{cost.role?.name || "Métier non renseigné"} - K MO {factor(item.kMo)}</p>
       {cost.role && !cost.missingHours && <p className="font-mono text-xs text-primary">{formatHours(cost.hours)} × {factor(item.kMo)} × {formatHourlyRate(cost.role.hourly_rate_cents)}</p>}
     </section>
     <section className="grid gap-4 rounded-card border border-border bg-surface-subtle p-4">
@@ -139,7 +139,7 @@ export function ArticleCost(props: Line & { total: number }) {
       </div>
       <dl className="flex flex-wrap justify-between gap-2" aria-live="polite">
         <Fact label="Quantité" value={quantity(item, length)} />
-        <Fact label="Pose" value={cost.missingHours ? "—" : formatHours(cost.adjusted * length)} />
+        <Fact label="Pose" value={cost.missingHours ? "-" : formatHours(cost.adjusted * length)} />
         <Fact label="Coût HT de la ligne" value={formatAssemblyAmount(cost.cents * length, partial(cost))} />
       </dl>
       <p className="text-xs text-muted-foreground">Projection : le kit ne change pas.</p>
@@ -186,7 +186,7 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
   const delta = cost.cents - projected.cents;
   return <div className="grid gap-4 tabular-nums">
     <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-      <h4>Catalogue et kit · {quantity(item)}</h4><span className="text-info">{plural(count, "écart")}</span>
+      <h4>Catalogue et kit - {quantity(item)}</h4><span className="text-info">{plural(count, "écart")}</span>
     </div>
     <div className="overflow-hidden rounded-card border border-border">
       <table className="w-full table-fixed text-right text-sm wrap-anywhere [&_td]:p-2 [&_th]:p-2">
@@ -203,17 +203,17 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
                   {name}
                 </label> : name}
               </th>
-              <td>{model || "—"}</td>
-              <td className="font-semibold">{different && <ArrowRight className="mr-1 inline size-3" aria-label="Écart" />}{line || "—"}</td>
+              <td>{model || "-"}</td>
+              <td className="font-semibold">{different && <ArrowRight className="mr-1 inline size-3" aria-label="Écart" />}{line || "-"}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
-    {mismatch && <Alert variant="warning">Unités différentes : vérifiez la quantité et l’unité de la ligne.</Alert>}
+    {mismatch && <Alert variant="warning">Unités différentes : vérifiez la quantité et l&apos;unité de la ligne.</Alert>}
     {differentPrice && <Alert variant="warning">Le prix du catalogue a changé ; ces montants gardent celui de la ligne.</Alert>}
     {defaults.labor_role_id && !role && <p className="text-warning">Métier indisponible. Le kit garde son métier actuel.</p>}
-    {cost.automatic && <p className="text-xs text-muted-foreground">K FO automatique. Reprendre celui de l’article le fixe sur la ligne.</p>}
+    {cost.automatic && <p className="text-xs text-muted-foreground">K FO automatique. Reprendre celui de l&apos;article le fixe sur la ligne.</p>}
     <Notice cost={cost} />
     <dl className="flex flex-wrap justify-between gap-2">
       {canApply && <Fact label="Après reprise" value={formatAssemblyAmount(projected.cents, partial(projected))} />}

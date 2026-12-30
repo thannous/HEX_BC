@@ -346,7 +346,7 @@ describe("AddManualPosteDialog on a plan", () => {
 
     fireEvent.change(label, { target: { value: "Plinthes bois" } });
     expect(unit.value).toBe("ml");
-    expect(unit).toHaveAccessibleDescription("Proposée d’après le nom");
+    expect(unit).toHaveAccessibleDescription("Proposée d'après le nom");
     fireEvent.change(label, { target: { value: "Carrelage grès" } });
     expect(unit.value).toBe("m²");
     // Two families, or none: the field stays empty, as without a proposal.
@@ -386,7 +386,7 @@ describe("AddManualPosteDialog on a plan", () => {
     // The estimator's gesture: the name typed in one go on a plan.
     fireEvent.change(label, { target: { value: "Tuyauterie PVC EU Ø125" } });
     expect(unit.value).toBe("ml");
-    expect(unit).toHaveAccessibleDescription("Proposée d’après le nom");
+    expect(unit).toHaveAccessibleDescription("Proposée d'après le nom");
     expect(create).toBeDisabled();
     expect(screen.getByTestId("poste-manuel-unite-comptee")).toBeVisible();
     for (const [name, expected] of [["Carrelage grès", "m²"], ["Béton", "m³"], ["Lavabo", "u"], ["Peinture des portes", "u"]] as const) {
@@ -412,7 +412,7 @@ describe("AddManualPosteDialog on a plan", () => {
     await user.tab();
     expect(unit).toHaveFocus();
     expect(unit.value).toBe("ml");
-    expect(unit).toHaveAccessibleDescription("Proposée d’après le nom");
+    expect(unit).toHaveAccessibleDescription("Proposée d'après le nom");
     // Back to the name without choosing: the proposal still follows it.
     await user.tab({ shift: true });
     await user.clear(label);
@@ -451,7 +451,7 @@ describe("AddManualPosteDialog on a plan", () => {
     stub(false, posted);
     openOnPlan();
     expect(await screen.findByTestId("poste-manuel-liste-seule"))
-      .toHaveTextContent("Ce plan n’a pas d’analyse publiée : le poste sera lu au prochain métré.");
+      .toHaveTextContent("Ce plan n'a pas d'analyse publiée : le poste sera lu au prochain métré.");
     expect(screen.queryByRole("button", { name: "Créer et pointer" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
     fireEvent.click(screen.getByRole("button", { name: "Ajouter au métré" }));

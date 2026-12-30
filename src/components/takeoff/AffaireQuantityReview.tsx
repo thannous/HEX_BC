@@ -5,8 +5,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type SetStateAction } from "react";
 import useSWR from "swr";
 
+import { drawingLabels } from "@/lib/takeoff/drawing-view";
 import { uiString } from "@/components/i18n/ui-copy";
-import { AddManualPosteButton } from "@/components/takeoff/AddManualPosteDialog";
+import { canEditLength, RegisterCorrection, type LengthCorrection } from "./atelier/RegisterCorrection";
+import { RegisterEvidence, RegisterHeading, RegisterModes } from "./atelier/AtelierRegister";
+import { INITIAL_REGISTER_FILTER, registerMatches, registerSystem } from "./atelier/atelier-register";
+import registerStyle from "./atelier/AtelierRegister.module.css";
+import { AddManualPosteButton, fetchItemListSnapshot } from "@/components/takeoff/AddManualPosteDialog";
 import { OneLine } from "@/components/ui/one-line";
 import { Workspace, workspaceContent, WorkspaceNote } from "@/components/workspace";
 import { IdenticalSymbolsLayer } from "./identical-symbols/IdenticalSymbolsLayer";
@@ -23,15 +28,18 @@ import { itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import { canChooseEntryScope } from "@/lib/takeoff/item-entry-choice";
 import { fetchItemLine, fetchItemTable, itemReviewStaleLines } from "@/lib/takeoff/item-table-client";
 import { ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
-import { attestedTakeoffPlanHref, takeoffItemDetailHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { attestedTakeoffPlanHref, takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isSquareMetreUnit } from "@/lib/takeoff/vectors/room-outline-summary";
 
+import { preparationReturnHref, previousPreparationView, rememberPreparationView } from "./preparation-atelier";
 import styles from "./AtelierTypography.module.css";
+import { usePreparationCount } from "./count-marks/PreparationCount";
+import { CountComparisonModes } from "./count-marks/CountComparison";
 import { AtelierCountReview } from "./count-marks/AtelierCountReview";
 import { isRightRefusal } from "./item-detail/useCompletions";
 import { TakeoffVectorViewer, type RoomOutlineReportPayload, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
 import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
-  readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
+  manualSheets, readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
 import { AtelierCompactTrail, AtelierTopStart, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip, atelierPostPick, useAtelierSheetFocus,
   type AtelierSheet } from "./atelier/AtelierFrameParts";
 import { sheetDimensions } from "@/lib/takeoff/sheet-dimension";
@@ -71,8 +79,8 @@ function WorkshopSourcePdf({ projectId, resolution, page, evidence, vectorState,
 }) {
   return <section aria-label="PDF source de la preuve" data-workshop-plan className={styles.sourcePdf}>
     <p role="status" className={`typo-data ${styles.sourceEvidence}`}>
-      {vectorState === "missing" ? "Aucune lecture vectorielle sur cette page." : "La lecture vectorielle n’a pas pu être chargée."}
-      {evidence && <> · {evidence}</>}
+      {vectorState === "missing" ? "Aucune lecture vectorielle sur cette page." : "La lecture vectorielle n'a pas pu être chargée."}
+      {evidence && <> - {evidence}</>}
       {vectorState === "missing" && <span className="block">{ATELIER_NO_LOCATION}</span>}
     </p>
     <ItemDetailPlanPane resolution={resolution} page={page} pagesOfInterest={[page]} requestedMissing={false} fitFrame
@@ -92,11 +100,35 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const query = params.toString();
   const inReview = !fromAnalysis && params.get(ATELIER_REVIEW_PARAM) === ATELIER_REVIEW_VALUE;
   const address = useMemo(() => readAtelierItemTableAddress(new URLSearchParams(query)), [query]);
-  const { data, error, mutate } = useSWR(fromAnalysis ? null : ["affaire-quantity-review", projectId, viewerKey, address], () =>
-    fetchItemTable(projectId, address, true, { includeDpgfReference: true, includeProofPlanNames: true }));
+  const [correction, setCorrection] = useState<LengthCorrection | null>(null);
+  const [savedLength, setSavedLength] = useState<{ target: LengthCorrection; value: number } | null>(null);
+  const pin = useRef<Pick<LengthCorrection, "projectId" | "itemId" | "listRevisionId"> | null>(null);
+  const openItem = params.has("lecture") ? params.get("ligne") : null;
+  const planScope = address.scope.kind === "plan" ? address.scope.planKey : null;
+  useLayoutEffect(() => { pin.current = null; }, [projectId, viewerKey, openItem, planScope]);
+  useLayoutEffect(() => {
+    setCorrection(null);
+    setSavedLength(null);
+  }, [projectId, viewerKey, query]);
+  const { data, error, mutate } = useSWR(fromAnalysis ? null : ["affaire-quantity-review", projectId, viewerKey, address], async () => {
+    const options = { includeDpgfReference: true, includeProofPlanNames: true };
+    const table = await fetchItemTable(projectId, address, true, options);
+    // Resolving a gap may remove the current poste from the filtered page. Keep the same
+    // sheet open with fresh data, without putting the poste back into the list of gaps.
+    const target = pin.current;
+    if (!target || target.projectId !== projectId || table.list?.revisionId !== target.listRevisionId
+      || table.page.lines.some(line => line.itemId === target.itemId)) return { ...table, pinned: undefined };
+    const focused = await fetchItemTable(projectId, {
+      scope: address.scope, filter: {}, focusItemId: target.itemId, offset: 0, limit: address.limit,
+    }, true, options);
+    const pinned = focused.list?.revisionId === target.listRevisionId && focused.canReview === table.canReview
+      ? focused.page.lines.find(line => line.itemId === target.itemId) : undefined;
+    return { ...table, pinned, proofPlanNames: { ...focused.proofPlanNames, ...table.proofPlanNames } };
+  });
   const rows = data?.page.lines ?? [];
   const countRequested = params.get(ATELIER_COUNT_PARAM) === "1";
-  const tableSelection = rows.find(row => row.itemId === params.get("ligne"));
+  const tableSelection = rows.find(row => row.itemId === params.get("ligne"))
+    ?? (data?.pinned?.itemId === openItem ? data?.pinned : undefined);
   const countItem = countRequested && address.scope.kind === "plan" ? tableSelection?.itemId : undefined;
   const { data: countDetail, error: countError, mutate: mutateCountDetail } = useSWR(countItem ? ["atelier-count-line", projectId, viewerKey, countItem] as const : null,
     ([, project, , item]) => fetchItemLine(project, item, true));
@@ -104,12 +136,14 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const selectedId = selected?.itemId;
   // In a plan's scope the gap to the DPGF is still the affaire's: the post is read once more over the whole affaire.
   const affaireItem = !fromAnalysis && params.has("lecture") && address.scope.kind === "plan" ? selectedId : undefined;
-  const { data: affaireDetail } = useSWR(affaireItem ? ["atelier-affaire-line", projectId, viewerKey, affaireItem] as const : null,
+  const { data: affaireDetail, mutate: mutateAffaire } = useSWR(affaireItem ? ["atelier-affaire-line", projectId, viewerKey, affaireItem] as const : null,
     ([, project, , item]) => fetchItemLine(project, item));
   const reading = selected?.readings.find(entry => entry.answer?.answerId === params.get("lecture"));
   const page = proofPage?.number ?? Number(params.get("feuille"));
   const selectedAnswer = reading?.answer;
   const observation = selectedAnswer?.observations.find(entry => entry.page === page);
+  const fromPreparation = !fromAnalysis && Boolean(preparationReturnHref(projectId, params));
+  const readableSheet = observation || (fromPreparation && selectedAnswer && manualSheets(selectedAnswer).includes(page));
   const workshop = fromAnalysis || params.has("lecture");
   const countProof = selected && selectedAnswer ? atelierCountProof(selected, selectedAnswer.answerId, page) : null;
   const countMode = countRequested && countProof !== null;
@@ -120,12 +154,12 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     return true;
   }, []);
   const hidden = rightsWithdrawn || isRightRefusal(error) || isRightRefusal(countError);
-  const resolution = useWorkshopProofPlan(projectId, viewerKey, !hidden && !fromAnalysis && workshop && selectedId && reading && selectedAnswer && (observation || countMode)
+  const resolution = useWorkshopProofPlan(projectId, viewerKey, !hidden && !fromAnalysis && workshop && selectedId && reading && selectedAnswer && (readableSheet || countMode)
     ? { itemId: selectedId, jobId: selectedAnswer.jobId, answerId: selectedAnswer.answerId, answerRevision: selectedAnswer.revision, planKey: reading.planKey } : null);
   const workshopPlan = resolution.state === "ready" ? resolution.view.plan : null;
   const planName = proofPage?.name ?? workshopPlan?.name;
   const proofChoice = (answerId: string, pageNumber: number, index: number) =>
-    `${data?.proofPlanNames?.[answerId] ?? `Feuille ${index + 1}`} · p. ${pageNumber}`;
+    `${data?.proofPlanNames?.[answerId] ?? `Feuille ${index + 1}`} - p. ${pageNumber}`;
   const openingItemId = readAtelierOpeningItemId(params);
   const returnToItems = openingItemId ? atelierItemsReturnHref(projectId, params.toString(),
     { itemId: openingItemId, offset: data?.page.offset ?? address.offset }) : null;
@@ -133,7 +167,33 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const [fullscreenError, setFullscreenError] = useState(false);
   const workspace = useRef<HTMLElement>(null);
   // The workshop's panels: open by default as the width allows, then as the member leaves them (atelier-layout.ts).
-  const { panels, reset: resetPanels } = useAtelierPanels(useAtelierLayout(workspace, workshop));
+  const register = workshop && !fromAnalysis && !countMode;
+  const { panels, reset: resetPanels } = useAtelierPanels(useAtelierLayout(workspace, workshop), register);
+  const enterMeasure = useRef(fromPreparation && params.get("mesurer") === "1");
+  useLayoutEffect(() => {
+    if (!enterMeasure.current || !register || !workshopPlan) return;
+    enterMeasure.current = false;
+    panels.set("settings", true);
+  }, [register, workshopPlan, panels]);
+  const owner = JSON.stringify([viewerKey, projectId, params.get("depuisPreparation"), planScope]);
+  const [previousView] = useState(() => fromPreparation && params.get("reprendreAtelier") === "1"
+    ? previousPreparationView(owner) : undefined);
+  const countPosition = usePreparationCount(previousView?.count, fromPreparation && countRequested && openItem
+    ? { owner, itemId: openItem, answerId: params.get("lecture")!, page } : null);
+  const [filters, setFilters] = useState(previousView?.filters ?? INITIAL_REGISTER_FILTER);
+  const [showQuantities, setShowQuantities] = useState(false);
+  const [pickedByProof, setPickedByProof] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const revision = data?.list?.revisionId;
+  const { data: snapshot, error: snapshotError } = useSWR(register && !hidden && !error && revision
+    ? ["atelier-systems", projectId, viewerKey, revision] : null, () => fetchItemListSnapshot(projectId), { revalidateOnFocus: false });
+  const registerItems = revision && snapshot?.current?.id === revision ? snapshot.current.items : undefined;
+  const registerIndex = useMemo(() => new Map(registerItems?.map(item => [item.id, item])), [registerItems]);
+  const correcting = correction && correction.projectId === projectId && correction.itemId === selectedId
+    && correction.answerId === selectedAnswer?.answerId && correction.revision === selectedAnswer.revision
+    && correction.listRevisionId === revision && data?.canReview && !hidden && !error && !reading?.sent;
+  useLayoutEffect(() => {
+    if (correction && !correcting) setCorrection(null);
+  }, [correction, correcting]);
   const ownsFullscreen = useRef(false);
   const fullscreenButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -155,6 +215,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     setVisit(nextVisit);
     if (!previous && nextVisit) {
       resetPanels();
+      setShowQuantities(false);
+      setFilters(INITIAL_REGISTER_FILTER);
       setFullscreenError(false);
     }
     if (replace) window.history.replaceState(null, "", "?" + next);
@@ -199,8 +261,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     text: string;
   } | null>(null);
   const [roomReportLocked, setRoomReportLocked] = useState(false);
-  const [vectorViewsByProof, setVectorViewsByProof] = useState<ReadonlyMap<string, TakeoffVectorViews>>(() => new Map());
-  const [pdfZoomByProof, setPdfZoomByProof] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [vectorViewsByProof, setVectorViewsByProof] = useState<ReadonlyMap<string, TakeoffVectorViews>>(() => previousView?.vectors ?? new Map());
+  const [pdfZoomByProof, setPdfZoomByProof] = useState<ReadonlyMap<string, number>>(() => previousView?.zoom ?? new Map());
   const setVectorViews = useCallback((update: SetStateAction<TakeoffVectorViews>) => {
     setVectorViewsByProof(current => {
       const previous = current.get(proofKey) ?? EMPTY_VECTOR_VIEWS;
@@ -211,13 +273,13 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const setPdfZoom = useCallback((zoom: number) => {
     setPdfZoomByProof(current => (current.get(proofKey) ?? 1) === zoom ? current : new Map(current).set(proofKey, zoom));
   }, [proofKey]);
-  const navigation = useMemo(() => scope && inReview && data && !error && !hidden ? createAtelierReviewNavigation({ projectId, query, data, countLine: countDetail?.line,
+  const navigation = useMemo(() => scope && inReview && data && !error && !hidden ? createAtelierReviewNavigation({ projectId, query, data, countLine: countDetail?.line, pinnedLine: data.pinned,
     location: () => new URL(window.location.href),
     lifetime: () => scope.signal,
     navigate: navigateReview,
     visits,
-    canLeavePlan: () => !blocksNavigation.current?.(),
-  }) : null, [scope, inReview, projectId, query, data, error, hidden, countDetail, navigateReview, visits, blocksNavigation]);
+    canLeavePlan: () => !correction && !blocksNavigation.current?.(),
+  }) : null, [scope, inReview, projectId, query, data, error, hidden, countDetail, navigateReview, visits, blocksNavigation, correction]);
   useLayoutEffect(() => {
     if (navigation) return toolViews?.publish("atelier", navigation);
   }, [toolViews, navigation]);
@@ -246,7 +308,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const sheetFocus = useAtelierSheetFocus(heading, {
     workshop, shown: atelierPostPick({ itemId: selectedId ?? "", answerId: shownAnswerId ?? "", page }),
     waiting: !fromAnalysis && ((!data && !error) || (Boolean(countItem) && !countDetail && !countError) || resolution.state === "loading"),
-    postsShown: !fromAnalysis && !countMode && resolution.state === "ready" && Boolean(observation && workshopPlan?.planFileId),
+    postsShown: !fromAnalysis && !countMode && resolution.state === "ready" && Boolean(readableSheet && workshopPlan?.planFileId),
   });
   useEffect(() => {
     if (!workshop && selectedId) opener.current?.focus();
@@ -299,18 +361,28 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   // review. Each keeps unsaved count decisions; the review is this page at another address, so it moves itself.
   // The way back at the start of the workshop's trail: its link's name says where it leads (« Revue » → « Revenir à la
   // revue de l’affaire »); following it may keep the page where it is (work not saved) or move it itself.
+  const savedObject = fromPreparation ? selectedAnswer?.observations.find(entry =>
+    entry.page === page && entry.vectorItemId === params.get("objetAtelier"))?.vectorItemId : null;
+  const selectedVector = pickedByProof.get(proofKey) ?? savedObject ?? null;
+  const preparation = fromPreparation && preparationReturnHref(projectId, params, selectedVector);
   const back: { label: string; href: string; name: string; onNavigate?: (event: { preventDefault: () => void }) => void } | null
     = !workshop ? null
     : fromAnalysis ? { label: "Analyses", href: atelierAnalysisReturnHref(projectId, query), name: "Revenir aux analyses" }
+    : preparation ? { label: "Préparation", href: preparation, name: "Revenir à la préparation du métré",
+      onNavigate: event => {
+        if (correction || !allowLeave()) { event.preventDefault(); return; }
+        rememberPreparationView(owner, { filters, vectors: vectorViewsByProof, zoom: pdfZoomByProof,
+          count: countMode ? countPosition.selection.current.selected : undefined });
+      } }
     : returnToItems && openingItemId ? { label: "Postes", href: returnToItems, name: "Revenir aux postes", onNavigate: event => {
       if (!allowLeave()) { event.preventDefault(); return; }
       rememberItemDetailOpener(projectId, openerViewerKey, new URL(returnToItems, window.location.origin).search, openingItemId, "label");
     } }
-    : { label: "Revue", href: "?" + returnToAtelierReview(query), name: "Revenir à la revue de l’affaire", onNavigate: event => {
+    : { label: "Revue", href: "?" + returnToAtelierReview(query), name: "Revenir à la revue de l'affaire", onNavigate: event => {
       event.preventDefault();
       backToReview();
     } };
-  if (hidden) return <p role="alert" className={styles.readingStatus}>L’accès à cet atelier de métré est indisponible.</p>;
+  if (hidden) return <p role="alert" className={styles.readingStatus}>L&apos;accès à cet atelier de métré est indisponible.</p>;
   if (workshop) {
     // The sheets of the post: the pages its answers read (the count's pages in the count), the one shown selected.
     const current = `${selectedAnswer?.answerId ?? "analyse"}:${page}`;
@@ -329,10 +401,12 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
         }
       }
     } else if (tableSelection) {
-      atelierProofs(tableSelection, returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined).forEach((target, index) => {
+      atelierProofs(tableSelection, returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined, fromPreparation).forEach((target, index) => {
         const value = `${target.answerId}:${target.page}`;
         sheetTargets.set(value, target);
-        sheets.push({ value, page: target.page,
+        const answer = tableSelection.readings.find(entry => entry.answer?.answerId === target.answerId)?.answer;
+        const drawing = answer?.drawingPages?.find(entry => entry.page === target.page);
+        sheets.push({ value, page: target.page, kind: drawing && drawingLabels[drawing.kind],
           plan: (value === current ? planName : null) ?? data?.proofPlanNames?.[target.answerId] ?? `Feuille ${index + 1}` });
       });
     }
@@ -358,12 +432,11 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     const top = <AtelierTopStart trail={trail}
       sheets={sheets.length > 0 ? <AtelierSheetTabs sheets={sheets} value={current} onSelect={openSheet} /> : null} />;
     // From the count, « Vue du plan » opens the sheet the answer observed the post on, this page first. An answer that
-    // observed it on no sheet has no plan view to give (the count's canvas already shows its raster page): no switch.
-    const countTargets = countMode && tableSelection && countProof ? atelierProofs(tableSelection) : [];
+    // opened by hand has its attested sheets even before the first observation.
+    const countTargets = countMode && tableSelection && countProof ? atelierProofs(tableSelection, undefined, fromPreparation) : [];
     const planView = countTargets.find(({ answerId, page: targetPage }) => answerId === countProof?.answerId && targetPage === page)
       ?? countTargets.find(({ answerId }) => answerId === countProof?.answerId);
-    const topEnd = <AtelierStrip name={name}
-      extraAction={!fromAnalysis && data?.canReview ? (
+    const add = !fromAnalysis && data?.canReview ? (
         <AddManualPosteButton
           projectId={projectId}
           compact
@@ -374,17 +447,29 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             if (allowLeave()) router.push(takeoffItemDetailHref({ projectId, itemId }));
           }}
         />
-      ) : undefined}
+      ) : undefined;
+    const strip = (extraAction: ReactNode) => <AtelierStrip name={name} extraAction={extraAction}
       count={countProof && workshopPlan?.planFileId && navigation && (!countMode || planView) ? { pressed: countMode, toggle: () => {
         if (!allowLeave()) return;
         if (!countMode) navigation.openCount(countProof);
         else if (planView) navigation.open(planView);
       } } : null}
       fullscreen={!fromAnalysis || proofPage ? { on: fullscreen, ref: fullscreenButton, toggle: () => void toggleFullscreen() } : null} />;
+    const topEnd = strip(countMode ? <><CountComparisonModes />{add}</> : add);
+    // Never report a replacement reading as corrected, even if the old row was saved.
+    const confirmedLength = savedLength && selectedAnswer?.answerId === savedLength.target.answerId
+      && selectedAnswer.revision === savedLength.target.revision && reading?.planKey === savedLength.target.planKey
+      && revision === savedLength.target.listRevisionId && !error
+      && selectedAnswer.observations.some(o => o.page === page && o.role === "contribution"
+        && o.observationId === savedLength.target.observation.observationId
+        && o.takeoffItemId === savedLength.target.observation.takeoffItemId && !o.row?.isExcluded
+        && o.row?.unit === savedLength.target.observation.row?.unit && o.row?.quantity === savedLength.value);
     const notice = <>
+      {savedLength && (confirmedLength ? <WorkspaceNote role="status">Longueur enregistrée. Le relevé reste à vérifier.</WorkspaceNote>
+        : <WorkspaceNote role="alert" tone="warning">La correction ne peut pas être confirmée sur la lecture en cours. Vérifiez le poste avant de poursuivre.</WorkspaceNote>)}
       {fullscreenError && <WorkspaceNote>Le plein écran est indisponible dans cette fenêtre.</WorkspaceNote>}
       {leaveHeld ? <WorkspaceNote tone="warning">{countMode ? "Enregistrez les décisions de comptage avant de quitter cette revue."
-        : "Validez ou annulez d’abord ce qui est en cours sur le plan (suivi de conduite, contrôle d’échelle ou déduction)."}</WorkspaceNote> : null}
+        : "Validez ou annulez d'abord ce qui est en cours sur le plan (suivi de conduite, contrôle d'échelle ou déduction)."}</WorkspaceNote> : null}
     </>;
     // A state without a plan to show keeps the frame: the sheets, the strip and the note that says why.
     const frame = (note: ReactNode) => <Workspace canvasLabel="Plan" canvas={null} top={top} topEnd={topEnd}
@@ -398,13 +483,13 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       : activeRoomReportLocked
         ? uiString("Une saisie de report est en cours sur ce poste.")
         : !data.canReview
-          ? uiString("Lecture seule : un opérateur du métré de l’affaire décide de ce poste.")
+          ? uiString("Lecture seule : un opérateur du métré de l'affaire décide de ce poste.")
           : reading?.sent
             ? uiString("Ce plan est déjà envoyé au devis.")
             : !isSquareMetreUnit(posteUnit)
               ? uiString("Unité du poste incompatible ({unit}) : le report attend des m².").replace("{unit}", posteUnit ?? "")
               : !canChooseEntryScope(selected)
-                ? uiString("Ce poste n’admet pas de saisie manuelle sur cette portée.")
+                ? uiString("Ce poste n'admet pas de saisie manuelle sur cette portée.")
                 : null;
     const roomReportTarget = selected && !fromAnalysis ? {
       posteLabel: selected.label,
@@ -429,8 +514,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       : null;
     const poste = selected && !fromAnalysis ? (
       <>
-        <AtelierPostePanel line={selected} listOrigin={data?.listOrigin} affaireLine={affaireDetail?.line}
-          wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} · p. ${page}` : null}
+        <AtelierPostePanel line={selected} showQuantities={!register || showQuantities} listOrigin={data?.listOrigin} affaireLine={affaireDetail?.line}
+          wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} - p. ${page}` : null}
           shown={selectedAnswer ? { answerId: selectedAnswer.answerId, page } : null} />
         {dimension && visitId !== undefined && <VisibleSheetDimensionCheck key={proofKey} sheet={dimension}
           store={toolViews} query={query} visitId={visitId} />}
@@ -471,7 +556,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                     ? failure.message
                     : itemReviewStaleLines(failure)
                       ? uiString("Le poste a changé. Vérifiez la saisie après relecture.")
-                      : uiString("La saisie n’a pas été confirmée. Vérifiez le poste après relecture.");
+                      : uiString("La saisie n'a pas été confirmée. Vérifiez le poste après relecture.");
                   setRoomReportNotice({ proofKey, tone: "danger", text: message });
                 } else if (result.applied.length > 0) {
                   setRoomReportNotice({ proofKey, tone: "success", text: uiString("Quantité reportée et enregistrée sur le poste.") });
@@ -481,8 +566,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                     proofKey,
                     tone: "info",
                     text: skipped
-                      ? uiString("Rien n’a été appliqué : {reason}.").replace("{reason}", uiString(ITEM_INELIGIBILITY_LABELS[skipped.reason]))
-                      : uiString("Rien n’a été appliqué."),
+                      ? uiString("Rien n'a été appliqué : {reason}.").replace("{reason}", uiString(ITEM_INELIGIBILITY_LABELS[skipped.reason]))
+                      : uiString("Rien n'a été appliqué."),
                   });
                 }
                 void mutate();
@@ -494,21 +579,36 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     ) : undefined;
     const posteHref = selected && selectedAnswer && reading ? takeoffItemDetailHref({ projectId, itemId: selected.itemId, answerId: selectedAnswer.answerId,
       jobId: selectedAnswer.jobId, planKey: reading.planKey, page, from: new URLSearchParams({ postePlan: reading.planKey }) }) + "#poste-detail-preuve" : null;
+    const remember = (key: string, id: string) => setPickedByProof(previous => new Map(previous).set(key, id));
+    const registerStatus = snapshotError || (snapshot && snapshot.current?.id !== revision)
+      ? "Réseaux indisponibles pour cette révision." : !snapshot && revision ? "Lecture des réseaux…" : undefined;
     return (
-      <section ref={workspace} aria-labelledby="titre-revue-atelier" data-layout="workbench" data-typography-workshop className={styles.workshop}
+      <section ref={workspace} aria-labelledby="titre-revue-atelier" data-layout="workbench" data-typography-workshop className={register ? `${styles.workshop} ${registerStyle.workbench}` : styles.workshop}
         onKeyDown={event => {
-          if (event.key === "Escape" && !event.defaultPrevented && ownsFullscreen.current) {
+          if (event.key === "Escape" && !correction && !event.defaultPrevented && ownsFullscreen.current) {
             event.preventDefault();
             void document.exitFullscreen().catch(() => setFullscreenError(true));
           }
         }}>
         {pilot}
         <h1 id="titre-revue-atelier" ref={heading} tabIndex={-1} className="sr-only">Atelier de métré</h1>
+        {correcting && correction && <RegisterCorrection target={correction} onRefused={countRefused}
+            onClose={(result, value) => {
+              setCorrection(null);
+              if (result === "cancel") return;
+              pin.current = correction;
+              void mutate().then(() => {
+                if (pin.current === correction && value !== undefined && visits.read()?.query === query) {
+                  setSavedLength({ target: correction, value });
+                }
+              });
+              if (affaireItem) void mutateAffaire();
+            }} />}
         <div className={styles.stage}>
           {fromAnalysis ? (analysisProof && proofPage
             ? <TakeoffVectorViewer key={params.get(TAKEOFF_ANALYSIS_POINT_PARAM)} jobId={proofPage.jobId} planSetId={null} projectId={projectId} sourcePage={page}
               sourcePlanFileId={proofPage.fileId} focusItemIds={proofPage.vectorItemIds} attestedPlan fill readOnly
-              questionsHref={takeoffReviewHref({ projectId, jobId: proofPage.jobId, targeted: true, questions: true })}
+              questionsAt={{ projectId, jobId: proofPage.jobId }}
               renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} page={page} vectorState={vectorState}
                 attestedJobId={proofPage.jobId} resolution={{ state: "ready", view: {
                 plan: { key: proofPage.fileId, name: proofPage.name, planFileId: proofPage.fileId, generation: null,
@@ -518,13 +618,14 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
               workshop={{ root: workspace, panels, top, topEnd, notice, postLabel: analysisProof.label,
                 posts: <p className={styles.postsNote}>{analysisProof.label}</p> }} />
             : frame(<WorkspaceNote>{analysisProof
-              ? `${analysisProof.label} · ${analysisProof.unavailable ? "La feuille d’origine est indisponible." : "Aucun emplacement repéré pour ce poste."}`
-              : "Ce poste n’est plus disponible dans cette lecture."}</WorkspaceNote>))
+              ? `${analysisProof.label} - ${analysisProof.unavailable ? "La feuille d'origine est indisponible." : "Aucun emplacement repéré pour ce poste."}`
+              : "Ce poste n'est plus disponible dans cette lecture."}</WorkspaceNote>))
           : error || !data ? frame(<WorkspaceNote role={error ? "alert" : "status"} tone={error ? "danger" : "neutral"}>
             {error ? "Impossible de lire les postes de cette affaire." : "Chargement des postes…"}</WorkspaceNote>)
           : countItem && !countDetail ? frame(<WorkspaceNote role={countError ? "alert" : "status"} tone={countError ? "danger" : "neutral"}>
             {countError ? "Impossible de lire les plans du poste à compter." : "Chargement des plans du poste à compter…"}</WorkspaceNote>)
           : countMode && selected && selectedAnswer && reading && posteHref ? <AtelierCountReview key={selected.itemId} projectId={projectId} line={selected} reading={reading} answer={selectedAnswer}
+            position={countPosition.address ? countPosition : undefined}
             page={page} resolution={resolution} canReview={countDetail?.canReview ?? data.canReview} blocksNavigation={blocksNavigation} onRefused={countRefused}
             proof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
             confirmationHref={posteHref} frame={{ top, topEnd, notice, poste: poste && <AtelierPosteFrame panels={panels}
@@ -535,16 +636,59 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             }} onSaved={() => { clearLeaveHeld(); void mutate(); if (countItem) void mutateCountDetail(); }} />
           : resolution.state === "loading" ? frame(<WorkspaceNote>Chargement du plan de la réponse…</WorkspaceNote>)
           : resolution.state === "error" ? frame(<WorkspaceNote>{resolution.message}</WorkspaceNote>)
-          : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <TakeoffToolViewContext.Provider value={toolViews}>
+          : selected && selectedAnswer && readableSheet && workshopPlan?.planFileId ? <TakeoffToolViewContext.Provider value={toolViews}>
             <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
             jobId={selectedAnswer.jobId} planSetId={null} projectId={projectId} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
-            renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence}
+            renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} resolution={resolution} vectorState={vectorState} page={page} evidence={showQuantities ? observation?.evidence ?? null : null}
               atelierProof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
               workshopZoom={{ value: pdfZoomByProof.get(proofKey) ?? 1, set: setPdfZoom }} />}
-            workshop={{ root: workspace, panels, top, topEnd, notice, postLabel: selected.label, answerRevision: selectedAnswer.revision, visitId,
+            workshop={{ root: workspace, panels, top: trail, topEnd, notice, postLabel: selected.label, answerRevision: selectedAnswer.revision, visitId,
+              register: posteHref && reading ? {
+                itemId: selected.itemId,
+                head: <RegisterHeading line={selected} system={registerSystem(registerIndex.get(selected.itemId)).name}
+                  sheets={sheets} current={current} onSelect={openSheet} href={posteHref} allowLeave={allowLeave} />,
+                add,
+                strip: vector => strip(<RegisterModes panels={panels} show={showQuantities} change={setShowQuantities}
+                  measure={() => {
+                    if (vector) panels.set("settings", true);
+                    else if (allowLeave()) router.push(posteHref);
+                  }} />),
+                showQuantities,
+                current: selectedVector,
+                remember: id => remember(proofKey, id),
+                observations: selectedAnswer.observations.filter(entry => entry.page === page),
+                matches: id => registerMatches(data.pinned === selected ? [selected, ...rows] : rows, selectedAnswer.jobId, page, reading.planKey, id),
+                open: (target, id) => {
+                  if (!navigation || !allowLeave() || !navigation.open(target)) return;
+                  const key = [target.itemId, target.answerId, target.answerRevision, reading.planKey, target.page].join(":");
+                  // An explicit choice from the drawing requests a new focus on that trace.
+                  // Ordinary tab changes keep their stored zoom and position.
+                  setVectorViewsByProof(previous => {
+                    if (!previous.has(key)) return previous;
+                    const next = new Map(previous);
+                    next.delete(key);
+                    return next;
+                  });
+                  remember(key, id);
+                  setFilters(INITIAL_REGISTER_FILTER);
+                },
+                evidence: (ids, inspect) => <RegisterEvidence answer={selectedAnswer} page={page} show={showQuantities} ids={ids}
+                  current={selectedVector} inspect={inspect} projectId={projectId} allowLeave={allowLeave}
+                  canCorrect={data.canReview && !reading.sent}
+                  correctLength={revision && canEditLength(selected, reading) ? (row, number, linked) => {
+                    setSavedLength(null);
+                    setCorrection({ projectId, itemId: selected.itemId, listRevisionId: revision, label: selected.label,
+                      planKey: reading.planKey, planName: planName ?? "Plan affiché", jobId: selectedAnswer.jobId,
+                      answerId: selectedAnswer.answerId, revision: selectedAnswer.revision, observation: row, number, linked });
+                  } : undefined} />,
+              } : undefined,
               vectorViews: vectorViewsByProof.get(proofKey) ?? EMPTY_VECTOR_VIEWS, setVectorViews, blocksNavigation, poste,
               posteFooter: posteHref ? <AtelierPosteLink href={posteHref} blocksNavigation={blocksNavigation} /> : undefined,
               posts: <AtelierPostsTable rows={rows} selected={{ itemId: selected.itemId, answerId: selectedAnswer.answerId, page }}
+                register={{ includeManual: fromPreparation, index: registerIndex, showQuantities, filters, change: setFilters, total: data.page.total,
+                  status: registerStatus, onDetail: itemId => {
+                    if (allowLeave()) router.push(takeoffItemDetailHref({ projectId, itemId }));
+                  } }}
                 sections={address.filter.sections} gapReview={address.filter.gap === "review"}
                 planKey={returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined}
                 proofName={proofChoice} picked={sheetFocus.picked} open={target => sheetFocus.pick(target, () => {
@@ -554,7 +698,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                 })} /> }}
             roomReportTarget={roomReportTarget}
             reviewQuery={query} proofSelection={{ id: params.get("preuve"), select: id => { navigation?.selectReceipt(id); } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])}
-            questionsHref={takeoffReviewHref({ projectId, jobId: selectedAnswer.jobId, targeted: true, questions: true })}
+            questionsAt={{ projectId, jobId: selectedAnswer.jobId }}
             onRoomOutlineSaved={() => { void mutate(); }} roomAsked={roomAsk.asked} onRoomAskSettled={roomAsk.settle} attestedPlan fill />
           </TakeoffToolViewContext.Provider>
           : frame(<WorkspaceNote>{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."}{" "}

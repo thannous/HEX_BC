@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { bridgeSummary } from "@/lib/takeoff/vectors/pipe-gaps";
 import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
+import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { readPageRisers, readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { scaleProvenByPipes } from "@/lib/takeoff/vectors/scale";
 import { sizesDrawn } from "@/lib/takeoff/vectors/tubes/drawn-sizes";
+import { runsBesideTubes } from "@/lib/takeoff/vectors/tubes/tube-runs";
 import { cpuNow } from "@/test/cpu-time.test-utils";
 
 // Pipes drawn at their true width: two edges as far apart as the outer diameter, at the scale of the sheet. Every sheet,
@@ -19,7 +21,7 @@ const SCALE = 50;
 const PT = 72 / 25.4 / SCALE;
 const BLUE = "#0000ff", RED = "#ff0000", ORANGE = "#ff8000", GREEN = "#00a000", GREY = "#808080", BLACK = "#000000";
 
-type Stroke = { color: string; points: readonly number[]; width?: number; dash?: string };
+type Stroke = { color: string; points: readonly number[]; width?: number; dash?: string; layer?: string };
 type Part = { strokes?: readonly Stroke[]; texts?: readonly VectorText[] };
 type Site = readonly [x: number, y: number];
 
@@ -27,18 +29,18 @@ function text(str: string, x: number, y: number, height = 6, angle = 0): VectorT
   return { str, x, y, width: Math.round(0.55 * height * str.length * 100) / 100, height, angle };
 }
 
-/** One A1 sheet without layers. `grid`: the step a printer driver rounds every coordinate to. */
+/** One A1 sheet. `grid`: the step a printer driver rounds every coordinate to. */
 function sheet(parts: readonly Part[], grid = 0): VectorPageExtraction {
   const groups: VectorGroupKey[] = [], paths: VectorPath[] = [], points: number[] = [];
   const round = (value: number) => (grid ? Math.round(value / grid) * grid : value);
-  for (const { color, points: line, width = 0.25, dash = null } of parts.flatMap(({ strokes = [] }) => strokes)) {
-    let group = groups.findIndex((key) => key.color === color && key.width === width && key.dash === dash);
-    if (group < 0) group = groups.push({ layer: null, color, width, dash }) - 1;
+  for (const { color, points: line, width = 0.25, dash = null, layer = null } of parts.flatMap(({ strokes = [] }) => strokes)) {
+    let group = groups.findIndex((key) => key.color === color && key.width === width && key.dash === dash && key.layer === layer);
+    if (group < 0) group = groups.push({ layer, color, width, dash }) - 1;
     paths.push({ group, start: points.length / 2, count: line.length / 2, closed: false });
     points.push(...line.map(round));
   }
   return {
-    page: 1, pages: 1, width: 2383.94, height: 1683.78, userUnit: 1, rotate: 0, layers: [], groups, paths,
+    page: 1, pages: 1, width: 2383.94, height: 1683.78, userUnit: 1, rotate: 0, layers: [...new Set(groups.flatMap(({ layer }) => layer ?? []))].map((id) => ({ id, name: id, visible: true })), groups, paths,
     texts: parts.flatMap(({ texts = [] }) => texts), points: Float32Array.from(points),
     counts: { operators: 0, strokePaths: paths.length, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
     timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 },
@@ -437,6 +439,214 @@ describe("pipes drawn at their true width", () => {
     // The same page without axes says nothing of its pipes: its strokes are read as lines.
     const bare = readVectorPage(sheet(page.map((part) => (part.strokes?.length === 3 && !part.texts ? { strokes: part.strokes.slice(0, 2) } : part))), { clock: () => 0, calibration: { page: 1, denominator: SCALE, source: "test" } });
     expect(bare.networks?.runs.every(({ dn }) => dn === null)).toBe(true);
+  });
+});
+
+// Site plans at 1/500: a hundred metres are 10 000 of the units above, a pipe 242 mm wide 24.2.
+describe("sewers of a site plan drawn at their true width", () => {
+  const BROWN = "#804000";
+  /** A name written in a colour along a level pipe, just above it and centred on a point of it. */
+  const named = (str: string, color: string, [x, y]: Site): Part => {
+    const row = text(str, ...at([x, y]), 5);
+    return { texts: [{ ...row, x: row.x - row.width / 2, y: row.y - 6, color }] };
+  };
+  /** A drain named twice in an ink. */
+  const drain = (name: string, outer: number, y: number, ink = GREEN): readonly Part[] =>
+    [tube(GREEN, outer, [0, y], [12_000, y]), ...[3_000, 9_000].map((x) => named(name, ink, [x, y]))];
+  const drains = (ink = GREEN) => [titleBlock("1/500"), ...drain("EP - Grès Ø150", 18.6, 0, ink), ...drain("EP - Grès Ø200", 24.2, 2_000, ink), ...drain("EP - Grès Ø300", 35.5, 4_000, ink)];
+  const DRAINS = ["EP Ø 150: 12", "EP Ø 200: 12", "EP Ø 300: 12"];
+
+  it("reads clay at the diameter its maker gives, and looks for the pipe of a label in the ink of the label", () => {
+    // Kerbs of another ink, as wide apart as the number the labels print, on the other side of them.
+    const kerbs = [[15, 0], [20, 2_000], [30, 4_000]].map(([apart, y]) => tube(BROWN, apart, [0, y - 300], [10_000, y - 300]));
+    const reading = read([...drains(), ...kerbs]);
+    expect(reading.scale).toMatchObject({ status: "verified", denominator: 500 });
+    expect(pipes(reading)).toEqual(DRAINS);
+    expect(review(reading)).toEqual([]);
+  });
+
+  it("looks everywhere for the pipe of a label written in the ink of the annotations", () => {
+    expect(pipes(read(drains(BLACK)))).toEqual(DRAINS);
+  });
+
+  it("still counts a pipe whose edges are black and whose axis alone has the ink of its label", () => {
+    const pipe = (dn: number, y: number) => [{ strokes: [...edges(BLACK, dn / 20, [0, y], [12_000, y]), axis(GREEN, [0, y], [12_000, y])] }, ...[3_000, 9_000].map((x) => named(`EP - PVC Ø${dn}`, GREEN, [x, y]))];
+    expect(pipes(read([titleBlock("1/500"), ...pipe(160, 0), ...pipe(200, 2_000), ...pipe(315, 4_000)]))).toEqual(["EP Ø 160: 12", "EP Ø 200: 12", "EP Ø 315: 12"]);
+  });
+
+  /** The same sheet in plastic, its pipes as wide as they print. */
+  const PLASTIC = [titleBlock("1/500"), ...drain("EP - PVC Ø160", 16, 0), ...drain("EP - PVC Ø200", 20, 2_000), ...drain("EP - PVC Ø315", 31.5, 4_000)];
+  const PLASTIC_DRAINS = ["EP Ø 160: 12", "EP Ø 200: 12", "EP Ø 315: 12"];
+  /** What other parts add to it: the pipes counted, then the lengths for review. */
+  const more = (...parts: readonly Part[]) => {
+    const reading = read([...PLASTIC, ...parts]), counted = pipes(reading);
+    return [counted.filter((run, id) => !PLASTIC_DRAINS.includes(run) || counted.indexOf(run) !== id), review(reading)];
+  };
+  /** A drain whose edges stop on both sides of its name. */
+  const cut = (y: number, from: number, to: number): readonly Part[] => {
+    const [x, middle] = at([(from + to) / 2, y]), name = text("EP - PVC Ø200", x, middle + 2, 5);
+    return [tube(GREEN, 20, [0, y], [from, y]), tube(GREEN, 20, [to, y], [12_000, y]), { texts: [{ ...name, x: x - name.width / 2, color: GREEN }] }];
+  };
+
+  it("still counts the pipes drawn in black among those of the ink of their labels, answered or not", () => {
+    const black = ([[160, 6_000], [250, 8_000]] as const).flatMap(([dn, y]): Part[] => [{ strokes: edges(BLACK, dn / 20, [0, y], [12_000, y]) }, ...[3_000, 9_000].map((x) => named(`EP - PVC Ø${dn}`, GREEN, [x, y]))]);
+    // Gravel beside their labels, as wide apart as many a pipe.
+    const gravel = { strokes: [6_000, 8_000].flatMap((y) => [0, 4, 9, 16, 25, 36].map((aside) => axis(BROWN, [2_000, y - 60 - aside], [4_000, y - 60 - aside]))) };
+    const page = sheet([...PLASTIC, ...black, gravel]), pen = buildPageModel(page).groups.find(({ id }) => id.includes(BLACK))!.id;
+    for (const answers of [{}, { correspondences: new Map([[pen, "EP" as const]]), correspondenceSource: "user" as const }]) {
+      const reading = readVectorPage(page, { clock: () => 0, ...answers });
+      expect(pipes(reading)).toEqual([...PLASTIC_DRAINS, "EP Ø 160: 12", "EP Ø 250: 12"].sort());
+      expect(review(reading)).toEqual([]);
+    }
+  });
+
+  /** The waste drains of the same site, in their own ink. */
+  const PLASTIC_WASTE = [160, 200].flatMap((dn, row) => [tube(BROWN, dn / 10, [0, 12_000 + 2_000 * row], [12_000, 12_000 + 2_000 * row]), ...[3_000, 9_000].map((x) => named(`EU - PVC Ø${dn}`, BROWN, [x, 12_000 + 2_000 * row]))]);
+  /** A pipe drawn in black, named in the ink of its network. */
+  const black = (name: string, outer: number, y: number, xs: readonly number[] = [3_000, 9_000]): readonly Part[] =>
+    [{ strokes: edges(BLACK, outer / 2, [0, y], [12_000, y]) }, ...xs.map((x) => named(name, GREEN, [x, y]))];
+  const answered = (parts: readonly Part[]) => {
+    const page = sheet([...PLASTIC, ...parts]), pen = buildPageModel(page).groups.find(({ id }) => id.includes(BLACK))!.id;
+    const reading = readVectorPage(page, { clock: () => 0, correspondences: new Map([[pen, "EP" as const]]), correspondenceSource: "user" });
+    return [pipes(reading).filter((run) => !PLASTIC_DRAINS.includes(run)), review(reading)];
+  };
+
+  it.each<[string, readonly Part[], readonly string[]]>([
+    ["a pipe of the ink of their labels", [...drain("EP - PVC Ø200", 20, 5_850), ...drain("EP - PVC Ø200", 20, 7_850)], ["EP Ø 200: 12", "EP Ø 200: 12"]],
+    ["another black one", [...black("EP - PVC Ø400", 40, 6_150, [5_000, 7_000]), ...black("EP - PVC Ø400", 40, 8_150, [5_000, 7_000])], ["EP Ø 400: 12", "EP Ø 400: 12"]],
+    ["their axis and a black limit", [6_000, 8_000].map((y) => ({ strokes: [axis(BLACK, [0, y], [12_000, y]), axis(BLACK, [0, y + 60], [12_000, y + 60])] })), []],
+  ])("counts the pipes drawn in black in the same trench as %s", (_, beside, others) => {
+    const pair = [...black("EP - PVC Ø250", 25, 6_000), ...black("EP - PVC Ø125", 12.5, 8_000)];
+    expect(more(...pair, ...beside)).toEqual([[...others, "EP Ø 125: 12", "EP Ø 250: 12"].sort(), []]);
+  });
+
+  it("counts each pen that draws pipes, however many labels the others have: one ink on several layers, or another ink", () => {
+    const layers = ([["A", 160, 6_000], ["B", 250, 8_000], ["C", 400, 10_000]] as const).flatMap(([layer, dn, y]) =>
+      black(`EP - PVC Ø${dn}`, dn / 10, y).map((part): Part => ({ ...part, strokes: part.strokes?.map((stroke) => ({ ...stroke, layer })) })));
+    expect(more(...layers)).toEqual([["EP Ø 160: 12", "EP Ø 250: 12", "EP Ø 400: 12"], []]);
+    const second = [tube(GREY, 12.5, [0, 8_000], [12_000, 8_000]), ...[3_000, 9_000].map((x) => named("EP - PVC Ø125", GREEN, [x, 8_000]))];
+    expect(more(...black("EP - PVC Ø250", 25, 6_000, [1_000, 3_000, 5_000, 7_000, 9_000, 11_000]), ...second)).toEqual([["EP Ø 125: 12", "EP Ø 250: 12"], []]);
+  });
+
+  it.each<[string, readonly Part[], readonly string[]]>([
+    ["a wall", [tube(GREY, 25, [0, 5_950], [12_000, 5_950])], ["EP Ø 250: 12"]],
+    ["the pipe of another network, in its ink", [...PLASTIC_WASTE, tube(BROWN, 25, [0, 5_940], [12_000, 5_940]), ...[4_000, 8_000].map((x) => named("EU - PVC Ø250", BROWN, [x, 5_940]))], ["EU Ø 160: 12", "EU Ø 200: 12", "EU Ø 250: 12"]],
+    ["a second pipe in another dark ink", [tube(GREY, 25, [0, 5_950], [12_000, 5_950]), ...[4_000, 8_000].map((x) => named("EP - PVC Ø250", GREEN, [x, 5_950]))], ["EP Ø 250: 12"]],
+  ])("still counts a black pipe beside a drawing as wide as it: %s", (_, beside, others) => {
+    // Drawn first, or last: neither takes the labels of the other.
+    for (const parts of [[...black("EP - PVC Ø250", 25, 6_000), ...beside], [...beside, ...black("EP - PVC Ø250", 25, 6_000)]]) expect(more(...parts)).toEqual([[...others, "EP Ø 250: 12"].sort(), []]);
+  });
+
+  it("proves the scale of a sheet whose labels name as many pipes of another ink as of their own", () => {
+    const own = ([[200, 0], [200, 80], [250, 2_000]] as const).flatMap(([dn, y], row) => [tube(GREEN, dn / 10, [0, y], [12_000, y]), named(`EP - PVC Ø${dn}`, GREEN, [3_000 + 3_000 * row, y])]);
+    const reading = read([titleBlock("1/500"), ...own, ...black("EP - PVC Ø160", 16, 4_000), ...black("EP - PVC Ø315", 31.5, 6_000)]);
+    expect(reading.scale).toMatchObject({ status: "verified", denominator: 500 });
+    expect(pipes(reading)).toEqual(["EP Ø 160: 12", "EP Ø 200: 12", "EP Ø 200: 12", "EP Ø 250: 12", "EP Ø 315: 12"]);
+  });
+
+  it("proves no scale by the ground alone, even the printed one", () => {
+    // Five kerbs of five inks, each as wide apart as the label beside it prints at the scale of the title block, where labels find no pipe of theirs.
+    const kerbs = ["#111111", "#333333", "#555555", "#777777", "#999999"].map((color, row): Part =>
+      ({ ...tube(color, 16 + 4 * (row % 2), [0, 2_000 * row], [12_000, 2_000 * row]), ...named(`EP - PVC Ø${160 + 40 * (row % 2)}`, GREEN, [6_000, 2_000 * row]) }));
+    const own = kerbs.map((_, row) => tube(GREEN, 60, [5_000, 2_000 * row], [7_000, 2_000 * row]));
+    expect(read([titleBlock("1/500"), ...kerbs, ...own]).scale).toMatchObject({ status: "unverified", denominator: null });
+    // Nor do two of them give three pipes of one size the labels and the second size a proof needs.
+    const pipesOf = [0, 1, 2].flatMap((row) => [tube(GREEN, 20, [0, 12_000 + 2_000 * row], [12_000, 12_000 + 2_000 * row]), named("EP - PVC Ø200", GREEN, [6_000, 12_000 + 2_000 * row])]);
+    expect(read([titleBlock("1/500"), ...kerbs.filter((_, row) => row % 2 === 0).slice(0, 2), ...pipesOf]).scale).toMatchObject({ status: "unverified", denominator: null });
+  });
+
+  it("holds for review what too little proves in an ink that writes no label, until a member names it", () => {
+    // One label alone, then a pipe beside another of its size in the ink of the label: it may speak of either.
+    expect(more(...black("EP - PVC Ø250", 25, 6_000, [6_000]))).toEqual([[], [12]]);
+    expect(more(...black("EP - PVC Ø200", 20, 6_000), ...drain("EP - PVC Ø200", 20, 5_850))).toEqual([["EP Ø 200: 12"], [12]]);
+    // Two labels among many that find no pipe of their size, but kerbs.
+    const few = [...black("EP - PVC Ø250", 25, 6_000), tube(GREY, 30, [0, 8_000], [12_000, 8_000]), ...[2_000, 4_000, 6_000, 8_000, 10_000].map((x) => named("EP - PVC Ø400", GREEN, [x, 8_000]))];
+    expect(more(...few)).toEqual([[], [12]]);
+    expect(answered(few)).toEqual([["EP Ø 250: 12"], []]);
+    // A pipe drawn in the ink of another network's labels, at a size none of them prints.
+    expect(more(...PLASTIC_WASTE, tube(BROWN, 25, [0, 10_000], [12_000, 10_000]), ...[3_000, 9_000].map((x) => named("EP - PVC Ø250", GREEN, [x, 10_000])))).toEqual([["EU Ø 160: 12", "EU Ø 200: 12"], [12]]);
+    // A black pipe that no label names, on a sheet where labels name others.
+    const branch = [...black("EP - PVC Ø250", 25, 6_000), ...black("EP - PVC Ø250", 25, 8_000, [])];
+    expect(more(...branch)).toEqual([["EP Ø 250: 12"], [12]]);
+    expect(answered(branch)).toEqual([["EP Ø 250: 12", "EP Ø 250: 12"], []]);
+  });
+
+  it("counts no kerb as wide apart as a label beside it prints, and holds that one alone", () => {
+    const kerbs = [tube(BROWN, 16, [2_000, -150], [4_000, -150]), tube(BROWN, 16, [0, 9_000], [12_000, 9_000]), tube(BROWN, 20, [0, 10_000], [12_000, 10_000])];
+    expect(more(...kerbs)).toEqual([[], [2]]);
+  });
+
+  it("either counts or holds the passage between two lengths of a wide pipe, never both", () => {
+    const main = (gap: number): readonly Part[] => [tube(GREEN, 80, [0, 6_000], [5_000, 6_000]), tube(GREEN, 80, [5_000 + gap, 6_000], [12_000, 6_000]), ...[2_500, 9_000].map((x) => named("EP - PVC Ø800", GREEN, [x, 6_000])),
+      { strokes: Array.from({ length: 11 }, (_, id) => axis(GREY, [5_000 + (gap * id) / 10, 5_900], [5_000 + (gap * id) / 10, 6_100])) }];
+    expect(more(...main(250))).toEqual([["EP Ø 800: 5.12", "EP Ø 800: 6.87"], []]);
+    expect(more(...main(400))).toEqual([["EP Ø 800: 5", "EP Ø 800: 6.6"], [0.4]]);
+  });
+
+  it("joins no two works of the site, unless the name of the pipe fills the space between them: held for review", () => {
+    expect(more(...cut(6_000, 5_600, 6_400))).toEqual([["EP Ø 200: 12"], []]);
+    // Two lengths of drain 6 m apart, on one line, the ground between them hatched.
+    const works = [tube(GREEN, 20, [0, 6_000], [5_000, 6_000]), tube(GREEN, 20, [5_600, 6_000], [12_000, 6_000])];
+    const ground: Part = { strokes: Array.from({ length: 21 }, (_, id) => axis(GREY, [4_990 + 31 * id, 5_900], [4_990 + 31 * id, 6_100])) };
+    expect(more(...works, ground)).toEqual([["EP Ø 200: 5", "EP Ø 200: 6.4"], [0.6]]);
+  });
+
+  it("keeps for review every stretch of a drain its tubes leave", () => {
+    // Its axis goes on under a name too long to be crossed.
+    expect(more(...cut(6_000, 5_000, 7_000), { strokes: [axis(GREEN, [0, 6_000], [12_000, 6_000])] })).toEqual([["EP Ø 200: 5", "EP Ø 200: 5"], [1.96]]);
+  });
+
+  it("keeps for review what is drawn beside a tube without lying on it, never a lone piece of fitting", () => {
+    const run = (width_pt: number, [x0, y0]: Site, [x1, y1]: Site): NetworkRun => ({ segment: { x0, y0, x1, y1 }, length_pt: Math.hypot(x1 - x0, y1 - y0),
+      width_pt, network: "EP", candidates: [], dn: null, notation: null, material: null, insulated: false, label: null, attached: null });
+    // On this sheet half a metre is 2.8 points, a pipe of 200 mm 1.1 points wide and one of 500 mm 2.8.
+    const beside = (...strokes: readonly NetworkRun[]) => runsBesideTubes(strokes.map((stroke) => ({ run: stroke, styles: [0] })), { runs: [run(2.8, [0, 0], [60, 0]), run(1.1, [0, 40], [60, 40])], pens: [0, 0], penOfStyle: [0] }, 500)
+      .runs.map(({ segment, reviewExtent }) => [segment.x0, segment.x1, reviewExtent]);
+    expect(beside(run(0, [0, 1.5], [60, 1.5]), run(1.1, [0, 0.8], [60, 0.8]), run(0, [70, 0], [72, 0]))).toEqual([]);
+    // The two edges of another pipe, one of them past the tube.
+    expect(beside(run(1.1, [0, 1.5], [60, 1.5]))).toEqual([[0, 60, true]]);
+    // The end of a branch at its manhole, its two edges as far apart as those of a tube.
+    expect(beside(run(1.1, [70, 0], [72, 0]))).toEqual([[70, 72, true]]);
+    // The flow arrows of a line, each smaller than half a metre, touch by their ink.
+    expect(beside(run(0, [70, 0], [72, 0]), run(0, [72.8, 0], [74.8, 0]))).toEqual([[70, 72, true], [72.8, 74.8, true]]);
+  });
+});
+
+// Clay is made wider than its number, concrete at no width its makers share.
+describe("clay and concrete pipes", () => {
+  const main = (name: string, outer: number, tips: readonly number[] = [6_000]) =>
+    [tube(ORANGE, outer, [0, 13_000], [18_000, 13_000]), ...tips.map((x) => label(name, [x, 13_000]))];
+  const added = (...parts: readonly Part[]) => {
+    const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...parts]);
+    return [pipes(reading).filter((run) => !LABELLED_PIPES.includes(run)), review(reading).filter((length) => length > 10)];
+  };
+
+  it("counts clay at the diameter of its maker or at the number it prints, and leaves any other width to a member", () => {
+    expect(added(...main("EU - Grès DN 200", 242))).toEqual([["EU DN 200: 18"], []]);
+    expect(added(...main("EU - Grès DN 200", 200))).toEqual([["EU DN 200: 18"], []]);
+    expect(added(...main("EU - Grès DN 200", 254))).toEqual([[], [18, 18]]);
+  });
+
+  it("counts concrete at the number its labels print, or at the width three labels of a size find on the sheet", () => {
+    expect(added(...main("EU - Béton DN 300", 300))).toEqual([["EU DN 300: 18"], []]);
+    expect(added(...main("EU - Béton DN 300", 303, [3_000, 8_000, 14_000]))).toEqual([["EU DN 300: 18"], []]);
+    expect(added(...main("EU - Béton DN 300", 400, [3_000, 8_000, 14_000]))).toEqual([["EU DN 300: 18"], []]);
+    expect(added(...main("EU Ø300 135A", 400, [3_000, 8_000, 14_000]))).toEqual([["EU Ø 300: 18"], []]);
+    // One label alone may point at anything.
+    expect(added(...main("EU - Béton DN 300", 400))).toEqual([[], [18, 18]]);
+  });
+
+  it("never takes a concrete pipe for the next size, as wide inside as this one is outside", () => {
+    const next = [tube(ORANGE, 516, [0, 16_000], [18_000, 16_000]), label("EU - Béton DN 400", [6_000, 16_000])];
+    expect(added(...main("EU - Béton DN 300", 400), ...next)).toEqual([[], [18, 18, 18, 18]]);
+  });
+
+  it.each(["sous dalle béton", "sous dallage béton", "sous dalle de béton", "enrobé béton", "dans fourreau béton", "sur massif en béton"])("does not take a pipe for a concrete one when it goes « %s »", (where) => {
+    expect(added(tube(BLUE, 110, [0, 13_000], [18_000, 13_000]), label(`EF - DN 100 ${where}`, [6_000, 13_000]))).toEqual([["EF DN 100: 18"], []]);
+  });
+
+  it("takes « à poser » for no strength of concrete", () => {
+    expect(added(tube(BLUE, 60, [0, 13_000], [12_000, 13_000]), label("EF Ø60 A POSER", [6_000, 13_000]))).toEqual([["EF Ø 60: 12"], []]);
   });
 });
 

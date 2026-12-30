@@ -1,4 +1,4 @@
-import { isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
+import { isMarked, isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isDarkColor as isDark } from "@/lib/takeoff/vectors/colors";
 import { boxContains, returnsToStart, segmentEntersBox, segmentLength, textCentre, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { LEGEND_SAMPLE_MAX_HEIGHTS } from "@/lib/takeoff/vectors/legend";
@@ -20,7 +20,7 @@ export function drawingFrames(model: PageModel, classes: readonly GroupClass[], 
     if (!shut) continue;
     const group = groups[groupOf[path.group]];
     // A network stroke is the pipe itself (a band drawn as a closed outline), never the frame of a detail; a hidden layer is not printed.
-    if (group.hidden || !group.colors.some(isDark) || isMeasuredNetwork(classes[groupOf[path.group]])) continue;
+    if (group.hidden || !group.colors.some(isDark) || isMeasuredNetwork(classes[groupOf[path.group]]) || isMarked(classes[groupOf[path.group]])) continue;
     const xs: number[] = [], ys: number[] = [];
     for (let index = path.start; index < path.start + path.count; index += 1) {
       xs.push(extraction.points[2 * index]);

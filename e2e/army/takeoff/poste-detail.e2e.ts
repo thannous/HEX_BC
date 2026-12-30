@@ -70,9 +70,9 @@ describe("Détail du poste", () => {
     const openProof = async (name: string) => {
       const toggle = table.getByRole("button", `Détail du poste « ${name} »`, { exact: true });
       if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-      return table.getByRole("link", "Ouvrir dans la revue de l’affaire", { exact: true });
+      return table.getByRole("link", "Ouvrir dans la revue de l'affaire", { exact: true });
     };
-    const planLabel = `${PIPE_SHEET.name} · page ${PIPE_SHEET.page}`;
+    const planLabel = `${PIPE_SHEET.name} - page ${PIPE_SHEET.page}`;
     const geometry = ui.locator(`${map} [data-focus]`);
     const back = screen.getByRole("link", "Revenir aux postes", { exact: true });
     const query = () => browser.evaluate(() => Object.fromEntries(new URLSearchParams(location.search)));
@@ -82,7 +82,7 @@ describe("Détail du poste", () => {
 
     await (await openProof(pipe)).press("Enter");
     await expect(screen.getByLabel(planLabel, { exact: true })).toBeVisible();
-    await expect(screen.getByLabel(`${laterName} · page ${PIPE_SHEET.page}`, { exact: true })).toHaveCount(0);
+    await expect(screen.getByLabel(`${laterName} - page ${PIPE_SHEET.page}`, { exact: true })).toHaveCount(0);
     await expect(geometry).toHaveCount(1);
     await expect(geometry).toHaveAttribute("data-workshop-geometry", vectors[0]!.vectorId);
     await expect(ui.locator("[data-workshop-frame] canvas:not([hidden])").first()).toBeVisible();
@@ -109,7 +109,7 @@ describe("Détail du poste", () => {
     await post(notFound).click();
     // The reading's own words for what it did not find sit in « Détails du poste », its « Preuve » tab.
     await openPosteDetails(browser, "Preuve");
-    await expect(screen.getByTestId("poste-detail-not-found")).toHaveText("Non trouvé sur les pages cherchées : 2, 7. Aucun repère n’est proposé.");
+    await expect(screen.getByTestId("poste-detail-not-found")).toHaveText("Non trouvé sur les pages cherchées : 2, 7. Aucun repère n'est proposé.");
     await expect(screen.getByRole("img", `${firstPlan}, page 2`, { exact: true })).toBeVisible();
     const withoutObservation = await app.screenshot("poste-sans-observation");
     // The way back is the trail's parent step, « Métrés » (in the status bar from 64rem).
@@ -120,7 +120,7 @@ describe("Détail du poste", () => {
     const choices = screen.getByRole("table", "Quantités par lot et poste", { exact: true }).getByRole("row", /Deux feuilles témoins/);
     // At 1280 px the sheets' column folds: the row's « Vue du plan » names them, then the workshop's tabs choose one.
     const planView = choices.getByRole("button", "Vue du plan", { exact: true });
-    await expect(planView).toHaveAttribute("title", `Feuilles : ${firstPlan} · p. 2, ${PIPE_SHEET.name} · p. 2`);
+    await expect(planView).toHaveAttribute("title", `Feuilles : ${firstPlan} - p. 2, ${PIPE_SHEET.name} - p. 2`);
     await planView.press("Enter");
     const sheets = screen.getByRole("tablist", "Feuilles du poste", { exact: true });
     await expect(sheets.getByRole("tab", new RegExp(laterName))).toHaveCount(0);
@@ -146,7 +146,7 @@ describe("Détail du poste", () => {
       const search = async () => new URL(await ui.browser.url()).searchParams;
       // The item's place in the list, said in the names of the end rail's steps (« Poste suivant · 2 sur 4 »).
       const steps = screen.getByRole("toolbar", "Fenêtres", { exact: true }).getByRole("group", "Postes", { exact: true });
-      const step = (way: "précédent" | "suivant", place: number) => steps.getByRole("button", `Poste ${way} · ${place} sur 4`, { exact: true });
+      const step = (way: "précédent" | "suivant", place: number) => steps.getByRole("button", `Poste ${way} - ${place} sur 4`, { exact: true });
       const shots: Record<string, string> = {};
       /** The plan's sheet against the region « Plan du poste »: drawn on, within the region, and where (rounded). */
       const sheetInRegion = () => ui.browser.evaluate(() => {
@@ -174,7 +174,7 @@ describe("Détail du poste", () => {
       expect((await search()).get("posteLimit")).toBe("25");
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       // The proof of the measure sits in « Détails du poste » (ⓘ in the window's heading), its « Preuve » tab.
-      await expect(await openPosteDetails(ui.browser, "Preuve")).toContainText("Mesuré · 1 u");
+      await expect(await openPosteDetails(ui.browser, "Preuve")).toContainText("Mesuré - 1 u");
       await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
       // What is known of the bytes shown sits in its « Résumé », under « Source ».
       await expect(await openPosteDetails(ui.browser, "Résumé")).toContainText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).");
@@ -190,12 +190,12 @@ describe("Détail du poste", () => {
       await listWindow.click();
       await expect(listWindow).toHaveAttribute("aria-expanded", "true");
       const keptSheet = ui.locator('[aria-label="Plan du poste"] canvas[role="img"][data-army-kept="1"]');
-      await expect(perimeter("Toute l’affaire")).toBeVisible();
+      await expect(perimeter("Toute l'affaire")).toBeVisible();
       await ui.browser.evaluate(() => {
         document.querySelector('[aria-label="Plan du poste"] canvas[role="img"]:not([hidden])')!.setAttribute("data-army-kept", "1");
         return true;
       });
-      await perimeter("Toute l’affaire").click();
+      await perimeter("Toute l'affaire").click();
       await screen.getByRole("menuitemradio", "Cette analyse", { exact: true }).click();
       await expect(perimeter("Cette analyse")).toBeVisible();
       expect(new URL(await ui.browser.url()).pathname).toBe(`/dashboard/affaires/${seeded.projectId}/takeoff`);
@@ -205,7 +205,7 @@ describe("Détail du poste", () => {
       await expect(keptSheet).toHaveCount(1);
       shots.analysisPerimeter = await app.screenshot("poste-detail-perimetre-analyse");
       await ui.browser.evaluate(() => { window.history.back(); return true; });
-      await expect(perimeter("Toute l’affaire")).toBeVisible();
+      await expect(perimeter("Toute l'affaire")).toBeVisible();
       expect((await search()).has("posteAnalyse")).toBe(false);
       expect((await search()).get("poste")).toBe(item(0));
       await expect(keptSheet).toHaveCount(1);
@@ -226,7 +226,7 @@ describe("Détail du poste", () => {
       // back) and the plan's tools stay. The way back brings each part as it was, the closed « Liste des postes » closed.
       const framed = await planRegion.boundingBox();
       await planOnly.click();
-      const showInterface = screen.getByRole("button", "Afficher l’interface", { exact: true });
+      const showInterface = screen.getByRole("button", "Afficher l'interface", { exact: true });
       // Its name says what a press does: no pressed state beside it.
       await expect(showInterface).toBeVisible();
       await expect(showInterface).not.toHaveAttribute("aria-pressed");
@@ -344,10 +344,10 @@ describe("Détail du poste", () => {
       await option(LABELS[1]).click();
       await expect(evidence.getByRole("heading", LABELS[1], { exact: true })).toBeVisible();
       // The reading's outcome names the plan's tab; the panel leads with what is provisional.
-      await expect(screen.getByRole("tablist", "Plans du poste", { exact: true }).getByRole("tab", /· Incertain$/))
+      await expect(screen.getByRole("tablist", "Plans du poste", { exact: true }).getByRole("tab", /- Incertain$/))
         .toHaveAttribute("aria-selected", "true");
       const uncertainProof = await openPosteDetails(ui.browser, "Preuve");
-      await expect(uncertainProof).toContainText("Quantité provisoire partielle · 1 u");
+      await expect(uncertainProof).toContainText("Quantité provisoire partielle - 1 u");
       await expect(uncertainProof).toContainText("Pages illisibles : 7");
       shots.uncertain = await app.screenshot("poste-detail-uncertain");
       await option(LABELS[2]).click();
@@ -365,7 +365,7 @@ describe("Détail du poste", () => {
       await expect(detail).toBeVisible();
       await planRegion.press("v");
       const confirm = screen.getByRole("dialog");
-      await expect(confirm).toContainText("Portée : toute l’affaire");
+      await expect(confirm).toContainText("Portée : toute l'affaire");
       await confirm.getByRole("button", "Accepter 1 poste", { exact: true }).click();
       await expect(ui.locator('[data-testid="poste-detail-decision"]')).toContainText("Poste accepté.");
       // The decision taken, the keyboard is back on the plan, where the next key is read.
@@ -410,7 +410,7 @@ describe("Détail du poste", () => {
       await app.open(filteredAddress);
       await detailLink(LABELS[2]).click();
       // Nothing measured on this plan: the figure says so, and « Obtenir la quantité » offers the entry with the tools.
-      await expect(evidence.getByText("u · rien de mesuré sur ce plan", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("u - rien de mesuré sur ce plan", { exact: true })).toBeVisible();
       const obtain = evidence.getByRole("region", "Obtenir la quantité", { exact: true });
       const eventsBeforeEntry = await countOwnedReviewEvents(seeded.projectId);
       const enterQuantity = async () => {
@@ -457,7 +457,7 @@ update public.takeoff_jobs set status = 'applied' where id = '${sent.jobId}'; co
       await expect(ui.locator('[data-testid="poste-detail-sent"]')).toContainText("Plan envoyé au devis");
       await expect(evidence.getByRole("group", "Décider du poste", { exact: true })).toHaveCount(0);
       await expect(evidence.getByRole("textbox", "Quantité retenue", { exact: true })).toHaveCount(0);
-      await expect(evidence).toContainText("Aucune décision ne s’applique à ce poste : plan déjà envoyé au devis.");
+      await expect(evidence).toContainText("Aucune décision ne s'applique à ce poste : plan déjà envoyé au devis.");
       await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
       shots.sent = await app.screenshot("poste-detail-sent");
 
@@ -469,11 +469,11 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
       await detailLink(LABELS[2]).click();
       await expect(evidence.getByRole("heading", LABELS[2], { exact: true })).toBeVisible();
       await expect(ui.locator('[data-testid="poste-detail-read-only"]'))
-        .toContainText("Lecture seule : un opérateur du métré de l’affaire décide de ce poste.");
+        .toContainText("Lecture seule : un opérateur du métré de l'affaire décide de ce poste.");
       await expect(evidence.getByRole("group", "Décider du poste", { exact: true })).toHaveCount(0);
       await expect(evidence.getByRole("textbox", "Quantité retenue", { exact: true })).toHaveCount(0);
       await planRegion.press("v");
-      await expect(ui.locator('[data-testid="poste-detail-notice"]')).toContainText("Un opérateur du métré de l’affaire peut revoir ce poste.");
+      await expect(ui.locator('[data-testid="poste-detail-notice"]')).toContainText("Un opérateur du métré de l'affaire peut revoir ce poste.");
       await expect(screen.getByRole("dialog")).toHaveCount(0);
       await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
       shots.reader = await app.screenshot("poste-detail-reader");
@@ -508,7 +508,7 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
 
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?posteLimit=25`);
     await screen.getByRole("link", `Détail de « ${LABELS[0]} » sur le plan`, { exact: true }).click();
-    await expect(pane.getByText("Le plan n’a pas pu être chargé. Réessayez.", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(pane.getByText("Le plan n'a pas pu être chargé. Réessayez.", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(retry).toBeVisible();
     expect(reads).toHaveLength(2);
     const failed = await app.screenshot("poste-detail-plan-reessayer");
@@ -733,11 +733,11 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
       const framed = await kept();
       expect(framed.poste).toBe(last.id);
       await planTools.getByRole("button", "Plan seul", { exact: true }).click();
-      await expect(screen.getByRole("button", "Afficher l’interface", { exact: true })).toBeVisible();
+      await expect(screen.getByRole("button", "Afficher l'interface", { exact: true })).toBeVisible();
       await expect(list).toHaveCount(0);
       expect(await kept()).toMatchObject({ page: framed.page, poste: framed.poste, zoom: framed.zoom });
       shots.planOnly = await app.screenshot("poste-paysage-plan-seul");
-      await screen.getByRole("button", "Afficher l’interface", { exact: true }).click();
+      await screen.getByRole("button", "Afficher l'interface", { exact: true }).click();
       await expect(list).toBeVisible();
       await expect.poll(kept).toEqual(framed);
       await ui.browser.setViewport({ width: 402, height: 874 });

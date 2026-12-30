@@ -80,7 +80,7 @@ function workbookColumnDialog(screen: Screen) {
 
 /** The columns dialog opens on a first workbook only: the display chosen there is kept for the next ones. */
 async function showWorkbookPreview(screen: Screen) {
-  await workbookColumnDialog(screen).getByRole("button", "Afficher l’aperçu", { exact: true }).tap({ timeout: 30_000 });
+  await workbookColumnDialog(screen).getByRole("button", "Afficher l'aperçu", { exact: true }).tap({ timeout: 30_000 });
 }
 
 type Scope = Pick<Screen, "getByRole">;
@@ -104,7 +104,7 @@ armyTest(
     const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
     await mkdir(directory, { recursive: true });
     await app.open("/dashboard/estimates/assemblies");
-    await screen.getByRole("button", "Plus · Actions des ouvrages", { exact: true }).tap();
+    await screen.getByRole("button", "Plus - Actions des ouvrages", { exact: true }).tap();
     await screen.getByRole("menuitem", "Importer depuis Excel", { exact: true }).tap();
     const dialog = screen.getByRole("dialog", "Importer des ouvrages depuis Excel", { exact: true });
     const preview = dialog.getByRole("region", "Aperçu de la feuille Kits", { exact: true });
@@ -140,7 +140,7 @@ armyTest(
     await selectWorkbook(1);
     await expect(preview.getByText("1 créé", { exact: true })).toBeVisible();
     await expect(preview.getByText("2 en erreur", { exact: true })).toBeVisible();
-    await expect(preview.getByText(/Un nouvel ouvrage a besoin d’au moins une ligne/)).toHaveCount(2);
+    await expect(preview.getByText(/Un nouvel ouvrage a besoin d'au moins une ligne/)).toHaveCount(2);
     await expect(confirm).toBeDisabled();
     // The estimator must be able to read the last error above the confirmation bar.
     const incomplete = [];
@@ -246,10 +246,10 @@ armyTest(
     const importThree = screen.getByRole("button", "Importer 3 articles en brouillon", { exact: true });
     await expect(importThree).toBeEnabled({ timeout: 30_000 });
     const settings = screen.getByRole("button", "Réglages IA", { exact: true });
-    const dialog = screen.getByRole("dialog", "Écarter des lignes avec l’IA", { exact: true });
-    const instruction = screen.getByRole("textbox", "Quelles lignes souhaitez-vous écarter de l’import ?", { exact: true });
+    const dialog = screen.getByRole("dialog", "Écarter des lignes avec l'IA", { exact: true });
+    const instruction = screen.getByRole("textbox", "Quelles lignes souhaitez-vous écarter de l'import ?", { exact: true });
     const analyseButton = screen.getByRole("button", "Analyser 3 lignes", { exact: true });
-    const results = screen.getByRole("button", "Consulter les résultats de l’analyse IA", { exact: true });
+    const results = screen.getByRole("button", "Consulter les résultats de l'analyse IA", { exact: true });
     async function analyse() {
       await analyseButton.tap();
       await results.tap();
@@ -262,13 +262,13 @@ armyTest(
     await expect(apiKeySetup).toHaveAttribute("href", "/dashboard/profile#section-cle-api");
     await expect(apiKeySetup).toHaveAttribute("target", "_blank");
     keyRegistered = true;
-    await screen.getByRole("button", "Actualiser les sources d’IA", { exact: true }).tap();
+    await screen.getByRole("button", "Actualiser les sources d'IA", { exact: true }).tap();
     await expect(screen.getByRole("link", /^Gérer la clé API/)).toBeVisible();
     await expect(instruction).toHaveValue(criterion);
     await screen.getByRole("combobox", "Propositions", { exact: true }).selectOption({ value: "personal_api_key" });
     await screen.getByRole("combobox", "Modèle", { exact: true }).selectOption({ value: "key-b" });
     await settings.tap();
-    const running = screen.getByRole("button", "Analyse IA en cours · 0 / 3", { exact: true });
+    const running = screen.getByRole("button", "Analyse IA en cours - 0 / 3", { exact: true });
     try {
       await analyseButton.tap();
       await expect(running).toBeEnabled();
@@ -293,8 +293,8 @@ armyTest(
 
     async function excludeOne() {
       await dialog.getByRole("checkbox", /^Ligne Excel 3\b/).check();
-      await dialog.getByRole("button", "Écarter 1 ligne de l’import", { exact: true }).tap();
-      await expect(screen.getByText("1 ligne écartée de l’import", { exact: true })).toBeVisible();
+      await dialog.getByRole("button", "Écarter 1 ligne de l'import", { exact: true }).tap();
+      await expect(screen.getByText("1 ligne écartée de l'import", { exact: true })).toBeVisible();
       await expect(screen.getByRole("button", "Importer 2 articles en brouillon", { exact: true })).toBeEnabled({ timeout: 30_000 });
     }
     await results.tap();
@@ -366,17 +366,17 @@ armyTest(
     await expect(dialog).toBeVisible({ timeout: 30_000 });
     await expect(table).toBeHidden();
     await dialog.getByRole("button", "Tout sélectionner", { exact: true }).tap();
-    await expect(dialog.getByRole("checkbox", /^Commentaire · /)).toBeChecked();
+    await expect(dialog.getByRole("checkbox", /^Commentaire - /)).toBeChecked();
     await dialog.getByRole("button", "Tout désélectionner", { exact: true }).tap();
-    await expect(dialog.getByRole("checkbox", /^Référence · /)).not.toBeChecked();
-    await expect(dialog.getByRole("checkbox", /^Commentaire · /)).not.toBeChecked();
-    await expect(dialog.getByRole("button", "Afficher l’aperçu", { exact: true })).toBeDisabled();
+    await expect(dialog.getByRole("checkbox", /^Référence - /)).not.toBeChecked();
+    await expect(dialog.getByRole("checkbox", /^Commentaire - /)).not.toBeChecked();
+    await expect(dialog.getByRole("button", "Afficher l'aperçu", { exact: true })).toBeDisabled();
     await dialog.getByRole("button", "Rétablir", { exact: true }).tap();
-    await dialog.getByRole("checkbox", /^Commentaire · /).tap();
-    await dialog.getByRole("checkbox", /^Prix · /).tap();
-    await dialog.getByRole("checkbox", "Fiabilité (/10) · A", { exact: true }).tap();
-    await dialog.getByRole("checkbox", "Dimension · D", { exact: true }).tap();
-    await dialog.getByRole("button", "Monter Dimension · D", { exact: true }).tap();
+    await dialog.getByRole("checkbox", /^Commentaire - /).tap();
+    await dialog.getByRole("checkbox", /^Prix - /).tap();
+    await dialog.getByRole("checkbox", "Fiabilité (/10) - A", { exact: true }).tap();
+    await dialog.getByRole("checkbox", "Dimension - D", { exact: true }).tap();
+    await dialog.getByRole("button", "Monter Dimension - D", { exact: true }).tap();
     await showWorkbookPreview(screen);
     await expect(importButton).toBeEnabled({ timeout: 30_000 });
     await app.open("/dashboard/products");
@@ -397,10 +397,10 @@ armyTest(
     await expect(table.getByText(otherReference, { exact: true })).toBeVisible();
 
     for (const [label, exact, similar] of [
-      ["Fiabilité (/10) · A", "0", "10"],
-      ["Dimension · D", "DN15", "DN150"],
+      ["Fiabilité (/10) - A", "0", "10"],
+      ["Dimension - D", "DN15", "DN150"],
     ]) {
-      const header = table.getByRole("button", `${label} · filtrer`, { exact: true });
+      const header = table.getByRole("button", `${label} - filtrer`, { exact: true });
       await header.tap();
       const filter = screen.getByRole("dialog", label, { exact: true });
       await expect(filter.getByRole("combobox", "Mode de filtre", { exact: true })).toHaveValue("values");
@@ -418,25 +418,25 @@ armyTest(
 
     await pageSize.selectOption({ value: "all" });
     await expect(table.getByRole("row")).toHaveCount(17);
-    const filterButton = table.getByRole("button", /^Commentaire · P · filtrer/);
+    const filterButton = table.getByRole("button", /^Commentaire - P - filtrer/);
     await filterButton.tap();
-    const commentFilter = screen.getByRole("dialog", "Commentaire · P", { exact: true });
+    const commentFilter = screen.getByRole("dialog", "Commentaire - P", { exact: true });
     await commentFilter.getByRole("combobox", "Mode de filtre", { exact: true }).selectOption({ value: "contains" });
-    const search = commentFilter.getByRole("searchbox", "Filtre Commentaire · P", { exact: true });
+    const search = commentFilter.getByRole("searchbox", "Filtre Commentaire - P", { exact: true });
     await search.fill("Inexistant");
     await expect(table.getByText("Aucun article ne correspond à la recherche.", { exact: true })).toBeVisible();
     await expect(importButton).toBeEnabled();
     // The table shows none of the articles the button still imports: the screen says so.
-    await expect(screen.getByText("0 article affiché sur 16 : l’import prend les 16.", { exact: true })).toBeVisible();
+    await expect(screen.getByText("0 article affiché sur 16 : l'import prend les 16.", { exact: true })).toBeVisible();
     await search.fill("");
     await filterButton.tap();
     await expect(table.getByText("Repère de préfiltre", { exact: true })).toBeVisible();
-    const material = table.getByRole("button", "Matière · filtrer", { exact: true });
+    const material = table.getByRole("button", "Matière - filtrer", { exact: true });
     await material.tap();
     await screen.getByRole("combobox", "Filtre Matière", { exact: true }).selectOption({ value: "Inox" });
     await material.tap();
     await expect(table.getByText("Repère de préfiltre", { exact: true })).toBeVisible();
-    await expect(screen.getByText("16 articles affichés sur 16 : l’import prend les 16.", { exact: true })).toBeVisible();
+    await expect(screen.getByText("16 articles affichés sur 16 : l'import prend les 16.", { exact: true })).toBeVisible();
     expect(await cataloguePage(browser, reference, "draft")).toEqual([]);
     // The recap before the import says what it does while a filter is active, and the import keeps every row.
     const sentImports: unknown[] = [];
@@ -446,10 +446,10 @@ armyTest(
     });
     await importButton.tap();
     const recap = screen.getByRole("alertdialog", `${importLabel} ?`, { exact: true });
-    await expect(recap.getByText("Les filtres de l’aperçu ne changent pas l’import.", { exact: true })).toBeVisible();
-    await expect(recap.getByRole("list", "Avant l’import", { exact: true }).getByText("Doublons possibles : non cherchés", { exact: true })).toBeVisible();
+    await expect(recap.getByText("Les filtres de l'aperçu ne changent pas l'import.", { exact: true })).toBeVisible();
+    await expect(recap.getByRole("list", "Avant l'import", { exact: true }).getByText("Doublons possibles : non cherchés", { exact: true })).toBeVisible();
     await expect(recap.getByText("Les articles déjà au catalogue ne sont pas modifiés. Annulable ensuite depuis « Imports récents ».", { exact: true })).toBeVisible();
-    await recap.getByRole("button", "Revenir à l’aperçu", { exact: true }).tap();
+    await recap.getByRole("button", "Revenir à l'aperçu", { exact: true }).tap();
     await expect(recap).toBeHidden();
     expect(sentImports).toEqual([]);
     await confirmImport(screen, screen, importLabel);
@@ -544,7 +544,7 @@ armyTest(
     });
 
     const openImport = async () => {
-      await screen.getByRole("button", "Plus · Actions du catalogue", { exact: true }).tap();
+      await screen.getByRole("button", "Plus - Actions du catalogue", { exact: true }).tap();
       await screen.getByRole("menuitem", "Importer des articles depuis Excel", { exact: true }).tap();
       const importPage = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
       await expect(importPage).toBeVisible({ timeout: 15_000 });
@@ -628,7 +628,7 @@ armyTest(
     expect(correctedResponse.status).toBe(200);
     expect((await readReport(correctedResponse)).report).toEqual(expectedPreview);
     expect(sent).toEqual([false, false]);
-    await expect(importPage.getByText("1 correction appliquée à l’aperçu.", { exact: true })).toBeVisible();
+    await expect(importPage.getByText("1 correction appliquée à l'aperçu.", { exact: true })).toBeVisible();
     await expect(draftTable.getByText("sans prix", { exact: true })).toBeHidden();
     expect(await cataloguePage(browser, prefix, "draft")).toEqual([]);
 
@@ -639,7 +639,7 @@ armyTest(
     await expect(gap).toContainText("9,99");
     await importPage.getByRole("button", "Remarques sur le classeur", { exact: true }).tap();
     await expect(importPage.getByRole("list", "Remarques sur le classeur", { exact: true }).getByRole("listitem")).toHaveCount(1);
-    await expect(importPage.getByText(`Ligne 5 · ${valveRef} : Unité absente : « u » retenue.`, { exact: true })).toBeVisible();
+    await expect(importPage.getByText(`Ligne 5 - ${valveRef} : Unité absente : « u » retenue.`, { exact: true })).toBeVisible();
 
     // The import: one confirmed request, the drafts, then the catalogue on its drafts.
     const importButton = importPage.getByRole("button", "Importer 3 articles en brouillon", { exact: true });
@@ -684,7 +684,7 @@ armyTest(
 
     // The price corrected in the screen is still the office's work (the references step reads it): leaving asks.
     await importPage.getByRole("link", "Voir les brouillons", { exact: true }).tap();
-    await screen.getByRole("alertdialog", "Quitter l’import ?", { exact: true }).getByRole("button", "Quitter", { exact: true }).tap();
+    await screen.getByRole("alertdialog", "Quitter l'import ?", { exact: true }).getByRole("button", "Quitter", { exact: true }).tap();
     await expect(importPage).toBeHidden();
     await expect(browser).toHaveURL(/[?&]catalogue_status=draft(?:&|$)/);
 
@@ -725,12 +725,12 @@ armyTest(
     // The preview says which row was recognised by that code, and on which article, with a link to it (lot 9).
     const [refreshed] = await Promise.all([
       browser.waitForResponse("**/api/catalogue/workbook-import"),
-      again.getByRole("button", "Actualiser l’aperçu", { exact: true }).tap(),
+      again.getByRole("button", "Actualiser l'aperçu", { exact: true }).tap(),
     ]);
     expect(refreshed.status).toBe(200);
-    const recognised = again.getByRole("region", "Articles reconnus par leur code d’import", { exact: true });
-    await expect(recognised.getByText(`Reconnu par son code d’import « ${tubeRef} » : article`, { exact: false })).toBeVisible();
-    await expect(recognised.getByRole("link", `« ${renamedRef} — Tube — Inox 304L soudé DN20 (21,3x1,6) » (nouvel onglet)`, { exact: true }))
+    const recognised = again.getByRole("region", "Articles reconnus par leur code d'import", { exact: true });
+    await expect(recognised.getByText(`Reconnu par son code d'import « ${tubeRef} » : article`, { exact: false })).toBeVisible();
+    await expect(recognised.getByRole("link", `« ${renamedRef} - Tube — Inox 304L soudé DN20 (21,3x1,6) » (nouvel onglet)`, { exact: true }))
       .toHaveAttribute("href", `/dashboard/products?product_id=${draftOf(tubeRef).id}`);
     await expect(again.getByText("4 déjà au catalogue (inchangés)", { exact: true })).toBeVisible();
     expect((await rename(tubeRef)).body.data.item.reference).toBe(tubeRef);
@@ -750,14 +750,14 @@ armyTest(
     // Undoing the import removes what nobody touched: the validated articles stay.
     const remaining = screen.getByRole("list", "Imports récents", { exact: true }).getByRole("listitem").filter({ hasText: "bible-chiffrage.xlsm" });
     if (complete.length < 3) {
-      await remaining.getByRole("button", "Annuler l’import", { exact: true }).tap();
-      await screen.getByRole("alertdialog", "Annuler cet import d’articles ?", { exact: true })
-        .getByRole("button", "Annuler l’import", { exact: true }).tap();
+      await remaining.getByRole("button", "Annuler l'import", { exact: true }).tap();
+      await screen.getByRole("alertdialog", "Annuler cet import d'articles ?", { exact: true })
+        .getByRole("button", "Annuler l'import", { exact: true }).tap();
       await expect(screen.getByText(/^Import annulé : 1 brouillon supprimé\./)).toBeVisible({ timeout: 30_000 });
       expect(await cataloguePage(browser, prefix, "draft")).toEqual([]);
     } else {
       // Nothing left to undo once every draft is validated.
-      await expect(remaining.getByRole("button", "Annuler l’import", { exact: true })).toBeHidden();
+      await expect(remaining.getByRole("button", "Annuler l'import", { exact: true })).toBeHidden();
     }
     expect((await cataloguePage(browser, prefix, "validated")).map((item) => item.reference).filter((reference) => reference !== existingRef).sort())
       .toEqual([...complete].sort());
@@ -832,13 +832,13 @@ armyTest(
     });
     const columns = ["ID", "Caractéristique", "Unité", "PR. FO"];
     expect(sent).toEqual([{ confirm: false, header: columns }]);
-    await expect(screen.getByText("tarif-fictif.xlsx · 4 lignes lues dans l’onglet « Tarif »", { exact: true })).toBeVisible();
+    await expect(screen.getByText("tarif-fictif.xlsx - 4 lignes lues dans l'onglet « Tarif »", { exact: true })).toBeVisible();
     await expect(screen.getByText(
       "Colonnes reconnues : « Référence » → Référence, « Désignation » → Désignation, « Prix HT » → Prix. Modifiez-les dans « Colonnes du classeur ».",
       { exact: true },
     )).toBeVisible();
     // The headers read at load are not corrections of the office.
-    await expect(screen.getByRole("region", "Corrections appliquées à l’aperçu", { exact: true })).toBeHidden();
+    await expect(screen.getByRole("region", "Corrections appliquées à l'aperçu", { exact: true })).toBeHidden();
     const draftTable = screen.getByRole("table", "Articles proposés en brouillon", { exact: true });
     await expect(draftTable.getByRole("row")).toHaveCount(4);
     await expect(draftTable.getByText(tubeRef, { exact: true })).toBeVisible();
@@ -860,13 +860,13 @@ armyTest(
     await heldPreview;
     const importLabel = "Importer 3 articles en brouillon";
     await expect(screen.getByRole("button", importLabel, { exact: true })).toBeDisabled();
-    await expect(screen.getByText("Mise à jour de l’aperçu…", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Mise à jour de l'aperçu…", { exact: true })).toBeVisible();
     await nextCell.press("Enter");
     const secondCell = screen.getByRole("textbox", `Nouvelle valeur de la cellule ${designationOf(3)}`, { exact: true });
     await secondCell.fill(tubeDesignation);
     await secondCell.press("Enter");
     await expect(draftTable.getByText(tubeDesignation, { exact: true })).toBeVisible();
-    await expect(screen.getByText("2 corrections appliquées à l’aperçu.", { exact: true })).toBeVisible();
+    await expect(screen.getByText("2 corrections appliquées à l'aperçu.", { exact: true })).toBeVisible();
     releasePreview();
 
     // The recap says what the import does: the three drafts, each to examine (no family, no material before
@@ -874,7 +874,7 @@ armyTest(
     await expect(screen.getByRole("button", importLabel, { exact: true })).toBeEnabled({ timeout: 30_000 });
     await screen.getByRole("button", importLabel, { exact: true }).tap();
     const recap = screen.getByRole("alertdialog", `${importLabel} ?`, { exact: true });
-    expect(await recap.getByRole("list", "Avant l’import", { exact: true }).getByRole("listitem").allTextContents())
+    expect(await recap.getByRole("list", "Avant l'import", { exact: true }).getByRole("listitem").allTextContents())
       .toEqual(["3 à examiner", "3 sans famille", "2 corrections appliquées", "Doublons possibles : non cherchés"]);
     await expect(recap.getByText("Les articles déjà au catalogue ne sont pas modifiés. Annulable ensuite depuis « Imports récents ».", { exact: true })).toBeVisible();
     // Three previews, never confirmed: the file, the first correction (held, then aborted or dropped), both corrections.
@@ -964,7 +964,7 @@ armyTest(
     await page.getByRole("combobox", "Unité dans le classeur", { exact: true }).selectOption({ value: ":" });
     await expect(table.getByRole("row")).toHaveCount(3);
     await page.getByRole("textbox", "Nouvelle unité pour ces lignes", { exact: true }).fill("ml");
-    await page.getByRole("button", "Corriger l’unité de 2 lignes", { exact: true }).tap();
+    await page.getByRole("button", "Corriger l'unité de 2 lignes", { exact: true }).tap();
     await expect(page.getByRole("button", "Prêts à valider 3", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", "À examiner 1", { exact: true })).toBeVisible();
 
@@ -1072,7 +1072,7 @@ armyTest(
     XLSX.utils.book_append_sheet(uniqueBook, XLSX.utils.aoa_to_sheet(uniqueRows), COSTING_WORKBOOK_SHEET);
     await writeFile(uniqueWorkbookPath, XLSX.write(uniqueBook, { bookType: "xlsx", type: "buffer" }) as Buffer);
     const open = async () => {
-      await screen.getByRole("button", "Plus · Actions du catalogue", { exact: true }).tap();
+      await screen.getByRole("button", "Plus - Actions du catalogue", { exact: true }).tap();
       await screen.getByRole("menuitem", "Importer des articles depuis Excel", { exact: true }).tap();
       const importPage = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
       const referencesTab = importPage.getByRole("tab", "Références fournisseur", { exact: true });
@@ -1084,7 +1084,7 @@ armyTest(
     };
 
     const importPage = await open();
-    await expect(importPage.getByRole("button", "Proposées à l’import", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(importPage.getByRole("button", "Proposées à l'import", { exact: true })).toBeVisible({ timeout: 30_000 });
     const articlesMode = importPage.getByRole("tab", "Articles en brouillon", { exact: true });
     const referencesMode = importPage.getByRole("tab", "Références fournisseur", { exact: true });
     await articlesMode.tap();
@@ -1096,8 +1096,8 @@ armyTest(
     expect(selectedFile).toBe(path.basename(workbookPath));
     await referencesMode.tap();
     const decisionSearch = importPage.getByRole("searchbox", "Rechercher par article, fournisseur ou code fournisseur", { exact: true });
-    await importPage.getByRole("button", "Proposées à l’import", { exact: true }).tap();
-    const proposals = importPage.getByRole("table", "Références proposées à l’import", { exact: true });
+    await importPage.getByRole("button", "Proposées à l'import", { exact: true }).tap();
+    const proposals = importPage.getByRole("table", "Références proposées à l'import", { exact: true });
     await expect(proposals.getByRole("row")).toHaveCount(2);
     await expect(proposals.getByRole("cell", productRef, { exact: true })).toBeVisible();
     await expect(proposals.getByRole("cell", supplierName, { exact: true })).toBeVisible();
@@ -1125,12 +1125,12 @@ armyTest(
     const readCopyResult = () => browser.evaluate(() => document.body.dataset.workbookCellCopyResult ?? "");
     await expect.poll(readCopyResult).toMatch(/^(copied|refused)$/);
     expect(await browser.evaluate(() => document.body.dataset.workbookCellCopy ?? "")).toBe(proposedAddress);
-    const copyFeedback = await readCopyResult() === "copied" ? `${proposedAddress} copiée.` : "Sélectionnez l’adresse pour la copier.";
+    const copyFeedback = await readCopyResult() === "copied" ? `${proposedAddress} copiée.` : "Sélectionnez l'adresse pour la copier.";
     await expect(proposals.getByText(copyFeedback, { exact: true })).toBeVisible();
     // The new article's reference is not a cell to fix: it waits for the draft import, and says so.
-    await importPage.getByRole("button", "Articles à créer d’abord", { exact: true }).tap();
+    await importPage.getByRole("button", "Articles à créer d'abord", { exact: true }).tap();
     await expect(importPage.getByText("1 référence attend 1 article à créer", { exact: true })).toBeVisible();
-    await expect(importPage.getByRole("list", "Articles à créer d’abord", { exact: true })).toContainText(draftRef);
+    await expect(importPage.getByRole("list", "Articles à créer d'abord", { exact: true })).toContainText(draftRef);
     const allDecisions = importPage.getByRole("button", "Toutes à examiner", { exact: true });
     await allDecisions.tap();
     const exportCorrections = importPage.getByRole("button", "Exporter les corrections", { exact: true });
@@ -1147,24 +1147,24 @@ armyTest(
     await importPage.getByRole("button", "Sources de prix", { exact: true }).tap();
     await expect(importPage.getByText("3 sources de prix écartées", { exact: true })).toBeVisible();
     const values = importPage.getByRole("list", "Valeurs avec sources de prix", { exact: true });
-    const mixed = values.getByRole("listitem", { name: productRef + " · " + supplierName, exact: true });
+    const mixed = values.getByRole("listitem", { name: productRef + " - " + supplierName, exact: true });
     await expect(mixed).toContainText("004205");
-    await expect(mixed).toContainText("Ligne 2 · F1_ref");
+    await expect(mixed).toContainText("Ligne 2 - F1_ref");
     await expect(mixed).toContainText("Devis n° 70102");
-    await expect(mixed).toContainText("Ligne 2 · F3_ref");
-    await expect(mixed).toContainText("Source de prix · Devis");
-    const unmatched = values.getByRole("listitem", { name: newRef + " · " + supplierName, exact: true });
+    await expect(mixed).toContainText("Ligne 2 - F3_ref");
+    await expect(mixed).toContainText("Source de prix - Devis");
+    const unmatched = values.getByRole("listitem", { name: newRef + " - " + supplierName, exact: true });
     await expect(unmatched).toContainText("NA-32");
     await expect(unmatched).toContainText("Doc n° 50210");
     await importPage.getByRole("button", "Codes fournisseur à départager", { exact: true }).tap();
     const conflicts = importPage.getByRole("list", "Codes fournisseur à départager", { exact: true });
     await expect(conflicts.getByRole("listitem")).toHaveCount(1);
-    const competitors = conflicts.getByRole("listitem", { name: productRef + " · " + competingSupplierName, exact: true });
+    const competitors = conflicts.getByRole("listitem", { name: productRef + " - " + competingSupplierName, exact: true });
     await expect(competitors).toContainText("Devis n° 90210");
     await expect(competitors).toContainText("SLX-320");
-    await expect(competitors).toContainText("Ligne 3 · F3_ref");
+    await expect(competitors).toContainText("Ligne 3 - F3_ref");
     await expect(competitors).toContainText("SLX-321");
-    await expect(competitors).toContainText("Ligne 5 · F2_ref");
+    await expect(competitors).toContainText("Ligne 5 - F2_ref");
     await allDecisions.tap();
     const rejected = importPage.getByRole("table", "33 références à examiner", { exact: true });
     await expect(rejected.getByRole("columnheader", "Motif", { exact: true })).toBeVisible();
@@ -1175,13 +1175,13 @@ armyTest(
     expect(everyCorrection.rows).toHaveLength(33);
     // What the catalogue holds against the workbook's code is said with the reason.
     await expect(rejected.getByText("SKU-EN-SERVICE", { exact: true })).toBeVisible();
-    await expect(rejected.getByText("Ligne 4 · ID", { exact: true })).toBeVisible();
+    await expect(rejected.getByText("Ligne 4 - ID", { exact: true })).toBeVisible();
     await expect(rejected.getByRole("row")).toHaveCount(31);
-    await expect(importPage.getByText("1–30 sur 33", { exact: true })).toBeVisible();
+    await expect(importPage.getByText("1-30 sur 33", { exact: true })).toBeVisible();
     await importPage.getByRole("button", "Suivante", { exact: true }).tap();
-    await expect(importPage.getByText("31–33 sur 33", { exact: true })).toBeVisible();
+    await expect(importPage.getByText("31-33 sur 33", { exact: true })).toBeVisible();
     await expect(rejected.getByRole("row")).toHaveCount(4);
-    await expect(rejected.getByText("Ligne 35 · ID", { exact: true })).toBeVisible();
+    await expect(rejected.getByText("Ligne 35 - ID", { exact: true })).toBeVisible();
     await importPage.getByRole("button", "Article actif introuvable", { exact: true }).tap();
     const missingArticles = importPage.getByRole("table", "31 références à examiner", { exact: true });
     await expect(importPage.getByText("1 article distinct", { exact: true })).toBeVisible();
@@ -1189,11 +1189,11 @@ armyTest(
     const catalogueLookup = missingArticles.getByRole("link", "Chercher dans le catalogue", { exact: true });
     await expect(catalogueLookup).toHaveAttribute("href", `/dashboard/products?${new URLSearchParams({ q: "Tube de démonstration" })}`);
     await expect(catalogueLookup).toHaveAttribute("target", "_blank");
-    await expect(missingArticles.getByText("Tube de démonstration · Inox 304L · DN32", { exact: true })).toBeVisible();
+    await expect(missingArticles.getByText("Tube de démonstration - Inox 304L - DN32", { exact: true })).toBeVisible();
     await missingArticles.getByText("31 occurrences", { exact: false }).tap();
-    await expect(missingArticles.getByText("Ligne 35 · ID", { exact: true })).toBeVisible();
+    await expect(missingArticles.getByText("Ligne 35 - ID", { exact: true })).toBeVisible();
     await expect(missingArticles.getByRole("button", "Copier la cellule Excel B35", { exact: true })).toBeVisible();
-    await expect(missingArticles.getByText("Clapet de démonstration · Inox 304L · DN32", { exact: true })).toBeVisible();
+    await expect(missingArticles.getByText("Clapet de démonstration - Inox 304L - DN32", { exact: true })).toBeVisible();
     await expect(missingArticles.getByText(newRef.toLowerCase(), { exact: true })).toBeVisible();
     await expect(missingArticles.getByText("NS-32", { exact: true })).toBeHidden();
     const articleCorrections = await readCorrections("article-not-found");
@@ -1216,7 +1216,7 @@ armyTest(
     await expect(missingSuppliers.getByRole("button", `Créer le fournisseur ${unknownSupplier}`, { exact: true })).toBeVisible();
     await missingSuppliers.getByText("Voir les cellules", { exact: true }).tap();
     await expect(missingSuppliers.getByText("NS-32", { exact: true })).toBeVisible();
-    await expect(missingSuppliers.getByText("Ligne 3 · F2_nom", { exact: true })).toBeVisible();
+    await expect(missingSuppliers.getByText("Ligne 3 - F2_nom", { exact: true })).toBeVisible();
     const supplierAddress = XLSX.utils.encode_cell({ r: 2, c: reorderedHeaders.indexOf("F2_nom") });
     await expect(missingSuppliers.getByRole("button", `Copier la cellule Excel ${supplierAddress}`, { exact: true })).toBeVisible();
     const supplierCorrections = await readCorrections("supplier-not-found");
@@ -1253,7 +1253,7 @@ armyTest(
     await expect(importPage.getByRole("button", "Importer 1 article en brouillon", { exact: true })).toBeVisible();
     await referencesMode.tap();
     await expect(decisionSearch).toHaveValue("NA-32");
-    await expect(importPage.getByText("31–31 sur 31", { exact: true })).toBeVisible();
+    await expect(importPage.getByText("31-31 sur 31", { exact: true })).toBeVisible();
     const changeWorkbook = importPage.getByRole("button", "Changer de fichier Excel", { exact: true });
     await changeWorkbook.setInputFiles(uniqueWorkbookPath);
     await expect(importPage.getByText(path.basename(uniqueWorkbookPath), { exact: false })).toBeVisible();
@@ -1266,7 +1266,7 @@ armyTest(
     await changeWorkbook.setInputFiles(secondWorkbookPath);
     await expect(decisionSearch).toHaveValue("");
     await expect(allDecisions).toHaveAttribute("aria-pressed", "true");
-    await expect(importPage.getByText("1–30 sur 33", { exact: true })).toBeVisible();
+    await expect(importPage.getByText("1-30 sur 33", { exact: true })).toBeVisible();
     await expect(rejected.getByText("000928", { exact: true })).toBeVisible();
     expect(await readItems()).toEqual(before);
     expect(await cataloguePage(browser, newRef, "draft")).toEqual([]);
@@ -1275,7 +1275,7 @@ armyTest(
     // for, one group of codes to settle as the menu counts it, the price sources; none of them imported.
     await importPage.getByRole("button", "Importer 1 référence", { exact: true }).tap();
     const referencesRecap = screen.getByRole("alertdialog", "Importer 1 référence fournisseur ?", { exact: true });
-    const recapLines = await referencesRecap.getByRole("list", "Avant l’import", { exact: true }).getByRole("listitem").allTextContents();
+    const recapLines = await referencesRecap.getByRole("list", "Avant l'import", { exact: true }).getByRole("listitem").allTextContents();
     expect(recapLines).toEqual(expect.arrayContaining([
       "33 références à examiner, non importées",
       "1 référence attend 1 article à créer, non importée",
@@ -1283,7 +1283,7 @@ armyTest(
     ]));
     expect(recapLines.filter((line) => /^Codes fournisseur à départager : 1 \(\d+ références non importées\)$/.test(line))).toHaveLength(1);
     expect(recapLines.some((line) => /importée une fois|en double dans le classeur/.test(line))).toBe(false);
-    await referencesRecap.getByRole("button", "Revenir à l’aperçu", { exact: true }).tap();
+    await referencesRecap.getByRole("button", "Revenir à l'aperçu", { exact: true }).tap();
     await expect(referencesRecap).toBeHidden();
 
     await confirmImport(screen, importPage, "Importer 1 référence");
@@ -1317,14 +1317,14 @@ armyTest(
     const [draft] = await cataloguePage(browser, draftRef, "draft");
     expect(draft).toMatchObject({ reference: draftRef, catalogue_status: "draft" });
     await importPage.getByRole("button", "Reprendre leurs références fournisseur", { exact: true }).tap();
-    await expect(importPage.getByRole("button", "Articles à créer d’abord", { exact: true })).toBeHidden({ timeout: 30_000 });
+    await expect(importPage.getByRole("button", "Articles à créer d'abord", { exact: true })).toBeHidden({ timeout: 30_000 });
     await confirmImport(screen, importPage, "Importer 1 référence");
     await expect(importPage.getByText("1 référence importée, à vérifier.", { exact: true })).toBeVisible({ timeout: 30_000 });
     const draftItems = await apiRequest<Envelope<{ items: Record<string, unknown>[] }>>(browser, "GET", `/api/products/${draft.id}/supplier-items`);
     expect(draftItems.body.data.items).toMatchObject([{ supplier_id: supplierId, supplier_sku: "DR-40", reference_needs_review: true, is_active: false }]);
 
     // A supplier the catalogue lacks is created from the screen: its reference is then proposed, without Excel.
-    await importPage.getByRole("button", "Actualiser l’aperçu", { exact: true }).tap();
+    await importPage.getByRole("button", "Actualiser l'aperçu", { exact: true }).tap();
     await importPage.getByRole("button", "Fournisseur actif introuvable", { exact: true }).tap();
     await importPage.getByRole("button", `Créer le fournisseur ${unknownSupplier}`, { exact: true }).tap();
     const createdReference = importPage.getByRole("button", "Importer 1 référence", { exact: true });
@@ -1416,7 +1416,7 @@ armyTest(
     const workbookPath = path.join(directory, "bible-lumen.xlsx");
     await writeFile(workbookPath, bytes);
 
-    await screen.getByRole("button", "Plus · Actions du catalogue", { exact: true }).tap();
+    await screen.getByRole("button", "Plus - Actions du catalogue", { exact: true }).tap();
     await screen.getByRole("menuitem", "Importer des articles depuis Excel", { exact: true }).tap();
     const importPage = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
     const referencesTab = importPage.getByRole("tab", "Références fournisseur", { exact: true });
@@ -1527,9 +1527,9 @@ armyTest(
     const imports = screen.getByRole("list", "Imports récents", { exact: true });
     const undo = async (kind: "articles" | "références", text: string, outcome: RegExp) => {
       const entry = imports.getByRole("listitem").filter({ hasText: "bible-lumen.xlsx" }).filter({ hasText: text });
-      await entry.getByRole("button", "Annuler l’import", { exact: true }).tap();
-      await screen.getByRole("alertdialog", kind === "articles" ? "Annuler cet import d’articles ?" : "Annuler cet import de références ?", { exact: true })
-        .getByRole("button", "Annuler l’import", { exact: true }).tap();
+      await entry.getByRole("button", "Annuler l'import", { exact: true }).tap();
+      await screen.getByRole("alertdialog", kind === "articles" ? "Annuler cet import d'articles ?" : "Annuler cet import de références ?", { exact: true })
+        .getByRole("button", "Annuler l'import", { exact: true }).tap();
       await expect(screen.getByText(outcome)).toBeVisible({ timeout: 30_000 });
     };
     await undo("références", "1 référence à vérifier", /^Import annulé : 1 référence supprimée\./);
@@ -1604,7 +1604,7 @@ armyTest(
      * fit whole between them once the table is scrolled under the pinned block.
      */
     const layout = () => browser.evaluate(async () => {
-      let pinned = document.querySelector("[aria-label='Type d’import']")?.parentElement ?? null;
+      let pinned = document.querySelector("[aria-label=\"Type d'import\"]")?.parentElement ?? null;
       while (pinned && getComputedStyle(pinned).position !== "sticky") pinned = pinned.parentElement;
       const composer = document.querySelector("form[aria-label='Assistant du classeur']");
       const rows = [...document.querySelectorAll("table[aria-label='Articles proposés en brouillon'] tbody tr")];
@@ -1681,7 +1681,7 @@ armyTest(
     await showWorkbookPreview(screen);
     const importLabel = (count: number) => `Importer ${count} articles en brouillon`;
     await expect(page.getByRole("button", importLabel(22), { exact: true })).toBeEnabled({ timeout: 30_000 });
-    await expect(page.getByText("2 lignes écartées de l’import, dont 2 masquées ou filtrées dans Excel", { exact: true })).toBeVisible();
+    await expect(page.getByText("2 lignes écartées de l'import, dont 2 masquées ou filtrées dans Excel", { exact: true })).toBeVisible();
 
     // The block is pinned from the width where its `lg:sticky` utility applies, read from the page's stylesheet.
     const pinnedFrom = await readWidthThreshold(browser, { selector: "lg\\:sticky" }, "min");
@@ -1704,11 +1704,11 @@ armyTest(
     // The rows left out, one by one.
     await browser.setViewport({ width: 1280, height: 800 });
     await page.getByRole("button", "Voir les lignes écartées", { exact: true }).tap();
-    const excluded = page.getByRole("table", "Lignes écartées de l’import", { exact: true });
+    const excluded = page.getByRole("table", "Lignes écartées de l'import", { exact: true });
     await expect(excluded.getByRole("row").filter({ hasText: reference(2) }).getByText("Masquée dans Excel", { exact: true })).toBeVisible();
     shots.push(await app.screenshot("cat08-excluded-1280"));
     await excluded.getByRole("button", "Réintégrer la ligne 3", { exact: true }).tap();
-    await expect(page.getByText("1 ligne écartée de l’import, dont 1 masquée ou filtrée dans Excel", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("1 ligne écartée de l'import, dont 1 masquée ou filtrée dans Excel", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", importLabel(23), { exact: true })).toBeEnabled({ timeout: 30_000 });
     await expect(excluded.getByRole("row").filter({ hasText: reference(2) })).toBeHidden();
     await expect(excluded.getByRole("row").filter({ hasText: reference(4) })).toBeVisible();
@@ -1716,7 +1716,7 @@ armyTest(
     // One row left out by hand, from its own line: the recap counts it with the row Excel still hides.
     const proposed = page.getByRole("table", "Articles proposés en brouillon", { exact: true });
     await proposed.getByRole("row").filter({ hasText: reference(10) }).getByRole("button", "Écarter cette ligne", { exact: true }).tap();
-    await expect(page.getByText("2 lignes écartées de l’import, dont 1 masquée ou filtrée dans Excel", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("2 lignes écartées de l'import, dont 1 masquée ou filtrée dans Excel", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", importLabel(22), { exact: true })).toBeEnabled({ timeout: 30_000 });
     for (const [width, height] of [[1280, 800], [1024, 768], [390, 844]] as const) {
       await browser.setViewport({ width, height });
@@ -1725,14 +1725,14 @@ armyTest(
       await expect(recap.getByText("2 lignes écartées, dont 1 masquée ou filtrée dans Excel", { exact: true })).toBeVisible();
       await dialogShown();
       shots.push(await app.screenshot(`cat08-recap-${width}`));
-      await recap.getByRole("button", "Revenir à l’aperçu", { exact: true }).tap();
+      await recap.getByRole("button", "Revenir à l'aperçu", { exact: true }).tap();
       await expect(recap).toBeHidden();
     }
 
     // An in-app link asks first: the office stays, then leaves.
     await browser.setViewport({ width: 1280, height: 800 });
     const products = screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Produits", { exact: true });
-    const leave = screen.getByRole("alertdialog", "Quitter l’import ?", { exact: true });
+    const leave = screen.getByRole("alertdialog", "Quitter l'import ?", { exact: true });
     await products.tap();
     await expect(leave.getByText("Les corrections, lignes écartées et familles choisies seront perdues. Exportez les corrections pour les garder.", { exact: true }))
       .toBeVisible();
@@ -1741,7 +1741,7 @@ armyTest(
     await leave.getByRole("button", "Rester", { exact: true }).tap();
     await expect(leave).toBeHidden();
     await expect(browser).toHaveURL(/\/dashboard\/products\/import-workbook(?:\?|$)/);
-    await expect(page.getByText("2 lignes écartées de l’import, dont 1 masquée ou filtrée dans Excel", { exact: true })).toBeVisible();
+    await expect(page.getByText("2 lignes écartées de l'import, dont 1 masquée ou filtrée dans Excel", { exact: true })).toBeVisible();
     await products.tap();
     await leave.getByRole("button", "Quitter", { exact: true }).tap();
     await expect(browser).toHaveURL(/\/dashboard\/products(?:\?|$)/, { timeout: 30_000 });

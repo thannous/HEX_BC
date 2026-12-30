@@ -23,7 +23,7 @@ it("keeps a review step and sends a single versioned policy for the selected org
   const field = screen.getByLabelText("Nom du profil Directeur");
   await actor.clear(field);
   await actor.type(field, "Bureau études");
-  await actor.click(screen.getByLabelText("Affecter le chiffrage · Bureau études"));
+  await actor.click(screen.getByLabelText("Affecter le chiffrage - Bureau études"));
   await actor.click(screen.getByRole("button", { name: "Voir les changements" }));
   expect(save).not.toHaveBeenCalled();
   expect(screen.getByText("Directeur → Bureau études")).toBeVisible();
@@ -38,11 +38,11 @@ it("keeps a review step and sends a single versioned policy for the selected org
 
 it("allows preview and cancellation without persisting when the migration is absent", async () => {
   const actor = openEditor(false);
-  await actor.click(screen.getByLabelText("Créer une affaire · Ingénieur"));
+  await actor.click(screen.getByLabelText("Créer une affaire - Ingénieur"));
   await actor.click(screen.getByRole("button", { name: "Voir les changements" }));
   expect(screen.getByRole("button", { name: "Confirmer les changements" })).toBeDisabled();
   await actor.click(screen.getByRole("button", { name: "Revenir au tableau" }));
   await actor.click(screen.getByRole("button", { name: "Annuler" }));
-  expect(screen.getByLabelText("Créer une affaire · Ingénieur")).toBeChecked();
+  expect(screen.getByLabelText("Créer une affaire - Ingénieur")).toBeChecked();
   expect(save).not.toHaveBeenCalled();
 });

@@ -87,7 +87,7 @@ armyTest("EXP reviewer finds the named affaire and opens the measured poste on i
   const eventsBefore = await countOwnedReviewEvents(fixture.projectId);
   const verticalReads = await restrictToReads(browser, { origin: new URL(app.baseUrl!).origin, projectId: fixture.projectId });
   await app.open("/dashboard");
-  await agent.act("Retrouver et ouvrir l’affaire {affaire} depuis le tableau de bord.", {
+  await agent.act("Retrouver et ouvrir l'affaire {affaire} depuis le tableau de bord.", {
     params: { affaire }, timeout: 60_000,
   });
   await browser.waitForURL(affairePath);
@@ -98,7 +98,7 @@ armyTest("EXP reviewer finds the named affaire and opens the measured poste on i
 
   const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true });
   await expect(evidence.getByRole("heading", poste, { exact: true })).toBeVisible();
-  await expect(await openPosteDetails(browser, "Preuve")).toContainText("Mesuré · 1 u");
+  await expect(await openPosteDetails(browser, "Preuve")).toContainText("Mesuré - 1 u");
   await closePosteDetails(browser);
   await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
   const destination = new URL(await browser.url());
@@ -106,7 +106,7 @@ armyTest("EXP reviewer finds the named affaire and opens the measured poste on i
   expect(destination.searchParams.get("poste")).toBe(posteId);
   expect(await countOwnedReviewEvents(fixture.projectId)).toBe(eventsBefore);
   await agent.assert(
-    "Sur cet écran, le plan et la preuve du poste sont-ils présentés assez clairement pour que le relecteur comprenne d’où vient la mesure ?",
+    "Sur cet écran, le plan et la preuve du poste sont-ils présentés assez clairement pour que le relecteur comprenne d'où vient la mesure ?",
     { vision: true, timeout: 45_000 },
   );
   await recordEvidence(army, "exploration-reviewer", {

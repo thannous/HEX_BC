@@ -78,7 +78,7 @@ export function AcceptEstimateModal({
             "error" in data &&
             typeof (data as Record<string, unknown>).error === "string"
               ? ((data as Record<string, unknown>).error as string)
-              : "Erreur lors de l’acceptation du devis.";
+              : "Erreur lors de l'acceptation du devis.";
           throw new Error(errorMessage);
         }
 
@@ -135,7 +135,7 @@ export function AcceptEstimateModal({
                 className="mt-1 size-4 shrink-0 cursor-pointer rounded-tag border-border-strong accent-primary disabled:cursor-not-allowed"
               />
               <span className="text-sm text-foreground-secondary">
-                J’accepte ce devis et ses conditions
+                J&apos;accepte ce devis et ses conditions
               </span>
             </label>
 
@@ -158,7 +158,7 @@ export function AcceptEstimateModal({
               disabled={!termsAccepted}
               className="bg-success text-success-foreground shadow-none hover:bg-success/90"
             >
-              Confirmer l’acceptation
+              Confirmer l&apos;acceptation
             </Button>
           </DialogFooter>
         </form>

@@ -120,10 +120,10 @@ export const isChanging = (error: unknown) => error instanceof ChangingMarksErro
 
 /** A refusal of the command, worded from its code only. */
 export function refusalSentence(error: unknown) {
-  if (!isTakeoffApiError(error)) return "La modification n’a pas pu être enregistrée. Réessayez.";
+  if (!isTakeoffApiError(error)) return "La modification n'a pas pu être enregistrée. Réessayez.";
   if (error.code === TAKEOFF_COUNT_MARKS_PLAN_SENT) return TAKEOFF_COUNT_MARKS_PLAN_SENT_MESSAGE;
   const code = takeoffCountMarkEditRefusal(error.code);
   if (code) return TAKEOFF_COUNT_MARK_EDIT_REFUSALS[code];
-  if (error.status === 0) return "La modification n’a pas pu être envoyée. Réessayez : elle ne sera pas enregistrée deux fois.";
-  return "La modification n’a pas pu être enregistrée. Réessayez.";
+  if (error.status === 0) return "La modification n'a pas pu être envoyée. Réessayez : elle ne sera pas enregistrée deux fois.";
+  return "La modification n'a pas pu être enregistrée. Réessayez.";
 }

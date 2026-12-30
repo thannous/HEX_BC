@@ -221,7 +221,7 @@ export function EstimateTypeCombobox({
                 commit(option);
               }}
             >
-              <span>{option.code ? `${option.code} — ` : ""}{option.label}{option.disabled ? " (inactif)" : ""}</span>
+              <span>{option.code ? `${option.code} - ` : ""}{option.label}{option.disabled ? " (inactif)" : ""}</span>
               {option.detail ? <span className="block text-xs text-muted-foreground">{option.detail}</span> : null}
             </div>
           ))}

@@ -1428,8 +1428,8 @@ export function EstimateEditorTable({
       const anchorItem = anchorId ? itemById.get(anchorId) : undefined;
       if (anchorItem && isPendingCreateItem(anchorItem)) {
         toast.error({
-          title: "Ligne en cours d’enregistrement",
-          description: "Attendez sa confirmation avant d’ajouter, de dupliquer ou de déplacer à partir d’elle.",
+          title: "Ligne en cours d'enregistrement",
+          description: "Attendez sa confirmation avant d'ajouter, de dupliquer ou de déplacer à partir d'elle.",
         });
         return;
       }

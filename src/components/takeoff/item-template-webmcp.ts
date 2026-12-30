@@ -14,7 +14,7 @@ import { ITEM_TEMPLATE_PREVIEW_CANCELLED, type TakeoffToolTemplatePreview, type 
 
 const VIEW_TIMEOUT = 15_000;
 export const ITEM_TEMPLATE_OUTSIDE = "Ouvrez le métré de cette affaire pour appliquer un gabarit.";
-export const ITEM_TEMPLATE_LIST_LATE = "La liste des postes ne s’est pas affichée à temps : aucun aperçu de gabarit n’a été ouvert.";
+export const ITEM_TEMPLATE_LIST_LATE = "La liste des postes ne s'est pas affichée à temps : aucun aperçu de gabarit n'a été ouvert.";
 
 type Navigation = { push(href: string, options: { scroll: boolean }): void };
 
@@ -94,7 +94,7 @@ export function itemTemplatePreviewWebMcpTool(controller: ItemTemplatePreviewCon
       if ("refusal" in shown) return { erreur: shown.refusal };
       return {
         ...itemTemplatePreviewSummary(shown.preview),
-        message: "L’aperçu est ouvert à l’écran. Rien n’est appliqué : l’utilisateur vérifie l’aperçu et confirme lui-même.",
+        message: "L'aperçu est ouvert à l'écran. Rien n'est appliqué : l'utilisateur vérifie l'aperçu et confirme lui-même.",
       };
     },
   };
@@ -110,11 +110,11 @@ export function itemTemplatePrepareWebMcpTool(prepare: (postes: ItemTemplateAgen
     async execute(input) {
       const parsed = itemTemplatePrepareTool.input.safeParse(input);
       if (!parsed.success) {
-        return { erreur: "Indiquez de 1 à 20 postes, chacun avec sa désignation et seulement l’unité, la base, les discriminants, les synonymes, la référence et la famille." };
+        return { erreur: "Indiquez de 1 à 20 postes, chacun avec sa désignation et seulement l'unité, la base, les discriminants, les synonymes, la référence et la famille." };
       }
       const refusal = prepare(parsed.data.postes);
       if (refusal) return { erreur: refusal };
-      return { message: "Les postes sont ajoutés dans l’éditeur. Rien n’est enregistré : l’utilisateur les vérifie puis enregistre lui-même son gabarit." };
+      return { message: "Les postes sont ajoutés dans l'éditeur. Rien n'est enregistré : l'utilisateur les vérifie puis enregistre lui-même son gabarit." };
     },
   };
 }

@@ -80,17 +80,17 @@ describe("ProductFormModal, code d’import", () => {
     // The status region is there, empty, before its sentence (7).
     const statusesBefore = screen.getAllByRole("status");
 
-    expect(screen.getByText("Code d’import :", { exact: false })).toHaveTextContent("Code d’import : A-12");
+    expect(screen.getByText("Code d'import :", { exact: false })).toHaveTextContent("Code d'import : A-12");
     await user.click(screen.getByRole("button", { name: "Oublier ce code" }));
 
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Oublier le code d’import « A-12 » ?");
+    expect(dialog).toHaveTextContent("Oublier le code d'import « A-12 » ?");
     expect(dialog).toHaveTextContent("La prochaine importation de ce code proposera un nouvel article.");
     expect(sent).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Oublier ce code" }));
 
-    expect(await screen.findByText("Code d’import oublié.")).toBeVisible();
-    const status = screen.getAllByRole("status").find((element) => element.textContent === "Code d’import oublié.");
+    expect(await screen.findByText("Code d'import oublié.")).toBeVisible();
+    const status = screen.getAllByRole("status").find((element) => element.textContent === "Code d'import oublié.");
     expect(status && statusesBefore.includes(status)).toBe(true);
     // The focus goes to the sentence that replaced the button (7).
     await waitFor(() => expect(status).toHaveFocus());
@@ -98,28 +98,28 @@ describe("ProductFormModal, code d’import", () => {
       url: "/api/products",
       body: { action: "update", id: PRODUCT_ID, item: { workbook_source_reference: null } },
     }]);
-    expect(screen.queryByText("Code d’import :", { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByText("Code d'import :", { exact: false })).not.toBeInTheDocument();
   });
 
   it("keeps the code and says the server's refusal (4)", async () => {
     const user = userEvent.setup();
     routes["POST /api/products"] = {
       status: 403,
-      body: { ok: false, error: { code: "FORBIDDEN", message: "Seul un administrateur peut faire oublier le code d’import d’un article." } },
+      body: { ok: false, error: { code: "FORBIDDEN", message: "Seul un administrateur peut faire oublier le code d'import d'un article." } },
     };
     renderForm(PRODUCT, true);
 
     await user.click(screen.getByRole("button", { name: "Oublier ce code" }));
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Oublier ce code" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Seul un administrateur peut faire oublier le code d’import d’un article.");
-    expect(screen.getByText("Code d’import :", { exact: false })).toHaveTextContent("A-12");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Seul un administrateur peut faire oublier le code d'import d'un article.");
+    expect(screen.getByText("Code d'import :", { exact: false })).toHaveTextContent("A-12");
   });
 
   it("shows the code to another member without offering to forget it (2)", () => {
     renderForm(PRODUCT, false);
 
-    expect(screen.getByText("Code d’import :", { exact: false })).toHaveTextContent("A-12");
+    expect(screen.getByText("Code d'import :", { exact: false })).toHaveTextContent("A-12");
     expect(screen.queryByRole("button", { name: "Oublier ce code" })).not.toBeInTheDocument();
   });
 
@@ -130,14 +130,14 @@ describe("ProductFormModal, code d’import", () => {
   ])("shows nothing while the code is the article's reference, %s (6)", (_case, code, reference) => {
     renderForm({ ...PRODUCT, reference, workbook_source_reference: code }, true);
 
-    expect(screen.queryByText("Code d’import :", { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByText("Code d'import :", { exact: false })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Oublier ce code" })).not.toBeInTheDocument();
   });
 
   it("offers to forget a code that is the reference only under an earlier import's prefix: a list reads them as two (6)", () => {
     renderForm({ ...PRODUCT, reference: "A-12", workbook_source_reference: "DB_Tarif__A-12" }, true);
 
-    expect(screen.getByText("Code d’import :", { exact: false })).toHaveTextContent("Code d’import : DB_Tarif__A-12");
+    expect(screen.getByText("Code d'import :", { exact: false })).toHaveTextContent("Code d'import : DB_Tarif__A-12");
     expect(screen.getByRole("button", { name: "Oublier ce code" })).toBeVisible();
   });
 
@@ -151,13 +151,13 @@ describe("ProductFormModal, code d’import", () => {
     renderForm(listed, true);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(CATALOGUE_READ, expect.anything()));
-    expect(screen.queryByText("Code d’import :", { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByText("Code d'import :", { exact: false })).not.toBeInTheDocument();
   });
 
   it("shows nothing for an article without a code (1)", () => {
     renderForm({ ...PRODUCT, workbook_source_reference: null }, true);
 
-    expect(screen.queryByText("Code d’import :", { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByText("Code d'import :", { exact: false })).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith(CATALOGUE_READ, expect.anything());
   });
 
@@ -171,7 +171,7 @@ describe("ProductFormModal, code d’import", () => {
     delete listed.workbook_source_reference;
     renderForm(listed, true);
 
-    await waitFor(() => expect(screen.getByText("Code d’import :", { exact: false })).toHaveTextContent("A-12"));
+    await waitFor(() => expect(screen.getByText("Code d'import :", { exact: false })).toHaveTextContent("A-12"));
     expect(screen.getByRole("button", { name: "Oublier ce code" })).toBeVisible();
   });
 });

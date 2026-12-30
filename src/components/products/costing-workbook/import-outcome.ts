@@ -45,17 +45,17 @@ export function refusal(status: number, payload: unknown, sheet: string): Extrac
   const stale = code === COSTING_WORKBOOK_IMPORT_INCOMPLETE || code === COSTING_WORKBOOK_SUPPLY_TYPE_UNKNOWN || status === 409;
   let fallback: string;
   if (code === COSTING_WORKBOOK_IMPORT_INCOMPLETE) {
-    fallback = "L’import s’est arrêté en cours de route. Relancez-le : il reprend où il s’est arrêté.";
+    fallback = "L'import s'est arrêté en cours de route. Relancez-le : il reprend où il s'est arrêté.";
   } else if (code === COSTING_WORKBOOK_FORMAT || status === 422) {
-    fallback = "Ce classeur n’a pas la forme attendue.";
+    fallback = "Ce classeur n'a pas la forme attendue.";
   } else if (status === 403) {
-    fallback = "L’import du classeur est réservé aux administrateurs et aux ingénieurs.";
+    fallback = "L'import du classeur est réservé aux administrateurs et aux ingénieurs.";
   } else if (status === 413) {
-    fallback = `L’onglet « ${sheet} » est trop lourd pour être envoyé. ${COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT}`;
+    fallback = `L'onglet « ${sheet} » est trop lourd pour être envoyé. ${COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT}`;
   } else if (status === 400) {
-    fallback = `Le serveur a refusé le contenu de l’onglet « ${sheet} ».`;
+    fallback = `Le serveur a refusé le contenu de l'onglet « ${sheet} ».`;
   } else {
-    fallback = "L’import n’a pas abouti. Réessayez dans un instant.";
+    fallback = "L'import n'a pas abouti. Réessayez dans un instant.";
   }
   // The file itself is refused (format, rights, size, content): choosing it again changes nothing.
   const retry = stale || ![400, 403, 413, 422].includes(status);

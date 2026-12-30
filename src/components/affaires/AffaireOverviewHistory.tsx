@@ -83,12 +83,12 @@ export function buildAffaireActivity(input: {
   }
   for (const event of input.registerTimeline) {
     events.push({ id: `register-${event.id}`, at: event.createdAt, source: "Registre", title: AFFAIRE_REGISTER_EVENT_LABELS[event.eventType],
-      detail: `${registerKindLabel({ kind: event.entryKind, code: event.entryCode })} · ${event.entryText}${event.actorUserName ? ` · ${event.actorUserName}` : ""}`,
+      detail: `${registerKindLabel({ kind: event.entryKind, code: event.entryCode })} - ${event.entryText}${event.actorUserName ? ` - ${event.actorUserName}` : ""}`,
       href: `${buildAffaireRegisterHubHref({ projectId, focusEntryId: event.entryId })}#register` });
   }
   for (const decision of input.approvalJournal?.events ?? []) {
     events.push({ id: `approval-${decision.id}`, at: decision.occurredAt, source: "Validation", title: DECISION_LABELS[decision.decision],
-      detail: [decision.perimeterLabel, decision.actorName].filter(Boolean).join(" · ") || null, href: "#approval" });
+      detail: [decision.perimeterLabel, decision.actorName].filter(Boolean).join(" - ") || null, href: "#approval" });
   }
   return events.sort((left, right) => right.at.localeCompare(left.at));
 }
@@ -116,7 +116,7 @@ export function OverviewActivityPanel({ events, pending }: { events: ActivityEve
             ))}
           </tbody>
         </table>
-      </RegisterTableScroll> : <RegisterCardNote>Aucune activité enregistrée pour l’instant.</RegisterCardNote>}
+      </RegisterTableScroll> : <RegisterCardNote>Aucune activité enregistrée pour l&apos;instant.</RegisterCardNote>}
     </RegisterCard>
   );
 }
@@ -133,9 +133,9 @@ export function OverviewVersionsPanel({ versions, pending, currentVersionId, acc
   const items = versions?.items ?? [];
   return (
     <RegisterCard title="Versions du devis" flush
-      actions={versions && versions.pagination.total_pages > 1 ? <OverviewLink className="journey-text-action" href={allHref}>Tout l’historique</OverviewLink> : undefined}>
+      actions={versions && versions.pagination.total_pages > 1 ? <OverviewLink className="journey-text-action" href={allHref}>Tout l&apos;historique</OverviewLink> : undefined}>
       {pending ? <div className="px-6 pb-4">{pending}</div> : null}
-      {items.length > 0 ? <AffaireVersionsTable versions={items} currentVersionId={currentVersionId} acceptedVersionId={acceptedVersionId} /> : !pending ? <RegisterCardNote>{versions ? "Aucune version pour l’instant." : "Les versions n’ont pas pu être lues."}</RegisterCardNote> : null}
+      {items.length > 0 ? <AffaireVersionsTable versions={items} currentVersionId={currentVersionId} acceptedVersionId={acceptedVersionId} /> : !pending ? <RegisterCardNote>{versions ? "Aucune version pour l'instant." : "Les versions n'ont pas pu être lues."}</RegisterCardNote> : null}
     </RegisterCard>
   );
 }

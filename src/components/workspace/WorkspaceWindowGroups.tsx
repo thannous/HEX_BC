@@ -92,7 +92,7 @@ export function WorkspaceWindowTabs({ id, label, className, children }: Readonly
               return (
                 // eslint-disable-next-line mergeone/no-raw-primitive -- a tab whose panel is a window laid elsewhere: the house Tabs own their panels and their aria-controls.
                 <button key={tab.id} type="button" role="tab" id={workspaceWindowTabId(tab.id)} aria-selected={selected}
-                  aria-controls={tab.id} aria-label={tab.label} title={refused ? `${tab.label} · ${shown?.held}` : tab.label}
+                  aria-controls={tab.id} aria-label={tab.label} title={refused ? `${tab.label} - ${shown?.held}` : tab.label}
                   tabIndex={selected ? 0 : -1}
                   aria-disabled={refused || undefined} aria-describedby={refused ? heldId : undefined}
                   className={styles.windowTab} onClick={() => zone?.select(tab.id)}>

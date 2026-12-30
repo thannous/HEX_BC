@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { AiSpendingLimits } from "@/components/ai/AiSpendingLimits";
@@ -11,8 +12,14 @@ import { RevealOnHash } from "@/components/ui/reveal-on-hash";
 import { PageSection } from "@/components/layout/page-section";
 import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 
+// Loaded only where the page offers it: elsewhere the profile neither carries nor asks anything about a Claude key.
+const ClaudeKeyEntry = dynamic(
+  () => import("@/components/ai/ClaudeKeyEntry").then((module) => ({ default: module.ClaudeKeyEntry })),
+  { ssr: false, loading: () => null },
+);
+
 /** « Accès IA » in Mon profil. The member chooses the default payer, model and reasoning effort here. */
-export function AiAccessCard() {
+export function AiAccessCard({ claudeKey = false }: { /** claudeKeyOffered */ claudeKey?: boolean }) {
   const [keyState, setKeyState] = useState<ApiKeyAccessState | null>(null);
   const [chatgpt, setChatGpt] = useState<ChatGptAnalysisOptions | null>();
   const assistant = useAssistantAiSettings();
@@ -47,15 +54,16 @@ export function AiAccessCard() {
         ) : null}
         {keyState && keyState.status !== "unavailable" && (
           <div className="py-6">
-            <AiSpendingLimits key={keyState.status === "saved" ? keyState.connection.connectionId : "empty"} state={keyState} onSaved={setKeyState} />
+            <AiSpendingLimits key={keyState.status === "saved" ? keyState.connection.connectionId : "empty"} besideClaude={claudeKey} state={keyState} onSaved={setKeyState} />
           </div>
         )}
         <div className="py-6">
           <ChatGptConnectionCard onOptionsChange={setChatGpt} selectedModel={chatgpt?.preferences?.model} />
         </div>
-        <div className="pt-6">
-          <ApiKeyAccessEntry state={keyState} onStateChange={setKeyState} />
+        <div className="pt-6 not-last:pb-6">
+          <ApiKeyAccessEntry besideClaude={claudeKey} state={keyState} onStateChange={setKeyState} />
         </div>
+        {claudeKey ? <ClaudeKeyEntry className="pt-6" saidAbove={keyState?.status === "unavailable" ? keyState.message : null} /> : null}
       </div>
     </PageSection>
   );

@@ -73,8 +73,8 @@ export function CountMarksHistory({ markNumbers }: { markNumbers: Record<string,
   }, [load, version]);
 
   if (!marks || !answerId) return null;
-  if (failed) return <p className="px-4 py-2 text-xs text-danger">L’historique des repères n’a pas pu être lu.</p>;
-  if (!read) return <p className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement de l’historique…</p>;
+  if (failed) return <p className="px-4 py-2 text-xs text-danger">L&apos;historique des repères n&apos;a pas pu être lu.</p>;
+  if (!read) return <p className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement de l&apos;historique…</p>;
   if (!read.events.length) return <p className="px-4 py-2 text-xs text-muted-foreground">Aucun événement sur les repères de ce poste.</p>;
   return (
     <div className="flex flex-col">
@@ -84,15 +84,15 @@ export function CountMarksHistory({ markNumbers }: { markNumbers: Record<string,
             <span className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-medium text-foreground">{countMarkEventLabel(event)}</span>
               <span className="text-muted-foreground">
-                {event.markId && markNumbers[event.markId] ? `repère ${markNumbers[event.markId]} · ` : ""}page {event.page}
+                {event.markId && markNumbers[event.markId] ? `repère ${markNumbers[event.markId]} - ` : ""}page {event.page}
               </span>
             </span>
             <span className="block text-muted-foreground">
-              {countMarkEventActor(event, read.names, read.viewerId)} · {dateFormat.format(new Date(event.occurredAt))} · révision {event.revision}
+              {countMarkEventActor(event, read.names, read.viewerId)} - {dateFormat.format(new Date(event.occurredAt))} - révision {event.revision}
             </span>
             {event.evidence.length ? (
               <span className="block text-muted-foreground">
-                Preuve gardée : {event.evidence.map((proof) => [proof.method === SHEET_OBJECT_METHOD ? "lecture de la feuille" : proof.method, proof.observation?.evidence].filter(Boolean).join(" — "))
+                Preuve gardée : {event.evidence.map((proof) => [proof.method === SHEET_OBJECT_METHOD ? "lecture de la feuille" : proof.method, proof.observation?.evidence].filter(Boolean).join(" - "))
                   .filter(Boolean).join(" ; ") || `${event.evidence.length} proposition${event.evidence.length > 1 ? "s" : ""}`}
               </span>
             ) : null}

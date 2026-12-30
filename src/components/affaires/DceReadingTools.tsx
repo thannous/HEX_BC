@@ -19,12 +19,12 @@ export function ReadingUndo({ reading, row }: { reading: ReadingControl; row: Pr
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm" role="status">
       <ReadingButton hint={row.file.path} size="sm" variant="link" disabled={reading.busy || reading.error}
-        aria-description={target + " · " + row.file.path + " · " + action} onClick={reading.undo}>
+        aria-description={target + " - " + row.file.path + " - " + action} onClick={reading.undo}>
         <Undo2 aria-hidden /> Annuler
       </ReadingButton>
-      <span>{target} ·</span>
+      <span>{target} -</span>
       <span className="max-w-60 truncate font-medium">{row.title}</span>
-      <span>{row.name.match(/\.([a-z0-9]{1,6})$/i)?.[1].toUpperCase()} · {action}</span>
+      <span>{row.name.match(/\.([a-z0-9]{1,6})$/i)?.[1].toUpperCase()} - {action}</span>
       {reading.undoCount > 1 && <span className="text-xs text-muted-foreground">({reading.undoCount} annulations possibles)</span>}
     </div>
   );
@@ -64,7 +64,7 @@ export function ReadingButtons({ guide, row, retained, inList }: {
     <div className={inList ? "grid grid-cols-2 items-center justify-items-center @2xl:grid-cols-[3rem_4rem]" : "flex items-center"}>
       <ReadingButton hint={label} variant="ghost" size="icon-sm"
         className={favorite ? "text-warning" : "text-muted-foreground"}
-        aria-label={label + " · " + row.file.path} aria-pressed={favorite}
+        aria-label={label + " - " + row.file.path} aria-pressed={favorite}
         disabled={reading.busy || reading.error}
         onClick={() => void reading.change(row.index, favorite ? "unfavorite" : "favorite")}>
         <Star aria-hidden className={favorite ? "fill-current" : undefined} />
@@ -84,7 +84,7 @@ function PriorityButton({ guide, row }: { guide: ReadingGuide; row: PresentedRow
       variant="ghost"
       size="icon-sm"
       className={marked ? "text-primary" : "text-muted-foreground"}
-      aria-label={title + " · " + row.file.path}
+      aria-label={title + " - " + row.file.path}
       aria-pressed={marked}
       disabled={reading.error || reading.busy}
       onClick={() => void reading.change(row.index, marked ? "dismiss" : "pin")}
@@ -103,7 +103,7 @@ export function ReadingToggle({ reading, row, compact }: { reading: ReadingContr
       variant={read || compact ? "ghost" : "outline"}
       size="sm"
       className={read ? "text-success" : compact ? "text-muted-foreground" : undefined}
-      aria-label={compact ? title + " · " + row.file.path : title}
+      aria-label={compact ? title + " - " + row.file.path : title}
       aria-pressed={read}
       disabled={reading.error || reading.busy}
       onClick={() => void reading.change(row.index, read ? "unread" : "read")}

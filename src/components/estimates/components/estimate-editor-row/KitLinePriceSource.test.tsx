@@ -65,7 +65,7 @@ describe("KitLinePriceSource", () => {
       { persist: true, referencePrice: price }));
   });
 
-  it.each([true, false])("compare la quantité à l’unité de l’éditeur pendant l’enregistrement · v3 %s", async isV3 => {
+  it.each([true, false])("compare la quantité à l'unité de l'éditeur pendant l'enregistrement - v3 %s", async isV3 => {
     const price = { product_id: id("121"), unit: "m", unit_price_cents: 1000, reference_quantity: 800 };
     const loadSources = async () => parseEstimateLinePriceSources({ ...sources(null), reference_price: price });
     const display = (unit: string | null) => <KitLinePriceSource isV3={isV3} isReadOnly={false}
@@ -124,9 +124,9 @@ describe("KitLinePriceSource", () => {
     const form = await screen.findByRole("form", { name: "Source du prix de Tube" });
     const radios = await within(form).findAllByRole("radio");
     expect(radios.map((radio) => radio.closest("label")?.textContent?.replace(/\s/g, " "))).toEqual([
-      "Prix de référence — 10,00 €",
-      "LP Acier · ACI-TUBE — 9,00 € (valable jusqu’au 01/03/2027)",
-      "LP Bois — 9,50 € (valable jusqu’au 20/12/2026, à surveiller)",
+      "Prix de référence - 10,00 €",
+      "LP Acier - ACI-TUBE - 9,00 € (valable jusqu'au 01/03/2027)",
+      "LP Bois - 9,50 € (valable jusqu'au 20/12/2026, à surveiller)",
     ]);
     expect((radios[0] as HTMLInputElement).checked).toBe(true);
     fireEvent.click(radios[2]);

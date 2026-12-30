@@ -123,7 +123,7 @@ export function GeneratedOuvrageSourceForm({
           ))}
         </NativeSelect>
         <FieldDescription id="gen-preferred-lot-hint" className="text-xs">
-          Sans lot, l’ouvrage va dans « À classer ».
+          Sans lot, l&apos;ouvrage va dans « À classer ».
         </FieldDescription>
       </div>
 
@@ -133,7 +133,7 @@ export function GeneratedOuvrageSourceForm({
           defaultSource={options.defaultSource}
           value={value}
           onChange={setChoice}
-          sourcePicker={{ label: "Source d’IA" }}
+          sourcePicker={{ label: "Source d'IA" }}
           keyCeiling={{ nanoUsd: aiCeiling("generationOrDocument", options.sources.personal_api_key) }}
           locked={isGenerating}
         />

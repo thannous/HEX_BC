@@ -121,7 +121,7 @@ function createHarness({
 }
 
 describe("useEstimateGridCellActions", () => {
-  it.each([true, false])("ne garde les calculs collés qu’en cas de succès du lot (%s)", async (bulkAnswer) => {
+  it.each([true, false])("ne garde les calculs collés qu'en cas de succès du lot (%s)", async (bulkAnswer) => {
     const { view, formulas, onApplyCellPatches } = createHarness({ items: [line("a"), line("b")], bulkAnswer });
     view.result.current.pasteText("=3+1\n=3*2", single("a", "quantity"));
     await onApplyCellPatches.mock.results[0].value;

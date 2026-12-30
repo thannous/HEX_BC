@@ -3,7 +3,7 @@ import { offerCents, type sellerDocument } from "@/lib/estimates/consultation/dr
 const headers = ["Repère", "Famille", "Quantité", "Unité", "Caractéristiques", "Référence", "Prix unitaire HT", "Délai"];
 
 export async function workbook(doc: NonNullable<ReturnType<typeof sellerDocument>>) {
-  if (!doc.token) throw new Error("Créez une nouvelle version avant l’export Excel.");
+  if (!doc.token) throw new Error("Créez une nouvelle version avant l'export Excel.");
   const xlsx = await import("xlsx");
   const book = xlsx.utils.book_new();
   const sheet = xlsx.utils.aoa_to_sheet([

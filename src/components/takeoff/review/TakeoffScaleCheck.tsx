@@ -13,7 +13,7 @@ import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 export type ScaleCapture = { points: Point[]; zoned: boolean; replacing?: string };
 const REFERENCE_LABELS = ["Début de la première cote", "Fin de la première cote"];
 const POINT_LABELS = ["Début de la seconde cote", "Fin de la seconde cote"];
-const ZONE_LABELS = ["Premier coin de la zone d’échelle", "Coin opposé de la zone d’échelle"];
+const ZONE_LABELS = ["Premier coin de la zone d'échelle", "Coin opposé de la zone d'échelle"];
 const metres = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
 const millimetres = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, signDisplay: "exceptZero" });
 const percent = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4, signDisplay: "exceptZero", style: "percent" });
@@ -105,7 +105,7 @@ export function TakeoffScaleCheck({ scale, capture, canStart, disabled, onStart,
       onChange(null);
       setStatus(capture.replacing ? "Contrôle remplacé." : "Cote de contrôle enregistrée.");
     } catch (failure) {
-      setError(userErrorMessage(failure, "Le contrôle d’échelle n’a pas pu être enregistré."));
+      setError(userErrorMessage(failure, "Le contrôle d'échelle n'a pas pu être enregistré."));
     } finally {
       setSaving(false);
     }
@@ -116,9 +116,9 @@ export function TakeoffScaleCheck({ scale, capture, canStart, disabled, onStart,
       {active.length === 0 && auto.length === 0
         ? <p className="text-xs text-muted-foreground">Aucune seconde cote vérifiée.</p>
         : (
-          <ul aria-label="Résultats du contrôle d’échelle" className="space-y-2">
+          <ul aria-label="Résultats du contrôle d'échelle" className="space-y-2">
             {active.map(check => <Comparison key={check.id} cote={check.comparison}
-              name={check.zone ? `${check.comparison.text} · Zone délimitée` : check.comparison.text}>
+              name={check.zone ? `${check.comparison.text} - Zone délimitée` : check.comparison.text}>
               {Boolean(check.unlocated_surfaces) && <p className="text-warning">
                 {check.unlocated_surfaces === 1 ? "Une surface restait à situer lors du contrôle." :
                   `${check.unlocated_surfaces} surfaces restaient à situer lors du contrôle.`}
@@ -126,7 +126,7 @@ export function TakeoffScaleCheck({ scale, capture, canStart, disabled, onStart,
               {canStart && !capture && <Button type="button" size="xs" variant="ghost" disabled={disabled}
                 onClick={() => open(check)}>Remplacer ce contrôle</Button>}
             </Comparison>)}
-            {auto.map((cote, index) => <Comparison key={index} cote={cote} name={`${cote.text} · Cote lue sur le plan`} />)}
+            {auto.map((cote, index) => <Comparison key={index} cote={cote} name={`${cote.text} - Cote lue sur le plan`} />)}
           </ul>
         )}
       {historical.length > 0 && <div>
@@ -134,18 +134,18 @@ export function TakeoffScaleCheck({ scale, capture, canStart, disabled, onStart,
           onClick={() => setShowHistory(current => !current)}>Contrôles remplacés ({historical.length})</Button>
         <ul id={`${id}-history`} aria-label="Historique des contrôles remplacés" hidden={!showHistory} className="space-y-2">
           {historical.map(check => <Comparison key={check.id} cote={check.comparison}
-            name={`${check.comparison.text} · Contrôle remplacé`} />)}
+            name={`${check.comparison.text} - Contrôle remplacé`} />)}
         </ul>
       </div>}
       {canStart && !capture && <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => open()}>
         Vérifier une seconde cote
       </Button>}
       {capture && (
-        <form aria-label={replacing ? "Remplacement d’un contrôle d’échelle" : "Vérification d’une seconde cote"} className="space-y-2" onSubmit={submit}>
+        <form aria-label={replacing ? "Remplacement d'un contrôle d'échelle" : "Vérification d'une seconde cote"} className="space-y-2" onSubmit={submit}>
           {!zoneRequired && <label className="flex items-center gap-2 text-xs">
             <input type="checkbox" checked={capture.zoned} disabled={saving}
               onChange={event => onChange({ ...capture, points: [], zoned: event.target.checked })} />
-            Délimiter une zone d’échelle
+            Délimiter une zone d&apos;échelle
           </label>}
           {capture.zoned && capture.points.length < 2 && <p className="text-xs text-muted-foreground">
             Encadrez la zone dessinée à la même échelle que la première cote.

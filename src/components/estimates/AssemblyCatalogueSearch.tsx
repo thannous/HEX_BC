@@ -26,12 +26,12 @@ type AssemblyCatalogueInputProps = {
 function formatCatalogueOptionLabel(item: CatalogueItem) {
   const details = [item.reference, item.unit]
     .filter((value): value is string => Boolean(value?.trim()))
-    .join(" · ");
+    .join(" - ");
   const price =
     typeof item.unit_price_cents === "number"
       ? formatEUR(item.unit_price_cents)
       : null;
-  return [details, price].filter(Boolean).join(" · ");
+  return [details, price].filter(Boolean).join(" - ");
 }
 
 export function toCatalogueRecoveryQuery(title: string) {
@@ -254,7 +254,7 @@ export function AssemblyArticlesPicker({
             ? searchError
             : canSearch && resolvedQuery === normalizedQuery && visibleResults.length === 0
               ? "Aucun article validé ne correspond."
-              : "Seuls les articles validés de l’entreprise sont proposés."}
+              : "Seuls les articles validés de l'entreprise sont proposés."}
       </p>
       {visibleResults.length > 0 ? (
         <ul className="grid max-h-72 gap-1 overflow-y-auto rounded-control border border-border bg-surface p-2">

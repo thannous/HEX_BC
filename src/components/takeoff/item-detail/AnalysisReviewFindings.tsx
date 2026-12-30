@@ -252,8 +252,8 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         void mutate().catch(() => undefined);
         patch((sorting) => ({ ...sorting, attempt: null, batch: false, drafts: without(sorting.drafts, done),
           checked: sorting.checked.filter((index) => !done.has(index)),
-          note: sentFor.length > 1 ? "Ces ouvrages ont été décidés entre-temps : rien n’a été ajouté."
-            : "Cet ouvrage a été décidé entre-temps : rien n’a été ajouté." }), at);
+          note: sentFor.length > 1 ? "Ces ouvrages ont été décidés entre-temps : rien n'a été ajouté."
+            : "Cet ouvrage a été décidé entre-temps : rien n'a été ajouté." }), at);
       } else if (status === 409) {
         const current = await mutate().catch(() => undefined);
         const error = current ? "La liste a changé. Vérifiez les ouvrages encore à trier, puis ajoutez de nouveau."
@@ -263,7 +263,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
           drafts: current ? Object.fromEntries(Object.entries(sorting.drafts).map(([index, draft]) =>
             [index, sentFor.includes(Number(index)) ? { ...draft, revision: current.revision } : draft])) : sorting.drafts }), at);
       } else {
-        const error = userErrorMessage(cause, "Impossible d’ajouter les postes.");
+        const error = userErrorMessage(cause, "Impossible d'ajouter les postes.");
         const retryable = status < 400 || status === 408 || status >= 500;
         patch((sorting) => ({ ...sorting, attempt: { indices: sentFor, from: retry?.from ?? from, command: retryable ? sent : null,
           state: retryable ? "retry" : "failed", error } }), at);
@@ -289,7 +289,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         await sendFindDecision(projectId, { kind: "dismiss", jobId: find.jobId, index: find.index, intentKey: intents[keyOf(find)], reason,
           ...(reason === "other" && detail ? { detail } : {}) });
       } catch (cause) {
-        sent.push({ index: find.index, designation: find.designation, message: userErrorMessage(cause, "Impossible d’écarter l’ouvrage.") });
+        sent.push({ index: find.index, designation: find.designation, message: userErrorMessage(cause, "Impossible d'écarter l'ouvrage.") });
       }
     }
     const fresh = await mutate().catch(() => undefined);
@@ -332,13 +332,13 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
       await mutate().catch(() => undefined);
       // A dismissal undone is over: the same gesture later is a new request, not a replay of the undone one.
       const index = view?.decisions.find((decision) => decision.id === decisionId)?.index;
-      patch((sorting) => ({ ...sorting, error: "", status: "Mise à l’écart annulée.",
+      patch((sorting) => ({ ...sorting, error: "", status: "Mise à l'écart annulée.",
         // Back in the list as it was read: folded, no reason asked.
         open: sorting.open === index ? null : sorting.open, ask: sorting.ask?.indices.includes(index ?? -1) ? null : sorting.ask,
         dismissIntents: Object.fromEntries(Object.entries(sorting.dismissIntents)
           .filter(([key]) => (JSON.parse(key) as [number])[0] !== index)) }), at);
     } catch (cause) {
-      patch((sorting) => ({ ...sorting, error: userErrorMessage(cause, "Impossible d’annuler la mise à l’écart.") }), at);
+      patch((sorting) => ({ ...sorting, error: userErrorMessage(cause, "Impossible d'annuler la mise à l'écart.") }), at);
     } finally {
       setDeciding(false);
     }
@@ -367,9 +367,9 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
 
   const addButtonLabel = (count: number, from: Attempt["from"], indices: number[]) => {
     const mine = attempt && attempt.from === from && attempt.indices.some((index) => indices.includes(index)) ? attempt : null;
-    return mine?.state === "sending" ? "Ajout en cours…" : mine?.state === "retry" ? "Réessayer l’ajout" : addLabel(count);
+    return mine?.state === "sending" ? "Ajout en cours…" : mine?.state === "retry" ? "Réessayer l'ajout" : addLabel(count);
   };
-  const retryNote = <p className="text-sm">L’ajout reste à confirmer.</p>;
+  const retryNote = <p className="text-sm">L&apos;ajout reste à confirmer.</p>;
 
   function rowActions(find: UnlistedFind, draft: FindDraft) {
     const mine = attempt?.from === "row" && attempt.indices.includes(find.index) ? attempt : null;
@@ -402,19 +402,19 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
     const hiddenRetry = attempt?.state === "retry" && !retryDecided && (attempt.from === "batch" ? !state.batch
       : state.open === null || !attempt.indices.includes(state.open)) ? attempt : null;
     const offered = waiting.length ? waiting.map((kept) => <div key={intentOf(kept)} className="flex min-w-0 flex-wrap items-center gap-2">
-      <span className="min-w-0 grow text-xs">L’ajout reste à confirmer.</span>
+      <span className="min-w-0 grow text-xs">L&apos;ajout reste à confirmer.</span>
       <Button type="button" variant="outline" className={ACTION} disabled={adding === affaireKey || deciding}
-        onClick={() => void add(kept.indices, kept.from)}>Reprendre l’ajout</Button>
+        onClick={() => void add(kept.indices, kept.from)}>Reprendre l&apos;ajout</Button>
     </div>) : null;
     let actions: ReactNode = null;
     if (hiddenRetry) {
       actions = <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="min-w-0 grow text-xs">L’ajout reste à confirmer.</span>
+        <span className="min-w-0 grow text-xs">L&apos;ajout reste à confirmer.</span>
         <Button type="button" variant="outline" className={ACTION}
           disabled={adding === affaireKey || deciding}
           onClick={() => patch((sorting) => hiddenRetry.from === "batch"
             ? { ...sorting, batch: true, checked: hiddenRetry.indices, open: null }
-            : { ...sorting, open: hiddenRetry.indices[0] })}>Reprendre l’ajout</Button>
+            : { ...sorting, open: hiddenRetry.indices[0] })}>Reprendre l&apos;ajout</Button>
       </div>;
     } else if (state.batch) {
       actions = <>
@@ -426,7 +426,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
           <Button type="button" className={ACTION}
             disabled={deciding || preparing || savingTemplate || batchAttempt?.state === "sending" || (locking && !batchAttempt)}
             onClick={() => void add(checked, "batch")}>
-            {batchAttempt?.state === "sending" ? "Ajout en cours…" : batchAttempt?.state === "retry" ? "Réessayer l’ajout"
+            {batchAttempt?.state === "sending" ? "Ajout en cours…" : batchAttempt?.state === "retry" ? "Réessayer l'ajout"
               : `Ajouter ${postes(batchPostes)} au métré`}
           </Button>
         </div>
@@ -484,7 +484,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         </Alert>
       ))}
       {notices.some((notice) => notice.truncated)
-        ? <p className="text-sm text-warning">Liste incomplète : la lecture a vu d’autres ouvrages.</p> : null}
+        ? <p className="text-sm text-warning">Liste incomplète : la lecture a vu d&apos;autres ouvrages.</p> : null}
       {rows.length > 0 && todo.length === 0 ? (
         <ReviewFindsSummary planName={planName} rows={rows} toMeasure={measuredNext} canWrite={canWrite} busy={busy} headingRef={summaryHeading}
           onMeasure={() => void measure()} onUndo={(decisionId) => void undo(decisionId)} />

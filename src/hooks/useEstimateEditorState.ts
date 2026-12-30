@@ -529,7 +529,7 @@ export function useEstimateEditorState({
   const settingsSaveGuardRef = useLatestRef({
     isBlocked: isSaveBlocked || isHistoryBlocked,
     message: isHistoryBlocked
-      ? "Terminez l’annulation et la remise en ordre avant de modifier les paramètres."
+      ? "Terminez l'annulation et la remise en ordre avant de modifier les paramètres."
       : isConflictLocked
       ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
       : (batchRecovery.message ?? readOnlyActionErrorMessage),
@@ -1727,7 +1727,7 @@ export function useEstimateEditorState({
       );
       if (!field) return false;
       field.focus();
-      setActionError("Corrigez ou annulez la saisie en erreur avant d’ouvrir la synthèse.");
+      setActionError("Corrigez ou annulez la saisie en erreur avant d'ouvrir la synthèse.");
       return true;
     };
     if (focusInvalidCell()) return;
@@ -1736,14 +1736,14 @@ export function useEstimateEditorState({
       const saved = await flushBeforeExternalAction();
       if (!editorDocument.isCurrent(documentScope)) return;
       if (!saved) {
-        setActionError("Terminez l’enregistrement des modifications avant d’ouvrir la synthèse.");
+        setActionError("Terminez l'enregistrement des modifications avant d'ouvrir la synthèse.");
         return;
       }
       if (focusInvalidCell()) return;
       router.push(`/dashboard/estimates/${resolvedVersionId}/synthese`);
     } catch {
       if (editorDocument.isCurrent(documentScope)) {
-        setActionError("Impossible d’ouvrir la synthèse. Vérifiez l’enregistrement du brouillon.");
+        setActionError("Impossible d'ouvrir la synthèse. Vérifiez l'enregistrement du brouillon.");
       }
     } finally {
       openingSummary.current = false;

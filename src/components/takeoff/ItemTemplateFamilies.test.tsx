@@ -158,14 +158,14 @@ describe("ItemTemplateFamilies", () => {
   it("opens a line the assistant prepared, marked to be checked", () => {
     render(<Editor prepared={new Set(["cu-22"])} />);
     expect(screen.getByRole("button", { name: "Discriminants et synonymes du poste cu-22 : 1 synonyme" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("Préparé par l’assistant · à vérifier")).toBeVisible();
+    expect(screen.getByText("Préparé par l'assistant - à vérifier")).toBeVisible();
   });
 
   it("keeps the mark of a prepared line when its details are folded", () => {
     render(<Editor prepared={new Set(["cu-22"])} />);
     fireEvent.click(screen.getByRole("button", { name: "Discriminants et synonymes du poste cu-22 : 1 synonyme" }));
     const line = screen.getByRole("row", { name: "Poste cu-22" });
-    expect(within(line).getByText("Préparé par l’assistant · à vérifier")).toBeVisible();
+    expect(within(line).getByText("Préparé par l'assistant - à vérifier")).toBeVisible();
   });
 
   it("keeps a card in its place and its typed new line while lines are added elsewhere", () => {

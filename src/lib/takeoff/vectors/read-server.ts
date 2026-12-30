@@ -324,7 +324,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
       const ambiguous = ambiguousOldTraceItems(geometries, reading.reading_version);
       const rows = geometries.map(row => {
         const excluded = ambiguous.has(row.takeoff_item_id)
-          || pipeTraceExcluded(row.item?.designation ?? null, row.item?.exclusion_reason ?? null, row.geometry);
+          || pipeTraceExcluded(row.item?.designation ?? null, row.item?.exclusion_reason ?? null, row.geometry, row.item?.is_excluded === false);
         return { ...row, ...(excluded && { pipe_trace_excluded: true as const }) };
       });
       const traceSheet = networkSource?.content_hash && revisionSelection

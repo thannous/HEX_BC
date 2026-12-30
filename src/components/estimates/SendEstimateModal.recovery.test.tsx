@@ -51,7 +51,7 @@ describe("draft email recovery", () => {
   afterEach(() => { cleanup(); sessionStorage.clear(); vi.restoreAllMocks(); });
 
   it.each([
-    [{ isOwnedByCurrentUser: true, holderName: "Alice Fictive" }, "Devis ouvert dans une autre page. Fermez-la avant d’envoyer."],
+    [{ isOwnedByCurrentUser: true, holderName: "Alice Fictive" }, "Devis ouvert dans une autre page. Fermez-la avant d'envoyer."],
     [{ isOwnedByCurrentUser: false, holderName: "Alice Fictive" }, "Devis ouvert par Alice Fictive. Envoi possible une fois cette édition fermée."],
     [null, "Devis ouvert dans une autre page ou par un autre utilisateur. Envoi possible une fois cette édition fermée."],
   ])("says who holds the draft and keeps the send disabled: %o", (lock, message) => {

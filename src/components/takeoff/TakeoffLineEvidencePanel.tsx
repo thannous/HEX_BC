@@ -111,7 +111,7 @@ function buildLineContextLabel(input: {
       : null,
   ].filter((fragment): fragment is string => fragment !== null);
 
-  return fragments.length > 0 ? fragments.join(" · ") : "Contexte source non renseigné";
+  return fragments.length > 0 ? fragments.join(" - ") : "Contexte source non renseigné";
 }
 
 function EvidenceCard({
@@ -138,8 +138,8 @@ function EvidenceCard({
           <p className="text-sm text-foreground-secondary">{evidence.source}</p>
           <p className="text-xs text-muted-foreground">
             {formatEvidenceConfidence(evidence.confidence_score)}
-            {evidence.source_file_name ? ` · ${evidence.source_file_name}` : ""}
-            {evidence.source_page ? ` · page ${evidence.source_page}` : ""}
+            {evidence.source_file_name ? ` - ${evidence.source_file_name}` : ""}
+            {evidence.source_page ? ` - page ${evidence.source_page}` : ""}
           </p>
         </div>
         <div className="text-xs text-muted-foreground sm:min-w-[12rem] sm:text-right">

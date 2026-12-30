@@ -79,8 +79,8 @@ type Kept = { page: number; pageId: string; rows: UserCorrespondenceRow[] };
 export const COLOR_NETWORK_SENTENCES = {
   how: "La lecture mesure les traits de la couleur touchée.",
   pick: "Touchez un trait de la couleur du réseau sur le plan.",
-  noPage: "Cette page n’a pas de lecture vectorielle : tracez la longueur à la main.",
-  failed: "La lecture de la page n’a pas abouti. Réessayez.",
+  noPage: "Cette page n'a pas de lecture vectorielle : tracez la longueur à la main.",
+  failed: "La lecture de la page n'a pas abouti. Réessayez.",
 } as const;
 
 /** The pen as the window names it: its colour swatch and its width. */
@@ -90,7 +90,7 @@ function PenSwatch({ colors, width }: { colors: readonly string[]; width: number
       {colors.slice(0, 3).map((color) => (
         <span key={color} aria-hidden="true" className="inline-block h-3 w-5 rounded-tag border border-border-subtle" style={{ backgroundColor: color }} />
       ))}
-      <span className="typo-data text-foreground-secondary">{colors.slice(0, 3).join(", ")} · {formatHandFigure(width)} pt</span>
+      <span className="typo-data text-foreground-secondary">{colors.slice(0, 3).join(", ")} - {formatHandFigure(width)} pt</span>
     </span>
   );
 }
@@ -397,21 +397,23 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
       {shown ? (
         <div className="flex flex-col gap-1 rounded-control bg-surface-subtle px-2 py-2 text-xs" data-testid="couleur-reseau-apercu">
           <p><PenSwatch colors={shown.result.pen.colors} width={shown.result.pen.width} />
-            {shown.result.pen.layer_name ? ` · calque ${shown.result.pen.layer_name}` : ""}</p>
+            {shown.result.pen.layer_name ? ` - calque ${shown.result.pen.layer_name}` : ""}</p>
           <p className="font-medium text-foreground">
             {shown.result.network} sur la page {shown.page} : {formatHandQuantity(shown.result.length_m, "m")}
             {shown.result.added_m < shown.result.length_m ? `, dont ${formatHandQuantity(shown.result.added_m, "m")} de cette couleur` : ""}
-            {` · échelle 1/${Math.round(shown.result.scale_denominator)}`}
+            {` - échelle 1/${Math.round(shown.result.scale_denominator)}`}
           </p>
+          {shown.result.background_m ? <p className="text-foreground-secondary">
+            {formatHandQuantity(shown.result.background_m, "m")} à vérifier, non comptés{shown.result.length_m > 0 ? "" : "\u00a0: tracez la longueur à la main"}.</p> : null}
           {shown.result.kept ? <p className="text-foreground-secondary">
             Couleur déjà associée à {NETWORKS[shown.result.network].label.toLowerCase()} par {shown.result.kept.mine ? "vous" : "un membre"}.</p> : null}
           {shown.result.previous ? <p role="note" className="text-warning">{shown.result.previous === DISMISSED_PEN
-            ? "Un membre a répondu que ce n’est pas du tuyau : retenir cette longueur remplace sa réponse."
-            : `Lue jusqu’ici comme ${shown.result.previous} : cette couleur la quitte sur cette page.`}</p> : null}
+            ? "Un membre a choisi de ne pas compter ces traits\u00a0: retenir cette longueur remplace sa réponse."
+            : `Lue jusqu'ici comme ${shown.result.previous} : cette couleur la quitte sur cette page.`}</p> : null}
           {band ? <p className="text-foreground-secondary" data-testid="couleur-reseau-bande">{band.sentence}.</p> : null}
-          {shown.result.segments_cut ? <p className="text-foreground-secondary">Une partie des traits n’est pas dessinée ; la longueur les compte tous.</p> : null}
+          {shown.result.segments_cut ? <p className="text-foreground-secondary">Une partie des traits n&apos;est pas dessinée ; la longueur les compte tous.</p> : null}
           <div className="flex gap-2 pt-1">
-            {quantity !== null ? (
+            {quantity ? (
               <Button size="sm" variant="primary" className={cn("min-w-0 flex-1", "pointer-coarse:h-11")} disabled={state.kind === "preview" && state.saving}
                 onClick={onRetain} data-testid="couleur-reseau-retenir">
                 Retenir {formatHandQuantity(quantity, unit)} pour ce poste
@@ -423,13 +425,13 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
       ) : null}
       {kept && rows.length ? (
         <div className="flex flex-col gap-1" data-testid="couleur-reseau-associees">
-          <h4 className="typo-meta">Couleurs associées · page {kept.page}</h4>
+          <h4 className="typo-meta">Couleurs associées - page {kept.page}</h4>
           <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
             {rows.map((row) => (
               <li key={row.id} className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="min-w-0 flex-1">
                   {isLayer(row.group_id) ? <span className="text-foreground-secondary">calque</span> : <PenSwatch colors={penColors(row.group_id)} width={penWidth(row.group_id)} />} = {row.network}
-                  <span className="text-foreground-secondary"> · saisi par {row.mine ? "vous" : "un membre"} le {formatDay(row.created_at)}</span>
+                  <span className="text-foreground-secondary"> - saisi par {row.mine ? "vous" : "un membre"} le {formatDay(row.created_at)}</span>
                 </span>
                 <Button size="xs" variant="ghost" disabled={saving} onClick={() => onShow(row)}>Voir</Button>
                 <Button size="xs" variant="ghost" disabled={saving} onClick={() => onRemove(row)}>Retirer</Button>
@@ -455,5 +457,5 @@ function penWidth(groupId: string) {
 
 function formatDay(iso: string) {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return Number.isNaN(date.getTime()) ? "-" : date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }

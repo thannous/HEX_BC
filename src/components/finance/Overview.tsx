@@ -74,7 +74,7 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
       ? [
           {
             title: "Préparer la facturation",
-            note: "Situations en attente · HT",
+            note: "Situations en attente - HT",
             value: eur(toBill),
             open: () => go("invoices"),
           },
@@ -106,13 +106,13 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
           alert={variance !== null && variance < 0}
           help={{
             meaning:
-              "Résultat d’exploitation prévu après les frais de structure, avant résultat financier et impôt.",
+              "Résultat d'exploitation prévu après les frais de structure, avant résultat financier et impôt.",
             formula:
-              "Résultat d’exploitation réalisé + résultat prévu sur le reste de l’exercice. L’écart compare ce total au budget annuel.",
+              "Résultat d'exploitation réalisé + résultat prévu sur le reste de l'exercice. L'écart compare ce total au budget annuel.",
             detail:
               m.result === null
                 ? undefined
-                : eur(c.realized) + " + " + eur(c.remaining) + " · Budget " + eur(c.target) + " · Clôture " + date(c.closing, true),
+                : eur(c.realized) + " + " + eur(c.remaining) + " - Budget " + eur(c.target) + " - Clôture " + date(c.closing, true),
           }}
         />
         <Figure
@@ -130,12 +130,12 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
         />
         <Figure
           label="Marge perdue"
-          value={m.jobs.length ? eur(m.decline) : "—"}
+          value={m.jobs.length ? eur(m.decline) : "-"}
           onClick={() => go("jobs")}
           note={
             m.losses.length
               ? m.losses.length +
-                (m.losses.length > 1 ? " affaires · " : " affaire · ") +
+                (m.losses.length > 1 ? " affaires - " : " affaire - ") +
                 signed(m.forecast - m.budget) +
                 " net"
               : m.jobs.length
@@ -146,13 +146,13 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
           help={{
             meaning: "Baisse de marge prévue sur les seules affaires en dérive, avant compensation par les gains.",
             formula:
-              "Pour chaque baisse, marge budgétée − marge prévue. L’écart net inclut aussi les hausses.",
+              "Pour chaque baisse, marge budgétée − marge prévue. L'écart net inclut aussi les hausses.",
             detail: m.losses.length
               ? m.losses
                   .slice(0, 5)
                   .map((j) => j.job.name + " " + signed(j.delta))
-                  .join(" · ") +
-                " · Gains " +
+                  .join(" - ") +
+                " - Gains " +
                 eur(m.forecast - m.budget + m.decline)
               : undefined,
           }}
@@ -194,7 +194,7 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
         </Panel>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Activité de l’entreprise</h2>
+        <h2 className="text-lg font-semibold">Activité de l&apos;entreprise</h2>
         <Benchmarks />
       </div>
       <Figures>
@@ -216,13 +216,13 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
           label="Trésorerie générée"
           value={eur(c.operatingCash)}
           onClick={company}
-          note="Exploitation · 12 mois glissants"
+          note="Exploitation - 12 mois glissants"
           alert={c.operatingCash !== null && c.operatingCash < 0}
           help={{
-            meaning: "Argent dégagé par l’activité courante sur les 12 derniers mois.",
+            meaning: "Argent dégagé par l'activité courante sur les 12 derniers mois.",
             formula:
-              "Encaissements d’exploitation − décaissements d’exploitation. Hors emprunts, investissements et dividendes.",
-            source: "Flux net d’exploitation du tableau de trésorerie, saisi dans « Données entreprise ».",
+              "Encaissements d'exploitation − décaissements d'exploitation. Hors emprunts, investissements et dividendes.",
+            source: "Flux net d'exploitation du tableau de trésorerie, saisi dans « Données entreprise ».",
           }}
         />
         <Figure
@@ -236,9 +236,9 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
           }
           help={{
             meaning:
-              "Le BFR mesure le financement absorbé par le cycle d’exploitation. Une hausse consomme de la trésorerie.",
+              "Le BFR mesure le financement absorbé par le cycle d'exploitation. Une hausse consomme de la trésorerie.",
             formula:
-              "Stocks et travaux en cours + créances d’exploitation − dettes d’exploitation. Variation = BFR actuel − BFR précédent.",
+              "Stocks et travaux en cours + créances d'exploitation − dettes d'exploitation. Variation = BFR actuel − BFR précédent.",
             detail: m.change === null ? undefined : eur(c.capital) + " − " + eur(c.previousCapital),
           }}
         />

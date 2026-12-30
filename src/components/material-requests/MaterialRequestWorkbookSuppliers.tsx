@@ -46,7 +46,7 @@ export function MaterialRequestWorkbookSuppliers({ names, rights, options, choic
                 <p className="font-medium break-words">« {entry.name} »</p>
                 <p className="text-xs text-muted-foreground">
                   {plural(entry.row_count, "ligne", "lignes")}
-                  {entry.status === "ambiguous" && ` · ${plural(entry.candidates.length, "fournisseur porte", "fournisseurs portent")} ce nom`}
+                  {entry.status === "ambiguous" && ` - ${plural(entry.candidates.length, "fournisseur porte", "fournisseurs portent")} ce nom`}
                 </p>
               </div>
               {entry.remark && <p className="text-sm">{entry.remark}</p>}

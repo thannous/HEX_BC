@@ -93,7 +93,7 @@ export function RoomOutlinePanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-medium">
               {unsavedBatch.length} {unsavedBatch.length > 1 ? "pièces détectées" : "pièce détectée"}
-              {batch.savedCount > 0 ? ` · ${batch.savedCount} enregistrée${batch.savedCount > 1 ? "s" : ""}` : ""}
+              {batch.savedCount > 0 ? ` - ${batch.savedCount} enregistrée${batch.savedCount > 1 ? "s" : ""}` : ""}
             </p>
             <div className="flex flex-wrap gap-1">
               <Button
@@ -223,7 +223,7 @@ export function RoomOutlinePanel({
             {pending
               ? "Recherche du contour de pièce…"
               : draft.mode === "find"
-                ? "Cliquez à l’intérieur de la pièce sur le plan."
+                ? "Cliquez à l'intérieur de la pièce sur le plan."
                 : "Cliquez sur le plan pour poser les sommets de la pièce."}
           </p>
           {draft.finishTag && (
@@ -281,9 +281,9 @@ export function RoomOutlinePanel({
             )}
             <p className="text-xs text-muted-foreground">
               {draft.editing?.hasDeductions
-                ? "Cette pièce porte des déductions de surface : modifiez ses libellés ou retirez d’abord les déductions pour déplacer son contour."
+                ? "Cette pièce porte des déductions de surface : modifiez ses libellés ou retirez d'abord les déductions pour déplacer son contour."
                 : isEditingSaved
-                  ? "Modifiez les libellés ou glissez les sommets sur le plan avant d’enregistrer."
+                  ? "Modifiez les libellés ou glissez les sommets sur le plan avant d'enregistrer."
                   : "Brouillon non enregistré. Glissez les sommets ou déplacez-les avec les flèches du clavier."}
             </p>
             <div className="grid gap-1">

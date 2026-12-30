@@ -69,7 +69,7 @@ describe("CGV de l'entreprise", () => {
 
   it("rejects an unsupported symbol for standard templates before activation", async () => {
     const { terms } = setup(true, null, "autre");
-    expect((await prepareCompanyTerms({ ...input, body: "L\u02bcheure de visite." })).error).toContain("caractère");
+    expect((await prepareCompanyTerms({ ...input, body: "Température \u2603." })).error).toContain("caractère");
     expect(render).not.toHaveBeenCalled();
     expect(terms.insert).not.toHaveBeenCalled();
   });

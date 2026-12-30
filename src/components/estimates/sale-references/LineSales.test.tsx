@@ -18,7 +18,7 @@ it("propose une seule entrée par vente et n’affiche aucune entrée hors sessi
   const props = { flags: {}, apply: vi.fn(), items, currency: "EUR" as const };
   const { rerender } = render(<LineSales {...props} session={session}>{rows}</LineSales>);
   expect(screen.getAllByRole("button").map(button => button.getAttribute("aria-label")))
-    .toEqual(["Prix de vente · Tube", "Prix de vente · Réseau"]);
+    .toEqual(["Prix de vente - Tube", "Prix de vente - Réseau"]);
   rerender(<LineSales {...props}>{rows}</LineSales>);
   expect(screen.queryByRole("button")).toBeNull();
 });

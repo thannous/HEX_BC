@@ -14,7 +14,7 @@ export function siteDeletionPrompt(name: string, linkedOrdersCount: number) {
   }
   return {
     title: `Supprimer le chantier « ${name} » ?`,
-    description: "Aucun bon de commande trouvé pour ce chantier. Il sera supprimé définitivement, ou archivé s’il est encore utilisé.",
+    description: "Aucun bon de commande trouvé pour ce chantier. Il sera supprimé définitivement, ou archivé s'il est encore utilisé.",
     confirmLabel: "Supprimer",
     tone: "danger" as const,
   };
@@ -25,5 +25,5 @@ export function siteDeletionOutcome(name: string, mode: SiteDeletionMode, asked:
   if (mode === "deleted") return `Chantier « ${name} » supprimé.`;
   return asked === "archive"
     ? `Chantier « ${name} » archivé. Ses bons de commande sont conservés.`
-    : `Chantier « ${name} » archivé, et non supprimé : un bon de commande l’utilise encore.`;
+    : `Chantier « ${name} » archivé, et non supprimé : un bon de commande l'utilise encore.`;
 }

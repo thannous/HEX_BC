@@ -32,7 +32,7 @@ export function PlanReadingProposal({ projectId, row, proposal, refresh }: {
     setStale(false);
     try {
       const current = await fetchItemLine(projectId, proposal.itemId, true);
-      if (!current.canReview) setError("Vous n’avez pas accès à la saisie de ce poste.");
+      if (!current.canReview) setError("Vous n'avez pas accès à la saisie de ce poste.");
       else {
         setLine(current.line);
         setTotal(partial ? "" : String(proposal.quantity));
@@ -60,7 +60,7 @@ export function PlanReadingProposal({ projectId, row, proposal, refresh }: {
     finally { setBusy(false); }
   }
   return <li>
-    {proposal.label} · {proposal.quantity ?? "Quantité à vérifier"} {proposal.unit} · Pages {proposal.pages.join(", ")}{" "}
+    {proposal.label} - {proposal.quantity ?? "Quantité à vérifier"} {proposal.unit} - Pages {proposal.pages.join(", ")}{" "}
     <Link className="underline" href={takeoffItemDetailHref({ projectId, itemId: proposal.itemId, planKey: row.key,
       jobId: proposal.jobId, answerId: proposal.id })}>Vérifier cette lecture du poste</Link>
     {proposal.quantity !== null && proposal.unit && <Button variant="link" size="sm" disabled={busy} onClick={() => void open()}>
@@ -70,11 +70,11 @@ export function PlanReadingProposal({ projectId, row, proposal, refresh }: {
     {line && <Dialog open onOpenChange={(open) => { if (!open && !busy) setLine(null); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Retenir cette proposition</DialogTitle>
-          <DialogDescription>{proposal.label} · {row.name}</DialogDescription></DialogHeader>
+          <DialogDescription>{proposal.label} - {row.name}</DialogDescription></DialogHeader>
         <DialogBody>
-          <p>Quantité actuelle · {current ? `${current.quantity} ${current.unit}` : "Aucune quantité"}
-            {prior?.answer && ` · Pages ${prior.answer.searchedPages.join(", ")}`}</p>
-          <p>Quantité proposée · {proposal.quantity} {proposal.unit} · Pages {proposal.pages.join(", ")}</p>
+          <p>Quantité actuelle - {current ? `${current.quantity} ${current.unit}` : "Aucune quantité"}
+            {prior?.answer && ` - Pages ${prior.answer.searchedPages.join(", ")}`}</p>
+          <p>Quantité proposée - {proposal.quantity} {proposal.unit} - Pages {proposal.pages.join(", ")}</p>
           {partial && <p>Seule une partie du plan a été relue. Incluez les autres pages dans le total à retenir.</p>}
           <label>Total de ce poste sur le plan, toutes pages comprises ({proposal.unit})
             <Input inputMode="decimal" value={total} disabled={busy || stale} onChange={(e) => setTotal(e.target.value)}/>

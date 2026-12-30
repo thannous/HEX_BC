@@ -46,7 +46,7 @@ export function EstimateEditorSkeleton() {
         <ProductionRibbonHeader
           breadcrumbs={[{ label: "Chiffrage" }]}
           title="Chargement du chiffrage"
-          description="Préparation de l’espace de production"
+          description="Préparation de l'espace de production"
           actions={
             <div className="flex gap-2">
               <Block width={90} height={36} className="rounded-control" />

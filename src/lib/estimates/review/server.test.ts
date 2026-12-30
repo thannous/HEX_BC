@@ -164,7 +164,7 @@ it("regroupe les composants imbriqués du kit brut avant remise et compte ses po
     {...line,id:"00000000-0000-4000-8000-000000000005",parent_id:nested.id,pricing_status:"not_priced",unit_price_ht_cents:null}]);
   const {facts} = await reviewDraft(member,{...scope,query:{theme:"offre"}});
   expect(facts?.labels).toEqual(["Collecteur"]);
-  expect(facts?.rows).toEqual([{number:"01",id:kit.id,label:"Collecteur (avant remise) — Total partiel : 1 poste à préciser",quantity:null,pu:null,gross:15000}]);
+  expect(facts?.rows).toEqual([{number:"01",id:kit.id,label:"Collecteur (avant remise) - Total partiel : 1 poste à préciser",quantity:null,pu:null,gross:15000}]);
   expect(facts?.totalCents).toBe(13500);
   const review = await reviewDraft(member,{...scope,query:{theme:"ensembles"}});
   const summary = review.report.observations.find(row=>row.titre==="Collecteur");

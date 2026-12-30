@@ -7,7 +7,7 @@ import { badRequest, mapSupabaseError, type SupabaseErrorLike } from "@/lib/http
 const PAGE_SIZE = 16;
 const laneSchema = z.enum([
   "documentLive", "documentEnd", "requestLive", "requestEnd", "jobLive", "jobRetry",
-  "jobAnalysisEnd", "jobCompletedEnd", "jobLegacyEnd",
+  "jobAnalysisEnd", "jobCompletedEnd", "jobLegacyEnd", "briefLive", "briefEnd",
 ]);
 const pageTime = z.iso.datetime({ offset: true });
 const positionSchema = z.object({ time: pageTime, id: z.guid() });
@@ -39,7 +39,7 @@ export function analysisProgressPages(cursor: string | undefined) {
   const positions = decodeCursor(cursor);
   // A depleted stream stays depleted until a new discovery poll.
   const next: Cursor = {
-    documentLive: null, documentEnd: null, requestLive: null, requestEnd: null,
+    documentLive: null, documentEnd: null, briefLive: null, briefEnd: null, requestLive: null, requestEnd: null,
     jobLive: null, jobRetry: null, jobAnalysisEnd: null, jobCompletedEnd: null, jobLegacyEnd: null,
   };
 

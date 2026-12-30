@@ -57,7 +57,7 @@ describe("useIntakeUploadFeedback", () => {
 
   it("shows the analysis of an added document behind a read slower than its two-second rhythm", async () => {
     render(<Screen event={uploaded} />);
-    expect(screen.getByText("plan.pdf — Intégration au dossier…")).toBeInTheDocument();
+    expect(screen.getByText("plan.pdf - Intégration au dossier…")).toBeInTheDocument();
 
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(dossier.reload).toHaveBeenCalledTimes(1);
@@ -67,14 +67,14 @@ describe("useIntakeUploadFeedback", () => {
     expect(dossier.reload).toHaveBeenCalledTimes(1);
 
     await answer(0, [document("document-1")]);
-    expect(screen.getByText("plan.pdf — Analyse en cours…")).toBeInTheDocument();
+    expect(screen.getByText("plan.pdf - Analyse en cours…")).toBeInTheDocument();
   });
 
   it("asks again two seconds after a read that did not bring the document", async () => {
     render(<Screen event={uploaded} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     await answer(0, []);
-    expect(screen.getByText("plan.pdf — Intégration au dossier…")).toBeInTheDocument();
+    expect(screen.getByText("plan.pdf - Intégration au dossier…")).toBeInTheDocument();
     expect(dossier.reload).toHaveBeenCalledTimes(1);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(1999); });
@@ -143,11 +143,11 @@ describe("useIntakeUploadFeedback", () => {
       });
     });
     await act(async () => { send(started("batch-2", "cctp.pdf")); });
-    expect(screen.getByText("cctp.pdf — Chargement en cours…")).toBeInTheDocument();
+    expect(screen.getByText("cctp.pdf - Chargement en cours…")).toBeInTheDocument();
     expect(renders).toBeLessThan(10);
 
     await act(async () => { dossier.settle[0]([]); await vi.advanceTimersByTimeAsync(0); });
-    expect(screen.getByText("plan.pdf — Chargement en cours…")).toBeInTheDocument();
-    expect(screen.getByText("cctp.pdf — Chargement en cours…")).toBeInTheDocument();
+    expect(screen.getByText("plan.pdf - Chargement en cours…")).toBeInTheDocument();
+    expect(screen.getByText("cctp.pdf - Chargement en cours…")).toBeInTheDocument();
   });
 });

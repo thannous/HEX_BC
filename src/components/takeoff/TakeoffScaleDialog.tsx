@@ -117,10 +117,10 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
         <span className="flex items-center gap-2"><span aria-hidden="true" className="shrink-0 whitespace-nowrap">1 /</span><Input aria-label="Échelle indiquée sur le plan (facultatif)" disabled={awaitPoints} inputMode="decimal" value={declared} onChange={(event) => setDeclared(event.target.value)} /></span>
       </label>
       <div><p className="font-medium">Distance mesurée sur le PDF</p>
-        <p role="status">{measuredSpan === null ? "—" : `${formatDistance.format(measuredSpan * MM_PER_POINT)} mm sur la feuille`}</p>
+        <p role="status">{measuredSpan === null ? "-" : `${formatDistance.format(measuredSpan * MM_PER_POINT)} mm sur la feuille`}</p>
       </div>
-      {!reading && <div><p className="font-medium">Longueur réelle à l’échelle</p>
-        <p role="status">{distance ?? "—"}</p>
+      {!reading && <div><p className="font-medium">Longueur réelle à l&apos;échelle</p>
+        <p role="status">{distance ?? "-"}</p>
       </div>}
       <label className="min-w-0 space-y-1">
         <span className="block font-medium">Longueur réelle de la référence</span>
@@ -136,22 +136,22 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
   );
 
   const settings = <>
-      {workspace?.tool !== "views" && <div role="group" aria-label="Contrôle de l’échelle" className="flex shrink-0 flex-wrap items-center gap-1">
+      {workspace?.tool !== "views" && <div role="group" aria-label="Contrôle de l'échelle" className="flex shrink-0 flex-wrap items-center gap-1">
         {modes.filter(name => !workspace || name !== "Plusieurs échelles").map(name => <Button key={name} type="button" size="sm" variant={mode === name ? "primary" : "ghost"}
           disabled={name === "Cartouche" && !!reading} aria-pressed={mode === name}
           onClick={() => select(name)}>{name}</Button>)}
       </div>}
       {stale && <p role="alert" className="text-danger">La version du plan a changé. Rouvrez la préparation avant de retenir une échelle.</p>}
       {pointing && !reading && !onApply && <p className="text-sm text-muted-foreground">
-        Pour retenir l’échelle de cette feuille, vérifiez le rapport du cartouche sur une cote connue.
+        Pour retenir l&apos;échelle de cette feuille, vérifiez le rapport du cartouche sur une cote connue.
       </p>}
       {pointing && reading && <p className="text-sm">Contrôle local uniquement. Pour conserver une échelle par vue, utilisez « Plusieurs échelles ».</p>}
       {frames && <p className="text-sm">
-        {candidates.length > 1 && "Échelles repérées · " + candidates.map(formatSheetScaleRatio).join(", ") + ". "}
+        {candidates.length > 1 && "Échelles repérées - " + candidates.map(formatSheetScaleRatio).join(", ") + ". "}
         {book?.sheets.some(s => s.page === target.page && !s.reading)
           ? "Seuls les cadres cochés sont mesurés. Pour en ajouter un, contrôlez son échelle sur une cote."
           : complementaryViewsHelp}
-        {(stored || calibration || replacesCalibration) && " En validant les vues, vous remplacez l’échelle de cette page dans la préparation."}
+        {(stored || calibration || replacesCalibration) && " En validant les vues, vous remplacez l'échelle de cette page dans la préparation."}
       </p>}
       {workspace && !frames && mode === "Plusieurs échelles" && <p className="text-sm">Vérifiez les échelles de chaque cadre dans « Vues ».</p>}
       {mode === "Cartouche" && <div className="flex shrink-0 flex-wrap items-center gap-4 text-sm">
@@ -176,7 +176,7 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
           </> : <>
             <strong className="text-sm text-danger">{proposal?.issue ?? "Aucune vue unique"}</strong>
             <span className="text-sm">{proposal
-              ? "Vérifiez l’échelle sur une cote de cette vue."
+              ? "Vérifiez l'échelle sur une cote de cette vue."
               : "Pointez les deux extrémités dans un même cadre."}</span>
           </>}
         </div>}
@@ -226,10 +226,10 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
   const ActionBar = workspace ? "div" : DialogFooter;
   const actions = <>
       {pointing && result && <p role="status" className={conflict ? "shrink-0 text-danger" : "shrink-0 text-foreground"}>
-        Échelle calculée à partir du pointage · 1:{formatDenominator(result.denominator)}.
-        {conflict ? " Elle diffère de l’échelle saisie. Vérifiez le pointage, la longueur et le cartouche."
-          : result.comparison ? " Elle correspond à l’échelle saisie dans la tolérance de mesure."
-          : !reading && !onApply ? " Saisissez l’échelle indiquée sur le plan pour la retenir." : ""}
+        Échelle calculée à partir du pointage - 1:{formatDenominator(result.denominator)}.
+        {conflict ? " Elle diffère de l'échelle saisie. Vérifiez le pointage, la longueur et le cartouche."
+          : result.comparison ? " Elle correspond à l'échelle saisie dans la tolérance de mesure."
+          : !reading && !onApply ? " Saisissez l'échelle indiquée sur le plan pour la retenir." : ""}
       </p>}
       <ActionBar className={workspace ? "flex shrink-0 flex-wrap justify-end gap-2" : "shrink-0"}>
         {frames && source.view_scales?.sheets.some(s => s.page === target.page) && (
@@ -263,8 +263,8 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent size="full" className="h-dvh max-h-dvh max-w-none gap-2 rounded-none border-0 p-2 sm:max-w-none sm:p-4">
       <DialogHeader className="shrink-0 gap-1">
-        <DialogTitle>Vérifier l’échelle du plan</DialogTitle>
-        <DialogDescription className="wrap-anywhere">{target.name} · page {target.page}</DialogDescription>
+        <DialogTitle>Vérifier l&apos;échelle du plan</DialogTitle>
+        <DialogDescription className="wrap-anywhere">{target.name} - page {target.page}</DialogDescription>
       </DialogHeader>
       {settings}
       {viewer}

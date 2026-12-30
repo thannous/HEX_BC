@@ -127,7 +127,7 @@ function questionWords(mark: CountMarkShown, kind: CountMarkQuestionKind | undef
       const other = mark.mark?.others.find(({ state }) => state === "retained");
       return `Déjà retenu pour « ${(other && labels[other.itemId]) ?? "un autre poste"} ».`;
     }
-    case "disagreement": return "Les lectures du plan ne sont pas d’accord.";
+    case "disagreement": return "Les lectures du plan ne sont pas d'accord.";
     case "doubt": return `Copie douteuse : ${symbolDoubtPhrase(symbolSearchDoubts(mark.mark))}.`;
     default: return null;
   }
@@ -138,7 +138,7 @@ const named = (words: string) => ({ "aria-label": words, title: words });
 
 /** « Annuler B2 · 6 gardés »; a gesture that neither kept nor dismissed is only the last one. */
 const undoWords = ({ zone, count, kind }: NonNullable<CountZoneReviewValue["last"]>) => zone && kind
-  ? `Annuler ${zone} · ${count} ${kind === "kept" ? "gardé" : "écarté"}${count > 1 ? "s" : ""}` : "Annuler le dernier geste";
+  ? `Annuler ${zone} - ${count} ${kind === "kept" ? "gardé" : "écarté"}${count > 1 ? "s" : ""}` : "Annuler le dernier geste";
 
 export function CountZoneReview() {
   const review = useCountZoneReview();
@@ -170,7 +170,7 @@ export function CountZoneReview() {
       <div className="flex min-w-0 grow-[2] basis-56 flex-col gap-2">
         <div className="flex items-center">
           <p className="min-w-0 flex-1 text-sm text-muted-foreground" role="status">
-            <span className="text-md font-semibold text-foreground">Zone {zone.name}</span>{" · "}
+            <span className="text-md font-semibold text-foreground">Zone {zone.name}</span>{" - "}
             {left ? zoneState(zone, review.reviewed(zone)) : "feuille relue"}
           </p>
           {last ? (
@@ -184,7 +184,7 @@ export function CountZoneReview() {
           </Button>
         </div>
         {readAgain ? <p className="flex items-center justify-between gap-2 text-sm text-foreground" role="alert">
-          Des repères n’ont pas pu être lus.
+          Des repères n&apos;ont pas pu être lus.
           <Button size="sm" variant="outline" className="pointer-coarse:h-11" onClick={readAgain}>Réessayer</Button>
         </p> : marks.loaded?.nextAfter ? <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Spinner aria-label="Chargement" className="size-3" />Lecture de tous les repères de la feuille…</p> : null}

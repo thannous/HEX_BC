@@ -26,7 +26,7 @@ export function ConfigStatusBadge({ status }: { status: LabConfigStatus }) {
 export function scoreText(score: LabScore | null) {
   if (!score) return null;
   if (score.kind === "lines") {
-    return `Précision ${formatRatio(score.precision)} · Rappel ${formatRatio(score.recall)} · Quantités ${score.matched > 0 ? formatRatio(score.quantity_accuracy) : "—"}`;
+    return `Précision ${formatRatio(score.precision)} - Rappel ${formatRatio(score.recall)} - Quantités ${score.matched > 0 ? formatRatio(score.quantity_accuracy) : "-"}`;
   }
   return score.status === "scored" ? `Clés dans la tolérance ${score.keys_ok} / ${score.keys_scored}` : "Clés : vérité non notée";
 }
@@ -40,7 +40,7 @@ export function AnswerBars({ answer }: { answer: LabAnswer }) {
         <p className="text-xs text-danger">Réponse {answer.status === "refused" ? "refusée" : answer.status === "missing" ? "manquante" : "invalide"}</p>
       ) : null}
       {answer.probabilities ? (
-        <ul aria-label={`Probabilités · ${answer.label}`} className="flex flex-col gap-1">
+        <ul aria-label={`Probabilités - ${answer.label}`} className="flex flex-col gap-1">
           {answer.probabilities.map((option) => {
             const chosen = option.value === answer.value;
             return (
@@ -54,7 +54,7 @@ export function AnswerBars({ answer }: { answer: LabAnswer }) {
                     </span>
                     <span className="typo-data text-right text-foreground">{formatPercent(option.probability)}</span>
                   </TooltipTrigger>
-                  <TooltipContent side="left">{`${option.label} (${option.value}) : ${formatPercent(option.probability)}${chosen ? " · choix du modèle" : ""}`}</TooltipContent>
+                  <TooltipContent side="left">{`${option.label} (${option.value}) : ${formatPercent(option.probability)}${chosen ? " - choix du modèle" : ""}`}</TooltipContent>
                 </Tooltip>
               </li>
             );
@@ -62,7 +62,7 @@ export function AnswerBars({ answer }: { answer: LabAnswer }) {
         </ul>
       ) : answer.value_label ? (
         <p className="text-xs"><span className="font-semibold">{answer.value_label}</span>
-          {answer.confidence !== null ? <span className="text-muted-foreground"> · confiance {formatPercent(answer.confidence)}</span> : null}</p>
+          {answer.confidence !== null ? <span className="text-muted-foreground"> - confiance {formatPercent(answer.confidence)}</span> : null}</p>
       ) : null}
     </div>
   );
@@ -77,26 +77,26 @@ function BillingLines({ billing, apiProvider }: { billing: LabBilling; apiProvid
     <div role="group" aria-label="Dépense de la clé API" className="flex flex-col gap-2 border-y border-border-subtle py-2 text-xs">
       <DefinitionList className="gap-y-1 text-xs" items={[
         { term: "Coût estimé", value: formatUsd(billing.cost_nano_usd) },
-        { term: "Modèle utilisé", value: <span className="break-all">{billing.model_used ?? "—"}</span> },
-        ...(usage ? [{ term: "Consommation annoncée", value: `${formatInteger(usage.input)} jetons d’entrée (dont ${formatInteger(usage.cached_input)} en cache) · `
+        { term: "Modèle utilisé", value: <span className="break-all">{billing.model_used ?? "-"}</span> },
+        ...(usage ? [{ term: "Consommation annoncée", value: `${formatInteger(usage.input)} jetons d'entrée (dont ${formatInteger(usage.cached_input)} en cache) - `
           + `${formatInteger(usage.output)} jetons de sortie (dont ${formatInteger(usage.reasoning)} de raisonnement)` }] : []),
         ...(billing.service_tier && billing.service_tier !== OPENAI_PRICE_TABLE.serviceTier ? [{ term: "Niveau de service", mono: false, tone: "warning" as const,
           value: `« ${billing.service_tier} » au lieu de Standard : consommation à confirmer` }] : []),
       ]} />
       <p className="text-muted-foreground">
-        {`Clé API ${apiProvider} · plafond ${formatUsdCeiling(billing.ceiling_nano_usd)}`}
+        {`Clé API ${apiProvider} - plafond ${formatUsdCeiling(billing.ceiling_nano_usd)}`}
         {/* Absent (undefined) or null: unavailable. */}
-        {billing.bound_nano_usd != null ? ` · borne ${formatUsdCeiling(billing.bound_nano_usd)}` : ""}
+        {billing.bound_nano_usd != null ? ` - borne ${formatUsdCeiling(billing.bound_nano_usd)}` : ""}
         {billing.input_tokens_counted != null ? ` (entrée comptée : ${formatInteger(billing.input_tokens_counted)} jetons` : ""}
         {billing.input_tokens_counted != null ? (billing.max_output_tokens != null ? `, sortie limitée à ${formatInteger(billing.max_output_tokens)} jetons)` : ")") : ""}
-        {` · ${table}`}
+        {` - ${table}`}
       </p>
     </div>
   );
 }
 
 function prettyRaw(raw: string | null) {
-  if (raw === null) return "—";
+  if (raw === null) return "-";
   try {
     return JSON.stringify(JSON.parse(raw), null, 2);
   } catch {
@@ -118,7 +118,7 @@ export function LabResultColumn({ config }: { config: LabConfigResult }) {
   const label = configLabel(config);
   const score = scoreText(config.score);
   return (
-    <section aria-label={`Configuration ${config.id} · ${label}`}
+    <section aria-label={`Configuration ${config.id} - ${label}`}
       className="flex w-[300px] min-w-[260px] flex-1 flex-col border-r border-border-subtle last:border-r-0">
       <header className="flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle px-4">
         <span className="typo-data font-semibold text-foreground">{config.id}</span>
@@ -133,9 +133,9 @@ export function LabResultColumn({ config }: { config: LabConfigResult }) {
                 <TooltipTrigger render={<span tabIndex={0} />} className="underline decoration-dotted underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">
                   {formatInteger(config.usage.total)}
                 </TooltipTrigger>
-                <TooltipContent>{`Entrée ${formatInteger(config.usage.input)} · sortie ${formatInteger(config.usage.output)} · raisonnement ${formatInteger(config.usage.reasoning)}`}</TooltipContent>
+                <TooltipContent>{`Entrée ${formatInteger(config.usage.input)} - sortie ${formatInteger(config.usage.output)} - raisonnement ${formatInteger(config.usage.reasoning)}`}</TooltipContent>
               </Tooltip>
-            ) : "—"}
+            ) : "-"}
           </Figure>
           <Figure label="Latence">{formatLatency(config.latency_ms)}</Figure>
           <Figure label="Éléments">{config.elements.length}</Figure>
@@ -161,7 +161,7 @@ export function LabResultColumn({ config }: { config: LabConfigResult }) {
             {config.elements.map((element) => (
               <li key={element.id} className="flex min-h-9 items-center gap-2 border-t border-border-subtle first:border-t-0">
                 <span className="min-w-0 flex-1 truncate" title={element.label}>{element.label}</span>
-                <span className="typo-data shrink-0 text-right text-muted-foreground">{element.detail}{element.source_page ? ` · p.${element.source_page}` : ""}</span>
+                <span className="typo-data shrink-0 text-right text-muted-foreground">{element.detail}{element.source_page ? ` - p.${element.source_page}` : ""}</span>
               </li>
             ))}
           </ol>

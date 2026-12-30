@@ -40,7 +40,7 @@ export function useCockpitActions({ projectId, suggestions, offered, onExecute, 
       setResult({ value, candidates });
     } catch {
       setResult({ candidates, value: { status: "to_review", action_id: null, request_fingerprint: null,
-        message: "Le conseil d’action est indisponible. Choisissez une action proposée." } });
+        message: "Le conseil d'action est indisponible. Choisissez une action proposée." } });
     } finally { setBusy(false); }
   }
 
@@ -52,7 +52,7 @@ export function useCockpitActions({ projectId, suggestions, offered, onExecute, 
         <LightbulbIcon aria-hidden="true" />
         <span className="min-w-0 max-w-64 whitespace-normal">
           Conseiller la prochaine action
-          <span className="block text-xs text-muted-foreground">Decisions utilise un accès API distinct lorsqu’il est activé.</span>
+          <span className="block text-xs text-muted-foreground">Decisions utilise un accès API distinct lorsqu&apos;il est activé.</span>
         </span>
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => setManaging(true)}>

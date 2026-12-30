@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { selectedFoPriceOrigin } from "../fo-price-origin";
+import { evaluateOffer, type Book } from "./net-prices";
 import { consultationCosts, costPatches, costProof, costTotals } from "./costs";
 import { createBatch, sellerDocument, toDraftLine, workspaceSchema } from "./drafts";
 import { collectSupplies, consultationNeeds, type Item } from "./needs";
@@ -38,6 +39,22 @@ function scenario() {
 }
 
 describe("Reprise dans les composants du devis", () => {
+  it("sépare le prix chantier de la référence et bloque les lots incompatibles aussi dans Kits et prix", () => {
+    const {batch,needs,seller}=scenario();
+    const id=crypto.randomUUID();
+    seller.supplierId=id;
+    const link:Book={admin:true,sellers:[{name:seller.supplier,id}],links:[],
+      articles:[{id:product,reference:"V20",designation:"Vanne",unit:"u",price:null,revision:"1",transport:null,old:true,details:"",quantity:1}]};
+    const offer=()=>evaluateOffer(batch,0,0,link,today,needs);
+    const a=seller.articles[0];
+    a.quoteRef="VEN20";
+    expect(offer()).toMatchObject({tariff:null,reason:"Chantier seul",issue:""});
+    a.reusable=true;
+    expect(offer().tariff?.net).toBe(2400);
+    a.pack=7;
+    expect(offer().tariff).toBeNull();
+    expect(consultationCosts(batch,0,needs,today).rows.map(r=>r.target.id)).toEqual(["filter"]);
+  });
   it("répartit vingt vannes sur dix départs, sans multiplier les quantités ni imposer le nouveau filtre", () => {
     const { batch, needs, items } = scenario();
     const { rows, errors } = consultationCosts(batch, 0, needs, today);
@@ -88,6 +105,11 @@ describe("Reprise dans les composants du devis", () => {
     Object.assign(items[2], patch.patch);
     const again = () => consultationCosts(batch, 0, consultationNeeds(collectSupplies(items, [], book), [], book), today);
     expect(again().rows[0].identical).toBe(true);
+    seller.transport = "included";
+    expect(again().rows[0].identical).toBe(false);
+    expect(costPatches(again().rows, new Set(["v1"]), items, "draft", batch, 0, true)?.[0].patch.fo_price_origin)
+      .toMatchObject({ transport_mode: "included" });
+    seller.transport = undefined;
     seller.reference = "DEV-9";
     expect(again().rows[0].identical).toBe(false);
     expect(again().rows[0].protected).toBe(true);
@@ -113,6 +135,63 @@ describe("Réponses privées et messages fournisseurs", () => {
     expect(revised.recipients[0]).toMatchObject({ address: seller.address, reference: "", date: "", subject: seller.subject });
     expect(revised.recipients[0].articles[0]).not.toHaveProperty("proof");
     expect(workspaceSchema.parse({ manual: [], whole: [], choices: {}, batches: [batch, revised] }).batches[0].recipients[0].articles[0].proof).toBe("Fichier privé.xlsx");
+  });
+  it("applique les deux modèles aux seules lignes publiques sans confondre quantités et prix à l'unité", () => {
+    const { batch, seller } = scenario();
+    const template = { message: "Bonjour {fournisseur}[ pour {affaire}]\n{lignes}\n{livraison}\nMerci !",
+      line: "- {quantité} {désignation}[ — réf. {référence}]" };
+    Object.assign(seller, { internalNote: "Note privée", project: "Résidence", signature: "Signature enregistrée" });
+    Object.assign(seller.articles[0], { title: "Coude DN 20", ref: "REF-20", details: "" });
+    Object.assign(seller.articles[1], { title: "Coude DN 20", ref: "", details: "", unitOnly: true });
+    const original = sellerDocument(batch, seller)!;
+    const doc = sellerDocument(batch, seller, template)!;
+    expect(doc.rows).toEqual(original.rows);
+    expect(doc.parts).toEqual(["Bonjour Atelier A pour Résidence", "- 20 u Coude DN20 — réf. REF-20",
+      "- PU/u Coude DN20", "Merci !", "", "Signature enregistrée"]);
+    expect(sellerDocument(batch, seller)).toEqual(original);
+    expect(sellerDocument(batch, { ...seller, requested: true }, template)).toEqual(original);
+    expect(sellerDocument(batch, seller, { ...template, message: "Atelier B {lignes}" })).toBeNull();
+    seller.articles[0].excluded = true;
+    expect(sellerDocument(batch, seller, template)?.parts).toEqual(["Bonjour Atelier A pour Résidence", "- PU/u Coude DN20", "Merci !", "", "Signature enregistrée"]);
+  });
+  it("présente 89 articles sans repères de rapprochement et conserve la signature une seule fois", async () => {
+    const { batch, seller } = scenario();
+    const intro = "Pour ce chantier, peux-tu m'indiquer les prix pour cela stp ?";
+    const template = { message: intro + "\n{lignes}\nMerci !", line: "{quantité} {désignation}[ - {référence}]" };
+    Object.assign(seller, { intro, signature: "Merci !\nBureau étude" });
+    batch.lines = Array.from({ length: 89 }, (_, i) => ({ ...batch.lines[0], marker: "A" + (i + 1) }));
+    seller.articles = batch.lines.map((_, i) => ({ ...seller.articles[0], title: "Coude DN20",
+      family: i < 50 ? "Chauffage" : "Eau froide", ref: "REF-" + (i + 1), proof: "Interne.pdf" }));
+    const { messageHtml } = await import("@/components/estimates/consultation/mail");
+    for (const format of ["mail", template] as const) {
+      const doc = sellerDocument(batch, seller, format)!;
+      const html = messageHtml(doc);
+      expect(doc.rows).toHaveLength(89);
+      expect(doc.rows[88].marker).toBe("A89");
+      expect(html.match(/ - REF-/g)).toHaveLength(89);
+      expect(html).toContain(" - REF-89");
+      expect(html).toContain("<strong>Eau froide</strong>");
+      expect(html).toContain("Merci !<br>Bureau étude");
+      expect(html.match(/Merci !/g)).toHaveLength(1);
+      expect(html).not.toMatch(/\[A\d+\]|Atelier B|DEV-8|Interne\.pdf/);
+    }
+    for (const note of ["les prix : 30", "indiquer les prix internes", "marge 10", "Atelier B"]) {
+      expect(sellerDocument(batch, seller, { ...template, message: note + "\n{lignes}" })).toBeNull();
+    }
+  });
+  it("signale une quantité masquée par un champ optionnel pour les seuls articles demandés", () => {
+    const { batch, seller } = scenario();
+    const template = { message: "{lignes}", line: "- [{Quantite} x {référence}] {désignation}" };
+    seller.articles[0].ref = "R-20";
+    seller.articles[1].ref = "";
+    expect(sellerDocument(batch, seller, template)?.omittedQuantity).toBe(true);
+    seller.articles[1].ref = "F-20";
+    expect(sellerDocument(batch, seller, template)?.omittedQuantity).toBe(false);
+    seller.articles[1].ref = "";
+    seller.articles[1].excluded = true;
+    expect(sellerDocument(batch, seller, template)?.omittedQuantity).toBe(false);
+    expect(sellerDocument(batch, seller, { ...template, line: "{désignation}" })?.omittedQuantity).toBe(true);
+    expect(sellerDocument(batch, seller, { ...template, line: "[{quantité} {conditionnement}] {désignation}" })?.omittedQuantity).toBe(true);
   });
   it("rapproche par repère sans prendre le montant total ou un prix TTC pour le PU net HT", () => {
     const { batch } = scenario();

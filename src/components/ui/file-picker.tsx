@@ -61,7 +61,7 @@ export function FilePicker({ file, onFile, hint, dropzone = false, className, di
       {file ? (
         <span className="min-w-0 wrap-anywhere text-foreground">
           {file.name}
-          {file.size === undefined ? null : <span className="typo-data text-muted-foreground"> · {formatFileSize(file.size)}</span>}
+          {file.size === undefined ? null : <span className="typo-data text-muted-foreground"> - {formatFileSize(file.size)}</span>}
         </span>
       ) : dropzone ? <span aria-hidden="true" className="text-muted-foreground pointer-coarse:hidden">ou déposez-le ici</span> : null}
       {hint ? <span id={hintId} className="min-w-0 text-muted-foreground">{hint}</span> : null}

@@ -98,7 +98,7 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
   };
   const facts = () => {
     const view = controller.store.read();
-    if (!view) return { erreur: "La tournée de chiffrage n’est pas lancée." };
+    if (!view) return { erreur: "La tournée de chiffrage n'est pas lancée." };
     return {
       etape: view.step === "preselection" ? "présélection fournisseurs" : view.step === "done" ? "terminée" : "ligne",
       ligne: view.lineId, libelle: view.title?.slice(0, 80) ?? null, position: view.position, total: view.total,
@@ -107,7 +107,7 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
   };
   const offersOf = async (signal: AbortSignal) => {
     const item = shown();
-    if (!item) return { erreur: "Aucune ligne de la tournée n’est affichée : lancez la tournée." } as const;
+    if (!item) return { erreur: "Aucune ligne de la tournée n'est affichée : lancez la tournée." } as const;
     const { meta } = read();
     const comparison = await fetchSupplierComparisons(read().versionId, item.id, signal);
     return { item, comparison, unit: estimateLineUnit(item, meta.v3Grid ? 3 : 1), currency: meta.summaryBarProps.currency, isV3: Boolean(meta.v3Grid) };
@@ -133,7 +133,7 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
           if ("erreur" in read) return read;
           return quoteSupplierComparison(read.item, read.comparison, read.unit, read.currency, read.isV3);
         } catch {
-          return { erreur: "Les offres de la ligne n’ont pas pu être lues." };
+          return { erreur: "Les offres de la ligne n'ont pas pu être lues." };
         }
       },
     },
@@ -143,9 +143,9 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
       async execute(input, { signal }) {
         const parsed = pricingRoundPrepareTool.input.safeParse(input);
         if (!parsed.success) return { erreur: "Indiquez un changement de la liste et seulement la valeur qui lui correspond. Aucun prix libre." };
-        if (!editorIsWritable(read().meta, read().role)) return { erreur: "Ce devis n’est pas modifiable par vous : la tournée est en lecture." };
+        if (!editorIsWritable(read().meta, read().role)) return { erreur: "Ce devis n'est pas modifiable par vous : la tournée est en lecture." };
         const item = shown();
-        if (!item) return { erreur: "Aucune ligne de la tournée n’est affichée : lancez la tournée." };
+        if (!item) return { erreur: "Aucune ligne de la tournée n'est affichée : lancez la tournée." };
         let said = null;
         if (parsed.data.changement === "retenir_offre") {
           try {
@@ -154,7 +154,7 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
             said = saidOffers(compareOffersForLine(offers.comparison.alternatives, {
               currency: offers.currency, quantity: item.quantity, unit: offers.unit, isV3: offers.isV3 }));
           } catch {
-            return { erreur: "Les offres de la ligne n’ont pas pu être lues." };
+            return { erreur: "Les offres de la ligne n'ont pas pu être lues." };
           }
         }
         const change = pricingRoundChange(parsed.data, said);

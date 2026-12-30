@@ -24,20 +24,20 @@ const facts = (overrides: Partial<ClientMailFacts> = {}): ClientMailFacts => ({
 describe("standard client mail", () => {
   it("writes a firm quote with its number, its works and the issuer's signature", () => {
     const mail = renderClientMail(standard("quote"), facts());
-    expect(mail.subject).toBe("Centre technique des Rives – Devis ABC-DEV-2612-123 – Réseau incendie");
+    expect(mail.subject).toBe("Centre technique des Rives - Devis ABC-DEV-2612-123 (Réseau incendie)");
     expect(mail.body).toBe([
       "Bonjour Madame Martin,",
-      "Vous trouverez ci-joint notre devis ABC-DEV-2612-123 pour l’affaire Centre technique des Rives – Réseau incendie.",
+      "Vous trouverez ci-joint notre devis ABC-DEV-2612-123 pour le projet Centre technique des Rives (Réseau incendie).",
       "Je reste à votre disposition pour toute question ou précision sur cette proposition.",
       "Bien cordialement,",
-      "Camille Durand\nChargée d’affaires\n01 23 45 67 89",
+      "Camille Durand\nChargée d'affaires\n01 23 45 67 89",
     ].join("\n\n"));
     expect(mail.missing).toEqual([]);
   });
 
   it("keeps a préchiffrage indicative and asks for no signature of the client", () => {
     const mail = renderClientMail(standard("preliminary"), facts({ documentType: "preliminary" }));
-    expect(mail.subject).toBe("Centre technique des Rives – Préchiffrage ABC-DEV-2612-123 – Réseau incendie");
+    expect(mail.subject).toBe("Centre technique des Rives - Préchiffrage ABC-DEV-2612-123 (Réseau incendie)");
     expect(mail.body).toContain("notre préchiffrage ABC-DEV-2612-123");
     expect(mail.body).toContain("Cette estimation est indicative et ne nous engage pas.");
     expect(mail.body).not.toMatch(/sign|bon pour accord|retourn/i);
@@ -50,10 +50,10 @@ describe("standard client mail", () => {
       estimateReference: null, workSubject: null,
       issuer: { name: "Camille Durand", role: null, phone: null, email: null },
     }));
-    expect(mail.subject).toBe("Centre technique des Rives – Devis");
+    expect(mail.subject).toBe("Centre technique des Rives - Devis");
     expect(mail.body).toBe([
       "Bonjour,",
-      "Vous trouverez ci-joint notre devis pour l’affaire Centre technique des Rives.",
+      "Vous trouverez ci-joint notre devis pour le projet Centre technique des Rives.",
       "Je reste à votre disposition pour toute question ou précision sur cette proposition.",
       "Bien cordialement,",
       "Camille Durand",
@@ -91,7 +91,7 @@ describe("renderClientMail", () => {
     }, facts());
     expect(mail.subject).toBe("Centre technique des Rives / ABC-DEV-2612-123 / V1 / Devis");
     expect(mail.body).toBe("Madame Jeanne Martin — Régie des Rives — Tuyauterie des Rives\n"
-      + "Camille Durand, Chargée d’affaires, 01 23 45 67 89, camille.durand@exemple.fr");
+      + "Camille Durand, Chargée d'affaires, 01 23 45 67 89, camille.durand@exemple.fr");
   });
 
   it("keeps a subject on one line even when a value holds a line break", () => {
@@ -117,7 +117,7 @@ describe("renderClientMail", () => {
     // A name typed before {signature}: not signed twice, the role and the phone still written.
     expect(renderClientMail({
       subject: "x", body: "Bonjour,\n\nCordialement,\nCAMILLE DURAND\n{signature}", signature: STANDARD_CLIENT_MAIL_SIGNATURE,
-    }, facts()).body).toBe("Bonjour,\n\nCordialement,\nCAMILLE DURAND\nChargée d’affaires\n01 23 45 67 89");
+    }, facts()).body).toBe("Bonjour,\n\nCordialement,\nCAMILLE DURAND\nChargée d'affaires\n01 23 45 67 89");
 
     // A signature that opens with the standard body's own closing: the name and the phone are not lost.
     expect(renderClientMail({ ...standard("quote"), signature: "Bien cordialement,\nCamille Durand\n06 00 00 00 00" }, facts()).body)
@@ -186,10 +186,10 @@ describe("clientMailTextRefusals", () => {
   it("refuses a blank text, a text over its bound and a subject on two lines", () => {
     expect(clientMailTextRefusals("body", " \n\t")).toEqual(["Le corps du message ne peut pas être vide."]);
     expect(clientMailTextRefusals("subject", "s".repeat(CLIENT_MAIL_MAX.subject))).toEqual([]);
-    expect(clientMailTextRefusals("subject", "s".repeat(CLIENT_MAIL_MAX.subject + 1))).toEqual(["L’objet : 200 caractères au plus."]);
+    expect(clientMailTextRefusals("subject", "s".repeat(CLIENT_MAIL_MAX.subject + 1))).toEqual(["L'objet : 200 caractères au plus."]);
     expect(clientMailTextRefusals("body", "b".repeat(CLIENT_MAIL_MAX.body + 1))).toEqual(["Le corps du message : 4000 caractères au plus."]);
     expect(clientMailTextRefusals("signature", "g".repeat(CLIENT_MAIL_MAX.signature + 1))).toEqual(["La signature : 600 caractères au plus."]);
-    expect(clientMailTextRefusals("subject", "Devis\nsuite")).toEqual(["L’objet tient sur une seule ligne."]);
+    expect(clientMailTextRefusals("subject", "Devis\nsuite")).toEqual(["L'objet tient sur une seule ligne."]);
   });
 
   it("refuses a field that is not in the list, so that no tag reaches a message", () => {
@@ -197,13 +197,13 @@ describe("clientMailTextRefusals", () => {
       "Le corps du message contient des champs inconnus : {prenom}, {marge}, {prix de revient}. Choisissez un champ de la liste ou retirez les accolades.",
     ]);
     expect(clientMailTextRefusals("subject", "{affaire} {id}")).toEqual([
-      "L’objet contient un champ inconnu : {id}. Choisissez un champ de la liste ou retirez les accolades.",
+      "L'objet contient un champ inconnu : {id}. Choisissez un champ de la liste ou retirez les accolades.",
     ]);
   });
 
   it("refuses a brace left open and a bracket without its pair, which would be written as typed", () => {
-    const brace = "Le corps du message contient une accolade isolée : un champ s’écrit en entier, comme {affaire}.";
-    const bracket = "Le corps du message contient un crochet sans son pendant : un passage facultatif s’écrit [ … ], sans crochets à l’intérieur.";
+    const brace = "Le corps du message contient une accolade isolée : un champ s'écrit en entier, comme {affaire}.";
+    const bracket = "Le corps du message contient un crochet sans son pendant : un passage facultatif s'écrit [ … ], sans crochets à l'intérieur.";
     expect(clientMailTextRefusals("body", "Affaire {affaire\nsuite")).toEqual([brace]);
     expect(clientMailTextRefusals("body", "Affaire affaire}")).toEqual([brace]);
     expect(clientMailTextRefusals("body", "Affaire {affaire} [réf. {numéro de devis}")).toEqual([bracket]);
@@ -214,7 +214,7 @@ describe("clientMailTextRefusals", () => {
   });
 
   it("refuses {signature} outside the body", () => {
-    expect(clientMailTextRefusals("subject", "{affaire} {signature}")).toEqual(["{signature} ne s’écrit que dans le corps du message."]);
-    expect(clientMailTextRefusals("signature", "{émetteur}\n{Signature}")).toEqual(["{signature} ne s’écrit que dans le corps du message."]);
+    expect(clientMailTextRefusals("subject", "{affaire} {signature}")).toEqual(["{signature} ne s'écrit que dans le corps du message."]);
+    expect(clientMailTextRefusals("signature", "{émetteur}\n{Signature}")).toEqual(["{signature} ne s'écrit que dans le corps du message."]);
   });
 });

@@ -65,5 +65,5 @@ export function findingsSummary(found: Finding[]) {
     free && h(free) + " non affectée" + (free >= 2 ? "s" : ""),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(" - ");
 }

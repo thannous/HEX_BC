@@ -41,7 +41,7 @@ function formatFieldValue(
   value: string | number | null,
   currency: SupportedEstimateCurrency,
 ) {
-  if (value === null) return "—";
+  if (value === null) return "-";
 
   if (field.kind === "money") {
     if (typeof value !== "number") return value;
@@ -123,8 +123,8 @@ export function EstimateChangelogView({
             compareVersionId={compareVersionId}
             currentVersionLabel={currentVersionLabel}
             compareVersionLabel={previousVersionLabel}
-            triggerLabel="Expliquer l’écart"
-            surfaceLabel="Explication de l’écart entre versions"
+            triggerLabel="Expliquer l'écart"
+            surfaceLabel="Explication de l'écart entre versions"
           /> : null}
           {exportPdfHref ? <ExportPdfLink href={exportPdfHref} /> : null}
         </>
@@ -139,7 +139,7 @@ export function EstimateChangelogView({
             className="px-6"
             label={section.label}
             count={<>
-              {plural(section.changes.length, "changement")} · {deltaAmount("HT", section.deltaHtCents, currency)} · {deltaAmount("TTC", section.deltaTtcCents, currency)}
+              {plural(section.changes.length, "changement")} - {deltaAmount("HT", section.deltaHtCents, currency)} - {deltaAmount("TTC", section.deltaTtcCents, currency)}
             </>}
             defaultOpen={sectionIndex === 0}
           >
@@ -155,7 +155,7 @@ export function EstimateChangelogView({
                       <span className="typo-meta">{entityTypeLabel(change.entityType)}</span>
                     </div>
                     <span className="typo-data">
-                      {deltaAmount("HT", change.deltaHtCents, currency)} · {deltaAmount("TTC", change.deltaTtcCents, currency)}
+                      {deltaAmount("HT", change.deltaHtCents, currency)} - {deltaAmount("TTC", change.deltaTtcCents, currency)}
                     </span>
                   </div>
 

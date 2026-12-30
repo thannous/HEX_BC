@@ -75,7 +75,7 @@ describe("rubricView and rubricSelection", () => {
   it("lists the affaire's lines with their verticals, and the scopes the rubric offers", () => {
     const view = rubricView(register());
     expect(view.verticals).toBe(4);
-    expect(view.scopes.map(({ label }) => label)).toEqual(["Toute l’affaire", "GT 1", "GT 2 — noyau nord", "Hors gaine"]);
+    expect(view.scopes.map(({ label }) => label)).toEqual(["Toute l'affaire", "GT 1", "GT 2 - noyau nord", "Hors gaine"]);
     expect(view.lines!.map((line) => [line.nature, line.material, line.diameter, line.verticalKeys.size, line.length_m, line.slabs,
       line.left_out_of_length])).toEqual([
       ["EU", "PVC", "Ø100", 2, 18.5, 6, 0],
@@ -221,7 +221,7 @@ describe("rubricDefaults keys", () => {
   it("says what the ticks matched, the network and where it was read included", () => {
     const said = (qualifiers: Parameters<typeof rubricDefaults>[1], label = "") => rubricDefaults(lines, qualifiers, label).matched;
     expect(said({ network: "EU", material: "PVC", diameter: "Ø100" })).toBe("PVC, Ø100, réseau EU");
-    expect(said({ material: "PVC", diameter: "Ø100" }, "Chute EU PVC Ø100")).toBe("PVC, Ø100, réseau EU d’après le libellé du poste");
+    expect(said({ material: "PVC", diameter: "Ø100" }, "Chute EU PVC Ø100")).toBe("PVC, Ø100, réseau EU d'après le libellé du poste");
     expect(said({ material: "Fonte SMU", diameter: "Ø150" })).toBeNull();
     expect(said({ material: "PVC", diameter: "Ø100" })).toBeNull();
   });
@@ -325,7 +325,7 @@ describe("checkVerticalPart", () => {
     expect(checkInItsUnit(stated, without)).toEqual({ kind: "gone", missing: ["EUG Fonte SMU Ø150"], leftOut: 0 });
     const gaine = partFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 2 });
     expect(checkInItsUnit(gaine, { ...stored, shafts: stored.shafts.filter((shaft) => shaft.number !== 2),
-      verticals: stored.verticals.filter((entry) => entry.shaft_id !== GT2) })).toEqual({ kind: "gaine", name: "GT 2 — noyau nord" });
+      verticals: stored.verticals.filter((entry) => entry.shaft_id !== GT2) })).toEqual({ kind: "gaine", name: "GT 2 - noyau nord" });
   });
 
   it("finds a gaine by its identifier: another gaine that took its number is not it, the same one renamed or filled is", () => {
@@ -334,7 +334,7 @@ describe("checkVerticalPart", () => {
     const GT2B = id(303);
     const renumbered = { ...stored, revision: 8, shafts: [{ id: GT1, number: 1, label: null }, { id: GT2B, number: 2, label: null }],
       verticals: [...stored.verticals.filter((entry) => entry.shaft_id !== GT2), vertical("EU", "7", GT2B, run("RDC", "R+1", "PVC", "Ø100"))] };
-    expect(checkInItsUnit(gaine, renumbered)).toEqual({ kind: "gaine", name: "GT 2 — noyau nord" });
+    expect(checkInItsUnit(gaine, renumbered)).toEqual({ kind: "gaine", name: "GT 2 - noyau nord" });
     // The same gaine renamed and renumbered: still compared, and still equal.
     const renamed = { ...stored, revision: 8, shafts: [{ id: GT1, number: 1, label: null }, { id: GT2, number: 5, label: "noyau est" }] };
     expect(checkInItsUnit(gaine, renamed)).toEqual({ kind: "equal", leftOut: 0 });

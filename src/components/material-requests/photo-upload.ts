@@ -29,7 +29,7 @@ export type PhotoUploadResult =
   | { ok: true; files: MaterialRequestFile[] }
   | { ok: false; message: string; abandoned?: true };
 
-const NOTHING_KEPT = "Aucune pièce n’a été gardée : vous pouvez réessayer.";
+const NOTHING_KEPT = "Aucune pièce n'a été gardée : vous pouvez réessayer.";
 
 export function photoUploadStepLabel(progress: PhotoUploadStep): string {
   if (progress.step === "converting") {
@@ -37,7 +37,7 @@ export function photoUploadStepLabel(progress: PhotoUploadStep): string {
       ? `Conversion en JPEG de la photo ${progress.index} sur ${progress.total} : ${progress.fileName}…`
       : `Conversion en JPEG de la photo ${progress.fileName}…`;
   }
-  if (progress.step === "preparing") return "Préparation de l’envoi…";
+  if (progress.step === "preparing") return "Préparation de l'envoi…";
   if (progress.step === "sending") {
     return `Envoi de la pièce ${progress.index} sur ${progress.total} : ${progress.fileName}…`;
   }
@@ -53,11 +53,11 @@ function rejectionMessage(
     const name = `« ${names.get(id) ?? "une pièce"} »`;
     if (reason === "size") return `${name} est arrivée incomplète`;
     if (reason === "type") {
-      return `${name} n’est pas du format annoncé`;
+      return `${name} n'est pas du format annoncé`;
     }
-    return `${name} n’est pas arrivée`;
+    return `${name} n'est pas arrivée`;
   });
-  const why = reasons.length > 0 ? `L’envoi a été refusé : ${reasons.join(" ; ")}.` : "L’envoi a été refusé.";
+  const why = reasons.length > 0 ? `L'envoi a été refusé : ${reasons.join(" ; ")}.` : "L'envoi a été refusé.";
   return `${why} ${NOTHING_KEPT}`;
 }
 
@@ -96,7 +96,7 @@ async function uploadMaterialRequestFiles(
   const abandoned: PhotoUploadResult = {
     ok: false,
     abandoned: true,
-    message: "Envoi interrompu. Aucune pièce n’a été gardée.",
+    message: "Envoi interrompu. Aucune pièce n'a été gardée.",
   };
 
   // HEIC photos first, one after the other (a 12-megapixel photo takes a moment and a lot of memory).
@@ -116,7 +116,7 @@ async function uploadMaterialRequestFiles(
     } catch {
       return {
         ok: false,
-        message: `« ${file.name} » n’a pas pu être convertie en JPEG. Aucune pièce n’a été gardée : enregistrez-la en JPEG sur le téléphone, puis déposez-la à nouveau.`,
+        message: `« ${file.name} » n'a pas pu être convertie en JPEG. Aucune pièce n'a été gardée : enregistrez-la en JPEG sur le téléphone, puis déposez-la à nouveau.`,
       };
     }
     if (signal?.aborted) return abandoned;
@@ -144,7 +144,7 @@ async function uploadMaterialRequestFiles(
   } catch (error) {
     if (hidden || signal?.aborted) return abandoned;
     // Refused before anything was sent (HEIC, too many, too large): the server's sentence is shown as is.
-    return { ok: false, message: materialRequestErrorMessage(error, "Les pièces n’ont pas pu être préparées.") };
+    return { ok: false, message: materialRequestErrorMessage(error, "Les pièces n'ont pas pu être préparées.") };
   } finally {
     window.removeEventListener("pagehide", markHidden);
   }
@@ -178,7 +178,7 @@ async function uploadMaterialRequestFiles(
     if (uploads.length !== total) {
       settled = true;
       await discardAll();
-      return { ok: false, message: `L’envoi n’a pas pu être préparé pour toutes les pièces. ${NOTHING_KEPT}` };
+      return { ok: false, message: `L'envoi n'a pas pu être préparé pour toutes les pièces. ${NOTHING_KEPT}` };
     }
 
     for (const [index, upload] of uploads.entries()) {
@@ -202,7 +202,7 @@ async function uploadMaterialRequestFiles(
       if (failed) {
         settled = true;
         await discardAll();
-        return { ok: false, message: `L’envoi de « ${file.name} » a échoué. ${NOTHING_KEPT}` };
+        return { ok: false, message: `L'envoi de « ${file.name} » a échoué. ${NOTHING_KEPT}` };
       }
     }
 
@@ -222,7 +222,7 @@ async function uploadMaterialRequestFiles(
       await discardAll();
       const reason = materialRequestErrorMessage(
         error,
-        "Les pièces n’ont pas pu être vérifiées.",
+        "Les pièces n'ont pas pu être vérifiées.",
       );
       return { ok: false, message: `${reason} ${NOTHING_KEPT}` };
     }

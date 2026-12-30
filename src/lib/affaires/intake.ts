@@ -1,3 +1,5 @@
+import { mailFindingsSchema } from "./intake-mail.ts";
+import { BRIEF_POINT_MAX_LENGTH } from "./brief-limits.ts";
 import { decisionReviewSchema } from "./brief-decisions.ts";
 import { scopeInstructionSchema } from "./scope-instruction.ts";
 import { z } from "zod";
@@ -15,7 +17,7 @@ export type BriefNotesReceipt = z.infer<typeof briefNotesReceiptSchema>;
 export const AFFAIRE_INTAKE_BUCKET = "affaire-intake";
 export const AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
 export const AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL = "50 Mo";
-export const AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL = "PDF, images, Excel, CSV, Word, TXT, EML, DWG, DXF, RVT, IFC, FCStd";
+export const AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL = "PDF, images, Excel, CSV, Word, PowerPoint (PPTX, PPT en dépôt seul), TXT, EML, DWG, DXF, RVT, IFC, FCStd";
 
 export const AFFAIRE_INTAKE_ALLOWED_EXTENSIONS = [
   "pdf",
@@ -30,6 +32,8 @@ export const AFFAIRE_INTAKE_ALLOWED_EXTENSIONS = [
   "xlsx",
   "doc",
   "docx",
+  "pptx",
+  "ppt",
   "dwg",
   "dxf",
   "rvt",
@@ -69,7 +73,7 @@ const CAD_MIME_TYPES: Record<string, readonly string[]> = {
   dwg: ["application/octet-stream", "image/vnd.dwg", "application/acad", "application/x-acad", "application/dwg", "application/x-dwg", "image/x-dwg"],
   dxf: ["application/octet-stream", "image/vnd.dxf", "application/dxf", "application/x-dxf", "image/x-dxf", "text/plain"],
   rvt: ["application/octet-stream", "application/vnd.autodesk.revit", "application/x-revit"],
-  // A FreeCAD document is a zip, and is the only original that may be announced as one.
+  // A FreeCAD document is a zip and may be announced as one.
   fcstd: ["application/octet-stream", "application/zip", "application/x-zip-compressed", "application/x-extension-fcstd"],
   // An IFC model is a STEP file, a text: browsers name it in several ways, or not at all.
   ifc: ["application/octet-stream", "application/x-step", "application/step", "model/ifc", "application/ifc", "application/x-ifc", "text/plain"],
@@ -99,7 +103,16 @@ export function affaireIntakeCadNotice(fileName: string): string | null {
   return extension === "fcstd" ? AFFAIRE_INTAKE_FCSTD_NOTICE : AFFAIRE_INTAKE_CAD_NOTICE;
 }
 
+export const LEGACY_PPT_NOTICE = "Original PPT conservé. Pour l'analyser, enregistrez-le en PPTX ou exportez-le en PDF.";
+export function powerPointFormat(name: string) {
+  const ext = getAffaireIntakeFileExtension(name);
+  return ext === "ppt" || ext === "pptx" ? ext : null;
+}
+
 export function getAffaireIntakeAllowedMimeTypes(fileName: string): readonly string[] {
+  const presentation = powerPointFormat(fileName);
+  if (presentation) return [DIRECT_EXTENSION_MIME_TYPES[presentation], "application/octet-stream",
+    ...(presentation === "pptx" ? ["application/zip", "application/x-zip-compressed"] : ["application/x-mspowerpoint"])];
   return isAffaireIntakeCadDocument(fileName)
     ? CAD_MIME_TYPES[getAffaireIntakeFileExtension(fileName)]
     : AFFAIRE_INTAKE_ALLOWED_MIME_TYPES;
@@ -227,6 +240,10 @@ const intakeCoverHintSchema = z.enum(["plans", "cctp", "bpu_dqe", "dpgf", "nomen
 export type IntakeCoverHint = z.infer<typeof intakeCoverHintSchema>;
 export const intakeCoverCategory = (hint: IntakeCoverHint) => hint === "nomenclature" ? "annexes" : hint;
 
+// These are dossier roles attached to an annex, never a new DPGF or an accepted quote.
+export const documentUseSchema = z.enum(["planning", "methodology", "reference_estimate"]);
+export type DocumentUse = z.infer<typeof documentUseSchema>;
+
 export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchema.extend({
   dce: z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), index: z.number().int().nonnegative() }).optional(),
   dceScopes: z.array(z.object({
@@ -235,10 +252,23 @@ export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchem
   })).optional(),
   drawingView: drawingViewSchema.optional(),
   drawingPartial: z.boolean().optional(),
+  mailFindings: mailFindingsSchema.optional(),
+  contentReading: z.strictObject({
+    status: z.enum(["unread", "completed", "partial", "failed"]),
+    sourceSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  }).optional(),
+  presentation: z.strictObject({
+    count: z.int().positive(),
+    slides: z.array(z.strictObject({
+      number: z.int().positive(), text: z.string().max(12000),
+      observations: z.array(z.string().max(180)).max(80),
+    })).max(80),
+  }).optional(),
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
   planRevisionProof: intakePlanRevisionProofSchema.optional(),
   coverHint: intakeCoverHintSchema.optional(),
   consultationRules: z.boolean().optional(),
+  documentUse: documentUseSchema.optional(),
   planOrigin: planExportOriginSchema.optional(),
 }).strict();
 
@@ -402,12 +432,12 @@ export const affaireIntakeBriefDraftSchema = z
     // Draft text for the editor only. It never sets the estimator's instruction.
     decisionReview: decisionReviewSchema.optional(),
     pricingScopeProposal: z.string().trim().min(1).max(900).optional(),
-    scope: z.array(z.string().trim().min(1).max(280)).max(12),
+    scope: z.array(z.string().trim().min(1).max(BRIEF_POINT_MAX_LENGTH)).max(12),
     lots: z.array(z.string().trim().min(1).max(160)).max(20),
     receivedPieces: z.array(z.string().trim().min(1).max(255)),
-    assumptions: z.array(z.string().trim().min(1).max(280)).max(12),
-    vigilancePoints: z.array(z.string().trim().min(1).max(280)).max(12),
-    missingElements: z.array(z.string().trim().min(1).max(280)).max(12),
+    assumptions: z.array(z.string().trim().min(1).max(BRIEF_POINT_MAX_LENGTH)).max(12),
+    vigilancePoints: z.array(z.string().trim().min(1).max(BRIEF_POINT_MAX_LENGTH)).max(12),
+    missingElements: z.array(z.string().trim().min(1).max(BRIEF_POINT_MAX_LENGTH)).max(12),
     resolvedPlanGapIndexes: z.array(z.number().int().min(0).max(11)).max(12).optional(),
     updatedAt: z.string().datetime({ offset: true }).optional(),
     sources: z.array(affaireIntakeBriefSourceSchema),
@@ -481,6 +511,8 @@ const DIRECT_EXTENSION_MIME_TYPES: Record<string, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   doc: "application/msword",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   dwg: "application/octet-stream",
   dxf: "application/octet-stream",
   rvt: "application/octet-stream",
@@ -575,16 +607,18 @@ export function normalizeAffaireIntakeExtractedMetadata(
   }
 
   if (value && typeof value === "object") {
-    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, coverHint, ...facts } = value as Record<string, unknown>;
+    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, coverHint, documentUse, ...facts } = value as Record<string, unknown>;
     const base = affaireIntakeAiMetadataSchema.safeParse(facts);
     const category = affaireIntakeCategoryProposalSchema.safeParse(proposal);
     const plan = intakePlanRevisionProofSchema.safeParse(proof);
     const origin = planExportOriginSchema.safeParse(planOrigin);
     const cover = intakeCoverHintSchema.safeParse(coverHint);
+    const use = documentUseSchema.safeParse(documentUse);
     return { ...(base.success ? base.data : createEmptyAffaireIntakeExtractedMetadata()),
       ...(base.success && category.success && { aiCategoryProposal: category.data }),
       ...(plan.success && { planRevisionProof: plan.data }),
       ...(origin.success && { planOrigin: origin.data }),
+      ...(use.success && { documentUse: use.data }),
       ...(cover.success && { coverHint: cover.data }) };
   }
   return createEmptyAffaireIntakeExtractedMetadata();
@@ -598,6 +632,7 @@ export function intakeDocumentSourceMetadata(metadata: AffaireIntakeExtractedMet
     ...(metadata.planRevisionProof !== undefined && { planRevisionProof: metadata.planRevisionProof }),
     ...(metadata.planOrigin && { planOrigin: metadata.planOrigin }),
     ...(metadata.coverHint && { coverHint: metadata.coverHint }),
+    ...(metadata.documentUse && { documentUse: metadata.documentUse }),
     ...(metadata.consultationRules !== undefined && { consultationRules: metadata.consultationRules }),
   };
 }
@@ -711,6 +746,16 @@ export function isAffaireIntakeAnalysisStale(document: { classificationStatus?: 
     && updated < Date.now() - AFFAIRE_INTAKE_ANALYSIS_STALE_MS;
 }
 
+export function isIntakeEmail(fileName: string, mimeType?: string | null) {
+  return mimeType?.split(";")[0].trim().toLowerCase() === "message/rfc822" || getAffaireIntakeFileExtension(fileName) === "eml";
+}
+
+/** Old uploads may carry a browser-supplied image type. Never send a mail to OCR. */
+export function intakeReadingMimeType(document: { file_name: string; mime_type: string | null }) {
+  return isIntakeEmail(document.file_name, document.mime_type) ? "message/rfc822"
+    : document.mime_type ?? inferAffaireIntakeMimeType(document.file_name) ?? "application/octet-stream";
+}
+
 export function getHeuristicAffaireDocumentClassification(input: {
   fileName: string;
   mimeType?: string | null;
@@ -730,10 +775,7 @@ export function getHeuristicAffaireDocumentClassification(input: {
   const normalizedName = input.fileName.trim().toLowerCase()
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[_\u2010-\u2015-]+/g, " ");
 
-  if (
-    (input.mimeType?.trim().toLowerCase() ?? "") === "message/rfc822" ||
-    extension === "eml"
-  ) {
+  if (isIntakeEmail(input.fileName, input.mimeType)) {
     return {
       documentKind: "emails",
       confidence: 0.99,

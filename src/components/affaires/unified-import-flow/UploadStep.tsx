@@ -96,7 +96,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
     const ext = getFileExtension(file.name);
     if (!ext || !VALID_EXTENSIONS.has(ext)) {
       setFileError(
-        `Le format .${ext ?? "inconnu"} n’est pas pris en charge. Utilisez CSV, XLSX, XLS ou PDF.`,
+        `Le format .${ext ?? "inconnu"} n'est pas pris en charge. Utilisez CSV, XLSX, XLS ou PDF.`,
       );
       setSelectedFile(null);
       return;
@@ -220,7 +220,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
         return;
       }
       if (approvedPdfTables.length === 0 && !zones?.length) {
-        setFileError("Retenez au moins un tableau avant d’associer les colonnes.");
+        setFileError("Retenez au moins un tableau avant d'associer les colonnes.");
         return;
       }
 
@@ -324,7 +324,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
                   Glissez-déposez votre fichier DPGF ici
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  CSV, XLSX, XLS ou PDF tabulaire — ou cliquez pour parcourir
+                  CSV, XLSX, XLS ou PDF tabulaire - ou cliquez pour parcourir
                 </p>
               </div>
             </div>

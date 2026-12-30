@@ -83,7 +83,7 @@ export function TakeoffPlanReview({ props, row, position, queue, issuesOnly, can
   const scale = planScale(plan, page, props);
   const saved = props.savedAreas.filter(area => area.document_id === id);
   const notes = draft.unknowns.filter(q => q.source_document_id === id && (!q.page || q.page === page));
-  const title = [row.level && !row.title.includes(row.level) && row.level, row.title].filter(Boolean).join(" · ");
+  const title = [row.level && !row.title.includes(row.level) && row.level, row.title].filter(Boolean).join(" - ");
   const summary = { scope: row.scope === "zone" ? plural(contours.length, "zone", "zones") : "",
     scale: scale || (measurable ? "À confirmer" : "Sans mesure"),
     views: issue ? "À préciser" : frames ? plural(frames.zones.length, "cadre", "cadres") : "Vue unique",
@@ -138,7 +138,7 @@ export function TakeoffPlanReview({ props, row, position, queue, issuesOnly, can
           <ArrowLeft /><span className="hidden sm:inline">Liste des plans</span>
         </Button>
         <div className="min-w-0 flex-1">
-          <DialogDescription className="truncate text-xs" title={plan.document_name}>{plan.document_name} · page {page}</DialogDescription>
+          <DialogDescription className="truncate text-xs" title={plan.document_name}>{plan.document_name} - page {page}</DialogDescription>
           <DialogTitle className="sr-only">Préparation du plan</DialogTitle>
           <NativeSelect aria-label="Plan" value={id} size="sm" className="border-0 bg-transparent pl-0 font-semibold shadow-none"
             onChange={event => move(queue.find(r => r.id === event.target.value))}>
@@ -161,7 +161,7 @@ export function TakeoffPlanReview({ props, row, position, queue, issuesOnly, can
             <NativeSelect aria-label="Page du plan" size="sm" wrapperClassName="w-auto" value={page}
               onChange={event => { const value = Number(event.target.value); guard(() => onMove({ id, page: value, tool })); }}>
               {Array.from({ length: Math.min(count, 2000) }, (_, i) =>
-                <option key={i} value={i + 1}>Page {i + 1} / {count}{plan.pages.length && !pages.includes(i + 1) ? " · hors sélection" : ""}</option>)}
+                <option key={i} value={i + 1}>Page {i + 1} / {count}{plan.pages.length && !pages.includes(i + 1) ? " - hors sélection" : ""}</option>)}
             </NativeSelect>
             {knownCount && knownCount > 1 && checked && <label className="inline-flex min-h-8 items-center gap-2 text-xs">
               <input type="checkbox" className="size-4" checked={selected} disabled={!canPickPage}
@@ -175,7 +175,7 @@ export function TakeoffPlanReview({ props, row, position, queue, issuesOnly, can
             {scale && <span className="mr-auto text-xs">{scale}</span>}
             <Button className="ml-auto" type="button" size="icon-sm" variant="outline" aria-label={hidden ? "Afficher les tracés" : "Masquer les tracés"}
               disabled={!!editing} onClick={() => hide(!hidden)}>{hidden ? <EyeOff /> : <Eye />}</Button>
-            <Button type="button" size="icon-sm" variant="outline" aria-label={full ? "Afficher les réglages" : "Agrandir l’aperçu"}
+            <Button type="button" size="icon-sm" variant="outline" aria-label={full ? "Afficher les réglages" : "Agrandir l'aperçu"}
               onClick={() => expand(!full)}>{full ? <Minimize2 /> : <Maximize2 />}</Button>
           </div>
           <TakeoffScaleDialog key={reset} projectId={props.projectId} source={plan}
@@ -232,7 +232,7 @@ export function TakeoffPlanReview({ props, row, position, queue, issuesOnly, can
                   {!editing && <>
                     {contours.map(area => <div key={area.id} className="plan-review-area" data-mode={area.mode}>
                       <Button variant="ghost" size="sm" type="button" onClick={() => onMove({ id, page: area.page, tool })}>
-                        {area.label} · p. {area.page}<small>{area.mode === "include" ? "Inclure" : "Exclure"}</small>
+                        {area.label} - p. {area.page}<small>{area.mode === "include" ? "Inclure" : "Exclure"}</small>
                       </Button>
                       <Button type="button" variant="ghost" size="icon-sm" disabled={!editable} aria-label={"Modifier " + area.label}
                         onClick={() => start(area)}><Pencil /></Button>
@@ -252,7 +252,7 @@ export function TakeoffPlanReview({ props, row, position, queue, issuesOnly, can
                 {(key === "views" || key === "scale") && !measurable && <p>Retenez une page de mesure pour utiliser cet outil.</p>}
                 {key === "notes" && <>
                   <p>{draft.scope.instruction?.text || "Aucune consigne du brief."}</p>
-                  {notes.map(note => <p key={note.id}>{note.question}{note.answer && " · " + note.answer}</p>)}
+                  {notes.map(note => <p key={note.id}>{note.question}{note.answer && " - " + note.answer}</p>)}
                   {editable && <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} target={{ id, page }} onDirty={setDirty} />}
                 </>}
                 <div ref={setPanel} className="plan-review-panel" />

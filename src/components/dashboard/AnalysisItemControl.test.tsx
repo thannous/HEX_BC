@@ -39,7 +39,7 @@ it("keeps the automatic evidence separate from the human proof for a changed amo
   expect(screen.queryByText("Relancer le contrôle IA")).toBeNull();
   expect(screen.getByText("Calcul à vérifier")).toBeTruthy();
   fireEvent.change(screen.getByLabelText(/Quantité retenue/), { target: { value: "2" } });
-  expect(screen.getByText("Quantité modifiée · à justifier")).toBeTruthy();
+  expect(screen.getByText("Quantité modifiée - à justifier")).toBeTruthy();
   expect(screen.getByText("Repère S1, 1 siphon")).toBeTruthy();
   expect((screen.getByLabelText(/Preuve ou calcul/) as HTMLTextAreaElement).value).toBe("");
   expect(screen.getByRole("button", { name: "Confirmer et valider cette quantité" })).toBeDisabled();
@@ -49,8 +49,8 @@ it("keeps the independent amount visible when investigating a discrepancy", asyn
   state.check = { state: "different", quantity: 2, unit: "u", evidence: "S1 et S2" };
   await open();
   fireEvent.click(screen.getByRole("button", { name: "Vérifier moi-même" }));
-  expect(screen.getByText("Écart détecté · 2 u")).toBeVisible();
-  expect(screen.getByText("Mesure conservée · 1 u")).toBeVisible();
+  expect(screen.getByText("Écart détecté - 2 u")).toBeVisible();
+  expect(screen.getByText("Mesure conservée - 1 u")).toBeVisible();
   expect(screen.getByText("S1 et S2")).toBeVisible();
 });
 
@@ -66,7 +66,7 @@ it.each(["validated", "review"])("sends a single explicit attestation and handle
   fireEvent.change(screen.getByLabelText(/Preuve ou calcul/), { target: { value: note } });
   fireEvent.click(save);
   fireEvent.click(save);
-  await waitFor(() => expect(props.onDone).toHaveBeenCalledWith("Siphon de sol · Réponse",
+  await waitFor(() => expect(props.onDone).toHaveBeenCalledWith("Siphon de sol - Réponse",
     status === "review" ? "/plan" : undefined, status === "review"));
   expect(state.decide).toHaveBeenCalledTimes(1);
   expect(state.decide).toHaveBeenCalledWith(props.address, "same-revision", {
@@ -113,7 +113,7 @@ it("keeps the entry through a failed refresh, without letting it be confirmed un
   state.decide.mockRejectedValueOnce(new Error("réseau"));
   fireEvent.click(confirm());
   state.read.mockRejectedValueOnce(new Error("réseau"));
-  fireEvent.click(await screen.findByRole("button", { name: "Actualiser l’ouvrage" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Actualiser l'ouvrage" }));
   const again = await screen.findByRole("button", { name: "Actualiser" });
   expect(note()).toHaveValue("Local B, un seul repère S1.");
   expect(confirm()).toBeDisabled();

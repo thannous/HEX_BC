@@ -1,5 +1,6 @@
 "use server";
 
+import { BRIEF_POINT_MAX_LENGTH } from "@/lib/affaires/brief-limits";
 import { scopeInstructionSchema } from "@/lib/affaires/scope-instruction";
 import { takeoffLaunchPaymentChoiceSchema, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { takeoffPaymentRefusal } from "@/lib/takeoff/action-errors-server";
@@ -25,7 +26,8 @@ import { refreshAffaireIntakeFromActiveDocuments } from "@/lib/affaires/intake-d
 import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-document-priorities";
 
 import {
-  affaireIntakeDocumentKindSchema,
+  affaireIntakeDocumentKindSchema, isIntakeEmail,
+  documentUseSchema,
   BRIEF_REVIEW_SECTIONS, reviewedBriefSectionsSchema,
 } from "@/lib/affaires/intake";
 import {
@@ -46,18 +48,24 @@ import {
 import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
 import { drawingKindSchema } from "@/lib/takeoff/drawing-view";
 
-const reclassifyAffaireDocumentInputSchema = z.object({
+const classificationFields = z.object({
+  documentUse: documentUseSchema.optional(),
   consultationRules: z.boolean().optional(),
   drawingKind: drawingKindSchema.optional(),
   projectId: z.string().uuid("projectId invalide."),
   documentId: z.string().uuid("documentId invalide."),
   category: affaireIntakeDocumentKindSchema,
 });
+function validClassification(item: Omit<z.infer<typeof classificationFields>, "projectId">) {
+  return (!item.drawingKind || item.category === "plans")
+    && (item.consultationRules === undefined || item.category === "annexes")
+    && (!item.documentUse || (item.category === "annexes" && !item.consultationRules));
+}
+const reclassifyAffaireDocumentInputSchema = classificationFields.refine(validClassification);
 const classificationBatchSchema = z.strictObject({
-  projectId: reclassifyAffaireDocumentInputSchema.shape.projectId,
-  documents: z.array(reclassifyAffaireDocumentInputSchema.omit({ projectId: true }).strict()
-    .refine((item) => item.category !== "a_classer" && (!item.drawingKind || item.category === "plans")
-      && (item.consultationRules === undefined || item.category === "annexes")))
+  projectId: classificationFields.shape.projectId,
+  documents: z.array(classificationFields.omit({ projectId: true }).strict()
+    .refine((item) => item.category !== "a_classer" && validClassification(item)))
     .min(1).max(CLASSIFICATION_BATCH_SIZE)
     .refine((items) => new Set(items.map(item => item.documentId.toLowerCase())).size === items.length),
 });
@@ -102,10 +110,10 @@ const updateAffaireBriefInputSchema = z.object({
   lots: z.array(z.string().trim().min(1).max(160)).max(20).optional(),
   decisionSelection: z.array(z.string().uuid()).optional(),
   scopeInstruction: scopeInstructionSchema.nullish(),
-  scope: z.array(z.string()).max(12).optional(),
-  vigilancePoints: z.array(z.string()).max(12).optional(),
-  assumptions: z.array(z.string()).max(12).optional(),
-  missingElements: z.array(z.string()).max(12).optional(),
+  scope: z.array(z.string().trim().max(BRIEF_POINT_MAX_LENGTH)).max(12).optional(),
+  vigilancePoints: z.array(z.string().trim().max(BRIEF_POINT_MAX_LENGTH)).max(12).optional(),
+  assumptions: z.array(z.string().trim().max(BRIEF_POINT_MAX_LENGTH)).max(12).optional(),
+  missingElements: z.array(z.string().trim().max(BRIEF_POINT_MAX_LENGTH)).max(12).optional(),
 });
 
 export type UpdateAffaireBriefInput = z.infer<
@@ -255,7 +263,7 @@ async function retryAnalysis(input: RetryAnalysisInput) {
   const { context, project } = await requireAffaireAccess(projectId, "write");
   const service = createServiceRoleClient();
   const { data: matching, error: documentsError } = await readAllRowsInChunks(documentIds, (chunk) =>
-    context.supabase.from("affaire_intake_documents").select("id,file_name,source_provider,storage_path", { count: "exact" })
+    context.supabase.from("affaire_intake_documents").select("id,file_name,mime_type,source_provider,storage_path", { count: "exact" })
       .eq("tenant_id", context.tenantId).eq("project_id", project.id).in("id", chunk)
       .is("deleted_at", null).is("deletion_token", null));
   if (documentsError) throw internalError("Impossible de lire la sélection à relancer.", documentsError);
@@ -267,7 +275,7 @@ async function retryAnalysis(input: RetryAnalysisInput) {
   });
   const rulesOnly = input.choice.source === "rules_only" && !isIntakeDecisionsSelected();
   const driveOnly = documents.every(document => document.source_provider === "google_drive" && !document.storage_path);
-  if (rulesOnly && !driveOnly && documentIds.some(id => !firstAnalysisIds.has(id))) {
+  if (rulesOnly && !driveOnly && documents.some(doc => !firstAnalysisIds.has(doc.id) && !isIntakeEmail(doc.file_name, doc.mime_type))) {
     throw badRequest("Choisissez une source IA disponible pour relancer l’analyse.");
   }
   const reservation = await startIntakeAiBatch(service, context, project.id, input.choice, true);
@@ -305,9 +313,10 @@ async function retryAnalysis(input: RetryAnalysisInput) {
         selectedForSync.add(document.id);
       }
       analyzedDocumentIds.push(document.id);
-      attempts.push({ fileName: document.file_name, succeeded: !result.usedFallback,
+      attempts.push({ fileName: document.file_name, succeeded: !result.usedFallback && !result.unread,
         manualPreserved: result.preservedManualClassification,
-        ...(result.usedFallback ? { reason: result.failure?.message ?? result.warning ?? "L’analyse IA n’a pas abouti." } : {}),
+        ...(result.unread ? { reason: "Classement seul. Le contenu reste à analyser." }
+          : result.usedFallback ? { reason: result.failure?.message ?? result.warning ?? "L’analyse IA n’a pas abouti." } : {}),
       });
       stopped = result.usedFallback && result.failure?.scope !== "document";
     } catch (error) {
@@ -324,7 +333,8 @@ async function retryAnalysis(input: RetryAnalysisInput) {
   }
   const includesFirstAnalysis = documentIds.some(id => firstAnalysisIds.has(id));
   // A Drive re-read only updates the proposal. Plan copies and DPGF imports have their own confirmation.
-  const refreshDossier = Boolean(uploadId && (includesFirstAnalysis || (!driveOnly && !stopped)));
+  const refreshDossier = Boolean(uploadId && (includesFirstAnalysis || (!driveOnly && !stopped &&
+    !documents.every(doc => isIntakeEmail(doc.file_name, doc.mime_type)))));
   const hasDeferred = deferred.length > 0 || refreshDossier || primaryDemoted;
   const finish = async () => {
     const { error } = await service.rpc("finish_affaire_intake_ai_retry", { ...intakeAiScopeArgs(scope), p_batch_id: batchId });
@@ -364,6 +374,25 @@ async function retryAnalysis(input: RetryAnalysisInput) {
   return { ...report, message: budgetMessage ? `${report.message} ${budgetMessage}` : report.message,
     batchId: hasDeferred && !budgetMessage ? batchId : null,
     analyzedDocumentIds };
+}
+
+export async function setClientRequestDocument(input: {
+  projectId: string; expectedId: string | null; documentId: string | null;
+}) {
+  const { projectId, expectedId, documentId } = z.strictObject({
+    projectId: z.uuid(), expectedId: z.uuid().nullable(), documentId: z.uuid().nullable(),
+  }).parse(input);
+  return answerRefusal(async () => {
+    const { context, project } = await requireAffaireAccess(projectId, "write");
+    const { data, error } = await createServiceRoleClient().rpc("set_intake_request_document", {
+      p_project_id: project.id, p_tenant_id: context.tenantId, p_actor_id: context.userId,
+      p_expected_id: expectedId ?? undefined, p_document_id: documentId ?? undefined,
+    });
+    if (error) throw internalError("Impossible de modifier la demande client.", error);
+    if (!data) throw badRequest("Le dossier a changé ou une analyse est en cours. Actualisez le dossier puis réessayez.");
+    revalidatePath(`/dashboard/affaires/${project.id}`);
+    return { ok: true } as const;
+  });
 }
 
 export async function setAffaireDocumentAsPrimary(

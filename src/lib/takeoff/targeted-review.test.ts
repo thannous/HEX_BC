@@ -140,6 +140,17 @@ describe("targetedReviewLines", () => {
     expect(review.lines.find((entry) => entry.item.id === lowNoProof.id)?.reasons).toEqual(["missing_evidence"]);
     expect(review.guard.passed).toBe(false);
   });
+
+  // A doubt of the drawing check opens its line, which is most often one that nobody chose yet. Ways it fails: the line is not listed and
+  // another one takes the focus; every line that is only proposed comes with it; a line somebody excluded comes back.
+  it("lists the line opened from a doubt, included or only proposed, and no other for it", () => {
+    const vector = { is_excluded: true, metadata: { vector: { kind: "network" } }, exclusion_reason: "Lecture vectorielle : à comparer à la lecture du plan, non appliquée par défaut." };
+    const [uncertain, proposed, other, clean, excluded] = [line({ confidence: 0.6 }), line(vector), line(vector), line(), line({ is_excluded: true, exclusion_reason: "Hors lot." })];
+    const listed = (openedId?: string) => targetedReviewLines([uncertain, proposed, other, clean, excluded], 0.5, "C", [], openedId).lines.map(({ item, tier }) => [item.id, tier]);
+    expect(listed()).toEqual([[uncertain.id, "uncertain"]]);
+    for (const { id } of [proposed, clean]) expect(listed(id)).toEqual([[uncertain.id, "uncertain"], [id, "uncertain"]]);
+    for (const { id } of [uncertain, excluded]) expect(listed(id)).toEqual(listed());
+  });
 });
 
 describe("acceptanceOf", () => {

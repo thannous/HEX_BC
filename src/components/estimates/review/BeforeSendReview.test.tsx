@@ -38,7 +38,7 @@ it("distingue contrôles, pièces et limites, puis ouvre la ligne concernée", a
   fireEvent.click(screen.getByText("Revue partielle"));
   expect(screen.getByText("Aucun plan confirmé")).toBeVisible();
   expect(screen.getByText("Voir la page 7")).toHaveAttribute("href", "/api/affaires/affaire/intake/files/f/preview#page=7");
-  expect(screen.getByText("Voir l’exigence")).toHaveAttribute("href", "/dashboard/estimates/version/source-review/requirements?requirementId=ex");
+  expect(screen.getByText("Voir l'exigence")).toHaveAttribute("href", "/dashboard/estimates/version/source-review/requirements?requirementId=ex");
   fireEvent.click(screen.getByText(/Voir la ligne 1/));
   expect(props.focus).toHaveBeenCalledWith("ligne");
   expect(props.close).toHaveBeenCalledOnce();
@@ -58,7 +58,7 @@ it("retrouve et copie une décision au-delà de la première page seulement tant
   request.mockResolvedValue({ ...answer("a", scope.token, list), details });
   render(<BeforeSendReview {...props} />);
   fireEvent.click(await screen.findByText(/Copier les décisions/));
-  expect(writeText).toHaveBeenCalledWith(expect.stringContaining("Contrôle 29\nException · Contrôle sur pièce"));
+  expect(writeText).toHaveBeenCalledWith(expect.stringContaining("Contrôle 29\nException - Contrôle sur pièce"));
   request.mockResolvedValue({ ...answer("b", scope.token, list), details: { ...details, study: {
     ...study, cards: study.cards.map((key, i) => i === 29 ? "autre-preuve" : key),
   } } });
@@ -73,15 +73,15 @@ it("garde un motif local à empreinte identique, le retire si une pièce change 
   const view = render(<BeforeSendReview {...props} />);
   fireEvent.click(await screen.findByText("Justifier une exception"));
   expect(screen.getByText("Retenir le motif")).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("Motif de l’exception"), { target: { value: " Compris au lot voisin " } });
+  fireEvent.change(screen.getByLabelText("Motif de l'exception"), { target: { value: " Compris au lot voisin " } });
   fireEvent.click(screen.getByText("Retenir le motif"));
   fireEvent.click(screen.getByText(/Copier les décisions/));
-  expect(writeText).toHaveBeenCalledWith(expect.stringContaining("Exception · Compris au lot voisin"));
+  expect(writeText).toHaveBeenCalledWith(expect.stringContaining("Exception - Compris au lot voisin"));
   expect(request).toHaveBeenCalledOnce();
   view.rerender(<BeforeSendReview {...props} open={false} />);
   view.rerender(<BeforeSendReview {...props} />);
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  expect(await screen.findByText("Exception · Compris au lot voisin")).toBeTruthy();
+  expect(await screen.findByText("Exception - Compris au lot voisin")).toBeTruthy();
   request.mockResolvedValue(answer("b"));
   fireEvent.focus(window);
   expect(await screen.findByRole("alert")).toHaveTextContent("pièces ou les données");
@@ -108,7 +108,7 @@ it("signale le brouillon modifié et fait disparaître le point corrigé après 
   expect(await screen.findByText(/Aucun écart repéré/)).toBeVisible();
   expect(screen.queryByText("Calorifuge")).toBeNull();
   expect(request).toHaveBeenLastCalledWith({ ...scope, token, query: { theme: "avant_envoi" } });
-  fireEvent.click(screen.getByText("Préparer la question à l’IA"));
+  fireEvent.click(screen.getByText("Préparer la question à l'IA"));
   expect(props.prepareAssistant).toHaveBeenCalledExactlyOnceWith(scope.projectId, scope.versionId);
   expect(props.close).toHaveBeenCalledOnce();
 });
@@ -163,10 +163,10 @@ it("reprend le dernier choix explicite après une interruption pendant le change
   fireEvent.change(await screen.findByLabelText("DPGF contractuelle de référence"), { target: { value: "b" } });
   fireEvent.click(screen.getByText("Comparer cette DPGF"));
   fireEvent.focus(window);
-  expect(await screen.findByText("DPGF comparée · Lot B")).toBeVisible();
+  expect(await screen.findByText("DPGF comparée - Lot B")).toBeVisible();
   expect(request).toHaveBeenLastCalledWith({ ...scope, dpgfReference: "b", query: { theme: "avant_envoi" } });
   await act(async () => { pending.resolve(page("a")); });
-  expect(screen.queryByText("DPGF comparée · Lot A")).toBeNull();
+  expect(screen.queryByText("DPGF comparée - Lot A")).toBeNull();
 });
 
 it("masque la revue au retour et ignore une réponse partie avant un changement de pièce ou d’accès", async () => {
@@ -228,10 +228,10 @@ it("ne présente pas la DPGF choisie comme contrôlée si elle est illisible et 
   render(<BeforeSendReview {...props} />);
   fireEvent.click(await screen.findByText("À revoir"));
   fireEvent.change(screen.getByLabelText("DPGF contractuelle de référence"), { target: { value: "b" } });
-  expect(screen.getByText(/Copiez d’abord vos décisions/)).toBeVisible();
+  expect(screen.getByText(/Copiez d'abord vos décisions/)).toBeVisible();
   expect(request).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByText("Comparer cette DPGF"));
-  expect(await screen.findByText("DPGF non contrôlée · Lot B · Colonnes non validées")).toBeVisible();
+  expect(await screen.findByText("DPGF non contrôlée - Lot B - Colonnes non validées")).toBeVisible();
   expect(screen.queryByText(/Copier les décisions/)).toBeNull();
   fireEvent.click(screen.getByText(/Pièces, indices/));
   expect(screen.getByText("Annexe sans texte")).toBeVisible();

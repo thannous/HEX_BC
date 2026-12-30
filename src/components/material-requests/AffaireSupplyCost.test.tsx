@@ -86,9 +86,9 @@ describe("AffaireSupplyCost", () => {
     expect(cells("Raccords")).toEqual(["200,00 €", "250,50 €", "0,00 €", "Dépassé de 50,50 €"]);
     expect(cells("Non classé")).toEqual(["0,00 €", "10,00 €", "0,00 €", "Dépassé de 10,00 €"]);
     // No estimate budgets shipping: neither a budget nor an overspend.
-    expect(cells("Port et remises")).toEqual(["—", "15,00 €", "0,00 €", "—"]);
+    expect(cells("Port et remises")).toEqual(["-", "15,00 €", "0,00 €", "-"]);
     expect(cells("Total HT")).toEqual(["1 200,00 €", "875,50 €", "150,00 €", "174,50 €"]);
-    expect(screen.getByText("2 bons écartés du total faute de rattachement certain à l’affaire.")).toBeVisible();
+    expect(screen.getByText("2 bons écartés du total faute de rattachement certain à l'affaire.")).toBeVisible();
   });
 
   it("shows no budget at all while no version is accepted", async () => {
@@ -102,10 +102,10 @@ describe("AffaireSupplyCost", () => {
     render(<AffaireSupplyCost projectId={PROJECT_ID} />);
 
     expect(await screen.findByText("Budget en attente du devis accepté.")).toBeVisible();
-    expect(totals()).toEqual(["Budget HT —", "Commandé HT 0,00 €", "En cours HT 119,28 €", "Reste HT —"]);
+    expect(totals()).toEqual(["Budget HT -", "Commandé HT 0,00 €", "En cours HT 119,28 €", "Reste HT -"]);
     await openDetail();
-    expect(cells("Non classé")).toEqual(["—", "0,00 €", "119,28 €", "—"]);
-    expect(cells("Total HT")).toEqual(["—", "0,00 €", "119,28 €", "—"]);
+    expect(cells("Non classé")).toEqual(["-", "0,00 €", "119,28 €", "-"]);
+    expect(cells("Total HT")).toEqual(["-", "0,00 €", "119,28 €", "-"]);
     expect(screen.queryByText(/écartés? du total/)).toBeNull();
   });
 });

@@ -62,7 +62,7 @@ it("retains live plan states in the dashboard and refreshes after leaving the af
   line.kind = "takeoff";
   line.readings = [
     { name: "RDC", state: "running", label: "Identification et mesure IA" },
-    { name: "Toiture", state: "waiting", label: "En file d’attente" },
+    { name: "Toiture", state: "waiting", label: "En file d'attente" },
   ];
   vi.stubGlobal("fetch", async () => answer(data));
   const open = async () => {
@@ -78,7 +78,7 @@ it("retains live plan states in the dashboard and refreshes after leaving the af
     initial.unmount();
     window.history.pushState(null, "", "/dashboard/notifications");
     const elsewhere = await open();
-    expect(screen.getByRole("list")).toHaveTextContent("En file d’attente");
+    expect(screen.getByRole("list")).toHaveTextContent("En file d'attente");
     line.readings[0].label = "Contrôle indépendant";
     line.readings[1] = { name: "Toiture", state: "failed", label: "Lecture non démarrée", reason: "Poste indisponible." };
     await act(() => vi.advanceTimersByTimeAsync(5_000));
@@ -88,7 +88,7 @@ it("retains live plan states in the dashboard and refreshes after leaving the af
     expect(list).not.toHaveTextContent("Identification et mesure IA");
     line.readings[0] = { name: "RDC", state: "review", label: "Prêt à revoir" };
     await act(() => vi.advanceTimersByTimeAsync(5_000));
-    expect(screen.getByText("1 plan lu sur 2 · 1 en échec")).toBeVisible();
+    expect(screen.getByText("1 plan lu sur 2 - 1 en échec")).toBeVisible();
     expect(screen.getByRole("list", { name: "Avancement par plan" })).toHaveTextContent("Prêt à revoir");
     expect(screen.queryByText("Envoyé au devis")).toBeNull();
     elsewhere.unmount();

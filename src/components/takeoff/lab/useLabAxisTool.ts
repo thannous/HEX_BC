@@ -33,7 +33,7 @@ export function scaleWarning(scale: LabVectorPage["scale"]) {
   if (scale.status !== "unverified") return null;
   switch (scale.reason) {
     case "no_dimension_format_differs": return "Le format du PDF diffère du cartouche. Vérifiez une cote avant de convertir les longueurs.";
-    case "dimension_mismatch": return "Une cote contredit l’échelle. Vérifiez le dessin avant toute conversion.";
+    case "dimension_mismatch": return "Une cote contredit l'échelle. Vérifiez le dessin avant toute conversion.";
     case "ambiguous_scale": return "Plusieurs échelles sont possibles. Vérifiez la zone du dessin.";
     default: return "Repérez une cote lisible avant de convertir les longueurs.";
   }
@@ -49,7 +49,7 @@ export function axisPage(reading: LabVectorPage, start: number) {
     cartouche: scale.cartouche?.match(/^\s*1\s*[:/]\s*\d{1,5}\s*$/)?.[0] ?? null,
     denominateur: singleScale ? scale.denominator : null, cotesCoherentes: scale.consistent_cotes,
     groupesSansDimension: networks.filter(row => !row.printed_size).length,
-    alerte: reading.mode === "raster" ? "Lecture sur image. L’absence d’axe ne signifie pas une quantité nulle." : scaleWarning(scale),
+    alerte: reading.mode === "raster" ? "Lecture sur image. L'absence d'axe ne signifie pas une quantité nulle." : scaleWarning(scale),
     axes: networks.slice(start, end).map(axis => ({
       reseau: axis.network, sousReseau: axis.sub_network ?? null, matiere: axis.material, dimension: axis.printed_size ?? null,
       longueurPapierMm: Math.round(axis.length_pt * MM_PER_POINT * 100) / 100,
@@ -131,7 +131,7 @@ export function useLabAxisTool(enabled: boolean, reading: LabVectorPage | null, 
       reader("axes", "lire_axes_feuille",
         "Lit la feuille entière du labo, hors devis. Axes bruts par réseau, sous-réseau (numéro local), matière et dimension, sans retrait des zones communes ni ajout des verticales. " +
         "Si groupesSansDimension > 0, les totaux par dimension sont incomplets. Ne jamais additionner les indices de traits parallèles aux axes. " +
-        "Dimension voisine à vérifier, dont pairesReliees par un joint. Exemple en % depuis le haut gauche. Calcul interrompu si totalIndices vaut null. Vérifier l’échelle avant conversion."),
+        "Dimension voisine à vérifier, dont pairesReliees par un joint. Exemple en % depuis le haut gauche. Calcul interrompu si totalIndices vaut null. Vérifier l'échelle avant conversion."),
       reader("flow", "lire_verticales_feuille",
         "Lit les indices de verticales du labo selon la légende de la feuille, en % depuis le haut gauche. Une arrivée peut signaler un raccordement. " +
         "Vérifier réseau, dimension, recouvrements et hauteur. Une traversée compte pour un seul indice. Ne rien ajouter au devis. " +

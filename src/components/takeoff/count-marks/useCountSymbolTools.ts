@@ -35,7 +35,7 @@ const visibleSheet = (shown: Shown, signal?: AbortSignal) =>
   !signal?.aborted && shown.current?.location === window.location.href ? shown.current.sheet : null;
 
 const missing = { erreur: "La feuille ou le poste a changé. Relisez la feuille de comptage." };
-const NEXT_STEP = "Le symbole d’exemple est encadré en brouillon sur la feuille. Aucune recherche n’est lancée et rien n’est enregistré : le chiffreur vérifie le cadre puis clique lui-même sur « Rechercher » (« Relancer » après une recherche précédente).";
+const NEXT_STEP = "Le symbole d'exemple est encadré en brouillon sur la feuille. Aucune recherche n'est lancée et rien n'est enregistré : le chiffreur vérifie le cadre puis clique lui-même sur « Rechercher » (« Relancer » après une recherche précédente).";
 
 /**
  * Registers the symbol count proposal tools (`lire_feuille_comptage`, `proposer_reperes_metre`) for:
@@ -90,7 +90,7 @@ export function useCountSymbolTools(available: boolean, sheet: VisibleCountSheet
       inputSchema: z.toJSONSchema(countSymbolSheetReadTool.input),
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
-        if (!countSymbolSheetReadTool.input.safeParse(input ?? {}).success) return { erreur: "Cet outil n’attend aucun argument." };
+        if (!countSymbolSheetReadTool.input.safeParse(input ?? {}).success) return { erreur: "Cet outil n'attend aucun argument." };
         const shown = visibleSheet(current, signal);
         // The same shape as proposer_reperes_metre's `exemple`, on every channel (the integrated assistant's read too).
         return shown ? { poste: shown.itemId, reponse: shown.answerId, page: shown.page, plan: shown.planName,
@@ -104,7 +104,7 @@ export function useCountSymbolTools(available: boolean, sheet: VisibleCountSheet
       annotations: { desktopProposalHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
         const args = countSymbolProposeTool.input.safeParse(input);
-        if (!args.success) return { erreur: "Indiquez le poste, la réponse, la page et le cadre serré d’un seul symbole." };
+        if (!args.success) return { erreur: "Indiquez le poste, la réponse, la page et le cadre serré d'un seul symbole." };
         const shown = visibleSheet(current, signal);
         if (!shown || shown.itemId !== args.data.poste || shown.answerId !== args.data.reponse || shown.page !== args.data.page) return missing;
         const { cadre, equipement } = args.data.exemple;

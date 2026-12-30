@@ -112,3 +112,13 @@ it.each([
   expect(result.documentKind).toBe(kind);
   if (kind === "commercial_quote") expect(deriveAffaireIntakeClassificationStatus(result)).toBe("ambiguous");
 });
+
+it("reports partial reading only for actual drawing notes in a local inspection", async () => {
+  for (const [line, status] of [["V-01 EFS DN50", "partial"], ["Plan RDC", "unread"]]) {
+    const input = await sample("Plan RDC", line);
+    const { result } = await classifyAffaireIntakeDocument({
+      ...input, fileName: "Plan_RDC.pdf", ai: { ...input.ai, source: "rules_only" },
+    });
+    expect(result.extractedMetadata.contentReading?.status).toBe(status);
+  }
+});

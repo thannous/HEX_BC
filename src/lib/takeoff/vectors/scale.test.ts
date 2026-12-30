@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { extractVectorPage, type VectorText } from "@/lib/takeoff/vectors/extraction";
 import { SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
-import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
+import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/visible-strokes";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { findCotes, parseCote, readPageScale, readRevisionScale, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 

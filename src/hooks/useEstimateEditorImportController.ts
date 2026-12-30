@@ -816,8 +816,8 @@ export function useEstimateEditorImportController({
       await runStructuralMutation<PriceProposalApplyResult>({
         kind: "price-proposal",
         actionLabel: "appliquer les prix proposés",
-        failureMessage: "Impossible d’appliquer les prix.",
-        tokenRefreshFailureMessage: "Impossible de rafraichir le jeton de version après l’application des prix.",
+        failureMessage: "Impossible d'appliquer les prix.",
+        tokenRefreshFailureMessage: "Impossible de rafraichir le jeton de version après l'application des prix.",
         execute: (versionId) => {
           const token = getVersionSnapshot()?.updated_at;
           if (!token) throw new ExpectedImportOperationError(STALE_OPERATION_MESSAGE);

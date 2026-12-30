@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createEmptyTakeoffPreparation, takeoffPreparationSourceSchema, type TakeoffPreparationUnknown } from "@/lib/takeoff/preparation";
 
-import { PagesField, sourceRole, TakeoffPreparationFields } from "./TakeoffPreparationFields";
+import { PagesField, sourceRole } from "./TakeoffPreparationFields";
+import { PreparationPoints } from "./TakeoffPreparationPoints";
 
 afterEach(cleanup);
 
@@ -27,12 +28,12 @@ describe("the reservations of the preparation", () => {
     draft.sources = [source("plan", "plan"), source("dpgf", "dpgf"), source("annexe", "other")];
     draft.unknowns = [reservation("membre", null), reservation("plan", "plan"), reservation("dpgf", "dpgf"),
       reservation("annexe", "annexe"), reservation("retiree", "piece-retiree")];
-    render(<TakeoffPreparationFields draft={draft} onChange={vi.fn()} step={2} projectId="projet-fictif" availableSources={[]} pageEntries={{}} onPageEntry={vi.fn()} />);
+    render(<PreparationPoints draft={draft} onChange={vi.fn()} projectId="projet-fictif" availableSources={[]} orderedQuestionIds={[]} />);
     const said = (id: string) => within(screen.getByRole("group", { name: `Hauteur ${id} ?` })).queryByText(/^Non transmise, réponse comprise/)
       ?.textContent ?? null;
     expect(["membre", "plan", "dpgf", "annexe", "retiree"].map(said)).toEqual([null, null,
-      expect.stringContaining("sa pièce (DPGF ou annexe) n’est pas lue"), expect.stringContaining("sa pièce (DPGF ou annexe) n’est pas lue"),
-      expect.stringContaining("n’est plus dans la préparation")]);
+      expect.stringContaining("sa pièce (DPGF ou annexe) n'est pas lue"), expect.stringContaining("sa pièce (DPGF ou annexe) n'est pas lue"),
+      expect.stringContaining("n'est plus dans la préparation")]);
   });
 
   // A reservation raised from the CCTP is told as the CCTP is: without a planned quantity, a price or a lump sum.
@@ -41,7 +42,7 @@ describe("the reservations of the preparation", () => {
     draft.sources = [source("plan", "plan"), source("cctp", "cctp")];
     draft.unknowns = [{ ...reservation("prescrite", "cctp"), answer: "Sous plafond, en apparent." },
       { ...reservation("chiffrée", "cctp"), answer: "Le CCTP prévoit 120 m de tube." }];
-    render(<TakeoffPreparationFields draft={draft} onChange={vi.fn()} step={2} projectId="projet-fictif" availableSources={[]} pageEntries={{}} onPageEntry={vi.fn()} />);
+    render(<PreparationPoints draft={draft} onChange={vi.fn()} projectId="projet-fictif" availableSources={[]} orderedQuestionIds={[]} />);
     const said = (id: string) => within(screen.getByRole("group", { name: `Hauteur ${id} ?` })).queryByText(/^Non transmise, réponse comprise/)
       ?.textContent ?? null;
     expect(["prescrite", "chiffrée"].map(said)).toEqual([null, expect.stringContaining("un nombre du CCTP")]);
@@ -58,7 +59,7 @@ describe("the pages field", () => {
     expect(field).toHaveValue("1-3, 7");
     fireEvent.change(field, { target: { value: "1-" } });
     expect(field).toHaveValue("1-");
-    expect(onEntry).toHaveBeenLastCalledWith({ text: "1-", message: "« 1- » n’est ni une page ni une plage de pages." });
+    expect(onEntry).toHaveBeenLastCalledWith({ text: "1-", message: "« 1- » n'est ni une page ni une plage de pages." });
     expect(onChange).not.toHaveBeenCalled();
   });
 

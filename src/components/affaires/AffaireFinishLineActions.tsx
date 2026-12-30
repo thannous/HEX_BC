@@ -1,5 +1,6 @@
 "use client";
 
+import { clientText } from "@/lib/text/client-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, useTransition } from "react";
@@ -138,10 +139,10 @@ export function AffaireFinishLineActions({
   const sendActionState = getSendActionState(currentVersion, finishLineSummary);
   const defaultSubject = useMemo(() => {
     if (!currentVersion) {
-      return `Devis - ${projectName}`;
+      return `Devis - ${clientText(projectName)}`;
     }
 
-    return `${currentVersion.preliminary ? "Préchiffrage" : "Devis"} - ${projectName} V${currentVersion.versionNumber}`;
+    return `${currentVersion.preliminary ? "Préchiffrage" : "Devis"} - ${clientText(projectName)} V${currentVersion.versionNumber}`;
   }, [currentVersion, projectName]);
 
   const handleExportBdc = useCallback(async () => {
@@ -248,7 +249,7 @@ export function AffaireFinishLineActions({
                     <span className="sr-only">{blocking ? "Blocage" : "À vérifier"}</span>
                     {item ? <Link href={`/dashboard/estimates/${currentVersion.id}/edit?focusItemId=${encodeURIComponent(item)}`}
                       className="font-medium text-primary underline underline-offset-2">
-                      {label}<span className="sr-only"> · Ouvrir la première ligne concernée</span>
+                      {label}<span className="sr-only"> - Ouvrir la première ligne concernée</span>
                     </Link> : label}
                   </li>;
                 })}

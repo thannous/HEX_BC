@@ -133,16 +133,16 @@ it("keeps the kit label visible when the catalogue uses a shorter designation", 
   await user.type(label, " · DN 20");
   const title = tube.designation + " · DN 20";
   await click(title);
-  expect(await screen.findByText("Catalogue · " + tube.designation)).toBeVisible();
+  expect(await screen.findByText("Catalogue - " + tube.designation)).toBeVisible();
   expect(screen.getByRole("heading", { name: title })).toBeVisible();
 });
 
 it("keeps the existing line settings on a product save and never posts its price", async () => {
   const { user, button, click, tab, panel, onSubmit, writes } = openKit();
   await click(tube.designation);
-  await waitFor(() => expect(button("Modifier l’article")).toBeEnabled());
-  await click("Modifier l’article");
-  const form = within(await screen.findByRole("dialog", { name: "Modifier l’article" }));
+  await waitFor(() => expect(button("Modifier l'article")).toBeEnabled());
+  await click("Modifier l'article");
+  const form = within(await screen.findByRole("dialog", { name: "Modifier l'article" }));
   const title = await form.findByDisplayValue(tube.designation);
   await user.type(title, " bis");
   const factor = screen.getByLabelText("K FO");
@@ -163,7 +163,7 @@ it("blocks catalogue editing without permission and refuses incompatible units",
   const { button, click, tab, panel } = openKit({ canEdit: false, unit: "u" });
   await click(tube.designation);
   expect(await screen.findByText("Article en lecture seule.")).toBeVisible();
-  expect(button("Modifier l’article")).toBeDisabled();
+  expect(button("Modifier l'article")).toBeDisabled();
   await tab("Écarts");
   expect(panel("Écarts")).toHaveTextContent("Unités différentes");
   expect(screen.queryByRole("button", { name: /Reprendre les réglages/ })).toBeNull();
@@ -172,9 +172,9 @@ it("blocks catalogue editing without permission and refuses incompatible units",
 it("keeps a failed edit in place and lets the user go back without saving the kit", async () => {
   const { user, button, click, onSubmit } = openKit({ reject: true });
   await click(tube.designation);
-  await waitFor(() => expect(button("Modifier l’article")).toBeEnabled());
-  await click("Modifier l’article");
-  const form = within(await screen.findByRole("dialog", { name: "Modifier l’article" }));
+  await waitFor(() => expect(button("Modifier l'article")).toBeEnabled());
+  await click("Modifier l'article");
+  const form = within(await screen.findByRole("dialog", { name: "Modifier l'article" }));
   const title = await form.findByDisplayValue(tube.designation);
   await user.type(title, " bis");
   await user.click(form.getByRole("button", { name: "Enregistrer" }));

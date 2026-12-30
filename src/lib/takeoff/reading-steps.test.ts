@@ -12,7 +12,7 @@ const steps = (job: Parameters<typeof readingSteps>[0]) => readingSteps(job, rea
 it("ne simule pas les étapes et distingue une lecture directe du contrôle automatique", () => {
   expect(steps(base).find(step => step.state === "current")?.title).toMatch(/non transmise/);
   const reading = { ...base, reading_progress: { stage: "measuring", part: 2, total: 3 } };
-  expect(steps(reading).find(step => step.state === "current")?.title).toMatch(/mesure IA · partie 2 sur 3/);
+  expect(steps(reading).find(step => step.state === "current")?.title).toMatch(/mesure IA - partie 2 sur 3/);
   expect(steps({ ...reading, method: "list" }).some(step => step.title.includes("indépendant"))).toBe(false);
   expect(steps({ ...base, reading_progress: { stage: "checking" } }).find(step => step.state === "current")?.title)
     .toBe("Contrôle indépendant");
@@ -37,7 +37,7 @@ it("conserve le dernier signal du poste après la libération du bail, même si 
   const failed = { ...base, status: "failed", error_code: "AI_TIMEOUT", analysis_outcome: "failure" };
   const line = readingLine(failed, "Feuille A", "Délai dépassé.");
   expect(readingSteps(failed, line, request, undefined, { stage: "checking", part: 2, total: 3 }).at(-1))
-    .toMatchObject({ title: "Contrôle indépendant · partie 2 sur 3", state: "stopped" });
+    .toMatchObject({ title: "Contrôle indépendant - partie 2 sur 3", state: "stopped" });
   expect(readingSteps(failed, line, request, undefined, { stage: "preparing" }).slice(2))
     .toMatchObject([{ title: "Préparation du plan", state: "stopped" }]);
 });

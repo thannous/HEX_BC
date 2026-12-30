@@ -34,7 +34,7 @@ function CitationPdf({ versionId, citation }: { versionId: string; citation: Ass
 
   if (!preview) return <p role="status">Ouverture du PDF à la page {citation.page}…</p>;
   if ("error" in preview) return <p role="alert" className="text-destructive">{preview.error}</p>;
-  const title = `${preview.name} · page PDF ${citation.page}`;
+  const title = `${preview.name} - page PDF ${citation.page}`;
   return (
     <PdfNavigation url={preview.url} name={preview.name} page={citation.page}>
       <iframe title={title} src={`${preview.url}#page=${citation.page}`}
@@ -67,7 +67,7 @@ export default function AssistantCctpReview({ owner, workflow, onClose }: {
       setCitation(null);
       setReport(result.data);
     } catch {
-      setError("Les exigences suivantes n’ont pas pu être lues.");
+      setError("Les exigences suivantes n'ont pas pu être lues.");
     } finally {
       setLoading(false);
     }

@@ -35,7 +35,7 @@ describe("affaire intake resource budgets", () => {
       const snippet = createIntakeTextSnippet();
       for (let i = 0; i < data.length; i += 97) snippet.write(data.subarray(i, i + 97));
       expect(snippet.finish()).toBe(Buffer.from(expected).toString("utf8"));
-      for (const [fileName, mimeType] of [["relevé.csv", "text/csv"], ["lot.txt", "text/plain"], ["mail.eml", "message/rfc822"]]) {
+      for (const [fileName, mimeType] of [["relevé.csv", "text/csv"], ["lot.txt", "text/plain"]]) {
         const payload = await buildClassificationFilePayload({ fileName, mimeType, bytes: toArrayBuffer(data) });
         expect(payload).toEqual(expected ? { data: encoded, mimeType: mimeType === "text/csv" ? mimeType : "text/plain" } : null);
       }

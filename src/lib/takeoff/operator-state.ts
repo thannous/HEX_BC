@@ -347,7 +347,7 @@ function formatResumeTime(value: string | null) {
 /** A row of an answer that carries no decision (an older server): nothing is offered until the page is reloaded. */
 export const TAKEOFF_RESUME_RELOAD_TEXT = "Rechargez la page pour voir les actions possibles sur cette analyse.";
 
-const NEW_ANALYSIS = "Préparez une nouvelle analyse depuis l’affaire.";
+const NEW_ANALYSIS = "Préparez une nouvelle analyse depuis l'affaire.";
 const ASK_AN_OPERATOR = "Un ingénieur ou un administrateur peut préparer une nouvelle analyse.";
 
 /** The decision in French, as the list, the detail and the refusal of the command say it. Null when nothing is to resume. */
@@ -371,16 +371,16 @@ export function describeTakeoffResume(decision: TakeoffResumeDecision): string |
       return at ? `Une reprise automatique est programmée à partir du ${at}.` : "Une reprise automatique est programmée.";
     case "budget_exhausted":
       return decision.action === "new_analysis"
-        ? "Le budget de l’analyse détaillée est épuisé. Préparez une nouvelle analyse en restreignant les sources."
-        : `Le budget de l’analyse détaillée est épuisé. ${ASK_AN_OPERATOR}`;
+        ? "Le budget de l'analyse détaillée est épuisé. Préparez une nouvelle analyse en restreignant les sources."
+        : `Le budget de l'analyse détaillée est épuisé. ${ASK_AN_OPERATOR}`;
     case "read_only":
-      return "Ce profil ne peut pas relancer l’analyse. Contactez un ingénieur ou un administrateur.";
+      return "Ce profil ne peut pas relancer l'analyse. Contactez un ingénieur ou un administrateur.";
     case "launched_by_other":
       return "Seule la personne qui a lancé cette analyse peut la démarrer avec son forfait. Préparez une nouvelle analyse avec votre forfait.";
     case "execution_unavailable":
       return "Pour soumettre cette analyse à nouveau, ouvrez MergeOne sur le Mac connecté.";
     case "other_mac":
-      return "Cette analyse a été lancée depuis un autre Mac. Soumettez-la à nouveau depuis le Mac qui l’a lancée.";
+      return "Cette analyse a été lancée depuis un autre Mac. Soumettez-la à nouveau depuis le Mac qui l'a lancée.";
     case "plan_disconnected":
       return "Reconnectez votre forfait ChatGPT dans Mon profil pour soumettre cette analyse à nouveau.";
     case "plan_model_missing":

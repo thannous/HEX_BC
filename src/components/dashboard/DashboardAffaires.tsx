@@ -75,8 +75,8 @@ export function DashboardAffaires({ data, query, preparation = {} }: Readonly<{
               {data.affaires.map(item => {
                 const info = preparation[item.projectId];
                 const deadline = info?.deadline ? PARIS_DATE_TIME_FORMAT.format(new Date(info.deadline)) : null;
-                const facts = [info?.lot, info?.owner, item.projectReference].filter(Boolean).join(" · ");
-                const folded = [item.projectClient, deadline].filter(Boolean).join(" · ");
+                const facts = [info?.lot, info?.owner, item.projectReference].filter(Boolean).join(" - ");
+                const folded = [item.projectClient, deadline].filter(Boolean).join(" - ");
                 return (
                   <tr key={item.projectId}>
                     <th scope="row" className="w-1/2 max-w-0">

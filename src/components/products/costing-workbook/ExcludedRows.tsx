@@ -57,7 +57,7 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate }: Re
           <>
             <p role="status" className="text-muted-foreground">
               <span>
-                {`${formatCount(count)} ${plural(count, "ligne écartée de l’import", "lignes écartées de l’import")}`}
+                {`${formatCount(count)} ${plural(count, "ligne écartée de l'import", "lignes écartées de l'import")}`}
                 {hidden > 0 ? `, dont ${formatCount(hidden)} ${plural(hidden, "masquée ou filtrée", "masquées ou filtrées")} dans Excel` : ""}
               </span>
               {journal ? "." : <>{". "}<span>{PAGE_ONLY_WORK}</span></>}
@@ -76,7 +76,7 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate }: Re
         <>
           <ReviewPager page={current} total={count} onSelect={setPage} />
           <div className="max-h-72 overflow-auto rounded-control border border-border bg-surface">
-            <table aria-label="Lignes écartées de l’import" className="sheet-table w-full min-w-120 text-left text-sm">
+            <table aria-label="Lignes écartées de l'import" className="sheet-table w-full min-w-120 text-left text-sm">
               <thead className="text-xs">
                 <tr className="[&>th]:px-4 [&>th]:py-2">
                   <th scope="col" className="w-20">Ligne Excel</th>

@@ -50,7 +50,7 @@ export function AffaireListRowDetails({
     const sameVersion = item.hasCurrentVersion && item.currentVersionId === current.id
       && item.currentVersionNumber === current.versionNumber && item.currentStatus === current.status;
     if (!sameVersion) {
-      figures.push({ term: "Version courante", value: `V${current.versionNumber} · ${estimateStatusLabel(current.status)}` });
+      figures.push({ term: "Version courante", value: `V${current.versionNumber} - ${estimateStatusLabel(current.status)}` });
     }
     if (!sameVersion || current.totalHtCents !== item.currentTotalHtCents || !item.currentCurrency) {
       figures.push({ term: "Total HT", value: formatEUR(current.totalHtCents) });
@@ -68,7 +68,7 @@ export function AffaireListRowDetails({
       if (!acceptedShown || (expert && !sameTotal)) {
         figures.push({
           term: "Version acceptée",
-          value: expert ? `V${accepted.versionNumber} · ${formatEUR(accepted.totalHtCents)}` : `V${accepted.versionNumber}`,
+          value: expert ? `V${accepted.versionNumber} - ${formatEUR(accepted.totalHtCents)}` : `V${accepted.versionNumber}`,
         });
       }
     }

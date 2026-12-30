@@ -32,10 +32,10 @@ export const ITEM_COMPARISON_LABELS = {
   toDecide: "À décider",
   referenceMissing: "Quantité DPGF non renseignée",
   referenceAbsent: "Poste absent de la DPGF",
-  examine: "Examiner l’écart",
+  examine: "Examiner l'écart",
   /** When the list has no DPGF quantity to compare with, said once above the table. */
-  noDpgfList: "Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer.",
-  noDpgfListWithReferences: "Cette liste ne vient pas d’une DPGF : seuls les postes qui portent une quantité prévue sont comparés.",
+  noDpgfList: "Cette liste ne vient pas d'une DPGF : aucune quantité prévue à comparer.",
+  noDpgfListWithReferences: "Cette liste ne vient pas d'une DPGF : seuls les postes qui portent une quantité prévue sont comparés.",
 } as const;
 
 type ComparedLine = Pick<ItemTableLine, "state" | "observed" | "coverage" | "reference" | "expectedUnit" | "origin">;
@@ -66,7 +66,7 @@ const ITEM_GAP_UNAVAILABLE_LABELS: Record<ItemGapUnavailable, string> = {
   reference_missing: "DPGF sans quantité",
   reference_absent: "Absent de la DPGF",
   no_reference: "Sans DPGF",
-  plan_scope: "Sur l’affaire entière",
+  plan_scope: "Sur l'affaire entière",
   to_verify: "Mesure à vérifier",
   not_measured: "Non mesuré",
   incomplete: "Mesure partielle",

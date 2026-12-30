@@ -37,19 +37,19 @@ const posedAt = (gesture: unknown) => (handScaleDenominator(gesture as PlanTrace
 describe("a detail beside a verified main view", () => {
   const scale: VectorPageRecord["scale"] = {
     ...verified, status: "zoned", denominator: null, zones: [
-      { title: "Plan d’ensemble", bounds_pt: null, denominator: 50, status: "verified", cotes: [] },
+      { title: "Plan d'ensemble", bounds_pt: null, denominator: 50, status: "verified", cotes: [] },
       { title: "Détail B", bounds_pt: { x0: 650, y0: 50, x1: 980, y1: 450 }, denominator: 25, status: "no_dimension", cotes: [] },
     ],
   };
   const detail = trace(1, [at(700, 200), at(900, 200)]);
   const main = trace(2, [at(100, 200), at(300, 200)]);
-  const action = "Poser l’échelle de « Détail B »";
+  const action = "Poser l'échelle de « Détail B »";
 
   it("offers a dimension before tracing, without asking for it when a tool starts in the main view", async () => {
     mount(double({ pages: [page({ scale })] }).client);
     await openPanel();
     expect(await panel().findByRole("button", { name: action })).toBeEnabled();
-    expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Plan d’ensemble");
+    expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Plan d'ensemble");
     fireEvent.click(toolbar().getByRole("button", { name: "Tracer une longueur" }));
     expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point");
     fireEvent.click(panel().getByRole("button", { name: action }));
@@ -62,9 +62,9 @@ describe("a detail beside a verified main view", () => {
     tap(700, 200, "pen");
     tap(900, 200, "pen");
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
-    const name = "Poser l’échelle dans « Détail B »";
+    const name = "Poser l'échelle dans « Détail B »";
     expect(await within(card()).findByRole("button", { name })).toBeEnabled();
-    fireEvent.click(within(card()).getByRole("button", { name: "Quitter l’outil" }));
+    fireEvent.click(within(card()).getByRole("button", { name: "Quitter l'outil" }));
     fireEvent.click(within(card()).getByRole("button", { name }));
     expect(card()).toHaveTextContent("Détail B");
     expect(within(card()).queryByRole("button", { name })).toBeNull();
@@ -78,7 +78,7 @@ describe("a detail beside a verified main view", () => {
     await openPanel();
     expect(await panel().findByText("« Détail B » est sans échelle.")).toBeVisible();
     expect(panel().queryByRole("button", { name: /^Retenir/ })).toBeNull();
-    fireEvent.click(panel().getByRole("button", { name: "Poser l’échelle du tracé 1 dans « Détail B »" }));
+    fireEvent.click(panel().getByRole("button", { name: "Poser l'échelle du tracé 1 dans « Détail B »" }));
     tap(700, 380, "pen");
     tap(900, 380, "pen");
     await user.type(within(card()).getByLabelText("Longueur réelle de la cote"), "2{Enter}");
@@ -95,7 +95,7 @@ describe("a detail beside a verified main view", () => {
     mount(client);
     await openPanel();
     fireEvent.click(await panel().findByRole("button", { name: action }));
-    expect(panel().queryByRole("button", { name: /Poser l’échelle du tracé 2/ })).toBeNull();
+    expect(panel().queryByRole("button", { name: /Poser l'échelle du tracé 2/ })).toBeNull();
     for (const key of ["Backspace", "Escape"]) {
       tap(705, 380);
       fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key });
@@ -117,7 +117,7 @@ describe("a detail beside a verified main view", () => {
     mount(double({ pages: [page({ scale: reviewed, traces: [detail, main] })] }).client);
     await openPanel();
     expect(await panel().findByTestId("mesures-main-echelle")).toHaveTextContent("Zone 1");
-    expect(panel().queryByRole("button", { name: /Poser l’échelle/ })).toBeNull();
+    expect(panel().queryByRole("button", { name: /Poser l'échelle/ })).toBeNull();
     expect(panel().getByRole("table")).toHaveTextContent("hors du métré");
   });
 
@@ -136,7 +136,7 @@ describe("a detail beside a verified main view", () => {
     tap(300, 100);
     expect(card()).toHaveTextContent("3,53 m");
     expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Zone 1");
-    expect(panel().queryByRole("button", { name: /Poser l’échelle/ })).toBeNull();
+    expect(panel().queryByRole("button", { name: /Poser l'échelle/ })).toBeNull();
   });
 
   it("explains the missing scale but offers no change on a page already used by a sent poste", async () => {
@@ -144,7 +144,7 @@ describe("a detail beside a verified main view", () => {
     await openPanel();
     expect(await panel().findByText("« Détail B » est sans échelle.")).toBeVisible();
     expect(panel().getByTestId("mesures-main-echelle-figee")).toBeVisible();
-    expect(panel().queryByRole("button", { name: /Poser l’échelle|Reposer/ })).toBeNull();
+    expect(panel().queryByRole("button", { name: /Poser l'échelle|Reposer/ })).toBeNull();
   });
 });
 
@@ -181,7 +181,7 @@ describe("the title block's ratio in one gesture", () => {
     expect(card()).toHaveTextContent("Échelle 1/50 du cartouche posée : les tracés de cette page ont leur valeur.");
     expect(within(card()).queryByRole("button", { name: "Utiliser 1/50" })).not.toBeInTheDocument();
     await openPanel();
-    expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main · 1/50");
+    expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main - 1/50");
     expect(panel().getByText("3,53 m", { selector: "td" })).toBeInTheDocument();
   });
 
@@ -194,7 +194,7 @@ describe("the title block's ratio in one gesture", () => {
     tap(250, 100, "touch");
     tap(250, 100, "touch");
     await waitFor(() => expect(state.commands).toHaveLength(1));
-    await waitFor(() => expect(within(card()).getByTestId("mesures-main-avis")).toHaveTextContent("Parcours ajouté · Sans échelle"));
+    await waitFor(() => expect(within(card()).getByTestId("mesures-main-avis")).toHaveTextContent("Parcours ajouté - Sans échelle"));
     fireEvent.click(within(card()).getByRole("button", { name: "Utiliser 1/50" }));
     await waitFor(() => expect(state.commands).toHaveLength(2));
     expect(state.commands[1].gestures[0]).toMatchObject(cartoucheGesture);
@@ -204,7 +204,7 @@ describe("the title block's ratio in one gesture", () => {
     const { state, client } = double({ pages: [page({ scale: unchecked, traces: [trace(1, [at(100, 400), at(300, 400)])] })] });
     mount(client);
     fireEvent.click(await toolbar().findByRole("button", { name: "Tracer une longueur" }));
-    expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
+    expect(card()).toHaveTextContent("Cette page n'a pas d'échelle utilisable : posez-la d'abord sur une cote connue.");
     expect(card()).toHaveTextContent("Le cartouche indique 1/50, non vérifié par une cote.");
     expect(within(card()).getByRole("button", { name: "Tracer sans échelle" })).toBeInTheDocument();
     fireEvent.click(within(card()).getByRole("button", { name: "Utiliser 1/50" }));
@@ -221,7 +221,7 @@ describe("the title block's ratio in one gesture", () => {
     expect(await panel().findByText("Le cartouche indique 1/50, non vérifié par une cote.")).toBeInTheDocument();
     expect(panel().getByRole("button", { name: "Poser sur une cote" })).toBeInTheDocument();
     fireEvent.click(panel().getByRole("button", { name: "Utiliser 1/50" }));
-    await waitFor(() => expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main · 1/50"));
+    await waitFor(() => expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main - 1/50"));
     expect(state.commands[0].gestures[0]).toMatchObject(cartoucheGesture);
   });
 
@@ -236,7 +236,7 @@ describe("the title block's ratio in one gesture", () => {
     expect(await panel().findByText("Le cartouche indique 1/50, non vérifié par une cote.")).toBeInTheDocument();
     expect(panel().getByRole("button", { name: "Poser sur une cote" })).toBeInTheDocument();
     fireEvent.click(panel().getByRole("button", { name: "Utiliser 1/50" }));
-    await waitFor(() => expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main · 1/50"));
+    await waitFor(() => expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main - 1/50"));
     expect(state.commands[0].gestures[0]).toMatchObject(cartoucheGesture);
     expect(posedAt(state.commands[0].gestures[0])).toBeCloseTo(50, 9);
   });
@@ -259,7 +259,7 @@ describe("the title block's ratio in one gesture", () => {
       const { unmount } = mount(double({ pages: [page({ scale: null, traces: [trace(1, [at(100, 400), at(300, 400)])] })] }).client,
         { frame: frame({ printedLabels }) });
       await openPanel();
-      expect(await panel().findByRole("button", { name: "Poser l’échelle" })).toBeInTheDocument();
+      expect(await panel().findByRole("button", { name: "Poser l'échelle" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /^Utiliser/ })).not.toBeInTheDocument();
       unmount();
     }
@@ -287,7 +287,7 @@ describe("the title block's ratio in one gesture", () => {
     expect(state.commands).toHaveLength(1);
     fireEvent.click(panel().getByRole("button", { name: "Reposer" }));
     expect(card()).not.toHaveTextContent("Échelle 1/50 du cartouche posée");
-    expect(card()).toHaveTextContent("Pointez les deux extrémités d’une cote imprimée sur le plan.");
+    expect(card()).toHaveTextContent("Pointez les deux extrémités d'une cote imprimée sur le plan.");
   });
 
   it("goes on with no tool on a page turned before its answer", async () => {
@@ -348,12 +348,12 @@ describe("the real length of a dimension pointed, typed in the stroke card", () 
     // The panel is not needed, and stays closed; open, it says where the length is typed.
     expect(toolbar().getByRole("button", { name: "Mesures à la main" })).toHaveAttribute("aria-expanded", "false");
     await openPanel();
-    expect(panel().getByText("Saisissez sa longueur réelle dans la barre de l’outil.")).toBeInTheDocument();
+    expect(panel().getByText("Saisissez sa longueur réelle dans la barre de l'outil.")).toBeInTheDocument();
     expect(panel().queryByLabelText("Longueur réelle de la cote")).not.toBeInTheDocument();
 
     // A refusal is said where it was typed, nothing sent.
     await user.type(length, "90000{Enter}");
-    expect(await within(card()).findByRole("alert")).toHaveTextContent("L’échelle obtenue n’est pas plausible : vérifiez la longueur saisie et son unité.");
+    expect(await within(card()).findByRole("alert")).toHaveTextContent("L'échelle obtenue n'est pas plausible : vérifiez la longueur saisie et son unité.");
     expect(state.commands).toEqual([]);
 
     await user.clear(length);

@@ -16,13 +16,13 @@ it("regroupe le total seulement quand la même version est à la fois courante e
   };
   const view = render(<FinancialSummaryCard summary={summary} canEditMargin={false} />);
   expect(screen.getByText(/50,00\s*€/)).toBeVisible();
-  expect(screen.getByText("Total HT · V1")).toBeVisible();
+  expect(screen.getByText("Total HT - V1")).toBeVisible();
   expect(screen.getByText("Dernière acceptée")).toBeVisible();
   expect(screen.getByText("Indisponible")).toBeVisible();
   view.rerender(<FinancialSummaryCard canEditMargin={false} summary={{
     ...summary, versionsCount: 2, currentVersion: { ...accepted, id: "version-2", versionNumber: 2, status: "draft" },
   }} />);
-  expect(screen.getByText("Total HT · V2")).toBeVisible();
+  expect(screen.getByText("Total HT - V2")).toBeVisible();
   expect(screen.getByText("Dernière acceptée")).toBeVisible();
   expect(screen.getAllByText(/50,00\s*€/)).toHaveLength(2);
 });
@@ -54,7 +54,7 @@ it("shows no margin while purchase prices are missing, and says how many", () =>
   };
   const view = render(<FinancialSummaryCard summary={summary} canEditMargin missingPrices={3} />);
   expect(screen.queryByText(/27,4/)).toBeNull();
-  expect(screen.getByText(/3 prix d’achat manquants/)).toBeVisible();
+  expect(screen.getByText(/3 prix d'achat manquants/)).toBeVisible();
   // Nor its coefficient, which would read as a margin.
   expect(screen.queryByText(/1,300/)).toBeNull();
   expect(screen.getByRole("link", { name: "Modifier la marge" })).toBeVisible();

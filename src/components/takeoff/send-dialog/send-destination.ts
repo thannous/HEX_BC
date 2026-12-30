@@ -1,3 +1,4 @@
+import { clientText } from "@/lib/text/client-text";
 // What the send dialogs say of their destination, read from the label the server gives it (send-plan.ts): « V2 ·
 // brouillon », « V2 B — Lot plomberie · brouillon ». The outcome shows the version and its status apart; a button names
 // the version by its number and variant only, so that it stays short.
@@ -24,5 +25,5 @@ export function sendVersionOf(label: string | null | undefined): SendVersion | n
   if (!text) return null;
   const draft = text.endsWith(DRAFT_SUFFIX);
   const name = draft ? text.slice(0, -DRAFT_SUFFIX.length) : text;
-  return { name, short: name.split(" — ")[0] ?? name, status: draft ? "Brouillon" : null };
+  return { name: clientText(name), short: name.split(" — ")[0] ?? name, status: draft ? "Brouillon" : null };
 }

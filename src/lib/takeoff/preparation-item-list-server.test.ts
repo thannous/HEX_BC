@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
-vi.mock("@/lib/takeoff/launch-request-server", () => ({ isTakeoffLaunchActive: vi.fn() }));
 vi.mock("@/lib/takeoff/local-dispatcher", () => ({ isTakeoffPlanDispatchActive: vi.fn() }));
 vi.mock("@/lib/takeoff/item-list-server", () => ({ isItemListSealable: vi.fn(), loadAffaireItemList: vi.fn() }));
 vi.mock("@/lib/takeoff/plans", async (importOriginal) => ({
@@ -19,7 +18,6 @@ import { PDFDocument } from "pdf-lib";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { isItemListSealable, loadAffaireItemList } from "@/lib/takeoff/item-list-server";
-import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
@@ -71,7 +69,6 @@ beforeEach(() => {
   downloads = [];
   session = memberSession();
   vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: vi.fn().mockResolvedValue({ data: true, error: null }) } as never);
-  vi.mocked(isTakeoffLaunchActive).mockResolvedValue(true);
   vi.mocked(isTakeoffPlanDispatchActive).mockResolvedValue(true);
   vi.mocked(requireAffaireAccess).mockResolvedValue({ context: { supabase: session, tenantId: TENANT, userId: "member" } } as never);
   vi.mocked(loadAffaireItemList).mockResolvedValue({ projectId: PROJECT, canProposeFromPlans: false, canWrite: true, current: null,
@@ -93,7 +90,7 @@ describe("loadPreparationItemList", () => {
   });
 
   it("still reads the list of a request waiting on it once the order is off, under the member's access", async () => {
-    vi.mocked(isTakeoffLaunchActive).mockResolvedValue(false);
+    vi.mocked(isTakeoffPlanDispatchActive).mockResolvedValue(false);
     waitingRequests = [{ id: "request-1" }];
     expect(await loadPreparationItemList(PROJECT, PLANS)).toMatchObject({ ready: false, dpgf: { state: "choose" } });
     expect(requireAffaireAccess).toHaveBeenCalledWith(PROJECT, "read");
@@ -103,7 +100,7 @@ describe("loadPreparationItemList", () => {
   });
 
   it("refuses a member without access to the affaire before looking for a waiting request", async () => {
-    vi.mocked(isTakeoffLaunchActive).mockResolvedValue(false);
+    vi.mocked(isTakeoffPlanDispatchActive).mockResolvedValue(false);
     vi.mocked(requireAffaireAccess).mockRejectedValue(new Error("Accès refusé à cette affaire."));
     await expect(loadPreparationItemList(PROJECT, PLANS)).rejects.toThrow("Accès refusé à cette affaire.");
     expect(session.from).not.toHaveBeenCalled();

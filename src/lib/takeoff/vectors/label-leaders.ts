@@ -1,4 +1,4 @@
-import { isMeasuredNetwork, isNetworkClass, type GroupClass } from "@/lib/takeoff/vectors/classify";
+import { isMarked, isMeasuredNetwork, isNetworkClass, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isDarkColor as isDark, isGrey } from "@/lib/takeoff/vectors/colors";
 import { SegmentIndex, boxContains, distanceToSegment, orientation, orientationGap, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
@@ -45,7 +45,7 @@ export function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[]
       styles.push(path.group);
       segments.push(model.segments[id]);
     }
-    if (isMeasuredNetwork(classes[groupIndex]) || classes[groupIndex].candidates.length > 0
+    if (isMeasuredNetwork(classes[groupIndex]) || isMarked(classes[groupIndex]) || classes[groupIndex].candidates.length > 0
       || isNetworkClass(correspondences?.get(model.groups[groupIndex].id) ?? null) || !dark[path.group]) continue;
     for (let id = start; id < end; id += 1) {
       if (id + 1 < end) pathJoins.add(segments.length);

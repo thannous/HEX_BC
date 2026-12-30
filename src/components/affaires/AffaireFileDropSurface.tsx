@@ -129,7 +129,7 @@ export function AffaireFileDropSurface({
                   : "Déposez votre dossier d'appel d'offres ici"}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL} — {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} max par fichier
+              {AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL} - {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} max par fichier
             </p>
             {!compact ? (
               <p className="mt-2 text-xs font-medium text-primary">

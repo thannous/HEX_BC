@@ -20,14 +20,14 @@ import { TAKEOFF_TOOL_TABLE_FAILURE, type TakeoffToolPrefill, type TakeoffToolVi
 
 const VIEW_TIMEOUT = 15_000;
 export const TAKEOFF_REVIEW_NO_GAP = "Aucune quantité à retenir en écart à la DPGF à vérifier dans cette vue.";
-const NO_DETAIL = "Ouvrez la fiche d’un poste de la revue des écarts.";
+const NO_DETAIL = "Ouvrez la fiche d'un poste de la revue des écarts.";
 const LAST = "Aucun autre poste à vérifier dans cette liste.";
 const OUTSIDE = "Ouvrez le métré de cette affaire pour lancer la revue des écarts.";
-export const TAKEOFF_REVIEW_ITEM_CHANGED = "Le poste affiché a changé depuis la demande : rien n’a été ouvert.";
-export const TAKEOFF_REVIEW_CONFIRMING = "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord.";
+export const TAKEOFF_REVIEW_ITEM_CHANGED = "Le poste affiché a changé depuis la demande : rien n'a été ouvert.";
+export const TAKEOFF_REVIEW_CONFIRMING = "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d'abord.";
 // The server's own answers (page-tools.ts, takeoff-review-server.ts), for the same tool in the browser.
 const NO_DPGF_PROPOSAL = "Aucune quantité DPGF disponible à proposer sur ce poste sans mesure ni saisie.";
-const DPGF_NOT_OFFERED = "La saisie de ce poste n’est pas encore proposée par la fiche. La DPGF reste une proposition à vérifier.";
+const DPGF_NOT_OFFERED = "La saisie de ce poste n'est pas encore proposée par la fiche. La DPGF reste une proposition à vérifier.";
 
 type Navigation = { push(href: string, options: { scroll: boolean }): void; replace(href: string, options: { scroll: boolean }): void };
 type ShownDetail = Extract<TakeoffToolViews["detail"], { line: unknown }>;
@@ -102,7 +102,7 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
         return view?.query === query && shows(query) ? view : undefined;
       });
       if (!own()) return null;
-      if (!table) return settle("Le tableau des écarts ne s’est pas affiché à temps.");
+      if (!table) return settle("Le tableau des écarts ne s'est pas affiché à temps.");
       // The page refuses the gaps of more than 1 000 items: its own message asks for a section.
       if ("error" in table) return settle(isTakeoffApiError(table.error) ? table.error.message : TAKEOFF_TOOL_TABLE_FAILURE);
       if (modalDialogOpen() || !shows(query)) return settle(TAKEOFF_REVIEW_ITEM_CHANGED);
@@ -115,7 +115,7 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
         const view = store.read().detail;
         return view?.query === detailQuery && shows(detailQuery) ? view : undefined;
       });
-      return settle(opened ? null : "La fiche du premier poste ne s’est pas affichée à temps.");
+      return settle(opened ? null : "La fiche du premier poste ne s'est pas affichée à temps.");
     } catch (error) {
       return settle(isTakeoffApiError(error) ? error.message : TAKEOFF_TOOL_TABLE_FAILURE);
     } finally {
@@ -143,10 +143,10 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
     if (detail.line.itemId !== action.itemId) return TAKEOFF_REVIEW_ITEM_CHANGED;
     // A confirmation open (the detail's, or any other window of the page) or a decision being saved: nothing replaces it.
     if (detail.confirming || modalDialogOpen()) return TAKEOFF_REVIEW_CONFIRMING;
-    if (!detail.canDecide) return "Un opérateur du métré de l’affaire peut décider de ce poste.";
+    if (!detail.canDecide) return "Un opérateur du métré de l'affaire peut décider de ce poste.";
     const label = gestureLabel(detail, action.gesture);
     if (!detail.offered.includes(action.gesture) || !detail.actions.prepare(action.gesture, action.prefill)) {
-      return `« ${label} » ne s’applique pas à ce poste.`;
+      return `« ${label} » ne s'applique pas à ce poste.`;
     }
     return null;
   }
@@ -223,7 +223,7 @@ export function takeoffReviewWebMcpTools(controller: TakeoffReviewController): W
           return typeof shown !== "string" && shown.line.itemId !== from ? shown : undefined;
         }, AbortSignal.any([signal, AbortSignal.timeout(VIEW_TIMEOUT)]));
         if (signal.aborted) return { erreur: "La consultation a été interrompue." };
-        return moved ? itemFacts(moved) : { erreur: "Le poste suivant ne s’est pas affiché à temps." };
+        return moved ? itemFacts(moved) : { erreur: "Le poste suivant ne s'est pas affiché à temps." };
       },
     },
     {
@@ -247,7 +247,7 @@ export function takeoffReviewWebMcpTools(controller: TakeoffReviewController): W
           : { ...action, prefill: { ...(dpgf ? { dpgf } : { quantity }), fromAgent: true } };
         const refusal = controller.prepare(request);
         if (refusal) return { erreur: refusal };
-        const opened = `La confirmation « ${gestureLabel(shown, action.gesture)} » est ouverte à l’écran`;
+        const opened = `La confirmation « ${gestureLabel(shown, action.gesture)} » est ouverte à l'écran`;
         if (shown.retention && action.gesture === "accept_measured") {
           return { ...offeredDecisions(shown), enregistre: false, message: opened + ". Vérifiez le plan et les contrôles demandés avant de confirmer." };
         }
@@ -265,7 +265,7 @@ export function takeoffReviewWebMcpTools(controller: TakeoffReviewController): W
         // As the server's tool, on the item shown when the tool is called.
         const shown = controller.shownDetail();
         if (typeof shown === "string") return { erreur: shown };
-        if (!shown.canDecide) return { erreur: "Un opérateur du métré de l’affaire peut préparer cette saisie." };
+        if (!shown.canDecide) return { erreur: "Un opérateur du métré de l'affaire peut préparer cette saisie." };
         const proposal = itemDpgfProposal(shown.line);
         if (!proposal) return { erreur: NO_DPGF_PROPOSAL };
         const facts = { source: "DPGF", quantite: proposal.quantity, unite: proposal.unit, reference: proposal.reference };
@@ -275,7 +275,7 @@ export function takeoffReviewWebMcpTools(controller: TakeoffReviewController): W
           prefill: { dpgf: proposal, fromAgent: true } });
         // The facts stay given, as the server's tool gives them: the page only refused to open its confirmation.
         if (refusal) return { ...facts, erreur: refusal };
-        return { ...facts, message: "La confirmation « Saisir une quantité » est ouverte à l’écran avec la source DPGF : le métreur vérifie et confirme lui-même." };
+        return { ...facts, message: "La confirmation « Saisir une quantité » est ouverte à l'écran avec la source DPGF : le métreur vérifie et confirme lui-même." };
       },
     },
   ];

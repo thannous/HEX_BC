@@ -67,14 +67,14 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
       setNotice(refusal);
       return refusal;
     };
-    if (pending) return refuse("Un enregistrement est en cours : rien n’a été ajouté.");
-    if (confirmDelete) return refuse("La suppression du gabarit attend votre décision : rien n’a été ajouté.");
+    if (pending) return refuse("Un enregistrement est en cours : rien n'a été ajouté.");
+    if (confirmDelete) return refuse("La suppression du gabarit attend votre décision : rien n'a été ajouté.");
     const result = prepareItemTemplateLines(latest.current, postes, () => crypto.randomUUID());
     if ("refusal" in result) return refuse(result.refusal);
     latest.current = result.definition;
     setDefinition(result.definition);
     setPrepared(current => new Set([...current, ...result.added]));
-    setNotice(`${result.added.length} poste${result.added.length > 1 ? "s" : ""} préparé${result.added.length > 1 ? "s" : ""} par l’assistant : vérifiez-les, puis enregistrez votre gabarit.`);
+    setNotice(`${result.added.length} poste${result.added.length > 1 ? "s" : ""} préparé${result.added.length > 1 ? "s" : ""} par l'assistant : vérifiez-les, puis enregistrez votre gabarit.`);
     return null;
   }
   const agentPrepare = useRef(prepareLines);
@@ -119,7 +119,7 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
         }
         router.replace(path);
       } catch {
-        setError("Impossible de joindre le serveur. Rechargez vos gabarits pour vérifier l’enregistrement.");
+        setError("Impossible de joindre le serveur. Rechargez vos gabarits pour vérifier l'enregistrement.");
       }
     });
   }

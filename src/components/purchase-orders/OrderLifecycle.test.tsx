@@ -280,7 +280,7 @@ describe("OrderLifecycle — confirmation, review cases", () => {
     await user.upload(input, new File(["%PDF-1.7"], "ar.pdf", { type: "application/pdf" }));
     await user.click(within(dialog).getByRole("button", { name: "Confirmer la commande" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "La confirmation du fournisseur n’a pas pu être jointe : envoyez un PDF ou une image PNG, JPEG ou WebP de 10 Mo au plus.");
+      "La confirmation du fournisseur n'a pas pu être jointe : envoyez un PDF ou une image PNG, JPEG ou WebP de 10 Mo au plus.");
     expect(within(dialog).getByRole("alert")).not.toHaveTextContent("mime type");
   });
 
@@ -290,10 +290,10 @@ describe("OrderLifecycle — confirmation, review cases", () => {
     const price = within(dialog).getByLabelText("Prix réel HT, ligne 1");
     await user.clear(price);
     await user.type(price, "99999999999");
-    expect(within(dialog).getByTestId(`confirmation-line-total-${ELBOWS}`)).toHaveTextContent("—");
+    expect(within(dialog).getByTestId(`confirmation-line-total-${ELBOWS}`)).toHaveTextContent("-");
     await user.selectOptions(within(dialog).getByLabelText("Preuve de commande"), JOINED);
     await user.click(within(dialog).getByRole("button", { name: "Confirmer la commande" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Ligne 1 : le montant dépasse la capacité d’une commande.");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Ligne 1 : le montant dépasse la capacité d'une commande.");
     expect(calls).toEqual([]);
   });
 
@@ -351,7 +351,7 @@ describe("OrderLifecycle — status and reception", () => {
     const sends = [{ id: "s1", status: "sent" as const, recipient: "commandes@fournisseur.test", subject: "Bon", redirected: true,
       requested_by_name: null, requested_at: "2026-11-14T09:30:00.000Z", settled_at: "2026-11-14T09:30:00.000Z" }];
     render(<OrderLifecycle {...props({ status: "sent", sendHistory: <OrderSendHistory sends={sends} /> })} />);
-    const said = screen.getByText(/^Envoi de test le .* commandes@fournisseur\.test n’a rien reçu$/);
+    const said = screen.getByText(/^Envoi de test le .* commandes@fournisseur\.test n'a rien reçu$/);
     expect(said).toBeVisible();
     expect(said).toHaveClass("text-warning");
     expect(screen.getByRole("button", { name: "Remettre en brouillon" })).toBeEnabled();
@@ -389,7 +389,7 @@ describe("OrderLifecycle — status and reception", () => {
 
     updatedRow.mockReturnValueOnce(null);
     await user.click(action);
-    expect(await panel.findByRole("alert")).toHaveTextContent("Le bon n’a pas été modifié");
+    expect(await panel.findByRole("alert")).toHaveTextContent("Le bon n'a pas été modifié");
     expect(updatedRow).toHaveBeenCalledWith("id", ORDER);
     expect(refresh).not.toHaveBeenCalled();
     expect(action).toBeEnabled();
@@ -487,7 +487,7 @@ describe("OrderLifecycle — status and reception", () => {
     expect(screen.queryByLabelText("Statut de la commande")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirmer la commande…" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enregistrer la réception…" })).toBeEnabled();
-    expect(screen.getByText("Commandée le 12/11/2026 · référence du fournisseur AR-4471 · preuve : AR Alpha")).toBeInTheDocument();
+    expect(screen.getByText("Commandée le 12/11/2026 - référence du fournisseur AR-4471 - preuve : AR Alpha")).toBeInTheDocument();
   });
 
   it("records the reception of the whole order, today by default, with its note", async () => {
@@ -516,7 +516,7 @@ describe("OrderLifecycle — status and reception", () => {
     await user.click(screen.getByRole("button", { name: "Enregistrer la réception…" }));
     const dialog = await screen.findByRole("dialog", { name: "Réception de C-2611-007" });
     await user.click(within(dialog).getByRole("button", { name: "Enregistrer la réception" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("La réception se date entre le jour de la commande et aujourd’hui.");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("La réception se date entre le jour de la commande et aujourd'hui.");
     expect(refresh).not.toHaveBeenCalled();
   });
 
@@ -526,7 +526,7 @@ describe("OrderLifecycle — status and reception", () => {
       confirmation: { documentId: JOINED, documentName: "AR Alpha", supplierReference: null },
       reception: { receivedOn: "2026-11-13", note: "Reliquat : 500 vis à suivre" },
     })} />);
-    expect(screen.getByText("Reçue le 13/11/2026 · reste à venir : Reliquat : 500 vis à suivre")).toBeInTheDocument();
+    expect(screen.getByText("Reçue le 13/11/2026 - reste à venir : Reliquat : 500 vis à suivre")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Enregistrer la réception/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Statut de la commande")).not.toBeInTheDocument();
   });

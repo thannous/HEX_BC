@@ -173,7 +173,7 @@ export async function readAssistantTakeoffDecision(
   const citation = output !== "voice" && attestedPage !== null && fileId && proof
     ? documents.recordPlanProof({ jobId: contribution.job_id, fileId, page: attestedPage, name: proof.plan.name })
     : null;
-  let cause = "Le report s’appuie sur la mesure confirmée.";
+  let cause = "Le report s'appuie sur la mesure confirmée.";
   if (contribution.kind === "entered") {
     const entry = currentLine?.entry;
     const cameFromDpgf = entry?.revision === contribution.entry_revision && entry?.category === "dpgf_cctp"
@@ -181,7 +181,7 @@ export async function readAssistantTakeoffDecision(
     cause = cameFromDpgf ? "Le report reprend une quantité confirmée dont l’origine indiquée est la DPGF."
       : "Le report a repris une quantité saisie par le métreur.";
   }
-  if (contribution.kind === "verified_count") cause = "Le report s’appuie sur les repères vérifiés et confirmés.";
+  if (contribution.kind === "verified_count") cause = "Le report s'appuie sur les repères vérifiés et confirmés.";
   if (quantities && quantities.reference === quantities.retained && quantities.reference > quantities.measured) {
     cause = "La référence DPGF a été retenue lors du report.";
   }

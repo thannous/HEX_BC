@@ -22,7 +22,6 @@ vi.mock("@/lib/auth/user-context", () => ({
 vi.mock("@/hooks/useFeatureFlag", () => ({ useFeatureFlag: () => ({ enabled: false, value: null }) }));
 vi.mock("@/lib/takeoff/page-contributions-client", () => ({
   fetchTakeoffJobPageContributions: vi.fn(() => new Promise(() => undefined)),
-  fetchLaunchPageContributions: vi.fn(() => new Promise(() => undefined)),
 }));
 vi.mock("@/lib/takeoff/client", async (importActual) => ({
   ...await importActual<typeof import("@/lib/takeoff/client")>(),
@@ -110,7 +109,7 @@ it("refreshes the open plan after a decision in the analysis panel, not after a 
   expect(fetchTakeoffReview).toHaveBeenCalledOnce();
   act(() => notifyControlUpdated(JOB_ID));
   expect(await screen.findByRole("button", { name: "Exclure Ballon ECS" })).toBeVisible();
-  expect(screen.getByText(/· Vérifié/)).toBeVisible();
+  expect(screen.getByText(/- Vérifié/)).toBeVisible();
 });
 
 it("does not keep a failed summary when the same review is reused without a destination", async () => {
@@ -285,13 +284,13 @@ describe("TakeoffReviewPage, refreshing the DPGF comparison (TI-721)", () => {
   it.each([
     ["RENDU_CLASSEMENT_PARTIEL", "Plan fictif.pdf, page 1 — Rendu partiel du classement (annotations du PDF omises). Vérifiez les groupes sur le plan original."],
     ["PAGE_VECTEUR_REFUSEE", "Plan fictif.pdf — La page 1 ne peut pas être lue en entier : une partie du dessin est coupée ou abîmée dans le fichier."],
-    ["PAGE_VECTEUR_NON_LUE", "Plan fictif.pdf — Les tracés ne sont pas mesurés sur la page 61 : une analyse en mesure 60 pages au plus. Relancez l’analyse sur cette page ou mesurez à la main."],
+    ["PAGE_VECTEUR_NON_LUE", "Plan fictif.pdf — Les tracés ne sont pas mesurés sur la page 61 : une analyse en mesure 60 pages au plus. Relancez l'analyse sur cette page ou mesurez à la main."],
   ])("shows on the review page the warning of a page read or drawn in part (%s)", async (code, message) => {
     vi.mocked(fetchTakeoffReview).mockResolvedValue({ ...JOB, result: { ...JOB.result!,
       warnings: [{ code, severity: "warning", message }] } });
     vi.mocked(fetchAllTakeoffDpgfComparison).mockResolvedValue(comparison("Mur"));
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
-    expect(await screen.findByText(message)).toBeVisible();
+    expect(await screen.findByText(message.replace(" — ", " - "))).toBeVisible();
   });
 
   it("shows the read asked for last, even when an earlier read answers after it", async () => {
@@ -360,7 +359,7 @@ describe("TakeoffReviewPage, the plans of the request", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de charger les lignes.");
     expect(screen.getByRole("navigation", { name: "Plans de cette analyse" })).toHaveTextContent("Plan 1 sur 3 de cette analyse");
-    expect(screen.getByRole("link", { name: "Métrés de l’affaire" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Métrés de l'affaire" })).toBeVisible();
   });
 });
 

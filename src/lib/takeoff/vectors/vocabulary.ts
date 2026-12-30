@@ -1,5 +1,6 @@
 import { aliasPattern, MATERIALS, PIPE_NETWORKS, withoutCurrency, type AirNetworkCode, type KeyInfo, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { stripAccents } from "@/lib/text/fold";
+import { pipeStatus, SAYS_NOTHING, saysStatus, withoutAnyStatus, withoutStatus } from "@/lib/takeoff/vectors/pipe-status";
 
 // Classes and generic keywords of the vector reading (TI-662 step 3). Only
 // trade codes found in any French plumbing or HVAC drawing are written here,
@@ -67,7 +68,8 @@ export function isNetworkToken(token: string) {
 /** Segments of a layer name (TI-662: « _ », spaces, « - », « / »). */
 export function layerSegments(name: string) {
   // A level (R+1, R-1, RDC, SS2) is no segment: its « R » would read as a return.
-  return name.replace(/(?:^|(?<=[_\s/]))(?:R[+-]\d{1,2}|RDC|SS\d{1,2})(?=$|[_\s/-])/gi, " ")
+  // Nor is the « à » of « à neuf », which would read as a supply.
+  return name.replace(/(?:^|(?<=[_\s/]))(?:R[+-]\d{1,2}|RDC|SS\d{1,2})(?=$|[_\s/-])|(?<=[_\s/-])[AÀ](?= +NEU(?:F|VE)S?(?:$|[_\s/-]))/gi, " ")
     .split(/[_\s\-/]+/).map(normalizeToken).filter((segment) => segment.length > 0);
 }
 
@@ -104,7 +106,8 @@ export function classOfLayerName(name: string): VectorClass | null {
   const network = networkOfSegments(segments.filter((segment) => !HEATING_CODES.has(segment)));
   if (network) return network;
   if (others.size === 0) {
-    const named = airNetworkOfLayerSegments(segments) ?? (noPipe ? null : networkOfSegments(segments)) ?? networkOfLayerWords(name);
+    const air = airNetworkOfLayerSegments(segments);
+    const named = air === "unsure" ? null : air ?? (noPipe ? null : networkOfSegments(segments)) ?? networkOfLayerWords(name);
     if (named) return named;
   }
   return OTHER_PRIORITY.find((candidate) => others.has(candidate)) ?? null;
@@ -118,22 +121,54 @@ const AIR_NETWORK_TOKENS: Readonly<Record<string, AirNetworkCode>> = {
 };
 // On a layer, the codes of three letters or more name an air duct on their own (« VMC », « M_AEX »); the shorter ones
 // (« AS », « AN », « AR », « AX ») and the words of a duct's use only beside a word of the air trade (« CVC_GAINE_AS »,
-// « GAINES_SOUFFLAGE »): « AS » or « REPRISE » alone may mean anything.
+// « GAINES_SOUFFLAGE »): « AS » or « REPRISE » alone may mean anything. « CVC » is the trade of the heating too: beside a
+// word of pipes it says nothing of air (« CVC_CHAUFFAGE_REPRISE » is a heating pipe reworked).
 const AIR_LAYER_CODES = new Set(["AREJ", "ARJ", "AEX", "VMC", "EXD"]);
 const AIR_LAYER_WORDS: Readonly<Record<string, AirNetworkCode>> = {
-  SOUFFLAGE: "AS", SOUFFLE: "AS", REPRISE: "AR", REPRIS: "AR", EXTRACTION: "AEX", EXTRAIT: "AEX", REJET: "AREJ", REJETE: "AREJ", NEUF: "AN",
+  SOUFFLAGE: "AS", SOUFFLE: "AS", REPRISE: "AR", REPRIS: "AR", EXTRACTION: "AEX", EXTRAIT: "AEX", REJET: "AREJ", REJETE: "AREJ",
 };
-const AIR_TRADE_WORDS = new Set(["GAINE", "GAINES", "AIR", "AERAULIQUE", "AERAULIQUES", "VENT", "VENTIL", "VENTILATION", "CVC"]);
+/** Those a plumber says of a pipe as well: what is reworked, where a drain goes, a part of a plan. */
+const AIR_OR_PIPE_WORDS = new Set(["REPRISE", "REPRIS", "REJET", "REJETE", "EXTRAIT"]);
+const AIR_ONLY_WORDS = new Set(["GAINE", "GAINES", "AIR", "AERAULIQUE", "AERAULIQUES", "VENT", "VENTIL", "VENTILATION"]);
+const AIR_TRADE_WORDS = new Set([...AIR_ONLY_WORDS, "CVC"]);
+/** What only sounds like air: compressed air has pipes, and a shaft holds them (the « ventilation primaire » is a network, FULL_NAMES). */
+const NO_AIR = /\bAIR COMPRIME\b|\bGAINES? (?:TECH\w*|PALIERES?|MONTANTES?|DE SERVICE)\b/g;
+/** The trades whose layers hold pipes and no air; and what is a pipe, or only runs in one, besides the networks: steel, a « collecteur » or a « départ » may be a duct's. */
+const PLUMBING_TOKENS = new Set(["PLB", "PLO", "CVP", "VRD", "PLOMBERIE"]);
+const PIPED = /\b(?:EAUX?|TUYAU\w*|TUBES?|CANALISATIONS?|HYDRAULIQUES?|FRIGO\w*|AIR COMPRIME|CUIVRE|MULTICOUCHE|RADIATEURS?|PLANCHERS? CHAUFFANTS?)\b/;
 
-/** The air network a layer's segments name (AIR_LAYER_CODES, or a code or word beside AIR_TRADE_WORDS), or null (none or two). */
-function airNetworkOfLayerSegments(segments: readonly string[]): AirNetworkCode | null {
-  const trade = segments.some((segment) => AIR_TRADE_WORDS.has(segment));
-  const found = new Set<AirNetworkCode>();
+/** What a layer's words say of pipes beside a word of air: « fluid » when they name one, « trade » when they only name the plumber's. */
+function pipesNamed(segments: readonly string[]): "fluid" | "trade" | null {
+  const words = segments.join(" ");
+  if (PIPED.test(words) || isHeatingLayer(segments) || networksNamedAnywhere(words).length > 0) return "fluid";
+  return segments.some((segment) => PLUMBING_TOKENS.has(segment)) ? "trade" : null;
+}
+
+/**
+ * The air network a layer's segments name (AIR_LAYER_CODES, or a code or word beside AIR_TRADE_WORDS), or null (none, two, or
+ * words said of its pipes). « Neuf » is fresh air after « air », or alone beside a duct; elsewhere it is new work (« CVC_NEUF »,
+ * « CVC_SOUFFLAGE_NEUF »). « unsure »: the heating beside a word of air that no duct bears out (« CVC_CHAUFFAGE_SOUFFLAGE »)
+ * names neither, nor does another network beside a duct's code (« CONDENSATS VMC »).
+ */
+function airNetworkOfLayerSegments(segments: readonly string[]): AirNetworkCode | "unsure" | null {
+  const words = segments.join(" "), pipes = pipesNamed(segments), named = networksNamedInFull(words);
+  const air = words.replace(FULL_NAMES, " ").replace(NO_AIR, " ").split(" ").some((word) => AIR_ONLY_WORDS.has(word));
+  const said = (word: string) => air || (segments.includes("CVC") && pipes !== "fluid" && !(pipes === "trade" && AIR_OR_PIPE_WORDS.has(word)));
+  const found = new Set<AirNetworkCode>(/\bAIR NEUF\b/.test(words) ? ["AN"] : []);
   for (const segment of segments) {
-    if (AIR_LAYER_CODES.has(segment) || (trade && AIR_NETWORK_TOKENS[segment])) found.add(AIR_NETWORK_TOKENS[segment]);
-    else if (trade && AIR_LAYER_WORDS[segment]) found.add(AIR_LAYER_WORDS[segment]);
+    if (AIR_LAYER_CODES.has(segment) || (AIR_NETWORK_TOKENS[segment] && said(segment))) found.add(AIR_NETWORK_TOKENS[segment]);
+    else if (AIR_LAYER_WORDS[segment] && said(segment)) found.add(AIR_LAYER_WORDS[segment]);
   }
-  return found.size === 1 ? [...found][0] : null;
+  if (found.size > 0) return named.some((network) => network !== "HW") ? "unsure" : found.size === 1 ? [...found][0] : null;
+  if (air && pipes === null && segments.includes("NEUF")) return "AN";
+  const heated = isHeatingLayer(segments) || networksNamedAnywhere(words).includes("HW"), both = segments.includes("CVC");
+  return heated && segments.some((segment) => (AIR_LAYER_WORDS[segment] && !AIR_OR_PIPE_WORDS.has(segment)) || (both && (AIR_LAYER_WORDS[segment] || AIR_NETWORK_TOKENS[segment]))) ? "unsure" : null;
+}
+
+/** Whether the words of air on a layer (its own name) may be said of its pipes: it is a duct's for nobody but a member. */
+export function airMayBePipes(own: string) {
+  const pipes = pipesNamed(layerSegments(own));
+  return pipes === "fluid" || (pipes === "trade" && !/\b(?:SOUFFL\w*|EXTRACTION|VMC|AIR(?! COMPR))\b/.test(own));
 }
 
 // Joinery and openings (doors, windows): no class of their own (the persisted
@@ -157,6 +192,39 @@ export function nonNetworkLayerKind(name: string): "frame" | "architecture" | nu
   if (segments.some((segment) => FRAME_LAYER_TOKENS.has(segment))) return "frame";
   if (segments.some((segment) => ARCHITECTURE_LAYER_TOKENS.has(segment)) || isOpeningLayerName(name)) return "architecture";
   return null;
+}
+
+/** What else names a layer without any pipe, on its own: title, openings, furniture, walls, structure and its spans, dimensions, electricity, air ducts. */
+const NO_PIPE_LAYER_TOKENS = new Set(["TITRE", "TITRES", "TITLE", "TTLB", "LOGO", "LOGOS", "FOLIO", "FOLIOS",
+  "VITRAGE", "VITRAGES", "HUISSERIE", "HUISSERIES", "GLAZ", "GLAZING", "MEUBLE", "MEUBLES", "AGENCEMENT", "FURN", "VOILE", "VOILES", "DOUBLAGE", "DOUBLAGES",
+  "PORTEE", "PORTEES", "SPAN", "SPANS", "POTEAU", "POTEAUX", "POUTRE", "POUTRES", "COLS", "BEAM", "BEAMS", "ESCALIER", "ESCALIERS", "STAIR", "STAIRS", "STRS", "HRAL",
+  "TRAME", "TRAMES", "GRID", "GRIDS", "DIMS",
+  "ELEC", "ELECTRICITE", "ELECTRIQUE", "ELECTRIQUES", "ELECTRICAL", "CFO", "CFA", "LUMINAIRE", "LUMINAIRES", "ECLAIRAGE", "LIGHTING", "LITE", "SSI", "VDI",
+  "GAINE", "GAINES", "DUCT", "DUCTS", "SOUFFLAGE", "DESENFUMAGE", "DIFFUSEUR", "DIFFUSEURS"]);
+/** An air unit's box; a word beside it may be the water circuit that feeds it (« CIRCUIT CTA »). */
+const AIR_UNIT_TOKENS = new Set(["CTA", "UTA", "AHU", "CAISSON", "CAISSONS"]);
+/** The trades that hold pipes and other works alike: they say nothing of the layer. */
+const TRADE_TOKENS = new Set(["CVC", "CVP", "PLB", "PLO", "VRD", "HVAC", "CLI", "CLIM", "CLIMATISATION"]);
+/** Those whose « reprise » or « rejet » is of air; it may be a pipe's in PLUMBING_TOKENS. */
+const AIR_SIDE_TOKENS = new Set(["CLI", "CLIM", "CLIMATISATION", "HVAC"]);
+/** What speaks of a pipe beside a wall, a post or a duct, in French or in English, and is no word of PIPE_WORDS; and the shafts, where pipes run too. */
+const MAY_HOLD_PIPE = /\b(?:DEPARTS?|CHAUFFANTE?S?|INCENDIE|SPRINKL\w*|EVACS?|VIDANGES?|SURVERSES?|TROP PLEIN|ARROSAGE|NOURRICES?|FOURREAUX?|MONTEES?|GAINES? (?:TECH\w*|PALIERES?|MONTANTES?|DE SERVICE)|PIPEWORK|PIPING|HEATING|WATER|DRAIN\w*|WASTE|RISERS?|STACKS?|SVP)\b/;
+
+/**
+ * Whether a layer's own name (ownLayer) is enough to say that no pipe is drawn on it, as French and English offices write
+ * it: a pen of such a layer is not worth asking a paid reader about (sheet-look). A word that can speak of a pipe or of a
+ * shaft keeps the layer asked, and « neuf » says nothing: it is said of a pipe to lay as of fresh air. It classes nothing:
+ * the member is asked as before.
+ */
+export function layerHoldsNoPipe(name: string): boolean {
+  const own = ownLayer(name), words = layerSegments(own), named = classOfLayerName(own);
+  const mayHoldPipe = (word: string) => !TRADE_TOKENS.has(word) && AIR_NETWORK_TOKENS[word] === undefined && !NO_PIPE_LAYER_TOKENS.has(word) && ofPipe(word);
+  if (MAY_HOLD_PIPE.test(own) || pipesNamed(words) === "fluid" || words.some(mayHoldPipe) || (named !== null && Object.hasOwn(PIPE_NETWORKS, named))) return false;
+  // A plumber's « gaine » is a shaft or a sleeve as often as a duct.
+  if (words.some((word) => PLUMBING_TOKENS.has(word)) && words.some((word) => /^(?:GAINE|DUCT)S?$/.test(word))) return false;
+  const air = words.some((word) => AIR_TRADE_WORDS.has(word) || AIR_SIDE_TOKENS.has(word)) && !airMayBePipes(own);
+  return nonNetworkLayerKind(own) !== null || (named !== null && named !== "fond") || words.some((word) => NO_PIPE_LAYER_TOKENS.has(word) || (air && AIR_LAYER_WORDS[word] !== undefined))
+    || (words.some((word) => AIR_UNIT_TOKENS.has(word)) && words.every((word) => AIR_UNIT_TOKENS.has(word) || TRADE_TOKENS.has(word) || AIR_TRADE_WORDS.has(word) || /^\d+$/.test(word)));
 }
 
 // Air-duct codes of a French ventilation legend (TI-704): fresh, supply, return, rejected and extract air, smoke
@@ -300,6 +368,7 @@ const HEATING_CODES = new Set(["CHF", "CHAUF", "CHAUFF"]);
 /** Heating beside its trade on a layer (« CVC_CH_DEPART »): « CH » elsewhere is a room (« chambre ») or a drop (« chute »). */
 const HEATING_LAYER_CODES = new Set(["CH", ...HEATING_CODES]);
 const HEATING_TRADES = new Set(["CVC", "CVCD", "CVP"]);
+const isHeatingLayer = (segments: readonly string[]) => segments.some((segment) => HEATING_TRADES.has(segment)) && segments.some((segment) => HEATING_LAYER_CODES.has(segment));
 // A work that is no pipe, whose own size a pipe's label prints (« fourreau Ø 63 »), or whose strokes a layer holds:
 const OTHER_WORK = String.raw`\b(?:FOURREAU|GAINE|CAROTTAGE|PERCEMENT|RESERVATION|TREMIE|TRAVERSEE|REGARD|CHAMBRE|TAMPON|SIPHON|AVALOIR|CANIVEAU|GRILLE|CUVE|FOSSE|BALLON|POMPE|COMPTEUR|CLAPET|ROBINET|DISCONNECTEUR|MANCHON|COUDE|REDUCTION|BRIDE)[SX]?\b`;
 /**
@@ -311,12 +380,12 @@ const LAYER_APPARATUS = new RegExp(String.raw`${OTHER_WORK}|\b(?:EQUIP\w*|APPARE
   + String.raw`|SYMB\w*|LEGENDES?|HACHURES?|ANNO\w*|ETIQ\w*|FLECHES?|TXTS?|REPERES?|LEADERS?|RAPPELS?|CARTOUCHES?|CADRES?|AXES?|COUPES?|DETAILS?|PLANS?|PORTES?|FENETRES?)\b`);
 
 /** Whether the words of a layer say that it draws no pipe to lay: apparatus, works or marks, or pipes there already. */
-const drawsNoPipe = (words: string) => LAYER_APPARATUS.test(words.replace(FULL_NAMES, " ")) || NOT_TO_LAY.test(words);
+const drawsNoPipe = (words: string) => LAYER_APPARATUS.test(words.replace(FULL_NAMES, " ")) || saysStatus(words);
 
 /** The network a layer names in words (« PLB_EAU FROIDE étage »), or null: two networks, apparatus or a pipe not to lay. */
 function networkOfLayerWords(name: string): NetworkCode | null {
   const segments = layerSegments(name);
-  const heating = segments.some((segment) => HEATING_TRADES.has(segment)) && segments.some((segment) => HEATING_LAYER_CODES.has(segment));
+  const heating = isHeatingLayer(segments);
   const words = nameWords(segments.join(" ")).join(" ");
   const found = new Set(networksNamedInFull(words));
   if (heating) found.add("HW");
@@ -336,14 +405,77 @@ const OTHER_FLUID = /\b(?:EAUX?|FROIDE|CHAUDE|MITIGEE|ADOUCIE|USEES?|VANNES?|GRA
 /** On a layer, the pumped or greasy part of a drain too. Heating has its own loops. */
 const LAYER_FLUID = new RegExp(String.raw`${OTHER_FLUID.source}|\b(?:REFOUL\w*|RELEV\w*|GRAISSES?)\b`);
 const HEATING_LAYER_FLUID = new RegExp(LAYER_FLUID.source.replace(String.raw`BOUCL\w+|`, ""));
-// A pipe that is there already, or goes away:
-const NOT_TO_LAY = /\b(?:EXIST(?:ANTE?S?)?|DEPOS\w+|CONSERV\w+|MAINTENUE?S?|SUPPRIM\w+|ABANDONN\w+|DESAFFECTE\w*|DEMOL\w+|HORS (?:LOT|SERVICE|PROJET|MARCHE))\b/;
-/** The same said beside the pipe only, in words too short or too wide for the name of a layer (« ex. », « NC », « par autre lot »). */
+/** What says beside the pipe only that nobody lays it (pipe-status.ts has the words said anywhere): too short or too wide for the name of a layer (« ex. », « NC », « par autre lot »). */
 const NOT_TO_LAY_BESIDE = /\b(?:EX|NC|NON COMPRIS\w*|DEJA POSEE?S?|A REPRENDRE|AUTRES? LOTS?|LOT VRD)\b/;
 /** Whether the label of a pipe says it is there already, goes away or is another's work. */
 export function saysNotToLay(label: string) {
   const words = normalizeToken(label);
-  return NOT_TO_LAY.test(words) || NOT_TO_LAY_BESIDE.test(words);
+  return saysStatus(words) || NOT_TO_LAY_BESIDE.test(words);
+}
+/** Words that can only speak of a pipe, in the singular, besides the codes, the full names (FULL_NAMES), the materials and what carries the fluid. */
+const PIPE_WORDS = new Set(["RES", "PLB", "PLO", "CVC", "CVP", "VRD", "PIPE", "TUBE", "TUYAU", "TUYAUX", "CONDUITE", "COLONNE", "CHUTE", "DESCENTE", "GRAVITAIRE", "PRESSION", "PRINCIPAL", "PRINCIPALE", "PRINCIPAUX",
+  "SOUFFLAGE", "EXTRACTION", "ALIM", "ALLER", "RETOUR", "BOUCLAGE", "EAU", "EAUX", "FROIDE", "CHAUDE", "POTABLE", "ADOUCIE", "USEE", "PLUVIALE", "GLACEE", "ENTERRE", "ENTERREE", "ENCASTRE", "ENCASTREE",
+  "APPARENT", "APPARENTE"]);
+const ofPipe = (word: string) => NETWORK_TOKENS[word] !== undefined || AIR_NETWORK_TOKENS[word] !== undefined || MATERIAL_WORD.test(word) || NAME_CARRIERS.has(word) || PIPE_WORDS.has(word) || PIPE_WORDS.has(word.replace(/S$/, ""));
+/** « H.L. », « H.S. ». */
+const DOTTED = /\bH[. ]([LS])\b/gi;
+/** « Alimentation EF du réseau existant »: the network that supplies the pipe is no name of it. */
+const SUPPLIED_BY = /\b(ALIM(?:ENTATIONS?)?\b.*) RES(?:EAUX?)?\b/;
+/** « Sanitaire » names the fluid only after its name: « les sanitaires » are a room. */
+const SANITARY = /\b(EFS?|ECS|FROIDE|CHAUDE|PLOMBERIE) SANITAIRE\b/g;
+/**
+ * A code its own text spells out is no status: « DEP : descente EP », « Descente EP (DEP) », « dép./ret. », « Ex. : EF PVC ». After
+ * the word without brackets it may still be one (« descente EP DEP »: « déposée »).
+ */
+const SPELLED_OUT = /\bD[EÉ]P\b(?=\W*(?:ET )?(?:DESCENTES?|D[EÉ]PARTS?|RET(?:OUR)?)\b)|\(D[EÉ]P\.?\)(?<=\b(?:DESCENTE|D[EÉ]PART)S?\b.*)|\bEX\.? ?:/gi;
+const pipeWords = (text: string) => nameWords(text.replace(SPELLED_OUT, " ").replace(/\bR ?[+-] ?\d+\b/gi, " niveau ").replace(DOTTED, "H$1")).join(" ").replace(NAME_PLACE, "")
+  .replace(SANITARY, "$1").replace(FULL_NAMES, "EAU").replace(SUPPLIED_BY, "$1 SOURCE");
+/**
+ * What a legend row, or the name of a layer, says of its network (pipe-status.ts pipeStatus). Where the pipe runs, said last,
+ * says nothing against it (« EU existant sous dallage »); a level is a place (« R+1 existant »), and so is what supplies it.
+ */
+export const statusOfText = (text: string) => pipeStatus(pipeWords(text), ofPipe);
+
+/** A layer's own name, in words: its last segment, past the drawing it is referenced from. */
+export const ownLayer = (name: string) => normalizeToken(name.split(/[|]|\$\d+\$/).at(-1) ?? name).replace(/[_\-./]+/g, " ").replace(/\s+/g, " ").trim();
+
+/** The two ways of a loop, in short, and the networks that run in one. */
+export const LEAVES = /\bDEP\b/, COMES_BACK = /\bRET(?:OUR)?\b/;
+const isLoop = (network: VectorClass) => network === "ECS" || Object.hasOwn(DIRECTED, network);
+/** What joins a pipe to another: said of one that is there as of one to lay (« branchement existant »). */
+const CONNECTION = /^(?:BRANCHEMENT|LIAISON|RACCORD|RACCORDEMENT|PIQUAGE|ANTENNE)S?$/;
+/**
+ * A legend row whose words only speak of pipes and of a status that proves nothing alone (« Branchement EU existant »,
+ * « Liaison existante », « EU DEP »), with the networks it names; null for any other. The row of a manhole, of a wall or of a
+ * building, or a duct's, is none. `ofPipes`: whether it says that they are pipes, which « Existant » alone does not.
+ * `printsLoop`: whether its sheet prints « dép. » over « ret. »: a loop's « dép. » is then its « départ ».
+ */
+export function askedPipesOf(text: string, printsLoop = false): { networks: NetworkCode[]; ofPipes: boolean } | null {
+  const [network, other] = printsLoop ? networksNamedAnywhere(text) : [], supply = network && !other && isLoop(network);
+  const said = pipeWords(supply ? normalizeToken(text).replace(LEAVES, " ") : text), words = withoutAnyStatus(said).split(" ").filter((word) => word !== "" && !SAYS_NOTHING.test(word));
+  if (pipeStatus(said, ofPipe) === null || (words.length === 0 && !saysStatus(said))) return null;
+  if (!words.every((word) => (ofPipe(word) || CONNECTION.test(word)) && !AIR_NETWORK_TOKENS[word] && !AIR_LAYER_WORDS[word])) return null;
+  return { networks: networksNamedAnywhere(text), ofPipes: words.length > 0 };
+}
+
+/** The two letters an office or a trade puts first in the names of its layers, those of a status excepted (« EX_EU »). */
+const INITIALS = /^((?:\d+ )*)(?!EX|H[LS])[A-Z]{2} (?=\S)/;
+/** A layer's own name, without the « DEP » that is its « départ » where another layer of the sheet draws its return (« CHF_DEP », « CHF_RET »): a loop's. */
+function withoutSupply(own: string, layers: readonly string[]) {
+  const network = classOfLayerName(own);
+  if (network === null || !isLoop(network)) return own;
+  const rest = (text: string, word: RegExp) => text.replace(word, " ").replace(/\s+/g, " ").trim(), left = rest(own, LEAVES);
+  return left !== own && layers.some((layer) => { const other = ownLayer(layer); return COMES_BACK.test(other) && rest(other, COMES_BACK) === left; }) ? left : own;
+}
+/**
+ * What a layer says of a network nobody has to lay (statusOfText), with the networks it names; null when it says nothing.
+ * `layers`: the names of all the layers of its sheet.
+ */
+export function statusOfLayer(name: string, layers: readonly string[] = []): { status: "out" | "unclear"; networks: NetworkCode[] } | null {
+  const own = ownLayer(name), status = statusOfText(withoutSupply(own, layers).replace(INITIALS, "$1"));
+  if (status === null) return null;
+  const named = classOfLayerName(withoutStatus(own));
+  return { status, networks: named === null ? networksNamedAnywhere(own) : (OTHER_CLASSES as readonly string[]).includes(named) ? [] : [named as NetworkCode] };
 }
 // Another work (OTHER_WORK), whose own size the label prints:
 const WORK_BEFORE_SIZE = new RegExp(OTHER_WORK);
@@ -371,7 +503,7 @@ function networkOfLabelName(label: string, sizeAt: number): NetworkCode | null {
   if (network === "two" || combinedNetwork(new Set([network, ...codes(after)])) !== network) return null;
   const [owned, noted] = [before, after].map((part) => nameWords(part.replace(/[/+&]/g, " et ")).join(" ").replace(FULL_NAMES, "0"));
   const rest = `${owned} ${noted}`;
-  if (OTHER_FLUID.test(rest) || NOT_TO_LAY.test(nameWords(label).join(" ")) || WORK_BEFORE_SIZE.test(nameWords(start).join(" ")) || WORK_AFTER_SIZE.test(noted)) return null;
+  if (OTHER_FLUID.test(rest) || saysStatus(nameWords(label).join(" ")) || WORK_BEFORE_SIZE.test(nameWords(start).join(" ")) || WORK_AFTER_SIZE.test(noted)) return null;
   const joined = [...rest.matchAll(/\bET (?!ET\b)(\w+)/g)].map(([, word]) => word);
   return joined.every((word) => !/[A-Z]{2}/.test(word) || NETWORK_TOKENS[word] !== undefined || JOINED_WORD.test(word) || neutralSegment(word)) ? network : null;
 }
@@ -655,16 +787,16 @@ export type NetworkHead = { network: NetworkCode; subNetwork: string | null };
 // Words of a head that say on which level, where or in what state a pipe runs (« RDC », « R+1 », « Plf », « ext »,
 // « existant », « à remplacer », « chute », « vide sanitaire »), and the link words between them: never a sub-network,
 // wherever they stand in the head. Generic French words only, compared without case nor accents.
-const PLACE_WORDS = new Set([
+const PLACES = new Set([
   "RDC", "RDJ", "SS", "SOUSSOL", "PLF", "PLAFOND", "FAUX", "FP", "SOL", "DALLE", "DALLES", "DALLAGE", "EN", "SOUS", "SUR", "DANS",
   "GAINE", "GAINES", "CANIVEAU", "CANIVEAUX", "ENTERRE", "ENTERREE", "APPARENT", "APPARENTE", "ENCASTRE", "ENCASTREE", "VS", "VT", "VIDE",
-  "EXT", "EXTERIEUR", "EXTERIEURE", "INT", "INTERIEUR", "INTERIEURE", "TT", "EXISTANT", "EXISTANTE", "EXISTANTS", "EXISTANTES", "EXIST",
+  "EXT", "EXTERIEUR", "EXTERIEURE", "INT", "INTERIEUR", "INTERIEURE", "TT",
   "NEUF", "NEUVE", "CHUTE", "CHUTES", "DESCENTE", "DESCENTES", "COLONNE", "COLONNES", "MONTANTE", "MONTANTES", "VERTICALE", "VERTICAL",
   "HORIZONTALE", "HORIZONTAL", "CHAUFFERIE", "TERRASSE", "TOITURE", "COMBLES",
-  "CONSERVE", "CONSERVEE", "CONSERVES", "MAINTENU", "MAINTENUE", "REMPLACER", "REMPLACE", "REMPLACEE", "DEPOSE", "DEPOSEE", "DEPOSER",
-  "SUPPRIME", "SUPPRIMEE", "SUPPRIMER", "ABANDONNE", "ABANDONNEE", "CREER", "CREE", "CREEE", "NOUVEAU", "NOUVELLE", "PROJET",
+  "REMPLACER", "REMPLACE", "REMPLACEE", "CREER", "CREE", "CREEE", "NOUVEAU", "NOUVELLE", "PROJET",
   "AU", "AUX", "DE", "DU", "DES", "NIV", "NIVEAU", "NIVEAUX", "ETAGE", "ETAGES",
 ]);
+const isPlaceWord = (word: string) => PLACES.has(word) || saysStatus(word);
 // Words that qualify the fluid or the run (« EF sanitaire », « ECS bouclage », « eau potable »): kept as printed, never
 // enough on their own to make a sub-network.
 const QUALIFIER_WORDS = new Set([
@@ -756,11 +888,11 @@ function headWords(head: string) {
     .map((found) => ({ text: found[0], start: found.index, end: found.index + found[0].length, token: normalizeToken(found[0]) }));
 }
 
-/** The head without its place words (PLACE_WORDS), its other words and the separators before them kept as printed. */
+/** The head without its place words (isPlaceWord), its other words and the separators before them kept as printed. */
 function withoutPlaces(head: string) {
   const words = headWords(head);
   // « à » only as printed with its accent: « A » is a supply, or a letter of a sub-network (« CS-ESC A »).
-  const place = words.map((word) => PLACE_WORDS.has(word.token.replace(/-/g, "")) || LEVEL_WORD.test(word.text) || /^[àÀ]$/.test(word.text));
+  const place = words.map((word) => isPlaceWord(word.token.replace(/-/g, "")) || LEVEL_WORD.test(word.text) || /^[àÀ]$/.test(word.text));
   words.forEach((word, index) => {
     if (index > 0 && place[index - 1] && PLACE_COMPLEMENTS[words[index - 1].token]?.has(word.token)) place[index] = true;
   });
@@ -817,7 +949,7 @@ const MATERIAL_WORD = /^(?:CU\d*|CUIVRE|PE|PER|PEX|PEHD|PE100|PVC[A-Z]*|FLUXO|MU
  */
 function neutralSegment(segment: string) {
   return !/[A-Z]/.test(segment) || /^\d+(?:ER|ERE|E|EME|ND|NDE)$/.test(segment) || MATERIAL_WORD.test(segment) || LEVEL_WORD.test(segment) || /^(?:NIV|NIVEAU)\d{0,2}$/.test(segment)
-    || /^L=/.test(segment) || QUALIFIER_WORDS.has(segment) || PLACE_WORDS.has(segment);
+    || /^L=/.test(segment) || QUALIFIER_WORDS.has(segment) || isPlaceWord(segment);
 }
 
 /** The head of a pipe label: before its first « - » between spaces (parsePipeLabel), else the label, which networkOfHead stops. */

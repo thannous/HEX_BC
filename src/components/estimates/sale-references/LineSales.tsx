@@ -17,7 +17,7 @@ export function LineSalesButton({ item }: { item: EditorEstimateItem }) {
   const actions = useContext(Sales);
   if (!actions || item._pendingCreate || item.offer_choice || actions.components.has(item.id) ||
       !(isKitSection(item) || (item.item_type === "line" && item.product_id && item.pricing_status === "priced"))) return null;
-  const label = "Prix de vente · " + item.title;
+  const label = "Prix de vente - " + item.title;
   return <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground"
     aria-haspopup="dialog" aria-label={label} title={label}
     onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}

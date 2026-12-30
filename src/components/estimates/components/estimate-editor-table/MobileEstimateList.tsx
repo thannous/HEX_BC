@@ -203,7 +203,7 @@ export function MobileEstimateList({
             >
 
               <span className="min-w-0 flex-1 truncate text-left">
-                {row.itemNumber ? `${row.itemNumber} · ` : ""}
+                {row.itemNumber ? `${row.itemNumber} - ` : ""}
                 {item.title || "Section sans titre"}
               </span>
               <span className="shrink-0 text-micro font-semibold text-muted-foreground">
@@ -279,7 +279,7 @@ export function MobileEstimateList({
           </span>
           <span className="estimate-mobile-line__total">
             {isV3 && sale.total && <span className="text-xs font-medium text-muted-foreground">Net HT</span>}
-            {sale.total ?? "—"}
+            {sale.total ?? "-"}
           </span>
 
         </button>
@@ -441,7 +441,7 @@ export function MobileEstimateList({
       <BottomSheet
         open={displaySheetOpen}
         onOpenChange={setDisplaySheetOpen}
-        title="Options d’affichage"
+        title="Options d'affichage"
         testId="estimate-mobile-display-sheet"
       >
         {onOpenPriceGaps && <Button variant="outline" onClick={() => {

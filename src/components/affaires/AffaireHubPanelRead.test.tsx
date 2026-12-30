@@ -19,7 +19,7 @@ function Section({ projectId = PROJECT, ...props }: { deferred: boolean; open: b
       {props.open && panel.state.status === "loaded" ? <p>Versions lues : {panel.state.data.items.length}</p> : null}
       {props.open && panel.state.status === "server" ? <p>Versions du serveur</p> : null}
       <AffaireHubPanelPending state={panel.state} onRetry={panel.retry}
-        loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
+        loading="Chargement de l'historique des versions…" failure="Impossible de charger l'historique des versions" />
     </div>
   );
 }
@@ -56,7 +56,7 @@ describe("a panel read when its section opens", () => {
     expect(reads).toEqual([]);
 
     rerender(<Section deferred open render={server} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Chargement de l’historique des versions…");
+    expect(screen.getByRole("status")).toHaveTextContent("Chargement de l'historique des versions…");
     expect(await screen.findByText("Versions lues : 1")).toBeInTheDocument();
     expect(reads).toEqual([`/api/affaires/${PROJECT}/hub/timeline?view=estimate&timelinePage=2`]);
 
@@ -69,13 +69,13 @@ describe("a panel read when its section opens", () => {
 
   it("keeps a failure in its panel, with the server's reason and a retry that reads again", async () => {
     const server = {};
-    answers.push(json(409, { ok: false, error: { message: "La version courante de l’affaire a changé. Rechargez la page." } }));
+    answers.push(json(409, { ok: false, error: { message: "La version courante de l'affaire a changé. Rechargez la page." } }));
     answers.push(json(200, { ok: true, data: TIMELINE }));
     render(<Section deferred open render={server} />);
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Impossible de charger l’historique des versions");
-    expect(alert).toHaveTextContent("La version courante de l’affaire a changé. Rechargez la page.");
+    expect(alert).toHaveTextContent("Impossible de charger l'historique des versions");
+    expect(alert).toHaveTextContent("La version courante de l'affaire a changé. Rechargez la page.");
     expect(screen.getByText("Lignes du devis")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));
@@ -135,7 +135,7 @@ describe("a panel read when its section opens", () => {
 
     rerender(<Section deferred open render={server} projectId={OTHER} />);
     await vi.waitFor(() => expect(reads).toHaveLength(2));
-    expect(screen.getByRole("status")).toHaveTextContent("Chargement de l’historique des versions…");
+    expect(screen.getByRole("status")).toHaveTextContent("Chargement de l'historique des versions…");
     expect(screen.queryByText("Versions lues : 1")).not.toBeInTheDocument();
   });
 

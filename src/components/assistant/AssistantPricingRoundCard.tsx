@@ -22,12 +22,12 @@ function proposalRows(proposal: PricingRoundProposal): AssistantCardRowProps[] {
       ? { label: "Offre retenue", value: offer.price,
         detail: [offer.supplier, offer.reference, day(offer.date) ? `tarif du ${day(offer.date)}` : null,
           offer.transport === "excluded" ? "hors transport" : offer.transport === "included" ? "transport inclus" : null,
-          offer.stale ? "périmée" : null].filter(Boolean).join(" · ") }
+          offer.stale ? "périmée" : null].filter(Boolean).join(" - ") }
       : { label: "Changement", value: proposal.change },
     { label: "Prix de revient", value: change(proposal.before.cost, proposal.after.cost),
       ...(proposal.basis === "stored" ? { detail: "avant : non recalculé" } : {}) },
     { label: "Total de la ligne", value: change(proposal.before.line, proposal.after.line),
-      ...(proposal.netLineTotal ? { detail: "net de remise et d’arrondi" } : {}) },
+      ...(proposal.netLineTotal ? { detail: "net de remise et d'arrondi" } : {}) },
     { label: "Total HT du devis", value: change(proposal.before.total, proposal.after.total), total: true },
   ];
 }
@@ -71,10 +71,10 @@ export function AssistantPricingRoundCard({ controller }: { controller: PricingR
   const { proposal } = view;
   if (!proposal) {
     return (
-      <AssistantCard label={`${LABEL} · ${view.title ?? ""}`} title={view.title ?? LABEL} meta={meta} position={position} footer={next}>
+      <AssistantCard label={`${LABEL} - ${view.title ?? ""}`} title={view.title ?? LABEL} meta={meta} position={position} footer={next}>
         {view.busy === "simulating" ? <AssistantCardNote role="status">Simulation du moteur…</AssistantCardNote>
           : <AssistantCardNote>{view.readOnly
-            ? "Ce devis n’est pas modifiable par vous : la tournée est en lecture."
+            ? "Ce devis n'est pas modifiable par vous : la tournée est en lecture."
             : "Demandez une proposition : retenir une offre lue, changer le K FO, ou passer la ligne dans un statut avec son motif."}</AssistantCardNote>}
         {notice}
       </AssistantCard>
@@ -82,16 +82,16 @@ export function AssistantPricingRoundCard({ controller }: { controller: PricingR
   }
   // As on the board: the line's name as the title, the round in the meta line; the card is still named a proposal.
   return (
-    <AssistantCard label={`Proposition · ${proposal.title}`} title={proposal.title} meta={LABEL} position={position}
+    <AssistantCard label={`Proposition - ${proposal.title}`} title={proposal.title} meta={LABEL} position={position}
       footer={<>
         <AssistantCardButton tone="ink" type="button" disabled={view.busy !== null} data-agent-confirm="Applique la proposition au devis" data-assistant-simulation={proposal.id}
           onClick={() => void controller.apply(proposal.id)}>Appliquer</AssistantCardButton>
         <AssistantCardButton tone="outline" type="button" disabled={view.busy !== null} onClick={() => controller.ignore(proposal.id)}>Ignorer</AssistantCardButton>
         {next}
       </>}
-      note={view.busy === "applying" ? "Application…" : "Simulation du moteur. Rien n’est enregistré avant « Appliquer »."}>
+      note={view.busy === "applying" ? "Application…" : "Simulation du moteur. Rien n'est enregistré avant « Appliquer »."}>
       <AssistantCardRows rows={proposalRows(proposal)} />
-      {proposal.basis === "stored" ? <AssistantCardNote>Avant : montants enregistrés du devis, son prix de revient n’est pas recalculé.</AssistantCardNote> : null}
+      {proposal.basis === "stored" ? <AssistantCardNote>Avant : montants enregistrés du devis, son prix de revient n&apos;est pas recalculé.</AssistantCardNote> : null}
       {notice}
     </AssistantCard>
   );

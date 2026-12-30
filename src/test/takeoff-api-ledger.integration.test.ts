@@ -6,7 +6,7 @@ import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { PDFDocument } from "pdf-lib";
 import { expect, it, vi } from "vitest";
-import { launchPreparedTakeoffFromPlanSetAction } from "@/app/dashboard/affaires/_actions/takeoff";
+import { relaunchTakeoffAction } from "@/app/dashboard/affaires/_actions/takeoff";
 import { confirmTakeoffPreparationAction, loadTakeoffExecutionPreviewAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { E2E_SECRET_STORE } from "@/lib/ai/access/secret-store";
@@ -157,8 +157,9 @@ it.runIf(process.env.MERGEONE_TEST_TAKEOFF_API_LEDGER === "1").each(["before com
       const opened = await loadTakeoffPreparation(projectId, planSetId);
       const fixture = confirmedPreparationFixture().preparation;
       const draft = { ...opened.draft, objective: fixture.objective, objective_confirmed: true,
+        measurement_method: { kind: "automatic" as const, list_revision: 0 },
         scope: fixture.scope, conventions: fixture.conventions, destination: {
-          kind: "estimate_review" as const, estimate_version_id: versionId, reviewer: null, confirmed: true,
+          kind: "analysis_only" as const, estimate_version_id: null, reviewer: null, confirmed: true,
         } };
       draft.sources = draft.sources.map((source) => ({ ...source, active: true, confirmed: true }));
       const review = await saveTakeoffPreparation({ projectId, draft, expectedRevision: null });
@@ -187,9 +188,10 @@ it.runIf(process.env.MERGEONE_TEST_TAKEOFF_API_LEDGER === "1").each(["before com
       expect(sql(`select settings->>'maxNanoUsd', settings->'maxTokens' from private.takeoff_api_mandates where project_id = '${projectId}'`))
         .toBe("1000000000|null");
 
-      const launched = await launchPreparedTakeoffFromPlanSetAction({ projectId, planSetId, versionId, level: "C", provider: "chatgpt",
-        preparationRevision: confirmed.data.revision!, paymentChoice });
+      const launched = await relaunchTakeoffAction({ projectId, planSetId, preparationRevision: confirmed.data.revision!,
+        intentKey: randomUUID(), predecessorJobId: null, paymentChoice });
       if (!launched.ok) throw new Error(launched.error.message);
+      if (!launched.data.jobId) throw new Error(`No analysis launched: ${launched.data.outcome}`);
       jobId = launched.data.jobId;
       const outcome = await processTakeoffJobAttempt(jobId, { correlationId: randomUUID(), trigger: "create" });
       expect(outcome).toMatchObject({ status: "failed_terminal", error_code: "TAKEOFF_REQUEST_BUDGET_EXHAUSTED" });

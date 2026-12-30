@@ -11,17 +11,18 @@ import type { PriceBook, Reference, Tariff } from "./prices";
 
 export async function priceBook({ supabase, tenantId }: AuthenticatedContext, items: Item[], currency: string): Promise<PriceBook> {
   const ids = [...new Set(items.flatMap(item => item.selected_supplier_price_id ?? []))];
-  const products = [...new Set(items.flatMap(item => referenceProductId(item, 3) ?? []))];
+  const products = [...new Set(items.flatMap(item => item.product_id ?? []))];
+  const priced = new Set(items.flatMap(item => referenceProductId(item, 3) ?? []));
   const [tariffs, articles, staleDays] = await Promise.all([
     selectInChunks(ids, chunk => supabase.from("supplier_pricebook").select(comparisonFields)
       .eq("tenant_id", tenantId).in("id", chunk)),
     selectInChunks(products, chunk => supabase.from("products")
-      .select("id,unit,unit_price_cents,reference_price_validation_id,catalogue_status,reference_quantity")
+      .select("id,reference,unit,unit_price_cents,reference_price_validation_id,catalogue_status,reference_quantity")
       .eq("tenant_id", tenantId).eq("is_active", true).eq("catalogue_status", "validated").in("id", chunk)),
     getStalePriceDaysForTenant(tenantId, { supabase }),
   ]);
   if (articles.error || tariffs.error) throw new Error("Lecture des tarifs impossible.");
-  const validationIds = articles.data.flatMap(a => a.reference_price_validation_id ?? []);
+  const validationIds = articles.data.filter(a=>priced.has(a.id)).flatMap(a => a.reference_price_validation_id ?? []);
   const validations = await selectInChunks(validationIds, chunk => supabase.from("product_reference_price_validations")
     .select("id,product_id,validated_at,currency").eq("tenant_id", tenantId).in("id", chunk));
   if (validations.error) throw new Error("Lecture des références impossible.");
@@ -54,5 +55,5 @@ export async function priceBook({ supabase, tenantId }: AuthenticatedContext, it
       date: candidate.updated_at?.slice(0, 10) ?? null,
     });
   }
-  return { tariffs: selected, references, currency, staleDays, today: new Date().toISOString().slice(0, 10) };
+  return { codes: new Map(articles.data.map(a => [a.id, a.reference])), tariffs: selected, references, currency, staleDays, today: new Date().toISOString().slice(0, 10) };
 }

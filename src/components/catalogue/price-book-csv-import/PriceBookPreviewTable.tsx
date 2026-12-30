@@ -53,7 +53,7 @@ export function PriceBookPreviewTable({
 }>) {
   return (
     <div className="min-w-0 border-t border-border-subtle pt-4">
-      <h3 className="mb-2 text-sm font-semibold text-foreground">Aperçu — 10 premières lignes</h3>
+      <h3 className="mb-2 text-sm font-semibold text-foreground">Aperçu - 10 premières lignes</h3>
       <div className="table-scroll relative overflow-x-auto" role="region" aria-label="Aperçu des lignes du fichier" tabIndex={0}>
         <table className="data-table">
           <thead>

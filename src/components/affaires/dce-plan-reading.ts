@@ -4,7 +4,7 @@ import { searchText, type PresentedRow } from "./dce-presentation";
 
 // A reading itinerary, independent of triage decisions and of the source of quantities.
 export const planHints = {
-  "Plans d’ensemble": "Situer les bâtiments et les réseaux",
+  "Plans d'ensemble": "Situer les bâtiments et les réseaux",
   "Schémas de principe": "Comprendre le fonctionnement des réseaux",
   "Repères du projet": "Replacer les lots dans leur contexte",
   "Plans par niveau ou zone": "Parcourir les parties du projet",
@@ -60,7 +60,7 @@ export function readingStep(row: PresentedRow, inScope: boolean): Step | undefin
     if (detail.test(name)) return "Détails et coupes";
     if (schematic.test(name)) return "Schémas de principe";
     if (sheet.test(name)) return "Plans par niveau ou zone";
-    if (general) return "Plans d’ensemble";
+    if (general) return "Plans d'ensemble";
     if (level.test(name) && drawing.test(name)) return "Plans par niveau ou zone";
   }
   const views = row.study?.kind === "pdf" ? row.study.pages.map(p => p.view).filter(Boolean) : [];
@@ -69,10 +69,10 @@ export function readingStep(row: PresentedRow, inScope: boolean): Step | undefin
   if (detail.test(name)) return "Détails et coupes";
   if (sheet.test(name)) return "Plans par niveau ou zone";
   if (schematic.test(name)) return "Schémas de principe";
-  if (general) return "Plans d’ensemble";
+  if (general) return "Plans d'ensemble";
   if (detail.test(folder)) return "Détails et coupes";
   if (schematic.test(folder)) return "Schémas de principe";
-  if (overall.test(folder)) return "Plans d’ensemble";
+  if (overall.test(folder)) return "Plans d'ensemble";
   if (format !== "dwg" && !drawing.test(context) && !views.length) return;
   if (level.test(name) || sheet.test(folder)) return "Plans par niveau ou zone";
   return "Plans à situer";
@@ -90,7 +90,7 @@ export function planReadingOrder(rows: PresentedRow[], lots: string[], decisions
     const original = row.copy ?? row.index;
     if (seen.has(original)) continue;
     seen.add(original);
-    groups.get(step)!.push({ ...row, group: step, reason: step + " · " + row.reason });
+    groups.get(step)!.push({ ...row, group: step, reason: step + " - " + row.reason });
   }
   // Keep different formats and revisions visible. Prefer the PDF only on equal titles.
   return [...groups.values()].flatMap((items) =>

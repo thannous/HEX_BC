@@ -33,11 +33,11 @@ it("garde le tracé sur le plan complet et affiche uniquement les contours de la
   pdf.contentHash.mockResolvedValue(hash);
   const user = userEvent.setup();
   preview();
-  const outline = await screen.findByRole("img", { name: "Tracés de la page 2 · Atelier" });
+  const outline = await screen.findByRole("img", { name: "Tracés de la page 2 - Atelier" });
   await user.click(screen.getByRole("button", { name: "Plan complet" }));
   expect(outline).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Cour · p. 3 · À exclure" }));
-  expect(await screen.findByRole("img", { name: "Tracés de la page 3 · Cour" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Cour - p. 3 - À exclure" }));
+  expect(await screen.findByRole("img", { name: "Tracés de la page 3 - Cour" })).toBeInTheDocument();
   expect(screen.queryByRole("img", { name: /Tracés de la page 2/ })).toBeNull();
 });
 
@@ -46,5 +46,5 @@ it("ne reporte jamais un contour sur une version différente du PDF", async () =
   const { container } = preview();
   expect(await within(container).findByRole("alert")).toHaveTextContent("Le PDF a changé");
   expect(screen.queryByRole("img", { name: /Tracés de la page/ })).toBeNull();
-  expect(screen.queryByRole("button", { name: /Atelier · p/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Atelier - p/ })).toBeNull();
 });

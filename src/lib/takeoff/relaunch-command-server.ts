@@ -175,7 +175,7 @@ type RelaunchInput = Parameters<typeof launchTakeoffRelaunch>[0];
 /** The member's confirmed preparation of the plan set and their own subscription; the caller records a key's `payment`. */
 async function relaunchSeal(service: Service, input: RelaunchInput) {
   const { context } = input;
-  const snapshot = await assertConfirmedTakeoffPreparation({ context, estimateVersionId: null, projectId: input.projectId,
+  const snapshot = await assertConfirmedTakeoffPreparation({ context, projectId: input.projectId,
     preparationRevision: input.preparationRevision, planSetId: input.planSetId, level: "C", provider: "chatgpt",
     ...(input.choices && { planReading: true }) });
   // The member's own subscription, as pinned at the confirmation of the preparation (its connection included), and the

@@ -101,7 +101,7 @@ describe("the total « … et retenir » announces", () => {
     expect(tracePickRetain({ unit: "m", measure: "length", sum, pages, refusal: null, entry: { quantity: 18, unit: "m" } }))
       .toMatchObject({ kind: "offer", replaces: { quantity: 18, unit: "m" }, label: "Remplacer la saisie (18,00 m) par 3,53 m (1 tracé sur ce plan)" });
     expect(tracePickRetain({ unit: "m", measure: "length", sum, pages, refusal: null, entry: { quantity: 3.53, unit: "m" } }))
-      .toEqual({ kind: "unavailable", reason: "La saisie de ce plan dit déjà 3,53 m : il n’y a rien à retenir de plus." });
+      .toEqual({ kind: "unavailable", reason: "La saisie de ce plan dit déjà 3,53 m : il n'y a rien à retenir de plus." });
   });
 
   it("is « Ajouter » alone, with why, where « Retenir » would refuse", () => {

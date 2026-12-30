@@ -26,9 +26,9 @@ function summaryText({ report, decisions, details, cards }: Result, lines: Map<s
   const notes = Object.entries(decisions).map(([index, decision]) => {
     const card = cards.get(Number(index));
     return [card?.titre ?? details?.study?.titles[Number(index)], card?.ligne && lines.get(card.ligne), card?.constat,
-      decision.kind === "later" ? "À revoir" : "Exception · " + decision.note].filter(Boolean).join("\n");
+      decision.kind === "later" ? "À revoir" : "Exception - " + decision.note].filter(Boolean).join("\n");
   });
-  return ["Revue de fin d’étude · V" + report.bilan?.numero + " · " + report.revision,
+  return ["Revue de fin d'étude - V" + report.bilan?.numero + " - " + report.revision,
     dpgfSummary(details?.dpgf), report.limites.length && "Revue partielle",
     ...notes].filter(Boolean).join("\n\n");
 }
@@ -40,7 +40,7 @@ export function BeforeSendReview(props: Props) {
   const [notice, setNotice] = useState("");
   const leaving = useRef(false);
   const lineNames = useMemo(() => new Map(open ? items.filter(i => i.item_type === "line")
-    .map((item, index) => [item.id, (index + 1) + " · " + item.title]) : []), [items, open]);
+    .map((item, index) => [item.id, (index + 1) + " - " + item.title]) : []), [items, open]);
   if (!open) return null;
   const report = result?.report;
   const currency = normalizeEstimateCurrency(report?.devise);
@@ -76,13 +76,13 @@ export function BeforeSendReview(props: Props) {
     {report.total > 0 && !result.count && <p>Prix à vérifier sur des quantités nulles uniquement.</p>}
     {result.rows.map(({ index }) => point(index))}
     {result.next != null && <Button type="button" variant="outline" disabled={!!loading} onClick={() => void read("more")}>
-      Afficher la suite · {result.rows.length} sur {result.count}
+      Afficher la suite - {result.rows.length} sur {result.count}
     </Button>}
   </>;
   return <Dialog open onOpenChange={visible => { if (!visible) leave(); }}>
     <DialogContent size="full" className="gap-2 sm:max-w-6xl" data-agent-hidden="" data-agent-confirm="" finalFocus={() => !leaving.current}>
       <DialogHeader>
-        <DialogTitle>Revue de fin d’étude</DialogTitle>
+        <DialogTitle>Revue de fin d&apos;étude</DialogTitle>
         <DialogDescription>Seule une correction dans le devis modifie le chiffrage.</DialogDescription>
       </DialogHeader>
       <div className="flex flex-wrap items-center gap-2">
@@ -96,10 +96,10 @@ export function BeforeSendReview(props: Props) {
         {props.canAskAssistant !== false && (prepareAssistant ? <Button type="button" variant="outline" disabled={!!stale || !!loading || !report || !!error} onClick={() => {
           leave(true);
           prepareAssistant(projectId, versionId);
-        }}><Sparkles />Préparer la question à l’IA</Button>
+        }}><Sparkles />Préparer la question à l&apos;IA</Button>
           : <Button type="button" variant="outline" disabled={!!stale || !!loading || !report || !!error}
             onClick={() => void copy(beforeSendQuestion, "Question copiée. Collez-la dans votre assistant connecté au devis.")}>
-            <ClipboardList />Copier la question pour l’IA
+            <ClipboardList />Copier la question pour l&apos;IA
           </Button>)}
       </div>
       {(error || stale) && <p role="alert" className="font-medium text-warning">{error || stale}</p>}
@@ -114,9 +114,9 @@ export function BeforeSendReview(props: Props) {
       </DialogBody>}
       <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
         {report && !stale && !error && <p className="mr-auto self-center text-xs text-muted-foreground">
-          {report.limites.length > 0 && <strong className="text-warning">Contrôles incomplets · </strong>}
+          {report.limites.length > 0 && <strong className="text-warning">Contrôles incomplets - </strong>}
           {storageError ? "Stockage indisponible. Copiez vos décisions." :
-            result.details?.study ? "Notes privées sur cet appareil · aucun effet sur le visa." : "Décisions conservées dans cet onglet pour cette revue."}
+            result.details?.study ? "Notes privées sur cet appareil - aucun effet sur le visa." : "Décisions conservées dans cet onglet pour cette revue."}
         </p>}
         {report && !stale && !error && count > 0 && <Button type="button" variant="outline" disabled={!!loading}
           onClick={() => void copy(summaryText(result, lineNames), "Décisions copiées.")}>

@@ -591,6 +591,12 @@
     "20261224061800_source_coverage_engine_3_unit.sql": "6ee9c379ed9d3aae99343fdbc5a7f30efe1ea02dae8c0c01454d63ced73095a7",
     "20261224092000_radar_scope_triggers_read_once.sql": "38c932874a066ac7870ca0c8ed21474d47c6108c5010c6f5167ec0b2ef4e993f",
     "20261224094000_insert_between_estimate_rows.sql": "fdff2ab8c9370434630c54b7656caa8e4d2d65a8a108b3b32ff74fb521ac148a",
-    "20261224095500_estimate_line_keeps_supply_family.sql": "c27d673c1103ee0c7c26212d82555b1f9c46c02f86a5bc657a3adb2a11207ed3"
+    "20261224095500_estimate_line_keeps_supply_family.sql": "c27d673c1103ee0c7c26212d82555b1f9c46c02f86a5bc657a3adb2a11207ed3",
+    "20261224155000_takeoff_sheet_looks.sql": "999b6ac03662897a3d9751a2f0dc1e2e33e8ca699944c248111aa181e04fb8f9",
+    "20261224204500_takeoff_access_follows_company_roles.sql": "814258c3fcb9df21d42a76b4b8b538c8c82ea2bdac8814e56b9b35f77df19ca4",
+    "20261224214000_plan_access_follows_company_roles.sql": "7fc1a676571c524cec70cbaf81fd336cd1e57650b184038b6b2d4392d41a879a",
+    "20261224214500_affaire_file_access_follows_company_roles.sql": "e7903c40a11f58f5f431e3ac09c8f23a87788396f2bd79e3b505e92c4e0dc32d",
+    "20261228110800_brief_points_750.sql": "aaf95cb6cf84b3b87601bfa1ef37c9c003541d149f935a0e9dcb3e33fdee09fa",
+    "20261229113300_intake_client_request.sql": "2d840f3ad1715e0256756b5cfc82343338acb3ab419fca41e3d10e5fafc0f0e3"
   }
 }

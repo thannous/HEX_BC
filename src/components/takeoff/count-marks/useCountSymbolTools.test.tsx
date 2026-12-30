@@ -61,7 +61,7 @@ function InPageTools({ children }: { children: ReactNode }) {
 
 function desktopTool(name: string) {
   const tool = desktopReadTools().find((candidate) => candidate.name === name);
-  if (!tool) throw new Error(`${name} n’est pas exposé à l’agent du poste.`);
+  if (!tool) throw new Error(`${name} n'est pas exposé à l’agent du poste.`);
   return tool;
 }
 
@@ -160,7 +160,7 @@ describe("lire_feuille_comptage", () => {
   it("refuses any argument and a cancelled call", async () => {
     render(<Harness sheet={makeSheet()} painted />);
     await waitFor(() => expect(desktopReadTools().map((tool) => tool.name)).toContain(READ));
-    expect(await call(READ, { page: 2 })).toEqual({ erreur: "Cet outil n’attend aucun argument." });
+    expect(await call(READ, { page: 2 })).toEqual({ erreur: "Cet outil n'attend aucun argument." });
     const controller = new AbortController();
     controller.abort();
     expect(await call(READ, {}, controller.signal)).toEqual(MISSING);
@@ -191,7 +191,7 @@ describe("proposer_reperes_metre", () => {
     const sheet = makeSheet();
     render(<Harness sheet={sheet} painted />);
     await waitFor(() => expect(desktopReadTools().map((tool) => tool.name)).toContain(PROPOSE));
-    const refusal = { erreur: "Indiquez le poste, la réponse, la page et le cadre serré d’un seul symbole." };
+    const refusal = { erreur: "Indiquez le poste, la réponse, la page et le cadre serré d'un seul symbole." };
     expect(await call(PROPOSE, input({ exemple: {} }))).toEqual(refusal);
     expect(await call(PROPOSE, { poste: ITEM, reponse: ANSWER, page: 2 })).toEqual(refusal);
     expect(await call(PROPOSE, input({ exemple: { cadre: { x0: 0.1, y0: 0.1, x1: 0.5, y1: 0.2 } } }))).toEqual(refusal);
@@ -378,7 +378,7 @@ describe("an assistant's proposal on the counting sheet", () => {
     // The example is framed in the draft selection: the member checks it and starts the search.
     const run = await screen.findByRole("button", { name: "Rechercher les occurrences" });
     expect(run).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Changer d’exemple" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Changer d'exemple" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Symbole" })).toBeChecked();
     expect(registered.sheet()).toEqual({ itemId: ITEM, answerId: ANSWER, page: 2, example: { box: BOX, isEquipment: true } });
     expect(await desktopTool(READ).execute({}, { signal: new AbortController().signal })).toMatchObject({

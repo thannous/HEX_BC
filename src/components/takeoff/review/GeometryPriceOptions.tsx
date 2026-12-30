@@ -54,7 +54,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
       setLineId("");
       if (!found.versions.length)
         setMessage(
-          "Aucun brouillon lié à cette analyse. Reprenez l’analyse dans la version de devis souhaitée.",
+          "Aucun brouillon lié à cette analyse. Reprenez l'analyse dans la version de devis souhaitée.",
         );
     } catch (e) {
       setMessage(userErrorMessage(e, "Destinations indisponibles."));
@@ -128,7 +128,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
           >
             {parts.map((p) => (
               <option key={p.index} value={p.index}>
-                {p.index + 1} ·{" "}
+                {p.index + 1} -{" "}
                 {p.quantity.toLocaleString("fr-FR", {
                   maximumFractionDigits: 3,
                 })}{" "}
@@ -138,7 +138,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
           </NativeSelect>
         </label>
         <Button size="sm" variant="outline" disabled={!parts.length} onClick={() => void load()}>
-          Charger les devis de l’affaire
+          Charger les devis de l&apos;affaire
         </Button>
         {targets && (
           <>
@@ -168,7 +168,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
                 <option value="">Choisir un devis</option>
                 {versions.map((v) => (
                   <option key={v.id} value={v.id}>
-                    V{v.version_number} · {v.variant_label ?? "Base"}
+                    V{v.version_number} - {v.variant_label ?? "Base"}
                   </option>
                 ))}
               </NativeSelect>
@@ -182,7 +182,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
                     .filter((l) => l.version_id === versionId)
                     .map((l) => (
                       <option key={l.id} value={l.id}>
-                        {l.title} · {l.quantity}
+                        {l.title} - {l.quantity}
                       </option>
                     ))}
                 </NativeSelect>
@@ -217,11 +217,11 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
       {v && preview && (
         <>
           <p>
-            Total HT · avant {money(v.total_ht_cents ?? 0, v.currency ?? "EUR")} · après{" "}
+            Total HT - avant {money(v.total_ht_cents ?? 0, v.currency ?? "EUR")} - après{" "}
             {money(preview.after, v.currency ?? "EUR")}
           </p>
           <Button size="sm" disabled={busy} onClick={() => void save(true)}>
-            Confirmer l’affectation du tracé
+            Confirmer l&apos;affectation du tracé
           </Button>
         </>
       )}

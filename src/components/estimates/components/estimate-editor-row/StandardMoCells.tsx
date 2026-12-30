@@ -124,7 +124,7 @@ export function StandardMoCells({
           formulaCell={{ item, field: "h_mo" }}
           value={hMoValue}
           parseValue={parseLineHoursDraft}
-          aria-label={`Heures de main-d’œuvre pour ${item.title || "sans titre"}`}
+          aria-label={`Heures de main-d'œuvre pour ${item.title || "sans titre"}`}
           onFocus={hMoEditorProps.onFocus}
           onKeyDown={hMoEditorProps.onKeyDown}
           onBlur={hMoEditorProps.onBlur}

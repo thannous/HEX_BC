@@ -631,10 +631,10 @@ function GeneratedOuvrageSubdetailEditorForm({
                       {component.designation || "Composant sans désignation"}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {component.quantity} {displayUnit(component.unit ?? "u")} · déboursé{" "}
+                      {component.quantity} {displayUnit(component.unit ?? "u")} - déboursé{" "}
                       {formatCurrency(componentDsCents, "EUR")}
-                      {component.hypotheses.length > 0 && ` · ${plural(component.hypotheses.length, "hypothèse")}`}
-                      {` · ${plural(component.sources.length, "source")}`}
+                      {component.hypotheses.length > 0 && ` - ${plural(component.hypotheses.length, "hypothèse")}`}
+                      {` - ${plural(component.sources.length, "source")}`}
                     </p>
                   </div>
                 </div>
@@ -868,8 +868,8 @@ function GeneratedOuvrageSubdetailEditorForm({
                       <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                         {component.sources.map((source) => (
                           <li key={`${source.sourceFragmentId}-${source.evidenceKind}`}>
-                            {EVIDENCE_KIND_LABELS[source.evidenceKind] ?? source.evidenceKind} · {source.sourceFragmentId}
-                            {source.note ? ` · ${source.note}` : ""}
+                            {EVIDENCE_KIND_LABELS[source.evidenceKind] ?? source.evidenceKind} - {source.sourceFragmentId}
+                            {source.note ? ` - ${source.note}` : ""}
                           </li>
                         ))}
                       </ul>

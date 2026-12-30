@@ -32,7 +32,7 @@ describe("Ordre de lecture des plans", () => {
     );
     expect(result.map((r) => r.index)).toEqual([3, 4, 2, 1, 7, 8, 5, 0, 6]);
     expect(result.map((r) => r.group)).toEqual([
-      "Plans d’ensemble",
+      "Plans d'ensemble",
       "Schémas de principe",
       "Plans par niveau ou zone",
       "Plans par niveau ou zone",

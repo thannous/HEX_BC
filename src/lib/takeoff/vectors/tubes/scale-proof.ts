@@ -1,9 +1,11 @@
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { sewerMaterial } from "@/lib/takeoff/vectors/tubes/outer-diameters";
 import type { Strokes } from "@/lib/takeoff/vectors/tubes/rails";
+import { pensOfStrays } from "@/lib/takeoff/vectors/tubes/stray-pens";
 import { parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
-import { chooseSizeSystems, DENOMINATOR_MIN, matchingPairs, readPipeDrawing, roundingOf, type SizedLabel } from "@/lib/takeoff/vectors/tubes/tube-labels";
+import { chooseSizeSystems, DENOMINATOR_MIN, matchingPairs, pointsAtPair, readPipeDrawing, roundingOf, type SizedLabel } from "@/lib/takeoff/vectors/tubes/tube-labels";
 
 // The scale a plan's own pipes prove: at the right one, the edges a size label points at are spaced by the outer
 // diameter of that size, whatever the size. A sheet printed on another format than its title block says, without any
@@ -18,10 +20,10 @@ const NEUTRAL_WEIGHT = 0.5;
 /**
  * Nearly every label of a page of tubes agrees with its scale; among single lines side by side, less than half do by chance.
  * A size without a sign (« PVC 125 ») may be something else, and is read since label-writings.ts only: it speaks for a
- * scale it agrees with, not against one.
+ * scale it agrees with, not against one, as do a concrete pipe, whose width is the maker's, and strokes of a stray ink.
  */
 const SHARE_MIN = 0.6;
-const isSure = ({ block }: SizedLabel) => parsePipeLabel(block.text).dn !== null;
+const isSure = ({ block, pairs }: SizedLabel) => pairs.length > 0 && parsePipeLabel(block.text).dn !== null && sewerMaterial(block) !== "concrete";
 /**
  * A sheet printed « to fit » is a few percent smaller than its title block says, still within the rounding of each width.
  * All of them together tell: how far their mean may be from the scale, and how well it must be known.
@@ -42,19 +44,25 @@ export type DiameterProof = {
 };
 
 export function proveScale(labels: readonly SizedLabel[], printed: number | null, { pens, grid }: Pick<Strokes, "pens" | "grid">): DiameterProof | null {
-  const pointed = labels.filter(({ pairs }) => pairs.length);
+  const pointed = labels.filter(pointsAtPair);
   if (pointed.length < PRINTED_LABELS_MIN) return null;
   const others = DENOMINATORS.filter((denominator) => printed === null || Math.abs(denominator / printed - 1) > SAME_SCALE);
   const read = [...(printed === null ? [] : [printed]), ...others].map((denominator) => {
     const { systems } = chooseSizeSystems(pointed, denominator, grid);
+    const matches = pointed.map((label) => {
+      const system = systems.of(label), match = system.id === "drawn" ? null : matchingPairs(label, system, denominator, grid);
+      return match && { label, ...match };
+    });
+    // Two strokes of an ink that writes no label may be the ground's: they speak for a scale only where that ink draws pipes.
+    const piped = pensOfStrays(matches.filter((match) => match !== null), pens);
     let heard = 0;
-    const found = pointed.flatMap((label) => {
-      const match = matchingPairs(label, systems.of(label), denominator, grid);
-      if (match?.pairs.length || isSure(label)) heard += 1;
-      if (!match?.pairs.length) return [];
-      const drawn = match.pairs.map(({ gap }) => gap * MM_PER_POINT * denominator);
-      return [{ dn: label.dn, outer: match.outer, drawn: drawn.reduce((best, width) => Math.abs(width - match.outer) < Math.abs(best - match.outer) ? width : best),
-        weight: match.pairs.some(({ pen }) => !pens[pen].neutral) ? 1 : NEUTRAL_WEIGHT }];
+    const found = matches.flatMap((match, id) => {
+      const pairs = match ? match.pairs.length ? match.pairs : match.strays.filter(({ pen }) => piped.has(pen)) : [];
+      if (pairs.length || isSure(pointed[id])) heard += 1;
+      if (!match || !pairs.length) return [];
+      const drawn = pairs.map(({ gap }) => gap * MM_PER_POINT * denominator);
+      return [{ dn: match.label.dn, outer: match.outer, drawn: drawn.reduce((best, width) => Math.abs(width - match.outer) < Math.abs(best - match.outer) ? width : best),
+        weight: pairs.some(({ pen }) => !pens[pen].neutral) ? 1 : NEUTRAL_WEIGHT }];
     });
     return { denominator, found, heard, matched: found.length, weight: found.reduce((sum, { weight }) => sum + weight, 0) };
   }).sort((left, right) => right.weight - left.weight);

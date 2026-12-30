@@ -36,7 +36,7 @@ it("shows both distinct stored quantities when attaching over a plan entry", asy
 it("reconciles after leaving a withdrawal whose response was lost", async () => {
   vi.spyOn(client, "sendEntryScope").mockRejectedValue(new Error("response lost"));
   const refresh = open();
-  fireEvent.click(screen.getByText("Retirer la saisie de l’affaire"));
+  fireEvent.click(screen.getByText("Retirer la saisie de l'affaire"));
   const dialog = within(screen.getByRole("dialog"));
   fireEvent.click(dialog.getByRole("button", { name: "Retirer" }));
   await dialog.findByRole("alert");
@@ -46,7 +46,7 @@ it("reconciles after leaving a withdrawal whose response was lost", async () => 
 
 // The gesture's outcome, in the history's words, for the screen to say in place of its earlier gesture's sentence.
 it.each([
-  ["Retirer la saisie de l’affaire", "Retirer", "Saisie de l’affaire retirée."],
+  ["Retirer la saisie de l'affaire", "Retirer", "Saisie de l'affaire retirée."],
   ["Rattacher cette saisie à un plan", "Rattacher", "Saisie rattachée au plan."],
 ] as const)("says what « %s » did once it is applied", async (opening, confirm, said) => {
   vi.spyOn(client, "sendEntryScope").mockResolvedValue({ outcome: "applied", command_id: crypto.randomUUID(), replayed: false });

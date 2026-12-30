@@ -24,7 +24,7 @@ import { displayUnit } from "@/lib/units/display";
 
 const amount = (cents: number, currency: string) =>
   (cents / 100).toLocaleString("fr-FR", { style: "currency", currency });
-const number = (value: number | null) => value === null ? "—" : COUNT_FORMAT.format(value);
+const number = (value: number | null) => value === null ? "-" : COUNT_FORMAT.format(value);
 
 const receiptDecision = {
   set: "Part verticale envoyée",
@@ -39,7 +39,7 @@ const LOST_ANSWER = "La réponse est incertaine. Retrouvez le reçu de cette con
 function send<T>(project: string, action: "preview" | "confirm", body: unknown, schema: z.ZodType<T>, signal?: AbortSignal) {
   return callTakeoffApi(`/api/affaires/${project}/takeoff/verticals/${action}`, {
     method: "POST", body: JSON.stringify(body), signal,
-  }, schema, action === "preview" ? "Impossible de lire l’aperçu de l’envoi." : "La réponse de l’envoi n’a pas été reçue.",
+  }, schema, action === "preview" ? "Impossible de lire l'aperçu de l'envoi." : "La réponse de l'envoi n'a pas été reçue.",
   TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
 }
 
@@ -77,7 +77,7 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
       setOpen(true);
       if (found?.kind === "send") { setCopyReceipt(null); setReceiptCurrency(found.currency); setReceipt(found.receipt); }
       else if (found?.kind === "copy") { setReceipt(null); setCopyReceipt(found); }
-      else setError("Ce reçu d’envoi est indisponible dans cette affaire.");
+      else setError("Ce reçu d'envoi est indisponible dans cette affaire.");
     }).catch(() => { if (active) { setOpen(true); setError("Impossible de lire le reçu."); } });
     return () => { active = false; };
   }, [projectId,requestedReceipt]);
@@ -167,13 +167,13 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
         {copyReceipt ? <section role="status" className="space-y-2 text-sm">
           <h3 className="font-semibold">Reçu de duplication</h3>
           <p>La version a repris la part verticale envoyée. Reçu {copyReceipt.id}.</p>
-          <Link className="underline" href={`?recu=${copyReceipt.copied_from_receipt_id}`}>Consulter le reçu d’origine</Link>
+          <Link className="underline" href={`?recu=${copyReceipt.copied_from_receipt_id}`}>Consulter le reçu d&apos;origine</Link>
         </section> : receipt ? <section role="status" className="space-y-2 text-sm">
           <h3 className="font-semibold">Envoi confirmé</h3>
           <p className="text-muted-foreground">Reçu {receipt.receipt_id}</p>
           {receipt.lines.map(line => <p key={line.item_id}>
-            <strong>{line.label ? `${line.label} · ` : ""}{receiptDecision[line.action]}</strong>{line.usage ? ` · Usage : ${line.usage}` : ""}<br />
-            {number(line.quantity_before)} → {number(line.quantity_after)} {displayUnit(line.line_unit)} · HT net {amount(line.ht_before,currency)} → {amount(line.ht_after,currency)}
+            <strong>{line.label ? `${line.label} - ` : ""}{receiptDecision[line.action]}</strong>{line.usage ? ` - Usage : ${line.usage}` : ""}<br />
+            {number(line.quantity_before)} → {number(line.quantity_after)} {displayUnit(line.line_unit)} - HT net {amount(line.ht_before,currency)} → {amount(line.ht_after,currency)}
             {line.estimate_item_id && line.action!=="delete" && <Link className="ml-2 underline" href={takeoffItemSendLandingHref(receipt.version_id,{
               lines_written:[line.estimate_item_id],sections_created:[],
             })}>Ouvrir la ligne du devis</Link>}
@@ -199,13 +199,13 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
             const box="flex items-start gap-2 pointer-coarse:min-h-11 pointer-coarse:items-center";
             return <fieldset key={line.item_id} className="min-w-0 space-y-1 py-4 text-sm" disabled={busy}>
               <legend className="float-left w-full pb-1 font-semibold">{line.label}</legend>
-              <p className="clear-both text-muted-foreground">{verticalStatusLabels[line.status]} · {line.estimate_item_id ? line.title : "Ligne à créer"} · {line.sections.map(s=>s.title).join(" / ")}</p>
-              <p>Plans {number(line.plan_quantity)} · part verticale {number(line.previous?.quantity ?? null)} → {number(choice?.action==="withdraw" ? 0 : line.source?.quantity ?? null)} {unit}</p>
-              {source && <p className="text-muted-foreground">{source.scope_kind==="shaft" ? `GT ${source.shaft_number} · ` : ""}{source.lines.map(l=>[l.nature,l.material,l.diameter].filter(Boolean).join(" ")).join(", ")}
-                {marks?.length ? ` · ${marks.slice(0,8).map(m=>m.name).join(", ")} (${plural(marks.length,"repère")})` : ` · ${plural(source.verticals_count,"liaison")}`}
-                {source.left_out_count ? ` · ${plural(source.left_out_count,"tronçon omis","tronçons omis")}` : ""}</p>}
+              <p className="clear-both text-muted-foreground">{verticalStatusLabels[line.status]} - {line.estimate_item_id ? line.title : "Ligne à créer"} - {line.sections.map(s=>s.title).join(" / ")}</p>
+              <p>Plans {number(line.plan_quantity)} - part verticale {number(line.previous?.quantity ?? null)} → {number(choice?.action==="withdraw" ? 0 : line.source?.quantity ?? null)} {unit}</p>
+              {source && <p className="text-muted-foreground">{source.scope_kind==="shaft" ? `GT ${source.shaft_number} - ` : ""}{source.lines.map(l=>[l.nature,l.material,l.diameter].filter(Boolean).join(" ")).join(", ")}
+                {marks?.length ? ` - ${marks.slice(0,8).map(m=>m.name).join(", ")} (${plural(marks.length,"repère")})` : ` - ${plural(source.verticals_count,"liaison")}`}
+                {source.left_out_count ? ` - ${plural(source.left_out_count,"tronçon omis","tronçons omis")}` : ""}</p>}
               <p>Quantité de ligne {number(line.quantity_before)} → {number(line.quantity_after)} {displayUnit(line.line_unit)}
-                {prices ? ` · HT net ${amount(prices[0],currency)} → ${amount(prices[1],currency)}` : ` · HT net actuel ${amount(line.ht_before,currency)}`}</p>
+                {prices ? ` - HT net ${amount(prices[0],currency)} → ${amount(prices[1],currency)}` : ` - HT net actuel ${amount(line.ht_before,currency)}`}</p>
               {line.reference!==null && <p className="text-muted-foreground">Référence DPGF {number(line.reference)} {unit}</p>}
               {line.usage && <p>Usage de la ligne : {line.usage}</p>}
               {line.reason && <p className="text-warning">{line.reason}</p>}
@@ -221,11 +221,11 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
               {choice && line.quantity_before!==null && line.quantity_before!==line.expected_quantity && <label className={box}><input type="checkbox" checked={Boolean(q.recompose)}
                 onChange={e=>update({...q,recompose:e.target.checked})} /> Utiliser la quantité recomposée</label>}
               {choice && line.review_gap && <label className={box}><input type="checkbox" checked={Boolean(q.accept_gap)}
-                onChange={e=>update({...q,accept_gap:e.target.checked})} /> Accepter l’écart de {number(line.gap)} {unit}</label>}
+                onChange={e=>update({...q,accept_gap:e.target.checked})} /> Accepter l&apos;écart de {number(line.gap)} {unit}</label>}
               {line.action==="delete" && <p className="text-warning">La ligne sans prix ni usage sera supprimée.</p>}
             </fieldset>;
           })}</div>}
-        </> : !pending && !error && <p role="status" className="text-sm text-muted-foreground">Lecture de l’aperçu…</p>}
+        </> : !pending && !error && <p role="status" className="text-sm text-muted-foreground">Lecture de l&apos;aperçu…</p>}
       </TaskDialogContent>
     </Dialog>
   </>;

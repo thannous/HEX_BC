@@ -844,7 +844,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await expect(workshop).toHaveCount(0);
       await expect(extra).toHaveCount(0);
       await expect(factor).toHaveCount(1);
-      const plainHours = screen.getByLabel("Heures de main-d’œuvre par unité pour " + title("P1"), { exact: true });
+      const plainHours = screen.getByLabel("Heures de main-d'œuvre par unité pour " + title("P1"), { exact: true });
       await expect(plainHours).toHaveValue("1");
       await screen.getByRole("button", "Essentielle", { exact: true }).click();
       await expect(factor).toHaveCount(0);

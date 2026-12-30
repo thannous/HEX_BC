@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 const account = { userId: "member", tenantId: "company", isAdmin: false };
-const field = "Ma préférence — Raccord";
+const field = "Ma préférence - Raccord";
 function response(personal: number | null, owner = account) {
   return {
     owner: { userId: owner.userId, tenantId: owner.tenantId },

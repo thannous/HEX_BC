@@ -145,11 +145,11 @@ armyTest(
       .click();
     const help = ui.screen.getByTestId("estimate-columns-help-panel");
     await expect(help).toContainText(
-      "pertes, le transport et l’ajustement lié au volume acheté",
+      "pertes, le transport et l'ajustement lié au volume acheté",
     );
 
     await expect(help).toContainText(
-      "d’autres éléments prévus dans votre chiffrage",
+      "d'autres éléments prévus dans votre chiffrage",
     );
     await recordEvidence(ui.army, "fo534-unified-precision-and-help", {
       typeId: tube,
@@ -211,7 +211,7 @@ armyTest(
       ui.screen.getByTestId("estimate-page-toolbar-autosave-status"),
     ).toHaveText(/^(Enregistré|À jour)$/);
     await ui.app.open("/dashboard/profile");
-    const company = ui.screen.getByLabel("Base entreprise — Tube", {
+    const company = ui.screen.getByLabel("Base entreprise - Tube", {
       exact: true,
     });
     await company.fill("1,0735");
@@ -223,20 +223,20 @@ armyTest(
     ).toBeVisible();
     await ui.browser.reload();
     await expect(
-      ui.screen.getByLabel("Base entreprise — Tube", { exact: true }),
+      ui.screen.getByLabel("Base entreprise - Tube", { exact: true }),
     ).toHaveValue("1,0735");
-    const transport = ui.screen.getByLabel("Transport compris — Tube", { exact: true });
+    const transport = ui.screen.getByLabel("Transport compris - Tube", { exact: true });
     await transport.fill("1,091");
     await transport.press("Enter");
     await expect(ui.screen.getByRole("status").filter({ hasText: "Coefficient enregistré" })).toBeVisible();
     await ui.browser.reload();
     await expect(transport).toHaveValue("1,091");
     // One save carries the company base and the preference edited in the same table.
-    const preference = ui.screen.getByLabel("Ma préférence — Tube", {
+    const preference = ui.screen.getByLabel("Ma préférence - Tube", {
       exact: true,
     });
     await ui.screen
-      .getByLabel("Base entreprise — Tube", { exact: true })
+      .getByLabel("Base entreprise - Tube", { exact: true })
       .fill("1,13");
     await preference.fill("1,15");
     const kfoSection = ui.screen.getByRole(
@@ -257,7 +257,7 @@ armyTest(
     ).toBeVisible();
     await ui.browser.reload();
     await expect(
-      ui.screen.getByLabel("Base entreprise — Tube", { exact: true }),
+      ui.screen.getByLabel("Base entreprise - Tube", { exact: true }),
     ).toHaveValue("1,13");
     await expect(preference).toHaveValue("1,15");
     // A negative value is flagged and never sent; Cancel drops it without writing.
@@ -318,7 +318,7 @@ armyTest(
       await readEstimate(ui.browser, draft.versionId),
     );
     await ui.app.open("/dashboard/profile");
-    const resetPreference = ui.screen.getByLabel("Ma préférence — Tube", {
+    const resetPreference = ui.screen.getByLabel("Ma préférence - Tube", {
       exact: true,
     });
     await resetPreference.fill("");
@@ -635,10 +635,10 @@ armyTest("FO53417 a library ouvrage inserted in a v3 draft keeps the amount its 
   await expect(entry).toContainText("sans prix cible");
   await expect(entry).not.toContainText("0,00");
   await entry.click();
-  await expect(picker.getByRole("region", "Composants de l’ouvrage", { exact: true })).toContainText(tubeTitle);
+  await expect(picker.getByRole("region", "Composants de l'ouvrage", { exact: true })).toContainText(tubeTitle);
   await expect(picker).toContainText(/Coût direct\s*151[,.]60/);
   await expect(picker).toContainText(/Prix cible HT\s*sans prix cible/);
-  const insert = picker.getByRole("button", `Ajouter « ${name} » — sans prix cible`, { exact: false });
+  const insert = picker.getByRole("button", `Ajouter « ${name} » - sans prix cible`, { exact: false });
   await expect(insert).toBeEnabled();
   await expect(insert).not.toContainText("0,00");
   const insertion = ui.browser.waitForResponse(`**/api/estimates/assemblies/${created.assembly.id}/insert?versionId=${draft.versionId}`);
@@ -663,7 +663,7 @@ armyTest("FO53417 a library ouvrage inserted in a v3 draft keeps the amount its 
     [tubeTitle, "ml", 1.13, false, 0.2, 15650], [fittingTitle, "u", 1.02, false, 0, 3978]]);
   expect(inserted.version.total_ht_cents).toBe(23528);
   const kitRow = ui.browser.locator(`[data-estimate-item-id="${kit.id}"]`);
-  await expect(kitRow.getByLabel(`Quantité de l’ouvrage ${name}`, { exact: true })).toHaveValue("1");
+  await expect(kitRow.getByLabel(`Quantité de l'ouvrage ${name}`, { exact: true })).toHaveValue("1");
   await expect(ui.browser.locator(`[data-estimate-item-id="${kit.id}"] [data-estimate-column="unit"]`)).toHaveText("ens");
   const footer = ui.browser.locator('[data-testid="estimate-editor-table-footer"] [data-estimate-column="total_price"]');
   await expect(kitRow).toContainText(/HT\s*196[,.]28/);

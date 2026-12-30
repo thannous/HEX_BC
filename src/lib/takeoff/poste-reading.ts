@@ -271,12 +271,13 @@ export function posteVectorKey(planFileId: string, page: number, index: number) 
 /**
  * The vector reading of one plan's file as the merge reads it: its network and insulation lengths and its surfaces, each
  * with its key (`posteVectorKey`). Another file's pages are left out, and a page without a reading (whose quantities the
- * vector persistence does not keep either), and an air duct's lengths, evidence only (lot 1): they measure no poste.
+ * vector persistence does not keep either), an air duct's lengths, evidence only (lot 1), and what a card proposes: they
+ * measure no poste.
  */
 export function posteVectorReadings(outcomes: readonly VectorPageOutcome[], planFileId: string): PosteVectorReading[] {
   return outcomes.filter((outcome) => outcome.record && outcome.document.kind === "plan_file"
     && outcome.document.plan_file_id === planFileId)
-    .flatMap((outcome) => outcome.items.flatMap((record, index) => (isAirNetwork(record.geometry.network) ? [] : [{
+    .flatMap((outcome) => outcome.items.flatMap((record, index) => (isAirNetwork(record.geometry.network) || record.geometry.proposed ? [] : [{
       key: posteVectorKey(planFileId, outcome.page, index), page: outcome.page, kind: record.geometry.kind,
       room: record.room?.label ?? null, subNetwork: record.geometry.sub_network ?? null,
       designation: record.item.designation, quantity: record.item.quantity, unit: record.item.unit, confidence: record.item.confidence,

@@ -17,7 +17,7 @@ import { AssistantInteractionContext } from "./interaction-context";
 import { useTakeoffReviewState } from "./takeoff-review-state";
 
 const LABELS: Record<VoiceStatus, string> = {
-  idle: "", connecting: "Connexion du micro…", listening: "À l’écoute", speaking: "L’assistant parle",
+  idle: "", connecting: "Connexion du micro…", listening: "À l'écoute", speaking: "L'assistant parle",
   ended: "Session vocale terminée", error: "Session vocale interrompue",
 };
 const WAVE = [8, 18, 12, 22, 10, 16];
@@ -52,10 +52,10 @@ type Session = {
 const newSession = (id: number): Session => ({ id, started: false, connection: null });
 
 function voiceStatusLabel(view: VoiceView) {
-  if (view.closing) return "Micro coupé · confirmation en cours…";
+  if (view.closing) return "Micro coupé - confirmation en cours…";
   const status = view.selectingLine ? "Mise à jour de la ligne sélectionnée…" : view.message ?? LABELS[view.status];
   if (!view.microphoneMuted) return status;
-  return status === LABELS.listening ? "Micro coupé" : `Micro coupé · ${status}`;
+  return status === LABELS.listening ? "Micro coupé" : `Micro coupé - ${status}`;
 }
 
 /**
@@ -248,7 +248,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
       <p className="m-0 whitespace-nowrap font-mono text-xs tabular-nums text-(--workbook-composer-muted) max-sm:flex max-sm:flex-col max-sm:items-end">
         <span>{meter.elapsed}</span>
         {meter.cost && <>
-          <span className="max-sm:hidden"> · </span>
+          <span className="max-sm:hidden"> - </span>
           <span>{meter.cost}</span>
         </>}
       </p>

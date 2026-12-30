@@ -26,7 +26,7 @@ export function RejectedWorkbookEdits({ entries, exportable = false }: Readonly<
       <p className="font-medium">{exportable ? "Corrections écartées du journal" : "Ces corrections ne seront pas reprises"}</p>
       <ul className="max-h-36 space-y-1 overflow-y-auto wrap-anywhere text-muted-foreground">
         {entries.slice(start, start + DECISIONS_PER_PAGE).map(({ address, value, reason }, index) => (
-          <li key={start + index}>{`${address} · ${value === null ? "Effacer la cellule" : `« ${value} »`} · ${SKIPPED_CORRECTION_LABELS[reason]}`}</li>
+          <li key={start + index}>{`${address} - ${value === null ? "Effacer la cellule" : `« ${value} »`} - ${SKIPPED_CORRECTION_LABELS[reason]}`}</li>
         ))}
       </ul>
       <ReviewPager page={current} total={entries.length} onSelect={setPage} />
@@ -38,7 +38,7 @@ export function RejectedWorkbookEdits({ entries, exportable = false }: Readonly<
           Exporter les corrections écartées
         </Button>
       ) : null}
-      {exportError ? <p role="alert" className="text-danger">Les corrections écartées n’ont pas pu être exportées.</p> : null}
+      {exportError ? <p role="alert" className="text-danger">Les corrections écartées n&apos;ont pas pu être exportées.</p> : null}
     </section>
   );
 }

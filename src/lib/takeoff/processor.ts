@@ -44,6 +44,7 @@ import { resolveTakeoffExecutionProvider } from "@/lib/takeoff/execution-scope-s
 import {
   isTakeoffVectorReadingEnabled, readTakeoffVectorPages, takeoffVectorLocalGroupsHook, type ObserveDrawing,
 } from "@/lib/takeoff/vectors/worker-server";
+import { keptCardsOfJob } from "@/lib/takeoff/sheet-look/kept-cards-server";
 import { keptPensOfJob } from "@/lib/takeoff/vectors/user-correspondence-plan-server";
 import { toNonEmptyString } from "@/lib/value-guards";
 
@@ -242,6 +243,8 @@ export async function processLevelC(
         ...(unit ? { maxPages: unit.vectorPages } : {}),
         // The pens members said of these plan files' pages (« cette couleur est l’EF ») read again in this reading.
         ...await keptPensOfJob(context.supabase, claimed, sourceFile),
+        // What the cards asked before the launch propose for the pens left open: none while the company's switch is off.
+        ...await keptCardsOfJob(context.supabase, claimed, sourceFile),
         decisions: takeoffVectorLocalGroupsHook({ paidClassifier, jobId: claimed.id, tenantId: claimed.tenant_id, userId: claimed.created_by ?? null,
           provider: apiVectorCall ? { ...localProvider,
             callApiVectorGroup: async (options) => runWithTakeoffLeaseRenewal(renewProcessingLease,

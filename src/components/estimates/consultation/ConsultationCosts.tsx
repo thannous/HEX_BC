@@ -39,9 +39,9 @@ export function ConsultationCosts(props: Props) {
 }
 
 function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOperations, today, ready, editable, apply, inline, onClose }: Props & { supplier: number }) {
-  const { rows, errors } = consultationCosts(batch, supplier, needs, today);
+  const [transport, setTransport] = useState<string>(batch.recipients[supplier].transport ?? "");
+  const { rows, errors } = consultationCosts(batch, supplier, needs, today, transport);
   const [choices, change] = useState(new Map<string, boolean>());
-  const [transport, setTransport] = useState("");
   const [pending, setPending] = useState(false);
   const [error, report] = useState("");
   const busy = useRef(false);
@@ -75,11 +75,11 @@ function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOper
         return;
       }
       onClose();
-    } catch { report("Reprise impossible. Vérifiez l’enregistrement du devis avant de réessayer."); }
+    } catch { report("Reprise impossible. Vérifiez l'enregistrement du devis avant de réessayer."); }
     finally { busy.current = false; setPending(false); }
   }
   return <fieldset className="min-w-0 space-y-4" disabled={pending}>
-    {r.conditions && <p>Conditions · {r.conditions}</p>}
+    {r.conditions && <p>Conditions - {r.conditions}</p>}
     {!!errors.length && <div role="status" className="rounded-control bg-surface-subtle p-4">
       <strong>Hors reprise automatique</strong>
       {errors.map((message, i) => <p key={i}>{message}</p>)}
@@ -100,15 +100,15 @@ function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOper
                 checked={selected.has(target.id)} onChange={e => change(new Map(choices).set(target.identity, e.target.checked))} />}
               <span className="min-w-36 flex-1 break-words">
                 <small className="block text-muted-foreground">{[numbers[target.id], ...target.path].filter(Boolean).join(" › ")}</small>
-                {target.title} · {formatDecimalInput(target.quantity)} {displayUnit(target.unit)}
-                <small className="block text-muted-foreground">{proof || marker}{kit && " · " + formatDecimalInput(target.coefficient) + " par kit"}</small>
+                {target.title} - {formatDecimalInput(target.quantity)} {displayUnit(target.unit)}
+                <small className="block text-muted-foreground">{proof || marker}{kit && " - " + formatDecimalInput(target.coefficient) + " par kit"}</small>
                 {identical ? "Même fournisseur, date et prix" : manual && (selected.has(target.id) ? "Remplacement du prix manuel" : "Prix manuel conservé")}
               </span>
               <span className="tabular-nums">{money(old)} → {money(price)} / {displayUnit(target.unit)}</span>
             </label>)}
         </div>;
       })}
-      <p className="font-semibold">Fournitures HT · {money(totals.before)} → {money(totals.after)} · Écart {money(totals.delta)}</p>
+      <p className="font-semibold">Fournitures HT - {money(totals.before)} → {money(totals.after)} - Écart {money(totals.delta)}</p>
       {inline ? <Button type="button" disabled={!editable} onClick={() => void confirm()}>Ouvrir le chiffrage pour valider</Button> : <>
         <label className="block">Transport
           <NativeSelect disabled={confirming} value={transport} onChange={e => setTransport(e.target.value)}>

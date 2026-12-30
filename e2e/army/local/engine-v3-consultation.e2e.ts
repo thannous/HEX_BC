@@ -40,7 +40,7 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     await waitForDraftLease(ui);
     await screen.getByTestId("estimate-editor-controls-button").tap();
     await screen.getByTestId("estimate-supply-consultation").tap();
-    const dialog = screen.getByRole("dialog", "Prix d’achat et consultations", { exact: true });
+    const dialog = screen.getByRole("dialog", "Prix d'achat et consultations", { exact: true });
     await expect(dialog).toContainText("Conditions compatibles");
     await dialog.getByLabel("Inclure " + designation, { exact: true }).check();
     await dialog.getByLabel("Fournisseurs séparés par un point-virgule", { exact: true }).fill("Négoce C");
@@ -49,8 +49,8 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     await dialog.getByRole("button", /Valider les quantités et préparer/).tap();
     await dialog.getByRole("button", "Réponses et comparaison").tap();
     await dialog.getByLabel("Prix HT de " + designation + " chez Négoce C", { exact: true }).fill("12,10");
-    await dialog.getByRole("button", "Détails de l’offre de Négoce C").tap();
-    await dialog.getByLabel("Date de l’offre de Négoce C", { exact: true }).fill(today);
+    await dialog.getByRole("button", "Détails de l'offre de Négoce C").tap();
+    await dialog.getByLabel("Date de l'offre de Négoce C", { exact: true }).fill(today);
     await dialog.getByRole("button", /Vérifier la reprise/).tap();
     const confirm = screen.getByRole("button", "Enregistrer le coût chantier", { exact: true });
     await expect(confirm).toBeVisible();
@@ -127,10 +127,10 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     await workspace.getByRole("button", "Lire le texte").tap();
     await expect(workspace).toContainText("Réponse collée");
     await workspace.getByRole("button", /Vanne DN20 PU HT/).tap();
-    await workspace.getByRole("checkbox", /J’ai vérifié l’article/).check();
+    await workspace.getByRole("checkbox", /J'ai vérifié l'article/).check();
     await workspace.getByRole("button", "Ajouter cet article au comparatif").tap();
-    await workspace.getByRole("button", "Détails de l’offre de Négoce C").tap();
-    await workspace.getByLabel("Date de l’offre de Négoce C", { exact: true }).fill(today);
+    await workspace.getByRole("button", "Détails de l'offre de Négoce C").tap();
+    await workspace.getByLabel("Date de l'offre de Négoce C", { exact: true }).fill(today);
     await expect(workspace).toContainText("Consultation enregistrée sur votre compte.");
     await browser.reload();
     await steps.getByRole("button", "Réponses et comparaison", { exact: true }).tap({ timeout: 60_000 });

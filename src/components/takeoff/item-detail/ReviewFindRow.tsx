@@ -31,7 +31,7 @@ export function FindPageTools({ find, compact = false }: { find: UnlistedFind; c
       ) : null}
       <a className="typo-data inline-flex min-h-9 items-center text-primary underline underline-offset-2 pointer-coarse:min-h-11"
         target="_blank" rel="noreferrer" aria-label={pdfLabel(find)} href={pdfHref(find)}>
-        {shows ? "PDF" : `PDF · page ${find.page}`}
+        {shows ? "PDF" : `PDF - page ${find.page}`}
       </a>
     </span>
   );
@@ -41,7 +41,7 @@ export function FindPageTools({ find, compact = false }: { find: UnlistedFind; c
 export function FindPageHeader({ find, count }: { find: UnlistedFind; count: number }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle">
-      <span className="typo-meta">Page {find.page} · {count}</span>
+      <span className="typo-meta">Page {find.page} - {count}</span>
       <FindPageTools find={find} compact />
     </div>
   );
@@ -72,16 +72,16 @@ function DecidedRow({ row, onUndo, busy }: { row: Exclude<FindRow, { status: "to
         <span className="text-sm [overflow-wrap:anywhere]">{row.find.designation}</span>
         {row.status === "added" ? (
           <span className="text-xs text-muted-foreground">
-            Ajouté au métré{row.toMeasure ? ` · ${postes(row.postes)} · à mesurer` : row.postes > 1 ? ` · ${postes(row.postes)}` : ""}
+            Ajouté au métré{row.toMeasure ? ` - ${postes(row.postes)} - à mesurer` : row.postes > 1 ? ` - ${postes(row.postes)}` : ""}
           </span>
         ) : (
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             <span className="[overflow-wrap:anywhere]">
-              Écarté · {row.decision.reason ? FIND_REASONS[row.decision.reason] : "sans motif"}{row.decision.detail ? ` · ${row.decision.detail}` : ""}
+              Écarté - {row.decision.reason ? FIND_REASONS[row.decision.reason] : "sans motif"}{row.decision.detail ? ` - ${row.decision.detail}` : ""}
             </span>
             {onUndo ? (
               <Button type="button" variant="link" size="sm" className="pointer-coarse:min-h-11" disabled={busy}
-                aria-label={`Annuler la mise à l’écart de « ${row.find.designation} »`} onClick={onUndo}>Annuler</Button>
+                aria-label={`Annuler la mise à l'écart de « ${row.find.designation} »`} onClick={onUndo}>Annuler</Button>
             ) : null}
           </span>
         )}
@@ -115,7 +115,7 @@ export function ReviewFindRow({ row, open, onToggle, toggleHeld = false, tick, t
       <div className="flex min-w-0 items-start gap-1">
         {tick ? (
           <label className="flex min-h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11">
-            <input type="checkbox" className="size-4" aria-label={`Sélectionner l’ouvrage « ${find.designation} »`}
+            <input type="checkbox" className="size-4" aria-label={`Sélectionner l'ouvrage « ${find.designation} »`}
               checked={tick.checked} disabled={tick.disabled} onChange={(event) => tick.onChange(event.target.checked)} />
           </label>
         ) : null}

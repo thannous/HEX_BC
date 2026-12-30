@@ -2540,6 +2540,63 @@
         "Avis de sécurité inchangés, mêmes objets avant et après.",
         "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "Base partagée · table des regards de Claude, fermée (#1816)",
+      "migrations": [
+        "20261224155000_takeoff_sheet_looks"
+      ],
+      "checks": [
+        "Après fusion dans main (53b63f04f). Appliquée seule, avec le SQL du fichier sans ses lignes begin et commit, et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 644 à 645 entrées, version distante 20261224175806. Taille et SHA-256 du SQL enregistré identiques au fichier Git sans ces deux lignes : 13592 octets, b7bb9ca075c3db8eff5952d42162b7663656df3928d02f526050e444f1117ddf. Empreinte des 644 autres entrées inchangée.",
+        "Deux tables et cinq fonctions nouvelles, aucune existante modifiée. Le texte des cinq fonctions est celui du dépôt, search_path vide. Quatre sont ouvertes à service_role seul, la cinquième à postgres.",
+        "Accès : les membres lisent vingt colonnes par la règle commune du métré, jamais le jeton, la clé de demande ni la réponse brute. Seul postgres atteint l'interrupteur. Les deux tables sont vides : aucune entreprise n'est activée.",
+        "Avis de sécurité : un de plus, de niveau information, attendu. L'interrupteur a la protection par ligne sans règle, comme les 66 autres tables privées signalées.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "Base partagée · l'accès aux métrés suit les rôles réglés par l'entreprise (#1821)",
+      "migrations": [
+        "20261224204500_takeoff_access_follows_company_roles"
+      ],
+      "checks": [
+        "Après fusion dans main (7925beecd). Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 645 à 646 entrées, version distante 20261224212849. Taille et SHA-256 du SQL enregistré identiques au fichier Git : 2323 octets, 814258c3fcb9df21d42a76b4b8b538c8c82ea2bdac8814e56b9b35f77df19ca4.",
+        "private.can_access_takeoff_scope était celle du dépôt juste avant. Son nouveau texte est celui du fichier ; elle garde ses droits (postgres, authenticated et service_role), sa signature et son search_path vide.",
+        "Aucune ligne réécrite. Aucune entreprise n'a encore réglé ses rôles : personne ne voit de différence aujourd'hui.",
+        "Fonction non exécutée sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
+    },
+    {
+      "date": "2026-12-25",
+      "title": "Base partagée · l'accès aux plans suit les rôles réglés par l'entreprise (#1833)",
+      "migrations": [
+        "20261224214000_plan_access_follows_company_roles"
+      ],
+      "checks": [
+        "Après fusion dans main (3563e921f). Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 646 à 647 entrées, version distante 20261225125857. Taille et SHA-256 du SQL enregistré identiques au fichier Git : 3059 octets, 7fc1a676571c524cec70cbaf81fd336cd1e57650b184038b6b2d4392d41a879a.",
+        "public.can_access_takeoff_project et public.can_access_takeoff_estimate_version étaient celles du dépôt juste avant. Leur nouveau texte est celui du fichier ; elles gardent leurs droits (postgres, authenticated et service_role), leurs signatures et leur search_path.",
+        "Aucune ligne réécrite. Aucune entreprise n'a encore réglé ses rôles : personne ne voit de différence aujourd'hui.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
+    },
+    {
+      "date": "2026-12-25",
+      "title": "Base partagée · l'accès au dossier d'une affaire suit les rôles réglés par l'entreprise (#1834)",
+      "migrations": [
+        "20261224214500_affaire_file_access_follows_company_roles"
+      ],
+      "checks": [
+        "Après fusion dans main (de53c8477). Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 647 à 648 entrées, version distante 20261225131017. Taille et SHA-256 du SQL enregistré identiques au fichier Git : 2765 octets, e7903c40a11f58f5f431e3ac09c8f23a87788396f2bd79e3b505e92c4e0dc32d.",
+        "public.can_read_affaire_intake_project et public.can_access_affaire_intake_project étaient celles du dépôt juste avant. Leur nouveau texte est celui du fichier ; elles gardent leurs droits (postgres, authenticated et service_role), leurs signatures, leur valeur par défaut et leur search_path.",
+        "Aucune ligne réécrite. Aucune entreprise n'a encore réglé ses rôles : personne ne voit de différence aujourd'hui.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }

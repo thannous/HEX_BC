@@ -32,7 +32,7 @@ export function PointSummary({ draft, sources }: { draft: TakeoffPreparation; so
       return <li key={point.id} className="py-2">
         <p className="font-medium">{point.question}</p>
         <p>{[source?.document_name, point.page && `p. ${point.page}`, STATES[point.status].label,
-          point.answer, point.responsible].filter(Boolean).join(" · ")}</p>
+          point.answer, point.responsible].filter(Boolean).join(" - ")}</p>
         {reach !== "told" && <p className="text-warning">{RESERVATION_NOT_TOLD[reach]}</p>}
       </li>;
     })}
@@ -50,7 +50,7 @@ function origin(unknown: Unknown) {
   if (unknown.id.startsWith("manual:register:")) return "Repris des points à traiter";
   if (unknown.id.startsWith("manual:")) return "Ajouté par vous";
   if (unknown.id.startsWith("source_revision:")) return "Repris du dossier";
-  return "Proposé par l’assistance";
+  return "Proposé par l'assistance";
 }
 
 /**
@@ -100,7 +100,7 @@ export function describePreparationPoints(unknowns: readonly Unknown[]) {
     [count("excluded"), "hors périmètre", "hors périmètre"],
     [count("open"), "ouvert", "ouverts"],
   ] as const;
-  return parts.filter(([value]) => value > 0).map(([value, one, many]) => `${value} ${value > 1 ? many : one}`).join(" · ") || "Aucun";
+  return parts.filter(([value]) => value > 0).map(([value, one, many]) => `${value} ${value > 1 ? many : one}`).join(" - ") || "Aucun";
 }
 
 /**
@@ -132,7 +132,7 @@ export function PreparationPoints({ draft, onChange, projectId, availableSources
       // Once decided, the pressed decision under the answer says it.
       tag: unknown.status === "open" ? <Badge variant={state.variant}>{state.label}</Badge> : null,
       bodyProps: { role: "group", "aria-label": unknown.question },
-      sentence: <>{origin(unknown)}{sourceName ? ` · ${sourceName}${unknown.page ? `, page ${unknown.page}` : ""}` : ""}
+      sentence: <>{origin(unknown)}{sourceName ? ` - ${sourceName}${unknown.page ? `, page ${unknown.page}` : ""}` : ""}
         {reach === "told" ? null : <span className="mt-1 block text-warning">{RESERVATION_NOT_TOLD[reach]}</span>}</>,
       action: <>
         {unknown.id.startsWith("manual:register:") && <a className="text-sm text-primary underline" target="_blank" rel="noreferrer"

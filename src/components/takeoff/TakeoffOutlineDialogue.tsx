@@ -32,7 +32,7 @@ function Message({ branch, question, initial, revision, save, focus }: Controls 
   }, [focus]);
   if (!save) return null;
   if (!form && !question) return <Button size="sm" variant="link" className="px-0" onClick={() => setForm({ value: initial, expected: revision })}>
-    <MessageSquarePlus aria-hidden="true" />{initial ? "Modifier la consigne" : "Donner une consigne à l’IA"}
+    <MessageSquarePlus aria-hidden="true" />{initial ? "Modifier la consigne" : "Donner une consigne à l'IA"}
   </Button>;
   const value = form?.value ?? "";
   const decision = form?.choice ?? suggestDecision(value);
@@ -77,20 +77,20 @@ function Message({ branch, question, initial, revision, save, focus }: Controls 
 export function WorkDecision({ question: q, measured }: { question: BranchDialogue["questions"][number]; measured: boolean }) {
   const answer = q.answer;
   if (!answer?.decision) return null;
-  const source = [q.source, q.page && "p. " + q.page, q.zone].filter(Boolean).join(" · ");
+  const source = [q.source, q.page && "p. " + q.page, q.zone].filter(Boolean).join(" - ");
   return <Disclosure className="text-xs" label={<span className="text-muted-foreground">
-    {measured ? decisionLabels[answer.decision] + (answer.reviewed ? " · Revu" : " · À vérifier") : source || "Décision du chiffreur"}
+    {measured ? decisionLabels[answer.decision] + (answer.reviewed ? " - Revu" : " - À vérifier") : source || "Décision du chiffreur"}
   </span>} count={<span className="text-primary">Répondu</span>} contentClassName="space-y-1 border-t-0 pt-0">
     <p>{q.question}</p>
     <p className="text-sm font-medium">{answer.text}</p>
     {measured && source && <p className="text-muted-foreground">{source}</p>}
-    {answer.delivered && <p className="text-muted-foreground">Transmise à l’IA</p>}
+    {answer.delivered && <p className="text-muted-foreground">Transmise à l&apos;IA</p>}
   </Disclosure>;
 }
 
 export function TakeoffOutlineDialogue({ node, ...controls }: Controls & { node: OutlineSection }) {
   const note = node.dialogue?.instruction;
-  const state = (sent: boolean) => sent ? "Transmise à l’IA" : "Enregistrée pour la prochaine lecture";
+  const state = (sent: boolean) => sent ? "Transmise à l'IA" : "Enregistrée pour la prochaine lecture";
   const first = node.dialogue?.questions.find(q => !q.answer)?.key;
   return <div className="space-y-2 py-1 text-sm wrap-anywhere">
     {node.dialogue?.questions.filter(q => !q.answer?.lineKey).map(q => <Disclosure key={q.key + (q.answer ? "-answered" : "")}
@@ -101,16 +101,16 @@ export function TakeoffOutlineDialogue({ node, ...controls }: Controls & { node:
       contentClassName="border-t-0 pt-0 pb-4">
       <div className="space-y-2 sm:pl-6">
         <p>{q.question}</p>
-        <p className="text-xs text-muted-foreground">{[q.source, q.page && "p. " + q.page, q.zone].filter(Boolean).join(" · ")}</p>
+        <p className="text-xs text-muted-foreground">{[q.source, q.page && "p. " + q.page, q.zone].filter(Boolean).join(" - ")}</p>
         {q.answer ? <><p className="font-medium">{q.answer.text}</p>
           <p className="text-xs text-muted-foreground">{q.answer.conflict
-            ? "Rattachement incertain. Vérifiez l’ouvrage sur le plan."
-            : q.answer.reviewed === "dismissed" ? "Écarté en revue" : q.answer.delivered ? "Transmise à l’IA" : "Décision enregistrée"}</p></>
+            ? "Rattachement incertain. Vérifiez l'ouvrage sur le plan."
+            : q.answer.reviewed === "dismissed" ? "Écarté en revue" : q.answer.delivered ? "Transmise à l'IA" : "Décision enregistrée"}</p></>
           : <Message {...controls} branch={node.key} question={q.key} initial="" focus={q.key === controls.questionKey} />}
       </div>
     </Disclosure>)}
     {note && <div className="space-y-1 border-l-2 border-primary pl-2">
-      <p className="font-medium">Consigne à l’IA</p>
+      <p className="font-medium">Consigne à l&apos;IA</p>
       <p>{note.text}</p>
       <p className="text-xs text-muted-foreground">{state(note.delivered)}</p>
     </div>}

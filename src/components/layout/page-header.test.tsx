@@ -47,10 +47,10 @@ describe("PageHeader", () => {
 
 describe("PageHead", () => {
   it("holds the tag, the context and the actions beside a title that keeps its exact name", () => {
-    render(<PageHead title="Gabarit de postes" tag={<span>Version 3 · publiée</span>} context="8 postes"
+    render(<PageHead title="Gabarit de postes" tag={<span>Version 3 - publiée</span>} context="8 postes"
       actions={<button type="button">Actualiser</button>} below={<p>Sections fictives</p>} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName("Gabarit de postes");
-    expect(screen.getByRole("banner")).toHaveTextContent("Gabarit de postesVersion 3 · publiée8 postesActualiser");
+    expect(screen.getByRole("banner")).toHaveTextContent("Gabarit de postesVersion 3 - publiée8 postesActualiser");
     expect(screen.getByRole("banner")).not.toContainElement(screen.getByText("Sections fictives"));
   });
 

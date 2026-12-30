@@ -45,7 +45,7 @@ armyTest(
 
     await expect(screen.getByText("Envoyée", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
     await expect(screen.getByText(new RegExp(
-      `^Envoi de test le \\d{2}/\\d{2}/\\d{4} à \\d{2}:\\d{2}(?: par .+)? : redirigé vers la boîte de test, ${supplierEmail.replaceAll(".", "\\.")} n’a rien reçu$`,
+      `^Envoi de test le \\d{2}/\\d{2}/\\d{4} à \\d{2}:\\d{2}(?: par .+)? : redirigé vers la boîte de test, ${supplierEmail.replaceAll(".", "\\.")} n'a rien reçu$`,
     ))).toBeVisible();
     await expect(screen.getByText(CALC_V3_EMAIL_REDIRECT_TO)).toHaveCount(0);
 

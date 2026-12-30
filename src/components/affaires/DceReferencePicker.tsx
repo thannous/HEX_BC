@@ -70,7 +70,7 @@ export function DceReferencePicker({
       <DialogContent size="xl" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>
-            {BASIS_TITLE} · V{version}
+            {BASIS_TITLE} - V{version}
           </DialogTitle>
           <DialogDescription>
             Cochez les pièces qui font foi pour le client, après contrôle des indices et des dates.

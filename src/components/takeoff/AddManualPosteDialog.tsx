@@ -34,11 +34,14 @@ export type ItemListSnapshotItem = {
   sections?: Array<{ id: string; title: string }>;
   origin?: { kind?: string; intentId?: string | null };
   expectedUnit?: string | null;
+  qualifiers?: { network?: string; material?: string; diameter?: string };
+  synonyms?: readonly string[];
 };
 
 type ItemListSnapshot = {
   canWrite: boolean;
   current: {
+    id?: string;
     revision: number;
     items: ItemListSnapshotItem[];
   } | null;
@@ -56,13 +59,13 @@ export type ManualPostePlan = {
 };
 
 /** Said when the plan shown cannot take the poste now: it joins the list and is read with the next analysis. */
-export const MANUAL_POSTE_LIST_ONLY_NOTE = "Ce plan n’a pas d’analyse publiée : le poste sera lu au prochain métré.";
+export const MANUAL_POSTE_LIST_ONLY_NOTE = "Ce plan n'a pas d'analyse publiée : le poste sera lu au prochain métré.";
 /** Said when the unit typed is not a count: only a poste counted in pieces is pointed on the plan. */
 export const MANUAL_POSTE_COUNT_UNIT_NOTE = `Seul un poste compté à la pièce (${MANUAL_POSTE_UNITS.join(", ")}) se pointe sur le plan : `
   + "avec une autre unité, il est ajouté à la liste seulement.";
 
 /** Said under the unit while it is the one the poste's name proposes (proposeManualPosteUnit), until the member touches it. */
-export const MANUAL_POSTE_UNIT_PROPOSED_NOTE = "Proposée d’après le nom";
+export const MANUAL_POSTE_UNIT_PROPOSED_NOTE = "Proposée d'après le nom";
 
 export type AddedManualPoste = {
   itemId: string | null;
@@ -92,7 +95,7 @@ export async function fetchItemListSnapshot(projectId: string, signal?: AbortSig
   // The route answers in the API envelope (`ok()`, src/lib/http/api-response.ts): `{ ok: true, data }` or `{ ok: false, error }`.
   const payload = await response.json().catch(() => null) as { data?: ItemListSnapshot; error?: { message?: string } } | null;
   if (!response.ok) {
-    throw new Error(payload?.error?.message ?? "La liste des postes n’a pas pu être chargée.");
+    throw new Error(payload?.error?.message ?? "La liste des postes n'a pas pu être chargée.");
   }
   const snapshot = payload?.data;
   if (!snapshot || typeof snapshot.canWrite !== "boolean") {
@@ -190,7 +193,7 @@ export function AddManualPosteDialog({
       if (signal?.aborted) return;
       if (error instanceof DOMException && error.name === "AbortError") return;
       setSnapshot(null);
-      setLoadError(userErrorMessage(error, "La liste des postes n’a pas pu être chargée."));
+      setLoadError(userErrorMessage(error, "La liste des postes n'a pas pu être chargée."));
     } finally {
       if (!signal?.aborted) {
         setLoading(false);
@@ -470,7 +473,7 @@ export function AddManualPosteDialog({
                   value={basis}
                   onChange={(event) => setBasis(event.target.value)}
                   maxLength={300}
-                  placeholder="ex. Au ml développé, à l’unité"
+                  placeholder="ex. Au ml développé, à l'unité"
                 />
               </div>
 

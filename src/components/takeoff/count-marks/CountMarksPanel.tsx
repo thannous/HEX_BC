@@ -159,7 +159,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   const numbers = useMemo(() => Object.fromEntries((marks?.shown ?? []).map((mark, index) => [mark.markId, index + 1])), [marks?.shown]);
   if (!marks || marks.status === "none") return null;
   if (marks.status === "sent-changed") {
-    return <p ref={stateLine} tabIndex={-1} role="status" className={cn("border-t border-border px-4 py-2 text-sm", className)}>Repères corrigés après l’envoi.</p>;
+    return <p ref={stateLine} tabIndex={-1} role="status" className={cn("border-t border-border px-4 py-2 text-sm", className)}>Repères corrigés après l&apos;envoi.</p>;
   }
   /** The keys of the review by zones, then those of the mark selected: its list, which hears them otherwise, is put away. */
   const onZoneKey = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -226,14 +226,14 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
       ) : marks.status === "outside" ? (
         <div>
         <p ref={stateLine} tabIndex={-1} className="px-4 py-2 text-xs text-muted-foreground">
-          La page {marks.page} n’a pas été lue pour ce poste : elle n’a pas de repères.
+          La page {marks.page} n&apos;a pas été lue pour ce poste : elle n&apos;a pas de repères.
           {marks.answer?.scopePages.length ? ` Pages lues : ${marks.answer.scopePages.join(", ")}.` : ""}
         </p>
         <CountSymbolSearchSummary />
         </div>
       ) : marks.status === "error" ? (
         <div className="px-4 py-2"><Alert variant="danger">
-          <span className="flex flex-wrap items-center gap-2">Les repères de ce poste n’ont pas pu être lus.
+          <span className="flex flex-wrap items-center gap-2">Les repères de ce poste n&apos;ont pas pu être lus.
             {/* A read already under way (the window regained) holds the button: never two reads at once. */}
             <Button ref={retry} size="sm" variant="outline" className="pointer-coarse:h-11" loading={marks.reloading} focusableWhenDisabled
               onClick={() => { retried.current = retry.current; marks.retry(); }}>Réessayer</Button>

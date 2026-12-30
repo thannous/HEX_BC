@@ -45,7 +45,7 @@ const HEARTBEAT_RETRY_INTERVAL_MS = DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS;
 const HEARTBEAT_STALL_MS = DRAFT_LOCK_HEARTBEAT_STALL_MS;
 const ACQUIRE_RETRY_INTERVAL_MS = DRAFT_LOCK_ACQUIRE_RETRY_INTERVAL_MS;
 const DRAFT_LOCK_LOST_MESSAGE =
-  "Le verrou n’a pas pu être renouvelé. Ce brouillon est en lecture seule.";
+  "Le verrou n'a pas pu être renouvelé. Ce brouillon est en lecture seule.";
 
 function isDocumentHidden() {
   return document.visibilityState === "hidden";

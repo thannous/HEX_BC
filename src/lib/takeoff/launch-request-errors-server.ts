@@ -1,7 +1,6 @@
 import "server-only";
 
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
-import { takeoffJobInsertError } from "@/lib/takeoff/job-creation-server";
 import { databaseError } from "./launch-payer-server";
 
 /**
@@ -35,7 +34,8 @@ export function launchError(error: { code?: string; message: string }, fallback:
     case "TAKEOFF_LAUNCH_ANALYSIS_EXISTS":
       throw refusal(409, TakeoffErrorCode.CONFLICT, "L’affaire a déjà une analyse : rechargez l’affaire pour relancer celle qu’elle montre.");
     case "TAKEOFF_JOB_ADMISSION_LIMIT":
-      throw takeoffJobInsertError({ code: "23514", message: error.message }, "");
+      throw refusal(409, TakeoffErrorCode.TAKEOFF_JOB_ADMISSION_LIMIT,
+        "Trop d'analyses takeoff en cours ou créées récemment. Réessayez plus tard.", true);
     case "TAKEOFF_LAUNCH_STOP_GROUPED":
       throw refusal(422, TakeoffErrorCode.VALIDATION_ERROR,
         "Cette analyse lit tous ses plans en une fois : annulez-la depuis son suivi plutôt que d’arrêter ses plans un par un.");

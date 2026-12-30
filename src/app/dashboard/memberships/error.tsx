@@ -9,5 +9,5 @@ export default function DashboardMembershipsError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="Les membres de l’organisation n’ont pas pu être chargés" source="route.memberships" />;
+  return <RouteError error={error} retry={retry} title="Les membres de l'organisation n'ont pas pu être chargés" source="route.memberships" />;
 }

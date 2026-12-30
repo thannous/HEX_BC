@@ -44,7 +44,7 @@ describe("the affaire's sections on its pages other than the hub", () => {
     const row = sectionRow()!;
     expect(row).toHaveAttribute("data-repeated-by-sidebar");
     const links = within(row).getAllByRole("link");
-    expect(links.map(link => link.textContent)).toEqual(["Vue d’ensemble", "Dossier", "Métrés", "Chiffrage", "Points à traiter", "Remise", "Achats"]);
+    expect(links.map(link => link.textContent)).toEqual(["Vue d'ensemble", "Dossier", "Métrés", "Chiffrage", "Points à traiter", "Remise", "Achats"]);
     expect(within(row).getByRole("link", { name: "Métrés" })).toHaveAttribute("href", `/dashboard/affaires/${projectId}?view=takeoff`);
     // The plans page belongs under Métrés without being the page Métrés leads to.
     expect(links.filter(link => link.hasAttribute("aria-current"))).toEqual([]);

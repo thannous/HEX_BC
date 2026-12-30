@@ -827,8 +827,8 @@ export function useEstimateEditorStructureController({
   );
 
   const resizeAssembly = useCallback(async (itemId: string, quantity: number) => {
-    const scope = await beginMutation("modifier la quantité de l’ouvrage");
-    if (!scope) throw new Error("Modification indisponible. Réessayez après l’enregistrement en cours.");
+    const scope = await beginMutation("modifier la quantité de l'ouvrage");
+    if (!scope) throw new Error("Modification indisponible. Réessayez après l'enregistrement en cours.");
     const previous = getItemsSnapshot().find(item => item.id === itemId);
     const previousQuantity = previous ? ouvrageQuantity(previous) : 1;
     const commit = async (activeScope: StructureMutationScope, value: number) => {
@@ -838,19 +838,19 @@ export function useEstimateEditorStructureController({
         { op: "update", id: itemId, data: { assembly_quantity: value } },
       ], { onPrepared: onResizeConfirmed ? refreshed => {
         if (routeGenerationRef.current !== activeScope.routeGeneration || routeVersionIdRef.current !== activeScope.version.id ||
-          (document && (!activeScope.documentScope || !document.isCurrent(activeScope.documentScope)))) throw new Error("L’éditeur a changé. Relecture annulée.");
+          (document && (!activeScope.documentScope || !document.isCurrent(activeScope.documentScope)))) throw new Error("L'éditeur a changé. Relecture annulée.");
         onResizeConfirmed(refreshed);
       } : undefined });
-      if (!result.committed) throw new Error("La quantité de l’ouvrage n’a pas pu être enregistrée.");
+      if (!result.committed) throw new Error("La quantité de l'ouvrage n'a pas pu être enregistrée.");
       if (isCurrentMutation(activeScope)) setTotalsOutOfSync(false);
     };
     const replay = async (value: number, context?: EstimateEditorHistoryCommandContext) => {
-      const historyScope = await beginHistoryMutation("modifier la quantité de l’ouvrage", context);
+      const historyScope = await beginHistoryMutation("modifier la quantité de l'ouvrage", context);
       if (!historyScope) return false;
       try { await commit(historyScope, value); return isCurrentHistoryMutation(historyScope, context); }
       catch (error) {
         if (isCurrentHistoryMutation(historyScope, context)) {
-          (context?.reportError ?? reportError)(userErrorMessage(error, "Impossible de rétablir la quantité de l’ouvrage."));
+          (context?.reportError ?? reportError)(userErrorMessage(error, "Impossible de rétablir la quantité de l'ouvrage."));
         }
         throw error;
       } finally { finishMutation(historyScope); }

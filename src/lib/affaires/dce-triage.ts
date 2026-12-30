@@ -296,7 +296,7 @@ export function propose(
   if (!usable(row.file))
     return [
       "reference",
-      "Original seul · pièce vide, format non pris en charge ou plus de 50 Mo",
+      "Original seul - pièce vide, format non pris en charge ou plus de 50 Mo",
       "Originaux seuls",
     ];
   if (row.match?.kind === "previous")
@@ -308,7 +308,7 @@ export function propose(
   if (tabs.length && row.reading !== "empty") {
     const names = tabs.slice(0, 3).map(t => "« " + t.name + " »").join(", ");
     const more = tabs.length > 3 ? " (+" + (tabs.length - 3) + ")" : "";
-    return ["keep", "Cadre de prix · " + (tabs.length > 1 ? "Onglets " : "Onglet ") + names + more, "Pièces des lots sélectionnés"];
+    return ["keep", "Cadre de prix - " + (tabs.length > 1 ? "Onglets " : "Onglet ") + names + more, "Pièces des lots sélectionnés"];
   }
   if (row.common || (row.passage && !row.lots.some((name) => selected.includes(name))))
     return ["review", "Interface ou pièce commune", "Pièces communes"];
@@ -317,5 +317,5 @@ export function propose(
   if (!row.lots.length) return ["review", "Affectation incertaine", "Lot à déterminer"];
   return selected.includes(row.lots[0])
     ? ["keep", row.lots[0], "Pièces des lots sélectionnés"]
-    : ["reference", "Autre lot · " + row.lots[0], "Autres lots"];
+    : ["reference", "Autre lot - " + row.lots[0], "Autres lots"];
 }

@@ -46,7 +46,7 @@ async function compare(result: PriceReusePreview) {
   vi.mocked(previewEstimatePriceReuse).mockResolvedValue(result);
   render(<PriceReuseDialog isOpen targetVersionId="cible" onClose={vi.fn()} prepareComparison={async () => true} onConfirm={onConfirm} />);
   await user.click(await screen.findByRole("button", { name: "Comparer" }));
-  return { user, onConfirm, source: await screen.findByLabelText("Source d’IA") };
+  return { user, onConfirm, source: await screen.findByLabelText("Source d'IA") };
 }
 
 beforeEach(() => {
@@ -60,7 +60,7 @@ describe("PriceReuseDialog AI settings", () => {
     vi.mocked(arbitrateEstimatePriceReuse).mockResolvedValue({
       provider: "personal_api_key", model: "gpt-6.2-sol", status: "partial", message: "Les lignes restantes sont à vérifier.", answers: [],
     }).mockResolvedValueOnce({
-      provider: "personal_api_key", model: "gpt-6.2-sol", status: "partial", message: "Le budget ne permet pas d’envoyer les lignes restantes.",
+      provider: "personal_api_key", model: "gpt-6.2-sol", status: "partial", message: "Le budget ne permet pas d'envoyer les lignes restantes.",
       answers: [
         { line_id: LINES[0].line_id, reference_line_id: ID, confidence: 0.8 },
         { line_id: LINES[1].line_id, reference_line_id: null, confidence: null, no_match: true },
@@ -87,7 +87,7 @@ describe("PriceReuseDialog AI settings", () => {
     expect(screen.getByText("Clé API OpenAI : aucun article")).toBeVisible();
     expect(screen.getByRole("button", { name: "Appliquer 0 reprise" })).toBeDisabled();
     expect(onConfirm).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Retenir les propositions de l’IA (1)" }));
+    await user.click(screen.getByRole("button", { name: "Retenir les propositions de l'IA (1)" }));
     expect(screen.getByRole("button", { name: "Appliquer 1 reprise" })).toBeEnabled();
     expect(onConfirm).not.toHaveBeenCalled();
 
@@ -145,7 +145,7 @@ describe("PriceReuseDialog sold unit prices", () => {
     vi.mocked(previewEstimatePriceReuse).mockResolvedValue(soldPreview());
     render(<PriceReuseDialog isOpen targetVersionId="cible" onClose={vi.fn()} prepareComparison={async () => true} onConfirm={onConfirm} />);
     await user.click(await screen.findByRole("button", { name: "Comparer" }));
-    const option = await screen.findByRole("checkbox", { name: "Reprendre les PU vendus à l’identique" });
+    const option = await screen.findByRole("checkbox", { name: "Reprendre les PU vendus à l'identique" });
     expect(option).toBeChecked();
     expect(screen.getByTestId("price-reuse-imposed")).toHaveTextContent(/29,55\s€ repris au centime.*33,38\s€ ici/u);
 
@@ -162,7 +162,7 @@ describe("PriceReuseDialog sold unit prices", () => {
     const user = userEvent.setup();
     render(<PriceReuseDialog isOpen targetVersionId="cible" onClose={vi.fn()} prepareComparison={async () => true} onConfirm={vi.fn()} />);
     await user.click(await screen.findByRole("button", { name: "Comparer" }));
-    await user.click(await screen.findByRole("checkbox", { name: "Reprendre les PU vendus à l’identique" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Reprendre les PU vendus à l'identique" }));
     expect(screen.getByTestId("price-reuse-imposed")).toHaveTextContent(/29,55\s€ repris au centime$/u);
   });
 });

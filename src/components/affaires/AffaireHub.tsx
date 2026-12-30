@@ -137,7 +137,7 @@ const UnifiedImportFlow = dynamic(
     ssr: false,
     loading: () => (
       <Card role="status" className="p-8 text-sm text-muted-foreground">
-        Chargement de l’import…
+        Chargement de l&apos;import…
       </Card>
     ),
   }
@@ -159,10 +159,6 @@ type AffaireHubProps = {
   canCreateEstimate?: boolean;
   plansSummary?: AffaireHubPlansSummaryData | null;
   takeoffEnabled?: boolean;
-  projectVersions?: Array<{
-    id: string;
-    versionNumber: number;
-  }>;
   sectionErrors?: {
     timeline?: string;
     dpgfSource?: string;
@@ -492,7 +488,6 @@ export function AffaireHub({
   canCreateEstimate = false,
   plansSummary: serverPlansSummary,
   takeoffEnabled = false,
-  projectVersions = [],
   sectionErrors,
   justCreated,
   intakeWorkspace: serverIntakeWorkspace,
@@ -732,7 +727,7 @@ export function AffaireHub({
     toast.success({
       title: "Affaire créée !",
       description: dpgfSource
-        ? "DPGF liée. Importez-la depuis l’éditeur du devis."
+        ? "DPGF liée. Importez-la depuis l'éditeur du devis."
         : undefined,
     });
   }, [justCreated, router, summary.project.id, toast, dpgfSource, intakeWorkspace]);
@@ -1040,7 +1035,7 @@ export function AffaireHub({
       .map((document) => ({
         documentId: document.documentId,
         fileName: document.fileName,
-        label: `${document.fileName}${document.documentPriority === "primary" ? " · principale" : ""}${document.driveSource ? ` · ${document.driveSource.folderName ?? "Drive"} · version ${document.driveSource.revision}` : ""} · copie ${document.documentId.slice(-8)}`,
+        label: `${document.fileName}${document.documentPriority === "primary" ? " - principale" : ""}${document.driveSource ? ` - ${document.driveSource.folderName ?? "Drive"} - version ${document.driveSource.revision}` : ""} - copie ${document.documentId.slice(-8)}`,
       })));
     openImportFlow();
   };
@@ -1161,10 +1156,6 @@ export function AffaireHub({
         receivedPlanCount={receivedPlanCount}
         planFileCount={plansSummary?.planFileCount ?? 0}
         canOperate={!isReadOnlyReview}
-        currentVersion={summary.currentVersion
-          ? { id: summary.currentVersion.id, status: summary.currentVersion.status, versionNumber: summary.currentVersion.versionNumber }
-          : null}
-        availableVersions={projectVersions}
         plansContext={plansSummary ?? null}
         initialOptionsOpen={takeoffOptionsRequested}
         initialPlanSetId={takeoffOptionsPlanSetId}
@@ -1273,14 +1264,14 @@ export function AffaireHub({
         <DossierUnreadAlert reason={dossierError} onRetry={liveDossier ? dossier.reloadDocuments : async () => { window.location.reload(); return true; }} />
       ) : importResult ? (
         <Alert variant="success" className="mb-4 animate-fade-in" action={
-          <Button variant="ghost" size="icon-xs" aria-label="Fermer le résumé d’import" onClick={() => setImportResult(null)}>
+          <Button variant="ghost" size="icon-xs" aria-label="Fermer le résumé d'import" onClick={() => setImportResult(null)}>
             <XIcon aria-hidden="true" />
           </Button>
         }>
           <AlertTitle className="text-foreground">Import terminé</AlertTitle>
           <AlertDescription>
             {plural(importResult.stats.insertedRows, "ligne insérée", "lignes insérées")}
-            {importResult.stats.skippedRows > 0 ? ` · ${plural(importResult.stats.skippedRows, "ignorée")}` : null}
+            {importResult.stats.skippedRows > 0 ? ` - ${plural(importResult.stats.skippedRows, "ignorée")}` : null}
           </AlertDescription>
         </Alert>
       ) : shouldShowAffaireCreatedOnboardingBanner({ showOnboardingBanner, intakeWorkspace, dpgfSource }) ? (
@@ -1379,7 +1370,6 @@ export function AffaireHub({
           projectId={summary.project.id}
           intakeDpgfCandidates={intakeDpgfCandidates}
           takeoffEnabled={takeoffEnabled}
-          takeoffLaunchActive={takeoffZone ? takeoffZone.active : null}
           onCancel={() => setShowImportFlow(false)}
           onComplete={handleImportComplete}
         />
@@ -1400,7 +1390,7 @@ export function AffaireHub({
               versions={timelinePanel.state.status === "loaded" ? timelinePanel.state.data : timelinePanel.state.status === "server" ? timeline : null}
               versionsPending={timelinePanel.state.status === "loading" || timelinePanel.state.status === "failed"
                 || (timelinePanel.state.status === "loaded" && timelinePanel.state.failure) ? <AffaireHubPanelPending state={timelinePanel.state}
-                  onRetry={timelinePanel.retry} loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" /> : undefined} />
+                  onRetry={timelinePanel.retry} loading="Chargement de l'historique des versions…" failure="Impossible de charger l'historique des versions" /> : undefined} />
           </div> : null}
 
           </div>
@@ -1459,7 +1449,7 @@ export function AffaireHub({
               ) : null}
               {!isFreshStartState && <>
                 <AffaireHubPanelPending state={timelinePanel.state} onRetry={timelinePanel.retry}
-                  loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
+                  loading="Chargement de l'historique des versions…" failure="Impossible de charger l'historique des versions" />
                 {(timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded") && <VersionTimelineCard
                   timeline={timelinePanel.state.status === "loaded" ? timelinePanel.state.data : timeline}
                   projectId={summary.project.id}

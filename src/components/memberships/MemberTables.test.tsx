@@ -33,7 +33,7 @@ it("keeps a single access warning without loading any members", () => {
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   render(<MembershipsManager />);
-  expect(screen.getByText(/administrateur/)).toHaveTextContent("Vous n’avez pas les droits administrateur");
+  expect(screen.getByText(/administrateur/)).toHaveTextContent("Vous n'avez pas les droits administrateur");
   expect(screen.queryByRole("table")).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
 });

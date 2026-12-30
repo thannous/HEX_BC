@@ -64,7 +64,7 @@ export function useCountMarksPageVerification({ current, page, draft, drawn, poi
     // Every mark of the page counts, those beyond the lots read included (the server's count of the page).
     const left = undecidedOn(draft, page);
     if (left === null) {
-      setNotice("La page a d’autres repères à lire : chargez la suite avant de la déclarer vérifiée.");
+      setNotice("La page a d'autres repères à lire : chargez la suite avant de la déclarer vérifiée.");
       return;
     }
     const undecided = shown.filter((mark) => mark.state === "proposed" || mark.state === "to_attribute");

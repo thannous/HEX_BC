@@ -108,7 +108,7 @@ describe("traiter les points avant envoi", () => {
     ] } };
     render(<EstimateSendGatingDialog {...props} {...handlers()} blockingFlags={[evidence]} />);
     expect(screen.getByText(/Preuves à compléter/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Métrés de l’affaire" })).toHaveAttribute("href", "/dashboard/affaires/project-2?view=takeoff");
+    expect(screen.getByRole("link", { name: "Métrés de l'affaire" })).toHaveAttribute("href", "/dashboard/affaires/project-2?view=takeoff");
     expect(screen.queryByRole("link", { name: "Ouvrir la validation" })).not.toBeInTheDocument();
   });
 
@@ -142,25 +142,25 @@ describe("traiter les points avant envoi", () => {
 
 describe("the lines of the send check", () => {
   it.each([
-    { flags: [priceFlag], title: "Un point bloque l’envoi." },
-    { flags: [priceFlag, flag("no_pdf_generated", "PDF absent")], title: "2 points bloquent l’envoi." },
+    { flags: [priceFlag], title: "Un point bloque l'envoi." },
+    { flags: [priceFlag, flag("no_pdf_generated", "PDF absent")], title: "2 points bloquent l'envoi." },
   ])("affiche uniquement le compteur avant ouverture ($title)", async ({ flags, title }) => {
     render(<EstimateSendBlockers collapsible versionId={versionId} versionStatus="draft" lines={orderedLines} flags={flags} />);
     const trigger = screen.getByRole("button", { name: title });
     expect(trigger).toHaveTextContent(String(flags.length));
     expect(screen.queryByText(title)).not.toBeInTheDocument();
     fireEvent.click(trigger);
-    expect((await screen.findByRole("list", { name: "Points bloquant l’envoi" })).children).toHaveLength(flags.length);
+    expect((await screen.findByRole("list", { name: "Points bloquant l'envoi" })).children).toHaveLength(flags.length);
     fireEvent.click(trigger);
     await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
   });
 
-  it.each([[], [priceFlag]])("ouvre la revue sans confirmer ni forcer l’envoi", (...flags) => {
+  it.each([[], [priceFlag]])("ouvre la revue sans confirmer ni forcer l'envoi", (...flags) => {
     const onConfirm = vi.fn(), onForceConfirm = vi.fn(), onClose = vi.fn(), onReviewBeforeSend = vi.fn();
     render(<EstimateSendGatingDialog isOpen versionId={versionId} sendBlockerLines={orderedLines}
       isSubmitting={false} phaseLabel={null} blockingFlags={flags} warningFlags={[]} canForce
       onClose={onClose} onReviewBeforeSend={onReviewBeforeSend} onConfirm={onConfirm} onForceConfirm={onForceConfirm} />);
-    fireEvent.click(screen.getByRole("button", { name: "Revue de fin d’étude" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revue de fin d'étude" }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(onReviewBeforeSend).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();
@@ -267,7 +267,7 @@ describe("complete line lists in the send dialog", () => {
     await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith("unloaded-line", { code: "client_supplied", note: null }));
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
     expect(screen.queryByText(/unloaded-line/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Corriger dans l’éditeur" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Corriger dans l'éditeur" })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -277,7 +277,7 @@ describe("complete line lists in the send dialog", () => {
     ["offer_choice_unreadable", "unreadable-choice", "blocking", false],
   ] as const)("lists all the lines and their available details for %s", (key, testId, severity, showsDescription) => {
     const detailed = lines.map((line) => ({ ...line, description: `Détail de ${line.title}` }));
-    const point = { ...flag(key, "Lignes de l’offre"), itemIds, count: itemIds.length, severity };
+    const point = { ...flag(key, "Lignes de l'offre"), itemIds, count: itemIds.length, severity };
     render(<EstimateSendGatingDialog
       isOpen isSubmitting={false} phaseLabel={null} versionId={versionId}
       blockingFlags={severity === "blocking" ? [point] : []}
@@ -428,7 +428,7 @@ describe("EstimateSendGatingDialog", () => {
     it("lists each reserved line with its basis and reason, and lets the offer leave once the limits are written", () => {
       const onConfirm = renderReserveDialog([]);
       expect(screen.getByText("Réseau enterré")).toBeInTheDocument();
-      expect(screen.getByText("Devis privé (hors marché public) — À chiffrer après relevé")).toBeInTheDocument();
+      expect(screen.getByText("Devis privé (hors marché public) - À chiffrer après relevé")).toBeInTheDocument();
       expect(screen.getByText(/RC article 5\.2/)).toBeInTheDocument();
       expect(screen.getByText(/En marché public à prix global et forfaitaire, une réserve peut rendre l'offre irrégulière/))
         .toBeInTheDocument();

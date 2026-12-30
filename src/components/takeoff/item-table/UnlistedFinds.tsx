@@ -22,7 +22,7 @@ export function FindSource({ find, decision }: { find: UnlistedFind; decision?: 
     <p>{find.planName}</p>
     <p className="break-words text-muted-foreground">{find.evidence}</p>
     <a className="underline" target="_blank" rel="noreferrer"
-      href={`/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}${query}#page=${find.page}`}>Voir le plan — page {find.page}</a>
+      href={`/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}${query}#page=${find.page}`}>Voir le plan - page {find.page}</a>
   </div>;
 }
 
@@ -43,7 +43,7 @@ function FindLine({ find, select, actions, planShown }: { find: UnlistedFind; se
       </div>
       <p className="text-sm">
         <a className="text-primary underline underline-offset-2 [overflow-wrap:anywhere]" target="_blank" rel="noreferrer" href={planHref(find)}>
-          <span className="sr-only">Voir le plan —</span>{" "}{planShown ? `${find.planName} · page ${find.page}` : `page ${find.page}`}
+          <span className="sr-only">Voir le plan -</span>{" "}{planShown ? `${find.planName} - page ${find.page}` : `page ${find.page}`}
         </a>
       </p>
       <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{find.evidence}</p>
@@ -54,7 +54,7 @@ function FindLine({ find, select, actions, planShown }: { find: UnlistedFind; se
 /** In a dialog, the find is judged as on the page: where it was seen and what the reading saw, whole. */
 function FindSeen({ find }: { find: UnlistedFind }) {
   return <div className="space-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-    <p>{find.planName} · page {find.page}</p>
+    <p>{find.planName} - page {find.page}</p>
     <p>{find.evidence}</p>
   </div>;
 }
@@ -136,10 +136,10 @@ function CurrentFinds({ view, projectId, planKey, onePlanShown = false, refresh,
         setSelected([]);
         setMessage(result.itemIds.length === 1 ? "Un poste ajouté à la liste. Aucune mesure lancée."
           : `${result.itemIds.length} postes ajoutés à la liste. Aucune mesure lancée.`);
-      } else setMessage(command.kind === "undo" ? "Mise à l’écart annulée." : "Ouvrage écarté.");
+      } else setMessage(command.kind === "undo" ? "Mise à l'écart annulée." : "Ouvrage écarté.");
       setEditor(null);
       await refresh(command.kind);
-    } catch (cause) { setError(userErrorMessage(cause, "Impossible d’enregistrer la décision.")); }
+    } catch (cause) { setError(userErrorMessage(cause, "Impossible d'enregistrer la décision.")); }
     finally { setBusy(false); }
   }
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -172,19 +172,19 @@ function CurrentFinds({ view, projectId, planKey, onePlanShown = false, refresh,
       <h3 id="titre-hors-liste" className="text-md font-semibold">Ouvrages vus sur le plan, hors liste ({finds.length})</h3>
       {view.canWrite && selectedFinds.length > 0 && <Button size="sm" variant="outline" onClick={() => edit("add",selectedFinds)}>Ajouter les {selectedFinds.length} ouvrages à la liste</Button>}
     </div>
-    {truncated.map((n,i) => <p key={i} className="text-sm text-warning">{n.planName} · liste incomplète : la lecture a vu d’autres ouvrages.</p>)}
+    {truncated.map((n,i) => <p key={i} className="text-sm text-warning">{n.planName} - liste incomplète : la lecture a vu d&apos;autres ouvrages.</p>)}
     <ul className="divide-y divide-border-subtle">{shown.map(f => <FindLine key={coord(f)} find={f} planShown={planShown}
-      select={view.canWrite ? <input type="checkbox" className="mt-2" aria-label={`Sélectionner l’ouvrage « ${f.designation} »`}
+      select={view.canWrite ? <input type="checkbox" className="mt-2" aria-label={`Sélectionner l'ouvrage « ${f.designation} »`}
         checked={selected.includes(coord(f))} onChange={e => setSelected(e.target.checked ? [...selected,coord(f)] : selected.filter(id => id !== coord(f)))} /> : null}
       actions={view.canWrite ? <div className="flex shrink-0 items-center gap-1"><Button size="xs" variant="outline" onClick={() => edit("add",[f])}>Ajouter à la liste</Button>
         <RowActionsMenu name={f.designation} actions={[{ label: "Écarter", icon: <X />, onSelect: () => edit("dismiss",[f]) }]} /></div> : null} />)}</ul>
     {finds.length > FINDS_SHOWN && (folded > 0 || showAll) && <Button size="sm" variant="ghost" aria-expanded={showAll}
-      onClick={() => setShowAll(!showAll)}>{showAll ? "Replier la liste des ouvrages" : `Afficher ${folded > 1 ? `les ${folded} autres ouvrages` : "l’autre ouvrage"}`}</Button>}
+      onClick={() => setShowAll(!showAll)}>{showAll ? "Replier la liste des ouvrages" : `Afficher ${folded > 1 ? `les ${folded} autres ouvrages` : "l'autre ouvrage"}`}</Button>}
     {dismissed.length > 0 && <Disclosure label="Écartés" count={dismissed.length}>
       <ul className="divide-y divide-border-subtle">{dismissed.map(d => <li key={d.id} className="space-y-1 py-2"><strong>{d.designation}</strong>
         <FindSource find={d} decision={{ projectId, id: d.id }} />
-        <p className="text-sm">{d.reason && FIND_REASONS[d.reason]}{d.detail && ` · ${d.detail}`} · {d.author} · {new Date(d.date).toLocaleString("fr-FR")}</p>
-        {view.canWrite && <Button size="sm" variant="outline" disabled={busy} onClick={() => void save({ kind: "undo", decisionId: d.id })}>Annuler la mise à l’écart</Button>}
+        <p className="text-sm">{d.reason && FIND_REASONS[d.reason]}{d.detail && ` - ${d.detail}`} - {d.author} - {new Date(d.date).toLocaleString("fr-FR")}</p>
+        {view.canWrite && <Button size="sm" variant="outline" disabled={busy} onClick={() => void save({ kind: "undo", decisionId: d.id })}>Annuler la mise à l&apos;écart</Button>}
       </li>)}</ul></Disclosure>}
     {message && <p role="status" className="text-sm">{message}</p>}
     {[...new Set(justAdded.map(d => d.planKey))].map(plan => {
@@ -193,12 +193,12 @@ function CurrentFinds({ view, projectId, planKey, onePlanShown = false, refresh,
         const start = index * ITEM_REVIEW_LIMITS.items;
         const batch = group.slice(start,start + ITEM_REVIEW_LIMITS.items);
         return <Button key={`${plan}/${start}`} size="sm" variant="outline" onClick={() => measure(plan,batch[0].planName,batch.map(d => d.itemId!))}>
-          Mesurer les postes ajoutés sur {batch[0].planName} ({group.length > batch.length ? `${start + 1}–${start + batch.length}` : batch.length})</Button>;
+          Mesurer les postes ajoutés sur {batch[0].planName} ({group.length > batch.length ? `${start + 1}-${start + batch.length}` : batch.length})</Button>;
       });
     })}
     {error && !editor && <Alert variant="danger">{error}</Alert>}
     {view.canWrite && editor && <Dialog open onOpenChange={open => { if (!open && !busy) setEditor(null); }}>
-      <DialogContent size="md"><DialogHeader><DialogTitle>{editor.kind === "add" ? "Ajouter à la liste" : "Écarter l’ouvrage"}</DialogTitle></DialogHeader>
+      <DialogContent size="md"><DialogHeader><DialogTitle>{editor.kind === "add" ? "Ajouter à la liste" : "Écarter l'ouvrage"}</DialogTitle></DialogHeader>
         <form className="space-y-4" onSubmit={submit}>
           <div className="max-h-[55vh] space-y-2 overflow-y-auto">
             {editor.kind === "add" ? editor.finds.map((f,i) => <AdditionFields key={coord(f)} find={f} sections={view.sections} index={i} />)
@@ -209,7 +209,7 @@ function CurrentFinds({ view, projectId, planKey, onePlanShown = false, refresh,
           </div>
           {error && <Alert variant="danger">{error}</Alert>}
           <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={() => setEditor(null)}>Annuler</Button>
-            <Button type="submit" disabled={busy}>{editor.kind === "add" ? "Confirmer l’ajout" : "Confirmer la mise à l’écart"}</Button></DialogFooter>
+            <Button type="submit" disabled={busy}>{editor.kind === "add" ? "Confirmer l'ajout" : "Confirmer la mise à l'écart"}</Button></DialogFooter>
         </form>
       </DialogContent></Dialog>}
   </section>;

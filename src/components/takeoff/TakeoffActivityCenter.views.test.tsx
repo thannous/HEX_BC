@@ -32,7 +32,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(page.search),
 }));
-vi.mock("@/components/affaires/LaunchMetreDialog", () => ({ LaunchMetreDialog: () => null }));
 vi.mock("./TakeoffExceptionsTab", () => ({ default: () => null }));
 vi.mock("./TakeoffApplicationHistoryTab", () => ({ default: () => null }));
 vi.mock("./item-table/TakeoffItemTable", () => ({ TakeoffItemTable: () => null }));
@@ -71,20 +70,20 @@ afterEach(() => {
 
 const view = () => (
   <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map(), shouldRetryOnError: false }}>
-    <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null}
+    <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]}
       analysisOverview={{ canManageTemplate: false }} />
   </SWRConfig>
 );
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-const stepCard = () => screen.getByRole("region", { name: "Métré de l’affaire" });
+const stepCard = () => screen.getByRole("region", { name: "Métré de l'affaire" });
 const reading = () => screen.getByRole("region", { name: /^(Lecture|Chargement de la lecture)/ });
 
-/** From the older request a link named, « Voir la dernière analyse de l’affaire »: the latest view's read held. */
+/** From the older request a link named, « Voir la dernière analyse de l'affaire »: the latest view's read held. */
 async function showLatest() {
   const rendered = render(view());
   await settle();
   expect(screen.getByRole("heading", { name: "Lecture du 20 novembre" })).toBeInTheDocument();
-  const button = screen.getAllByRole("button", { name: "Voir la dernière analyse de l’affaire" })[0];
+  const button = screen.getAllByRole("button", { name: "Voir la dernière analyse de l'affaire" })[0];
   button.focus();
   fireEvent.click(button);
   page.search = "";
@@ -128,7 +127,7 @@ describe("TakeoffActivityCenter, a change of view", () => {
     const heading = screen.getByRole("heading", { name: "Chargement de la lecture…" });
     await act(async () => { latest.reject(new Error("Réseau coupé")); });
     await settle();
-    expect(screen.getByRole("alert")).toHaveTextContent("Impossible de lire les analyses de l’affaire.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Impossible de lire les analyses de l'affaire.");
     // The linked request's panel is gone; the older request is only what the history lists, no longer busy, never the step.
     expect(screen.queryByRole("heading", { name: "Analyse demandée" })).toBeNull();
     expect(reading()).not.toHaveAttribute("aria-busy");
@@ -148,7 +147,7 @@ describe("TakeoffActivityCenter, a change of view", () => {
     const rendered = render(view());
     await settle();
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Impossible de lire les analyses de l’affaire.");
+    expect(alert).toHaveTextContent("Impossible de lire les analyses de l'affaire.");
     await act(async () => { history!.resolve(fixtureActivityResponse(null, { view: "history", history: [OLDER] })); });
     await settle();
     rendered.rerender(view());
@@ -163,7 +162,7 @@ describe("TakeoffActivityCenter, a change of view", () => {
       ? Promise.reject(new Error("Réseau coupé")) : Promise.resolve(fixtureActivityResponse(null)));
     render(view());
     await settle();
-    expect(screen.getByRole("alert")).toHaveTextContent("Impossible de lire les analyses de l’affaire.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Impossible de lire les analyses de l'affaire.");
     expect(screen.getByRole("button", { name: "Réessayer" })).toBeInTheDocument();
     expect(screen.queryByText("Aucune analyse enregistrée.")).toBeNull();
   });

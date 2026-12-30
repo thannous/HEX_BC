@@ -53,14 +53,14 @@ const ISSUE_LABELS = {
   packaging_price_mismatch: "Le prix du conditionnement diffère du prix multiplié par sa quantité",
   missing_currency: "Devise à préciser",
   currency_conflict: "Les devises indiquées diffèrent",
-  unsupported_currency: "Ce prix nécessite un contrôle dans sa devise d’origine",
+  unsupported_currency: "Ce prix nécessite un contrôle dans sa devise d'origine",
 };
 const GAP_LABELS = {
   dimension_unknown: "Dimension à confirmer",
   material_unknown: "Matière à confirmer",
   unit_unknown: "Unité à confirmer",
   unit_mismatch: "Unités différentes",
-  type_unknown: "Type d’article à confirmer",
+  type_unknown: "Type d'article à confirmer",
   precision_check: "Nuance ou norme à vérifier",
   draft_article: "Article en brouillon",
   missing_article: "Article de la référence introuvable",
@@ -145,12 +145,12 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
             </div>}
         {different_catalogue_price && (
           <div className="break-words text-xs text-muted-foreground">
-            Catalogue à la même date · {MONEY.format(different_catalogue_price.amount_cents / 100)} / {different_catalogue_price.unit}
+            Catalogue à la même date - {MONEY.format(different_catalogue_price.amount_cents / 100)} / {different_catalogue_price.unit}
           </div>
         )}
         {row.price_date && <div>{dateLabel(row.price_date)}</div>}
         {row.currency && row.currency !== "EUR" && <div>Devise {row.currency}</div>}
-        {!row.price && row.currency !== undefined && row.price_unit && <div>Unité source · {row.price_unit}</div>}
+        {!row.price && row.currency !== undefined && row.price_unit && <div>Unité source - {row.price_unit}</div>}
         {row.document && <div className="break-words text-muted-foreground">
           {"text" in row.document ? row.document.text : `${row.document.kind} ${row.document.number}`}
         </div>}
@@ -165,7 +165,7 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
       <td>
         {article && (
           <div className="break-words">
-            {article.designation}{article.reference ? ` · ${article.reference}` : ""}
+            {article.designation}{article.reference ? ` - ${article.reference}` : ""}
             {known_reference?.latest_price_date && (
               <div className="text-xs text-muted-foreground">Dernier prix actif le {dateLabel(known_reference.latest_price_date)}</div>
             )}
@@ -181,8 +181,8 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
                 <div className="break-words font-medium">{target?.designation ?? peer?.designation}</div>
                 <div className="break-words text-xs text-muted-foreground">
                   {proposal.source === "catalogue"
-                    ? target?.reference ? `Catalogue · ${target.reference}` : "Catalogue"
-                    : `${peer?.supplier_name ? `${peer.supplier_name} · ` : ""}${proposal.sheet}, ligne ${proposal.row}`}
+                    ? target?.reference ? `Catalogue - ${target.reference}` : "Catalogue"
+                    : `${peer?.supplier_name ? `${peer.supplier_name} - ` : ""}${proposal.sheet}, ligne ${proposal.row}`}
                 </div>
                 {proposal.gaps.length > 0 && <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
                   {proposal.gaps.map((gap) => <li key={gap}>{GAP_LABELS[gap]}</li>)}
@@ -193,7 +193,7 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
         )}
         {assembly_matches?.length ? <ul className="space-y-1">
           {assembly_matches.map(({ id, name, unit, unit_mismatch }) => <li key={id} className="break-words">
-            Ouvrage · {name}{unit ? ` · ${unit}` : ""}
+            Ouvrage - {name}{unit ? ` - ${unit}` : ""}
             {unit_mismatch && <div className="text-xs text-muted-foreground">Unité différente de celle du tarif</div>}
           </li>)}
         </ul> : null}
@@ -332,7 +332,7 @@ export function SupplierBasePreviewForm() {
                 onChange={(event) => { setPdfSupplierName(event.target.value); setPreview(null); }} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="supplier-pdf-date">Date d’effet sur le PDF</Label>
+              <Label htmlFor="supplier-pdf-date">Date d&apos;effet sur le PDF</Label>
               <Input id="supplier-pdf-date" name="effective_date" type="date" value={effectiveDate} disabled={pending}
                 onChange={(event) => { setEffectiveDate(event.target.value); setPreview(null); }} />
             </div>
@@ -355,7 +355,7 @@ export function SupplierBasePreviewForm() {
             }} />
           {zones.length ? <ul className="space-y-1 text-sm">
             {zones.map((zone, index) => <li key={pdfZoneKey(zone)} className="flex items-center gap-2">
-              <span>Page {zone.page} · {zone.rows.length === 1 ? "1 ligne relue" : `${zone.rows.length} lignes relues`}</span>
+              <span>Page {zone.page} - {zone.rows.length === 1 ? "1 ligne relue" : `${zone.rows.length} lignes relues`}</span>
               <Button type="button" size="xs" variant="ghost" disabled={pending} aria-label={`Retirer la zone ${index + 1} de la page ${zone.page}`}
                 onClick={() => { setZones((current) => current.filter((entry) => pdfZoneKey(entry) !== pdfZoneKey(zone))); setPreview(null); }}>
                 Retirer
@@ -375,7 +375,7 @@ export function SupplierBasePreviewForm() {
               <ul className="mt-1 list-disc space-y-1 pl-4">
                 {unresolved.map(({ entry, reason }) => (
                   <li key={entry.key}>
-                    {supplierLabel(entry)} · {reason}
+                    {supplierLabel(entry)} - {reason}
                     {entry.candidates.length > 0 ? ` (${entry.candidates.map(({ label }) => label).join(", ")})` : ""}
                   </li>
                 ))}
@@ -394,10 +394,10 @@ export function SupplierBasePreviewForm() {
             <Disclosure label="Lecture du fichier" count={number(readingNotes)}>
               <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
                 {preview.sheet_warnings.map(({ sheet, missing_optional_columns }) => (
-                  <li key={`columns-${sheet}`}>{sheet} · colonnes facultatives absentes : {missing_optional_columns.join(", ")}</li>
+                  <li key={`columns-${sheet}`}>{sheet} - colonnes facultatives absentes : {missing_optional_columns.join(", ")}</li>
                 ))}
                 {preview.skipped_sheets.map(({ name, reason }) => (
-                  <li key={`skipped-${name}`}>{name} · feuille ignorée ({SKIPPED_SHEET_LABELS[reason].toLowerCase()})</li>
+                  <li key={`skipped-${name}`}>{name} - feuille ignorée ({SKIPPED_SHEET_LABELS[reason].toLowerCase()})</li>
                 ))}
               </ul>
             </Disclosure>

@@ -109,7 +109,7 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     await expect(library).toContainText("Aucun ouvrage correspondant");
     await screen.getByRole("button", "Retirer le filtre Statut", { exact: true }).click();
     await screen.getByRole("button", "Fiabilité de " + name, { exact: true }).click();
-    const review = screen.getByRole("dialog", "Fiabilité de l’ouvrage", { exact: true });
+    const review = screen.getByRole("dialog", "Fiabilité de l'ouvrage", { exact: true });
     await review.getByLabel("Note sur dix", { exact: true }).selectOption({ value: "8" });
     await review.getByLabel("Commentaire partagé", { exact: true }).fill("Revoir le support");
     await review.getByRole("button", "Enregistrer les contrôles", { exact: true }).click();
@@ -134,7 +134,7 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     await expect(picker).toBeVisible();
     await picker.getByLabel("Rechercher", { exact: true }).fill(name);
     await picker.getByRole("button", name, { exact: false }).click();
-    await expect(picker.getByRole("region", "Composants de l’ouvrage", { exact: true })).toContainText(lineTitle);
+    await expect(picker.getByRole("region", "Composants de l'ouvrage", { exact: true })).toContainText(lineTitle);
     const insert = picker.getByRole("button", `Ajouter « ${name} »`, { exact: false });
     await expect(insert).toBeEnabled();
     const insertion = browser.waitForResponse(`**/api/estimates/assemblies/${assembly.id}/insert?versionId=${ids.versionId}`);

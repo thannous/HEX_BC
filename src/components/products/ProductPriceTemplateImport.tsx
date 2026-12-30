@@ -88,7 +88,7 @@ function OpenSupplierWorkbook({ file, profile, onClose }: { file: File; profile:
         if (!ticket) return;
         onClose();
         router.push(`/dashboard/products/import-workbook?file=${ticket}`);
-      }}>Ouvrir l’aperçu du classeur</Button>
+      }}>Ouvrir l&apos;aperçu du classeur</Button>
     </div>
   );
 }
@@ -306,7 +306,7 @@ export function ProductPriceTemplateImport({
       }
     } catch (importError) {
       setMergeOnePreview(null);
-      setError(userErrorMessage(importError, "Impossible d’importer le classeur.", OUTCOME_UNKNOWN_MESSAGE));
+      setError(userErrorMessage(importError, "Impossible d'importer le classeur.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsImporting(false);
     }
@@ -330,7 +330,7 @@ export function ProductPriceTemplateImport({
           ...(summary.excluded_products > 0 ? [pluralCount(summary.excluded_products, "article non importé", "articles non importés")] : []),
           ...(summary.excluded_prices > 0 ? [pluralCount(summary.excluded_prices, "tarif non importé", "tarifs non importés")] : []),
           ...(excludedCount > 0 ? [pluralCount(excludedCount, "ligne exclue", "lignes exclues")] : []),
-        ].join(" · ")
+        ].join(" - ")
       );
 
       try {
@@ -342,7 +342,7 @@ export function ProductPriceTemplateImport({
       }
     } catch (importError) {
       setPreview(null);
-      setError(userErrorMessage(importError, "Impossible d’importer les produits et les tarifs.", OUTCOME_UNKNOWN_MESSAGE));
+      setError(userErrorMessage(importError, "Impossible d'importer les produits et les tarifs.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsImporting(false);
     }
@@ -485,8 +485,8 @@ function TemplatePreview({ result, selectedProducts, selectedPrices, invalidRows
       {result.ignoredExampleRows > 0 ? (
         <p className="text-xs text-muted-foreground">
           {result.ignoredExampleRows === 1
-            ? "1 ligne d’exemple du modèle (référence EXEMPLE-) est ignorée."
-            : `${result.ignoredExampleRows} lignes d’exemple du modèle (référence EXEMPLE-) sont ignorées.`}
+            ? "1 ligne d'exemple du modèle (référence EXEMPLE-) est ignorée."
+            : `${result.ignoredExampleRows} lignes d'exemple du modèle (référence EXEMPLE-) sont ignorées.`}
         </p>
       ) : null}
 
@@ -538,7 +538,7 @@ function ProductsPreview({
               return (
                 <tr key={product.reference}>
                   <td className="px-cell-x py-cell-y align-top">
-                    <input type="checkbox" aria-label={`Inclure l’article ${product.reference}`}
+                    <input type="checkbox" aria-label={`Inclure l'article ${product.reference}`}
                       checked={!excluded.has(rowIndex)} disabled={disabled} onChange={() => onToggle(rowIndex)} />
                   </td>
                   <td className="px-cell-x py-cell-y align-top">
@@ -547,18 +547,18 @@ function ProductsPreview({
                   </td>
                   <td className="px-cell-x py-cell-y">
                     {change?.kind === "create" ? (
-                      <span>Création · {product.unit ?? "u"} · {formatEuro(product.unit_price_cents ?? 0)}</span>
+                      <span>Création - {product.unit ?? "u"} - {formatEuro(product.unit_price_cents ?? 0)}</span>
                     ) : null}
-                    {change?.kind === "unchanged" ? <span>Aucune modification de l’article</span> : null}
+                    {change?.kind === "unchanged" ? <span>Aucune modification de l&apos;article</span> : null}
                     {change?.kind === "excluded" ? (
-                      <span><span className="font-medium text-warning">Non importé</span> · {change.message}</span>
+                      <span><span className="font-medium text-warning">Non importé</span> - {change.message}</span>
                     ) : null}
                     {change && change.changes.length > 0 ? (
                       <dl className="grid grid-cols-[max-content_1fr] gap-x-4">
                         {change.changes.map(({ field, before, after }) => (
                           <div key={field} className="contents">
                             <dt className="font-medium">{field}</dt>
-                            <dd>{before ?? "—"} → {after ?? "—"}</dd>
+                            <dd>{before ?? "-"} → {after ?? "-"}</dd>
                           </div>
                         ))}
                       </dl>
@@ -569,7 +569,7 @@ function ProductsPreview({
                         {" "}Prix actuel {formatEuro(change.price_proposal.current_cents)}.
                       </p>
                     ) : null}
-                    {!change ? <span>{excluded.has(rowIndex) ? "Exclu" : "—"}</span> : null}
+                    {!change ? <span>{excluded.has(rowIndex) ? "Exclu" : "-"}</span> : null}
                   </td>
                 </tr>
               );
@@ -624,13 +624,13 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
                   </td>
                   <td className="px-cell-x py-cell-y font-mono text-xs">{price.product_reference}</td>
                   <td className="px-cell-x py-cell-y">{price.supplier_name}</td>
-                  <td className="px-cell-x py-cell-y">{price.supplier_sku ?? "—"}</td>
+                  <td className="px-cell-x py-cell-y">{price.supplier_sku ?? "-"}</td>
                   <td className="px-cell-x py-cell-y tabular-nums">{price.min_quantity.toLocaleString("fr-FR")} {price.unit}</td>
                   <td className="px-cell-x py-cell-y text-right tabular-nums">
                     {formatCurrency(price.unit_price_cents, price.currency)}
                     {change?.current_cents != null ? (
                       <div className="text-xs text-muted-foreground">
-                        Conservé · {formatCurrency(change.current_cents, price.currency)}{change.current_unit ? ` / ${change.current_unit}` : ""}
+                        Conservé - {formatCurrency(change.current_cents, price.currency)}{change.current_unit ? ` / ${change.current_unit}` : ""}
                       </div>
                     ) : null}
                   </td>
@@ -644,7 +644,7 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
                         </span>
                         {change.message ? <div className="text-xs text-muted-foreground">{change.message}</div> : null}
                       </>
-                    ) : excluded.has(rowIndex) ? "Exclu" : "—"}
+                    ) : excluded.has(rowIndex) ? "Exclu" : "-"}
                   </td>
                 </tr>
               );
@@ -726,7 +726,7 @@ function UnresolvedNames({ title, names, action }: Readonly<{
         {names.map(({ name, product_lines: productLines, price_lines: priceLines }) => (
           <li key={name}>
             <span className="font-medium text-foreground">{name}</span>
-            {" — "}
+            {" - "}
             {[
               productLines > 0 ? pluralCount(productLines, "article") : null,
               priceLines > 0 ? pluralCount(priceLines, "tarif") : null,
@@ -778,7 +778,7 @@ function IssuesPreview({ issues, excluded }: Readonly<{ issues: ProductPriceTemp
             {issues.map((issue, index) => (
               <tr key={`${issue.sheet}-${issue.row ?? "sheet"}-${issue.code}-${index}`}>
                 <td className="px-cell-x py-cell-y text-foreground-secondary">{issue.sheet}</td>
-                <td className="px-cell-x py-cell-y tabular-nums text-foreground-secondary">{issue.row ?? "—"}</td>
+                <td className="px-cell-x py-cell-y tabular-nums text-foreground-secondary">{issue.row ?? "-"}</td>
                 <td className="px-cell-x py-cell-y text-danger">{issue.message}</td>
                 <td className="px-cell-x py-cell-y font-medium text-danger">
                   {issue.blocking ? (excluded ? "Ligne exclue" : "Bloquante") : "À vérifier"}
@@ -831,7 +831,7 @@ async function postTemplate<T>(
 }
 
 function formatApiError(payload: TemplateImportResponse<unknown> | null) {
-  const message = payload?.error?.message ?? "Impossible d’importer les produits et les tarifs.";
+  const message = payload?.error?.message ?? "Impossible d'importer les produits et les tarifs.";
   const details = payload?.error?.details;
   if (typeof details === "string" && details.trim()) return `${message} ${details}`;
   return message;

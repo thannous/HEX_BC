@@ -68,7 +68,7 @@ async function nextFrame() {
 
 // The panel can open before its conversation has loaded and focused the composer.
 async function expectComposerFocus() {
-  const field = await screen.findByRole("textbox", { name: "Votre message à l’assistant" });
+  const field = await screen.findByRole("textbox", { name: "Votre message à l'assistant" });
   await waitFor(() => expect(field).toHaveFocus());
 }
 
@@ -76,7 +76,7 @@ async function expectComposerFocus() {
 it("offers the status bar's entry on a tool route without a frame, and the header's button opens the assistant too", async () => {
   const user = userEvent.setup();
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><p>Statistiques fictives</p></DashboardAssistantWorkspace>);
-  expect(screen.getByRole("button", { name: "Message à l’assistant" }).closest("footer")).not.toBeNull();
+  expect(screen.getByRole("button", { name: "Message à l'assistant" }).closest("footer")).not.toBeNull();
 
   const toggle = screen.getByTestId("assistant-toggle");
   await user.click(toggle);
@@ -92,7 +92,7 @@ it("offers the status bar's entry on a page, and no pill: the entry opens the as
   pathname = "/dashboard/products";
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /></DashboardAssistantWorkspace>);
   expect(screen.queryByTestId("assistant-pill")).not.toBeInTheDocument();
-  const entry = screen.getByRole("button", { name: "Message à l’assistant" });
+  const entry = screen.getByRole("button", { name: "Message à l'assistant" });
   await user.click(entry);
   const panel = screen.getByRole("region", { name: "Assistant MergeOne" });
   expect(panel).toBeVisible();
@@ -113,7 +113,7 @@ it("keeps the quantity being typed on the page when the conversation finishes op
   const quantity = screen.getByRole("textbox", { name: "Quantité" });
   fireEvent.click(screen.getByTestId("assistant-toggle"));
   act(() => quantity.focus());
-  await screen.findByRole("textbox", { name: "Votre message à l’assistant" });
+  await screen.findByRole("textbox", { name: "Votre message à l'assistant" });
   await nextFrame();
 
   expect(quantity).toHaveFocus();
@@ -150,19 +150,19 @@ it("sends the focus where an ordinary fold sends it when the tool frame folds th
   const user = userEvent.setup();
   pathname = "/dashboard/affaires/fictive/takeoff";
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><FrameFold /><ToolScreen /></DashboardAssistantWorkspace>);
-  await user.click(screen.getByRole("button", { name: "Message à l’assistant" }));
+  await user.click(screen.getByRole("button", { name: "Message à l'assistant" }));
   await expectComposerFocus();
 
   act(() => frame.fold?.());
   expect(screen.getByRole("region", { name: "Assistant MergeOne", hidden: true })).not.toBeVisible();
-  await waitFor(() => expect(screen.getByRole("button", { name: "Message à l’assistant" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Message à l'assistant" })).toHaveFocus());
 });
 
 it("leaves the focus the member gave elsewhere when the frame folds the assistant", async () => {
   const user = userEvent.setup();
   pathname = "/dashboard/affaires/fictive/takeoff";
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><FrameFold /><ToolScreen /></DashboardAssistantWorkspace>);
-  await user.click(screen.getByRole("button", { name: "Message à l’assistant" }));
+  await user.click(screen.getByRole("button", { name: "Message à l'assistant" }));
   const adjust = screen.getByRole("button", { name: "Ajuster" });
   act(() => adjust.focus());
   fireEvent.keyDown(adjust, { key: "Escape" });

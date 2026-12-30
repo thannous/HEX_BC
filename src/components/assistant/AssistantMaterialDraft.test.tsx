@@ -43,7 +43,7 @@ function openDraft(proposal = workflow, technicians = [martin, richard]) {
   return { ...view, onSaved };
 }
 
-const saveButton = () => screen.getByRole("button", { name: /Enregistrer le brouillon|Réessayer l’enregistrement/ });
+const saveButton = () => screen.getByRole("button", { name: /Enregistrer le brouillon|Réessayer l'enregistrement/ });
 const line = (number: number) => screen.getByRole("button", { name: new RegExp(`^Ligne ${number} :`) });
 const fields = (number: number) => screen.getByRole("group", { name: `Ligne ${number}` });
 
@@ -68,7 +68,7 @@ it("shows the three dictated lines, and saves them once the line to check is mar
     "Coude cuivre42" + "12u", "Vanne à sphèreÀ vérifierDN 50" + "6u", "Tube cuivre42×1,5" + "30m",
   ]);
   expect(saveButton()).toBeDisabled();
-  expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 1 ligne à vérifier.");
+  expect(saveButton()).toHaveAccessibleDescription("Avant d'enregistrer : 1 ligne à vérifier.");
   // The save is the card's one ink action, even while it waits for the check.
   expect([...document.querySelectorAll("[data-variant='primary']")]).toEqual([saveButton()]);
 
@@ -106,16 +106,16 @@ it("takes a figure the member typed as checked by them, and blocks an emptied on
     { productType: "Tube cuivre", quantity: 30, unit: "m", dimension: "40×1", check: { quantity: "found", dimension: "not_found" } },
   ] } });
   await screen.findByRole("option", { name: "L. Martin" });
-  expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 2 lignes à vérifier.");
+  expect(saveButton()).toHaveAccessibleDescription("Avant d'enregistrer : 2 lignes à vérifier.");
 
   await user.click(line(2));
   const quantity = within(fields(2)).getByRole("textbox", { name: "Quantité" });
   await user.clear(quantity);
   expect(line(2)).toHaveAccessibleName("Ligne 2 : Vanne à sphère");
   expect(screen.queryByRole("button", { name: "Marquer la quantité vérifiée" })).not.toBeInTheDocument();
-  expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 1 ligne à vérifier, 1 ligne incomplète.");
+  expect(saveButton()).toHaveAccessibleDescription("Avant d'enregistrer : 1 ligne à vérifier, 1 ligne incomplète.");
   await user.type(quantity, "8");
-  expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 1 ligne à vérifier.");
+  expect(saveButton()).toHaveAccessibleDescription("Avant d'enregistrer : 1 ligne à vérifier.");
 
   await user.click(line(3));
   const dimension = within(fields(3)).getByRole("textbox", { name: "Dimension" });
@@ -147,7 +147,7 @@ describe("a figure the model proposed and the request does not hold", () => {
     expect(dimension()).toHaveValue("DN 50");
     expect(line(1)).toHaveAccessibleName("Ligne 1 : Vanne, à vérifier");
     expect(saveButton()).toBeDisabled();
-    expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 1 ligne à vérifier.");
+    expect(saveButton()).toHaveAccessibleDescription("Avant d'enregistrer : 1 ligne à vérifier.");
   });
 
   it("is lifted by another value the member types, and comes back with the proposed value", async () => {
@@ -199,7 +199,7 @@ it("removes a line with the focus on the next one, adds a line to fill, and bloc
 
   await user.click(screen.getByRole("button", { name: "Ajouter une ligne" }));
   expect(within(fields(3)).getByRole("textbox", { name: "Article" })).toHaveFocus();
-  expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 1 ligne incomplète.");
+  expect(saveButton()).toHaveAccessibleDescription("Avant d'enregistrer : 1 ligne incomplète.");
   await user.type(within(fields(3)).getByRole("textbox", { name: "Article" }), "Té égal");
   await user.type(within(fields(3)).getByRole("textbox", { name: "Quantité" }), "4");
   expect(saveButton()).toBeEnabled();
@@ -323,7 +323,7 @@ describe("a save that ends while the chatbox draws the card in another conversat
 
     await drawCard(memory);
     expect(screen.getByRole("link", { name: "Ouvrir la demande" })).toHaveAttribute("href", expect.stringMatching(new RegExp(`/${id}$`)));
-    expect(screen.queryByRole("button", { name: /Enregistrer le brouillon|Réessayer l’enregistrement/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Enregistrer le brouillon|Réessayer l'enregistrement/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Fermer" }));
     expect(mocks.save).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem(receiptKey)).toBeNull();
@@ -338,7 +338,7 @@ describe("a save that ends while the chatbox draws the card in another conversat
 
     await drawCard(memory);
     mocks.save.mockImplementationOnce(async (_owner, form: { id: string }) => ({ ok: true, data: form.id }));
-    await user.click(screen.getByRole("button", { name: "Réessayer l’enregistrement" }));
+    await user.click(screen.getByRole("button", { name: "Réessayer l'enregistrement" }));
     expect(mocks.save.mock.calls.map(([, form]) => form.id)).toEqual([id, id]);
     expect(await screen.findByRole("link", { name: "Ouvrir la demande" })).toBeVisible();
   });

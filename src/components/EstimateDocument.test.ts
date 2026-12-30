@@ -571,7 +571,7 @@ describe("Tableaux de lecture et d’impression", () => {
     expect(html).toContain("Essai &amp; mesure");
     expect(html).toContain('data-label="PU HT">' + formatCurrency(1010, "EUR"));
     expect(html).toContain('data-label="Net HT">' + formatCurrency(2020, "EUR"));
-    expect(html).toContain('data-label="Net HT">—');
+    expect(html).toContain('data-label="Net HT">-');
     expect(html).toContain('data-label="Statut">Non chiffrée');
     expect(html).toContain('data-label="TVA">20 %');
   });

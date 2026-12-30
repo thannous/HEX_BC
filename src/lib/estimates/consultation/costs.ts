@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { isValidDateOnly } from "@/lib/date-only";
 import { readSiteCostSource, siteFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
-import { offerCents, basisOf, provisionalDpgf, type Batch } from "./drafts";
+import { offerCents, packMatches, basisOf, provisionalDpgf, type Batch } from "./drafts";
 import { sourceIdentity, type Item, type Need, type Source } from "./needs";
 
 export type CostRow = {
@@ -25,7 +25,8 @@ export function costProof(batch: Batch, supplier: number, line: number) {
 
 // A price is applied only to the saved leaves behind the original demand. Never
 // infer a new destination from a label or multiply a resized kit a second time.
-export function consultationCosts(batch: Batch, supplier: number, needs: Need[], today: string) {
+export function consultationCosts(batch: Batch, supplier: number, needs: Need[], today: string,
+  transport = batch.recipients[supplier].transport ?? "") {
   const recipient = batch.recipients[supplier];
   const errors: string[] = [];
   const rows: CostRow[] = [];
@@ -49,7 +50,7 @@ export function consultationCosts(batch: Batch, supplier: number, needs: Need[],
       JSON.stringify(line.lines) !== JSON.stringify(need.lines.map(l => l.id))) {
       reject("Rapprochement manuel requis"); continue;
     }
-    if ((recipient.kind ?? "supply") !== "supply" || article.unitOnly || article.title !== line.title ||
+    if ((recipient.kind ?? "supply") !== "supply" || article.unitOnly || !packMatches(line.quantity,article.pack) || article.title !== line.title ||
         article.details !== line.details || article.ref || line.quantity !== need.estimate ||
         need.lines.some(l => l.quantity == null || l.quantity <= 0 || (l.kit && !l.coefficient))) {
       reject("Vérifier les caractéristiques ou les quantités"); continue;
@@ -63,7 +64,7 @@ export function consultationCosts(batch: Batch, supplier: number, needs: Need[],
       rows.push({ target, old, price, proof, marker: line.marker,
         protected: target.cost.cents != null && (!target.cost.catalogueProof || old === 0),
         identical: old === price && target.cost.supplier === recipient.supplier && target.cost.date === recipient.date &&
-          target.cost.siteDocument === (proof || null) && target.cost.siteReference === (recipient.reference.trim() || null) });
+          (target.cost.siteTransport ?? "") === transport && target.cost.siteDocument === (proof || null) && target.cost.siteReference === (recipient.reference.trim() || null) });
     }
   }
   return { rows, errors };

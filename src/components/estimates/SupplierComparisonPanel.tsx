@@ -79,7 +79,7 @@ function computePriceAgeDays(value: string | null | undefined, now = Date.now())
 }
 
 function formatPriceAge(days: number) {
-  if (days === 0) return "aujourd’hui";
+  if (days === 0) return "aujourd'hui";
   return `il y a ${days} j`;
 }
 
@@ -154,7 +154,7 @@ export function SupplierComparisonPanel({
             <p className="text-sm text-foreground-secondary">
               Quantité : {quantity} {displayUnit(itemUnit || "u")}
               {typeof currentUnitPriceCents === "number"
-                ? ` · Coût retenu : ${formatSupplierPrice(currentUnitPriceCents, estimateCurrency)} / ${displayUnit(itemUnit || "u")}`
+                ? ` - Coût retenu : ${formatSupplierPrice(currentUnitPriceCents, estimateCurrency)} / ${displayUnit(itemUnit || "u")}`
                 : ""}
             </p>
           ) : null}

@@ -71,10 +71,10 @@ describe("ProductFormModal — laying values", () => {
 
     await user.type(screen.getByLabelText("Désignation *"), "Coude");
     await user.type(screen.getByLabelText("Temps de pose (h par unité)"), "0,0125");
-    await user.selectOptions(screen.getByLabelText("Rôle de main-d’œuvre"), MONTEUR);
+    await user.selectOptions(screen.getByLabelText("Rôle de main-d'œuvre"), MONTEUR);
     await user.type(screen.getByLabelText("K FO"), "1,1");
     await user.type(screen.getByLabelText("K MO"), "1,2");
-    await user.click(screen.getByRole("button", { name: "Ajouter l’article" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter l'article" }));
 
     expect(await submitted(onSubmit)).toMatchObject({
       labor_hours_per_unit: 0.0125, labor_role_id: MONTEUR, default_k_fo: 1.1, default_k_mo: 1.2,
@@ -86,7 +86,7 @@ describe("ProductFormModal — laying values", () => {
     const { onSubmit } = renderForm(null);
 
     await user.type(screen.getByLabelText("Désignation *"), "Coude");
-    await user.click(screen.getByRole("button", { name: "Ajouter l’article" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter l'article" }));
 
     const payload = await submitted(onSubmit);
     for (const key of ["labor_hours_per_unit", "labor_role_id", "default_k_fo", "default_k_mo"]) {
@@ -99,7 +99,7 @@ describe("ProductFormModal — laying values", () => {
     const { onSubmit } = renderForm(ARTICLE);
 
     expect(screen.getByLabelText("Temps de pose (h par unité)")).toHaveValue("0,0125");
-    expect(screen.getByLabelText("Rôle de main-d’œuvre")).toHaveValue(MONTEUR);
+    expect(screen.getByLabelText("Rôle de main-d'œuvre")).toHaveValue(MONTEUR);
     expect(screen.getByLabelText("K FO")).toHaveValue("1,1");
     expect(screen.getByLabelText("K MO")).toHaveValue("");
 
@@ -116,7 +116,7 @@ describe("ProductFormModal — laying values", () => {
     const other = "55555555-5555-4555-8555-555555555559";
     const { onSubmit } = renderForm({ ...ARTICLE, labor_role_id: other });
 
-    expect(screen.getByLabelText("Rôle de main-d’œuvre")).toHaveValue(other);
+    expect(screen.getByLabelText("Rôle de main-d'œuvre")).toHaveValue(other);
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
 
     expect(await submitted(onSubmit)).toMatchObject({ labor_role_id: other });

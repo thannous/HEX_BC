@@ -101,7 +101,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
           {offerClientContactLines(c.project.clientContact).map((line, index) => <p key={`${index}:${line}`}>{offerText(line)}</p>)}
           {!templateA && c.project.reference ? <p>Référence projet : {offerText(c.project.reference)}</p> : null}
         </section>
-        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">{offerText("Informations de l’offre")}</h2>
+        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">{offerText("Informations de l'offre")}</h2>
           {templateA && <OfferEstablishmentDate dateDevis={c.version.dateDevis} />}
           {templateA && c.project.reference && <p>Référence interne : {offerText(c.project.reference)}</p>}
           {compactPreliminary && !input.issuedCopy
@@ -118,7 +118,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
           <th key={label} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}>{label}</th>)}</tr></thead>
         <tbody>{visibleRows(model).map((row) => <tr key={row.id} className={row.kind === "section" ? "bg-surface-subtle font-bold" : "border-b border-border"}>
           {rowValues(row, model).map((value, index) => <td key={index} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}
-            style={index === 0 ? { paddingLeft: 12 + row.depth * 14 } : undefined}>{offerText(value)}</td>)}
+            style={index === 0 ? { paddingLeft: 12 + row.depth * 14 } : undefined}>{index === 0 ? offerText(value) : value}</td>)}
         </tr>)}</tbody>
       </table></div>
       <OfferConditions templateA={templateA} limits={limits} preliminary={preliminary} newPage={layout.conditionsPlacement === "new_page"} />

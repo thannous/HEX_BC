@@ -81,7 +81,7 @@ const ALL_STATUSES: EstimateStatus[] = [
 const SORT_OPTIONS: SortOption[] = [
   { key: "updatedAt", label: "Mise à jour", defaultDirection: "desc" },
   { key: "totalHtCents", label: "Montant HT", defaultDirection: "desc" },
-  { key: "projectName", label: "Nom de l’affaire", defaultDirection: "asc" },
+  { key: "projectName", label: "Nom de l'affaire", defaultDirection: "asc" },
 ];
 
 function resolveEstimateCurrency(estimate: EstimateListItem): SupportedEstimateCurrency {
@@ -383,7 +383,7 @@ export default function EstimatesPage() {
         title="Chiffrages"
         context={isLoading || metrics.total === 0 ? undefined : <>
           {count}<span className="sr-only"> {countNoun}</span>
-          {metrics.expiringSoon > 0 ? <span className="text-warning"> · {metrics.expiringSoon} expiré{metrics.expiringSoon > 1 ? "s" : ""} ou expirant sous 7 jours</span> : null}
+          {metrics.expiringSoon > 0 ? <span className="text-warning"> - {metrics.expiringSoon} expiré{metrics.expiringSoon > 1 ? "s" : ""} ou expirant sous 7 jours</span> : null}
         </>}
         actions={
           <>
@@ -405,7 +405,7 @@ export default function EstimatesPage() {
       />
 
       {!isLoading && rawEstimates.length > 0 ? (
-        <Disclosure label="Total HT et taux d’acceptation">
+        <Disclosure label="Total HT et taux d'acceptation">
           <KeyFigureGrid framed label="Synthèse des chiffrages">
             <KeyFigure
               label="Total HT"
@@ -423,9 +423,9 @@ export default function EstimatesPage() {
                 : formatCurrency(0, DEFAULT_CURRENCY)}
             />
             <KeyFigure
-              label="Taux d’acceptation"
+              label="Taux d'acceptation"
               help={
-                <InfoPopover size="sm" label="Aide : taux d’acceptation" title="Taux d’acceptation">
+                <InfoPopover size="sm" label="Aide : taux d'acceptation" title="Taux d'acceptation">
                   Acceptés ÷ (envoyés + acceptés), hors archivés.
                 </InfoPopover>
               }
@@ -477,7 +477,7 @@ export default function EstimatesPage() {
             className="m-4"
             action={<Button variant="outline" size="sm" disabled={isValidating} onClick={() => void mutate()}>Réessayer</Button>}
           >
-            {userErrorMessage(loadError, "Les chiffrages n’ont pas été lus.")}
+            {userErrorMessage(loadError, "Les chiffrages n'ont pas été lus.")}
           </Alert>
         ) : null}
 
@@ -521,7 +521,7 @@ export default function EstimatesPage() {
                       estimate.projectClient?.trim(),
                       additionalTitle(estimate),
                       estimate.versionNumber > 1 ? `V${estimate.versionNumber}` : null,
-                    ].filter(Boolean).join(" · ");
+                    ].filter(Boolean).join(" - ");
                     const expState = getExpirationState(estimate, new Date());
                     const currency = resolveEstimateCurrency(estimate);
 
@@ -668,7 +668,7 @@ function EstimateRowLink({ estimate }: Readonly<{ estimate: EstimateListItem }>)
         render={
           <Link
             href={draft ? `${base}/edit` : base}
-            aria-label={`${draft ? "Éditer" : "Voir"} le chiffrage de l’affaire ${estimate.projectName}`}
+            aria-label={`${draft ? "Éditer" : "Voir"} le chiffrage de l'affaire ${estimate.projectName}`}
             className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
           />
         }

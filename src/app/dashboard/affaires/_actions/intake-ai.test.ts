@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { PDFDocument } from "pdf-lib";
 import { beforeEach, expect, it, vi } from "vitest";
-import { launchAffaireIntakeAnalysis, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "./intake";
+import { setClientRequestDocument, launchAffaireIntakeAnalysis, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "./intake";
 import { createIntakeAiRunner, IntakeAiBudgetStopped, readIntakeAiBatch, resolveIntakeAiSelection } from "@/lib/affaires/intake-ai-server";
 import { processAffaireIntakeAnalysisLaunch, retryAffaireDocumentAnalysis as retryDocument } from "@/lib/affaires/intake-analysis-server";
 import { forbidden, internalError } from "@/lib/http/api-error";
@@ -122,6 +122,20 @@ it("replaces a demoted primary only after all reading reservations are released"
   await after.mock.calls[0][0]();
   expect(order).toEqual([second, third, "priority"]);
   expect(syncAffaireIntakeDocumentPriorities).toHaveBeenCalledBefore(vi.mocked(refreshAffaireIntakeFromActiveDocuments));
+});
+
+it("reports one timed out document and still analyses both remaining selections", async () => {
+  rpc.mockResolvedValue({ data: [{ outcome: "retry", batch_id: batchId, piece_count: 0 }] });
+  const result = { uploadId: batchId, analyzed: true, usedFallback: false, preservedManualClassification: true,
+    failure: undefined, warning: null };
+  vi.mocked(retryDocument).mockResolvedValueOnce({ ...result, usedFallback: true,
+    failure: { code: "AI_TIMEOUT", message: "Délai dépassé.", scope: "document" } }).mockResolvedValue(result);
+
+  const ids = [projectId, second, third];
+  const report = await retryAffaireDocumentAnalysis({ projectId, choice, documentIds: ids });
+  expect(vi.mocked(retryDocument).mock.calls.map(([input]) => input.documentId)).toEqual(ids);
+  expect(report.failures).toEqual(["1.txt : Délai dépassé."]);
+  expect(report.message).toMatch(/2 pièces analysées.*1 pièce non analysée.*3 classements manuels conservés/);
 });
 
 it("gives all retry documents the same persisted batch and leaves later documents untouched at the cap", async () => {
@@ -316,7 +330,14 @@ it("permits rules for a verified Drive-only retry without refreshing plan copies
   vi.mocked(retryDocument).mockResolvedValue({
     uploadId: batchId, analyzed: true, usedFallback: false, preservedManualClassification: true, failure: undefined, warning: null,
   });
-  await expect(retryAffaireDocumentAnalysis(input)).resolves.toMatchObject({ analyzedDocumentIds: [second, third], batchId: null });
+  vi.mocked(retryDocument).mockResolvedValueOnce({
+    uploadId: batchId, analyzed: true, unread: true, usedFallback: false, preservedManualClassification: true, failure: undefined, warning: null,
+  });
+  await expect(retryAffaireDocumentAnalysis(input)).resolves.toMatchObject({
+    analyzedDocumentIds: [second, third], batchId: null,
+    message: expect.stringContaining("1 pièce analysée. 1 pièce non analysée."),
+    failures: ["plan.pdf : Classement seul. Le contenu reste à analyser."],
+  });
   expect(after).not.toHaveBeenCalled();
   expect(refreshAffaireIntakeFromActiveDocuments).not.toHaveBeenCalled();
   vi.unstubAllEnvs();
@@ -338,4 +359,33 @@ it("answers a denied access to a launch or a retry, and still throws an unexpect
   access.mockRejectedValue(failure);
   await expect(launchAffaireIntakeAnalysis(projectId, choice, "brief")).rejects.toBe(failure);
   await expect(retryAffaireDocumentAnalysis({ projectId, choice, documentIds: [second] })).rejects.toBe(failure);
+});
+
+it("changes only the request pointer under write access, with the displayed prior choice", async () => {
+  rpc.mockResolvedValue({ data: true });
+  const input = { projectId, expectedId: second, documentId: third };
+  expect(await setClientRequestDocument(input)).toEqual({ ok: true });
+  expect(access).toHaveBeenCalledWith(projectId, "write");
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("set_intake_request_document", {
+    p_project_id: projectId, p_tenant_id: tenantId, p_actor_id: userId, p_expected_id: second, p_document_id: third,
+  });
+  access.mockRejectedValueOnce(forbidden("Refus"));
+  expect(await setClientRequestDocument(input)).toEqual({ ok: false, message: "Refus" });
+  expect(rpc).toHaveBeenCalledOnce();
+  expect(after).not.toHaveBeenCalled();
+  expect(resolveIntakeAiSelection).not.toHaveBeenCalled();
+});
+
+it("accepts local rules for a previously filed mail without launching the whole dossier", async () => {
+  const rules = { source: "rules_only" } as const;
+  vi.mocked(resolveIntakeAiSelection).mockResolvedValue(rules);
+  vi.mocked(readAllRowsInChunks).mockResolvedValue({ data: [{ id: second, file_name: "Demande.eml" }], error: null });
+  vi.mocked(createIntakeAiRunner).mockReturnValue({ ...rules, run: vi.fn() });
+  rpc.mockResolvedValue({ data: [{ outcome: "retry", batch_id: batchId, piece_count: 0 }] });
+  vi.mocked(retryDocument).mockResolvedValue({ uploadId: batchId, analyzed: true, usedFallback: false,
+    preservedManualClassification: true, failure: undefined, warning: null });
+  await retryAffaireDocumentAnalysis({ projectId, choice: rules, documentIds: [second] });
+  expect(retryDocument).toHaveBeenCalledWith(expect.objectContaining({ documentId: second, firstAnalysis: false }));
+  expect(after).not.toHaveBeenCalled();
+  expect(processAffaireIntakeAnalysisLaunch).not.toHaveBeenCalled();
 });

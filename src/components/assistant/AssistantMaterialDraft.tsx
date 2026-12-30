@@ -24,7 +24,7 @@ import { AssistantCard, AssistantCardButton, AssistantCardLink, AssistantCardNot
 import { initialKeptDraft, type DraftCorrection, type DraftRow, type KeptDraft as Kept } from "./material-draft-form";
 import { forgetAttempt, materialReceiptKey, rememberAttempt, rememberedAttempt } from "./material-draft-receipt";
 
-const SAVE_UNCONFIRMED = "L’enregistrement n’a pas été confirmé. Vous pouvez réessayer avec les mêmes informations.";
+const SAVE_UNCONFIRMED = "L'enregistrement n'a pas été confirmé. Vous pouvez réessayer avec les mêmes informations.";
 const FIELDS: ReadonlyArray<MaterialLineField | "quantity"> = [
   { key: "product_type", label: "Article", max: 200 }, "quantity", { key: "unit", label: "Unité", max: 20 },
   { key: "dimension", label: "Dimension", max: 80 },
@@ -76,7 +76,7 @@ function complete(row: DraftRow) {
 }
 
 /** On a saved card, the last correction asked and refused: the request saved does not hold it. */
-const CORRECTION_NOT_SAVED = "La dernière correction demandée n’a pas été appliquée : la demande enregistrée ne la contient pas. Pour la faire, ouvrez la demande.";
+const CORRECTION_NOT_SAVED = "La dernière correction demandée n'a pas été appliquée : la demande enregistrée ne la contient pas. Pour la faire, ouvrez la demande.";
 
 /** Why « Enregistrer le brouillon » waits, in words, or nothing. */
 function blockedBy(rows: DraftRow[]) {
@@ -85,7 +85,7 @@ function blockedBy(rows: DraftRow[]) {
     rows.filter(toCheck).length ? plural(rows.filter(toCheck).length, "ligne à vérifier", "lignes à vérifier") : "",
     rows.filter((row) => !complete(row)).length ? plural(rows.filter((row) => !complete(row)).length, "ligne incomplète", "lignes incomplètes") : "",
   ].filter(Boolean);
-  return reasons.length ? `Avant d’enregistrer : ${reasons.join(", ")}.` : null;
+  return reasons.length ? `Avant d'enregistrer : ${reasons.join(", ")}.` : null;
 }
 
 /**
@@ -229,7 +229,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
       if (result?.data?.request?.id !== attempt.id) throw new Error();
       showSaved(attempt);
     } catch {
-      settle({ error: "La demande précédente n’a pas pu être vérifiée." });
+      settle({ error: "La demande précédente n'a pas pu être vérifiée." });
     } finally {
       inFlight.current = false;
       setDiscovering(false);
@@ -256,7 +256,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
       confirmed = parsed.data;
     }
     if (!rememberAttempt(receiptKey, confirmed)) {
-      setError("Le stockage de session est indisponible. Autorisez-le dans le navigateur pour pouvoir reprendre l’enregistrement en cas d’interruption.");
+      setError("Le stockage de session est indisponible. Autorisez-le dans le navigateur pour pouvoir reprendre l'enregistrement en cas d'interruption.");
       return;
     }
     inFlight.current = true;
@@ -294,7 +294,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
   if (saved) {
     return (
       <div ref={card} className={COMPOSER_CONTROLS}>
-        <AssistantCard label="Demande de matériel enregistrée" title="Demande de matériel · enregistrée" meta={meta}
+        <AssistantCard label="Demande de matériel enregistrée" title="Demande de matériel - enregistrée" meta={meta}
           footer={<>
             <AssistantCardLink tone="outline" data-saved-link href={materialRequestHref(projectId, saved)}>Ouvrir la demande</AssistantCardLink>
             <AssistantCardButton tone="quiet" type="button" onClick={onClose}>Fermer</AssistantCardButton>
@@ -318,11 +318,11 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
       <form onSubmit={submit} aria-label="Brouillon de demande de matériel" onKeyDown={(event) => {
         if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) event.preventDefault();
       }}>
-        <AssistantCard label="Demande de matériel · brouillon" title="Demande de matériel · brouillon"
+        <AssistantCard label="Demande de matériel - brouillon" title="Demande de matériel - brouillon"
           meta={meta} position={plural(form.rows.length, "ligne", "lignes")}
           footer={<>
             <AssistantCardButton tone="ink" type="submit" disabled={busy || Boolean(blocked)} aria-describedby={blocked ? reasonId : undefined}>
-              {saving ? "Enregistrement…" : recovery ? "Réessayer l’enregistrement" : "Enregistrer le brouillon"}
+              {saving ? "Enregistrement…" : recovery ? "Réessayer l'enregistrement" : "Enregistrer le brouillon"}
             </AssistantCardButton>
             {/* An earlier save waiting is ended by its own gestures (find, send again, abandon): never left unresolved. */}
             {recovery ? null : (
@@ -355,11 +355,11 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                     <AssistantCardButton tone="quiet" type="button" disabled={busy} onClick={() => {
                       forgetAttempt(receiptKey, attempt);
                       onClose();
-                    }}>Abandonner l’enregistrement</AssistantCardButton>
+                    }}>Abandonner l&apos;enregistrement</AssistantCardButton>
                   ) : null}
                 </div>
                 <AssistantCardNote>
-                  Abandonné, l’enregistrement n’est plus repris ici ; une demande déjà enregistrée reste dans les demandes de matériel.
+                  Abandonné, l&apos;enregistrement n&apos;est plus repris ici ; une demande déjà enregistrée reste dans les demandes de matériel.
                 </AssistantCardNote>
               </div>
             ) : null}
@@ -424,7 +424,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                         <span className="min-w-0 break-words @max-[28rem]:hidden">{row.line.dimension}</span>
                         <span className="typo-data whitespace-nowrap text-end">
                           {struck ? <s className="me-2 text-(--workbook-composer-muted)">{struck}</s> : null}
-                          <span className={cn(struck && "rounded-tag bg-(--workbook-composer-accent-soft) px-2")}>{row.quantity || "—"}</span>
+                          <span className={cn(struck && "rounded-tag bg-(--workbook-composer-accent-soft) px-2")}>{row.quantity || "-"}</span>
                         </span>
                         <span className="min-w-0 break-words">{row.line.unit}</span>
                       </button>
@@ -436,7 +436,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                           {dimensionInDoubt(row) ? (
                             <p>La dimension proposée ne se retrouve pas telle quelle dans la demande reçue.</p>
                           ) : null}
-                          {!row.proposed && !row.quantity ? <p>Aucune quantité n’a été comprise : saisissez-la.</p> : null}
+                          {!row.proposed && !row.quantity ? <p>Aucune quantité n&apos;a été comprise : saisissez-la.</p> : null}
                           <MaterialLineReviewFields row={row} name={name} fields={FIELDS} disabled={!editable}
                             onChange={(next) => updateRow(row.id, { ...row, ...next })}
                             verify={[
@@ -460,7 +460,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
             </div>
             {editable ? (
               <AssistantCardNote>
-                Dites « la deuxième, c’est 8 » pour corriger, « ajoute… » pour une ligne de plus.
+                Dites « la deuxième, c&apos;est 8 » pour corriger, « ajoute… » pour une ligne de plus.
               </AssistantCardNote>
             ) : null}
             <AssistantCardButton tone="quiet" type="button" data-add-line disabled={!editable || form.rows.length >= ASSISTANT_MATERIAL_DRAFT_MAX_LINES} onClick={addRow}>

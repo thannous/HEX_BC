@@ -235,7 +235,7 @@ describe("MaterialRequestsList", () => {
     await user.selectOptions(within(dialog).getByLabelText("Technicien"), "Bravo");
     await user.type(within(dialog).getByLabelText(/Message reçu/), "6 raccords DN 32{Enter}un rouleau de filasse");
     expect(writes()).toEqual([]);
-    await user.click(within(dialog).getByRole("button", { name: "Annuler l’aperçu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Annuler l'aperçu" }));
     expect(writes()).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Créer la demande" }));
 
@@ -293,7 +293,7 @@ describe("MaterialRequestsList", () => {
     await user.click((await screen.findAllByRole("button", { name: "Nouvelle demande" }))[0]);
     const dialog = await screen.findByRole("dialog", { name: "Nouvelle demande" });
     await user.selectOptions(within(dialog).getByLabelText("Technicien"), "Alpha");
-    await user.upload(within(dialog).getByLabelText(/Fichiers d’origine/), files);
+    await user.upload(within(dialog).getByLabelText(/Fichiers d'origine/), files);
     await user.click(within(dialog).getByRole("button", { name: "Créer la demande" }));
     return dialog;
   }

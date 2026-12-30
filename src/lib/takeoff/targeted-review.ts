@@ -43,9 +43,12 @@ export type TargetedReviewLine<T extends ApplyGuardItem> = {
   rule_failures: NonNullable<GuardBlockedItem["rule_failures"]>;
 };
 
-/** The lines to review, rejected then uncertain, each in the job's order, and the guard they come from. */
+/**
+ * The lines to review, rejected then uncertain, each in the job's order, and the guard they come from. `openedId`: a line
+ * opened from a doubt of the drawing check, listed while it can still be decided: included, or a reading nobody chose yet.
+ */
 export function targetedReviewLines<T extends ReviewItem>(items: readonly T[], threshold: number, level: string | null,
-  importantIds: readonly string[] = []) {
+  importantIds: readonly string[] = [], openedId: string | null = null) {
   const guard: ApplyGuardResult = checkApplyGuard([...items], threshold, { level, leftOut: leftOutByPartners });
   const byId = new Map(items.map((item) => [item.id, item]));
   const lines: TargetedReviewLine<T>[] = [
@@ -58,6 +61,10 @@ export function targetedReviewLines<T extends ReviewItem>(items: readonly T[], t
   const important = new Set(importantIds);
   for (const item of items) {
     if (listed.has(item.id)) continue;
+    if (item.id === openedId && (!item.is_excluded || isUnselectedVectorReading(item))) {
+      lines.push({ item, tier: "uncertain", arrival: takeoffArrivalReview(item), reasons: [], rule_failures: [] });
+      continue;
+    }
     const arrival = takeoffArrivalReview(item);
     const undecided = arrival !== null || isUndecidedHypothesis(item);
     const alternative = isUnselectedVectorReading(item) && (item.rule_results ?? []).some(entry => entry.status === "fail" && entry.code === "ZONE_OVERLAP_DUPLICATE");

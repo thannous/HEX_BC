@@ -27,7 +27,7 @@ export function OrderValidation({ orderId, revision }: { orderId: string; revisi
         });
         if (!error) { router.refresh(); return; }
         setMessage(error.code === "40001" ? "Le bon a changé. Rechargez-le avant de le valider."
-          : error.code === "42501" ? "Seuls l’auteur et les administrateurs peuvent valider ce bon."
+          : error.code === "42501" ? "Seuls l'auteur et les administrateurs peuvent valider ce bon."
           : error.message === "PURCHASE_ORDER_SEND_EMPTY" ? "Ajoutez un article au bon avant de le valider."
           : "Validation impossible. Rechargez la page et réessayez.");
       } catch {

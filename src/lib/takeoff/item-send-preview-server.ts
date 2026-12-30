@@ -82,8 +82,8 @@ const BLOCKER_MESSAGES: Record<ItemSendBlockerReason, string> = {
     + "cet aperçu. Rien n’est écrit.",
   engine_not_v3: "Ce brouillon utilise un autre moteur de calcul que le moteur 3 : l’envoi par poste n’écrit que dans un devis du "
     + "moteur 3, sans conversion. Choisissez un brouillon du moteur 3 ; rien n’est écrit.",
-  dpgf_import_required: "La liste des postes vient du DPGF, mais ce devis n’en contient aucune ligne : confirmez d’abord l’import du DPGF "
-    + "depuis les documents de l’affaire, puis revenez à cet aperçu. Rien n’est importé ici.",
+  dpgf_import_required: "La liste des postes vient du DPGF, mais ce devis n'en contient aucune ligne : confirmez d'abord l'import du DPGF "
+    + "depuis les documents de l'affaire, puis revenez à cet aperçu. Rien n'est importé ici.",
   no_line: "Aucun poste de ce plan n’est à envoyer : chacun est écarté, à accepter, non trouvé ou à compléter.",
 };
 

@@ -121,7 +121,7 @@ function Controls({ versionId, projectId, checks, lines, review, currency, taxIs
       </div>
     </section>}
     {review && <section className={styles.card}>
-      <div className={styles.row}><h2>Revue de fin d’étude{review.assistant ? " · IA" : ""}</h2>
+      <div className={styles.row}><h2>Revue de fin d&apos;étude{review.assistant ? " - IA" : ""}</h2>
         <Badge variant="outline">Facultative</Badge></div>
       <div className={styles.row}>
         <p>Quantités, prix unitaires et justificatifs.</p>
@@ -151,12 +151,12 @@ function Finance({ data, money, base, missingPrices }: {
     <h2>Synthèse financière HT</h2>
     <dl className={styles.financial}>
       <div><dt>Achats et locations</dt><dd>{money(data.supplies)}</dd></div>
-      <div><dt>Main-d’œuvre</dt><dd>{money(data.labor)}</dd></div>
+      <div><dt>Main-d&apos;œuvre</dt><dd>{money(data.labor)}</dd></div>
       <div><dt>{data.missingRate && !partial ? "Déboursé partiel" : "Déboursé total"}{partial && <small>{missingPricesLabel(missingPrices)}</small>}</dt>
-        <dd>{partial ? "—" : money(cost)}</dd></div>
+        <dd>{partial ? "-" : money(cost)}</dd></div>
       {data.missingRate ? <div><dt>Marge indisponible</dt><dd><Link href={base + "/edit"} prefetch={false}>Vérifier les taux horaires</Link></dd></div> :
       <div><dt>Marge brute {!partial && data.net > 0 && <Badge variant={margin < 0 ? "danger" : "success"} size="sm">
-        {number(100 * margin / data.net, 1)} % du HT</Badge>}</dt><dd data-missing={partial || undefined}>{partial ? "—" : money(margin)}</dd></div>}
+        {number(100 * margin / data.net, 1)} % du HT</Badge>}</dt><dd data-missing={partial || undefined}>{partial ? "-" : money(margin)}</dd></div>}
     </dl>
     {!!data.lines.length && <Disclosure label="Détail des lignes">
       <div className={styles.scroll}>
@@ -164,12 +164,12 @@ function Finance({ data, money, base, missingPrices }: {
           <thead><tr><th>Désignation</th><th data-figure>Heures</th><th data-figure>{data.grossLines ? "Brut HT" : "Net HT"}</th></tr></thead>
           <tbody>{data.lines.map(line => <tr key={line.id}>
             <td><Link prefetch={false} href={base + "/edit?focusItemId=" + line.id}>{line.title}</Link></td>
-            <td data-figure>{number(line.hours)} h</td><td data-figure>{line.net === null ? "—" : money(line.net)}</td>
+            <td data-figure>{number(line.hours)} h</td><td data-figure>{line.net === null ? "-" : money(line.net)}</td>
           </tr>)}</tbody>
         </table>
       </div>
       {data.grossLines && data.lineTotal !== data.net &&
-        <p>Coefficient global et remise · {money(data.net - data.lineTotal)}</p>}
+        <p>Coefficient global et remise - {money(data.net - data.lineTotal)}</p>}
     </Disclosure>}
   </section>;
 }
@@ -194,7 +194,7 @@ export function Synthesis(props: Props) {
       description={[
         customer, reference,
         summary && plural(summary.lots, "lot"), summary && plural(summary.lines.length, "ligne"),
-      ].filter(Boolean).join(" · ")}
+      ].filter(Boolean).join(" - ")}
       actions={<>
         <Link href={base + "/edit"} prefetch={false} className={buttonVariants({ variant: "outline" })}>
           <PencilIcon aria-hidden="true"/>Éditer
@@ -205,7 +205,7 @@ export function Synthesis(props: Props) {
       </>}
     />
     {(!summary || !currency) && <Alert variant="danger">
-      Impossible de rapprocher les coûts du total enregistré. Vérifiez les calculs et la devise dans l’éditeur.
+      Impossible de rapprocher les coûts du total enregistré. Vérifiez les calculs et la devise dans l&apos;éditeur.
     </Alert>}
     <div className={styles.checks}>
       <Controls {...props}/>

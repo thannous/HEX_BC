@@ -17,7 +17,7 @@ export function WaitingReading({ projectId, requestId, held, waiting, onRequestC
   const action = onRequestChanged ? held?.action : undefined;
   const assumes = action && (action.kind === "take_on" || action.kind === "resume") && action.label ? { kind: action.kind, label: action.label } : null;
   // The request's own reason first, read with its gesture: the settings' sentence may still be the one of before a gesture.
-  const reason = held?.reason?.message ?? waiting ?? "La lecture n’a pas encore démarré.";
+  const reason = held?.reason?.message ?? waiting ?? "La lecture n'a pas encore démarré.";
   return (
     <div className="grid min-w-0 gap-2 text-sm text-foreground-secondary">
       {action && assumes && onRequestChanged ? (

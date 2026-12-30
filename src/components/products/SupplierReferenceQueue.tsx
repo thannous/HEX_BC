@@ -121,7 +121,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
       setSelected(new Set());
       await mutate();
     } catch (failure) {
-      setMessage({ tone: "danger", text: catalogueErrorMessage(failure, "Ces références n’ont pas pu être vérifiées.") });
+      setMessage({ tone: "danger", text: catalogueErrorMessage(failure, "Ces références n'ont pas pu être vérifiées.") });
       if (isEstimateApiError(failure) && (failure.status === 409 || failure.code === CATALOGUE_BULK_INCOMPLETE)) {
         setSelected(new Set());
         await mutate().catch(() => undefined);
@@ -141,7 +141,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
     }
     const confirmed = await confirm({
       title: `Valider ${count(total)} ${plural(total, "référence", "références")} ?`,
-      description: "Elles serviront aux achats telles quelles. Correction possible ensuite sur la fiche de l’article.",
+      description: "Elles serviront aux achats telles quelles. Correction possible ensuite sur la fiche de l'article.",
       confirmLabel: "Valider",
     });
     if (confirmed) await review({ action: "validate", filter, expected_count: total, expected_selection: expectedSelection }, total);
@@ -151,7 +151,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
     const ids = selectedOnPage.map((item) => item.id);
     const confirmed = await confirm({
       title: `Retirer ${count(ids.length)} ${plural(ids.length, "référence", "références")} ?`,
-      description: "Le code importé est abandonné : le fournisseur n’est pas rattaché à l’article.",
+      description: "Le code importé est abandonné : le fournisseur n'est pas rattaché à l'article.",
       confirmLabel: "Retirer",
       tone: "danger",
     });
@@ -168,13 +168,13 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
             { label: "Références à vérifier" },
           ]}
           title="Références fournisseur à vérifier"
-          description="Une référence importée ne sert aux achats qu’une fois vérifiée."
+          description="Une référence importée ne sert aux achats qu'une fois vérifiée."
         />
       )}
     >
       <div aria-live="polite" className="mb-4 space-y-4 empty:hidden">
         {message ? <Alert variant={message.tone}>{message.text}</Alert> : null}
-        {error ? <Alert variant="danger">{catalogueErrorMessage(error, "Les références à vérifier n’ont pas pu être chargées.")}</Alert> : null}
+        {error ? <Alert variant="danger">{catalogueErrorMessage(error, "Les références à vérifier n'ont pas pu être chargées.")}</Alert> : null}
       </div>
 
       <RegisterCard flush aria-label="Références à vérifier" aria-busy={busy}>
@@ -273,7 +273,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
                         <input
                           type="checkbox"
                           aria-label={`Sélectionner ${item.supplier_sku ?? "la référence"} de ${item.supplier_name} pour ${item.product_reference ?? item.product_designation}`}
-                          title={item.can_review ? undefined : "Seul l’auteur de l’article ou un administrateur peut vérifier cette référence."}
+                          title={item.can_review ? undefined : "Seul l'auteur de l'article ou un administrateur peut vérifier cette référence."}
                           checked={selected.has(item.id)}
                           disabled={!item.can_review}
                           onChange={(event) => setSelected((previous) => {

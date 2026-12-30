@@ -47,5 +47,5 @@ export async function renderDecisionsImage(pdf: PDFDocumentProxy, pageNumber: nu
     const data = canvas.toDataURL("image/jpeg", 0.85).replace(/^data:image\/jpeg;base64,/, "");
     if (data.length <= 3 * 1024 * 1024) return { mimeType: "image/jpeg" as const, data };
   }
-  throw new Error("L’image de la page dépasse 3 Mio même réduite : recadrez une zone.");
+  throw new Error("L'image de la page dépasse 3 Mio même réduite : recadrez une zone.");
 }

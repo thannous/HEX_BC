@@ -124,7 +124,7 @@ function buildRevalidationNote(entry: AffaireRegisterEntry) {
     entry.revalidationRequest?.comment?.trim() || null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(" - ");
 
   return details.length > 0
     ? {
@@ -226,7 +226,7 @@ export function resolveTransitionPrompt(transition: PendingTransition): Register
       impactTitle: "Ce que cela change",
       impactItems: [
         "Une hypothèse est ajoutée au registre.",
-        "La remise n’est pas bloquée tant que l’affaire est à l’étude.",
+        "La remise n'est pas bloquée tant que l'affaire est à l'étude.",
       ],
       outcome: { label: AFFAIRE_REGISTER_STATUS_LABELS.open, note: "Continuation sous hypothèse" },
     };
@@ -238,7 +238,7 @@ export function resolveTransitionPrompt(transition: PendingTransition): Register
       actionLabel: "Confirmer la revalidation",
       commentLabel: "Consigne de reprise (facultative)",
       commentPlaceholder:
-        "Ex. : revoir le lot C après l’additif.",
+        "Ex. : revoir le lot C après l'additif.",
       impactTitle: "Ce que cela change",
       impactItems: [
         "La remise reste bloquée tant que les étapes cochées ne sont pas revues.",
@@ -265,7 +265,7 @@ export function resolveTransitionPrompt(transition: PendingTransition): Register
       return {
         title: "Écarter ce point",
         actionLabel: "Confirmer l'écart",
-        commentLabel: transition.entry.scopeType === "project" ? "Motif de l’écart" : "Raison d'écart (facultative)",
+        commentLabel: transition.entry.scopeType === "project" ? "Motif de l'écart" : "Raison d'écart (facultative)",
         commentPlaceholder:
           "Ex. Doublon, faux positif ou sujet finalement hors périmètre.",
         impactTitle: "Ce que cela change",
@@ -311,7 +311,7 @@ export function getEntryStatusPanel(
     return {
       title: "Continuation acceptée sous hypothèse",
       description:
-        "L’étude continue sous réserve, à lever avant la remise.",
+        "L'étude continue sous réserve, à lever avant la remise.",
       note: entry.continuationDecision?.hypothesisText
         ? {
             label: "Hypothèse active",
@@ -435,7 +435,7 @@ export function getEntryStatusActions(
       key: "continue_with_hypothesis",
       label: "Continuer avec hypothèse",
       description:
-        "L’étude continue, la réserve reste.",
+        "L'étude continue, la réserve reste.",
       transition: {
         kind: "continue_with_hypothesis",
         entry,
@@ -515,7 +515,7 @@ function getEntryContextTarget(entry: AffaireRegisterEntry) {
 
   if (entry.scopeType === "line") {
     if (entry.scopeRef && entry.scopeLabel.trim().length > 0) {
-      return `la ligne ${entry.scopeRef} · ${entry.scopeLabel}`;
+      return `la ligne ${entry.scopeRef} - ${entry.scopeLabel}`;
     }
 
     return entry.scopeLabel.trim().length > 0
@@ -524,7 +524,7 @@ function getEntryContextTarget(entry: AffaireRegisterEntry) {
   }
 
   if (entry.scopeRef && entry.scopeLabel.trim().length > 0) {
-    return `l'exception ${entry.scopeRef} · ${entry.scopeLabel}`;
+    return `l'exception ${entry.scopeRef} - ${entry.scopeLabel}`;
   }
 
   return entry.scopeLabel.trim().length > 0
@@ -542,12 +542,12 @@ export function getEntryContextTags(entry: AffaireRegisterEntry) {
       label: AFFAIRE_REGISTER_SCOPE_LABELS[entry.scopeType],
       value:
         entry.scopeRef && entry.scopeType !== "project" && entry.scopeType !== "lot"
-          ? `${entry.scopeRef} · ${entry.scopeLabel}`
+          ? `${entry.scopeRef} - ${entry.scopeLabel}`
           : entry.scopeLabel,
     },
     {
       label: "Créé via",
-      value: entry.briefMemberEdit ? "Équipe · brief" : AFFAIRE_REGISTER_ORIGIN_LABELS[entry.originKind],
+      value: entry.briefMemberEdit ? "Équipe - brief" : AFFAIRE_REGISTER_ORIGIN_LABELS[entry.originKind],
     },
   ].filter((tag) => tag.value && tag.value.trim().length > 0);
 

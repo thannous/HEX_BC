@@ -38,7 +38,7 @@ export function retainedReading({ mode, calls, total }: ReadingRecovery) {
   if (mode === "automatic" && calls % 2 === 1) {
     const last = calls + 1 === total;
     return {
-      title: total === 2 ? "Mesure conservée" : "Mesure conservée · partie " + (calls + 1) / 2 + " sur " + total / 2,
+      title: total === 2 ? "Mesure conservée" : "Mesure conservée - partie " + (calls + 1) / 2 + " sur " + total / 2,
       next: last ? "Reprenez le contrôle sans refaire la mesure."
         : "Le contrôle reprendra sur cette mesure. Les parties suivantes restent à lire.",
     };

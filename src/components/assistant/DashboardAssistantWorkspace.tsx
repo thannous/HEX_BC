@@ -44,7 +44,7 @@ import {
 import shellStyles from "../DashboardShell.module.css";
 
 const WORKBOOK_PATH = "/dashboard/products/import-workbook";
-const MATERIAL_PENDING_NOTICE = "Votre nouvelle demande n’a pas été ouverte : un enregistrement précédent attend. Retrouvez la demande ou abandonnez l’enregistrement d’abord.";
+const MATERIAL_PENDING_NOTICE = "Votre nouvelle demande n'a pas été ouverte : un enregistrement précédent attend. Retrouvez la demande ou abandonnez l'enregistrement d'abord.";
 const AssistantConversation = dynamic(() => import("./AssistantConversation"), { ssr: false });
 const AssistantCctpReview = dynamic(() => import("./AssistantCctpReview"), { ssr: false });
 const AssistantMaterialDraft = dynamic(() => import("./AssistantMaterialDraft"), { ssr: false });
@@ -598,7 +598,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
           aria-label="Assistant MergeOne"
           aria-keyshortcuts={keyShortcuts}
           aria-describedby={railStatus.length ? "mergeone-assistant-status" : undefined}
-          title={["Assistant MergeOne", ...railStatus].join(" · ")}
+          title={["Assistant MergeOne", ...railStatus].join(" - ")}
           data-testid="assistant-toggle"
           onClick={() => toggleFrom(trigger.current)}
           className={shellStyles.action}
@@ -609,7 +609,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
           <span className={shellStyles.railLabel}>Assistant MergeOne</span>
           {railStatus.length ? (
             <span className={shellStyles.unread}>
-              <span id="mergeone-assistant-status" className="sr-only">{railStatus.join(" · ")}</span>
+              <span id="mergeone-assistant-status" className="sr-only">{railStatus.join(" - ")}</span>
             </span>
           ) : null}
         </Button>,

@@ -59,7 +59,7 @@ export type WorkshopPanel = {
 export function unverifiedScaleWarning(calibrated: boolean, reason: string | null | undefined): string {
   if (!calibrated) return "Échelle non vérifiée : ni longueur ni surface sur cette page.";
   return reason === "ambiguous_scale" ? "Échelle de ce détail non vérifiable : ses longueurs sont écartées."
-    : "Une cote contredit l’échelle : longueurs et surfaces à vérifier dans la revue.";
+    : "Une cote contredit l'échelle : longueurs et surfaces à vérifier dans la revue.";
 }
 
 /** Why a page whose letters are drawn (page-images.ts hasDrawnLetters) measures nothing, and what gets it read: another
@@ -101,7 +101,7 @@ export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surface
     <div role="group" aria-label="Réseaux" className={styles.toggles}>
       {networks.length === 0 ? <p className="text-xs text-muted-foreground">Aucun réseau mesuré sur cette page.</p> : null}
       {networks.map((entry) => (
-        <label key={entry.name} className={`${workspaceContent.row} ${styles.toggle}`} title="Alt-clic : n’afficher que ce réseau">
+        <label key={entry.name} className={`${workspaceContent.row} ${styles.toggle}`} title="Alt-clic : n'afficher que ce réseau">
           <input type="checkbox" checked={!hidden.has(entry.name)} aria-label={`Afficher ${entry.name}`} disabled={disabled}
             onChange={(event) => toggle(entry.name, isolating(event))} />
           <span aria-hidden className={workspaceContent.tick} style={{ "--tick-color": entry.color } as React.CSSProperties} />
@@ -114,7 +114,7 @@ export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surface
     </div>
     {surfaces > 0 ? (
       <div role="group" aria-label="Surfaces" className={styles.toggles}>
-        <label className={`${workspaceContent.row} ${styles.toggle}`} title="Alt-clic : n’afficher que les surfaces">
+        <label className={`${workspaceContent.row} ${styles.toggle}`} title="Alt-clic : n'afficher que les surfaces">
           <input type="checkbox" checked={!hidden.has(surfacesName)} disabled={disabled} aria-label="Afficher les surfaces"
             onChange={(event) => toggle(surfacesName, isolating(event))} />
           <span aria-hidden className={`${workspaceContent.tick} ${styles.surfaceTick}`} style={{ "--tick-color": surfaceColor } as React.CSSProperties} />
@@ -129,7 +129,7 @@ export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surface
       {drawnLetters ? <p className="text-xs text-warning">{drawnLetters}</p>
         : networks.length === 0 ? <p className="text-xs text-muted-foreground">Aucun réseau mesuré sur cette page.</p> : null}
       {networks.map((entry) => (
-        <label key={entry.name} className="flex flex-wrap items-center gap-x-2 text-sm" title="Alt-clic : n’afficher que ce réseau">
+        <label key={entry.name} className="flex flex-wrap items-center gap-x-2 text-sm" title="Alt-clic : n'afficher que ce réseau">
           <input type="checkbox" checked={!hidden.has(entry.name)} aria-label={`Afficher ${entry.name}`}
             disabled={disabled}
             onChange={(event) => toggle(entry.name, isolating(event))} />
@@ -143,7 +143,7 @@ export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surface
     </div>
     {surfaces > 0 ? (
       <div role="group" aria-label="Surfaces" className="flex flex-col gap-1">
-        <label className="flex items-center gap-2 text-sm" title="Alt-clic : n’afficher que les surfaces">
+        <label className="flex items-center gap-2 text-sm" title="Alt-clic : n'afficher que les surfaces">
           <input type="checkbox" checked={!hidden.has(surfacesName)} disabled={disabled} aria-label="Afficher les surfaces"
             onChange={(event) => toggle(surfacesName, isolating(event))} />
           <span aria-hidden className="inline-block size-3 rounded-tag border-2" style={{ borderColor: surfaceColor }} />
@@ -161,7 +161,8 @@ export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surface
  * The element picked on the plan, in the workshop's end column under the post: what it is and what it measures. An
  * aside of its own (the member closes it, Escape too); its heading folds it like the other panels.
  */
-export function AtelierInspector({ item, title, color, postLabel, sheet, metres, closeRef, onClose, onEditRoom }: {
+export function AtelierInspector({ item, title, color, postLabel, sheet, metres, closeRef, onClose, onEditRoom, related }: {
+  related?: ReactNode;
   item: VectorItem;
   title: string;
   color: string | null;
@@ -185,12 +186,13 @@ export function AtelierInspector({ item, title, color, postLabel, sheet, metres,
   ];
   return <WorkspacePanel title="Élément sélectionné" landmark="complementary" control={inspector.control("inspector")}
     bodyClassName={workspaceContent.body}
-    actions={<Button ref={closeRef} size="icon-sm" variant="ghost" aria-label="Replier l’inspecteur" onClick={onClose}><X aria-hidden /></Button>}>
+    actions={<Button ref={closeRef} size="icon-sm" variant="ghost" aria-label="Replier l'inspecteur" onClick={onClose}><X aria-hidden /></Button>}>
     <p className={styles.inspectedTitle}>
       {color ? <span className={workspaceContent.tick} aria-hidden style={{ "--tick-color": color } as React.CSSProperties} /> : null}
       {title}
     </p>
     <DefinitionList items={details} />
+    {related}
     {onEditRoom ? (
       <div className="mt-2">
         <Button type="button" size="xs" variant="outline" onClick={onEditRoom}>
@@ -204,7 +206,7 @@ export function AtelierInspector({ item, title, color, postLabel, sheet, metres,
 /** What a pipe trace holds while it goes: its panel lives in the settings, kept open; a post's link would leave the
  *  plan without the trace's guard, so the posts stay folded. Both headings say why instead of doing nothing. */
 const TRACE_HOLDS: Partial<Record<AtelierPanelName, "open" | "collapsed">> = { settings: "open", posts: "collapsed" };
-export const ATELIER_TRACE_LOCK = "Indisponible pendant le suivi de conduite : validez ou annulez d’abord le parcours.";
+export const ATELIER_TRACE_LOCK = "Indisponible pendant le suivi de conduite : validez ou annulez d'abord le parcours.";
 
 /** A workshop panel's props from the member's choice, unless a trace going on holds it (open whatever folded it). */
 export function atelierPanelProps(name: AtelierPanelName, panels: AtelierPanels, tracing: boolean) {
@@ -243,7 +245,7 @@ export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, 
   rendering: boolean;
 }) {
   return <WorkspaceToolbar label="Zoom du plan">
-    <WorkspaceToolGroup label="Outils de l’atelier" value={panMode === null ? null : panMode ? "pan" : "select"}
+    <WorkspaceToolGroup label="Outils de l'atelier" value={panMode === null ? null : panMode ? "pan" : "select"}
       onValueChange={(value) => setPanMode(value === "pan")}>
       <WorkspaceTool value="select" label="Sélectionner" disabled={toolsDisabled}
         icon={<MousePointer2 aria-hidden {...{ [ATELIER_TOOL_ATTRIBUTE]: "select" }} />} />
@@ -255,7 +257,7 @@ export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, 
       icon={<SquareDashed aria-hidden {...{ [ATELIER_TOOL_ATTRIBUTE]: "room" }} />} />}
     {page ? <>
       <WorkspaceToolbarSeparator />
-      {page.fixed ? <WorkspaceToolbarText>{page.position} · {page.fixed}</WorkspaceToolbarText> : <>
+      {page.fixed ? <WorkspaceToolbarText>{page.position} - {page.fixed}</WorkspaceToolbarText> : <>
         <WorkspaceToolButton label="Page précédente" icon={<ChevronLeft aria-hidden />} disabled={!page.previous} onClick={() => page.previous?.()} />
         {page.choice ? <WorkspaceToolbarSelect label="Page lue" value={page.choice.value} options={page.choice.options}
           onValueChange={page.choice.choose}>{page.position}</WorkspaceToolbarSelect>
@@ -265,7 +267,7 @@ export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, 
     </> : null}
     <WorkspaceToolbarSeparator />
     <WorkspaceToolButton label="Zoom arrière" icon={<Minus aria-hidden />} onClick={() => zoomBy(1 / 1.25)} />
-    <WorkspaceToolButton label={`${zoom} · Rétablir le zoom à 100 %`} icon={<span className={styles.zoomValue}>{zoom}</span>} onClick={resetZoom} />
+    <WorkspaceToolButton label={`${zoom} - Rétablir le zoom à 100 %`} icon={<span className={styles.zoomValue}>{zoom}</span>} onClick={resetZoom} />
     <WorkspaceToolButton label="Zoom avant" icon={<Plus aria-hidden />} onClick={() => zoomBy(1.25)} />
     <WorkspaceToolButton label="Ajuster" icon={<Maximize2 aria-hidden />} onClick={fit} />
     <PlanAnnotationButton tool={WorkspaceToolButton} />

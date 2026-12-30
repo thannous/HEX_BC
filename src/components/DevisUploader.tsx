@@ -269,7 +269,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
           <div className="flex flex-col items-center gap-1 p-4 text-center">
             <CloudUploadIcon aria-hidden="true" className="mb-1 size-5 text-primary" />
             <p className="text-sm font-medium">{dragActive ? "Déposez vos fichiers" : <>Glissez vos fichiers ou <span className="text-primary underline">parcourez</span></>}</p>
-            <p className="text-xs text-muted-foreground">PDF, images, Excel, e-mails · {MAX_FILE_SIZE_LABEL} max. par fichier</p>
+            <p className="text-xs text-muted-foreground">PDF, images, Excel, e-mails - {MAX_FILE_SIZE_LABEL} max. par fichier</p>
           </div>
         ) : (
           <div className="flex flex-col items-center px-6 py-12 text-center">
@@ -288,7 +288,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
               ou <span className="font-medium text-primary">parcourez</span> votre ordinateur
             </p>
             <p className="mt-4 text-xs text-muted-foreground">
-              PDF, images, Excel, e-mails · {MAX_FILE_SIZE_LABEL} max. par fichier
+              PDF, images, Excel, e-mails - {MAX_FILE_SIZE_LABEL} max. par fichier
             </p>
           </div>
         )}

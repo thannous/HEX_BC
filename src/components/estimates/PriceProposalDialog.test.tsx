@@ -78,7 +78,7 @@ describe("PriceProposalDialog", () => {
 
   it("checks only high-confidence prices and shows their source, content and impact", async () => {
     const { onConfirm } = await open();
-    expect(screen.getByTestId("price-proposal-summary")).toHaveTextContent("4 lignes sans prix · 3 avec un prix proposé · 1 sans prix comparable");
+    expect(screen.getByTestId("price-proposal-summary")).toHaveTextContent("4 lignes sans prix - 3 avec un prix proposé - 1 sans prix comparable");
     expect(screen.getByRole("checkbox", { name: "Appliquer le prix proposé pour « Coude cuivre 90° DN 20 »" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Appliquer le prix proposé pour « Té égal cuivre DN 20 »" })).not.toBeChecked();
     expect(screen.getByTestId("price-proposal-impact")).toHaveTextContent("1 prix coché : +38,28 € HT");

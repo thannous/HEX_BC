@@ -14,7 +14,10 @@ import { areasForPlan, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { svgPointsOf } from "./plan-overlay-geometry";
 
 export type PreviewScope = { documentId: string; areas: readonly TakeoffPlanArea[] };
-type Props = { href: string | null; name: string; firstPage: number; scope?: PreviewScope; fixedPage?: boolean };
+type Props = {
+  href: string | null; name: string; firstPage: number; scope?: PreviewScope; fixedPage?: boolean; overview?: boolean;
+  onPageCount?: (count: number) => void;
+};
 
 /** Fit the actual polygon on a fitted sheet. The viewport can have generous margins around a landscape PDF. */
 function focusBox(area: TakeoffPlanArea, width: number, height: number, frame: HTMLElement) {
@@ -25,12 +28,12 @@ function focusBox(area: TakeoffPlanArea, width: number, height: number, frame: H
   return { zoom, x: (left + right) / 2, y: (top + bottom) / 2 };
 }
 
-export function TakeoffPlanChooserPreview({ href, name, firstPage, scope, fixedPage }: Props) {
+export function TakeoffPlanChooserPreview({ href, ...props }: Props) {
   if (!href) return <p className="text-sm text-muted-foreground" role="status">Aperçu du plan indisponible.</p>;
-  return <PdfPreview key={JSON.stringify([href, firstPage, fixedPage])} href={href} name={name} firstPage={firstPage} scope={scope} fixedPage={fixedPage} />;
+  return <PdfPreview key={JSON.stringify([href, props.firstPage, props.fixedPage])} href={href} {...props} />;
 }
 
-function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "href"> & { href: string }) {
+function PdfPreview({ href, name, firstPage, scope, fixedPage, overview, onPageCount }: Omit<Props, "href"> & { href: string }) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [page, setPage] = useState(Number.isSafeInteger(firstPage) && firstPage > 0 ? firstPage : 1);
@@ -40,6 +43,9 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "hr
   const reader = usePdfPage({ canvas, scale: scale * zoom, page, source: { key: href, url: async () => href } });
   const navigation = usePlanNavigation({ frame, sheet: canvas, zoom, setZoom, min: 1, max: PLAN_MAX_ZOOM });
   const pageCount = reader.pageCount;
+  useEffect(() => {
+    if (pageCount !== null) onPageCount?.(pageCount);
+  }, [pageCount, onPageCount]);
   // PdfPreview is keyed by the PDF URL. Never reuse the digest of a previous file.
   const [hash, setHash] = useState<string>();
   const hasScope = Boolean(scope?.areas.length);
@@ -58,7 +64,7 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "hr
   const centered = useRef<string | null>(null);
   useLayoutEffect(() => {
     const element = frame.current;
-    if (!hasScope) { centered.current = null; return; }
+    if (!hasScope || overview) { centered.current = null; return; }
     if (!element || !reader.size || !scale || hash === undefined || centered.current === targetKey) return;
     const width = reader.size.width * scale, height = reader.size.height * scale;
     const box = target ? focusBox(target, width, height, element) : { zoom: 1, x: 0, y: 0 };
@@ -67,7 +73,7 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "hr
     centered.current = targetKey;
     element.scrollLeft = width * zoom * box.x - element.clientWidth / 2;
     element.scrollTop = height * zoom * box.y - element.clientHeight / 2;
-  }, [hasScope, hash, reader.size, scale, target, targetKey, zoom, focus]);
+  }, [overview, hasScope, hash, reader.size, scale, target, targetKey, zoom, focus]);
   const missingFirstPage = pageCount !== null && page > pageCount;
   const failure = reader.currentFailure && !missingFirstPage;
 
@@ -98,7 +104,7 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "hr
         {hash === undefined && !failure && <span role="status">Vérification du tracé…</span>}
         {hash !== undefined && verified.length !== scope.areas.length &&
           <p role="alert" className="text-warning">{!hash ? "Version du PDF non vérifiable." : "Le PDF a changé."} Vérifiez les contours non affichés avant de mesurer.</p>}
-        {verified.map(area => <Button key={area.id} type="button" size="sm" variant="outline"
+        {!overview && verified.map(area => <Button key={area.id} type="button" size="sm" variant="outline"
           className="h-auto! max-w-full whitespace-normal py-1 text-left text-xs" aria-pressed={area.id === target?.id}
           title="Centrer sur le tracé" onClick={() => {
             centered.current = null;
@@ -106,13 +112,13 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "hr
             setFocus({ id: area.id, page: area.page });
           }}>
           <Scan aria-hidden className={area.mode === "include" ? "text-info" : "text-warning"} />
-          <span className="wrap-anywhere">{area.label} · p. {area.page} · {area.mode === "include" ? "À mesurer" : "À exclure"}</span>
+          <span className="wrap-anywhere">{area.label} - p. {area.page} - {area.mode === "include" ? "À mesurer" : "À exclure"}</span>
         </Button>)}
         {verified.length > 0 && !contours.length && <span role="status">Aucun tracé sur cette page.</span>}
       </div>}
-      <PlanNavigationControls navigation={navigation} adjust={hasScope ? "Plan complet" : "Ajuster"} />
-      <div ref={frame} {...navigation.viewport} role="region" aria-label="Vue du plan"
-        className={planViewportClass + " relative min-w-0 rounded-control border border-border-subtle bg-surface-subtle " +
+      {!overview && <PlanNavigationControls navigation={navigation} adjust={hasScope ? "Plan complet" : "Ajuster"} />}
+      <div ref={frame} {...(overview ? {} : navigation.viewport)} role="region" aria-label="Vue du plan"
+        className={overview ? "relative min-w-0 overflow-hidden h-full" : planViewportClass + " relative min-w-0 rounded-control border border-border-subtle bg-surface-subtle " +
           (fixedPage ? "h-[clamp(12rem,28dvh,17rem)] lg:h-[clamp(18rem,45dvh,32rem)]" : "h-[clamp(12rem,50dvh,34rem)] md:h-[clamp(18rem,61dvh,44rem)]")}>
         <div className="grid min-h-full w-max min-w-full place-items-center">
           <div className="relative w-max">
@@ -120,7 +126,7 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "hr
             <PdfDetailLayer frame={frame} sheet={canvas} page={failure ? null : reader.pdfPage ?? null} scale={scale * zoom} />
             {reader.size && !failure && scale > 0 && contours.length > 0 &&
               <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1 1" preserveAspectRatio="none"
-                role="img" aria-label={`Tracés de la page ${page} · ${contours.map(area => area.label).join(", ")}`}>
+                role="img" aria-label={`Tracés de la page ${page} - ${contours.map(area => area.label).join(", ")}`}>
                 {contours.map(area => {
                   const excluded = area.mode === "exclude";
                   const color = excluded ? "var(--warning)" : "var(--color-info)";
@@ -132,7 +138,7 @@ function PdfPreview({ href, name, firstPage, scope, fixedPage }: Omit<Props, "hr
           </div>
         </div>
         {!reader.painted && (failure || !reader.size) ? <p role="status" className="px-2 text-center text-sm text-muted-foreground">
-          {failure ? "Impossible d’afficher cet aperçu PDF." : "Chargement de l’aperçu…"}
+          {failure ? "Impossible d'afficher cet aperçu PDF." : "Chargement de l'aperçu…"}
         </p> : null}
       </div>
       {!fixedPage && pageCount !== null && pageCount > 1 ? (

@@ -38,13 +38,13 @@ export function ProductReferenceSuggestion({ enabled, value, identity, onUse }: 
   const suggestion = proposal?.reference ?? answer?.reference ?? null;
   const missing = proposal && !proposal.reference ? proposal.missing : [];
   if (!suggestion) {
-    return <p className="text-xs text-foreground-secondary">Laissée vide : générée à l’enregistrement.</p>;
+    return <p className="text-xs text-foreground-secondary">Laissée vide : générée à l&apos;enregistrement.</p>;
   }
   return (
     <div className="space-y-2 text-xs text-foreground-secondary">
       <p>
         Laissée vide : <strong>{suggestion}</strong>
-        {proposal?.reference ? ", selon la nomenclature, confirmée à l’enregistrement. " : ", confirmée à l’enregistrement. "}
+        {proposal?.reference ? ", selon la nomenclature, confirmée à l'enregistrement. " : ", confirmée à l'enregistrement. "}
         <Button variant="link" size="xs" className="h-auto p-0 text-xs underline pointer-coarse:min-h-11"
           onClick={() => onUse(suggestion)}>
           Utiliser

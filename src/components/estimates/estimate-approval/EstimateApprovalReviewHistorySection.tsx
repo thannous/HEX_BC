@@ -28,7 +28,7 @@ export function EstimateApprovalReviewHistorySection({
         <p className="min-w-0 text-sm text-foreground-secondary">
           {saidByCard ? "Décidé" : "Dernière décision"} le {decidedAt}
           {latestReview.deciderName ? ` par ${latestReview.deciderName}` : ""}
-          {olderReviews.length > 0 ? ` · Cycle ${latestReview.cycleNumber}` : ""}
+          {olderReviews.length > 0 ? ` - Cycle ${latestReview.cycleNumber}` : ""}
         </p>
         {saidByCard ? null : <DecisionBadge decision={latestReview.decision} />}
       </div>
@@ -118,7 +118,7 @@ export function EstimateApprovalReviewHistorySection({
                       Cycle {cycle.cycleNumber}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Demandé le {formatDateTime(cycle.requestedAt)} · Décidé le{" "}
+                      Demandé le {formatDateTime(cycle.requestedAt)} - Décidé le{" "}
                       {formatDateTime(cycle.decidedAt)}
                     </p>
                   </div>

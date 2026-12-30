@@ -235,7 +235,7 @@ export function SupplierPreselectionDialog({
                       </p>
                       <p>
                         {exception.selected_alternative
-                          ? `${exception.selected_alternative.supplier_name} · ${formatAlternativeLabel(alternativePriceForLineUnit(exception.selected_alternative, exception.item_unit).priceCents)}`
+                          ? `${exception.selected_alternative.supplier_name} - ${formatAlternativeLabel(alternativePriceForLineUnit(exception.selected_alternative, exception.item_unit).priceCents)}`
                           : "Aucune sélection"}
                       </p>
                     </div>
@@ -250,7 +250,7 @@ export function SupplierPreselectionDialog({
                                 (alternative) =>
                                   `${alternative.supplier_name} (${formatAlternativeLabel(alternativePriceForLineUnit(alternative, exception.item_unit).priceCents)})`
                               )
-                              .join(" · ")
+                              .join(" - ")
                           : "Aucune option"}
                       </p>
                     </div>

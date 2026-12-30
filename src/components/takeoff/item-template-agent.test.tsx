@@ -81,17 +81,17 @@ describe("the preview of a template asked by an agent", () => {
     await waitFor(async () => expect(await execute("ouvrir_apercu_gabarit", { gabarit: `personnel:${ZINC}` })).toEqual({
       gabarit: { titre: "Zinc", origine: "personnel", version: 2 }, postes_a_ajouter: 1, postes_de_l_affaire_conserves: 1, unites_conservees: 0,
       sections: [{ titre: "Eau froide", a_ajouter: 1 }], sections_non_citees: 0,
-      message: "L’aperçu est ouvert à l’écran. Rien n’est appliqué : l’utilisateur vérifie l’aperçu et confirme lui-même." }));
-    expect(await screen.findByRole("heading", { name: "Aperçu de l’application" })).toBeVisible();
-    expect(screen.getByText("Aperçu ouvert à la demande de l’assistant. Rien n’est appliqué avant votre confirmation.")).toBeVisible();
+      message: "L'aperçu est ouvert à l'écran. Rien n'est appliqué : l'utilisateur vérifie l'aperçu et confirme lui-même." }));
+    expect(await screen.findByRole("heading", { name: "Aperçu de l'application" })).toBeVisible();
+    expect(screen.getByText("Aperçu ouvert à la demande de l'assistant. Rien n'est appliqué avant votre confirmation.")).toBeVisible();
     expect(sent(request)).toEqual([{ kind: "preview", source: zinc }]);
 
     // A second request never replaces the preview the member is reading.
     expect(await execute("ouvrir_apercu_gabarit", { gabarit: "entreprise:plomberie" })).toEqual({ erreur: ITEM_TEMPLATE_PREVIEW_OPEN });
     // Among the dialog's status regions (its footer's note says what is kept), the one that says the refusal.
-    const refusal = await within(screen.getByRole("dialog")).findByText(`Demande de l’assistant refusée : ${ITEM_TEMPLATE_PREVIEW_OPEN}`);
+    const refusal = await within(screen.getByRole("dialog")).findByText(`Demande de l'assistant refusée : ${ITEM_TEMPLATE_PREVIEW_OPEN}`);
     expect(refusal).toHaveAttribute("role", "status");
-    const confirm = screen.getByRole("button", { name: "Confirmer l’application" });
+    const confirm = screen.getByRole("button", { name: "Confirmer l'application" });
     expect(confirm).toHaveAttribute("data-agent-confirm");
     expect(request).toHaveBeenCalledTimes(1);
 
@@ -107,8 +107,8 @@ describe("the preview of a template asked by an agent", () => {
     const execute = fakeModelContext();
     render(page(dialog));
     await waitFor(async () => expect(await execute("ouvrir_apercu_gabarit", { gabarit: "personnel:7a2e5c10-0c11-4b37-9d0f-0a6c2a1e0999" }))
-      .toEqual({ erreur: "Ce gabarit n’est pas proposé dans cette affaire. Rechargez la page s’il vient d’être créé ou modifié." }));
-    expect(screen.getByRole("status")).toHaveTextContent("Ce gabarit n’est pas proposé dans cette affaire.");
+      .toEqual({ erreur: "Ce gabarit n'est pas proposé dans cette affaire. Rechargez la page s'il vient d'être créé ou modifié." }));
+    expect(screen.getByRole("status")).toHaveTextContent("Ce gabarit n'est pas proposé dans cette affaire.");
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -119,7 +119,7 @@ describe("the preview of a template asked by an agent", () => {
     const answer = execute("ouvrir_apercu_gabarit", { gabarit: "entreprise:plomberie" });
     await waitFor(() => expect(window.location.search).toBe("?postes=liste"));
     expect(window.location.hash).toBe("#postes-a-mesurer");
-    const reason = "Une DPGF exploitable fournit la liste des postes de cette affaire : aucun gabarit ne s’applique.";
+    const reason = "Une DPGF exploitable fournit la liste des postes de cette affaire : aucun gabarit ne s'applique.";
     view.rerender(page(<ItemTemplatesUnavailable reason={reason} />));
     await expect(answer).resolves.toEqual({ erreur: reason });
     expect(await screen.findByRole("status")).toHaveTextContent(reason);
@@ -134,7 +134,7 @@ describe("the preview of a template asked by an agent", () => {
     await waitFor(() => expect(window.location.search).toBe("?postes=liste"));
     cancel.abort();
     await expect(answer).resolves.toEqual({ erreur: "La consultation a été interrompue." });
-    const refusal = await screen.findByText("Demande de l’assistant refusée : La consultation a été interrompue.");
+    const refusal = await screen.findByText("Demande de l'assistant refusée : La consultation a été interrompue.");
     expect(refusal.closest("[role=status]")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
     expect(refusal).not.toBeInTheDocument();
@@ -166,7 +166,7 @@ describe("the preview of a template asked by an agent", () => {
     response.resolve(Response.json({ ok: true, data: preview }));
     await expect(answer).resolves.toEqual({ erreur: "La consultation a été interrompue." });
     expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
-    expect(screen.queryByRole("button", { name: "Confirmer l’application" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirmer l'application" })).toBeNull();
   });
 
   it("refuses outside the affaire's takeoff page", async () => {
@@ -189,7 +189,7 @@ describe("the preview of a template asked by an agent", () => {
     expect(registered.run({ kind: "item_template_preview", projectId: ZINC, source: zinc, expectedListRevision: 3 })).toBe(false);
     expect(registered.run({ kind: "item_template_lines", templateId: null, editorId: ZINC, postes: [{ designation: "Tube" }] })).toBe(false);
     expect(registered.run({ kind: "item_template_preview", projectId: PROJECT, source: zinc, expectedListRevision: 3 })).toBe(true);
-    expect(await screen.findByRole("heading", { name: "Aperçu de l’application" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Aperçu de l'application" })).toBeVisible();
     expect(sent(request)).toEqual([{ kind: "preview", source: zinc }]);
   });
 
@@ -203,7 +203,7 @@ describe("the preview of a template asked by an agent", () => {
     expect(registerItemTemplatePage.mock.calls.at(-1)![0].run(workflow)).toBe(true);
     expect(await screen.findByRole("status")).toHaveTextContent("La liste des postes a changé");
     expect(request).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Confirmer l’application" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirmer l'application" })).toBeNull();
   });
 
   it("does not substitute the displayed template when the assistant read an earlier version", async () => {

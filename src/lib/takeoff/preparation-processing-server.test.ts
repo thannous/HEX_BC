@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
 import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-utils";
-import { assertReplayedTakeoffProcessing, assertTakeoffPreparationProcessing } from "@/lib/takeoff/preparation-processing-server";
+import { assertTakeoffPreparationProcessing } from "@/lib/takeoff/preparation-processing-server";
 
 describe("confirmed takeoff processing choices", () => {
   it("reads old drafts as unset without inventing a level or explicit provider", () => {
@@ -21,22 +21,5 @@ describe("confirmed takeoff processing choices", () => {
     expect(() => assertTakeoffPreparationProcessing(reloaded, { level, provider: "chatgpt" })).not.toThrow();
     expect(() => assertTakeoffPreparationProcessing(reloaded, { level: level === "B" ? "C" : "B", provider: "chatgpt" })).toThrow("réglages de traitement");
     expect(() => assertTakeoffPreparationProcessing(reloaded, { level, provider: "gemini" })).toThrow("réglages de traitement");
-  });
-
-  it("checks the immutable job snapshot before reusing a prepared receipt", () => {
-    const snapshot = confirmedPreparationFixture();
-    snapshot.preparation.processing = { level: "B", provider: "auto" };
-    expect(() => assertReplayedTakeoffProcessing({ preparation_snapshot: snapshot }, { level: "B", provider: "auto" })).not.toThrow();
-    expect(() => assertReplayedTakeoffProcessing({ preparation_snapshot: snapshot }, { level: "C", provider: "auto" })).toThrow("réglages de traitement");
-    expect(() => assertReplayedTakeoffProcessing({ preparation_snapshot: snapshot }, { level: "B", provider: "gemini" })).toThrow("réglages de traitement");
-  });
-
-  it("allows historical null and old snapshots to replay while new launches require settings", () => {
-    const snapshot = confirmedPreparationFixture();
-    expect(() => assertReplayedTakeoffProcessing({ preparation_snapshot: null }, { level: "A", provider: "gemini" })).not.toThrow();
-    expect(() => assertReplayedTakeoffProcessing({ preparation_snapshot: snapshot }, { level: "C", provider: "chatgpt" })).not.toThrow();
-    const legacySnapshot = JSON.parse(JSON.stringify(snapshot));
-    legacySnapshot.preparation.processing = null;
-    expect(() => assertReplayedTakeoffProcessing({ preparation_snapshot: legacySnapshot }, { level: "B", provider: "auto" })).not.toThrow();
   });
 });

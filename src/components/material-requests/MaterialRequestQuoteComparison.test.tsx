@@ -55,7 +55,7 @@ it("prefills the API key's photo preferences, compares the selected revision and
     availability={{ status: "available", message: "" }} visible />);
 
   await screen.findByText(/Clé API OpenAI/);
-  expect(screen.getByRole("combobox", { name: "Modèle d’analyse" })).toHaveValue("demo");
+  expect(screen.getByRole("combobox", { name: "Modèle d'analyse" })).toHaveValue("demo");
   expect(screen.getByRole("combobox", { name: "Effort de raisonnement" })).toHaveValue("medium");
   const select = screen.getByRole("combobox", { name: "Pièce à comparer" });
   await user.selectOptions(select, "revision");
@@ -67,7 +67,7 @@ it("prefills the API key's photo preferences, compares the selected revision and
   );
   const table = await screen.findByRole("table");
   expect(within(table).getByText("Quantité insuffisante")).toBeInTheDocument();
-  expect(within(table).getByText("· p. 2")).toBeInTheDocument();
+  expect(within(table).getByText("- p. 2")).toBeInTheDocument();
   expect(within(table).getByText(/50 u \/ 100 u/)).toBeInTheDocument();
   await user.selectOptions(select, "initial");
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
@@ -94,7 +94,7 @@ it("prefills the plan's photo preferences and sends new choices when comparing a
     files={[file("initial", "Devis.pdf")]} availability={{ status: "available", message: "" }} visible />);
 
   await screen.findByText("Abonnement ChatGPT");
-  const model = screen.getByRole("combobox", { name: "Modèle d’analyse" });
+  const model = screen.getByRole("combobox", { name: "Modèle d'analyse" });
   const effort = screen.getByRole("combobox", { name: "Effort de raisonnement" });
   expect(model).toHaveValue("demo-plan");
   expect(effort).toHaveValue("high");

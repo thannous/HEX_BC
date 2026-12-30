@@ -25,7 +25,7 @@ import { usePlanShapes } from "./planShapesContext";
 
 export const PLAN_SHAPES_KEY = "f";
 const ERASER_KEY = "g";
-const ERASER_HINT = "Touchez le contour ou le libellé d’une forme ou d’un tracé à retirer.";
+const ERASER_HINT = "Touchez le contour ou le libellé d'une forme ou d'un tracé à retirer.";
 
 export const PLAN_SHAPE_ICONS: Record<PlanShapeKind, ReactNode> = {
   circle: <Circle aria-hidden="true" />, diamond: <Diamond aria-hidden="true" />, rectangle: <Square aria-hidden="true" />,
@@ -108,7 +108,7 @@ export function PlanShapesToolButton({ rail = false, onDisabledPress }: { rail?:
   if (!shapes) return null;
   const reason = shapes.unavailable;
   const eraserReason = shapes.erasing ? null : hasPreview
-    ? "Enregistrez ou effacez d’abord le repère temporaire." : shapes.eraserUnavailable;
+    ? "Enregistrez ou effacez d'abord le repère temporaire." : shapes.eraserUnavailable;
   const on = shapes.tool && !reason;
   // Dimmed after a failed read, a press reads the shapes again (its reason says so).
   const disabledPress = () => {
@@ -122,14 +122,14 @@ export function PlanShapesToolButton({ rail = false, onDisabledPress }: { rail?:
       {/* In the rail, the button right after this mark is « Forme »: its card stands beside it (ItemDetailPlanToolbar). */}
       <span ref={anchor} hidden data-plan-shapes-tool="" />
       {rail ? null : <WorkspaceToolbarSeparator />}
-      <WorkspaceToolButton label={reason ? `Forme · ${reason}` : "Forme"} text={rail ? undefined : "Forme"} disabled={Boolean(reason)}
+      <WorkspaceToolButton label={reason ? `Forme - ${reason}` : "Forme"} text={rail ? undefined : "Forme"} disabled={Boolean(reason)}
         onDisabledPress={reason ? disabledPress : undefined}
         shortcut={reason ? undefined : PLAN_SHAPES_KEY} icon={PLAN_SHAPE_ICONS[shapes.kind]} pressed={on}
         onClick={reason ? () => {} : () => shapes.setTool(!on)}
         contextMenu={<HandStrokeMenuContent gesture="shape" tool="Forme" lead={<ShapeKindChoice />} />} description={HAND_STROKE_MENU_HINT} />
       <span hidden data-plan-eraser-tool="" />
       <WorkspaceToolButton icon={<Eraser />} text={rail ? undefined : "Gomme"} pressed={shapes.erasing}
-        label={eraserReason ? `Gomme du métré · ${eraserReason}` : "Gomme du métré"} description={ERASER_HINT}
+        label={eraserReason ? `Gomme du métré - ${eraserReason}` : "Gomme du métré"} description={ERASER_HINT}
         disabled={Boolean(eraserReason)} shortcut={eraserReason ? undefined : ERASER_KEY}
         onDisabledPress={eraserReason ? () => (onDisabledPress ?? shapes.inform)(eraserReason) : undefined}
         onClick={toggleEraser} />
@@ -171,9 +171,9 @@ export function PlanShapesCard({ className }: { className?: string }) {
             ))}
           </div>
           <p className="px-1 text-xs text-pretty text-foreground" data-testid="formes-consigne">
-            Glissez d’un coin à l’autre, ou touchez le plan pour une forme de taille courante.
+            Glissez d&apos;un coin à l&apos;autre, ou touchez le plan pour une forme de taille courante.
           </p>
-          <Button size="sm" variant="ghost" className={touch} onClick={() => shapes.setTool(false)}>Quitter l’outil</Button>
+          <Button size="sm" variant="ghost" className={touch} onClick={() => shapes.setTool(false)}>Quitter l&apos;outil</Button>
         </>
       ) : null}
       {notice ? (

@@ -83,7 +83,7 @@ function Conversation({ page = interaction(), ...props }: { page?: Interaction }
 const ask = vi.fn<(url: string, request: RequestInit) => Promise<Response>>();
 const stream = (...events: unknown[]) => new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
 const body = (call = -1) => JSON.parse(String(ask.mock.calls.at(call)![1].body)) as Record<string, unknown>;
-const field = () => screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+const field = () => screen.getByRole("textbox", { name: "Votre message à l'assistant" });
 async function write(user: ReturnType<typeof userEvent.setup>, question: string) {
   await user.type(field(), question);
   await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
@@ -141,7 +141,7 @@ it("retire la question intacte à la sortie du devis et conserve les modificatio
 it("explique pourquoi une revue ne peut pas être préparée sans le contexte du devis", async () => {
   const user = userEvent.setup();
   const view = render(<Conversation />);
-  await user.click(screen.getByRole("button", { name: "Retirer Ligne · Tube cuivre 42×1,5 du message" }));
+  await user.click(screen.getByRole("button", { name: "Retirer Ligne - Tube cuivre 42×1,5 du message" }));
   await user.click(screen.getByRole("button", { name: "Retirer Ce devis du message" }));
   view.rerender(<Conversation beforeSend={{ projectId, versionId }} />);
   expect(field()).toHaveValue("");
@@ -164,13 +164,13 @@ describe("the label of the next message", () => {
     const user = userEvent.setup();
     render(<Conversation />);
     const label = () => screen.queryByTestId("assistant-context-chip");
-    expect(label()).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
+    expect(label()).toHaveTextContent("Ligne - Tube cuivre 42×1,5");
     await write(user, "Pourquoi ce prix ?");
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
     expect(body()).toMatchObject({ context: editor, page: "estimate", selectedLineId: lineId });
 
     // Removed, the line gives way to the screen: the page without its selection.
-    await user.click(screen.getByRole("button", { name: "Retirer Ligne · Tube cuivre 42×1,5 du message" }));
+    await user.click(screen.getByRole("button", { name: "Retirer Ligne - Tube cuivre 42×1,5 du message" }));
     expect(label()).toHaveTextContent("Ce devis");
     await waitFor(() => expect(screen.getByRole("button", { name: "Retirer Ce devis du message" })).toHaveFocus());
     await write(user, "Et ce devis ?");
@@ -180,7 +180,7 @@ describe("the label of the next message", () => {
     // Then the affaire alone, without anything of the page.
     await user.click(screen.getByRole("button", { name: "Retirer Ce devis du message" }));
     expect(label()).toHaveTextContent("Affaire");
-    await write(user, "Et l’affaire ?");
+    await write(user, "Et l'affaire ?");
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(3));
     expect(body()).toMatchObject({ context: { kind: "project", projectId, screen: { screen: "affaire" } } });
     expect(body()).not.toHaveProperty("page");
@@ -198,12 +198,12 @@ describe("the label of the next message", () => {
   it("holds a removal until the page's selection changes", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<Conversation />);
-    await user.click(screen.getByRole("button", { name: "Retirer Ligne · Tube cuivre 42×1,5 du message" }));
+    await user.click(screen.getByRole("button", { name: "Retirer Ligne - Tube cuivre 42×1,5 du message" }));
     await user.click(screen.getByRole("button", { name: "Retirer Ce devis du message" }));
     rerender(<Conversation />);
     expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Affaire");
     rerender(<Conversation page={interaction({ selection: { versionId, lineId: first, label: "Vanne à sphère DN 50" } })} />);
-    expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Vanne à sphère DN 50");
+    expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne - Vanne à sphère DN 50");
   });
 });
 
@@ -244,7 +244,7 @@ describe("the affaire's conversation", () => {
     sessionStorage.setItem(lastShown, JSON.stringify({ [projectId]: first }));
     render(<Conversation />);
     await screen.findByText("Le total est de 100,00 €.");
-    await user.click(screen.getByRole("button", { name: "Conversations de l’affaire" }));
+    await user.click(screen.getByRole("button", { name: "Conversations de l'affaire" }));
     const menu = screen.getByRole("menu");
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent))
       .toEqual(["Et la remise ?", "Quel est le total ?", "Supprimer la conversation"]);
@@ -253,7 +253,7 @@ describe("the affaire's conversation", () => {
     expect(await screen.findByText("La remise est de 5 %.")).toBeVisible();
     expect(screen.queryByText("Le total est de 100,00 €.")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Conversations de l’affaire" }));
+    await user.click(screen.getByRole("button", { name: "Conversations de l'affaire" }));
     await user.click(screen.getByRole("menuitem", { name: "Supprimer la conversation" }));
     expect(removeAssistantThread).not.toHaveBeenCalled();
     await user.click(screen.getByRole("menuitem", { name: "Confirmer la suppression de la conversation" }));
@@ -410,7 +410,7 @@ describe("the affaire's conversation", () => {
     // The voice is held as the field is.
     expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
-    expect(screen.queryByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
+    expect(screen.queryByTestId("assistant-context-chip")).toHaveTextContent("Ligne - Tube cuivre 42×1,5");
     expect(screen.queryByRole("button", { name: "Retirer Ce devis du message" })).not.toBeInTheDocument();
     await act(async () => resolve({ ok: false, message: "Devis introuvable." }));
     expect(await screen.findByTestId("assistant-error")).toHaveTextContent("Devis introuvable.");
@@ -430,7 +430,7 @@ describe("the tab's conversation, outside an affaire", () => {
     render(<Conversation context={{ kind: "catalogue" }} pathname="/dashboard/products" page={interaction({ selection: null })} />);
     expect(await screen.findByText("Dans le catalogue.")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Où trouver le tube ?" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Conversations de l’affaire" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Conversations de l'affaire" })).not.toBeInTheDocument();
     expect(loadAssistantConversations).not.toHaveBeenCalled();
     await write(user, "Et le raccord ?");
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
@@ -509,31 +509,31 @@ describe("the panel's two sizes", () => {
     ask.mockResolvedValueOnce(new Response(events as ReadableStream<Uint8Array>));
     render(<Conversation />);
     await write(user, "Quel est le total ?");
-    expect(await screen.findByText("L’assistant répond…")).toBeVisible();
+    expect(await screen.findByText("L'assistant répond…")).toBeVisible();
 
     await act(() => send({ type: "tool_started", callId: "c1", name: "lire_devis", activity: "Lecture du devis" }));
     expect(await screen.findByText("Lecture du devis…")).toBeVisible();
-    expect(screen.queryByText("L’assistant répond…")).not.toBeInTheDocument();
+    expect(screen.queryByText("L'assistant répond…")).not.toBeInTheDocument();
 
     await act(async () => {
       await send({ type: "tool_finished", callId: "c1", ok: true });
       await send({ type: "done", error: null, message: { ...message("r5", "assistant", "Le total est de 100,00 €."), activity: [
         { name: "lire_devis", activity: "Lecture du devis", ok: true },
-        { name: "lire_piece", activity: "Lecture d’une pièce du dossier", ok: false },
+        { name: "lire_piece", activity: "Lecture d'une pièce du dossier", ok: false },
       ] } });
       stream!.close();
     });
     expect(await within(screen.getByRole("log", { name: "Conversation" })).findByText("Le total est de 100,00 €.")).toBeVisible();
     expect(screen.queryByTestId("assistant-reading")).not.toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Lectures refusées" })).toHaveTextContent(/^Lecture d’une pièce du dossier \(refusée\)$/);
+    expect(screen.getByRole("list", { name: "Lectures refusées" })).toHaveTextContent(/^Lecture d'une pièce du dossier \(refusée\)$/);
     expect(screen.queryByText(/Lecture du devis/)).not.toBeInTheDocument();
   });
 
   it("says the source and its cost under the field, opens « Réglages IA » from it, and gives the keys' hint", async () => {
     const user = userEvent.setup();
     render(<Conversation />);
-    const source = await screen.findByRole("button", { name: /^Clé API · .+ au plus par message · Réglages IA$/ });
-    expect(screen.getByText("Entrée envoie · Maj Entrée, à la ligne")).toBeInTheDocument();
+    const source = await screen.findByRole("button", { name: /^Clé API - .+ au plus par message - Réglages IA$/ });
+    expect(screen.getByText("Entrée envoie - Maj Entrée, à la ligne")).toBeInTheDocument();
     await user.click(source);
     expect(await screen.findByRole("dialog", { name: "Réglages IA" })).toBeVisible();
   });

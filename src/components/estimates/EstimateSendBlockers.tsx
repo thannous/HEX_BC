@@ -50,14 +50,14 @@ type EstimateSendBlockersProps = SendBlockerNavigation & {
 
 function forceNote(flags: readonly DisplaySendBlocker[]) {
   const unforceable = flags.filter((flag) => isNeverForcedSendBlocker(flag.key));
-  if (unforceable.length === 0) return "Un administrateur peut aussi forcer l’envoi.";
+  if (unforceable.length === 0) return "Un administrateur peut aussi forcer l'envoi.";
   if (unforceable.length === flags.length) return "Aucun forçage possible : à corriger dans le devis.";
-  return `Un administrateur peut forcer l’envoi, sauf pour ${unforceable.map((flag) => `« ${flag.label} »`).join(", ")}.`;
+  return `Un administrateur peut forcer l'envoi, sauf pour ${unforceable.map((flag) => `« ${flag.label} »`).join(", ")}.`;
 }
 
 /** How many points hold the send, said the same way wherever they are listed. */
 export function sendBlockersTitle(count: number) {
-  return count === 1 ? "Un point bloque l’envoi." : `${count} points bloquent l’envoi.`;
+  return count === 1 ? "Un point bloque l'envoi." : `${count} points bloquent l'envoi.`;
 }
 
 /**
@@ -101,10 +101,10 @@ export function EstimateSendBlockerList({
 }: Readonly<DisplayProps>) {
   const [open, setOpen] = useState(false);
   const approvalIndex = approvalBelow ? flags.findIndex(flag => flag.key === "rule_violation") : -1;
-  const approval = <a href="#approval" className={buttonVariants({ variant: "outline", size: "sm" })}>Voir l’approbation</a>;
+  const approval = <a href="#approval" className={buttonVariants({ variant: "outline", size: "sm" })}>Voir l&apos;approbation</a>;
   if (dense) {
     return (
-      <ul className="divide-y divide-border" aria-label="Points bloquant l’envoi" data-testid="estimate-finalization-blockers">
+      <ul className="divide-y divide-border" aria-label="Points bloquant l'envoi" data-testid="estimate-finalization-blockers">
         {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const { target } = flag;
@@ -115,7 +115,7 @@ export function EstimateSendBlockerList({
               <div className="min-w-0 flex-1 basis-40">
                 <p className="text-sm font-medium text-foreground">
                   <UiText value={flag.label} />
-                  {target?.kind === "lines" ? <span className="font-normal text-foreground-secondary"> · {plural(sendBlockerLineCount(target), "ligne")}</span> : null}
+                  {target?.kind === "lines" ? <span className="font-normal text-foreground-secondary"> - {plural(sendBlockerLineCount(target), "ligne")}</span> : null}
                 </p>
                 {explanation ? <p className="mt-1 text-xs text-foreground-secondary"><UiText value={explanation} /></p> : null}
               </div>
@@ -129,7 +129,7 @@ export function EstimateSendBlockerList({
               ) : formatSendBlockerRegisterAction(flag) ? (
                 projectId ? (
                   <Link href={buildSendBlockerRegisterHref(projectId, flag)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                    Registre de l’affaire
+                    Registre de l&apos;affaire
                   </Link>
                 ) : null
               ) : (
@@ -151,7 +151,7 @@ export function EstimateSendBlockerList({
   const title = sendBlockersTitle(count);
   const list = (
     <>
-      <ul className="divide-y divide-border" aria-label="Points bloquant l’envoi">
+      <ul className="divide-y divide-border" aria-label="Points bloquant l'envoi">
         {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const registerAction = formatSendBlockerRegisterAction(flag);
@@ -180,7 +180,7 @@ export function EstimateSendBlockerList({
                   {instruction ? <p className="text-xs text-foreground-secondary">{instruction}</p> : null}
                   {projectId ? (
                     <Link href={buildSendBlockerRegisterHref(projectId, flag)} className={LINK_CLASS}>
-                      Registre de l’affaire
+                      Registre de l&apos;affaire
                     </Link>
                   ) : null}
                 </div>

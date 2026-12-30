@@ -118,7 +118,7 @@ describe("products column chooser", () => {
     const row = within(screen.getByText(PRODUCT.designation).closest("tr")!);
     expect(row.getByText("304L")).toBeInTheDocument();
     expect(row.queryByText("Inox 304L")).not.toBeInTheDocument();
-    expect(row.getByText("Tube · DN50")).toBeInTheDocument();
+    expect(row.getByText("Tube - DN50")).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem(UNSCOPED_KEY)!)).toEqual({
       columns: ["characteristics", "material", "grade", "price"],
     });

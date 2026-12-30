@@ -159,13 +159,13 @@ function V3SummaryItems({
   const marginNode = margin ? (
     <p
       className={`estimate-summary-bar__margin${!isCostIncomplete && margin.marginCents < 0 ? " estimate-summary-bar__margin--negative" : ""}`}
-      title="Total HT, remise déduite, moins le déboursé sec (fournitures × K FO + main-d’œuvre × K MO). Le pourcentage est la marque : marge ÷ total HT."
+      title="Total HT, remise déduite, moins le déboursé sec (fournitures × K FO + main-d'œuvre × K MO). Le pourcentage est la marque : marge ÷ total HT."
       data-testid="estimate-summary-margin"
     >
       <span className="estimate-summary-bar__chip-label">Marge</span>{" "}
-      <strong>{isCostIncomplete ? "—" : money(margin.marginCents)}</strong>
+      <strong>{isCostIncomplete ? "-" : money(margin.marginCents)}</strong>
       {!isCostIncomplete && margin.markupBp !== null ? (
-        <span className="estimate-summary-bar__chip-label"> · {formatMarkupRatio(margin.markupBp / 10000)}</span>
+        <span className="estimate-summary-bar__chip-label"> - {formatMarkupRatio(margin.markupBp / 10000)}</span>
       ) : null}
     </p>
   ) : null;

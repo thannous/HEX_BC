@@ -33,19 +33,19 @@ describe("the post's panel of the workshop", () => {
   const figure = () => document.querySelector("[data-slot=key-figure]")?.textContent;
 
   it("says the decision, the lot, the post and what the plans measure, without a DPGF to compare with", () => {
-    render(<AtelierPostePanel line={measured()} listOrigin="template" wholeAffaire sheet="Plan RDC · p. 2" />);
+    render(<AtelierPostePanel line={measured()} listOrigin="template" wholeAffaire sheet="Plan RDC - p. 2" />);
     expect(screen.getByText("À décider")).toBeVisible();
     expect(screen.getByText("Plomberie › Appareils sanitaires")).toBeVisible();
     expect(screen.getByText("Lavabo PMR")).toBeVisible();
     // The figure says what it is and its perimeter once: no row repeats it, and a list without DPGF has no gap row.
     expect(figure()).toBe("Mesuré sur plan12uAffaire entière");
-    expect(details()).toEqual({ Feuille: "Plan RDC · p. 2" });
+    expect(details()).toEqual({ Feuille: "Plan RDC - p. 2" });
   });
 
   it("sets the DPGF beside the measure, and their gap on the whole affaire, to check when the guard asks", () => {
     render(<AtelierPostePanel line={measured({ reference: { quantity: 10, dpgfReference: "3.1.2" },
       gap: { requiresReview: true } as ItemTableResponseLine["gap"] })} listOrigin="dpgf" wholeAffaire sheet={null} />);
-    expect(details()).toEqual({ "Prévu à la DPGF": "10 u", Écart: "2 u de plus · +20 %" });
+    expect(details()).toEqual({ "Prévu à la DPGF": "10 u", Écart: "2 u de plus, soit +20 %" });
     expect(screen.getByText("2 u de plus").closest("dd")).toHaveAttribute("data-tone", "warning");
     cleanup();
     // N60: once the poste is decided, its gap is still said, no longer an alert.
@@ -58,7 +58,7 @@ describe("the post's panel of the workshop", () => {
   it("shows the review's gap for the witness post, and « Aucun écart » for a post measured as planned", () => {
     const witness = measured({ expectedUnit: "m", observed: { quantity: 9, unit: "m", partial: false }, reference: { quantity: 10, dpgfReference: null } });
     render(<AtelierPostePanel line={witness} listOrigin="dpgf" wholeAffaire sheet={null} />);
-    expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "1 m de moins · -10 %" });
+    expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "1 m de moins, soit -10 %" });
     cleanup();
     render(<AtelierPostePanel line={{ ...witness, observed: { quantity: 10, unit: "m", partial: false } }} listOrigin="dpgf" wholeAffaire sheet={null} />);
     expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "Aucun écart" });
@@ -68,19 +68,19 @@ describe("the post's panel of the workshop", () => {
     const onPlan = measured({ expectedUnit: "m", observed: { quantity: 4, unit: "m", partial: false }, reference: { quantity: 10, dpgfReference: null } });
     render(<AtelierPostePanel line={onPlan} listOrigin="dpgf" wholeAffaire={false} sheet={null} />);
     expect(figure()).toBe("Mesuré sur plan4mCe plan seul");
-    expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "Sur l’affaire entière" });
-    expect(screen.getByText("Sur l’affaire entière")).toHaveAttribute("data-tone", "muted");
+    expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "Sur l'affaire entière" });
+    expect(screen.getByText("Sur l'affaire entière")).toHaveAttribute("data-tone", "muted");
     cleanup();
     render(<AtelierPostePanel line={onPlan} affaireLine={{ ...onPlan, observed: { quantity: 9, unit: "m", partial: false } }}
       listOrigin="dpgf" wholeAffaire={false} sheet={null} />);
     expect(figure()).toBe("Mesuré sur plan9mAffaire entière");
-    expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "1 m de moins · -10 %" });
+    expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "1 m de moins, soit -10 %" });
   });
 
   it("keeps the figure the list shows while a reading is to verify, and says why no gap is computed", () => {
     render(<AtelierPostePanel line={measured({ state: "uncertain", observed: { quantity: 18, unit: "u", partial: false },
       reference: { quantity: 20, dpgfReference: null } })} listOrigin="dpgf" wholeAffaire sheet={null} />);
-    expect(figure()).toBe("Mesuré sur plan18uAffaire entière · à vérifier");
+    expect(figure()).toBe("Mesuré sur plan18uAffaire entière - à vérifier");
     expect(details()).toEqual({ "Prévu à la DPGF": "20 u", Écart: "Mesure à vérifier" });
   });
 
@@ -92,15 +92,15 @@ describe("the post's panel of the workshop", () => {
       { ...contribution, role: "contribution", quantity: 4, unit: "u", page: 2, row: { quantity: 4, unit: "u", isVerified: false, isExcluded: false } },
       { ...contribution, observationId: "variante", role: "alternative", quantity: 4, unit: "u", page: 2, row: null },
     ] } }] });
-    render(<AtelierPostePanel line={line} listOrigin="template" wholeAffaire sheet="Plan RDC · p. 2" shown={{ answerId: answer.answerId, page: 2 }} />);
+    render(<AtelierPostePanel line={line} listOrigin="template" wholeAffaire sheet="Plan RDC - p. 2" shown={{ answerId: answer.answerId, page: 2 }} />);
     expect(figure()).toBe("Mesuré sur plan12uAffaire entière");
-    expect(details()).toEqual({ "Sur cette feuille": "4 u · à décider", "Variante non retenue": "4 u", Feuille: "Plan RDC · p. 2" });
+    expect(details()).toEqual({ "Sur cette feuille": "4 u - à décider", "Variante non retenue": "4 u", Feuille: "Plan RDC - p. 2" });
   });
 
   it("shows a dash for a post the plan has not measured", () => {
     render(<AtelierPostePanel line={measured({ observed: null, decision: "none" })} listOrigin={null} wholeAffaire sheet={null} />);
     expect(screen.getByText("Rien à décider")).toBeVisible();
-    expect(figure()).toBe("Mesuré sur plan—Affaire entière");
+    expect(figure()).toBe("Mesuré sur plan-Affaire entière");
     expect(details()).toEqual({});
   });
 });
@@ -113,10 +113,10 @@ describe("the post's sheets", () => {
       { value: "a:2", plan: "Plan RDC", page: 2 }, { value: "a:7", plan: "Plan RDC", page: 7 },
     ]} />);
     const sheets = screen.getByRole("tablist", { name: "Feuilles du poste" });
-    expect(within(sheets).getByRole("tab", { name: "Plan RDC · page 2" })).toHaveAttribute("aria-selected", "true");
-    await user.click(within(sheets).getByRole("tab", { name: "Plan RDC · page 2" }));
+    expect(within(sheets).getByRole("tab", { name: "Plan RDC - page 2" })).toHaveAttribute("aria-selected", "true");
+    await user.click(within(sheets).getByRole("tab", { name: "Plan RDC - page 2" }));
     expect(onSelect).not.toHaveBeenCalled();
-    await user.click(within(sheets).getByRole("tab", { name: "Plan RDC · page 7" }));
+    await user.click(within(sheets).getByRole("tab", { name: "Plan RDC - page 7" }));
     expect(onSelect).toHaveBeenCalledWith("a:7");
   });
 
@@ -125,7 +125,7 @@ describe("the post's sheets", () => {
     const sheets = ["01-A", "02-B"].map(value => ({ value, plan: `${plan}-${value}.pdf`, page: 2 }));
     render(<AtelierSheetTabs value="01-A" onSelect={vi.fn()} sheets={sheets} />);
     for (const sheet of sheets) {
-      const name = `${sheet.plan} · page 2`;
+      const name = `${sheet.plan} - page 2`;
       const tab = screen.getByRole("tab", { name });
       expect(tab).toHaveAttribute("title", name);
       expect(tab).toHaveTextContent(`${sheet.value}.pdf`);
@@ -134,9 +134,9 @@ describe("the post's sheets", () => {
   });
 
   it("distinguishes drawings of the same page that differ only in the middle on touch screens", () => {
-    const sheets = ["NORD", "SUD"].map(value => ({ value, plan: `EXE-CVC-${value}-CANALISATION-REV-A.pdf`, page: 2 }));
+    const sheets = ["NORD", "SUD"].map(value => ({ value, plan: `EXE-CVC-${value}-CANALISATION-REV-A.pdf`, page: 2, kind: "Plan de coupe" }));
     render(<AtelierSheetTabs value="NORD" onSelect={vi.fn()} sheets={sheets} />);
-    const tabs = sheets.map(({ plan }) => screen.getByRole("tab", { name: `${plan} · page 2` }));
+    const tabs = sheets.map(({ plan }) => screen.getByRole("tab", { name: `${plan} - page 2` }));
     expect(tabs[0].textContent).not.toEqual(tabs[1].textContent);
   });
 
@@ -151,7 +151,7 @@ describe("the post's sheets", () => {
     for (const tab of within(sheets).getAllByRole("tab")) expect(tab).toHaveAttribute("aria-selected", "false");
     await act(async () => undefined);
     expect(onSelect).not.toHaveBeenCalled();
-    await user.click(within(sheets).getByRole("tab", { name: "Plan RDC · page 2" }));
+    await user.click(within(sheets).getByRole("tab", { name: "Plan RDC - page 2" }));
     expect(onSelect).toHaveBeenCalledWith("a:2");
   });
 });
@@ -224,7 +224,7 @@ describe("the start of the workshop's top row", () => {
     render(<AtelierTopStart
       trail={<AtelierCompactTrail><a href="#affaires">Affaires</a><span aria-hidden="true">/</span><span aria-current="page">Atelier de métré</span></AtelierCompactTrail>}
       sheets={<AtelierSheetTabs sheets={[{ value: "a:2", plan: "Plan fictif.pdf", page: 2 }]} value="a:2" onSelect={vi.fn()} />} />);
-    const trail = screen.getByRole("navigation", { name: "Fil d’Ariane de l’Atelier" });
+    const trail = screen.getByRole("navigation", { name: "Fil d'Ariane de l'Atelier" });
     const sheets = screen.getByRole("tablist", { name: "Feuilles du poste" });
     // One row: the trail and the sheets in the same container.
     expect(trail.parentElement).toContainElement(sheets);

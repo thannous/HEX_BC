@@ -26,7 +26,6 @@ vi.mock("@/lib/takeoff/client", () => ({
 }));
 vi.mock("@/lib/takeoff/page-contributions-client", () => ({
   fetchTakeoffJobPageContributions: vi.fn(),
-  fetchLaunchPageContributions: vi.fn(),
 }));
 vi.mock("@/components/takeoff/useTakeoffRequestActivity", () => ({ useTakeoffRequestActivity: () => ({ data: undefined }) }));
 
@@ -334,7 +333,7 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     expect(send).toBeDisabled();
     expect(sendNote()).toHaveTextContent("Ce métré est accessible en lecture seule.");
     fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
-    expect(screen.getByRole("button", { name: "Afficher l’interface" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Afficher l'interface" })).toBeInTheDocument();
     // It warns: « Plan seul » keeps it beside the disabled send.
     expect(send).toBeVisible();
     expect(sendNote()).toBeVisible();
@@ -395,7 +394,7 @@ describe("TakeoffTargetedReview, why the send waits", () => {
 
     // The reconciliation unreadable: the member reloads before sending, a blocker of theirs.
     await act(async () => fail(new Error("indisponible")));
-    await waitFor(() => expect(note).toHaveTextContent("Rapprochement DPGF indisponible : rechargez la revue avant l’application."));
+    await waitFor(() => expect(note).toHaveTextContent("Rapprochement DPGF indisponible : rechargez la revue avant l'application."));
     expect(sendNote()).toBe(note);
     // Now it warns: « Plan seul » still on, it shows.
     expect(note).toBeVisible();
@@ -463,7 +462,7 @@ describe("TakeoffTargetedReview in the vector reading's frame (level C)", () => 
       <TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId={PROJECT_ID} />
     </SWRConfig>);
     const first = arrive();
-    await screen.findByRole("button", { name: "EU — Eaux usées" });
+    await screen.findByRole("button", { name: "EU - Eaux usées" });
     for (const key of ["e", "v", "q", "7", "ArrowDown", "Enter"]) fireEvent.keyDown(document.body, { key });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(patchTakeoffItems).not.toHaveBeenCalled();

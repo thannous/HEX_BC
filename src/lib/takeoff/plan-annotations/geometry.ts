@@ -7,7 +7,7 @@ export type Lettering = Extract<Annotation, { text: string }>;
 export type SheetSize = { width: number; height: number };
 export const annotationNames: Record<AnnotationTool, string> = {
   ink: "Crayon", text: "Texte", highlight: "Surligneur", arrow: "Flèche", box: "Encadré",
-  note: "Note", erase: "Gomme", select: "Sélection d’annotations",
+  note: "Note", erase: "Gomme", select: "Sélection d'annotations",
 };
 export const annotationLayers = { writing: "Écriture et surlignage", drawings: "Flèches et encadrés", labels: "Textes et notes" };
 export type AnnotationLayer = keyof typeof annotationLayers;

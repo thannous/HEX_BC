@@ -39,7 +39,7 @@ export function FirstAffaire({ head, empty, engineer, children }: {
     <section className="max-w-4xl rounded-card border border-border bg-surface p-6 sm:p-8"
       onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); choose(event.dataTransfer.files); }}>
       <h2 className="text-lg font-semibold">Préparer votre première affaire</h2>
-      {engineer && <p className="mt-2 text-sm text-muted-foreground">Aucune affaire ne vous est affectée. Demandez l’affectation à un administrateur.</p>}
+      {engineer && <p className="mt-2 text-sm text-muted-foreground">Aucune affaire ne vous est affectée. Demandez l&apos;affectation à un administrateur.</p>}
       <ul className="my-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
         {examples.map(([Icon, name, purpose]) => (
           <li key={name} className="min-w-0 text-sm">
@@ -53,7 +53,7 @@ export function FirstAffaire({ head, empty, engineer, children }: {
         <input hidden ref={input} type="file" multiple accept={AFFAIRE_INTAKE_ALLOWED_EXTENSIONS.map(ext => "." + ext).join(",")}
           onChange={event => { choose(event.target.files); event.target.value = ""; }} />
         <Button onClick={() => input.current?.click()}><UploadCloud aria-hidden="true" />Déposer les pièces</Button>
-        <span className="text-sm text-muted-foreground">ou glissez vos fichiers ici · 50 Mo par fichier</span>
+        <span className="text-sm text-muted-foreground">ou glissez vos fichiers ici - 50 Mo par fichier</span>
         <Link prefetch={false} href="/dashboard/affaires/new" className={buttonVariants({ variant: "outline" })}>Créer sans fichier</Link>
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}

@@ -136,7 +136,7 @@ it("keeps historical notes internal and reloads a separate pricing field without
   read.mockResolvedValueOnce(result("Interne uniquement", "a")).mockResolvedValueOnce(result("", "b"));
   show();
   expect(await field()).toHaveValue("Interne uniquement");
-  expect(screen.getByText(/Exclues de l’IA, du brief, des métrés, du devis et des exports/)).toBeVisible();
+  expect(screen.getByText(/Exclues de l'IA, du brief, des métrés, du devis et des exports/)).toBeVisible();
   fireEvent.click(pricingTab());
   expect(await pricingField()).toHaveValue("");
   expect(screen.getByText("Reprises dans le brief, après votre relecture.")).toBeVisible();
@@ -209,5 +209,25 @@ it("never silently truncates a selection or overwrites a full pricing note", asy
   fireEvent.click(screen.getByRole("button", { name: /Copier la sélection/ }));
   expect(await pricingField()).toHaveValue(full);
   expect(screen.getByRole("alert")).toHaveTextContent("Sélection non copiée");
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("updates the hidden pricing editor for its own viewer only and never replaces an unsaved draft", async () => {
+  const { notifyPricingNoteAppend } = await import("./pricing-note-updates");
+  show();
+  await field();
+  fireEvent.click(pricingTab());
+  const editor = await pricingField();
+  const notes = { body: "Visite et extrait", revision: "second" };
+  act(() => {
+    notifyPricingNoteAppend({ ...scope, projectId: "other", notes });
+    notifyPricingNoteAppend({ ...scope, viewerId: "other", notes });
+  });
+  expect(editor).toHaveValue("Visite");
+  act(() => notifyPricingNoteAppend({ ...scope, notes }));
+  expect(editor).toHaveValue(notes.body);
+  fireEvent.change(editor, { target: { value: "Brouillon" } });
+  act(() => notifyPricingNoteAppend({ ...scope, notes: { body: "Autre ajout", revision: "third" } }));
+  expect(editor).toHaveValue("Brouillon");
   expect(save).not.toHaveBeenCalled();
 });

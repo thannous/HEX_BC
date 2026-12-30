@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BRIEF_REVIEW_SECTIONS } from "@/lib/affaires/intake";
 import { confirmAffaireBrief, readAffaireBriefChoices } from "@/app/dashboard/affaires/_actions/intake";
 import {
-  assumeTakeoffLaunchRequestAction, launchPreparedTakeoffFromPlanSetAction, launchPreparedTakeoffFromSourceVersionPlanSetAction,
-  readTakeoffPaymentOptionsAction, relaunchTakeoffAction,
+  assumeTakeoffLaunchRequestAction, readTakeoffPaymentOptionsAction, relaunchTakeoffAction,
 } from "@/app/dashboard/affaires/_actions/takeoff";
 import { confirmTakeoffPreparationAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { POST as remeasure } from "@/app/api/affaires/[projectId]/takeoff/items/remeasure/route";
@@ -18,7 +17,7 @@ const fixture = vi.hoisted(() => {
   const state = { payer: true, notice: "a".repeat(64), mandateRevision: 7, allowedAction: "take_on", itemList: "ready" };
   const rpc = vi.fn(async (name: string) => {
     if (name === "takeoff_payer_may_launch") return { data: state.payer, error: null };
-    if (name === "takeoff_launch_is_active" || name === "takeoff_plan_dispatch_is_active") return { data: false, error: null };
+    if (name === "takeoff_plan_dispatch_is_active") return { data: false, error: null };
     if (name === "replay_manual_takeoff_plan_request") return { data: [], error: null };
     if (name === "seal_takeoff_api_mandate") return { data: null, error: null };
     if (name === "takeoff_payer_notice") return { data: state.notice, error: null };
@@ -109,7 +108,6 @@ vi.mock("@/lib/takeoff/preparation-server", async (original) => ({
 }));
 vi.mock("@/lib/takeoff/job-creation-repository", async (original) => ({
   ...await original<typeof import("./job-creation-repository")>(),
-  getTakeoffJobById: vi.fn(), getTakeoffPlanSetJobByPreparation: vi.fn(), assertEstimateVersionAccessibleAsDraft: vi.fn(),
   resolvePlanSetSourceFile: vi.fn(async () => ({})),
 }));
 vi.mock("@/lib/takeoff/brief-plan-choice-server", async (original) => ({
@@ -144,13 +142,12 @@ vi.mock("@/lib/takeoff/feature-flags", async (original) => ({
 const projectId = fixture.id(3);
 const planSetId = fixture.id(4);
 const requestId = fixture.id(5);
-const versionId = fixture.id(6);
 const planId = fixture.id(7);
 const itemId = fixture.id(9);
 const digest = "a".repeat(64);
 const choice = { source: "personal_api_key", model: "gpt-6.1-sol", effort: "medium",
   expectedConnectionId: fixture.id(8), expectedMaxCostCents: 500 } as const;
-const launch = { projectId, planSetId, preparationRevision: 3, level: "C", provider: "chatgpt", paymentChoice: choice } as const;
+const launch = { projectId, planSetId, preparationRevision: 3, paymentChoice: choice } as const;
 const brief = { projectId, reviewedSections: [...BRIEF_REVIEW_SECTIONS], expectedUpdatedAt: "2026-11-26T10:00:00Z", plans: [{ id: planId, version: digest }],
   payerNotice: digest, paymentChoice: choice, framing: { choice: { objective: "measure_all", useSavedPreparation: true } as const, preparationRevision: 3 } };
 const refusal = { code: TAKEOFF_PAYMENT_SETTINGS_CHANGED, message: expect.stringMatching(/Le plafond du métré a changé.*Rechargez/u), reloadSettings: true };
@@ -224,8 +221,6 @@ describe("the amount accepted for a takeoff with a personal key", () => {
   });
 
   it.each([
-    ["launch on a draft", () => launchPreparedTakeoffFromPlanSetAction({ ...launch, versionId })],
-    ["launch on a copied version", () => launchPreparedTakeoffFromSourceVersionPlanSetAction({ ...launch, sourceVersionId: versionId })],
     ["take on at the original mandate revision", () => assumeTakeoffLaunchRequestAction({ projectId, requestId, seenRevision: 7, action: "take_on", paymentChoice: choice })],
     ["resume at the original mandate revision", () => assumeTakeoffLaunchRequestAction({ projectId, requestId, seenRevision: 7, action: "resume", paymentChoice: choice })],
     ["relaunch", () => relaunchTakeoffAction({ ...launch, intentKey: fixture.id(10), predecessorJobId: null })],
@@ -267,8 +262,6 @@ describe("a payment choice sent by a member who may not pay the affaire's takeof
   const forbidden = { status: 403, code: "FORBIDDEN", message: "Votre rôle ne permet pas de payer le métré de cette affaire." };
 
   it.each([
-    ["launch on a draft", () => launchPreparedTakeoffFromPlanSetAction({ ...launch, versionId })],
-    ["launch on a copied version", () => launchPreparedTakeoffFromSourceVersionPlanSetAction({ ...launch, sourceVersionId: versionId })],
     ["take on", () => assume("take_on")],
     ["resume", () => assume("resume")],
     ["relaunch", () => relaunchTakeoffAction({ ...launch, intentKey: fixture.id(10), predecessorJobId: null })],

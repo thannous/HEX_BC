@@ -36,7 +36,7 @@ function readZones(model: PageModel, classes: readonly GroupClass[], index: Segm
     const cotes = findCotes(regionTexts, index, scale.denominator, ([a, b]) =>
       segmentZone(frames, { x0: a.x, y0: a.y, x1: b.x, y1: b.y }) === i);
     const status = cotes.some(cote => !cote.consistent) ? "dimension_mismatch" : cotes.length ? "verified" : "no_dimension";
-    zones.push({ title: i === 0 ? "Plan d’ensemble" : details[i - 1].title,
+    zones.push({ title: i === 0 ? "Plan d'ensemble" : details[i - 1].title,
       bounds_pt: i === 0 ? null : frames[i - 1], denominator: scale.denominator, status,
       cotes: cotes.map(({ text, value_m, measured_m, consistent }) => ({ text, value_m, measured_m, consistent })) });
   }
@@ -78,8 +78,11 @@ export function withoutOmittedViews(model: PageModel, sheet: ZoneSheet | undefin
     Math.abs(sheet.width - extraction.width) > .02 || Math.abs(sheet.height - extraction.height) > .02) return model;
   const frames = sheet.zones.map(zone => zone.bounds), omitted = (zone: number) => sheet.zones[zone - 1]?.include === false;
   return buildPageModel({ ...extraction, texts: extraction.texts.filter(text => !omitted(zoneAt(frames, textCentre(text)))),
-    paths: extraction.paths.filter((path, id) => model.pathSegment[id] < 0 || path.count < 2 || !omitted(pathZone(model, frames, path, model.pathSegment[id]))) });
+    paths: extraction.paths.filter((path, id) => model.pathSegment[id] < 0 || path.count < 2 || !omitted(pathZone(model, frames, path, model.pathSegment[id]))) }, { whole: model });
 }
+
+/** A second measure, with the groups a card names (measure.ts `proposed`), in the views the first one read. */
+export type SecondMeasure = { proposed: ReadonlySet<number>; zones: readonly ScaleZone[] };
 
 /** Partition printed paths before the length engine joins strokes or propagates a diameter. A polyline is indivisible. */
 export function measureAtLocalScales(input: {
@@ -87,10 +90,15 @@ export function measureAtLocalScales(input: {
   model: PageModel; classes: GroupClass[]; index: SegmentGrid; scale: PageScale; legend: PageLegend; labels: LabelBlock[];
   /** Labels held at a detached tint (label-votes.ts), offered to the runs as fallback evidence of their size. */
   tintHeldLabels?: readonly LabelBlock[];
+  /** The rooms are then left to the first measure. */
+  again?: SecondMeasure;
+  /** measure.ts `spoken`, over every view measured. */
+  spoken?: Set<number>;
 }): { scale: PageScale; networks: NetworkMeasure; surfaces?: RoomSurface[]; toReview?: number } | null {
   const { model, classes } = input;
   if (!input.sheet && input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
-  const zones = input.sheet ? reviewedScaleZones(input.sheet, model.extraction, input.index) : readZones(model, classes, input.index);
+  // A card may name the pen of a frame: read again, the views would change place, and a length its scale.
+  const zones = input.again?.zones.map((zone) => ({ ...zone })) ?? (input.sheet ? reviewedScaleZones(input.sheet, model.extraction, input.index) : readZones(model, classes, input.index));
   if (!zones) return null;
   const frames = zones.flatMap(zone => zone.bounds_pt ? [zone.bounds_pt] : []);
   const paths: VectorPageExtraction["paths"][] = zones.map(() => []);
@@ -121,20 +129,20 @@ export function measureAtLocalScales(input: {
       for (let j = 0; j < take; j++) crossings.segments_pt.push(model.segments[start + j]);
     }
   });
-  const surfaces: RoomSurface[] | undefined = input.sheet ? [] : undefined;
+  const surfaces: RoomSurface[] | undefined = input.sheet && !input.again ? [] : undefined;
   const result = zones.flatMap((zone, i) => {
     // Intentionally omitted details contribute neither quantities nor missing-network warnings.
     // Keep zone zero and unresolved included frames for the partial-coverage check.
     if (excluded(i)) return [];
     const texts = input.sheet ? model.extraction.texts.filter(t => zoneAt(frames, textCentre(t)) === i) : model.extraction.texts;
-    const localModel = buildPageModel({ ...model.extraction, paths: paths[i], texts });
+    const localModel = buildPageModel({ ...model.extraction, paths: paths[i], texts }, { whole: model });
     const denominator = zone.status === "verified" ? zone.denominator : null;
     if (surfaces) {
       for (const room of readRoomSurfaces(localModel.extraction, denominator, { model: localModel, classes })) {
         surfaces.push({ ...room, scale_zone: i });
       }
     }
-    const measured = measureNetworks({ model: localModel, classes, legend: input.legend, viewFrame: zone.bounds_pt,
+    const measured = measureNetworks({ model: localModel, classes, legend: input.legend, viewFrame: zone.bounds_pt, proposed: input.again?.proposed, spoken: input.spoken,
       labels: input.labels.filter(label => zoneAt(frames, label.centre) === i), denominator,
       tintHeldLabels: input.tintHeldLabels?.filter(label => zoneAt(frames, label.centre) === i) });
     if (zone.status !== "verified") {

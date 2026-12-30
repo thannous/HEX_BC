@@ -159,7 +159,7 @@ describe("IntakeCadPreview", () => {
     expect(fetchMock.mock.calls[0][0]).toBe(DOWNLOAD);
     expect(request).toMatchObject({ type: "read", fileName: "Réseaux.dxf" });
     expect(screen.getByRole("img", { name: "Plan Réseaux.dxf" })).toBeInTheDocument();
-    expect(screen.getByText("2 calques · 7 m de tracé")).toBeInTheDocument();
+    expect(screen.getByText("2 calques - 7 m de tracé")).toBeInTheDocument();
     expect(onEnlargeableChange).toHaveBeenLastCalledWith(true);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -191,7 +191,7 @@ describe("IntakeCadPreview", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Calques et quantités" }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText("DWG AutoCAD 2018, converti · 2 calques · 7 m de tracé")).toBeInTheDocument();
+    expect(dialog.getByText("DWG AutoCAD 2018, converti - 2 calques - 7 m de tracé")).toBeInTheDocument();
     expect(dialog.getByText(/vérifiez une cote connue avant de relever/)).toBeInTheDocument();
     expect(dialog.getByText("Tracé").nextElementSibling).toHaveTextContent("7 m");
     expect(dialog.getByRole("button", { name: "Ajouter le tracé PDF au dossier" })).toBeEnabled();
@@ -264,14 +264,14 @@ describe("IntakeCadPreview", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Objets et dimensions" }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText("Maquette FreeCAD 1.0 · 4 objets")).toBeInTheDocument();
+    expect(dialog.getByText("Maquette FreeCAD 1.0 - 4 objets")).toBeInTheDocument();
     // By kind: two pipes whose lengths FreeCAD wrote add up to 6 m; no length is invented for the others.
     const kinds = within(dialog.getByRole("table", { name: "Objets par nature" }));
     expect(within(kinds.getByRole("row", { name: /Pipe Segment/ })).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Pipe Segment", "2", "6 m"]);
     expect(within(kinds.getByRole("row", { name: /Wall/ })).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Wall", "1", ""]);
     const objects = within(dialog.getByRole("table", { name: "Objets et dimensions" }));
     expect(within(objects.getByRole("row", { name: /Départ chauffage/ })).getAllByRole("cell").map((cell) => cell.textContent?.replace(/\s/gu, " ")))
-      .toEqual(["Départ chauffage", "Pipe Segment", "Diamètre 33,7 mm · Longueur 4 250,5 mm"]);
+      .toEqual(["Départ chauffage", "Pipe Segment", "Diamètre 33,7 mm - Longueur 4 250,5 mm"]);
     expect(objects.getAllByRole("row")).toHaveLength(5);
     // Nothing to plot from a model that has no sketch.
     expect(dialog.queryByRole("button", { name: "Ajouter le tracé PDF au dossier" })).not.toBeInTheDocument();
@@ -292,24 +292,24 @@ describe("IntakeCadPreview", () => {
     await opened({ kind: "summary", summary: fcstdSummary(many) }, FCSTD);
     expect(screen.getByText(/^2\s500 objets$/u)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Objets et dimensions" }));
-    expect(within(await screen.findByRole("dialog")).getByRole("alert")).toHaveTextContent(/Cette maquette n’a pas été lue en entier : 4 de ses 2\s500 objets sont listés et exportés\./u);
+    expect(within(await screen.findByRole("dialog")).getByRole("alert")).toHaveTextContent(/Cette maquette n'a pas été lue en entier : 4 de ses 2\s500 objets sont listés et exportés\./u);
   });
 
   it("says when an object of a model has more dimensions than it lists, with what else was left out", async () => {
     await opened({ kind: "summary", summary: fcstdSummary({ ...MODEL, truncated: true, left: { objects: false, sketches: false, unread: false, dimensions: true } }) }, FCSTD);
     await userEvent.click(screen.getByRole("button", { name: "Objets et dimensions" }));
-    expect(within(await screen.findByRole("dialog")).getByRole("alert")).toHaveTextContent("Cette maquette n’a pas été lue en entier : certains de ses objets ont plus de dimensions qu’il n’en est listé.");
+    expect(within(await screen.findByRole("dialog")).getByRole("alert")).toHaveTextContent("Cette maquette n'a pas été lue en entier : certains de ses objets ont plus de dimensions qu'il n'en est listé.");
     cleanup();
 
     await opened({ kind: "summary", summary: fcstdSummary({ ...MODEL, truncated: true, left: { objects: true, sketches: false, unread: false, dimensions: false } }) }, FCSTD);
     await userEvent.click(screen.getByRole("button", { name: "Objets et dimensions" }));
-    expect(within(await screen.findByRole("dialog")).getByRole("alert")).toHaveTextContent("Cette maquette n’a pas été lue en entier : elle nomme plus d’objets que MergeOne n’en lit, leur nombre est un minimum.");
+    expect(within(await screen.findByRole("dialog")).getByRole("alert")).toHaveTextContent("Cette maquette n'a pas été lue en entier : elle nomme plus d'objets que MergeOne n'en lit, leur nombre est un minimum.");
     cleanup();
 
     await opened({ kind: "summary", summary: fcstdSummary({ ...MODEL, total: 2500, truncated: true, left: { objects: false, sketches: true, unread: true, dimensions: true } }) }, FCSTD);
     await userEvent.click(screen.getByRole("button", { name: "Objets et dimensions" }));
     expect(within(await screen.findByRole("dialog")).getByRole("alert")).toHaveTextContent(
-      /Cette maquette n’a pas été lue en entier : 4 de ses 2\s500 objets sont listés et exportés ; ses esquisses comptent trop d’éléments pour être toutes dessinées ; des éléments de ses esquisses, comme les ellipses et les splines, ne sont pas dessinés ; certains de ses objets ont plus de dimensions qu’il n’en est listé\./u,
+      /Cette maquette n'a pas été lue en entier : 4 de ses 2\s500 objets sont listés et exportés ; ses esquisses comptent trop d'éléments pour être toutes dessinées ; des éléments de ses esquisses, comme les ellipses et les splines, ne sont pas dessinés ; certains de ses objets ont plus de dimensions qu'il n'en est listé\./u,
     );
   });
 
@@ -325,19 +325,19 @@ describe("IntakeCadPreview", () => {
     // Nothing has a shape among the objects that were read: those that follow were not looked at, and may have one.
     await opened({ kind: "summary", summary: fcstdSummary({ objects: [], total: 0, sketches: 0, truncated: true, left: { objects: true, sketches: false, unread: false, dimensions: false } }) }, FCSTD);
     expect(screen.getByText("Aucun objet ayant une forme parmi ceux qui ont été lus")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Cette maquette nomme plus d’objets que MergeOne n’en lit : les suivants, avec leurs formes et leurs esquisses, n’ont pas été lus.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Cette maquette nomme plus d'objets que MergeOne n'en lit : les suivants, avec leurs formes et leurs esquisses, n'ont pas été lus.");
     expect(screen.queryByRole("button", { name: "Objets et dimensions" })).not.toBeInTheDocument();
   });
 
   it("shows what an IFC model holds and lists its quantities in the large view, even in a browser without a 3D view", async () => {
     const { onEnlargeableChange } = await opened({ kind: "ifc", model: IFC_MODEL }, IFC);
-    expect(screen.getByText("IFC4 · 2 éléments · 1 niveau")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("La vue 3D n’est pas disponible dans ce navigateur. Les quantités de la maquette restent disponibles.");
+    expect(screen.getByText("IFC4 - 2 éléments - 1 niveau")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("La vue 3D n'est pas disponible dans ce navigateur. Les quantités de la maquette restent disponibles.");
     expect(onEnlargeableChange).toHaveBeenLastCalledWith(true);
 
     await userEvent.click(screen.getByRole("button", { name: "Vue 3D et quantités" }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText(/^Écrite par Maquetteur Fictif 2026 · /)).toBeInTheDocument();
+    expect(dialog.getByText(/^Écrite par Maquetteur Fictif 2026 - /)).toBeInTheDocument();
     const types = within(dialog.getByRole("table", { name: "Quantités par type" }));
     expect(within(types.getByRole("row", { name: /Tuyau PVC:Évacuation/ })).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Tuyau PVC:Évacuation Ø 110 mm", "2", "6 m"]);
     // A model is not a plan: nothing to plot for the métré.
@@ -347,7 +347,7 @@ describe("IntakeCadPreview", () => {
   it("ends the worker once an IFC model is read: its reader holds much memory, and nothing more is asked of it", async () => {
     const { worker } = await opened({ kind: "ifc", model: IFC_MODEL }, IFC);
     expect(worker.terminate).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("IFC4 · 2 éléments · 1 niveau")).toBeInTheDocument();
+    expect(screen.getByText("IFC4 - 2 éléments - 1 niveau")).toBeInTheDocument();
   });
 
   it("keeps the worker of a drawing, which it plots", async () => {
@@ -357,7 +357,7 @@ describe("IntakeCadPreview", () => {
 
   it("has no large view for an IFC model without any element", async () => {
     const { onEnlargeableChange } = await opened({ kind: "ifc", model: { ...IFC_MODEL, classes: [], storeys: [], rows: [], elements: 0, mesh: null } }, IFC);
-    expect(screen.getByText("IFC4 · Aucun élément")).toBeInTheDocument();
+    expect(screen.getByText("IFC4 - Aucun élément")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Vue 3D et quantités" })).not.toBeInTheDocument();
     expect(onEnlargeableChange).toHaveBeenLastCalledWith(false);
   });
@@ -365,7 +365,7 @@ describe("IntakeCadPreview", () => {
   it("draws the sketches of a FreeCAD model, and says in the large view what they are and what the model holds", async () => {
     const { dialog } = await enlarged({ kind: "drawing", drawing, source: fcstdSummary({ ...MODEL, sketches: 3 }) }, FCSTD);
     expect(dialog.getByRole("img", { name: "Plan Chaufferie.FCStd" })).toBeInTheDocument();
-    expect(dialog.getByText(/^Esquisses de la maquette FreeCAD 1\.0 · /)).toBeInTheDocument();
+    expect(dialog.getByText(/^Esquisses de la maquette FreeCAD 1\.0 - /)).toBeInTheDocument();
     expect(dialog.getByText(/Affichez un calque à la fois/)).toBeInTheDocument();
     expect(dialog.queryByText(/Dessin converti du DWG/)).not.toBeInTheDocument();
     expect(dialog.getByRole("table", { name: "Objets par nature" })).toBeInTheDocument();
@@ -385,13 +385,13 @@ describe("IntakeCadPreview", () => {
     await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));
     const second = await lastRequest(() => workers[1]);
     await answer(workers[1], { requestId: second.requestId, ok: true, type: "read", original: { kind: "drawing", drawing } });
-    expect(screen.getByText("2 calques · 7 m de tracé")).toBeInTheDocument();
+    expect(screen.getByText("2 calques - 7 m de tracé")).toBeInTheDocument();
   });
 
   it("lists in the large view the layers that draw something, their lengths left to the networks read", async () => {
     const { dialog } = await enlarged();
     expect(dialog.getByRole("heading", { name: "Réseaux.dxf" })).toBeInTheDocument();
-    expect(dialog.getByText("AutoCAD 2013 · 2 calques · 7 m de tracé")).toBeInTheDocument();
+    expect(dialog.getByText("AutoCAD 2013 - 2 calques - 7 m de tracé")).toBeInTheDocument();
     expect(dialog.queryByText(/Dessin converti du DWG/)).not.toBeInTheDocument();
     expect(dialog.getByRole("img", { name: "Plan Réseaux.dxf" })).toBeInTheDocument();
     const rows = within(dialog.getByRole("list", { name: "Calques" })).getAllByRole("listitem").map((row) => row.textContent);
@@ -407,7 +407,7 @@ describe("IntakeCadPreview", () => {
     const { dialog } = await enlarged();
     await userEvent.click(dialog.getByRole("checkbox", { name: /^EU/ }));
     expect(dialog.getByText("Tracé").nextElementSibling).toHaveTextContent("4,5 m");
-    expect(screen.getAllByText("1 calque · 4,5 m de tracé")).toHaveLength(1);
+    expect(screen.getAllByText("1 calque - 4,5 m de tracé")).toHaveLength(1);
 
     await userEvent.click(dialog.getByRole("button", { name: "Tout afficher" }));
     expect(dialog.getByText("Tracé").nextElementSibling).toHaveTextContent("17 m");
@@ -457,7 +457,7 @@ describe("IntakeCadPreview", () => {
     expect(dialog.getByText("Fichier exploitable")).toBeInTheDocument();
     expect(within(dialog.getByRole("list", { name: "Objets par famille" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Radiateur - 600x9002"]);
     await userEvent.click(dialog.getByText("Glycol"));
-    expect(dialog.getByText("Canalisation · Ø 42,4 mm").nextElementSibling).toHaveTextContent("5 m");
+    expect(dialog.getByText("Canalisation - Ø 42,4 mm").nextElementSibling).toHaveTextContent("5 m");
     await userEvent.click(dialog.getByRole("button", { name: "Exporter le relevé (CSV)" }));
     const [blob, name] = vi.mocked(downloadBlob).mock.calls[0];
     expect(name).toBe("Réseaux - relevé.csv");
@@ -488,7 +488,7 @@ describe("IntakeCadPreview", () => {
     const done = await view.dialog.findByRole("status");
     expect(done).toHaveTextContent("« Réseaux (tracé 1-50).pdf » est dans le dossier : 1/50 sur une feuille de 420 × 297 mm.");
     expect(done).toHaveTextContent("2 hachures ne sont pas tracées : le PDF porte le tracé seul.");
-    expect(done).toHaveTextContent("1 ligne de texte n’est pas écrite.");
+    expect(done).toHaveTextContent("1 ligne de texte n'est pas écrite.");
     expect(done).not.toHaveTextContent("annonce");
 
     const [url, init] = view.fetchMock.mock.calls.at(-1) as [string, RequestInit];
@@ -503,7 +503,7 @@ describe("IntakeCadPreview", () => {
     const request = await plot(view, (requestId) => ({ requestId, ok: true, type: "plot", plot: plotted({ scaleSource: "drawing", otherScales: [100, 200] }) }));
     expect(request).toMatchObject({ options: { denominator: undefined } });
     const done = await view.dialog.findByRole("status");
-    expect(done).toHaveTextContent("L’échelle est celle que le plan annonce.");
+    expect(done).toHaveTextContent("L'échelle est celle que le plan annonce.");
     expect(done).toHaveTextContent("Le plan annonce aussi 1/100, 1/200 : le métré demandera laquelle retenir.");
   });
 
@@ -512,7 +512,7 @@ describe("IntakeCadPreview", () => {
     await plot(view, (requestId) => ({ requestId, ok: true, type: "plot", plot: plotted({ scaleSource: "fit", otherScales: [50, 100] }) }));
     const done = await view.dialog.findByRole("status");
     expect(done).toHaveTextContent("Le plan annonce plusieurs échelles (1/50, 1/100) : le tracé prend la plus grande qui tient sur une feuille A0, et le métré demandera laquelle retenir.");
-    expect(done).not.toHaveTextContent("Le plan n’annonce pas d’échelle");
+    expect(done).not.toHaveTextContent("Le plan n'annonce pas d'échelle");
     expect(done).not.toHaveTextContent("annonce aussi");
   });
 
@@ -537,7 +537,7 @@ describe("IntakeCadPreview", () => {
     const { dialog } = await enlarged({ kind: "drawing", drawing: unitless });
     const button = dialog.getByRole("button", { name: "Ajouter le tracé PDF au dossier" });
     expect(button).toBeDisabled();
-    expect(dialog.getByText("Choisissez l’unité du dessin pour tracer à l’échelle.")).toBeInTheDocument();
+    expect(dialog.getByText("Choisissez l'unité du dessin pour tracer à l'échelle.")).toBeInTheDocument();
     await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Unité du dessin" }), "Millimètres");
     expect(button).toBeEnabled();
     await userEvent.click(dialog.getByRole("checkbox", { name: /^EF/ }));
@@ -557,7 +557,7 @@ describe("IntakeCadPreview", () => {
     const cut = readDxf(dxfBytes(fixture), { limits: { maxEntities: 2 } });
     const { dialog } = await enlarged({ kind: "drawing", drawing: cut });
     const warning = dialog.getByRole("alert");
-    expect(warning).toHaveTextContent("Ce dessin compte trop d’objets : la lecture s’est arrêtée avant la fin.");
+    expect(warning).toHaveTextContent("Ce dessin compte trop d'objets : la lecture s'est arrêtée avant la fin.");
     expect(warning).toHaveTextContent("Les quantités affichées sont un minimum.");
   });
 

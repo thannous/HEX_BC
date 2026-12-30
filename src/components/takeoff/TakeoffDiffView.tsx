@@ -78,33 +78,33 @@ const CHANGE_TYPE_BADGE: Record<DiffEntryChangeType, "success" | "danger" | "war
 const NUMBER = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 });
 
 function formatMatchScore(value: number | null) {
-  if (value === null || !Number.isFinite(value)) return "—";
+  if (value === null || !Number.isFinite(value)) return "-";
   return value.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatTextValue(value: string | number | null) {
-  if (value === null) return "—";
+  if (value === null) return "-";
   if (typeof value === "number") {
-    return Number.isFinite(value) ? NUMBER.format(value) : "—";
+    return Number.isFinite(value) ? NUMBER.format(value) : "-";
   }
   return value;
 }
 
 function formatItemTitle(item: TakeoffJobItem | null) {
-  if (!item) return "—";
+  if (!item) return "-";
   const designation = item.designation.trim();
   return designation.length > 0 ? designation : "(sans désignation)";
 }
 
 function formatQuantity(item: TakeoffJobItem | null) {
-  if (!item) return "—";
-  const quantity = Number.isFinite(item.quantity) ? NUMBER.format(item.quantity) : "—";
+  if (!item) return "-";
+  const quantity = Number.isFinite(item.quantity) ? NUMBER.format(item.quantity) : "-";
   const unit = item.unit?.trim() ?? "";
   return unit ? `${quantity} ${unit}` : quantity;
 }
 
 function formatPage(item: TakeoffJobItem | null) {
-  return item?.source_page ? `p. ${item.source_page}` : "—";
+  return item?.source_page ? `p. ${item.source_page}` : "-";
 }
 
 function isSelectableEntry(entry: UnifiedDiffEntry) {
@@ -183,7 +183,7 @@ function ChangedFields({ delta, side }: { delta: TakeoffDiffField[]; side: "befo
 
 /** Every change of a modified line, one field per line: « Page source : 3 → 4 », wrapped, never cut. */
 function ChangeList({ delta }: { delta: TakeoffDiffField[] }) {
-  if (delta.length === 0) return <span className="text-muted-foreground">—</span>;
+  if (delta.length === 0) return <span className="text-muted-foreground">-</span>;
   return (
     <ul className="review-diff-changes" aria-label="Champs modifiés">
       {delta.map((field) => (
@@ -284,7 +284,8 @@ export default function TakeoffDiffView({
     [entries]
   );
 
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(selectableIds));
+  // What the takeoff counts today: applying the selection as it arrives includes no line that is left out.
+  const [selectedIds, setSelectedIds] = useState(() => new Set(entries.flatMap(({ baseItem }) => (baseItem && !baseItem.is_excluded ? [baseItem.id] : []))));
 
   const filteredEntries = useMemo(() => {
     if (filter === "all") return entries;
@@ -349,7 +350,7 @@ export default function TakeoffDiffView({
         <div className="review-card-heading">
           <h2 id="takeoff-diff-summary-title">Résumé des changements</h2>
           <span className="review-card-fact">
-            <span className="typo-data text-foreground">{summary.total_base}</span> lignes actuelles ·{" "}
+            <span className="typo-data text-foreground">{summary.total_base}</span> lignes actuelles -{" "}
             <span className="typo-data text-foreground">{summary.total_other}</span> comparées
           </span>
         </div>

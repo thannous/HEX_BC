@@ -32,7 +32,7 @@ export function supplierReasonLabel(proposal: LineSupplierProposal, supplyTypeNa
       // Written at the top of the sheet: a strong hint, that the office may not have confirmed yet.
       return proposal.confirmed ? "nommé par le technicien" : "nommé par le technicien, à confirmer";
     case "article":
-      return "exception de l’article";
+      return "exception de l'article";
     case "supply_type":
       return supplyTypeName ? `fournisseur de la famille ${supplyTypeName}` : "fournisseur de la famille";
     case "last_purchase":
@@ -114,12 +114,12 @@ function NoProposal({
   if (!supplyTypeName) {
     return (
       <div className="space-y-1 text-xs text-muted-foreground">
-        <p>Aucun fournisseur proposé : l’article n’a pas de famille.</p>
+        <p>Aucun fournisseur proposé : l&apos;article n&apos;a pas de famille.</p>
         <Link
           href={`/dashboard/products?product_id=${encodeURIComponent(article.id)}`}
           className="font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
         >
-          Ouvrir la fiche de l’article
+          Ouvrir la fiche de l&apos;article
         </Link>
       </div>
     );
@@ -205,7 +205,7 @@ export function MaterialRequestSupplierCell({
     return (
       <div className="min-w-0 space-y-1">
         <p className="text-sm text-foreground">
-          {ownSupplier ?? requestSupplierLabel ?? <span className="text-subtle-foreground">—</span>}
+          {ownSupplier ?? requestSupplierLabel ?? <span className="text-subtle-foreground">-</span>}
         </p>
         {ownSupplier ? <ReferenceDetails reference={reference} supplierName={ownSupplier} /> : null}
         {line.unit_price_ht_cents !== null ? (
@@ -250,7 +250,7 @@ export function MaterialRequestSupplierCell({
         label={`Fournisseur, ligne ${n}`}
         value={line.supplier_id}
         options={choices}
-        emptyLabel={requestSupplierLabel ?? "—"}
+        emptyLabel={requestSupplierLabel ?? "-"}
         unknownLabel="Fournisseur retiré de la liste"
         searchable
         placeholder={requestSupplierLabel ? "Chercher un autre…" : "Chercher…"}
@@ -299,9 +299,9 @@ export function MaterialRequestSupplierCell({
                   ? "break-words text-sm"
                   : "row-start-1 truncate text-sm font-normal italic text-foreground-secondary",
               )}
-              title={expanded ? undefined : `Proposé : ${shownLabel} · ${supplierReasonLabel(shown, supplyTypeName)}`}
+              title={expanded ? undefined : `Proposé : ${shownLabel} - ${supplierReasonLabel(shown, supplyTypeName)}`}
             >
-              {`${shownLabel} · ${supplierReasonLabel(shown, supplyTypeName)}`}
+              {`${shownLabel} - ${supplierReasonLabel(shown, supplyTypeName)}`}
             </p>
             {expanded ? <ReferenceDetails reference={shown} supplierName={shown.supplier_name} /> : null}
           </div>

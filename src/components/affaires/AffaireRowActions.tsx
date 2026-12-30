@@ -64,13 +64,13 @@ export function AffaireRowActions({
       ? {
           href: `/dashboard/estimates/${item.currentVersionId}/edit`,
           tooltip: "Éditer le chiffrage",
-          label: `Éditer le chiffrage de l’affaire ${item.projectName}`,
+          label: `Éditer le chiffrage de l'affaire ${item.projectName}`,
           icon: <SquarePenIcon aria-hidden="true" />,
         }
       : {
           href: `/dashboard/estimates/${item.currentVersionId}`,
           tooltip: "Voir le chiffrage",
-          label: `Voir le chiffrage de l’affaire ${item.projectName}`,
+          label: `Voir le chiffrage de l'affaire ${item.projectName}`,
           icon: <EyeIcon aria-hidden="true" />,
         }
     : null;
@@ -98,7 +98,7 @@ export function AffaireRowActions({
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="icon-sm" className={sizeClass} />}
-          aria-label={`Plus d’actions pour l’affaire ${item.projectName}`}
+          aria-label={`Plus d'actions pour l'affaire ${item.projectName}`}
           onClick={(event) => event.stopPropagation()}
         >
           <EllipsisIcon aria-hidden="true" />
@@ -108,7 +108,7 @@ export function AffaireRowActions({
             render={<Link href={`/dashboard/affaires/${item.projectId}`} prefetch={false} />}
           >
             <HouseIcon aria-hidden="true" />
-            Ouvrir l’affaire
+            Ouvrir l&apos;affaire
           </DropdownMenuItem>
           {allows(profile, "assign") ? (
             <DropdownMenuItem onSelect={() => setAssigning(true)}>
@@ -124,7 +124,7 @@ export function AffaireRowActions({
                 onSelect={onRequestDelete}
               >
                 <TrashIcon aria-hidden="true" />
-                Supprimer l’affaire
+                Supprimer l&apos;affaire
               </DropdownMenuItem>
             </>
           ) : null}

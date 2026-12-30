@@ -388,7 +388,7 @@ export function DashboardShell({
         <div className="flex items-center justify-between gap-2">
           <PopoverTitle className={styles.menuTitle}>
             <span className={styles.wordmark}>MergeOne</span>
-            <span className="sr-only"> — Menu</span>
+            <span className="sr-only"> - Menu</span>
           </PopoverTitle>
           <Button ref={menuCloseButtonRef} variant="ghost" className="min-h-11" onClick={() => closeMenu(true)}>
             Fermer le menu

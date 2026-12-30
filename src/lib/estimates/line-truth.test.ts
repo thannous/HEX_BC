@@ -25,7 +25,7 @@ describe("resolveEstimateLineTruth, takeoff provisions", () => {
     expect(truth?.qtyStatus).toEqual({
       code: "internal_provision",
       label: "Provision interne",
-      detail: "Ligne forcée à l’application du métré : un administrateur a levé ce qui la bloquait (preuve localisée ou "
+      detail: "Ligne forcée à l'application du métré : un administrateur a levé ce qui la bloquait (preuve localisée ou "
         + "page source manquante, règles à recalculer, ou règle bloquante en échec, comme un matériau interdit). Son montant "
         + "est une provision interne ; le client voit une ligne ordinaire.",
     });
@@ -39,12 +39,12 @@ describe("resolveEstimateLineTruth, takeoff provisions", () => {
     const evidence = { ...FORCED, forced_reason: "additional_evidence" };
     const falsePositive = { ...FORCED, takeoff_item_id: "c3000000-0000-4000-8000-000000000302", forced_reason: "rule_false_positive" };
     expect(resolveEstimateLineTruth(line("takeoff", marked(evidence)))?.qtyStatus.detail).toBe(
-      "Ligne forcée à l’application du métré (motif : Preuve complémentaire) : un administrateur a levé ce qui la bloquait "
+      "Ligne forcée à l'application du métré (motif : Preuve complémentaire) : un administrateur a levé ce qui la bloquait "
       + "(preuve localisée ou page source manquante, règles à recalculer, ou règle bloquante en échec, comme un matériau "
       + "interdit). Son montant est une provision interne ; le client voit une ligne ordinaire.");
     expect(resolveEstimateLineTruth(line("takeoff", marked(evidence, falsePositive, { ...evidence,
       takeoff_item_id: "c3000000-0000-4000-8000-000000000304" })))?.qtyStatus.detail)
-      .toMatch(/^Ligne forcée à l’application du métré \(motifs : Preuve complémentaire, Faux positif de règle\) : /);
+      .toMatch(/^Ligne forcée à l'application du métré \(motifs : Preuve complémentaire, Faux positif de règle\) : /);
   });
 
   // The marker stores the reason as any text: only the six codes have a label, never a key every object inherits (it
@@ -62,7 +62,7 @@ describe("resolveEstimateLineTruth, takeoff provisions", () => {
     expect(truth?.qtyStatus).toEqual({
       code: "hypothesis",
       label: "Hypothèse",
-      detail: "Ligne forcée à l’application du métré comme hypothèse chiffrée : provision à confirmer ; le client voit une "
+      detail: "Ligne forcée à l'application du métré comme hypothèse chiffrée : provision à confirmer ; le client voit une "
         + "ligne ordinaire.",
     });
   });
@@ -101,7 +101,7 @@ describe("resolveEstimateLineTruth, takeoff provisions", () => {
       } }), expect.objectContaining({ needsReview: true, qtyStatus: {
         code: "hypothesis",
         label: "Hypothèse",
-        detail: "Quantité qu’un plan ne montre pas, comptée au métré sans saisie : provision à confirmer ; le client voit une "
+        detail: "Quantité qu'un plan ne montre pas, comptée au métré sans saisie : provision à confirmer ; le client voit une "
           + "ligne ordinaire.",
       } })]);
     const dpgf = resolveEstimateLineTruth(line("dpgf", { dpgf_source_quantity: 30, takeoff_provision: {

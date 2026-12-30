@@ -247,7 +247,7 @@ function WorkbookColumnChoice({ column, checked, locked, canMoveUp, canMoveDown,
   onMove: (step: -1 | 1) => void;
 }>) {
   const { id, address, label } = column;
-  const name = address ? `${label} · ${address}` : label;
+  const name = address ? `${label} - ${address}` : label;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id, disabled: !checked });
 
@@ -307,7 +307,7 @@ function WorkbookColumnChoices({ view, allowEmpty = false, onChange }: Readonly<
       onDragEnd={({ active, over }) => move(String(active.id), over ? String(over.id) : undefined)}>
       <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
         <fieldset className={allowEmpty ? "space-y-1" : "max-h-[min(55dvh,24rem)] space-y-1 overflow-y-auto overscroll-contain"}>
-          <legend className="sr-only">Colonnes de l’aperçu</legend>
+          <legend className="sr-only">Colonnes de l&apos;aperçu</legend>
           {pickerColumns.map((column, index) => {
             const checked = visibleIds.has(column.id);
             return <WorkbookColumnChoice key={column.id} column={column} checked={checked}
@@ -343,14 +343,14 @@ export function WorkbookPreviewColumnDialog({ fileName, originalHeader, rows, in
         <DialogHeader>
           <DialogTitle>Colonnes à afficher</DialogTitle>
           <DialogDescription>
-            Ces cases règlent l’affichage, pas l’import.
+            Ces cases règlent l&apos;affichage, pas l&apos;import.
             <span className="mt-1 block wrap-anywhere font-medium">{fileName}</span>
           </DialogDescription>
         </DialogHeader>
         {inspection.headerRow !== null && (
           <div className="min-w-0 shrink-0 overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <caption className="pb-2 text-left font-semibold">Colonnes reconnues pour l’import · premières lignes du fichier</caption>
+              <caption className="pb-2 text-left font-semibold">Colonnes reconnues pour l&apos;import - premières lignes du fichier</caption>
               <thead><tr>{inspection.found.map(({ index, column }) => {
                 const source = String(originalHeader?.[index] ?? "").trim();
                 return <th scope="col" className="max-w-64 px-2 py-1 align-top wrap-anywhere" key={index}>
@@ -362,7 +362,7 @@ export function WorkbookPreviewColumnDialog({ fileName, originalHeader, rows, in
                 {rows.slice(inspection.headerRow, inspection.headerRow + 3).map((row, i) => (
                   <tr key={i} className="border-t border-border">
                     {inspection.found.map(({ index }) => (
-                      <td className="max-w-64 truncate px-2 py-1 tabular-nums" key={index}>{String(row[index] ?? "—")}</td>
+                      <td className="max-w-64 truncate px-2 py-1 tabular-nums" key={index}>{String(row[index] ?? "-")}</td>
                     ))}
                   </tr>
                 ))}
@@ -381,8 +381,8 @@ export function WorkbookPreviewColumnDialog({ fileName, originalHeader, rows, in
         </div>
         <DialogFooter className="shrink-0">
           <Button variant="ghost" className="sm:mr-auto" onClick={view.reset}>Rétablir</Button>
-          <Button variant="outline" onClick={onCancel}>Garder l’affichage par défaut</Button>
-          <Button disabled={view.visibleColumns.length === 0} onClick={() => onConfirm(draft)}>Afficher l’aperçu</Button>
+          <Button variant="outline" onClick={onCancel}>Garder l&apos;affichage par défaut</Button>
+          <Button disabled={view.visibleColumns.length === 0} onClick={() => onConfirm(draft)}>Afficher l&apos;aperçu</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -407,17 +407,17 @@ export function WorkbookPreviewSourceHeader({ source, view, rows, articles, disa
         <Popover>
           <PopoverTrigger render={<Button variant="ghost" size="xs" disabled={disabled}
             className={`h-auto whitespace-normal px-2 text-left ${active ? "bg-primary/10 text-primary" : ""}`}
-            aria-label={`${label} · ${address} · filtrer`} />}>
+            aria-label={`${label} - ${address} - filtrer`} />}>
             {label}<ListFilterIcon aria-hidden="true" />
           </PopoverTrigger>
           <PopoverContent align="start" className="border border-border">
-            <PopoverTitle>{label} · {address}</PopoverTitle>
+            <PopoverTitle>{label} - {address}</PopoverTitle>
             <WorkbookPreviewFilterControls rows={rows} articles={articles} index={index} field={field}
-              label={`${label} · ${address}`} disabled={disabled} filter={view.filters.get(id)}
+              label={`${label} - ${address}`} disabled={disabled} filter={view.filters.get(id)}
               onChange={(filter) => { view.setFilter(id, filter); onChange(); }} />
           </PopoverContent>
         </Popover>
-        <Button variant="ghost" size="icon-xs" disabled={disabled} aria-label={`Trier par ${label} · ${address}`}
+        <Button variant="ghost" size="icon-xs" disabled={disabled} aria-label={`Trier par ${label} - ${address}`}
           onClick={() => { view.toggleSort(id); onChange(); }}><Icon aria-hidden="true" /></Button>
       </div>
     </th>
@@ -426,7 +426,7 @@ export function WorkbookPreviewSourceHeader({ source, view, rows, articles, disa
 
 export function WorkbookPreviewSourceCell({ source, rows, row }: Readonly<{ source: SourceColumn; rows: CostingWorkbookRows; row: number }>) {
   const text = workbookCellText(rows, row, source.index);
-  return <td className="max-w-64"><span className="line-clamp-2 wrap-anywhere" title={text || undefined}>{text || "—"}</span></td>;
+  return <td className="max-w-64"><span className="line-clamp-2 wrap-anywhere" title={text || undefined}>{text || "-"}</span></td>;
 }
 
 export function WorkbookPreviewDropdownHeader({ label, options, value, disabled, onChange }: Readonly<{
@@ -441,7 +441,7 @@ export function WorkbookPreviewDropdownHeader({ label, options, value, disabled,
       <Popover>
         <PopoverTrigger render={<Button variant="ghost" size="xs" disabled={disabled}
           className={`h-auto whitespace-normal px-2 text-left ${value ? "bg-primary/10 text-primary" : ""}`}
-          aria-label={`${label} · filtrer`} />}>
+          aria-label={`${label} - filtrer`} />}>
           {label}<ListFilterIcon aria-hidden="true" />
         </PopoverTrigger>
         <PopoverContent align="start" className="border border-border">

@@ -46,7 +46,7 @@ const SIGN_OF_TONE: Record<Tone, StateSignKind> = { success: "validated", warnin
 function confidenceWord(item: ReviewItem, issues: readonly string[]): { label: string; tone: Tone } {
   if (issues.includes("low_confidence")) return { label: "Confiance faible", tone: "danger" };
   if (issues.includes("confidence_to_confirm") && item.confidence === null) {
-    return { label: "Confiance faible · score absent", tone: "danger" };
+    return { label: "Confiance faible - score absent", tone: "danger" };
   }
   if (item.confidence === null) return { label: "Confiance inconnue", tone: "neutral" };
   // A line to confirm reads its own level too: a reason that says the quantity cannot be read makes it low, not medium.
@@ -74,10 +74,10 @@ function ProofLine({ item }: { item: ReviewItem }) {
         // The page stays readable whatever the length of the file's name.
         <span className="typo-data flex max-w-[60%] shrink-0">
           <OneLine>{item.source_file_name}</OneLine>
-          {item.source_page !== null ? <span className="shrink-0 whitespace-pre">{` · p. ${item.source_page}`}</span> : null}
+          {item.source_page !== null ? <span className="shrink-0 whitespace-pre">{` - p. ${item.source_page}`}</span> : null}
         </span>
       ) : (
-        <span className="typo-data shrink-0">{item.source_page !== null ? `p. ${item.source_page}` : "—"}</span>
+        <span className="typo-data shrink-0">{item.source_page !== null ? `p. ${item.source_page}` : "-"}</span>
       )}
       {proof
         ? <OneLine>{proof}</OneLine>
@@ -161,7 +161,7 @@ export function ValidationItemsTable({
                   <span className="review-state">
                     <StateSign kind={blocking ? "blocking" : SIGN_OF_TONE[confidence.tone]} />
                     <span>{confidence.label}</span>
-                    {signals.length > 0 ? <OneLine className="text-muted-foreground">{`· ${signals.join(" · ")}`}</OneLine> : null}
+                    {signals.length > 0 ? <OneLine className="text-muted-foreground">{`- ${signals.join(" - ")}`}</OneLine> : null}
                   </span>
                   {/* A refused save and what to do about it are read whole, wrapping in the cell at every width. */}
                   {item._saving || item._error ? (

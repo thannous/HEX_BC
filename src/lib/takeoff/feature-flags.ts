@@ -142,7 +142,7 @@ export async function isTakeoffHandAnalysisEnabled(
 
 export async function getTakeoffLevelCProcessingConfigForTenant(
   tenantId: string,
-  input?: { supabase?: Supabase }
+  input?: { supabase?: Supabase; failedRead?: () => Error }
 ): Promise<TakeoffLevelCProcessingConfig> {
   const [
     thresholdRaw,

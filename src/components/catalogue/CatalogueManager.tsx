@@ -98,7 +98,7 @@ function parseTaxRate(value: string) {
 }
 
 function importOptionLabel({ filename, row_count: rows, status }: ImportListItem) {
-  const label = `${filename} — ${pluralCount(rows, "ligne")}`;
+  const label = `${filename} - ${pluralCount(rows, "ligne")}`;
   return !status || isImportRead(status) ? label : `${label} (${statusLabel(status).toLowerCase()})`;
 }
 
@@ -304,7 +304,7 @@ export function CatalogueManager() {
       closeForm();
       await loadItems();
     } catch (saveError) {
-      setFormError(userErrorMessage(saveError, "Impossible d’enregistrer l’article.", OUTCOME_UNKNOWN_MESSAGE));
+      setFormError(userErrorMessage(saveError, "Impossible d'enregistrer l'article.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSaving(false);
     }
@@ -312,8 +312,8 @@ export function CatalogueManager() {
 
   async function onDelete(item: CatalogueItem) {
     const confirmed = await confirm({
-      title: `Supprimer l’article « ${item.designation} » ?`,
-      description: "L’article sera retiré du catalogue. Cette suppression est définitive.",
+      title: `Supprimer l'article « ${item.designation} » ?`,
+      description: "L'article sera retiré du catalogue. Cette suppression est définitive.",
       confirmLabel: "Supprimer",
       tone: "danger",
     });
@@ -337,7 +337,7 @@ export function CatalogueManager() {
       setSuccess("Article supprimé.");
       await loadItems();
     } catch (deleteError) {
-      setError(userErrorMessage(deleteError, "Impossible de supprimer l’article."));
+      setError(userErrorMessage(deleteError, "Impossible de supprimer l'article."));
     }
   }
 
@@ -668,7 +668,7 @@ export function CatalogueManager() {
 
             <DialogFooter className="sm:col-span-2">
               <Button variant="outline" onClick={closeForm} disabled={isSaving}>Annuler</Button>
-              <Button type="submit" loading={isSaving}>{editingId ? "Mettre à jour" : "Ajouter l’article"}</Button>
+              <Button type="submit" loading={isSaving}>{editingId ? "Mettre à jour" : "Ajouter l'article"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

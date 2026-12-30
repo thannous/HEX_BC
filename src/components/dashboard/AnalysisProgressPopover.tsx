@@ -51,8 +51,8 @@ export default function AnalysisProgressPopover(props: ProgressPanelProps) {
   const pending = questions.length;
   const count = controls.length;
   const controlLabel = count === 1 ? "1 ouvrage à reprendre" : count + (moreControls ? "+" : "") + " ouvrages à reprendre";
-  const questionLabel = pending === 1 ? "1 question de l’IA en attente" : pending + " questions de l’IA en attente";
-  const tasks = [pending && questionLabel, count && controlLabel].filter(Boolean).join(" · ");
+  const questionLabel = pending === 1 ? "1 question de l'IA en attente" : pending + " questions de l'IA en attente";
+  const tasks = [pending && questionLabel, count && controlLabel].filter(Boolean).join(" - ");
   const [outline, setOutline] = useState<OutlineSelection | null>(null);
   return (
     <>
@@ -73,7 +73,7 @@ export default function AnalysisProgressPopover(props: ProgressPanelProps) {
           <span aria-hidden="true">{pending + count}{moreControls && "+"}</span><span className="sr-only">{tasks}</span>
         </span>}
         {hasUnread && <span id={unreadDescription} className={tasks ? "sr-only" : styles.unread}>
-          <span className="sr-only">Résultats d’analyse non consultés</span>
+          <span className="sr-only">Résultats d&apos;analyse non consultés</span>
         </span>}
       </PopoverTrigger>
       <PopoverContent side={side} align="end" sideOffset={8}

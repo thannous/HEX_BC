@@ -95,8 +95,8 @@ const EMPTY: EditorState = {
 
 const PROPOSE_FAILURE = "La recherche du contour de pièce a échoué. Réessayez.";
 const BATCH_FAILURE = "La détection des pièces de la feuille a échoué. Réessayez.";
-const SAVE_FAILURE = "Le contour de pièce n’a pas pu être enregistré. Réessayez.";
-const UPDATE_FAILURE = "La modification de la pièce n’a pas pu être enregistrée. Réessayez.";
+const SAVE_FAILURE = "Le contour de pièce n'a pas pu être enregistré. Réessayez.";
+const UPDATE_FAILURE = "La modification de la pièce n'a pas pu être enregistrée. Réessayez.";
 const REMOVE_FAILURE = "Le retrait de la pièce a échoué. Réessayez.";
 
 export type SavedRoomOutline = {
@@ -714,7 +714,7 @@ export function useRoomOutlineEditor(
   ) {
     const run = `${key}:${generation}`;
     if (!pageId || signal?.aborted || state.pending || state.batchPending || state.stale || inFlight.current === run) {
-      return { erreur: "La feuille n’est pas disponible pour une nouvelle proposition de pièce." };
+      return { erreur: "La feuille n'est pas disponible pour une nouvelle proposition de pièce." };
     }
     inFlight.current = run;
     update((current) => ({ ...current, draft, pending: true, error: null, statusMessage: null }));

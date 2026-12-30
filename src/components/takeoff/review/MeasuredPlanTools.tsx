@@ -56,7 +56,7 @@ export function MeasuredPlanTools({
       )
         throw Error("Ouvrez la feuille retenue sur le dernier indice.");
       if (!usablePageFrame(current))
-        throw Error("Vérifiez une échelle unique sur cette feuille avant d’exploiter ses tracés.");
+        throw Error("Vérifiez une échelle unique sur cette feuille avant d'exploiter ses tracés.");
       return current;
     },
     [initial.id, jobId],

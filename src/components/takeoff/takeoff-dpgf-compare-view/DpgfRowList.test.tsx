@@ -36,7 +36,7 @@ describe("DpgfRowList", () => {
     const atRisk = screen.getAllByRole("row").filter((line) => within(line).queryByText("Critique") !== null);
     expect(atRisk.map((line) => within(line).getByRole("button").textContent)).toEqual(["Ligne fictive 4", "Ligne fictive 11", "Ligne fictive 17"]);
     const eleventh = atRisk[1];
-    expect(eleventh).toHaveTextContent(/Critique\s*· 91\/100/);
+    expect(eleventh).toHaveTextContent(/Critique\s*- 91\/100/);
     expect(within(eleventh).getByText("Lien manuel")).toBeVisible();
     expect(within(eleventh).getByText("Écart de quantité fictif sur la ligne 11")).toBeVisible();
     expect(within(atRisk[0]).getByText("Auto")).toBeVisible();

@@ -17,7 +17,7 @@ armyTest("HUB-VUES accepte le repérage sans pointer de cote et le retrouve à l
   const ui = { app, screen, browser, army };
   requireLocalPlansBackend();
   const estimate = await createEstimateViaWizard(ui, { projectName: army.runPrefix + "-vues", title: "Atelier fictif" }, army);
-  const set = await createPlanSet(ui, army, estimate, "Vues de l’atelier");
+  const set = await createPlanSet(ui, army, estimate, "Vues de l'atelier");
   const dir = await mkdtemp(join(tmpdir(), "army-vues-"));
   try {
     const doc = await PDFDocument.create();
@@ -47,7 +47,7 @@ armyTest("HUB-VUES accepte le repérage sans pointer de cote et le retrouve à l
   await type.selectOption({ value: "mixte" });
   await dialog.getByRole("button", "Valider", { exact: true }).click();
   await dialog.getByRole("button", "Vues", { exact: true }).click();
-  await expect(dialog.getByRole("button", /^Zone [12] · 1:25$/)).toHaveCount(2, { timeout: 45_000 });
+  await expect(dialog.getByRole("button", /^Zone [12] - 1:25$/)).toHaveCount(2, { timeout: 45_000 });
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await app.screenshot("reperage-vues-complementaires");
   await dialog.getByRole("button", "Valider le repérage", { exact: true }).click();
@@ -62,7 +62,7 @@ armyTest("HUB-VUES accepte le repérage sans pointer de cote et le retrouve à l
   await expect(preparation.getByText("Vues à préciser", { exact: true })).toHaveCount(0);
   await preparation.getByRole("button", /^Voir le plan atelier-fictif/).click();
   await dialog.getByRole("button", "Vérification", { exact: true }).click();
-  await expect(dialog.getByText("Plan entier · Repérage validé · Vues complémentaires", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Plan entier - Repérage validé - Vues complémentaires", { exact: true })).toBeVisible();
   await dialog.getByRole("button", "Liste des plans", { exact: true }).click();
   await validateTakeoffPreparation(preparation);
   await expect(preparation.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
@@ -104,7 +104,7 @@ armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage 
   await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("table")).toHaveCount(0);
   await dialog.getByRole("button", "Ajouter et continuer", { exact: true }).click();
-  await expect(dialog.getByRole("list", "Zones retenues sur cette page", { exact: true })).toContainText("Exclu · Local AEP fictif");
+  await expect(dialog.getByRole("list", "Zones retenues sur cette page", { exact: true })).toContainText("Exclu - Local AEP fictif");
   await dialog.getByRole("button", "Inclure", { exact: true }).click();
   await expect(dialog.getByRole("button", "Inclure", { exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByLabel("Nom de la zone", { exact: true })).toHaveValue("");
@@ -116,7 +116,7 @@ armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage 
   await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible();
   await dialog.getByLabel("Nom de la zone", { exact: true }).fill("Atelier fictif");
   await dialog.getByRole("button", "Retenir le périmètre", { exact: true }).click();
-  await expect(preparation.getByRole("region", "Zones délimitées sur plan", { exact: true }).getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
+  await expect(preparation.getByRole("region", "Zones délimitées sur plan", { exact: true }).getByText("Local AEP fictif - À exclure", { exact: true })).toBeVisible();
   await saveTakeoffPreparation(ui);
   await browser.reload();
   await openTakeoffPreparation(ui);
@@ -129,18 +129,18 @@ armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage 
   const contours = preparation.getByRole("region", "Zones délimitées sur plan", { exact: true }).getByRole("list");
   await expect(contours.getByRole("listitem")).toHaveCount(2);
   await expect(contours).toContainText(file.file_name);
-  await expect(contours).toContainText("Atelier fictif · À mesurer");
-  await expect(contours).toContainText("Local AEP fictif · À exclure");
+  await expect(contours).toContainText("Atelier fictif - À mesurer");
+  await expect(contours).toContainText("Local AEP fictif - À exclure");
   await preparation.getByRole("button", /Vérifier et lancer$/).click();
   await preparation.getByRole("button", /^Périmètre /).click();
-  const toggle = preparation.getByRole("button", /1 zone à mesurer · 1 exclusion/);
+  const toggle = preparation.getByRole("button", /1 zone à mesurer - 1 exclusion/);
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
   await preparation.getByRole("button", "Voir le tracé de Local AEP fictif, page 1", { exact: true }).click();
   await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
   await browser.keyboard.press("Escape");
   await expect(preparation.getByRole("button", /Vérifier et lancer$/)).toHaveAttribute("aria-current", "step");
   await openScopeFilters(preparation);
-  await expect(preparation.getByRole("region", "Zones délimitées sur plan", { exact: true }).getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
+  await expect(preparation.getByRole("region", "Zones délimitées sur plan", { exact: true }).getByText("Local AEP fictif - À exclure", { exact: true })).toBeVisible();
   await preparation.getByRole("button", "Modifier la zone Local AEP fictif", { exact: true }).click();
   await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
 });
@@ -182,13 +182,13 @@ armyTest("HUB04 the takeoff's zone opens its options on the retained plan set, w
 armyTest("HUB-DIRECT create a dossier with the optional fields and no automatic takeoff", options, async ({ app, screen, browser, army }) => {
   requireLocalPlansBackend();
   await app.open("/dashboard/affaires/new");
-  const direct = screen.getByRole("navigation", "Direct · de l’affaire au métré", { exact: true });
-  const create = screen.getByRole("button", "Créer l’affaire", { exact: true });
+  const direct = screen.getByRole("navigation", "De l'affaire au métré", { exact: true });
+  const create = screen.getByRole("button", "Créer l'affaire", { exact: true });
   await expect(create).toBeDisabled();
   await expect(direct.getByRole("button", "Préparation", { exact: true })).toBeDisabled();
   await screen.getByLabel(/Nom du projet/).fill(army.runPrefix + "-atelier-direct");
   await screen.getByLabel("Lot à chiffrer", { exact: true }).fill("08 · Plomberie");
-  const extras = screen.getByRole("button", "Client, référence et remise de l’offre", { exact: true });
+  const extras = screen.getByRole("button", "Client, référence et remise de l'offre", { exact: true });
   await extras.click();
   await browser.locator("#details-reference").fill("ATELIER-08");
   await extras.click();
@@ -212,7 +212,7 @@ armyTest("HUB-ORDRE compact plans follow levels without losing the selected scop
   await screen.getByRole("heading", set.name, { exact: true }).click();
   await uploadPlansUnderNames(ui, army, set, names);
   await app.open(`/dashboard/affaires/${estimate.projectId}?view=dossier`);
-  const direct = screen.getByRole("navigation", "Direct · de l’affaire au métré", { exact: true });
+  const direct = screen.getByRole("navigation", "De l'affaire au métré", { exact: true });
   const space = (name: string) => direct.getByRole("button", name, { exact: true });
   await expect(space("Dossier")).toHaveAttribute("aria-current", "page");
   await app.screenshot("direct-dossier");
@@ -252,7 +252,7 @@ armyTest("HUB-ORDRE compact plans follow levels without losing the selected scop
   await preparation.getByRole("status").getByRole("button", "Annuler", { exact: true }).click();
   await expect(reading(0, 1)).toHaveValue("whole");
   await reading(0, 1).selectOption({ value: "reference" });
-  await preparation.getByRole("button", "Niveau · Trier du toit au sous-sol", { exact: true }).click();
+  await preparation.getByRole("button", "Niveau - Trier du toit au sous-sol", { exact: true }).click();
   await checkOrder([2, 0, 1, 3]);
   await expect(reading(2, 1)).toHaveValue("reference");
   await space("Suivi").click();
@@ -329,7 +329,7 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await app.open(`${takeoffPath}?tab=jobs`);
   // The reading card shows that analysis and offers its review: the next-step card says the step, without a second link to it.
   const reviewHref = `${takeoffPath}/${job.jobId}/review?versionId=${estimate.versionId}`;
-  const nextStep = screen.getByRole("region", "Métré de l’affaire", { exact: true });
+  const nextStep = screen.getByRole("region", "Métré de l'affaire", { exact: true });
   await expect(nextStep.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
   await expect(screen.getByRole("status").filter({ hasText: "Vérifier le métré proposé" })).toBeAttached();
   await expect(screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true })).toHaveAttribute("href", reviewHref);

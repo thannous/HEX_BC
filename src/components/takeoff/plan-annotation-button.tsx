@@ -70,7 +70,7 @@ export function PlanAnnotationButton({ owner, tool: Tool, rail }: {
 
   return <Button type="button" size="xs" variant="ghost" aria-label={label} aria-description={hint}
     disabled={!ready} aria-hidden={!ready || undefined} style={ready ? undefined : { visibility: "hidden" }}
-    title={active ? `${label} · Espace + clic` : label} onClick={toggle}>
+    title={active ? `${label} - Espace + clic` : label} onClick={toggle}>
     <Icon className="size-4" aria-hidden /><span className="hidden lg:inline">{label}</span>
   </Button>;
 }

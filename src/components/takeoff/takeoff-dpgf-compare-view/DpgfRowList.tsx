@@ -23,7 +23,7 @@ type DpgfRowListProps = {
 };
 
 const quantity = (value: number | null, unit: string | null) =>
-  value === null ? "—" : `${formatNumber(value)} ${unit ?? ""}`.trim();
+  value === null ? "-" : `${formatNumber(value)} ${unit ?? ""}`.trim();
 
 // A change of selection only changes two lines. A new comparison supplies fresh row objects.
 const DpgfRow = memo(function DpgfRow({ row, selected, onSelectRow }: Readonly<{
@@ -51,7 +51,7 @@ const DpgfRow = memo(function DpgfRow({ row, selected, onSelectRow }: Readonly<{
       <td data-figure="">{quantity(row.dpgf_quantity, row.dpgf.unit)}</td>
       <td data-figure="">{quantity(measured, row.quantity_unit)}</td>
       <td data-figure="">
-        {row.delta_absolute === null ? "—" : `${formatNumber(row.delta_absolute)} · ${formatSignedPercent(row.delta_percent)}`}
+        {row.delta_absolute === null ? "-" : `${formatNumber(row.delta_absolute)} - ${formatSignedPercent(row.delta_percent)}`}
       </td>
       <td data-figure="">{row.proofs.length}</td>
       <td>
@@ -59,9 +59,9 @@ const DpgfRow = memo(function DpgfRow({ row, selected, onSelectRow }: Readonly<{
           <span className="review-state">
             <StateSign kind={RISK_SEVERITY_SIGN[row.risk.severity]} />
             {RISK_SEVERITY_LABELS[row.risk.severity]}
-            <span className="typo-data text-muted-foreground">· {row.risk.score}/100</span>
+            <span className="typo-data text-muted-foreground">- {row.risk.score}/100</span>
           </span>
-        ) : <span className="text-muted-foreground">—</span>}
+        ) : <span className="text-muted-foreground">-</span>}
       </td>
       <td>
         <span className="review-state">

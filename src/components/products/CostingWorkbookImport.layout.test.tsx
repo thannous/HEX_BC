@@ -36,7 +36,7 @@ const ROWS = [
   ["COUDE-32", "Coude", "Inox 304L soudé", "u", 11, "Art"],
 ];
 const TITLE = "Importer des articles depuis Excel";
-const LEAVE = "Quitter l’import ?";
+const LEAVE = "Quitter l'import ?";
 
 function report(rows: readonly number[]): CostingWorkbookImportReport {
   return {
@@ -93,15 +93,15 @@ function renderImport(dock?: Partial<React.ContextType<typeof AssistantDockConte
 
 async function preview(user: ReturnType<typeof userEvent.setup>, file = workbook()) {
   await user.upload(fileInput(), file);
-  await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
-  return within(await within(importPage()).findByRole("region", { name: "Aperçu de l’import" }));
+  await user.click(await screen.findByRole("button", { name: "Afficher l'aperçu" }));
+  return within(await within(importPage()).findByRole("region", { name: "Aperçu de l'import" }));
 }
 
 async function recapLines(user: ReturnType<typeof userEvent.setup>, label: string) {
   await user.click(screen.getByRole("button", { name: label }));
   const recap = within(await screen.findByRole("alertdialog", { name: `${label} ?` }));
-  const lines = within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent);
-  await user.click(recap.getByRole("button", { name: "Revenir à l’aperçu" }));
+  const lines = within(recap.getByRole("list", { name: "Avant l'import" })).getAllByRole("listitem").map((item) => item.textContent);
+  await user.click(recap.getByRole("button", { name: "Revenir à l'aperçu" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   return lines;
 }
@@ -177,10 +177,10 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     const table = await preview(user);
     expect(lastSent()).toEqual([ROWS[0], ROWS[1], [], ROWS[3], []]);
     const page = within(importPage());
-    expect(page.getByText("2 lignes écartées de l’import, dont 2 masquées ou filtrées dans Excel")).toBeInTheDocument();
+    expect(page.getByText("2 lignes écartées de l'import, dont 2 masquées ou filtrées dans Excel")).toBeInTheDocument();
 
     await user.click(page.getByRole("button", { name: "Voir les lignes écartées" }));
-    const excluded = () => within(page.getByRole("table", { name: "Lignes écartées de l’import" }));
+    const excluded = () => within(page.getByRole("table", { name: "Lignes écartées de l'import" }));
     expect(excluded().getAllByRole("row").slice(1).map((row) => row.textContent)).toEqual([
       "3TUBE-25TubeMasquée dans ExcelRéintégrer",
       "5COUDE-32CoudeMasquée dans ExcelRéintégrer",
@@ -190,7 +190,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     await user.click(excluded().getByRole("button", { name: "Réintégrer la ligne 3" }));
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], ROWS[2], ROWS[3], []]));
     await previewAnswered();
-    expect(page.getByText("1 ligne écartée de l’import, dont 1 masquée ou filtrée dans Excel")).toBeInTheDocument();
+    expect(page.getByText("1 ligne écartée de l'import, dont 1 masquée ou filtrée dans Excel")).toBeInTheDocument();
     expect(await recapLines(user, "Importer 3 articles en brouillon")).toContain("1 ligne écartée, dont 1 masquée ou filtrée dans Excel");
 
     // One row left out by hand, from its own line of the table.
@@ -198,7 +198,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     await user.click(within(coude).getByRole("button", { name: "Écarter cette ligne" }));
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], ROWS[2], [], []]));
     await previewAnswered();
-    expect(page.getByText("2 lignes écartées de l’import, dont 1 masquée ou filtrée dans Excel")).toBeInTheDocument();
+    expect(page.getByText("2 lignes écartées de l'import, dont 1 masquée ou filtrée dans Excel")).toBeInTheDocument();
     expect(excluded().getAllByRole("row").slice(1).map((row) => row.textContent)).toEqual([
       "4COUDE-25CoudeRéintégrer",
       "5COUDE-32CoudeMasquée dans ExcelRéintégrer",
@@ -215,7 +215,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     // All of them back at once, as before.
     await user.click(page.getByRole("button", { name: "Tout réintégrer" }));
     await waitFor(() => expect(lastSent()).toEqual(ROWS));
-    expect(page.queryByText(/écartées? de l’import/)).not.toBeInTheDocument();
+    expect(page.queryByText(/écartées? de l'import/)).not.toBeInTheDocument();
   });
 
   it("asks before an in-app link drops the office's own work, never for what the file did itself (4)", async () => {
@@ -239,7 +239,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     await user.click(question.getByRole("button", { name: "Rester" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(followed).toEqual([true, false]);
-    expect(within(importPage()).getByText("3 lignes écartées de l’import, dont 2 masquées ou filtrées dans Excel")).toBeInTheDocument();
+    expect(within(importPage()).getByText("3 lignes écartées de l'import, dont 2 masquées ou filtrées dans Excel")).toBeInTheDocument();
 
     await user.click(link);
     await user.click(within(await screen.findByRole("alertdialog", { name: LEAVE })).getByRole("button", { name: "Quitter" }));
@@ -275,8 +275,8 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], [], [], []]));
     await previewAnswered();
 
-    await user.click(within(importPage()).getByRole("button", { name: "Plus · Autres actions sur le classeur" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Écarter des lignes avec l’IA" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Plus - Autres actions sur le classeur" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Écarter des lignes avec l'IA" }));
     expect(openWorkbook).toHaveBeenCalledTimes(1);
 
     // The shell keeps the page mounted while the office is elsewhere: leaving loses nothing.

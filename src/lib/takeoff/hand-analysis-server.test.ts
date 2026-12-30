@@ -111,6 +111,15 @@ beforeEach(async () => {
 const commands = () => calls.filter(({ name }) => name === "open_takeoff_hand_analysis");
 
 describe("openHandAnalysis", () => {
+  it("refuses a concurrent change of scope on identical pages before issuing the manual command", async () => {
+    await expect(openHandAnalysis(PROJECT, request({ preparation_revision: 3 }))).rejects.toMatchObject({
+      status: 409, code: "TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED",
+    });
+    expect(commands()).toHaveLength(0);
+    await openHandAnalysis(PROJECT, request({ preparation_revision: 4 }));
+    expect(commands()).toHaveLength(1);
+  });
+
   it("keeps a confirmed page correction when projecting a contour into hand analysis", async () => {
     files[0] = row(FILE, "Synoptique.pdf");
     const source = { ...toPreparationPlanSource(files[0]!), content_hash: sha256Hex(bytes), confirmed: true,
@@ -260,6 +269,29 @@ describe("openHandAnalysis", () => {
     await expect(openHandAnalysis(PROJECT, request({ pages: [2, 5] }))).rejects.toMatchObject({ status: 409,
       code: "TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED" });
     expect(commands()).toHaveLength(0);
+  });
+
+  it("only replays a revision-bound gesture for the same sealed preparation", async () => {
+    replay = { id: INTENT, intent: "hand_measure", manifest: { preparation: { revision: 4 },
+      plans: [{ plan_file_id: FILE, logical_id: PIECE, pages: [] }] } };
+    await expect(openHandAnalysis(PROJECT, request({ preparation_revision: 4 }))).resolves.toMatchObject({ job_id: JOB, replayed: true });
+    await expect(openHandAnalysis(PROJECT, request({ preparation_revision: 5 }))).rejects.toMatchObject({
+      status: 409, code: "TAKEOFF_HAND_ANALYSIS_INTENT_REUSED",
+    });
+    expect(commands()).toHaveLength(0);
+  });
+
+  it("checks a concurrent winner for a revision-bound gesture", async () => {
+    answer = { data: [{ job_id: JOB, request_id: INTENT, plan_logical_id: PIECE, answer_count: 5, replayed: true }], error: null };
+    vi.mocked(readPlanCopyBytes).mockImplementationOnce(async () => {
+      replay = { id: INTENT, intent: "hand_measure", manifest: { preparation: { revision: 3 },
+        plans: [{ plan_file_id: FILE, logical_id: PIECE, pages: [] }] } };
+      return bytes;
+    });
+    await expect(openHandAnalysis(PROJECT, request({ preparation_revision: 4 }))).rejects.toMatchObject({
+      status: 409, code: "TAKEOFF_HAND_ANALYSIS_INTENT_REUSED",
+    });
+    expect(commands()).toHaveLength(1);
   });
 
   it("answers a retry of the same gesture with the analysis it opened, whatever the screen's rule says now", async () => {

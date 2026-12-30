@@ -20,6 +20,7 @@ import {
 //   drawing of the page (2.8 s a group on the heaviest development page);
 // - a raster above maxEmbeddedImagePixels stops the drawing, and what is
 //   painted after it (texts, strokes) is lost (TI-715);
+// - a window over the page's edge shows what the file draws past it (a title block cropped off the sheet);
 // - no canvas module, a JPEG over budget, a child past its deadline or bytes
 //   that are not a PDF throw (or hang) instead of returning the reason.
 // TI-704 latency (the page under 15 s):
@@ -107,6 +108,31 @@ describe("images of the v2 group questions (group-evidence-render-server.ts)", (
     expect(result.render_ms.groups[0]).not.toBeNull();
   });
 
+  it("shows nothing of what the sheet was cropped of, and all of what it kept", SPAWN, async () => {
+    const doc = await PDFDocument.load(await plan()), page = doc.getPage(0);
+    // The sheet keeps y 100 to 700 and x 100 to 1000 of the drawing; a name stands past each of its edges.
+    page.setCropBox(100, 141.89, 900, 600);
+    for (const [x, y] of [[560, 80], [560, 720], [25, 400], [1010, 400]]) page.drawText("CLIENT", { x, y: 841.89 - y, size: 20 });
+    const cropped = await doc.save(), views = [["top", 420, -40], ["bottom", 420, 560], ["left", -80, 220], ["right", 820, 220]] as const;
+    const { issue, groups } = await renderGroupEvidence(cropped, { page: 1, legends: [], groups: views.map(([alias, x0, y0]) => ({ alias, detail: { x0, y0, x1: x0 + 160, y1: y0 + 160 },
+      context: { x0: x0 - 320, y0: y0 - 320, x1: x0 + 480, y1: y0 + 480 }, paths: [], points: { drawn: 0, total: 0 } })) });
+    expect(issue).toBeNull();
+    // Black, faded in C; never the frame of A drawn there, whose magenta has no green.
+    const ink = (r: number, g: number, b: number) => Math.max(r, g, b) < 215 && g > Math.min(r, b) - 20;
+    for (const [index, [alias, x0, y0]] of views.entries()) {
+      const { share } = await pixels(groups[index]!.data);
+      // A and C: their window, and the scale it is drawn at. A panel is a little wider than its window, centred on it.
+      for (const [row, from, side] of [[0, { x: x0, y: y0 }, GROUP_EVIDENCE_IMAGES.detailPt], [P, { x: x0 - 320, y: y0 - 320 }, GROUP_EVIDENCE_IMAGES.contextPt]] as const) {
+        const scale = (P - C) / side, left = from.x + (side - P / scale) / 2;
+        const at = (x: number, y: number) => ({ x: Math.min(P - 4, Math.max(4, Math.round((x - left) * scale))), y: row + Math.min(P - 4, Math.max(C + 2, Math.round(C + (y - from.y) * scale))) });
+        const past = { top: [at(-1e4, -1e4), at(1e4, -2)], bottom: [at(-1e4, 602), at(1e4, 1e4)], left: [at(-1e4, -1e4), at(-2, 1e4)], right: [at(902, -1e4), at(1e4, 1e4)] }[alias];
+        expect([alias, row, share({ x0: past[0].x, y0: past[0].y, x1: past[1].x, y1: past[1].y }, ink)]).toEqual([alias, row, 0]);
+      }
+      // C of each view holds the pipe, at y 300 of the sheet.
+      expect(share({ x0: 4, y0: P + C + 2, x1: P - 4, y1: 2 * P - 4 }, (red, green, blue) => red > 215 && Math.max(green, blue) < 240)).toBeGreaterThan(0.0005);
+    }
+  });
+
   it("analyses a heavy page once: each window drawn costs a fraction of the page", SPAWN, async () => {
     // 150 000 strokes over the whole page; six groups asked.
     const doc = await PDFDocument.create();
@@ -142,6 +168,57 @@ describe("images of the v2 group questions (group-evidence-render-server.ts)", (
     // The last stroke is at page y=400 in panel A, independent of the many strokes outside this window.
     const y = Math.round(C + (400 - groups[0].detail.y0) * (P - C) / GROUP_EVIDENCE_IMAGES.detailPt);
     expect(sheet.share({ x0: 20, y0: y - 4, x1: P - 20, y1: y + 4 }, red)).toBeGreaterThan(0.3);
+  });
+
+  it("draws a file that saves its state and sets its pen again before every stroke, as CAD does, in the memory of a small process", SPAWN, async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage([1190.55, 841.89]);
+    const strokes = Array.from({ length: 60_000 }, (_, i) => {
+      const x = (7 * i) % 1190, y = (13 * i) % 180;
+      return `q 1 J 1 j 10 M [3 2] 0 d 0.5 w 0 0 1 RG ${x} ${y} m ${x + 3} ${y} l S Q`;
+    });
+    strokes.push("1 0 0 RG 2 w 300 441.89 m 900 441.89 l S");
+    page.node.set(PDFName.of("Contents"), doc.context.register(doc.context.flateStream(strokes.join("\n"))));
+    const { groups } = evidencePlan(), result = await renderGroupEvidence(await doc.save(), { page: 1, legends: [], groups }, { maxHeapMb: 60 });
+    expect(result.issue).toBeNull();
+    const y = Math.round(C + (400 - groups[0].detail.y0) * (P - C) / GROUP_EVIDENCE_IMAGES.detailPt);
+    expect((await pixels(result.groups[0]!.data)).share({ x0: 20, y0: y - 4, x1: P - 20, y1: y + 4 }, red)).toBeGreaterThan(0.3);
+  });
+
+  it("leaves nothing out of a window that the page draws there, whatever moves, widens, cuts or hides it", SPAWN, async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage([1190.55, 841.89]);
+    const form = (content: string, extra: Record<string, unknown> = {}) => doc.context.register(doc.context.stream(content, { Type: "XObject", Subtype: "Form", BBox: [0, 0, 200, 200], ...extra } as never));
+    page.node.setXObject(PDFName.of("Moved"), form("1 0 0 RG 8 w 0 20 m 60 20 l S", { Matrix: [1, 0, 0, 1, 300, 400] }));
+    const mask = form("1 g 0 0 90 200 re f", { Group: { S: "Transparency", CS: "DeviceGray" } });
+    page.node.setExtGState(PDFName.of("Wide"), doc.context.obj({ LW: 60 }));
+    page.node.setExtGState(PDFName.of("Hidden"), doc.context.obj({ SMask: { S: "Luminosity", G: mask } }));
+    page.node.set(PDFName.of("Contents"), doc.context.register(doc.context.stream([
+      // In a form of its own origin, then under a scale, then so wide that its axis is out of the window, then cut by a clip and by a mask.
+      "/Moved Do", "q 4 0 0 4 0 0 cm 0 1 0 RG 2 w 75 90 m 90 90 l S Q", "q 0 0 1 RG /Wide gs 300 320 m 360 320 l S Q",
+      "q 370 400 20 60 re W n 1 0 1 RG 60 w 300 430 m 440 430 l S Q", "q 1 0 0 1 300 200 cm /Hidden gs 0 g 0 0 160 100 re f Q",
+    ].join("\n"))));
+    const at = (x0: number, y0: number) => ({ alias: "g", detail: { x0, y0, x1: x0 + 160, y1: y0 + 160 }, context: { x0: x0 - 320, y0: y0 - 320, x1: x0 + 480, y1: y0 + 480 }, paths: [], points: { drawn: 0, total: 0 } });
+    // The window from x 300, y 350 to 510 of the sheet (491.89 to 331.89 of the file), then the one below it.
+    const { issue, groups } = await renderGroupEvidence(await doc.save(), { page: 1, legends: [], groups: [at(300, 350), at(300, 520)] });
+    expect(issue).toBeNull();
+    const [first, second] = await Promise.all(groups.map((image) => pixels(image!.data))), scale = (P - C) / 160;
+    const spot = (sheet: typeof first, x: number, y: number, top: number, color: (r: number, g: number, b: number) => boolean) => {
+      const px = Math.round((x - 300) * scale + (P - 160 * scale) / 2), py = Math.round(C + (841.89 - y - top) * scale);
+      return sheet.share({ x0: px - 3, y0: py - 3, x1: px + 3, y1: py + 3 }, color) > 0.9;
+    };
+    const green = (r: number, g: number, b: number) => g > 180 && r < 90 && b < 90, blue = (r: number, g: number, b: number) => b > 180 && r < 90 && g < 90, white = (r: number, g: number, b: number) => Math.min(r, g, b) > 230;
+    expect({ moved: spot(first, 330, 420, 350, red), scaled: spot(first, 330, 360, 350, green), wide: spot(first, 330, 345, 350, blue), clipped: spot(first, 380, 430, 350, (r, g, b) => r > 180 && b > 180 && g < 90),
+      beside: spot(first, 420, 430, 350, white), shown: spot(second, 340, 250, 520, dark), hidden: spot(second, 430, 250, 520, white) })
+      .toEqual({ moved: true, scaled: true, wide: true, clipped: true, beside: true, shown: true, hidden: true });
+  });
+
+  it("draws the close view as large as the group asks, and says its size", SPAWN, async () => {
+    const [near] = evidencePlan().groups, close = { ...near, detail: { x0: 560, y0: 360, x1: 640, y1: 440 }, context: { x0: 400, y0: 200, x1: 800, y1: 600 } };
+    const { issue, groups } = await renderGroupEvidence(await plan(), { page: 1, legends: [], groups: [close] });
+    expect(issue).toBeNull();
+    const { share } = await pixels(groups[0]!.data), scale = (P - C) / 80, y = C + 40 * scale;
+    // The pipe is 2 pt wide: 12 pixels at this size, 6 at the usual one.
+    expect(share({ x0: 20, y0: Math.round(y - 5), x1: P - 20, y1: Math.round(y + 5) }, red)).toBeGreaterThan(0.95);
+    expect(share({ x0: P + 20, y0: Math.round(y - 5), x1: 2 * P - 20, y1: Math.round(y + 5) }, red)).toBeGreaterThan(0.95);
   });
 
   it("starts the page's analysis before its plan: ready once the child has the PDF, drawn later, or cancelled unused", SPAWN, async () => {

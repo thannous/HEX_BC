@@ -54,7 +54,7 @@ export function sameDecisionValues(left: DecisionValues, right: DecisionValues) 
 export function describeDecisionPrefill(row: TakeoffDpgfComparisonRow): string {
   if (row.applied_decision) {
     const reason = row.applied_decision.reason?.trim();
-    return `Décision appliquée : ${DECISION_LABELS[row.applied_decision.decision]}${reason ? ` — « ${reason} »` : ""}`;
+    return `Décision appliquée : ${DECISION_LABELS[row.applied_decision.decision]}${reason ? ` - « ${reason} »` : ""}`;
   }
   return row.suggested_decision
     ? `Aucune décision appliquée, choix proposé : ${DECISION_LABELS[row.suggested_decision]}`
@@ -86,7 +86,7 @@ export function getDecisionImpactText(
 /** TI-696: the review's note when a length's rounding moves the quantity retained, else an empty text. */
 export function retainedRoundingNote(row: TakeoffDpgfComparisonRow) {
   const before = dpgfRowUnroundedQuantity(row);
-  return before === null ? "" : `Longueur arrondie une fois à l’unité supérieure (${formatNumber(before, 4)} avant arrondi).`;
+  return before === null ? "" : `Longueur arrondie une fois à l'unité supérieure (${formatNumber(before, 4)} avant arrondi).`;
 }
 
 /**

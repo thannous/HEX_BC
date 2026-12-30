@@ -180,11 +180,19 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     const cleanMobile = await app.screenshot("profile-clean-mobile");
     await browser.setViewport({ width: 1280, height: 900 });
 
-    const fields = { full_name: `${prefix} Responsable`, job_title: "Chargé d’affaires QA", phone: "0601020304", work_email: "profile@example.test" };
+    const fields = { full_name: `${prefix} Responsable`, job_title: "Chargé d'affaires QA", phone: "0601020304", work_email: "profile@example.test" };
     await screen.getByRole("textbox", "Nom complet", { exact: false }).fill(fields.full_name);
     await screen.getByRole("textbox", "Fonction", { exact: true }).fill(fields.job_title);
     await screen.getByRole("textbox", "Téléphone", { exact: true }).fill(fields.phone);
     await screen.getByRole("textbox", "E-mail professionnel", { exact: true }).fill(fields.work_email);
+    // The export block lives outside the profile form. Keep this edit while narrowing the library.
+    await screen.getByRole("button", "Métier", { exact: true }).tap();
+    await screen.getByRole("button", "Personnaliser Bibliothèque métier", { exact: true }).tap();
+    await screen.getByRole("checkbox", "Tarifs fournisseurs", { exact: true }).tap();
+    await screen.getByRole("button", "Confirmer", { exact: true }).tap();
+    await expect(screen.getByText("2 rubriques", { exact: true })).toBeVisible();
+    await screen.getByRole("button", "Réduire le bloc d’export", { exact: true }).tap();
+    await expect(screen.getByRole("textbox", "Nom complet", { exact: false })).toHaveValue(fields.full_name);
     await screen.getByText("Aperçu sur les bons de commande", { exact: true }).click();
     const preview = screen.getByRole("region", "Aperçu sur les bons de commande", { exact: true });
     for (const value of Object.values(fields)) await expect(preview.getByText(value, { exact: true })).toBeVisible();
@@ -209,7 +217,7 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     expect(storedProfile.data).toMatchObject(fields);
     await expect(screen.getByRole("link", "Gérer les membres", { exact: true })).toHaveAttribute("href", "/dashboard/memberships");
 
-    for (const [label, title] of [["À quoi servent mes informations ?", "Votre profil sur les documents"], ["À propos du forfait ChatGPT", "Forfait ChatGPT dans MergeOne"], ["À propos du modèle ChatGPT", "Modèle ChatGPT"], ["À propos de l’effort de raisonnement", "Effort de raisonnement"]]) {
+    for (const [label, title] of [["À quoi servent mes informations ?", "Votre profil sur les documents"], ["À propos du forfait ChatGPT", "Forfait ChatGPT dans MergeOne"], ["À propos du modèle ChatGPT", "Modèle ChatGPT"], ["À propos de l'effort de raisonnement", "Effort de raisonnement"]]) {
       const help = screen.getByRole("button", label, { exact: true });
       await help.focus();
       await help.press("Enter");
@@ -237,7 +245,7 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     await expect(model).toHaveValue("gpt-6.1-terra");
     await expect(effort).toHaveValue("medium");
     await model.selectOption({ value: "army-basic-model" });
-    await expect(screen.getByText("Modèle enregistré. L’effort est revenu sur Automatique car le niveau précédent n’est pas proposé pour ce modèle.", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Modèle enregistré. L'effort est revenu sur Automatique car le niveau précédent n'est pas proposé pour ce modèle.", { exact: true })).toBeVisible();
     await expect(effort).toHaveValue("auto");
     await model.selectOption({ value: "gpt-6.1-terra" });
     await expect(model).toBeEnabled();
@@ -255,7 +263,7 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     await manage();
     await setMode("models-error");
     await screen.getByRole("button", "Actualiser les modèles", { exact: true }).tap();
-    const modelsError = screen.getByRole("alert").getByText("ChatGPT n’a pas terminé la demande. Vérifiez la connexion dans Mon profil.", { exact: true });
+    const modelsError = screen.getByRole("alert").getByText("ChatGPT n'a pas terminé la demande. Vérifiez la connexion dans Mon profil.", { exact: true });
     await expect(modelsError).toBeVisible();
     await expect(model).toHaveValue("gpt-6.1-terra");
     await expect(effort).toHaveValue("max");
@@ -283,7 +291,7 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     expect(declined).toBe(2);
     const desktop = await app.screenshot("profile-desktop-controls");
     await browser.setViewport({ width: 390, height: 844 });
-    const help = screen.getByRole("button", "À propos de l’effort de raisonnement", { exact: true });
+    const help = screen.getByRole("button", "À propos de l'effort de raisonnement", { exact: true });
     await help.tap();
     await expect(screen.getByRole("button", "Fermer : Effort de raisonnement", { exact: true })).toBeVisible();
     const layout = await browser.evaluate(() => {
@@ -302,12 +310,12 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     await screen.getByRole("heading", "Mon profil", { exact: true }).click();
     await expect(help).toHaveAttribute("aria-expanded", "false");
     await screen.getByRole("button", "À propos du classement IA", { exact: true }).tap();
-    await expect(screen.getByText("Cet accès API est distinct du forfait ChatGPT. Il est configuré sur le serveur et consomme son propre budget API. Connecter votre forfait ne l’active pas.", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Cet accès API est distinct du forfait ChatGPT. Il est configuré sur le serveur et consomme son propre budget API. Connecter votre forfait ne l'active pas.", { exact: true })).toBeVisible();
     await screen.getByRole("button", "Fermer : Classement et priorités IA", { exact: true }).tap();
     await expect(screen.getByText("Désactivé", { exact: true })).toBeVisible();
     await setMode("revocation-error");
     await screen.getByRole("button", "Déconnecter ChatGPT", { exact: true }).tap();
-    await expect(screen.getByText("Connexion supprimée de ce Mac. La révocation distante n’a pas pu être confirmée : déconnectez aussi MergeOne dans les paramètres de sécurité ChatGPT.", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Connexion supprimée de ce Mac. La révocation distante n'a pas pu être confirmée : déconnectez aussi MergeOne dans les paramètres de sécurité ChatGPT.", { exact: true })).toBeVisible();
     await expect(screen.getByRole("button", "Continue with ChatGPT", { exact: true })).toBeVisible();
     const stored = JSON.parse(await readFile(storePath, "utf8"));
     expect(stored.selectedId).toBeNull();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classOfLayerName, mentionsNetwork, networkOfHead, networkOfLegendText, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
+import { classOfLayerName, layerHoldsNoPipe, mentionsNetwork, networkOfHead, networkOfLegendText, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // A pipe's label naming its network in full (vocabulary.ts networkOfLabelName). What could go wrong, written before the tests:
 // - only the start of the label is read: a second network, a sleeve, a core drilling or a pipe to remove becomes a pipe of
@@ -126,5 +126,49 @@ describe("the class of a layer, by the words left in its name (relecture 1699)",
     const names = ["EAUX USEES ET PLUVIALES", "EAU FROIDE ET CHAUDE", "EAU CHAUDE SANITAIRE BOUCLAGE", "EAU CHAUDE RETOUR", "EAUX USEES REFOULEMENT", "EAUX USEES GRAISSES",
       "CARTOUCHE EAU FROIDE", "CADRE EAU FROIDE", "EAU FROIDE TXT", "EAUX USEES A DEMOLIR"];
     expect(names.filter((name) => classOfLayerName(name) !== null)).toEqual([]);
+  });
+});
+
+// « Neuf » is new work, and « air neuf » a duct's; « reprise », « rejet », « extrait » and « soufflage » are said of the air and
+// of pipes. What could go wrong: new heating pipes measured as ducts, which nobody is asked about; or a true duct lost.
+describe("the words of a layer that mean an air duct or new work", () => {
+  const classes = (names: readonly string[]) => names.map(classOfLayerName);
+  it("reads « neuf » after a trade or a network as new work", () => {
+    expect(classes(["CVC_NEUF", "CVC NEUVE", "CVC_A NEUF", "CVC_TUYAUTERIE_NEUF", "CVC_RESEAU NEUF", "PLB_NEUF", "AIR COMPRIME NEUF", "PLB_GAINE TECHNIQUE_NEUF"])).toEqual(Array(8).fill(null));
+    expect(classes(["CVC_CHAUFFAGE_NEUF", "CVC_CH_NEUF", "CVC_CHAUFFAGE NEUF DEPART", "CVC_CONDENSATS_NEUF", "VENTILATION PRIMAIRE NEUF", "CVC_EF_NEUF"])).toEqual(["HW", "HW", "HW-S", "COND", "VP", "EF"]);
+    // Its « à » is no « aller ».
+    expect(classes(["CVC_CHF_A NEUF", "CVC_EC_à neuf", "CVC_EC_A_NEUF"])).toEqual(["HW", "HW", "HW-S"]);
+  });
+  it("still reads it as fresh air after « air », or beside a duct", () => {
+    expect(classes(["CVC_AIR NEUF", "AIR_NEUF", "CVC_AN", "CVC_AN_NEUF", "CVC_GAINE_NEUF", "PRISE AIR NEUF"])).toEqual(Array(6).fill("AN"));
+    // A duct named by its use may be new.
+    expect(classes(["CVC_SOUFFLAGE_NEUF", "CVC_REPRISE_NEUF", "CVC_VMC_NEUF"])).toEqual(["AS", "AR", "VMC"]);
+  });
+  it("leaves to the member the words of air beside pipes that no duct bears out", () => {
+    expect(classes(["CVC_CHAUFFAGE_REPRISE", "CVC_CH_REJET", "CVC_CHF_SOUFFLAGE", "CVC_CHAUFFAGE_EXTRAIT", "CVC_CH_AR", "CVC_EAU GLACEE_REPRISE", "CVC_PLB_REPRISE", "CONDENSATS VMC",
+      "CVC_CUIVRE_REPRISE", "CVC_RADIATEURS_REPRISE", "CVC_PLANCHER CHAUFFANT_REPRISE", "CVC_MULTICOUCHE_REJET"])).toEqual(Array(12).fill(null));
+    expect(classes(["CVC_AIR REPRIS", "CVC_CTA_REJET", "CVC_EXTRAIT", "CVC_CTA_SOUFFLAGE", "CVC_AS", "CHAUF_VENT_SOUFFLAGE", "CVC_GAINE_REPRISE"])).toEqual(["AR", "AREJ", "AEX", "AS", "AS", "AS", "AR"]);
+    expect(classes(["CHF_REPRISE", "PLB_REPRISE EF", "PLB_REJET EU", "CVC_CH_RETOUR"])).toEqual(["HW", "EF", "EU", "HW-R"]);
+  });
+});
+
+// A layer whose name alone says it holds no pipe is not asked of a paid reader. What could go wrong: a pipe's layer is taken
+// for a wall's or a duct's because of one word, and its pipe is never proposed. When in doubt, the layer is asked.
+describe("the layers that hold no pipe by their name alone", () => {
+  const none = (names: readonly string[]) => names.filter((name) => !layerHoldsNoPipe(name));
+  it("are the title, the building, the structure, the electricity and the air ducts, in French and in English", () => {
+    expect(none(["BET_CARTOUCHE", "Logo client", "A-ANNO-TTLB", "TITRE", "A-DOOR", "plan-archi$0$A-GLAZ", "Portes et fenêtres", "MEUBLES", "A-FURN", "A-WALL", "fond|VOILES BA",
+      "Retouches archi", "COTES", "S-PORTEES", "Escalier", "A-FLOR-HRAL", "S-BEAM", "ELEC_CFO", "Luminaires", "E-LITE", "CLIM-Soufflage", "CLIM_REPRISE", "Gaines", "M-DUCT",
+      "CVC-CTA", "CVC_CAISSON VMC", "CVC-GAINE"])).toEqual([]);
+  });
+  it("are never one that can hold a pipe", () => {
+    expect(["0", "Calque1", "PLB-EM", "RESEAUX", "PLOMBERIE", "CVC", "CHAUFFAGE", "DEPART", "RETOUR", "L5", "REPRISE", "PLANCHER", "TOITURE", "Appareils", "AXES", "XREF", "FOND",
+      "EP - Gaine technique", "Gaine technique", "EU sous escalier", "ELEC-GAZ", "PLB_PORTE_TUYAUX", "CTA-DEPART", "CIRCUIT CTA", "CLIM_RETOUR_REPRISE", "Canalisations portées", "ECS$0$CONDENSATS CLIM",
+      // New work, or a plumber's « reprise », « rejet » and « gaine », are no air duct.
+      "PLB_NEUF", "PLB_PROJET_NEUF", "VRD_NEUF", "CLIM_NEUF", "PLB_REPRISE", "VRD_REJET", "PLB-GAINE", "Gaine palière", "Gaine montante", "Fourreaux gaines",
+      "CVC_NEUF", "CVC_CH_REPRISE", "CVC_TUYAUTERIE_REPRISE", "CVC_PLB_REPRISE", "CONDENSATS VMC", "CVC_RADIATEURS_REPRISE",
+      // A post, a wall or a grid beside a word of pipes, in French and in English.
+      "Poteau incendie", "SSI SPRINKLAGE", "EVAC_VOILE", "VIDANGE_MEUBLE", "Mur chauffant", "Plancher chauffant trame", "UNDERFLOOR HEATING GRID", "PIPEWORK_GRID", "DRAINAGE_FRAME", "COLD WATER WALL", "SVP_DUCT"]
+      .filter(layerHoldsNoPipe)).toEqual([]);
   });
 });

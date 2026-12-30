@@ -388,11 +388,11 @@ describe("POST /api/portal/[token]/accept", () => {
     expect(mockResendSend).toHaveBeenCalledTimes(1);
     const sent = mockResendSend.mock.calls[0]![0];
     expect(sent.to).toBe("recette@test.invalid");
-    expect(sent.subject.startsWith(`[TEST → ${PENDING_TOKEN.email}] Confirmation – devis `)).toBe(true);
+    expect(sent.subject.startsWith(`[TEST → ${PENDING_TOKEN.email}] Devis accepté pour le projet `)).toBe(true);
     expect(mockEmailInsert).toHaveBeenCalledWith(
       expect.objectContaining({ type: "acceptance_confirmation", recipient: PENDING_TOKEN.email, status: "sent" })
     );
-    expect(mockEmailInsert.mock.calls[0]![0].subject.startsWith("Confirmation – devis ")).toBe(true);
+    expect(mockEmailInsert.mock.calls[0]![0].subject.startsWith("Devis accepté pour le projet ")).toBe(true);
   });
 
   it("sends no confirmation when redirecting has no mailbox, and still accepts the offer", async () => {

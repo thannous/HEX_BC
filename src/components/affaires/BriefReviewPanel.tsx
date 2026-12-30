@@ -40,8 +40,8 @@ function reviewSection(block?: string | null): ReviewTab | null {
 }
 
 export const BRIEF_REVIEW_LABELS: Record<AffaireIntakeBriefBlockKey, string> = {
-  summary: "Précision de l’équipe",
-  project_object: "Objet de l’étude",
+  summary: "Précision de l'équipe",
+  project_object: "Objet de l'étude",
   scope: "Périmètre",
   lots: "Lots concernés",
   received_pieces: "Pièces reçues",
@@ -182,7 +182,7 @@ export function BriefReviewPanel({
 
   function editButton(section: Exclude<EditableSection, "instruction">, label: string) {
     return onEdit && <Button variant="ghost" size="sm" disabled={reviewPending} data-edit-section={section}
-      aria-label={`Modifier – ${label}`} onClick={() => onEdit(section)}>
+      aria-label={`Modifier - ${label}`} onClick={() => onEdit(section)}>
       <SquarePenIcon aria-hidden="true" />{section === "lots" ? "Modifier les lots" : "Modifier"}
     </Button>;
   }
@@ -233,20 +233,20 @@ export function BriefReviewPanel({
                 ? <BriefSourceAnnotation projectId={projectId} sources={sources} />
                 : <span className="sr-only">Aucune pièce associée</span>}
               {current.length > 0 && <span className="text-sm text-foreground-secondary">
-                {gapCode(text) === "missing_bpu_dqe" ? "Bordereau reçu · contenu à vérifier" : "Pièce désormais classée dans le dossier"}
+                {gapCode(text) === "missing_bpu_dqe" ? "Bordereau reçu - contenu à vérifier" : "Pièce désormais classée dans le dossier"}
                 {current.map(doc => <a key={doc.documentId} className="block text-primary underline wrap-anywhere"
                   href={buildBriefSourceHref(projectId, { sourceDocumentId: doc.documentId, sourceFileName: doc.fileName,
                     blockKey, entryIndex: index, rationale: null })}>{doc.fileName}</a>)}
               </span>}
               {point?.resolution && <p className="text-sm wrap-anywhere">
-                <strong>{point.reviewId ? "Réponse précédente" : point.status === "rejected" ? "Motif de l’écart" : "Réponse retenue"} · </strong>{point.resolution}
+                <strong>{point.reviewId ? "Réponse précédente" : point.status === "rejected" ? "Motif de l'écart" : "Réponse retenue"} - </strong>{point.resolution}
               </p>}
               {!planGap && point && (point.covered
                 ? <span className="brief-resolved-label">{point.label}</span>
                 : <Link prefetch={false} className="text-sm text-primary underline" href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: point.reviewId ?? point.id })}>
-                    {point.label} · Voir le point
+                    {point.label} - Voir le point
                   </Link>)}
-              {resolved && <span className="brief-resolved-label">Traité · plans reçus</span>}
+              {resolved && <span className="brief-resolved-label">Traité - plans reçus</span>}
               {planGap && !resolved && onResolvePlanGap && (
                 <Button variant="link" size="sm" onClick={() => onResolvePlanGap(index)}>Marquer les plans comme reçus</Button>
               )}
@@ -268,7 +268,7 @@ export function BriefReviewPanel({
           {scope.locations.map(({ label, rooms, sources }) => (
             <li key={label}>
               <MapPinIcon size={16} aria-hidden="true" />
-              <p><strong>{label}</strong>{rooms.size > 0 && " · " + [...rooms].join(", ")}</p>
+              <p><strong>{label}</strong>{rooms.size > 0 && " - " + [...rooms].join(", ")}</p>
               <BriefSourceAnnotation projectId={projectId} location sources={sources} />
             </li>
           ))}
@@ -284,7 +284,7 @@ export function BriefReviewPanel({
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold">{lotTitle}</h3>
           {editingSection !== "lots" && <>
-            <strong className="min-w-0 flex-auto wrap-anywhere text-primary">{lots.join(" · ") || "À préciser"}</strong>
+            <strong className="min-w-0 flex-auto wrap-anywhere text-primary">{lots.join(" - ") || "À préciser"}</strong>
             {lotProposal && <Button size="sm" disabled={reviewPending} onClick={lotProposal.apply}>Appliquer au brief</Button>}
             {editButton("lots", "Lots concernés")}
           </>}
@@ -379,7 +379,7 @@ export function BriefReviewPanel({
                     {group.key !== "vigilance_points" && editButton(group.key, group.label)}
                     {onToggleReview && needsReview(group) && !(lotProposal && group.key === "scope") && (
                       <Button variant={validated ? "outline" : "primary"} size="md" disabled={reviewPending || (group.key === "scope" && decisionsPending(briefDraft))} onClick={() => toggleSection(group.key)}
-                        aria-label={`${validated ? "Annuler la validation" : "Valider la rubrique"} – ${group.label}`}>
+                        aria-label={`${validated ? "Annuler la validation" : "Valider la rubrique"} - ${group.label}`}>
                         {validated ? "Annuler la validation" : "Valider la rubrique"}
                       </Button>
                     )}

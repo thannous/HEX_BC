@@ -21,5 +21,5 @@ export function useProfileKeyCeiling(kind: AiCeilingKind, enabled = true) {
     return () => { active = false; };
   }, [enabled]);
   if (!enabled || state?.status !== "saved" || state.analysisPreferences?.billingSource !== "personal_api_key") return null;
-  return { offerId: state.connection.offerId, notice: "Clé API OpenAI · Plafond de " + formatAiCeiling(aiCeiling(kind, state)) + " par demande." };
+  return { offerId: state.connection.offerId, notice: "Clé API OpenAI - Plafond de " + formatAiCeiling(aiCeiling(kind, state)) + " par demande." };
 }

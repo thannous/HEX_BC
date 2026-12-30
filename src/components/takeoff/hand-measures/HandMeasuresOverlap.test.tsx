@@ -43,7 +43,7 @@ describe("a length over a tracé already kept", () => {
     traceRun([300, 400], [600, 400]);
     const warning = await choice();
     expect(warning).toHaveTextContent("Ce tracé recouvre 5,29 m déjà retenus sur cette page.");
-    expect(within(warning).getByTestId("mesures-main-chevauchement-poste")).toHaveTextContent(`${OTHER_ITEM_LABEL} · 5,29 m en commun`);
+    expect(within(warning).getByTestId("mesures-main-chevauchement-poste")).toHaveTextContent(`${OTHER_ITEM_LABEL} - 5,29 m en commun`);
     expect(screen.getByTestId("mesures-main-chevauchement")).toBeInTheDocument();
     expect(screen.getAllByTestId("mesures-main-chevauchement-part")).toHaveLength(1);
     expect(state.commands).toEqual([]);
@@ -111,7 +111,7 @@ describe("a length over a tracé already kept", () => {
     traceRun([200, 400], [200 + 40 * MM, 400], [200, 400]);
     fireEvent.click(within(await choice()).getByRole("button", { name: "Retirer la partie commune" }));
     // The way back's first piece (15 → 0 mm) lies over the way out's (0 → 15 mm): this poste, 0,75 m at 1/50.
-    await waitFor(() => expect(screen.getByTestId("mesures-main-chevauchement-poste")).toHaveTextContent("Ce poste · 0,75 m en commun"));
+    await waitFor(() => expect(screen.getByTestId("mesures-main-chevauchement-poste")).toHaveTextContent("Ce poste - 0,75 m en commun"));
     expect(state.commands).toEqual([]);
     expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
   });
@@ -123,7 +123,7 @@ describe("a length over a tracé already kept", () => {
     await lengthTool();
     traceRun([300, 400], [600, 400]);
     const warning = await choice();
-    expect(within(warning).getByTestId("mesures-main-chevauchement-poste")).toHaveTextContent("Ce poste · 5,29 m en commun");
+    expect(within(warning).getByTestId("mesures-main-chevauchement-poste")).toHaveTextContent("Ce poste - 5,29 m en commun");
     expect(within(warning).queryByRole("group", { name: "Pourquoi le retenir quand même ?" })).not.toBeInTheDocument();
     // Nothing left once the common part is taken out: not offered.
     expect(within(warning).queryByRole("button", { name: "Retirer la partie commune" })).not.toBeInTheDocument();
@@ -208,7 +208,7 @@ describe("a surface over a surface already kept", () => {
     fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
     const warning = await choice();
     expect(warning).toHaveTextContent("Cette surface recouvre 3,11 m² déjà retenus sur cette page.");
-    expect(within(warning).getByTestId("mesures-main-chevauchement-poste")).toHaveTextContent(`${OTHER_ITEM_LABEL} · 3,11 m² en commun`);
+    expect(within(warning).getByTestId("mesures-main-chevauchement-poste")).toHaveTextContent(`${OTHER_ITEM_LABEL} - 3,11 m² en commun`);
     fireEvent.click(within(warning).getByRole("button", { name: "Retirer la partie commune" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
     const [piece] = added(state.commands[0]!);

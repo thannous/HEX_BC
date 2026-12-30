@@ -5,7 +5,7 @@ import { chatGptPreferencesSchema, chatGptReasoningEffortSchema, DEFAULT_CHATGPT
 
 // « Accès IA » (lot 1): three separate questions, never one field.
 // - Who pays: the billing source. The ChatGPT subscription, or a member's own API key.
-// - Who answers: the provider of the API key. OpenAI in this lot; Anthropic joins the same list later.
+// - Who answers: the provider of the API key. OpenAI on every request screen; a Claude key is kept and used apart (claude-api.ts).
 // - Where it runs: a protected local installation, independently of the browser’s operating system.
 // The source saved in « Mon profil » (with its model and effort) is the default of every request screen: imposed where
 // the screen uses sourcePolicy "profile", a starting choice the person may change for one request elsewhere. The
@@ -40,6 +40,8 @@ export const DEFAULT_AI_ANALYSIS_PREFERENCES: AiAnalysisPreferences = { billingS
 
 export const aiAnalysisPreferencesUpdateSchema = aiAnalysisPreferencesSchema.extend({ connectionId: z.uuid().nullable() });
 
+// "anthropic" is not in this list: the takeoff lab validates its stored settings with it, and would accept a run on a Claude
+// key that it cannot launch.
 export const AI_API_PROVIDERS = ["openai"] as const;
 export type AiApiProvider = (typeof AI_API_PROVIDERS)[number];
 export const aiApiProviderSchema = z.enum(AI_API_PROVIDERS);
@@ -122,6 +124,18 @@ export function resolveApiAnalysisPreferences(
   return { model: model.id, reasoningEffort: effort === null || (effort !== undefined && model.reasoningEfforts.includes(effort))
     ? effort : model.defaultReasoningEffort };
 }
+
+/** What a screen may know about a saved Claude key: never the key. */
+export type ClaudeKeyConnectionView = {
+  connectionId: string; version: number; suffix: string; placeLabel: string; savedAt: string; lastUsedAt: string | null;
+};
+export type ClaudeKeyAccessState =
+  | { status: "saved"; connection: ClaudeKeyConnectionView }
+  | { status: "empty"; placeLabel: string; notice?: string }
+  | { status: "unavailable"; message: string };
+
+// Its shape is checked by ApiKeySecret.parseClaude, which reports its own fixed message.
+export const claudeKeySaveRequestSchema = z.object({ key: z.string().min(1).max(1_000) }).strict();
 
 /** The answer to « Vérifier et enregistrer »: saved, or a key that may not list models and needs one explicit model test. */
 export type ApiKeySaveResult =

@@ -4,6 +4,7 @@ import { TakeoffTargetedReview } from "@/components/takeoff/review/TakeoffTarget
 import { getUserContext } from "@/lib/auth/server";
 import { resolveTakeoffReviewScope } from "@/lib/takeoff/version-access-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { offersSheetLook } from "@/lib/takeoff/sheet-look/access-server";
 import { isAffaireId } from "@/lib/affaires/affaire-route";
 
 export const metadata = { title: "Revue ciblée du métré" };
@@ -27,9 +28,13 @@ export default async function AffaireTakeoffTargetedReviewPage({ params, searchP
   if (!tenantId) notFound();
   if (!(await isTakeoffEnabled(tenantId))) notFound();
 
-  const scope = await resolveTakeoffReviewScope({ projectId, jobId, versionId });
+  const [scope, drawingCheck] = await Promise.all([
+    resolveTakeoffReviewScope({ projectId, jobId, versionId }),
+    // No answer offers no check, and the review never fails for it.
+    offersSheetLook(projectId, "check").catch(() => false),
+  ]);
   if (!scope) notFound();
 
-  return <TakeoffTargetedReview jobId={jobId} versionId={scope.versionId} canEdit={scope.canEdit} projectId={projectId}
+  return <TakeoffTargetedReview jobId={jobId} versionId={scope.versionId} canEdit={scope.canEdit} projectId={projectId} drawingCheck={drawingCheck}
     viewerKey={`${tenantId}:${profile?.id ?? ""}`} />;
 }

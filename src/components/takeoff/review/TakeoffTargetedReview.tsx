@@ -89,7 +89,7 @@ import styles from "./targeted-review.module.css";
 
 const TakeoffApplyWizard = dynamic(
   () => import("@/components/takeoff/TakeoffApplyWizard").then((module) => module.TakeoffApplyWizard),
-  { ssr: false, loading: () => <LoadingState label="Chargement des options d’application…" /> }
+  { ssr: false, loading: () => <LoadingState label="Chargement des options d'application…" /> }
 );
 // Lot 2 M2: a takeoff of the affaire without a version is sent through its own preview (destination chosen there).
 const TakeoffSendDialog = dynamic(
@@ -129,10 +129,12 @@ function canTakeFocus(element: HTMLElement) {
     && (typeof element.checkVisibility !== "function" || element.checkVisibility());
 }
 
-export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = true, viewerKey = "" }: Readonly<{
+export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = true, viewerKey = "", drawingCheck = false }: Readonly<{
   jobId: string; versionId: string | null; projectId: string; canEdit?: boolean;
   /** The member and their tenant: the activity of this analysis's request is theirs alone. */
   viewerKey?: string;
+  /** Whether « Contrôle du dessin » is offered here: the company has it, and this member may ask. */
+  drawingCheck?: boolean;
 }>) {
   const titles = useTargetedPanelTitles();
   const toast = useToast();
@@ -170,6 +172,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const [focusRevision, setFocusRevision] = useState(0);
   // A line opened on purpose (its link, a partner, a post): listed while in focus, even when the filters drop it.
   const [pinnedId, setPinnedId] = useState<string | null>(addressedLine);
+  /** The line opened from a doubt of the drawing check, which the list may not hold: it does while in focus, until it is accepted. */
+  const [openedId, setOpenedId] = useState<string | null>(null);
   // Where the line in focus was last seen in the list: its index and the line that followed it (or preceded it, last).
   const [position, setPosition] = useState<{ index: number; nextId: string | null }>({ index: 0, nextId: null });
   const [exclusion, setExclusion] = useState<{ itemId: string; reason: string; key: number; expectedEvaluation?: string | null } | null>(null);
@@ -192,8 +196,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // The note over the plan is drawn by the loading frame, then by the reading's: unfolded in the one, it is in the other.
   const notesUnfolded = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null,
-    searchParams.get("questions") !== null);
+  const questionsAsked = searchParams.get("questions");
+  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null, questionsAsked !== null);
   const setPanel = panels.set;
   // What the plan leaves to name, counted in the strip: the same reading as the panel's (questions/useReviewQuestions.tsx).
   const { data: questions, error: questionsError } = useQuestionList(jobId, job?.level === "C");
@@ -277,8 +281,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     return byItem;
   }, [items, reviewContext.context]);
   const detailScaleIds = useMemo(() => new Set(scaleWarnings.keys()), [scaleWarnings]);
-  const review = useMemo(() => targetedReviewLines(items, threshold, level, [...importantIds, ...scaleWarnings.keys()]),
-    [items, level, threshold, importantIds, scaleWarnings]);
+  const review = useMemo(() => targetedReviewLines(items, threshold, level, [...importantIds, ...scaleWarnings.keys()], openedId),
+    [items, level, threshold, importantIds, scaleWarnings, openedId]);
   const counts = useMemo(() => ({
     all: review.lines.length,
     uncertain: review.lines.filter((line) => line.tier === "uncertain").length,
@@ -319,7 +323,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // with their focus: an effect ran after they were shown and replaced a line clicked meanwhile (TI-719).
   const selectedIndex = visible.findIndex((line) => line.item.id === selectedId);
   if (job && selectedIndex >= 0) {
-    const nextId = visible[selectedIndex + 1]?.item.id ?? visible[selectedIndex - 1]?.item.id ?? null;
+    // From a doubt, a line of its sheet is next if there is one: the other doubts are there.
+    const { item: chosen } = visible[selectedIndex], beside = chosen.id === openedId && visible.find(({ item }) => item !== chosen
+      && item.source_page === chosen.source_page && item.source_file_name === chosen.source_file_name);
+    const nextId = (beside || visible[selectedIndex + 1] || visible[selectedIndex - 1])?.item.id ?? null;
     if (position.index !== selectedIndex || position.nextId !== nextId) setPosition({ index: selectedIndex, nextId });
   } else if (job && !pricingPending && !(selectedId && saving.has(selectedId))) {
     const next = (visible.some((line) => line.item.id === position.nextId) ? position.nextId : null)
@@ -360,9 +367,12 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   }, [filters, job, pricingPending, selectedId]);
   // A line opened on purpose stays listed while it is in focus, not once the focus left it.
   if (pinnedId !== null && job && selectedId !== pinnedId && !pricingPending) setPinnedId(null);
+  if (openedId !== null && selectedId !== openedId) setOpenedId(null);
   const current: TargetedLine | null = review.lines.find((line) => line.item.id === selectedId) ?? null;
   const guidance = current ? zoneOverlapGuidance(current.item) : null;
-  const acceptance = current ? acceptanceOf(current.item, level) : null;
+  // Accepted before the check, a line whose doubt is wrong is accepted again: nothing else would answer it.
+  const isDoubted = current !== null && current.item.id === openedId;
+  const acceptance = current ? acceptanceOf(isDoubted ? { ...current.item, is_verified: false } : current.item, level) : null;
   const justifiedItem = justification ? items.find((item) => item.id === justification.itemId) ?? null : null;
   const enteredItem = pendingEntry ? items.find((item) => item.id === pendingEntry.itemId) ?? null : null;
 
@@ -407,10 +417,12 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       } else {
         toast.success({ title: done, durationMs: 2000 });
         setDpgfRead((value) => value + 1);
+        // Another doubt may have been opened while this line was being saved: it keeps its own.
+        if (fields.is_verified) setOpenedId((opened) => (opened === item.id ? null : opened));
       }
       return result?.success === true;
     } catch (error) {
-      setLineErrors((previous) => ({ ...previous, [item.id]: isTakeoffApiError(error) ? error.message : "Échec de l’enregistrement ou de sa relecture. Rechargez la revue." }));
+      setLineErrors((previous) => ({ ...previous, [item.id]: isTakeoffApiError(error) ? error.message : "Échec de l'enregistrement ou de sa relecture. Rechargez la revue." }));
       setItems((previous) => previous.map((line) => line.rules_evaluated_at ? { ...line, rules_stale: true } : line));
       return false;
     } finally {
@@ -434,7 +446,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       setLineErrors({});
       setDpgfRead(value => value + 1);
       toast.success({ title: saved.reopened === 0 ? "Déclaration enregistrée"
-        : saved.reopened === 1 ? "Déclaration enregistrée · 1 ligne rouverte" : `Déclaration enregistrée · ${saved.reopened} lignes rouvertes` });
+        : saved.reopened === 1 ? "Déclaration enregistrée - 1 ligne rouverte" : `Déclaration enregistrée - ${saved.reopened} lignes rouvertes` });
     } finally {
       savingRef.current.delete(pageId);
       setSaving(new Set(savingRef.current));
@@ -442,7 +454,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   }
 
   const includeSelection = async (selection: TakeoffItemBulkSelection, candidates: readonly TakeoffJobItem[]): Promise<IncludeReviewResult> => {
-    if (readOnly || savingRef.current.size > 0) return { refused: [], error: "La revue a changé. Rechargez-la avant d’inclure ces lignes." };
+    if (readOnly || savingRef.current.size > 0) return { refused: [], error: "La revue a changé. Rechargez-la avant d'inclure ces lignes." };
     mutationRevision.current += 1;
     const candidateIds = new Set(candidates.map((item) => item.id));
     savingRef.current = candidateIds;
@@ -462,7 +474,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             else refused.push({ id: item.id, error: entry?.error ?? "La confirmation de cette ligne est indisponible. Rechargez la revue." });
           }
         } catch (error) {
-          const message = isTakeoffApiError(error) ? error.message : "L’inclusion ou sa relecture a échoué. Rechargez la revue.";
+          const message = isTakeoffApiError(error) ? error.message : "L'inclusion ou sa relecture a échoué. Rechargez la revue.";
           for (const item of candidates.slice(offset)) refused.push({ id: item.id, error: message });
           break;
         }
@@ -581,6 +593,22 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     setPinnedId(itemId);
   }
 
+  /** A doubt of the drawing check opens its line: nothing is filled in nor saved, the member decides it as any other. */
+  function openDoubtedLine(itemId: string) {
+    // Decided since the doubt was read, here or by a colleague, the line has no place in this review: the focus would fall on another one.
+    if (!targetedReviewLines(items, threshold, level, [], itemId).lines.some(({ item }) => item.id === itemId)) {
+      toast.info({ title: "Cette ligne a été décidée depuis.", description: "Si son doute reste affiché, rechargez la page." });
+      return false;
+    }
+    focusPlanItem(itemId);
+    setOpenedId(itemId);
+    // Under 64rem, its sheet gives the plan back; wider, the decision is beside it.
+    if (panels.layout === "overlay") setPanel("check", false);
+    else setPanel("poste", true);
+    requestFocusList();
+    return true;
+  }
+
   // The line the keys now act on, said once: the list says it itself while it holds the focus (its active option);
   // from anywhere else (« Décision » under 64rem), this polite status in the panel does.
   const [lineAnnouncement, setLineAnnouncement] = useState("");
@@ -684,15 +712,15 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const applyBlocker = !canEdit ? READ_ONLY_SENTENCE
     : !job ? LOADING_JOB
     : applied ? TAKEOFF_ALREADY_SENT_MESSAGE
-      : job.status !== "completed" ? "Le métré doit être terminé avant l’envoi."
+      : job.status !== "completed" ? "Le métré doit être terminé avant l'envoi."
         : saving.size > 0 ? SAVING
-          : included.length === 0 ? "Incluez au moins une ligne avant l’envoi."
+          : included.length === 0 ? "Incluez au moins une ligne avant l'envoi."
             : included.some(hasBlockingTakeoffAnomaly) ? "Désignation vide ou quantité nulle : à corriger dans la revue complète."
-            : !review.guard.passed ? `${plural(review.guard.blocked_items.length, "ligne")} à trancher avant l’envoi.`
+            : !review.guard.passed ? `${plural(review.guard.blocked_items.length, "ligne")} à trancher avant l'envoi.`
               // Lot 2 M2: no DPGF reconciliation to wait for without a version (the send's preview refuses a DPGF draft).
               : !versionId ? null
                 : dpgf.loading ? LOADING_DPGF
-                  : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l’application."
+                  : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l'application."
                     : dpgf.blocking ? "Des rapprochements DPGF restent à trancher dans la revue complète." : null;
 
   const targetedHref = (otherJobId: string, itemId: string) =>
@@ -825,7 +853,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   );
 
   const lines = (
-    <TargetedReviewLines lines={visible} selectedId={selectedId} keptId={filtered.kept} saving={saving} contextChangedIds={contextChangedIds}
+    <TargetedReviewLines lines={visible} selectedId={selectedId} keptId={filtered.kept} openedId={openedId} saving={saving} contextChangedIds={contextChangedIds}
       detailScaleIds={detailScaleIds} listRef={attachList} onListKeyDown={onListKeyDown}
       status={!job ? "job" : pricingPending ? "pricing" : visible.length > 0 ? null : counts.all === 0 ? "empty" : "filtered"}
       onChoose={(itemId) => {
@@ -842,14 +870,14 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         {keptLine ? (
           <p role="status" className="m-0 text-xs text-muted-foreground">
             {`« ${keptLine.item.designation} » est hors filtres, affichée ${
-              editingId === keptLine.item.id ? "pendant sa modification" : "tant qu’elle est ouverte"}.`}
+              editingId === keptLine.item.id ? "pendant sa modification" : "tant qu'elle est ouverte"}.`}
           </p>
         ) : null}
       </>} />
   );
 
   const decision = <>
-    <TargetedReviewDecision line={current} loaded={loaded} fromMeasure={!!answerId && !!contribution} level={level} guidance={guidance}
+    <TargetedReviewDecision line={current} loaded={loaded} fromMeasure={!!answerId && !!contribution} isDoubted={isDoubted} level={level} guidance={guidance}
       acceptance={acceptance} detailScaleWarnings={current ? scaleWarnings.get(current.item.id) : undefined}
       busy={busy} readOnly={readOnly} showSourceEvidence={versionId === null} error={current ? lineErrors[current.item.id] ?? null : null} jobId={jobId}
       draft={current && draft?.itemId === current.item.id ? draft.text : null} quantityRef={quantityRef}
@@ -904,7 +932,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             roomReportTarget={current ? (() => {
               const unit = current.item.unit ?? null;
               const disabledReason = readOnly
-                ? uiString("Lecture seule : aucune saisie n’est permise sur cette revue.")
+                ? uiString("Lecture seule : aucune saisie n'est permise sur cette revue.")
                 : !isSquareMetreUnit(unit)
                   ? uiString("Unité du poste incompatible ({unit}) : le report attend des m².").replace("{unit}", unit ?? "")
                   : null;
@@ -950,7 +978,9 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                 poste: { title: titles.poste, landmark: "complementary" } },
               startPanels: [{ panelKey: "coverage", title: titles.coverage, count: coverageCount, control: panels.control("coverage"),
                 children: coverage }],
-              questions: { open: panels.open.questions, control: panels.control("questions"), postsHref: itemListSend.itemList ? reviewHref : null } }} />
+              // Under 64rem, the first column has the height for its headings only: the check stands beside them, over the decision.
+              check: drawingCheck && !readOnly ? { title: titles.check, open: panels.open.check, atEnd: panels.layout === "overlay", control: panels.control("check"), itemList: itemListSend.itemList, openLine: openDoubtedLine } : undefined,
+              questions: { open: panels.open.questions, control: panels.control("questions"), postsHref: itemListSend.itemList ? reviewHref : null, asked: questionsAsked === null ? undefined : { aside: questionsAsked === "ecartes", sheet: searchParams.get("feuille") } } }} />
         </Suspense>
       ) : ownFrame(job ? "Pas de tracé pour ce niveau : la preuve est dans le panneau de décision." : null, true)}
 

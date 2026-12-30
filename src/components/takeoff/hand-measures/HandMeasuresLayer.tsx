@@ -254,7 +254,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const label = uiFill(tool === "pick" ? uiText("Tracer puis choisir, page {page}")
     : tool === "trace" ? uiText(hand.laid > 1 ? words.tracing.many : words.tracing.one)
     : tool === "follow" ? uiText("Suivre un trait du plan, page {page}") : tool === "fill" ? uiText("Remplir une zone, page {page}")
-      : uiText("Pose de l’échelle, page {page}"), { page: frame.page, count: hand.laid });
+      : uiText("Pose de l'échelle, page {page}"), { page: frame.page, count: hand.laid });
   const zone = tool === "fill" ? hand.fill.shown : null;
   const selected = !tool && hand.selectedId ? hand.traces.find((trace) => trace.id === hand.selectedId) ?? null : null;
   // Where the tracé's value sits: halfway along a length, at a surface's centre of area.
@@ -326,7 +326,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
           className="pointer-events-auto absolute flex -translate-x-1/2 translate-y-3 items-center gap-1 rounded-control border-2 border-primary bg-surface p-1 text-xs shadow-lg"
           style={{ left: selectedAt.x * width, top: selectedAt.y * height }}>
           <span className="whitespace-nowrap px-1 font-mono text-sm font-semibold text-foreground">
-            {selected.value && !("refused" in selected.value) ? formatPlanTraceValue(selected.value) : uiText("Sans échelle")} · {origins[selected.origin]}
+            {selected.value && !("refused" in selected.value) ? formatPlanTraceValue(selected.value) : uiText("Sans échelle")} - {origins[selected.origin]}
           </span>
           {hand.canEdit ? <Button size="xs" variant="outline" className="pointer-coarse:h-11" onClick={() => hand.askRemove(selected.id)}>Retirer</Button> : null}
           <Button size="xs" variant="ghost" className="pointer-coarse:h-11" onClick={() => hand.select(null)}>Fermer</Button>
@@ -411,7 +411,7 @@ const TraceTargets = memo(function TraceTargets({ traces, size, hitWidth, select
               "border-transparent px-1 text-transparent pointer-coarse:p-4", locked && "cursor-not-allowed", over === trace.id && "ring-2 ring-danger")}
             style={{ left: `${centre.x * 100}%`, top: `${centre.y * 100}%`, fontFamily: "var(--font-mono-family)", fontSize: "var(--font-size-2xs)",
               lineHeight: "var(--line-height-normal)", fontVariantNumeric: "tabular-nums" }}>
-            {"refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value)}{note ? ` · ${note}` : ""}
+            {"refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value)}{note ? ` - ${note}` : ""}
           </span>
         );
       })}

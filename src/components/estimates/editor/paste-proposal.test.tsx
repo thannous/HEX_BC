@@ -100,7 +100,7 @@ it("abandonne la proposition de collage ou insère les lignes confirmées sous l
   ] });
 });
 
-it.each(["interruption", "refus"])("annule avant le POST et laisse intact l’aperçu suivant après un retour de type %s", async outcome => {
+it.each(["interruption", "refus"])("annule avant le POST et laisse intact l'aperçu suivant après un retour de type %s", async outcome => {
   const version = "11111111-1111-4111-8111-111111111111";
   const token = "2026-10-28T10:00:00.000001Z";
   const unregister = registerEstimateEditorMutations(version, {

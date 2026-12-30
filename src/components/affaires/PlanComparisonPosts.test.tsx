@@ -50,8 +50,8 @@ describe("preuve du poste en cours de saisie", () => {
     expect(form.onRow).not.toHaveBeenCalled();
 
     form.display(pageTwo);
-    expect(screen.getByRole("status")).toHaveTextContent("Annexe · p. 2");
-    expect(screen.getByText(/^Preuve de la saisie/)).toHaveTextContent("Plan B · p. 1");
+    expect(screen.getByRole("status")).toHaveTextContent("Annexe - p. 2");
+    expect(screen.getByText(/^Preuve de la saisie/)).toHaveTextContent("Plan B - p. 1");
     fireEvent.submit(screen.getByRole("form"));
     expect(form.onRow).not.toHaveBeenCalled();
     expect(quantity()).toHaveValue("2,5");
@@ -79,7 +79,7 @@ describe("preuve du poste en cours de saisie", () => {
 
   it("conserve la source et la décision d’un poste historique rouvert après rechargement", () => {
     const form = setup(null, [historical]);
-    fireEvent.click(button("Modifier le poste · Vanne"));
+    fireEvent.click(button("Modifier le poste - Vanne"));
     expect(form.onProof).toHaveBeenCalledWith(original);
     form.display(structuredClone(original));
     expect(quantity()).toHaveValue("3");
@@ -89,7 +89,7 @@ describe("preuve du poste en cours de saisie", () => {
 
   it("remet en vérification un poste retenu si seul son calage est remplacé", () => {
     const form = setup(pageTwo, [historical]);
-    fireEvent.click(button("Modifier le poste · Vanne"));
+    fireEvent.click(button("Modifier le poste - Vanne"));
     form.display(original);
     const corrected = { ...original, anchors: null };
     form.display(corrected);
@@ -102,8 +102,8 @@ describe("preuve du poste en cours de saisie", () => {
 
   it("préserve une décision modifiée dans le tableau pendant l’édition de la ligne", () => {
     const form = setup(original, [historical]);
-    fireEvent.click(button("Modifier le poste · Vanne"));
-    fireEvent.change(screen.getByLabelText("Décision · Vanne"), { target: { value: "excluded" } });
+    fireEvent.click(button("Modifier le poste - Vanne"));
+    fireEvent.change(screen.getByLabelText("Décision - Vanne"), { target: { value: "excluded" } });
     const current = { ...historical, decision: "excluded" as const };
     expect(form.onRow).toHaveBeenLastCalledWith(current);
     form.display(original, [current]);

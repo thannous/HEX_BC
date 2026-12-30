@@ -63,7 +63,7 @@ const TAKEOFF_V3_UNRESOLVED_UNITS_NAMED = 5;
 
 function takeoffV3UnresolvedUnitsMessage(items: TakeoffV3UnresolvedUnit[]) {
   const advice =
-    "Corrigez l’unité dans la revue (par exemple ml, m2, u, ens ou PM) ou excluez l’item, puis appliquez à nouveau.";
+    "Corrigez l'unité dans la revue (par exemple ml, m2, u, ens ou PM) ou excluez l'item, puis appliquez à nouveau.";
   if (items.length === 0) {
     return `Une unité du métré est inconnue du devis moteur 3. ${advice}`;
   }
@@ -96,7 +96,7 @@ function parseTakeoffSourcesConflict(detail: string | null | undefined) {
 
 /** « de la page 3 de plan.pdf », with what the guard named. */
 function takeoffConflictPage(conflict: { source_file_name?: string | null; source_page?: number | null }) {
-  const page = typeof conflict.source_page === "number" ? `de la page ${conflict.source_page}` : "d’une même page";
+  const page = typeof conflict.source_page === "number" ? `de la page ${conflict.source_page}` : "d'une même page";
   return conflict.source_file_name ? `${page} de « ${conflict.source_file_name} »` : page;
 }
 
@@ -143,7 +143,7 @@ function pagesOf(pages: readonly RefusedPage[]) {
     const unknown = numbers.length - known.length;
     const named = [...(known.length > 0 ? [`${known.length > 1 ? "les pages" : "la page"} ${listOf(known.map(String))}`] : []),
       ...(unknown > 0 ? [unknown > 1 ? `${unknown} pages sans numéro` : "une page sans numéro"] : [])];
-    return `${listOf(named)} ${file ? `de « ${file} »` : "d’un plan sans nom"}`;
+    return `${listOf(named)} ${file ? `de « ${file} »` : "d'un plan sans nom"}`;
   }));
 }
 
@@ -170,8 +170,8 @@ function parseDpgfPartUnknown(detail: string | null | undefined): DpgfPartUnknow
   }
 }
 
-const DPGF_PART_UNKNOWN_DEFAULT = "Une ligne DPGF tient la mesure d’un métré appliqué avant le cumul, qui mêle plusieurs pages sans la "
-  + "part de chacune : elle ne sort pas avec une seule d’entre elles. Rien n’est appliqué. Recommandé : relancez le métré en lisant "
+const DPGF_PART_UNKNOWN_DEFAULT = "Une ligne DPGF tient la mesure d'un métré appliqué avant le cumul, qui mêle plusieurs pages sans la "
+  + "part de chacune : elle ne sort pas avec une seule d'entre elles. Rien n'est appliqué. Recommandé : relancez le métré en lisant "
   + "aussi ses autres pages, puis remplacez ces pages ensemble : la mesure précédente sort alors entière. Sinon, gardez les deux "
   + "mesures de la page : la page comptera deux fois au devis, à corriger à la main.";
 
@@ -200,14 +200,14 @@ function dpgfPartUnknownMessage(parsed: DpgfPartUnknown | null) {
   const counted = several ? "ces pages compteront" : "la page comptera";
   const twice = refed ? `${counted} deux fois sur cette ligne`
     : `la ligne garde la mesure précédente et ${several ? "leur" : "sa"} nouvelle mesure entre ailleurs, ${counted} deux fois au devis`;
-  return [`La ligne DPGF « ${parsed.designation} »${quantity} tient la mesure d’un métré appliqué avant le cumul, qui mêle `
-    + `${pagesOf(parsed.pages)} sans la part de chacune : elle ne sort pas avec ${alone}. Rien n’est appliqué.`, recommended,
+  return [`La ligne DPGF « ${parsed.designation} »${quantity} tient la mesure d'un métré appliqué avant le cumul, qui mêle `
+    + `${pagesOf(parsed.pages)} sans la part de chacune : elle ne sort pas avec ${alone}. Rien n'est appliqué.`, recommended,
   `Sinon, gardez les deux mesures ${ofPages(replaced.length > 0 ? pagesOf(replaced) : "la page")} : ${twice}, à corriger à la main.`]
     .filter(Boolean).join(" ");
 }
 
 /** « de la page 1 », « des pages 1 et 2 », « d’une page sans numéro ». */
-const ofPages = (pages: string) => (pages.startsWith("les ") ? `des ${pages.slice(4)}` : pages.startsWith("une ") ? `d’${pages}` : `de ${pages}`);
+const ofPages = (pages: string) => (pages.startsWith("les ") ? `des ${pages.slice(4)}` : pages.startsWith("une ") ? `d'${pages}` : `de ${pages}`);
 
 const dpgfMergedSchema = z.object({
   reason: z.literal("merged_outside_reconciliation"),
@@ -298,9 +298,9 @@ function dpgfSectionReplaceMessage(parsed: z.infer<typeof dpgfSectionReplaceSche
       : `la ligne DPGF reste en place. Si une ligne de ce métré la mesure, reliez-les dans le rapprochement : la ligne DPGF en recevra la mesure, ${kept}.`
     : fed ? "les lignes DPGF restent en place, et celles que le rapprochement relie déjà à ce métré en recevront la mesure, leur "
         + "quantité du DPGF gardée. Si une ligne de ce métré en mesure une autre, reliez-les dans le rapprochement."
-      : `les lignes DPGF restent en place. Si une ligne de ce métré mesure l’une d’elles, reliez-les dans le rapprochement : la ligne DPGF en recevra la mesure, ${kept}.`;
+      : `les lignes DPGF restent en place. Si une ligne de ce métré mesure l'une d'elles, reliez-les dans le rapprochement : la ligne DPGF en recevra la mesure, ${kept}.`;
   return `« Remplacer la section » supprimerait le contenu de ${section}, dont ${lines}. Une ligne DPGF ne sort jamais du devis sans `
-    + `un geste qui la nomme : rien n’est appliqué. Choisissez « Fusionner » : ${way} Puis appliquez à nouveau.`;
+    + `un geste qui la nomme : rien n'est appliqué. Choisissez « Fusionner » : ${way} Puis appliquez à nouveau.`;
 }
 
 const ordinaryLineSchema = z.object({
@@ -328,21 +328,21 @@ function parseOrdinaryLine(detail: string | null | undefined) {
 
 /** Why the database refused a page decision (TAKEOFF_PAGE_DECISION_INVALID). */
 const PAGE_DECISION_MESSAGES: Record<string, string> = {
-  remove_other_pages: "Une ligne à retirer porte aussi d’autres pages du plan : la retirer les retirerait. Gardez-la, ou corrigez-la dans le devis.",
-  assembly_line: "Une ligne d’ouvrage tient sa quantité de l’ouvrage : elle se garde ou se retire, jamais une ligne du métré ne la remplace.",
-  nothing_replaced: "Rien n’est remplacé sur une page : gardez les deux mesures avec un motif.",
-  dpgf_not_replaced: "Une ligne DPGF de la page n’est pas alimentée par ce métré : sa mesure resterait à côté de la nouvelle. Gardez les deux mesures avec un motif.",
+  remove_other_pages: "Une ligne à retirer porte aussi d'autres pages du plan : la retirer les retirerait. Gardez-la, ou corrigez-la dans le devis.",
+  assembly_line: "Une ligne d'ouvrage tient sa quantité de l'ouvrage : elle se garde ou se retire, jamais une ligne du métré ne la remplace.",
+  nothing_replaced: "Rien n'est remplacé sur une page : gardez les deux mesures avec un motif.",
+  dpgf_not_replaced: "Une ligne DPGF de la page n'est pas alimentée par ce métré : sa mesure resterait à côté de la nouvelle. Gardez les deux mesures avec un motif.",
   take_required: "Une quantité de ligne a été modifiée à la main : choisissez de prendre la nouvelle mesure ou de garder la vôtre.",
-  dpgf_keep_both: "Garder les deux mesures n’est pas possible sur une page qui alimente une ligne DPGF déjà alimentée par un autre métré : la ligne DPGF ne garde qu’une mesure. Remplacez la mesure précédente.",
+  dpgf_keep_both: "Garder les deux mesures n'est pas possible sur une page qui alimente une ligne DPGF déjà alimentée par un autre métré : la ligne DPGF ne garde qu'une mesure. Remplacez la mesure précédente.",
   ambiguous_document: "Une ligne du métré ne connaît que le nom de son plan, et deux plans de même nom sont au devis sur cette page : rattachez-la à la main ou ajoutez-la.",
-  unit_mismatch: "Une ligne ne peut remplacer qu’une ligne de même unité.",
+  unit_mismatch: "Une ligne ne peut remplacer qu'une ligne de même unité.",
   strategy_replace: "« Remplacer la section » vide la section entière : il ne se combine pas avec un remplacement ligne à ligne. Choisissez « Ajouter ».",
-  dpgf_target: "Une ligne DPGF suit son rapprochement : elle n’est ni remplacée ni retirée ici.",
+  dpgf_target: "Une ligne DPGF suit son rapprochement : elle n'est ni remplacée ni retirée ici.",
   conflicting_actions: "Une même ligne a reçu deux choix contraires sur deux pages.",
-  update_without_pair: "Une ligne à mettre à jour n’a pas de ligne du nouveau métré.",
-  pair_without_update: "Une ligne rattachée n’est pas marquée à mettre à jour.",
+  update_without_pair: "Une ligne à mettre à jour n'a pas de ligne du nouveau métré.",
+  pair_without_update: "Une ligne rattachée n'est pas marquée à mettre à jour.",
   new_line_paired_twice: "Une ligne du nouveau métré est rattachée deux fois.",
-  new_line_not_applied: "Une ligne rattachée n’entre pas au devis (exclue, ignorée ou intégrée à un ouvrage).",
+  new_line_not_applied: "Une ligne rattachée n'entre pas au devis (exclue, ignorée ou intégrée à un ouvrage).",
   job_not_completed: "Seul un métré terminé reçoit des choix sur ses pages.",
   page_twice: "Une même page a reçu deux choix.",
   shape: "Les choix des pages déjà au devis sont incomplets : choisissez pour chaque page et chaque ligne.",
@@ -380,7 +380,7 @@ export function mapApplyTakeoffRpcError(
     const conflict = parseTakeoffSourcesConflict(error.details);
     return new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED,
       message: conflict?.scope === "page"
-        ? `Une mesure vectorielle et une ligne lue sur le plan ${takeoffConflictPage(conflict)} sont retenues ensemble. Conservez une seule lecture par page : excluez l’une des deux dans la revue. Seuls un comptage ou une mesure d’une autre nature, dans une unité connue, restent à côté d’une mesure.`
+        ? `Une mesure vectorielle et une ligne lue sur le plan ${takeoffConflictPage(conflict)} sont retenues ensemble. Conservez une seule lecture par page : excluez l'une des deux dans la revue. Seuls un comptage ou une mesure d'une autre nature, dans une unité connue, restent à côté d'une mesure.`
         : "Deux lectures alternatives sont retenues pour la même quantité. Conservez une seule source par poste ou zone.",
       details: { ...details, guard: "quantity_sources", ...(conflict ?? {}) }, retryable: false, jobId: input.jobId });
   }
@@ -393,7 +393,7 @@ export function mapApplyTakeoffRpcError(
       const lines = typeof page?.line_count === "number" ? ` (${page.line_count} ligne${page.line_count > 1 ? "s" : ""})` : "";
       return new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED,
         message: `${pageName(page ?? {})} est déjà au devis par un autre métré${lines}. `
-          + "Choisissez à l’étape « Pages déjà au devis » de remplacer sa mesure ou de garder les deux.",
+          + "Choisissez à l'étape « Pages déjà au devis » de remplacer sa mesure ou de garder les deux.",
         details: { ...guardDetails, guard: "page_already_applied" }, retryable: false, jobId: input.jobId });
     }
     if (normalized.includes("takeoff_page_replace_conflict")) {
@@ -432,9 +432,9 @@ export function mapApplyTakeoffRpcError(
     // writers — the grouped send, the send of one plan for today's formats, the legacy DPGF apply — whose lines would be
     // counted beside the parts the send by item keeps per item.
     return new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT,
-      message: "Ce devis a été alimenté poste par poste depuis la liste des postes : une analyse d’un format antérieur ne peut "
-        + "plus y être envoyée, ses lignes compteraient deux fois. Envoyez-la vers un autre brouillon, ou relancez l’analyse de "
-        + "ce plan contre la liste des postes. Rien n’a été écrit.",
+      message: "Ce devis a été alimenté poste par poste depuis la liste des postes : une analyse d'un format antérieur ne peut "
+        + "plus y être envoyée, ses lignes compteraient deux fois. Envoyez-la vers un autre brouillon, ou relancez l'analyse de "
+        + "ce plan contre la liste des postes. Rien n'a été écrit.",
       details: { ...details, guard: "item_send_version" }, retryable: false, jobId: input.jobId });
   }
 
@@ -444,8 +444,8 @@ export function mapApplyTakeoffRpcError(
     const kept = line?.title?.trim() ? `« ${line.title.trim()} »${measureOf(line.quantity, line.unit)}` : "une ligne de la section";
     const sent = line?.designation?.trim() ? ` par « ${line.designation.trim()} »${measureOf(line.takeoff_quantity, line.takeoff_unit)}` : "";
     return new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED,
-      message: `La fusion par désignation écraserait ${kept}, qui ne vient pas de ce métré${sent ? `,${sent}` : ""}. Une quantité saisie n’est jamais `
-        + "remplacée sans votre choix : rien n’est appliqué. Choisissez une autre section.",
+      message: `La fusion par désignation écraserait ${kept}, qui ne vient pas de ce métré${sent ? `,${sent}` : ""}. Une quantité saisie n'est jamais `
+        + "remplacée sans votre choix : rien n'est appliqué. Choisissez une autre section.",
       details: { ...details, ...(line ?? {}), guard: "ordinary_line_overwrite" }, retryable: false, jobId: input.jobId });
   }
 
@@ -466,29 +466,29 @@ export function mapApplyTakeoffRpcError(
       const line = `« ${merged.designation?.trim() || "une ligne"} »${measureOf(merged.quantity, merged.unit)}`;
       // TI-723: onto a DPGF line this application neither feeds nor replaces a page of. The merge would make it an
       // ordinary takeoff line; linked to it in the reconciliation, the line feeds it through its composition instead.
-      const target = `la ligne DPGF « ${merged.dpgf_title} »${measureOf(merged.dpgf_quantity, merged.dpgf_unit)}, que ce métré n’alimente pas : `
-        + "la fusion en ferait une ligne de métré ordinaire, sans sa quantité du DPGF ni sa composition. Rien n’est appliqué.";
+      const target = `la ligne DPGF « ${merged.dpgf_title} »${measureOf(merged.dpgf_quantity, merged.dpgf_unit)}, que ce métré n'alimente pas : `
+        + "la fusion en ferait une ligne de métré ordinaire, sans sa quantité du DPGF ni sa composition. Rien n'est appliqué.";
       return new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED,
         message: merged.composed === false
           ? merged.linked
             ? `La fusion par désignation enverrait ${line} de ce métré, que le rapprochement relie à une autre ligne DPGF, aussi sur ${target} `
               + "Vérifiez les rattachements DPGF de cette ligne dans le rapprochement, puis appliquez à nouveau."
             : `La fusion par désignation enverrait ${line} de ce métré sur ${target} Reliez cette ligne à la ligne DPGF dans le `
-              + "rapprochement : elle l’alimentera, sa quantité du DPGF gardée. Sinon, excluez-la à la revue du métré. Puis appliquez à nouveau."
+              + "rapprochement : elle l'alimentera, sa quantité du DPGF gardée. Sinon, excluez-la à la revue du métré. Puis appliquez à nouveau."
           : merged.linked
           ? `La fusion par désignation enverrait ${line} de ce métré, que le rapprochement relie à une autre ligne DPGF, aussi sur la `
-            + `ligne DPGF « ${merged.dpgf_title} » : la somme de cette ligne effacerait la mesure. Rien n’est appliqué. Vérifiez les `
+            + `ligne DPGF « ${merged.dpgf_title} » : la somme de cette ligne effacerait la mesure. Rien n'est appliqué. Vérifiez les `
             + "rattachements DPGF de cette ligne dans le rapprochement, puis appliquez à nouveau."
           : `La fusion par désignation enverrait ${line} de ce métré sur la ligne DPGF « ${merged.dpgf_title} », à laquelle le `
-            + "rapprochement ne la relie pas : la ligne DPGF tient la somme de ce qui l’alimente et effacerait cette mesure. Rien n’est "
+            + "rapprochement ne la relie pas : la ligne DPGF tient la somme de ce qui l'alimente et effacerait cette mesure. Rien n'est "
             + "appliqué. Reliez cette ligne à la ligne DPGF dans le rapprochement, ou excluez-la à la revue du métré, puis appliquez à nouveau.",
         details: { ...details, ...merged, guard: "dpgf_quantities" }, retryable: false, jobId: input.jobId });
     }
     return new TakeoffError({ status: stale ? 409 : 422,
       code: stale ? TakeoffErrorCode.CONFLICT : TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED,
-      message: stale ? "Les quantités, les rattachements ou la revue ont changé. Rechargez la comparaison avant d’appliquer."
+      message: stale ? "Les quantités, les rattachements ou la revue ont changé. Rechargez la comparaison avant d'appliquer."
         : merge ? "Utilisez la fusion pour conserver les références DPGF et appliquer les quantités protectrices."
-          : "Vérifiez les quantités et les rattachements DPGF avant l’application. Une même prestation doit conserver une base et un chiffrage cohérents.",
+          : "Vérifiez les quantités et les rattachements DPGF avant l'application. Une même prestation doit conserver une base et un chiffrage cohérents.",
       details: { ...details, guard: "dpgf_quantities" }, retryable: stale, jobId: input.jobId });
   }
 
@@ -497,7 +497,7 @@ export function mapApplyTakeoffRpcError(
       status: 503,
       code: TakeoffErrorCode.INTERNAL_ERROR,
       message:
-        "L’application atomique du métré n’est pas encore disponible. Réessayez après la mise à jour du service.",
+        "L'application atomique du métré n'est pas encore disponible. Réessayez après la mise à jour du service.",
       details: {
         ...details,
         guard: "atomic_apply_unavailable",
@@ -529,7 +529,7 @@ export function mapApplyTakeoffRpcError(
       status: 409,
       code: TakeoffErrorCode.CONFLICT,
       message:
-        "Ce devis n’est plus un brouillon : le métré ne peut plus s’y appliquer. Créez un brouillon depuis cette version, puis relancez le métré sur ce brouillon.",
+        "Ce devis n'est plus un brouillon : le métré ne peut plus s'y appliquer. Créez un brouillon depuis cette version, puis relancez le métré sur ce brouillon.",
       details: {
         ...details,
         guard: "target_version_draft_required",
@@ -561,7 +561,7 @@ export function mapApplyTakeoffRpcError(
       status: 503,
       code: TakeoffErrorCode.INTERNAL_ERROR,
       message:
-        "L’application du métré à un devis moteur 3 n’est pas encore disponible. Réessayez après la mise à jour du service.",
+        "L'application du métré à un devis moteur 3 n'est pas encore disponible. Réessayez après la mise à jour du service.",
       details: {
         ...details,
         guard: "v3_apply_unavailable",
@@ -578,8 +578,8 @@ export function mapApplyTakeoffRpcError(
       status: 422,
       code: TakeoffErrorCode.VALIDATION_ERROR,
       message: overflow
-        ? "Avec ce métré, un montant du devis moteur 3 dépasserait la limite autorisée : rien n’a été appliqué. Vérifiez les quantités dans la revue, puis appliquez à nouveau."
-        : "Une quantité ou un prix du métré ne peut pas être chiffré par le devis moteur 3 (valeur négative, illisible ou trop précise) : rien n’a été appliqué. Corrigez-le dans la revue, puis appliquez à nouveau.",
+        ? "Avec ce métré, un montant du devis moteur 3 dépasserait la limite autorisée : rien n'a été appliqué. Vérifiez les quantités dans la revue, puis appliquez à nouveau."
+        : "Une quantité ou un prix du métré ne peut pas être chiffré par le devis moteur 3 (valeur négative, illisible ou trop précise) : rien n'a été appliqué. Corrigez-le dans la revue, puis appliquez à nouveau.",
       details: {
         ...details,
         guard: overflow ? "v3_amount_overflow" : "v3_input_invalid",
@@ -594,7 +594,7 @@ export function mapApplyTakeoffRpcError(
       status: 500,
       code: TakeoffErrorCode.INTERNAL_ERROR,
       message:
-        "Le calcul moteur 3 du devis ne concorde pas après ce métré : rien n’a été appliqué. Signalez-le avant d’appliquer à nouveau.",
+        "Le calcul moteur 3 du devis ne concorde pas après ce métré : rien n'a été appliqué. Signalez-le avant d'appliquer à nouveau.",
       details: {
         ...details,
         guard: "v3_projection_mismatch",
@@ -609,7 +609,7 @@ export function mapApplyTakeoffRpcError(
       status: 503,
       code: TakeoffErrorCode.INTERNAL_ERROR,
       message:
-        "L’application du métré a pris trop de temps et a été annulée : rien n’a été appliqué. Réessayez dans un instant.",
+        "L'application du métré a pris trop de temps et a été annulée : rien n'a été appliqué. Réessayez dans un instant.",
       details: {
         ...details,
         guard: "statement_timeout",
@@ -624,7 +624,7 @@ export function mapApplyTakeoffRpcError(
       status: 422,
       code: TakeoffErrorCode.VALIDATION_ERROR,
       message:
-        "Le remplacement complet du devis est désactivé : choisissez une section pour limiter l’application et protéger le chiffrage existant.",
+        "Le remplacement complet du devis est désactivé : choisissez une section pour limiter l'application et protéger le chiffrage existant.",
       details: {
         ...details,
         guard: "root_replace_disabled",
@@ -642,7 +642,7 @@ export function mapApplyTakeoffRpcError(
       status: 409,
       code: TakeoffErrorCode.CONFLICT,
       message:
-        "Le métré ou le devis a changé depuis l’aperçu. Rechargez la revue avant d’appliquer.",
+        "Le métré ou le devis a changé depuis l'aperçu. Rechargez la revue avant d'appliquer.",
       details: {
         ...details,
         guard: "atomic_mapping_stale",
@@ -660,7 +660,7 @@ export function mapApplyTakeoffRpcError(
       status: 422,
       code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED,
       message:
-        "La validation DPGF a expiré ou n’est plus valable. Relancez l’application pour recalculer les contrôles.",
+        "La validation DPGF a expiré ou n'est plus valable. Relancez l'application pour recalculer les contrôles.",
       details: {
         ...details,
         guard: "dpgf_authorization",
@@ -676,7 +676,7 @@ export function mapApplyTakeoffRpcError(
     return new TakeoffError({
       status: 422,
       code: TakeoffErrorCode.TAKEOFF_APPLY_GUARD_FAILED,
-      message: "Le contrôle d’application de la base refuse des lignes non tranchées. Rechargez la revue pour voir leurs raisons.",
+      message: "Le contrôle d'application de la base refuse des lignes non tranchées. Rechargez la revue pour voir leurs raisons.",
       details: {
         ...details,
         guard: "database",

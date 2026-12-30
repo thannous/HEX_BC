@@ -10,7 +10,7 @@ export const sum = <T>(rows: readonly T[], value: (row: T) => number) =>
   rows.reduce((total, row) => total + value(row), 0);
 
 export const posts = {
-  labor: "Main-d’œuvre",
+  labor: "Main-d'œuvre",
   purchases: "Achats",
   subcontract: "Sous-traitance",
   other: "Autres coûts",
@@ -89,7 +89,7 @@ export function calculate(plan: Plan, delayedId?: string) {
     const day = i.expected!;
     entries.push({
       id: i.id,
-      name: i.reference + " · " + i.name,
+      name: i.reference + " - " + i.name,
       value: i.outstanding,
       day: delayedId === i.id ? after(day, 14) : day,
     });
@@ -98,7 +98,7 @@ export function calculate(plan: Plan, delayedId?: string) {
     if (g.release === "confirmed" && g.releaseDay) {
       entries.push({
         id: "retention-" + g.id,
-        name: "Retenue · " + g.reference,
+        name: "Retenue - " + g.reference,
         value: g.value,
         day: g.releaseDay,
       });

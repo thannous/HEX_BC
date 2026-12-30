@@ -106,6 +106,17 @@ describe("runUserCorrespondenceCommand", () => {
       .toEqual(expect.arrayContaining([["plan_file_id", PLAN], ["source_page", 1], ["removed_at", null]]));
   });
 
+  it("says in metres what the page draws of the network in the grey of the background, and nothing where there is none", async () => {
+    context();
+    vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: vi.fn() } as never);
+    const command = { action: "preview", network: "EF", group_id: BLUE };
+    const answer = await runUserCorrespondenceCommand(JOB, PAGE, command);
+    expect(answer).not.toHaveProperty("background_m");
+    const preview = vi.mocked(previewUserCorrespondence).mock.results.at(-1)!.value;
+    vi.mocked(previewUserCorrespondence).mockReturnValueOnce({ ...preview, background_pt: 566.92 });
+    await expect(runUserCorrespondenceCommand(JOB, PAGE, command)).resolves.toEqual({ ...answer, background_m: 10 });
+  });
+
   it("keeps the pen with the session's company, job, page and author once the page reads the length shown", async () => {
     context();
     const row = { id: id(10), vector_page_id: PAGE, group_id: BLUE, network: "EF", created_by: USER, created_at: "2026-12-10T08:00:00Z" };
@@ -199,7 +210,7 @@ describe("runUserCorrespondenceCommand", () => {
     await expect(runUserCorrespondenceCommand(JOB, PAGE, { action: "preview", network: "EF", group_id: BLUE })).resolves.toMatchObject({ previous: "pas du tuyau" });
     // Said since the preview, or shown by a screen that does not know the word: nothing is replaced unseen.
     const save = { action: "save", network: "EF", group_id: BLUE, expected_length_m: 5 };
-    await expect(runUserCorrespondenceCommand(JOB, PAGE, save)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/n’est pas du tuyau/) });
+    await expect(runUserCorrespondenceCommand(JOB, PAGE, save)).rejects.toMatchObject({ status: 409, message: "Un membre a choisi de ne pas compter cette couleur : vérifiez-la de nouveau avant de la retenir." });
     expect(rpc).not.toHaveBeenCalled();
     await expect(runUserCorrespondenceCommand(JOB, PAGE, { ...save, dismissed: true })).resolves.toMatchObject({ action: "saved", correspondence: { group_id: BLUE, network: "EF" } });
     expect(rpc).toHaveBeenCalledWith("save_takeoff_vector_correspondence", expect.objectContaining({ p_kept: [id(12)] }));

@@ -95,8 +95,8 @@ armyTest("local reference price excludes zero while preserving human validation 
   await expect(panel.getByText("2 fournisseurs retenus", { exact: true })).toBeVisible();
   await expect(panel.getByRole("alert").filter({ hasText: "prix nul" })).toBeVisible();
   const zeroRow = panel.getByRole("row").filter({ hasText: `${army.runPrefix} supplier 3` });
-  await expect(zeroRow.getByRole("cell", /Prix nul exclu · à clarifier/)).toBeVisible();
-  await expect(zeroRow.getByRole("link", "Examiner l’offre à corriger", { exact: true })).toHaveAttribute(
+  await expect(zeroRow.getByRole("cell", /Prix nul exclu - à clarifier/)).toBeVisible();
+  await expect(zeroRow.getByRole("link", "Examiner l'offre à corriger", { exact: true })).toHaveAttribute(
     "href", `/dashboard/prices?product_id=${productId}&supplier_id=${supplierIds[2]}`,
   );
   expect((await proposal()).proposal.current_price_cents).toBe(777);
@@ -120,7 +120,7 @@ armyTest("local reference price excludes zero while preserving human validation 
   }
   await openPanel();
   await expect(panel.getByText("Aucune offre comparable", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Référence actuelle · à actualiser", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Référence actuelle - à actualiser", { exact: true })).toBeVisible();
   await expect(panel.getByText("10,50 € / m", { exact: true })).toBeVisible();
   await expect(panel.getByRole("alert").filter({ hasText: "prix nul" })).toBeVisible();
   await expect(screen.getByRole("button", "Valider la moyenne comme référence", { exact: true })).toBeDisabled();
@@ -162,7 +162,7 @@ armyTest("local reference price excludes zero while preserving human validation 
     return response.body.data.events;
   };
   await panel.getByText("Historique des prix de référence", { exact: true }).tap();
-  await expect(panel.getByText("Moyenne validée · 10,50 € / m", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Moyenne validée - 10,50 € / m", { exact: true })).toBeVisible();
   const beforeWithdrawal = await history();
   expect(beforeWithdrawal.map(({ operation, unit_price_cents }) => [operation, unit_price_cents])).toEqual([
     ["average", 1076], ["average", 1050],

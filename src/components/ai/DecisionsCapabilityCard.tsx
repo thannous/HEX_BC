@@ -54,13 +54,13 @@ export function DecisionsCapabilityCard() {
           title="Classement et priorités IA"
         >
           <p>
-            Decisions propose des catégories de pièces, l’ordre des questions et
+            Decisions propose des catégories de pièces, l&apos;ordre des questions et
             la prochaine action. Chaque proposition reste à confirmer.
           </p>
           <p>
             Cet accès API est distinct du forfait ChatGPT. Il est configuré sur
             le serveur et consomme son propre budget API. Connecter votre
-            forfait ne l’active pas.
+            forfait ne l&apos;active pas.
           </p>
           <p>La préparation manuelle reste disponible.</p>
         </InfoPopover>

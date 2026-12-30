@@ -64,7 +64,7 @@ export function usePurchaseOrderStatusUpdate(orderId: string, onSaved?: () => vo
         return false;
       }
       if (data?.id !== orderId) {
-        setError("Le bon n’a pas été modifié. Rechargez la page avant de réessayer.");
+        setError("Le bon n'a pas été modifié. Rechargez la page avant de réessayer.");
         return false;
       }
     } catch {

@@ -23,21 +23,21 @@ export function DrawingComparison({ documents, selection, onOpen }: {
   const shared = checks.filter(check => check.state === "shared");
   const list = [...differences, ...pending, ...shared];
   const totals = checks.length === 0 ? "Rapprochement à faire" :
-    `${differences.length} écart${differences.length === 1 ? "" : "s"} possible${differences.length === 1 ? "" : "s"} · ${pending.length} à vérifier · ${shared.length} en commun`;
+    `${differences.length} écart${differences.length === 1 ? "" : "s"} possible${differences.length === 1 ? "" : "s"} - ${pending.length} à vérifier - ${shared.length} en commun`;
   return <Disclosure className="shrink-0 border-b border-border px-4 text-xs"
-    label={(chosen ? "Vues sélectionnées" : "Vues du dossier") + " · " + totals}>
+    label={(chosen ? "Vues sélectionnées" : "Vues du dossier") + " - " + totals}>
     <div className="max-h-[32dvh] space-y-2 overflow-auto pb-2">
-      <p>Repères lisibles seulement : vérifiez la zone et l’indice. Aucune quantité n’est ajoutée. {chosen ? "" : "Cochez au moins deux vues pour limiter la comparaison."}</p>
+      <p>Repères lisibles seulement : vérifiez la zone et l&apos;indice. Aucune quantité n&apos;est ajoutée. {chosen ? "" : "Cochez au moins deux vues pour limiter la comparaison."}</p>
       {partial && <p>Lecture partielle. Certaines pages ou annotations restent à vérifier sur les originaux.</p>}
       {!list.length && <p>Aucun repère exploitable. Comparez les vues à la main.</p>}
       <ul className="space-y-2">
         {list.slice(0, showAll ? list.length : 15).map(({ title, state, message, evidence }, index) =>
           <li key={index} className="border-t border-border pt-2">
-            <strong>{state === "difference" ? "Écart possible · " : ""}{title}</strong> — {message}
+            <strong>{state === "difference" ? "Écart possible - " : ""}{title}</strong> - {message}
             {evidence.map((entry, i) => <div key={i} className="mt-1 wrap-anywhere">
               <Button variant="link" size="sm" className="max-w-full text-left text-xs whitespace-normal underline" onClick={() => onOpen(entry.documentId, entry.page)}>
-                {drawingLabels[entry.kind]} · {entry.fileName} · p. {entry.page}
-              </Button> — {entry.text}
+                {drawingLabels[entry.kind]} - {entry.fileName} - p. {entry.page}
+              </Button> - {entry.text}
             </div>)}
           </li>)}
       </ul>

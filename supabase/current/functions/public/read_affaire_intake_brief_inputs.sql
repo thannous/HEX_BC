@@ -27,6 +27,7 @@ begin
     end if;
   end if;
   inputs:=(base-'revision'-'brief_updated_at') || jsonb_strip_nulls(jsonb_build_object(
+    'request_document_id',public.read_intake_request_document(p_project_id),
     'available_plans',private.intake_available_plans(p_project_id,(select tenant_id from public.estimate_projects where id=p_project_id)),
     'plan_decisions',(select nullif(count(*),0) from public.affaire_intake_events e where e.project_id=p_project_id
       and e.event_type='brief.updated' and e.reason='plans.marked_received')));

@@ -59,7 +59,7 @@ function summary(column: Column, filters: ColumnFilters) {
       case "from": case "until": return (key === "from" ? "Du " : "Au ") + day(value, key === "until").split("-").reverse().join("/");
       default: return value;
     }
-  }).filter(Boolean).join(" · ");
+  }).filter(Boolean).join(" - ");
 }
 
 export function ActiveColumnFilters({ filters, onFilter }: Props) {
@@ -67,7 +67,7 @@ export function ActiveColumnFilters({ filters, onFilter }: Props) {
     const text = summary(column, filters);
     return text && <Button key={column} size="xs" variant="outline" onClick={() => onFilter(without(filters, [column]))}
       aria-label={"Retirer le filtre " + columns[column]}>
-      <span className="max-w-60 truncate">{columns[column]} · {text}</span><XIcon aria-hidden="true" />
+      <span className="max-w-60 truncate">{columns[column]} - {text}</span><XIcon aria-hidden="true" />
     </Button>;
   });
 }

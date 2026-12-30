@@ -7,6 +7,18 @@ CREATE OR REPLACE FUNCTION private.can_access_takeoff_scope(p_tenant_id uuid, p_
 AS $function$
   select auth.uid() is not null
     and p_tenant_id = (select public.current_tenant_id())
+    -- The latest roles set by the company, if any, open this affaire to the member.
+    and not exists (
+      select 1
+      from (select roles from private.tenant_role_revisions where tenant_id = p_tenant_id order by revision desc limit 1) latest
+      where not exists (
+        select 1
+        from public.estimate_projects p
+        join public.tenant_memberships m on m.tenant_id = p.tenant_id and m.user_id = (select auth.uid())
+        where p.id = p_project_id and p.tenant_id = p_tenant_id
+          and case latest.roles -> m.role::text ->> 'open' when 'all' then true when 'own' then p.user_id = m.user_id else false end
+      )
+    )
     and case
       when p_version_id is not null then
         public.can_access_takeoff_estimate_version(p_version_id, p_tenant_id)

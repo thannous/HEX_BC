@@ -338,7 +338,7 @@ type LaidOutNode = { type: string; box?: { top?: number; height?: number }; styl
 
 export class EstimatePdfClipped extends EstimatePdfRefusal {
   constructor() {
-    super("Le contenu du devis ne tient pas dans les pages du PDF : des lignes manqueraient. Le PDF n’a pas été préparé.");
+    super("Le contenu du devis ne tient pas dans les pages du PDF : des lignes manqueraient. Le PDF n'a pas été préparé.");
   }
 }
 
@@ -517,7 +517,7 @@ function createPdfTemplate(templateA: boolean) {
   function PdfBrand({ contract: c }: { contract: ClientContract1 | ClientContract2 }) {
     if (!templateA) return <View style={pdfStyles.brand}>
       {c.company.logo ? <PdfImage src={c.company.logo} style={pdfStyles.logo} />
-        : <Text style={pdfStyles.company} hyphenationCallback={hyphenatePdfIdentity}>{c.company.name}</Text>}
+        : <Text style={pdfStyles.company} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.company.name)}</Text>}
     </View>;
     const contact = estimateCoverContact(c.company);
     return <View style={pdfStyles.brand}>
@@ -565,7 +565,7 @@ function createPdfTemplate(templateA: boolean) {
     const moveSummary = adjust && [...scope, ...history].reduce((n, line) => n + maxPdfTextLines(line, 520, 9), 0) > 8;
     const moveReferences = adjust && references.length > 0;
     const summaryText = <>
-      {scope.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>• {pdfText(line)}</Text>)}
+      {scope.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>- {pdfText(line)}</Text>)}
       {history.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}
     </>;
     const list = <>
@@ -574,7 +574,7 @@ function createPdfTemplate(templateA: boolean) {
         const entry = readReference(line);
         // Fit an unbroken filename within the column even at 1 em per glyph.
         // Explicit line breaks avoid inserting hyphens into a real filename.
-        const label = entry ? referenceLabel(entry).replace(/\S{52}(?=\S)/gu, "$&\n") : pdfText(line);
+        const label = entry ? referenceLabel(entry).replace(/\S{52}(?=\S)/gu, "$&\n") : line;
         return <Text key={i} hyphenationCallback={entry ? keepPdfWords : hyphenatePdfIdentity}
           {...(templateA && i === references.length - 2 ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}
           style={[pdfStyles.reference, { backgroundColor: i % 2 ? colors.white : colors.surface }]}>{label}</Text>;
@@ -586,7 +586,7 @@ function createPdfTemplate(templateA: boolean) {
         <Text style={pdfStyles.block} hyphenationCallback={hyphenatePdfIdentity}>{address}</Text>
       </>}
       {moveSummary && <>
-        <Text style={pdfStyles.blockTitle}>{offerText("Résumé de l’offre et historique des versions")}</Text>
+        <Text style={pdfStyles.blockTitle}>{offerText("Résumé de l'offre et historique des versions")}</Text>
         <View style={pdfStyles.summary}>{summaryText}</View>
       </>}
       {moveReferences && list}
@@ -620,17 +620,17 @@ function createPdfTemplate(templateA: boolean) {
             <Text hyphenationCallback={hyphenatePdfIdentity}>{moveAddress ? seeDetails : address}</Text></View>
         </View>
         <View style={pdfStyles.card}>
-          <Text style={[pdfStyles.strip, pdfStyles.cardTitle]}>{offerText("Informations de l’offre")}</Text>
+          <Text style={[pdfStyles.strip, pdfStyles.cardTitle]}>{offerText("Informations de l'offre")}</Text>
           {c.project.estimateReference ? <PdfInfoRow label={compactPreliminary ? "Référence" : "Référence devis"}><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.estimateReference)}</Text></PdfInfoRow> : null}
           {templateA && c.project.reference && <PdfInfoRow label="Référence interne"><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.reference)}</Text></PdfInfoRow>}
           <PdfInfoRow label="Version"><Text>{c.version.number}</Text></PdfInfoRow>
-          <PdfInfoRow label={templateA ? ESTABLISHMENT_DATE_LABEL : offerText("Date d’émission")}>
+          <PdfInfoRow label={templateA ? ESTABLISHMENT_DATE_LABEL : offerText("Date d'émission")}>
             <Text>{formatOfferDate(c.version.dateDevis)}</Text>
           </PdfInfoRow>
           {compactPreliminary && <PdfInfoRow label="Statut">
             <Text style={{ color: "#a0202c" }}>{PRELIMINARY_STATUS}</Text>
           </PdfInfoRow>}
-          {!preliminary && (validUntil ? <PdfInfoRow label={offerText("Valable jusqu’au")}><Text style={{ color: templateA ? "#a34308" : "#bd510c" }}>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
+          {!preliminary && (validUntil ? <PdfInfoRow label={offerText("Valable jusqu'au")}><Text style={{ color: templateA ? "#a34308" : "#bd510c" }}>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
             : <PdfInfoRow label="Validité"><Text>{c.version.validiteJours} jours</Text></PdfInfoRow>)}
           <PdfInfoRow label="TVA"><Text>{separateRates ? "Voir le détail de la TVA par taux" : pdfText(pdfTaxRate(c))}</Text></PdfInfoRow>
           <PdfInfoRow label="Émetteur"><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.issuer.displayName)}</Text>
@@ -645,7 +645,7 @@ function createPdfTemplate(templateA: boolean) {
           </Text>}
         </View>
       </View>
-      <Text style={pdfStyles.strip} minPresenceAhead={1}>{offerText("Résumé de l’offre et historique des versions")}</Text>
+      <Text style={pdfStyles.strip} minPresenceAhead={1}>{offerText("Résumé de l'offre et historique des versions")}</Text>
       <View style={pdfStyles.summary}>
         {moveSummary ? <Text>{seeDetails}</Text> : summaryText}
         <Text style={{ fontWeight: 700 }}>Version {c.version.number}{!templateA && ` du ${formatOfferDate(c.version.dateDevis)}`}</Text>
@@ -667,7 +667,8 @@ function createPdfTemplate(templateA: boolean) {
     const closed = new Set(entries.filter((entry) => entry.subtotal).map((entry) => entry.row.id));
     const measured = entries.map((entry): MeasuredRow => {
       const { row, subtotal } = entry;
-      const values = entryValues(entry, model, closed).map(pdfText);
+      // Seule la désignation est du texte libre. Conserver notamment les unités composées.
+      const values = entryValues(entry, model, closed).map((value, index) => index === 2 ? value : pdfText(value));
       const lines = Math.max(...values.map((value, index) =>
         maxPdfTextLines(value, (widths[index]! / 100) * CONTENT_WIDTH_PT - cellPadding(row, index) - 5, ROW_FONT_PT)));
       return { key: subtotal ? `${row.id}:subtotal` : row.id, row, subtotal, values, heightPt: lines * TABLE_LINE_PT + 2 * rowPadding + 1 };
@@ -714,7 +715,7 @@ function createPdfTemplate(templateA: boolean) {
               <Text style={{ width: "35%", textAlign: "right" }} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.amount)}</Text></View>
           </View>
           : entry.kind === "bullet"
-            ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>•</Text><Text style={pdfStyles.bulletText} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text></View>
+            ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>-</Text><Text style={pdfStyles.bulletText} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text></View>
             : <Text key={index} style={pdfStyles.paragraph} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text>)}
       </View>
     </>;
@@ -777,7 +778,7 @@ function createPdfTemplate(templateA: boolean) {
     const summary = preliminarySummary(c, templateA && preliminary);
     const longCard = footer && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS;
     const timing = delay && <View wrap={false} minPresenceAhead={1}>
-      <Text style={[pdfStyles.blockTitle, { marginTop: 8 }]}>{offerText("Délai d’exécution")}</Text>
+      <Text style={[pdfStyles.blockTitle, { marginTop: 8 }]}>{offerText("Délai d'exécution")}</Text>
       <Text style={{ textAlign: "center", fontSize: templateA ? 9.5 : 8.5 }} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(delay)}</Text>
     </View>;
     return <>

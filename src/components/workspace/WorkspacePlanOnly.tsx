@@ -44,7 +44,7 @@ export function WorkspacePlanOnlyToggle({ on, onToggle, buttonRef }: Readonly<{
   buttonRef: React.RefObject<HTMLButtonElement | null>;
 }>) {
   const fits = useFitsRoom(buttonRef);
-  const label = on ? "Afficher l’interface" : "Plan seul";
+  const label = on ? "Afficher l'interface" : "Plan seul";
   const Icon = on ? Shrink : Expand;
   return (
     // The house button, its look given by the atelier's floating parts (the module's rules sit outside the layers).

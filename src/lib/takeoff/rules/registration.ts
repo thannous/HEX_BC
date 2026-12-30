@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isGrey, isNearWhite, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
+import { layerTints, tintOf } from "@/lib/takeoff/vectors/layer-tints";
 import { groupId } from "@/lib/takeoff/vectors/page-model";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import type { TakeoffFrameTransform } from "@/lib/takeoff/rules/types";
@@ -172,9 +173,11 @@ export function pageAnchors(extraction: Pick<VectorPageExtraction, "texts" | "pa
     .map((text): [string, number, number] => [text.key, round(coordinate(text.x)), round(coordinate(text.y))]);
 
   const hidden = new Set(extraction.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
+  // The two colours of a layer the reading took apart have a class each.
+  const tints = layerTints(extraction, new Set(classes.keys()));
   const building = extraction.groups.map((key) => {
     if (key.layer !== null && hidden.has(key.layer)) return false;
-    const cls = classes.get(groupId(key));
+    const tint = tintOf(key, tints), cls = classes.get(tint ? `${groupId(key)}|${tint}` : groupId(key));
     return (cls !== undefined && cls !== null && BUILDING_CLASSES.has(cls)) || isBuildingColour(key.color);
   });
   const minLength = denominator === null ? 1 : REGISTRATION.minLineLength_m;

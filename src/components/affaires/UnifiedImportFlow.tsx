@@ -48,8 +48,6 @@ export type UnifiedImportFlowProps = {
   autoStartDossierFile?: boolean;
   existingPlanCount?: number;
   takeoffEnabled?: boolean;
-  /** Whether the takeoff's automatic start is active, as the affaire's page read it (null when unknown): its plans step. */
-  takeoffLaunchActive?: boolean | null;
   registerExit?: (exit: ((navigate: () => void) => Promise<void>) | null) => void;
   onCancel?: () => void;
   onComplete?: (result: ConfirmUnifiedImportFlowResult) => void;
@@ -61,7 +59,6 @@ export function UnifiedImportFlow({
   autoStartDossierFile = false,
   existingPlanCount = 0,
   takeoffEnabled = false,
-  takeoffLaunchActive = null,
   registerExit,
   onCancel,
   onComplete,
@@ -186,10 +183,10 @@ export function UnifiedImportFlow({
   const leaveImport = useCallback(async (navigate: () => void) => {
     if (confirming) return;
     if (hasStartedImport && !confirmResult && !await confirm({
-      title: "Annuler l’import ?",
+      title: "Annuler l'import ?",
       description: "Les correspondances en cours seront perdues. La pièce du dossier sera conservée.",
-      confirmLabel: "Annuler l’import",
-      cancelLabel: "Continuer l’import",
+      confirmLabel: "Annuler l'import",
+      cancelLabel: "Continuer l'import",
       tone: "danger",
     })) return;
     navigate();
@@ -229,7 +226,7 @@ export function UnifiedImportFlow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ProgressHeader currentStep={step} steps={stepperSteps} />
         {(step === "upload" || step === "mapping" || step === "preview") && backButton}
-        {step !== "upload" && fileName && <span className="w-full truncate text-xs text-muted-foreground" title={fileName}>DPGF · {fileName}</span>}
+        {step !== "upload" && fileName && <span className="w-full truncate text-xs text-muted-foreground" title={fileName}>DPGF - {fileName}</span>}
       </div>
 
       {fileNotice && step !== "upload" && step !== "plans" && <Alert variant="warning">{fileNotice}</Alert>}
@@ -291,7 +288,6 @@ export function UnifiedImportFlow({
           versionId={confirmResult.versionId}
           onSkip={skipPlansStep}
           onContinue={finishPlansStep}
-          takeoffLaunchActive={takeoffLaunchActive}
         />
       )}
     </div>

@@ -48,7 +48,7 @@ export function TakeoffLaunchCancelControl({ projectId, requestId, disabled = fa
       wakeAnalysisProgress();
       onCanceled();
     } catch {
-      setError("Impossible d’annuler le lancement. Réessayez.");
+      setError("Impossible d'annuler le lancement. Réessayez.");
     } finally {
       setBusy(false);
     }

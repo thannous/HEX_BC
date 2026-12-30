@@ -275,7 +275,7 @@ function TableCard({
                     : undefined;
                 // A row's state is its sign in the first column, named for assistive technology, not a tinted row.
                 const rowState = item._error
-                  ? { kind: "blocking" as const, word: "Erreur d’enregistrement" }
+                  ? { kind: "blocking" as const, word: "Erreur d'enregistrement" }
                   : arrival ? { kind: "proposed" as const, word: "À inclure" }
                   : isExcluded
                     ? { kind: "manual" as const, word: "Exclu" }
@@ -404,7 +404,7 @@ function TableCard({
                       return (
                         <td key={ci}>
                           {cellValue || (
-                            <span className="text-muted-foreground">—</span>
+                            <span className="text-muted-foreground">-</span>
                           )}
                         </td>
                       );

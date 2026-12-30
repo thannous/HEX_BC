@@ -21,7 +21,7 @@ export function supplierDeletionPrompt(name: string, linkedOrdersCount: number) 
   return {
     title: `Supprimer « ${name} » ?`,
     description:
-      "Suppression définitive, sauf s’il est encore cité ailleurs (tarifs, articles, autres bons) : il sera alors archivé.",
+      "Suppression définitive, sauf s'il est encore cité ailleurs (tarifs, articles, autres bons) : il sera alors archivé.",
     confirmLabel: "Supprimer",
     tone: "danger" as const,
   };
@@ -35,5 +35,5 @@ export function supplierDeletionOutcome(name: string, mode: SupplierDeletionMode
   if (mode === "deleted") return `« ${name} » a été supprimé du référentiel.`;
   return asked === "archive"
     ? `« ${name} » a été archivé et retiré de la liste active.`
-    : `« ${name} » a été archivé et retiré de la liste active : il est encore référencé ailleurs, rien n’a été supprimé.`;
+    : `« ${name} » a été archivé et retiré de la liste active : il est encore référencé ailleurs, rien n'a été supprimé.`;
 }

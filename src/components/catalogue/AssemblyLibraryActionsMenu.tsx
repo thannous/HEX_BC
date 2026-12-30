@@ -39,7 +39,7 @@ export function AssemblyLibraryActionsMenu({ search, filtered, onChanged }: Read
     <>
       <PageActionsMenu label="Actions des ouvrages" showText>
         {(filtered || !!search.trim()) && <DropdownMenuGroup><DropdownMenuLabel className="max-w-64 whitespace-normal text-xs text-muted-foreground">
-          Les filtres de colonnes ne s’appliquent pas à l’export.
+          Les filtres de colonnes ne s&apos;appliquent pas à l&apos;export.
         </DropdownMenuLabel></DropdownMenuGroup>}
         <MergeOneWorkbookMenuItems
           exportUrl={mergeOneExportUrl("kits", query)}

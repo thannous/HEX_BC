@@ -90,7 +90,7 @@ describe("WorkbookKitsPanel", () => {
 
     await user.click(await screen.findByRole("button", { name: "Comparer les kits à la bibliothèque" }));
     await screen.findByText("1 ouvrage à créer, 2 lignes");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Rôle de main-d’œuvre pour MON" }), SOUDEUR);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Rôle de main-d'œuvre pour MON" }), SOUDEUR);
     await waitFor(() => expect(requests).toHaveLength(2));
     await createOuvrage(user);
     await screen.findByText("1 ouvrage créé dans la bibliothèque, en brouillon : validez-le avant de le placer dans un devis.");
@@ -112,13 +112,13 @@ describe("WorkbookKitsPanel", () => {
     expect(screen.getByText(/1 composant absent du catalogue/)).toBeInTheDocument();
     expect(screen.getByText("1 ligne à quantité nulle (0 h au total, heures par unité conservées)")).toBeInTheDocument();
     expect(screen.queryByText(/Coude fictif/)).toBeNull();
-    expect(screen.getByText("Kit sans ligne · 1")).toBeInTheDocument();
+    expect(screen.getByText("Kit sans ligne - 1")).toBeInTheDocument();
     expect(screen.getByText("1 ligne au prix de référence de son article")).toBeInTheDocument();
     expect(screen.getByText("1 ligne à un autre prix dans le classeur")).toBeInTheDocument();
-    expect(screen.getByText("1 article sans prix de référence : 1 ligne à 0 € jusqu’à sa validation")).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Rôle de main-d’œuvre pour MON" })).toHaveValue(MONTEUR);
+    expect(screen.getByText("1 article sans prix de référence : 1 ligne à 0 € jusqu'à sa validation")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Rôle de main-d'œuvre pour MON" })).toHaveValue(MONTEUR);
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Rôle de main-d’œuvre pour MON" }), SOUDEUR);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Rôle de main-d'œuvre pour MON" }), SOUDEUR);
     await waitFor(() => expect(requests).toHaveLength(2));
     expect(requests[1]).toMatchObject({ confirm: false, labor_roles: [{ labor_type: "MON", labor_role_id: SOUDEUR }] });
 

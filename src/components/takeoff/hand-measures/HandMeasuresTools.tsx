@@ -60,13 +60,13 @@ export type HandMeasuresUnavailable = {
  */
 export function handEditUnavailableReason(hand: Pick<HandMeasuresContextValue, "status" | "canEdit" | "readOnly" | "frozen" | "pointingBlocked">): string | null {
   if (hand.status === "refused") {
-    return hand.readOnly ?? "Droits insuffisants : le tracé sur ce plan n’est pas autorisé.";
+    return hand.readOnly ?? "Droits insuffisants : le tracé sur ce plan n'est pas autorisé.";
   }
   if (hand.status === "loading") {
     return "Chargement des tracés du plan…";
   }
   if (hand.status === "error") {
-    return "Les tracés n’ont pas pu être lus : ouvrez « Mesures à la main » pour réessayer.";
+    return "Les tracés n'ont pas pu être lus : ouvrez « Mesures à la main » pour réessayer.";
   }
   if (hand.pointingBlocked) {
     return hand.pointingBlocked;
@@ -78,7 +78,7 @@ export function handEditUnavailableReason(hand: Pick<HandMeasuresContextValue, "
     return hand.readOnly;
   }
   if (!hand.canEdit) {
-    return "Le tracé n’est pas disponible en modification.";
+    return "Le tracé n'est pas disponible en modification.";
   }
   return null;
 }
@@ -139,7 +139,7 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
   const pickReason = scope ? scope.pick.unavailable : unavailable ? unavailable.pick ?? unavailable.reason : null;
   const pickOn = Boolean(scope && !pickReason && (scope.tool === "pick" || scope.scaleFirst === "pick"));
   const pickTool = scope || unavailable ? (
-    <WorkspaceToolButton key="pick" label={pickReason ? `${uiText(TRACE_PICK_SENTENCES.tool)} · ${uiText(pickReason)}` : uiText(TRACE_PICK_SENTENCES.tool)}
+    <WorkspaceToolButton key="pick" label={pickReason ? `${uiText(TRACE_PICK_SENTENCES.tool)} - ${uiText(pickReason)}` : uiText(TRACE_PICK_SENTENCES.tool)}
       text={rail ? undefined : uiText("Tracer puis choisir")} disabled={Boolean(pickReason)} pressed={pickOn}
       onDisabledPress={pickReason ? () => (onDisabledPress ? onDisabledPress(uiText(pickReason)) : scope?.inform(pickReason)) : undefined}
       icon={<SquarePen aria-hidden="true" />} onClick={pickReason || !scope ? () => {} : () => scope.setTool(pickOn ? null : "pick")} />
@@ -153,11 +153,11 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
     const measure = unavailable.measure;
     const fallbackTools = measure ? HAND_MEASURE_GESTURES[measure].map((gesture) => {
       const { label, text, icon } = HAND_GESTURE_TOOLS[gesture];
-      return <WorkspaceToolButton key={gesture} label={`${uiText(label(measure))} · ${reason}`}
+      return <WorkspaceToolButton key={gesture} label={`${uiText(label(measure))} - ${reason}`}
         text={rail ? undefined : uiText(text)} disabled onDisabledPress={notify}
         icon={icon} onClick={() => {}} />;
     }) : (
-      <WorkspaceToolButton label={`${uiText("Tracer sur le plan")} · ${reason}`}
+      <WorkspaceToolButton label={`${uiText("Tracer sur le plan")} - ${reason}`}
         text={rail ? undefined : uiText("Tracer")} disabled onDisabledPress={notify}
         icon={<PenLine aria-hidden="true" />} onClick={() => {}} />
     );
@@ -181,7 +181,7 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
     // Dimmed, it stays focusable (the toolbar's aria-disabled) with its tooltip: why is read in its name, and surfaced on tap/press.
     const refusal = editReason ?? (gesture === "fill" && !on ? hand.fill.refusal : null);
     const reason = refusal ? uiText(refusal) : null;
-    const name = reason ? `${uiText(label(hand.measure))} · ${reason}` : uiText(label(hand.measure));
+    const name = reason ? `${uiText(label(hand.measure))} - ${reason}` : uiText(label(hand.measure));
     return <WorkspaceToolButton key={gesture} label={name} text={rail ? undefined : uiText(text)} disabled={Boolean(reason)}
       onDisabledPress={reason ? () => (onDisabledPress ? onDisabledPress(reason) : hand.inform(reason)) : undefined}
       shortcut={reason ? undefined : HAND_MEASURES_KEYS[gesture]} icon={icon} pressed={on}
@@ -223,7 +223,7 @@ export function HandMeasuresWindowButton() {
  */
 function instruction(hand: HandMeasuresContextValue, tip: HandTip, uiText: Translate, caughtWords: (kind: DrawnSnapKind) => string) {
   const { tool, strokes, laid, follow } = hand;
-  const facts = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(" · ");
+  const facts = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(" - ");
   // The fixed sentences (the tool's, the strokes' refusal) are kept in French as values: translated here, where shown.
   if (tool === "scale") return facts(hand.scaleDraft.view?.title ?? null, uiText(hand.scaleFirst ? SAY.scaleFirst : hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp));
   if (tool === "follow") {
@@ -238,11 +238,11 @@ function instruction(hand: HandMeasuresContextValue, tip: HandTip, uiText: Trans
       { count: shown.polylines.length })
       : shown.kind === "path" ? (shown.paths > 1 ? uiFill(uiText("Chemin entre les deux points ({index} sur {count})"),
         { index: shown.path + 1, count: shown.paths }) : uiText("Chemin entre les deux points"))
-        : shown.kind === "axis" ? uiText("Axe d’un tuyau à deux bords")
+        : shown.kind === "axis" ? uiText("Axe d'un tuyau à deux bords")
           : shown.candidates > 1 ? uiFill(uiText("Trait sélectionné ({index} sur {count} sous ce point)"), counted) : uiText("Trait sélectionné");
     // A short state: how to go on is said by the way in (HandMeasuresStart) and to assistive tech, the card keeps one row.
     return facts(what, valueWords(follow.value, uiText), shown.joins.length > 0
-      && `${uiText("Raccords déduits à vérifier")} — ${bridgeSummary(shown.joins)}`);
+      && `${uiText("Raccords déduits à vérifier")} - ${bridgeSummary(shown.joins)}`);
   }
   if (tool === "fill") {
     if (strokes.status === "reading" || strokes.status === "idle") return uiText(SAY.readingStrokes);
@@ -317,7 +317,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
       {entry ? <HandScaleLengthForm hand={hand} className="basis-full px-1" /> : null}
       {/* A zone shown keeps it: on a page without tracé its surface is read only once saved, or once the scale is posed. */}
       {(tool === "trace" || tool === "pick" || tool === "follow" || tool === "fill") && hand.scaleOffer?.kind === "unknown" && !laid && !shown ? (
-        <Button size="sm" variant="outline" className={touch} onClick={() => hand.setTool("scale")}>Poser l’échelle d’abord</Button>
+        <Button size="sm" variant="outline" className={touch} onClick={() => hand.setTool("scale")}>Poser l&apos;échelle d&apos;abord</Button>
       ) : null}
       {tool === "trace" ? (
         <>
@@ -356,7 +356,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
       {shown && !shown.reading && follow.room && (shown.polylines.length > follow.room.traces
         || shown.polylines.reduce((sum, points) => sum + points.length, 0) > follow.room.points) ? (
         <p role="status" className="px-1 text-xs text-warning" data-testid="mesures-main-place">
-          Cette page n’a plus la place pour toute cette sélection : la prise s’arrêtera avant la fin.
+          Cette page n&apos;a plus la place pour toute cette sélection : la prise s&apos;arrêtera avant la fin.
         </p>
       ) : null}
       {shown?.reading && shown.kind !== "style" ? (
@@ -370,7 +370,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
             <div className="max-h-32 basis-full overflow-auto" aria-label="Éléments hors mesure" role="group">
               {shown.exceptions.map(({ points, reason, included, toggle }, i) => (
                 <div key={i} className="flex flex-wrap items-center gap-1 text-xs">
-                  <span>{uiText(reason)} · {valueWords(follow.measure(points), uiText) ?? "—"} · {included ? "Inclus" : "Hors total"}</span>
+                  <span>{uiText(reason)} - {valueWords(follow.measure(points), uiText) ?? "-"} - {included ? "Inclus" : "Hors total"}</span>
                   <Button size="sm" variant="ghost" className={touch} onClick={() => follow.inspect(points)}>Voir</Button>
                   <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={toggle}>
                     {included ? "Exclure" : "Réintégrer"}
@@ -385,7 +385,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
           ) : null}
           {shown.axis && shown.candidates > 0 && shown.kind !== "style" && shown.kind !== "path" ? (
             <Button size="sm" variant="outline" className={touch} onClick={follow.toggleAxis}>
-              {shown.axis.taken ? "Prendre le bord" : "Prendre l’axe"}
+              {shown.axis.taken ? "Prendre le bord" : "Prendre l'axe"}
             </Button>
           ) : null}
           {shown.kind === "path" && shown.paths > 1 ? <Button size="sm" variant="outline" className={touch} onClick={follow.nextPath}>Autre chemin</Button> : null}
@@ -419,7 +419,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
       {/* As Escape does: a stroke, a selection or a zone in progress is cancelled first (its own control), then the tool is
           left (here, or by its pressed tool in the toolbar). The card keeps one row the while. */}
       {tool && !laid && !shown && !zone && !(tool === "scale" && hand.scaleDraft.from) && !(tool === "pick" && hand.pick.picked) ? (
-        <Button size="sm" variant="ghost" className={touch} onClick={() => hand.setTool(null)}>Quitter l’outil</Button>
+        <Button size="sm" variant="ghost" className={touch} onClick={() => hand.setTool(null)}>Quitter l&apos;outil</Button>
       ) : null}
       {notice ? (
         <p className={cn("flex flex-wrap items-center gap-2 px-1 text-xs", notice.tone === "danger" ? "text-danger" : "text-foreground")}

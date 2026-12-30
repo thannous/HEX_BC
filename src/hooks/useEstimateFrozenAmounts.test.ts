@@ -256,7 +256,7 @@ describe("issuing the estimate from the open editor", () => {
       expect(rereadDocument).toHaveBeenCalledTimes(2);
       expect(document.getSnapshot().version?.status).toBe("sent");
       expect(reportError).toHaveBeenCalledExactlyOnceWith(
-        "Le devis est envoyé, mais ses montants n’ont pas pu être relus. Rechargez la page.");
+        "Le devis est envoyé, mais ses montants n'ont pas pu être relus. Rechargez la page.");
       const { summary, shown } = amounts();
       expect(summary).toBeNull();
       expect(shown.lines.map(({ pu, net, fo, mo }) => [pu, net, fo, mo])).toEqual(Array(3).fill([null, null, null, null]));

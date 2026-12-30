@@ -15,7 +15,6 @@ vi.mock("next/navigation", () => navigation);
 vi.mock("@/lib/auth/server", () => ({ getUserContext: vi.fn() }));
 vi.mock("@/lib/affaires/access-server", () => ({ canWriteAffaireItemList: vi.fn(async () => true) }));
 vi.mock("@/lib/takeoff/feature-flags", () => ({ isTakeoffEnabled: vi.fn() }));
-vi.mock("@/lib/takeoff/launch-request-server", () => ({ isTakeoffLaunchActive: vi.fn(async () => true) }));
 vi.mock("@/lib/affaires/server", () => ({ fetchAffaireProjectBasic: vi.fn(async () => ({ id: "p", name: "Affaire fictive" })),
   fetchAffaireQuantityReviewHeader: vi.fn() }));
 vi.mock("@/lib/takeoff/sent-count-proof-server", () => ({ readSentCountProofKey: vi.fn(async () => null) }));
@@ -33,11 +32,11 @@ vi.mock("@/components/takeoff/TakeoffEarlierAnalysis", () => ({ TakeoffEarlierAn
 vi.mock("../_components/AffaireTakeoffContent", () => ({ AffaireTakeoffContent: () => null }));
 
 import { TakeoffItemDetailScreen } from "../_components/TakeoffScreens";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { getUserContext } from "@/lib/auth/server";
 import { openAnalysisPerimeter } from "@/lib/takeoff/analysis-perimeter-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
-import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { objectReadingOffered } from "@/lib/takeoff/object-reading/offered-server";
 import { readObjectSheet } from "@/lib/takeoff/object-reading/screen-server";
 
@@ -138,19 +137,9 @@ describe("« Compter les objets » on the takeoff page", () => {
 });
 
 describe("the takeoff page's reads", () => {
-  it("reads the automatic start's activation only for a former launch link and for the zone", async () => {
-    await visit({ postePlan: PLAN, posteAnalyse: JOB, poste: ITEM });
-    await visit({ poste: ITEM });
-    expect(isTakeoffLaunchActive).not.toHaveBeenCalled();
-
-    await expect(visit({ launch: "1", launchPlanSet: PLAN })).rejects.toThrow(/^REDIRECT /u);
-    expect(isTakeoffLaunchActive).toHaveBeenCalledTimes(1);
-
-    // Off: the former link opens the zone, which is told so from the same read.
-    vi.mocked(isTakeoffLaunchActive).mockClear().mockResolvedValueOnce(false);
-    const zone = (await visit({ launch: "1" })).element as ReactElement<{ launchRequestsActive: boolean }>;
-    expect(zone.props.launchRequestsActive).toBe(false);
-    expect(isTakeoffLaunchActive).toHaveBeenCalledTimes(1);
+  it("leads a former launch link to the options of the affaire's takeoff", async () => {
+    await expect(visit({ launch: "1", launchPlanSet: PLAN })).rejects.toThrow(
+      `REDIRECT ${affaireTakeoffZoneHref(PROJECT, { openOptions: true, planSetId: PLAN })}`);
   });
 
   it("reads the affaire's name alongside the perimeter's opening, and still answers « not found » for a refused perimeter", async () => {

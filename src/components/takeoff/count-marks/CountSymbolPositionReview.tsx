@@ -41,7 +41,7 @@ export function CountSymbolPositionReview() {
   const summary = [
     duplicates.length && plural(duplicates.length, "doublon possible", "doublons possibles"),
     missing.length && plural(missing.length, "détection sans repère retenu", "détections sans repère retenu"),
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" - ");
   const targets = [
     ...duplicates.map(({ point, nearby }) => ({ point,
       label: <>Voir les repères {nearby[0]} et {nearby[1]}{nearby.length > 2 ? ` (+${nearby.length - 2})` : ""}</> })),

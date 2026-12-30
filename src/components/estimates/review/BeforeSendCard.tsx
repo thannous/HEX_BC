@@ -20,7 +20,7 @@ function sources(c: Card, projectId: string, versionId: string) {
   const label = c.page ? "Voir la page " + c.page : "Voir la pièce";
   if (c.copie) links.push([label, `/api/estimates/${versionId}/source-review/copies/${c.copie}/content${page}`]);
   else if (c.piece) links.push([label, `/api/affaires/${projectId}/intake/files/${c.piece}/preview${page}`]);
-  if (c.exigence) links.push(["Voir l’exigence", `/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${encodeURIComponent(c.exigence)}`]);
+  if (c.exigence) links.push(["Voir l'exigence", `/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${encodeURIComponent(c.exigence)}`]);
   if (c.registre) links.push(["Voir le registre", buildAffaireRegisterHubHref({ projectId, focusEntryId: c.registre }) + "#register"]);
   if (c.poste) links.push(["Voir le métré", takeoffItemDetailHref({ projectId, versionId,
     itemId: c.poste, planKey: c.plan, jobId: c.lecture, page: c.page })]);
@@ -39,7 +39,7 @@ export function BeforeSendCard({ card, projectId, versionId, decision, decide, l
     <div className="flex flex-wrap items-center gap-2">
       <Badge variant={variant}>{label}</Badge>
       <h3 className="min-w-0 flex-1 basis-52 font-semibold">{card.titre}</h3>
-      {card.impactHtCentimes != null ? <span className="font-medium tabular-nums">Écart estimé · {money(card.impactHtCentimes)} HT</span>
+      {card.impactHtCentimes != null ? <span className="font-medium tabular-nums">Écart estimé - {money(card.impactHtCentimes)} HT</span>
         : card.niveau !== "info" && <span className="text-xs text-muted-foreground">Impact inconnu</span>}
     </div>
     <p className="whitespace-pre-line">{card.constat}</p>
@@ -55,7 +55,7 @@ export function BeforeSendCard({ card, projectId, versionId, decision, decide, l
       </Button>)}
     </div>}
     {note != null ? <div className="grid gap-2">
-      <label className="grid gap-1 font-medium">Motif de l’exception
+      <label className="grid gap-1 font-medium">Motif de l&apos;exception
         <Textarea maxLength={600} autoFocus value={note} onChange={event => setNote(event.target.value)} />
       </label>
       <div className="flex flex-wrap gap-2">
@@ -67,7 +67,7 @@ export function BeforeSendCard({ card, projectId, versionId, decision, decide, l
       </div>
     </div> : <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
       {decision && <p className="mr-auto min-w-0">
-        {decision.kind === "later" ? "À revoir" : "Exception · " + decision.note}
+        {decision.kind === "later" ? "À revoir" : "Exception - " + decision.note}
         {decision.date && <span className="ml-2 text-xs text-muted-foreground">Votre note du {new Date(decision.date).toLocaleString("fr-FR")}</span>}
       </p>}
       <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setNote(decision?.note ?? "")}>

@@ -173,9 +173,9 @@ describe("a tap while a zoom by the wheel is not drawn yet", () => {
     await zoomIn(8);
     // A click where the page's point 200 points to the right is now: 200 points of paper at 1/50, 3,53 m.
     tapAt(onScreen(at(500, 250)), "mouse");
-    expect(card()).toHaveTextContent("2 points · 3,53 m");
+    expect(card()).toHaveTextContent("2 points - 3,53 m");
     await rest();
-    expect(card()).toHaveTextContent("2 points · 3,53 m");
+    expect(card()).toHaveTextContent("2 points - 3,53 m");
     expect(traces.state.commands).toHaveLength(0);
   });
 
@@ -183,7 +183,7 @@ describe("a tap while a zoom by the wheel is not drawn yet", () => {
     await mountTracing();
     tapAt(onScreen(at(300, 250)), "touch");
     tapAt(onScreen(at(500, 250)), "touch");
-    expect(card()).toHaveTextContent("2 points · 3,53 m");
+    expect(card()).toHaveTextContent("2 points - 3,53 m");
     await zoomIn(8);
     // Twice a finger's reach from the last point on the screen as shown: less than its reach at the scale drawn before.
     const away = HAND_MEASURE_LAST_POINT_PX.touch * 2;

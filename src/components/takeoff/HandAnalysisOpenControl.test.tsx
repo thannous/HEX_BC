@@ -37,7 +37,7 @@ describe("HandAnalysisOpenControl", () => {
     expect(dialog.textContent).toContain("« Plan fictif RDC »");
     expect(dialog.textContent).toContain("ses pages 2 et 7");
     expect(dialog.textContent).toContain("Aucune lecture automatique, aucun coût.");
-    expect(dialog.textContent).not.toMatch(/introuvable|incertain|n’a rien trouvé|n'a rien trouvé/i);
+    expect(dialog.textContent).not.toMatch(/introuvable|incertain|n'a rien trouvé|n'a rien trouvé/i);
     expect(client.open).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Ouvrir à la main" }));
     await waitFor(() => expect(onOpened).toHaveBeenCalledExactlyOnceWith({ jobId: JOB, planKey: "plan-a" }));
@@ -46,7 +46,7 @@ describe("HandAnalysisOpenControl", () => {
   });
 
   it("retries with the same intention key after a lost answer, and says why it failed", async () => {
-    client.open.mockRejectedValueOnce(new Error("La réponse du serveur n’est pas arrivée."))
+    client.open.mockRejectedValueOnce(new Error("La réponse du serveur n'est pas arrivée."))
       .mockResolvedValueOnce({ job_id: JOB, plan_key: "plan-a", answer_count: 3, replayed: true });
     const onOpened = vi.fn();
     render(<HandAnalysisOpenControl projectId={PROJECT} plan={plan({ pages: null })} onOpened={onOpened} />);
@@ -54,7 +54,7 @@ describe("HandAnalysisOpenControl", () => {
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog.textContent).toContain("ses 9 pages");
     fireEvent.click(within(dialog).getByRole("button", { name: "Ouvrir à la main" }));
-    expect(await within(dialog).findByRole("alert")).toHaveProperty("textContent", "La réponse du serveur n’est pas arrivée.");
+    expect(await within(dialog).findByRole("alert")).toHaveProperty("textContent", "La réponse du serveur n'est pas arrivée.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Ouvrir à la main" }));
     await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
     const [first, second] = client.open.mock.calls.map(([, request]) => request.intent_key);
@@ -76,7 +76,7 @@ describe("ItemDetailHandAnalysis", () => {
   it("offers the action on an open plan, says why on an unavailable one, and nothing once analysed", () => {
     const { rerender, container } = render(<ItemDetailHandAnalysis projectId={PROJECT} plan={plan()} onOpened={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Mesurer ce plan à la main" })).toBeTruthy();
-    const reason = "Ce plan n’est pas confirmé tel quel dans « Paramètres du métré » : confirmez-le pour le mesurer à la main.";
+    const reason = "Ce plan n'est pas confirmé tel quel dans « Paramètres du métré » : confirmez-le pour le mesurer à la main.";
     rerender(<ItemDetailHandAnalysis projectId={PROJECT} plan={plan({ state: "unavailable", reason })} onOpened={vi.fn()} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText(reason)).toBeTruthy();
@@ -145,7 +145,7 @@ describe("TakeoffPreparationHandAnalysis", () => {
     const run = vi.fn(async () => undefined);
     const { rerender } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[source]} confirmation={{ disabled: false, busy: false, run }} />);
     const section = await screen.findByRole("region", { name: "Mesure à la main" });
-    expect(section.textContent).toContain("Un plan n’est pas encore confirmé.");
+    expect(section.textContent).toContain("Un plan n'est pas encore confirmé.");
     expect(section.textContent!.match(/Aucune lecture automatique, aucun coût\./g)).toHaveLength(1);
     expect(within(section).queryByRole("button", { name: "Mesurer ce plan à la main" })).toBeNull();
     fireEvent.click(within(section).getByRole("button", { name: "Confirmer sans lancer" }));

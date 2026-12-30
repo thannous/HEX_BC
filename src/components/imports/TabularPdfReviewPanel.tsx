@@ -136,9 +136,9 @@ export function TabularPdfReviewPanel({
             </span>
           </p>
           <p className="mt-1 text-xs font-medium text-foreground-secondary">
-            {reviewStateLabel(reviewState)} ·{" "}
+            {reviewStateLabel(reviewState)} -{" "}
             {plural(summary.approvable_tables + zones.length, "tableau proposé", "tableaux proposés")} sur{" "}
-            {summary.total_tables + zones.length} · {plural(approvedRows, "ligne retenue", "lignes retenues")}
+            {summary.total_tables + zones.length} - {plural(approvedRows, "ligne retenue", "lignes retenues")}
           </p>
         </div>
         <Button variant="outline" size="md" onClick={onClearFile} disabled={isSubmitting}>
@@ -163,12 +163,12 @@ export function TabularPdfReviewPanel({
             <div className="space-y-2 rounded-control border border-border-subtle bg-surface p-4"
               key={zoneKey}>
               <div className="flex items-center justify-between gap-2">
-                <strong>Zone validée · page {zone.page} · {zone.method === "ocr" ? "scan" : "texte PDF"}</strong>
+                <strong>Zone validée - page {zone.page} - {zone.method === "ocr" ? "scan" : "texte PDF"}</strong>
                 <Button type="button" variant="outline" size="sm" disabled={isSubmitting}
                   aria-label={`Retirer la zone ${index + 1} de la page ${zone.page}`}
                   onClick={() => setZones(current => current.filter(candidate => buildZoneKey(candidate) !== zoneKey))}>Retirer la zone</Button>
               </div>
-              <p className="text-sm">{zone.headers.join(" · ")} · {plural(zone.rows.length, "ligne", "lignes")}</p>
+              <p className="text-sm">{zone.headers.join(" - ")} - {plural(zone.rows.length, "ligne", "lignes")}</p>
               {choices.length > 0 && (
                 <Field>
                   <FieldLabel htmlFor={fieldId}>Ordre de la zone {index + 1}, page {zone.page}</FieldLabel>
@@ -230,14 +230,14 @@ export function TabularPdfReviewPanel({
                       {table.title || `Tableau page ${table.source_page}`}
                     </p>
                     <Badge size="sm">
-                      {table.title ? `p.${table.source_page} · ` : ""}tableau {table.table_index + 1}
+                      {table.title ? `p.${table.source_page} - ` : ""}tableau {table.table_index + 1}
                     </Badge>
                     <Badge size="sm">
                       {plural(table.row_count, "ligne", "lignes")}
                     </Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Colonnes : {table.headers.join(" · ") || "Aucune"}
+                    Colonnes : {table.headers.join(" - ") || "Aucune"}
                   </p>
                   {table.issues.length > 0 ? (
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -275,7 +275,7 @@ export function TabularPdfReviewPanel({
                                   key={`${table.source_page}:${table.table_index}:sample:${rowIndex}:${cellIndex}`}
                                   className="px-cell-x py-cell-y"
                                 >
-                                  {cell || "—"}
+                                  {cell || "-"}
                                 </td>
                               ))}
                             </tr>
@@ -298,7 +298,7 @@ export function TabularPdfReviewPanel({
             ? `${plural(approvedCount, "tableau retenu", "tableaux retenus")}`
             : hasSelectableTable
               ? "Sélectionnez au moins un tableau à retenir."
-              : "Aucun tableau exploitable n’a été retenu pour ce PDF."}
+              : "Aucun tableau exploitable n'a été retenu pour ce PDF."}
         </p>
         <Button
           size="lg"

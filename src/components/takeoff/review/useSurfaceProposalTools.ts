@@ -36,7 +36,7 @@ export type ShownSurface = {
 };
 
 const BLOCKED: Record<Exclude<SurfaceToolBlocker, null>, string> = {
-  action: "Terminez l’action déjà en cours dans le lecteur avant de proposer une zone à déduire.",
+  action: "Terminez l'action déjà en cours dans le lecteur avant de proposer une zone à déduire.",
   room: "Terminez le contour de pièce déjà en cours dans le lecteur.",
   paint: "Attendez la fin du rendu du plan avant de proposer une zone à déduire.",
 };
@@ -98,7 +98,7 @@ export function useSurfaceProposalTools(shown: ShownSurface | null) {
       inputSchema: z.toJSONSchema(surfaceDeductionReadTool.input),
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
-        if (!surfaceDeductionReadTool.input.safeParse(input ?? {}).success) return { erreur: "Cet outil n’attend aucun argument." };
+        if (!surfaceDeductionReadTool.input.safeParse(input ?? {}).success) return { erreur: "Cet outil n'attend aucun argument." };
         const selected = current.current;
         return !selected || signal.aborted || selected.path !== window.location.pathname ? missingSurface
           : { ...describeSurface(selected.view), brouillon_en_cours: selected.view.hasDraft };

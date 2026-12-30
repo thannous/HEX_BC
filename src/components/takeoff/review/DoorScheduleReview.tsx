@@ -44,7 +44,7 @@ type Outcome = { error: string } | { result: DoorScheduleReconciliation; opening
 /** A click asks for the reconciliation; an import offers it as soon as the door schedule is there. */
 type Request = "click" | "import" | null;
 
-const issueText = (issue: DoorTableIssue) => `${issue.key ? `${issue.key} · ` : ""}${issue.message}`;
+const issueText = (issue: DoorTableIssue) => `${issue.key ? `${issue.key} - ` : ""}${issue.message}`;
 /**
  * The lines an import left out stay in the summary, the field edited since or not, until they are taken out of it:
  * typing a line again does not tell which of them it replaces.
@@ -59,7 +59,7 @@ function reconcileTexts(tags: string, marks: readonly string[], references: read
   for (const kind of KINDS) {
     const note = notes[kind];
     if (note && "refusal" in note) {
-      return request === "import" ? null : { error: `${TABLES[kind].name} · le fichier « ${note.file} » n’a pas été importé. `
+      return request === "import" ? null : { error: `${TABLES[kind].name} - le fichier « ${note.file} » n'a pas été importé. `
         + "Importez-en un autre ou modifiez le tableau à la main." };
     }
   }
@@ -68,9 +68,9 @@ function reconcileTexts(tags: string, marks: readonly string[], references: read
   }
   // One heading line more than an import may hold: the field writes it above the lines it imports.
   const scheduleCells = doorTableMatrix(texts.schedule, DOOR_TABLE_MAX_ROWS + 1);
-  if ("refusal" in scheduleCells) return { error: `Nomenclature · ${scheduleCells.refusal}` };
+  if ("refusal" in scheduleCells) return { error: `Nomenclature - ${scheduleCells.refusal}` };
   const setCells = doorTableMatrix(texts.hardware, DOOR_TABLE_MAX_ROWS + 1);
-  if ("refusal" in setCells) return { error: `Ensembles · ${setCells.refusal}` };
+  if ("refusal" in setCells) return { error: `Ensembles - ${setCells.refusal}` };
   const openings = tags.split(/\r?\n/).map((tag) => tag.trim()).filter(Boolean);
   if (openings.length !== marks.length) return { error: "Chaque ouverture vérifiée attend exactement un repère de nomenclature." };
   if (!openings.length) return { error: "Identifiez les ouvertures dessinées." };
@@ -154,7 +154,7 @@ export function DoorScheduleReview({
     setReading((current) => ({ ...current, [kind]: true }));
     setRequest(null);
     const read = await readDoorTableInWorker({ file, kind, selection }, controller.signal)
-      .catch(() => ({ refusal: "Le fichier n’a pas pu être lu. Réessayez ou collez le tableau à la main." }) as const);
+      .catch(() => ({ refusal: "Le fichier n'a pas pu être lu. Réessayez ou collez le tableau à la main." }) as const);
     if (controller.signal.aborted) return;
     delete reads.current[kind];
     if (!selection && "choices" in read && read.choices?.length) {
@@ -184,7 +184,7 @@ export function DoorScheduleReview({
   return (
     <section className="space-y-4" aria-label="Portes et quincaillerie">
       <label className="block">
-        Repère de chaque ouverture dessinée · un par ligne
+        Repère de chaque ouverture dessinée - un par ligne
         <Textarea value={tags} onChange={(e) => edit("tags", e.target.value)} />
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -209,7 +209,7 @@ export function DoorScheduleReview({
                 busy={Boolean(reading[kind])}
                 onApply={(selection) => void importFile(kind, settings[kind]!.file, selection)} />
             )}
-            {settingsErrors[kind] && <p role="alert">{settingsErrors[kind]} Les choix n’ont pas été appliqués.</p>}
+            {settingsErrors[kind] && <p role="alert">{settingsErrors[kind]} Les choix n&apos;ont pas été appliqués.</p>}
             {notes[kind] && (
               <ImportSummary note={notes[kind]} order={TABLES[kind].order} text={texts[kind]} onDismiss={() => dismiss(kind)} />
             )}
@@ -220,11 +220,11 @@ export function DoorScheduleReview({
         <summary>Saisir ou coller les tableaux à la main</summary>
         <div className="space-y-2 pt-2">
           <label className="block">
-            Nomenclature · repère, nombre de vantaux, ensemble, quantité facultative
+            Nomenclature - repère, nombre de vantaux, ensemble, quantité facultative
             <Textarea placeholder="P01;2;Q1" value={schedule} onChange={(e) => edit("schedule", e.target.value)} />
           </label>
           <label className="block">
-            Ensembles · code, article, quantité par ouverture, quantité par vantail
+            Ensembles - code, article, quantité par ouverture, quantité par vantail
             <Textarea placeholder="Q1;Paumelle;0;3" value={sets} onChange={(e) => edit("hardware", e.target.value)} />
           </label>
         </div>
@@ -252,7 +252,7 @@ function ImportSummary({ note, order, text, onDismiss }: {
     return (
       <div role="alert" className="space-y-1 text-sm">
         <p className="break-words">
-          {note.file} · {note.refusal}
+          {note.file} - {note.refusal}
         </p>
         <IssueList issues={note.issues} />
       </div>
@@ -264,16 +264,16 @@ function ImportSummary({ note, order, text, onDismiss }: {
       <ul>
         {note.sources.map((read) => (
           <li key={read.sheet ?? ""} className="break-words">
-            {read.sheet ? `Feuille « ${read.sheet} » · ` : ""}
-            {plural(read.lines, "ligne retenue", "lignes retenues")} ·{" "}
+            {read.sheet ? `Feuille « ${read.sheet} » - ` : ""}
+            {plural(read.lines, "ligne retenue", "lignes retenues")} -{" "}
             {read.columns.length
               ? `colonnes lues : ${read.columns.join(", ")}`
-              : `aucun en-tête reconnu, colonnes lues dans l’ordre ${order}`}
+              : `aucun en-tête reconnu, colonnes lues dans l'ordre ${order}`}
           </li>
         ))}
       </ul>
       <IssueList issues={note.issues} />
-      {note.text !== text && <p>Modifié à la main depuis l’import : le bilan suit le texte saisi.</p>}
+      {note.text !== text && <p>Modifié à la main depuis l&apos;import : le bilan suit le texte saisi.</p>}
       {note.issues.length > 0 &&
         (note.dismissed ? (
           <p>Éléments écartés retirés du bilan.</p>
@@ -294,12 +294,12 @@ function IssueList({ issues }: { issues: readonly DoorTableIssue[] }) {
   return (
     <details className="rounded-control bg-warning-subtle px-2 py-1">
       <summary>
-        {[lines && plural(lines, "ligne écartée", "lignes écartées"), sheets && plural(sheets, "feuille non lue", "feuilles non lues")].filter(Boolean).join(" · ")}
+        {[lines && plural(lines, "ligne écartée", "lignes écartées"), sheets && plural(sheets, "feuille non lue", "feuilles non lues")].filter(Boolean).join(" - ")}
       </summary>
       <ul>
         {issues.slice(0, LISTED_ISSUES).map((issue) => (
           <li key={`${issue.where}/${issue.row}`}>
-            {doorTableIssuePlace(issue)} · {issueText(issue)}
+            {doorTableIssuePlace(issue)} - {issueText(issue)}
           </li>
         ))}
         {issues.length > LISTED_ISSUES && <li>et {issues.length - LISTED_ISSUES} autre(s)</li>}
@@ -341,12 +341,12 @@ function Reconciliation({ result, openingsByMark, hasHardware, source }: {
   return (
     <div className="space-y-4">
       <p>
-        {plural(result.openings, "ouverture")} · {plural(result.leaves, "vantail", "vantaux")}
+        {plural(result.openings, "ouverture")} - {plural(result.leaves, "vantail", "vantaux")}
       </p>
       {result.matched < result.openings && (
         <p>
           {plural(result.matched, "ouverture rapprochée", "ouvertures rapprochées")} sur {result.openings} : la quincaillerie des autres
-          n’est pas comptée.
+          n&apos;est pas comptée.
           {result.matched === 0 && " Vérifiez les repères des ouvertures dessinées."}
         </p>
       )}
@@ -357,22 +357,22 @@ function Reconciliation({ result, openingsByMark, hasHardware, source }: {
           <GapList
             title="Sur le plan, absents de la nomenclature"
             items={markItems(result.missingFromSchedule, (line) =>
-              line.plan > 1 ? `${line.mark} · ${line.plan} ouvertures` : line.mark)}
+              line.plan > 1 ? `${line.mark} - ${line.plan} ouvertures` : line.mark)}
           />
           <GapList
             title="En nomenclature, non repérés sur le plan"
-            items={markItems(result.missingFromPlan, (line) => [line.mark, ...line.issues.slice(1)].join(" · ")
-              + (line.scheduled ? ` · ${line.scheduled} en nomenclature` : ""))}
+            items={markItems(result.missingFromPlan, (line) => [line.mark, ...line.issues.slice(1)].join(" - ")
+              + (line.scheduled ? ` - ${line.scheduled} en nomenclature` : ""))}
           />
           <GapList
-            title="Incohérences de vantaux, d’ensembles ou de quantités"
-            items={markItems(result.inconsistencies, (line) => `${line.mark} · ${line.issues.join(" · ")}`)}
+            title="Incohérences de vantaux, d'ensembles ou de quantités"
+            items={markItems(result.inconsistencies, (line) => `${line.mark} - ${line.issues.join(" - ")}`)}
           />
           <GapList
             title="Lignes écartées des tableaux : les quantités peuvent être incomplètes"
             items={lost.map(({ table, issue }) => ({
               key: `${table}/${issue.where}/${issue.row}`,
-              text: `${table} · ${doorTableIssuePlace(issue)} · ${issueText(issue)}`,
+              text: `${table} - ${doorTableIssuePlace(issue)} - ${issueText(issue)}`,
             }))}
           />
         </ul>
@@ -382,7 +382,7 @@ function Reconciliation({ result, openingsByMark, hasHardware, source }: {
           {result.parts.map((p) => (
             <li key={`${p.reference}/${p.part}`}>
               {p.part}
-              {p.reference && p.reference !== p.part ? ` (réf. ${p.reference})` : ""} · {p.quantity}
+              {p.reference && p.reference !== p.part ? ` (réf. ${p.reference})` : ""} - {p.quantity}
             </li>
           ))}
         </ul>
@@ -413,7 +413,7 @@ function Reconciliation({ result, openingsByMark, hasHardware, source }: {
                   <td className="text-right tabular-nums">{line.scheduled ?? ""}</td>
                   <td className="text-right tabular-nums">{line.leaves ?? ""}</td>
                   <td>{line.hardware ?? ""}</td>
-                  <td className={line.issues.length ? "bg-warning-subtle" : undefined}>{line.issues.join(" · ")}</td>
+                  <td className={line.issues.length ? "bg-warning-subtle" : undefined}>{line.issues.join(" - ")}</td>
                 </tr>
               ))}
             </tbody>

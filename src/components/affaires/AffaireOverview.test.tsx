@@ -145,8 +145,8 @@ describe("the affaire's overview, from the plan to the price", () => {
     // Its own words say it is still ahead.
     expect(within(steps()[6]).queryByText("à venir")).toBeNull();
     const total = screen.getByRole("region", { name: "Total HT" });
-    expect(within(total).getByText("Total HT · V1 brouillon")).toBeVisible();
-    expect(within(total).getByText("—")).toBeVisible();
+    expect(within(total).getByText("Total HT - V1 brouillon")).toBeVisible();
+    expect(within(total).getByText("-")).toBeVisible();
     expect(within(total).getByText("Aucune ligne chiffrée")).toBeVisible();
     // The study's tools stay folded under the steps, whatever the step.
     await userEvent.click(within(card).getByText("Base du devis et métrés"));
@@ -223,8 +223,8 @@ describe("the affaire's overview, from the plan to the price", () => {
       } } as never,
     })} />);
     const total = within(screen.getByRole("region", { name: "Total HT" }));
-    expect(total.getByText("Total HT provisoire · V1 brouillon")).toBeVisible();
-    expect(total.getByText("2 prix d’achat manquants")).toBeVisible();
+    expect(total.getByText("Total HT provisoire - V1 brouillon")).toBeVisible();
+    expect(total.getByText("2 prix d'achat manquants")).toBeVisible();
     expect(steps()[5]).toHaveTextContent("En cours");
     expect(within(steps()[5]).getByRole("link", { name: /Devis V1/ })).toBeVisible();
   });
@@ -236,8 +236,8 @@ describe("the affaire's overview, from the plan to the price", () => {
       } } as never });
     render(<AffaireOverview {...sent} currentVersion={{ ...sent.currentVersion!, status: "sent" }} />);
     const total = within(screen.getByRole("region", { name: "Total HT" }));
-    expect(total.getByText("Total HT · V1 envoyé")).toBeVisible();
-    expect(total.getByText("2 prix d’achat manquants · Marge —")).toBeVisible();
+    expect(total.getByText("Total HT - V1 envoyé")).toBeVisible();
+    expect(total.getByText("2 prix d'achat manquants - Marge -")).toBeVisible();
   });
 
   it("opens the estimate from the current chiffrage step, and splits the total where the margin is shown", () => {
@@ -252,7 +252,7 @@ describe("the affaire's overview, from the plan to the price", () => {
     const total = screen.getByRole("region", { name: "Total HT" });
     expect(within(total).getByText(/1\s418,44\s€/)).toBeVisible();
     expect(within(total).getByRole("img", { name: "Répartition du total HT" })).toBeInTheDocument();
-    expect(within(total).getByText(/367,67\s€ · 25,9 %/)).toBeVisible();
+    expect(within(total).getByText(/367,67\s€ - 25,9 %/)).toBeVisible();
   });
 
   it("says the total without its split where the margin is not shown", () => {
@@ -288,7 +288,7 @@ describe("the points to handle", () => {
     const card = within(screen.getByRole("region", { name: "Points à traiter" }));
     expect(card.queryByText(/Ajouter \d+ pièces? manquantes?/)).not.toBeInTheDocument();
     expect(card.queryByText("CCTP non détecté")).not.toBeInTheDocument();
-    await userEvent.click(card.getByRole("button", { name: "Ajouter d’autres pièces" }));
+    await userEvent.click(card.getByRole("button", { name: "Ajouter d'autres pièces" }));
     expect(onOpenSurface).toHaveBeenCalledWith("intake-upload");
   });
 
@@ -298,7 +298,7 @@ describe("the points to handle", () => {
       registerEntries: [missingPiece], onOpenSurface: vi.fn() })} />);
     const card = within(screen.getByRole("region", { name: "Points à traiter" }));
     expect(card.getByText("Ajouter le carnet de détails")).toBeVisible();
-    expect(card.queryByRole("button", { name: "Ajouter d’autres pièces" })).not.toBeInTheDocument();
+    expect(card.queryByRole("button", { name: "Ajouter d'autres pièces" })).not.toBeInTheDocument();
   });
 
   it("lists the register's open points one by one, the blocking first and the only one marked", () => {
@@ -443,7 +443,7 @@ describe("the overview's tabs", () => {
       registerTimeline: [{ id: "event-1", entryId: "entry-blocking", eventType: "created", entryKind: "missing_piece", entryText: "Échelle absente sur le sous-sol",
         scopeLabel: "Dossier", actorUserId: null, actorUserName: null, comment: null, beforeStatus: null, afterStatus: "open", createdAt: "2026-12-04T12:00:00.000Z" }],
     })} />);
-    const tabs = screen.getByRole("tablist", { name: "Vue d’ensemble" });
+    const tabs = screen.getByRole("tablist", { name: "Vue d'ensemble" });
     expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Avancement", "Activité", "Versions 2"]);
     expect(within(tabs).getByRole("tab", { name: "Avancement" })).toHaveAttribute("aria-selected", "true");
 
@@ -543,7 +543,7 @@ describe("the plan reading, as the takeoff zone says it", () => {
     expect(currentStep()).toHaveTextContent("Préparation du métré");
     // The row says the reading waits; its content says why, once.
     expect(within(card()).getByText("Lecture en attente")).toBeVisible();
-    expect(occurrences(card(), "Dossier confirmé : le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.")).toBe(1);
+    expect(occurrences(card(), "Dossier confirmé : le Mac connecté vérifie les plans avant de lancer l'analyse détaillée.")).toBe(1);
     expect(steps()[3]).not.toHaveTextContent("Lecture terminée");
     expect(within(card()).getByText("Étape 3 sur 7")).toBeVisible();
     unmount();
@@ -555,7 +555,7 @@ describe("the plan reading, as the takeoff zone says it", () => {
 
   it("directs the viewer to the current sources instead of prescribing the last attempt’s plan", () => {
     renderReading(zoneWith({ state: "blocked", reason: "CHATGPT_NOT_CONNECTED", action: "resume" }));
-    expect(within(card()).getByText("Métré en attente — vérifiez la source IA.")).toBeVisible();
+    expect(within(card()).getByText("Métré en attente - vérifiez la source IA.")).toBeVisible();
     expect(card()).not.toHaveTextContent("Forfait ChatGPT non connecté");
     expect(within(card()).getByRole("link", { name: "Ouvrir le métré" })).toBeVisible();
   });
@@ -566,13 +566,13 @@ describe("the plan reading, as the takeoff zone says it", () => {
     // The row says the reading did not start, once; its content says why and what to do, once.
     expect(within(card()).getByText("Lecture non démarrée")).toBeVisible();
     expect(occurrences(card(), "non démarré")).toBe(1);
-    expect(occurrences(card(), "La confirmation du dossier n’a engagé aucun forfait ChatGPT.")).toBe(1);
+    expect(occurrences(card(), "La confirmation du dossier n'a engagé aucun forfait ChatGPT.")).toBe(1);
     expect(within(card()).getByRole("link", { name: "Ouvrir le métré" })).toBeVisible();
     expect(within(card()).getByText("Étape 3 sur 7")).toBeVisible();
   });
 
   it.each([
-    ["failed", { outcome: "failure", jobs: [job("action_required", { failure: "Plan illisible" })] }, /L’analyse s’est arrêtée : Plan illisible/],
+    ["failed", { outcome: "failure", jobs: [job("action_required", { failure: "Plan illisible" })] }, /L'analyse s'est arrêtée : Plan illisible/],
     ["cancelled", { outcome: "canceled", jobs: [] }, /Analyse annulée/],
   ] as Array<[string, Partial<Request>, RegExp]>)("stops the reading, the step current and its content shown, when the request %s", (_, request, words) => {
     renderReading(zoneWith({ state: "closed", closedAt: "2026-12-04T10:00:00.000Z", ...request }));
@@ -646,7 +646,7 @@ describe("the plan reading, as the takeoff zone says it", () => {
 
       // Once none waits, and only then, the review is done.
       renderReading(zoneWith(done), { plansSummary: { ...summary, itemDecisions: { listed: 40, pending: 0, retained: 40 } } });
-      expect(steps()[4]).toHaveTextContent("Sans écart · 40 postes retenus sur 40");
+      expect(steps()[4]).toHaveTextContent("Sans écart - 40 postes retenus sur 40");
       expect(currentStep()).not.toHaveTextContent("Revue des quantités");
     });
 
@@ -1027,7 +1027,7 @@ describe("what the overview offers each member", () => {
     expect(within(card).getByText("Étape 3 sur 7")).toBeVisible();
     expect(within(card).queryByRole("link", { name: "Préparer le métré" })).toBeNull();
     expect(within(card).queryByRole("link", { name: "3. Préparation du métré" })).toBeNull();
-    expect(within(card).getByText("Un membre qui chiffre l’affaire doit préparer les plans.")).toBeVisible();
+    expect(within(card).getByText("Un membre qui chiffre l'affaire doit préparer les plans.")).toBeVisible();
     unmount();
 
     render(<AffaireOverview {...overviewProps({ ...props, takeoffZone: NEVER_LAUNCHED, readOnlyReview: true })} />);
@@ -1118,7 +1118,7 @@ describe("an affaire without any piece, on its overview", () => {
     expect(within(card).getByRole("link", { name: "Continuer en manuel" })).toHaveAttribute("href", `/dashboard/estimates/new?projectId=${PROJECT}`);
     // No piece, no table: the cards without data say so honestly, the pieces' table is left out.
     expect(screen.queryByRole("region", { name: "Pièces" })).toBeNull();
-    expect(within(screen.getByRole("region", { name: "Total HT" })).getByText("Aucun devis pour l’instant")).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Total HT" })).getByText("Aucun devis pour l'instant")).toBeVisible();
   });
 
   it("takes files dropped on the step to the dossier's upload", () => {
@@ -1138,7 +1138,7 @@ describe("an affaire without any piece, on its overview", () => {
   it("only says the dossier is empty to a member who may not add pieces", () => {
     render(<AffaireOverview {...overviewProps({ readOnlyReview: true, canAddPieces: true, freshStart: true })} />);
     const card = screen.getByRole("region", { name: "Du plan au prix" });
-    expect(within(card).getByText("Aucune pièce n’a encore été ajoutée à l’affaire.")).toBeVisible();
+    expect(within(card).getByText("Aucune pièce n'a encore été ajoutée à l'affaire.")).toBeVisible();
     expect(within(card).queryByRole("button", { name: "Ajouter des pièces" })).toBeNull();
     expect(within(card).queryByRole("button", { name: "Choisir dans Drive" })).toBeNull();
     expect(within(card).queryByRole("link", { name: "Continuer en manuel" })).toBeNull();

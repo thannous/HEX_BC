@@ -448,7 +448,7 @@ armyTest("LEP02 Shift range and bulk actions preserve exact row and resource ide
     await expect.poll(async () => (await readEstimate(browser, ids.versionId)).items
       .filter((item) => selectedLineIds.includes(item.id)).map((item) => [item.id, item.category_id]).sort())
       .toEqual(selectedLineIds.map((id) => [id, categoryId]).sort());
-    await applyBulk(ui, bar.getByLabel("Rôle de main-d’œuvre", { exact: true }), roleId, "estimate-editor-bulk-labor-role-apply-button");
+    await applyBulk(ui, bar.getByLabel("Rôle de main-d'œuvre", { exact: true }), roleId, "estimate-editor-bulk-labor-role-apply-button");
     await expect.poll(async () => (await readEstimate(browser, ids.versionId)).items
       .filter((item) => selectedLineIds.includes(item.id)).map((item) => [item.id, item.labor_role_id]).sort())
       .toEqual(selectedLineIds.map((id) => [id, roleId]).sort());
@@ -1180,7 +1180,7 @@ armyTest("LEP09 a line menu opened while the draft lease is pending keeps its fo
       await lease.held;
       await expect(status).toHaveText("Connexion…");
       await screen.getByRole("button", `Plus d'actions pour ${line.title}`, { exact: true }).tap();
-      const associate = screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true });
+      const associate = screen.getByRole("menuitem", "Associer ou remplacer l'article", { exact: true });
       await expect(associate).toBeDisabled();
       await expect.poll(focusInMenu).toEqual({ inMenu: true, focusedCell: null });
       await lease.release();

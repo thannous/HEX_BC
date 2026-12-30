@@ -83,7 +83,7 @@ armyTest("V1PT01 a supplier preselection on a legacy V1 draft stores the version
 
     await app.open(`/dashboard/estimates/${draft.versionId}/edit`);
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
-    const price = screen.getByLabel(`Prix d’achat unitaire HT pour ${designation}`, { exact: true });
+    const price = screen.getByLabel(`Prix d'achat unitaire HT pour ${designation}`, { exact: true });
     await expect(price).toHaveValue("10");
     await screen.getByTestId("estimate-editor-controls-button", { visible: true }).click();
     const preselect = screen.getByTestId("estimate-editor-supplier-preselection-button");

@@ -45,7 +45,7 @@ export function deliverySiteSaveError(
   projectCode: string | null,
   knownSites: readonly KnownSite[] = [],
 ) {
-  if (error.code !== "23505") return userErrorMessage(error, "Le chantier n’a pas pu être enregistré.", OUTCOME_UNKNOWN_MESSAGE);
+  if (error.code !== "23505") return userErrorMessage(error, "Le chantier n'a pas pu être enregistré.", OUTCOME_UNKNOWN_MESSAGE);
   const holder = knownSites.find((site) => site.project_code === projectCode);
   if (!holder) return `Le code projet « ${projectCode} » est déjà utilisé par un autre chantier, actif ou archivé.`;
   return holder.is_active

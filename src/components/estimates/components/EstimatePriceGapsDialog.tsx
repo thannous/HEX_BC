@@ -37,7 +37,7 @@ function Reason({ review, versionId, readOnly }: { review: Review; versionId: st
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const reason = review.reason ?? saved;
-  if (reason) return <p role="status"><strong>Écart justifié</strong> · {reason}</p>;
+  if (reason) return <p role="status"><strong>Écart justifié</strong> - {reason}</p>;
   if (readOnly) return <p>Écart à examiner</p>;
 
   async function save() {
@@ -51,7 +51,7 @@ function Reason({ review, versionId, readOnly }: { review: Review; versionId: st
       if (error || !data) {
         setMessage(error === "42501"
           ? "Reprenez la main sur ce brouillon pour enregistrer le motif."
-          : "Le motif n’a pas pu être enregistré. Réessayez.");
+          : "Le motif n'a pas pu être enregistré. Réessayez.");
       } else {
         setSaved(data);
       }
@@ -63,7 +63,7 @@ function Reason({ review, versionId, readOnly }: { review: Review; versionId: st
   }
 
   return <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-    <Label htmlFor={review.fingerprint}>Motif de l’écart</Label>
+    <Label htmlFor={review.fingerprint}>Motif de l&apos;écart</Label>
     <Textarea id={review.fingerprint} maxLength={1000} value={text} onChange={(event) => setText(event.target.value)} />
     <Button type="submit" className="justify-self-start" variant="outline" disabled={pending || !text.trim()}>
       {pending ? "Enregistrement…" : "Enregistrer le motif"}
@@ -138,7 +138,7 @@ export default function EstimatePriceGapsDialog({ items, versionId, currency, v3
             <h3 className="font-semibold">{group.title}</h3>
             <p className="text-sm text-muted-foreground">{ESTIMATE_LINE_NATURE_LABELS[group.nature]}</p>
             <ul className="space-y-2">{group.occurrences.map((line) => <li key={line.id} className="flex flex-wrap items-baseline justify-between gap-x-4">
-              <span>{line.path.join(" › ") || "Racine du devis"} · {numbers[line.id] && `${numbers[line.id]} `}{line.title}</span>
+              <span>{line.path.join(" › ") || "Racine du devis"} - {numbers[line.id] && `${numbers[line.id]} `}{line.title}</span>
               <strong className="tabular-nums">{formatCurrency(line.cents, currency)} / {displayUnit(group.unit)}</strong>
             </li>)}</ul>
             {review ? <Reason review={review} versionId={versionId} readOnly={readOnly} />

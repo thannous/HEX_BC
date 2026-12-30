@@ -13,7 +13,7 @@ import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction } from "@
 /** The sentence of the send window when nothing blocks and nothing warns. */
 export const SEND_GATING_CLEAR_MESSAGE = "Aucun point bloquant ni avertissement : la version peut être envoyée.";
 /** An issued version is no longer checked: the control only concerns drafts. */
-export const SEND_GATING_DRAFT_ONLY_MESSAGE = "Ce devis n’est plus un brouillon : le contrôle d’envoi ne concerne que les brouillons.";
+export const SEND_GATING_DRAFT_ONLY_MESSAGE = "Ce devis n'est plus un brouillon : le contrôle d'envoi ne concerne que les brouillons.";
 /** How many line titles a flag names; the rest is counted. */
 export const SEND_BLOCKER_LINES_SHOWN = 3;
 

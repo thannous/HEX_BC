@@ -263,7 +263,7 @@ function MoreActionsDropdown({
         aria-label="Plus d'actions"
         data-testid="estimate-page-toolbar-more-actions-button"
       >
-        <span className="hidden sm:inline">Plus d’actions</span>
+        <span className="hidden sm:inline">Plus d&apos;actions</span>
         <span className="sm:hidden">Actions</span>
         <ChevronDownIcon
           className={`transition-transform motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`}
@@ -311,8 +311,8 @@ function MoreActionsDropdown({
               </button>
               <p className="px-4 pb-1 text-xs leading-reading text-muted-foreground">
                 {isAutoSaveEnabled
-                  ? `${autoSaveDelay}. Les paramètres s’enregistrent à la main.`
-                  : "Rien n’est enregistré sans vous."}
+                  ? `${autoSaveDelay}. Les paramètres s'enregistrent à la main.`
+                  : "Rien n'est enregistré sans vous."}
               </p>
               <button
                 type="button"
@@ -436,9 +436,16 @@ function MoreActionsDropdown({
               {versionZeroActionLabel}
             </button>
           ) : null}
+          {onStudy && !isConsultationOnly && (
+            <Link role="menuitem" className={menuItemClass}
+              target="_blank" rel="noopener" prefetch={false}
+              href={`/dashboard/estimates/${versionId}/contre-etude`} onClick={close}>
+              Contre-étude du devis enregistré
+            </Link>
+          )}
           {onStudy && <Button type="button" role="menuitem" variant="ghost" className={menuItemClass + " justify-start"}
             disabled={reviewDisabled} title={reviewDisabled ? "Enregistrez le brouillon pour le contrôler." : undefined}
-            onClick={() => { close(); onStudy(); }}>Revue de fin d’étude</Button>}
+            onClick={() => { close(); onStudy(); }}>Revue de fin d&apos;étude</Button>}
           {onReview && <Button type="button" role="menuitem" variant="ghost" className={menuItemClass + " justify-start"}
             disabled={reviewDisabled} title={reviewDisabled ? "Enregistrez le brouillon pour le contrôler." : undefined}
             onClick={() => { close(); onReview(); }}>Revue du chiffrage</Button>}
@@ -460,7 +467,7 @@ function MoreActionsDropdown({
           {canSend && onAdvancedSend && (
             <Button type="button" variant="ghost" role="menuitem" className={`${menuItemClass} justify-start`}
               disabled={isStatusActionsDisabled} onClick={() => { close(); onAdvancedSend(); }}>
-              Options avancées d’envoi…
+              Options avancées d&apos;envoi…
             </Button>
           )}
           {canArchive ? (
@@ -582,11 +589,11 @@ export function EstimateEditorToolbar({
           label: projectName || "Affaire",
           href: `/dashboard/affaires/${projectId}?view=estimate`,
         },
-        { label: `V${versionNumber} · Chiffrage` },
+        { label: `V${versionNumber} - Chiffrage` },
       ]
     : [
         { label: "Chiffrages", href: "/dashboard/estimates" },
-        { label: `V${versionNumber} · Chiffrage` },
+        { label: `V${versionNumber} - Chiffrage` },
       ];
 
   return (

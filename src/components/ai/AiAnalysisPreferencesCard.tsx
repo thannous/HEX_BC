@@ -124,17 +124,17 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
                 if (!model) return;
                 const next = applyModel(model, preferences);
                 const effortReset = preferences?.reasoningEffort != null && next.reasoningEffort === null;
-                changeDefault(next, effortReset ? "Modèle enregistré. L’effort est revenu sur Automatique car le niveau précédent n’est pas proposé pour ce modèle."
+                changeDefault(next, effortReset ? "Modèle enregistré. L'effort est revenu sur Automatique car le niveau précédent n'est pas proposé pour ce modèle."
                   : source === "chatgpt_plan" ? "Préférences ChatGPT enregistrées." : "Réglages IA enregistrés.");
               }}>
               <option value="" disabled>Choisir un modèle</option>
-              {preferences && !selectedModel ? <option value={preferences.model}>{preferences.model} · sélection actuelle</option> : null}
+              {preferences && !selectedModel ? <option value={preferences.model}>{preferences.model} - sélection actuelle</option> : null}
               {models.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
             </NativeSelect>
           </div>
           <ReasoningEffortSelect id={`${id}-effort`} efforts={selectedModel?.reasoningEfforts ?? []}
             value={preferences?.reasoningEffort ?? null} disabled={busy}
-            help={source === "chatgpt_plan" ? <InfoPopover label="À propos de l’effort de raisonnement" title="Effort de raisonnement">
+            help={source === "chatgpt_plan" ? <InfoPopover label="À propos de l'effort de raisonnement" title="Effort de raisonnement">
               <p>Automatique reprend le niveau choisi par le modèle. Un niveau plus élevé peut allonger la réponse.</p>
             </InfoPopover> : undefined}
             onChange={(reasoningEffort) => {
@@ -173,12 +173,12 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
                       changeUsage(usage, choice ? applyModel(choice, override ?? preferences) : undefined);
                     }}>
                     <option value="">Hériter des réglages par défaut</option>
-                    {override && !model ? <option value={override.model}>{override.model} · indisponible</option> : null}
+                    {override && !model ? <option value={override.model}>{override.model} - indisponible</option> : null}
                     {models.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                   </NativeSelect>
                 </div>
                 {override && model ? (
-                  <ReasoningEffortSelect id={`${id}-effort-${usage}`} label={`Effort de raisonnement · ${label}`}
+                  <ReasoningEffortSelect id={`${id}-effort-${usage}`} label={`Effort de raisonnement - ${label}`}
                     efforts={model.reasoningEfforts} value={override.reasoningEffort} disabled={busy || !canSaveKeySettings}
                     onChange={(reasoningEffort) => changeUsage(usage, { model: model.id, reasoningEffort })} />
                 ) : null}

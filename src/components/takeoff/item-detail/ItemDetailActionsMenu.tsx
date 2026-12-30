@@ -46,7 +46,7 @@ export function ItemDetailActionsMenu({ shown, roomHref = null, surfaceHref = nu
         ) : null}
         {roomHref ? (
           <DropdownMenuItem className={item} render={<Link href={roomHref} />}>
-            <SquareDashed aria-hidden="true" />Mesurer une pièce dans l’atelier
+            <SquareDashed aria-hidden="true" />Mesurer une pièce dans l&apos;atelier
           </DropdownMenuItem>
         ) : null}
         {surfaceHref ? (

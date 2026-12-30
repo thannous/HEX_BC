@@ -9,23 +9,23 @@ import type { Selection, ShardDurations, ShardPlan } from "./select-journeys.ts"
 const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, number>> }> = {
   // Mean first-attempt seconds on PRs #1290 and #1291, runs 48839631528 and 48841117335.
   "e2e/army/critical/hub-launch-metre.e2e.ts": {
-    sha256: "3a6d068d121c1f42ee941b4db50e6652806bf97ea0ac8cb78d96a3effa5a8abe",
+    sha256: "7ac131835c773414b7e2c75fc72ae2f10914c55b4f918a1815b80163ad08cf89",
     seconds: { HUB01: 11.9, PRE01: 15.1, PRE02: 9.7, PRE03: 7.4, PRE04: 10.2, PRE05: 7.6, PRE06: 8.7, PRE07: 8.3 },
   },
   "e2e/army/local/engine-v3-editor-actions.e2e.ts": {
-    sha256: "3575f00f3194589b1721fa28e21cbf7a91ef18909c5a376d6d2d90e0397b4712",
+    sha256: "844c7871d4f0b23b5e669d6b23083eb2554becb1d09a3caeaa468c591e18d795",
     seconds: { V3E05: 9.6, V3E06: 7.1, V3E07: 5.2, V3E08: 3.7, V3E09: 7.2, V3E10: 5.8, V3E11: 6.5,
       V3E12: 5, V3E13: 3.4, V3E14: 7.2, V3E15: 3.2, V3E16: 2.7, V3E17: 3.6, V3E18: 4.1, V3E19: 6.3,
       V3E20: 5.7, V3E21: 5, V3E22: 4.5, V3E23: 14.7, V3E24: 5.8 },
   },
   "e2e/army/local/engine-v3-import-optima.e2e.ts": {
-    sha256: "b245f7fd057e4974a376d1630bbe9c66525de13c1fb0e29f67759c82fe8bc92b",
+    sha256: "734124e09729a7b9d45409c67c9c327633698a883a480fec2799862f57149984",
     seconds: { IO01: 50.4, IO03: 23.1, V3E20: 28.8, IO04: 3.7, IO05: 1.5, IO06: 2.1, IO07: 7.1,
       IO08: 2.1, IO09: 1.7, IO10: 3.4, IO11: 4.5, IO12: 4.8, IO13: 13.5, IO14: 2.3 },
   },
   // Max per case across #1430, #1434, #1437 and #1743. A single slow worker bounds its serial group.
   "e2e/army/takeoff/worker-lifecycle.e2e.ts": {
-    sha256: "47f8a826ca68f6fdd00f2329bc18739bef80c054edf47c3043d6816139c9281f",
+    sha256: "223375ec8640f084f9d8c87aa0e45aed8967e578aa44c0f5d51fb1b7705cfd46",
     seconds: { TKW01: 27.1, TKW12: 6.8, TKW02: 10, TKW03: 7.2, TKW04: 8.8, TKW05: 9.9, TKW06: 1.5,
       TKW07: 3.9, TKW13: 5.8, TKW08: 17.4, TKW09: 7.4, TKW20: 11.8, TKW11: 8 },
   },
@@ -74,7 +74,7 @@ export function discoverScenarios(file: string, pairs: readonly {
 // Parallelism within a file is opt-in. The CAD file stays whole on one
 // runner. A source change reverts to file-level scheduling until reviewed.
 const paired: Record<string, string> = {
-  "e2e/army/local/intake-cad.e2e.ts": "db22953bfad0a88eee336accfcbd4eb2a5d09af135977b1b44475777e3c29dac",
+  "e2e/army/local/intake-cad.e2e.ts": "ff74c8446fdd2b87e5f139bbb9f05fe5a7b18a35c9047aa6fc1b5ad12c32128e",
 };
 for (const file of ["e2e/army/critical/hub-launch-metre.e2e.ts", "e2e/army/local/engine-v3-editor-actions.e2e.ts",
   "e2e/army/local/engine-v3-import-optima.e2e.ts"]) paired[file] = pilots[file].sha256;

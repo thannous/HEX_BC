@@ -50,13 +50,6 @@ export { launchTakeoffRelaunch, relaunchManifest, type TakeoffRelaunchResult } f
 type Service = SupabaseClient<Database>;
 type Context = AuthenticatedTenantContext;
 
-/** Whether both cut-offs are set, on the database's clock: before, nothing of this module writes. */
-export async function isTakeoffLaunchActive(service: Service = createServiceRoleClient()) {
-  const { data, error } = await service.rpc("takeoff_launch_is_active");
-  if (error) databaseError(error, "Impossible de lire l’activation du démarrage automatique du métré.");
-  return data === true;
-}
-
 /**
  * The pauses before a confirmation is sent again. The brief's check never waits for a lock: any write on the affaire in
  * progress (the event that ends an analysis, the plans synchronised when the dossier opens, a colleague's edit) refuses
@@ -245,8 +238,6 @@ export async function stopTakeoffLaunchRequest(input: { context: Context; projec
 // What the affaire shows: the state of its latest request, its reason and the gesture it allows, to its readers.
 
 export type AffaireTakeoffLaunchView = {
-  /** The owner set both cut-offs. */
-  active: boolean;
   /**
    * A dossier confirmed with no request: confirmed before the activation (every confirmation since reserves its request in
    * its own transaction), so it is not armed: its last job, or the options of the takeoff.
@@ -287,15 +278,12 @@ type RequestRow = {
  * request shown is the affaire's latest execution, never hidden by an automatic start set aside for it.
  */
 export async function readAffaireTakeoffLaunchState(context: Context, projectId: string, known?: {
-  /** The launch activation, read by the caller a moment before. */
-  active: boolean;
   /** The database's gesture for the request the takeoff marker showed, read by the marker just before (same request). */
   shown: { requestId: string; action: unknown } | null;
 }): Promise<AffaireTakeoffLaunchView> {
   await assertPreparationProjectAccess(context, projectId);
   const service = createServiceRoleClient();
-  const [active, requests, brief, viewers] = await Promise.all([
-    known ? known.active : isTakeoffLaunchActive(service),
+  const [requests, brief, viewers] = await Promise.all([
     context.supabase.from("takeoff_launch_requests")
       .select("id, origin, state, reason_code, reason_details, payer_id, mandate_revision, created_at, updated_at, admitted_at, closed_at, outcome, units_expected, units_succeeded, units_failed, units_canceled, units_not_started")
       .eq("tenant_id", context.tenantId).eq("project_id", projectId)
@@ -313,7 +301,7 @@ export async function readAffaireTakeoffLaunchState(context: Context, projectId:
   // An automatic start set aside by a relaunch is never shown; a launch a member canceled is (the affaire's latest gesture).
   const latest = rows.find((row) => !isTakeoffLaunchRequestSetAside(row.state, row.reason_code)) ?? rows[0] ?? null;
   if (!latest) {
-    return { active, confirmedWithoutRequest: brief.data?.status === "confirme", request: null, dossierChangedSinceAnalysis: null };
+    return { confirmedWithoutRequest: brief.data?.status === "confirme", request: null, dossierChangedSinceAnalysis: null };
   }
 
   const reason = isTakeoffLaunchReason(latest.reason_code) ? latest.reason_code : null;
@@ -344,7 +332,7 @@ export async function readAffaireTakeoffLaunchState(context: Context, projectId:
   const action = viewerLaunchAction(allowed.data, Boolean(viewers(projectId).executionHostId), latest.state, latest.reason_code);
 
   return {
-    active, confirmedWithoutRequest: false,
+    confirmedWithoutRequest: false,
     request: {
       id: latest.id, origin: latest.origin === "manual" ? "manual" : "automatic", state: latest.state as TakeoffLaunchRequestState,
       mandateRevision: latest.mandate_revision,

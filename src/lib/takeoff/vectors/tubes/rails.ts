@@ -142,3 +142,25 @@ export function pairOf(left: Rail, right: Rail): RailPair | null {
 export function axisPoint({ a, gap }: Pick<RailPair, "a" | "gap">, t: number) {
   return { x: a.x0 + a.ux * t - (a.uy * gap) / 2, y: a.y0 + a.uy * t + (a.ux * gap) / 2 };
 }
+
+/** Closer strokes are one drawn twice. */
+const HATCH_STEP_PT = 0.15;
+/** Two distances along a rail, or across it. */
+export type Interval = readonly [number, number];
+
+/** How far across a rail strokes run along it, between two distances: one drawn twice counted once. */
+export function strokesAlong({ x0, y0, ux, uy }: Rail, [from, to]: Interval, [low, high]: Interval, around: readonly Rail[]) {
+  const met: number[] = [];
+  for (const rail of around) {
+    if (Math.abs(rail.ux * ux + rail.uy * uy) < PARALLEL_COS) continue;
+    const across = ((rail.y0 + rail.y1) / 2 - y0) * ux - ((rail.x0 + rail.x1) / 2 - x0) * uy;
+    if (across < low || across > high || met.some((known) => Math.abs(known - across) < HATCH_STEP_PT)) continue;
+    const t0 = (rail.x0 - x0) * ux + (rail.y0 - y0) * uy, t1 = (rail.x1 - x0) * ux + (rail.y1 - y0) * uy;
+    if (Math.min(to, Math.max(t0, t1)) - Math.max(from, Math.min(t0, t1)) >= 0.7 * (to - from)) met.push(across);
+  }
+  return met;
+}
+
+/** The strokes drawn along a pair, between its two edges. */
+export const strokesBetween = ({ a, gap, from, to }: RailPair, around: readonly Rail[]) =>
+  strokesAlong(a, [from, to], gap > 0 ? [HATCH_STEP_PT, gap - HATCH_STEP_PT] : [gap + HATCH_STEP_PT, -HATCH_STEP_PT], around);

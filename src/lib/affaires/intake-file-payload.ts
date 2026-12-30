@@ -1,6 +1,8 @@
+import { decodeEmail, emailEvidence, MailReadError } from "@/lib/email/message";
+import { readPowerPoint } from "./intake-powerpoint";
 import { StringDecoder } from "node:string_decoder";
 import { validateXlsxArchiveBudget } from "@/lib/affaires/intake-office-archive";
-import { getAffaireIntakeFileExtension, isMimeTypeSupportedForAiClassification } from "@/lib/affaires/intake";
+import { isIntakeEmail, getAffaireIntakeFileExtension, isMimeTypeSupportedForAiClassification } from "@/lib/affaires/intake";
 import type { StructuredCallFile } from "@/lib/ai/structured-call";
 import { withReadableCsvEncoding } from "@/lib/imports/csv-encoding";
 import { readWordText, WordReadError, isWordFile } from "@/lib/affaires/intake-word-reader";
@@ -115,15 +117,37 @@ function buildTextFilePayload(text: string, mimeType?: string) {
   return encodeTextSnippet(text.trim().slice(0, TEXT_SNIPPET_MAX_LENGTH), mimeType);
 }
 
+export type ClassificationPayload = StructuredCallFile & {
+  issues?: string[];
+  mailText?: string;
+  deck?: Awaited<ReturnType<typeof readPowerPoint>>;
+};
+
 export async function buildClassificationFilePayload(input: {
   fileName: string;
   mimeType: string;
   bytes: ArrayBuffer;
   readScans?: boolean;
   onPdfCover?: (text: string) => void;
-}): Promise<(StructuredCallFile & { issues?: string[] }) | null> {
+}): Promise<ClassificationPayload | null> {
   const normalizedMimeType = input.mimeType.trim().toLowerCase();
   const extension = getAffaireIntakeFileExtension(input.fileName);
+
+  if (isIntakeEmail(input.fileName, normalizedMimeType)) {
+    const mail = await decodeEmail(input.bytes);
+    if (!mail.text) throw new MailReadError("Ce courriel ne contient que des pièces jointes. Analysez les pièces déposées séparément.");
+    const text = emailEvidence(mail);
+    const mailText = text.slice(0, TEXT_SNIPPET_MAX_LENGTH).toWellFormed();
+    return { ...encodeTextSnippet(mailText)!, mailText, issues: [
+      ...(mail.attachments.length ? ["Seul le message est lu. Les pièces jointes sont à vérifier séparément."] : []),
+      ...(text.length > mailText.length ? ["Lecture limitée aux 12 000 premiers caractères du courriel."] : []),
+    ] };
+  }
+
+  if (extension === "pptx") {
+    const deck = await readPowerPoint(input.bytes, input.readScans !== false);
+    return { ...encodeTextSnippet(deck.text)!, deck, issues: deck.issues };
+  }
 
   if (isWordFile(input.fileName, normalizedMimeType)) {
     const extracted = await readWordText(input.bytes);
@@ -147,10 +171,8 @@ export async function buildClassificationFilePayload(input: {
   if (
     normalizedMimeType === "text/plain" ||
     normalizedMimeType === "text/csv" ||
-    normalizedMimeType === "message/rfc822" ||
     extension === "txt" ||
-    extension === "csv" ||
-    extension === "eml"
+    extension === "csv"
   ) {
     const type = normalizedMimeType === "text/csv" ? "text/csv" : "text/plain";
     if (input.bytes.byteLength <= TEXT_DECODE_BYTES) {

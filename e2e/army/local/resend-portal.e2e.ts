@@ -342,13 +342,13 @@ for (const [caseId, decision, portalLabel, expectedParent] of [
     await expect(modal).toBeVisible();
     if (decision === "accept") {
       // Signature is optional; no signature Storage mutation is admitted.
-      await modal.getByRole("checkbox", "J’accepte ce devis et ses conditions", { exact: true }).check();
+      await modal.getByRole("checkbox", "J'accepte ce devis et ses conditions", { exact: true }).check();
     } else {
       await modal.getByLabel(/Motif du refus/).fill(reason!);
     }
     const endpoint = new RegExp(`/api/portal/[a-f0-9-]{36}/${decision}$`, "i");
     const [response] = await Promise.all([ui.browser.waitForResponse(endpoint, { timeout: 45000 }),
-      modal.getByRole("button", decision === "accept" ? "Confirmer l’acceptation" : "Confirmer le refus", { exact: true }).click()]);
+      modal.getByRole("button", decision === "accept" ? "Confirmer l'acceptation" : "Confirmer le refus", { exact: true }).click()]);
     const result = await response.json<{ status?: string }>();
     await recordOfferEvidence(ui.army, `${caseId}-decision-reply`, { ids: prepared.ids, decision, status: response.status,
       actualDecision: result.status, anonymousInternal, downloadedBefore, sourceReceiptProviderId: second.receipt.id,
@@ -428,7 +428,7 @@ async function collectorAttempts() {
 }
 
 async function submitIncident(ui: OfferUi, versionId: string, recipient: string, caseId: string, resume = false) {
-  await ui.screen.getByRole("button", /^(Envoyer par e-mail|Reprendre l’envoi)$/).click();
+  await ui.screen.getByRole("button", /^(Envoyer par e-mail|Reprendre l'envoi)$/).click();
   const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
   await expect(modal).toBeVisible();
   const envelope = [
@@ -540,7 +540,7 @@ offerTest("EIU reconciles an ambiguous collected delivery through the admin UI w
   await expect(mark).toBeDisabled();
   await admitCollectedReconciliation(ui.army, { versionId: prepared.ids.versionId, dispatchId: unknown.dispatches[0].id,
     providerId: receipt.id, receiptDirectory: directory });
-  await ui.screen.getByRole("textbox", "Identifiant du message chez le fournisseur d’e-mail", { exact: true }).fill(receipt.id);
+  await ui.screen.getByRole("textbox", "Identifiant du message chez le fournisseur d'e-mail", { exact: true }).fill(receipt.id);
   const [reconciled] = await Promise.all([
     ui.browser.waitForResponse(new URL(`/api/estimates/${prepared.ids.versionId}/email-dispatch/reconcile`, ui.app.baseUrl!).href),
     mark.click(),

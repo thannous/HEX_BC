@@ -339,7 +339,7 @@ export function EvidencePanel({
             <span className="review-state text-sm">
               <StateSign kind={CONFIDENCE_SIGN[confidence.level]} />
               {CONFIDENCE_LEVEL_LABELS[confidence.level]}
-              {item.confidence === null ? " · non évaluée" : ""}
+              {item.confidence === null ? " - non évaluée" : ""}
             </span>
             {confidence.reasons.length > 0 ? (
               <ul aria-label="Raisons du niveau de confiance" className="mt-2 list-disc space-y-1 pl-6 text-xs text-muted-foreground">
@@ -478,7 +478,7 @@ export function EvidencePanel({
               </div>
             ) : source && source !== decision ? (
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-                {decision && <span className="text-muted-foreground">Relevé initial · </span>}{source}
+                {decision && <span className="text-muted-foreground">Relevé initial - </span>}{source}
               </p>
             ) : decision ? null : (
               <p className="text-sm italic text-muted-foreground">

@@ -51,7 +51,7 @@ export function RemovePlanArea({ area, areas, disabled, onRemove }: {
   const expands = area.mode === "exclude" || !others.some(entry => entry.mode === "include");
   if (confirming && expands) return <div className="flex basis-full flex-wrap items-center gap-2 text-sm">
     <span role="status" className="text-warning">{area.mode === "exclude"
-      ? `L’exclusion « ${area.label} » ne s’appliquera plus à la page ${area.page}.`
+      ? `L'exclusion « ${area.label} » ne s'appliquera plus à la page ${area.page}.`
       : `La page ${area.page} sera mesurée en entier${others.length ? ", sauf les exclusions" : ""}.`}</span>
     <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setConfirming(false)}>Annuler</Button>
     <Button type="button" size="sm" disabled={disabled} onClick={onRemove}>Confirmer le retrait</Button>
@@ -83,8 +83,8 @@ export function TakeoffPlanAreas({ projectId, plans, sources = plans, areas, dis
             <polygon points={svgPointsOf(area.outline, 100, 100)} fill="currentColor" fillOpacity={0.15} stroke="currentColor" strokeWidth={3} />
           </svg>
           <div className="min-w-0 flex-1">
-            <p className="wrap-anywhere font-medium">{area.label} · {!current ? "Contour à vérifier" : area.mode === "include" ? "À mesurer" : "À exclure"}</p>
-            <p className="wrap-anywhere text-xs text-muted-foreground">{sources.find(source => source.document_id === area.document_id)?.document_name ?? "Plan retiré"} · p. {area.page}</p>
+            <p className="wrap-anywhere font-medium">{area.label} - {!current ? "Contour à vérifier" : area.mode === "include" ? "À mesurer" : "À exclure"}</p>
+            <p className="wrap-anywhere text-xs text-muted-foreground">{sources.find(source => source.document_id === area.document_id)?.document_name ?? "Plan retiré"} - p. {area.page}</p>
           </div>
           {!disabled && <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="outline" disabled={!plan || !canOutlinePage(plan, area.page) || (!!plan.pages.length && !plan.pages.includes(area.page))} aria-label={`Modifier la zone ${area.label}`} onClick={() => setSelection({ area })}>Modifier</Button>
@@ -340,8 +340,8 @@ export function PlanAreaTool({ projectId, documentId, page, label, mode, existin
       const { outline: suggestion } = unwrapTakeoffActionResult(await proposeTakeoffPlanAreaAction({ projectId, documentId, page, sourceHash, label, offer: preview.offer }));
       if (currentLabel.current !== label) return;
       if (suggestion) setOutline(suggestion);
-      setProposalMessage(suggestion ? "Proposition de l’IA. Vérifiez les limites et ajustez les sommets avant de retenir."
-        : "L’IA n’a pas pu délimiter cette zone. Vous pouvez tracer le contour sur le plan.");
+      setProposalMessage(suggestion ? "Proposition de l'IA. Vérifiez les limites et ajustez les sommets avant de retenir."
+        : "L'IA n'a pas pu délimiter cette zone. Vous pouvez tracer le contour sur le plan.");
     } catch (error) {
       setProposalMessage(userErrorMessage(error, "La proposition est indisponible."));
     } finally {
@@ -379,7 +379,7 @@ export function PlanAreaTool({ projectId, documentId, page, label, mode, existin
       <Button type="button" size="sm" variant="outline" disabled={!points.length} onClick={() => setOutline(shape === "Rectangle" ? [] : points.slice(0, -1))}>Retirer le dernier sommet</Button>
       <Button type="button" size="sm" variant="ghost" disabled={!points.length} onClick={() => setOutline([])}>Redessiner</Button>
       <Button type="button" size="sm" variant="outline" disabled={!sourceHash || !label.trim() || proposing || points.length > 0}
-        onClick={() => void propose()}>{proposing ? "Chargement…" : preview ? "Confirmer la demande de contour" : "Proposer un contour avec l’IA"}</Button>
+        onClick={() => void propose()}>{proposing ? "Chargement…" : preview ? "Confirmer la demande de contour" : "Proposer un contour avec l'IA"}</Button>
       {preview && !points.length && <span role="status" className="text-sm">{preview.label}</span>}
     </div>
     {proposalMessage && <p role="status" className="text-sm">{proposalMessage}</p>}
@@ -389,7 +389,7 @@ export function PlanAreaTool({ projectId, documentId, page, label, mode, existin
     {points.length >= 3 && !takeoffPlanAreaSchema.shape.outline.safeParse(points).success && <p role="alert" className="text-sm text-danger">Tracez un contour fermé dont les côtés ne se croisent pas.</p>}
     {areasHere.length > 0 && <ul aria-label="Zones retenues sur cette page" className="flex flex-wrap gap-2 text-xs">
       {areasHere.map(entry => <li key={entry.id} className={entry.mode === "include" ? "text-primary" : "text-warning"}>
-        {entry.mode === "include" ? "Inclus" : "Exclu"} · {entry.label}
+        {entry.mode === "include" ? "Inclus" : "Exclu"} - {entry.label}
       </li>)}
     </ul>}
     {atLimit && <p role="status">Limite de tracés atteinte.</p>}

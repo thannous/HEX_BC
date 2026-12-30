@@ -2,15 +2,17 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { SegmentIndex } from "@/lib/takeoff/vectors/geometry";
+import { HELD_EXTENTS, vectorItems } from "@/lib/takeoff/vectors/items";
+import { vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
 // What a rule of the reading may not do to a pipe: each drawing below looks like a symbol, a frame, a legend, a gap or the
 // second edge of something, and is a pipe a member would miss, or the reverse, a blank he would find counted. Every page,
 // colour and label is fictional; lengths are in points of the sheet, read at 1/50 unless said.
 
-const COLORS = { EF: "#0000ff", EU: "#ff8000", EP: "#00a000", HW: "#d01020", ECS: "#ff00ff", BLACK: "#000000", UNKNOWN: "#8000c0" } as const;
+const COLORS = { EF: "#0000ff", EU: "#ff8000", EP: "#00a000", HW: "#d01020", ECS: "#ff00ff", AS: "#00a0a0", BLACK: "#000000", UNKNOWN: "#8000c0" } as const;
 type Pen = keyof typeof COLORS;
-const NAMES = { EF: "Eau froide", EU: "Eaux usées", EP: "Eaux pluviales", HW: "Chauffage", ECS: "Eau chaude sanitaire" } as const;
+const NAMES = { EF: "Eau froide", EU: "Eaux usées", EP: "Eaux pluviales", HW: "Chauffage", ECS: "Eau chaude sanitaire", AS: "Soufflage" } as const;
 type Stroke = { pen: Pen; points: readonly number[]; width?: number; dash?: string; closed?: boolean; filled?: boolean };
 const line = (pen: Pen, ...points: number[]): Stroke => ({ pen, points });
 const box = (pen: Pen, x0: number, y0: number, x1: number, y1: number, filled = false): Stroke => ({ pen, points: [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0], closed: true, filled });
@@ -30,7 +32,8 @@ function page(strokes: readonly Stroke[], texts: readonly VectorText[], width = 
     counts: { operators: 0, strokePaths: paths.length, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
     timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 } };
 }
-const readPage = (extraction: VectorPageExtraction, denominator = 50) => readVectorPage(extraction, { calibration: { page: 1, denominator, source: "test" }, clock: () => 0 }).networks;
+const reading = (extraction: VectorPageExtraction, denominator = 50) => readVectorPage(extraction, { calibration: { page: 1, denominator, source: "test" }, clock: () => 0 });
+const readPage = (extraction: VectorPageExtraction, denominator = 50) => reading(extraction, denominator).networks;
 /** The lengths of a page, by network and size; « ? » those left to be checked. */
 function lengths(strokes: readonly Stroke[], texts: readonly VectorText[] = [], denominator = 50) {
   const found: Record<string, number> = {};
@@ -123,13 +126,58 @@ describe("a pipe that prints its size", () => {
   it("is no surface, filled at its width piece by piece, straight or with elbows", () => {
     const pieces = [300, 500, 700].map((x) => box("EP", x, 300, x + 200, 324, true));
     expect(lengths(pieces)).toEqual({});
-    // Counted by both its edges, as before the rule: too much, which the sheet shows, rather than nothing.
-    expect(lengths(pieces, [text("EP Ø400", 580, 296)])["EP 400"]).toBeGreaterThanOrEqual(600);
+    // The edge that prints it is the pipe; the other waits for a person, rather than count twice.
+    expect(lengths(pieces, [text("EP Ø400", 580, 296)])).toEqual({ "EP 400": 600, "EP 400 ?": 696 });
+    // Without the network, it may be a duct's: both edges wait.
+    expect(lengths(pieces, [text("Ø400", 580, 296)])["EP 400 ?"]).toBeGreaterThanOrEqual(1200);
     // No wider than a pipe on paper, it is one, whatever is printed.
     expect(lengths([300, 500, 700].map((x) => box("EP", x, 300, x + 200, 305, true)))).toEqual({ EP: 600 });
     const mitred = [[300, 300, 600, 300, 611, 311, 300, 311], [600, 300, 611, 311, 611, 600, 600, 611], [611, 600, 900, 600, 900, 611, 600, 611]]
       .map((corners): Stroke => ({ pen: "EU", points: [...corners, corners[0], corners[1]], closed: true, filled: true }));
-    expect(lengths(mitred, [text("EU Ø200", 400, 296)])["EU 200"]).toBeGreaterThanOrEqual(900);
+    expect(lengths(mitred, [text("EU Ø200", 400, 296)])["EU 200"]).toBeGreaterThanOrEqual(300);
+  });
+
+  it("is read on its axis, with its size, where the sheet draws several at their width: no surface", () => {
+    const drain = (y: number, width: number) => [300, 500, 700, 900].map((x) => box("EU", x, y, x + 200, y + width, true)), drains = [...drain(300, 11.34), ...drain(500, 14.17)];
+    for (const [one, other] of [["EU PVC Ø200", "EU PVC Ø250"], ["Ø200", "Ø250"]]) {
+      expect(lengths(drains, [text(one, 550, 296), text(other, 550, 496)])).toEqual({ "EU 200": 800, "EU 250": 800 });
+    }
+  });
+
+  it("is no surface where it is a duct, or a narrow branch read on its axis, filled with its wide collector", () => {
+    // Its straight parts are read on their axis, its tees are not: neither is held.
+    const duct = [300, 500, 700].map((x): Stroke => ({ pen: "AS", closed: true, filled: true, points: [x, 300, x + 200, 300, x + 200, 324, x + 120, 324, x + 120, 384, x + 80, 384, x + 80, 324, x, 324, x, 300] }));
+    expect(Object.keys(lengths(duct, [text("Ø400", 580, 296)]))).toEqual(["AS 400"]);
+    // Three tees in one piece, a branch from each: they share its edge.
+    const tees = [300, 500, 700].map((x): Stroke => ({ pen: "EU", closed: true, filled: true, points: [x, 300, x + 200, 300, x + 200, 324, x + 103, 324, x + 97, 324, x, 324, x, 300] }));
+    const branches = [300, 500, 700].map((x) => box("EU", x + 97, 324, x + 103, 474, true));
+    const sizes = [text("Ø400", 580, 296), ...[300, 500, 700].map((x) => ({ ...text("Ø100", x + 95, 410), angle: -Math.PI / 2 }))];
+    expect(lengths([...tees, ...branches], sizes)).toEqual({ "EU 100": 450, "EU 400 ?": expect.any(Number) });
+  });
+
+  it("is one line to check with the others of its network, whatever their sizes", () => {
+    const drain = (y: number) => [300, 500, 700].map((x) => box("EP", x, y, x + 200, y + 24, true));
+    const read = reading(page([...drain(300), ...drain(500), line("EP", 300, 650, 900, 650)], [text("Ø400", 580, 296), text("Ø315", 580, 496)])), items = vectorItems(read, "plan-fictif.pdf");
+    expect(items.map(({ designation, confidence }) => [designation, confidence])).toEqual([[`EP · ${HELD_EXTENTS.surface}`, 0.5], ["EP", 0.5]]);
+    // Its length is that of the edges, which its line says.
+    expect(items[0].evidence).toMatch(/^Lecture vectorielle : \d+ bords, .*Un tuyau a deux bords.*Tailles lues : .*400.*315/u);
+    expect(vectorItemRecords(read, { zone: null, level: null, source: null }).map(({ item }) => item.evidence)).toEqual(items.map(({ evidence }) => evidence));
+  });
+
+  it("waits for a person as a duct with a round elbow does, whose slices are narrow", () => {
+    /** Two straight pieces and an elbow in twelve slices, `width` wide, in the colour of a pipe. */
+    const bend = (width: number): Stroke[] => {
+      const corner = (radius: number, k: number) => [600 + radius * Math.sin((k * Math.PI) / 24), 330 - radius * Math.cos((k * Math.PI) / 24)], inner = 8, outer = inner + width;
+      const slices = Array.from({ length: 12 }, (_, k) => [corner(inner, k), corner(outer, k), corner(outer, k + 1), corner(inner, k + 1)]);
+      const straight = [[[300, 330 - inner], [300, 330 - outer], corner(outer, 0), corner(inner, 0)], [corner(inner, 12), corner(outer, 12), [600 + outer, 500], [600 + inner, 500]]];
+      return [...slices, ...straight].map((corners) => ({ pen: "HW", width: 0.1, closed: true, filled: true, points: [...corners, corners[0]].flat() }));
+    };
+    for (const texts of [[], [text("Ø250", 400, 304)]]) {
+      const drawn = lengths(bend(16), texts);
+      expect(Object.keys(drawn).every((key) => key.endsWith("?")) && Object.values(drawn)[0]).toBeGreaterThan(400);
+    }
+    // No wider than a pipe on paper, it is one, elbow and all.
+    expect(lengths(bend(4))).toEqual({ HW: expect.closeTo(484, -1.5) });
   });
 
   it("is no radiator, drawn in closed boxes all alike", () => {

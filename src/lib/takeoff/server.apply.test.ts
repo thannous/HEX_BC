@@ -510,7 +510,7 @@ describe("applyTakeoffJob", () => {
         code: "VALIDATION_ERROR",
         retryable: false,
         message:
-          "Unité inconnue du devis moteur 3 pour « Tube acier 1 » (barre), « Tube acier 2 » (sans unité). Corrigez l’unité dans la revue (par exemple ml, m2, u, ens ou PM) ou excluez l’item, puis appliquez à nouveau.",
+          "Unité inconnue du devis moteur 3 pour « Tube acier 1 » (barre), « Tube acier 2 » (sans unité). Corrigez l'unité dans la revue (par exemple ml, m2, u, ens ou PM) ou excluez l'item, puis appliquez à nouveau.",
         details: {
           guard: "v3_unit_unresolved",
           items: [unresolvedUnitItem(1), { ...unresolvedUnitItem(2), unit: null }],
@@ -534,7 +534,7 @@ describe("applyTakeoffJob", () => {
       rpcError: { code: "22023", message: "TAKEOFF_V3_UNIT_UNRESOLVED", details: "not json" },
       expected: {
         status: 422,
-        message: expect.stringMatching(/^Une unité du métré est inconnue du devis moteur 3\. Corrigez l’unité/),
+        message: expect.stringMatching(/^Une unité du métré est inconnue du devis moteur 3\. Corrigez l'unité/),
         details: { guard: "v3_unit_unresolved", items: [] },
       },
     },

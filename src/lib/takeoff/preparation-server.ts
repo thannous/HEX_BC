@@ -59,7 +59,6 @@ import { openPreparedPlan, preparedPlanPages, PreparedPlanRefusal } from "@/lib/
 import { sha256Hex } from "@/lib/takeoff/sha256";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { hasSkippedPlan, readPlanPreparationSnapshot } from "./plan-preparation-snapshot-server";
-import { hasTakeoffPreparationCopyReceipt } from "@/lib/takeoff/preparation-copy-provenance-server";
 import { assertTakeoffPreparationProcessing, type TakeoffRequestedProcessing } from "@/lib/takeoff/preparation-processing-server";
 import { createDecisionsTokenBudget } from "@/lib/ai/decisions-budget";
 import { canResumeTriagePage, reconcileTakeoffPageTriageStatuses } from "@/lib/takeoff/page-triage";
@@ -136,10 +135,11 @@ function checkInstruction(draft: TakeoffPreparation, current?: ScopeInstruction)
  */
 export async function loadPreparation(context: Pick<AuthenticatedTenantContext, "supabase" | "tenantId"> &
   Partial<Pick<AuthenticatedTenantContext, "userId">>, projectId: string, planSetId?: string, sourceRows?: PreparationSourceRows) {
-  const [record, availableSources, data] = await Promise.all([
-    readPreparationRecord(context, projectId), sourceRows ? Promise.resolve(sourceRows.sources) : readPreparationSources(context, projectId),
+  const [record, rows, data] = await Promise.all([
+    readPreparationRecord(context, projectId), sourceRows ?? readPreparationSourceRows(context, projectId),
     readScopeBrief(context, projectId),
   ]);
+  const { sources: availableSources, validatedPlanIds } = rows;
   const saved = record ? restorePlanSetOptions(takeoffPreparationSchema.parse(record.draft)) : createEmptyTakeoffPreparation();
   const { draft: reconciled, changedSourceIds } = reconcilePreparationSources(saved, availableSources);
   let draft = reconciled;
@@ -169,7 +169,7 @@ export async function loadPreparation(context: Pick<AuthenticatedTenantContext, 
   const storedSelection = (record?.confirmed_snapshot as { execution_selection?: unknown } | null)?.execution_selection;
   const confirmedWithoutExecution = Boolean(confirmedAt && draft.provenance && storedSelection === undefined);
   return {
-    draft, revision: record?.revision ?? null, availableSources, changedSourceIds, needsSave, briefUpdatedAt: data.updatedAt,
+    draft, revision: record?.revision ?? null, availableSources, validatedPlanIds, changedSourceIds, needsSave, briefUpdatedAt: data.updatedAt,
     confirmedAt,
     confirmedBy: confirmedAt ? record?.confirmed_by ?? null : null,
     sourceFingerprint: getPreparationSourcesFingerprint(availableSources),
@@ -687,7 +687,7 @@ export async function saveTakeoffPreparation(input: {
  * launched. A launch later confirms the preparation again with its subscription. Offered only with the company's flag.
  */
 export async function confirmTakeoffPreparationForHandMeasure(input: {
-  projectId: string; expectedRevision: number; planFileIds?: string[]; combineIdenticalPlans?: true;
+  projectId: string; expectedRevision: number; planFileIds?: string[];
 }) {
   return confirmTakeoffPreparation({ ...input, requireExplicitConfirmations: true }, { withoutExecution: true });
 }
@@ -711,13 +711,13 @@ function planFilesToCheck(draft: TakeoffPreparation, ids: Set<string>) {
 
 export async function confirmTakeoffPreparation(input: {
   projectId: string; expectedRevision: number; expectedExecutionFingerprint?: string; planFileIds?: string[]; paymentChoice?: TakeoffPaymentChoice;
-  requireExplicitConfirmations?: true; combineIdenticalPlans?: true;
+  requireExplicitConfirmations?: true;
 }, { withoutExecution = false }: { withoutExecution?: boolean } = {}) {
   projectIdSchema.parse(input.projectId);
   revisionSchema.parse(input.expectedRevision);
   z.string().regex(/^[a-f0-9]{64}$/).optional().parse(input.expectedExecutionFingerprint);
   const requireExplicitConfirmations = z.literal(true).optional().parse(input.requireExplicitConfirmations) === true;
-  const combineIdenticalPlans = z.literal(true).optional().parse(input.combineIdenticalPlans) ?? !requireExplicitConfirmations;
+  const combineIdenticalPlans = !requireExplicitConfirmations;
   const assertExplicitConfirmation = (draft: TakeoffPreparation) => {
     if (!requireExplicitConfirmations && !draft.scope.instruction) return;
     const readiness = evaluateTakeoffPreparation(draft.provenance ? resolveDeducedPlanVersions(draft, { combineIdenticalPlans }) : draft,
@@ -1147,22 +1147,10 @@ export async function loadTakeoffComparisonAreas(projectId: string) {
 
 /** Every launch path consumes this gate; the worker retains the returned snapshot. */
 export async function assertConfirmedTakeoffPreparation(input: {
-  context: AuthenticatedTenantContext; estimateVersionId: string | null; projectId?: string;
-  preparationRevision: number | null; planSetId?: string; upload?: { hash: string; fileName: string };
-  sourceVersionId?: string; planReading?: boolean;
+  context: AuthenticatedTenantContext; projectId: string; preparationRevision: number; planSetId?: string; planReading?: boolean;
 } & TakeoffRequestedProcessing): Promise<TakeoffPreparationSnapshot> {
-  revisionSchema.nullable().parse(input.preparationRevision);
-  let projectId = input.projectId;
-  if (input.estimateVersionId !== null) {
-    const { data: version, error } = await input.context.supabase.from("estimate_versions")
-      .select("id,project_id").eq("tenant_id", input.context.tenantId)
-      .eq("id", input.estimateVersionId).single();
-    if (error || !version || (projectId && version.project_id !== projectId)) {
-      preparationConflict("La version cible n'appartient pas à l'affaire de cette préparation.");
-    }
-    projectId = version.project_id;
-  }
-  if (!projectId) preparationConflict("L’affaire du métré est introuvable.");
+  revisionSchema.parse(input.preparationRevision);
+  const { projectId } = input;
   await assertPreparationProjectAccess(input.context, projectId, true);
   const [record, sources, brief] = await Promise.all([
     readPreparationRecord(input.context, projectId), readPreparationSources(input.context, projectId), readScopeBrief(input.context, projectId),
@@ -1192,18 +1180,8 @@ export async function assertConfirmedTakeoffPreparation(input: {
     preparation, revision: record.revision, confirmedAt: stored.confirmed_at, confirmedBy: stored.confirmed_by,
   });
   const destination = preparation.destination;
-  if (input.estimateVersionId === null && (destination.kind !== "analysis_only" || destination.estimate_version_id !== null)) {
+  if (destination.kind !== "analysis_only" || destination.estimate_version_id !== null) {
     preparationConflict("Confirmez une préparation d’analyse seule pour ce métré.");
-  }
-  const provenanceSources = new Set([
-    ...(input.sourceVersionId ? [input.sourceVersionId] : []),
-    ...(destination.kind === "estimate_review" && destination.estimate_version_id !== input.estimateVersionId && destination.estimate_version_id ? [destination.estimate_version_id] : []),
-  ]);
-  for (const sourceVersionId of provenanceSources) {
-    if (!input.estimateVersionId || !await hasTakeoffPreparationCopyReceipt({
-      context: input.context, projectId, sourceVersionId,
-      targetVersionId: input.estimateVersionId, preparationRevision: record.revision,
-    })) preparationConflict("Le brouillon ne possède pas de reçu de copie pour cette source et cette préparation. Vérifiez sa destination.");
   }
   const active = preparation.sources.filter((source) => source.active);
   if (input.planSetId) {
@@ -1216,9 +1194,6 @@ export async function assertConfirmedTakeoffPreparation(input: {
     if (record.confirmed_at && JSON.stringify(known) !== JSON.stringify(current)) {
       preparationConflict("Le jeu de plans contient de nouvelles pièces. Vérifiez les sources retenues.");
     }
-  }
-  if (input.upload && (active.length !== 1 || active[0].document_id !== `upload:${input.upload.hash}` || active[0].document_name !== input.upload.fileName)) {
-    preparationConflict("Le fichier téléversé ne correspond pas à la source confirmée.");
   }
   if (preparation.provenance) {
     // A revision choice binds both files, and an identical copy is set aside for its bytes: the file left out is

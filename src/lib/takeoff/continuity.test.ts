@@ -29,7 +29,7 @@ describe("buildTakeoffContinuitySnapshot for a partial failure", () => {
     [{ action: "wait_retry", reason: "retry_scheduled", availableAt: "2026-11-21T10:00:15.000Z" }, "Suivre la reprise",
       /Une reprise automatique est programmée/],
     [{ action: "new_analysis", reason: "analysis_closed", availableAt: null }, "Ouvrir le suivi du métré", /Cette analyse est close/],
-    [{ action: "none", reason: "read_only", availableAt: null }, "Ouvrir le suivi du métré", /Ce profil ne peut pas relancer l’analyse/],
+    [{ action: "none", reason: "read_only", availableAt: null }, "Ouvrir le suivi du métré", /Ce profil ne peut pas relancer l'analyse/],
   ] as const)("follows the decision %o", (resume, actionLabel, text) => {
     const snapshot = partialFailure(resume);
     expect(snapshot).toMatchObject({ title: "Reprise après échec partiel", actionLabel });

@@ -37,7 +37,7 @@ import {
 export type AffaireCustomerDialogOutcome = { addedContactIds: string[] };
 
 type ContactField = "lastName" | "firstName" | "jobTitle" | "phone" | "email";
-/** The form's values as typed; `civility` is "" for none (the « — » choice). */
+/** The form's values as typed; `civility` is "" for none (the « Non précisée » choice). */
 type ContactDraft = Record<ContactField, string> & { civility: CustomerContact["civility"] | "" };
 
 const CONTACT_FIELDS: { key: ContactField; label: string; max: number; type?: "tel" | "email"; required?: boolean; autoComplete: string }[] = [
@@ -122,7 +122,7 @@ export function ContactForm({ customerId, contact, pending, onSubmit, onCancel }
               setDraft((current) => ({ ...current, civility: CUSTOMER_CONTACT_CIVILITIES.find((entry) => entry === value) ?? "" }));
             }}
           >
-            <option value="">—</option>
+            <option value="">Non précisée</option>
             {CUSTOMER_CONTACT_CIVILITIES.map((entry) => (
               <option key={entry} value={entry}>{CUSTOMER_CONTACT_CIVILITY_LABELS[entry]}</option>
             ))}
@@ -164,7 +164,7 @@ export function ContactForm({ customerId, contact, pending, onSubmit, onCancel }
       {failure ? <p role="alert" className="m-0 flex items-center gap-2 text-sm text-danger"><StateSign kind="blocking" />{failure}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onCancel}>Annuler</Button>
-        <Button type="submit" variant="outline" size="lg" loading={pending}>Enregistrer l’interlocuteur</Button>
+        <Button type="submit" variant="outline" size="lg" loading={pending}>Enregistrer l&apos;interlocuteur</Button>
       </div>
     </form>
   );
@@ -302,7 +302,7 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
           actions={<Button size="lg" disabled={pending || codeDirty} onClick={close}>Terminer</Button>}
         >
           <p className="m-0 text-sm text-muted-foreground" role="note">
-            Cette fiche est partagée par toutes les affaires qui y sont liées. Un devis déjà émis garde l’interlocuteur
+            Cette fiche est partagée par toutes les affaires qui y sont liées. Un devis déjà émis garde l&apos;interlocuteur
             de son émission.
           </p>
 
@@ -366,7 +366,7 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
                           <div role="group" aria-label={`Retirer ${label}`} aria-describedby={`${ids}-removal-${contact.id}`}
                             className="flex flex-wrap items-center gap-2">
                             <span id={`${ids}-removal-${contact.id}`} className="text-sm text-foreground">
-                              Les affaires qui l’ont choisi n’en auront plus.
+                              Les affaires qui l&apos;ont choisi n&apos;en auront plus.
                             </span>
                             {/* The safe answer takes the focus from « Retirer », with the warning read with it. */}
                             <Button variant="outline" size="lg" disabled={pending} data-contact-action="keep" data-contact-id={contact.id}

@@ -17,7 +17,7 @@ vi.mock("@/lib/affaires/register-sync-server", () => ({
 
 vi.mock("./intake-current-brief-server", () => ({ readIntakeBriefState: vi.fn() }));
 import { readIntakeBriefState } from "./intake-current-brief-server";
-import { normalizeAffaireBriefDraftFromRows, persistAffaireBriefDraft } from "./intake-brief-store";
+import { normalizeAffaireBriefRow, normalizeAffaireBriefDraftFromRows, persistAffaireBriefDraft } from "./intake-brief-store";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import {
   updateAffaireBrief,
@@ -619,4 +619,11 @@ describe("affaire intake server brief regressions", () => {
     expect(rpc).not.toHaveBeenCalled();
     expect(insertedEventPayloads).toEqual([]);
   });
+});
+
+it("keeps all 750 characters and distinct endings when reopening a stored brief", () => {
+  const values = ["A", "B"].map(end => "é".repeat(749) + end);
+  const fields = { scope: values, assumptions: values, vigilance_points: values, missing_elements: values };
+  expect(normalizeAffaireBriefRow({ ...fields, id: "brief", status: "a_confirmer", summary: "Résumé", project_object: "Bureau" }))
+    .toMatchObject(fields);
 });

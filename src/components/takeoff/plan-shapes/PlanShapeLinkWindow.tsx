@@ -138,7 +138,7 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
     }
     const result = await shapes.attach(shape.id, made.itemId, made.label);
     if (!result.ok) {
-      setError(`Le poste « ${made.label} » est créé, mais la forme n’y est pas rattachée : ${result.message} Réessayez, il ne sera pas créé deux fois.`);
+      setError(`Le poste « ${made.label} » est créé, mais la forme n'y est pas rattachée : ${result.message} Réessayez, il ne sera pas créé deux fois.`);
       setPending(false);
       return;
     }
@@ -148,7 +148,7 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
   /** « Annuler », Escape or the window closed: nothing written; a poste created whose link failed stays created, and is said. */
   const close = () => {
     if (pending) return;
-    if (created) shapes.inform(`Le poste « ${created.label} » est créé ; la forme n’y est pas rattachée.`);
+    if (created) shapes.inform(`Le poste « ${created.label} » est créé ; la forme n'y est pas rattachée.`);
     shapes.askLink(null);
   };
 
@@ -157,7 +157,7 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
       <DialogContent size="md" data-testid="formes-rattacher" initialFocus={step === "create" ? nameField : firstChoice}>
         <DialogHeader>
           <DialogTitle>Rattacher la forme</DialogTitle>
-          <DialogDescription>{describePlanShape(shape, poste)}. Rien n’est enregistré avant votre choix.</DialogDescription>
+          <DialogDescription>{describePlanShape(shape, poste)}. Rien n&apos;est enregistré avant votre choix.</DialogDescription>
         </DialogHeader>
         {step === "choose" ? (
           <>
@@ -223,7 +223,7 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
                 <Label htmlFor={`${ids}-nom`}>Désignation du poste</Label>
                 <Input ref={nameField} id={`${ids}-nom`} value={name} maxLength={MANUAL_POSTE_LABEL_MAX} required
                   disabled={pending || Boolean(created) || written !== null}
-                  placeholder="Désignation de l’ouvrage" onChange={(event) => { setName(event.currentTarget.value); setError(null); }} />
+                  placeholder="Désignation de l'ouvrage" onChange={(event) => { setName(event.currentTarget.value); setError(null); }} />
               </div>
               <fieldset className="min-w-0" disabled={pending || Boolean(created) || written !== null}>
                 <legend className="mb-1 text-sm font-medium">Unité</legend>
@@ -239,14 +239,14 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
               {created ? <p className="text-sm text-muted-foreground">{`Le poste « ${created.label} » est créé : « Réessayer » y rattache la forme.`}</p> : null}
               {planTakes === false && !created ? (
                 <p className="text-sm text-muted-foreground" data-testid="formes-rattacher-liste-seule">
-                  Ce plan n’a pas d’analyse publiée qui puisse lire un nouveau poste : il est créé dans la liste seulement.
+                  Ce plan n&apos;a pas d&apos;analyse publiée qui puisse lire un nouveau poste : il est créé dans la liste seulement.
                 </p>
               ) : null}
               {planTakes === "error" && !created ? (
                 <Alert variant="warning" data-testid="formes-rattacher-analyse">
-                  <span className="block">L’analyse du plan n’a pas pu être lue : « Créer » attend sa réponse.</span>
+                  <span className="block">L&apos;analyse du plan n&apos;a pas pu être lue : « Créer » attend sa réponse.</span>
                   <Button type="button" size="sm" variant="outline" className="mt-2" onClick={retryPermission}>
-                    Relire l’analyse
+                    Relire l&apos;analyse
                   </Button>
                 </Alert>
               ) : null}
