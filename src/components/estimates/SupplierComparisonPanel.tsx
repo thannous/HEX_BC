@@ -37,6 +37,8 @@ export type SupplierComparisonAlternative = SupplierOfferConditions & {
   adjusted_unit_price_cents: number;
   /** 2.9: price per purchase unit, for a line written in it. */
   adjusted_purchase_unit_price_cents?: number | null;
+  /** The FO family of the offer's article, given to a v3 line with the offer. */
+  article_supply_type_id?: string | null;
   currency: string | null;
   supplier_reference: string | null;
   updated_at: string | null;

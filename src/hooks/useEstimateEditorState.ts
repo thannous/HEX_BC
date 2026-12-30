@@ -115,7 +115,7 @@ import {
 import {
   foProvisionsBySupplyType,
   withBufferedFoProvision,
-  withServerFoProvisions,
+  storedSupplyUpdates,
   type FoProvisionBySupplyTypeId,
 } from "@/lib/estimates/fo-provision";
 import {
@@ -402,11 +402,7 @@ export function useEstimateEditorState({
         // The provision returned by the writer is confirmed server data. Its
         // acknowledgement must not become another local preview or intention.
         if (results?.length) {
-          const before = editorDocument.getSnapshot().confirmedItems;
-          const after = withServerFoProvisions(before, results, true);
-          editorDocument.acknowledgeItems(after.flatMap((item, index) => item !== before[index]
-            ? [{ id: item.id, updates: { fo_provision: item.fo_provision, fo_price_origin: item.fo_price_origin, supply_type_id: item.supply_type_id,
-              ...(item.k_fo !== before[index].k_fo ? { k_fo: item.k_fo } : {}) } }] : []));
+          editorDocument.acknowledgeItems(storedSupplyUpdates(editorDocument.getSnapshot().confirmedItems, results));
         }
       });
     },

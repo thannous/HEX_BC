@@ -122,6 +122,15 @@ describe("kit line price sources in the estimate (lot C)", () => {
     });
   });
 
+  it("gives an engine 3 line the family of its article with the price, when it has one", () => {
+    const declared = { ...sources, article_supply_type_id: id("401") };
+    for (const key of [id("301"), "reference"] as const) {
+      expect(kitLineSourcePatch(declared, key, true)).toMatchObject({ supply_type_id: id("401") });
+      expect(kitLineSourcePatch(sources, key, true)).not.toHaveProperty("supply_type_id");
+      expect(kitLineSourcePatch(declared, key, false)).not.toHaveProperty("supply_type_id");
+    }
+  });
+
   it("never patches a tariff that is not offered today", () => {
     expect(kitLineSourcePatch(sources, id("303"), false)).toBeNull();
   });

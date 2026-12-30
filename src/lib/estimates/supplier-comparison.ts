@@ -79,6 +79,8 @@ export type HydratedSuggestedCatalogueCandidate = Omit<
 export type EstimateSupplierComparisonAlternative = SupplierOfferConditions & {
   kind: SupplierComparisonAlternativeKind;
   transport_mode?: "included" | "excluded" | null;
+  /** The FO family of the offer's article, declared or named by its type, or none: choosing the offer gives it. */
+  article_supply_type_id?: string | null;
   supplier_price_id: string;
   supplier_id: string;
   supplier_name: string;
@@ -188,6 +190,8 @@ export function buildSuggestedCatalogueAlternatives(input: {
 export type ComparisonProduct = {
   candidates: HydratedSuggestedCatalogueCandidate[];
   preferredSupplierId: string | null;
+  /** The FO family of the article, or none. */
+  articleSupplyTypeId?: string | null;
 };
 
 /**
@@ -213,6 +217,7 @@ export function buildEstimateSupplierComparisonAlternatives(input: {
     adjusted_unit_price_cents: candidate.adjusted_unit_price_cents,
     adjusted_purchase_unit_price_cents: candidate.adjusted_purchase_unit_price_cents ?? null,
     transport_mode: candidate.transport_mode ?? null,
+    article_supply_type_id: input.product.articleSupplyTypeId ?? null,
     currency: candidate.currency ?? null,
     updated_at: candidate.updated_at,
     catalogue_url: candidate.catalogue_url,

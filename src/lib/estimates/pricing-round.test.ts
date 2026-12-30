@@ -28,6 +28,13 @@ describe("the offer a line retains", () => {
     });
   });
 
+  it("gives a v3 line the family of the offer's article, when it has one", () => {
+    const family = "22222222-2222-4222-8222-222222222222";
+    expect(offerSelectionPatch({ ...offer, article_supply_type_id: family }, "m", true)).toMatchObject({ supply_type_id: family });
+    expect(offerSelectionPatch({ ...offer, article_supply_type_id: null }, "m", true)).not.toHaveProperty("supply_type_id");
+    expect(offerSelectionPatch({ ...offer, article_supply_type_id: family }, "m", false)).not.toHaveProperty("supply_type_id");
+  });
+
   it("writes the offer's unit on a v1 line", () => {
     expect(offerSelectionPatch(offer, "m", false)).toEqual({
       description: "m", unit_price_ht_cents: 8_400, selected_supplier_price_id: offer.supplier_price_id,

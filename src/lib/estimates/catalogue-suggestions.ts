@@ -53,7 +53,8 @@ export type CataloguePriceSuggestion = {
   product_id: string;
   product_designation: string;
   product_reference: string | null;
-  /** The article's family: the name of its supply type. */
+  /** The family the article declares: its supply type and the name of it. */
+  product_supply_type_id?: string | null;
   product_supply_type_name?: string | null;
   product_type?: string | null;
   product_material?: string | null;
@@ -121,8 +122,8 @@ export type CatalogueProductSuggestionRecord = {
   id: string;
   designation: string;
   reference: string | null;
-  /** Embedded by the catalogue reads (`supply_types(name)`): the article's family. */
-  supply_types?: { name: string } | null;
+  /** Embedded by the catalogue reads (`supply_types(id, name)`): the article's family. */
+  supply_types?: { id: string; name: string } | null;
   product_type: string | null;
   material: string | null;
   grade: string | null;
@@ -301,6 +302,7 @@ export function mergeCatalogueProductSuggestions(input: {
       product_id: product.id,
       product_designation: product.designation,
       product_reference: product.reference,
+      product_supply_type_id: product.supply_types?.id ?? null,
       product_supply_type_name: product.supply_types?.name ?? null,
       product_type: product.product_type,
       product_material: product.material,

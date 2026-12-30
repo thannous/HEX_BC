@@ -3,11 +3,11 @@ import type { Database } from "@/types/database";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { badRequest, mapSupabaseError } from "@/lib/http/api-response";
-import { catalogueFoTypeId, clearStaleFoPriceOrigin, readFoPriceOrigin, sameFoPriceOrigin, sameFoPriceSelection, type FoPriceLine } from "./fo-price-origin";
+import { articleFoTypeId, clearStaleFoPriceOrigin, readFoPriceOrigin, sameFoPriceOrigin, sameFoPriceSelection, type FoPriceLine } from "./fo-price-origin";
 
 type Line = FoPriceLine & { supply_type_id?: string | null };
 type Offer = { id: string; product_id: string; transport_mode: "included" | "excluded" | null };
-type Product = { id: string; product_type: string | null; reference_transport_mode: string | null };
+type Product = { id: string; product_type: string | null; supply_type_id: string | null; reference_transport_mode: string | null };
 type SupplyType = { id: string; code: string; name: string };
 
 /** SQL-trigger mirror. Batched preparation loads references once, never one HTTP call per line. */
@@ -39,7 +39,7 @@ export function createFoPriceResolver(supabase: SupabaseClient<Database>, tenant
     const productIds = [...new Set([...lines.map(line => line.product_id), ...[...offers.values()].map(offer => offer.product_id)]
       .filter((id): id is string => Boolean(id)))];
     if (productIds.length) {
-      const { data, error } = await selectInChunks(productIds, chunk => supabase.from("products").select("id, product_type, reference_transport_mode")
+      const { data, error } = await selectInChunks(productIds, chunk => supabase.from("products").select("id, product_type, supply_type_id, reference_transport_mode")
         .eq("tenant_id", tenantId).in("id", chunk));
       if (error) throw mapSupabaseError(error, "Impossible de lire les références de fourniture.");
       for (const product of data ?? []) products.set(product.id, product);
@@ -51,8 +51,12 @@ export function createFoPriceResolver(supabase: SupabaseClient<Database>, tenant
     }
   }
 
-  async function resolve<T extends Line>(next: T, previous?: Line): Promise<T> {
-    if (!previous && Object.hasOwn(next, "fo_price_origin") && next.fo_price_origin === null) return next;
+  /**
+   * `statesNoOrigin`: this update names a null origin (an undo back to a price typed by hand). The merged line cannot
+   * tell it from an origin the update does not mention; the SQL writer passes it to the trigger as {}.
+   */
+  async function resolve<T extends Line>(next: T, previous?: Line, statesNoOrigin = false): Promise<T> {
+    if (previous ? statesNoOrigin : Object.hasOwn(next, "fo_price_origin") && next.fo_price_origin === null) return next;
     const origin = readFoPriceOrigin(next.fo_price_origin);
     // TI-541: a site cost newly typed for this quote, or copied with its line. It reads nothing from the catalogue,
     // wins over the article of the line and cannot keep a catalogue offer selected, as in the SQL trigger, which
@@ -80,10 +84,16 @@ export function createFoPriceResolver(supabase: SupabaseClient<Database>, tenant
     if (!product) throw badRequest("Article de fourniture invalide.");
     const mode = offer ? offer.transport_mode : product.reference_transport_mode;
     const sourceId = offer?.id ?? product.id;
+    const kind = offer ? "supplier" : "reference";
+    // A complete origin of this very source states the whole supply: an undo, a line created again, or a choice sent
+    // with its family. The family is the one written, none included.
+    const stated = origin?.kind === kind && origin.source_id === sourceId
+      && (!previous || !sameFoPriceOrigin(previous.fo_price_origin, next.fo_price_origin));
     return { ...next,
-      supply_type_id: !next.supply_type_id || previous && next.supply_type_id === previous.supply_type_id
-        ? catalogueFoTypeId(product.product_type, types ?? []) : next.supply_type_id,
-      fo_price_origin: { selection_id: origin?.selection_id ?? sourceId, kind: offer ? "supplier" : "reference",
+      // A family changed by this write is kept too. Otherwise the article gives its own, or the line keeps the one it has.
+      supply_type_id: !stated && (!next.supply_type_id || previous && next.supply_type_id === previous.supply_type_id)
+        ? articleFoTypeId(product, types ?? []) ?? next.supply_type_id : next.supply_type_id,
+      fo_price_origin: { selection_id: origin?.selection_id ?? sourceId, kind,
         source_id: sourceId, transport_mode: mode === "included" || mode === "excluded" ? mode : null },
     };
   }

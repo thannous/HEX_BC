@@ -6,6 +6,7 @@ import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { type SupabaseClient } from "@supabase/supabase-js";
 
 import { isPriceStale } from "@/lib/catalogue/stale-prices";
+import { readArticleFoTypes } from "@/lib/estimates/article-family-server";
 import { readSiteCostSource } from "@/lib/estimates/fo-price-origin";
 
 import { getFeatureFlagValueForTenant, getStalePriceDaysForTenant } from "@/lib/feature-flags";
@@ -136,7 +137,7 @@ export async function hydrateSuggestedCatalogueCandidates(input: {
     const { data: productsData, error: productsError } = await selectInChunks(productIds, (ids) => input.supabase
       .from("products")
       .select(
-        "id, designation, reference, supply_types(name), product_type, material, grade, dimensions, standard, unit, unit_price_cents, updated_at, reference_transport_mode, catalogue_status"
+        "id, designation, reference, supply_types(id, name), product_type, material, grade, dimensions, standard, unit, unit_price_cents, updated_at, reference_transport_mode, catalogue_status"
       )
       .eq("tenant_id", input.tenantId)
       // The family is read in the company of the article, as the catalogue page joins it.
@@ -281,6 +282,7 @@ export async function hydrateSuggestedCatalogueCandidates(input: {
         product_id: row.product_id,
         product_designation: product?.designation ?? "Produit",
         product_reference: product?.reference ?? null,
+        product_supply_type_id: product?.supply_types?.id ?? null,
         product_supply_type_name: product?.supply_types?.name ?? null,
         product_type: product?.product_type ?? null,
         product_material: product?.material ?? null,
@@ -419,12 +421,17 @@ async function readComparisonProducts(
     ? await getFeatureFlagValueForTenant(tenantId, "PREFERRED_SUPPLIER_ID", { supabase }) : null;
   const preferredByProduct = new Map([...grouped].map(([id, group]) => [id, preferred && /^[0-9a-fA-F-]{36}$/.test(preferred)
     ? preferred : mostFrequentSupplier(group)]));
+  const articleOf = (candidate: HydratedSuggestedCatalogueCandidate) =>
+    ({ supply_type_id: candidate.product_supply_type_id, product_type: candidate.product_type });
+  const familyOf = await readArticleFoTypes(supabase, tenantId, candidates.map(articleOf));
   const products = items.map((item, index): ComparisonProduct => {
     const id = productIds[index];
     const group = id ? grouped.get(id) ?? [] : [];
     const retained = item.selected_supplier_price_id && retainedOnly.get(item.selected_supplier_price_id);
+    const compared = retained ? [...group, retained] : group;
     return {
-      candidates: retained ? [...group, retained] : group,
+      candidates: compared,
+      articleSupplyTypeId: compared[0] ? familyOf(articleOf(compared[0])) : null,
       preferredSupplierId: id ? preferredByProduct.get(id) ?? null : null,
     };
   });
@@ -475,7 +482,7 @@ export async function suggestEstimateCataloguePrices(
   // The family of an article is its supply type: its name is read with the article, and searched below.
   const productFields =
     "id, designation, reference, product_type, material, grade, dimensions, standard, unit, unit_price_cents, updated_at, reference_transport_mode, catalogue_status, reference_quantity, reference_price_validation_id";
-  const productColumns = `${productFields}, supply_types(name)`;
+  const productColumns = `${productFields}, supply_types(id, name)`;
   const suggestedStatuses: Array<"draft" | "validated"> = includeDrafts
     ? ["validated", "draft"]
     : ["validated"];
@@ -507,7 +514,7 @@ export async function suggestEstimateCataloguePrices(
     // Articles whose family is named by the search (« raccord » finds the fittings whatever their wording).
     supabase
       .from("products")
-      .select(`${productFields}, supply_types!inner(name)`)
+      .select(`${productFields}, supply_types!inner(id, name)`)
       .eq("tenant_id", tenantId)
       .eq("is_active", true)
       .in("catalogue_status", suggestedStatuses)

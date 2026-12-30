@@ -63,7 +63,7 @@ export function clearStaleFoPriceOrigin<T extends FoPriceLine>(previous: FoPrice
 export const isTransportSensitiveFoType = (type: { code?: string | null; name?: string | null }) =>
   [type.code, type.name].some(value => /^(tube|tubes|calorifuge|calorifuges|isolant|isolants)$/.test(value?.trim().toLowerCase() ?? ""));
 
-/** Family matching uses the product's declared type, independently of its material. */
+/** The only family an article's free-text type names, independently of its material. */
 export function catalogueFoTypeId(productType: string | null | undefined,
   types: Iterable<{ id: string; code?: string | null; name: string }>): string | null {
   const key = productType?.trim().toLowerCase().replace(/s$/, "");
@@ -74,6 +74,12 @@ export function catalogueFoTypeId(productType: string | null | undefined,
   if (exact.length) return exact.length === 1 ? exact[0].id : null;
   const fallback = key === "isolant" ? all.filter(type => [type.code, type.name].some(value => normalized(value) === "calorifuge")) : [];
   return fallback.length === 1 ? fallback[0].id : null;
+}
+
+/** The family of an article: the one it declares, else the one its free-text type names. Without either, a line keeps its own. */
+export function articleFoTypeId(article: { supply_type_id?: string | null; product_type?: string | null },
+  types: Parameters<typeof catalogueFoTypeId>[1]): string | null {
+  return article.supply_type_id ?? catalogueFoTypeId(article.product_type, types);
 }
 
 /** Price selection token lets an explicit refresh of the same offer differ from manual price editing. */
@@ -100,6 +106,22 @@ export function siteFoPriceOrigin(input: { supplier: string; offerReference?: st
     transport_mode: input.transportIncluded === null ? null : input.transportIncluded ? "included" : "excluded",
     site: { supplier: input.supplier.trim(), offer_reference: text(input.offerReference), offer_date: input.offerDate,
       document: text(input.document) } });
+}
+/**
+ * The same site cost named again, under a new selection. The writers read an origin equal to the stored one as not
+ * mentioned: a new article sent with it would replace it by the catalogue's. Its source and its transport do not change.
+ */
+export function restatedSiteOrigin(origin: Extract<FoPriceOrigin, { kind: "site" }>): FoPriceOrigin {
+  const id = crypto.randomUUID();
+  return { ...origin, selection_id: id, source_id: id };
+}
+/** The same site cost, whatever its selection. */
+export function sameSiteCost(left: unknown, right: unknown): boolean {
+  const [saved, next] = [left, right].map((value) => {
+    const origin = readFoPriceOrigin(value);
+    return origin?.kind === "site" ? JSON.stringify({ ...origin, selection_id: null, source_id: null }) : null;
+  });
+  return saved !== null && saved === next;
 }
 export function readSiteCostSource(origin: unknown): SiteCostSource | null {
   const read = readFoPriceOrigin(origin);

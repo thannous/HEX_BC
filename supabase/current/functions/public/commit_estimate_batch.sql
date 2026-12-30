@@ -219,7 +219,7 @@ begin
           if is_v3 and data ? 'k_fo' and not (data ? 'k_fo_manual') then
          data:=data||jsonb_build_object('k_fo_manual',true);
        end if;
-       select * into item from jsonb_populate_record(old_item,data-array['pu_ht_cents','line_total_ht_cents','line_tax_cents','line_total_ttc_cents']);
+       select * into item from jsonb_populate_record(old_item,public.estimate_fo_price_origin_write_input(data)-array['pu_ht_cents','line_total_ht_cents','line_tax_cents','line_total_ttc_cents']);
        if item.item_type='section' and old_item.item_type='line' then
          item.line_nature:=null; item.description:=null; item.quantity:=null; item.unit_price_ht_cents:=null; item.tax_rate_bp:=null;
          item.k_fo:=null; item.h_mo:=null; item.k_mo:=null; item.h_mo_atelier:=null;

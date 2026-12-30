@@ -213,6 +213,8 @@ export const estimateLinePriceSourcesSchema = z.object({
   product_reference: z.string().nullable(),
   product_designation: z.string(),
   reference_price_cents: cents,
+  /** The FO family of the article, declared or named by its type, or none. */
+  article_supply_type_id: uuid.nullable().optional(),
   current: currentTariffSchema.nullable(),
   tariffs: z.array(lineTariffSchema),
 });
@@ -233,23 +235,26 @@ export type KitLinePricePatch = {
   unit_price_ht_cents: number;
   selected_supplier_price_id: string | null;
   fo_price_origin?: FoPriceOrigin | null;
+  supply_type_id?: string;
 };
 
 /**
  * The line patch for a source: the reference price, or a tariff the server offers today. Engine 3 also records the
- * price origin (« référence » or « fournisseur »); engine 1 has none. Null for a tariff that is not offered (expired
+ * price origin (« référence » or « fournisseur ») with the article's family, if it has one; engine 1 has none. Null for a tariff that is not offered (expired
  * since the sources were read, another article's): the line is then left as it is.
  */
 export function kitLineSourcePatch(
-  sources: Pick<EstimateLinePriceSources, "product_id" | "reference_price_cents" | "tariffs">,
+  sources: Pick<EstimateLinePriceSources, "product_id" | "reference_price_cents" | "tariffs" | "article_supply_type_id">,
   key: KitLineSourceKey,
   isV3: boolean,
 ): KitLinePricePatch | null {
+  const family = isV3 && sources.article_supply_type_id ? { supply_type_id: sources.article_supply_type_id } : {};
   if (key === "reference") {
     return {
       unit_price_ht_cents: sources.reference_price_cents,
       selected_supplier_price_id: null,
       ...(isV3 ? { fo_price_origin: selectedFoPriceOrigin({ price_source: "reference", product_id: sources.product_id, supplier_price_id: null }) } : {}),
+      ...family,
     };
   }
   const tariff = sources.tariffs.find((entry) => entry.supplier_price_id === key);
@@ -258,6 +263,7 @@ export function kitLineSourcePatch(
     unit_price_ht_cents: tariff.line_price_cents,
     selected_supplier_price_id: tariff.supplier_price_id,
     ...(isV3 ? { fo_price_origin: selectedFoPriceOrigin({ product_id: sources.product_id, supplier_price_id: tariff.supplier_price_id, transport_mode: tariff.transport_mode }) } : {}),
+    ...family,
   };
 }
 

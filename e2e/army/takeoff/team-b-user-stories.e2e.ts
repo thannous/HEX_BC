@@ -1,4 +1,4 @@
-import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, nativeEstimateOwner, outputPath, ensureMapping, fixtureFile, expectSummaryValue, type NativeUi as Page } from "./native-ui";
+import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, seedEstimate, outputPath, ensureMapping, fixtureFile, expectSummaryValue, type NativeUi as Page } from "./native-ui";
 
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -10,7 +10,6 @@ import type { AffaireSupplyCost } from "@/lib/material-requests/supply-cost-cont
 
 import { createEstimateViaWizard as createWizard, createLineViaApi, recordEvidence } from "../critical/fixtures";
 import { hydratedUi, waitForHydration } from "../critical/hydration-support";
-import { seedLegacyAffaire } from "../local/engine-v3-creators-support";
 import { localTakeoffFixture, seedOwnedSupplyType } from "./fixtures";
 import { seedPlanSetWithFile } from "./recovery-support";
 async function getAuthenticatedSupabaseClient() { return (await localClient()).client; }
@@ -834,13 +833,13 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
   });
 
   test("US-4.4 reviews supplier preselection and creates purchase-order drafts from explicit choices", async ({ ui: page }) => {
-    // Engine 1 until its defect is fixed: on engine 3, retaining an offer clears the supply type of the line.
-    const { versionId, projectId } = await seedLegacyAffaire(page.army, await nativeEstimateOwner(),
-      `${page.army.runPrefix} ${buildEstimateName("VNEXT-US44")}`, { title: "US-4.4 supplier preselection" });
+    const { versionId, projectId } = await seedEstimate(page, {
+      projectName: buildEstimateName("VNEXT-US44"), title: "US-4.4 supplier preselection",
+    });
     const tenantId = await getTenantIdForVersion(versionId);
     const supplyTypeId = await seedOwnedSupplyType(page.army, versionId);
     const { id: lineId } = await createLineViaApi(page.browser, versionId, "Tube cuivre 18", {
-      supply_type_id: supplyTypeId, description: "u", quantity: 12, unit_price_ht_cents: 0,
+      supply_type_id: supplyTypeId, unit_code: "u", quantity: 12, unit_price_ht_cents: 0,
     });
     const supplierReference = `TC18-E2E-${Date.now()}`;
     await seedComparableSupplierPrice({

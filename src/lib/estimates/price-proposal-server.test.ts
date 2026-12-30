@@ -174,6 +174,15 @@ describe("previewPriceProposals", () => {
     expect(commits()).toHaveLength(0);
   });
 
+  it("gives a line without a family the one its article declares", async () => {
+    const family = "80000000-0000-4000-8000-000000000001";
+    mocks.suggest.mockResolvedValue({ query: "", stale_price_days: 180,
+      suggestions: [{ ...suggestion, product_supply_type_id: family, product_type: "Pièce sans famille" }] });
+    await previewPriceProposals(VERSION);
+    expect(mocks.executeEstimateBatch.mock.calls[0]?.[1]).toEqual([
+      expect.objectContaining({ op: "update", id: LINE, data: expect.objectContaining({ supply_type_id: family }) })]);
+  });
+
   it("shows the PU the writer would write (automatic K FO included) and its gross from that PU", async () => {
     mocks.writerPu = 331;
     const preview = await previewPriceProposals(VERSION);

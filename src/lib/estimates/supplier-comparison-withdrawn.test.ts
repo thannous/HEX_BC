@@ -15,7 +15,7 @@ import {
 import { parseSupplierComparisonResult } from "@/components/estimates/editor/supplier-comparison-client";
 import { quoteSupplierComparison } from "@/components/estimates/editor/quote-supplier-comparison";
 import {
-  supplierComparisonDatabase, savedLine, revision, TENANT, ELBOW, ELBOW_REFERENCE_ONLY, KEPT_PRICE, LINE, VERSION, WITHDRAWN_PRICE,
+  supplierComparisonDatabase, savedLine, revision, TENANT, ELBOW, ELBOW_FAMILY, ELBOW_REFERENCE_ONLY, KEPT_PRICE, LINE, VERSION, WITHDRAWN_PRICE,
 } from "@/test/fixtures/supplier-comparison";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -59,6 +59,12 @@ describe("suggested prices of a supplier withdrawn from the article", () => {
     expect(result.suggestions.find((suggestion) => suggestion.product_id === ELBOW_REFERENCE_ONLY)).toMatchObject({
       price_source: "reference",
     });
+  });
+
+  it("come with the family of the article, which the line takes with the offer", async () => {
+    seed(false);
+    const { comparisons } = await getEstimateSupplierComparisons(VERSION, [LINE]);
+    expect(comparisons[0]?.alternatives.map((alternative) => alternative.article_supply_type_id)).toEqual([ELBOW_FAMILY, ELBOW_FAMILY]);
   });
 
   it("never rank as the best price beside a line that had selected one of them, which stays its selection", async () => {

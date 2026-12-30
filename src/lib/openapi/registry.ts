@@ -518,6 +518,7 @@ const suggestedCataloguePriceSchema = z.object({
   product_id: uuidSchema,
   product_designation: z.string(),
   product_reference: z.string().nullable(),
+  product_supply_type_id: uuidSchema.nullable().optional().describe("Famille déclarée par l'article : son type de fourniture."),
   product_supply_type_name: z.string().nullable().optional().describe("Famille de l'article : nom de son type de fourniture."),
   product_type: z.string().nullable(),
   product_material: z.string().nullable(),
@@ -549,6 +550,9 @@ const suggestedCataloguePriceSchema = z.object({
 });
 
 const estimateSupplierComparisonAlternativeSchema = z.object({
+  article_supply_type_id: uuidSchema.nullable().optional().describe(
+    "Type de fourniture de l'article : celui qu'il déclare, sinon le seul que son type en texte nomme. Retenir l'offre l'envoie avec fo_price_origin."
+  ),
   currency: z.string().nullable(),
   unit: z.string().nullable().optional(),
   min_quantity: z.number().nullable().optional(),
