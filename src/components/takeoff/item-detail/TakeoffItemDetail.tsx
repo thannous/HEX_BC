@@ -26,7 +26,7 @@ import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPane
 import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/countMarksContext";
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { NewPosteOnPlanProvider, usePendingPointing, type NewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
-import { MANUAL_POSTE_REASON } from "@/lib/takeoff/manual-poste-contracts";
+import { posteRows } from "./poste-rows";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
 import { AlreadyTakenLayer, useAlreadyTaken } from "@/components/takeoff/item-detail/AlreadyTakenLayer";
@@ -75,7 +75,7 @@ import {
 } from "@/components/takeoff/item-detail/ItemDetailEndColumn";
 import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
 import { useReviewPlanMenu } from "./useReviewPlanMenu";
-import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
+import { ItemDetailPostesPanel } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
   ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, PosteScopes, ItemDetailPlanBars, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail, PlanAnnotationLayer,
   PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey,
@@ -119,7 +119,6 @@ import {
   itemDetailOpeningPage,
   itemDetailPagesOfInterest,
   itemDetailPosition,
-  itemTotalPlanCount,
   type ItemDetailLine,
   type ItemDetailLineRead,
   type ItemDetailObservation,
@@ -135,7 +134,7 @@ import { hasExplicitNetFloorBasis } from "@/lib/takeoff/surface-deduction-contra
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { atelierRoomToolHref } from "@/lib/takeoff/atelier-proof";
 import { locatableObservations } from "@/lib/takeoff/count-mark-locate-contracts";
-import { ITEM_DECISION_LABELS, describeItemLineState, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { describeItemLineState } from "@/lib/takeoff/item-table-labels";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 
 import { readerIdentity } from "./readerIdentity";
@@ -880,15 +879,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // The queue as read so far (`revision` follows its pages), the item outside the filter first.
   const shownLines = revision >= 0 ? [...(outsideHere && !found ? [outsideHere.line] : []), ...(context?.page.lines ?? [])]
     .map((entry) => fresh[entry.itemId]?.line ?? entry) : [];
-  // Group by the refreshed answers in one pass. They do not change the order of the frozen queue.
-  const visibleLines: ItemDetailLine[] = [];
-  const nonFound: ItemDetailLine[] = [];
-  for (const entry of shownLines) {
-    const current = analysis && entry.readings.find(({ planKey, answer }) =>
-      planKey === analysis.planKey && answer?.jobId === analysis.jobId)?.answer;
-    if (analysis && (current?.outcome ?? context?.evidence?.[entry.itemId]?.outcome) === "not_found") nonFound.push(entry);
-    else visibleLines.push(entry);
-  }
+  const { visibleLines, nonFound, rows, allRead, toDecide } = posteRows({
+    shownLines, analysis, fresh, evidence: context?.evidence, listTotal, showPosteDecision,
+    outsideId: !found && !outside?.carried ? outside?.line.itemId : undefined, plan: shownPlanOf(choice),
+  });
 
   // The counted marks of the reading shown (lot 5): its answer, the items of the queue by their label, and the items of
   // the same reading a mark may be given to. Only the item's current reading: an earlier one's plan is another sheet, and
@@ -1162,28 +1156,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     pushAddress({ itemId, planKey, jobId, page: null, source: null, answerId: null, observationId: null, versionId: address.versionId },
       perimeterOnPlan(planKey, jobId));
   };
-  const rows: ItemDetailPosteRow[] = visibleLines.map((entry) => {
-    const earlier = analysis && !entry.readings.some(({ answer }) => answer?.jobId === analysis.jobId);
-    const historicalEntry = fresh[entry.itemId]?.evidence?.[entry.itemId] ?? context?.evidence?.[entry.itemId];
-    const quantity = earlier ? historicalEntry?.quantity && { quantity: historicalEntry.quantity.value, unit: historicalEntry.quantity.unit }
-      : entry.observed;
-    const state = earlier ? (historicalEntry ? ITEM_DETAIL_OUTCOME_LABELS[historicalEntry.outcome] : "Lecture antérieure")
-      : analysis && entry.decision !== "none" ? ITEM_DECISION_LABELS[entry.decision] : describeItemLineState(entry);
-    return { itemId: entry.itemId, label: entry.label, quantity: quantity ? formatItemQuantity(quantity.quantity, quantity.unit) : null,
-      state: `${state}${!found && !outside?.carried && entry.itemId === outside?.line.itemId ? " - hors du filtre" : ""}`,
-      // An earlier reading's quantity is that one plan's; the item's own is its total over the plans it adds up.
-      plans: earlier ? 0 : itemTotalPlanCount(entry),
-      unit: entry.expectedUnit,
-      waitingUnit: !quantity && !entry.entry && entry.decision !== "set_aside" && entry.readings.some(({ answer, planKey }) =>
-        answer?.reasonCode === MANUAL_POSTE_REASON && planKey === shownPlanOf(choice)) ? entry.expectedUnit : null,
-      manual: entry.readings.some(({ answer }) => answer?.reasonCode === MANUAL_POSTE_REASON),
-      sign: earlier ? null : itemDetailPosteSign(entry, Boolean(analysis) || showPosteDecision) };
-  });
-  // « N à décider » only when the whole list is read: a count of the pages read so far would mislead.
-  const allRead = listTotal !== null && shownLines.length >= listTotal;
-  // An old reading can share a poste with its replacement. Its current decision belongs to the new reading.
-  const toDecide = allRead ? visibleLines.filter(({ decision, readings }) => decision === "pending" &&
-    (!analysis || readings.some(({ planKey, answer }) => planKey === analysis.planKey && answer?.jobId === analysis.jobId))).length : 0;
   const progress = analysis && !blocked && queueIndex !== null
     ? `Poste ${queueIndex + 1} sur ${navigationTotal}${allRead ? ` - ${toDecide} à décider` : ""}` : null;
   const steps = { previous, next: hasNext, onStep: (step: -1 | 1) => void move(step) };

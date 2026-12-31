@@ -5,10 +5,10 @@ import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, typ
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
+import { StateSign } from "@/components/ui/state-sign";
 import { UiText, uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { useWorkspaceWindowed, WorkspacePanel, workspaceContent, type WorkspacePanelControl } from "@/components/workspace";
-import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
+import type { ItemDetailPosteRow } from "./poste-rows";
 import { posteMeasure } from "@/lib/takeoff/manual-poste-contracts";
 import { cn } from "@/lib/utils";
 
@@ -19,25 +19,6 @@ function UnitMark({ unit }: { unit?: string | null }) {
   if (!kind) return null;
   const Icon = kind === "u" ? CircleDot : kind === "m²" ? SquareDashed : Spline;
   return <Icon className="size-3.5 shrink-0" aria-hidden="true" />;
-}
-
-/**
- * A row of the list: the item, its state in words (the sign says it without colour) and its quantity, else « — ».
- * `plans`: how many plans that quantity adds up (itemTotalPlanCount); said under it from two on, so that the item's total
- * is never read as the plan shown's.
- */
-export type ItemDetailPosteRow = { itemId: string; label: string; state: string; sign: StateSignKind | null; quantity: string | null;
-  plans?: number;
-  /** A poste the member added on this plan (« Nouveau poste »): said under its quantity, « à la main ». */
-  manual?: boolean; unit?: string | null; waitingUnit?: string | null };
-
-/** The sign of an item's state: validated once accepted, entered by hand, to decide, or failed. */
-export function itemDetailPosteSign(line: ItemDetailLine, decided: boolean): StateSignKind | null {
-  if (decided && line.decision === "accepted") return "validated";
-  if (decided && line.decision === "entered") return "manual";
-  if (line.state === "failed") return "blocking";
-  if ((decided && line.decision === "pending") || line.state === "uncertain") return "proposed";
-  return null;
 }
 
 type Props = {
