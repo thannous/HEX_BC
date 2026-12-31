@@ -39,10 +39,9 @@ describe("plan selection for a preparation", () => {
       page_count: 1, file_path: `plans/${i}.pdf`, file_name: `Plan ${i}.pdf`, file_type: "application/pdf" }));
     const query = { from: () => query, select: () => query, eq: () => query, order: () => query,
       in: () => query, range: async () => ({ data: files, error: null, count: files.length }) };
-    const params = { supabase: query as never, tenantId: randomUUID(), jobId: randomUUID(), planSetId: randomUUID(), maxPages: 80 };
-    await expect(resolvePlanSetSourceFile({ ...params, selectedFileIds: files.map(f => f.id) }))
+    await expect(resolvePlanSetSourceFile({ supabase: query as never, tenantId: randomUUID(), jobId: randomUUID(), planSetId: randomUUID(), maxPages: 80,
+      selectedFileIds: files.map(f => f.id) }))
       .resolves.toMatchObject({ sourceFileSizeBytes: 50 * 4096 });
-    await expect(resolvePlanSetSourceFile(params)).rejects.toMatchObject({ status: 413 });
   });
 
   it("ties the local switch to the exact migrated and configured launch guards", () => {

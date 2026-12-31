@@ -46,6 +46,9 @@ export const API_KEY_ERROR_CODES = [
 ] as const;
 export type ApiKeyErrorCode = (typeof API_KEY_ERROR_CODES)[number];
 
+/** The network codes of a failure to connect: the request never left this machine, and nothing was billed. */
+export const NOT_SENT_CODES = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+
 /** Whose key: OpenAI's unless a caller says otherwise. */
 export type ApiKeyProvider = "openai" | "claude";
 

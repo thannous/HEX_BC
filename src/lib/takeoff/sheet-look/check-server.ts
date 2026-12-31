@@ -4,15 +4,15 @@ import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { sealedTakeoffPlanSources } from "@/lib/takeoff/attested-plan-source";
 import { VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
-import { sheetLookError, sheetLookFailure, type DrawingCheckAccess } from "./access-server";
+import { assertAskedHere, sheetLookError, sheetLookFailure, type DrawingCheckAccess } from "./access-server";
 import { checkResultSchema } from "./check-answer";
 import type { DrawingCheckLaunch, DrawingCheckPreview, DrawingCheckView } from "./check-contracts";
 import { linesThatCount, rereadCheck, tenOfReading } from "./check-holds";
 import { readStoredLines } from "./check-lines-server";
 import { planCheck } from "./check-request-server";
-import { assertAskedHere, isMasked, lastDoneOn, launchSheetLook, lookEnd, READ_FAILURE, VIEW_COLUMNS } from "./look-server";
+import { isMasked, lastDoneOn, launchSheetLook, lookEnd, READ_FAILURE, VIEW_COLUMNS } from "./look-server";
 import { cardPrice, offerSheetLookPayment, sealedNanoUsd } from "./payment-server";
-import { CARD_ARRIVED, DRAWING_CHECK, SHEET_CARD } from "./reader";
+import { CARD_ARRIVED, DRAWING_CHECK } from "./reader";
 import { runDrawingCheck } from "./run-server";
 import { openWholeSheet } from "./sheet-server";
 
@@ -71,7 +71,7 @@ export async function previewDrawingCheck(access: DrawingCheckAccess, vectorPage
 export async function launchDrawingCheck(access: DrawingCheckAccess, { vectorPageId, lastCheckId, ...shown }: DrawingCheckLaunch): Promise<{ id: string }> {
   const page = await pageOfReading(access, vectorPageId);
   const { id } = await launchSheetLook(access, { ...shown, ...page.of, last: lastCheckId,
-    reader: { provider: SHEET_CARD.provider, model: SHEET_CARD.model, effort: DRAWING_CHECK.effort, promptVersion: DRAWING_CHECK.promptVersion },
+    reader: { effort: DRAWING_CHECK.effort, promptVersion: DRAWING_CHECK.promptVersion },
     open: async () => {
       const { sha256, ...opened } = await openCheck(access, page);
       return { sha256, price: opened.check, run: (started, reader) => runDrawingCheck({ ...started, ...opened }, reader) };

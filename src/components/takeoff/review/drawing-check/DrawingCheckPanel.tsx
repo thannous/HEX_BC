@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import useSWR from "swr";
 
@@ -13,8 +13,8 @@ import type { DrawingCheckPreview, DrawingCheckView } from "@/lib/takeoff/sheet-
 import { DRAWING_CHECK } from "@/lib/takeoff/sheet-look/reader";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import { cn } from "@/lib/utils";
-import { amountText, euros, isClosed, isRefused, isRunning, Said, sentence, useAmountRead } from "../../sheet-look/look-price";
-import { coverageText, doubtKey, doubtText, failureText, leftText, lineText, standing, strokesAt, wayOut } from "./drawing-check-model";
+import { amountText, euros, failureText, isClosed, isRefused, isRunning, moveKeyboard, Said, sentence, useAmountRead } from "../../sheet-look/look-price";
+import { coverageText, doubtKey, doubtText, leftText, lineText, standing, strokesAt, wayOut } from "./drawing-check-model";
 import type { OpenedDoubt } from "./opened-doubt";
 
 /** How often a check under way is asked for: it takes minutes, and drawing it alone can take two. */
@@ -94,10 +94,6 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
     else others.delete(pageId);
     return others;
   });
-  /** Moves the keyboard to what was waited for, never the page, unless the person went on. */
-  const goTo = (place: RefObject<HTMLElement | null>) => {
-    if (document.activeElement === document.body || row.current?.contains(document.activeElement)) place.current?.focus({ preventScroll: true });
-  };
   /** What stands in the way of a check is said under its button, which may be at the end of what scrolls. */
   const say = (next: Omit<Ask, "seen">) => { flushSync(() => put(next)); row.current?.scrollIntoView({ block: "nearest" }); };
 
@@ -115,7 +111,7 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
       // An amount moves nothing: what pays would come under a finger that still presses.
       if (!priced.connectionId) return say({ price: priced });
       flushSync(() => put({ price: priced }));
-      goTo(amountAt);
+      moveKeyboard(row, amountAt);
     } catch (failure) {
       say({ refusal: sentence(failure) });
       // The company may have been closed since: the list says so, and the panel goes.
@@ -126,7 +122,7 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
   async function launch(shown: DrawingCheckPreview, expectedConnectionId: string, pressedAt: number) {
     // Too soon, the press shows the amount and pays nothing.
     if (!isAmountRead(true, pressedAt)) {
-      goTo(amountAt);
+      moveKeyboard(row, amountAt);
       amountAt.current?.scrollIntoView({ block: "nearest" });
       return;
     }
@@ -137,7 +133,7 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
       await launchDrawingCheck(jobId, { vectorPageId: pageId, intentKey, expectedConnectionId, ceilingEuroCents, lastCheckId });
       intents.delete(intent);
       flushSync(() => put({ busy: "started" }));
-      goTo(progress);
+      moveKeyboard(row, progress);
       progress.current?.scrollIntoView({ block: "nearest" });
       await mutate();
     } catch (failure) {

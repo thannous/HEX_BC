@@ -2,7 +2,7 @@ import "server-only";
 
 import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { claudeKeyAccess } from "@/lib/ai/access/claude-api";
-import { euroCentsForUsd, NANO_USD_PER_CENT, usdCentsForEuros } from "@/lib/ai/request-ceilings";
+import { euroCentsForNanoUsd, NANO_USD_PER_CENT, usdCentsForEuros } from "@/lib/ai/request-ceilings";
 import { getTakeoffLevelCProcessingConfigForTenant } from "@/lib/takeoff/feature-flags";
 import { assertTakeoffPayer, takeoffPaymentSettingsChanged } from "@/lib/takeoff/payment-mandate-server";
 import { sheetLookError, sheetLookFailure, type SheetLookAccess } from "./access-server";
@@ -14,12 +14,9 @@ import type { SheetCardLaunch } from "./contracts";
 
 type Payer = Pick<SheetLookAccess, "service" | "scope">;
 
-/** An amount billed or announced in dollars, in euros and never below it. */
-export const euroCentsOf = (nanoUsd: number) => euroCentsForUsd(Math.ceil(nanoUsd / NANO_USD_PER_CENT));
-
 /** The price shown: what a card should cost, and the most it can, up to the next ten cents. */
 export const cardPrice = ({ expectedNanoUsd, boundNanoUsd }: Pick<CardPlan, "expectedNanoUsd" | "boundNanoUsd">) => (
-  { estimateEuroCents: euroCentsOf(expectedNanoUsd), ceilingEuroCents: Math.ceil(euroCentsOf(boundNanoUsd) / 10) * 10 });
+  { estimateEuroCents: euroCentsForNanoUsd(expectedNanoUsd), ceilingEuroCents: Math.ceil(euroCentsForNanoUsd(boundNanoUsd) / 10) * 10 });
 
 /** The ceiling as it is sealed: rounded down once in dollars, it still covers the bound it was made from. */
 export const sealedNanoUsd = (ceilingEuroCents: number) => usdCentsForEuros(ceilingEuroCents) * NANO_USD_PER_CENT;

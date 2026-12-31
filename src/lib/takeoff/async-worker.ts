@@ -38,7 +38,6 @@ type TakeoffWorkerRepository = {
   clearRetrySchedule: (input: {
     jobId: string;
     tenantId: string;
-    lastErrorAtIso?: string;
   }) => Promise<void>;
   renewLease: (input: {
     jobId: string;
@@ -134,17 +133,9 @@ function createSupabaseTakeoffWorkerRepository(
     },
 
     async clearRetrySchedule(input) {
-      const payload: Database["public"]["Tables"]["takeoff_jobs"]["Update"] = {
-        next_retry_at: null,
-      };
-
-      if (input.lastErrorAtIso) {
-        payload.last_error_at = input.lastErrorAtIso;
-      }
-
       const { error } = await supabase
         .from("takeoff_jobs")
-        .update(payload)
+        .update({ next_retry_at: null })
         .eq("id", input.jobId)
         .eq("tenant_id", input.tenantId);
 

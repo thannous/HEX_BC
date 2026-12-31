@@ -1,4 +1,4 @@
-import { euroCentsForUsd, NANO_USD_PER_CENT } from "@/lib/ai/request-ceilings";
+import { euroCentsForNanoUsd } from "@/lib/ai/request-ceilings";
 import { euroInputFromCents } from "@/lib/money";
 import { exampleKey, roundCeiling, type ObjectBook, type ObjectReadingPreview, type ObjectReadingRefusal, type ObjectReadingStatus } from "./contracts";
 import { inSingular, OBJECT_KIND_KEY } from "./kinds";
@@ -77,13 +77,12 @@ export function readingProgress({ tiles, state }: { tiles: readonly ObjectTile[]
     unread: sent.filter((tile) => tile.state === "unread" || tile.state === "waiting" && state !== "reading") };
 }
 
-const euroCents = (nanoUsd: number) => euroCentsForUsd(Math.ceil(nanoUsd / NANO_USD_PER_CENT));
-export const paidEuroCents = ({ costNanoUsd, heldNanoUsd }: Pick<ObjectReadingStatus, "costNanoUsd" | "heldNanoUsd">) => euroCents(costNanoUsd + heldNanoUsd);
+export const paidEuroCents = ({ costNanoUsd, heldNanoUsd }: Pick<ObjectReadingStatus, "costNanoUsd" | "heldNanoUsd">) => euroCentsForNanoUsd(costNanoUsd + heldNanoUsd);
 
 /** What reading some more zones should cost, from those already read; null before the first one. */
 export function moreZonesEuroCents(status: Pick<ObjectReadingStatus, "state" | "tiles" | "costNanoUsd">, zones: number) {
   const { done } = readingProgress(status);
-  return done > 0 && status.costNanoUsd > 0 ? euroCents(status.costNanoUsd / done * zones) : null;
+  return done > 0 && status.costNanoUsd > 0 ? euroCentsForNanoUsd(status.costNanoUsd / done * zones) : null;
 }
 
 /**

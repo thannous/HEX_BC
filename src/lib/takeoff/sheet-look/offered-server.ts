@@ -9,4 +9,3 @@ export async function sheetLookOpen(tenantId: string, kind: LookKind): Promise<b
   if (error) throw new Error(`The switch of the sheet looks could not be read (${error.code || "no answer"}).`);
   return data === true;
 }
-export const sheetCardOpen = (tenantId: string) => sheetLookOpen(tenantId, "card");

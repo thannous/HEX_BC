@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { drawingCheckViewSchema, type DrawingDoubtView } from "@/lib/takeoff/sheet-look/check-contracts";
 import { SHEET_LOOK_FAILURES } from "@/lib/takeoff/sheet-look/contracts";
 import { CHECK_OBJECTS } from "@/lib/takeoff/sheet-look/reader";
-import { coverageText, doubtKey, doubtText, failureText, leftText, lineText, standing, strokesAt, wayOut } from "./drawing-check-model";
+import { failureText } from "../../sheet-look/look-price";
+import { coverageText, doubtKey, doubtText, leftText, lineText, standing, strokesAt, wayOut } from "./drawing-check-model";
 import { across, check, doubt, found, invented, lineId } from "./drawing-check.test-utils";
 
 // What the check of a drawing says, on invented lines. Ways it could mislead: a figure for lengths that overlap, « compté » for lines

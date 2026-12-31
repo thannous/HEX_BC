@@ -214,17 +214,13 @@ export function PlanRevisionChoices({ draft, onChange, projectId }: { draft: Tak
 }
 
 /** The plan, page, reference length and span of a calibration, typed without pointing it. */
-export function ManualCalibrationFields({ draft, onChange, onSourceChange }: {
-  draft: TakeoffPreparation; onChange: (draft: TakeoffPreparation) => void; onSourceChange?: () => void;
-}) {
+export function ManualCalibrationFields({ draft, onChange }: { draft: TakeoffPreparation; onChange: (draft: TakeoffPreparation) => void }) {
   const id = useId();
   const calibration = draft.conventions.calibration;
   const changeCalibration = (patch: Partial<NonNullable<TakeoffPreparation["conventions"]["calibration"]>>) => onChange({ ...draft, conventions: { ...draft.conventions,
     calibration: { document_id: null, page: null, reference_length: null, reference_unit: null, measured_span: null, measured_span_unit: null, ...calibration, ...patch }, confirmed: false } });
-  const changeCalibrationSource = (patch: { document_id: string | null } | { page: number | null }) => {
-    onSourceChange?.();
+  const changeCalibrationSource = (patch: { document_id: string | null } | { page: number | null }) =>
     changeCalibration({ ...patch, ...(calibration?.reference_line ? { reference_line: undefined, measured_span: null, measured_span_unit: null } : {}) });
-  };
   return <>
     <label htmlFor={`${id}-calibration-source`} className="block space-y-1 text-sm"><span>Plan de calibration</span><NativeSelect id={`${id}-calibration-source`} value={calibration?.document_id ?? ""} onChange={(event) => changeCalibrationSource({ document_id: event.target.value || null })}><option value="">Choisir une pièce active</option>{draft.sources.filter((source) => source.active && source.kind === "plan").map((source) => <option key={source.document_id} value={source.document_id}>{source.document_name}</option>)}</NativeSelect></label>
     <div className="grid gap-4 sm:grid-cols-2">

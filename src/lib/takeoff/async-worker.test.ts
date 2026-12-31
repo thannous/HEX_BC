@@ -41,7 +41,6 @@ function createWorkerRepository(initialJob: WorkerJobRow) {
     clearCalls: [] as Array<{
       jobId: string;
       tenantId: string;
-      lastErrorAtIso?: string;
     }>,
     unsupportedCalls: [] as Array<{
       jobId: string;
@@ -71,13 +70,11 @@ function createWorkerRepository(initialJob: WorkerJobRow) {
       async (input: {
         jobId: string;
         tenantId: string;
-        lastErrorAtIso?: string;
       }) => {
         state.clearCalls.push(input);
         state.job = {
           ...state.job,
           next_retry_at: null,
-          last_error_at: input.lastErrorAtIso ?? state.job.last_error_at,
         };
       }
     ),

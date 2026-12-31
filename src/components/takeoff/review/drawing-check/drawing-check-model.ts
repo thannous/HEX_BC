@@ -1,11 +1,10 @@
 import { vectorGeometrySegments } from "@/lib/takeoff/plan-bring";
 import type { DrawingCheckView, DrawingDoubtView } from "@/lib/takeoff/sheet-look/check-contracts";
-import { SHEET_LOOK_FAILURES } from "@/lib/takeoff/sheet-look/contracts";
 import { DRAWING_CHECK, type CheckObject } from "@/lib/takeoff/sheet-look/reader";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import { STROKE_UNITS } from "@/lib/takeoff/vectors/review-questions-contracts";
 import { plural } from "@/lib/text/plural";
-import { euros, isRunning } from "../../sheet-look/look-price";
+import { isRunning } from "../../sheet-look/look-price";
 
 /**
  * What the check of a drawing says, in words. Never « compté »: most of these lines are not in the takeoff yet. Never « rien à
@@ -82,9 +81,6 @@ export function coverageText({ lengths: { shown, asked, unsure } }: DrawingFound
 /** Where a checked sheet stands, in a word: what is to look at there, else how its last check ended. */
 export const standing = ({ state, found }: DrawingCheckView) => (isRunning({ state }) ? "en cours" : found?.doubts.length ? plural(found.doubts.length, "doute")
   : found?.tooMany || found?.waiting ? "à voir" : state === "failed" ? "échoué" : "fait");
-
-/** Why the last check brought nothing, with what it cost when that is known. */
-export const failureText = ({ failure, costEuroCents }: DrawingCheckView) => SHEET_LOOK_FAILURES[failure ?? "FAILED"].replace(/\.$/, costEuroCents ? ` (${euros(costEuroCents)}).` : ".");
 
 /** The places of a doubt's strokes on its sheet, as the plan lights them: the line's own segments, at the scale they were measured at. */
 export function strokesAt(page: VectorPage, { lines }: DrawingDoubtView): number[] {

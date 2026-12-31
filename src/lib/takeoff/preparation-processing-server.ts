@@ -8,11 +8,9 @@ export type TakeoffRequestedProcessing = { level: TakeoffLevel; provider: Takeof
 
 export function assertTakeoffPreparationProcessing(
   preparation: TakeoffPreparation,
-  requested?: TakeoffRequestedProcessing,
-  allowLegacyReplay = false
+  requested?: TakeoffRequestedProcessing
 ) {
   if (preparation.processing.level === null) {
-    if (allowLegacyReplay) return;
     throw new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT,
       message: "Choisissez le niveau d'analyse et le fournisseur, puis confirmez à nouveau la préparation.", retryable: false });
   }

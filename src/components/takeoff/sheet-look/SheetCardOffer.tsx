@@ -2,7 +2,7 @@
 
 import { ScanSearch } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import useSWR from "swr";
 
@@ -13,9 +13,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffPreparation, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { fetchSheetLooks, launchSheetCard, previewSheetCards } from "@/lib/takeoff/sheet-look/client";
-import { SHEET_LOOK_FAILURES, SHEET_LOOK_REFUSALS, type SheetCardHold, type SheetCardPreview, type SheetLookView } from "@/lib/takeoff/sheet-look/contracts";
+import { SHEET_LOOK_REFUSALS, type SheetCardHold, type SheetCardPreview, type SheetLookView } from "@/lib/takeoff/sheet-look/contracts";
 import { cn } from "@/lib/utils";
-import { amountText, euros, isClosed, isRefused, isRunning, PROFILE, Said, sentence, useAmountRead } from "./look-price";
+import { amountText, euros, failureText, isClosed, isRefused, isRunning, moveKeyboard, PROFILE, Said, sentence, useAmountRead } from "./look-price";
 import { sheetKey, sheetsToRead } from "./sheets-to-read";
 
 /** How often a card under way is asked for: it takes minutes. */
@@ -32,8 +32,8 @@ const penTypes = (count: number) => (count > 1 ? `${count} types de traits` : "1
 /** What the last card of a sheet became. The pens it names are not counted: the takeoff may still set one aside. */
 function lookText(look: SheetLookView) {
   if (isRunning(look)) return "Claude regarde la feuille…";
+  if (look.state === "failed") return failureText(look);
   const end = look.costEuroCents ? ` (${euros(look.costEuroCents)}).` : ".", held = look.held ?? 0;
-  if (look.state === "failed") return SHEET_LOOK_FAILURES[look.failure ?? "FAILED"].replace(/\.$/, end);
   return `${look.named ? "Fiche prête" : "Rien de sûr à proposer"}${end}${
     held > 1 ? ` ${penTypes(held)} semblent existants ou d'un autre lot : ils restent en question.` : held ? ` ${penTypes(held)} semble existant ou d'un autre lot : il reste en question.` : ""}`;
 }
@@ -109,11 +109,6 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
   const said = [refusal && (refusal.key ? looks.get(refusal.key)?.id === refusal.seen : !payer) && refusal.text,
     unaskedText(asked.filter(({ key }) => refusal?.rest?.includes(key)))].filter(Boolean).join(" ");
 
-  /** Moves the keyboard to what was waited for, never the page, unless the person went on, to the launch for one. */
-  const read = (place: RefObject<HTMLElement | null>) => {
-    if (document.activeElement === document.body || section.current?.contains(document.activeElement)) place.current?.focus({ preventScroll: true });
-  };
-
   async function price() {
     setBusy("price");
     setRefusal(null);
@@ -133,7 +128,7 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
         // A sheet without a price is not asked for, nor again, without a word, one whose card this screen did not show.
         pick(priced.sheets.filter((sheet) => sheet.status === "ready" && !isUnseen(sheet)).map(sheetKey));
       });
-      read(answer);
+      moveKeyboard(section, answer);
     } catch (error) {
       setRefusal({ text: sentence(error) });
       if (isRefused(error)) setPrices(new Map());
@@ -147,7 +142,7 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
   async function launch(expectedConnectionId: string, pressedAt: number) {
     // Too soon, the press shows the amount and pays nothing.
     if (!isAmountRead(true, pressedAt)) {
-      read(answer);
+      moveKeyboard(section, answer);
       answer.current?.scrollIntoView({ block: "nearest" });
       return;
     }
@@ -182,7 +177,7 @@ export function SheetCardOffer({ projectId, preparation, sources, takeoffRunning
       intents.current.delete(intent);
     }
     flushSync(() => setBusy(null));
-    read(notice);
+    moveKeyboard(section, notice);
   }
 
   const summary = [running > 0 && "en cours", ready > 0 ? (ready > 1 ? `${ready} prêtes` : "prête") : has("done") && "rien de sûr", has("failed") && "sans résultat",

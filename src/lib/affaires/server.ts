@@ -1454,21 +1454,9 @@ async function fetchAffaireHubPlansSummaryWithContext(
       );
     }
 
-    const defaultPlanFiles = (defaultPlanFilesData ?? []) as Array<{ created_at?: string | null }>;
+    const defaultPlanFiles = defaultPlanFilesData ?? [];
     defaultPlanSetFileCount = defaultPlanFiles.length;
-    defaultPlanSetUpdatedAt = defaultPlanFiles.reduce<string | null>(
-      (latest, file) => {
-        const createdAt = file.created_at ?? null;
-        if (!createdAt) {
-          return latest;
-        }
-        if (!latest || createdAt.localeCompare(latest) > 0) {
-          return createdAt;
-        }
-        return latest;
-      },
-      null,
-    );
+    defaultPlanSetUpdatedAt = defaultPlanFiles.at(-1)?.created_at ?? null;
     const defaultPlanSetLatestJobRow =
       (defaultPlanSetLatestJobResult.data ?? null) as {
         status: string;

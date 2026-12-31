@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { answerAs } from "@/lib/ai/json-answer";
 import { PIPE_NETWORK_CODES, type PipeNetworkCode } from "@/lib/takeoff/trade-keys";
 import { cardAnswerSchema } from "./card-prompt";
 import type { CardPen } from "./card-request-server";
@@ -34,17 +35,11 @@ function verdictOf({ reponse, statut, sur }: Said, networks: CardPen["networks"]
 
 /** The card's result, or null when the text is no answer to it. A name that was not asked is dropped. */
 export function readCardAnswer(text: string, pens: readonly CardPen[]): CardResult | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  const answer = cardAnswerSchema.safeParse(value);
-  if (!answer.success) return null;
+  const answer = answerAs(cardAnswerSchema, text);
+  if (!answer) return null;
   // A pen without an answer, or with two that differ, is not sure.
   const verdicts = pens.map(({ alias, id, networks }) => {
-    const said = new Set(answer.data.stylos.filter(({ g }) => g === alias).map((one) => verdictOf(one, networks)));
+    const said = new Set(answer.stylos.filter(({ g }) => g === alias).map((one) => verdictOf(one, networks)));
     return { id, verdict: said.size === 1 ? [...said][0] : "unsure" as const };
   });
   const named = verdicts.flatMap(({ id, verdict }) => (verdict === "held" || verdict === "nothing_to_count" || verdict === "unsure" ? [] : [{ id, network: verdict }]));
