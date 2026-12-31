@@ -255,7 +255,7 @@ const FRAME_PT = 3, SAME_SIZE = 0.98;
  * Several are the sheets published together, all written on every page: which views are this one's is not said, so all count.
  * Empty when an entry cannot be read or when nothing tells the main drawing; absent from a page without views.
  */
-function mainViewScales(page: PDFPage, { width, height, userUnit }: VectorPageExtraction): number[] | undefined {
+function mainViewScales(page: PDFPage, { width, height, userUnit }: Pick<VectorPageExtraction, "width" | "height" | "userUnit">): number[] | undefined {
   const entries = page.node.lookup(PDFName.of("VP"));
   if (!entries || (entries instanceof PDFArray && !entries.size())) return undefined;
   if (!(entries instanceof PDFArray) || entries.size() > LIMITS.views) return [];
@@ -294,4 +294,24 @@ export async function withCadPage(bytes: Uint8Array, extraction: VectorPageExtra
   const viewScales = attempt(() => mainViewScales(page, extraction), []);
   const texts = document.isEncrypted ? [] : attempt(() => shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), pageSpace(page, extraction), extraction), []);
   return texts.length || viewScales ? { ...extraction, ...(texts.length && { texts: [...extraction.texts, ...texts] }), ...(viewScales && { viewScales }) } : extraction;
+}
+
+// Image readings have the original PDF but no vector extraction. Reuse one parse across all its pages.
+const imageFiles = new WeakMap<object, Promise<PDFDocument | null>>();
+export async function imageViewScales(bytes: Uint8Array, pageNumber: number) {
+  const key = bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes;
+  let file = imageFiles.get(key);
+  if (!file) {
+    file = PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }).catch(() => null);
+    imageFiles.set(key, file);
+  }
+  const document = await file;
+  if (!document) return [];
+  return attempt(() => {
+    const page = document.getPage(pageNumber - 1);
+    const unit = page.node.lookup(PDFName.of("UserUnit"));
+    const userUnit = unit instanceof PDFNumber ? unit.asNumber() : 1;
+    const { width, height } = page.getCropBox();
+    return mainViewScales(page, { width: width * userUnit, height: height * userUnit, userUnit });
+  }, []);
 }

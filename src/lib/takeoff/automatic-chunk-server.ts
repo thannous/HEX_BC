@@ -16,7 +16,9 @@ export async function automaticChunk(source: DownloadedTakeoffFile, chunk: Takeo
   const { sources, scope } = snapshot.preparation;
   const plans = new Map(sources.filter(plan => plan.active && plan.confirmed && plan.kind === "plan")
     .map(plan => [plan.document_id, plan]));
-  const pages = views.map((view, offset) => {
+  const originals = new Map(source.originalPdfSources?.flatMap(({ document, bytes }) =>
+    document.kind === "plan_file" ? [[document.plan_file_id, new Uint8Array(bytes)] as const] : []));
+  const pages = await Promise.all(views.map(async (view, offset) => {
     const index = chunk.startPage - 1 + offset;
     const ref = source.sourceDocumentsByPage?.[index];
     const plan = ref?.kind === "plan_file" && plans.get(ref.plan_file_id);
@@ -35,11 +37,11 @@ export async function automaticChunk(source: DownloadedTakeoffFile, chunk: Takeo
     const frames = !layout && canOutlinePage(plan, page) ? retainedFrames(sheet) : [];
     const kind = frames.length ? "implantation" as const : view;
     const scales = frames.length ? sheet!.zones.filter(zone => zone.include).map(({ bounds, ratio }) => ({ bounds, ratio })) : [];
-    const scale = !sheet && !isSupportingView(kind) ? preparationPageScale(snapshot, plan.document_id, page) : null;
+    const scale = !sheet && !isSupportingView(kind) ? await preparationPageScale(snapshot, plan.document_id, page, originals.get(ref.plan_file_id)) : null;
     return { index, kind, areas, frames, sheet,
       guide: { page: offset + 1, original: page, role: isSupportingView(kind) ? "recoupement" : "mesure",
         contour: areas.length > 0, denominator: scale, frames: scales, layout } };
-  });
+  }));
   let bytes: Uint8Array | undefined;
   // A whole page can link to an unmasked original in another chunk. Never copy
   // its PDF objects if any page of a contributing plan is restricted.

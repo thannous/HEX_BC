@@ -61,7 +61,7 @@ async function openSheet(access: ObjectReadingAccess, { planFileId, sha256, page
   return { planFileId, sha256, page, size, geometry, pdf: plan.pdf, areas: readingAreas({
     frames: frames?.sha256 === sha256 ? frames.sheets.find((sheet) => sheet.page === page) : undefined,
     read: known?.scale ?? traces.probe?.scale ?? null, hand: known?.handScale ?? null,
-    prepared: preparationPageScale(plan.preparation, planFileId, page) }, size) };
+    prepared: await preparationPageScale(plan.preparation, planFileId, page, plan.pdf) }, size) };
 }
 
 /** The sheets of one gesture: each plan and each page is opened once, whatever the examples framed on it. */

@@ -11,6 +11,7 @@ import { PDFDocument, PDFName, PDFNumber, PDFString, StandardFonts } from "pdf-l
 import { describe, expect, it } from "vitest";
 
 import { cartoucheHandScale, planTraceScale } from "@/lib/takeoff/plan-traces/scale";
+import { preparationPageScale } from "./worker-server";
 import { withCadPage } from "@/lib/takeoff/vectors/cad-page";
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
 import { vectorPageRecord, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
@@ -138,4 +139,17 @@ describe("any other scale", () => {
     expect(before.scale).toMatchObject(scale);
     expect([after.scale, after.metres]).toEqual([before.scale, before.metres]);
   });
+});
+
+it.each([
+  [77, "cartouche_format", null],
+  [50, "cartouche_format", 50],
+  [77, "confirmed", 50],
+] as const)("checks the original image scale for a 1/%i drawing (%s)", async (ratio, basis, expected) => {
+  const bytes = await draw({ views: [sheet(), plan(ratio)] });
+  const snapshot = { preparation: { conventions: { measurement_basis: "dimensioned" }, sources: [{
+    active: true, confirmed: true, document_id: "plan", content_hash: "a", document_name: "Plan.pdf",
+    sheet_scales: { sha256: "a", pages: [{ page: 1, denominator: 50, basis }] },
+  }] } };
+  expect(await preparationPageScale(snapshot as never, "plan", 1, bytes)).toBe(expected);
 });

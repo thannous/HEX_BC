@@ -113,7 +113,7 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
       const calibrationHere = calibration?.documentId === id && calibration.page === page
         && (!hash || calibration.referenceLine.source_sha256 === hash) ? calibration : undefined;
       const confirmed = (!hash || saved?.sha256 === hash) && saved?.pages.find(p => p.page === page);
-      const kept = calibrationHere ? checkBriefTakeoffScale(calibrationHere)?.denominator : confirmed && confirmed.denominator;
+      const kept = calibrationHere ? checkBriefTakeoffScale(calibrationHere)?.denominator : confirmed && (!info?.denied || confirmed.basis === "confirmed") && confirmed.denominator;
       const value = kept || info?.denominator || info?.candidates[0];
       const accepted = !stale && (multiple ? !!frame : !!kept);
       const combined = frame?.reading === "combined";
@@ -185,8 +185,8 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
               try {
                 const sheet = await doc.getPage(number);
                 try {
-                  const { denominator, multiple, candidates } = await inspectPlanPage(sheet, task);
-                  pages.set(number, { hash, pageCount: doc.numPages, denominator, multiple, candidates });
+                  const { denominator, multiple, candidates, denied } = await inspectPlanPage(sheet, task);
+                  pages.set(number, { hash, pageCount: doc.numPages, denominator, multiple, candidates, denied });
                 } finally { sheet.cleanup(); }
               } catch { failed = true; }
             }

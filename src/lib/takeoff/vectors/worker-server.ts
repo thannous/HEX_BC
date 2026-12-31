@@ -50,7 +50,8 @@ import { isScannedPage, prepareVectorPage, type VectorPageReading } from "@/lib/
 import { readQuestions, type QuestionSheet } from "@/lib/takeoff/vectors/question-sheet";
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
-import { calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
+import { imageViewScales } from "./cad-page";
+import { deniedByViews, calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 import { withoutOmittedViews } from "@/lib/takeoff/vectors/scale-regions";
 import type { PlanCorrespondences } from "@/lib/takeoff/vectors/user-correspondence-plan-server";
 import type { PlanCards } from "@/lib/takeoff/sheet-look/kept-cards-server";
@@ -272,12 +273,13 @@ export function preparationCalibration(snapshot: Pick<TakeoffPreparationSnapshot
 
 /**
  * The ratio the confirmed preparation retained for a page (its sheet's scale, or its reference calibration), as the vector
- * reader measures that page with it (`preparationCalibration`); null when it retained none. A `printed` one is given as it
- * is: only the vector reader has the views of the file, which may deny it.
+ * reader measures that page with it (`preparationCalibration`); null when it retained none. A printed ratio alone requires checking the original PDF views.
  */
-export function preparationPageScale(snapshot: TakeoffPreparationSnapshot | undefined, documentId: string | null, page: number): number | null {
+export async function preparationPageScale(snapshot: TakeoffPreparationSnapshot | undefined, documentId: string | null, page: number, original?: Uint8Array): Promise<number | null> {
   const calibration = preparationCalibration(snapshot, documentId, page);
   const denominator = calibration ? calibrationDenominator(calibration) : NaN;
+  if (calibration && "printed" in calibration && calibration.printed &&
+    (!original || deniedByViews(denominator, await imageViewScales(original, page)))) return null;
   return Number.isFinite(denominator) && denominator > 0 ? denominator : null;
 }
 

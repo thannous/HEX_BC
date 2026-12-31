@@ -601,7 +601,7 @@ type ScaleInput = {
  * Whether the views of the file deny a printed scale nothing proves: the main one may be drawn at another, or is not known.
  * In millimetres or in metres, not in centimetres: 1/5 in millimetres would then pass for 1/50.
  */
-const deniedByViews = (printed: number, views?: readonly number[]) => views !== undefined &&
+export const deniedByViews = (printed: number, views?: readonly number[]) => views !== undefined &&
   !(views.length > 0 && views.every((unitsPerMm) => [1, 1000].some((unit) => Math.abs((unitsPerMm * unit) / printed - 1) <= 0.01)));
 
 export function readPageScale(input: ScaleInput): PageScale {

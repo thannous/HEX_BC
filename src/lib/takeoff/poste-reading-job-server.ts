@@ -229,6 +229,9 @@ export async function processItemListLevelC(input: {
   const bounds = assertReadingWithinBounds(job, { resume, manifest: input.order.manifest, items, pageCount, maxPage: Math.max(...readPages), config, planFile,
     fileName: sourceFile.fileName, paidClassifier });
   const original = sourceFile.originalPdfSources?.find(({ document }) => document.kind === "plan_file" && document.plan_file_id === planFile.plan_file_id);
+  const originalPdf = original && new Uint8Array(original.bytes);
+  const pageScales = new Map(await Promise.all(readPages.map(async page =>
+    [page, await preparationPageScale(sourceFile.preparationSnapshot, planFile.plan_file_id, page, originalPdf)] as const)));
   const preparation = sourceFile.preparationSnapshot?.preparation;
   const scopeSource = preparation?.sources.find((source) => source.document_id === planFile.plan_file_id && source.active);
   const scopedAreas = areasForPlan(preparation?.scope.plan_areas, planFile.plan_file_id, scopeSource?.content_hash ?? null)
@@ -253,7 +256,7 @@ export async function processItemListLevelC(input: {
       outlineFragment(job.id, planFile.plan_file_id, fragment, { items, views, objective: preparation?.objective }), received),
     config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot, scopedAreas, planFileId: planFile.plan_file_id,
     // The scale retained for each sheet (confirmed or read in its title block), the one the vector reading measures it with.
-    pageScale: (page) => preparationPageScale(sourceFile.preparationSnapshot,planFile.plan_file_id, page),
+    pageScale: page => pageScales.get(page) ?? null,
     pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage,
       originalBytes: original?.bytes } });
   await input.report?.({ stage: "consolidating" });
