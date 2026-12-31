@@ -22,7 +22,6 @@ import {
   createEstimateVariant,
   duplicateEstimateVersion,
 } from "@/lib/estimates/version-variant-client";
-import type { VersionZeroDraftSummary } from "@/lib/estimates/editor-read-contracts";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
 import { plural } from "@/lib/text/plural";
 import { useUiMode } from "@/hooks/useUiMode";
@@ -174,7 +173,6 @@ type AffaireHubProps = {
   registerScopeOptions?: AffaireRegisterScopeOptions;
   registerSummary?: AffaireRegisterSummary | null;
   registerTimeline?: AffaireRegisterTimelineEvent[];
-  versionZeroSummary?: VersionZeroDraftSummary | null;
   finishLineSummary?: AffaireHubFinishLineSummaryResult | null;
   /**
    * TI-768: for a resend, the recipient « Préparer l'envoi » proposes, as the page read it: the interlocutor frozen in the
@@ -495,7 +493,6 @@ export function AffaireHub({
   registerScopeOptions,
   registerSummary,
   registerTimeline,
-  versionZeroSummary,
   finishLineSummary,
   sendRecipientEmail,
   cockpitSuggestions: serverCockpitSuggestions,
@@ -1060,7 +1057,7 @@ export function AffaireHub({
     onOpenDocuments: openDocuments, onOpenSurface: isReadOnlyReview ? undefined : (surfaceId: CockpitSurfaceId) => openHubSurface(surfaceId),
     // The study's tools choose the estimate's base among the dossier's pieces: none to choose from without any.
     studyContent: isFreshStartState ? undefined : <AffaireFlowHierarchyPanel projectId={summary.project.id} hubReadiness={summary.hubReadiness ?? null}
-      currentVersion={summary.currentVersion ?? null} versionZeroSummary={versionZeroSummary} takeoffEnabled={takeoffEnabled}
+      currentVersion={summary.currentVersion ?? null} takeoffEnabled={takeoffEnabled}
       plansSummary={plansSummary ?? null} intakeWorkspace={intakeWorkspace ?? null} dpgfSource={dpgfSource}
       finishLineSummary={finishLineSummary ?? null} structureMode={summary.structureMode ?? null} cockpitSuggestions={visibleCockpitSuggestions}
       preparationIsNextStep={dominantFlowIntent === "analyze_plans"} onExecuteSuggestion={handleExecuteCockpitSuggestion}
@@ -1072,7 +1069,6 @@ export function AffaireHub({
     : summary.versionsCount === 0 ? <AffaireHubFirstVersionActionBar projectId={summary.project.id} menuItems={cockpitActions.menuItems} />
     : <AffaireHubActionBar
       summary={summary}
-      versionZeroSummary={versionZeroSummary}
       takeoffEnabled={takeoffEnabled}
       plansSummary={plansSummary}
       freshStart={isFreshStartState}

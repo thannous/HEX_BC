@@ -11,24 +11,19 @@ import type { EstimateDraftAiRequest } from "@/lib/estimates/schemas";
 
 type Options = Awaited<ReturnType<typeof loadEstimateDraftAiOptions>>;
 
-export function useEstimateDraftAiSettings(versionId: string, enabled: boolean) {
+export function useEstimateDraftAiSettings(versionId: string) {
   const [loaded, setLoaded] = useState<{ versionId: string; data: Options | null }>();
   const [choice, setChoice] = useState<{ versionId: string; value: AiRequestSettingsValue }>();
   useEffect(() => {
-    if (!enabled) {
-      setLoaded(undefined);
-      setChoice(undefined);
-      return;
-    }
     let active = true;
     void loadEstimateDraftAiOptions(versionId).then(
       (data) => { if (active) setLoaded({ versionId, data }); },
       () => { if (active) setLoaded({ versionId, data: null }); },
     );
     return () => { active = false; };
-  }, [enabled, versionId]);
+  }, [versionId]);
 
-  const options = enabled && loaded?.versionId === versionId ? loaded.data : undefined;
+  const options = loaded?.versionId === versionId ? loaded.data : undefined;
   const value = options
     ? (choice?.versionId === versionId ? choice.value : defaultAiRequestSettings(options.defaultSource, options.sources))
     : undefined;

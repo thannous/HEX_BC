@@ -50,7 +50,6 @@ type EstimateEditorPageProps = {
   webMcpEnabled?: boolean;
   versionId: string;
   focusItemId?: string | null;
-  autoOpenVersionZero?: boolean;
   autoOpenStructureDraft?: boolean;
   autoOpenSettingsSection?: SettingsSection | null;
 };
@@ -61,13 +60,6 @@ const ReviewDialog = dynamic(() => import("../review/ReviewDialog").then(module 
 const BeforeSendReview = dynamic(() => import("../review/BeforeSendReview").then(module => module.BeforeSendReview), { ssr: false });
 const ReviewTools = dynamic(() => import("../review/ReviewTools").then(module => module.ReviewTools), { ssr: false });
 const EstimatePageTools = dynamic(() => import("./EstimatePageTools").then(module => module.EstimatePageTools), { ssr: false });
-const VersionZeroDraftDialog = dynamic(
-  () =>
-    import("@/components/estimates/VersionZeroDraftDialog").then((module) => ({
-      default: module.VersionZeroDraftDialog,
-    })),
-  { ssr: false, loading: () => null }
-);
 const BulkSuggestDialog = dynamic(
   () =>
     import("@/components/estimates/BulkSuggestDialog").then((module) => ({
@@ -155,7 +147,6 @@ export function EstimateEditorPage({
   canReviewStudy = canReadSendControl,
   webMcpEnabled = false,
   focusItemId = null,
-  autoOpenVersionZero = false,
   autoOpenStructureDraft = false,
   autoOpenSettingsSection = null,
 }: EstimateEditorPageProps) {
@@ -187,7 +178,6 @@ export function EstimateEditorPage({
   const model = useEstimateEditorState({
     versionId,
     focusItemId,
-    autoOpenVersionZero,
     autoOpenStructureDraft,
     autoOpenSettingsSection,
     historyController,
@@ -333,7 +323,6 @@ export function EstimateEditorPage({
   const missingSupplyCostCount = summaryBarProps?.missingSupplyCostCount;
   const v3Grid = readyMeta?.v3Grid ?? null;
   const onOpenSettings = summaryBarProps?.onOpenSettings;
-  const onOpenVersionZero = toolbarProps?.isVersionZeroActionDisabled ? undefined : toolbarProps?.onOpenVersionZeroDialog;
   const alertsRegion = useMemo(
     () =>
       alertsProps ? (
@@ -360,7 +349,6 @@ export function EstimateEditorPage({
               projectId={projectId}
               onShowLine={showLine}
               onOpenSettings={onOpenSettings}
-              onOpenVersionZero={onOpenVersionZero}
               showForceNote
               collapsible
             />
@@ -380,7 +368,7 @@ export function EstimateEditorPage({
           projectId={projectId}
         />
       ) : null,
-    [sendBlockersProps, versionId, showLine, onOpenSettings, onOpenVersionZero, historyFeedback, historyRecovery, preliminary, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey, reviewScope, canReadSendControl]
+    [sendBlockersProps, versionId, showLine, onOpenSettings, historyFeedback, historyRecovery, preliminary, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey, reviewScope, canReadSendControl]
   );
   // Les totaux de la version sont lus au pied du tableau, là où ses colonnes s'additionnent.
   const totalsFooter = useMemo(
@@ -397,9 +385,9 @@ export function EstimateEditorPage({
   const checklist = useMemo(
     () => (checklistProps ? (
       <EstimateChecklist {...checklistProps} viewer={profile?.tenant_id ? reviewScope : undefined} onShowLine={showLine}
-        onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero} />
+        onOpenSettings={onOpenSettings} />
     ) : null),
-    [checklistProps, profile?.tenant_id, reviewScope, showLine, onOpenSettings, onOpenVersionZero]
+    [checklistProps, profile?.tenant_id, reviewScope, showLine, onOpenSettings]
   );
   const flushDraftSaveRef = useRef(model.actions.flushDraftSave);
   useLayoutEffect(() => {
@@ -597,15 +585,10 @@ export function EstimateEditorPage({
           />
         </div>
       ) : null}
-      {readyMeta.versionZeroDraftDialogProps ? (
-        <div data-testid="estimate-editor-version-zero-dialog-region">
-          <VersionZeroDraftDialog {...readyMeta.versionZeroDraftDialogProps} />
-        </div>
-      ) : null}
       <div data-testid="estimate-editor-send-gating-dialog-region">
         {readyMeta.sendGatingDialogProps.isOpen ? (
           <EstimateSendGatingDialog {...readyMeta.sendGatingDialogProps} onShowLine={showLineFromDialog}
-            onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero}
+            onOpenSettings={onOpenSettings}
             onBeforeGeneratePdf={toolbarProps?.onBeforeGeneratePdf} onPdfPrepared={toolbarProps?.onPdfPrepared}
             onPdfReady={toolbarProps?.onPdfReady}
             onReviewBeforeSend={reviewAllowed && projectId && profile?.tenant_id ? openBeforeSend : undefined} reviewDisabled={!reviewKey} />

@@ -567,7 +567,6 @@ export function EstimateSendGatingDialog({
   reserveLines = [],
   onOpenLimits,
   onOpenSettings,
-  onOpenVersionZero,
   onBeforeGeneratePdf,
   onPdfPrepared,
   onPdfReady,
@@ -583,7 +582,6 @@ export function EstimateSendGatingDialog({
     projectId, versionId, lines: sendBlockerLines, isSubmitting,
     navigation: {
       onOpenSettings: onOpenSettings && ((section) => { onClose(); onOpenSettings(section); }),
-      onOpenVersionZero: onOpenVersionZero && (() => { onClose(); onOpenVersionZero(); }),
     } satisfies SendBlockerNavigation,
     pdf: {
       onBeforeGeneratePdf, onPdfPrepared,

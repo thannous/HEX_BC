@@ -9,21 +9,12 @@ import {
   useState,
 } from "react";
 
-import type {
-  GeneratedOuvrageDialogProps,
-  VersionZeroDraftDialogProps,
-} from "@/hooks/estimate-editor-view-props";
+import type { GeneratedOuvrageDialogProps } from "@/hooks/estimate-editor-view-props";
 import { buildSectionHierarchy, type ExistingSection } from "@/lib/estimates/editor-item-tree";
-import type { VersionZeroDraftSummary } from "@/lib/estimates/editor-read-contracts";
-import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import type {
   EditorEstimateItem,
   EstimateVersionRow,
 } from "@/lib/estimates/editor-items";
-
-export type EstimateEditorAiMutationSource =
-  | "generated-ouvrage"
-  | "version-zero";
 
 type RouteScope = {
   scopeKey: string;
@@ -38,8 +29,6 @@ type PostMutationScope = RouteScope & {
 type ScopedAiDialogsState = {
   scopeKey: string;
   isGeneratedOuvrageDialogOpen: boolean;
-  isVersionZeroDialogOpen: boolean;
-  versionZeroSummary: VersionZeroDraftSummary | null;
   highlightedItemIds: Set<string>;
 };
 
@@ -54,21 +43,13 @@ export type EstimateEditorAiDialogsControllerInput = {
   ensureMutationCanProceed?: (actionLabel: string) => Promise<boolean>;
   reportError: (message: string | null) => void;
   resolveErrorMessage: (message: string) => string;
-  refreshVersionZeroSummary: (
-    versionId: string
-  ) => Promise<VersionZeroDraftSummary | null>;
-  invalidateAfterMutation: (input: {
-    versionId: string;
-    source: EstimateEditorAiMutationSource;
-  }) => void | Promise<void>;
+  invalidateAfterMutation: (versionId: string) => void | Promise<void>;
   highlightDurationMs?: number;
 };
 
 export type EstimateEditorAiDialogsController = {
   state: {
     isGeneratedOuvrageDialogOpen: boolean;
-    isVersionZeroDialogOpen: boolean;
-    versionZeroSummary: VersionZeroDraftSummary | null;
     highlightedItemIds: Set<string>;
   };
   actions: {
@@ -76,25 +57,13 @@ export type EstimateEditorAiDialogsController = {
     closeGeneratedOuvrageDialog: (result?: {
       insertedCount?: number;
     }) => Promise<void>;
-    openVersionZeroDialog: () => boolean;
-    closeVersionZeroDialog: (result?: {
-      materialized?: boolean;
-    }) => Promise<void>;
     dismissDialogs: () => void;
-    hydrateVersionZeroSummary: (
-      versionId: string,
-      summary: VersionZeroDraftSummary | null,
-      options?: { autoOpen?: boolean }
-    ) => void;
     highlightItems: (itemIds: readonly string[]) => void;
     clearHighlightedItems: () => void;
   };
   meta: {
     existingSections: ExistingSection[];
     generatedOuvrageDialogProps: GeneratedOuvrageDialogProps | null;
-    versionZeroDraftDialogProps: VersionZeroDraftDialogProps | null;
-    versionZeroActionLabel: string;
-    isVersionZeroActionDisabled: boolean;
   };
 };
 
@@ -112,14 +81,8 @@ function createEmptyAiDialogsState(scopeKey: string): ScopedAiDialogsState {
   return {
     scopeKey,
     isGeneratedOuvrageDialogOpen: false,
-    isVersionZeroDialogOpen: false,
-    versionZeroSummary: null,
     highlightedItemIds: new Set(),
   };
-}
-
-function canAutoOpenVersionZero(summary: VersionZeroDraftSummary | null) {
-  return Boolean(summary?.activeDraft || summary?.canGenerate);
 }
 
 export function useEstimateEditorAiDialogsController({
@@ -133,7 +96,6 @@ export function useEstimateEditorAiDialogsController({
   ensureMutationCanProceed = allowMutationByDefault,
   reportError,
   resolveErrorMessage,
-  refreshVersionZeroSummary,
   invalidateAfterMutation,
   highlightDurationMs = DEFAULT_HIGHLIGHT_DURATION_MS,
 }: EstimateEditorAiDialogsControllerInput): EstimateEditorAiDialogsController {
@@ -150,8 +112,6 @@ export function useEstimateEditorAiDialogsController({
       : emptyScopedState;
   const {
     isGeneratedOuvrageDialogOpen,
-    isVersionZeroDialogOpen,
-    versionZeroSummary,
     highlightedItemIds,
   } = projectedState;
 
@@ -295,20 +255,7 @@ export function useEstimateEditorAiDialogsController({
     if (!routeScope) return false;
     updateStateForScope(routeScope.scopeKey, (current) => ({
       ...current,
-      isVersionZeroDialogOpen: false,
       isGeneratedOuvrageDialogOpen: true,
-    }));
-    return true;
-  }, [guardOpen, updateStateForScope]);
-
-  const openVersionZeroDialog = useCallback(() => {
-    if (!isEstimateAiDraftEnabled()) return false;
-    const routeScope = guardOpen();
-    if (!routeScope) return false;
-    updateStateForScope(routeScope.scopeKey, (current) => ({
-      ...current,
-      isGeneratedOuvrageDialogOpen: false,
-      isVersionZeroDialogOpen: true,
     }));
     return true;
   }, [guardOpen, updateStateForScope]);
@@ -319,7 +266,6 @@ export function useEstimateEditorAiDialogsController({
     updateStateForScope(routeScope.scopeKey, (current) => ({
       ...current,
       isGeneratedOuvrageDialogOpen: false,
-      isVersionZeroDialogOpen: false,
     }));
   }, [captureCurrentRouteScope, updateStateForScope]);
 
@@ -338,10 +284,7 @@ export function useEstimateEditorAiDialogsController({
       const mutationScope = beginPostMutation(routeScope);
       if (!mutationScope) return;
       try {
-        await invalidateAfterMutation({
-          versionId: mutationScope.versionId,
-          source: "generated-ouvrage",
-        });
+        await invalidateAfterMutation(mutationScope.versionId);
       } catch (error) {
         reportScopedError(
           mutationScope,
@@ -366,118 +309,6 @@ export function useEstimateEditorAiDialogsController({
       await closeGeneratedForScope(routeScope, result);
     },
     [captureCurrentRouteScope, closeGeneratedForScope]
-  );
-
-  const closeVersionZeroForScope = useCallback(
-    async (
-      routeScope: RouteScope,
-      result?: { materialized?: boolean }
-    ) => {
-      if (!isRouteScopeCurrent(routeScope)) return;
-      updateStateForScope(routeScope.scopeKey, (current) => ({
-        ...current,
-        isVersionZeroDialogOpen: false,
-      }));
-      const mutationScope = beginPostMutation(routeScope);
-      if (!mutationScope) return;
-
-      const summaryPromise = Promise.resolve().then(() =>
-        refreshVersionZeroSummary(mutationScope.versionId)
-      );
-      const invalidationPromise = result?.materialized
-        ? Promise.resolve()
-            .then(() =>
-              invalidateAfterMutation({
-                versionId: mutationScope.versionId,
-                source: "version-zero",
-              })
-            )
-            .then(
-              () => ({ error: null }),
-              (error: unknown) => ({ error })
-            )
-        : null;
-
-      try {
-        const refreshedSummary = await summaryPromise;
-        if (!isPostMutationScopeCurrent(mutationScope)) return;
-        if (
-          refreshedSummary &&
-          refreshedSummary.versionId !== mutationScope.versionId
-        ) {
-          reportError("Résumé V0 incohérent avec la version active.");
-        } else {
-          updateStateForScope(mutationScope.scopeKey, (current) => ({
-            ...current,
-            versionZeroSummary: refreshedSummary,
-          }));
-        }
-      } catch (error) {
-        reportScopedError(
-          mutationScope,
-          error,
-          "Impossible de rafraîchir le résumé V0."
-        );
-      }
-
-      if (invalidationPromise) {
-        const invalidationResult = await invalidationPromise;
-        if (invalidationResult.error) {
-          reportScopedError(
-            mutationScope,
-            invalidationResult.error,
-            "Impossible de rafraichir le devis après materialisation."
-          );
-        }
-      }
-    },
-    [
-      beginPostMutation,
-      invalidateAfterMutation,
-      isPostMutationScopeCurrent,
-      isRouteScopeCurrent,
-      refreshVersionZeroSummary,
-      reportError,
-      reportScopedError,
-      updateStateForScope,
-    ]
-  );
-
-  const closeVersionZeroDialog = useCallback(
-    async (result?: { materialized?: boolean }) => {
-      if (!isEstimateAiDraftEnabled()) return;
-      const routeScope = captureCurrentRouteScope();
-      if (!routeScope) return;
-      await closeVersionZeroForScope(routeScope, result);
-    },
-    [captureCurrentRouteScope, closeVersionZeroForScope]
-  );
-
-  const hydrateVersionZeroSummary = useCallback(
-    (
-      versionId: string,
-      summary: VersionZeroDraftSummary | null,
-      options?: { autoOpen?: boolean }
-    ) => {
-      if (activeRouteVersionIdRef.current !== versionId || activeScopeKeyRef.current !== scopeKey) return;
-      if (summary && summary.versionId !== versionId) return;
-
-      const targetScopeKey = `${actorId ?? ""}\u0000${tenantId ?? ""}\u0000${createAiDialogsScopeKey(versionId, versionId)}`;
-      const shouldAutoOpen =
-        isEstimateAiDraftEnabled() &&
-        options?.autoOpen === true && canAutoOpenVersionZero(summary);
-      updateStateForScope(targetScopeKey, (current) => ({
-        ...current,
-        versionZeroSummary: summary,
-        ...(shouldAutoOpen
-          ? {
-              isGeneratedOuvrageDialogOpen: false,
-              isVersionZeroDialogOpen: true,
-            }
-          : {}),
-      }));
-    },
-    [actorId, tenantId, scopeKey, updateStateForScope]
   );
 
   const clearHighlightedItems = useCallback(() => {
@@ -568,77 +399,28 @@ export function useEstimateEditorAiDialogsController({
       scopeKey,
     ]);
 
-  const versionZeroDraftDialogProps =
-    useMemo<VersionZeroDraftDialogProps | null>(() => {
-      if (
-        !isEstimateAiDraftEnabled() ||
-        activeVersionId !== routeVersionId ||
-        !isVersionZeroDialogOpen
-      ) {
-        return null;
-      }
-      return {
-        isOpen: true,
-        versionId: routeVersionId,
-        summary: versionZeroSummary,
-        isMutationBlocked,
-        mutationBlockedMessage,
-        ensureMutationCanProceed,
-        onClose: (result) => {
-          const routeScope = captureRouteScope(scopeKey, routeVersionId);
-          if (routeScope) {
-            void closeVersionZeroForScope(routeScope, result);
-          }
-        },
-      };
-    }, [
-      activeVersionId,
-      captureRouteScope,
-      closeVersionZeroForScope,
-      ensureMutationCanProceed,
-      isVersionZeroDialogOpen,
-      isMutationBlocked,
-      mutationBlockedMessage,
-      routeVersionId,
-      scopeKey,
-      versionZeroSummary,
-    ]);
-
   const state = useMemo(
     () => ({
       isGeneratedOuvrageDialogOpen,
-      isVersionZeroDialogOpen,
-      versionZeroSummary,
       highlightedItemIds,
     }),
-    [
-      highlightedItemIds,
-      isGeneratedOuvrageDialogOpen,
-      isVersionZeroDialogOpen,
-      versionZeroSummary,
-    ]
+    [highlightedItemIds, isGeneratedOuvrageDialogOpen]
   );
 
   const actions = useMemo(
     () => ({
       openGeneratedOuvrageDialog,
       closeGeneratedOuvrageDialog,
-      openVersionZeroDialog,
-      closeVersionZeroDialog,
       dismissDialogs,
-      hydrateVersionZeroSummary,
       highlightItems,
       clearHighlightedItems,
     }),
     [
       clearHighlightedItems,
       closeGeneratedOuvrageDialog,
-      closeVersionZeroDialog,
       dismissDialogs,
       highlightItems,
-      hydrateVersionZeroSummary,
       openGeneratedOuvrageDialog,
-      openVersionZeroDialog,
     ]
   );
 
@@ -646,20 +428,8 @@ export function useEstimateEditorAiDialogsController({
     () => ({
       existingSections,
       generatedOuvrageDialogProps,
-      versionZeroDraftDialogProps,
-      versionZeroActionLabel: versionZeroSummary?.activeDraft
-        ? "Revoir le brouillon IA"
-        : "Préparer un brouillon IA",
-      isVersionZeroActionDisabled:
-        !isEstimateAiDraftEnabled() ||
-        (!versionZeroSummary?.activeDraft && !versionZeroSummary?.canGenerate),
     }),
-    [
-      existingSections,
-      generatedOuvrageDialogProps,
-      versionZeroDraftDialogProps,
-      versionZeroSummary,
-    ]
+    [existingSections, generatedOuvrageDialogProps]
   );
 
   return { state, actions, meta };

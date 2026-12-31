@@ -53,7 +53,7 @@ function EstimateStructureDraftWizard({
 }: EstimateStructureDraftDialogProps) {
   const [step, setStep] = useState<WizardStep>(1);
   const [draft, setDraft] = useState<EstimateStructureDraft | null>(null);
-  const settings = useEstimateDraftAiSettings(targetVersionId, true);
+  const settings = useEstimateDraftAiSettings(targetVersionId);
   const isGenerating = useRef(false);
   const [isLoadingDraft, setIsLoadingDraft] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);

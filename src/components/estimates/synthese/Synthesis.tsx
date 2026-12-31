@@ -81,7 +81,6 @@ function Controls({ versionId, projectId, checks, lines, review, currency, taxIs
     projectId={projectId} lines={lines} refresh={refresh} navigation={{
       validationShown: true,
       onOpenSettings: section => router.push(base + "/edit?openSettings=" + section),
-      onOpenVersionZero: () => router.push(base + "/edit?openVersionZero=1"),
     }}/>;
 
   return <div className={styles.stack}>

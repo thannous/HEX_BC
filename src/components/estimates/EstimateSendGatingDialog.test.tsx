@@ -53,7 +53,7 @@ describe("traiter les points avant envoi", () => {
     isSubmitting: false, phaseLabel: null, blockingFlags: [approval], warningFlags: [], canForce: false,
   };
   function handlers() {
-    return { onConfirm: vi.fn(), onForceConfirm: vi.fn(), onClose: vi.fn(), onOpenSettings: vi.fn(), onOpenVersionZero: vi.fn() };
+    return { onConfirm: vi.fn(), onForceConfirm: vi.fn(), onClose: vi.fn(), onOpenSettings: vi.fn() };
   }
 
   it("place le raccourci vers la version contrôlée près du blocage, sans compter un point seul", () => {
@@ -121,16 +121,9 @@ describe("traiter les points avant envoi", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("propose de préparer le PDF et de revoir la V0 sans envoyer", () => {
-    const actions = handlers();
-    render(<EstimateSendGatingDialog {...props} {...actions} blockingFlags={[
-      flag("no_pdf_generated", "PDF absent"), flag("version_zero_review_pending", "V0 à revoir"),
-    ]} />);
+  it("propose de préparer le PDF", () => {
+    render(<EstimateSendGatingDialog {...props} {...handlers()} blockingFlags={[flag("no_pdf_generated", "PDF absent")]} />);
     expect(screen.getByRole("button", { name: "Générer le PDF" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Revoir la version zéro" }));
-    expect(actions.onOpenVersionZero).toHaveBeenCalledOnce();
-    expect(actions.onClose).toHaveBeenCalledOnce();
-    expect(actions.onConfirm).not.toHaveBeenCalled();
   });
 
   it("ne permet pas de quitter la vérification en cours par un raccourci", () => {

@@ -47,7 +47,7 @@ function setup() {
   };
   const props = {
     versionId: data.version.id, tenantId: data.version.tenant_id, actorId: "actor-1",
-    reloadToken: 0, isLaborSplitEnabled: false, autoOpenVersionZero: false, handlers,
+    reloadToken: 0, isLaborSplitEnabled: false, handlers,
   };
   return { data, handlers, props };
 }

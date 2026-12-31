@@ -14,7 +14,6 @@ import { generateEstimateStructureDraft } from "@/lib/estimates/structure-drafts
 import { trackEstimateSuggestionCorrections } from "@/lib/estimates/suggestion-learning-client";
 import { fetchEstimateTemplates, instantiateEstimateFromTemplate, updateEstimateTemplate } from "@/lib/estimates/templates-client";
 import { createEstimate } from "@/lib/estimates/version-creation-client";
-import { generateVersionZeroDraft } from "@/lib/estimates/version-zero-drafts-client";
 
 // What the browser clients of the estimates send to fetch for a JSON write, one call per module, and how the template
 // and ouvrage libraries build their list address and read their lists. Version ids are not UUIDs on purpose: the draft
@@ -77,10 +76,6 @@ const cases: Case[] = [
   {
     name: "templates-client", run: () => updateEstimateTemplate("t1", { name: "N" }),
     path: "/api/estimates/templates/t1", init: write("PATCH", { name: "N" }),
-  },
-  {
-    name: "version-zero-drafts-client", run: () => generateVersionZeroDraft("v1", { ai } as never),
-    path: "/api/estimates/v1/version-zero-drafts", init: write("POST", { briefId: null, selectedLots: [], ai }),
   },
   {
     name: "items-client", run: () => reorderEstimateItems("v1", null, ["a", "b"]),

@@ -12,7 +12,6 @@ import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDow
 import { ExportDropdown, exportItemClass } from "@/components/ExportDropdown";
 import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { Button } from "@/components/ui/button";
-import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import type { EstimateExportMode } from "@/lib/estimates/export-client";
 import { cn } from "@/lib/utils";
 import { CheckIcon, ChevronDownIcon, FileSpreadsheetIcon } from "lucide-react";
@@ -69,9 +68,6 @@ type MoreActionsDropdownProps = ReviewAction & {
   documentExports: DocumentExportsProps;
   onImportDpgfSource: () => void;
   showImportDpgfSource: boolean;
-  onOpenVersionZeroDialog?: () => void;
-  versionZeroActionLabel: string;
-  isVersionZeroActionDisabled: boolean;
   isImportingDpgfSource: boolean;
   isImportDpgfSourceDisabled: boolean;
   isExcelExportDisabled: boolean;
@@ -161,9 +157,6 @@ function MoreActionsDropdown({
   documentExports,
   onImportDpgfSource,
   showImportDpgfSource,
-  onOpenVersionZeroDialog,
-  versionZeroActionLabel,
-  isVersionZeroActionDisabled,
   isImportingDpgfSource,
   isImportDpgfSourceDisabled,
   isExcelExportDisabled,
@@ -421,21 +414,6 @@ function MoreActionsDropdown({
                 : "Importer le DPGF source"}
             </button>
           ) : null}
-          {isEstimateAiDraftEnabled() && onOpenVersionZeroDialog ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemClass}
-              onClick={() => {
-                close();
-                onOpenVersionZeroDialog();
-              }}
-              disabled={isVersionZeroActionDisabled}
-              data-testid="estimate-page-toolbar-version-zero-button"
-            >
-              {versionZeroActionLabel}
-            </button>
-          ) : null}
           {onStudy && !isConsultationOnly && (
             <Link role="menuitem" className={menuItemClass}
               target="_blank" rel="noopener" prefetch={false}
@@ -541,9 +519,6 @@ export function EstimateEditorToolbar({
   onExportBdc,
   onImportDpgfSource,
   showImportDpgfSource,
-  onOpenVersionZeroDialog,
-  versionZeroActionLabel = "Préparer un brouillon IA",
-  isVersionZeroActionDisabled = false,
   isExcelExportDisabled,
   isCsvExportDisabled,
   isDpgfExportDisabled,
@@ -663,9 +638,6 @@ export function EstimateEditorToolbar({
             documentExports={documentExports}
             onImportDpgfSource={onImportDpgfSource}
             showImportDpgfSource={showImportDpgfSource}
-            onOpenVersionZeroDialog={onOpenVersionZeroDialog}
-            versionZeroActionLabel={versionZeroActionLabel}
-            isVersionZeroActionDisabled={isVersionZeroActionDisabled}
             isImportingDpgfSource={isImportingDpgfSource}
             isImportDpgfSourceDisabled={isImportDpgfSourceDisabled}
             isExcelExportDisabled={isExcelExportDisabled}

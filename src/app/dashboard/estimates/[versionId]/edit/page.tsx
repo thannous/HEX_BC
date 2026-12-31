@@ -47,7 +47,6 @@ async function renderEditor({
   const { versionId } = await params;
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const focusItemIdValue = resolvedSearchParams.focusItemId;
-  const openVersionZeroValue = resolvedSearchParams.openVersionZero;
   const openStructureDraftValue = resolvedSearchParams.openStructureDraft;
   const openSettingsValue = resolvedSearchParams.openSettings;
   const focusItemId =
@@ -56,13 +55,6 @@ async function renderEditor({
       : Array.isArray(focusItemIdValue)
         ? (focusItemIdValue[0] ?? null)
         : null;
-  const autoOpenVersionZero =
-    typeof openVersionZeroValue === "string"
-      ? openVersionZeroValue === "1" || openVersionZeroValue === "true"
-      : Array.isArray(openVersionZeroValue)
-        ? (openVersionZeroValue[0] ?? "") === "1" ||
-          (openVersionZeroValue[0] ?? "") === "true"
-        : false;
   const autoOpenStructureDraft =
     typeof openStructureDraftValue === "string"
       ? openStructureDraftValue === "1" || openStructureDraftValue === "true"
@@ -104,7 +96,6 @@ async function renderEditor({
         webMcpEnabled={webMcpEnabled}
         versionId={versionId}
         focusItemId={focusItemId}
-        autoOpenVersionZero={autoOpenVersionZero}
         autoOpenStructureDraft={autoOpenStructureDraft}
         autoOpenSettingsSection={autoOpenSettingsSection}
       />
