@@ -94,11 +94,6 @@ type AffaireTakeoffZoneProps = {
   onFollowLaunch?: () => void;
   onTrackingChange?: (tracking: boolean) => void;
   onRegisterPreparationExit?: (exit: ((navigate: () => void) => Promise<void>) | null) => void;
-  /**
-   * The zone is on view (the hub keeps it mounted in sections that hide it): while it is not, it reads nothing and reads
-   * once when shown again if the affaire's takeoff moved meanwhile.
-   */
-  onView?: boolean;
   onReviewBrief: () => void;
   onOpenDocuments: () => void;
   /** Names of the dossier's pieces still « En attente de lancement », as the affaire's documents show them. */
@@ -210,7 +205,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   // reads itself when they close them, and a launch on a stale choice is answered by the server (« La sélection a été
   // actualisée »). Everything below renders from this answer alone, validated for this member.
   const { shown, error, mutate, isValidating, refreshForOptions } = useAffaireTakeoffZoneRead({ projectId, initialData: props.initialData,
-    hold: checkingOptions || (optionsOpen && !launchedJob) || props.onView === false });
+    hold: checkingOptions || (optionsOpen && !launchedJob) });
   const model: AffaireTakeoffZoneModel | null = useMemo(() => zoneOf(shown), [shown, zoneOf]);
   // A launch may be replayed. Never present an earlier request as the one that has just been accepted.
   const request = shown?.request;

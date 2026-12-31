@@ -817,7 +817,7 @@ function DeskContents({
                 {embedded && selectedDocuments.length > 0 ? "Valider" : actions.length > 1 ? `Valider les ${actions.length} classements` : "Valider le classement"}
               </Button>
               {selectedDocuments.length > 0 && <>
-                <DossierDownloadButton compact shortLabel={embedded} projectId={projectId} pieces={selectedDocuments} disabled={busy} />
+                <DossierDownloadButton shortLabel={embedded} projectId={projectId} pieces={selectedDocuments} disabled={busy} />
                 <Button type="button" variant="outline" size="sm" className={embedded ? "dossier-retry" : undefined}
                   disabled={busy || selectedAnalyzableDocuments.length === 0}
                   title={canRelaunchSelection ? "Réanalyser avec les réglages IA de Mon profil" : "Vérifier les réglages avant de lancer"}

@@ -12,7 +12,7 @@
 .affaire-documents-drawer[data-starting-style], .affaire-documents-drawer[data-ending-style] { transform: translateX(100%); }
 .affaire-documents-drawer > [data-slot=sheet-header] { padding: var(--space-6) var(--space-12) var(--space-6) var(--space-6); border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .affaire-documents-drawer .affaire-document-desk { height: auto; flex: 1; min-height: 0; padding: var(--space-6) var(--space-6) var(--space-6); }
-.affaire-documents-drawer .document-desk-breadcrumb, .affaire-documents-drawer .document-desk-header > div:first-child { display: none; }
+.affaire-documents-drawer .document-desk-header > div:first-child { display: none; }
 .affaire-documents-drawer .document-desk-header { justify-content: flex-end; margin-bottom: var(--space-4); }
 .affaire-documents-drawer .document-desk-header-actions { max-width: none; }
 .affaire-documents-drawer .document-desk-toolbar { flex-wrap: wrap; }

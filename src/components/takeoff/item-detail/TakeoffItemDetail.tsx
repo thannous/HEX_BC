@@ -1436,7 +1436,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       findings: reviewFindingsCount ?? 0, has: { postes: Boolean(postesPanel), poste: Boolean(postePanel),
         findings: Boolean(findingsPanel), cadre: Boolean(cadrePanel), apport: Boolean(apportPanel) } });
     return (
-      <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
+      <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-typography-workshop=""
         onKeyDown={onPosteKey}>
         {/* The screen's heading, read and not shown: the trail names the page, the plan keeps the whole height. In a review,
             the reading under review (its plan's location, its date) is read with it; under 64rem the top row shows it (« Plan

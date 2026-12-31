@@ -19,9 +19,9 @@ import path from "node:path";
 import {
   assertNativeRuntimeHost,
   currentNativeRuntimeHost,
-  parseLocalSupabaseStatus,
   prepareNativeStackConfig,
 } from "../../src/test/local-supabase-ci";
+import { parseLocalSupabaseStatus } from "../../src/test/local-supabase-status";
 import {
   acquireNativeStackSlot,
   cleanUpOnTerminationSignals,

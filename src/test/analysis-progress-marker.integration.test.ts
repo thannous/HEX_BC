@@ -8,7 +8,7 @@ import { readAffaireAnalysisProgress, readAffaireAnalysisProgressConditional } f
 import type { TenantRole } from "@/lib/auth/tenant-context";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "@/types/database";
-import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "./local-supabase-status";
 
 // The marker of the analysis progress poll on a real PostgREST and PostgreSQL under RLS: for each kind of change that
 // alters a member's payload, the conditional read answers with the new payload, never 304. Every change is written

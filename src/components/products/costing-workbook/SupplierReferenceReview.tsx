@@ -147,7 +147,7 @@ function DoubtfulCodes({ proposed, sourceByCell }: Readonly<{ proposed: Proposed
         {`${formatCount(values.length)} ${plural(values.length, "code proposé ressemble", "codes proposés ressemblent")} à une note plus qu'à un code (un espace, ou aucun chiffre).`}
       </p>
       {provider ? (
-        <SuggestButton label="Vérifier ces codes" withAi loading={loading} disabled={busy} onClick={() => void check()} />
+        <SuggestButton label="Vérifier ces codes" loading={loading} disabled={busy} onClick={() => void check()} />
       ) : (
         <p className="text-xs text-muted-foreground">Choisissez une source d&apos;IA pour les vérifier, ou corrigez-les dans le tableau.</p>
       )}
@@ -1063,7 +1063,6 @@ export function SupplierReferenceReview({
                 <>
                   <SuggestButton
                     label="Proposer des fournisseurs"
-                    withAi
                     loading={suggesting === "ask"}
                     disabled={busy || waiting || suggesting !== null}
                     describedBy={suggestWait.describedBy}

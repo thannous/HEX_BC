@@ -129,7 +129,6 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
       <div className="flex flex-wrap items-center gap-2">
         <SuggestButton
           label={search ? "Chercher à nouveau" : "Chercher les doublons"}
-          withAi
           loading={running}
           // The search reads the drafts of the preview: it waits for that of the latest change.
           disabled={busy || waiting || proposed.length === 0}

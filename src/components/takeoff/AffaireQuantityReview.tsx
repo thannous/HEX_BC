@@ -578,7 +578,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     const registerStatus = snapshotError || (snapshot && snapshot.current?.id !== revision)
       ? "Réseaux indisponibles pour cette révision." : !snapshot && revision ? "Lecture des réseaux…" : undefined;
     return (
-      <section ref={workspace} aria-labelledby="titre-revue-atelier" data-layout="workbench" data-typography-workshop className={register ? `${styles.workshop} ${registerStyle.workbench}` : styles.workshop}
+      <section ref={workspace} aria-labelledby="titre-revue-atelier" data-typography-workshop className={register ? `${styles.workshop} ${registerStyle.workbench}` : styles.workshop}
         onKeyDown={event => {
           if (event.key === "Escape" && !correction && !event.defaultPrevented && ownsFullscreen.current) {
             event.preventDefault();

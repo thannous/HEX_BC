@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 
 import { type FunctionFiles, FUNCTIONS_DIRECTORY } from "@/test/database-functions";
 import { renderDatabaseTypes, TYPE_FILE, writeDatabaseFiles } from "@/test/database-types";
 import { mergedUnderAnotherName, planSupabaseDerivedFiles, type SupabaseDerivedFiles } from "@/test/supabase-derived-files";
 import {
   requireGitSuccess,
+  runGit,
   runSupabaseMigrationGitGuard,
   type GitCommandResult,
 } from "@/test/supabase-migration-git-guard";
@@ -71,21 +71,6 @@ interface RestampOptions {
   base: string;
   dryRun: boolean;
   files: string[];
-}
-
-function runGit(rootDirectory: string, args: string[]): GitCommandResult {
-  const result = spawnSync("git", args, {
-    cwd: rootDirectory,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    shell: false,
-    windowsHide: true,
-  });
-  return {
-    status: result.status ?? 1,
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-  };
 }
 
 function parseOptions(argv: string[]): RestampOptions {

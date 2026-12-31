@@ -6,7 +6,7 @@ import { dossierLabels, isDocumentUse, type DossierCategory } from "@/lib/affair
 import { isAffaireIntakePrimaryEligibleKind } from "@/lib/affaires/intake";
 import { Badge } from "@/components/ui/badge";
 import { IntakeDocumentCard, type IntakeDocumentData } from "./IntakeDocumentCard";
-import { CalendarDaysIcon, ClipboardListIcon, CalculatorIcon, ChevronDownIcon, CircleAlertIcon, DownloadIcon, FileIcon, FileTextIcon, MailIcon, PanelsTopLeftIcon, PaperclipIcon } from "lucide-react";
+import { CalendarDaysIcon, ClipboardListIcon, CalculatorIcon, ChevronDownIcon, CircleAlertIcon, FileIcon, FileTextIcon, MailIcon, PanelsTopLeftIcon, PaperclipIcon } from "lucide-react";
 
 type IntakeCategoryCardProps = {
   category: DossierCategory;
@@ -14,7 +14,6 @@ type IntakeCategoryCardProps = {
   projectId: string;
   onReclassified: () => void;
   // DPGF-specific
-  onBridgeDpgfImport?: () => void;
   dpgfAlreadyImported?: boolean;
   // Plans-specific
   plansSynced?: boolean;
@@ -94,7 +93,6 @@ export function IntakeCategoryCard({
   documents,
   projectId,
   onReclassified,
-  onBridgeDpgfImport,
   dpgfAlreadyImported,
   plansSynced,
   focusDocumentId = null,
@@ -166,19 +164,6 @@ export function IntakeCategoryCard({
         </div>
         <ChevronDownIcon className={`mt-1 shrink-0 text-subtle-foreground transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" size={14} />
       </button>
-
-      {category === "dpgf" && !dpgfAlreadyImported && onBridgeDpgfImport && (
-        <div className="border-t border-border-subtle px-4 py-2">
-          <button
-            type="button"
-            onClick={onBridgeDpgfImport}
-            className="inline-flex items-center gap-2 rounded-control px-2 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
-          >
-            <DownloadIcon aria-hidden="true" size={12} />
-            Lancer l&apos;import structuré
-          </button>
-        </div>
-      )}
 
       {expanded && (
         <div className="border-t border-border-subtle p-4 space-y-2">

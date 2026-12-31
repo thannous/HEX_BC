@@ -11,7 +11,7 @@ import type { TenantRole } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "@/types/database";
-import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "./local-supabase-status";
 
 // Parity of the standalone job lanes of the dashboard's analysis progress poll on a real PostgREST and
 // PostgreSQL under RLS. The oracle is the five-read path the poll used before it read the five lanes

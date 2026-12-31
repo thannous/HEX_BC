@@ -38,8 +38,6 @@ type PlansMetresCardProps = {
   /** Under the fold of the takeoff's zone: a part of its card, without the state its line says. `saidCause` is the failure
    *  the line already gives. */
   inZone?: { saidCause: string | null } | null;
-  /** The card is on view (the hub keeps it mounted in sections that hide it): it reads nothing while it is not. */
-  onView?: boolean;
 };
 
 type BadgeVariant = NonNullable<BadgeProps["variant"]>;
@@ -93,7 +91,6 @@ export function PlansMetresCard({
   onOpenTakeoffZone,
   hideLaunchAction = false,
   inZone = null,
-  onView = true,
 }: PlansMetresCardProps) {
   const continuityPlanSetId =
     plans?.latestJob !== null && plans?.latestJob !== undefined
@@ -120,7 +117,7 @@ export function PlansMetresCard({
     enabled: hasPlans });
   const reread = useCallback(() => { void mutate(); }, [mutate]);
   useFollowTakeoffActivity({ state: activity, marker: continuity ? continuity.marker : undefined, refresh: reread,
-    busy: isValidating, enabled: hasPlans, hold: activity?.pace === "reading" || !onView, failed: continuityError !== undefined });
+    busy: isValidating, enabled: hasPlans, hold: activity?.pace === "reading", failed: continuityError !== undefined });
   const continuitySnapshot: TakeoffContinuitySnapshot | null = continuityJobs
     ? buildTakeoffContinuitySnapshot({
         jobs: continuityJobs,

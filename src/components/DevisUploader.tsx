@@ -29,12 +29,11 @@ type UploadItem = {
 
 export type DevisUploaderProps = {
   orderId: string;
-  canManage: boolean;
   onUploadComplete?: () => void;
   compact?: boolean;
 };
 
-export function DevisUploader({ orderId, canManage, onUploadComplete, compact = false }: DevisUploaderProps) {
+export function DevisUploader({ orderId, onUploadComplete, compact = false }: DevisUploaderProps) {
   const apiUrl = `/api/purchase-orders/${orderId}/devis`;
   const { mutate } = useSWRConfig();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -227,16 +226,15 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
 
       <div
         className={cn(
-          "relative overflow-hidden rounded-control border-2 border-dashed transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          "relative cursor-pointer overflow-hidden rounded-control border-2 border-dashed transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           dragActive
             ? "border-brand-accent bg-brand-accent/5"
-            : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle",
-          canManage ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+            : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle"
         )}
         onDragEnter={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (canManage) setDragActive(true);
+          setDragActive(true);
         }}
         onDragOver={(event) => {
           event.preventDefault();
@@ -247,18 +245,17 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
           event.stopPropagation();
           setDragActive(false);
         }}
-        onDrop={canManage ? handleDrop : undefined}
+        onDrop={handleDrop}
         onClick={() => {
-          if (canManage && !isUploading) {
+          if (!isUploading) {
             fileInputRef.current?.click();
           }
         }}
         role="button"
-        tabIndex={canManage ? 0 : -1}
+        tabIndex={0}
         aria-label="Zone de dépôt. Glissez des fichiers ou cliquez pour sélectionner"
-        aria-disabled={!canManage}
         onKeyDown={(event) => {
-          if (!canManage || isUploading) return;
+          if (isUploading) return;
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             fileInputRef.current?.click();
@@ -393,7 +390,6 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
               size="lg"
               className="w-full"
               onClick={handleUploadAll}
-              disabled={!canManage}
               loading={isUploading}
               leftIcon={<CloudUploadIcon aria-hidden="true" />}
             >

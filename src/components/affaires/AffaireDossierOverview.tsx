@@ -336,7 +336,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
           <footer className="affaire-dossier-foot">
             {selectedDocuments.length > 0 ? <div className="affaire-piece-selection" role="group" aria-label="Actions sur les pièces sélectionnées">
               <strong>{plural(selectedDocuments.length, "pièce sélectionnée", "pièces sélectionnées")}</strong>
-              {workspace && <DossierDownloadButton compact projectId={workspace.projectId} pieces={selectedDocuments} disabled={pending} />}
+              {workspace && <DossierDownloadButton projectId={workspace.projectId} pieces={selectedDocuments} disabled={pending} />}
               <Button type="button" variant="outline" size="sm" disabled={pending || selectionNeedsCategory} loading={pending} onClick={() => classify(selectedDocuments)}>
                 <Check aria-hidden="true" />Valider la sélection
               </Button>

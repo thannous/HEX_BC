@@ -42,7 +42,7 @@ export type PlanWorkspace = {
   onDirty: (dirty: boolean) => void;
 };
 
-export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onInspect, zones, initialLine, areas, projectId, documentId, page, requireSinglePagePdf = false, fillHeight = false, onMeasure, onUse, onClose, reading, onReading }: {
+export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onInspect, zones, initialLine, areas, projectId, documentId, page, fillHeight = false, onMeasure, onUse, onClose, reading, onReading }: {
   workspace?: PlanWorkspace;
   previewOnly?: boolean;
   initialLine?: ReferenceLine;
@@ -52,7 +52,6 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
   projectId: string;
   documentId: string;
   page: number;
-  requireSinglePagePdf?: boolean;
   fillHeight?: boolean;
   onMeasure?: (span: number | null, points: Point[]) => void;
   reading?: PrintedViews | null;
@@ -170,7 +169,6 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
       drag.current = null;
     },
   });
-  const multiplePages = requireSinglePagePdf && (plan.pageCount ?? 0) > 1;
   const [first, second] = points;
   const selectedPoint = selected === null ? null : points[selected];
   const defaultPoint = size && { x: size.width / 2, y: size.height / 2 };
@@ -279,7 +277,7 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
             </li>)}
           </ul>
         </Disclosure>}
-      {!previewOnly && !multiplePages && <Disclosure label="Aide au pointage"
+      {!previewOnly && <Disclosure label="Aide au pointage"
         className="px-2 text-xs data-open:basis-full" contentClassName="py-1">
         <p className="px-2 py-1 text-muted-foreground">
           Cliquez pour pointer, glissez pour déplacer la vue. Zoom : pincez, ou Ctrl/⌘ et molette. Clavier : flèches puis Entrée.
@@ -292,9 +290,8 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
       scale={scale} navigation={navigation} cancel={cancel} host={host} />}
   </>;
   return <div className={embedded ? "plan-review-reader" : cn("rounded-control border border-border p-2", fillHeight ? "flex min-h-48 flex-1 flex-col gap-2" : "space-y-2")}>
-    {((!previewOnly && (!reading || !valid)) || plan.currentFailure || multiplePages) && <p role="status" className="text-xs">
-      {multiplePages ? "Ce PDF contient plusieurs pages. Retenez la page à calibrer dans les options du métré." :
-        plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." :
+    {((!previewOnly && (!reading || !valid)) || plan.currentFailure) && <p role="status" className="text-xs">
+      {plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." :
         second ? (valid ? "La première cote est pointée." : "Pointez deux extrémités distinctes.") :
         reading && !readingScales && !reading.views.length ? "Aucun cadre identifié. Vérifiez l'échelle sur une cote connue." :
         first ? "Pointez la fin de la première cote." : "Pointez le début de la première cote."}
@@ -305,7 +302,7 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
     <div ref={viewport} {...navigation.viewport} role="region" aria-label={workspace?.drawing ? "Vue du périmètre" : "Vue du plan de calibration"}
       className={cn(planViewportClass, embedded ? "plan-review-viewport" : "relative [scrollbar-gutter:stable] rounded-control border border-border-subtle bg-surface-subtle", fillHeight ? "min-h-0 flex-1" : "max-h-80")}
       onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
-      {opening && !multiplePages && <p role="status" className="pointer-events-none absolute inset-x-0 top-2 z-10 mx-auto w-fit rounded-control bg-surface px-2 py-1 text-xs">
+      {opening && <p role="status" className="pointer-events-none absolute inset-x-0 top-2 z-10 mx-auto w-fit rounded-control bg-surface px-2 py-1 text-xs">
         Ouverture du plan…
       </p>}
       <div ref={setHost} className="relative w-max">
@@ -327,7 +324,7 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
       {!previewOnly && <>
       <button ref={pointingButton} type="button" aria-label={`Plan de calibration, page ${page}`}
         className="absolute inset-0 block cursor-crosshair focus-visible:outline-2 focus-visible:outline-primary"
-        disabled={multiplePages || !plan.painted || saving} onClick={navigation.hand ? undefined : pick} onKeyDown={move}>
+        disabled={!plan.painted || saving} onClick={navigation.hand ? undefined : pick} onKeyDown={move}>
         {size && <svg aria-hidden className="pointer-events-none absolute inset-0" width={size.width * scale} height={size.height * scale}
           viewBox={`0 0 ${size.width} ${size.height}`}>
           {/* A conflict has no preferred mention. Leave all its ratios visible without highlighting just the first. */}

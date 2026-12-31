@@ -22,7 +22,6 @@ const displayProps = {
   EmptyState: ["title", "description"],
   EmptyTableRow: ["title", "description"],
   LoadingState: ["label"],
-  StatCard: ["label", "value", "hint"],
   // The affaire pages' frame (AffairePageHead): a page's title and its line under the head.
   AffairePageHead: ["title", "facts"],
 };

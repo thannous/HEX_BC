@@ -54,7 +54,6 @@ type BriefDraftCardProps = {
   briefDraft: AffaireIntakeBriefDraft | null;
   briefOutdated?: boolean;
   isReadOnly?: boolean;
-  hideConfirmAction?: boolean;
   hasPlans?: boolean;
   onPrepareTakeoff?: () => void;
   onOpenDocuments?: () => void;
@@ -92,7 +91,6 @@ export function BriefDraftCard({
   briefDraft,
   briefOutdated = false,
   isReadOnly,
-  hideConfirmAction = false,
   hasPlans = false,
   onPrepareTakeoff,
   onOpenDocuments,
@@ -350,7 +348,7 @@ export function BriefDraftCard({
         </span></p>}
         <div className="brief-review-actions">
           {onBackToDossier ? <button type="button" className="brief-text-action" onClick={onBackToDossier}>Retour au dossier</button> : null}
-          {requiresConfirmation && !isReadOnly && !hideConfirmAction ? <div className="brief-confirm-action">
+          {requiresConfirmation && !isReadOnly ? <div className="brief-confirm-action">
             <span id={reviewCountId} role="status" className="brief-review-count">
               {proposedLot ? "Appliquez ou modifiez le lot en tête du brief." : revising === reviewKey ? "Appliquez ou annulez la sélection en cours." : decisionsPending(briefDraft) ? "Relisez les décisions du registre en tête du brief." : simple ? "Vous validez le périmètre en continuant." : outstanding.length
                 ? <>À relire - {outstanding.join(" - ")}</> : "Brief relu"}

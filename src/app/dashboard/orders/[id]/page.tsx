@@ -186,7 +186,6 @@ export default async function OrderPage({
       })}
       attachmentFilename={order.document_filename ?? purchaseOrderPdfFilename(order.reference)}
       routing={sendRouting()}
-      primary
     />
   ) : null;
   const lifecycleLines: OrderLifecycleLine[] = items.map((item) => ({

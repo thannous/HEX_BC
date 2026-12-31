@@ -118,7 +118,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
         {`${formatCount(articles.length)} ${plural(articles.length, "brouillon", "brouillons")} à classer, en ${formatCount(groups.length)} ${plural(groups.length, "type d'article", "types d'article")}`}
       </h4>
       <div className="flex flex-wrap items-center gap-2">
-        <SuggestButton label="Proposer des familles" withAi loading={loading} disabled={busy || companyTypes.length === 0}
+        <SuggestButton label="Proposer des familles" loading={loading} disabled={busy || companyTypes.length === 0}
           describedBy={wait.describedBy} onClick={() => void suggest()} />
         {retainable.length > 0 ? (
           <Button variant="outline" size="sm" disabled={busy} aria-describedby={wait.describedBy} onClick={() => onChoose(retainable)}>

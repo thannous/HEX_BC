@@ -225,7 +225,7 @@ export function OrderExpandedDetails({
                   Fermer
                 </Button>
               </div>
-              <DevisUploader orderId={order.id} canManage onUploadComplete={onUploadComplete} />
+              <DevisUploader orderId={order.id} onUploadComplete={onUploadComplete} />
             </div>
           ) : (
             <Button variant="outline" size="md" leftIcon={<PlusIcon aria-hidden="true" />} onClick={onOpenUploader}>

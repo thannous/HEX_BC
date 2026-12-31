@@ -7,7 +7,7 @@ import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot, type T
 import { toPreparationPlanSource } from "@/lib/takeoff/preparation-sources";
 import type { Database, Json } from "@/types/database";
 import { insertEngine1Versions } from "@/test/engine1-version-fixtures";
-import { assertLoopbackSupabaseUrl } from "@/test/local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "@/test/local-supabase-status";
 
 const RLS_E2E_ENABLED = process.env.RLS_E2E === "1";
 

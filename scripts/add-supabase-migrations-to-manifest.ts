@@ -1,27 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { computeSupabaseMigrationHashes, serializeMigrationManifest } from "../src/test/supabase-migrations";
+import {
+  computeSupabaseMigrationHashes,
+  MANIFEST_PATH,
+  readMigrationManifest,
+  serializeMigrationManifest,
+} from "../src/test/supabase-migrations";
 
 const rootDirectory = process.cwd();
-const manifestPath = path.join(
-  rootDirectory,
-  "supabase",
-  "migrations.manifest.json"
-);
+const manifestPath = path.join(rootDirectory, MANIFEST_PATH);
 const currentHashes = computeSupabaseMigrationHashes(rootDirectory);
-const existing = fs.existsSync(manifestPath)
-  ? (JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-      algorithm?: string;
-      migrations?: Record<string, string>;
-    })
-  : { algorithm: "sha256", migrations: {} };
+const recorded = fs.existsSync(manifestPath) ? readMigrationManifest(rootDirectory) : {};
 
-if (existing.algorithm !== "sha256" || !existing.migrations) {
-  throw new Error("Existing migration manifest is invalid");
-}
-
-for (const [fileName, hash] of Object.entries(existing.migrations)) {
+for (const [fileName, hash] of Object.entries(recorded)) {
   if (!currentHashes[fileName]) {
     throw new Error(`Manifest migration was deleted: ${fileName}`);
   }
@@ -30,7 +22,7 @@ for (const [fileName, hash] of Object.entries(existing.migrations)) {
   }
 }
 
-const migrations = { ...existing.migrations, ...currentHashes };
+const migrations = { ...recorded, ...currentHashes };
 fs.writeFileSync(manifestPath, serializeMigrationManifest(migrations), "utf8");
 console.log(
   `Supabase migration manifest contains ${Object.keys(migrations).length} immutable entries.`

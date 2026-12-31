@@ -9,16 +9,16 @@ import { describe, expect, it, vi } from "vitest";
 import {
   applicationStackConfig,
   describeSafeFailure,
-  parseLocalSupabaseStatus,
   prepareProjectInputs,
   runLocalSupabaseCi,
   withBareLocalStack,
-  SafeDiagnosticError,
   validateDatabaseIntegrationReport,
   validatePgTapReport,
   validateRlsMatrixReport,
 } from "@/test/local-supabase-ci";
+import { parseLocalSupabaseStatus } from "@/test/local-supabase-status";
 import { pgTapGroups, reservedSiblingPorts } from "./pg-tap-groups";
+import { SafeDiagnosticError } from "@/test/safe-diagnostic-error";
 import { isSupabaseSeedEnabled } from "@/test/supabase-migrations";
 import {
   assertLocalOnlySupabaseArgs,

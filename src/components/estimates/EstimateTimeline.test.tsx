@@ -11,7 +11,7 @@ it("shows both euro versions and their HT difference against the previous non-ze
     currency: "EUR", total_ht_cents: 50520, total_ttc_cents: 60624,
   };
   const current = { ...previous, id: "current", version_number: 2, title: "Nouveau tarif", total_ht_cents: 56520, total_ttc_cents: 67824 };
-  render(<EstimateTimeline currentVersionId={current.id} versions={[current, previous]} inVersionCurrency
+  render(<EstimateTimeline currentVersionId={current.id} versions={[current, previous]}
     pagination={{ page: 1, page_size: 10, total_count: 2, total_pages: 1, has_prev: false, has_next: false }} />);
 
   function amounts(entry: HTMLElement) {

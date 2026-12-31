@@ -36,17 +36,15 @@ const job = (jobId: string, createdAt: string) => ({
 }) as unknown as TakeoffActivityCenterJobRow;
 const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-function show(onView = true) {
+function show() {
   const profile = { id: VIEWER.userId, full_name: "Membre fictif", phone: null, job_title: null, work_email: null, role: "admin",
     ui_mode: "expert", tenant_id: VIEWER.tenantId, tenant_role: "engineer" } as unknown as UserProfile;
   const cache = new Map();
-  const card = (shown: boolean) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache }}>
+  render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache }}>
     <UserProvider initialUserEmail="membre@example.test" initialProfile={profile}>
-      <PlansMetresCard plans={plans} projectId={PROJECT} onView={shown} />
+      <PlansMetresCard plans={plans} projectId={PROJECT} />
     </UserProvider>
-  </SWRConfig>;
-  const view = render(card(onView));
-  return { setOnView: (shown: boolean) => view.rerender(card(shown)) };
+  </SWRConfig>);
 }
 
 beforeEach(() => {
@@ -69,21 +67,6 @@ afterEach(() => {
 });
 
 describe("PlansMetresCard", () => {
-  // The hub keeps the card mounted while another section is shown: it reads nothing there (on main it read on focus
-  // only), and reads once when its section is shown if the affaire's takeoff moved meanwhile.
-  it("reads nothing while it is not on view, and once when shown if the marker moved", async () => {
-    marker.pace = "waiting";
-    const { setOnView } = show(false);
-    await advance(1_000);
-    const first = fetchTakeoffActivityCenter.mock.calls.length;
-    marker.value = "m2";
-    await advance(2 * 60_000);
-    expect(fetchTakeoffActivityCenter).toHaveBeenCalledTimes(first);
-    setOnView(true);
-    await advance(100);
-    expect(fetchTakeoffActivityCenter).toHaveBeenCalledTimes(first + 1);
-  });
-
   it("waits while plans are read, reads the analyses once when the run settles, and then nothing more", async () => {
     show();
     await advance(1_000);

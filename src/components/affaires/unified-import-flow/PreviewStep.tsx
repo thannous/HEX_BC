@@ -29,7 +29,6 @@ import {
 import { ArrowRightIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { cn } from "@/lib/utils";
 import { accepted } from "@/lib/http/action-refusal";
 
 const LazyDataPreview = dynamic(
@@ -54,7 +53,6 @@ type PreviewStepProps = {
   wasAutoAdvanced?: boolean;
   templateExactMatch?: MappingTemplateExactMatch | null;
   onEditMapping?: () => void;
-  onBack?: () => void;
   onNext: (data: PreviewStepResult) => void;
 };
 
@@ -65,7 +63,6 @@ export function PreviewStep({
   wasAutoAdvanced,
   templateExactMatch,
   onEditMapping,
-  onBack,
   onNext,
 }: PreviewStepProps) {
   const [rows, setRows] = useState<MappingPreviewRow[]>([]);
@@ -291,14 +288,7 @@ export function PreviewStep({
         />
       ) : null}
 
-      <div className="flex items-center justify-between">
-        {onBack ? (
-          <button type="button" className={cn(buttonVariants({ variant: "outline", size: "md" }))} onClick={onBack}>
-            Retour
-          </button>
-        ) : (
-          <div />
-        )}
+      <div className="flex items-center justify-end">
         <button
           type="button"
           className={buttonVariants({ variant: "primary", size: "lg" })}

@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { PageHead, type PageHeadProps, type PageTrailItem } from "@/components/layout/page-head";
-import { Disclosure } from "@/components/ui/disclosure";
 
 /** A parent page in a head's trail, which always leads back to it. */
 export type JourneyTrailItem = PageTrailItem & { href: string };
@@ -14,21 +13,17 @@ export function JourneyPageHead(head: Readonly<Omit<PageHeadProps, "titleTestId"
 }
 
 /**
- * The heading of one of the page's sections, under its Lora title: an h2 in Geist that never outsizes that title, a tag
- * beside it, one muted line of context or facts under it, the section's actions at its end. On a column narrower than
- * 40rem the actions go under the title.
+ * The heading of one of the page's sections. The page's title already names the section, so the h2 is read out, not
+ * shown: it keeps the outline without saying the name twice on screen. What shows is a tag, one muted line of context
+ * or facts, and the section's actions at its end; on a column narrower than 40rem the actions go under them.
  */
 export function JourneySectionHeader({
   title,
-  titleHidden = false,
   tag,
   context,
   actions,
 }: Readonly<{
   title: ReactNode;
-  /** The page's title already names the section (an affaire's section, its h1): the h2 keeps the outline, read out
-   *  but not shown, so the name is not said twice on screen. */
-  titleHidden?: boolean;
   /** A `Badge` beside the title, outside the h2 so the heading keeps its exact name. */
   tag?: ReactNode;
   /** One line: a sentence, or the section's facts (« 8 points ouverts »). A block, so it may hold its own paragraph. */
@@ -40,7 +35,7 @@ export function JourneySectionHeader({
       <div className="journey-section-heading-row">
         <div className="min-w-0">
           <div className="journey-title-row">
-            <h2 className={titleHidden ? "sr-only" : "journey-section-title"}>{title}</h2>
+            <h2 className="sr-only">{title}</h2>
             {tag}
           </div>
           {context ? <div className="journey-section-context">{context}</div> : null}
@@ -97,7 +92,7 @@ export function JourneyNext({
 
 export type JourneyFact = { label: string; value: ReactNode };
 
-/** « Repères » beside the main panel: a few facts, then quiet links and folded help. */
+/** « Repères » beside the main panel: a few facts, then quiet links. */
 export function JourneyFacts({
   label,
   facts,
@@ -129,12 +124,5 @@ export function JourneyTextLink({ href, children }: Readonly<{ href: string; chi
       {children}
       <ArrowRight size={14} aria-hidden="true" />
     </Link>
-  );
-}
-
-/** Explanations, history and expert settings: one quiet line until opened, the kit's `Disclosure`. */
-export function JourneyHelp({ summary, children }: Readonly<{ summary: ReactNode; children: ReactNode }>) {
-  return (
-    <Disclosure label={summary} className="journey-help">{children}</Disclosure>
   );
 }

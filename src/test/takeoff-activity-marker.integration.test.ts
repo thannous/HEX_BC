@@ -10,7 +10,7 @@ import { readAffaireTakeoffZone } from "@/lib/takeoff/affaire-takeoff-zone-serve
 import { readTakeoffRequestActivity } from "@/lib/takeoff/request-activity-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "@/types/database";
-import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "./local-supabase-status";
 
 // The takeoff activity marker of an affaire on a real PostgREST and PostgreSQL under RLS: for each kind of change that
 // alters what the affaire's takeoff zone, its request activity or its list of analyses shows the member, the marker moves; a lease renewed

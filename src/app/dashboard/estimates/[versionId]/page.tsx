@@ -383,7 +383,7 @@ async function renderEstimateV3Detail(input: {
         </div>
         <div className={reading.sidebar}>
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
-          <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
+          <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} />
           {input.approvalJournal ? (
             <EstimateApprovalDecisionJournalCard versionId={versionId} initialJournal={input.approvalJournal} />
           ) : null}
@@ -575,7 +575,6 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
             currentVersionId={versionId}
             versions={versionTimeline.items}
             pagination={versionTimeline.pagination}
-            inVersionCurrency
           />
           {approvalJournal ? (
             <EstimateApprovalDecisionJournalCard

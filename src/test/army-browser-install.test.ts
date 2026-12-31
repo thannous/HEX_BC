@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { awaitBrowserInstall } from "../../scripts/tester-army/browser-install";
 import { redactOutput } from "../../scripts/tester-army/local-recipe-common.mjs";
-import { SafeDiagnosticError } from "./local-supabase-ci";
+import { SafeDiagnosticError } from "./safe-diagnostic-error";
 
 const directories: string[] = [];
 

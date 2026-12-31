@@ -65,7 +65,7 @@ export default async function SynthesisPage({ params }: { params: Promise<{ vers
       lines={estimateLinesInOrder(source.items)}
     >
       <EstimateTimeline currentVersionId={versionId} versions={history.items}
-        pagination={history.pagination} inVersionCurrency />
+        pagination={history.pagination} />
     </Synthesis>
   );
 }

@@ -34,8 +34,8 @@ import {
   currentNativeRuntimeHost,
   enableNativeStack,
   findAvailablePort,
-  parseLocalSupabaseStatus,
 } from "../../src/test/local-supabase-ci";
+import { parseLocalSupabaseStatus } from "../../src/test/local-supabase-status";
 import {
   acquireNativeStackSlot,
   cleanUpOnTerminationSignals,
