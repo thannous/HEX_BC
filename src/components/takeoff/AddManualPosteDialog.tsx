@@ -430,7 +430,7 @@ export function AddManualPosteDialog({
       />
     </div>
 
-    <Disclosure label="Précisions techniques (optionnel)">
+    <Disclosure folds={!plan} label="Précisions techniques (optionnel)">
       <div className={plan ? "grid grid-cols-1 gap-4 @md:grid-cols-3" : "grid grid-cols-1 gap-4 sm:grid-cols-3"}>
         <div className="space-y-2">
           <Label htmlFor={networkId}>Réseau</Label>

@@ -398,6 +398,16 @@ describe("AddManualPosteDialog on a plan", () => {
     expect(create).toBeEnabled();
   });
 
+  it("exposes the technical fields in one disclosure on the plan", async () => {
+    const user = userEvent.setup();
+    stub(true, []);
+    openOnPlan();
+    await user.click(await screen.findByRole("button", { name: /^Précisions ·/ }));
+    expect(screen.getByRole("textbox", { name: "Réseau" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Matière" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Diamètre" })).toBeVisible();
+  });
+
   it("follows the name while the member only visits the unit at the keyboard, and never replaces a unit they typed", async () => {
     const user = userEvent.setup();
     stub(true, []);
