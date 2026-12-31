@@ -303,7 +303,7 @@ describe("Drive revision review", () => {
     expect(callStructuredAi).not.toHaveBeenCalled();
     expect(payerRight).not.toHaveBeenCalled();
   });
-  it("keeps what the AI read of the same bytes, and drops it for another version or after a failed reading", async () => {
+  it("keeps what the AI read of the same bytes, and drops it for another version", async () => {
     const text = Buffer.from("CCTP fictif");
     const sourceSha256 = createHash("sha256").update(text).digest("hex");
     const scope = { id: "a".repeat(64), receipt: "b".repeat(64), date: manualDate, lots: ["Plomberie"] };
@@ -317,12 +317,28 @@ describe("Drive revision review", () => {
     document.extracted_metadata = { ...facts, contentReading };
     await review();
     expect(document.extracted_metadata).toEqual({ ...facts, contentReading });
-    for (const earlier of [{ status: "completed", sourceSha256: "c".repeat(64) }, { status: "failed", sourceSha256 }]) {
-      document.extracted_metadata = { ...facts, contentReading: earlier };
+    const unread = { status: "unread", sourceSha256 };
+    // Neither a failed reading nor one from before the hashes says which bytes the facts come from: the revision does.
+    for (const earlier of [{ status: "failed", sourceSha256 }, { status: "failed" }, undefined]) {
+      Object.assign(document, { drive_revision: "2", extracted_metadata: { ...facts, ...(earlier && { contentReading: earlier }) } });
       await review();
-      expect(document.extracted_metadata).toEqual({ ...createEmptyAffaireIntakeExtractedMetadata(), dceScopes: [scope],
-        contentReading: { status: "unread", sourceSha256 } });
+      expect(document.extracted_metadata).toEqual({ ...facts, contentReading: unread });
     }
+    for (const earlier of [{ status: "completed", sourceSha256: "c".repeat(64) }, { status: "failed", sourceSha256 }, undefined]) {
+      Object.assign(document, { drive_revision: "1", extracted_metadata: { ...facts, ...(earlier && { contentReading: earlier }) } });
+      await review();
+      expect(document.extracted_metadata).toEqual({ ...createEmptyAffaireIntakeExtractedMetadata(), dceScopes: [scope], contentReading: unread });
+    }
+  });
+  it("still knows the client of an unchanged file once Drive answers again", async () => {
+    document.extracted_metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), clientName: "Client fictif", detectedLots: ["Ventilation"] };
+    vi.mocked(readLinkedDriveDocument).mockResolvedValue({
+      file: { id: "plan_demo", name: "plan.pdf", version: "1", mimeType: "application/pdf" }, bytes: Buffer.from([37, 80, 68, 70]) });
+    vi.mocked(readLinkedDriveDocument).mockRejectedValueOnce(new Error("offline"));
+    await expect(review()).resolves.toMatchObject({ analyzed: false });
+    expect(document.extracted_metadata).toMatchObject({ contentReading: { status: "failed" } });
+    await expect(review()).resolves.toMatchObject({ analyzed: true });
+    expect(document.extracted_metadata).toMatchObject({ clientName: "Client fictif", detectedLots: ["Ventilation"], contentReading: { status: "unread" } });
   });
   describe("a drawing or a planning whose notes come from the AI", () => {
     const seen = { page: 1, text: "V01 DN 25 EFS" };
