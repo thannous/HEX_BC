@@ -16,6 +16,15 @@ function toArrayBuffer(buffer: Buffer) {
 }
 
 describe("affaire intake resource budgets", () => {
+  it("preserves French prices, dates and identifiers in CSV files labelled as Excel", async () => {
+    const payload = await buildClassificationFilePayload({
+      fileName: "lots.csv",
+      mimeType: "application/vnd.ms-excel",
+      bytes: toArrayBuffer(Buffer.from("Poste;Unite;Qte;Prix;Date;Code\nCoude;u;2;10,00;2026-12-24;0012")),
+    });
+    expect(Buffer.from(payload!.data, "base64").toString("utf8")).toContain("Coude | u | 2 | 10,00 | 2026-12-24 | 0012");
+  });
+
   it("matches the full UTF-8 decode, trim and UTF-16 cut even across fragment boundaries", async () => {
     const limit = 12_000;
     const leadingSpaces = "\ufeff\u00a0  Lot 5   \r\n";
