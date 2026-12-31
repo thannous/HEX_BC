@@ -64,6 +64,7 @@ vi.mock("@/lib/money", () => ({
 // Lazy-import after mocks are wired
 import { EstimateCreationWizard } from "@/components/estimates/EstimateCreationWizard";
 import { UserProvider } from "@/lib/auth/user-context";
+import { EstimateApiError } from "@/lib/estimates/client-errors";
 import { createEstimate } from "@/lib/estimates/version-creation-client";
 import {
   fetchAffaireLinkedDpgfSource,
@@ -197,6 +198,25 @@ describe("EstimateCreationWizard", () => {
     expect(first.onCreated).not.toHaveBeenCalled();
     await act(async () => { setup(); });
     expect(name()).toHaveValue(edited ? "Gare Nord" : "");
+    expect(screen.queryByText(/vérifiez avant de recommencer/)).toBeNull();
+  });
+
+  it("does not let an older receipt clear a newer submission in the same tab", async () => {
+    const receipt = Promise.withResolvers<string>();
+    vi.mocked(createEstimate).mockReturnValueOnce(receipt.promise).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const first = setup();
+    const create = () => screen.getByRole("button", { name: /Créer directement/ });
+    await first.user.type(screen.getByLabelText(/Nom du projet/), "Gare");
+    await first.user.click(create());
+    first.unmount();
+    const second = setup();
+    await second.user.click(create());
+    second.unmount();
+    await act(async () => receipt.resolve("version-abc-123"));
+    await act(async () => { setup(); });
+    expect(screen.getByLabelText(/Nom du projet/)).toHaveValue("Gare");
+    expect(screen.getByRole("alert")).toHaveTextContent(/vérifiez avant de recommencer/);
+    expect(createEstimate).toHaveBeenCalledTimes(2);
   });
 
   it("warns before retry when the server's receipt is incomplete", async () => {
@@ -207,6 +227,23 @@ describe("EstimateCreationWizard", () => {
     await user.type(screen.getByLabelText(/Nom du projet/), "Gare");
     await user.click(screen.getByRole("button", { name: /Créer directement/ }));
     expect(screen.getByRole("alert")).toHaveTextContent(/vérifiez avant de recommencer/);
+  });
+
+  it.each([408, 500, 504, "offline"] as const)("keeps the warning across an edit and reload after %s", async (failure) => {
+    vi.mocked(createEstimate).mockRejectedValueOnce(failure === "offline"
+      ? new TypeError("Failed to fetch")
+      : new EstimateApiError("Réponse indisponible.", failure, undefined, null));
+    const first = setup();
+    const name = () => screen.getByLabelText(/Nom du projet/);
+    await first.user.type(name(), "Gare");
+    await first.user.click(screen.getByRole("button", { name: /Créer directement/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/vérifiez avant de recommencer/);
+    await first.user.type(name(), " Nord");
+    first.unmount();
+    await act(async () => { setup(); });
+    expect(name()).toHaveValue("Gare Nord");
+    expect(screen.getByRole("alert")).toHaveTextContent(/vérifiez avant de recommencer/);
+    expect(createEstimate).toHaveBeenCalledOnce();
   });
 
   it("warns when Back or a reload interrupted the previous submission before a receipt arrived", async () => {

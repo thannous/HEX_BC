@@ -7,7 +7,7 @@ import type { z } from "zod";
 
 import { Alert } from "@/components/ui/alert";
 import { useSingleSubmission } from "@/hooks/useSingleSubmission";
-import { OUTCOME_UNKNOWN_MESSAGE } from "@/lib/http/user-error-message";
+import { isUncertainWriteStatus, OUTCOME_UNKNOWN_MESSAGE } from "@/lib/http/user-error-message";
 import type { createPurchaseOrderSchema, updatePurchaseOrderSchema } from "@/lib/purchase-orders/schemas";
 import { asRecord, toNonEmptyString, UUID_PATTERN } from "@/lib/value-guards";
 
@@ -31,6 +31,10 @@ export function useOrderSubmission() {
         });
         if (write.method === "PUT" && response.status === 409) {
           write.onConflict();
+          return null;
+        }
+        if (isUncertainWriteStatus(response.status)) {
+          setFormError(OUTCOME_UNKNOWN_MESSAGE);
           return null;
         }
 

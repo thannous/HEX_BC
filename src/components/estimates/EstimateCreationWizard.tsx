@@ -26,7 +26,8 @@ import { useIsHydrated } from "@/hooks/useIsHydrated";
 import { useSingleSubmission } from "@/hooks/useSingleSubmission";
 import { useUserContext } from "@/lib/auth/user-context";
 import type { InstantiateEstimateTemplateConversion } from "@/lib/estimates/templates-client";
-import { isConnectionFailure, OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
+import { isEstimateApiError } from "@/lib/estimates/client-errors";
+import { isConnectionFailure, isUncertainWriteStatus, OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { Loader2Icon } from "lucide-react";
 
 const QUICK_CREATE_HINT = "Créer directement avec les paramètres par défaut";
@@ -135,6 +136,7 @@ function Wizard({
         return versionId;
       } catch (error) {
         const uncertain = error instanceof Error && (isConnectionFailure(error.message) ||
+          (isEstimateApiError(error) && isUncertainWriteStatus(error.status)) ||
           ("code" in error && (error.code === "BATCH_OUTCOME_UNKNOWN" || error.code === "ESTIMATE_READ_INVALID")));
         if (!uncertain) finish?.("refused");
         setSubmitError(uncertain ? OUTCOME_UNKNOWN_MESSAGE : userErrorMessage(error, "Impossible de créer le chiffrage."));

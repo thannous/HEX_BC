@@ -153,10 +153,11 @@ describe("new purchase order", () => {
     expect(screen.getByRole("link", { name: "Ouvrir le bon de commande" })).toHaveAttribute("href", `/dashboard/orders/${id}`);
   });
 
-  it.each(["network", "receipt"])("keeps the draft and warns about possible creation on lost %s", async (failure) => {
+  it.each(["network", "receipt", 500, 504] as const)("keeps the draft and warns about possible creation on lost %s", async (failure) => {
     const { create } = await prepareOrder();
     const post = vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ error: "Fournisseur inactif." }) });
     if (failure === "network") post.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    else if (typeof failure === "number") post.mockResolvedValueOnce(Response.json({ error: "Écriture impossible." }, { status: failure }));
     else post.mockResolvedValueOnce({ ok: true, json: async () => { throw new SyntaxError("Unexpected end of JSON"); } });
     vi.stubGlobal("fetch", post);
     await act(async () => { fireEvent.click(create); });

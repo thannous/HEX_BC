@@ -15,13 +15,13 @@ import {
 
 // Each tab owns its draft. The previous localStorage entry has no owner or project
 // information, so leave it untouched and never attach it to the current account.
-function loadDraft(key: string | null) {
+function readStoredDraft(key: string | null) {
   if (!key) return null;
   try {
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const { pendingAttempt, ...draft } = JSON.parse(raw) as Record<string, unknown>;
-    return { interrupted: Boolean(pendingAttempt), data: normalizeStoredDraft(draft) };
+    return { pendingAttempt: typeof pendingAttempt === "string" ? pendingAttempt : undefined, draft };
   } catch {
     return null;
   }
@@ -35,11 +35,11 @@ export function useEstimateCreationDraft(
   const [validatedSteps, setValidatedSteps] = useState<Set<number>>(
     () => new Set()
   );
-  const [stored] = useState(() => loadDraft(draftKey));
+  const [stored] = useState(() => readStoredDraft(draftKey));
   const [data, setData] = useState<WizardData>(() => {
     const initial = initialWizardData(creationEngine);
     if (!stored) return initial;
-    const restored = { ...initial, ...stored.data };
+    const restored = { ...initial, ...normalizeStoredDraft(stored.draft) };
     // Sous-lot 2.10a : un brouillon sans coefficient reprend ceux de la politique.
     return {
       ...restored,
@@ -55,7 +55,9 @@ export function useEstimateCreationDraft(
     if (!draftKey || lastData.current === data) return;
     lastData.current = data;
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify(data));
+      // Editing the name does not tell us whether the server created the estimate.
+      const pendingAttempt = readStoredDraft(draftKey)?.pendingAttempt;
+      sessionStorage.setItem(draftKey, JSON.stringify({ ...data, pendingAttempt }));
     } catch {
       // Creation still works in memory when the browser blocks storage.
     }
@@ -66,13 +68,19 @@ export function useEstimateCreationDraft(
   function beginSubmission() {
     if (!draftKey) return;
     try {
-      const pending = JSON.stringify({ ...data, pendingAttempt: crypto.randomUUID() });
+      const pendingAttempt = crypto.randomUUID();
+      const pending = JSON.stringify({ ...data, pendingAttempt });
       sessionStorage.setItem(draftKey, pending);
       return (outcome: "created" | "refused") => {
         try {
-          if (sessionStorage.getItem(draftKey) !== pending) return;
-          if (outcome === "created") sessionStorage.removeItem(draftKey);
-          else sessionStorage.setItem(draftKey, JSON.stringify(data));
+          const current = readStoredDraft(draftKey);
+          if (current?.pendingAttempt !== pendingAttempt) return;
+          if (outcome === "created" && sessionStorage.getItem(draftKey) === pending) {
+            sessionStorage.removeItem(draftKey);
+          } else {
+            // A late receipt resolves only its warning. Keep any corrections made since.
+            sessionStorage.setItem(draftKey, JSON.stringify(current.draft));
+          }
         } catch {
           // A storage error must not turn a successful creation into a retry.
         }
@@ -142,6 +150,6 @@ export function useEstimateCreationDraft(
     validateStep,
     markStepValidated,
     beginSubmission,
-    interrupted: stored?.interrupted,
+    interrupted: Boolean(stored?.pendingAttempt),
   };
 }
