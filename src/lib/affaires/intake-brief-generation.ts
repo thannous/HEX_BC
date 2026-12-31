@@ -88,8 +88,7 @@ function documentUse(document: AffaireBriefGenerationDocument) {
 
 // Failed retries preserve old metadata for manual review only.
 function superseded(document: AffaireBriefGenerationDocument) {
-  return document.extracted_metadata.contentReading?.status === "unread" ||
-    storedReading(document.extracted_metadata, document.issues) === "failed";
+  return storedReading(document.extracted_metadata, document.issues) === "failed";
 }
 
 function readable(document: AffaireBriefGenerationDocument) {
@@ -113,20 +112,23 @@ function requestChecks(document: AffaireBriefGenerationDocument) {
   return quotedPoints(REQUEST_HEADING, lines, document.id, 3);
 }
 
-/** At most `limit` points citing one piece, each filled with whole lines up to the length of a point. */
+const MORE_TO_READ = "\nD'autres passages sont à lire dans la pièce.";
+
+/** At most `limit` points citing one piece, each filled with whole lines. The last one says when some are left out. */
 function quotedPoints(heading: string, lines: string[], documentId: string, limit: number) {
-  const points: AffaireBriefEntry[] = [];
-  let text = heading;
+  if (!lines.length) return [];
+  const points = [heading];
   for (const line of lines) {
-    if (text.length + 1 + line.length > BRIEF_POINT_MAX_LENGTH) {
-      points.push(createBriefEntry(text, [documentId]));
-      if (points.length === limit) return points;
-      text = heading;
-    }
-    text += "\n" + line;
+    if (points.at(-1)!.length + 1 + line.length > BRIEF_POINT_MAX_LENGTH) points.push(heading);
+    points[points.length - 1] += "\n" + line;
   }
-  if (text !== heading) points.push(createBriefEntry(text, [documentId]));
-  return points;
+  if (points.length > limit) {
+    points.length = limit;
+    let last = points[limit - 1];
+    while (last.length + MORE_TO_READ.length > BRIEF_POINT_MAX_LENGTH) last = last.slice(0, last.lastIndexOf("\n"));
+    points[limit - 1] = last + MORE_TO_READ;
+  }
+  return points.map(text => createBriefEntry(text, [documentId]));
 }
 
 function pickPrimaryMetadataValue(
@@ -710,8 +712,9 @@ export async function generateAffaireBriefDraft(input: {
   onPricingNotesAnalyzed?: () => void;
   onReceipt?: (receipt: IntakeAiReceipt) => void;
 }): Promise<AffaireIntakeBriefDraft> {
+  // The member chose these lots at the deposit: they do not depend on what was read since.
   const selected = briefLotLabels(await confirmedScopes(input.project,
-    input.documents.flatMap(document => documentUse(document) || superseded(document) ? [] : document.extracted_metadata.dceScopes ?? [])));
+    input.documents.flatMap(document => documentUse(document) ? [] : document.extracted_metadata.dceScopes ?? [])));
   const [fiche] = briefLotLabels(input.project.lot_name ? [input.project.lot_name] : []);
   // A manual choice, including an empty one, takes precedence over DCE and fiche defaults.
   const retainedLots = input.editedLots ?? (selected.length ? selected : fiche ? [fiche] : undefined);

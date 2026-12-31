@@ -83,15 +83,20 @@ async function readableHtml(html: string) {
   let depth = 0;
   let breaks = 0;
   let pre = 0;
+  // Word and Excel write each cell as a paragraph: its first and last boundaries must not break the row.
+  // Those between two paragraphs stay, since many messages sit in the cell of a layout table.
+  let cellStart = false;
   function boundary(tag: string) {
+    if (cellStart) return;
     if (paragraph.has(tag)) breaks = 2;
     else if (line.has(tag)) breaks = Math.max(1, breaks);
   }
   function append(text: string) {
-    if (breaks && !text.trim()) return;
+    if ((breaks || cellStart) && !text.trim()) return;
     if (breaks) chunks.push("\n".repeat(breaks));
     chunks.push(breaks ? text.trimStart() : text);
     breaks = 0;
+    cellStart = false;
   }
   new Parser({
     onopentag(tag, attrs) {
@@ -102,6 +107,7 @@ async function readableHtml(html: string) {
         return;
       }
       boundary(tag);
+      if (tag === "td" || tag === "th") cellStart = true;
       if (tag === "pre") pre++;
       if (tag === "li") append("- ");
     },
@@ -109,7 +115,11 @@ async function readableHtml(html: string) {
       depth--;
       if (hidden) { hidden--; return; }
       if (tag === "pre") pre--;
-      if (tag === "td" || tag === "th") chunks.push("\t");
+      if (tag === "td" || tag === "th") {
+        if (!cellStart) breaks = 0;
+        cellStart = false;
+        chunks.push("\t");
+      }
       boundary(tag);
     },
     ontext(text) {

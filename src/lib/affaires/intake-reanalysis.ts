@@ -1,5 +1,6 @@
 import {
   AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
+  createEmptyAffaireIntakeExtractedMetadata,
   intakeDocumentSourceMetadata,
   type AffaireIntakeClassificationResult,
   type AffaireIntakeClassificationSource,
@@ -46,6 +47,14 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
     : withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata;
   // Rules can start with the previous metadata. A proposal from the old version no longer applies.
   if (input.rulesApplied) delete metadata.aiCategoryProposal;
+  // Rules do not read most pieces. A reading made before them still holds for the same bytes, and only for them.
+  if (input.rulesApplied && reading.contentReading?.status === "unread") {
+    const earlier = previous.contentReading;
+    const { sourceSha256 } = reading.contentReading;
+    if (sourceSha256 && earlier?.sourceSha256 === sourceSha256 && earlier.status !== "failed") metadata.contentReading = earlier;
+    // Only the cover of a quote gives these rules a nature of their own.
+    else Object.assign(metadata, createEmptyAffaireIntakeExtractedMetadata(), { documentNature: localQuote ? reading.documentNature : undefined });
+  }
   const resultIssues = classification.result.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE);
   const keepCategory = preserveManualClassification || input.preservePlan;
   const status = keepCategory && document.document_kind !== "a_classer" ? "classified" : "ambiguous";

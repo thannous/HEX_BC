@@ -6,7 +6,7 @@ import { prepareDocumentRead } from "@/lib/assistant/document-reading";
 import { createEmptyAffaireIntakeExtractedMetadata, intakeReadingMimeType, normalizeAffaireIntakeExtractedMetadata } from "./intake";
 import { classifyAffaireIntakeDocument } from "./intake-classification";
 import { generateAffaireBriefDraft } from "./intake-brief-generation";
-import { mailTopics } from "./intake-mail";
+import { groupMailFindings, mailTopics, type MailFindings } from "./intake-mail";
 
 vi.mock("@/lib/ai/decisions", () => ({ getOpenAiDecisionsCapability: vi.fn(), callOpenAiDecisions: vi.fn() }));
 vi.mock("@/lib/ai/structured-ai", () => ({ callStructuredAi: vi.fn() }));
@@ -178,4 +178,109 @@ it("drops superseded excerpts from refresh prompts and rules while keeping inven
     expect(JSON.stringify(refreshed)).not.toMatch(/12 robinets|périmé/);
     expect(refreshed.receivedPieces).toHaveLength(2);
   }
+});
+
+const letter = (text: string, type = "text/plain") => bytesOf(["Subject: Demande", "From: Lea <lea@example.invalid>",
+  `Content-Type: ${type}; charset=utf-8`, "Content-Transfer-Encoding: base64", "", Buffer.from(text).toString("base64")].join("\r\n"));
+async function read(bytes: ArrayBuffer, quotes?: MailFindings) {
+  const run = vi.fn().mockResolvedValue({ data: { documentKind: "emails", confidence: .9, issues: [], mailFindings: quotes,
+    extractedMetadata: createEmptyAffaireIntakeExtractedMetadata() } });
+  const { result } = await classifyAffaireIntakeDocument({ fileName: "Demande.eml", mimeType: "message/rfc822", bytes,
+    ai: { source: quotes ? "chatgpt_plan" : "rules_only", run } });
+  const metadata = normalizeAffaireIntakeExtractedMetadata(result.extractedMetadata);
+  return { metadata, issues: result.issues, lines: groupMailFindings(metadata.mailFindings ?? []) };
+}
+
+it.each<[string, MailFindings | undefined]>([["rules", undefined], ["AI", [
+  { topic: "Remise d'offre", quote: "nous faire parvenir votre offre avant le *22 janvier 2027* à midi." },
+  { topic: "Contraintes", quote: "L'accès au sous-sol est interdit entre le 8 et le 19 février." },
+]]])("keeps a sentence whole when the mail program cut its lines, read by %s", async (_, quotes) => {
+  const { lines } = await read(letter([
+    "Pour le petit gymnase, merci de nous faire parvenir votre offre avant le",
+    "*22 janvier 2027* à midi. L'accès au sous-sol est interdit entre le 8 et",
+    "le 19 février.", "",
+    "- Pose de 12 robinets thermostatiques dans les logements du premier étage",
+    "- Pose de 4 vannes", "3 appareils", "2 postes",
+  ].join("\r\n")), quotes);
+  const quoted = lines.map(line => line.split(" : « ")[1]);
+  expect(quoted).toEqual([
+    "Pour le petit gymnase, merci de nous faire parvenir votre offre avant le *22 janvier 2027* à midi. »",
+    "L'accès au sous-sol est interdit entre le 8 et le 19 février. »",
+    "- Pose de 12 robinets thermostatiques dans les logements du premier étage »",
+    "- Pose de 4 vannes »", "3 appareils »", "2 postes »",
+  ]);
+});
+
+const deadline = "Remise de l'offre avant le 22 janvier 2027.";
+it("puts the deadline first, keeps each line of a request and says when a message holds more", async () => {
+  const items = (count: number) => Array.from({ length: count }, (_, i) => `- Fourniture et pose de ${i + 3} robinets`);
+  const request = await read(letter([...items(12), deadline].join("\r\n")));
+  expect(request.lines).toHaveLength(13);
+  expect(request.lines[0]).toContain(deadline);
+  expect(request.metadata.contentReading).toEqual({ status: "completed" });
+  const long = await read(letter([...items(30), deadline].join("\r\n")));
+  expect(long.lines).toHaveLength(24);
+  expect(long.lines[0]).toContain(deadline);
+  expect(long.issues).toEqual(["Lecture limitée à 24 extraits du courriel."]);
+  expect(long.metadata.contentReading).toEqual({ status: "partial" });
+});
+
+const formal = "Dans le cadre de la rénovation énergétique du groupe scolaire, comprenant la mise aux normes des sanitaires et le " +
+  "remplacement complet de la production d'eau chaude des deux bâtiments, nous vous prions de nous transmettre votre offre " +
+  "au plus tard le 22 janvier 2027 à midi, en deux exemplaires, pour la pose de 12 robinets thermostatiques et de leurs accessoires.";
+it.each<[string, MailFindings | undefined, string]>([
+  ["rules", undefined, "le 22 janvier 2027 à midi"],
+  ["AI", [{ topic: "Remise d'offre", quote: "votre offre au plus tard le 22 janvier 2027 à midi" }], "le 22 janvier 2027 à midi"],
+  ["AI in the middle of a number", [{ topic: "Quantités", quote: "2 robinets" }], " 12 robinets"],
+])("quotes whole words around the passage of a very long sentence, read by %s", async (_, quotes, expected) => {
+  const { metadata } = await read(letter(formal), quotes);
+  const found = metadata.mailFindings!.map(row => row.quote);
+  expect(found.some(quote => quote.includes(expected))).toBe(true);
+  for (const quote of found) {
+    expect(quote.length).toBeLessThanOrEqual(240);
+    expect(` ${formal} `).toContain(` ${quote} `);
+  }
+});
+
+it("loses no line of a list without marks, nor the message around a very long address", async () => {
+  const items = Array.from({ length: 9 }, (_, i) => `Fourniture et pose de ${i + 11} robinets thermostatiques dans le bâtiment B`);
+  const address = `Accès <https://example.invalid/${"a".repeat(260)}/acces/${"b".repeat(260)}>`;
+  const { metadata } = await read(letter([...items, "", address].join("\r\n")));
+  const quotes = metadata.mailFindings!.map(row => row.quote);
+  for (let i = 0; i < 9; i++) expect(quotes.some(quote => quote.includes(`de ${i + 11} robinets`))).toBe(true);
+  expect(quotes).toContain("Accès");
+});
+
+it("keeps a table row pasted from Word on one line, and the paragraphs of a layout cell", async () => {
+  const cell = (text: string) => `<td>\r\n<p class=MsoNormal>${text}<o:p></o:p></p>\r\n</td>`;
+  const html = `<table>\r\n<tr>${cell("Tube")}${cell("340")}${cell("ml")}</tr><tr><td>Vannes</td><td>12</td><td>u</td></tr></table>`;
+  expect((await decodeEmail(letter(html, "text/html"))).text).toBe("Tube\t340\tml\nVannes\t12\tu");
+  expect((await read(letter(html, "text/html"))).lines).toContain("Quantités : « Tube 340 ml »");
+  const layout = "<table><tr><td>\r\n<p>Bonjour,</p>\r\n<p>Pose en juin.</p></td></tr></table><p>Lea</p>";
+  expect((await decodeEmail(letter(layout, "text/html"))).text).toBe("Bonjour,\n\nPose en juin.\n\nLea");
+});
+
+it("says in the brief when a long message holds more than its points quote", async () => {
+  const more = "D'autres passages sont à lire dans la pièce.";
+  const brief = async (body: string, requestDocumentId?: string) => {
+    const { metadata, issues } = await read(letter(body));
+    const { vigilancePoints } = await generateAffaireBriefDraft({
+      requestDocumentId, project: { id: projectId, tenant_id: projectId, user_id: projectId,
+        name: "Les Lilas", reference: null, client_name: null, is_archived: false },
+      uploadId: projectId, missingPieces: [], ai: { source: "rules_only", run: vi.fn() },
+      documents: [{ id: documentId, file_name: "Demande.eml", document_kind: "emails", extracted_metadata: metadata, issues, confidence: 1 }],
+    });
+    return vigilancePoints;
+  };
+  const long = [...Array.from({ length: 23 }, (_, i) => `Raccordement ${i + 1} : ${"zone technique ".repeat(12)}au niveau ${i + 1}.`), deadline].join("\r\n");
+  const request = await brief(long, documentId);
+  expect(request).toHaveLength(3);
+  expect(request[0]).toContain(deadline);
+  expect(request.map(point => point.endsWith(more))).toEqual([false, false, true]);
+  const [ordinary, ...others] = await brief(long);
+  expect(others).toEqual([]);
+  expect(ordinary).toContain(deadline);
+  expect(ordinary.endsWith(more)).toBe(true);
+  for (const point of [...request, ordinary]) expect(point.length).toBeLessThanOrEqual(750);
+  expect((await brief(deadline, documentId)).join()).not.toContain(more);
 });

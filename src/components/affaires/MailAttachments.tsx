@@ -8,6 +8,7 @@ import { sha256Hex } from "@/lib/browser-digest";
 import { downloadBlob } from "@/lib/browser-download";
 import { attachmentBlob, type EmailAttachment } from "@/lib/email/message";
 import { formatFileSize } from "@/lib/file-validation";
+import { decodeTextFile } from "@/lib/text/delimited";
 import { IntakePdfPreview } from "./IntakePdfPreview";
 
 function previewType(file: EmailAttachment) {
@@ -51,7 +52,7 @@ function Attachment({ file, documents, projectId }: { file: EmailAttachment; doc
       {open && kind === "pdf" && preview && <div className="flex h-[50dvh]"><IntakePdfPreview url={preview.url} name={file.filename} /></div>}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {open && kind === "image" && preview && <img alt={file.filename} src={preview.url} className="max-w-full" />}
-      {open && kind === "text" && <p className="max-h-80 overflow-auto whitespace-pre-wrap">{new TextDecoder().decode(file.content!)}</p>}
+      {open && kind === "text" && <p className="max-h-80 overflow-auto whitespace-pre-wrap">{decodeTextFile(file.content!).text}</p>}
     </li>
   );
 }

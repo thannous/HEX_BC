@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
@@ -16,6 +17,7 @@ import { readLinkedDriveDocument } from "@/lib/affaires/google-drive/content";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { retryAffaireDocumentAnalysis } from "@/lib/affaires/intake-analysis-server";
+import { buildAffaireIntakeReanalysisUpdate } from "@/lib/affaires/intake-reanalysis";
 import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-document-priorities";
 import { canRetryDossierDocument, type DossierDocument } from "@/lib/affaires/document-triage";
 import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
@@ -300,6 +302,27 @@ describe("Drive revision review", () => {
     expect(callStructuredAi).not.toHaveBeenCalled();
     expect(payerRight).not.toHaveBeenCalled();
   });
+  it("keeps what the AI read of the same bytes, and drops it for another version or after a failed reading", async () => {
+    const text = Buffer.from("CCTP fictif");
+    const sourceSha256 = createHash("sha256").update(text).digest("hex");
+    const scope = { id: "a".repeat(64), receipt: "b".repeat(64), date: manualDate, lots: ["Plomberie"] };
+    const facts = { ...createEmptyAffaireIntakeExtractedMetadata(), clientName: "Client fictif", detectedLots: ["Ventilation"], documentNature: "CCTP",
+      dceScopes: [scope] };
+    vi.mocked(readLinkedDriveDocument).mockResolvedValue({
+      file: { id: "plan_demo", name: "CCTP.txt", version: "2", mimeType: "text/plain" }, bytes: text,
+    });
+    Object.assign(document, { file_name: "CCTP.txt", mime_type: "text/plain", document_kind: "cctp" });
+    const contentReading = { status: "completed", sourceSha256 };
+    document.extracted_metadata = { ...facts, contentReading };
+    await review();
+    expect(document.extracted_metadata).toEqual({ ...facts, contentReading });
+    for (const earlier of [{ status: "completed", sourceSha256: "c".repeat(64) }, { status: "failed", sourceSha256 }]) {
+      document.extracted_metadata = { ...facts, contentReading: earlier };
+      await review();
+      expect(document.extracted_metadata).toEqual({ ...createEmptyAffaireIntakeExtractedMetadata(), dceScopes: [scope],
+        contentReading: { status: "unread", sourceSha256 } });
+    }
+  });
   it("keeps the previous revision and plan generation when the Drive read fails", async () => {
     Object.assign(document, { classification_source: "heuristic", manually_overridden_at: null });
     vi.mocked(readLinkedDriveDocument).mockRejectedValueOnce(new Error("offline"));
@@ -311,4 +334,14 @@ describe("Drive revision review", () => {
     await expect(review()).resolves.toMatchObject({ usedFallback: true });
     expect(document).toMatchObject({ drive_revision: "1", classified_at: manualDate });
   });
+});
+
+it("keeps the nature that the rules read on the cover of a quote", () => {
+  const extracted_metadata = createEmptyAffaireIntakeExtractedMetadata();
+  const { values } = buildAffaireIntakeReanalysisUpdate({
+    document: { document_kind: "a_classer", extracted_metadata }, preserveManualClassification: false, rulesApplied: true, now: manualDate,
+    classification: { source: "heuristic", result: { documentKind: "commercial_quote", confidence: 0.6, issues: [],
+      extractedMetadata: { ...extracted_metadata, documentNature: "Proposition commerciale", contentReading: { status: "unread" } } } },
+  });
+  expect(values.extracted_metadata.documentNature).toBe("Proposition commerciale");
 });
