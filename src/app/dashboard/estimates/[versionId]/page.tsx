@@ -55,6 +55,7 @@ import { toSafeEstimateErrorLogDetails } from "@/lib/estimates/logging";
 import { isLikelyLargeEstimate } from "@/lib/estimates/large-estimate-hint";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { listEstimateProjectVersions, listEstimateVersionVariants } from "@/lib/estimates/version-list-server";
+import { estimateVersionParam } from "@/lib/estimates/version-param";
 import { canAccessApprovalResource, canAccessOwnerResource } from "@/lib/estimates/server-context";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { formatDay } from "@/lib/format/fr";
@@ -402,7 +403,7 @@ type DetailParams = Readonly<{
 }>;
 
 export default async function EstimateDetailPage({ params, searchParams }: DetailParams) {
-  const { versionId } = await params;
+  const versionId = await estimateVersionParam(params);
   // Both readers below share this request-scoped access check. The revision
   // is a hint for choosing the placeholder, never a source of displayed data.
   const access = readApprovalVersionAccess(versionId);

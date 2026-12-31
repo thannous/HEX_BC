@@ -25,6 +25,7 @@ import {
   describeEstimatePdfLayout,
   requestedEstimatePdfLayout,
 } from "@/lib/estimates/pdf-layout";
+import { estimateVersionParam } from "@/lib/estimates/version-param";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
@@ -75,7 +76,7 @@ export default async function PrintEstimatePage({
   if (!params) {
     notFound();
   }
-  const { versionId } = await params;
+  const versionId = await estimateVersionParam(params);
   const resolvedSearchParams = (await searchParams) ?? {};
   const requestedLayout = requestedEstimatePdfLayout(
     resolvedSearchParams

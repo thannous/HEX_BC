@@ -7,6 +7,7 @@ import { EstimateEditorPage } from "@/components/estimates/editor/EstimateEditor
 import { EstimateEngineUnavailableNotice } from "@/components/estimates/EstimateEngineUnavailableNotice";
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import type { SettingsSection } from "@/lib/estimates/editor-settings-state";
+import { estimateVersionParam } from "@/lib/estimates/version-param";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 type EditEstimateRoutePageProps = {
@@ -36,15 +37,13 @@ async function readEngineUnavailableVersion(versionId: string) {
   }
 }
 
-export default function EditEstimateRoutePage(props: Readonly<EditEstimateRoutePageProps>) {
-  return renderInitialEstimate(renderEditor(props));
+export default async function EditEstimateRoutePage({ params, searchParams }: Readonly<EditEstimateRoutePageProps>) {
+  // Checked here, not in the content: a 404 thrown inside a streamed page comes after its answer has started.
+  const versionId = await estimateVersionParam(params);
+  return renderInitialEstimate(renderEditor(versionId, searchParams));
 }
 
-async function renderEditor({
-  params,
-  searchParams,
-}: Readonly<EditEstimateRoutePageProps>) {
-  const { versionId } = await params;
+async function renderEditor(versionId: string, searchParams: EditEstimateRoutePageProps["searchParams"]) {
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const focusItemIdValue = resolvedSearchParams.focusItemId;
   const openStructureDraftValue = resolvedSearchParams.openStructureDraft;

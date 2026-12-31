@@ -134,6 +134,15 @@ beforeEach(() => {
   vi.mocked(readAllEstimateItems).mockResolvedValue([SENT_ENGINE_1_LINE] as never);
 });
 
+it.each([["detail page", EstimateDetailPage], ["print page", PrintEstimatePage]])(
+  "answers a malformed address with a 404, before any read, on the %s",
+  async (_name, page) => {
+    await expect(page({ params: Promise.resolve({ versionId: "3f2a" }) })).rejects.toThrow("not-found");
+    expect(createSupabaseServerClient).not.toHaveBeenCalled();
+    expect(readApprovalVersionAccess).not.toHaveBeenCalled();
+  },
+);
+
 describe.each(PAGES)("%s amounts", (_name, renderDocument) => {
   it("calculates an engine-1 draft with today's hourly rate", async () => {
     const document = await renderDocument("draft");

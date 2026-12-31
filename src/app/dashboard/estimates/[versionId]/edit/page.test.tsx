@@ -27,6 +27,12 @@ const pageChildren = async () => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("the quote editor's route", () => {
+  it("answers a malformed address with a 404, before any read", async () => {
+    access.mockClear();
+    await expect(EditEstimateRoutePage({ params: Promise.resolve({ versionId: "3f2a" }) })).rejects.toThrow("404");
+    expect(access).not.toHaveBeenCalled();
+  });
+
   it("renders a shell after 200 ms without mounting the editor before the access read finishes", async () => {
     vi.stubEnv("MERGEONE_WEBMCP", "1");
     vi.useFakeTimers();

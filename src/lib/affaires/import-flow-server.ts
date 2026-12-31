@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { isAuthRetryableFetchError, type SupabaseClient } from "@supabase/supabase-js";
 
 import { affaireOwnerFilter, type AffaireAccessMode } from "@/lib/affaires/access-server";
 import { readActiveTenantMembership, type TenantRole } from "@/lib/auth/tenant-context";
@@ -114,6 +114,8 @@ export async function getCurrentMembershipOrThrow(
 export async function readImportFlowContext() {
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error } = await supabase.auth.getUser();
+  // Auth that did not answer is a fault to report, not a session the person has lost.
+  if (isAuthRetryableFetchError(error)) throw new Error("Auth did not answer.", { cause: error });
   if (error || !user) throw unauthorized();
 
   const membership = await getCurrentMembershipOrThrow(supabase, user.id);

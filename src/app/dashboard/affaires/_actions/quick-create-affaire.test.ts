@@ -1,3 +1,4 @@
+import { AuthRetryableFetchError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({
@@ -193,6 +194,14 @@ describe("initializeAffaireDraft", () => {
     supabase.auth.getUser.mockResolvedValue({ data: { user: null }, error: null } as never);
     await expect(initializeAffaireDraft({ projectName: "Affaire fictive" }))
       .resolves.toEqual({ ok: false, message: "Session expirée. Reconnectez-vous." });
+  });
+
+  it("throws when Auth does not answer, instead of asking to sign in again", async () => {
+    const { supabase } = createSupabaseStub({ role: "engineer" });
+    supabase.auth.getUser.mockResolvedValue({ data: { user: null }, error: new AuthRetryableFetchError("fetch failed", 503) } as never);
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await expect(initializeAffaireDraft({ projectName: "Affaire fictive" })).rejects.toThrow("Auth did not answer.");
+    expect(createEstimate).not.toHaveBeenCalled();
   });
 
   it("still throws an unexpected failure of the creation", async () => {

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { AuthRetryableFetchError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({
@@ -466,18 +467,20 @@ describe("confirmUnifiedImportFlow", () => {
     await expect(confirmStored()).rejects.toThrow("Impossible de créer la version depuis l'import.");
   });
 
-  it("answers an unknown import and an ended session in French, and throws a failed read", async () => {
-    const run = (result: { data: unknown; error: unknown }, user: unknown = { id: USER_ID }) => {
+  it("answers an unknown import and an ended session in French, and throws a failed read or an Auth that does not answer", async () => {
+    const run = (result: { data: unknown; error: unknown }, user: unknown = { id: USER_ID }, authError: unknown = null) => {
       const importBuilder = createImportSelectBuilder(PROJECT_ID);
       importBuilder.maybeSingle.mockResolvedValue(result as never);
       const supabase = createSupabaseStub({ membershipBuilder: createMembershipBuilder(), importBuilder });
-      supabase.auth.getUser.mockResolvedValue({ data: { user }, error: null } as never);
+      supabase.auth.getUser.mockResolvedValue({ data: { user }, error: authError } as never);
       vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
       return confirmUnifiedImportFlow({ importId: IMPORT_ID, projectId: PROJECT_ID, createEstimate: true, rowsDigest: PREVIEW_DIGEST });
     };
     await expect(run({ data: null, error: null })).resolves.toEqual({ ok: false, message: "Import introuvable ou non autorisé." });
     await expect(run({ data: null, error: null }, null)).resolves.toEqual({ ok: false, message: "Session expirée. Reconnectez-vous." });
     await expect(run({ data: null, error: { message: "connection reset" } })).rejects.toThrow();
+    await expect(run({ data: null, error: null }, null, new AuthRetryableFetchError("fetch failed", 503)))
+      .rejects.toThrow("Auth did not answer.");
   });
 });
 

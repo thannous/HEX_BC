@@ -11,6 +11,7 @@ import { estimateLinesInOrder } from "@/lib/estimates/send-blockers";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
 import { getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
 import { listEstimateProjectVersions } from "@/lib/estimates/version-list-server";
+import { estimateVersionParam } from "@/lib/estimates/version-param";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { normalizeEstimateCurrency } from "@/lib/money";
@@ -19,7 +20,7 @@ import { Synthesis } from "@/components/estimates/synthese/Synthesis";
 export const metadata = { title: "Synthèse avant envoi" };
 
 export default async function SynthesisPage({ params }: { params: Promise<{ versionId: string }> }) {
-  const { versionId } = await params;
+  const versionId = await estimateVersionParam(params);
   const { supabase, tenantId, tenantRole, userId } = await getAuthenticatedContext();
   if (!canWriteEstimateWorkflows(tenantRole)) notFound();
   const access = await readEditorVersionAccess(versionId).catch(() => null);

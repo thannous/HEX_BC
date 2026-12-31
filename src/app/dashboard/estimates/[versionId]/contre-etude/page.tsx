@@ -5,13 +5,14 @@ import { CounterStudy } from "@/components/estimates/counter-study/CounterStudy"
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { readEditorVersionAccess } from "@/lib/estimates/request-version-access";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
+import { estimateVersionParam } from "@/lib/estimates/version-param";
 import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { normalizeEstimateCurrency } from "@/lib/money";
 
 export const metadata = { title: "Contre-étude du devis" };
 
 export default async function CounterStudyPage({ params }: { params: Promise<{ versionId: string }> }) {
-  const { versionId } = await params;
+  const versionId = await estimateVersionParam(params);
   const { tenantId, tenantRole, supabase } = await getAuthenticatedContext();
   if (!canWriteEstimateWorkflows(tenantRole)) notFound();
   const access = await readEditorVersionAccess(versionId).catch(() => null);
