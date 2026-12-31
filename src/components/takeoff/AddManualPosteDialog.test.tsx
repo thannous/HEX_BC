@@ -491,6 +491,20 @@ describe("AddManualPosteDialog on a plan", () => {
     expect(create).toBeDisabled();
   });
 
+  it("tells apart the postes of the same name that several buildings of the DPGF hold", async () => {
+    const inBuilding = (id: string, building: string) => ({ id, label: "Tube cuivre 22", expectedUnit: "m", origin: { kind: "dpgf" },
+      sections: [{ id: `${id}-1`, title: building }, { id: `${id}-2`, title: "Eau froide" }] });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("?analyse=")
+      ? Response.json({ ok: true, data: { allowed: true } })
+      : Response.json(snapshot({ items: [inBuilding(ITEM_1, "Bâtiment A"), inBuilding(ITEM_2, "Bâtiment B")] }))));
+    openOnPlan();
+    await screen.findByRole("button", { name: "Créer et mesurer" });
+    fireEvent.click(screen.getByRole("button", { name: "Longueur" }));
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Tube cuivre 22" } });
+    expect(screen.getByRole("button", { name: /Bâtiment A \/ Eau froide.*Utiliser/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Bâtiment B \/ Eau froide.*Utiliser/ })).toBeVisible();
+  });
+
   it("says in one line why a plan without a published analysis only adds to the list", async () => {
     const posted: Array<{ url: string; body: Record<string, unknown> }> = [];
     stub(false, posted);

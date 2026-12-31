@@ -20,6 +20,11 @@ export const measures = [
   { unit: "m²", label: "Surface", Icon: SquareDashed },
 ];
 
+/** Where a poste stands in the quote: the last section alone does not tell one building from the next. */
+export function sectionPath(item: ItemListSnapshotItem) {
+  return (item.sections ?? []).map((section) => section.title).filter(Boolean).join(" / ");
+}
+
 /** A suggestion is never selected implicitly. Numbers distinguish diameters, even in otherwise identical labels. */
 export function nearbyPostes(items: readonly ItemListSnapshotItem[], label: string, unit: string) {
   const name = foldWords(label);
@@ -118,7 +123,7 @@ export function PosteOnPlanForm({ planName, input, label, onLabel, unit, onUnit,
                 className="flex h-auto min-h-10 w-full items-center gap-2 whitespace-normal px-2 py-1 text-left hover:bg-muted pointer-coarse:min-h-11">
                 <span className="min-w-0 flex-1 break-words text-foreground">
                   {item.label} · {item.expectedUnit}
-                  <span className="block text-muted-foreground">{[item.sections?.at(-1)?.title, item.qualifiers?.network,
+                  <span className="block text-muted-foreground">{[sectionPath(item), item.qualifiers?.network,
                     item.qualifiers?.material, item.qualifiers?.diameter].filter(Boolean).join(" · ")}</span>
                 </span>
                 <span className="flex items-center gap-1 font-medium">Utiliser <ArrowRight className="size-3" aria-hidden="true" /></span>

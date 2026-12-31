@@ -16,7 +16,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import { PosteOnPlanForm, nearbyPostes } from "./PosteOnPlanForm";
+import { PosteOnPlanForm, nearbyPostes, sectionPath } from "./PosteOnPlanForm";
 import { posteMeasure } from "@/lib/takeoff/manual-poste-contracts";
 import { createManualPoste, MANUAL_POSTE_UNANSWERED, readManualPosteAllowed, refreshPosteLists, reusePosteOnPlan } from "@/lib/takeoff/manual-poste-client";
 import { proposeManualPosteUnit } from "@/lib/takeoff/poste-unit-proposal";
@@ -69,7 +69,7 @@ function sectionOptionsOf(items: readonly ItemListSnapshotItem[]): ItemListSecti
   const seen = new Set<string>();
   const sections: ItemListSection[] = [];
   for (const item of items) {
-    const path = (item.sections ?? []).map((entry) => entry.title).filter(Boolean).join(" / ");
+    const path = sectionPath(item);
     if (!path || seen.has(path)) continue;
     seen.add(path);
     sections.push({ itemId: item.id, label: path });
