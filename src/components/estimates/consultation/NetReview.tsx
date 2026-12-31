@@ -110,8 +110,8 @@ export function NetReview({
     !archive &&
     prices.some((t) => {
       const mode = book.articles.find((a) => a.id === t.product)?.transport;
-      // An offer that says nothing takes the transport of its tariff: the preview checks it.
-      return mode && (t.transport ? mode !== t.transport : !!error);
+      // An offer that says nothing takes the transport of its tariff, which only the preview knows.
+      return mode && t.transport && mode !== t.transport;
     });
   const protectedRows = items.filter((r) => r.protected);
   const allowed =
@@ -342,7 +342,8 @@ export function NetReview({
         {repeated && <p role="alert">Choisissez une seule référence par article.</p>}
         {!!error && (
           <p role="alert">
-            Prévisualisation impossible. Vérifiez les références, les dates, les unités et les droits de validation.
+            Prévisualisation impossible. Vérifiez les références, les dates, les unités, le transport et les droits de
+            validation.
           </p>
         )}
         {invalid && (

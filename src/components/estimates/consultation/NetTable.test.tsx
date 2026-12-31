@@ -98,7 +98,7 @@ it("ne prend pas la date proposée pour une réponse, puis annonce le tarif remp
   expect(recordTariffs).toHaveBeenCalledWith("t/u", [expect.objectContaining({ net: 205 })], false, JSON.stringify(preview));
 });
 
-it("valide la référence d'une offre sans transport avec celui que garde le tarif, et le dit", async () => {
+it("valide la référence d'une offre sans transport avec celui que garde le tarif, et ne l'accuse pas d'une autre erreur", async () => {
   const user = userEvent.setup();
   // The reference already has this transport: the offer that does not repeat it is not refused.
   vi.mocked(loadBook).mockResolvedValue({
@@ -107,7 +107,7 @@ it("valide la référence d'une offre sans transport avec celui que garde le tar
     sellers: [{ id: supplier, name: "Atelier" }],
     links: [],
   });
-  vi.mocked(previewTariffs).mockResolvedValue({
+  vi.mocked(previewTariffs).mockRejectedValueOnce(new Error("Unité de l'ouvrage à vérifier.")).mockResolvedValue({
     impact: [],
     replaced: [],
     kept: [{ product: article.id, supplier, transport: "included", until: "2027-01-30" }],
@@ -119,8 +119,11 @@ it("valide la référence d'une offre sans transport avec celui que garde le tar
   await user.click(screen.getByRole("button", { name: "Enregistrer l'offre" }));
   await user.click(screen.getByRole("button", { name: /^Retenir/ }));
   await user.click(screen.getByRole("button", { name: "Voir l'impact" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Prévisualisation impossible\./);
+  await user.click(screen.getByRole("button", { name: "Modifier les choix" }));
+  await user.click(screen.getByRole("button", { name: "Voir l'impact" }));
   expect(await screen.findByText("Conserve : transport inclus")).toBeVisible();
   expect(screen.getByText(/Catalogue jusqu'au 30\/01\/2027/)).toBeVisible();
-  expect(screen.queryByText(/Le transport doit correspondre/)).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole("button", { name: "Valider les références et actualiser les ouvrages" })).toBeEnabled();
 });
