@@ -802,6 +802,16 @@ select results_eq($$select answer_id, replayed from pg_temp.reuse(1, 1003, 412, 
   'from the re-reading, the answer of the plan''s analysis');
 select results_eq($$select answer_id, replayed from pg_temp.reuse(1, 1001, 300, 4)$$, $$values (pg_temp.f(950), true)$$,
   'from the plan''s analysis, the answer of the re-reading');
+-- The poste's last reading is of a copy the dossier replaced since: it is not opened, the current copy gets its own.
+set local session_replication_role = replica;
+update public.takeoff_item_answers set plan_file_id = pg_temp.f(109), plan_content_sha256 = repeat('c', 64)
+where job_id = pg_temp.f(1001) and item_id = pg_temp.f(412);
+set local session_replication_role = origin;
+select results_eq($$select replayed from pg_temp.reuse(1, 1003, 412, 4)$$, $$values (false)$$, 'the outdated reading is not opened');
+select results_eq($$select plan_file_id, job_id, reason_code, outcome from public.takeoff_item_answers
+  where item_id = pg_temp.f(412) and reading_revision = 2$$,
+  $$values (pg_temp.f(100), pg_temp.f(1003), 'MANUAL_POSTE'::text, 'uncertain'::text)$$, 'the current copy has its empty answer');
+select results_eq($$select replayed from pg_temp.reuse(1, 1001, 412, 4)$$, $$values (true)$$, 'reopened from then on');
 rollback to savepoint two_analyses;
 -- A whole later analysis of the plan, published: the earlier one takes no poste, and the screen does not offer it.
 set local session_replication_role = replica;

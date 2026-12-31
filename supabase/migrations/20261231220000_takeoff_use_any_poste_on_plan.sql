@@ -7,6 +7,8 @@ set local lock_timeout = '5s';
 --    it. It gets one empty answer, as « Mesurer ce plan à la main » (open_takeoff_hand_analysis) gives every poste.
 -- 2. A poste read by another current analysis of the plan was refused as superseded. The re-reading of some postes does
 --    not supersede the plan's analysis (private.takeoff_manual_poste_refusal): each holds current readings.
+-- A poste whose last reading is of a copy the dossier replaced gets its empty answer on the current copy, as the manual
+-- analysis of a new copy gives it: the outdated drawing is never opened to be marked.
 -- The list is still never revised, and the rights, the unit, a plan sent and a reading in flight are decided as before.
 create or replace function public.use_takeoff_poste_on_plan(p_tenant_id uuid, p_project_id uuid, p_actor uuid,
   p_job_id uuid, p_item_id uuid, p_expected_revision integer)
@@ -65,12 +67,12 @@ begin
       where pair.item_id = p_item_id and pair.reading = 'in_flight') then
     raise exception 'TAKEOFF_MANUAL_POSTE_IN_FLIGHT' using errcode = '55000';
   end if;
-  -- Never replace a reading: it is opened as it is, whichever analysis of the plan it belongs to. The item and the plan
-  -- identify the action on retry.
+  -- Never replace a reading of this copy: it is opened as it is, whichever analysis of the plan it belongs to. The item
+  -- and the copy identify the action on retry.
   select a.* into previous from public.takeoff_item_answers a
   where a.tenant_id = p_tenant_id and a.project_id = p_project_id and a.item_id = p_item_id
     and a.plan_logical_id = plan.logical_id and not a.comparison_only order by a.reading_revision desc limit 1;
-  if found then
+  if found and (previous.plan_file_id = plan.plan_file_id or previous.plan_content_sha256 = plan.content_sha256) then
     return query select p_item_id, previous.id, head.revision, true;
     return;
   end if;

@@ -58,12 +58,12 @@ begin
       where pair.item_id = p_item_id and pair.reading = 'in_flight') then
     raise exception 'TAKEOFF_MANUAL_POSTE_IN_FLIGHT' using errcode = '55000';
   end if;
-  -- Never replace a reading: it is opened as it is, whichever analysis of the plan it belongs to. The item and the plan
-  -- identify the action on retry.
+  -- Never replace a reading of this copy: it is opened as it is, whichever analysis of the plan it belongs to. The item
+  -- and the copy identify the action on retry.
   select a.* into previous from public.takeoff_item_answers a
   where a.tenant_id = p_tenant_id and a.project_id = p_project_id and a.item_id = p_item_id
     and a.plan_logical_id = plan.logical_id and not a.comparison_only order by a.reading_revision desc limit 1;
-  if found then
+  if found and (previous.plan_file_id = plan.plan_file_id or previous.plan_content_sha256 = plan.content_sha256) then
     return query select p_item_id, previous.id, head.revision, true;
     return;
   end if;
