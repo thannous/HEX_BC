@@ -55,10 +55,18 @@ const impact = [
   { id: "A", name: "Départ", before: 200, after: 500, direct: true },
   { id: "B", name: "Réseau", before: 670, after: 1570, direct: false },
 ];
+/** What the user confirms when no existing tariff is replaced: the costs alone. */
 const unchanged = JSON.stringify({ impact: [], replaced: [] });
-/** What the user confirmed: the costs, and the active tariffs that the offers will replace. */
-const confirmed = (replaced: { cents: number; unit: string }[] = [], costs: unknown[] = impact) =>
-  JSON.stringify({ impact: costs, replaced: replaced.map((r) => ({ product, supplier, ...r })) });
+const costs = JSON.stringify({ impact, replaced: [] });
+/** What the user confirms after reading the review. */
+const agreed = async (offers: Tariff[]) => JSON.stringify(await previewTariffs(scope, offers, false));
+const engineer = () => ({
+  tenantId: "company",
+  userId: "member",
+  tenantRole: "engineer",
+  isTenantAdmin: false,
+  supabase: { from },
+});
 type Row = Record<string, unknown>;
 let db: Record<string, Row[]>;
 function from(name: string) {
@@ -80,7 +88,11 @@ function from(name: string) {
       return this;
     },
     range() {
-      return { data: rows, count: rows.length, error: null };
+      // Copies, as a database gives them: a later edit does not reach what was read.
+      return { data: rows.map((r) => ({ ...r })), count: rows.length, error: null };
+    },
+    async maybeSingle() {
+      return { data: rows[0] ?? null, error: null };
     },
   };
 }
@@ -129,6 +141,7 @@ beforeEach(() => {
       estimate_units_per_purchase_unit: null,
       purchase_rounding: null,
       transport_mode: null,
+      updated_at: "r1",
       ...input,
       ...resolvePriceValidity(input.valid_from, input.valid_to),
       supplier_sku: db.supplier_catalog_items[0]?.supplier_sku ?? input.supplier_sku,
@@ -141,7 +154,7 @@ beforeEach(() => {
   });
   api.transport.mockImplementation(async ({ id, item }) => {
     const row = db.supplier_pricebook.find((r) => r.id === id)!;
-    Object.assign(row, item, { updated_at: "r2" });
+    Object.assign(row, item, { updated_at: "r" + (Number(String(row.updated_at).slice(1)) + 1) });
     return { item: row };
   });
   api.proposal.mockResolvedValue({
@@ -165,14 +178,8 @@ it("refuse un autre compte, un coût devenu obsolète et une correspondance dés
   expect(api.write).not.toHaveBeenCalled();
 });
 it("réserve la validation au responsable, conserve le minimum et réutilise le tarif déjà archivé", async () => {
-  api.user.mockResolvedValueOnce({
-    tenantId: "company",
-    userId: "member",
-    tenantRole: "engineer",
-    isTenantAdmin: false,
-    supabase: { from },
-  });
-  expect((await recordTariffs(scope, [offer], true, confirmed())).ok).toBe(false);
+  api.user.mockResolvedValueOnce(engineer());
+  expect((await recordTariffs(scope, [offer], true, costs)).ok).toBe(false);
   expect(await recordTariffs(scope, [offer], false, unchanged)).toEqual({ ok: true, applied: 0, archived: 1 });
   expect(api.write).toHaveBeenCalledWith(
     expect.objectContaining({ min_quantity: 5, unit_price_cents: 250, product_id: product }),
@@ -182,7 +189,7 @@ it("réserve la validation au responsable, conserve le minimum et réutilise le 
   expect(supplierOfferIneligibility(price, { unit: "u", currency: "EUR", quantity: 4 })).toMatch(/Minimum/);
   expect(supplierOfferIneligibility(price, { unit: "u", currency: "EUR", quantity: 6 })).toBeNull();
   expect(purchaseQuantity(price, 6)).toBe(6);
-  expect(await recordTariffs(scope, [offer], true, confirmed())).toEqual({
+  expect(await recordTariffs(scope, [offer], true, costs)).toEqual({
     ok: true,
     applied: 1,
     archived: 0,
@@ -199,7 +206,7 @@ it("réutilise la graphie du catalogue pour archiver puis valider sans doublon",
   const lower = { ...offer, sku: "a20" };
   expect((await recordTariffs(scope, [lower], false, unchanged)).archived).toBe(1);
   expect((await recordTariffs(scope, [lower], false, unchanged)).archived).toBe(0);
-  expect(await recordTariffs(scope, [lower], true, confirmed())).toEqual({
+  expect(await recordTariffs(scope, [lower], true, costs)).toEqual({
     ok: true,
     applied: 1,
     archived: 0,
@@ -237,7 +244,7 @@ it("commande deux lots de cinq pour six pièces et valide le net unitaire sans r
     transport_mode: "included",
   };
   api.proposal.mockResolvedValue({ proposal });
-  expect(await recordTariffs(scope, [lot], true, confirmed())).toEqual({
+  expect(await recordTariffs(scope, [lot], true, costs)).toEqual({
     ok: true,
     applied: 1,
     archived: 0,
@@ -247,7 +254,7 @@ it("commande deux lots de cinq pour six pièces et valide le net unitaire sans r
   expect(api.validate).toHaveBeenCalledWith(expect.objectContaining({ manual_price_cents: 250, quantity: 10 }));
   for (const mismatch of [{ updated_at: "r3" }, { exclusion: "expired" }, { currency: "USD" }, { unit: "u" }]) {
     api.proposal.mockResolvedValueOnce({ proposal: { ...proposal, offers: [{ ...proposal.offers[0], ...mismatch }] } });
-    expect((await recordTariffs(scope, [lot], true, confirmed())).ok).toBe(false);
+    expect((await recordTariffs(scope, [lot], true, costs)).ok).toBe(false);
   }
   expect(api.validate).toHaveBeenCalledTimes(1);
 });
@@ -273,7 +280,7 @@ it("bloque les lots impossibles et laisse le tarif inactif si la conversion éch
   }
   expect(api.write).not.toHaveBeenCalled();
   api.transport.mockRejectedValueOnce(new Error("conversion"));
-  expect(await recordTariffs(scope, [lot], true, confirmed())).toEqual({
+  expect(await recordTariffs(scope, [lot], true, costs)).toEqual({
     ok: false,
     archived: 0,
     applied: 0,
@@ -281,19 +288,14 @@ it("bloque les lots impossibles et laisse le tarif inactif si la conversion éch
   });
   expect(db.supplier_pricebook[0].is_active).toBe(false);
   expect(api.validate).not.toHaveBeenCalled();
-  // The inactive tariff already holds the unique key: a second attempt completes it.
-  expect(await recordTariffs(scope, [lot], false, unchanged)).toEqual({ ok: true, archived: 1, applied: 0 });
+  // The inactive tariff already holds the unique key: a second attempt completes it, and says so.
+  expect((await previewTariffs(scope, [lot], false)).replaced).toEqual([expect.objectContaining({ active: false })]);
+  expect(await recordTariffs(scope, [lot], false, await agreed([lot]))).toEqual({ ok: true, archived: 1, applied: 0 });
   expect(db.supplier_pricebook).toEqual([expect.objectContaining({ is_active: true, estimate_unit_code: "u" })]);
 });
 
 it.each([true, false])("refuse le transport à un ingénieur avant toute création (lot %s)", async (lot) => {
-  api.user.mockResolvedValueOnce({
-    tenantId: "company",
-    userId: "member",
-    tenantRole: "engineer",
-    isTenantAdmin: false,
-    supabase: { from },
-  });
+  api.user.mockResolvedValueOnce(engineer());
   expect(await recordTariffs(scope, [{ ...offer, lot, transport: "included" }], false, unchanged)).toEqual({
     ok: false,
     applied: 0,
@@ -316,7 +318,7 @@ it("active le tarif sans conversion avec son transport pour le responsable", asy
 });
 it("signale l’archivage partiel si une mise à jour concurrente rend le prix caduc", async () => {
   api.proposal.mockResolvedValueOnce({ proposal: { offers: [], product_updated_at: "r2" } });
-  expect(await recordTariffs(scope, [offer], true, confirmed())).toEqual({
+  expect(await recordTariffs(scope, [offer], true, costs)).toEqual({
     ok: false,
     applied: 0,
     archived: 1,
@@ -339,17 +341,22 @@ it.each([
   expect(await recordTariffs(scope, [next], false, unchanged)).toMatchObject({ ok: false, archived: 0 });
   expect(await previewTariffs(scope, [next], false)).toEqual({
     impact: [],
-    replaced: [{ product, supplier, cents: 250, unit: "u" }],
+    replaced: [
+      { product, supplier, version: "r1", cents: 250, unit: "u", active: true, transport: null, until: null },
+    ],
   });
-  const agreed = confirmed([{ cents: 250, unit: "u" }], []);
-  expect(await recordTariffs(scope, [next], false, agreed)).toEqual({ ok: true, archived: 1, applied: 0 });
+  expect(await recordTariffs(scope, [next], false, await agreed([next]))).toEqual({
+    ok: true,
+    archived: 1,
+    applied: 0,
+  });
   expect(await recordTariffs(scope, [next], false, unchanged)).toEqual({ ok: true, archived: 0, applied: 0 });
   const price = change.lot ? { unit: "lot de 5 u", unit_price_cents: 1250 } : { unit: "u", unit_price_cents: next.net };
   expect(db.supplier_pricebook).toEqual([
     expect.objectContaining({ ...price, is_active: true, transport_mode: change.transport ?? null }),
   ]);
 });
-it("complète un tarif importé sans référence et refuse à un ingénieur d'en retirer le transport", async () => {
+it("complète un tarif importé sans référence, par un ingénieur aussi, sans toucher à son transport", async () => {
   db.supplier_catalog_items = [{ id, product_id: product, supplier_id: supplier, supplier_sku: null, is_active: true }];
   const imported = {
     id: crypto.randomUUID(),
@@ -361,25 +368,73 @@ it("complète un tarif importé sans référence et refuse à un ingénieur d'en
     unit_price_cents: 300,
     transport_mode: "included",
     is_active: true,
+    updated_at: "r1",
     ...resolvePriceValidity(offer.date),
   };
   db.supplier_pricebook = [imported];
-  api.user.mockResolvedValueOnce({
-    tenantId: "company",
-    userId: "member",
-    tenantRole: "engineer",
-    isTenantAdmin: false,
-    supabase: { from },
+  api.user.mockResolvedValue(engineer());
+  expect(await recordTariffs(scope, [offer], false, await agreed([offer]))).toEqual({
+    ok: true,
+    archived: 1,
+    applied: 0,
   });
-  await expect(previewTariffs(scope, [offer], false)).rejects.toThrow("transport");
-  const agreed = confirmed([{ cents: 300, unit: "u" }], []);
-  expect(await recordTariffs(scope, [offer], false, agreed)).toEqual({ ok: true, archived: 1, applied: 0 });
   expect(api.write).not.toHaveBeenCalled();
   expect(api.transport).toHaveBeenCalledExactlyOnceWith({
     action: "update-offer",
     id: imported.id,
-    item: expect.objectContaining({ supplier_sku: "A20", unit_price_cents: 250, transport_mode: null }),
+    item: expect.objectContaining({ supplier_sku: "A20", unit_price_cents: 250, transport_mode: "included" }),
   });
+});
+it("garde le transport et la fin de validité précisés depuis, et annonce ceux que l'offre change", async () => {
+  expect((await recordTariffs(scope, [offer], false, unchanged)).ok).toBe(true);
+  const tariff = db.supplier_pricebook[0];
+  const end = tariff.valid_to as string;
+  Object.assign(tariff, { transport_mode: "included", valid_to: offer.date, updated_at: "r2" });
+  // The same offer again: what it leaves open is not a change.
+  expect(await recordTariffs(scope, [offer], false, unchanged)).toEqual({ ok: true, archived: 0, applied: 0 });
+  const lower = { ...offer, net: 205 };
+  expect((await recordTariffs(scope, [lower], false, await agreed([lower]))).archived).toBe(1);
+  expect(tariff).toMatchObject({ unit_price_cents: 205, transport_mode: "included", valid_to: offer.date });
+  const stated: Tariff = { ...lower, transport: "excluded", until: end };
+  expect((await previewTariffs(scope, [stated], false)).replaced).toEqual([
+    expect.objectContaining({ transport: "included", until: offer.date }),
+  ]);
+});
+it("valide la référence avec le transport que porte déjà le tarif", async () => {
+  await recordTariffs(scope, [offer], false, unchanged);
+  Object.assign(db.supplier_pricebook[0], { transport_mode: "included" });
+  api.proposal.mockResolvedValue({
+    proposal: {
+      offers: [{ id, supplier_id: supplier, unit_price_cents: 250, transport_mode: "included", exclusion: null }],
+      fingerprint: "empreinte",
+      product_updated_at: "r1",
+    },
+  });
+  expect(await recordTariffs(scope, [offer], true, costs)).toEqual({ ok: true, archived: 0, applied: 1 });
+  expect(api.validate).toHaveBeenCalledWith(expect.objectContaining({ transport_mode: "included" }));
+});
+it("n'écrase jamais un tarif modifié par un collègue après l'aperçu ou pendant l'archivage", async () => {
+  await recordTariffs(scope, [offer], false, unchanged);
+  const lower = { ...offer, net: 205 };
+  const seen = await agreed([lower]);
+  Object.assign(db.supplier_pricebook[0], { notes: "Précision d'un collègue", updated_at: "r2" });
+  expect(await recordTariffs(scope, [lower], false, seen)).toEqual({ ok: false, archived: 0, applied: 0 });
+
+  // The second tariff of the batch is corrected while the first one is written.
+  const other = crypto.randomUUID();
+  db.products.push({ ...db.products[0], id: other });
+  db.supplier_catalog_items.push({ ...db.supplier_catalog_items[0], id: crypto.randomUUID(), product_id: other });
+  const second: Row = { ...db.supplier_pricebook[0], id: crypto.randomUUID(), product_id: other, updated_at: "r1" };
+  db.supplier_pricebook.push(second);
+  const batch = [lower, { ...lower, product: other }];
+  const both = await agreed(batch);
+  const update = api.transport.getMockImplementation()!;
+  api.transport.mockImplementationOnce(async (input) => {
+    Object.assign(second, { unit_price_cents: 999, updated_at: "r2" });
+    return update(input);
+  });
+  expect(await recordTariffs(scope, batch, false, both)).toEqual({ ok: false, archived: 1, applied: 0, product: other });
+  expect(second.unit_price_cents).toBe(999);
 });
 it("valide un devis plus ancien que le dernier tarif du fournisseur, jamais un tarif expiré ou inactif", async () => {
   const excluded = (exclusion: string) => ({
@@ -391,9 +446,9 @@ it("valide un devis plus ancien que le dernier tarif du fournisseur, jamais un t
   });
   for (const exclusion of ["expired", "inactive"]) {
     api.proposal.mockResolvedValueOnce(excluded(exclusion));
-    expect((await recordTariffs(scope, [offer], true, confirmed())).ok).toBe(false);
+    expect((await recordTariffs(scope, [offer], true, costs)).ok).toBe(false);
   }
   expect(api.validate).not.toHaveBeenCalled();
   api.proposal.mockResolvedValueOnce(excluded("older_supplier_offer"));
-  expect(await recordTariffs(scope, [offer], true, confirmed())).toEqual({ ok: true, applied: 1, archived: 0 });
+  expect(await recordTariffs(scope, [offer], true, costs)).toEqual({ ok: true, applied: 1, archived: 0 });
 });

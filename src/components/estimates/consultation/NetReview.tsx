@@ -72,12 +72,16 @@ export function NetReview({
   // An existing tariff of the same supplier, article and date is changed in place.
   const replaces = (t: Tariff | null) => {
     const old = t && preview?.replaced.find((r) => r.product === t.product && r.supplier === t.supplier);
+    if (!old) return null;
+    const terms = [
+      old.active ? "" : "tarif inactif",
+      old.transport === "included" ? "transport inclus" : old.transport ? "hors transport" : "",
+      old.until ? "valable jusqu'au " + frenchDateOnly(old.until) : "",
+    ].filter(Boolean);
     return (
-      old && (
-        <small className="block">
-          Remplace {money(old.cents)} / {old.unit}
-        </small>
-      )
+      <small className="block font-normal">
+        Remplace {[money(old.cents) + " / " + old.unit, ...terms].join(", ")}
+      </small>
     );
   };
   const targets = deal

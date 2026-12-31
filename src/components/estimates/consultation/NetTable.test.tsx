@@ -69,7 +69,8 @@ it("ne prend pas la date proposée pour une réponse, puis annonce le tarif remp
     sellers: [{ id: supplier, name: "Atelier" }],
     links: [],
   });
-  const preview = { impact: [], replaced: [{ product: article.id, supplier, cents: 250, unit: "u" }] };
+  const old = { version: "r1", cents: 250, unit: "u", active: true, transport: "included" as const, until: "2027-01-30" };
+  const preview = { impact: [], replaced: [{ product: article.id, supplier, ...old }] };
   vi.mocked(previewTariffs).mockResolvedValue(preview);
   vi.mocked(recordTariffs).mockResolvedValue({ archived: 0, applied: 0, ok: false, product: article.id });
   render(<Table />);
@@ -86,7 +87,9 @@ it("ne prend pas la date proposée pour une réponse, puis annonce le tarif remp
   expect(latest.recipients[0].date).toBe(today);
 
   await user.click(screen.getByRole("button", { name: "Archiver les tarifs (1)" }));
-  expect(await screen.findByText(/Remplace 2,50\s€ \/ u/)).toBeVisible();
+  expect(
+    await screen.findByText(/Remplace 2,50\s€ \/ u, transport inclus, valable jusqu'au 30\/01\/2027/),
+  ).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Confirmer l'archivage" }));
   expect(await screen.findByText(/Opération interrompue sur INT-R20\./)).toBeVisible();
   expect(recordTariffs).toHaveBeenCalledWith("t/u", [expect.objectContaining({ net: 205 })], false, JSON.stringify(preview));

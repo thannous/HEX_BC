@@ -259,6 +259,9 @@
   min-width: 140px;
   overflow-wrap: anywhere;
 }
+.row > b {
+  text-align: right;
+}
 .row input[type="checkbox"] {
   margin-right: var(--space-2);
 }

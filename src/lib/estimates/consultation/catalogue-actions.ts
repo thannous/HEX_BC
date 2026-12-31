@@ -197,6 +197,7 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
   // The catalogue keeps one tariff per supplier, article, start date and minimum
   // (supplier_pricebook_unique_window_idx), active or not. A second offer for the
   // same key therefore changes that tariff. Its previous version stays in the history.
+  // What the offer leaves open (transport, end date) stays as the tariff has it.
   const plan = offers.map((t) => {
     const { price, conversion } = tariffPurchase(t)!;
     const row = stored.find(
@@ -209,30 +210,51 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
     const terms = {
       unit: price.unit,
       unit_price_cents: price.unit_price_cents,
-      valid_to: resolvePriceValidity(t.date, t.until).valid_to,
+      valid_to: row && !t.until ? row.valid_to : resolvePriceValidity(t.date, t.until).valid_to,
       notes: tariffNotes(t),
       is_active: true,
-      transport_mode: t.transport ?? null,
+      transport_mode: t.transport ?? row?.transport_mode ?? null,
       ...(conversion ?? {
         estimate_unit_code: null,
         estimate_units_per_purchase_unit: null,
         purchase_rounding: null,
       }),
     };
-    if (row && !c.isTenantAdmin && row.transport_mode !== terms.transport_mode)
-      throw new Error("Seul un responsable peut enregistrer les conditions de transport.");
     const named = book.links.some(
       (l) => l.product_id === t.product && l.supplier_id === t.supplier && l.supplier_sku,
     );
     const same = named && !!row && Object.entries(terms).every(([k, v]) => row[k as keyof typeof terms] === v);
     return { t, price, conversion, row, same, terms: named ? terms : { ...terms, supplier_sku: t.sku } };
   });
-  const replaced = plan.flatMap(({ t, row, same }) =>
-    row?.is_active && !same
-      ? [{ product: t.product, supplier: t.supplier, cents: row.unit_price_cents, unit: row.unit }]
+  const replaced = plan.flatMap(({ t, row, same, terms }) =>
+    row && !same
+      ? [
+          {
+            product: t.product,
+            supplier: t.supplier,
+            version: row.updated_at,
+            cents: row.unit_price_cents,
+            unit: row.unit,
+            active: row.is_active,
+            // The conditions that the offer changes, as they were.
+            transport: row.transport_mode === terms.transport_mode ? null : row.transport_mode,
+            until: row.valid_to === terms.valid_to ? null : row.valid_to,
+          },
+        ]
       : [],
   );
-  return { plan, preview: { impact, replaced } };
+  return { c, plan, preview: { impact, replaced } };
+}
+
+/** The offers of a batch are written one by one: a colleague may edit a tariff before its turn comes. */
+async function assertVersion(c: Awaited<ReturnType<typeof account>>, row: { id: string; updated_at: string }) {
+  const { data } = await c.supabase
+    .from("supplier_pricebook")
+    .select("updated_at")
+    .eq("tenant_id", c.tenantId)
+    .eq("id", row.id)
+    .maybeSingle();
+  if (data?.updated_at !== row.updated_at) throw new Error("Tarif modifié entre-temps.");
 }
 
 function tariffNotes(t: Tariff) {
@@ -260,12 +282,13 @@ export async function recordTariffs(scope: string, input: Tariff[], validate: bo
     product: string | undefined;
   try {
     const inspected = await inspect(scope, input, validate);
-    // Also covers a tariff created or edited since the preview: it is never replaced silently.
+    // The version of each tariff to replace is part of it: one created or edited since is never replaced silently.
     if (JSON.stringify(inspected.preview) !== preview) throw new Error("Les coûts ont changé.");
     for (const { t, price, conversion, row, same, terms } of inspected.plan) {
       product = t.product;
       let item: { id: string; updated_at?: string };
       if (row) {
+        if (!same) await assertVersion(inspected.c, row);
         item = same ? row : (await updateSupplierOffer({ action: "update-offer", id: row.id, item: terms })).item;
       } else {
         const needsConditions = Boolean(conversion || t.transport);
@@ -296,7 +319,7 @@ export async function recordTariffs(scope: string, input: Tariff[], validate: bo
       }
       if (!same) archived++;
       if (!validate) continue;
-      const query = { product_id: t.product, quantity: t.quantity, transport_mode: t.transport };
+      const query = { product_id: t.product, quantity: t.quantity, transport_mode: terms.transport_mode ?? undefined };
       const { proposal: p } = await getReferencePriceProposal(query);
       if (
         !p.offers.some(
@@ -304,7 +327,7 @@ export async function recordTariffs(scope: string, input: Tariff[], validate: bo
             o.id === item.id &&
             o.unit_price_cents === price.unit_price_cents &&
             o.supplier_id === t.supplier &&
-            o.transport_mode === (t.transport ?? null) &&
+            o.transport_mode === terms.transport_mode &&
             // The automatic average excludes purchase units. Only validate the
             // selected net manually for the exact converted lot and revision.
             (conversion
