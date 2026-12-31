@@ -626,9 +626,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const { drawnCanvas } = reader;
   const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas: drawnCanvas as RefObject<HTMLCanvasElement | null> }
     : undefined, [attestedAnswerId, drawnCanvas]);
-  const { pdfPage, optionalContent } = reader;
+  const { pdfPage, optionalContent, pdfDocument } = reader;
   const strokesForPage = useMemo(() => createShownPageStrokesReader(optionalContent), [optionalContent]);
-  const drawnStrokes = useMemo(() => pdfPage ? strokesForPage(pdfPage) : undefined, [pdfPage, strokesForPage]);
+  const drawnStrokes = useMemo(() => pdfPage && pdfDocument ? strokesForPage(pdfPage, pdfDocument) : undefined, [pdfPage, pdfDocument, strokesForPage]);
   const printedLabels = useMemo(() => pdfPage ? shownPageLabelsReader(pdfPage, optionalContent) : undefined, [pdfPage, optionalContent]);
   // Pins the fitted view (its basis) once, so that later changes of what the panels leave free do not move the plan.
   const latestChange = useRef(change);
