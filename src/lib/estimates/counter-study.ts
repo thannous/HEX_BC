@@ -210,27 +210,31 @@ function levelOf(path: string[]) {
   return "Sans niveau";
 }
 
-const networks: [RegExp, string][] = [
-  [/\b(EUH|hydrocarbures?)\b/i, "Eaux hydrocarburées"],
-  [/\b(EUG|eaux grasses)\b/i, "Eaux grasses"],
-  [/\b(EP|eaux pluviales)\b/i, "Eaux pluviales"],
-  [/\b(EU|eaux usées)\b/i, "Eaux usées"],
-  [/\b(EV|eaux vannes)\b/i, "Eaux vannes"],
-  [/\b(VP|ventilations? primaires?)\b/i, "Ventilation primaire"],
-  [/bouclage|retour ECS|\bREC\b/i, "Retour ECS"],
-  [/\b(ECS|eau chaude)\b/i, "Eau chaude"],
-  [/\b(AEP|eau potable)\b/i, "Eau potable"],
-  [/\b(EF|EFS|eau froide)\b/i, "Eau froide"],
-  [/sprinklage/i, "Sprinklage"],
-  [/colonnes? sèches?/i, "Colonnes sèches"],
+// A two-letter code only counts in capitals, and never where the title gives it another
+// meaning: "ep 19 mm" is a thickness, EV and VP also name an electrovalve and a butterfly valve.
+const networks: { name: string; words: RegExp; code?: RegExp; not?: RegExp }[] = [
+  { name: "Eaux hydrocarburées", words: /\b(EUH|hydrocarbures?)\b/i },
+  { name: "Eaux grasses", words: /\b(EUG|eaux grasses)\b/i },
+  { name: "Eaux pluviales", words: /\beaux pluviales\b/i, code: /\bEP\b(?![\s.:=]*\d+(?:[.,]\d+)?\s*[mM]{2}\b)/ },
+  { name: "Eaux usées", words: /\beaux usées\b/i, code: /\bEU\b/ },
+  { name: "Eaux vannes", words: /\beaux vannes\b/i, code: /\bEV\b/, not: /[ée]lectrovanne/i },
+  { name: "Ventilation primaire", words: /\bventilations? primaires?\b/i, code: /\bVP\b/, not: /papillon/i },
+  { name: "Retour ECS", words: /bouclage|retour ECS|\bREC\b/i },
+  { name: "Eau chaude", words: /\b(ECS|eau chaude)\b/i },
+  { name: "Eau potable", words: /\b(AEP|eau potable)\b/i },
+  { name: "Eau froide", words: /\b(EFS|eau froide)\b/i, code: /\bEF\b/ },
+  { name: "Sprinklage", words: /sprinklage/i },
+  { name: "Colonnes sèches", words: /colonnes? sèches?/i },
 ];
 
 function networkOf(path: string[]) {
   for (const title of [...path].reverse()) {
-    const matches = networks.filter(([pattern]) => pattern.test(title));
-    if (matches.some(([, name]) => name === "Retour ECS")) return "Retour ECS";
+    const matches = networks.filter(
+      ({ words, code, not }) => words.test(title) || (code?.test(title) && !not?.test(title)),
+    );
+    if (matches.some(({ name }) => name === "Retour ECS")) return "Retour ECS";
     if (matches.length > 1) return "Réseaux mixtes";
-    if (matches.length) return matches[0][1];
+    if (matches.length) return matches[0].name;
   }
   return path.at(-2)?.trim().slice(0, 160) || "Non classé";
 }

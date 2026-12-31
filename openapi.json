@@ -106731,6 +106731,11 @@
                                   "requested": {
                                     "type": "boolean"
                                   },
+                                  "message": {
+                                    "description": "Texte envoyé quand le modèle personnel a remplacé celui du brouillon.",
+                                    "type": "string",
+                                    "maxLength": 262144
+                                  },
                                   "validUntil": {
                                     "type": "string"
                                   },
@@ -107217,6 +107222,11 @@
                           },
                           "requested": {
                             "type": "boolean"
+                          },
+                          "message": {
+                            "description": "Texte envoyé quand le modèle personnel a remplacé celui du brouillon.",
+                            "type": "string",
+                            "maxLength": 262144
                           },
                           "validUntil": {
                             "type": "string"

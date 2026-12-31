@@ -64,11 +64,22 @@ export function NetReview({
       (!deal || (reuse && checked.includes(p.index))) && p.offer.tariff ? [p.offer.tariff] : [],
     );
   const repeated = !archive && new Set(prices.map((t) => t.product)).size !== prices.length;
-  const { data: impact, error } = useSWR(
+  const { data: preview, error } = useSWR(
     prices.length && !repeated ? ["review-consultation", account, prices, !!archive] : null,
     () => previewTariffs(account, prices, !archive),
     { revalidateOnFocus: false, shouldRetryOnError: false },
   );
+  // An existing tariff of the same supplier, article and date is changed in place.
+  const replaces = (t: Tariff | null) => {
+    const old = t && preview?.replaced.find((r) => r.product === t.product && r.supplier === t.supplier);
+    return (
+      old && (
+        <small className="block">
+          Remplace {money(old.cents)} / {old.unit}
+        </small>
+      )
+    );
+  };
   const targets = deal
     ? batch.recipients.map((_, col) => {
         const selected = new Set(selections.filter((p) => p.col === col).flatMap((p) => batch.lines[p.index].lines));
@@ -101,7 +112,7 @@ export function NetReview({
     !receipt &&
     !repeated &&
     !error &&
-    (!prices.length || !!impact) &&
+    (!prices.length || !!preview) &&
     (!reuse || !!prices.length) &&
     !invalid;
   async function submit() {
@@ -139,9 +150,15 @@ export function NetReview({
         status = "Achats transmis au brouillon. ";
       }
       if (prices.length) {
-        const result = await recordTariffs(account, prices, !archive, JSON.stringify(impact));
+        const result = await recordTariffs(account, prices, !archive, JSON.stringify(preview));
         status += "Tarifs archivés : " + result.archived + ". Références validées : " + result.applied + ".";
-        if (!result.ok) status += " Opération interrompue. Vérifiez les tarifs et les références avant de reprendre.";
+        if (!result.ok) {
+          const article = book.articles.find((a) => a.id === result.product);
+          status +=
+            " Opération interrompue" +
+            (article ? " sur " + (article.reference || article.designation) : "") +
+            ". Vérifiez les tarifs et les références avant de reprendre.";
+        }
       }
       setReceipt(status || "Les prix du devis sont déjà à jour.");
     } catch {
@@ -174,6 +191,7 @@ export function NetReview({
                 </span>
                 <b>
                   {money(t.net)} / {t.unit}
+                  {replaces(t)}
                 </b>
               </div>
             ))}
@@ -210,6 +228,7 @@ export function NetReview({
                   </span>
                   <b>
                     {p.old === null ? "-" : money(p.old)} → {money(p.offer.net!)} / {l.unit}
+                    {!deal && replaces(p.offer.tariff)}
                   </b>
                 </div>
               );
@@ -277,6 +296,7 @@ export function NetReview({
                   {p.offer.tariff ? (
                     <b>
                       {p.product?.price != null ? money(p.product.price) : "-"} → {money(p.offer.net!)}
+                      {replaces(p.offer.tariff)}
                     </b>
                   ) : (
                     p.offer.reason
@@ -290,10 +310,10 @@ export function NetReview({
             Dans le chiffrage, vérifiez les lignes retenues et choisissez les tarifs à conserver dans le catalogue.
           </p>
         )}
-        {!!impact && !archive && (
+        {preview && !archive && (
           <>
-            <h3>Coût direct des ouvrages ({impact.length})</h3>
-            {impact.map((a) => (
+            <h3>Coût direct des ouvrages ({preview.impact.length})</h3>
+            {preview.impact.map((a) => (
               <div className={css.row} key={a.id}>
                 <span>
                   {a.name} - {a.direct ? "Direct" : "Indirect"}

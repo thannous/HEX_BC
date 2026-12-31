@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Calculator,
@@ -15,6 +16,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { useAutoSaveNavigationGuard } from "@/hooks/useAutoSaveNavigationGuard";
 import { downloadBlob } from "@/lib/browser-download";
 import { formatCurrency } from "@/lib/money";
 import { foldText } from "@/lib/text/fold";
@@ -58,6 +60,25 @@ export function CounterStudy({ estimate, initialFile }: Props) {
   const [filter, setFilter] = useState<StudyKind | "scenario" | "">("");
   const [search, setSearch] = useState("");
   const [edits, setEdits] = useState(new Map<string, string>());
+  // Prices, decisions and findings only live here until exported. Every change replaces the
+  // file or the map, so their identity tells what the last loaded or exported file holds.
+  const [saved, setSaved] = useState({ file, edits });
+  const dirty = file !== saved.file || edits !== saved.edits;
+  const router = useRouter();
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  useAutoSaveNavigationGuard({
+    enabled: dirty,
+    hasPendingChanges: dirty,
+    isSaving: false,
+    onBeforeNavigation: async () => window.confirm("Quitter la contre-étude sans exporter vos essais ?"),
+    onNavigate: (href) => router.push(href),
+    onBlockedNavigation: () => {},
+  });
   const rows = useMemo(() => studyRows(estimate, file), [estimate, file]);
   const all = useMemo(() => summarize(rows, edits), [rows, edits]);
   const opposite = axis === "level" ? "network" : "level";
@@ -113,8 +134,11 @@ export function CounterStudy({ estimate, initialFile }: Props) {
     try {
       if (uploaded.size > 12 * 1024 * 1024) throw new Error("Le relevé dépasse 12 Mo.");
       const next = parseStudyFile(JSON.parse(await uploaded.text()), estimate);
+      if (dirty && !window.confirm("Remplacer le relevé et vos essais non exportés ?")) return;
+      const blank = new Map<string, string>();
       setFile(next);
-      setEdits(new Map());
+      setEdits(blank);
+      setSaved({ file: next, edits: blank });
       choose("level");
     } catch (err) {
       setError(
@@ -154,6 +178,7 @@ export function CounterStudy({ estimate, initialFile }: Props) {
       const blob = new Blob([JSON.stringify(parseStudyFile(next, estimate))], { type: "application/json" });
       if (blob.size > 12 * 1024 * 1024) throw new Error();
       downloadBlob(blob, "contre-etude-r" + estimate.revision + ".json");
+      setSaved({ file, edits });
     } catch {
       setError("Relevé trop volumineux ou incomplet. Vérifiez les données avant l'export.");
     }
@@ -209,7 +234,6 @@ export function CounterStudy({ estimate, initialFile }: Props) {
       )}
       {creating && (
         <NewFinding
-          key={selected}
           rows={rows}
           level={axis === "level" ? selected : cross}
           network={axis === "network" ? selected : cross}

@@ -4,6 +4,7 @@ import { isValidDateOnly } from "@/lib/date-only";
 import { SUPPORTED_ESTIMATE_CURRENCIES, type SupportedEstimateCurrency } from "@/lib/money";
 import { consultationLineParts, competitionNeedsType, type ConsultationLine } from "@/lib/material-requests/consultation-message";
 import { consultationMessageProblem, consultationTemplateRefusals, renderPreparedConsultation, type ConsultationTemplate } from "@/lib/material-requests/consultation-template";
+import { MATERIAL_REQUEST_QUOTE_MESSAGE_MAX } from "@/lib/material-requests/quote-contracts";
 import { formatDecimalInput, parseAmountCents, parseQuantity } from "@/lib/numeric-input/parsers";
 
 import { type Need } from "./needs";
@@ -33,7 +34,9 @@ export type QuoteFile = z.infer<typeof quoteFileSchema>;
 const recipientSchema = z.object({
   address: z.string().max(254).optional(), subject: z.string().max(240).optional(),
   greeting: z.string().max(160).optional(), closing: z.string().max(2000).optional(),
-  requested: z.boolean().optional(), validUntil: z.string().optional(),
+  requested: z.boolean().optional(), message: z.string().max(MATERIAL_REQUEST_QUOTE_MESSAGE_MAX).optional()
+    .describe("Texte envoyé quand le modèle personnel a remplacé celui du brouillon."),
+  validUntil: z.string().optional(),
   supplierId: z.uuid().optional(), transport: z.enum(["included","excluded"]).optional(),
   token: z.uuid().optional(), supplier: z.string(), deadline: z.string(), date: z.string(), reference: z.string(),
   kind: z.enum(["supply", "sizing", "service"]).optional(), intro: z.string().optional(),

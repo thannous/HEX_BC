@@ -58,19 +58,21 @@ function SentRequest({ batch, recipient }: { batch: Batch; recipient: Recipient 
     <div>
       <h3 className="font-semibold">Demande envoyée à {recipient.supplier}</h3>
       <p className="break-words">{[recipient.subject, recipient.address].filter(Boolean).join(" - ")}</p>
-      <p className="text-muted-foreground">{due ? "Réponse souhaitée le " + due : "Aucune échéance précisée dans la demande."}</p>
+      {!recipient.message && <p className="text-muted-foreground">{due ? "Réponse souhaitée le " + due : "Aucune échéance précisée dans la demande."}</p>}
     </div>
-    {recipient.intro && <p>{recipient.intro}</p>}
-    <ul className="divide-y divide-border">
-      {batch.lines.map((line, i) => {
-        const article = recipient.articles[i];
-        return !article.excluded && <li key={line.key} className="flex items-baseline justify-between gap-2 py-2">
-          <span className="min-w-0 break-words">{[article.title, article.details, article.ref].filter(Boolean).join(" - ")}</span>
-          <strong className="shrink-0 tabular-nums">{article.unitOnly ? "PU / " : formatDecimalInput(line.quantity) + " "}{displayUnit(line.unit)}</strong>
-        </li>;
-      })}
-    </ul>
-    {recipient.closing && <p className="whitespace-pre-line">{recipient.closing}</p>}
+    {recipient.message ? <p className="whitespace-pre-line break-words">{recipient.message}</p> : <>
+      {recipient.intro && <p>{recipient.intro}</p>}
+      <ul className="divide-y divide-border">
+        {batch.lines.map((line, i) => {
+          const article = recipient.articles[i];
+          return !article.excluded && <li key={line.key} className="flex items-baseline justify-between gap-2 py-2">
+            <span className="min-w-0 break-words">{[article.title, article.details, article.ref].filter(Boolean).join(" - ")}</span>
+            <strong className="shrink-0 tabular-nums">{article.unitOnly ? "PU / " : formatDecimalInput(line.quantity) + " "}{displayUnit(line.unit)}</strong>
+          </li>;
+        })}
+      </ul>
+      {recipient.closing && <p className="whitespace-pre-line">{recipient.closing}</p>}
+    </>}
     <InternalSources batch={batch} />
   </section>;
 }
@@ -197,12 +199,15 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
   const [copied, setCopied] = useState("");
   const recipient = batch.recipients[index];
   const revision = useRef(0);
-  useLayoutEffect(() => () => { revision.current++; }, [update, index, offers, editable]);
+  // The parents pass a new `update` on each render. Only a change of the request makes a pending read stale.
+  useLayoutEffect(() => () => { revision.current++; }, [batch, index, offers, editable]);
 
   const answered = hasSupplierReply(recipient);
   const frozen = answered || recipient.requested;
   const template = profile?.scope === scope && !frozen && editable ? profile.template : undefined;
-  const doc = sellerDocument(batch, recipient, template ?? "mail");
+  const draft = sellerDocument(batch, recipient, template ?? "mail");
+  const doc = draft && recipient.requested && recipient.message
+    ? { ...draft, parts: recipient.message.split("\n"), headings: [] } : draft;
   async function loadSavedText(previewOnly: boolean) {
     const revisionAtStart = revision.current;
     setCopied("");
@@ -325,7 +330,8 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
       {editable && !answered && <label className="flex items-center gap-2 text-sm md:col-span-full">
         <input type="checkbox" checked={!!recipient.requested} disabled={!doc && !recipient.requested}
           onChange={e => update({ ...batch, recipients: batch.recipients.map((r, i) =>
-            i === index ? { ...r, requested: e.target.checked } : r) })} />
+            i === index ? { ...r, requested: e.target.checked,
+              message: e.target.checked && template ? doc?.parts.join("\n") : undefined } : r) })} />
         J&apos;ai envoyé cette demande depuis ma messagerie
       </label>}
     </div>

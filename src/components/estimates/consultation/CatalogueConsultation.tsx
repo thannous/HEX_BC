@@ -13,7 +13,7 @@ import { formatDecimalInput as number } from "@/lib/numeric-input/parsers";
 import { localDay } from "@/lib/estimates/kit-price-sources";
 import { expandSupplies, loadBook, searchSupplies } from "@/lib/estimates/consultation/catalogue-actions";
 import { type Batch, createBatch, quantityOf, workspaceSchema } from "@/lib/estimates/consultation/drafts";
-import { type Article, sellerFor } from "@/lib/estimates/consultation/net-prices";
+import { type Article, articleBasis, sellerFor } from "@/lib/estimates/consultation/net-prices";
 import { SupplierDrafts } from "./SupplierDrafts";
 import css from "./NetTable.module.css";
 
@@ -201,7 +201,8 @@ function Preparation({ scope, kits, ids, open }: Setup & { open: (draft: Draft) 
     () => expandSupplies(scope, roots),
     stable,
   );
-  const idsToLoad = assemblies ? [] : [...new Set([...chosen, ...(list.data ?? []).map((l) => l.id)])];
+  // Sorted: ticking an article of the page must not change the key and reload the list.
+  const idsToLoad = assemblies ? [] : [...new Set([...chosen, ...(list.data ?? []).map((l) => l.id)])].sort();
   const book = useSWR(["prepare-consultation", scope, idsToLoad], () => loadBook(scope, idsToLoad), stable);
   const byId = new Map(book.data?.articles.map((a) => [a.id, a]));
   const source = assemblies ? (kitsBook.data?.articles ?? []) : chosen.flatMap((id) => byId.get(id) ?? []);
@@ -223,7 +224,8 @@ function Preparation({ scope, kits, ids, open }: Setup & { open: (draft: Draft) 
     if (id in next) delete next[id];
     else next[id] = { name, amount: "1" };
     pick(next);
-    adjust({});
+    // Another assembly changes the composed quantities. Another article leaves the typed ones alone.
+    adjust(assemblies ? {} : Object.fromEntries(Object.entries(custom).filter(([key]) => key !== id)));
     skip([]);
   }
   function start(prices: boolean) {
@@ -231,7 +233,7 @@ function Preparation({ scope, kits, ids, open }: Setup & { open: (draft: Draft) 
     const batch = createBatch(
       lines.map((p) => ({
         key: p.id,
-        basis: p.revision,
+        basis: articleBasis(p),
         title: p.designation,
         details: p.details,
         unit: p.unit,

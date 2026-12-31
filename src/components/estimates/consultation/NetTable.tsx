@@ -21,6 +21,7 @@ import { formatDecimalInput as number } from "@/lib/numeric-input/parsers";
 import { offerCents, quantityOf, withRecipientFields, type Batch } from "@/lib/estimates/consultation/drafts";
 import {
   comparisonTotals,
+  estimatePrice,
   evaluateOffer,
   productOf,
   sellerFor,
@@ -83,9 +84,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
         const offers = batch.recipients.map((_, j) => evaluateOffer(batch, i, j, book, today, needs));
         const col = batch.recipients.findIndex((r, j) => r.articles[i].retained && !offers[j].issue);
         const p = offers[0]?.product;
-        const source = needs?.find((n) => n.key === l.key);
-        const amounts = new Set(source?.lines.map((s) => s.cost.cents));
-        const old = needs ? (amounts.size === 1 ? [...amounts][0] : null) : (p?.price ?? null);
+        const old = needs ? estimatePrice(needs.find((n) => n.key === l.key)) : (p?.price ?? null);
         return { i, l, p, col, offers, old, net: col >= 0 ? offers[col].net : null };
       }),
     [batch, book, today, needs],
@@ -370,10 +369,12 @@ function OfferDialog({
       ...(changed ? { proof: undefined, sourceId: undefined } : {}),
     };
     const mode = transport === "included" || transport === "excluded" ? transport : undefined;
+    // The default date alone is not a reply: it would lock a request that is still a draft.
+    const replied = !!net.trim() || !!until || !!doc.trim() || date !== (r.date || today);
     const next = withRecipientFields(
       r,
       {
-        date,
+        date: replied ? date : r.date,
         validUntil: until,
         reference: doc,
         transport: mode,

@@ -147,7 +147,22 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
   if (!c.isTenantAdmin && offers.some((t) => t.transport))
     throw new Error("Seul un responsable peut enregistrer les conditions de transport.");
   const list = [...new Set(offers.map((t) => t.product))];
-  const book = await readBook(c, list);
+  const [book, storedRows] = await Promise.all([
+    readBook(c, list),
+    read(list, (ids) =>
+      c.supabase
+        .from("supplier_pricebook")
+        .select(
+          "id,updated_at,product_id,supplier_id,unit,min_quantity,unit_price_cents,valid_from,valid_to,is_active,notes,transport_mode,estimate_unit_code,estimate_units_per_purchase_unit,purchase_rounding",
+          { count: "exact" },
+        )
+        .eq("tenant_id", c.tenantId)
+        .eq("currency", "EUR")
+        .in("valid_from", [...new Set(offers.map((t) => t.date))])
+        .in("product_id", ids),
+    ),
+  ]);
+  const stored = rows(storedRows);
   const today = new Date().toISOString().slice(0, 10);
   const references = new Map<string, string>();
   for (const t of offers) {
@@ -179,86 +194,107 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
     references.set(key, sku);
   }
   const impact = validate ? await project(c, offers, book.articles) : [];
-  return { offers, impact, c };
+  // The catalogue keeps one tariff per supplier, article, start date and minimum
+  // (supplier_pricebook_unique_window_idx), active or not. A second offer for the
+  // same key therefore changes that tariff. Its previous version stays in the history.
+  const plan = offers.map((t) => {
+    const { price, conversion } = tariffPurchase(t)!;
+    const row = stored.find(
+      (r) =>
+        r.product_id === t.product &&
+        r.supplier_id === t.supplier &&
+        r.valid_from === t.date &&
+        Number(r.min_quantity) === price.min_quantity,
+    );
+    const terms = {
+      unit: price.unit,
+      unit_price_cents: price.unit_price_cents,
+      valid_to: resolvePriceValidity(t.date, t.until).valid_to,
+      notes: tariffNotes(t),
+      is_active: true,
+      transport_mode: t.transport ?? null,
+      ...(conversion ?? {
+        estimate_unit_code: null,
+        estimate_units_per_purchase_unit: null,
+        purchase_rounding: null,
+      }),
+    };
+    if (row && !c.isTenantAdmin && row.transport_mode !== terms.transport_mode)
+      throw new Error("Seul un responsable peut enregistrer les conditions de transport.");
+    const named = book.links.some(
+      (l) => l.product_id === t.product && l.supplier_id === t.supplier && l.supplier_sku,
+    );
+    const same = named && !!row && Object.entries(terms).every(([k, v]) => row[k as keyof typeof terms] === v);
+    return { t, price, conversion, row, same, terms: named ? terms : { ...terms, supplier_sku: t.sku } };
+  });
+  const replaced = plan.flatMap(({ t, row, same }) =>
+    row?.is_active && !same
+      ? [{ product: t.product, supplier: t.supplier, cents: row.unit_price_cents, unit: row.unit }]
+      : [],
+  );
+  return { plan, preview: { impact, replaced } };
 }
+
+function tariffNotes(t: Tariff) {
+  return [
+    "Consultation fournisseurs",
+    t.document,
+    t.label,
+    "Qté " + t.quantity + " " + t.unit,
+    (t.lot ? "Lot de " : "Minimum ") + t.pack + " " + t.unit,
+    t.transport === "included" ? "Transport inclus" : t.transport === "excluded" ? "Hors transport" : "",
+    t.gross && "Public HT " + t.gross,
+    t.discount && "Remise " + t.discount + " %",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export async function previewTariffs(scope: string, input: Tariff[], validate: boolean) {
-  return (await inspect(scope, input, validate)).impact;
+  return (await inspect(scope, input, validate)).preview;
 }
 
 export async function recordTariffs(scope: string, input: Tariff[], validate: boolean, preview: string) {
   let archived = 0,
-    applied = 0;
+    applied = 0,
+    product: string | undefined;
   try {
-    const { offers, impact, c } = await inspect(scope, input, validate);
-    if (JSON.stringify(impact) !== preview) throw new Error("Les coûts ont changé.");
-    for (const t of offers) {
-      const notes = [
-        "Consultation fournisseurs",
-        t.document,
-        t.label,
-        "Qté " + t.quantity + " " + t.unit,
-        (t.lot ? "Lot de " : "Minimum ") + t.pack + " " + t.unit,
-        t.transport === "included" ? "Transport inclus" : t.transport === "excluded" ? "Hors transport" : "",
-        t.gross && "Public HT " + t.gross,
-        t.discount && "Remise " + t.discount + " %",
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      const purchase = tariffPurchase(t);
-      if (!purchase) throw new Error("Conditionnement non représentable.");
-      const { price, conversion } = purchase;
-      const needsConditions = Boolean(conversion || t.transport);
-      const request = createSupplierPriceSchema.parse({
-        action: "create",
-        item: {
-          product_id: t.product,
-          supplier_id: t.supplier,
-          supplier_sku: t.sku,
-          ...price,
-          // Creation cannot set conversion or freight. Only activate a complete offer.
-          is_active: !needsConditions,
-          currency: "EUR",
-          valid_from: t.date,
-          valid_to: t.until,
-          notes,
-        },
-      });
-      // Reusing the same archived response must not create another price on validation.
-      const validity = resolvePriceValidity(t.date, t.until);
-      const lookup = c.supabase
-        .from("supplier_pricebook")
-        .select("id,updated_at,transport_mode")
-        .match({
-          tenant_id: c.tenantId,
-          product_id: t.product,
-          supplier_id: t.supplier,
-          supplier_sku: t.sku,
-          ...price,
-          currency: "EUR",
-          is_active: true,
-          ...validity,
-          notes,
+    const inspected = await inspect(scope, input, validate);
+    // Also covers a tariff created or edited since the preview: it is never replaced silently.
+    if (JSON.stringify(inspected.preview) !== preview) throw new Error("Les coûts ont changé.");
+    for (const { t, price, conversion, row, same, terms } of inspected.plan) {
+      product = t.product;
+      let item: { id: string; updated_at?: string };
+      if (row) {
+        item = same ? row : (await updateSupplierOffer({ action: "update-offer", id: row.id, item: terms })).item;
+      } else {
+        const needsConditions = Boolean(conversion || t.transport);
+        const request = createSupplierPriceSchema.parse({
+          action: "create",
+          item: {
+            product_id: t.product,
+            supplier_id: t.supplier,
+            supplier_sku: t.sku,
+            ...price,
+            // Creation cannot set conversion or freight. Only activate a complete offer.
+            is_active: !needsConditions,
+            currency: "EUR",
+            valid_from: t.date,
+            valid_to: t.until,
+            notes: terms.notes,
+          },
         });
-      const saved = await (conversion ? lookup.match(conversion) : lookup.is("estimate_unit_code", null))
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (saved.error) throw new Error("Historique indisponible.");
-      let item = saved.data ?? (await createSupplierPrice(request.item)).item;
-
-      // Only the just-created offer may be completed here. Reusing an archive
-      // must never silently change conditions edited since the consultation.
-      if (saved.data && (saved.data.transport_mode ?? null) !== (t.transport ?? null))
-        throw new Error("Transport modifié sur le tarif archivé.");
-      if (needsConditions && !saved.data) {
-        const activated = await updateSupplierOffer({
-          action: "update-offer",
-          id: item.id,
-          item: { ...conversion, is_active: true, transport_mode: t.transport ?? null },
-        });
-        item = activated.item;
+        item = (await createSupplierPrice(request.item)).item;
+        if (needsConditions) {
+          const activated = await updateSupplierOffer({
+            action: "update-offer",
+            id: item.id,
+            item: { ...conversion, is_active: true, transport_mode: t.transport ?? null },
+          });
+          item = activated.item;
+        }
       }
-      if (!saved.data) archived++;
+      if (!same) archived++;
       if (!validate) continue;
       const query = { product_id: t.product, quantity: t.quantity, transport_mode: t.transport };
       const { proposal: p } = await getReferencePriceProposal(query);
@@ -279,7 +315,8 @@ export async function recordTariffs(scope: string, input: Tariff[], validate: bo
                 o.currency === "EUR" &&
                 p.transport_mode === o.transport_mode &&
                 o.exclusion === (t.quantity < 1 ? "quantity" : "unit")
-              : !o.exclusion),
+              : // An explicit choice may keep a quote older than the supplier's latest tariff.
+                !o.exclusion || o.exclusion === "older_supplier_offer"),
         ) ||
         p.product_updated_at !== t.revision
       )
@@ -289,12 +326,12 @@ export async function recordTariffs(scope: string, input: Tariff[], validate: bo
         action: "validate",
         fingerprint: p.fingerprint,
         manual_price_cents: t.net,
-        justification: notes + " · " + t.sku + " · tarif " + item.id,
+        justification: terms.notes + " · " + t.sku + " · tarif " + item.id,
       });
       applied++;
     }
     return { archived, applied, ok: true };
   } catch {
-    return { archived, applied, ok: false };
+    return { archived, applied, ok: false, product };
   }
 }
