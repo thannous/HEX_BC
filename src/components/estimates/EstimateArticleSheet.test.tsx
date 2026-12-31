@@ -1,4 +1,5 @@
 import { cleanup,fireEvent,render,screen,waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach,describe,expect,it,vi } from "vitest";
 
 import { fetchApi } from "@/components/catalogue/api";
@@ -46,6 +47,24 @@ afterEach(() => {
 });
 
 describe("EstimateArticleSheet", () => {
+  it("keeps long line titles and pasted descriptions within the catalogue search limit", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchCatalogueSuggestions).mockResolvedValue([]);
+    const term = "Tube-".repeat(99) + "Inox";
+    render(<EstimateArticleSheet isOpen mode="associate" versionId="version-1" lineTitle={term + "📌suite"}
+      productId={null} supplyTypeById={new Map()} currency="EUR" isReadOnly={false}
+      onClose={vi.fn()} onAssociate={vi.fn()} onDetach={vi.fn()} />);
+    const field = screen.getByLabelText("Rechercher dans le catalogue");
+    expect(field).toHaveValue(term);
+    await user.clear(field);
+    const description = "Inox-".repeat(100);
+    await user.paste(description + "suite");
+    expect(field).toHaveValue(description);
+    await waitFor(() => expect(fetchCatalogueSuggestions).toHaveBeenLastCalledWith(
+      "version-1", description, expect.any(AbortSignal), { includeDrafts: true },
+    ));
+  });
+
 
   it("loads the linked article, including archived records", async () => {
     vi.mocked(fetchApi).mockResolvedValue({

@@ -145,6 +145,20 @@ describe("PricesManager paginé", () => {
   });
   afterEach(cleanup);
 
+  it("bounds an oversized search from a saved address before fetching or paging through prices", async () => {
+    const user = userEvent.setup();
+    const term = "Tube-".repeat(39) + "Inox";
+    searchParamsState.value = new URLSearchParams({ q: term + "📌", unit: "ml" }).toString();
+    render(createElement(PricesManager));
+    const request = swrMock.mock.calls.find(([url]) => String(url).startsWith("/api/prices?"));
+    expect(new URL(request?.[0], "http://localhost").searchParams.get("q")).toBe(term);
+    expect(filterBarPropsSpy.mock.calls[0][0].searchValue).toBe(term);
+    await user.click(screen.getByRole("button", { name: "Suivant" }));
+    const next = new URL(routerPushMock.mock.calls[0][0], "http://localhost");
+    expect(next.searchParams.get("q")).toBe(term);
+    expect(next.searchParams.get("unit")).toBe("ml");
+  });
+
   it("aligne la clé de chaque filtre sur l'état d'URL (filtre non mort)", () => {
     render(createElement(PricesManager));
     const props = filterBarPropsSpy.mock.calls.at(-1)?.[0] as {

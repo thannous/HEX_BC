@@ -57,6 +57,7 @@ type ComboboxProps = {
   /** Submits the selected value through a hidden input. */
   name?: string
   placeholder?: string
+  maxLength?: number
   emptyMessage?: string
   loadingMessage?: string
   isLoading?: boolean
@@ -115,6 +116,7 @@ function Combobox({
   id,
   name,
   placeholder = "Rechercher…",
+  maxLength,
   emptyMessage = "Aucun résultat",
   loadingMessage = "Recherche…",
   isLoading = false,
@@ -243,6 +245,7 @@ function Combobox({
         <ComboboxPrimitive.ComboboxInput
           id={id}
           placeholder={placeholder}
+          maxLength={maxLength}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-describedby={ariaDescribedBy}

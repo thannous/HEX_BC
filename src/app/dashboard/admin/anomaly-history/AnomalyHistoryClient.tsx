@@ -22,6 +22,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import { COUNT_FORMAT } from "@/lib/format/fr";
+import { URL_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
@@ -368,6 +369,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
               value={search}
               onChange={(value) => updateCurrentFilters(() => setSearch(value))}
               placeholder="Rechercher un projet ou une version…"
+              maxLength={URL_SEARCH_MAX_LENGTH}
             />
             <NativeSelect
               id="anomaly-owner"

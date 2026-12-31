@@ -12,7 +12,7 @@ import { createEstimateLaborRole } from "@/lib/estimates/reference-data-client";
 import { duplicateEstimateSection } from "@/lib/estimates/section-copy-client";
 import { generateEstimateStructureDraft } from "@/lib/estimates/structure-drafts-client";
 import { trackEstimateSuggestionCorrections } from "@/lib/estimates/suggestion-learning-client";
-import { fetchEstimateTemplates, updateEstimateTemplate } from "@/lib/estimates/templates-client";
+import { fetchEstimateTemplates, instantiateEstimateFromTemplate, updateEstimateTemplate } from "@/lib/estimates/templates-client";
 import { createEstimate } from "@/lib/estimates/version-creation-client";
 import { generateVersionZeroDraft } from "@/lib/estimates/version-zero-drafts-client";
 
@@ -122,6 +122,19 @@ describe("estimates browser clients JSON requests", () => {
   });
 
   const summary = (id: string) => ({ id, name: `Nom ${id}`, created_at: "2026-01-01", updated_at: "2026-01-02" });
+
+  it("reports an uncertain template creation on a truncated receipt without retrying", async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{"ok":true,"data":', { status: 201 }));
+    await expect(instantiateEstimateFromTemplate("t1", { projectName: "Atelier" }))
+      .rejects.toMatchObject({ code: "BATCH_OUTCOME_UNKNOWN" });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("reads the confirmed project and estimate from a template creation", async () => {
+    fetchMock.mockResolvedValueOnce(respond(201, { ok: true, data: { projectId: "p1", versionId: "v1" } }));
+    await expect(instantiateEstimateFromTemplate("t1", { projectName: "Atelier" }))
+      .resolves.toMatchObject({ projectId: "p1", versionId: "v1" });
+  });
 
   describe.each([
     { name: "templates", list: fetchEstimateTemplates, base: "/api/estimates/templates", key: "templates" },

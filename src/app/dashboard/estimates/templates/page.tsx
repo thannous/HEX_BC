@@ -21,6 +21,7 @@ import {
   type EstimateTemplateSummary,
 } from "@/lib/estimates/templates-client";
 import { plural } from "@/lib/text/plural";
+import { URL_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 
 export default function EstimateTemplatesPage() {
@@ -144,7 +145,7 @@ export default function EstimateTemplatesPage() {
 
       <RegisterCard flush aria-label="Bibliothèque de modèles">
         <FilterRow count={isLoading || loadError || templates.length === 0 ? undefined : plural(templates.length, "modèle")}>
-          <FilterSearch value={search} onChange={setSearch} placeholder="Nom ou description" isPending={isValidating} />
+          <FilterSearch value={search} onChange={setSearch} maxLength={URL_SEARCH_MAX_LENGTH} placeholder="Nom ou description" isPending={isValidating} />
           <Button
             variant="ghost"
             size="icon-sm"

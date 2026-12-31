@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { SaveIcon } from "lucide-react";
@@ -41,6 +41,7 @@ import type { ManualDelivery } from "@/lib/purchase-orders/delivery";
 import { OrderDeliveryFields } from "../../_components/OrderDeliveryFields";
 import { useDeliveryDateState } from "../../_components/use-delivery-date-state";
 import { useOrderPickers } from "../../_components/use-order-pickers";
+import { useOrderSubmission } from "../../_components/use-order-submission";
 
 type ExistingOrder = {
   document_template: unknown;
@@ -127,7 +128,6 @@ export default function EditOrderPage() {
   const params = useParams();
   const rawId = params?.["id"];
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
-  const router = useRouter();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const { profile: userProfile } = useUserContext();
 
@@ -141,8 +141,7 @@ export default function EditOrderPage() {
   const [newLineTaxRateBp, setNewLineTaxRateBp] = useState(PURCHASE_ORDER_DEFAULT_TAX_RATE_BP);
   const [orderDate, setOrderDate] = useState<string>("");
   const [reference, setReference] = useState<string>("");
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const { pending: saving, receipt, submitOrder, formError, setFormError } = useOrderSubmission();
   const [initializedId, setInitializedId] = useState<string | null>(null);
   const initialized = initializedId === id;
   const [expectedRevision, setExpectedRevision] = useState<number | null>(null);
@@ -201,7 +200,7 @@ export default function EditOrderPage() {
       setInitializedId(id);
     });
     return () => { canceled = true; };
-  }, [id, order, initialized, isOrderValidating, orderError, resetDeliveryDate]);
+  }, [id, order, initialized, isOrderValidating, orderError, resetDeliveryDate, setFormError]);
 
   const isDraft = order?.status === "draft";
   // TI-691: an order made from a material request is for its affaire and keeps the retained quote's supplier.
@@ -363,52 +362,24 @@ export default function EditOrderPage() {
       return;
     }
 
-    setSaving(true);
-
-    let response: Response;
-    try {
-      response = await fetch(`/api/purchase-orders/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          expectedRevision,
-          supplierId,
-          // Without a site, the order keeps its delivery mode: no site is sent.
-          ...(deliverySiteId ? { deliverySiteId } : {}),
-          ...(delivery ? { manualDelivery: delivery } : {}),
-          expectedDeliveryDate: deliveryDate.payloadValue,
-          notes: notes.trim() || null,
-          items: cleanedItems,
-        }),
-      });
-    } catch {
-      setSaving(false);
-      setFormError("Impossible d'enregistrer le bon de commande : vérifiez votre connexion.");
-      return;
-    }
-
-    setSaving(false);
-
-    let result: { success?: boolean; error?: string } | null = null;
-    try {
-      result = (await response.json()) as { success?: boolean; error?: string };
-    } catch {
-      result = null;
-    }
-
-    if (response.status === 409) {
-      setRevisionConflict(true);
-      return;
-    }
-
-    if (!response.ok || !result?.success) {
-      setFormError(result?.error ?? "Impossible de modifier le bon.");
-      return;
-    }
-
-    router.push(`/dashboard/orders/${id}`);
-    router.refresh();
+    await submitOrder({
+      method: "PUT",
+      id,
+      onConflict: () => setRevisionConflict(true),
+      body: {
+        expectedRevision,
+        supplierId,
+        // Without a site, the order keeps its delivery mode: no site is sent.
+        ...(deliverySiteId ? { deliverySiteId } : {}),
+        ...(delivery ? { manualDelivery: delivery } : {}),
+        expectedDeliveryDate: deliveryDate.payloadValue,
+        notes: notes.trim() || null,
+        items: cleanedItems,
+      },
+    });
   }
+
+  if (receipt) return receipt;
 
   const detailHref = id ? `/dashboard/orders/${id}` : "/dashboard/orders";
   const displayReference = reference || order?.reference || "";
@@ -465,52 +436,54 @@ export default function EditOrderPage() {
               Les prix viennent du devis retenu.
             </p>
           ) : null}
-          <OrderDocumentViewport className="max-w-[210mm]" label={`Bon de commande ${reference} en cours de modification`}>
-            <PurchaseOrderDocument
-              template={order?.template}
-              editable={true}
-              issuerName={userProfile?.full_name ?? "Chargement…"}
-              issuerRole={userProfile?.job_title ?? ""}
-              issuerPhone={userProfile?.phone ?? undefined}
-              issuerEmail={userProfile?.work_email ?? undefined}
-              orderDate={orderDate || new Date().toISOString()}
-              reference={reference}
-              supplier={selectedSupplier}
-              supplierId={supplierId}
-              supplierReadOnly={supplierReadOnly}
-              supplierReadOnlyNote={fromRequestOrder ? "Fournisseur du devis retenu pour la demande" : undefined}
-              onSupplierChange={setSupplierId}
-              supplierOptions={suppliers.map((s) => ({ id: s.id, name: s.name }))}
-              deliveryEditor={delivery && <>
-                {!order?.project_id && <p className="mb-2 text-sm font-semibold">Frais généraux</p>}
-                <OrderDeliveryFields value={delivery} change={setDelivery} sites={sites} />
-              </>}
-              deliverySite={selectedSite}
-              deliverySiteId={deliverySiteId}
-              affaire={storedOrderAffaire(order?.estimate_projects)}
-              deliveryMode={deliveryMode}
-              onAmountLineAdd={order?.project_id ? addAmountItem : undefined}
-              onDeliverySiteChange={setDeliverySiteId}
-              siteOptions={sites.map((s) => ({
-                id: s.id,
-                name: s.name,
-                project_code: s.project_code,
-              }))}
-              expectedDeliveryDate={deliveryDate.documentValue}
-              onExpectedDeliveryDateChange={deliveryDate.onDocumentChange}
-              notes={notes}
-              onNotesChange={setNotes}
-              items={documentItems}
-              onItemChange={handleItemChange}
-              onItemRemove={removeItem}
-              onItemAdd={addItem}
-              onApplyTaxRate={applyTaxRate}
-              totalHtCents={orderTotals.totalHtCents}
-              totalTaxCents={orderTotals.totalTaxCents}
-              totalTtcCents={orderTotals.totalTtcCents}
-              totalsPending={totalsError !== null}
-            />
-          </OrderDocumentViewport>
+          <fieldset className="min-w-0" disabled={saving}>
+            <OrderDocumentViewport className="max-w-[210mm]" label={`Bon de commande ${reference} en cours de modification`}>
+              <PurchaseOrderDocument
+                template={order?.template}
+                editable={true}
+                issuerName={userProfile?.full_name ?? "Chargement…"}
+                issuerRole={userProfile?.job_title ?? ""}
+                issuerPhone={userProfile?.phone ?? undefined}
+                issuerEmail={userProfile?.work_email ?? undefined}
+                orderDate={orderDate || new Date().toISOString()}
+                reference={reference}
+                supplier={selectedSupplier}
+                supplierId={supplierId}
+                supplierReadOnly={supplierReadOnly}
+                supplierReadOnlyNote={fromRequestOrder ? "Fournisseur du devis retenu pour la demande" : undefined}
+                onSupplierChange={setSupplierId}
+                supplierOptions={suppliers.map((s) => ({ id: s.id, name: s.name }))}
+                deliveryEditor={delivery && <>
+                  {!order?.project_id && <p className="mb-2 text-sm font-semibold">Frais généraux</p>}
+                  <OrderDeliveryFields value={delivery} change={setDelivery} sites={sites} />
+                </>}
+                deliverySite={selectedSite}
+                deliverySiteId={deliverySiteId}
+                affaire={storedOrderAffaire(order?.estimate_projects)}
+                deliveryMode={deliveryMode}
+                onAmountLineAdd={order?.project_id ? addAmountItem : undefined}
+                onDeliverySiteChange={setDeliverySiteId}
+                siteOptions={sites.map((s) => ({
+                  id: s.id,
+                  name: s.name,
+                  project_code: s.project_code,
+                }))}
+                expectedDeliveryDate={deliveryDate.documentValue}
+                onExpectedDeliveryDateChange={deliveryDate.onDocumentChange}
+                notes={notes}
+                onNotesChange={setNotes}
+                items={documentItems}
+                onItemChange={handleItemChange}
+                onItemRemove={removeItem}
+                onItemAdd={addItem}
+                onApplyTaxRate={applyTaxRate}
+                totalHtCents={orderTotals.totalHtCents}
+                totalTaxCents={orderTotals.totalTaxCents}
+                totalTtcCents={orderTotals.totalTtcCents}
+                totalsPending={totalsError !== null}
+              />
+            </OrderDocumentViewport>
+          </fieldset>
 
           {revisionConflict ? (
             <Alert variant="warning" className="mb-4" action={(

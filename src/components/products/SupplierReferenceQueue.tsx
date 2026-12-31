@@ -193,6 +193,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
             type="search"
             size="sm"
             placeholder="Partie du code"
+            maxLength={100}
             value={searchInput}
             onChange={(event) => {
               setSearchInput(event.currentTarget.value);

@@ -22,6 +22,7 @@ import { NotFilled } from "@/components/ui/not-filled";
 import { RegisterCard } from "@/components/ui/register-card";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDay, formatDecimal } from "@/lib/format/fr";
+import { URL_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { pluralCount } from "@/lib/text/plural";
 
@@ -290,6 +291,7 @@ export function IndicesManager() {
           onClear={search ? () => setSearch("") : undefined}
         >
           <FilterSearch
+            maxLength={URL_SEARCH_MAX_LENGTH}
             value={search}
             onChange={setSearch}
             placeholder="Code ou libellé…"

@@ -54,6 +54,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { RegisterCard } from "@/components/ui/register-card";
 import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-urls";
 import type { SupplierOfferValidityState } from "@/lib/catalogue/supplier-offer-validity";
+import { directorySearchParams } from "@/lib/http/search-limits";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { TARIFS_TABS, TARIFS_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { pluralCount } from "@/lib/text/plural";
@@ -132,7 +133,8 @@ export function PricesManager({
   const role = useOptionalUserContext()?.profile?.tenant_role;
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const address = useSearchParams();
+  const searchParams = useMemo(() => directorySearchParams(address), [address]);
   // « Ajouter un tarif » from the Produits row menu lands here with this flag: the form opens on the product
   // at mount, and the flag leaves the address so a reload or « Précédent » does not reopen it.
   const [isFormOpen, setIsFormOpen] = useState(() => searchParams.get(NEW_TARIFF_PARAM) === "1");

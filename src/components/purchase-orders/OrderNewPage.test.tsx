@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -11,7 +11,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const ACTIVE_TENANT_ID = "44444444-4444-4444-8444-444444444444";
 const OTHER_TENANT_ID = "55555555-5555-4555-8555-555555555555";
 
-const { filters, context } = vi.hoisted(() => ({
+const { filters, context, push } = vi.hoisted(() => ({
+  push: vi.fn(),
   /** The filters each picker read sent, by table. */
   filters: {} as Record<string, Array<[string, unknown]>>,
   context: { tenantId: null as string | null, contacts: [] as { name: string; phone?: string }[] },
@@ -19,7 +20,7 @@ const { filters, context } = vi.hoisted(() => ({
 
 vi.mock("@/app/dashboard/orders/templates/actions", () => ({}));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/lib/auth/user-context", () => ({
   useUserContext: () => ({
@@ -75,18 +76,99 @@ import NewOrderForm from "@/app/dashboard/orders/new/NewOrderForm";
 import { readBank } from "@/lib/purchase-orders/templates";
 
 function openPage() {
-  render(
+  return render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
       <NewOrderForm library={readBank({ tenantId: ACTIVE_TENANT_ID, revision: 0, tenantName: "Entreprise test", hydro: false, bank: null })} />
     </SWRConfig>,
   );
 }
 
+async function prepareOrder() {
+  context.tenantId = ACTIVE_TENANT_ID;
+  const { unmount } = openPage();
+  await screen.findByRole("option", { name: "Comptoir Bêta" });
+  fireEvent.change(screen.getByLabelText("Fournisseur"), { target: { value: "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2" } });
+  fireEvent.change(screen.getByLabelText("Rattachement"), { target: { value: "overhead" } });
+  fireEvent.click(screen.getByText("Retrait comptoir"));
+  fireEvent.change(screen.getByLabelText("Désignation, ligne 1"), { target: { value: "Coude cuivre" } });
+  fireEvent.change(screen.getByLabelText("Unité, ligne 1"), { target: { value: "u" } });
+  fireEvent.change(screen.getByLabelText("Prix unitaire HT, ligne 1"), { target: { value: "2" } });
+  const create = screen.getByRole("button", { name: "Créer le bon de commande" });
+  await waitFor(() => expect(create).toBeEnabled());
+  return { create, unmount };
+}
+
 describe("new purchase order", () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
+    push.mockReset();
     context.contacts = [];
     for (const table of Object.keys(filters)) delete filters[table];
+  });
+
+  it("creates once through repeated submits, a delayed receipt and pending navigation", async () => {
+    const { create } = await prepareOrder();
+    const receipt = Promise.withResolvers<{ id: string }>();
+    const post = vi.fn(async () => ({ ok: true, json: () => receipt.promise }));
+    vi.stubGlobal("fetch", post);
+    const form = screen.getByRole("form", { name: "Nouveau bon de commande" });
+    await act(async () => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith("/api/purchase-orders", expect.objectContaining({ method: "POST" }));
+    expect(create).toBeDisabled();
+    fireEvent.click(create);
+    const id = "11111111-1111-4111-8111-111111111111";
+    await act(async () => receipt.resolve({ id }));
+    expect(push).toHaveBeenCalledWith(`/dashboard/orders/${id}`);
+    expect(screen.queryByRole("button", { name: "Créer le bon de commande" })).toBeNull();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not navigate on a late receipt after leaving the form", async () => {
+    const { create, unmount } = await prepareOrder();
+    const receipt = Promise.withResolvers<{ id: string }>();
+    const post = vi.fn(async () => ({ ok: true, json: () => receipt.promise }));
+    vi.stubGlobal("fetch", post);
+    await act(async () => { fireEvent.click(create); });
+    expect(post).toHaveBeenCalledTimes(1);
+    unmount();
+    await act(async () => receipt.resolve({ id: "11111111-1111-4111-8111-111111111111" }));
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("prevents unsent changes while posting and keeps a route to the saved order if navigation stalls", async () => {
+    const { create } = await prepareOrder();
+    const receipt = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", () => receipt.promise);
+    fireEvent.click(create);
+    expect(screen.getByLabelText("Désignation, ligne 1")).toBeDisabled();
+    expect(screen.getByLabelText("Rattachement")).toBeDisabled();
+    const id = "11111111-1111-4111-8111-111111111111";
+    await act(async () => receipt.resolve(Response.json({ id })));
+    expect(screen.queryByRole("button", { name: "Créer le bon de commande" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Ouvrir le bon de commande" })).toHaveAttribute("href", `/dashboard/orders/${id}`);
+  });
+
+  it.each(["network", "receipt", 500, 504] as const)("keeps the draft and warns about possible creation on lost %s", async (failure) => {
+    const { create } = await prepareOrder();
+    const post = vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ error: "Fournisseur inactif." }) });
+    if (failure === "network") post.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    else if (typeof failure === "number") post.mockResolvedValueOnce(Response.json({ error: "Écriture impossible." }, { status: failure }));
+    else post.mockResolvedValueOnce({ ok: true, json: async () => { throw new SyntaxError("Unexpected end of JSON"); } });
+    vi.stubGlobal("fetch", post);
+    await act(async () => { fireEvent.click(create); });
+    expect(screen.getByRole("alert")).toHaveTextContent(/peut-être eu lieu.*vérifiez avant de recommencer/i);
+    expect(screen.getByLabelText("Désignation, ligne 1")).toBeEnabled();
+    expect(screen.getByLabelText("Désignation, ligne 1")).toHaveValue("Coude cuivre");
+    expect(post).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(create); });
+    expect(screen.getByRole("alert")).toHaveTextContent("Fournisseur inactif.");
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("offers the suppliers and sites of the active company only", async () => {

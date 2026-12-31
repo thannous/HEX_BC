@@ -6,6 +6,7 @@ type FilterSearchProps = {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  maxLength?: number;
   isPending?: boolean;
 };
 
@@ -13,6 +14,7 @@ export function FilterSearch({
   value,
   onChange,
   placeholder = "Rechercher…",
+  maxLength,
   isPending = false,
 }: FilterSearchProps) {
   return (
@@ -28,6 +30,7 @@ export function FilterSearch({
         type="search"
         className="table-filter-bar__search-input"
         placeholder={placeholder}
+        maxLength={maxLength}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={placeholder}

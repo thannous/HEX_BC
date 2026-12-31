@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -205,6 +205,44 @@ describe("purchase order editor", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("saves once until the edit receipt arrives and navigation completes", async () => {
+    const user = await openEditor(order());
+    const receipt = Promise.withResolvers<{ success: boolean }>();
+    const put = vi.fn(async () => ({ ok: true, status: 200, json: () => receipt.promise }));
+    vi.stubGlobal("fetch", put);
+    const save = screen.getByRole("button", { name: "Enregistrer" });
+    await user.click(save);
+    expect(save).toBeDisabled();
+    expect(screen.getByLabelText("Quantité, ligne 1")).toBeDisabled();
+    fireEvent.submit(screen.getByRole("form"));
+    await act(async () => receipt.resolve({ success: true }));
+    expect(push).toHaveBeenCalledWith(`/dashboard/orders/${ORDER_ID}`);
+    expect(screen.queryByRole("button", { name: "Enregistrer" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Ouvrir le bon de commande" })).toHaveAttribute("href", `/dashboard/orders/${ORDER_ID}`);
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves edits on a connection loss and respects a conflict in the second tab on retry", async () => {
+    const user = await openEditor(order());
+    const put = vi.fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: "Conflit" }) });
+    vi.stubGlobal("fetch", put);
+    const quantity = screen.getByLabelText("Quantité, ligne 1");
+    fireEvent.change(quantity, { target: { value: "25" } });
+    const save = screen.getByRole("button", { name: "Enregistrer" });
+    await user.click(save);
+    expect(screen.getByRole("alert")).toHaveTextContent(/peut-être eu lieu.*vérifiez avant de recommencer/i);
+    expect(save).toBeEnabled();
+    await user.click(save);
+    expect(screen.getByText("Cette commande a changé depuis votre ouverture.")).toBeVisible();
+    expect(save).toBeDisabled();
+    expect(save).not.toHaveAttribute("aria-busy");
+    expect(quantity).toHaveValue("25");
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("keeps a request line as quoted, adds a port and a remise, and saves without a site (1, 2, 3, 4)", async () => {

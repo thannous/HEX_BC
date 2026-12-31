@@ -5,6 +5,11 @@ export const CONNECTION_LOST_MESSAGE = "Connexion interrompue. Réessayez.";
 /** The same, for a creation that no key protects: it may have been saved, and doing it again would double it. */
 export const OUTCOME_UNKNOWN_MESSAGE = "Connexion interrompue. L'enregistrement a peut-être eu lieu : vérifiez avant de recommencer.";
 
+/** A server or gateway can fail after a write has committed, before the receipt reaches the browser. */
+export function isUncertainWriteStatus(status: number): boolean {
+  return status === 408 || status >= 500;
+}
+
 // The words each browser (and Node) gives to a fetch that failed: Chrome, Safari, Firefox, undici, a cut stream.
 const CONNECTION_FAILURE =
   /failed to fetch|load failed|networkerror|network error|network request failed|network connection was lost|appears to be offline|fetch failed/i;

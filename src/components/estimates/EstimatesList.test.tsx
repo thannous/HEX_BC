@@ -1,17 +1,55 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, expect, it, vi } from "vitest";
 
 import EstimatesPage from "@/app/dashboard/estimates/list/page";
 import type { EstimateListItem } from "@/lib/estimates/version-list-client";
 
+const replace = vi.hoisted(() => vi.fn());
+const navigation = vi.hoisted(() => ({ search: "" }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace }),
   usePathname: () => "/dashboard/estimates/list",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(navigation.search),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  navigation.search = "";
+  replace.mockClear();
+});
+
+it("bounds an oversized search from a saved address without splitting a character", () => {
+  const term = "Tube-".repeat(99) + "Inox";
+  navigation.search = new URLSearchParams({ q: term + "📌" }).toString();
+  render(
+    <SWRConfig value={{ provider: () => new Map(), revalidateOnMount: false, fallback: { "estimate-list": [] } }}>
+      <EstimatesPage />
+    </SWRConfig>,
+  );
+  expect(screen.getByRole("searchbox")).toHaveValue(term);
+  expect(replace).toHaveBeenLastCalledWith(`/dashboard/estimates/list?q=${term}`, { scroll: false });
+});
+
+it("keeps a book pasted into the filter out of the address and accepts another search", async () => {
+  const user = userEvent.setup();
+  render(
+    <SWRConfig value={{ provider: () => new Map(), revalidateOnMount: false, fallback: { "estimate-list": [] } }}>
+      <EstimatesPage />
+    </SWRConfig>,
+  );
+  const field = screen.getByRole<HTMLInputElement>("searchbox", { name: "Affaire ou client…" });
+  await user.click(field);
+  const book = "Le chantier était désert. ".repeat(5_000);
+  await user.paste(book);
+  expect(field.value.length).toBe(500);
+  expect(field.value).toBe(book.slice(0, 500));
+  expect(replace).toHaveBeenLastCalledWith(`/dashboard/estimates/list?${new URLSearchParams({ q: field.value })}`, { scroll: false });
+  await user.clear(field);
+  await user.paste("École & gymnase");
+  expect(replace).toHaveBeenLastCalledWith("/dashboard/estimates/list?q=%C3%89cole+%26+gymnase", { scroll: false });
+});
 
 it("shows a title only when it adds information in the table and on mobile", () => {
   const estimate: EstimateListItem = {
