@@ -3,8 +3,7 @@ import { MAIL_LIMIT, MAIL_TOO_LARGE } from "@/lib/email/message";
 
 import {
   AFFAIRE_INTAKE_BUCKET,
-  isIntakeEmail,
-  inferAffaireIntakeMimeType,
+  intakeContentType,
 } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { readLinkedDriveDocument } from "@/lib/affaires/google-drive/content";
@@ -53,16 +52,10 @@ export async function readAffaireDocumentSource(
     throw notFound("Ce document n'est plus disponible dans l'affaire.");
   if (data.size_bytes <= 0 || data.size_bytes > MAX_BYTES)
     throw badRequest("La taille du document ne permet pas son ouverture.");
-  const storedType = data.mime_type?.split(";")[0].trim().toLowerCase();
-  // A piece stored without a type is known by its name, as the assistant's
-  // reader knows it: a PDF it cites must open at the cited page.
-  const email = isIntakeEmail(data.file_name, storedType);
+  // The assistant's reader uses the same rule: a PDF it cites must open at the cited page.
+  const mimeType = intakeContentType(data.file_name, data.mime_type);
+  const email = mimeType === "message/rfc822";
   if (email && !download && data.size_bytes > MAIL_LIMIT) throw badRequest(MAIL_TOO_LARGE);
-  const mimeType = email ? "message/rfc822" :
-    storedType && storedType !== "application/octet-stream"
-      ? storedType
-      : (inferAffaireIntakeMimeType(data.file_name) ??
-        "application/octet-stream");
   if (!download && !INLINE_TYPES.has(mimeType))
     throw badRequest(
       "L'aperçu de ce format n'est pas disponible. Téléchargez le document pour l'ouvrir.",

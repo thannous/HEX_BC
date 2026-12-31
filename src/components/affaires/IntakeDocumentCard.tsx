@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import type {
@@ -138,42 +138,34 @@ export function IntakeDocumentCard({
   const isPriorityEligible = isAffaireIntakePrimaryEligibleKind(doc.detectedCategory);
   const documentPriority = doc.documentPriority ?? "secondary";
 
-  const handleReclassify = useCallback(() => {
+  function submit(request: () => Promise<unknown>, failure: string, done?: () => void) {
+    setError(null);
+    startTransition(async () => {
+      try {
+        accepted(await request());
+        done?.();
+        onReclassified();
+      } catch (cause) {
+        setError(userErrorMessage(cause, failure));
+      }
+    });
+  }
+
+  const reclassify = (category: DossierCategory) =>
+    reclassifyAffaireDocument({ projectId, documentId: doc.documentId, ...classificationChoice(category, doc) });
+
+  function handleReclassify() {
     if (selectedCategory === savedCategory(doc)) {
       setIsEditing(false);
       return;
     }
+    submit(() => reclassify(selectedCategory), "Erreur lors de la reclassification.", () => setIsEditing(false));
+  }
 
-    setError(null);
-    startTransition(async () => {
-      try {
-        accepted(await reclassifyAffaireDocument({
-          projectId,
-          documentId: doc.documentId,
-          ...classificationChoice(selectedCategory, doc),
-        }));
-        setIsEditing(false);
-        onReclassified();
-      } catch (err) {
-        setError(userErrorMessage(err, "Erreur lors de la reclassification."));
-      }
-    });
-  }, [selectedCategory, doc, projectId, onReclassified]);
-
-  const handleSetPrimary = useCallback(() => {
-    setError(null);
-    startTransition(async () => {
-      try {
-        accepted(await setAffaireDocumentAsPrimary({
-          projectId,
-          documentId: doc.documentId,
-        }));
-        onReclassified();
-      } catch (err) {
-        setError(userErrorMessage(err, "Erreur lors du changement de document principal."));
-      }
-    });
-  }, [doc.documentId, onReclassified, projectId]);
+  function handleSetPrimary() {
+    submit(() => setAffaireDocumentAsPrimary({ projectId, documentId: doc.documentId }),
+      "Erreur lors du changement de document principal.");
+  }
 
   const meta = doc.extractedMetadata;
   const origin = meta.planOrigin;
@@ -183,14 +175,7 @@ export function IntakeDocumentCard({
   const proposed = proposal && proposedCategory(proposal.category, proposal.nature);
   const applyProposal = () => {
     if (!proposed || !canManage || !canClassify || isPending || proposed === savedCategory(doc)) return;
-    setError(null);
-    startTransition(async () => {
-      try {
-        accepted(await reclassifyAffaireDocument({ projectId, documentId: doc.documentId, ...classificationChoice(proposed, doc) }));
-        setSelectedCategory(proposed);
-        onReclassified();
-      } catch (cause) { setError(userErrorMessage(cause, "Impossible d'appliquer cette catégorie.")); }
-    });
+    submit(() => reclassify(proposed), "Impossible d'appliquer cette catégorie.", () => setSelectedCategory(proposed));
   };
   const hasMetadata = meta.documentNature || meta.projectName || meta.clientName || meta.deadlineAt || meta.detectedLots.length > 0 || meta.detectedVariants.length > 0;
 

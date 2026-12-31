@@ -22,6 +22,7 @@ import {
   type TransferRow,
 } from "@/lib/affaires/revision-transfer";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import { sha256Hex } from "@/lib/browser-digest";
 import { downloadBlob } from "@/lib/browser-download";
 import type { Affine } from "@/lib/cad/geometry";
 import { mapShape, measuredShape, usablePageFrame } from "@/lib/takeoff/measurement-shapes";
@@ -519,9 +520,7 @@ export function RevisionMeasureTransfer({
         const response = await fetch(context.currentUrl, { cache: "no-store" });
         if (!response.ok) throw new Error("Impossible de relire le nouvel indice.");
         const bytes = await response.arrayBuffer();
-        const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (v) =>
-          v.toString(16).padStart(2, "0"),
-        ).join("");
+        const hash = await sha256Hex(bytes);
         if (hash !== record.target.sha256) throw new Error("Le document a changé depuis la comparaison.");
         const { makeRevisionTransferPdf } = await import("@/lib/affaires/revision-transfer-pdf");
         const pdf = await makeRevisionTransferPdf(new Uint8Array(bytes), record);

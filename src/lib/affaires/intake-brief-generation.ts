@@ -1,6 +1,6 @@
 import { storedReading } from "./document-reading";
 import { groupMailFindings, mailRules } from "./intake-mail";
-import { BRIEF_POINT_MAX_LENGTH } from "./brief-limits";
+import { BRIEF_POINT_MAX_LENGTH, CONTEXT_REMINDERS, reviewReminder } from "./brief-limits";
 import { reconcileBriefQuestions } from "./brief-questions";
 import { buildDecisionReview, effectSchema, type BriefDecision } from "./brief-decisions";
 import { briefLotKeyFor, briefLotLabels, mergeBriefLots } from "./brief-lots";
@@ -12,6 +12,7 @@ import { callStructuredAi } from "@/lib/ai/structured-ai";
 import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import * as durableIntake from "@/lib/workflows/affaire-intake-lifecycle";
 import {
+  annexUse,
   isAffaireIntakeCadDocument,
   powerPointFormat,
   affaireIntakeBriefDraftSchema,
@@ -82,7 +83,7 @@ type AffaireBriefGenerationDocument = Pick<
 >;
 
 function documentUse(document: AffaireBriefGenerationDocument) {
-  return document.document_kind === "annexes" ? document.extracted_metadata.documentUse : undefined;
+  return annexUse(document.document_kind, document.extracted_metadata.documentUse);
 }
 
 // Failed retries preserve old metadata for manual review only.
@@ -96,6 +97,8 @@ function readable(document: AffaireBriefGenerationDocument) {
   return state === "completed" || state === "partial";
 }
 
+const REQUEST_HEADING = "Demande client à vérifier";
+
 // No fresh read at brief time. Only quote evidence already extracted on this
 // piece, never the filename, an attached file or a price from a reference.
 function requestChecks(document: AffaireBriefGenerationDocument) {
@@ -107,19 +110,23 @@ function requestChecks(document: AffaireBriefGenerationDocument) {
       slide.observations.map(text => `Diapositive ${slide.number} : ${text}`)),
     ...(!documentUse(document) ? facts.detectedVariants.map(text => `Variante : ${text}`) : []),
   ];
-  const checks: AffaireBriefEntry[] = [];
-  const heading = "Demande client à vérifier";
+  return quotedPoints(REQUEST_HEADING, lines, document.id, 3);
+}
+
+/** At most `limit` points citing one piece, each filled with whole lines up to the length of a point. */
+function quotedPoints(heading: string, lines: string[], documentId: string, limit: number) {
+  const points: AffaireBriefEntry[] = [];
   let text = heading;
   for (const line of lines) {
     if (text.length + 1 + line.length > BRIEF_POINT_MAX_LENGTH) {
-      checks.push(createBriefEntry(text, [document.id]));
-      if (checks.length === 3) return checks;
+      points.push(createBriefEntry(text, [documentId]));
+      if (points.length === limit) return points;
       text = heading;
     }
     text += "\n" + line;
   }
-  if (text !== heading) checks.push(createBriefEntry(text, [document.id]));
-  return checks;
+  if (text !== heading) points.push(createBriefEntry(text, [documentId]));
+  return points;
 }
 
 function pickPrimaryMetadataValue(
@@ -257,7 +264,7 @@ function buildFallbackAffaireBrief(input: {
   if (reviewDocuments.length > 0) {
     vigilanceEntries.push(
       createBriefEntry(
-        `${reviewDocuments.length} pièce(s) doivent encore être confirmées ou reclassées avant le cadrage final.`,
+        reviewReminder(reviewDocuments.length),
         reviewDocuments.map((document) => document.id).slice(0, 6)
       )
     );
@@ -795,7 +802,7 @@ export async function generateAffaireBriefDraft(input: {
       vigilancePoints: generated.vigilancePoints.flatMap(row => {
         if (independent(row)) return [row];
         if (requestUnavailable || request.extracted_metadata.mailFindings) return [];
-        const text = "Demande client à vérifier : " + row.text;
+        const text = REQUEST_HEADING + " : " + row.text;
         return text.length <= BRIEF_POINT_MAX_LENGTH ? [{ ...row, text }] : [];
       }),
     };
@@ -805,7 +812,7 @@ export async function generateAffaireBriefDraft(input: {
     fallback,
     documents: input.documents,
   });
-  if (request && !generation.vigilancePoints.some(row => row.sourceDocumentIds.includes(request.id) && row.text.startsWith("Demande client à vérifier"))) {
+  if (request && !generation.vigilancePoints.some(row => row.sourceDocumentIds.includes(request.id) && row.text.startsWith(REQUEST_HEADING))) {
     generation.vigilancePoints.unshift(...checks);
     generation.vigilancePoints.length = Math.min(12, generation.vigilancePoints.length);
   }
@@ -815,12 +822,7 @@ export async function generateAffaireBriefDraft(input: {
     const findings = document.extracted_metadata.mailFindings;
     if (!findings?.length || generation.vigilancePoints.length >= 12 ||
       generated?.vigilancePoints.some(row => row.sourceDocumentIds.includes(document.id))) continue;
-    let summary = "Courriel à vérifier";
-    for (const line of groupMailFindings(findings)) {
-      if (summary.length + 1 + line.length > BRIEF_POINT_MAX_LENGTH) break;
-      summary += "\n" + line;
-    }
-    generation.vigilancePoints.push(createBriefEntry(summary, [document.id]));
+    generation.vigilancePoints.push(...quotedPoints("Courriel à vérifier", groupMailFindings(findings), document.id, 1));
   }
   // Keep the source one click away even in the rules-only brief. Group identical
   // checks and do not displace a finding from a current document.
@@ -828,8 +830,7 @@ export async function generateAffaireBriefDraft(input: {
     const ids = input.documents.filter(doc => documentUse(doc) === use &&
       !generation.vigilancePoints.some(row => row.sourceDocumentIds.includes(doc.id))).map(doc => doc.id);
     if (ids.length && generation.vigilancePoints.length < 12) generation.vigilancePoints.push(createBriefEntry(
-      use === "planning" ? "Vérifier les dates, les zones et les chevauchements de travaux."
-        : "Vérifier les accès, les moyens de levage et les contraintes de pose.",
+      CONTEXT_REMINDERS[use],
       ids.slice(0, 6)
     ));
   }
@@ -838,7 +839,7 @@ export async function generateAffaireBriefDraft(input: {
   function questions(block: "assumptions" | "vigilancePoints") {
     return generation[block].map((row) => {
       const proposed = generated?.[block].find(proposal => proposal.text === row.text);
-      const sameAs = proposed && proposed.text === row.text && "sameAs" in proposed ? proposed.sameAs : null;
+      const sameAs = proposed && "sameAs" in proposed ? proposed.sameAs : null;
       return { ...row, sameAs: typeof sameAs === "string" ? sameAs : null };
     });
   }

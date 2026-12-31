@@ -243,6 +243,10 @@ export const intakeCoverCategory = (hint: IntakeCoverHint) => hint === "nomencla
 // These are dossier roles attached to an annex, never a new DPGF or an accepted quote.
 export const documentUseSchema = z.enum(["planning", "methodology", "reference_estimate"]);
 export type DocumentUse = z.infer<typeof documentUseSchema>;
+/** The role of a contextual annex, which stays outside the scope and the quantities. Undefined for any other piece. */
+export function annexUse(kind: string, use: unknown): DocumentUse | undefined {
+  return kind === "annexes" ? documentUseSchema.safeParse(use).data : undefined;
+}
 
 export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchema.extend({
   dce: z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), index: z.number().int().nonnegative() }).optional(),
@@ -754,6 +758,14 @@ export function isIntakeEmail(fileName: string, mimeType?: string | null) {
 export function intakeReadingMimeType(document: { file_name: string; mime_type: string | null }) {
   return isIntakeEmail(document.file_name, document.mime_type) ? "message/rfc822"
     : document.mime_type ?? inferAffaireIntakeMimeType(document.file_name) ?? "application/octet-stream";
+}
+
+/** The format a stored piece opens as. A piece stored without a type, or with a generic one, is known by its name. */
+export function intakeContentType(fileName: string, mimeType: string | null) {
+  if (isIntakeEmail(fileName, mimeType)) return "message/rfc822";
+  const stored = mimeType?.split(";")[0].trim().toLowerCase();
+  return stored && stored !== "application/octet-stream" ? stored
+    : inferAffaireIntakeMimeType(fileName) ?? "application/octet-stream";
 }
 
 export function getHeuristicAffaireDocumentClassification(input: {

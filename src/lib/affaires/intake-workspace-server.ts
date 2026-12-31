@@ -1,6 +1,6 @@
 import { inScope, policyOf } from "@/lib/auth/role-policy";
 import { BRIEF_RETRY_COLUMNS, localBriefRetry } from "./intake-brief-retry";
-import { INTAKE_AI_BUDGET_STOP, INTAKE_AI_LEGACY_BUDGET_STOP, INTAKE_AI_COST_ABOVE_HOLD } from "@/lib/affaires/intake-ai-settings";
+import { isIntakeBudgetStop } from "@/lib/affaires/intake-ai-settings";
 import { readLaunchConnection } from "@/lib/affaires/intake-payer-server";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
@@ -157,6 +157,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
 
   const requestPromise = startConcurrentRead(Promise.resolve(createServiceRoleClient()
     .rpc("read_intake_request_document", { p_project_id: project.id })));
+  const activePromise = startConcurrentRead(intakeCurrentBriefActive(context.supabase));
   const canManageDocuments = canAccessAffaire(context, project.user_id, "write");
   const analysisAvailabilityPromise = canManageDocuments
     ? startConcurrentRead(getIntakeAnalysisAvailability(context))
@@ -203,7 +204,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     supabase: context.supabase, project, documents,
   }));
   const brief = await briefPromise;
-  const active = await intakeCurrentBriefActive(context.supabase);
+  const active = await activePromise;
   const retryCandidates = active ? documents.filter(doc => !doc.deletion_token && !doc.analysis_launch_id &&
     doc.upload_status === "uploaded" && ["queued", "processing"].includes(doc.classification_status) &&
     doc.classification_source !== "manual" && !doc.manually_overridden_at) : [];
@@ -280,8 +281,9 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     : null;
   const briefNotes = briefNotesReceiptSchema.safeParse(brief?.brief.generation_metadata.pricing_notes_receipt).data;
   const stopped = publicationDebt.data[0];
-  const connectionUnavailable = stopped?.last_error === "ai_connection_unavailable" ||
-    (stopped?.last_error === "connection_unavailable" && (active || Boolean(await readLaunchConnection(stopped.id))));
+  const stopReason = stopped?.last_error;
+  const connectionUnavailable = stopReason === "ai_connection_unavailable" ||
+    (stopReason === "connection_unavailable" && (active || Boolean(await readLaunchConnection(stopped.id))));
   return {
     projectId: project.id,
     uploadId: upload.id,
@@ -289,8 +291,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     launchRunning: pendingUploads.launchRunning,
     ...(briefRetry && { briefRetry: { id: briefRetry.id, due: briefRetry.due, exhausted: briefRetry.exhausted, reason: briefRetry.reason } }),
     ...(connectionUnavailable ? { launchConnectionUnavailable: true } : {}),
-    ...(stopped?.last_error === INTAKE_AI_BUDGET_STOP || stopped?.last_error === INTAKE_AI_LEGACY_BUDGET_STOP || stopped?.last_error === INTAKE_AI_COST_ABOVE_HOLD
-      ? { launchBudgetNotice: stopped.last_error } : {}),
+    ...(isIntakeBudgetStop(stopReason) ? { launchBudgetNotice: stopReason } : {}),
     ...(briefNotes && { briefNotes }),
     ...(brief && (briefState === "required" || !documentsValidated) ? { briefOutdated: true } : {}),
     // Historical uploads keep polling, but the reservation only excludes another explicit launch.

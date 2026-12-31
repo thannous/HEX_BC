@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAttachmentUrl } from "@/components/purchase-orders/useDevisEmail";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
+import { sha256Hex } from "@/lib/browser-digest";
+import { downloadBlob } from "@/lib/browser-download";
 import { attachmentBlob, type EmailAttachment } from "@/lib/email/message";
 import { formatFileSize } from "@/lib/file-validation";
 import { IntakePdfPreview } from "./IntakePdfPreview";
@@ -20,9 +22,7 @@ function Attachment({ file, documents, projectId }: { file: EmailAttachment; doc
   useEffect(() => {
     if (!file.content || !crypto.subtle) return;
     let active = true;
-    void crypto.subtle.digest("SHA-256", new Uint8Array(file.content)).then(bytes => {
-      if (active) setHash(Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, "0")).join(""));
-    }).catch(() => undefined);
+    void sha256Hex(file.content).then(value => { if (active) setHash(value); }).catch(() => undefined);
     return () => { active = false; };
   }, [file]);
   const match = hash && documents.find(item => item.contentSha256 === hash);
@@ -31,13 +31,7 @@ function Attachment({ file, documents, projectId }: { file: EmailAttachment; doc
   const kind = previewType(file);
   const preview = useAttachmentUrl(open && kind !== "text" ? file : null);
   function download() {
-    if (!file.content) return;
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(attachmentBlob(file.content, "application/octet-stream"));
-    link.href = url;
-    link.download = file.filename;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (file.content) downloadBlob(attachmentBlob(file.content, "application/octet-stream"), file.filename);
   }
   return (
     <li className="space-y-2 border-t border-border py-4">

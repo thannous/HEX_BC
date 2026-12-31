@@ -1,4 +1,5 @@
 import { crc32, exportEntryName, inflateZipEntry } from "../cad/zip";
+import { sha256Hex } from "../browser-digest";
 import { DCE_BYTES, DCE_FILES, dcePath, MAX_BATCH_BYTES, MAX_PARTS_PER_REQUEST, PART_BYTES, type DceFile } from "./dce";
 
 type ZipRange = { archive: File; offset: number; packed: number; stored: boolean };
@@ -205,11 +206,6 @@ export async function zipGroup(sources: Source[], start: number, skip?: (index: 
   });
 }
 
-async function partHash(part: Uint8Array<ArrayBuffer>) {
-  const digest = await crypto.subtle.digest("SHA-256", part);
-  return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("");
-}
-
 export async function inventory(sources: Source[], report: (bytes: number) => void): Promise<DceFile[]> {
   if (!sources.length || sources.length > DCE_FILES) throw new Error("Choisissez entre 1 et 4 000 fichiers.");
   if (sources.reduce((sum, s) => sum + s.size, 0) > DCE_BYTES)
@@ -235,10 +231,10 @@ export async function inventory(sources: Source[], report: (bytes: number) => vo
       size += s.size;
     }
     if (zipped.length || group.length > 1) {
-      const outcomes = await Promise.allSettled(zipped.length ? zipped.map(partHash) : group.map(async (file) => {
+      const outcomes = await Promise.allSettled(zipped.length ? zipped.map(sha256Hex) : group.map(async (file) => {
         const data = await file.arrayBuffer();
         if (data.byteLength !== file.size) throw new Error("Contenu incomplet ou modifié. Vérifiez le dossier.");
-        return partHash(new Uint8Array(data));
+        return sha256Hex(new Uint8Array(data));
       }));
       for (const outcome of outcomes) {
         if (outcome.status === "rejected") throw outcome.reason;
@@ -253,7 +249,7 @@ export async function inventory(sources: Source[], report: (bytes: number) => vo
     const s = sources[i++];
     const parts: string[] = [];
     for await (const part of split(s)) {
-      parts.push(await partHash(part));
+      parts.push(await sha256Hex(part));
       bytes += part.length;
       report(bytes);
     }

@@ -4,6 +4,7 @@
 // with its elements and its mesh. The name says which
 // reader to try and the content must agree: a file is never read as what it is not.
 
+import { sha256Hex } from "../browser-digest";
 import { CadReadError, readDxf, type CadLimits } from "./dxf";
 import { readFcstd, type FcstdLimits } from "./fcstd";
 import { readIfc, type IfcModel } from "./ifc";
@@ -18,12 +19,6 @@ export type CadOriginal =
   | { kind: "drawing"; drawing: CadDrawing; source?: CadSummary }
   | { kind: "summary"; summary: CadSummary }
   | { kind: "ifc"; model: IfcModel; identity?: IfcIdentity };
-
-async function digest(bytes: Uint8Array) {
-  const view = bytes.buffer instanceof ArrayBuffer ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", view));
-  return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
-}
 
 export function cadOriginalFormat(fileName: string): CadOriginalFormat | null {
   const extension = /\.([a-z]{3,5})$/i.exec(fileName.trim())?.[1].toLowerCase();
@@ -45,7 +40,7 @@ export async function readCadOriginal(fileName: string, bytes: Uint8Array, optio
     if (options.ifcPreviewLimit) return { kind: "ifc", model };
     // Never replay a mask by position after a change of bytes or of network ordering.
     const catalogue = JSON.stringify([1, model.networks?.items]);
-    const identity = { sha256: await digest(bytes), catalogue: await digest(new TextEncoder().encode(catalogue)) };
+    const identity = { sha256: await sha256Hex(bytes), catalogue: await sha256Hex(new TextEncoder().encode(catalogue)) };
     return { kind: "ifc", model, identity };
   }
   if (format === "fcstd") {

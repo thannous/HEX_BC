@@ -1,4 +1,5 @@
 import type { AffaireIntakeBriefDraft, AffaireIntakeBriefSource } from "./intake";
+import { isInventoryReminder } from "./brief-limits";
 import { briefLotKeyFor, briefLotLabels } from "./brief-lots";
 import { isDocumentUse, savedCategory, type DossierDocument } from "./document-triage";
 import { drawingPurpose, type DrawingKind } from "../takeoff/drawing-view";
@@ -62,9 +63,7 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
       : source.blockKey === "assumptions" ? draft.assumptions[source.entryIndex]
       : source.blockKey === "vigilance_points" ? draft.vigilancePoints[source.entryIndex] : null;
     // The rules also link inventory reminders to planning and methodology files.
-    if (!text || text === "Vérifier les dates, les zones et les chevauchements de travaux." ||
-      text === "Vérifier les accès, les moyens de levage et les contraintes de pose." ||
-      text.endsWith("doivent encore être confirmées ou reclassées avant le cadrage final.")) continue;
+    if (!text || isInventoryReminder(text)) continue;
     findings.set(source.sourceDocumentId, source);
   }
   const inventory = draft.sources.filter(source => source.blockKey === "received_pieces")

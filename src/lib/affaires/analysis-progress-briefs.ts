@@ -3,7 +3,7 @@ import "server-only";
 import type { AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
 import type { analysisProgressPages, PageRequest } from "@/lib/affaires/analysis-progress-pages";
 import { BRIEF_PROGRESS_ID } from "@/lib/affaires/analysis-progress-path";
-import { INTAKE_AI_BUDGET_STOP, INTAKE_AI_COST_ABOVE_HOLD, INTAKE_AI_LEGACY_BUDGET_STOP } from "@/lib/affaires/intake-ai-settings";
+import { isIntakeBudgetStop } from "@/lib/affaires/intake-ai-settings";
 import type { ServerSupabaseClient } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 
@@ -95,10 +95,8 @@ export function briefProgressPages(pages: ReturnType<typeof analysisProgressPage
 
 // The raw worker error can contain provider diagnostics or document content.
 function interruptionReason(error: string | null | undefined) {
+  if (isIntakeBudgetStop(error)) return "Le budget disponible ne permet pas de poursuivre.";
   switch (error) {
-    case INTAKE_AI_COST_ABOVE_HOLD:
-    case INTAKE_AI_LEGACY_BUDGET_STOP:
-    case INTAKE_AI_BUDGET_STOP: return "Le budget disponible ne permet pas de poursuivre.";
     case "ai_connection_unavailable":
     case "connection_unavailable": return "La connexion à l’IA est indisponible.";
     case "payer_access_lost": return "L’auteur de la demande n’a plus accès en écriture au dossier.";
@@ -113,8 +111,8 @@ export function briefProgressLine(row: BriefRow, now: number, completionKey: (..
   const reading = status === "launch_processing" && Date.parse(row.processing_lease_expires_at ?? "") > now;
   const state = reading ? "reading" : end ? "finished" : "waiting";
   const failed = status === "failed";
-  if (state === "finished" && (!end || (!failed &&
-    (project.draft?.upload_id !== row.id || project.draft.status !== "a_confirmer")))) return null;
+  if (state === "finished" && !failed &&
+    (project.draft?.upload_id !== row.id || project.draft.status !== "a_confirmer")) return null;
   return {
     id: BRIEF_PROGRESS_ID, kind: "dossier", state,
     status: state === "waiting" ? "Brief en attente de traitement" : state === "reading" ? "Synthèse du brief en cours"
