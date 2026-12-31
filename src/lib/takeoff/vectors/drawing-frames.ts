@@ -1,6 +1,6 @@
 import { isMarked, isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isDarkColor as isDark } from "@/lib/takeoff/vectors/colors";
-import { boxContains, returnsToStart, segmentEntersBox, segmentLength, textCentre, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { boxContains, leavesBox, returnsToStart, segmentEntersBox, segmentLength, textCentre, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { LEGEND_SAMPLE_MAX_HEIGHTS } from "@/lib/takeoff/vectors/legend";
 import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
@@ -51,13 +51,6 @@ export function drawingFrames(model: PageModel, classes: readonly GroupClass[], 
 /** A pipe that goes this far on both sides of a frame's edge leaves it. */
 const LEAVES_PT = 5;
 
-/** Whether a stroke runs from the inside of a frame to its outside. */
-function leavesFrame({ x0, y0, x1, y1 }: Segment, frame: Box) {
-  const inner = { x0: frame.x0 + LEAVES_PT, y0: frame.y0 + LEAVES_PT, x1: frame.x1 - LEAVES_PT, y1: frame.y1 - LEAVES_PT };
-  const [a, b] = [{ x: x0, y: y0 }, { x: x1, y: y1 }];
-  return (boxContains(inner, a) && !boxContains(frame, b, LEAVES_PT)) || (boxContains(inner, b) && !boxContains(frame, a, LEAVES_PT));
-}
-
 /**
  * Diagram frames: dark closed rectangles holding network strokes and almost no background. The outline of a building, whose
  * drains leave it, is none.
@@ -76,7 +69,7 @@ export function findDiagramFrames(model: PageModel, classes: readonly GroupClass
     const mid = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
     const length = segmentLength(segment);
     frames.forEach((frame, index) => {
-      if (isNetwork && leavesFrame(segment, frame)) left[index] = true;
+      if (isNetwork && leavesBox(segment, frame, LEAVES_PT)) left[index] = true;
       // Strictly inside: the frame's own edges (black is grey) are not the background it holds.
       if (!boxContains({ x0: frame.x0 + 1, y0: frame.y0 + 1, x1: frame.x1 - 1, y1: frame.y1 - 1 }, mid)) return;
       if (isNetwork) network[index] += length;

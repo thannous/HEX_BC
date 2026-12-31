@@ -163,7 +163,7 @@ export function prepareVectorPage(extraction: VectorPageExtraction, given: ReadO
   const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000, named });
   const options: ReadOptions = { ...given, correspondences: correspondences && answersByGroup(model, correspondences), decisions: classified && answersByGroup(model, classified), card: card && answersByGroup(model, card) };
   const index = pageStrokes(model);
-  const context = pageContext(model, options, index), page = classifyPage(context, options);
+  const context = pageContext(model, options, index), page = classifyPage(context, options, index);
   // Count both local passes before rounding, leaving the classifier's wait out.
   const { reading, elapsedMs, spoken } = measurePage(page, options, index, clock, startedAt);
   return {
@@ -176,7 +176,7 @@ export function prepareVectorPage(extraction: VectorPageExtraction, given: ReadO
      */
     withoutMember: (decisions: ReadonlyMap<string, DecisionsAnswer> | undefined = options.decisions) => {
       const kept: ReadOptions = options.correspondenceSource === "user" ? { decisions } : { ...options, decisions };
-      const drawn = kept.correspondences === options.correspondences ? page : classifyPage(context, kept);
+      const drawn = kept.correspondences === options.correspondences ? page : classifyPage(context, kept, pageStrokes(model));
       return { model: withoutOmittedViews(model, options.sheet),
         reading: { mode: page.mode, legend: page.legend, groups: groupReadings(model, answeredClasses(drawn, kept)) } };
     },
@@ -192,7 +192,7 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
   const context = pageContext(model, { calibration }, index);
   const read = (correspondences: ReadonlyMap<string, VectorClass>) => {
     const options: ReadOptions = correspondences.size ? { correspondences, correspondenceSource: "user" } : {};
-    const { groups, networks } = measureDrawing(classifyPage(context, options), options, index);
+    const { groups, networks } = measureDrawing(classifyPage(context, options, index), options, index);
     return { groups, networks };
   };
   return { before: read(answersByGroup(model, before)), after: read(answersByGroup(model, after)) };
@@ -200,8 +200,9 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
 
 /** The risers of a page whose labels prove that its pipes are drawn at their true width (tubes/risers.ts); none elsewhere. */
 export function readPageRisers(model: PageModel): Riser[] {
-  const { labels, classes, legend, pageScale: { denominator } } = classifyPage(pageContext(model, {}, pageStrokes(model)), {});
-  const tubes = denominator && readTubes({ model, labels, classes, denominator, excluded: legend.boxes });
+  const allStrokes = pageStrokes(model);
+  const { labels, classes, legend, pageScale: { denominator } } = classifyPage(pageContext(model, {}, allStrokes), {}, allStrokes);
+  const tubes = denominator && readTubes({ model, allStrokes, labels, classes, denominator, excluded: legend.boxes });
   return tubes && proveScale(tubes.labels, denominator, tubes.strokes) ? readRisers(tubes, denominator, legend.boxes) : [];
 }
 
@@ -216,20 +217,20 @@ function pageContext(model: PageModel, options: ReadOptions, index: () => Segmen
   const mergedLines = mode === "raster" ? undefined : mergeTextLines(extraction.texts);
   const labels = !mergedLines ? [] : namePageCodes(readMergedLabelBlocks(mergedLines, { air: true, writings: true })
     .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre))), mergedLines);
-  const scale = options.sheet || !labels.length ? pageScale : scaleProvenByPipes(pageScale, (printed) => provePageScale(model, labels, printed));
+  const scale = options.sheet || !labels.length ? pageScale : scaleProvenByPipes(pageScale, (printed) => provePageScale(model, labels, printed, index));
   return { model, mode, pageScale: scale, legend, labels, mergedLines } as const;
 }
 
-function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOptions) {
+function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOptions, index: () => SegmentGrid) {
   const { model, mode, legend } = context;
   let { labels } = context;
   let classes: GroupClass[] = classifyByKeywords(model, legend);
   let tintHeldLabels: LabelBlock[] = [];
   if (mode === "colours" || labels.some((block) => block.label.unlistedFluid)) {
-    ({ classes, labels, tintHeldLabels } = classifyByLabels(model, classes, labels, options.correspondences));
+    ({ classes, labels, tintHeldLabels } = classifyByLabels(model, classes, labels, options.correspondences, index));
   } else if (classes.some(isMarked)) {
     // The size printed on a pipe its layer sets aside is not its neighbour's. The layers keep their classes.
-    ({ labels } = classifyByLabels(model, classes, labels, options.correspondences));
+    ({ labels } = classifyByLabels(model, classes, labels, options.correspondences, index));
   }
   return { ...context, labels, tintHeldLabels, classes };
 }

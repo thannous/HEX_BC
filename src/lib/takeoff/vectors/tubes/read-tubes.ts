@@ -3,7 +3,7 @@ import { boxContains, distance, distanceToSegment, MM_PER_POINT, SegmentIndex, t
 import { isMarked, isMeasuredNetwork, isModelSource, isNetworkClass, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { inkOf } from "@/lib/takeoff/vectors/label-pens";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import type { PageModel, PageStrokes } from "@/lib/takeoff/vectors/page-model";
 import { axisPoint, pairOf, RailIndex, railsOf, strokesAlong, strokesBetween, type Interval, type Pen, type Rail, type RailPair, type Strokes } from "@/lib/takeoff/vectors/tubes/rails";
 import { sizesDrawn, type DrawnWidth } from "@/lib/takeoff/vectors/tubes/drawn-sizes";
 import { chooseSizeSystems, fluidOf, GAP_MAX_PT, GAP_MIN_PT, isHalfTube, matchingPairs, OVERLAP_MIN_PT, readPipeDrawing, readPrintedNames, roundingOf, widthTolerance, type LabelledPair, type PrintedName, type SizedLabel } from "@/lib/takeoff/vectors/tubes/tube-labels";
@@ -693,6 +693,7 @@ function bridgeTubes(tubes: readonly Tube[], inkOf: (tube: Tube) => SegmentGrid,
 
 export function readTubes(input: {
   model: PageModel;
+  allStrokes: PageStrokes;
   labels: readonly LabelBlock[];
   denominator: number;
   /** The class of each group of the model, as the legend, the layers and the members give it. */
@@ -701,7 +702,7 @@ export function readTubes(input: {
   excluded?: readonly Box[];
 }): TubeReading | null {
   const { denominator } = input;
-  const { strokes, rings, labels } = readPipeDrawing(input.model, input.labels);
+  const { strokes, rings, labels } = readPipeDrawing(input.model, input.labels, input.allStrokes);
   const names = readPrintedNames(strokes, input.labels);
   const said = saidNetworks(input.model, input.classes ?? [], strokes.penOfStyle);
   const denied = deniedPens(input.model, input.classes ?? [], strokes.penOfStyle);

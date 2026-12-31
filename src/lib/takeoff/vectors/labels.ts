@@ -1,6 +1,6 @@
 import { isPen } from "@/lib/takeoff/vectors/colors";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
-import { angleGap, boxArea, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, type Box, type Point, type SegmentIndex } from "@/lib/takeoff/vectors/geometry";
+import { angleGap, boxArea, distanceToSegment, emptyBox, extendBox, foldedAngle, orientation, orientationGap, type Box, type Point, type SegmentIndex } from "@/lib/takeoff/vectors/geometry";
 import { isPipeSizeAlone, usualWriting } from "@/lib/takeoff/vectors/label-writings";
 import { parsePipeLabel, type PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -39,7 +39,7 @@ export type LabelBlock = {
 /** Strokes close enough and parallel to the label to be an inline inscription. */
 export function inlineLabelStrokes(block: LabelBlock, index: SegmentIndex) {
   const reach = 2.5 * block.height;
-  const angle = ((block.angle % Math.PI) + Math.PI) % Math.PI;
+  const angle = foldedAngle(block.angle);
   return index.near(block.centre, reach).flatMap((id) => {
     const segment = index.segments[id];
     if (orientationGap(orientation(segment), angle) > Math.PI / 18) return [];

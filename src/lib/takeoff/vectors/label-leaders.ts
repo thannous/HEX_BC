@@ -1,6 +1,6 @@
 import { isMarked, isMeasuredNetwork, isNetworkClass, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isDarkColor as isDark, isGrey } from "@/lib/takeoff/vectors/colors";
-import { SegmentIndex, boxContains, distanceToSegment, orientation, orientationGap, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { foldedAngle, SegmentIndex, boxContains, distanceToSegment, orientation, orientationGap, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { LabelFrame } from "@/lib/takeoff/vectors/label-frames";
@@ -28,13 +28,17 @@ export function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[]
   const styles: number[] = [];
   const shafts = new Set<number>();
   const grey = model.extraction.groups.map((key) => isGrey(key.color));
-  const dark = model.extraction.groups.map((key, style) => isDark(key.color) && (!neutralOnly || grey[style]));
+  // By style: whether its strokes may lead a label to its pipe, dark ones of no network.
+  const leads = model.extraction.groups.map((key, style) => {
+    const group = model.groupOf[style], entry = classes[group];
+    return isDark(key.color) && (!neutralOnly || grey[style]) && !isMeasuredNetwork(entry) && !isMarked(entry) && entry.candidates.length === 0
+      && !isNetworkClass(correspondences?.get(model.groups[group].id) ?? null);
+  });
   // Match buildPageModel's segment order. A layer may combine source styles;
   // the PDF subpath and extraction style preserve the origin of each segment.
   let end = 0;
   for (const path of model.extraction.paths) {
-    const groupIndex = model.groupOf[path.group];
-    if (model.groups[groupIndex].hidden) continue;
+    if (model.groups[model.groupOf[path.group]].hidden) continue;
     const start = end;
     end += path.count - 1;
     if (arrows?.size || leaders?.size) for (let id = start; id < end; id += 1) {
@@ -45,8 +49,7 @@ export function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[]
       styles.push(path.group);
       segments.push(model.segments[id]);
     }
-    if (isMeasuredNetwork(classes[groupIndex]) || isMarked(classes[groupIndex]) || classes[groupIndex].candidates.length > 0
-      || isNetworkClass(correspondences?.get(model.groups[groupIndex].id) ?? null) || !dark[path.group]) continue;
+    if (!leads[path.group]) continue;
     for (let id = start; id < end; id += 1) {
       if (id + 1 < end) pathJoins.add(segments.length);
       neutralStyles.push(grey[path.group] ? path.group : -1);
@@ -99,7 +102,7 @@ export function traceLeaderTips(block: LabelBlock, leaders: LeaderIndex, scope: 
     const inBox = scope === "size" ? ends.map(touchesText) : ends.map(end => boxContains(box, end));
     // An underline starts or ends at its label: a wall that only passes under it is not one.
     const under = inBox.some(Boolean) && distanceToSegment(block.centre, segment) <= 1.2 * h
-      && orientationGap(orientation(segment), ((block.angle % Math.PI) + Math.PI) % Math.PI) <= (5 * Math.PI) / 180;
+      && orientationGap(orientation(segment), foldedAngle(block.angle)) <= (5 * Math.PI) / 180;
     if (!under && !inBox.some(Boolean)) continue;
     for (const [endIndex, end] of ends.entries()) {
       if (!under && inBox[endIndex]) continue;

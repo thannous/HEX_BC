@@ -1,5 +1,5 @@
 import { isPen } from "@/lib/takeoff/vectors/colors";
-import { boxCentre, distance, distanceToSegment, returnsToStart, SegmentIndex, textCentre, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
+import { boxCentre, distance, distanceToSegment, pathPoints, pointsBox, returnsToStart, SegmentIndex, textCentre, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
 import { pageStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 
 // The frame a drawing tool puts around a label (a multileader with a text frame), drawn with its leader in the pen of the
@@ -52,8 +52,6 @@ const lengthOf = (line: readonly Point[]) => line.slice(1).reduce((sum, point, k
 /** A point in the axes of a frame turned by `turn` on the sheet. */
 const turnedBack = ({ x, y }: Point, turn: number): Point =>
   (turn === 0 ? { x, y } : { x: x * Math.cos(turn) + y * Math.sin(turn), y: y * Math.cos(turn) - x * Math.sin(turn) });
-const boxOf = (line: readonly Point[]): Box => line.reduce(({ x0, y0, x1, y1 }, { x, y }) =>
-  ({ x0: Math.min(x0, x), y0: Math.min(y0, y), x1: Math.max(x1, x), y1: Math.max(y1, y) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
 
 /**
  * Whether a line drawn from the edge of a frame is a leader: a short landing square to the frame, then slanted legs to its
@@ -70,7 +68,7 @@ function isLeader(line: readonly Point[], tight: boolean, round: boolean) {
 
 /** The corners of the rectangle whose sides a closed line follows but for its round corners; null for any other line. */
 function roundedCorners(line: readonly Point[]): Point[] | null {
-  const { x0, y0, x1, y1 } = boxOf(line), corners = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], room = ROUNDING * Math.min(x1 - x0, y1 - y0);
+  const { x0, y0, x1, y1 } = pointsBox(line), corners = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], room = ROUNDING * Math.min(x1 - x0, y1 - y0);
   return room > EDGE_PT && line.every((point) => corners.some((corner) => distance(corner, point) <= room)) ? corners : null;
 }
 
@@ -92,7 +90,7 @@ export function labelFrameStrokes(model: PageModel, eligible: readonly boolean[]
   const frames: LabelFrame[] = [];
   const { paths, points, texts } = extraction, strokes = new Set<number>(), leaders = new Set<number>();
   const at = (index: number): Point => ({ x: points[2 * index], y: points[2 * index + 1] });
-  const lineOf = (id: number) => Array.from({ length: paths[id].count }, (_, k) => at(paths[id].start + k));
+  const lineOf = (id: number) => pathPoints(points, paths[id].start, paths[id].count);
   const written = texts.filter(({ str }) => str.trim() !== "").map((text) => ({ text, centre: textCentre(text) }));
   const textsAround = pointIndex(written.map(({ centre }) => centre), extraction.width);
   /** A text in the axes of a frame. */
@@ -106,7 +104,7 @@ export function labelFrameStrokes(model: PageModel, eligible: readonly boolean[]
    * in the colour of the frame are its own: a room's name printed under them says nothing of it.
    */
   const framed = ({ corners, turn }: Outline, around: Box, color: string) => {
-    const box = boxOf(corners);
+    const box = pointsBox(corners);
     if (corners.some((corner, k) => (Math.abs(corner.x - corners[(k + 1) % 4].x) > EDGE_PT) === (Math.abs(corner.y - corners[(k + 1) % 4].y) > EDGE_PT))) return null;
     const held = textsAround(around).map((id) => placed(written[id], turn)).filter(({ x, y }) => x > box.x0 && x < box.x1 && y > box.y0 && y < box.y1);
     const own = isPen(color) ? held.filter((text) => text.color === color) : [], inside = own.length ? own : held;
@@ -161,7 +159,7 @@ export function labelFrameStrokes(model: PageModel, eligible: readonly boolean[]
     if (!shut && (eligible[group] || !groups[group].grey)) open.push(id);
     if (!eligible[group] || drawn.has(id)) return;
     if (path.filled) fills.push(id);
-    const outline = outlineFrom(id, shut), around = outline && boxOf(outline.paths.flatMap(lineOf)), frame = outline && around && framed(outline, around, extraction.groups[path.group].color);
+    const outline = outlineFrom(id, shut), around = outline && pointsBox(outline.paths.flatMap(lineOf)), frame = outline && around && framed(outline, around, extraction.groups[path.group].color);
     const tight = frame !== null && frame.tight;
     if (!frame || (!tight && outline.paths.length > 1)) return;
     rectangles.push({ ...outline, box: frame.box, around, tight, card: tight && frame.card, levels: frame.levels });

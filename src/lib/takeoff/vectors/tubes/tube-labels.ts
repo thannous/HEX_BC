@@ -1,10 +1,10 @@
 import { distance, MM_PER_POINT, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
 import { darkLeaderIndex, traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
-import { inkOf, provenPens } from "@/lib/takeoff/vectors/label-pens";
+import { inkOf, provenPens, strokesBeside } from "@/lib/takeoff/vectors/label-pens";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { isTubeSize, PRINTED, sewerMaterial, sizeSystems, type SizeSystem } from "@/lib/takeoff/vectors/tubes/outer-diameters";
 import { axisPoint, pairOf, PARALLEL_ANGLE, PARALLEL_COS, RailIndex, readPenStrokes, type Rail, type RailPair, type Strokes } from "@/lib/takeoff/vectors/tubes/rails";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import type { PageModel, PageStrokes } from "@/lib/takeoff/vectors/page-model";
 import { readRings, type Ring } from "@/lib/takeoff/vectors/tubes/rings";
 
 // What the labels of a page prove: a label's leader ends in a tube, between two strokes of one pen whose spacing is, at
@@ -229,7 +229,7 @@ export type PipeDrawing = { strokes: Strokes; rings: readonly Ring[]; labels: Si
 const drawings = new WeakMap<PageModel, { strokes: Strokes; rings: readonly Ring[]; read: (blocks: readonly LabelBlock[]) => SizedLabel[] }>();
 
 /** The strokes and the sized labels of a page, whatever its scale and the networks its colours stand for: each read once. */
-export function readPipeDrawing(model: PageModel, blocks: readonly LabelBlock[]): PipeDrawing {
+export function readPipeDrawing(model: PageModel, blocks: readonly LabelBlock[], allStrokes: PageStrokes): PipeDrawing {
   let drawing = drawings.get(model);
   if (!drawing) {
     const strokes = readPenStrokes(model), rings = readRings(model, strokes, GAP_MAX_PT);
@@ -242,7 +242,7 @@ export function readPipeDrawing(model: PageModel, blocks: readonly LabelBlock[])
     drawings.set(model, drawing);
   }
   const { strokes, rings } = drawing;
-  return { strokes, rings, labels: pairsOfTheirInk(drawing.read(blocks), provenPens(model, blocks), strokes) };
+  return { strokes, rings, labels: pairsOfTheirInk(drawing.read(blocks), provenPens(model, blocks, strokesBeside(model, allStrokes())), strokes) };
 }
 
 /** The least share of an ink's labels pointing at two edges of that ink where it draws the edges of its pipes, not only their axis. */

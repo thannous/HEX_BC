@@ -1,4 +1,4 @@
-import { boxContains, segmentLength, textCentre, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { boxArea, boxContains, leavesBox, textCentre, type Box } from "@/lib/takeoff/vectors/geometry";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 
 // The title block of a sheet: the box by one of its edges whose cells hold the scale, the date, the index, who drew it. Its
@@ -51,16 +51,8 @@ export function titleBlocks(model: PageModel, isPipe: (id: number) => boolean): 
       if (new Set(said.filter((one) => boxContains(box, one.at)).map(({ cell }) => cell)).size >= SAID) boxes.push(box);
     }
   }
-  const area = (box: Box) => (box.x1 - box.x0) * (box.y1 - box.y0);
-  const largest = boxes.sort((one, two) => area(two) - area(one)).filter((box, k, all) => !all.slice(0, k).some((kept) => kept.x0 <= box.x0 + 1 && kept.y0 <= box.y0 + 1 && kept.x1 >= box.x1 - 1 && kept.y1 >= box.y1 - 1));
-  return largest.filter((box) => !leaves(model, at, box, isPipe)).map((box) => ({ x0: box.x0 - 1, y0: box.y0 - 1, x1: box.x1 + 1, y1: box.y1 + 1 }));
-}
-
-/** Whether a pipe runs from the inside of a box to its outside. */
-function leaves(model: PageModel, at: (id: number) => Segment, box: Box, isPipe: (id: number) => boolean) {
-  const inner = { x0: box.x0 + CORNER_PT, y0: box.y0 + CORNER_PT, x1: box.x1 - CORNER_PT, y1: box.y1 - CORNER_PT };
-  return model.segmentGroup.some((_, id) => {
-    const stroke = at(id), ends = [{ x: stroke.x0, y: stroke.y0 }, { x: stroke.x1, y: stroke.y1 }];
-    return isPipe(id) && segmentLength(stroke) > CORNER_PT && ends.some((end, k) => boxContains(inner, end) && !boxContains(box, ends[1 - k], CORNER_PT));
-  });
+  const largest = boxes.sort((one, two) => boxArea(two) - boxArea(one)).filter((box, k, all) => !all.slice(0, k).some((kept) => kept.x0 <= box.x0 + 1 && kept.y0 <= box.y0 + 1 && kept.x1 >= box.x1 - 1 && kept.y1 >= box.y1 - 1));
+  // A box that a pipe leaves is no title block.
+  return largest.filter((box) => !model.segmentGroup.some((_, id) => isPipe(id) && leavesBox(at(id), box, CORNER_PT)))
+    .map((box) => ({ x0: box.x0 - 1, y0: box.y0 - 1, x1: box.x1 + 1, y1: box.y1 + 1 }));
 }

@@ -1,5 +1,5 @@
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { distanceToSegment, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { distanceToSegment, PT_PER_MM, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { BAND_MAX_PT, LEADER_REACH_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import type { BandTolerance, Run } from "@/lib/takeoff/vectors/run-bundling";
@@ -19,7 +19,6 @@ export function isAirDuct(network: NetworkCode | null | undefined, candidates: r
   return isAirNetwork(network) || (!network && candidates.length > 0 && candidates.every(isAirNetwork));
 }
 
-const PT_PER_MM = 72 / 25.4;
 /** The band of a page whose ducts print no section, or of a page without a scale: the hand tool's widest pair (36 pt). */
 export const DUCT_BAND_FALLBACK_PT = 36;
 /** The widest band a duct takes, whatever its section (1 inch): a wider pair of strokes is two things. */

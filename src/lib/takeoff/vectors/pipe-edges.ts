@@ -1,10 +1,11 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
-import { MM_PER_POINT, orientation, orientationGap, segmentLength, SegmentIndex, textCentre, type Point } from "@/lib/takeoff/vectors/geometry";
+import { foldedAngle, MM_PER_POINT, orientation, orientationGap, segmentLength, SegmentIndex, textCentre, type Point } from "@/lib/takeoff/vectors/geometry";
 import { ANGLE_SPAN, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { Run } from "@/lib/takeoff/vectors/measure";
 import type { PageModel, PageStrokes } from "@/lib/takeoff/vectors/page-model";
-import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
+import { networkOf } from "@/lib/takeoff/vectors/pipe-dashes";
+import { runSegment, withoutStretches } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { PrintedSize } from "@/lib/takeoff/vectors/run-bundling";
 import { endsApart, heldTogether, type Facing } from "@/lib/takeoff/vectors/side-by-side";
 import { isTubeSize, sizeSystems } from "@/lib/takeoff/vectors/tubes/outer-diameters";
@@ -55,7 +56,6 @@ type Pair = { edges: [number, ...number[]]; gap: number; slack: number; middle: 
 const point = (run: Run, t: number, offset: number): Point => ({ x: t * run.u.x + offset * run.n.x, y: t * run.u.y + offset * run.n.y });
 const alongOf = (run: Run, { x, y }: Point) => x * run.u.x + y * run.u.y;
 const acrossOf = (run: Run, { x, y }: Point) => x * run.n.x + y * run.n.y;
-const networkOf = (run: Run) => run.network ?? `?${[...run.candidates].sort().join("+")}`;
 
 /**
  * A run on the line its own strokes draw. A run takes the direction of its angle class (run-bundling.ts), up to a degree
@@ -251,7 +251,7 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
     for (const pair of pairs) {
       const run = runs[pair.edges[0]];
       if (size.network !== null && run.network !== null && size.network !== run.network) continue;
-      if (orientationGap(orientation(segments[pair.edges[0]]), ((size.angle % Math.PI) + Math.PI) % Math.PI) > 3 * ANGLE) continue;
+      if (orientationGap(orientation(segments[pair.edges[0]]), foldedAngle(size.angle)) > 3 * ANGLE) continue;
       const t = alongOf(run, size.at), across = Math.abs(acrossOf(run, size.at) - pair.middle);
       if (t < pair.span[0] || t > pair.span[1] || across > pair.gap / 2 + LABEL_REACH * size.height) continue;
       if (!best || across + pair.cost / 1000 < best.cost) best = { pair, cost: across + pair.cost / 1000 };
@@ -385,13 +385,6 @@ export function dropCoveredRuns(runs: readonly Run[], width: number, apart: (one
       if (Math.max(away(lo), away(hi)) > Math.abs(host.width - run.width) / 2 + ON_LINE_PT || apart(id, other)) continue;
       inside.push([share(lo), share(hi)].sort((a, b) => a - b).map((part) => run.a + part * length) as [number, number]);
     }
-    if (!inside.length) return [run];
-    const pieces: Run[] = [];
-    let cursor = run.a;
-    for (const [lo, hi] of [...inside.sort((a, b) => a[0] - b[0]), [run.b, run.b]]) {
-      if (lo - cursor > RUN_GAP_PT) pieces.push({ ...run, a: cursor, b: lo, breaks: run.breaks.filter((value) => value > cursor && value < lo) });
-      cursor = Math.max(cursor, hi);
-    }
-    return pieces;
+    return withoutStretches(run, inside, RUN_GAP_PT);
   });
 }

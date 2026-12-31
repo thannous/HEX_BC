@@ -7,6 +7,7 @@ export type Box = { x0: number; y0: number; x1: number; y1: number };
 export type Segment = { x0: number; y0: number; x1: number; y1: number };
 
 export const MM_PER_POINT = 25.4 / 72;
+export const PT_PER_MM = 72 / 25.4;
 /** The extraction keeps paper coordinates to the hundredth of a point. */
 export const PDF_PATH_GRID_STEPS_PER_POINT = 100;
 
@@ -28,6 +29,11 @@ export function squarePointsToSquareMetres(area: number, denominator: number) {
 
 export function segmentLength(segment: Segment) {
   return Math.hypot(segment.x1 - segment.x0, segment.y1 - segment.y0);
+}
+
+/** points[start .. start + count) (x, y pairs) as objects. */
+export function pathPoints(points: ArrayLike<number>, start: number, count: number) {
+  return Array.from({ length: count }, (_, k): Point => ({ x: points[2 * (start + k)], y: points[2 * (start + k) + 1] }));
 }
 
 /** Polyline length of points[start .. start + count) (x, y pairs). */
@@ -85,12 +91,24 @@ export function extendBox(box: Box, x: number, y: number) {
   if (y > box.y1) box.y1 = y;
 }
 
+export function pointsBox(points: readonly Point[]): Box {
+  const box = emptyBox();
+  for (const { x, y } of points) extendBox(box, x, y);
+  return box;
+}
+
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export const boxCentre = (box: Box): Point => ({ x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
 
 export function boxContains(box: Box, point: Point, margin = 0) {
   return point.x >= box.x0 - margin && point.x <= box.x1 + margin && point.y >= box.y0 - margin && point.y <= box.y1 + margin;
+}
+
+/** Whether a segment runs from the inside of a box to its outside, more than `margin` past its edge on both sides. */
+export function leavesBox({ x0, y0, x1, y1 }: Segment, box: Box, margin: number) {
+  const a = { x: x0, y: y0 }, b = { x: x1, y: y1 };
+  return (boxContains(box, a, -margin) && !boxContains(box, b, margin)) || (boxContains(box, b, -margin) && !boxContains(box, a, margin));
 }
 
 /** Whether `inner` lies inside `outer` grown by `margin` on every side. */
@@ -260,6 +278,9 @@ export function orientation(segment: Segment) {
   const angle = Math.atan2(segment.y1 - segment.y0, segment.x1 - segment.x0);
   return angle < 0 ? angle + Math.PI : angle >= Math.PI ? angle - Math.PI : angle;
 }
+
+/** The direction of a text (radians) as a line's, in [0, π): what orientationGap compares with a stroke's. */
+export const foldedAngle = (angle: number) => ((angle % Math.PI) + Math.PI) % Math.PI;
 
 /** Smallest difference between two directions (radians), across ±π: 3.1416 and −3.1364 are 0.0052 apart. */
 export function angleGap(left: number, right: number) {

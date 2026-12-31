@@ -169,6 +169,9 @@ function accepted(entry: GroupClass) {
   return needed === null || (entry.confidence ?? 0) >= needed;
 }
 
+/** Whether nothing sure enough says what a group is. */
+export const isUndecided = (entry: GroupClass) => entry.class === null || !accepted(entry);
+
 const NETWORKS = new Set<string>(NETWORK_CODES);
 
 export function isNetworkClass(value: VectorClass | null): value is NetworkCode {
@@ -302,7 +305,7 @@ export function undecidedGroups(model: PageModel, classes: readonly GroupClass[]
     // The two colours of a layer (layer-tints.ts) weigh what the layer does.
     const drawn = !group.tint ? group.visibleLength_pt : model.groups.reduce((sum, half) => sum + (half.tint && half.layer === group.layer ? half.visibleLength_pt : 0), 0);
     if (group.visibleLength_pt === 0 || drawn / model.visibleLength_pt < DECISIONS_MIN_SHARE) return [];
-    return entry.class === null || !accepted(entry) ? [index] : [];
+    return isUndecided(entry) ? [index] : [];
   });
 }
 

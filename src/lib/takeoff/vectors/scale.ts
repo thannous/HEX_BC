@@ -1,7 +1,7 @@
 import { pairedSlashes, splitTick, type SplitTick } from "./split-tick";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import {
-  MM_PER_POINT, type SegmentGrid, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
+  foldedAngle, MM_PER_POINT, type SegmentGrid, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
 } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/visible-strokes";
@@ -311,7 +311,7 @@ function besideLine(text: VectorText, line: Segment, from: number, to: number, c
   const min = Math.max(1.5 * text.width, 4 * h);
   if (Math.abs(line.x1 - line.x0) < min / 2 && Math.abs(line.y1 - line.y0) < min / 2) return null;
   const length = segmentLength(line);
-  if (length < min || orientationGap(orientation(line), ((text.angle % Math.PI) + Math.PI) % Math.PI) > (2 * Math.PI) / 180) return null;
+  if (length < min || orientationGap(orientation(line), foldedAngle(text.angle)) > (2 * Math.PI) / 180) return null;
   const t = ((c.x - line.x0) * (line.x1 - line.x0) + (c.y - line.y0) * (line.y1 - line.y0)) / (length * length);
   if (t < from || t > to) return null;
   const distance = distanceToSegment(c, line);
