@@ -3,7 +3,7 @@
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { useState, useTransition } from "react";
 import { ChevronRight } from "lucide-react";
-import { launchAffaireIntakeAnalysis } from "@/app/dashboard/affaires/_actions/intake";
+import { launchAffaireIntakeAnalysis, resumeLocalBrief } from "@/app/dashboard/affaires/_actions/intake";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
@@ -30,7 +30,15 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
     : placement !== "classification" && workspace.briefPreparationDue;
   const showLaunch = canManage && !workspace.launchRunning && canLaunch;
   const openBrief = workspace.briefDraft && !workspace.briefOutdated && !showLaunch && !workspace.launchRunning ? onOpenBrief : undefined;
-  const status = workspace.launchRunning ? "Analyse en cours…"
+  const retry = canManage && workspace.launchRunning && placement !== "classification" ? workspace.briefRetry : undefined;
+  const interruption = retry?.reason === "not_started" ? "La préparation du brief n’a pas démarré."
+    : retry?.reason === "expired" ? "Le traitement du brief ne répond plus."
+    : "Préparation interrompue par une erreur temporaire.";
+  const status = retry?.exhausted ? "Le brief a atteint la limite de tentatives. Terminer ne lance aucune nouvelle lecture."
+    : retry ? (retry.due
+    ? `${interruption} La reprise conserve les réglages et le plafond du lancement.`
+    : `${interruption} Actualisez dans quelques instants pour reprendre.`)
+    : workspace.launchRunning ? "Analyse en cours…"
     : waiting > 0 ? `${waiting} pièce${waiting > 1 ? "s" : ""} à classer`
     : review > 0 ? `${review} pièce${review > 1 ? "s" : ""} à valider`
     // The button names the brief's own step: only a member without it reads the state here.
@@ -43,11 +51,11 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
   const showLaunchNotices = placement !== "classification";
   if (!showActions && !message && !(showLaunchNotices && (workspace.launchConnectionUnavailable || workspace.launchBudgetNotice))) return null;
 
-  function launch(choice: IntakeAiChoice) {
+  function launch(request: () => Promise<{ message: string | null }>) {
     setMessage("");
     startTransition(async () => {
       try {
-        const result = await launchAffaireIntakeAnalysis(workspace.projectId, choice, phase);
+        const result = await request();
         wakeAnalysisProgress();
         setMessage(result.message ?? "");
       } catch {
@@ -63,8 +71,14 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
     {showLaunch && phase === "brief" && <ClientRequestNotice preparing projectId={workspace.projectId} documents={workspace.documents} />}
     {showActions && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {visibleStatus && <p className="font-medium">{visibleStatus}</p>}
+      {retry && !retry.due && <Button type="button" variant="outline" disabled={disabled || pending}
+        onClick={() => startTransition(async () => { await onReload(); })}>Actualiser</Button>}
+      {retry?.due && <Button type="button" variant="outline" disabled={disabled || pending}
+        onClick={() => launch(() => resumeLocalBrief(workspace.projectId, retry.id))}>
+        {retry.exhausted ? "Terminer le traitement" : "Reprendre le brief"}
+      </Button>}
       {showLaunch && <IntakeAiControls projectId={workspace.projectId} briefOnly={phase === "brief"} quiet={placement !== "panel"}
-        disabled={disabled || pending} submitLabel={submitLabel} onSubmit={launch} />}
+        disabled={disabled || pending} submitLabel={submitLabel} onSubmit={(choice: IntakeAiChoice) => launch(() => launchAffaireIntakeAnalysis(workspace.projectId, choice, phase))} />}
       {openBrief && <Button type="button" variant="outline" className="text-xs" disabled={disabled || pending} onClick={openBrief}>
         Voir le brief <ChevronRight aria-hidden="true" />
       </Button>}

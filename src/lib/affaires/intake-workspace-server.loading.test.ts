@@ -1,6 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/local-runtime", async (actual) => ({ ...await actual<typeof import("@/lib/local-runtime")>(), isLocalRuntime: () => true }));
+vi.mock("@/lib/affaires/intake-ai-server", () => ({
+  readIntakeAiBatch: async () => ({ launch_id: UPLOAD_ID, selection: { phase: "brief" }, finished_at: null }),
+}));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn(() => ({ rpc: async () => ({ data: null, error: null }) })) }));
 vi.mock("@/lib/affaires/intake-current-brief-server", async (actual) => ({
@@ -45,7 +49,7 @@ function fixture(options: {
   documentError?: boolean;
   briefError?: boolean;
   /** The affaire's uploads whose analysis has not ended, as the server stored them. */
-  pendingUploads?: Array<{ id: string; status: "queued" | "processing" | "launch_queued" | "launch_processing" }>;
+  pendingUploads?: Array<Record<string, unknown> & { id: string; status: "queued" | "processing" | "launch_queued" | "launch_processing" }>;
   /**
    * The batch's run writes the brief then records its end (intake-analysis-server.ts) right after the first of the
    * brief's and the batches' queries has been answered: the end falls between the two queries of one read.
@@ -222,4 +226,19 @@ describe("affaire workspace independent reads", () => {
       status: 500, code: "INTERNAL_ERROR", message: "Impossible de charger le brief affaire.",
     });
   });
+});
+
+it.each([
+  ["retry due", { next_retry_at: "2025-01-01T00:00:00Z" }, true, false],
+  ["backoff", { next_retry_at: "2099-01-01T00:00:00Z" }, false, false],
+  ["initial callback interrupted", { attempt_count: 0, created_at: "2025-01-01T00:00:00Z" }, true, false],
+  ["last lease expired", { status: "launch_processing", processing_lease_expires_at: "2025-01-01T00:00:00Z", attempt_count: 3 }, true, true],
+] as const)("shows the local brief state for its payer only — %s", async (_, change, due, exhausted) => {
+  vi.mocked(getIntakeAnalysisAvailability).mockResolvedValue(availability);
+  vi.mocked(hasStoredStandalonePlan).mockResolvedValue(true);
+  fixture({ pendingUploads: [{ id: UPLOAD_ID, status: "launch_queued", created_by: USER_ID, launch_read_scans: false,
+    next_retry_at: null, attempt_count: 1, ...change }] });
+  const workspace = await fetchAffaireIntakeWorkspace(PROJECT_ID);
+  expect(workspace.briefRetry).toEqual({ id: UPLOAD_ID, due, exhausted,
+    reason: exhausted ? "expired" : "created_at" in change ? "not_started" : "temporary" });
 });

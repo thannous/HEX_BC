@@ -301,3 +301,56 @@ it("a resumed worker closes a stopped launch using its recorded balance and noti
   expect(prepare).not.toHaveBeenCalled();
   expect(resolveRequest).not.toHaveBeenCalled();
 });
+
+it("recovers a transient brief failure under one lease across two local workers", async () => {
+  vi.clearAllMocks();
+  const { processAffaireIntakeAnalysisLaunch: processLaunch } = await import("./intake-analysis-server");
+  const { createServiceRoleClient } = await import("@/lib/supabase/service-role");
+  const derived = await import("./intake-derived-state-server");
+  const priority = await import("./intake-document-priorities");
+  const refresh = vi.spyOn(derived, "refreshAffaireBriefFromDocuments").mockImplementation(async ({ ai, renewLease }) => {
+    await ai!.run("brief", { ...options, beforeSend: renewLease });
+    return undefined as never;
+  });
+  vi.spyOn(priority, "syncAffaireIntakeDocumentPriorities").mockResolvedValue(undefined as never);
+  const query = { select: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [], error: null, count: 0 }),
+    insert: vi.fn().mockResolvedValue({ error: null }), maybeSingle: vi.fn().mockResolvedValue({ data: { id }, error: null }) };
+  let held = false;
+  let attempts = 0;
+  const finished: Array<Record<string, unknown>> = [];
+  const rpc = vi.fn(async (name: string, args: Record<string, unknown>) => {
+    if (name === "read_affaire_intake_ai_batch") return { data: { ...planBatch, selection: { ...planBatch.selection, phase: "brief" } }, error: null };
+    if (name === "claim_affaire_intake_analysis_launch_v2") {
+      expect(args.p_upload_id).toBe(id);
+      if (held) return { data: [], error: null };
+      held = true;
+      return { data: [{ upload_id: id, project_id: id, payer_id: owner.userId, tenant_id: owner.tenantId,
+        read_scans: false, attempt_count: ++attempts }], error: null };
+    }
+    if (name === "finish_affaire_intake_upload_attempt") {
+      finished.push(args);
+      held = false;
+      return { data: true, error: null };
+    }
+    if (["renew_affaire_intake_upload_lease", "intake_payer_can_write"].includes(name)) return { data: true, error: null };
+    throw new Error(name);
+  });
+  vi.mocked(createServiceRoleClient).mockReturnValue({ rpc, from: () => query } as never);
+  selectedPlan.mockResolvedValue(renewedPlan);
+  planCatalogue.mockResolvedValue({ models: [offeredModel] });
+  plan.mockRejectedValueOnce(new Error("Panne temporaire fictive")).mockResolvedValue({ data: { answer: "OK" } });
+  try {
+    await expect(processLaunch(id, null, scope)).rejects.toThrow("Panne temporaire fictive");
+    expect(finished[0]).toMatchObject({ p_status: "queued", p_next_retry_at: expect.any(String) });
+    const retry = () => processLaunch(id, null, scope, "brief");
+    expect(await Promise.all([retry(), retry()])).toEqual(expect.arrayContaining([id, null]));
+    expect(plan).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(finished.map(row => row.p_status)).toEqual(["queued", "ready"]);
+    expect(attempts).toBe(2);
+    expect(resolveRequest).not.toHaveBeenCalled();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});

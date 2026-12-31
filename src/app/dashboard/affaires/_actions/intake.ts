@@ -5,6 +5,8 @@ import { scopeInstructionSchema } from "@/lib/affaires/scope-instruction";
 import { takeoffLaunchPaymentChoiceSchema, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { takeoffPaymentRefusal } from "@/lib/takeoff/action-errors-server";
 
+import { claimAffaireIntakeAnalysisLaunch } from "@/lib/workflows/affaire-intake-lifecycle";
+import { BRIEF_RETRY_COLUMNS, localBriefRetry } from "@/lib/affaires/intake-brief-retry";
 import { after } from "next/server";
 import { createIntakeAiRunner, intakeAiScopeArgs, readIntakeAiBatch, readIntakeAiOptions, resolveIntakeAiSelection, IntakeAiBudgetStopped } from "@/lib/affaires/intake-ai-server";
 import { intakeAiChoiceSchema, intakeLaunchPhaseSchema, type IntakeAiChoice, type IntakeLaunchPhase } from "@/lib/affaires/intake-ai-settings";
@@ -189,6 +191,35 @@ export async function launchAffaireIntakeAnalysis(projectId: string, choice: Int
       catch { console.error("La reprise du lancement intake est nécessaire.", { launchId: result.batch_id }); }
     });
     revalidatePath(`/dashboard/affaires/${project.id}`);
+    return { message: null };
+  });
+  return { message: answer.message };
+}
+
+export async function resumeLocalBrief(projectId: string, batchId: string) {
+  const answer = await answerRefusal(async () => {
+    const { context, project } = await requireAffaireAccess(z.uuid().parse(projectId), "write");
+    const scope = { projectId: project.id, tenantId: context.tenantId, payerId: context.userId };
+    const { data, error } = await context.supabase.from("affaire_intake_uploads").select(BRIEF_RETRY_COLUMNS)
+      .eq("id", z.uuid().parse(batchId)).eq("project_id", project.id).eq("tenant_id", scope.tenantId)
+      .eq("created_by", scope.payerId).maybeSingle();
+    if (error) throw internalError("Impossible de vérifier la reprise du brief.", error);
+    const retry = await localBriefRetry(data, scope, true);
+    if (retry?.unavailable) return { message: "Vérifiez la connexion IA et le modèle choisis au lancement du brief." };
+    if (!retry?.due) return { message: "Ce brief ne peut pas être repris pour le moment. Actualisez le dossier." };
+    if (retry.exhausted) {
+      // At the attempt limit the same SQL claim retires the launch under its
+      // row lock and returns no work. It needs no provider or new connection.
+      await claimAffaireIntakeAnalysisLaunch(createServiceRoleClient(), retry.id, true);
+      return { message: null };
+    }
+    after(async () => {
+      try {
+        await processAffaireIntakeAnalysisLaunch(retry.id, null, scope, "brief");
+      } catch {
+        console.error("La reprise du brief a été interrompue.", { launchId: retry.id });
+      }
+    });
     return { message: null };
   });
   return { message: answer.message };
