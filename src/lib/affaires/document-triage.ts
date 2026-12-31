@@ -1,6 +1,5 @@
 import {
   AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
-  annexUse,
   intakeCoverCategory,
   type AffaireIntakeDocumentKind,
   type DocumentUse,
@@ -56,8 +55,8 @@ export function classificationChoice(category: DossierCategory, document: FiledD
     : { category };
 }
 export function savedCategory(document: FiledDocument): DossierCategory {
-  const { detectedCategory: kind, extractedMetadata: metadata } = document;
-  return annexUse(kind, metadata.documentUse) ?? (kind === "annexes" && metadata.consultationRules ? "reglement" : kind);
+  if (document.detectedCategory !== "annexes") return document.detectedCategory;
+  return document.extractedMetadata.documentUse ?? (document.extractedMetadata.consultationRules ? "reglement" : "annexes");
 }
 
 export function isConsultationRule(doc: DossierDocument) {
