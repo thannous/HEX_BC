@@ -55,7 +55,7 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
       title="Finance"
       description={
         (example
-          ? "Atelier Boréal · Données fictives au " + date(example.company.day, true) + " · Sans sauvegarde"
+          ? "Atelier Boréal - Données fictives au " + date(example.company.day, true) + " - Sans sauvegarde"
           : [
               data.name,
               live && "Situation au " + date(live.company.day, true),
@@ -68,12 +68,12 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
                   }),
             ]
               .filter(Boolean)
-              .join(" · ")) + " · Les calculs restent à valider avant toute décision de gestion."
+              .join(" - ")) + " - Les calculs restent à valider avant toute décision de gestion."
       }
       actions={
         <>
           <Button variant="outline" onClick={toggleExample}>
-            {example ? "Quitter l’exemple" : "Essayer un exemple"}
+            {example ? "Quitter l'exemple" : "Essayer un exemple"}
           </Button>
           {plan && <Button onClick={() => setEditor({ kind: "company" })}>Données entreprise</Button>}
         </>

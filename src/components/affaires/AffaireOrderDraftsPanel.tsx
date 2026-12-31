@@ -391,7 +391,7 @@ export function AffaireOrderDraftsPanel({
           setRequiresRefresh(true);
           setRecoveryKey(input.idempotencyKey);
           setRecoveryNotice(
-            "Le résultat de la préparation reste à vérifier. Reprenez cette même demande avant d’en préparer une autre.",
+            "Le résultat de la préparation reste à vérifier. Reprenez cette même demande avant d'en préparer une autre.",
           );
         }
       } finally {
@@ -421,7 +421,7 @@ export function AffaireOrderDraftsPanel({
         storeIntent(versionId, idempotencyKey);
       } catch {
         setCreateError(
-          "La reprise ne peut pas être conservée dans ce navigateur. Autorisez le stockage local, puis réessayez. Aucun brouillon n’a été demandé.",
+          "La reprise ne peut pas être conservée dans ce navigateur. Autorisez le stockage local, puis réessayez. Aucun brouillon n'a été demandé.",
         );
         return;
       }
@@ -530,7 +530,7 @@ export function AffaireOrderDraftsPanel({
     <Alert variant="danger">{createError}</Alert>
   ) : creation ? (
     <Alert variant="success">
-      {creation.replayed && "Préparation déjà enregistrée · "}
+      {creation.replayed && "Préparation déjà enregistrée - "}
       {plural(creation.summary.draftOrdersCreated, "brouillon créé", "brouillons créés")} pour {plural(creation.summary.draftLinesCreated, "ligne")}.
     </Alert>
   ) : null;
@@ -586,7 +586,7 @@ export function AffaireOrderDraftsPanel({
           {allowCreate && preparation.groups.length > 0 ? (
             <article className="mt-4 border-t border-border-subtle pt-6">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h4 className="text-md font-semibold">Brouillons proposés · {plural(preparation.summary.supplierGroups, "fournisseur")}</h4>
+                <h4 className="text-md font-semibold">Brouillons proposés - {plural(preparation.summary.supplierGroups, "fournisseur")}</h4>
                 <span className="typo-meta">{plural(selectedGroups.length, "sélectionné")}</span>
               </div>
 
@@ -655,7 +655,7 @@ export function AffaireOrderDraftsPanel({
                       <p>
                         Contact : {selectedSite.contactName}
                         {selectedSite.contactPhone
-                          ? ` · ${selectedSite.contactPhone}`
+                          ? ` - ${selectedSite.contactPhone}`
                           : ""}
                       </p>
                     ) : null}
@@ -694,9 +694,9 @@ export function AffaireOrderDraftsPanel({
                             <span className="min-w-0">
                               <span className="block text-sm font-semibold">{group.supplierName}</span>
                               <span className="block text-sm text-muted-foreground">
-                                {plural(group.lineCount, "ligne")} · HT{" "}
-                                {formatEUR(group.totalHtCents)} · TVA{" "}
-                                {formatEUR(group.totalTaxCents)} · TTC{" "}
+                                {plural(group.lineCount, "ligne")} - HT{" "}
+                                {formatEUR(group.totalHtCents)} - TVA{" "}
+                                {formatEUR(group.totalTaxCents)} - TTC{" "}
                                 {formatEUR(group.totalTtcCents)}
                               </span>
                             </span>
@@ -712,8 +712,8 @@ export function AffaireOrderDraftsPanel({
                 <div className="mt-4 text-sm" aria-label="Montants de la sélection">
                   <p className="font-semibold">Total de la sélection</p>
                   <p className="mt-1">
-                    HT {formatEUR(selectedTotals.ht)} · TVA{" "}
-                    {formatEUR(selectedTotals.tax)} · TTC{" "}
+                    HT {formatEUR(selectedTotals.ht)} - TVA{" "}
+                    {formatEUR(selectedTotals.tax)} - TTC{" "}
                     {formatEUR(selectedTotals.ttc)}
                   </p>
                   <p className="mt-1 text-muted-foreground">
@@ -733,7 +733,7 @@ export function AffaireOrderDraftsPanel({
                     }
                   />
                   <span>
-                    J’ai vérifié les lignes, les montants et la livraison.
+                    J&apos;ai vérifié les lignes, les montants et la livraison.
                   </span>
                 </label>
 

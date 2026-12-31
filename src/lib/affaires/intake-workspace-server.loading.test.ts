@@ -6,7 +6,7 @@ vi.mock("@/lib/affaires/intake-ai-server", () => ({
   readIntakeAiBatch: async () => ({ launch_id: UPLOAD_ID, selection: { phase: "brief" }, finished_at: null }),
 }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
-vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn(() => ({})) }));
+vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn(() => ({ rpc: async () => ({ data: null, error: null }) })) }));
 vi.mock("@/lib/affaires/intake-current-brief-server", async (actual) => ({
   ...await actual<typeof import("@/lib/affaires/intake-current-brief-server")>(),
   readIntakeBriefState: vi.fn(async () => "legacy"),

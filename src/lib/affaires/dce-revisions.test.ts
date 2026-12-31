@@ -6,7 +6,7 @@ import { buildTriage, identify, prioritizeCopies, propose, type Decision } from 
 import { restoreSelection } from "./dce-workspace";
 
 const code = "FR-ABC01-BAT2-L1-ARC-DR-P-81023";
-const lots = ["Lot 21 · Plomberie"];
+const lots = ["Lot 21 - Plomberie"];
 const pdf = (revision: string, date: string, ref = code) => {
   const corner = "Drawing Title:\n" + revision + "\n" + ref + "\n03/01/2025\nWS4";
   return pdfHeading([{ page: 1, regionText: corner, text: corner + "\nREV   DATE   Description\n" + revision + "   " + date + "   Projet",

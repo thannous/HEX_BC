@@ -35,7 +35,7 @@ function altitudeText(level: EditableLevel) {
 }
 
 function sheetLabel(sheet: Pick<LevelSheet, "document_name" | "page" | "plan_revision">) {
-  return `${sheet.document_name} · p. ${sheet.page}${sheet.plan_revision ? ` · ind. ${sheet.plan_revision}` : ""}`;
+  return `${sheet.document_name} - p. ${sheet.page}${sheet.plan_revision ? ` - ind. ${sheet.plan_revision}` : ""}`;
 }
 
 function levelName(level: EditableLevel) {
@@ -110,10 +110,10 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
       setLevels((current) => mergeProposalIntoStack(current, outcome.levels).levels);
       setTexts({});
       if (!outcome.sheets) {
-        setNotice({ tone: "alert", text: outcome.unread.length ? "Aucune feuille n’a pu être lue. Vérifiez les plans listés ci-dessous, ou saisissez les niveaux à la main."
-          : "Aucune feuille de plan à lire : retenez des plans à l’étape « Documents », ou saisissez les niveaux à la main." });
+        setNotice({ tone: "alert", text: outcome.unread.length ? "Aucune feuille n'a pu être lue. Vérifiez les plans listés ci-dessous, ou saisissez les niveaux à la main."
+          : "Aucune feuille de plan à lire : retenez des plans à l'étape « Documents », ou saisissez les niveaux à la main." });
       } else if (!outcome.sheets_with_altitude) {
-        setNotice({ tone: "alert", text: `${plural(outcome.sheets, "feuille lue", "feuilles lues")}, aucune altitude trouvée. Saisissez celles d’une coupe ou d’un autre plan.` });
+        setNotice({ tone: "alert", text: `${plural(outcome.sheets, "feuille lue", "feuilles lues")}, aucune altitude trouvée. Saisissez celles d'une coupe ou d'un autre plan.` });
       } else {
         setNotice({ tone: "status", text: `${plural(outcome.sheets, "feuille lue", "feuilles lues")}, ${outcome.sheets_with_altitude} avec une altitude. Vérifiez puis enregistrez.` });
       }
@@ -154,7 +154,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
     } catch (error) {
       const code = error instanceof TakeoffActionError && error.status === 409 ? error.code : null;
       const expired = code === "TAKEOFF_LEVEL_READING_EXPIRED";
-      setNotice({ tone: "alert", text: expired ? READING_EXPIRED : userErrorMessage(error, "Impossible d’enregistrer les niveaux du bâtiment."),
+      setNotice({ tone: "alert", text: expired ? READING_EXPIRED : userErrorMessage(error, "Impossible d'enregistrer les niveaux du bâtiment."),
         reload: code === "CONFLICT", expired });
     } finally {
       setBusy(null);
@@ -232,12 +232,12 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
           </div>}
         </div>}
         {unattributed.length > 0 && <p className="text-warning">
-          Altitudes lues non attribuées : {unattributed.join(", ")}. Plusieurs bâtiments ont ce niveau : saisissez l’altitude dans le bâtiment voulu.
+          Altitudes lues non attribuées : {unattributed.join(", ")}. Plusieurs bâtiments ont ce niveau : saisissez l&apos;altitude dans le bâtiment voulu.
         </p>}
         {reading && reading.unread.length > 0 && <div className="space-y-1">
           <p className="font-medium">Feuilles non lues</p>
           <ul className="list-disc space-y-1 ps-4">
-            {reading.unread.map((sheet, index) => <li key={index}>{sheet.document_name}{sheet.page ? ` · p. ${sheet.page}` : ""} — {sheet.reason}</li>)}
+            {reading.unread.map((sheet, index) => <li key={index}>{sheet.document_name}{sheet.page ? ` - p. ${sheet.page}` : ""} - {sheet.reason}</li>)}
           </ul>
         </div>}
         {!levels.length && busy === null && <p>Aucun niveau enregistré.</p>}
@@ -283,14 +283,14 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
                         placeholder="À saisir" onChange={(event) => typeAltitude(level, event.target.value)} />
                     </td>
                     <td>
-                      <NativeSelect size="sm" aria-label={`Nature de l’altitude du niveau ${name}`} value={level.altitude_nature} disabled={locked}
+                      <NativeSelect size="sm" aria-label={`Nature de l'altitude du niveau ${name}`} value={level.altitude_nature} disabled={locked}
                         onChange={(event) => update(level.key, (current) => changeLevelAltitudeMeta(current, { nature: event.target.value as LevelAltitudeNature }))}>
                         {NATURES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                       </NativeSelect>
                     </td>
                     <td>
-                      <CellInput aria-label={`Référentiel de l’altitude du niveau ${name}`} value={level.altitude_datum ?? ""} disabled={locked} maxLength={20}
-                        placeholder="—" onChange={(event) => update(level.key, (current) => changeLevelAltitudeMeta(current, { datum: event.target.value }))} />
+                      <CellInput aria-label={`Référentiel de l'altitude du niveau ${name}`} value={level.altitude_datum ?? ""} disabled={locked} maxLength={20}
+                        placeholder="-" onChange={(event) => update(level.key, (current) => changeLevelAltitudeMeta(current, { datum: event.target.value }))} />
                     </td>
                     <td className="whitespace-normal">
                       <Origin level={level} name={name} readOnly={readOnly} locked={locked} sheets={[...knownSheets.values()]}
@@ -300,7 +300,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
                     <td className="whitespace-normal">
                       {level.plans.length ? <ul className="space-y-1">
                         {level.plans.map((plan) => <li key={levelPageKey(plan)} className="flex items-center gap-1">
-                          <span>{plan.basis === "stands_for" ? "Vaut pour : " : ""}{sheetLabel(plan)}{plan.zone ? ` · ${plan.zone}` : ""}</span>
+                          <span>{plan.basis === "stands_for" ? "Vaut pour : " : ""}{sheetLabel(plan)}{plan.zone ? ` - ${plan.zone}` : ""}</span>
                           {!readOnly && <IconButton size="icon-xs" label={`Retirer ${sheetLabel(plan)} des plans du niveau ${name}`} icon={<X aria-hidden="true" />} disabled={locked}
                             onClick={() => update(level.key, (current) => ({ ...current, plans: current.plans.filter((other) => levelPageKey(other) !== levelPageKey(plan)) }))} />}
                         </li>)}
@@ -323,7 +323,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
                   </tr>
                   {height && <tr className="text-muted-foreground">
                     <td colSpan={columns} className="py-1 text-xs">
-                      Hauteur de {lower.level} à {level.level} : {metres(height.value)} m{height.note ? ` — ${height.note}` : ""}
+                      Hauteur de {lower.level} à {level.level} : {metres(height.value)} m{height.note ? ` - ${height.note}` : ""}
                     </td>
                   </tr>}
                 </Fragment>;
@@ -368,7 +368,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
             </div>
           </fieldset>
         </div>}
-        {readOnly && !disabled && <p className="takeoff-prep-note">Seuls les chiffreurs de l’affaire modifient ses niveaux.</p>}
+        {readOnly && !disabled && <p className="takeoff-prep-note">Seuls les chiffreurs de l&apos;affaire modifient ses niveaux.</p>}
       </>}
       {!loaded && notice?.tone === "alert" && <p role="alert" className="text-warning">{notice.text}</p>}
     </details>
@@ -384,20 +384,20 @@ function Origin({ level, name, readOnly, locked, sheets, onChange, onChoose }: R
   const choices = level.variants.length > 1 || level.conflict;
   return <div className="space-y-1">
     {level.altitude_source === "reading" && level.proof && <p title={level.proof.text}>{sheetLabel(level.proof)}<span className="block text-xs text-muted-foreground">« {level.proof.text} »</span></p>}
-    {level.read_on && <p className="text-xs text-warning">Lu sur la feuille {level.read_on === "?" ? "d’un autre niveau" : `du niveau ${level.read_on}`}</p>}
+    {level.read_on && <p className="text-xs text-warning">Lu sur la feuille {level.read_on === "?" ? "d'un autre niveau" : `du niveau ${level.read_on}`}</p>}
     {level.conflict && <p className="text-warning">Altitudes différentes lues : choisissez.</p>}
     {choices && <ul className="space-y-1">
       {level.variants.map((variant, index) => <li key={index}>
         <Button size="sm" variant="ghost" disabled={locked} aria-pressed={retained(level, variant)}
           onClick={() => onChoose(index)}>
-          Retenir {metres(variant.altitude_m)} m · {variant.altitude_nature}{variant.altitude_datum ? ` · ${variant.altitude_datum}` : ""} ({variant.proofs.length} {variant.proofs.length > 1 ? "feuilles" : "feuille"}){" "}
+          Retenir {metres(variant.altitude_m)} m - {variant.altitude_nature}{variant.altitude_datum ? ` - ${variant.altitude_datum}` : ""} ({variant.proofs.length} {variant.proofs.length > 1 ? "feuilles" : "feuille"}){" "}
           <span className="sr-only">pour le niveau {name}</span>
         </Button>
       </li>)}
     </ul>}
     {level.altitude_source === "value" && <>
       <p>Valeur saisie</p>
-      {!readOnly ? <NativeSelect size="sm" aria-label={`Plan d’où vient l’altitude du niveau ${name}`} value={referenceKey} disabled={locked} onChange={(event) => {
+      {!readOnly ? <NativeSelect size="sm" aria-label={`Plan d'où vient l'altitude du niveau ${name}`} value={referenceKey} disabled={locked} onChange={(event) => {
         const value = event.target.value;
         const sheet = sheets.find((entry) => `${entry.source_kind}|${entry.source_id}|${entry.page}` === value);
         onChange((current) => ({ ...current, reference: sheet
@@ -407,10 +407,10 @@ function Origin({ level, name, readOnly, locked, sheets, onChange, onChoose }: R
         <option value="">Plan non précisé</option>
         {sheets.map((sheet) => <option key={levelPageKey(sheet)} value={`${sheet.source_kind}|${sheet.source_id}|${sheet.page}`}>{sheetLabel(sheet)}</option>)}
         {level.reference?.source_kind && !sheets.some((sheet) => sheet.source_id === level.reference?.source_id && sheet.page === level.reference.page)
-          && <option value={referenceKey}>{level.reference.document_name}{level.reference.page ? ` · p. ${level.reference.page}` : ""}</option>}
+          && <option value={referenceKey}>{level.reference.document_name}{level.reference.page ? ` - p. ${level.reference.page}` : ""}</option>}
         <option value="other">Autre document…</option>
       </NativeSelect> : level.reference ? <p className="text-xs text-muted-foreground">Pris sur {level.reference.document_name}</p> : null}
-      {!readOnly && referenceKey === "other" && <CellInput aria-label={`Document d’où vient l’altitude du niveau ${name}`} maxLength={500} disabled={locked}
+      {!readOnly && referenceKey === "other" && <CellInput aria-label={`Document d'où vient l'altitude du niveau ${name}`} maxLength={500} disabled={locked}
         value={level.reference?.document_name ?? ""} placeholder="Ex. Coupe AA"
         onChange={(event) => { const value = event.target.value; onChange((current) => ({ ...current, reference: { document_name: value.trim() ? value : "Autre document" } })); }} />}
     </>}

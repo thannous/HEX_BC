@@ -1,3 +1,4 @@
+import { clientText } from "@/lib/text/client-text";
 import { Badge } from "@/components/ui/badge";
 import { ESTIMATE_STATES } from "@/lib/estimates/status";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
@@ -81,7 +82,7 @@ export function PortalHeader({
     <header data-slot="card" className="rounded-card border border-border bg-surface p-card">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
-          <h1 className="typo-h2 break-words text-foreground">{projectName}</h1>
+          <h1 className="typo-h2 break-words text-foreground">{clientText(projectName)}</h1>
           <div className="flex flex-wrap items-center gap-2">
             {projectReference ? (
               <Badge variant="accent" className="rounded-control font-mono">
@@ -115,7 +116,7 @@ export function PortalHeader({
               expired ? "font-medium text-danger" : "text-muted-foreground"
             )}
           >
-            {expired ? "Expiré le" : preliminary ? "Lien accessible jusqu’au" : "Valable jusqu’au"}{" "}
+            {expired ? "Expiré le" : preliminary ? "Lien accessible jusqu'au" : "Valable jusqu'au"}{" "}
             {formatPortalDate(expiresAt)}
           </p>
         </div>

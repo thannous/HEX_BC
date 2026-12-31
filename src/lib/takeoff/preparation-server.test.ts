@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE } from "@/lib/affaires/intake";
 import { PDFDocument } from "pdf-lib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmTakeoffPreparationAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
@@ -205,6 +206,40 @@ describe("plan contour confirmation", () => {
 });
 
 describe("persisted preparation server boundary", () => {
+  it("carries a human confirmation of the proposed category across reloads without changing the saved draft", async () => {
+    const f = fixture();
+    const piece = {
+      id: "piece", file_name: f.file.file_name, storage_path: "source.pdf", size_bytes: f.content.length,
+      mime_type: "application/pdf", document_kind: "plans", updated_at: f.file.updated_at!,
+      drawing_view: { kind: "implantation" }, classification_status: "classified", classification_source: "ai",
+      manually_overridden_at: null as string | null, issues: [] as string[], plan_copy_generation: "first",
+    };
+    f.intake.push(piece);
+    f.file.metadata = { source: "affaire-intake", intake_document_id: piece.id,
+      intake_storage_path: piece.storage_path, intake_generation: "first" };
+    const read = () => loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    const before = await read();
+    expect(before.validatedPlanIds).toEqual([]);
+    await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: before.draft, expectedRevision: before.revision });
+    piece.manually_overridden_at = "2026-10-30T00:00:00Z";
+    const confirmed = await read();
+    expect(confirmed.validatedPlanIds).toEqual([f.file.id]);
+    expect(confirmed.draft.sources[0].drawing_view).toEqual({ kind: "implantation" });
+    expect(confirmed.draft).toEqual(before.draft);
+    expect(confirmed.needsSave).toBe(false);
+    piece.manually_overridden_at = null;
+    piece.classification_source = "manual";
+    expect((await read()).validatedPlanIds).toEqual([f.file.id]);
+    piece.classification_status = "ambiguous";
+    expect((await read()).validatedPlanIds).toEqual([]);
+    piece.classification_status = "classified";
+    piece.issues = [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE];
+    expect((await read()).validatedPlanIds).toEqual([]);
+    piece.issues = [];
+    piece.plan_copy_generation = "second";
+    expect((await read()).validatedPlanIds).toEqual([]);
+  });
+
   it("refuses a stale or inaccessible plan before reading it and rechecks the revision on return", async () => {
     const f = fixture();
     const input = { projectId: M3_PROJECT_ID, documentId: f.file.id, sourceVersion: f.ready.sources[0].source_version };
@@ -436,6 +471,16 @@ describe("persisted preparation server boundary", () => {
     expect(sealTakeoffPayment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ projectId: M3_PROJECT_ID, userId: M3_USER_ID }),
       payment, f.server.client);
     expect(f.getRecord()?.confirmed_snapshot).toMatchObject({ execution_selection: key });
+  });
+
+  it.each(["planning", "methodology", "reference_estimate"])("keeps the %s annex out of takeoff preparation", async document_use => {
+    const f = fixture();
+    const id = "99999999-9999-4999-8999-999999999999";
+    const annex = { id, file_name: "Contexte.txt", upload_id: DOSSIER_UPLOAD, storage_path: dossierKey(id, "Contexte.txt"),
+      document_kind: "annexes", mime_type: "text/plain", size_bytes: CCTP_SIZE, updated_at: "2026-11-20T00:00:00Z", document_use };
+    f.intake.push(annex);
+    const { draft } = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    expect(draft.sources.map(source => source.document_id)).toEqual([f.file.id]);
   });
 
   it("reopens selection for a plan and CCTP added before the first save", async () => {

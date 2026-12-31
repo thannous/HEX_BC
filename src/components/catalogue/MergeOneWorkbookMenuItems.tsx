@@ -23,7 +23,7 @@ export async function downloadMergeOneWorkbook(url: string, fallbackName: string
   const response = await fetch(url, { credentials: "same-origin" });
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-    throw new Error(payload?.error?.message ?? "Le fichier Excel n’a pas pu être généré.");
+    throw new Error(payload?.error?.message ?? "Le fichier Excel n'a pas pu être généré.");
   }
   downloadBlob(await response.blob(), fileNameOf(response, fallbackName));
 }
@@ -51,7 +51,7 @@ export function MergeOneWorkbookMenuItems({
     } catch (error) {
       toast.error({
         title: "Export Excel impossible.",
-        description: userErrorMessage(error, "Le fichier Excel n’a pas pu être généré."),
+        description: userErrorMessage(error, "Le fichier Excel n'a pas pu être généré."),
       });
     }
   };

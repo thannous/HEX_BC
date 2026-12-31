@@ -14,12 +14,12 @@ export function MarginTiersHelp({ tiers, currency = "EUR" }: Readonly<{
   return (
     <InfoPopover size="sm" label="Aide : calcul du barème" title="Calcul du barème">
       <div className="space-y-2">
-        <p>Le coefficient du seuil atteint s’applique à tout le devis, pas par tranches.</p>
+        <p>Le coefficient du seuil atteint s&apos;applique à tout le devis, pas par tranches.</p>
         <p>
           Exemple : coût de {formatCurrency(EXAMPLE_COST_CENTS, currency)} × {formatDecimal(multiplier, 2)} ={" "}
           {formatCurrency(Math.round(EXAMPLE_COST_CENTS * multiplier), currency)} avant coefficient global, remise et TVA.
         </p>
-        <p>Au passage d’un seuil, le prix peut baisser si le coefficient suivant est plus faible.</p>
+        <p>Au passage d&apos;un seuil, le prix peut baisser si le coefficient suivant est plus faible.</p>
       </div>
     </InfoPopover>
   );

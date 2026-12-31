@@ -1,7 +1,8 @@
 import { briefSummary } from "@/lib/affaires/brief-context";
 import "server-only";
 
-import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
+import { useLabels } from "@/lib/affaires/document-triage";
+import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, documentUseSchema, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
 import { readAffaireDocumentPreview } from "@/lib/affaires/intake-document-preview";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { readAffaireBriefDraft } from "@/lib/affaires/intake-brief-server";
@@ -11,7 +12,7 @@ import { charsetOf, documentReadType, UNREADABLE_FORMAT } from "@/lib/assistant/
 import { AssistantToolError, isUserFacingRefusal, withUserFacingRefusals } from "@/lib/assistant/loop";
 
 const NO_ACCESS = "Vous n’avez pas accès aux pièces de cette affaire.";
-const NOT_IN_AFFAIRE = "Cette pièce n’appartient pas à l’affaire de cette conversation, ou n’est plus disponible. Liste les pièces pour en choisir une.";
+const NOT_IN_AFFAIRE = "Cette pièce n'appartient pas à l'affaire de cette conversation, ou n'est plus disponible. Liste les pièces pour en choisir une.";
 const KIND_ORDER: AffaireIntakeDocumentKind[] = ["cctp", "dpgf", "commercial_quote", "accepted_quote", "bpu_dqe", "plans", "annexes", "emails", "a_classer"];
 const REGISTER_ENTRIES = 25;
 const REGISTER_TEXT = 500;
@@ -26,13 +27,17 @@ async function affaireAccess(projectId: string) {
   }
 }
 
-const kindLabel = (kind: string) => AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[kind as AffaireIntakeDocumentKind] ?? "À classer";
+function kindLabel(kind: string, use: unknown) {
+  const role = documentUseSchema.safeParse(use);
+  return kind === "annexes" && role.success ? useLabels[role.data]
+    : AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[kind as AffaireIntakeDocumentKind] ?? "À classer";
+}
 
 /** The affaire's documents that can be opened, as its document classification sorted them, principal ones first. */
 export async function listAffaireDocuments(projectId: string) {
   const { context, project } = await affaireAccess(projectId);
   const { data, error } = await context.supabase.from("affaire_intake_documents")
-    .select("id, file_name, mime_type, size_bytes, document_kind, document_priority, storage_path, drive_file_id")
+    .select("id, file_name, mime_type, size_bytes, document_kind, document_priority, storage_path, drive_file_id, document_use:extracted_metadata->>documentUse")
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("upload_status", "uploaded")
     .is("deleted_at", null).is("deletion_token", null)
     // « primary » sorts before « secondary »: a large dossier keeps its principal pieces within the limit.
@@ -45,7 +50,7 @@ export async function listAffaireDocuments(projectId: string) {
     || rank(left.document_kind) - rank(right.document_kind) || left.file_name.localeCompare(right.file_name, "fr"));
   return {
     pieces: rows.map((row) => ({
-      id: row.id, nom: row.file_name, type: kindLabel(row.document_kind), principale: row.document_priority === "primary",
+      id: row.id, nom: row.file_name, type: kindLabel(row.document_kind, row.document_use), principale: row.document_priority === "primary",
       // Known once the document is read: nothing is extracted ahead of a question.
       pages: null, lisible: documentReadType(row.file_name, row.mime_type) !== null, taille_ko: Math.round(row.size_bytes / 1024),
     })),
@@ -82,7 +87,7 @@ export async function loadAffaireDocument(input: {
 }) {
   const { context, project } = await affaireAccess(input.projectId);
   const lookup = await context.supabase.from("affaire_intake_documents")
-    .select("id, file_name, mime_type, document_kind")
+    .select("id, file_name, mime_type, document_kind, document_use:extracted_metadata->>documentUse")
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", input.documentId)
     .eq("upload_status", "uploaded").is("deleted_at", null).is("deletion_token", null)
     .maybeSingle();
@@ -106,10 +111,10 @@ export async function loadAffaireDocument(input: {
   }
   const bytes = await download;
   return {
-    documentId: row.id, fileName: row.file_name, type: kindLabel(row.document_kind), mimeType,
+    documentId: row.id, fileName: row.file_name, type: kindLabel(row.document_kind, row.document_use), mimeType,
     // The type above drops its parameters; a text file is decoded in the charset it was stored with.
     charset: charsetOf(row.mime_type), bytes,
-    transcription: mimeType.startsWith("text/") ? null : await readStoredTranscription(context, row.id),
+    transcription: mimeType === "message/rfc822" || mimeType.startsWith("text/") ? null : await readStoredTranscription(context, row.id),
   };
 }
 

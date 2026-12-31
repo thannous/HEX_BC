@@ -127,14 +127,14 @@ async function sheetPlace(ui: NativeUi) {
   const place = await ui.browser.evaluate(() =>
     document.querySelector<HTMLElement>("[data-testid='poste-detail-plan'] canvas[role='img']")?.parentElement?.style.transform ?? null);
   // Never empty compared with empty: a sheet that cannot be found fails here.
-  if (!place) throw new Error("La place de la feuille n’est pas lisible.");
+  if (!place) throw new Error("La place de la feuille n'est pas lisible.");
   return place;
 }
 
 /** What lies on top at a point of the sheet: the plan itself, the tool's card, or something else over it. */
 async function onTopAt(ui: NativeUi, x: number, y: number) {
   const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
-  if (!box) throw new Error("Le plan n’est pas affiché.");
+  if (!box) throw new Error("Le plan n'est pas affiché.");
   const at = { x: box.x + (x / SHEET.width) * box.width, y: box.y + (1 - y / SHEET.height) * box.height };
   return ui.browser.evaluate(({ x: px, y: py }) => {
     const hit = document.elementFromPoint(px, py);
@@ -148,7 +148,7 @@ async function onTopAt(ui: NativeUi, x: number, y: number) {
  */
 async function pressedAt(ui: NativeUi, x: number, y: number) {
   const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
-  if (!box) throw new Error("Le plan n’est pas affiché.");
+  if (!box) throw new Error("Le plan n'est pas affiché.");
   const at = { x: box.x + (x / SHEET.width) * box.width, y: box.y + (1 - y / SHEET.height) * box.height };
   return ui.browser.evaluate(({ x: px, y: py }) => {
     const hit = document.elementFromPoint(px, py);
@@ -208,7 +208,7 @@ async function expectToolsInView(ui: NativeUi) {
 /** A finger pressed at a point of the sheet and slid by (dx, dy) screen pixels: once a pen is in use, it pans the plan. */
 async function panSheet(ui: NativeUi, from: { x: number; y: number }, dx: number, dy: number) {
   const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
-  if (!box) throw new Error("Le plan n’est pas affiché.");
+  if (!box) throw new Error("Le plan n'est pas affiché.");
   // Points of the sheet for screen pixels (y up), the sheet's scale read from its box.
   const sx = SHEET.width / box.width, sy = SHEET.height / box.height;
   const step = (part: number) => ({ x: from.x + dx * part * sx, y: from.y - dy * part * sy });
@@ -255,15 +255,15 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await windows.getByRole("button", "Mesures à la main", exact).click();
       const panel = detail.getByTestId("mesures-main-panneau");
       // The page's own scale is read as soon as it is shown, before any tracé: this plan has no reading, so none is found.
-      await expect(panel.getByTestId("mesures-main-echelle")).toContainText("Sans échelle : Ce plan n’a pas d’échelle lue");
-      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText("Sans échelle : Ce plan n'a pas d'échelle lue");
+      await panel.getByRole("button", "Poser l'échelle", exact).click();
       await tapSheet(ui, DIMENSION.from, DIMENSION.y);
       await tapSheet(ui, DIMENSION.to, DIMENSION.y);
       // Its real length is typed on the stroke's card, where the dimension was pointed.
       const pointed = detail.getByTestId("mesures-main-trait");
       await pointed.getByLabel("Longueur réelle de la cote").fill("5");
-      await pointed.getByRole("button", "Poser l’échelle", exact).click();
-      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
+      await pointed.getByRole("button", "Poser l'échelle", exact).click();
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main - 1\/(49|50)/);
       const scaled = await app.screenshot("mesure-main-echelle");
 
       // A run traced with the pen: it presses beside each end, slides onto it and lifts there; a tap of the pen on the last
@@ -274,7 +274,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await penOnSheet(ui, { x: RUN.from - 30, y: RUN.y + 20 }, { x: RUN.from, y: RUN.y });
       await expect(stroke).toContainText("1 point");
       await penOnSheet(ui, { x: RUN.to + 25, y: RUN.y - 15 }, { x: RUN.to, y: RUN.y });
-      await expect(stroke).toContainText(/2 points · [67],\d\d m/);
+      await expect(stroke).toContainText(/2 points - [67],\d\d m/);
       // Take a note mid-run, then finish the same length instead of drawing it again.
       await tools.getByRole("button", "Annoter", exact).click();
       const palette = detail.getByTestId("annotations-palette");
@@ -284,7 +284,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await ui.keyboard.press("Enter");
       await expect(ui.getByTestId("annotations-etat")).toContainText("Enregistré");
       await palette.getByRole("button", "Reprendre le tracé", exact).click();
-      await expect(stroke).toContainText(/2 points · [67],\d\d m/);
+      await expect(stroke).toContainText(/2 points - [67],\d\d m/);
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(0);
       await penOnSheet(ui, { x: RUN.to, y: RUN.y }, { x: RUN.to, y: RUN.y });
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(1);
@@ -293,9 +293,9 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await tools.getByRole("button", "Suivre un trait du plan", exact).click();
       await expect(stroke).toContainText("Touchez un trait du plan pour le sélectionner.", { timeout: 30_000 });
       await tapSheet(ui, (PIPE.from + PIPE.corner) / 2, PIPE.y);
-      await expect(stroke).toContainText(/Trait sélectionné · [67],\d\d m/);
+      await expect(stroke).toContainText(/Trait sélectionné - [67],\d\d m/);
       await tapSheet(ui, (PIPE.from + PIPE.corner) / 2 + 20, PIPE.y);
-      await expect(detail.getByTestId("mesures-main-avis")).toContainText(/Parcours ajouté · [67],\d\d m/);
+      await expect(detail.getByTestId("mesures-main-avis")).toContainText(/Parcours ajouté - [67],\d\d m/);
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(2);
       const traced = await app.screenshot("mesure-main-traces");
 
@@ -303,7 +303,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const totalShown = async () => {
         const shown = await ui.browser.evaluate(() =>
           document.querySelector("[data-testid='mesures-main-panneau'] [data-slot='key-figure']")?.textContent ?? null);
-        if (!shown) throw new Error("Le total du poste n’est pas affiché.");
+        if (!shown) throw new Error("Le total du poste n'est pas affiché.");
         return shown;
       };
       const before = await totalShown();
@@ -377,7 +377,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await detail.getByRole("toolbar", "Outils du plan", exact).getByRole("button", "Tracer une longueur", exact).click();
       const stroke = detail.getByTestId("mesures-main-trait");
       // The page's own scale is read before its first tracé: it has none, so the scale is asked first, and may be declined.
-      await expect(stroke).toContainText("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
+      await expect(stroke).toContainText("Cette page n'a pas d'échelle utilisable : posez-la d'abord sur une cote connue.");
       await stroke.getByRole("button", "Tracer sans échelle", exact).click();
       await expect(stroke).toContainText("Touchez le plan pour poser chaque point");
       expect(await sheetPlace(ui)).toBe(before);
@@ -451,12 +451,12 @@ describe("Mesure à la main d’un poste en longueur", () => {
       expect(await onTopAt(ui, dimension.x, dimension.y)).toBe("plan");
       await penOnSheet(ui, dimension, dimension);
       // A printed dimension is selectable, but cannot enter the measurement until explicitly restored.
-      await expect(stroke).toContainText("Cotation · Sans échelle · Hors total");
+      await expect(stroke).toContainText("Cotation - Sans échelle - Hors total");
       const take = stroke.getByRole("button", "Prendre ce parcours", exact);
       await expect(take).toBeDisabled();
       await stroke.getByRole("button", "Réintégrer", exact).click();
       await expect(stroke).toContainText(/Trait sélectionné/);
-      await expect(stroke).toContainText("Cotation · Sans échelle · Inclus");
+      await expect(stroke).toContainText("Cotation - Sans échelle - Inclus");
       await expect(take).toBeEnabled();
       await stroke.getByRole("button", "Exclure", exact).click();
       await expect(take).toBeDisabled();
@@ -479,13 +479,13 @@ describe("Mesure à la main d’un poste en longueur", () => {
         location: { level: null, zone: null, source: null },
         scale: { status: "zoned", denominator: null, reason: null, cartouche: null,
           format: { cartouche: null, page_mm: [210, 297], matches: true }, cotes: [], calibration: null, zones: [
-            { title: "Plan d’ensemble", bounds_pt: null, denominator: 100, status: "verified", cotes: [] },
+            { title: "Plan d'ensemble", bounds_pt: null, denominator: 100, status: "verified", cotes: [] },
             { title: "Détail B", bounds_pt: { x0: 50, x1: 540, y0: 540, y1: 780 }, denominator: 50, status: "no_dimension", cotes: [] },
           ] },
         legend: [], detection: null, groups: [], groups_total: 0, labels: null, surfaces: [],
       };
       await querySql(`insert into public.takeoff_vector_pages(tenant_id, job_id, result_id, plan_file_id, source_file_name, source_page, reading, schema_version)
-        select tenant_id, job_id, id, '${plan.fileId}', 'plan-detail.pdf', n, '${JSON.stringify(reading)}'::jsonb, 1
+        select tenant_id, job_id, id, '${plan.fileId}', 'plan-detail.pdf', n, '${JSON.stringify(reading).replaceAll("'", "''")}'::jsonb, 1
         from public.takeoff_results cross join unnest(array[2, 7]) as pages(n) where job_id = '${plan.jobId}';`);
       await ui.browser.setViewport({ width: 820, height: 1180 });
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${seeded.items[label]}&plan=${plan.fileId}&lecture=${plan.jobId}`);
@@ -503,18 +503,18 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await expect(stroke).toContainText("2 points");
       await pen(RUN.to, RUN.y);
       await expect(detail.getByRole("list", /^Tracés du poste sur le plan : 1$/)).toBeAttached();
-      await stroke.getByRole("button", "Quitter l’outil", exact).click();
+      await stroke.getByRole("button", "Quitter l'outil", exact).click();
       const panel = detail.getByTestId("mesures-main-panneau");
-      const traceScale = panel.getByRole("button", "Poser l’échelle du tracé 1 dans « Détail B »", exact);
-      const quickScale = stroke.getByRole("button", "Poser l’échelle dans « Détail B »", exact);
-      const panelScale = panel.getByRole("button", "Poser l’échelle de « Détail B »", exact);
+      const traceScale = panel.getByRole("button", "Poser l'échelle du tracé 1 dans « Détail B »", exact);
+      const quickScale = stroke.getByRole("button", "Poser l'échelle dans « Détail B »", exact);
+      const panelScale = panel.getByRole("button", "Poser l'échelle de « Détail B »", exact);
       const screenshots: string[] = [];
       for (const viewport of [{ width: 820, height: 1180 }, { width: 1180, height: 820 }]) {
         await ui.browser.setViewport(viewport);
         const toggle = detail.getByRole("toolbar", viewport.width < 1024 ? "Outils du plan" : "Fenêtres", exact)
           .getByRole("button", "Mesures à la main", exact);
         if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
-        await expect(panel.getByTestId("mesures-main-echelle")).toContainText("Plan d’ensemble");
+        await expect(panel.getByTestId("mesures-main-echelle")).toContainText("Plan d'ensemble");
         await expect(panel).toContainText("« Détail B » est sans échelle.");
         await expect(traceScale).toBeAttached();
         // With two panes stacked in landscape the table can scroll. Both the stroke and the top of the panel
@@ -526,7 +526,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
             if (!box || box.width < 44 || box.height < 44) return false;
             return ui.browser.evaluate(({ x, y, width, height }) => {
               const center = document.elementFromPoint(x + width / 2, y + height / 2)?.closest("button");
-              return Boolean(center?.textContent?.includes("Poser l’échelle") && [-21, 21].every(dy => [-21, 21].every(dx =>
+              return Boolean(center?.textContent?.includes("Poser l'échelle") && [-21, 21].every(dy => [-21, 21].every(dx =>
                 document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy)?.closest("button") === center)));
             }, box);
           }).toBe(true);
@@ -538,7 +538,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await pen(DIMENSION.from, DIMENSION.y);
       await pen(DIMENSION.to, DIMENSION.y);
       await stroke.getByLabel("Longueur réelle de la cote").fill("5");
-      await stroke.getByRole("button", "Poser l’échelle", exact).click();
+      await stroke.getByRole("button", "Poser l'échelle", exact).click();
       await expect(panel).toContainText("Échelle posée dans « Détail B »");
       await expect(panel.getByTestId("mesures-main-echelle")).toContainText("1/100");
       await panel.getByRole("button", /^Retenir [67],\d\d m pour ce poste$/).click();
@@ -586,14 +586,14 @@ describe("Mesure à la main d’un poste en surface", () => {
       const windows = detail.getByRole("toolbar", "Fenêtres", exact);
       await windows.getByRole("button", "Mesures à la main", exact).click();
       const panel = detail.getByTestId("mesures-main-panneau");
-      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      await panel.getByRole("button", "Poser l'échelle", exact).click();
       await tapSheet(ui, DIMENSION.from, DIMENSION.y);
       await tapSheet(ui, DIMENSION.to, DIMENSION.y);
       // Its real length is typed on the stroke's card, where the dimension was pointed.
       const pointed = detail.getByTestId("mesures-main-trait");
       await pointed.getByLabel("Longueur réelle de la cote").fill("5");
-      await pointed.getByRole("button", "Poser l’échelle", exact).click();
-      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
+      await pointed.getByRole("button", "Poser l'échelle", exact).click();
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main - 1\/(49|50)/);
 
       // The room's outline, a corner per tap; its area follows from the third; a tap on the first corner closes it.
       const trace = tools.getByRole("button", "Tracer une surface", exact);
@@ -620,9 +620,9 @@ describe("Mesure à la main d’un poste en surface", () => {
       await expect(stroke).toContainText("2 points");
       await expect(stroke.getByRole("button", "Terminer", exact)).toBeDisabled();
       await tapSheet(ui, ROOM.x1, ROOM.y1);
-      await expect(stroke).toContainText(/3 points · [56],\d\d m²/);
+      await expect(stroke).toContainText(/3 points - [56],\d\d m²/);
       await tapSheet(ui, ROOM.x0, ROOM.y1);
-      await expect(stroke).toContainText(/4 points · 1[12],\d\d m²/);
+      await expect(stroke).toContainText(/4 points - 1[12],\d\d m²/);
       const outlined = await app.screenshot("mesure-main-surface-contour");
       await tapSheet(ui, ROOM.x0, ROOM.y0);
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(1);
@@ -745,18 +745,18 @@ describe("Mesure à la main d’un poste en surface", () => {
       const windows = detail.getByRole("toolbar", "Fenêtres", exact);
       await windows.getByRole("button", "Mesures à la main", exact).click();
       const panel = detail.getByTestId("mesures-main-panneau");
-      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      await panel.getByRole("button", "Poser l'échelle", exact).click();
       await tapSheet(ui, DIMENSION.from, DIMENSION.y);
       await tapSheet(ui, DIMENSION.to, DIMENSION.y);
       // Its real length is typed on the stroke's card, where the dimension was pointed.
       const pointed = detail.getByTestId("mesures-main-trait");
       await pointed.getByLabel("Longueur réelle de la cote").fill("5");
-      await pointed.getByRole("button", "Poser l’échelle", exact).click();
-      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
+      await pointed.getByRole("button", "Poser l'échelle", exact).click();
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main - 1\/(49|50)/);
 
       await fill.click();
       const stroke = detail.getByTestId("mesures-main-trait");
-      await expect(stroke).toContainText("Touchez l’intérieur d’une pièce fermée", { timeout: 30_000 });
+      await expect(stroke).toContainText("Touchez l'intérieur d'une pièce fermée", { timeout: 30_000 });
       const zone = detail.getByTestId("mesures-main-zone");
       const storedTraces = async () => (await querySql(`select jsonb_build_array(origin, kind) from public.takeoff_plan_traces
         where project_id = '${seeded.projectId}' and item_id = '${itemId}' and removed_at is null order by created_at;`)).map((row) => JSON.parse(row));
@@ -764,7 +764,7 @@ describe("Mesure à la main d’un poste en surface", () => {
       // A click in the living room: its door opens on the store room, and the zone shown takes both, 10 m², not saved.
       await tapSheet(ui, (OPEN.x0 + OPEN.wall) / 2, (OPEN.y0 + OPEN.y1) / 2);
       await expect(zone).toBeVisible();
-      await expect(stroke).toContainText(/Zone détectée · (9|10),\d\d m²/);
+      await expect(stroke).toContainText(/Zone détectée - (9|10),\d\d m²/);
       await expect(stroke).toContainText("une porte ouverte ou un mur manquant fait déborder la zone");
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(0);
       expect(await storedTraces()).toEqual([]);
@@ -781,7 +781,7 @@ describe("Mesure à la main d’un poste en surface", () => {
 
       // A click in the closed room: its four walls, 12 m², saved by « Enregistrer la zone » as a surface of the drawing.
       await tapSheet(ui, (ROOM.x0 + ROOM.x1) / 2, (ROOM.y0 + ROOM.y1) / 2);
-      await expect(stroke).toContainText(/Zone détectée · 1[12],\d\d m²/);
+      await expect(stroke).toContainText(/Zone détectée - 1[12],\d\d m²/);
       const found = await app.screenshot("mesure-main-zone-trouvee");
       // Shown, still not saved: only « Enregistrer la zone » writes it.
       expect(await storedTraces()).toEqual([]);
@@ -858,11 +858,11 @@ describe("Annotations personnelles du plan", () => {
       await expect(marks).toHaveCount(2);
       await control("Dupliquer").click();
       await expect(marks).toHaveCount(3);
-      await control("Annuler l’annotation").click();
+      await control("Annuler l'annotation").click();
       await expect(marks).toHaveCount(2);
-      await control("Rétablir l’annotation").click();
+      await control("Rétablir l'annotation").click();
       await expect(marks).toHaveCount(3);
-      await control("Supprimer l’annotation").click();
+      await control("Supprimer l'annotation").click();
       await control("Flèche").click();
       await penOnSheet(ui, { x: 419, y: 544 }, { x: 353, y: 599 });
       await control("Encadré").click();
@@ -903,7 +903,7 @@ describe("Annotations personnelles du plan", () => {
       await expect(palette).toContainText("Échelle vérifiée sur la cote de 5 m ?");
       await expect(marks).toHaveCount(5);
       const tablet = await app.screenshot("annotations-portrait");
-      await control("Sélection d’annotations").click();
+      await control("Sélection d'annotations").click();
       await tapSheet(ui, 292, 261);
       await expect(palette).toContainText("Échelle vérifiée sur la cote de 5 m ?");
       await control("Texte").click();

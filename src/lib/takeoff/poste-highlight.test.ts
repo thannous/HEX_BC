@@ -41,14 +41,14 @@ describe("« Surbrillance du poste »: where an element was located", () => {
   });
 
   it("says the elements by group, with the answer's count when it counted them", () => {
-    expect(posteHighlightStatus({ label: 4, room: 4 }, null).text).toBe("4 dans le schéma · 4 dans les pièces");
-    expect(posteHighlightStatus({ label: 4, room: 4 }, 9)).toEqual({ text: "4 dans le schéma · 4 dans les pièces · 9 comptés",
-      announced: "8 éléments situés : 4 dans le schéma · 4 dans les pièces · 9 comptés" });
+    expect(posteHighlightStatus({ label: 4, room: 4 }, null).text).toBe("4 dans le schéma - 4 dans les pièces");
+    expect(posteHighlightStatus({ label: 4, room: 4 }, 9)).toEqual({ text: "4 dans le schéma - 4 dans les pièces - 9 comptés",
+      announced: "8 éléments situés : 4 dans le schéma - 4 dans les pièces - 9 comptés" });
     expect(posteHighlightStatus({ label: 0, room: 7 }, 9).text).toBe("7 éléments situés dans les pièces sur 9 comptés");
     expect(posteHighlightStatus({ label: 1, room: 0 }, null).text).toBe("1 élément situé dans le schéma");
     // An answer over several pages: its count is the whole's, said so beside the page's share.
     expect(posteHighlightStatus({ label: 0, room: 3 }, 9, true).text).toBe("3 éléments situés dans les pièces sur 9 comptés au total");
-    expect(posteHighlightStatus({ label: 2, room: 3 }, 9, true).text).toBe("2 dans le schéma · 3 dans les pièces · 9 comptés au total");
+    expect(posteHighlightStatus({ label: 2, room: 3 }, 9, true).text).toBe("2 dans le schéma - 3 dans les pièces - 9 comptés au total");
   });
 });
 
@@ -140,8 +140,8 @@ describe("« Surbrillance du poste »: the text a reading cites, when nothing is
 
   it("names at most two terms in the bar", () => {
     expect(posteHighlightCitedStatus(["SEPARATEUR EU GRAISSE"]))
-      .toBe("Aucun élément situé · texte cité par la lecture : « SEPARATEUR EU GRAISSE »");
+      .toBe("Aucun élément situé - texte cité par la lecture : « SEPARATEUR EU GRAISSE »");
     expect(posteHighlightCitedStatus(["LAVABO", "LM", "WC", "EVIER"]))
-      .toBe("Aucun élément situé · texte cité par la lecture : « LAVABO », « LM » et 2 autres");
+      .toBe("Aucun élément situé - texte cité par la lecture : « LAVABO », « LM » et 2 autres");
   });
 });

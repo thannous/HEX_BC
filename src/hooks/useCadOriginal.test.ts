@@ -127,9 +127,9 @@ describe("useCadOriginal", () => {
 
   it("repeats what the server says when the download is refused", async () => {
     const workers = installWorkers();
-    installFetch(() => ({ ok: false, status: 404, json: async () => ({ error: { message: "Ce document n’est plus disponible dans l’affaire." } }) }));
+    installFetch(() => ({ ok: false, status: 404, json: async () => ({ error: { message: "Ce document n'est plus disponible dans l'affaire." } }) }));
     const { result } = renderHook(() => useCadOriginal(source));
-    await waitFor(() => expect(result.current.state).toEqual({ status: "error", message: "Ce document n’est plus disponible dans l’affaire." }));
+    await waitFor(() => expect(result.current.state).toEqual({ status: "error", message: "Ce document n'est plus disponible dans l'affaire." }));
     expect(workers).toHaveLength(0);
   });
 
@@ -137,7 +137,7 @@ describe("useCadOriginal", () => {
     installWorkers();
     installFetch(() => ({ ok: false, status: 502, json: async () => { throw new Error("not json"); } }));
     const { result } = renderHook(() => useCadOriginal(source));
-    await waitFor(() => expect(result.current.state).toEqual({ status: "error", message: "Impossible d’ouvrir ce document." }));
+    await waitFor(() => expect(result.current.state).toEqual({ status: "error", message: "Impossible d'ouvrir ce document." }));
   });
 
   it("plots with the worker that read the drawing", async () => {
@@ -317,7 +317,7 @@ describe("useCadOriginal", () => {
       const first = await lastRequest(() => workers[0]);
       await answer(workers[0], { requestId: first.requestId, ok: true, type: "read", original: summary });
       // A conversion that was not reached can be asked again.
-      await waitFor(() => expect(result.current.state).toEqual({ status: "ready", original: summary, notice: "Le dessin de ce DWG n’a pas pu être demandé au serveur.", retryable: true }));
+      await waitFor(() => expect(result.current.state).toEqual({ status: "ready", original: summary, notice: "Le dessin de ce DWG n'a pas pu être demandé au serveur.", retryable: true }));
 
       reachable = true;
       act(() => result.current.retry());

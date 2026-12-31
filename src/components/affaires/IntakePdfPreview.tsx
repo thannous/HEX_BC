@@ -211,7 +211,7 @@ function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, ini
       .catch(() => {
         if (active) {
           setError(
-            "Impossible d’afficher ce PDF. Vous pouvez le télécharger ou l’ouvrir dans Drive.",
+            "Impossible d'afficher ce PDF. Vous pouvez le télécharger ou l'ouvrir dans Drive.",
           );
         }
       });
@@ -247,7 +247,7 @@ function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, ini
         setLoadedPage({ pdf, number: page, source, size: { width, height } });
       })
       .catch(() => {
-        if (active) setError("Cette page du PDF n’a pas pu être affichée.");
+        if (active) setError("Cette page du PDF n'a pas pu être affichée.");
       });
     return () => { active = false; };
   }, [pdf, page]);
@@ -282,7 +282,7 @@ function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, ini
         setPaintedPage(source);
         setError("");
       } catch {
-        if (active) setError("Cette page du PDF n’a pas pu être affichée.");
+        if (active) setError("Cette page du PDF n'a pas pu être affichée.");
       } finally {
         target.width = 0;
         target.height = 0;
@@ -321,10 +321,10 @@ function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, ini
             <ChevronRight size={16} />
           </button>
         </div>
-        <span className="document-pdf-hint" aria-hidden="true">Espace + glisser pour déplacer · Ctrl ou ⌘ + molette pour zoomer</span>
+        <span className="document-pdf-hint" aria-hidden="true">Espace + glisser pour déplacer - Ctrl ou ⌘ + molette pour zoomer</span>
         <div>
           <Button type="button" size="icon-xs" variant="ghost" aria-label="Déplacer le PDF"
-            title="Déplacer le PDF · Espace + glisser" aria-pressed={navigation.hand}
+            title="Déplacer le PDF - Espace + glisser" aria-pressed={navigation.hand}
             disabled={!ready}
             onClick={() => navigation.setHand(!navigation.hand)}><Hand /></Button>
           <button
@@ -374,7 +374,7 @@ function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, ini
         <canvas
           ref={canvas}
           role="img"
-          aria-label={`${name} — page ${page}`}
+          aria-label={`${name} - page ${page}`}
           style={{ visibility: ready ? "visible" : "hidden",
             width: currentPage ? currentPage.size.width * scale : 0,
             height: currentPage ? currentPage.size.height * scale : 0 }}

@@ -32,7 +32,7 @@ export function AnnotationInput({ frame, mark, finish, cancel }: {
   const y = offset.y + mark.at.y * size.height * scale;
   const height = mark.kind === "note" ? 168 : 130;
   const top = Math.max(free.y + 6, Math.min(free.y + free.height - height, y + height < free.y + free.height ? y + 10 : y - height));
-  return createPortal(<div data-plan-tap-ignore="" role="group" aria-label="Édition de l’annotation"
+  return createPortal(<div data-plan-tap-ignore="" role="group" aria-label="Édition de l'annotation"
     className="pointer-events-auto absolute rounded-control border border-border bg-surface p-2 text-sm shadow-md"
     style={{ top, left, width }} onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) submit(); }}
@@ -47,7 +47,7 @@ export function AnnotationInput({ frame, mark, finish, cancel }: {
       rows={mark.kind === "note" ? 4 : 2} placeholder="Écrivez ici…"
       className="block min-h-0 field-sizing-fixed w-full resize-none rounded-tag border border-border bg-surface px-2 py-1 text-base text-foreground" />
     <div className="mt-1 flex items-center justify-between gap-1" onPointerDown={event => event.preventDefault()}>
-      <span className="text-xs text-muted-foreground">{text.length}/{max} · Maj ↵</span>
+      <span className="text-xs text-muted-foreground">{text.length}/{max} - Maj ↵</span>
       <Button variant="ghost" size="icon-sm" className="pointer-coarse:size-11" aria-label="Annuler la saisie"
         onClick={() => { ended.current = true; cancel(); }}><X /></Button>
       <Button size="sm" className="pointer-coarse:h-11" disabled={!text.trim()} onClick={submit}><Check />Valider</Button>

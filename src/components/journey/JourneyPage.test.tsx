@@ -14,7 +14,7 @@ describe("JourneyPageHead", () => {
   const trail = [{ label: "Affaires", href: "/dashboard/affaires" }, { label: "Affaire fictive", href: "/affaire" }];
 
   it("ends its trail on the page's title, its h1, after the parents that lead back, then its tag, context and actions", () => {
-    render(<JourneyPageHead trail={trail} title="Chiffrage" tag={<span>Étude</span>} context="V1 · Brouillon"
+    render(<JourneyPageHead trail={trail} title="Chiffrage" tag={<span>Étude</span>} context="V1 - Brouillon"
       actions={<button type="button">Action fictive</button>} below={<p>Sections fictives</p>} />);
     const nav = screen.getByRole("navigation", { name: "Fil d'Ariane" });
     const items = within(within(nav).getByRole("list")).getAllByRole("listitem");
@@ -25,7 +25,7 @@ describe("JourneyPageHead", () => {
     expect(heading).toHaveAttribute("aria-current", "page");
     // The separators are not read out.
     expect(nav.querySelectorAll("[aria-hidden='true']")).toHaveLength(2);
-    expect(screen.getByRole("banner")).toHaveTextContent("Affaires/Affaire fictive/ChiffrageÉtudeV1 · BrouillonAction fictive");
+    expect(screen.getByRole("banner")).toHaveTextContent("Affaires/Affaire fictive/ChiffrageÉtudeV1 - BrouillonAction fictive");
     // What stands under the head follows it, inside the frame.
     expect(screen.getByRole("banner").compareDocumentPosition(screen.getByText("Sections fictives")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -33,8 +33,8 @@ describe("JourneyPageHead", () => {
   it("says its second line only when it has one", () => {
     const { container, rerender } = render(<JourneyPageHead trail={trail} title="Plans" />);
     expect(container.querySelector("header")?.querySelectorAll("p")).toHaveLength(0);
-    rerender(<JourneyPageHead trail={trail} title="Plans" facts="Rangez les plans PDF de l’affaire en jeux." />);
-    expect(screen.getByText("Rangez les plans PDF de l’affaire en jeux.").tagName).toBe("P");
+    rerender(<JourneyPageHead trail={trail} title="Plans" facts="Rangez les plans PDF de l'affaire en jeux." />);
+    expect(screen.getByText("Rangez les plans PDF de l'affaire en jeux.").tagName).toBe("P");
   });
 });
 

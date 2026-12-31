@@ -28,7 +28,7 @@ export type CountedPostes = ReturnType<typeof useCountedPostes>;
 /** Two postes of the same name are told apart by the section they stand in. */
 function named(item: ItemListSnapshotItem, items: readonly ItemListSnapshotItem[]) {
   const section = item.sections?.at(-1)?.title;
-  return section && items.some((other) => other.id !== item.id && other.label === item.label) ? `${item.label} · ${section}` : item.label;
+  return section && items.some((other) => other.id !== item.id && other.label === item.label) ? `${item.label} - ${section}` : item.label;
 }
 
 /**
@@ -92,7 +92,7 @@ export function PostePicker({ projectId, jobId, kind, value, postes, main = fals
         options={[...(value ? [{ value: NONE, label: "Sans poste" }] : []), ...postes.items.map((item) => ({ value: item.id, label: named(item, postes.items) }))]}
         onValueChange={(next) => { if (next) onPick(next === NONE ? null : next); }} />
       {failure ? <p role="alert" className="text-sm text-danger">{failure}</p>
-        : postes.unread ? <p role="alert" className="text-sm text-danger">La liste des postes n’a pas pu être lue. <Button variant="link" onClick={() => void postes.reload()}>Réessayer</Button></p> : null}
+        : postes.unread ? <p role="alert" className="text-sm text-danger">La liste des postes n&apos;a pas pu être lue. <Button variant="link" onClick={() => void postes.reload()}>Réessayer</Button></p> : null}
     </div>
   );
 }

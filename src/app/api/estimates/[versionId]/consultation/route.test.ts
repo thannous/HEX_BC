@@ -19,10 +19,10 @@ const table = {
   update: vi.fn().mockReturnThis(), maybeSingle: vi.fn(),
 };
 
-function save(supportsPrivateFields?: true, supportsNetPrices?: true) {
+function save(supportsPrivateFields?: true, supportsNetPrices?: true, supportsArticleLinks?: true) {
   const request = new Request("http://localhost/api/estimates/" + versionId + "/consultation", {
     method: "PUT", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ scope, work, revision, supportsPrivateFields, supportsNetPrices }),
+    body: JSON.stringify({ scope, work, revision, supportsPrivateFields, supportsNetPrices, supportsArticleLinks }),
   });
   return PUT(request, { params: Promise.resolve({ versionId }) });
 }
@@ -66,7 +66,14 @@ it("protège les conditions contre les anciens clients qui connaissent seulement
 
 it("conserve le contrôle de révision sans lecture supplémentaire pour le client actuel", async () => {
   table.maybeSingle.mockResolvedValueOnce({ data: null });
-  expect((await save(true, true)).status).toBe(409);
+  expect((await save(true, true, true)).status).toBe(409);
   expect(table.eq).toHaveBeenCalledExactlyOnceWith("revision", revision);
   expect(table.update).toHaveBeenCalledWith({ workspace: work });
+});
+
+it("protège le lien article quand un ancien onglet enregistre une copie incomplète", async () => {
+  const manual = [{ key: "a", title: "Coude", lot: "", unit: "u", quantity: 1, catalogue: { id: versionId, reference: "C1" } }];
+  table.maybeSingle.mockResolvedValueOnce({ data: { workspace: { ...work, manual } } });
+  expect((await save(true, true)).status).toBe(409);
+  expect(table.update).not.toHaveBeenCalled();
 });

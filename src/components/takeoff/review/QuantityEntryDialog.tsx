@@ -53,8 +53,8 @@ export function QuantityEntryDialog({ quantity, unit, busy, equippedSurface = fa
           <DialogTitle>Justifier la quantité saisie</DialogTitle>
           <DialogDescription>
             {equippedSurface
-              ? `Surface réellement équipée saisie · ${quantityText(quantity)} ${unit}.`
-              : `Le plan ne montre pas cette quantité · ${quantityText(quantity)} ${unit}.`}
+              ? `Surface réellement équipée saisie - ${quantityText(quantity)} ${unit}.`
+              : `Le plan ne montre pas cette quantité - ${quantityText(quantity)} ${unit}.`}
           </DialogDescription>
         </DialogHeader>
         {/* Enter saves from the list or the note (a select never submits by itself), never from a button. */}

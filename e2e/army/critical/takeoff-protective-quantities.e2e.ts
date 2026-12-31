@@ -156,11 +156,11 @@ armyTest("TI680 accepts a printed surface with its declared basis, retaining the
     await ui.app.open(targeted(id));
     await ui.screen.getByRole("region", "Décision sur la ligne", { exact: true }).getByRole("button", /^Accepter/).click();
     const dialog = ui.screen.getByRole("dialog");
-    await expect(dialog.getByRole("heading", "Justifier l’acceptation")).toBeVisible();
+    await expect(dialog.getByRole("heading", "Justifier l'acceptation")).toBeVisible();
     await dialog.getByLabel("Motif de surface", { exact: true }).selectOption({ value: "printed_area_basis_identified" });
-    await expect(dialog.getByText(`Base de la surface écrite · ${basis}`, { exact: true })).toBeVisible();
+    await expect(dialog.getByText(`Base de la surface écrite - ${basis}`, { exact: true })).toBeVisible();
     await dialog.getByLabel("Note", { exact: true }).fill(note);
-    const confirm = dialog.getByRole("button", "Confirmer l’acceptation", { exact: true });
+    const confirm = dialog.getByRole("button", "Confirmer l'acceptation", { exact: true });
     if (retain) {
       await expect(confirm).toBeDisabled();
       const saved = ui.browser.waitForResponse(`**/api/takeoff/jobs/${job.jobId}/items`);

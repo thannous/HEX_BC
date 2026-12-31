@@ -38,7 +38,7 @@ describe("the facts of the document on screen in the status bar", () => {
     expect(within(bar()).getByText("MergeOne")).toBeInTheDocument();
     expect(sentence()).toBe("Document affiché : P-201, 1/50, A3, p. 2/2");
     // The middle dots are drawn, not read.
-    for (const dot of within(bar()).getAllByText("·")) expect(dot).toHaveAttribute("aria-hidden", "true");
+    for (const dot of within(bar()).getAllByText("-")) expect(dot).toHaveAttribute("aria-hidden", "true");
     // Not a live region: the screens announce their own changes.
     expect(bar().querySelector("[aria-live], [role=status], [role=log]")).toBeNull();
     // The shortcuts and the version stay.
@@ -85,11 +85,11 @@ describe("the facts of the document on screen in the status bar", () => {
   });
 
   it("says an analysis in progress after the document, and alone when the page names no document", () => {
-    const { rerender } = render(<Shell><Status status={{ sheet: "P-201", activity: "Analyse P-202 · 3/5 · Gaines" }} /></Shell>);
-    expect(sentence()).toBe("Document affiché : P-201. Analyse P-202 · 3/5 · Gaines");
+    const { rerender } = render(<Shell><Status status={{ sheet: "P-201", activity: "Analyse P-202 - 3/5 - Gaines" }} /></Shell>);
+    expect(sentence()).toBe("Document affiché : P-201. Analyse P-202 - 3/5 - Gaines");
 
-    rerender(<Shell><Status status={{ activity: "Analyse P-202 · 3/5 · Gaines" }} /></Shell>);
-    expect(sentence()).toBe("Analyse P-202 · 3/5 · Gaines");
+    rerender(<Shell><Status status={{ activity: "Analyse P-202 - 3/5 - Gaines" }} /></Shell>);
+    expect(sentence()).toBe("Analyse P-202 - 3/5 - Gaines");
   });
 
   it("follows the page when its facts change, and withdraws them when the page leaves", () => {

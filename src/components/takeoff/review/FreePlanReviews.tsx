@@ -19,11 +19,11 @@ export function FreePlanReviews({ projectId, versionId, viewer, plansOnly }: {
   </p> : null;
   const pending = data.reduce((n, plan) => n + plan.pending, 0);
   return <section className="space-y-2 rounded-card border border-border bg-surface p-4 text-sm">
-    <h3 className="font-semibold">{versionId ? `Métré · ${pending} à vérifier` : "Ouvrages relevés sur les plans"}</h3>
+    <h3 className="font-semibold">{versionId ? `Métré - ${pending} à vérifier` : "Ouvrages relevés sur les plans"}</h3>
     {data.map(plan => <Link key={plan.id} className="flex flex-wrap justify-between gap-2 border-t border-border-subtle pt-2 hover:underline"
       href={takeoffReviewHref({ projectId, jobId: plan.id, versionId: plan.version })}>
       <span className="min-w-0 break-words font-medium text-primary">{plan.name}</span>
-      <span>{!versionId && `${plan.total} ouvrage${plan.total !== 1 ? "s" : ""} · `}{plan.pending ? plan.pending + " à vérifier" : "Revu"}</span>
+      <span>{!versionId && `${plan.total} ouvrage${plan.total !== 1 ? "s" : ""} - `}{plan.pending ? plan.pending + " à vérifier" : "Revu"}</span>
     </Link>)}
   </section>;
 }

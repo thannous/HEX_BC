@@ -64,8 +64,8 @@ describe("Dossier de consultation", () => {
     render(<DceSelection project="demo" view="dossier" dossier={source} disabled={false} submit={vi.fn()} navigate={vi.fn()} />);
     expect(client.saveDceDraft).not.toHaveBeenCalled();
     await user.click(button("Pour information 1"));
-    await user.click(button(/Remplacé par l’indice P02/));
-    expect(screen.getByText(/Indice P02 · 18\/03\/2026/)).toBeVisible();
+    await user.click(button(/Remplacé par l'indice P02/));
+    expect(screen.getByText(/Indice P02 - 18\/03\/2026/)).toBeVisible();
     await user.click(button("Retenir uniquement la pièce 1"));
     expect(client.saveDceDraft).toHaveBeenLastCalledWith("demo",dossier.id,null,1,
       { lots:[lot], decisions:["keep","reference"], confirmed:[0,1] });
@@ -95,7 +95,7 @@ describe("Dossier de consultation", () => {
     await user.click(button("Commencer la lecture"));
     await user.click(await screen.findByRole("button", { name: "Marquer comme lue" }));
     expect(save).toHaveBeenCalledWith("demo", b.id, { ...b.marks, read: [0] });
-    await user.click(button("Fermer l’aperçu"));
+    await user.click(button("Fermer l'aperçu"));
     await user.click(button(/Retirer des principales.*Synoptique/));
     expect(button("Principales 1")).toBeVisible();
     expect(save).toHaveBeenLastCalledWith("demo", b.id, { ...b.marks, revision: 1, read: [0], dismissed: [1], favorites: [] });
@@ -107,7 +107,7 @@ describe("Dossier de consultation", () => {
     render(<DceSelection {...props} dossier={workingFolder([{...b, marks: saved[1]}, {...a, marks: saved[2]}])!} />);
     expect(button("Principales 2")).toHaveAttribute("aria-pressed", "true");
     await user.click(button("Reprendre la lecture"));
-    expect(await screen.findByRole("link", { name: "Télécharger l’original" }))
+    expect(await screen.findByRole("link", { name: "Télécharger l'original" }))
       .toHaveAttribute("href", client.endpoint("demo") + "?id=" + a.id + "&index=1");
     expect(client.saveDceDraft).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
@@ -127,11 +127,11 @@ describe("Dossier de consultation", () => {
       navigate={vi.fn()} submit={vi.fn()} />);
     await user.click(button("Pour information 4"));
     for (const title of titles) {
-      const line = button("Détailler les deux fichiers · " + title + " RevB.pdf");
+      const line = button("Détailler les deux fichiers - " + title + " RevB.pdf");
       expect(line).toHaveTextContent(title);
       expect(line).toHaveTextContent("Indice B");
       await user.click(line);
-      expect(button(new RegExp(title + ".*Cartouche.*Indice B.*Nom d’origine"))).toBeVisible();
+      expect(button(new RegExp(title + ".*Cartouche.*Indice B.*Nom d'origine"))).toBeVisible();
     }
     await user.click(button("Grouper les formats"));
     expect(screen.queryByText(contact)).toBeNull();
@@ -158,15 +158,15 @@ describe("Dossier de consultation", () => {
     const badge = screen.getAllByText("CCTP")[0];
     expect(header.compareDocumentPosition(screen.getAllByText("Format")[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(badge.compareDocumentPosition(button("Aperçu de CCTP.pdf")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(button("Aperçu de CCTP.docx")).toHaveAttribute("aria-description", "CCTP · Lu");
+    expect(button("Aperçu de CCTP.docx")).toHaveAttribute("aria-description", "CCTP - Lu");
     expect(screen.getByText("1 / 2 lues")).toBeVisible();
     await user.click(button("Grouper les formats"));
     expect(screen.getByText("1 / 3 lues")).toBeVisible();
     await user.click(button("Grouper les formats"));
     await user.click(button("Reprendre la lecture"));
-    expect(await screen.findByRole("link", { name: "Télécharger l’original" }))
+    expect(await screen.findByRole("link", { name: "Télécharger l'original" }))
       .toHaveAttribute("href", client.endpoint("demo") + "?id=" + source.id + "&index=2");
-    await user.click(button("Fermer l’aperçu"));
+    await user.click(button("Fermer l'aperçu"));
     await user.click(button("Retenues 3"));
     const search = screen.getByRole("searchbox", { name: "Rechercher une pièce" });
     await user.type(search, "docx");
@@ -328,7 +328,7 @@ describe("Dossier de consultation", () => {
     expect(button("Base du chiffrage 1")).toHaveAttribute("aria-pressed", "true");
     await user.type(screen.getByRole("searchbox"), "71002");
     await user.click(button(/Aperçu de.*71002/));
-    expect(await screen.findByRole("link",{ name:"Télécharger l’original" }))
+    expect(await screen.findByRole("link",{ name:"Télécharger l'original" }))
       .toHaveAttribute("href",client.endpoint("demo")+"?id="+second.id+"&index=0");
     await user.click(button("Valider"));
     expect(client.saveDceDraft).toHaveBeenCalledTimes(1);
@@ -363,7 +363,7 @@ describe("Dossier de consultation", () => {
     expect(screen.getByText("Tri enregistré")).toBeVisible();
     await user.click(button(/Aperçu de.*Plomberie/));
     expect(await screen.findByRole("button", { name: "Validé" })).toBeDisabled();
-    await user.click(button("Fermer l’aperçu"));
+    await user.click(button("Fermer l'aperçu"));
     await user.click(button("Revoir les lots"));
     expect(screen.getByRole("checkbox", { name: /Lot 22/ })).not.toBeChecked();
     await user.click(screen.getByRole("checkbox", { name: /Lot 21/ }));
@@ -468,12 +468,12 @@ describe("Dossier de consultation", () => {
     const view = (value: Dossier) => <DceSelection project="demo" view="dossier" dossier={value} submit={submit}
       disabled={false} navigate={vi.fn()} />;
     const { rerender } = render(view({ ...source, legacy: true }));
-    await user.click(screen.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Lot 22 - Ventilation/ }));
     await user.click(button("Valider les lots"));
     for (const label of ["Toutes 242", "Retenues 67", "À vérifier 7", "Pour information 154", "Écartées 14"])
       expect(button(label)).toBeVisible();
     await user.click(button("Écartées 14"));
-    expect(screen.getByText("Écartée (doublon exact) · pièce 1")).toBeVisible();
+    expect(screen.getByText("Écartée (doublon exact) - pièce 1")).toBeVisible();
     await user.click(button("À vérifier 7"));
     await user.selectOptions(screen.getByRole("combobox", { name: /Décision pour .*Liste.xlsx/ }), "skip");
     const signals = source.signals.slice();
@@ -512,17 +512,17 @@ describe("Dossier de consultation", () => {
     plans.focus();
     await user.keyboard("{Enter}");
     expect(plans).toHaveAttribute("aria-pressed", "true");
-    expect(button(/1\. Plans d’ensemble/)).toHaveAttribute("aria-expanded", "true");
+    expect(button(/1\. Plans d'ensemble/)).toHaveAttribute("aria-expanded", "true");
     expect(button(/3\. Détails et coupes/)).toHaveAttribute("aria-expanded", "false");
     await user.click(button("Commencer la lecture"));
     const dialog = within(await screen.findByRole("dialog"));
-    const original = () => dialog.getByRole("link", { name: "Télécharger l’original" });
+    const original = () => dialog.getByRole("link", { name: "Télécharger l'original" });
     expect(original()).toHaveAttribute("href", expect.stringContaining("&index=1"));
     await user.click(dialog.getByRole("button", { name: "Pièce suivante" }));
     expect(original()).toHaveAttribute("href", expect.stringContaining("&index=3"));
     await user.click(dialog.getByRole("button", { name: "Pièce suivante" }));
     expect(original()).toHaveAttribute("href", expect.stringContaining("&index=0"));
-    await user.click(dialog.getByRole("button", { name: "Fermer l’aperçu" }));
+    await user.click(dialog.getByRole("button", { name: "Fermer l'aperçu" }));
     await user.click(button("Toutes 4"));
     expect(button("À vérifier 1")).toBeVisible();
     expect(button("Pour information 3")).toBeVisible();
@@ -624,7 +624,7 @@ describe("Dossier de consultation", () => {
     expect(action("Validé")).toBeDisabled();
     expect(action("Pour information")).toHaveAttribute("aria-pressed", "true");
     await user.click(action("Écarter"));
-    await user.click(action("Fermer l’aperçu"));
+    await user.click(action("Fermer l'aperçu"));
     await user.click(action("Fermer sans valider"));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("searchbox")).toHaveValue("Plan");
@@ -658,7 +658,7 @@ describe("Dossier de consultation", () => {
     const reopened = within(await screen.findByRole("dialog"));
     expect(reopened.getByText("Plan B.pdf")).toBeVisible();
     expect(reopened.getByText("À valider")).toBeVisible();
-    await user.click(reopened.getByRole("button", { name: "Fermer l’aperçu" }));
+    await user.click(reopened.getByRole("button", { name: "Fermer l'aperçu" }));
     await user.click(reopened.getByRole("button", { name: "Valider et fermer" }));
     expect(button("Pour information 1")).toBeVisible();
     expect(screen.getByRole("combobox", { name: /Plan A/ })).toHaveValue("review");
@@ -697,7 +697,7 @@ describe("Dossier de consultation", () => {
     expect(within(dialog).getByText("Plan B.png")).toBeVisible();
     expect(within(dialog).queryByRole("img")).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Quitter le plein écran" })).toBeVisible();
-    expect(within(dialog).getByRole("link", { name: "Télécharger l’original" })).toHaveAttribute(
+    expect(within(dialog).getByRole("link", { name: "Télécharger l'original" })).toHaveAttribute(
       "href",
       expect.stringContaining("&index=1"),
     );
@@ -863,7 +863,7 @@ describe("Dossier de consultation", () => {
       const props = { projectId: "demo", onReload: vi.fn().mockResolvedValue(null), navigate };
       const { rerender } = render(<DceWorkspace {...props} view="overview" />);
       expect(await screen.findByText("Ajout interrompu")).toBeVisible();
-      await user.click(button("Reprendre l’ajout"));
+      await user.click(button("Reprendre l'ajout"));
       expect(navigate).toHaveBeenCalledWith("dossier");
       rerender(<DceWorkspace {...props} view="dossier" />);
       await user.click(button("Ajouter la sélection (1)"));
@@ -919,16 +919,16 @@ describe("Dossier de consultation", () => {
     expect(button("Ajouter la sélection (1)")).toBeDisabled();
     const query = screen.getByRole("searchbox");
     await user.type(query, "019");
-    const piece = button(/Planning general.*Nom d’origine/);
+    const piece = button(/Planning general.*Nom d'origine/);
     expect(piece.textContent).toContain("PLB-DET-019_Planning-general_Rev02.txt");
     await user.click(piece);
-    expect(screen.getByRole("link", { name: /Télécharger l’original/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Télécharger l'original/ })).toHaveAttribute(
       "href",
       expect.stringContaining("&index=1"),
     );
     await user.click(button("Sélectionner ce groupe (1)"));
     await user.click(button("Garder pour information"));
-    await user.click(button("Vue d’ensemble"));
+    await user.click(button("Vue d'ensemble"));
     expect(screen.getByText("Sélection à ajouter au dossier de travail")).toBeVisible();
     await user.click(button("Revoir la sélection"));
     await user.click(button("Annuler le dernier tri"));

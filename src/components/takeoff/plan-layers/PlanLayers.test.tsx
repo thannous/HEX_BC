@@ -224,7 +224,7 @@ describe("PlanLayersScope, PlanLayersPanel, and PlanLayersOverlay", () => {
     // Enable rooms layer
     fireEvent.click(screen.getByRole("checkbox", { name: "Pièces mesurées" }));
     expect(overlay.querySelector(`[data-room-id="${ROOM_ID}"][data-layer-kind="room"]`)).not.toBeNull();
-    expect(overlay.textContent).toContain("Séjour · Parquet (22,4 m²)");
+    expect(overlay.textContent).toContain("Séjour - Parquet (22,4 m²)");
 
     // Hide all sibling postes turns off the sibling toggle while keeping rooms visible
     fireEvent.click(screen.getByRole("button", { name: "Tout masquer" }));

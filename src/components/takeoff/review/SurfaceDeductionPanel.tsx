@@ -41,7 +41,7 @@ export type MeasuredSurface = {
 
 function ZoneAmounts({ zone }: { zone: SurfaceDeductionReport["zones"][number] }) {
   return <span className="block text-xs text-muted-foreground">
-    {squareMetres(zone.inside_m2)} dans la surface · {squareMetres(zone.deducted_m2)} déduits
+    {squareMetres(zone.inside_m2)} dans la surface - {squareMetres(zone.deducted_m2)} déduits
   </span>;
 }
 
@@ -65,7 +65,7 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
   return <section aria-label="Sur la feuille" className="space-y-2 rounded-control border border-border p-2 text-sm">
     <p className="font-medium">{surface.title}</p>
     <p className="text-xs text-muted-foreground">{surface.sheetLabel}</p>
-    {!surface.scaleUsable && <p className="text-xs font-medium text-warning">Échelle à revoir · bilan antérieur</p>}
+    {!surface.scaleUsable && <p className="text-xs font-medium text-warning">Échelle à revoir - bilan antérieur</p>}
     <SurfaceTotals gross={surface.gross} net={report?.net_m2 ?? surface.gross} deducted={report?.deducted_m2 ?? 0} />
     {zones.length > 0 && <ul aria-label="Zones déduites" className="space-y-1">
       {zones.map((zone) => <li key={zone.id}>
@@ -89,7 +89,7 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
     {draft && draft.mode !== "edit" && <>
       <p role="status" className="text-xs">{pending
         ? "Recherche du contour…"
-        : draft.mode === "find" ? "Cliquez à l’intérieur de la zone à déduire."
+        : draft.mode === "find" ? "Cliquez à l'intérieur de la zone à déduire."
           : "Cliquez sur le plan pour poser les sommets du contour."}</p>
       <div className="flex flex-wrap gap-2">
         {draft.mode === "find" ? <Button type="button" size="sm" variant="outline" disabled={pending || stale} onClick={editor.trace}>Tracer le contour</Button>
@@ -153,13 +153,13 @@ export function SurfaceDeductionsReport({ surfaces, zoneHref, locate, container 
     <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
       <DialogHeader>
         <DialogTitle>Rapport des surfaces</DialogTitle>
-        <DialogDescription>Surfaces mesurées hors pertes d’achat. Les recouvrements sont comptés une seule fois.</DialogDescription>
+        <DialogDescription>Surfaces mesurées hors pertes d&apos;achat. Les recouvrements sont comptés une seule fois.</DialogDescription>
       </DialogHeader>
-      {open && surfaces.map((surface) => <section key={surface.itemId} aria-label={`${surface.title} · ${surface.sheetLabel}`}
+      {open && surfaces.map((surface) => <section key={surface.itemId} aria-label={`${surface.title} - ${surface.sheetLabel}`}
         className="space-y-2 rounded-control border border-border p-4 text-sm">
         <h3 className="font-medium">{surface.title}</h3>
         <p className="text-xs text-muted-foreground">{surface.sheetLabel}</p>
-        {!surface.scaleUsable && <p className="text-xs font-medium text-warning">Échelle à revoir · bilan antérieur</p>}
+        {!surface.scaleUsable && <p className="text-xs font-medium text-warning">Échelle à revoir - bilan antérieur</p>}
         <SurfaceTotals gross={surface.gross} net={surface.report?.net_m2 ?? surface.gross} deducted={surface.report?.deducted_m2 ?? 0} />
         {Boolean(surface.report?.zones.length) && <ul aria-label="Justificatifs des déductions" className="divide-y divide-border">
           {surface.report?.zones.map((zone) => <li key={zone.id} className="flex min-w-0 items-center justify-between gap-2 py-2">

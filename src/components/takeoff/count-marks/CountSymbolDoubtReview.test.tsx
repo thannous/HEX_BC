@@ -97,7 +97,7 @@ describe("Contrôle des positions sur la feuille", () => {
 
   it("montre le doublon et l’emplacement oublié malgré deux repères pour deux détections, sans rien décider", async () => {
     const { served, bring } = mount([first, moved], { matches: 2 });
-    const summary = await screen.findByText("1 doublon possible · 1 détection sans repère retenu");
+    const summary = await screen.findByText("1 doublon possible - 1 détection sans repère retenu");
     fireEvent.click(summary);
     fireEvent.click(screen.getByRole("button", { name: "Voir les repères 1 et 2" }));
     expect(broughtTo(bring)?.around).toEqual({ x: 0.11, y: 0.5 });
@@ -178,7 +178,7 @@ describe("the doubtful copies of a symbol search", () => {
     const order = [];
     for (let step = 0; step < 4; step++) {
       order.push(current.getAttribute("data-mark"));
-      if (step === 2) expect(within(guided).getByTestId("symbol-doubts")).toHaveTextContent("À vérifier · trait d’une autre couleur");
+      if (step === 2) expect(within(guided).getByTestId("symbol-doubts")).toHaveTextContent("À vérifier - trait d'une autre couleur");
       if (step < 2) expect(within(guided).queryByTestId("symbol-doubts")).toBeNull();
       fireEvent.click(within(guided).getByRole("button", { name: "Retenir ce candidat" }));
     }
@@ -189,8 +189,8 @@ describe("the doubtful copies of a symbol search", () => {
     mount(sheet, { doubtful: 2, unpresented: 12, setAside: 3 });
     const bar = await screen.findByTestId("symbol-doubt-review");
     expect(within(bar).getByRole("status")).toHaveTextContent(
-      "2 copies douteuses à vérifier · 12 autres douteuses non présentées · 3 écartées : texte différent");
-    expect(screen.getByRole("button", { name: /^Page 7 · 5 détections · dont 2 copies douteuses à vérifier/ })).toBeInTheDocument();
+      "2 copies douteuses à vérifier - 12 autres douteuses non présentées - 3 écartées : texte différent");
+    expect(screen.getByRole("button", { name: /^Page 7 - 5 détections - dont 2 copies douteuses à vérifier/ })).toBeInTheDocument();
     fireEvent.click(within(bar).getByRole("button", { name: "Écarter tous les douteux" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.getByTestId("reperes-session")).toHaveTextContent("2 gestes non enregistrés");

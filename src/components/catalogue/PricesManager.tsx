@@ -333,7 +333,7 @@ export function PricesManager({
   }, [handleOffersChanged]);
 
   const counts = data
-    ? `${pluralCount(stats.total, "tarif")} · ${pluralCount(stats.uniqueSuppliers, "fournisseur")}`
+    ? `${pluralCount(stats.total, "tarif")} - ${pluralCount(stats.uniqueSuppliers, "fournisseur")}`
     : "Chargement…";
 
   const pageMenu = (
@@ -406,16 +406,16 @@ export function PricesManager({
   const content = (
     <div className="space-y-4">
       {productId ? (
-        <div role="status" aria-label="Filtre d’article" className="flex flex-wrap items-center gap-2">
+        <div role="status" aria-label="Filtre d'article" className="flex flex-wrap items-center gap-2">
           <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-control border border-border bg-surface-subtle py-1 pr-1 pl-2 text-sm">
             <span className="min-w-0 truncate">
               <span className="text-muted-foreground">Article :</span>{" "}
-              <span className="font-medium text-foreground">{focusedProductName ?? "chargement de l’article…"}</span>
+              <span className="font-medium text-foreground">{focusedProductName ?? "chargement de l'article…"}</span>
             </span>
             <IconButton
               variant="ghost"
               size="icon-sm"
-              label="Retirer le filtre d’article"
+              label="Retirer le filtre d'article"
               icon={<XIcon aria-hidden="true" />}
               onClick={() => updateUrl({ product_id: null, [NEW_TARIFF_PARAM]: null })}
             />

@@ -397,7 +397,7 @@ describe("a column a list names by its own header and by a usual one (9)", () =>
       "Plusieurs en-têtes peuvent être la colonne « Référence » (« ID », « Réf ») : ne gardez qu’un en-tête pour cette colonne.",
     );
     expect(costingWorkbookCompetingHeadersMessage("ID", ["ID", "Réf"], "Tarif")).toBe(
-      "Plusieurs en-têtes peuvent être la colonne « Référence » dans l’onglet « Tarif » : « ID », « Réf ». Indiquez le bon dans « Colonnes du classeur ».",
+      "Plusieurs en-têtes peuvent être la colonne « Référence » dans l'onglet « Tarif » : « ID », « Réf ». Indiquez le bon dans « Colonnes du classeur ».",
     );
 
     // The office points « Réf »: the other header is no longer read as the reference.

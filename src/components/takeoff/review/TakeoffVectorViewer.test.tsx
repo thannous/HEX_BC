@@ -89,7 +89,7 @@ async function settle() {
   for (let index = 0; index < 5; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
-const warning = () => screen.queryByText(/n’a pas pu être affiché|n’est pas disponible/)?.textContent ?? null;
+const warning = () => screen.queryByText(/n'a pas pu être affiché|n'est pas disponible/)?.textContent ?? null;
 
 afterEach(() => {
   cleanup();
@@ -107,7 +107,7 @@ describe("TakeoffVectorViewer, page changes (review of PR #147)", () => {
     stubFetch({ pages, source_download_url: UPLOAD }, {});
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} />);
     await settle();
-    expect(warning()).toBe("Le plan de cette page n’a pas pu être affiché ; la géométrie reste visible.");
+    expect(warning()).toBe("Le plan de cette page n'a pas pu être affiché ; la géométrie reste visible.");
     fireEvent.change(screen.getByLabelText("Page lue"), { target: { value: pages[1].id } });
     await settle();
     expect(rendered.at(-1)).toEqual({ url: UPLOAD, page: 2 });
@@ -125,7 +125,7 @@ describe("TakeoffVectorViewer, page changes (review of PR #147)", () => {
     expect(canvas.width).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("Page lue"), { target: { value: pages[1].id } });
     await settle();
-    expect(warning()).toBe("Le plan source de cette page n’est pas disponible ; la géométrie reste visible.");
+    expect(warning()).toBe("Le plan source de cette page n'est pas disponible ; la géométrie reste visible.");
     expect([canvas.width, canvas.height]).toEqual([0, 0]);
     expect(screen.queryByLabelText("Rendu du plan")).toBeNull();
   });
@@ -168,7 +168,7 @@ describe("TakeoffVectorViewer, class sources and Decisions (TI-662 L3d)", () => 
     to_review: 2,
     decisions: { prompt_version: "takeoff-vector-groups-v1", candidates: 3, eligible: 3, left_out: 0, dedicated_left_out: 0, calls: { batch: 1, dedicated: 0, failed: 1 },
       answered: 3, total_tokens: 1200, latency_ms: 900,
-      stop: { reason: "call_failed", message: "Un appel Decisions a échoué, aucun appel n’a été lancé ensuite : les groupes restants sont à revoir.", from_earlier_page: false } },
+      stop: { reason: "call_failed", message: "Un appel Decisions a échoué, aucun appel n'a été lancé ensuite : les groupes restants sont à revoir.", from_earlier_page: false } },
   };
   const items = [
     { takeoff_item_id: "88888881-8888-4888-8888-888888888888", geometry: { ...geometry, groups: ["g-ef"] } },
@@ -204,7 +204,7 @@ describe("TakeoffVectorViewer, class sources and Decisions (TI-662 L3d)", () => 
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} />);
     await settle();
     const row = (name: string) => screen.getByLabelText(`Afficher ${name}`).closest("label")!.textContent;
-    expect(row("EF")).toBe("EF15,00 mmots-clésDont EF-Nord 5,00 m · EF-Sud 5,00 m");
+    expect(row("EF")).toBe("EF15,00 mmots-clésDont EF-Nord 5,00 m - EF-Sud 5,00 m");
     expect(row("EU")).toBe("EU5,00 mmots-clés, Decisions 80 %");
     expect(screen.queryByLabelText("Afficher EF-Nord")).toBeNull();
   });
@@ -520,7 +520,7 @@ describe("TakeoffVectorViewer, the middle button", () => {
   const middle = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 1, buttons: 4 };
   const left = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1 };
   /** What the check says it waits for: the next point to lay, or that the cote is pointed. */
-  const awaitedPoint = () => within(screen.getByRole("form", { name: "Vérification d’une seconde cote" })).getByRole("status").textContent;
+  const awaitedPoint = () => within(screen.getByRole("form", { name: "Vérification d'une seconde cote" })).getByRole("status").textContent;
 
   it("distingue Espace seul pour pointer du glisser avec Espace", async () => {
     documents.set(UPLOAD, { pages: 1, failing: new Set() });
@@ -582,8 +582,8 @@ it("ne propose que les pages du PDF ouvert depuis la ligne d’une lecture group
   stubFetch({pages:[page(1, FILE_A, 1, "Est.pdf"), page(2, FILE_B, 1, "Ouest.pdf"), page(3, FILE_B, 2, "Ouest.pdf")],
     source_download_url: null}, {});
   render(<TakeoffVectorViewer jobId={JOB} planSetId={PLAN_SET} sourcePlanFileId={FILE_B} sourceName="Ouest.pdf" />);
-  expect(await screen.findByRole("option", {name: "Ouest.pdf · page 1"})).toBeInTheDocument();
-  expect(screen.getByRole("option", {name: "Ouest.pdf · page 2"})).toBeInTheDocument();
+  expect(await screen.findByRole("option", {name: "Ouest.pdf - page 1"})).toBeInTheDocument();
+  expect(screen.getByRole("option", {name: "Ouest.pdf - page 2"})).toBeInTheDocument();
   expect(screen.queryByRole("option", {name: /Est.pdf/})).toBeNull();
 });
 

@@ -121,7 +121,7 @@ describe("Recherche de symboles par exemple", () => {
             }
             previous = sheet;
           }
-          throw new Error("Le cadre de légende n’est pas accessible sur la feuille affichée.");
+          throw new Error("Le cadre de légende n'est pas accessible sur la feuille affichée.");
         }, { frame: readingFrame, point: REVIEW_LEGEND, size: SYMBOL_SHEET });
         await browser.mouse.move(area.x0, area.y0);
         await browser.mouse.down();
@@ -167,7 +167,7 @@ describe("Recherche de symboles par exemple", () => {
       const controlStarted = performance.now();
       const decisions: Array<{ id: string; page: number; retained: boolean }> = [];
       for (const page of [2, 7]) {
-        await report.getByRole("button", new RegExp(`Page ${page} ·`)).click();
+        await report.getByRole("button", new RegExp(`Page ${page} -`)).click();
         await expect(screen.getByRole("img", `${name}, page ${page}`, { exact: true })).toBeVisible();
         const { marks } = await readPage(page);
         const equipment = REVIEW_EQUIPMENT.filter((point) => point.page === page);
@@ -179,7 +179,7 @@ describe("Recherche de symboles par exemple", () => {
           // The row selects its mark and brings it into view; the window's foot holds its proof (folded) and its gestures.
           await row(mark.markId).click();
           if (await proofFold.getAttribute("open") === null) await proofSummary.click();
-          await expect(candidateProof).toContainText(`${name}, page ${page} · indice B`);
+          await expect(candidateProof).toContainText(`${name}, page ${page} - indice B`);
           await expect(candidateProof).toContainText("Entrée de légende");
           await expect(candidateProof).toContainText(label);
           const gestures = screen.getByRole("group", "Gestes sur le repère", { exact: true });
@@ -228,7 +228,7 @@ describe("Recherche de symboles par exemple", () => {
               'gap_checked',true,'rules_checked',false,'proof_checked',false)) ->> 'outcome';
           rollback;`).catch((error: unknown) => { throw new Error(label, { cause: error }); })).at(-1);
         expect(await tryRetentionAfter("Confirmer après avoir retiré une page", dropPage)).toBe("stale");
-        expect(await tryRetentionAfter("Confirmer après le dépôt d’un autre indice", `set local session_replication_role=replica;
+        expect(await tryRetentionAfter("Confirmer après le dépôt d'un autre indice", `set local session_replication_role=replica;
           insert into public.plan_files(tenant_id,plan_set_id,file_path,file_name,file_type,file_size_bytes,page_count,metadata)
           select tenant_id,plan_set_id,file_path||'.indice-c','Vannes-pilote-vector-indice-C.pdf',file_type,file_size_bytes,page_count,
             jsonb_build_object('revision','C') from public.plan_files where id='${plan.fileId}';
@@ -249,13 +249,13 @@ describe("Recherche de symboles par exemple", () => {
       expect(refused.status).toBe(409);
       await screen.getByRole("button", "Retenir le comptage vérifié (10 u)", { exact: true }).click();
       const retention = screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
-      await expect(retention).toContainText("Comptage vérifié · 10 u");
-      await expect(retention).toContainText("Écart à la DPGF · 2 u de plus · +25 %");
+      await expect(retention).toContainText("Comptage vérifié - 10 u");
+      await expect(retention).toContainText("Écart à la DPGF - 2 u de plus, soit +25 %");
       const retain = retention.getByRole("button", "Retenir cette mesure", { exact: true });
       await expect(retain).toBeDisabled();
       await retention.getByRole("checkbox", /écart/i).check();
       await retain.click();
-      await expect(screen.getByText("Comptage vérifié retenu · 10 u", { exact: true })).toBeVisible();
+      await expect(screen.getByText("Comptage vérifié retenu - 10 u", { exact: true })).toBeVisible();
       expect(await querySql(`select quantity_source from public.takeoff_item_answer_decisions where answer_id = '${answerId}';`))
         .toEqual(["verified_count"]);
       if (family === "valve" && mode === "vector") {
@@ -273,7 +273,7 @@ describe("Recherche de symboles par exemple", () => {
       await expect(contribution).toContainText("10 u");
       await expect(contribution).toContainText("Comptage vérifié");
       // The gap is read on the line it concerns, named for what it is.
-      await expect(contribution).toContainText("DPGF 8 u · écart 25 %");
+      await expect(contribution).toContainText("DPGF 8 u - écart 25 %");
       const reconciliation = send.getByRole("checkbox", /vérifié le rapprochement/);
       if (await reconciliation.count()) await reconciliation.check();
       // The confirmation names the items and the estimate, no longer the plan: the dialog shows which plan is sent.
@@ -530,7 +530,7 @@ describe("Recherche de symboles par exemple", () => {
       }
 
       const mainPages = ui.locator(`[data-plan="${plan.fileId}"]`);
-      await mainPages.getByRole("button", /Page 7 · /).click();
+      await mainPages.getByRole("button", /Page 7 - /).click();
       await expect(screen.getByRole("img", `${name}, page 7`, { exact: true })).toBeVisible();
       if (!annex) {
         await verifyPage(plan.answerId, 7, 1);
@@ -566,12 +566,12 @@ describe("Recherche de symboles par exemple", () => {
         await guided.getByRole("button", "Retenir ce candidat", { exact: true }).click();
         await expect(screen.getByRole("img", `${annex}, page 7`, { exact: true })).toBeVisible();
         await guided.getByRole("button", "Quitter la revue guidée", { exact: true }).click();
-        await annexPages.getByRole("button", /Page 2 · 1 détection/).click();
+        await annexPages.getByRole("button", /Page 2 - 1 détection/).click();
         await report.getByRole("button", "Vérifier cette page", { exact: true }).click();
         await screen.getByRole("button", "Enregistrer (2)", { exact: true }).click();
         await expect.poll(async () => (await read(additional.answerId, 2)).summary.pages.find(({ page }) => page === 2)?.state).toBe("verified");
         const priority = report.getByRole("region", "Feuilles à contrôler en priorité");
-        await priority.getByRole("button", /Page 7 · 0 détections/).click();
+        await priority.getByRole("button", /Page 7 - 0 détections/).click();
         await expect(screen.getByRole("img", `${annex}, page 7`, { exact: true })).toBeVisible();
         const highlight = screen.getByRole("button", "Surbrillance du poste", { exact: true });
         if ((await highlight.getAttribute("aria-pressed")) === "false") await highlight.click();
@@ -600,10 +600,10 @@ describe("Recherche de symboles par exemple", () => {
         await screen.getByRole("button", "Enregistrer (2)", { exact: true }).click();
         await expect.poll(async () => (await read(additional.answerId, 7)).marks.some((mark) =>
           mark.origin === "manual" && mark.state === "retained" && distance(mark, ANNEX_MISSING) < 3)).toBe(true);
-        await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre · 6");
+        await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre - 6");
         await app.open(`${detail}&postePlan=${plan.planKey}`);
         await showSavedSearch(screen);
-        await annexPages.getByRole("button", /Page 2 · 1 détection/).click();
+        await annexPages.getByRole("button", /Page 2 - 1 détection/).click();
         await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${additional.planKey}(?:&|$)`));
         await expect(screen.getByRole("img", `${annex}, page 2`, { exact: true })).toBeVisible();
       }
@@ -632,9 +632,9 @@ describe("Recherche de symboles par exemple", () => {
           await expect(ui.locator('[data-testid="symbol-search-stale"]')).toBeVisible();
           await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveCount(0);
           // The eyebrow is set in capitals by CSS: its words are matched whatever their case.
-          await expect(ui.locator('[data-testid="reperes-decompte"]')).toContainText(/Quantité de l’ancien périmètre/i);
-          await expect(ui.locator('[data-testid="reperes-decompte"]')).toContainText(/Repères vérifiés sur l’ancien périmètre/i);
-          await expect(ui.locator('[data-testid="poste-detail-evidence-panel"]')).toContainText("Comptage de l’ancien périmètre");
+          await expect(ui.locator('[data-testid="reperes-decompte"]')).toContainText(/Quantité de l'ancien périmètre/i);
+          await expect(ui.locator('[data-testid="reperes-decompte"]')).toContainText(/Repères vérifiés sur l'ancien périmètre/i);
+          await expect(ui.locator('[data-testid="poste-detail-evidence-panel"]')).toContainText("Comptage de l'ancien périmètre");
           const historic = await readSearch();
           expect(historic).toMatchObject({ stale: true, verifiedTotal: null });
           expect(historic.report.plans.find(({ fileId }) => fileId === mainPlan.fileId)?.answerId).toBe(plan.answerId);
@@ -650,7 +650,7 @@ describe("Recherche de symboles par exemple", () => {
         await showPreviousScope(4);
         await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
         await expect(ui.locator('[data-testid="symbol-search-stale"]')).toHaveCount(0, { timeout: 60_000 });
-        await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre · 5");
+        await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre - 5");
         const narrowed = await readSearch();
         expect(narrowed).toMatchObject({ stale: false, verifiedTotal: 5, added: 0 });
         expect(narrowed.report.plans.find(({ fileId }) => fileId === mainPlan.fileId)?.pages.map(({ page, status }) => [page, status]))
@@ -696,7 +696,7 @@ describe("Recherche de symboles par exemple", () => {
           where project_id = '${fixture.projectId}';`);
         await showPreviousScope(4);
         await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
-        await expect(report).toContainText(`${unreadName} · indice D · Pages 2, 7 · non traitée`, { timeout: 60_000 });
+        await expect(report).toContainText(`${unreadName} - indice D - Pages 2, 7 - non traitée`, { timeout: 60_000 });
         await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveCount(0);
         expect(await readSearch()).toMatchObject({ stale: false, verifiedTotal: null,
           report: { unreadPlans: [{ fileId: unreadId, pages: [2, 7] }], omittedPlans: 0 } });
@@ -818,7 +818,7 @@ describe("Recherche de symboles par exemple", () => {
     const reviewed = await app.screenshot("symbole-revue-sosie-localise");
     await screen.getByRole("button", "Afficher les raccourcis clavier", { exact: true }).click();
     const help = screen.getByRole("dialog", "Raccourcis clavier");
-    const reviewHelp = help.getByRole("region", "Métré · revue des symboles");
+    const reviewHelp = help.getByRole("region", "Métré - revue des symboles");
     await expect(reviewHelp).toContainText("Annuler la dernière décision du brouillon de revue");
     await expect(reviewHelp).toContainText("Retenir le candidat");
     await browser.keyboard.press("Escape");
@@ -911,7 +911,7 @@ describe("Recherche de symboles par exemple", () => {
     await expect(afterSave).toContainText("après enregistrement : 10 retenus");
     const guidedReview = await app.screenshot("symbole-revue-guidee-terminee");
     for (const page of [2, 7]) {
-      await report.getByRole("button", new RegExp(`Page ${page} ·`)).click();
+      await report.getByRole("button", new RegExp(`Page ${page} -`)).click();
       await expect(screen.getByRole("img", `${name}, page ${page}`, { exact: true })).toBeVisible();
       await report.getByRole("button", "Vérifier cette page", { exact: true }).click();
       await screen.getByRole("button", `Enregistrer (${page === 2 ? proposals.length + 1 : 1})`, { exact: true }).click();
@@ -931,7 +931,7 @@ describe("Recherche de symboles par exemple", () => {
     await expect(screen.getByRole("button", "Poste sélectionné", { exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect(ui.locator('[data-testid="poste-detail-evidence-panel"]')).toBeVisible();
     await screen.getByRole("button", "Retenir le comptage vérifié (10 u)", { exact: true }).click();
-    await expect(screen.getByText("Comptage vérifié retenu · 10 u", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Comptage vérifié retenu - 10 u", { exact: true })).toBeVisible();
     const confirmed = await app.screenshot("symbole-revue-quantite-confirmee");
     await app.open(table);
     await expect(ui.locator(`[data-testid="poste-${itemId}"]`)).toContainText("10 u comptage vérifié");
@@ -947,7 +947,7 @@ describe("Recherche de symboles par exemple", () => {
     const removed = await readMarks(2, "&etats=removed");
     expect(removed.marks.map(({ markId, state }) => [markId, state])).toEqual([[lookalike.markId, "removed"]]);
     // A removed row selects its mark and brings the plan to it (its proposal outlined).
-    await screen.getByRole("button", /^Repère retiré 1 · /).click();
+    await screen.getByRole("button", /^Repère retiré 1 - /).click();
     await expect.poll(async () => (await alignment()).drawing).toBeLessThan(8);
     await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
     await expect(report).toContainText("0 nouveaux repères proposés", { timeout: 60_000 });

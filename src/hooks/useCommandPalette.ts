@@ -118,12 +118,12 @@ export function assignmentCommands(pathname: string, role: BuildNavGroupsInput["
   const items: CommandItem[] = [];
   if (canAssign) items.push({
     id: "action-assign-affaire", group: "actions", label: "Affecter le chiffrage",
-    description: current ? "Responsable de cette affaire" : "Affaires · Plus d’actions sur la ligne de l’affaire",
+    description: current ? "Responsable de cette affaire" : "Affaires - Plus d'actions sur la ligne de l'affaire",
     keywords: ["assigner", "équipe", "equipe", "confier", "responsable"],
     href: current ? `/dashboard/affaires/${id}#affectation` : "/dashboard/affaires",
   });
   if (role === "admin") items.push({
-    id: "action-manage-members", group: "actions", label: "Gérer les membres de l’organisation",
+    id: "action-manage-members", group: "actions", label: "Gérer les membres de l'organisation",
     keywords: ["ajouter", "équipe", "equipe", "utilisateur"], href: "/dashboard/memberships",
   });
   return items;
@@ -233,8 +233,8 @@ export function useCommandPalette() {
     const assistantActions: CommandItem[] = openAssistant ? [{
       id: "action-open-assistant",
       group: "actions",
-      label: "Ouvrir l’assistant",
-      description: "Ctrl J · ⌘ J sur Mac",
+      label: "Ouvrir l'assistant",
+      description: "Ctrl J - ⌘ J sur Mac",
       keywords: ["assistant", "ia", "question", "chat", "aide"],
       action: openAssistant,
     }] : [];

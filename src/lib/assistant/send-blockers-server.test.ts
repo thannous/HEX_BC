@@ -145,7 +145,7 @@ describe("lire_blocages_envoi", () => {
   it("says an issued estimate is no longer checked, and names no flag", async () => {
     const database = signIn("engineer", ownerId, [version("sent")]);
     await expect(run()).resolves.toEqual({
-      brouillon: false, message: "Ce devis n’est plus un brouillon : le contrôle d’envoi ne concerne que les brouillons.",
+      brouillon: false, message: "Ce devis n'est plus un brouillon : le contrôle d'envoi ne concerne que les brouillons.",
     });
     expect(database.requests.map(({ table }) => table)).toEqual(["estimate_versions"]);
   });

@@ -19,7 +19,7 @@ const centsFormatter = new Intl.NumberFormat("fr-FR", {
 });
 
 function formatDecimal(value: number | null | undefined) {
-  return typeof value === "number" ? decimalFormatter.format(value) : "—";
+  return typeof value === "number" ? decimalFormatter.format(value) : "-";
 }
 
 function formatEurosFromCents(cents: number) {
@@ -46,10 +46,10 @@ function ImposedPuSummary({ summary }: { summary: NonNullable<ImportFlowLinesPre
         PU de vente imposés
       </h3>
       <p className="text-foreground">
-        {`${countLines(summary.imposedLines)} avec un PU imposé · ${countLines(summary.withoutPuLines)} sans PU, créée${
+        {`${countLines(summary.imposedLines)} avec un PU imposé - ${countLines(summary.withoutPuLines)} sans PU, créée${
           summary.withoutPuLines > 1 ? "s" : ""} « Non chiffrée »`}
         {summary.statusLines > 0
-          ? ` · ${countLines(summary.statusLines)} au statut lu dans le fichier (Inclus, PM, HL, SO ou NC)`
+          ? ` - ${countLines(summary.statusLines)} au statut lu dans le fichier (Inclus, PM, HL, SO ou NC)`
           : ""}
       </p>
       <div className="flex items-center gap-1">
@@ -91,7 +91,7 @@ const INVALID_REASON_LABELS: Record<InvalidImportFlowLineReason, string> = {
   invalid_majoration: "majoration invalide (format refusé ou coefficient hors [0 ; 10])",
   undeclared_majoration_unit:
     "majoration sans unité déclarée : choisissez « Majoration MO (%) », « (coefficient) » ou « additive OPTIMA » dans les colonnes",
-  preview_required: "heures par unité, paramètres de classeur ou PU de vente imposés à vérifier dans l’aperçu",
+  preview_required: "heures par unité, paramètres de classeur ou PU de vente imposés à vérifier dans l'aperçu",
   line_hours_require_hours_per_unit:
     "heures de ligne : choisissez « Heures MO par unité » dans les colonnes",
   invalid_imposed_pu:
@@ -171,7 +171,7 @@ function SaleCoefficientsFields({
       ))}
       {parsedFo === null || parsedMo === null ? (
         <p id={errorId} className="text-xs text-danger" role="alert">
-          Coefficient de vente : nombre positif jusqu’à 10, quatre décimales au plus.
+          Coefficient de vente : nombre positif jusqu&apos;à 10, quatre décimales au plus.
         </p>
       ) : null}
     </div>
@@ -213,7 +213,7 @@ export function ImportLinesPreview({
         data-slot="card" className="rounded-card border border-border bg-surface p-card text-sm text-muted-foreground"
         role="status"
       >
-        Calcul de l’aperçu des heures et des contrôles…
+        Calcul de l&apos;aperçu des heures et des contrôles…
       </div>
     );
   }
@@ -277,9 +277,9 @@ export function ImportLinesPreview({
           {preview.validLineCount} ligne{preview.validLineCount > 1 ? "s" : ""} prête
           {preview.validLineCount > 1 ? "s" : ""}
           {preview.ignoredParameterRows > 0
-            ? ` · ${preview.ignoredParameterRows} ligne de paramètres lue, non importée`
+            ? ` - ${preview.ignoredParameterRows} ligne de paramètres lue, non importée`
             : ""}
-          {preview.invalidLineCount > 0 ? ` · ${preview.invalidLineCount} refusée${preview.invalidLineCount > 1 ? "s" : ""}` : ""}
+          {preview.invalidLineCount > 0 ? ` - ${preview.invalidLineCount} refusée${preview.invalidLineCount > 1 ? "s" : ""}` : ""}
         </p>
       </div>
 
@@ -289,7 +289,7 @@ export function ImportLinesPreview({
           <AlertDescription>
             {perUnitDurations.map((column) => `« ${column} »`).join(", ")}{" "}
             {perUnitDurations.length > 1 ? "nomment" : "nomme"} une durée par unité, mais la correspondance{" "}
-            {perUnitDurations.length > 1 ? "les lit" : "la lit"} comme heures totales de la ligne. Si c’est une
+            {perUnitDurations.length > 1 ? "les lit" : "la lit"} comme heures totales de la ligne. Si c&apos;est une
             durée par unité, choisissez « Heures MO par unité (h/u × Q) » dans les colonnes.
           </AlertDescription>
         </Alert>
@@ -308,7 +308,7 @@ export function ImportLinesPreview({
             {isV3
               ? "Le total suit la quantité."
               : hours.convertedLines > 0
-                ? "Une quantité modifiée après l’import ne change pas les heures."
+                ? "Une quantité modifiée après l'import ne change pas les heures."
                 : "Elles ne changent pas avec la quantité."}
             {` Total : ${formatDecimal(hours.totalLineHours)} h sur ${hours.linesWithHours} ligne${hours.linesWithHours > 1 ? "s" : ""}.`}
           </p>
@@ -345,12 +345,12 @@ export function ImportLinesPreview({
             Paramètres du classeur (ligne {workbookParameters.rowIndex + 1}, non importée)
           </p>
           <p className="mt-1">
-            Coeff FO {formatDecimal(workbookParameters.coeffFo)} · Coeff MO {formatDecimal(workbookParameters.coeffMo)}
-            {" · "}Majoration MO {workbookParameters.majorationCoefficient === null
-              ? "—"
+            Coeff FO {formatDecimal(workbookParameters.coeffFo)} - Coeff MO {formatDecimal(workbookParameters.coeffMo)}
+            {" - "}Majoration MO {workbookParameters.majorationCoefficient === null
+              ? "-"
               : `×${formatDecimal(workbookParameters.majorationCoefficient)}`}
-            {" · "}Taux horaire {workbookParameters.hourlyRateCents === null
-              ? "—"
+            {" - "}Taux horaire {workbookParameters.hourlyRateCents === null
+              ? "-"
               : `${formatEurosFromCents(workbookParameters.hourlyRateCents)}/h`}
           </p>
           {isV3 ? null : (
@@ -371,11 +371,11 @@ export function ImportLinesPreview({
             {`${saleCoefficients.source === "workbook"
               ? "Coefficients du classeur proposés"
               : saleCoefficients.source === "policy"
-                ? "Coefficients de vente de l’entreprise proposés"
-                : "Coefficients de vente choisis"} : FO ${formatDecimal(saleCoefficients.fo)} · MO ${formatDecimal(saleCoefficients.mo)}`}
+                ? "Coefficients de vente de l'entreprise proposés"
+                : "Coefficients de vente choisis"} : FO ${formatDecimal(saleCoefficients.fo)} - MO ${formatDecimal(saleCoefficients.mo)}`}
           </p>
           <p className="mt-1 text-muted-foreground">
-            FO : fournitures. MO : main-d’œuvre. Modifiables dans le devis.
+            FO : fournitures. MO : main-d&apos;œuvre. Modifiables dans le devis.
             {!hasHours && " Aucune heure de pose détectée. Vérifiez la prestation et le taux horaire dans la grille."}
           </p>
           <Disclosure label="Ajuster les coefficients de vente" defaultOpen={saleCoefficients.source !== "policy" || hasHours}>
@@ -428,7 +428,7 @@ export function ImportLinesPreview({
           {roleChoiceRequired ? (
             <p id="import-labor-role-error" className="text-xs text-danger" role="alert">
               {laborRole.matchingRoleIds.length === 0
-                ? "Aucun rôle actif n’a le taux horaire du classeur : choisissez le rôle qui valorise ces heures, ou « Aucun rôle »."
+                ? "Aucun rôle actif n'a le taux horaire du classeur : choisissez le rôle qui valorise ces heures, ou « Aucun rôle »."
                 : "Plusieurs rôles actifs ont le taux horaire du classeur : choisissez celui qui valorise ces heures, ou « Aucun rôle »."}
             </p>
           ) : laborRole.status === "unassigned" ? (

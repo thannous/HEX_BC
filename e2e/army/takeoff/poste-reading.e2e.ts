@@ -171,8 +171,8 @@ armyTest("TKPR02 An omitted or malformed item stays uncertain while an unreadabl
         await expect(screen.getByText(/Quantité enregistrée sur ce plan/)).toBeVisible();
       } else {
         await screen.getByRole("button", "Écarter cet ouvrage").tap();
-        await screen.getByLabel(/Motif de mise à l’écart/).fill("Ce poste ne figure pas sur ce plan.");
-        await screen.getByRole("button", "Confirmer la mise à l’écart").tap();
+        await screen.getByLabel(/Motif de mise à l'écart/).fill("Ce poste ne figure pas sur ce plan.");
+        await screen.getByRole("button", "Confirmer la mise à l'écart").tap();
         await expect(screen.getByText(/Poste écarté sur ce plan/)).toBeVisible();
       }
       await expect(screen.getByRole("button", new RegExp(held + ".*Reprendre"))).toHaveCount(0, { timeout: 20_000 });
@@ -187,7 +187,7 @@ armyTest("TKPR02 An omitted or malformed item stays uncertain while an unreadabl
     if (failure === "truncated") {
       const diagnosis = { stage: "answer_json", exception: "SyntaxError" };
       const details = { provider: "chatgpt", retryable: false, diagnosis, usage: { input: 900, reasoning: 25, output: 75, total: 1000 } };
-      const message = "La réponse de l’analyse n’est pas exploitable pour ce plan et le métré peut être relancé.";
+      const message = "La réponse de l'analyse n'est pas exploitable pour ce plan et le métré peut être relancé.";
       const detail = await apiRequest<{ data: TakeoffJobDetailResponse }>(browser, "GET", `/api/takeoff/jobs/${jobB.id}`);
       expect(detail.status).toBe(200);
       expect(detail.body.data.job).toMatchObject({ error_message: message, next_retry_at: null });
@@ -204,9 +204,9 @@ armyTest("TKPR02 An omitted or malformed item stays uncertain while an unreadabl
       expect(stored).not.toContain("FICTIONAL_PLAN_MARKER");
       expect(dispatch.calls.map((call) => call.jobId)).toEqual([jobA.id, jobB.id]);
       await app.open(`/dashboard/affaires/${dossier.projectId}/takeoff?request=${jobB.launch_request_id}`);
-      const plan = screen.getByRole("table", "Plans de l’analyse", { exact: true }).getByRole("row")
+      const plan = screen.getByRole("table", "Plans de l'analyse", { exact: true }).getByRole("row")
         .filter({ hasText: "plan-b.pdf" });
-      await expect(plan.getByText(`Identification et mesure IA · ${message}`, { exact: true })).toBeVisible();
+      await expect(plan.getByText(`Identification et mesure IA - ${message}`, { exact: true })).toBeVisible();
       await recordEvidence(army, `takeoff-poste-rejected-${failure}`, receipt);
     }
     // A's measure stays a partial quantity, and an item A did not find is never « not found » while B gave no answer.
@@ -259,8 +259,8 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
   await ui.browser.setViewport({ width: 1440, height: 900 });
   await ui.app.open(href);
   await row(WC).getByRole("button", "2 plans incertains", { exact: true }).click();
-  await expect(row(WC).getByText("Quantité provisoire partielle · 3 u", { exact: true })).toBeVisible();
-  await expect(row(WC).getByText("Quantité provisoire partielle · 6 u", { exact: true })).toBeVisible();
+  await expect(row(WC).getByText("Quantité provisoire partielle - 3 u", { exact: true })).toBeVisible();
+  await expect(row(WC).getByText("Quantité provisoire partielle - 6 u", { exact: true })).toBeVisible();
   await expect(row(WC).getByText("9 u", { exact: true })).toHaveCount(0);
   const totals = await ui.browser.evaluate((itemIds) => {
     const table = document.querySelector<HTMLTableElement>('table[aria-label="Postes du métré"]')!;
@@ -271,7 +271,7 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
     });
   }, [ids[LAVABO], ids[WC]]);
   // Uncertain on one plan, the item's measure is « À vérifier »: a provisional hint never adds to a total (neither 6 u nor 9 u).
-  expect(totals).toEqual([["À vérifier", "—"], ["À vérifier", "—"]]);
+  expect(totals).toEqual([["À vérifier", "-"], ["À vérifier", "-"]]);
   // Nothing is retained: « Décision » alone says why.
   for (const label of [LAVABO, WC]) {
     await expect(row(label).getByRole("cell", "À décider", { exact: true })).toBeVisible();
@@ -282,12 +282,12 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
   await ui.app.open(`${href}?postePlan=${planA}`);
   // In a plan's scope the uncertain plan folds behind its chevron too, so the closed row keeps one line.
   await row(WC).getByRole("button", "1 plan incertain", { exact: true }).click();
-  await expect(row(WC).getByText("Quantité provisoire partielle · 3 u", { exact: true })).toBeVisible();
+  await expect(row(WC).getByText("Quantité provisoire partielle - 3 u", { exact: true })).toBeVisible();
   await expect(row(ROBINET)).not.toContainText("Diamètre illisible sous la légende R2.");
   await row(ROBINET).getByRole("button", `Détail du poste « ${ROBINET} »`, { exact: true }).click();
   await expect(ui.screen.getByTestId(`poste-detail-${ids[ROBINET]}`)).toContainText("Diamètre illisible sous la légende R2.");
   await row(ROBINET).getByRole("button", "1 plan incertain", { exact: true }).click();
-  await row(ROBINET).getByRole("link", "Vérifier le plan · page 2", { exact: true }).click();
+  await row(ROBINET).getByRole("link", "Vérifier le plan - page 2", { exact: true }).click();
   await expect(ui.screen.getByRole("img", "plan-a.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
   await recordEvidence(ui.army, "poste-uncertain-v3", { calls: 2, viewportWidths: [1440, 390], totals, verifiedPage: 2 });
 });
@@ -330,8 +330,8 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       await selectNamedTemplate(picker, "Entreprise", "Plomberie");
       const preview = await showTemplatePreview(ui.screen);
       await expect(preview).toContainText("3 postes à ajouter");
-      await preview.getByRole("button", "Confirmer l’application", { exact: true }).click();
-      await expect(ui.screen.getByText("3 postes · révision 1", { exact: false })).toBeVisible();
+      await preview.getByRole("button", "Confirmer l'application", { exact: true }).click();
+      await expect(ui.screen.getByText("3 postes - révision 1", { exact: false })).toBeVisible();
       const ids = await itemIdsByLabel(first.projectId);
       await ui.app.open(`${takeoff}?poste=${ids[WC]}`);
       // The item's plans are the tabs of its workshop, each named with its state.
@@ -437,7 +437,7 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
     await screen.getByRole("button", "Actions du poste", { exact: true }).click();
     await screen.getByRole("menuitem", "Mesurer ce poste", { exact: true }).click();
     const summary = screen.getByRole("dialog", "Mesurer ce poste", { exact: true });
-    await expect(summary).toContainText("Couverture précédente · 1, 2");
+    await expect(summary).toContainText("Couverture précédente - 1, 2");
     await expect(summary).toContainText("Détaillé");
     const screenshots = [await ui.app.screenshot("mesurer-poste-recapitulatif")];
     await screen.getByLabel("Portée").selectOption({ value: "page" });
@@ -456,8 +456,8 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
     await ui.browser.reload();
     const comparison = screen.getByTestId("poste-mesure-resultat");
     const expectPageComparison = async () => {
-      await expect(comparison.getByText("Lecture précédente · actuelle · Non trouvé · pages 1, 2", { exact: true })).toBeVisible();
-      await expect(comparison.getByText("Nouvelle lecture · Non trouvé · pages 1", { exact: true })).toBeVisible();
+      await expect(comparison.getByText("Lecture précédente - actuelle - Non trouvé - pages 1, 2", { exact: true })).toBeVisible();
+      await expect(comparison.getByText("Nouvelle lecture - Non trouvé - pages 1", { exact: true })).toBeVisible();
       await expect(comparison.getByText("Nouvelle lecture, à comparer seulement : vos corrections restent sur la lecture actuelle.",
         { exact: true })).toBeVisible();
     };
@@ -511,8 +511,8 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
     const offered = planRow.getByRole("listitem").filter({ hasText: LAVABO });
     await offered.getByRole("button", "Retenir cette proposition", { exact: true }).click();
     const adoption = screen.getByRole("dialog", "Retenir cette proposition");
-    await expect(adoption).toContainText("Quantité actuelle · 3 u");
-    await expect(adoption).toContainText("Quantité proposée · 4 u · Pages 1");
+    await expect(adoption).toContainText("Quantité actuelle - 3 u");
+    await expect(adoption).toContainText("Quantité proposée - 4 u - Pages 1");
     await expect(adoption.getByRole("button", "Confirmer le total")).toBeDisabled();
     await adoption.getByLabel(/Total de ce poste sur le plan/).fill("6");
     await adoption.getByRole("button", "Confirmer le total").click();

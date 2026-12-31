@@ -32,9 +32,9 @@ function optionNamed(options: Option[] | null, gabarit: string) {
     : source.kind === "personal" && source.template_id === ref.id);
 }
 
-export const ITEM_TEMPLATE_PREVIEW_OPEN = "Un aperçu de gabarit est déjà ouvert : confirmez-le ou fermez-le d’abord.";
+export const ITEM_TEMPLATE_PREVIEW_OPEN = "Un aperçu de gabarit est déjà ouvert : confirmez-le ou fermez-le d'abord.";
 const BUSY = "Une demande sur les gabarits est déjà en cours.";
-const OTHER_DIALOG = "Une fenêtre est déjà ouverte sur la page : fermez-la d’abord.";
+const OTHER_DIALOG = "Une fenêtre est déjà ouverte sur la page : fermez-la d'abord.";
 const TEMPLATE_CHANGED = "Le gabarit a changé de version. Actualisez la page et demandez un nouvel aperçu.";
 const LIST_CHANGED = "La liste des postes a changé. Demandez un nouvel aperçu.";
 const UNEXPECTED_RESULT = "Réponse inattendue. Rechargez la liste des postes.";
@@ -87,7 +87,7 @@ function TemplatePreview({ preview }: { preview: ItemListTemplatePreview }) {
   return <>
     <TaskOutcome label="Ce que devient la liste des postes"
       figure={{ label: "Liste après application", value: String(total), unit: total > 1 ? "postes" : "poste",
-        note: `${count} poste${count > 1 ? "s" : ""} à ajouter · ${kept} poste${kept > 1 ? "s" : ""} de l’affaire à conserver` }}
+        note: `${count} poste${count > 1 ? "s" : ""} à ajouter - ${kept} poste${kept > 1 ? "s" : ""} de l'affaire à conserver` }}
       segments={[{ value: count, tone: "ink", label: "À ajouter" }, { value: kept, tone: "soft", label: "Conservés" }]}
       barLabel="Postes ajoutés et conservés"
       details={[
@@ -102,8 +102,8 @@ function TemplatePreview({ preview }: { preview: ItemListTemplatePreview }) {
           <span className="col-span-2 text-xs text-muted-foreground">
             {line.ambiguous_match ? "Plusieurs correspondances possibles. Ce poste sera ajouté séparément."
               : line.change === "added" ? "À ajouter" : line.change === "unit_conflict"
-              ? `Unité conservée dans l’affaire · ${line.current_unit ?? "À préciser"}` : "Déjà dans l’affaire"}
-            {line.current_label && ` · Désignation conservée : ${line.current_label}`}
+              ? `Unité conservée dans l'affaire - ${line.current_unit ?? "À préciser"}` : "Déjà dans l'affaire"}
+            {line.current_label && ` - Désignation conservée : ${line.current_label}`}
           </span>
         </li>)}
       </ul>
@@ -154,7 +154,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
   function requestTemplate(request: ItemListTemplateRequest, signal?: AbortSignal) {
     return callTakeoffApi(`/api/affaires/${projectId}/takeoff/item-list/templates`,
       { method: "POST", body: JSON.stringify(request), signal }, itemListTemplateResultSchema,
-      "La réponse du serveur n’est pas arrivée. Vous pouvez réessayer.",
+      "La réponse du serveur n'est pas arrivée. Vous pouvez réessayer.",
       request.kind === "confirm" ? TAKEOFF_WRITE_REQUEST_TIMEOUT_MS : TAKEOFF_READ_REQUEST_TIMEOUT_MS);
   }
   function showPreview(result: ItemListTemplatePreview) {
@@ -184,7 +184,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
       }
       setError(UNEXPECTED_RESULT);
     } catch (failure) {
-      const message = userErrorMessage(failure, "Impossible d’appliquer le gabarit.");
+      const message = userErrorMessage(failure, "Impossible d'appliquer le gabarit.");
       setError(message);
       if (isTakeoffApiError(failure) && [403, 404, 409].includes(failure.status)) {
         setPreview(null);
@@ -230,7 +230,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
         && source.template_revision === target.source.template_revision)
       : optionNamed(options, target.gabarit);
     if (!option) return refuse("source" in target ? TEMPLATE_CHANGED
-      : "Ce gabarit n’est pas proposé dans cette affaire. Rechargez la page s’il vient d’être créé ou modifié.");
+      : "Ce gabarit n'est pas proposé dans cette affaire. Rechargez la page s'il vient d'être créé ou modifié.");
 
     setRequestPending(true);
     try {
@@ -251,7 +251,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
       return { preview: result };
     } catch (failure) {
       if (!atRequestedView()) return cancelled;
-      return refuse(userErrorMessage(failure, "Impossible d’ouvrir l’aperçu du gabarit."));
+      return refuse(userErrorMessage(failure, "Impossible d'ouvrir l'aperçu du gabarit."));
     } finally {
       setRequestPending(false);
     }
@@ -268,14 +268,14 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
           confirmation, the footer's reassurance says what to check and what is kept, and describes the confirmation; a
           refusal or a lost answer takes its place. The assistant's refused request is said in the body, where it opened. */}
       <TaskDialogContent showCloseButton={!pending} titleRef={heading}
-        title={preview ? "Aperçu de l’application" : "Appliquer un gabarit"}
+        title={preview ? "Aperçu de l'application" : "Appliquer un gabarit"}
         meta={preview
-          ? <span className="min-w-0 break-words">{`${preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"} · ${preview.source.title}`}</span>
+          ? <span className="min-w-0 break-words">{`${preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l'entreprise"} - ${preview.source.title}`}</span>
           : undefined}
         bodyLabel={preview ? "Postes du gabarit" : "Gabarits proposés"}
         footerNoteId={noteId}
         footerReassurance={preview
-          ? "Les mesures, corrections et preuves de l’affaire sont conservées."
+          ? "Les mesures, corrections et preuves de l'affaire sont conservées."
           : undefined}
         footerAlert={error ? <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert> : undefined}
         actions={<>
@@ -290,14 +290,14 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
           }}>Retour aux gabarits</Button>}
           <Button type="button" disabled={!selected} loading={pending} onClick={() => void submit()}
             aria-describedby={preview ? noteId : undefined}
-            data-agent-confirm={preview ? "Applique le gabarit à la liste des postes de l’affaire" : undefined}>
-            {preview ? "Confirmer l’application" : "Voir l’aperçu"}
+            data-agent-confirm={preview ? "Applique le gabarit à la liste des postes de l'affaire" : undefined}>
+            {preview ? "Confirmer l'application" : "Voir l'aperçu"}
           </Button>
         </>}>
           {uiAgent && <UiAgentBridge />}
-          {agentNotice && <p role="status" className="text-sm">Demande de l’assistant refusée : {agentNotice}</p>}
+          {agentNotice && <p role="status" className="text-sm">Demande de l&apos;assistant refusée : {agentNotice}</p>}
           {preview && fromAgent && <p className="text-sm text-muted-foreground">
-            Aperçu ouvert à la demande de l’assistant. Rien n’est appliqué avant votre confirmation.
+            Aperçu ouvert à la demande de l&apos;assistant. Rien n&apos;est appliqué avant votre confirmation.
           </p>}
           {preview ? <TemplatePreview preview={preview} /> :
             <Tabs value={tab} onValueChange={value => {
@@ -313,13 +313,13 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
               <TabsContent value="personal" className="space-y-4 pt-2">
                 {personal.length ? <TemplateOptions options={personal} selected={selected} disabled={pending}
                   onSelect={option => setSelectedKey(keyOf(option.source))} />
-                  : <p className="text-muted-foreground">{options === null || unavailable.includes("personal") ? "Vos gabarits sont indisponibles." : "Vous n’avez pas encore de gabarit personnel."}</p>}
+                  : <p className="text-muted-foreground">{options === null || unavailable.includes("personal") ? "Vos gabarits sont indisponibles." : "Vous n'avez pas encore de gabarit personnel."}</p>}
                 <Link href="/dashboard/takeoff/gabarits" className="text-sm underline">Mes gabarits de postes</Link>
               </TabsContent>
               <TabsContent value="company" className="pt-2">
                 {company.length ? <TemplateOptions options={company} selected={selected} disabled={pending}
                   onSelect={option => setSelectedKey(keyOf(option.source))} />
-                  : <p className="text-muted-foreground">Le gabarit d’entreprise est indisponible.</p>}
+                  : <p className="text-muted-foreground">Le gabarit d&apos;entreprise est indisponible.</p>}
               </TabsContent>
             </Tabs>}
       </TaskDialogContent>

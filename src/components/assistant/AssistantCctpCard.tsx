@@ -64,7 +64,7 @@ export function AssistantCctpCard({ owner, versionId, memory, openReview }: {
           if (result.data.items.length) memory.show(index + 1);
         }
       } catch {
-        setError("Les exigences suivantes n’ont pas pu être lues.");
+        setError("Les exigences suivantes n'ont pas pu être lues.");
       } finally {
         setLoading(false);
       }
@@ -97,7 +97,7 @@ export function AssistantCctpCard({ owner, versionId, memory, openReview }: {
             onClick={() => void next()}>{loading ? "Lecture…" : "Exigence suivante →"}</AssistantCardButton>}
       </>}>
       <blockquote className="m-0 border-s-2 border-(--workbook-composer-border) ps-2 break-words">« {item.prescription} »</blockquote>
-      {!canDecide ? null : !shown || shown.state === "pending" ? <AssistantCardNote role="status">Recherche d’une suggestion…</AssistantCardNote>
+      {!canDecide ? null : !shown || shown.state === "pending" ? <AssistantCardNote role="status">Recherche d&apos;une suggestion…</AssistantCardNote>
         : shown.state === "failed" ? <AssistantCardNote>Suggestion indisponible : {shown.message}</AssistantCardNote>
           : shown.suggestion.status === "none" ? <AssistantCardNote>{shown.suggestion.reason}</AssistantCardNote>
             : <SuggestionMeter suggestion={shown.suggestion} />}
@@ -120,14 +120,14 @@ function SuggestionMeter({ suggestion }: { suggestion: Extract<CctpSuggestion, {
   return (
     <div role="status" aria-label="Traitement suggéré">
       {lead ? null : <AssistantCardNote className="pb-1">
-        À arbitrer : aucune suggestion n’atteint {threshold}, rien n’est présélectionné.</AssistantCardNote>}
+        À arbitrer : aucune suggestion n&apos;atteint {threshold}, rien n&apos;est présélectionné.</AssistantCardNote>}
       <dl className="m-0 grid grid-cols-[minmax(0,1fr)_60px_36px] items-center gap-x-2 gap-y-1 @min-[28rem]:grid-cols-[minmax(0,1fr)_120px_40px]">
         {suggestion.treatments.map(({ treatment, probability }, position) => {
           const line = position === 0 && CCTP_LINE_TREATMENTS.includes(treatment) ? suggestion.line : null;
           return (
             <div key={treatment} className="contents">
               <dt className={cn("min-w-0 break-words", position === 0 && lead && "font-semibold")}>
-                {cctpTreatmentLabels[treatment]}{line ? <> · ligne « {line.title} » <span className="sr-only">({percent.format(line.probability)})</span></> : null}
+                {cctpTreatmentLabels[treatment]}{line ? <> - ligne « {line.title} » <span className="sr-only">({percent.format(line.probability)})</span></> : null}
               </dt>
               <dd aria-hidden="true" className="h-1.5 overflow-hidden rounded-tag bg-(--workbook-composer-control)">
                 <i className="block h-full rounded-tag bg-(--workbook-composer-accent)" style={{ width: `${Math.round(probability * 100)}%` }} />

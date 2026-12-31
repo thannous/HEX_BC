@@ -94,7 +94,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
         if (answer.status === "failed" || answer.status === "unavailable") break;
       }
     } catch (failure) {
-      if (!abort.signal.aborted) setError(catalogueErrorMessage(failure, "La recherche de doublons n’a pas abouti."));
+      if (!abort.signal.aborted) setError(catalogueErrorMessage(failure, "La recherche de doublons n'a pas abouti."));
     } finally {
       releaseSettings();
       if (abortRef.current === abort) {
@@ -148,11 +148,11 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
       </div>
       {provider === "personal_api_key" && requestCount > 1 ? (
         <p className="text-xs text-muted-foreground">
-          {`Cette recherche peut envoyer ${requestCount} demandes et coûter jusqu’à ${formatAiCeiling(aiCeiling("shortQuestion", typeof sources === "object" ? sources?.providers.personal_api_key : null), requestCount)} au total.`}
+          {`Cette recherche peut envoyer ${requestCount} demandes et coûter jusqu'à ${formatAiCeiling(aiCeiling("shortQuestion", typeof sources === "object" ? sources?.providers.personal_api_key : null), requestCount)} au total.`}
         </p>
       ) : null}
       {provider === "decisions" && requestCount > 1 ? (
-        <p className="text-xs text-muted-foreground">{`Cette recherche peut envoyer jusqu’à ${requestCount} demandes.`}</p>
+        <p className="text-xs text-muted-foreground">{`Cette recherche peut envoyer jusqu'à ${requestCount} demandes.`}</p>
       ) : null}
       {error ? <p role="alert" className="text-xs font-medium text-danger">{error}</p> : null}
       {search ? <SuggestionStatus status={search.status} message={search.message} /> : null}
@@ -168,12 +168,12 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
             return (
               <li key={row} className="space-y-2 px-4 py-4 text-sm">
                 <p className="wrap-anywhere">
-                  <span className="text-xs text-muted-foreground">{`Ligne ${row} · `}</span>
+                  <span className="text-xs text-muted-foreground">{`Ligne ${row} - `}</span>
                   <span className="font-mono text-xs">{article.reference}</span> {article.designation}
                 </p>
                 {item.suggestion && chosen === null ? (
                   <p className="text-xs text-muted-foreground">
-                    {`L’IA n’y reconnaît aucun de ces articles (${confidenceLabel(item.suggestion.confidence)}).`}
+                    {`L'IA n'y reconnaît aucun de ces articles (${confidenceLabel(item.suggestion.confidence)}).`}
                   </p>
                 ) : null}
                 <ul className="space-y-2">
@@ -187,25 +187,25 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
                             <span className="font-mono text-xs">{candidate.reference ?? "Sans référence"}</span> {candidate.designation}
                             {suggested ? (
                               <Badge variant={sure ? "success" : "info"} size="sm" className="ml-2">
-                                {item.suggestion?.source === "ai" ? `IA · ${confidenceLabel(item.suggestion.confidence)}` : "Même article"}
+                                {item.suggestion?.source === "ai" ? `IA - ${confidenceLabel(item.suggestion.confidence)}` : "Même article"}
                               </Badge>
                             ) : null}
                           </p>
-                          {candidate.reasons.length > 0 ? <p className="text-xs text-muted-foreground">{candidate.reasons.join(" · ")}</p> : null}
-                          {candidate.warnings.length > 0 ? <p className="text-xs text-warning">{candidate.warnings.join(" · ")}</p> : null}
+                          {candidate.reasons.length > 0 ? <p className="text-xs text-muted-foreground">{candidate.reasons.join(" - ")}</p> : null}
+                          {candidate.warnings.length > 0 ? <p className="text-xs text-warning">{candidate.warnings.join(" - ")}</p> : null}
                         </div>
                         <Button
                           variant="outline"
                           size="xs"
                           disabled={busy || idColumn === undefined || !candidate.reference}
-                          title={candidate.reference ? "Écrit la référence du catalogue dans cette ligne : l’import ne crée pas l’article" : "Cet article du catalogue n’a pas de référence"}
-                          aria-label={`Ne pas créer ${article.reference} : c’est ${candidate.reference ?? candidate.designation}`}
+                          title={candidate.reference ? "Écrit la référence du catalogue dans cette ligne : l'import ne crée pas l'article" : "Cet article du catalogue n'a pas de référence"}
+                          aria-label={`Ne pas créer ${article.reference} : c'est ${candidate.reference ?? candidate.designation}`}
                           onClick={() => {
                             if (isCurrentRevision(revision) && idColumn !== undefined && candidate.reference
                               && workbookCellText(rows, row, idColumn) === article.reference) applyEdits([{ row, column: idColumn, value: candidate.reference }]);
                           }}
                         >
-                          C’est cet article
+                          C&apos;est cet article
                         </Button>
                       </li>
                     );

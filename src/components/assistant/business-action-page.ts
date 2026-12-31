@@ -23,7 +23,7 @@ export function businessPath(target: BusinessTarget) {
 }
 
 export function targetName(target: BusinessTarget) {
-  return [target.project, target.reference, target.page === "devis" ? "V" + target.number : null].filter(Boolean).join(" · ");
+  return [target.project, target.reference, target.page === "devis" ? "V" + target.number : null].filter(Boolean).join(" - ");
 }
 
 export function sameDestination(left: BusinessTarget, right: BusinessTarget) {
@@ -53,18 +53,18 @@ async function prepareItem(
     return { detail, plan: current };
   }, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
   if (signal.aborted) return { erreur: changedPage };
-  if (!shown) return { erreur: "La fiche ou sa preuve n’a pas fini de s’afficher. Vérifiez le poste à l’écran." };
+  if (!shown) return { erreur: "La fiche ou sa preuve n'a pas fini de s'afficher. Vérifiez le poste à l'écran." };
   const { detail, plan } = shown;
   const { line } = detail;
   if (review.shownDetail() !== detail || businessItemRevision(line.targets) !== item.revision ||
       line.label !== item.label || (line.observed?.quantity ?? null) !== item.observed ||
       (line.reference?.quantity ?? null) !== item.reference) return { erreur: "Le poste a changé. Relisez la fiche avant de poursuivre." };
   if (command.action === "verifier_ecarts") {
-    return { etat: "fiche_affichee", message: "Fiche ouverte · " + item.label, poste: item.label,
+    return { etat: "fiche_affichee", message: "Fiche ouverte - " + item.label, poste: item.label,
       plan_affiche: Boolean(plan?.painted), quantite: item.observed, dpgf: item.reference };
   }
   if (!detail.decision.shown) return { erreur: detail.decision.message };
-  if (decision && !plan?.painted) return { erreur: "Le plan n’est pas affiché. Vérifiez la preuve avant de retenir la mesure." };
+  if (decision && !plan?.painted) return { erreur: "Le plan n'est pas affiché. Vérifiez la preuve avant de retenir la mesure." };
   if (memberIsTyping() || modalDialogOpen()) return { erreur: occupied };
   const refusal = item.proposal
     ? review.prepare({ type: "prepare", itemId: line.itemId, gesture: "enter_quantity", prefill: { dpgf: item.proposal, ...(fromAgent && { fromAgent }) } })
@@ -84,12 +84,12 @@ async function prepareItem(
       const source = item.proposal ? "DPGF" : "Mesure";
       return { etat: "confirmation_attendue", enregistre: false, poste: item.label, source, quantite: quantity, unite: unit,
         page: plan?.painted ? detail.planIdentity.page : null, controles_manuels: retention?.checks,
-        message: source + (quantity != null ? " · " + quantity.toLocaleString("fr-FR") + " " + (unit || "") : "")
+        message: source + (quantity != null ? " - " + quantity.toLocaleString("fr-FR") + " " + (unit || "") : "")
           + ". Confirmation ouverte. Vérifiez les justificatifs et confirmez vous-même." };
     }
     await new Promise(resolve => setTimeout(resolve, 40));
   }
-  return { erreur: "L’ouverture de la confirmation n’a pas pu être vérifiée. Contrôlez la fiche avant toute décision." };
+  return { erreur: "L'ouverture de la confirmation n'a pas pu être vérifiée. Contrôlez la fiche avant toute décision." };
 }
 
 export async function runBusinessAction(
@@ -98,11 +98,11 @@ export async function runBusinessAction(
   if (signal.aborted) return { erreur: changedPage };
   if ("totals" in target && target.totals) {
     const { ht, ttc, currency, basis, warnings } = target.totals;
-    return { etat: "totaux_lus", message: [targetName(target) + " · " + ht + " HT · " + ttc + " TTC", ...warnings].join(" "),
+    return { etat: "totaux_lus", message: [targetName(target) + " - " + ht + " HT - " + ttc + " TTC", ...warnings].join(" "),
       ...{ total_ht: ht, total_ttc: ttc, devise: currency, base: basis, revision: target.revision, avertissements: warnings } };
   }
   if (businessPath(target) !== window.location.pathname) return { erreur: changedPage };
-  if (command.action.startsWith("ouvrir_")) return { etat: "page_ouverte", message: "Page ouverte · " + targetName(target) };
+  if (command.action.startsWith("ouvrir_")) return { etat: "page_ouverte", message: "Page ouverte - " + targetName(target) };
   if (memberIsTyping() || modalDialogOpen()) return { erreur: occupied };
   if (target.page === "metre" && target.item && controllers.review?.projectId === target.projectId) {
     return prepareItem(controllers.review, target.item, command, signal, fromAgent);
@@ -117,8 +117,8 @@ export async function runBusinessAction(
     const { showEstimateLineMenu } = await import("@/components/webmcp/UiAgentBridge");
     const opened = await showEstimateLineMenu(line, () => window.location.pathname === businessPath(target) &&
       !modalDialogOpen() && round.isCurrentLine(line), signal);
-    return opened ? { etat: "menu_ouvert", message: "Menu ouvert · " + line.title + ". Choisissez vous-même une action." }
-      : { erreur: "Le menu de cette ligne n’est pas disponible dans la vue actuelle. Aucune action choisie." };
+    return opened ? { etat: "menu_ouvert", message: "Menu ouvert - " + line.title + ". Choisissez vous-même une action." }
+      : { erreur: "Le menu de cette ligne n'est pas disponible dans la vue actuelle. Aucune action choisie." };
   }
   const refusal = await round.prepare(line.id, { type: "cheapest" }, signal);
   if (refusal) return { erreur: refusal };

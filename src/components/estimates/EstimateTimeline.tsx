@@ -37,7 +37,7 @@ const TIMELINE_DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
 
 function formatDate(value: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "-";
   return TIMELINE_DATE_FORMATTER.format(date);
 }
 
@@ -74,13 +74,13 @@ export function EstimateTimeline({
       // No difference between two currencies: that of their cents means nothing.
       delta: previous && timelineCurrency(previous, inVersionCurrency) === currency
         ? version.total_ht_cents - previous.total_ht_cents : 0,
-      name: variant ? `Variante ${variant} · V${version.version_number}` : `V${version.version_number}`,
+      name: variant ? `Variante ${variant} - V${version.version_number}` : `V${version.version_number}`,
       facts: [
-        variant ? (parentNumber ? `issue de V${parentNumber}` : "issue d’une version parente") : null,
+        variant ? (parentNumber ? `issue de V${parentNumber}` : "issue d'une version parente") : null,
         formatDate(version.created_at),
         version.author_name ?? "auteur inconnu",
         version.title?.trim(),
-      ].filter(Boolean).join(" · "),
+      ].filter(Boolean).join(" - "),
     };
   });
   const first = (pagination.page - 1) * pagination.page_size + 1;
@@ -94,7 +94,7 @@ export function EstimateTimeline({
       data-testid="estimate-timeline"
       footer={pagination.total_count > pagination.page_size ? (
         <nav aria-label="Pages de l'historique" className="flex w-full flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground tabular-nums">{first}–{last} sur {pagination.total_count}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">{first}-{last} sur {pagination.total_count}</span>
           <span className="flex items-center gap-2">
             <PagerLink label="Précédent" href={pagination.has_prev ? buildVersionHref(currentVersionId, pagination.page - 1) : null} />
             <PagerLink label="Suivant" href={pagination.has_next ? buildVersionHref(currentVersionId, pagination.page + 1) : null} />

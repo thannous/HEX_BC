@@ -99,7 +99,7 @@ function MethodDetails({ analysis, settings }: { analysis: TakeoffReading; setti
 }
 
 function ListDetails({ list, canManageTemplate }: { list: TakeoffAnalysisSettings["list"]; canManageTemplate: boolean }) {
-  if (!list) return <p className="text-muted-foreground">Aucune révision de la liste des postes n’a été enregistrée pour cette analyse.</p>;
+  if (!list) return <p className="text-muted-foreground">Aucune révision de la liste des postes n&apos;a été enregistrée pour cette analyse.</p>;
   const source = list.source;
   return (
     <>
@@ -108,7 +108,7 @@ function ListDetails({ list, canManageTemplate }: { list: TakeoffAnalysisSetting
           {source.kind === "template" ? source.title : source.kind === "dpgf" ? source.filename ?? "DPGF du dossier" : "Non renseignée"}
         </Setting>
         {source.kind === "template" ? <Setting label="Version utilisée">Version {source.version}</Setting> : null}
-        <Setting label="Liste de l’affaire">Révision {list.revision}</Setting>
+        <Setting label="Liste de l'affaire">Révision {list.revision}</Setting>
         <Setting label="Postes dans la liste">{list.itemCount}</Setting>
       </dl>
       {source.kind === "template" && source.families ? (
@@ -116,7 +116,7 @@ function ListDetails({ list, canManageTemplate }: { list: TakeoffAnalysisSetting
           {source.families.map((family, index) => (
             <li key={index} className="py-2">
               <details>
-                <summary className="cursor-pointer font-medium">{family.title} <span className="font-normal text-muted-foreground">· {family.lines.length}</span></summary>
+                <summary className="cursor-pointer font-medium">{family.title} <span className="font-normal text-muted-foreground">- {family.lines.length}</span></summary>
                 <ul className="mt-2 space-y-2 pl-4">
                   {family.lines.map((line, lineIndex) => (
                     <li key={lineIndex} className="flex justify-between gap-4"><span>{line.label}</span><span className="text-muted-foreground">{line.unit}</span></li>
@@ -231,18 +231,18 @@ function PlanReviewNavigation({ projectId, viewerKey, analysis, settings, query,
     <div className="space-y-4">
       <dl className="grid grid-cols-3 gap-4">
         <div><dt className="text-xs text-muted-foreground">Plans lus</dt>
-          <dd className="font-mono text-lg font-semibold">{progress ? `${progress.read} / ${progress.total}` : "—"}</dd></div>
+          <dd className="font-mono text-lg font-semibold">{progress ? `${progress.read} / ${progress.total}` : "-"}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Postes à décider</dt>
-          <dd className="font-mono text-lg font-semibold">{complete ? COUNT_FORMAT.format(toDecide) : "—"}</dd></div>
+          <dd className="font-mono text-lg font-semibold">{complete ? COUNT_FORMAT.format(toDecide) : "-"}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Plans envoyés au devis</dt>
-          <dd className="font-mono text-lg font-semibold">{reviewsVisible ? COUNT_FORMAT.format(analysis.reviews.filter((job) => job.sent).length) : "—"}</dd></div>
+          <dd className="font-mono text-lg font-semibold">{reviewsVisible ? COUNT_FORMAT.format(analysis.reviews.filter((job) => job.sent).length) : "-"}</dd></div>
       </dl>
       {next ? <div className="flex flex-wrap items-center gap-2">
         <Link ref={button} href={href(next, resume ? bookmarkedItem : undefined)} prefetch={false}
           className={cn(buttonVariants({ variant: leads ? "primary" : "outline", size: "md" }), "h-auto min-h-9 min-w-0 max-w-full text-left whitespace-normal py-2")}>
           <span className="min-w-0 space-y-1">
             <span className="block">{resume ? "Reprendre la revue" : needsReview.length ? "Commencer la revue" : "Consulter la revue"}</span>
-            <span className="block wrap-anywhere text-xs font-normal"><strong className="font-medium">{next.label}</strong>{resumedLabel ? ` · ${resumedLabel}` : null}</span>
+            <span className="block wrap-anywhere text-xs font-normal"><strong className="font-medium">{next.label}</strong>{resumedLabel ? ` - ${resumedLabel}` : null}</span>
           </span>
           <ArrowRight aria-hidden="true" />
         </Link>
@@ -287,7 +287,7 @@ function ReviewProgress({ analysis, review, plansCounted = false }: {
         </div>
         <progress className="sr-only" aria-label="Postes mesurés" value={review.measured} max={total} />
         <p className="takeoff-reading-legend" role="status">
-          <Count value={review.measured} one="mesuré" many="mesurés" /> · <span className="font-mono">{COUNT_FORMAT.format(review.pending)}</span> à vérifier · <Count value={review.notMeasured} one="non mesuré" many="non mesurés" />
+          <Count value={review.measured} one="mesuré" many="mesurés" /> - <span className="font-mono">{COUNT_FORMAT.format(review.pending)}</span> à vérifier - <Count value={review.notMeasured} one="non mesuré" many="non mesurés" />
           {analysis.plans.length > 1 ? <span className="block">Les lectures sont comptées par plan.</span> : null}
           {analysis.tone === "info" && analysis.coverage ? <span className="block">{analysis.coverage}</span> : null}
         </p>
@@ -356,8 +356,8 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
                       className="text-primary underline underline-offset-2">{point.label}</Link>
                   </th>
                   {analysis.readsList ? <td className="wrap-anywhere">{point.planName ?? (analysis.planReview
-                    ? analysis.reviews.find((job) => job.id === point.target.jobId)?.label : null) ?? "—"}</td>
-                    : <td data-figure>{point.quantity === null ? "—" : [QUANTITY_FORMAT.format(point.quantity), point.unit].filter(Boolean).join(" ")}</td>}
+                    ? analysis.reviews.find((job) => job.id === point.target.jobId)?.label : null) ?? "-"}</td>
+                    : <td data-figure>{point.quantity === null ? "-" : [QUANTITY_FORMAT.format(point.quantity), point.unit].filter(Boolean).join(" ")}</td>}
                   <td>
                     <span className="inline-flex items-center gap-2 text-warning">
                       <StateSign kind="proposed" />{point.reason}
@@ -482,9 +482,9 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
   const listSummary = source?.kind === "template" ? `${source.title} v${source.version}`
     : source?.kind === "dpgf" ? "DPGF du dossier" : null;
   const bases = [...new Set(settings?.methods.flatMap(({ basis }) => basis ? [BASIS_LABELS[basis]] : []) ?? [])];
-  const methodSummary = [analysis.order, ...bases].filter(Boolean).join(" · ");
+  const methodSummary = [analysis.order, ...bases].filter(Boolean).join(" - ");
   const plans = analysis.plans.length;
-  const engine = settings?.engines.join(" · ") || settings?.models.join(" · ");
+  const engine = settings?.engines.join(" - ") || settings?.models.join(" - ");
 
   return (
     <>
@@ -500,7 +500,7 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
         // The two facts that gain a link once read hold that line's height before it: the card does not move.
         { term: "Méthode", mono: false, value: (
           <span className="block min-h-7">
-            {methodSummary || (settings ? "Non renseignée" : "—")}
+            {methodSummary || (settings ? "Non renseignée" : "-")}
             {settings ? (
               <Details label="Voir la méthode du métré" title="Méthode du métré" date={analysis.createdAt}>
                 <MethodDetails analysis={analysis} settings={settings} />
@@ -510,7 +510,7 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
         ) },
         { term: "Gabarit", mono: false, value: (
           <span className="block min-h-7">
-            {listSummary ? `${listSummary} · liste rév. ${settings?.list?.revision}` : settings ? "Aucun gabarit renseigné" : "—"}
+            {listSummary ? `${listSummary} - liste rév. ${settings?.list?.revision}` : settings ? "Aucun gabarit renseigné" : "-"}
             {settings ? (
               <Details label={source?.kind === "dpgf" ? "Voir la source des postes" : "Voir le gabarit utilisé"}
                 title={source?.kind === "dpgf" ? "Source des postes" : "Gabarit utilisé"} date={analysis.createdAt}>
@@ -638,7 +638,7 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
                         {/* The names may be cut; how many plans the reading read never is. */}
                         <span className="takeoff-history-name flex">
                           {name ? <OneLine>{name}</OneLine> : null}
-                          {plans > 0 ? <span className="shrink-0 whitespace-pre text-muted-foreground">{` · ${plans} plan${plans > 1 ? "s" : ""}`}</span> : null}
+                          {plans > 0 ? <span className="shrink-0 whitespace-pre text-muted-foreground">{` - ${plans} plan${plans > 1 ? "s" : ""}`}</span> : null}
                         </span>
                         <span className="takeoff-history-state">
                           {sign ? <StateSign kind={sign} /> : null}{analysis.status}
@@ -652,7 +652,7 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
           ) : (
             <>
               {loading || saysEmpty ? (
-                <p className="takeoff-overview-note">{loading ? "Chargement de l’historique…" : "Aucune analyse enregistrée."}</p>
+                <p className="takeoff-overview-note">{loading ? "Chargement de l'historique…" : "Aucune analyse enregistrée."}</p>
               ) : null}
               {loading ? null : emptyAction}
             </>

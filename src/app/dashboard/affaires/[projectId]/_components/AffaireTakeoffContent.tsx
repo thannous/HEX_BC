@@ -108,10 +108,10 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       {parameters}
       {/* After measuring: the BIM model's quantities, read in the browser only, beside what the list retains. */}
       <TakeoffMoreActions projectId={projectId} loadComparisonAreas={loadTakeoffComparisonAreasAction} itemsHref={accepted ? listHref : null} links={[
-        ...(accepted ? [] : [{ label: "Revue de l’affaire", href: reviewHref }]),
+        ...(accepted ? [] : [{ label: "Revue de l'affaire", href: reviewHref }]),
         { label: "Liaisons verticales", href: `/dashboard/affaires/${projectId}/takeoff/liaisons-verticales` },
       ]} />
-      {accepted ? <Link href={reviewHref} className={nextStep}>Revue de l’affaire</Link>
+      {accepted ? <Link href={reviewHref} className={nextStep}>Revue de l&apos;affaire</Link>
         : listHref ? <PlanSheetItemsLink href={listHref} className={nextStep}>Liste des postes</PlanSheetItemsLink> : null}
     </>
   );

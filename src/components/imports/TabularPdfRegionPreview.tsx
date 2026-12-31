@@ -49,7 +49,7 @@ export function useTabularPdfRegionDocument(fileRequest: Promise<File | null>) {
     }
 
     void open().catch(() => {
-      if (active) setState({ error: "Impossible d’ouvrir ce PDF. Vérifiez qu’il est lisible et sans mot de passe." });
+      if (active) setState({ error: "Impossible d'ouvrir ce PDF. Vérifiez qu'il est lisible et sans mot de passe." });
     });
     return () => {
       active = false;
@@ -91,7 +91,7 @@ export function useTabularPdfRegionPage(pdf: RegionPdf, pageNumber: number, canv
     }
 
     void paint(target).catch(() => {
-      if (active) setState({ error: "Cette page du PDF n’a pas pu être affichée." });
+      if (active) setState({ error: "Cette page du PDF n'a pas pu être affichée." });
     });
     return () => {
       active = false;

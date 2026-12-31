@@ -27,7 +27,7 @@ const columns = [
 function QuoteSource({ source, openPdf }: { source: string; openPdf: (page: number) => void }) {
   const page = source.match(/^P\. (\d+)/)?.[1];
   return page ? <Button type="button" size="xs" variant="link" className="font-normal underline"
-    onClick={() => openPdf(Number(page))}>{source}</Button> : <span>{source}</span>;
+    onClick={() => openPdf(Number(page))}>{source.replaceAll(" · ", " - ")}</Button> : <span>{source.replaceAll(" · ", " - ")}</span>;
 }
 
 export function AcceptedQuoteReview({ projectId, documentId, review }: {
@@ -64,7 +64,7 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
   const matches = net !== null && net > 0 && net === soldCents;
   const sources = sourceList === "imported" ? review.rows.map(row => ({
     source: row.source, text: row.title || "Libellé à vérifier", reason: row.reviewNote,
-    details: [row.quantity, row.unit, row.price && `PU HT ${row.price}`].filter(Boolean).join(" · "),
+    details: [row.quantity, row.unit, row.price && `PU HT ${row.price}`].filter(Boolean).join(" - "),
   })) : sourceList === "unimported" ? review.unimported.map(item => ({ ...item, details: "" })) : [];
 
   function edited() {
@@ -209,15 +209,15 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
           <label className="grid gap-2">Remise globale HT
             <Input inputMode="decimal" value={discount} onChange={event => { edited(); setDiscount(event.target.value); }} />
           </label>
-          {review.totals.discount && <small className="font-normal">PDF · {formatCurrency(review.totals.discount.cents, "EUR")} · <QuoteSource source={review.totals.discount.source} openPdf={setPreview} /></small>}
+          {review.totals.discount && <small className="font-normal">PDF - {formatCurrency(review.totals.discount.cents, "EUR")} - <QuoteSource source={review.totals.discount.source} openPdf={setPreview} /></small>}
         </div>
         <div className="grid content-start gap-2">
           <label className="grid gap-2">Montant HT vendu
-            <Input inputMode="decimal" placeholder="Montant de l’original" value={sold} onChange={event => { edited(); setSold(event.target.value); }} />
+            <Input inputMode="decimal" placeholder="Montant de l'original" value={sold} onChange={event => { edited(); setSold(event.target.value); }} />
           </label>
-          {review.totals.sold && <small className="font-normal">PDF · {formatCurrency(review.totals.sold.cents, "EUR")} · <QuoteSource source={review.totals.sold.source} openPdf={setPreview} /></small>}
+          {review.totals.sold && <small className="font-normal">PDF - {formatCurrency(review.totals.sold.cents, "EUR")} - <QuoteSource source={review.totals.sold.source} openPdf={setPreview} /></small>}
         </div>
-        <p className="grid gap-2">Total HT des postes<strong className="text-lg">{total === null ? "—" : formatCurrency(total, currency)}</strong></p>
+        <p className="grid gap-2">Total HT des postes<strong className="text-lg">{total === null ? "-" : formatCurrency(total, currency)}</strong></p>
         <p className="grid gap-2" role="status">Écart HT<strong className={matches ? "text-success" : "text-warning"}>
           {matches ? "Montants concordants" : total === null ? "Vérifiez les lignes" : net === null || net <= 0 ? "Vérifiez la remise et le total" : !soldCents ? "Saisissez le montant vendu" : formatCurrency(net - soldCents, currency)}
         </strong></p>

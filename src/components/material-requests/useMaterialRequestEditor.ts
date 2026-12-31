@@ -144,7 +144,7 @@ export type BulkRetainResult = {
 
 /** A supplier chosen in the line's select is on its way, or was refused and is still shown there. */
 export const SUPPLIER_CHOICE_HELD =
-  "Un autre choix de fournisseur de cette ligne n’est pas encore enregistré : réessayez quand il l’est.";
+  "Un autre choix de fournisseur de cette ligne n'est pas encore enregistré : réessayez quand il l'est.";
 
 /** The columns the matcher reads: a change of one of them makes the line's proposals stale. */
 const MATCHED_COLUMNS: ReadonlySet<string> = new Set([
@@ -161,7 +161,7 @@ const MATCHED_COLUMNS: ReadonlySet<string> = new Set([
 
 /** The link fills the line's columns from the article: a change still on screen would be overwritten. */
 export const ARTICLE_LINK_HELD =
-  "Une modification de cette ligne n’est pas enregistrée : elle ne peut pas être rattachée à un article en l’état.";
+  "Une modification de cette ligne n'est pas enregistrée : elle ne peut pas être rattachée à un article en l'état.";
 
 function touchesMatchedColumns(patch: object): boolean {
   return Object.keys(patch).some((key) => MATCHED_COLUMNS.has(key));
@@ -314,11 +314,11 @@ type SupplierProposalsRead = { status: SupplierProposalsStatus } & LineSupplierP
 
 /** A replacement decided before a reading, refused because the lines are no longer the ones the office saw. */
 export const REPLACED_LINES_CHANGED =
-  "Les lignes ont changé pendant la lecture : rien n’a été remplacé. Relancez l’analyse pour choisir à nouveau.";
+  "Les lignes ont changé pendant la lecture : rien n'a été remplacé. Relancez l'analyse pour choisir à nouveau.";
 
 /** The same, because the office was typing in a line when the replacement's turn came. */
 export const REPLACED_LINES_TYPING =
-  "Une ligne était en cours de saisie à la fin de la lecture : rien n’a été remplacé. Terminez la saisie, puis relancez l’analyse pour choisir à nouveau.";
+  "Une ligne était en cours de saisie à la fin de la lecture : rien n'a été remplacé. Terminez la saisie, puis relancez l'analyse pour choisir à nouveau.";
 
 /** The section of the lines marks itself with this attribute (MaterialRequestLines). */
 const LINES_SECTION_ATTRIBUTE = "data-material-request-lines";
@@ -474,7 +474,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
       })
       .catch((error: unknown) => {
         if (!abort.signal.aborted) {
-          setLoadError(materialRequestErrorMessage(error, "La demande n’a pas pu être chargée."));
+          setLoadError(materialRequestErrorMessage(error, "La demande n'a pas pu être chargée."));
         }
       });
     return () => abort.abort();
@@ -637,7 +637,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           // The value about to be confirmed is no longer the one stored: nothing was written. The request
           // is read again first, so the operator sees what is stored now beside the server's sentence.
           if (isPresumptionChanged(error)) await resync();
-          return { ok: false, message: materialRequestErrorMessage(error, "La demande n’a pas pu être enregistrée.") };
+          return { ok: false, message: materialRequestErrorMessage(error, "La demande n'a pas pu être enregistrée.") };
         }
       },
       saveLine: (lineId: string, patch: UpdateMaterialRequestLineInput) => {
@@ -671,7 +671,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
             }
           },
           (current, line) => mergeLines(current, [line]),
-          "La ligne n’a pas pu être enregistrée.",
+          "La ligne n'a pas pu être enregistrée.",
         );
         return saved.then(async (result) => {
           if (descriptionChanged) await resync();
@@ -692,7 +692,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           void resync();
           return {
             ok: false,
-            message: materialRequestErrorMessage(error, "Les lignes n’ont pas pu être ajoutées."),
+            message: materialRequestErrorMessage(error, "Les lignes n'ont pas pu être ajoutées."),
             ...(!isEstimateApiError(error) || error.status >= 500 ? { writeUnconfirmed: true as const } : {}),
           };
         }
@@ -729,14 +729,14 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
         } catch (error) {
           // Refused: the screen shows the lines as the server holds them, whatever changed in between.
           void resync();
-          return { ok: false, message: materialRequestErrorMessage(error, "Les lignes n’ont pas pu être remplacées.") };
+          return { ok: false, message: materialRequestErrorMessage(error, "Les lignes n'ont pas pu être remplacées.") };
         }
       },
       removeLine: async (lineId: string) => {
         const result = await run(
           () => deleteMaterialRequestLine(projectId, requestId, lineId),
           (current) => ({ ...current, lines: current.lines.filter((line) => line.id !== lineId) }),
-          "La ligne n’a pas pu être supprimée.",
+          "La ligne n'a pas pu être supprimée.",
         );
         if (result.ok) {
           lineWrites.current.delete(lineId);
@@ -764,7 +764,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           void resync();
           return {
             ok: false,
-            message: materialRequestErrorMessage(error, "Les lignes sélectionnées n’ont pas pu être supprimées."),
+            message: materialRequestErrorMessage(error, "Les lignes sélectionnées n'ont pas pu être supprimées."),
           };
         }
       },
@@ -790,11 +790,11 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           if (outcome.held.length > 0) setWithheld({ action: "apply", lineIds: outcome.held });
           return outcome.ready.length > 0
             ? { ok: true }
-            : { ok: false, blocked: true, message: "Aucune ligne n’a été modifiée." };
+            : { ok: false, blocked: true, message: "Aucune ligne n'a été modifiée." };
         } catch (error) {
           return {
             ok: false,
-            message: materialRequestErrorMessage(error, "La modification n’a pas pu être appliquée à la sélection."),
+            message: materialRequestErrorMessage(error, "La modification n'a pas pu être appliquée à la sélection."),
           };
         }
       },
@@ -819,19 +819,19 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           if (held.length > 0) setWithheld({ action: "validate", lineIds: held });
           return lines.length > 0 || held.length === 0
             ? { ok: true, validated: lines.length }
-            : { ok: false, blocked: true, message: "Rien n’a été validé." };
+            : { ok: false, blocked: true, message: "Rien n'a été validé." };
         } catch (error) {
           if (held.length > 0) setWithheld({ action: "validate", lineIds: held });
           const refused = readBlockedLines(error);
           if (refused) {
             setBlocked(refused);
-            return { ok: false, blocked: true, message: "Rien n’a été validé." };
+            return { ok: false, blocked: true, message: "Rien n'a été validé." };
           }
-          return { ok: false, message: materialRequestErrorMessage(error, "Les lignes n’ont pas pu être validées.") };
+          return { ok: false, message: materialRequestErrorMessage(error, "Les lignes n'ont pas pu être validées.") };
         }
       },
       reopenLines: (ids: string[]) =>
-        run(() => reopenMaterialRequestLines(projectId, requestId, ids), mergeLines, "Les lignes n’ont pas pu être rouvertes."),
+        run(() => reopenMaterialRequestLines(projectId, requestId, ids), mergeLines, "Les lignes n'ont pas pu être rouvertes."),
       // Outside the queue of writes: the lines stay editable while the photos travel.
       addFiles: async (files: readonly File[], onStep?: (progress: PhotoUploadStep) => void): Promise<SaveResult> => {
         const result = await uploadMaterialRequestPhotos({
@@ -863,7 +863,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
             ...current,
             files: current.files.map((file) => (file.id === saved.id ? { ...file, ...saved, rotation: file.rotation } : file)),
           }),
-          "La rotation n’a pas pu être enregistrée.",
+          "La rotation n'a pas pu être enregistrée.",
         );
         if (!result.ok) void resync();
         return result;
@@ -872,7 +872,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
         run(
           () => deleteMaterialRequestFile(projectId, requestId, fileId),
           (current) => ({ ...current, files: current.files.filter((file) => file.id !== fileId) }),
-          "La pièce jointe n’a pas pu être retirée.",
+          "La pièce jointe n'a pas pu être retirée.",
         ),
       linkArticle: (lineId: string, input: LinkMaterialRequestLineArticleInput) => {
         // The line as shown when the office chose: the server refuses the link if it changed since.
@@ -880,14 +880,14 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
         return settleArticleLink(
           lineId,
           () => linkMaterialRequestLineArticle(projectId, requestId, lineId, withSeen),
-          "L’article n’a pas pu être rattaché.",
+          "L'article n'a pas pu être rattaché.",
         );
       },
       createArticle: (lineId: string, input: CreateMaterialRequestLineArticleInput) =>
         settleArticleLink(
           lineId,
           () => createMaterialRequestLineArticle(projectId, requestId, lineId, input),
-          "L’article n’a pas pu être créé.",
+          "L'article n'a pas pu être créé.",
         ),
       linkArticles: async (chosen: readonly ArticleLinkEntry[]): Promise<BulkLinkResult> => {
         const before = new Map((latest.current?.lines ?? []).map((line) => [line.id, line]));
@@ -910,7 +910,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
             try {
               results.push(await linkMaterialRequestLineArticle(projectId, requestId, entry.lineId, entry.input));
             } catch (error) {
-              const message = materialRequestErrorMessage(error, "L’article n’a pas pu être rattaché.");
+              const message = materialRequestErrorMessage(error, "L'article n'a pas pu être rattaché.");
               if (isLineChanged(error)) changed.set(entry.lineId, message);
               failures.push(message);
             }
@@ -955,8 +955,8 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           markSupplierProposalsStale([lineId]);
           return { ok: true };
         } catch (error) {
-          if (isLineChanged(error)) return reportLineChanged(lineId, error, "L’article n’a pas pu être délié.");
-          return { ok: false, message: materialRequestErrorMessage(error, "L’article n’a pas pu être délié.") };
+          if (isLineChanged(error)) return reportLineChanged(lineId, error, "L'article n'a pas pu être délié.");
+          return { ok: false, message: materialRequestErrorMessage(error, "L'article n'a pas pu être délié.") };
         }
       },
       retainSupplier: async (lineId: string, supplierId: string): Promise<RetainResult> => {
@@ -973,7 +973,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           markSupplierProposalsStale([lineId]);
           return { ok: true, skipped: wasSet };
         } catch (error) {
-          return { ok: false, message: materialRequestErrorMessage(error, "Le fournisseur n’a pas pu être retenu.") };
+          return { ok: false, message: materialRequestErrorMessage(error, "Le fournisseur n'a pas pu être retenu.") };
         }
       },
       createSupplier: async (name: string) => {
@@ -991,7 +991,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           );
           return { ok: true as const, id: created.id };
         } catch (error) {
-          return { ok: false as const, message: materialRequestErrorMessage(error, "Le fournisseur n’a pas pu être créé.") };
+          return { ok: false as const, message: materialRequestErrorMessage(error, "Le fournisseur n'a pas pu être créé.") };
         }
       },
       retainSuppliers: async (entries: readonly SupplierRetainEntry[]): Promise<BulkRetainResult> => {
@@ -1017,7 +1017,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           return {
             retained: 0,
             skipped: 0,
-            failures: [{ count: ready.length, message: materialRequestErrorMessage(error, "Les fournisseurs proposés n’ont pas pu être retenus.") }],
+            failures: [{ count: ready.length, message: materialRequestErrorMessage(error, "Les fournisseurs proposés n'ont pas pu être retenus.") }],
           };
         }
       },

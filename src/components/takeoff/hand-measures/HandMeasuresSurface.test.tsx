@@ -56,14 +56,14 @@ describe("the tools of a poste in m²", () => {
     // The way in names the two gestures; nothing speaks of a printed line.
     const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Obtenir la quantité" });
     expect(within(way).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Tracer une surface", "Remplir une zone"]);
-    expect(way).toHaveTextContent("Touchez le contour point par point, ou l’intérieur d’une pièce fermée.");
+    expect(way).toHaveTextContent("Touchez le contour point par point, ou l'intérieur d'une pièce fermée.");
     expect(document.body).not.toHaveTextContent(/Suivre un trait|trait dessiné|Tracer une longueur/);
     // U is no key of this poste; L is.
     fireEvent.keyDown(document.body, { key: "u" });
     expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "l" });
     const surface = screen.getByTestId("mesures-main-surface");
-    expect(surface).toHaveAccessibleName("Tracé d’une surface, page 1 : 0 point posé");
+    expect(surface).toHaveAccessibleName("Tracé d'une surface, page 1 : 0 point posé");
     expect(surface).toHaveAccessibleDescription(/Entrée : fermer la surface/);
     expect(surface).not.toHaveAccessibleDescription(/trait|sélection/);
     expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point du contour ; touchez le premier point, ou « Terminer », pour fermer la surface.");
@@ -81,7 +81,7 @@ describe("the tools of a poste in m²", () => {
     fireEvent.keyDown(document.body, { key: "u" });
     expect(toolbar().getByRole("button", { name: "Suivre un trait du plan" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.keyDown(document.body, { key: "l" });
-    expect(screen.getByTestId("mesures-main-surface")).toHaveAccessibleName("Tracé d’une longueur, page 1 : 0 point posé");
+    expect(screen.getByTestId("mesures-main-surface")).toHaveAccessibleName("Tracé d'une longueur, page 1 : 0 point posé");
     expect(screen.getByTestId("mesures-main-surface")).toHaveAccessibleDescription(/Tab : trait suivant/);
   });
 });
@@ -99,9 +99,9 @@ describe("tracing a surface", () => {
     expect(within(card()).getByRole("button", { name: "Terminer" })).toBeDisabled();
     // The mouse over the plan closes a triangle with them: its area follows the tip, and it is no point.
     fireEvent.pointerMove(screen.getByTestId("mesures-main-surface"), { clientX: 700, clientY: 200, pointerType: "mouse", buttons: 0 });
-    await waitFor(() => expect(card()).toHaveTextContent("2 points · 3,11 m²"));
+    await waitFor(() => expect(card()).toHaveTextContent("2 points - 3,11 m²"));
     corners([[700, 200], [500, 200]], "pen");
-    expect(card()).toHaveTextContent("4 points · 6,22 m²");
+    expect(card()).toHaveTextContent("4 points - 6,22 m²");
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
     expect(state.commands[0]).toMatchObject({ seen_revision: 2, gestures: [{ type: "add", item_id: ITEM, kind: "surface", origin: "hand", points: ROOM }] });
@@ -132,13 +132,13 @@ describe("tracing a surface", () => {
       await rest(x, y);
       tap(x, y);
     }
-    expect(card()).toHaveTextContent("3 points · 3,11 m²");
+    expect(card()).toHaveTextContent("3 points - 3,11 m²");
     // Over the first point, where a click closes: the triangle, not an outline folded back on its start.
     await rest(502, 103);
-    expect(card()).toHaveTextContent("3 points · 3,11 m²");
+    expect(card()).toHaveTextContent("3 points - 3,11 m²");
     // Away from both, the tip is the next corner.
     await rest(500, 200);
-    expect(card()).toHaveTextContent("3 points · 6,22 m²");
+    expect(card()).toHaveTextContent("3 points - 6,22 m²");
   });
 
   it("reads the outline as lifting would close it under a pen within its own reach of the first point, wider than a mouse's", async () => {
@@ -151,10 +151,10 @@ describe("tracing a surface", () => {
     const near = { clientX: 506.4, clientY: 106.4 };
     pointerEvent(surface, "pointermove", { pointerId: 2, pointerType: "pen", ...near, buttons: 0 });
     // Lifting the pen there would close the triangle: that is what is read, not a fourth corner.
-    await waitFor(() => expect(card()).toHaveTextContent("3 points · 3,11 m²"));
+    await waitFor(() => expect(card()).toHaveTextContent("3 points - 3,11 m²"));
     // A mouse at the same place would lay a corner there: its preview counts it.
     fireEvent.pointerMove(surface, { ...near, pointerType: "mouse", buttons: 0 });
-    await waitFor(() => expect(card()).toHaveTextContent("3 points · 3,21 m²"));
+    await waitFor(() => expect(card()).toHaveTextContent("3 points - 3,21 m²"));
   });
 
   it("follows a tap's rule from the keyboard: Space where a point stands lays none, says « trop court », then closes on the first", async () => {
@@ -228,7 +228,7 @@ describe("tracing a surface", () => {
     expect(trace).toHaveAttribute("aria-pressed", "false");
     // Nothing of it is kept: the tool asked again starts from no point, and the scale is asked first again.
     fireEvent.click(trace);
-    expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
+    expect(card()).toHaveTextContent("Cette page n'a pas d'échelle utilisable : posez-la d'abord sur une cote connue.");
     fireEvent.click(within(card()).getByRole("button", { name: "Tracer sans échelle" }));
     expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point du contour");
     fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
@@ -238,7 +238,7 @@ describe("tracing a surface", () => {
     update({ target: lengthTarget });
     expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
-    expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable");
+    expect(card()).toHaveTextContent("Cette page n'a pas d'échelle utilisable");
     expect(state.commands).toEqual([]);
   });
 
@@ -290,7 +290,7 @@ describe("tracing a surface", () => {
     expect(state.commands).toEqual([]);
     // The third point laid, the sentence about the stroke as it stood goes.
     tap(700, 200);
-    expect(card()).toHaveTextContent("3 points · 3,11 m²");
+    expect(card()).toHaveTextContent("3 points - 3,11 m²");
     expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
   });
 
@@ -310,7 +310,7 @@ describe("tracing a surface", () => {
     expect(card()).toHaveTextContent("4 points");
     // The last point taken back and laid again where it closes a triangle: saved.
     fireEvent.click(within(card()).getByRole("button", { name: "Annuler le dernier point" }));
-    expect(card()).toHaveTextContent("3 points · 3,11 m²");
+    expect(card()).toHaveTextContent("3 points - 3,11 m²");
     expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
     fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
     await waitFor(() => expect(state.commands).toHaveLength(1));
@@ -351,20 +351,20 @@ describe("tracing a surface", () => {
     const { state, client } = double({ pages: [page({ scale: null })] });
     mount(client, { target: surfaceTarget });
     fireEvent.click(await screen.findByRole("button", { name: "Tracer une surface" }));
-    expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
+    expect(card()).toHaveTextContent("Cette page n'a pas d'échelle utilisable : posez-la d'abord sur une cote connue.");
     expect(within(card()).getByRole("button", { name: "Tracer sans échelle" })).toBeInTheDocument();
     corners([[100, 400], [300, 400]]);
     fireEvent.change(await screen.findByLabelText("Longueur réelle de la cote"), { target: { value: "3,53" } });
-    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Poser l'échelle" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Tracer une surface" })).toHaveAttribute("aria-pressed", "true"));
     corners([[500, 100], [700, 100], [700, 200], [500, 200]]);
     // 3,53 m typed for 200 points of paper is 1/50,03: the same room reads 6,23 m² at the posed scale.
-    expect(card()).toHaveTextContent("4 points · 6,23 m²");
+    expect(card()).toHaveTextContent("4 points - 6,23 m²");
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
     await waitFor(() => expect(state.commands).toHaveLength(2));
     // On the plan, the chip names the scale it rests on.
     await waitFor(() => expect(within(screen.getByTestId("mesures-main-calque")).getByText("6,23 m²").parentElement)
-      .toHaveTextContent("6,23 m² · échelle posée"));
+      .toHaveTextContent("6,23 m² - échelle posée"));
   });
 });
 
@@ -380,13 +380,13 @@ describe("a surface saved", () => {
     expect(edge).toHaveAttribute("stroke-width", "14");
     fireEvent.click(edge);
     const chosen = screen.getByRole("group", { name: "Tracé 1 sélectionné" });
-    expect(chosen).toHaveTextContent("6,22 m² · à la main");
+    expect(chosen).toHaveTextContent("6,22 m² - à la main");
     fireEvent.click(within(chosen).getByRole("button", { name: "Retirer" }));
     const dialog = await screen.findByRole("dialog", { name: "Retirer le tracé 1" });
-    expect(dialog).toHaveTextContent("6,22 m², page vérifiée · 1/50, à la main.");
+    expect(dialog).toHaveTextContent("6,22 m², page vérifiée - 1/50, à la main.");
     expect(state.commands).toEqual([]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Retirer le tracé" }));
-    await waitFor(() => expect(announced()).toHaveTextContent("Tracé retiré · 6,22 m²"));
+    await waitFor(() => expect(announced()).toHaveTextContent("Tracé retiré - 6,22 m²"));
     expect(state.commands[0].gestures).toEqual([{ type: "remove", id: room(1).id }]);
     fireEvent.click(within(screen.getByTestId("mesures-main-avis")).getByRole("button", { name: "Rétablir" }));
     await waitFor(() => expect(state.commands).toHaveLength(2));
@@ -404,7 +404,7 @@ describe("a surface saved", () => {
     // (600, 150) on the 1000 × 500 sheet, anchored to the same point as the sheet zooms.
     expect(label).toHaveStyle({ left: "60%", top: "30%" });
     fireEvent.click(label);
-    expect(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).toHaveTextContent("Sans échelle · à la main");
+    expect(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).toHaveTextContent("Sans échelle - à la main");
     // Pressed again, it lets go, as a line does.
     fireEvent.click(label);
     expect(screen.queryByTestId("mesures-main-trace-choisi")).not.toBeInTheDocument();
@@ -440,14 +440,14 @@ describe("a surface saved", () => {
     await openPanel();
     const rows = await screen.findAllByTestId("mesures-main-trace");
     expect(rows.map((row) => row.textContent)).toEqual(["16,22 m²à la mainRetirer", "21,56 m²à la mainRetirer"]);
-    fireEvent.click(within(rows[0]!).getByRole("button", { name: /^Tracé 1 : 6,22 m², page vérifiée · 1\/50/ }));
+    fireEvent.click(within(rows[0]!).getByRole("button", { name: /^Tracé 1 : 6,22 m², page vérifiée - 1\/50/ }));
     const [centred] = vi.mocked(pageFrame.centre).mock.calls.at(-1)!;
     expect(centred.x).toBeCloseTo(0.6, 9);
     expect(centred.y).toBeCloseTo(0.3, 9);
     // The total is the plan's, every page: 6,22 + 1,56 + 6,22.
     expect(screen.getByRole("region", { name: "Total du poste sur ce plan" })).toHaveTextContent("14,00m²3 tracés comptés");
     expect(screen.getByRole("heading", { name: /Mesures à la main/ }).parentElement).toHaveTextContent("14,00 m²");
-    fireEvent.click(screen.getByRole("button", { name: "Page 4 · 1 tracé" }));
+    fireEvent.click(screen.getByRole("button", { name: "Page 4 - 1 tracé" }));
     expect(showPage).toHaveBeenCalledWith(4);
     // The smaller surface is drawn over the larger: both stay reachable by a tap.
     expect(screen.getAllByTestId("mesures-main-cible").map((element) => element.getAttribute("data-trace"))).toEqual([room(1).id, room(2).id]);
@@ -472,12 +472,12 @@ describe("a surface saved", () => {
   it("is not retained while one of the poste's surfaces has no scale, nor by a member who may not", async () => {
     const { client } = double({ pages: [page({ traces: [room(1)] }), page({ page: 2, scale: null, traces: [room(2)] })] });
     const { unmount } = mount(client, { target: surfaceTarget, retain: { refusal: null, entry: null, affaireEntry: false, onRetain: vi.fn() } });
-    expect(await screen.findByTestId("mesures-main-retenir")).toHaveTextContent("1 tracé sans échelle : posez l’échelle de sa page avant de retenir.");
+    expect(await screen.findByTestId("mesures-main-retenir")).toHaveTextContent("1 tracé sans échelle : posez l'échelle de sa page avant de retenir.");
     unmount();
     mount(double({ pages: [page({ traces: [room(1)] })] }).client, { target: surfaceTarget,
-      retain: { refusal: "Un opérateur du métré de l’affaire peut retenir ces tracés comme quantité.", entry: null, affaireEntry: false, onRetain: vi.fn() } });
+      retain: { refusal: "Un opérateur du métré de l'affaire peut retenir ces tracés comme quantité.", entry: null, affaireEntry: false, onRetain: vi.fn() } });
     await openPanel();
-    expect(await screen.findByText("Un opérateur du métré de l’affaire peut retenir ces tracés comme quantité.")).toBeInTheDocument();
+    expect(await screen.findByText("Un opérateur du métré de l'affaire peut retenir ces tracés comme quantité.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Retenir/ })).not.toBeInTheDocument();
   });
 });
@@ -492,12 +492,12 @@ describe("a tracé of the other measure", () => {
     mount(client, { target: surfaceTarget, retain: { refusal: null, entry: null, affaireEntry: false, onRetain } });
     await openPanel();
     const rows = await screen.findAllByTestId("mesures-main-trace");
-    expect(rows.map((row) => row.textContent)).toEqual(["13,53 mà la main · hors totalRetirer", "26,22 m²à la mainRetirer"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["13,53 mà la main - hors totalRetirer", "26,22 m²à la mainRetirer"]);
     expect(within(screen.getByTestId("mesures-main-calque")).getByText("3,53 m")).toBeInTheDocument();
     const total = screen.getByRole("region", { name: "Total du poste sur ce plan" });
     expect(total).toHaveTextContent("6,22m²1 tracé compté");
     expect(within(total).getByTestId("mesures-main-hors-total"))
-      .toHaveTextContent("1 longueur tracée pour ce poste n’est pas comptée : son unité attend une surface.");
+      .toHaveTextContent("1 longueur tracée pour ce poste n'est pas comptée : son unité attend une surface.");
     fireEvent.click(screen.getByRole("button", { name: "Retenir 6,22 m² pour ce poste" }));
     expect(onRetain).toHaveBeenCalledWith({ quantity: "6,22", unit: "m²",
       note: "Mesuré à la main sur le plan : 1 tracé, page 1, page vérifiée (1/50)." });
@@ -509,7 +509,7 @@ describe("a tracé of the other measure", () => {
     await openPanel();
     fireEvent.click(await screen.findByRole("button", { name: "Retirer le tracé 1" }));
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
-    await waitFor(() => expect(announced()).toHaveTextContent("Tracé retiré · 3,53 m"));
+    await waitFor(() => expect(announced()).toHaveTextContent("Tracé retiré - 3,53 m"));
     expect(screen.queryByTestId("mesures-main-hors-total")).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByTestId("mesures-main-avis")).getByRole("button", { name: "Rétablir" }));
     await waitFor(() => expect(state.commands).toHaveLength(2));
@@ -531,15 +531,15 @@ describe("a tracé of the other measure", () => {
     mount(client, { retain: { refusal: null, entry: null, affaireEntry: false, onRetain: vi.fn() } });
     await openPanel();
     const rows = await screen.findAllByTestId("mesures-main-trace");
-    expect(rows.map((row) => row.textContent)).toEqual(["13,53 mà la mainRetirer", "26,22 m²à la main · hors totalRetirer"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["13,53 mà la mainRetirer", "26,22 m²à la main - hors totalRetirer"]);
     const total = screen.getByRole("region", { name: "Total du poste sur ce plan" });
     expect(total).toHaveTextContent("3,53m1 tracé compté");
     expect(within(total).getByTestId("mesures-main-hors-total"))
-      .toHaveTextContent("1 surface tracée pour ce poste n’est pas comptée : son unité attend une longueur.");
+      .toHaveTextContent("1 surface tracée pour ce poste n'est pas comptée : son unité attend une longueur.");
     expect(screen.getByRole("button", { name: "Retenir 3,53 m pour ce poste" })).toBeInTheDocument();
     // On the plan, a tap inside the surface chooses it there too.
     fireEvent.click(screen.getAllByTestId("mesures-main-cible")[0]!);
-    expect(screen.getByRole("group", { name: "Tracé 2 sélectionné" })).toHaveTextContent("6,22 m² · à la main");
+    expect(screen.getByRole("group", { name: "Tracé 2 sélectionné" })).toHaveTextContent("6,22 m² - à la main");
   });
 });
 
@@ -548,7 +548,7 @@ describe("the scale of a page, for a poste in m²", () => {
     const format = { ...page().scale!, status: "format" as const };
     const surface = double({ pages: [page({ scale: format, traces: [room(1)] })] });
     const { unmount } = mount(surface.client, { target: surfaceTarget });
-    expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle du cartouche · 1/50");
+    expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle du cartouche - 1/50");
     unmount();
     mount(double({ pages: [page({ scale: format, traces: [trace(1, [at(100, 400), at(300, 400)])] })] }).client);
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent(/^Sans échelle$/);
@@ -580,15 +580,15 @@ describe("filling a zone", () => {
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
     expect(screen.getByTestId("mesures-main-surface")).toHaveAccessibleName("Remplir une zone, page 1");
-    expect(screen.getByTestId("mesures-main-surface")).toHaveAccessibleDescription(/Espace : trouver la zone au pointeur · Entrée : enregistrer la zone affichée/);
+    expect(screen.getByTestId("mesures-main-surface")).toHaveAccessibleDescription(/Espace : trouver la zone au pointeur - Entrée : enregistrer la zone affichée/);
     tap(600, 150);
     // Drawn over the plan as not saved (dashed), its value and what to check on the card: nothing is sent yet.
     expect(zone()).toHaveAttribute("points", "500,100 700,100 700,200 500,200");
     expect(zone()).toHaveAttribute("stroke-dasharray", "7 6");
-    expect(card()).toHaveTextContent("Zone détectée · 6,22 m²");
+    expect(card()).toHaveTextContent("Zone détectée - 6,22 m²");
     expect(screen.getByTestId("mesures-main-zone-verifier")).toHaveTextContent(
       "Vérifiez le contour sur le plan : une porte ouverte ou un mur manquant fait déborder la zone dans la pièce voisine.");
-    expect(announced()).toHaveTextContent("Zone détectée · 6,22 m² · Vérifiez le contour sur le plan");
+    expect(announced()).toHaveTextContent("Zone détectée - 6,22 m² - Vérifiez le contour sur le plan");
     expect(state.commands).toEqual([]);
     fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
@@ -609,9 +609,9 @@ describe("filling a zone", () => {
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
     tap(650, 180);
-    expect(card()).toHaveTextContent("Zone détectée · 6,22 m² · Cette zone est déjà mesurée pour ce poste.");
+    expect(card()).toHaveTextContent("Zone détectée - 6,22 m² - Cette zone est déjà mesurée pour ce poste.");
     // Said with the zone, to a screen reader too, and nothing left to check on a zone that may not be saved.
-    expect(announced()).toHaveTextContent("Zone détectée · 6,22 m² · Cette zone est déjà mesurée pour ce poste.");
+    expect(announced()).toHaveTextContent("Zone détectée - 6,22 m² - Cette zone est déjà mesurée pour ce poste.");
     expect(screen.queryByTestId("mesures-main-zone-verifier")).not.toBeInTheDocument();
     expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
     fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
@@ -630,9 +630,9 @@ describe("filling a zone", () => {
     tap(600, 150);
     // The zone found is shown, for the member to see what would have been taken, in the blocked state of a zone measured.
     expect(zone()).toHaveAttribute("points", "500,100 700,100 700,200 500,200");
-    expect(card()).toHaveTextContent("Zone détectée · 6,22 m² · Ce point est dans une surface déjà mesurée pour ce poste.");
+    expect(card()).toHaveTextContent("Zone détectée - 6,22 m² - Ce point est dans une surface déjà mesurée pour ce poste.");
     expect(card()).not.toHaveTextContent(SAY.fillTaken);
-    expect(announced()).toHaveTextContent("Zone détectée · 6,22 m² · Ce point est dans une surface déjà mesurée pour ce poste.");
+    expect(announced()).toHaveTextContent("Zone détectée - 6,22 m² - Ce point est dans une surface déjà mesurée pour ce poste.");
     expect(screen.queryByTestId("mesures-main-zone-verifier")).not.toBeInTheDocument();
     expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
     fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
@@ -659,8 +659,8 @@ describe("filling a zone", () => {
     await startFill();
     tap(650, 180);
     expect(zone()).toHaveAttribute("points", "500,100 700,100 700,200 500,200");
-    expect(card()).toHaveTextContent("Zone détectée · 6,22 m² · Cette zone recouvre une surface déjà mesurée pour ce poste.");
-    expect(announced()).toHaveTextContent("Zone détectée · 6,22 m² · Cette zone recouvre une surface déjà mesurée pour ce poste.");
+    expect(card()).toHaveTextContent("Zone détectée - 6,22 m² - Cette zone recouvre une surface déjà mesurée pour ce poste.");
+    expect(announced()).toHaveTextContent("Zone détectée - 6,22 m² - Cette zone recouvre une surface déjà mesurée pour ce poste.");
     expect(screen.queryByTestId("mesures-main-zone-verifier")).not.toBeInTheDocument();
     expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
     fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
@@ -704,12 +704,12 @@ describe("filling a zone", () => {
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
     tap(600, 150);
-    expect(card()).toHaveTextContent("Zone détectée · 6,22 m²");
+    expect(card()).toHaveTextContent("Zone détectée - 6,22 m²");
     expect(card()).not.toHaveTextContent("déjà mesurée");
     fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
     // Another poste's surface is no refusal: a warning, the common part on the plan, the member's choice.
     const choice = await screen.findByRole("group", { name: "Chevauchement avec un tracé déjà retenu" });
-    expect(choice).toHaveTextContent(/Un autre poste · 5,\d\d m² en commun/);
+    expect(choice).toHaveTextContent(/Un autre poste - 5,\d\d m² en commun/);
     expect(screen.getAllByTestId("mesures-main-chevauchement-part").length).toBeGreaterThan(0);
     expect(state.commands).toEqual([]);
     fireEvent.click(within(choice).getByRole("button", { name: "Autre lot" }));
@@ -726,7 +726,7 @@ describe("filling a zone", () => {
     // A tap in the first room: the zone runs through the door into the second, and is shown so, twice the room.
     tap(600, 150);
     expect(zone()).toHaveAttribute("points", "500,100 900,100 900,200 500,200");
-    expect(card()).toHaveTextContent("Zone détectée · 12,45 m²");
+    expect(card()).toHaveTextContent("Zone détectée - 12,45 m²");
     expect(screen.getByTestId("mesures-main-zone-verifier")).toHaveTextContent("une porte ouverte");
     fireEvent.click(within(card()).getByRole("button", { name: "Annuler" }));
     expect(zone()).not.toBeInTheDocument();
@@ -757,7 +757,7 @@ describe("filling a zone", () => {
       fireEvent.keyDown(surface, { key: "ArrowRight", shiftKey: true });
     }
     fireEvent.keyDown(surface, { key: " " });
-    expect(card()).toHaveTextContent("Zone détectée · 6,22 m²");
+    expect(card()).toHaveTextContent("Zone détectée - 6,22 m²");
     fireEvent.keyDown(surface, { key: "Enter" });
     await waitFor(() => expect(state.commands).toHaveLength(1));
     expect(state.commands[0].gestures[0]).toMatchObject({ kind: "surface", origin: "drawing", points: ROOM });
@@ -773,7 +773,7 @@ describe("filling a zone", () => {
     // Outside every room.
     tap(200, 400);
     const notice = screen.getByTestId("mesures-main-avis");
-    expect(notice).toHaveTextContent("Aucune zone fermée trouvée autour de ce point : cliquez à l’intérieur d’une pièce dont les murs se rejoignent, "
+    expect(notice).toHaveTextContent("Aucune zone fermée trouvée autour de ce point : cliquez à l'intérieur d'une pièce dont les murs se rejoignent, "
       + "ou tracez son contour à la main.");
     expect(announced()).toHaveTextContent(DRAWN_SURFACE_REFUSALS.noZone);
     expect(zone()).not.toBeInTheDocument();
@@ -793,10 +793,10 @@ describe("filling a zone", () => {
     fireEvent.click(await toolbar().findByRole("button", { name: "Remplir une zone" }));
     expect(await within(card()).findByText("Lecture des traits du plan…")).toBeInTheDocument();
     tap(600, 150);
-    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("votre pointage sera pris dès qu’elle se termine");
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("votre pointage sera pris dès qu'elle se termine");
     await waitFor(() => expect(release).not.toBeNull());
     await act(async () => release!());
-    expect(card()).toHaveTextContent("Zone détectée · 6,22 m²");
+    expect(card()).toHaveTextContent("Zone détectée - 6,22 m²");
     expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
   });
 
@@ -807,11 +807,11 @@ describe("filling a zone", () => {
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
     // « Poser l’échelle d’abord » is offered, beside the zone too, whose area is unknown until then.
-    expect(within(card()).getByRole("button", { name: "Poser l’échelle d’abord" })).toBeInTheDocument();
+    expect(within(card()).getByRole("button", { name: "Poser l'échelle d'abord" })).toBeInTheDocument();
     tap(600, 150);
-    expect(card()).toHaveTextContent("Zone détectée · surface lue à l’enregistrement, avec l’échelle de la page");
+    expect(card()).toHaveTextContent("Zone détectée - surface lue à l'enregistrement, avec l'échelle de la page");
     expect(card()).not.toHaveTextContent(/m²|Sans échelle/);
-    expect(within(card()).getByRole("button", { name: "Poser l’échelle d’abord" })).toBeInTheDocument();
+    expect(within(card()).getByRole("button", { name: "Poser l'échelle d'abord" })).toBeInTheDocument();
     fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
     expect(state.commands[0]).toMatchObject({ seen_revision: 0, gestures: [{ kind: "surface", origin: "drawing", points: ROOM }] });
@@ -822,7 +822,7 @@ describe("filling a zone", () => {
   it("sends the very same zone again after a network failure from « Enregistrer la zone »", async () => {
     const { state, client, apply } = double({ pages: [page()] });
     state.answer = async () => {
-      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+      throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null);
     };
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
@@ -842,7 +842,7 @@ describe("filling a zone", () => {
     const { state, client, apply } = double({ pages: [page()] });
     state.answer = async (command) => {
       await apply(command);
-      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+      throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null);
     };
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
@@ -863,7 +863,7 @@ describe("filling a zone", () => {
     const { state, client, apply } = double({ pages: [page()] });
     state.answer = async (command) => {
       await apply(command);
-      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+      throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null);
     };
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
@@ -888,7 +888,7 @@ describe("filling a zone", () => {
     const { state, client } = double({ pages: [page()] });
     let fail: (() => void) | null = null;
     state.answer = () => new Promise((_, reject) => {
-      fail = () => reject(new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null));
+      fail = () => reject(new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null));
     });
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
@@ -915,7 +915,7 @@ describe("filling a zone", () => {
     fireEvent.click(await screen.findByTestId("mesures-main-cible"));
     fireEvent.click(within(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).getByRole("button", { name: "Retirer" }));
     state.answer = async () => {
-      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+      throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null);
     };
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
     expect(await screen.findByText(SAY.network)).toBeInTheDocument();
@@ -939,7 +939,7 @@ describe("filling a zone", () => {
       state.answer = async (command) => {
         await apply(command);
         if (lost === "after") await new Promise<void>((resolve) => { fail = resolve; });
-        throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+        throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null);
       };
       const { update, pageFrame } = mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
       await openPanel();
@@ -970,7 +970,7 @@ describe("filling a zone", () => {
     const { state, client, apply } = double({ pages: [page()] });
     state.answer = async (command) => {
       await apply(command);
-      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+      throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null);
     };
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await openPanel();
@@ -1182,7 +1182,7 @@ describe("filling a zone", () => {
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
     tap(600, 150);
-    expect(announced()).toHaveTextContent(`Zone détectée · 6,22 m² · ${SAY.fillInside}`);
+    expect(announced()).toHaveTextContent(`Zone détectée - 6,22 m² - ${SAY.fillInside}`);
     await openPanel();
     fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
@@ -1190,12 +1190,12 @@ describe("filling a zone", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Rétablir" })).toBeEnabled());
     // The removal's own words first, then what it changed for the zone: one announcement, said once.
     // The buttons update in the command's render. The zone's reason follows in an effect.
-    await waitFor(() => expect(announced().textContent).toMatch(/^Tracé retiré · \d+,\d\d m² · Cette zone peut maintenant être enregistrée\.$/));
+    await waitFor(() => expect(announced().textContent).toMatch(/^Tracé retiré - \d+,\d\d m² - Cette zone peut maintenant être enregistrée\.$/));
     expect(zone()).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Rétablir" }));
     await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled());
     await waitFor(() => expect(state.reads).toBe(3));
-    await waitFor(() => expect(announced()).toHaveTextContent(`Tracé rétabli · ${SAY.fillInside}`));
+    await waitFor(() => expect(announced()).toHaveTextContent(`Tracé rétabli - ${SAY.fillInside}`));
     expect(announced().textContent).not.toMatch(/Tracé retiré|maintenant/);
     expect(card()).toHaveTextContent(SAY.fillInside);
   });
@@ -1214,12 +1214,12 @@ describe("filling a zone", () => {
     await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
     await act(async () => {});
     const said = announced().textContent!;
-    expect(said).toMatch(/^Tracé retiré · \d+,\d\d m²$/);
+    expect(said).toMatch(/^Tracé retiré - \d+,\d\d m²$/);
     fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
     await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeEnabled());
     await act(async () => {});
-    expect(announced()).toHaveTextContent(`${said} · ${SAY.fillFree}`);
+    expect(announced()).toHaveTextContent(`${said} - ${SAY.fillFree}`);
   });
 
   it("keeps « Rétablir »'s words before the zone's reason when a tap met the wait during the read after them", async () => {
@@ -1247,7 +1247,7 @@ describe("filling a zone", () => {
     await act(async () => release());
     await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled());
     await act(async () => {});
-    expect(announced().textContent).toBe(`Tracé rétabli · ${SAY.fillInside}`);
+    expect(announced().textContent).toBe(`Tracé rétabli - ${SAY.fillInside}`);
   });
 
   it("joins to the zone's new reason nothing a refused command did not say, not the wait a tap met meanwhile", async () => {
@@ -1255,7 +1255,7 @@ describe("filling a zone", () => {
     const { state, client } = double({ pages: [page({ traces: [traced] })] });
     let refuse: () => void = () => undefined;
     state.answer = () => new Promise((_, reject) => {
-      refuse = () => reject(new TakeoffApiError("Ce tracé n’existe pas sur cette page.", 404, null, "TAKEOFF_TRACES_TRACE_NOT_FOUND"));
+      refuse = () => reject(new TakeoffApiError("Ce tracé n'existe pas sur cette page.", 404, null, "TAKEOFF_TRACES_TRACE_NOT_FOUND"));
     });
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
@@ -1291,18 +1291,18 @@ describe("filling a zone", () => {
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Rétablir" })).toBeEnabled());
     await act(async () => {});
-    expect(announced().textContent).toMatch(/^Tracé retiré · \d+,\d\d m²$/);
+    expect(announced().textContent).toMatch(/^Tracé retiré - \d+,\d\d m²$/);
     expect(card()).toHaveTextContent(SAY.fillOverlap);
     // Another tap inside the traced room: its zone, said at the tap only.
     tap(600, 150);
     await act(async () => {});
-    expect(announced()).toHaveTextContent(`Zone détectée · 12,45 m² · ${SAY.fillInside}`);
+    expect(announced()).toHaveTextContent(`Zone détectée - 12,45 m² - ${SAY.fillInside}`);
     expect(announced()).not.toHaveTextContent(SAY.fillOverlap);
     // The page turned: the zone goes with it, unsaid.
     update({ page: 2, frame: { ...pageFrame, page: 2 } });
     await act(async () => {});
     expect(zone()).not.toBeInTheDocument();
-    expect(announced()).toHaveTextContent(`Zone détectée · 12,45 m² · ${SAY.fillInside}`);
+    expect(announced()).toHaveTextContent(`Zone détectée - 12,45 m² - ${SAY.fillInside}`);
   });
 
   it("saves from the keyboard only a zone already shown: Enter finds none, and a key held saves nothing it found", async () => {
@@ -1331,15 +1331,15 @@ describe("filling a zone", () => {
     const { state, client, apply } = double({ pages: [page({ scale: null })] });
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     fireEvent.click(await toolbar().findByRole("button", { name: "Remplir une zone" }));
-    expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
+    expect(card()).toHaveTextContent("Cette page n'a pas d'échelle utilisable : posez-la d'abord sur une cote connue.");
     expect(within(card()).getByRole("button", { name: "Remplir sans échelle" })).toBeInTheDocument();
     // The scale meets a network failure: « Réessayer » writes it, and « Remplir une zone » goes on.
     state.answer = async () => {
-      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+      throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null);
     };
     corners([[100, 400], [300, 400]]);
     fireEvent.change(await screen.findByLabelText("Longueur réelle de la cote"), { target: { value: "3,53" } });
-    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Poser l'échelle" }));
     expect(await screen.findByText(SAY.network)).toBeInTheDocument();
     state.answer = apply;
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Réessayer" })));
@@ -1357,7 +1357,7 @@ describe("filling a zone", () => {
     fireEvent.click(await toolbar().findByRole("button", { name: "Remplir une zone" }));
     corners([[100, 400], [300, 400]]);
     fireEvent.change(await screen.findByLabelText("Longueur réelle de la cote"), { target: { value: "3,53" } });
-    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Poser l'échelle" }));
     await waitFor(() => expect(release).not.toBeNull());
     fireEvent.click(toolbar().getByRole("button", { name: "Tracer une surface" }));
     await act(async () => release!());
@@ -1369,9 +1369,9 @@ describe("filling a zone", () => {
 
 describe("« Remplir une zone » where it cannot serve", () => {
   it.each([
-    ["too dense", { status: "too_dense", refusal: "Ce plan est trop chargé pour suivre ses traits d’un clic : tracez par-dessus.", limit: 10 },
+    ["too dense", { status: "too_dense", refusal: "Ce plan est trop chargé pour suivre ses traits d'un clic : tracez par-dessus.", limit: 10 },
       "Ce plan est trop chargé pour lire ses traits : tracez la surface à la main."],
-    ["without a stroke", read(walls()), "Cette page n’a aucun trait dessiné : tracez la surface à la main."],
+    ["without a stroke", read(walls()), "Cette page n'a aucun trait dessiné : tracez la surface à la main."],
   ] as const)("is dimmed with its reason on a page %s, goes off saying it once the page is read, and offers the outline by hand",
     async (_, reading, reason) => {
     const { state, client } = double({ pages: [page()] });
@@ -1388,7 +1388,7 @@ describe("« Remplir une zone » where it cannot serve", () => {
     expect(toolbar().getByRole("button", { name: "Tracer une surface" })).toHaveAttribute("aria-pressed", "true");
     // Known now: dimmed, still focusable, its reason in its name (and tooltip); pressed or keyed, it says why and stays off.
     // (The tooltip names it once its observer has read the new words.)
-    const fill = await waitFor(() => toolbar().getByRole("button", { name: `Remplir une zone · ${reason}` }));
+    const fill = await waitFor(() => toolbar().getByRole("button", { name: `Remplir une zone - ${reason}` }));
     expect(fill).toHaveAttribute("aria-disabled", "true");
     fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Escape" });
     fireEvent.keyDown(document.body, { key: "z" });
@@ -1416,14 +1416,14 @@ describe("« Remplir une zone » where it cannot serve", () => {
 
   it("is no longer asked once the page is found unreadable while its scale is posed first: the scale is posed on its own", async () => {
     const reason = "Ce plan est trop chargé pour lire ses traits : tracez la surface à la main.";
-    const dense = { status: "too_dense", refusal: "Ce plan est trop chargé pour suivre ses traits d’un clic : tracez par-dessus.", limit: 10 };
+    const dense = { status: "too_dense", refusal: "Ce plan est trop chargé pour suivre ses traits d'un clic : tracez par-dessus.", limit: 10 };
     mount(double({ pages: [page({ scale: null })] }).client, { target: surfaceTarget, frame: frame({}, dense as DrawnStrokesReading) });
     fireEvent.click(await toolbar().findByRole("button", { name: "Remplir une zone" }));
     await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(reason));
     expect(announced()).toHaveTextContent(reason);
     expect(within(card()).queryByRole("button", { name: "Remplir sans échelle" })).not.toBeInTheDocument();
     expect(card()).toHaveTextContent(SAY.scaleHelp);
-    const fill = await waitFor(() => toolbar().getByRole("button", { name: `Remplir une zone · ${reason}` }));
+    const fill = await waitFor(() => toolbar().getByRole("button", { name: `Remplir une zone - ${reason}` }));
     expect(fill).toHaveAttribute("aria-pressed", "false");
     expect(fill).toHaveAttribute("aria-disabled", "true");
   });
@@ -1434,11 +1434,11 @@ describe("« Remplir une zone » where it cannot serve", () => {
     expect(await screen.findByTestId("mesures-main-cible")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remplir une zone" })).not.toBeInTheDocument();
     const dimmedFill = screen.getByRole("button", {
-      name: /^Remplir une zone · Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan\./,
+      name: /^Remplir une zone - Lecture seule : un opérateur du métré de l'affaire peut tracer sur ce plan\./,
     });
     expect(dimmedFill).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(dimmedFill);
-    expect(announced()).toHaveTextContent("Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan.");
+    expect(announced()).toHaveTextContent("Lecture seule : un opérateur du métré de l'affaire peut tracer sur ce plan.");
     fireEvent.keyDown(document.body, { key: "z" });
     expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
     unmount();

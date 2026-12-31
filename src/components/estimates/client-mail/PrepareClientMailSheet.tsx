@@ -70,7 +70,7 @@ function VersionMailSheet({ versionId, open, onOpenChange }: SheetProps) {
         setLoad(result.ok ? { status: "ready", preparation: result.value } : { status: "error", message: result.message });
       },
       () => {
-        if (current) setLoad({ status: "error", message: "L’e-mail n’a pas pu être préparé. Réessayez." });
+        if (current) setLoad({ status: "error", message: "L'e-mail n'a pas pu être préparé. Réessayez." });
       },
     );
     return () => {
@@ -82,8 +82,8 @@ function VersionMailSheet({ versionId, open, onOpenChange }: SheetProps) {
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl" data-testid="client-mail-panel">
         <SheetHeader className="border-b border-border-subtle pr-12">
-          <SheetTitle>Préparer l’e-mail</SheetTitle>
-          <SheetDescription>À copier dans votre messagerie. Rien n’est envoyé d’ici.</SheetDescription>
+          <SheetTitle>Préparer l&apos;e-mail</SheetTitle>
+          <SheetDescription>À copier dans votre messagerie. Rien n&apos;est envoyé d&apos;ici.</SheetDescription>
         </SheetHeader>
         {load.status === "loading" ? (
           <p role="status" className="p-4 text-sm text-muted-foreground">Préparation…</p>
@@ -201,7 +201,7 @@ function Preparation({
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Version</dt>
         <dd className="font-medium text-foreground" data-testid="client-mail-version">
-          {reference?.endsWith(`_${versionLabel}`) ? reference : [versionLabel, reference].filter(Boolean).join(" · ")}
+          {reference?.endsWith(`_${versionLabel}`) ? reference : [versionLabel, reference].filter(Boolean).join(" - ")}
         </dd>
         <dt className="text-muted-foreground">Pour</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-x-2" data-testid="client-mail-contact">
@@ -212,7 +212,7 @@ function Preparation({
                 <>
                   <span className="min-w-0 break-all text-muted-foreground">{contact.email}</span>
                   <IconButton
-                    label={copied?.part === "email" && copied.ok ? "Adresse copiée" : "Copier l’adresse"}
+                    label={copied?.part === "email" && copied.ok ? "Adresse copiée" : "Copier l'adresse"}
                     icon={copied?.part === "email" && copied.ok ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
                     onClick={() => void copy("email", contact.email ?? "")}
                   />
@@ -267,7 +267,7 @@ function Preparation({
       <div className="flex min-w-0 flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor={`${ids}-subject`}>Objet</Label>
-          {copyButton("subject", subject, "Copier l’objet")}
+          {copyButton("subject", subject, "Copier l'objet")}
         </div>
         <Input ref={subjectField} id={`${ids}-subject`} value={subject} onChange={(event) => onDraft({ subject: event.target.value })} />
       </div>
@@ -297,7 +297,7 @@ function Preparation({
           <span className="font-medium text-foreground">Non renseigné : </span>
           {fixes.map((fix, index) => (
             <span key={fix.label}>
-              {index > 0 ? " · " : null}
+              {index > 0 ? " - " : null}
               {fix.href ? <Link className="text-primary underline underline-offset-3" href={fix.href}>{fix.label}</Link> : fix.label}
             </span>
           ))}

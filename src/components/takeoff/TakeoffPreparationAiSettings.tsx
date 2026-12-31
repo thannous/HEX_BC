@@ -37,7 +37,7 @@ function summary({ settings, stale, ceiling }: SettingsProps) {
   const limit = ceiling?.cost && !ceiling.error
     ? `Plafond de ${formatAiCeiling(ceiling.cost * NANO_USD_PER_CENT)}` : "Plafond à vérifier";
   return [AI_REQUEST_SOURCE_LABELS[source], preferences?.model ?? "Modèle du profil",
-    `Effort ${effort}`, source === "personal_api_key" && limit].filter(Boolean).join(" · ");
+    `Effort ${effort}`, source === "personal_api_key" && limit].filter(Boolean).join(" - ");
 }
 
 export function preparationAiRow(props: SettingsProps): RecapRows["ai"] {

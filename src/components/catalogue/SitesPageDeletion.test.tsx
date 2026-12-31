@@ -126,7 +126,7 @@ describe("chantier deletion", () => {
     expect(await screen.findByText(`Chantier « ${ACTIVE.name} » supprimé.`)).toBeInTheDocument();
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: `Supprimer le chantier « ${ACTIVE.name} » ?`,
-      description: "Aucun bon de commande trouvé pour ce chantier. Il sera supprimé définitivement, ou archivé s’il est encore utilisé.",
+      description: "Aucun bon de commande trouvé pour ce chantier. Il sera supprimé définitivement, ou archivé s'il est encore utilisé.",
     }));
     expect(sent).toEqual([{ action: "delete", id: ACTIVE.id }]);
 
@@ -136,7 +136,7 @@ describe("chantier deletion", () => {
     user = await openPage();
     await choose(user, "Supprimer", ACTIVE.name);
     expect(await screen.findByText(
-      `Chantier « ${ACTIVE.name} » archivé, et non supprimé : un bon de commande l’utilise encore.`,
+      `Chantier « ${ACTIVE.name} » archivé, et non supprimé : un bon de commande l'utilise encore.`,
     )).toBeInTheDocument();
   });
 
@@ -184,7 +184,7 @@ describe("chantier deletion", () => {
     database.updatedRows = 0;
     await user.click(screen.getByRole("button", { name: "Mettre à jour" }));
 
-    expect(await screen.findByText("Rien n’a été enregistré : ce chantier n’existe plus ou vous ne pouvez pas le modifier.")).toBeInTheDocument();
+    expect(await screen.findByText("Rien n'a été enregistré : ce chantier n'existe plus ou vous ne pouvez pas le modifier.")).toBeInTheDocument();
     expect(database.updates).toEqual([expect.objectContaining({ city: "Grenoble" })]);
     expect(database.updates[0]).not.toHaveProperty("is_active");
   });

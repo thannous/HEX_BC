@@ -147,8 +147,8 @@ describe("AssemblyDimensionVariantsDialog", () => {
     renderDialog();
     await screen.findByRole("table", { name: /Lignes du kit par dimension/ });
 
-    await user.click(screen.getByRole("button", { name: "Choisir l’article, ligne 2, DN15" }));
-    await user.click(screen.getByRole("button", { name: /Garder l’article du modèle/ }));
+    await user.click(screen.getByRole("button", { name: "Choisir l'article, ligne 2, DN15" }));
+    await user.click(screen.getByRole("button", { name: /Garder l'article du modèle/ }));
     await user.click(screen.getByRole("checkbox", { name: "Créer le kit DN25" }));
     await user.click(screen.getByRole("button", { name: "Créer 1 kit" }));
 
@@ -161,10 +161,10 @@ describe("AssemblyDimensionVariantsDialog", () => {
     vi.mocked(fetchDimensionVariantProposal).mockResolvedValue({
       ...proposal,
       dimensions: [],
-      unavailable_reason: "La dimension du kit ne se déduit pas : aucune ligne n’est liée à un article qui porte une dimension.",
+      unavailable_reason: "La dimension du kit ne se déduit pas : aucune ligne n'est liée à un article qui porte une dimension.",
     });
     renderDialog();
-    expect(await screen.findByText(/aucune ligne n’est liée à un article/)).toBeTruthy();
+    expect(await screen.findByText(/aucune ligne n'est liée à un article/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Créer/ })).toBeNull();
   });
 
@@ -193,7 +193,7 @@ describe("AssemblyDimensionVariantsDialog", () => {
       expect(within(grid).getAllByText("À choisir")).toHaveLength(2);
       expect(screen.getByText("2 cases sans article, 2 cases à vérifier (article du modèle, autre dimension), 0 quantité modifiée dans les kits à créer.")).toBeTruthy();
 
-      await user.click(screen.getByRole("button", { name: "Changer l’article, ligne 4, DN25" }));
+      await user.click(screen.getByRole("button", { name: "Changer l'article, ligne 4, DN25" }));
       await user.click(screen.getByRole("button", { name: /Robinet fictif DN25 \(ROB-25\)/ }));
       expect(within(grid).getAllByText("Article du modèle, autre dimension")).toHaveLength(1);
 

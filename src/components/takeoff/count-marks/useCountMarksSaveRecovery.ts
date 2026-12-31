@@ -92,7 +92,7 @@ export function useCountMarksSaveRecovery({ reader, readLots, reload, refusedBy,
         return;
       }
       if (of === loadedRef.current?.answerId && refusedBy(error, done)) return;
-      if (done.current()) setNotice("Les repères nommés par l’enregistrement n’ont pas pu être lus.");
+      if (done.current()) setNotice("Les repères nommés par l'enregistrement n'ont pas pu être lus.");
     }
   }, [loadedRef, readLots, reader, refusedBy, reload, setLoaded, setNotice, setRefusedNeighbours, withdrawForRight]);
   return { rebase, loadNamed };

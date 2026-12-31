@@ -98,9 +98,9 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
     return () => controller.abort();
   }, [canvas, page, pdf, saved, stored, drafts, documentId, number]);
   const badge = zones && (zones.length ? scaleSummary(zones) : "Échelle non repérée");
-  const summary = zones?.length ? badge + " · " + plural(zones.length) : badge;
+  const summary = zones?.length ? badge + " - " + plural(zones.length) : badge;
   useEffect(() => {
-    if (badge) onSummary((pdf.numPages > 1 ? "p. " + number + " · " : "") + badge);
+    if (badge) onSummary((pdf.numPages > 1 ? "p. " + number + " - " : "") + badge);
   }, [badge, pdf.numPages, number, onSummary]);
   const dirty = drafts.has(key);
   useEffect(() => { onDirty?.(dirty || !!pointing || saving); }, [onDirty, dirty, pointing, saving]);
@@ -176,7 +176,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
       setAttempted(false);
       setRetained(true);
       select(-1);
-    } catch { setError("Impossible d’enregistrer les cadres. Vérifiez la connexion et réessayez."); }
+    } catch { setError("Impossible d'enregistrer les cadres. Vérifiez la connexion et réessayez."); }
     finally { setSaving(false); onSaving?.(false); }
   }
   return <section className="plan-zone-tools" aria-label="Échelles par zone" data-preparation={!!source.onRetain}>
@@ -204,11 +204,11 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
     </div>
     {combined && (!stored || dirty) && <p>{zones.length
       ? "Cadres corrects ? Validez-les, sans pointer de cote. « Mesurer par cadre » sert aux vues indépendantes."
-      : "Ajoutez un cadre autour des vues à repérer. Vous pouvez laisser l’échelle vide."}</p>}
+      : "Ajoutez un cadre autour des vues à repérer. Vous pouvez laisser l'échelle vide."}</p>}
     {separate && <p>Seuls les cadres cochés seront mesurés. Vérifiez leur échelle sur une cote ou annulez pour lire les vues ensemble.</p>}
     {!source.onRetain && stale && !retained && <p role="alert">Le PDF a changé. Enregistrer ces cadres remplacera les anciens sur toutes les pages. Vérifiez à nouveau le métré.</p>}
     {editable && excludesSheet && !pointing && (confirmExclusion ?
-      <div role="group" aria-label="Confirmer l’exclusion de la feuille">
+      <div role="group" aria-label="Confirmer l'exclusion de la feuille">
         <strong>Aucune zone cochée. Exclure la page {number} du métré automatique ?</strong>
         <Button type="button" size="xs" variant="outline" onClick={() => select(active < 0 ? 0 : active)}>Revoir les zones</Button>
         <Button type="button" size="xs" variant="ghost" onClick={() => void save(true)}>Enregistrer et exclure la feuille</Button>
@@ -221,7 +221,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
     {zone && <>
       <div>
         <strong>Zone {active + 1}</strong>
-        <label>Échelle 1:<Input size="sm" aria-label="Dénominateur de l’échelle" type="number" step="any" min={1} max={10000}
+        <label>Échelle 1:<Input size="sm" aria-label="Dénominateur de l'échelle" type="number" step="any" min={1} max={10000}
           value={zone.ratio || ""} disabled={!editable || !!pointing} onChange={event => patch({ ratio: Number(event.target.value), include: false })}/></label>
         {editable && !combined && <Button variant="ghost" size="xs" type="button" onClick={() => { setError(""); setPointing(pointing ? null : []); }}>
           {pointing ? "Annuler le pointage" : "Pointer une cote"}</Button>}
@@ -234,11 +234,11 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
         }}><Trash2 size={15}/></Button>}
         <Button variant="ghost" size="xs" type="button" onClick={() => select(-1)}>Fermer</Button>
       </div>
-      {combined ? <p>Déplacez le cadre ou tirez ses coins. L’échelle est indicative et peut rester vide.</p>
+      {combined ? <p>Déplacez le cadre ou tirez ses coins. L&apos;échelle est indicative et peut rester vide.</p>
         : pointing ? <p>Dans le cadre {active + 1}, pointez {pointing.length ? "la seconde" : "la première"} extrémité de la cote.</p> :
         <div>
           {check && zone.reference?.metres ? <>
-            <span>Mesure {rounded(check.measured)} m · {check.consistent ? "Échelle contrôlée" : "Écart de " + rounded(check.deviation * 100) + " %"}</span>
+            <span>Mesure {rounded(check.measured)} m - {check.consistent ? "Échelle contrôlée" : "Écart de " + rounded(check.deviation * 100) + " %"}</span>
             {!check.consistent && editable && <Button variant="ghost" size="xs" type="button" onClick={() => patch({ ratio: rounded(check.corrected), include: false })}>
               Corriger à 1:{rounded(check.corrected)}</Button>}
           </> : editable && <span>Déplacez le cadre ou tirez ses coins. Contrôlez une cote pour le métré.</span>}

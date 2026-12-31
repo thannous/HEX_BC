@@ -4,7 +4,7 @@ import { InfoPopover } from "@/components/ui/info-popover";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
 
 const PURCHASE_PRICE_HELP =
-  "Prix d’achat unitaire HT. Montant ou calcul (=48*2+15), arrondi au centime.";
+  "Prix d'achat unitaire HT. Montant ou calcul (=48*2+15), arrondi au centime.";
 
 // Moteurs de calcul 1 et 2 (seuls en service, sous-lot 2.3, C-01, D11) : « h MO » porte les heures
 // totales de la ligne ; la quantité multiplie la fourniture, pas les heures.
@@ -17,7 +17,7 @@ export const COLUMN_HEADER_TOOLTIPS: Record<string, string> = {
   "h MO": "Heures totales de la ligne, sans effet de la quantité.",
   "K MO": "Difficulté de pose. Travail en hauteur : 1,30, soit 30 % de temps en plus.",
   "PU": "PU = Prix total ÷ Qté. Les heures MO comptent une fois pour toute la ligne, quelle que soit la quantité. Si le taux horaire du rôle vaut 0 €/h, la MO contribue 0 €.",
-  "Prix total": "Prix total HT de la ligne = (Qté × PR FO × K FO + h MO × K MO × taux horaire) × coefficient de marge, avec h MO les heures totales de la ligne. Une éventuelle majoration indiquée sur la ligne multiplie aussi le coût de la main-d’œuvre.",
+  "Prix total": "Prix total HT de la ligne = (Qté × PR FO × K FO + h MO × K MO × taux horaire) × coefficient de marge, avec h MO les heures totales de la ligne. Une éventuelle majoration indiquée sur la ligne multiplie aussi le coût de la main-d'œuvre.",
   "Famille FO": "Famille de fourniture",
   "Type MO": "Rôle / type de main d'œuvre et taux horaire utilisé dans le calcul",
   "h MO atelier": "Heures de main d'œuvre atelier : heures totales de la ligne, et non par unité",
@@ -27,7 +27,7 @@ export const COLUMN_HEADER_TOOLTIPS: Record<string, string> = {
   "Type MO chantier": "Rôle / type de main d'œuvre chantier",
   "K MO chantier": "Coefficient de rendement main d'œuvre chantier (difficulté d'exécution)",
   "Deboursé sec":
-    "Coût direct de la ligne : Qté × PR FO × K FO + h MO × K MO × taux horaire, avec h MO les heures totales de la ligne. C'est ce que la ligne vous coûte, avant toute marge. Une éventuelle majoration indiquée sur la ligne multiplie aussi le coût de la main-d’œuvre.",
+    "Coût direct de la ligne : Qté × PR FO × K FO + h MO × K MO × taux horaire, avec h MO les heures totales de la ligne. C'est ce que la ligne vous coûte, avant toute marge. Une éventuelle majoration indiquée sur la ligne multiplie aussi le coût de la main-d'œuvre.",
   "Marge €":
     "Prix total HT − déboursé sec, avant remise et coefficient global.",
   "Marque %":
@@ -41,7 +41,7 @@ export const COLUMN_HEADER_TOOLTIPS: Record<string, string> = {
 export const ESTIMATE_V3_COLUMN_HEADER_TOOLTIPS: Record<string, string> = {
   "Désignation": "Désignation de l'article ou de la prestation, avec son statut de chiffrage et son taux de TVA.",
   "Qté": "Quantité d'unités. Elle multiplie la fourniture et les heures de main d'œuvre (h MO / u).",
-  "U": "Unité du référentiel (ml — mètre linéaire, m2 — mètre carré, u — unité…). Un alias saisi (« ML », « m² ») est validé à la sortie du champ.",
+  "U": "Unité du référentiel (ml - mètre linéaire, m2 - mètre carré, u - unité…). Un alias saisi (« ML », « m² ») est validé à la sortie du champ.",
   "Statut": "Statut de chiffrage : seule une ligne « Chiffrée » entre au HT et à la TVA. Une ligne « Hors lot », « Inclus », « Pour mémoire », « Non chiffrée » ou « Sans objet » garde ses saisies, à 0 €.",
   "TVA %": "Taux de TVA de la ligne. La TVA se calcule par taux sur la somme des nets de ligne, puis se répartit entre les lignes du taux.",
   "PR FO": PURCHASE_PRICE_HELP,
@@ -49,9 +49,9 @@ export const ESTIMATE_V3_COLUMN_HEADER_TOOLTIPS: Record<string, string> = {
   "h MO / u": "Heures de main d'œuvre par unité. Le total d'heures de la ligne (h MO total, en lecture seule) vaut Qté × h MO / u.",
   "K MO": "Difficulté de pose. Travail en hauteur : 1,30.",
   "Type MO": "Rôle de main d'œuvre et son taux horaire, celui du propriétaire du devis.",
-  "PU": "PU = arrondi au centime de (PR FO × K FO × coefficient de vente FO + h MO / u × K MO × taux horaire × coefficient de vente MO), un seul arrondi. Une éventuelle majoration indiquée sur la ligne multiplie aussi le coût de la main-d’œuvre.",
+  "PU": "PU = arrondi au centime de (PR FO × K FO × coefficient de vente FO + h MO / u × K MO × taux horaire × coefficient de vente MO), un seul arrondi. Une éventuelle majoration indiquée sur la ligne multiplie aussi le coût de la main-d'œuvre.",
   "Prix total": "Prix total HT brut de la ligne = arrondi au centime de Qté × PU. La remise et l'arrondi commercial se répartissent ensuite entre les lignes pour donner le HT net.",
-  "Deboursé sec": "Coût direct de la ligne : Qté × (PR FO × K FO + h MO / u × K MO × taux horaire), avant les coefficients de vente. Une éventuelle majoration indiquée sur la ligne multiplie aussi le coût de la main-d’œuvre.",
+  "Deboursé sec": "Coût direct de la ligne : Qté × (PR FO × K FO + h MO / u × K MO × taux horaire), avant les coefficients de vente. Une éventuelle majoration indiquée sur la ligne multiplie aussi le coût de la main-d'œuvre.",
   "Marge €": "Prix total HT brut − déboursé sec, avant la remise et l'arrondi commercial du pied.",
   "Marque %": "Taux de marque = marge / prix de vente.",
 };

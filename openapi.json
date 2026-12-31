@@ -7637,7 +7637,7 @@
           }
         ],
         "requestBody": {
-          "description": "Clé d’intention, copie du plan, pages nommées par la confirmation (nul pour le plan entier).",
+          "description": "Clé d’intention, copie du plan, pages confirmées (nul pour le plan entier) et révision de préparation si connue.",
           "required": true,
           "content": {
             "application/json": {
@@ -10400,6 +10400,126 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Utiliser un poste existant sur le plan affiché",
+        "description": "L’opérateur du métré ouvre la réponse du poste ou rattache un poste manuel sans réponse à l’analyse courante du plan. La liste et les quantités sont conservées. Répéter la demande ouvre la même réponse.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReuseAffaireTakeoffManualPosteProjectIdParameter"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "description": "Poste de la liste.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReuseAffaireTakeoffManualPosteItemIdParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Analyse du plan et révision de la liste affichée.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReuseAffaireTakeoffManualPosteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Poste et réponse du plan. La réponse existait déjà si replayed vaut vrai.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffManualPosteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Analyse introuvable dans l’affaire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Liste modifiée, lecture indisponible ou plan déjà envoyé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Poste incompatible ou demande invalide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
                 }
               }
             }
@@ -18874,7 +18994,7 @@
           }
         ],
         "requestBody": {
-          "description": "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions.",
+          "description": "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions. Indiquer supportsArticleLinks si le client conserve les liens des besoins manuels vers les articles du catalogue.",
           "required": true,
           "content": {
             "application/json": {
@@ -61620,6 +61740,11 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
+          "preparation_revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "pages": {
             "anyOf": [
               {
@@ -74245,6 +74370,36 @@
         "required": [
           "ok",
           "data"
+        ],
+        "additionalProperties": false
+      },
+      "ReuseAffaireTakeoffManualPosteProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ReuseAffaireTakeoffManualPosteItemIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ReuseAffaireTakeoffManualPosteRequest": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "job_id",
+          "expected_revision"
         ],
         "additionalProperties": false
       },
@@ -106411,6 +106566,26 @@
                             "quantity": {
                               "type": "number",
                               "exclusiveMinimum": 0
+                            },
+                            "catalogue": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "reference": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "reference"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -106882,6 +107057,25 @@
                     "quantity": {
                       "type": "number",
                       "exclusiveMinimum": 0
+                    },
+                    "catalogue": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "reference": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "reference"
+                      ]
                     }
                   },
                   "required": [
@@ -107245,6 +107439,10 @@
               "choices",
               "batches"
             ]
+          },
+          "supportsArticleLinks": {
+            "type": "boolean",
+            "const": true
           },
           "supportsPrivateFields": {
             "type": "boolean",

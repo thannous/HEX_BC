@@ -25,7 +25,7 @@ export function useHomeAssistantTool(onHome: boolean, userId: string, tenantId: 
     let active = false;
     return [{
       name: "poser_question_assistant_accueil",
-      description: "Pose une question à l’assistant MergeOne sur l’accueil. Ouvre la chatbox, envoie seulement la question à la source IA par défaut de Mon profil (forfait ChatGPT ou clé API OpenAI facturée selon les plafonds de l’assistant) et renvoie la réponse.",
+      description: "Pose une question à l'assistant MergeOne sur l'accueil. Ouvre la chatbox, envoie seulement la question à la source IA par défaut de Mon profil (forfait ChatGPT ou clé API OpenAI facturée selon les plafonds de l'assistant) et renvoie la réponse.",
       inputSchema: {
         type: "object", required: ["question"], additionalProperties: false,
         properties: { question: { type: "string", minLength: 1, maxLength: MAX_QUESTION_LENGTH } },
@@ -36,12 +36,12 @@ export function useHomeAssistantTool(onHome: boolean, userId: string, tenantId: 
         if (!parsed.success) return { erreur: "Saisissez une question de 1 à 4 000 caractères." };
         if (active) return { erreur: "Une question Web MCP est déjà en cours." };
         const onHomePage = () => assistantPageForPath(window.location.pathname) === "home";
-        if (signal.aborted || !onHomePage()) return { erreur: "Ouvrez l’accueil de MergeOne pour utiliser cet outil." };
+        if (signal.aborted || !onHomePage()) return { erreur: "Ouvrez l'accueil de MergeOne pour utiliser cet outil." };
         active = true;
         try {
           const options = await loadAssistantAiOptions({ userId, tenantId });
           signal.throwIfAborted();
-          if (!onHomePage()) return { erreur: "Ouvrez l’accueil de MergeOne pour utiliser cet outil." };
+          if (!onHomePage()) return { erreur: "Ouvrez l'accueil de MergeOne pour utiliser cet outil." };
           if (!options.ok) return { erreur: options.message };
           const defaults = defaultAiRequestSettings(options.data.defaultSource, options.data.sources);
           const settings = assistantTurnSettings(defaults, options.data);
@@ -51,7 +51,7 @@ export function useHomeAssistantTool(onHome: boolean, userId: string, tenantId: 
           signal.throwIfAborted();
           return "erreur" in answer ? answer : { page: assistantPageInfo("home").page, source: AI_REQUEST_SOURCE_LABELS[settings.source], ...answer };
         } catch {
-          return { erreur: signal.aborted ? "La question Web MCP a été interrompue." : "La question Web MCP n’a pas pu être envoyée." };
+          return { erreur: signal.aborted ? "La question Web MCP a été interrompue." : "La question Web MCP n'a pas pu être envoyée." };
         } finally {
           active = false;
         }

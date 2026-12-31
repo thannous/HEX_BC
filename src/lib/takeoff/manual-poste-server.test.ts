@@ -16,7 +16,7 @@ import { storedItemListRevision, type StoredItemListEntry } from "./item-list";
 import { readStoredItemList } from "./item-list-server";
 import { isManualPosteMeasuredUnit, manualPosteRequestSchema } from "./manual-poste-contracts";
 import { isHandMeasureUnit } from "./plan-traces/hand-measures";
-import { createManualPosteOnPlan } from "./manual-poste-server";
+import { createManualPosteOnPlan, reusePosteOnPlan } from "./manual-poste-server";
 
 // « Nouveau poste » from the plan over a database double: what the server sends (the session's member and tenant, the
 // list it read kept whole, the poste's entry), what it answers, and each refusal in French. Fictional identifiers.
@@ -182,4 +182,19 @@ describe("manualPosteRequestSchema", () => {
       expect(isManualPosteMeasuredUnit(unit)).toBe(isHandMeasureUnit(unit));
     }
   });
+});
+
+it("reuses a saved item with the authenticated writer and exact list revision, without rebuilding the list", async () => {
+  const rpc = vi.fn().mockResolvedValueOnce({ data: [{ item_id: LAVABO, answer_id: ANSWER, revision: 4, replayed: true }] })
+    .mockResolvedValueOnce({ error: { message: "TAKEOFF_ITEM_LIST_STALE" } });
+  vi.mocked(createServiceRoleClient).mockReturnValue({ rpc } as never);
+  const input = { job_id: JOB, expected_revision: 4 };
+  await expect(reusePosteOnPlan(PROJECT, LAVABO, input)).resolves.toEqual({
+    item_id: LAVABO, answer_id: ANSWER, list_revision: 4, replayed: true,
+  });
+  expect(rpc).toHaveBeenCalledWith("use_takeoff_poste_on_plan", {
+    p_actor: MEMBER, p_project_id: PROJECT, p_tenant_id: TENANT, p_item_id: LAVABO, p_job_id: JOB, p_expected_revision: 4,
+  });
+  await expect(reusePosteOnPlan(PROJECT, LAVABO, input)).rejects.toMatchObject({ status: 409 });
+  expect(readStoredItemList).not.toHaveBeenCalled();
 });

@@ -14,10 +14,10 @@ export default function NotFound() {
         <p className="mt-6 font-mono text-sm font-semibold text-brand-accent-dark">404</p>
         <h1 className="typo-h1 mt-2 text-foreground">Page introuvable</h1>
         <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-          Cette adresse n’existe pas ou n’est plus disponible. Vérifiez le lien ou revenez à l’accueil.
+          Cette adresse n&apos;existe pas ou n&apos;est plus disponible. Vérifiez le lien ou revenez à l&apos;accueil.
         </p>
         <Link href="/dashboard" className={buttonVariants({ variant: "primary", size: "lg", className: "mt-8" })}>
-          Revenir à l’accueil
+          Revenir à l&apos;accueil
         </Link>
       </div>
     </main>

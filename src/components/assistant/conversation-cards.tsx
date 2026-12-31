@@ -19,9 +19,9 @@ import { usePricingRoundView } from "./pricing-round-state";
 import { useTakeoffReviewState } from "./takeoff-review-state";
 
 const EXPLAIN_QUESTION = "Explique le calcul de cette ligne";
-const READ_FAILED = "Le calcul de cette ligne n’a pas pu être lu.";
-const SEND_QUESTION = "Qu’est-ce qui bloque l’envoi ?";
-const SEND_READ_FAILED = "Le contrôle d’envoi n’a pas pu être lu.";
+const READ_FAILED = "Le calcul de cette ligne n'a pas pu être lu.";
+const SEND_QUESTION = "Qu'est-ce qui bloque l'envoi ?";
+const SEND_READ_FAILED = "Le contrôle d'envoi n'a pas pu être lu.";
 
 /**
  * A card asked from the page's action (a line calculation, what blocks the send): the question bubble and its card.
@@ -211,7 +211,7 @@ export function useConversationCards({ userId, tenantId, pathname, conversation,
       const question: ConversationCardItem = { key: entry.id + ":question", assistant: false, after: entry.after,
         node: <div className={USER_BUBBLE}><p className="m-0 whitespace-pre-wrap break-words">{entry.kind === "line" ? EXPLAIN_QUESTION : SEND_QUESTION}</p></div> };
       if (!entry.result) return [question, { key: entry.id, assistant: false, after: entry.after,
-        node: <div className="px-2"><ReadingLine text={entry.kind === "line" ? "Lecture du calcul enregistré…" : "Lecture du contrôle d’envoi…"} /></div> }];
+        node: <div className="px-2"><ReadingLine text={entry.kind === "line" ? "Lecture du calcul enregistré…" : "Lecture du contrôle d'envoi…"} /></div> }];
       if (!entry.result.ok) return [question, { key: entry.id, assistant: true, after: entry.after,
         node: <p role="alert" className="text-sm leading-reading">{entry.result.message}</p> }];
       if (entry.kind === "send") return [question, { key: entry.id, assistant: true, after: entry.after, node: (

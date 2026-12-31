@@ -25,7 +25,7 @@ describe("« Lignes DPGF » at the application's confirmation", () => {
   it("shows a count fed by two takeoffs as such, with its composition by takeoff and page", () => {
     render(<TakeoffDpgfTargetsPanel proposal={data} resolution={resolveConfirmation(data, initialConfirmationDraft(data))} />);
     const line = within(screen.getByRole("region", { name: "Lignes DPGF" })).getByRole("group", { name: "Ligne DPGF Lavabo double vasque" });
-    expect(line).toHaveTextContent("Lavabo double vasque : 4 → 8 (+4) — alimentée par 2 métrés");
+    expect(line).toHaveTextContent("Lavabo double vasque : 4 → 8 (+4) - alimentée par 2 métrés");
     expect(within(within(line).getByRole("list", { name: "Composition de Lavabo double vasque" })).getAllByRole("listitem")
       .map((item) => item.textContent)).toEqual([
       "Le métré du 10/11/2026 (niveau B) : 4 (ensemble.pdf, page 1 : 4)",

@@ -8,7 +8,7 @@ import { labelExcerpt } from "@/lib/takeoff/label-excerpt";
 import { cut } from "./takeoff-tool-readings";
 import type { TakeoffToolViews } from "./takeoff-tool-view";
 
-const unavailable = { erreur: "La vue du métré n’est pas à jour. Attendez son affichage puis relisez le contexte." };
+const unavailable = { erreur: "La vue du métré n'est pas à jour. Attendez son affichage puis relisez le contexte." };
 const pagination = (page: { total: number; offset?: number; lines: unknown[] }) => ({
   totalVue: page.total, premiereLigne: page.lines.length ? (page.offset ?? 0) + 1 : null, lignesChargees: page.lines.length,
 });

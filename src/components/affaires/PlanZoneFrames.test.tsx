@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
 import { PlanZoneFrames } from "./PlanZoneFrames";
 
-it.each(["cadre", "coin"])("conserve la cote et l’inclusion lors d’un pincement commencé sur le %s", part => {
+it.each(["cadre", "coin"])("conserve la cote et l'inclusion lors d'un pincement commencé sur le %s", part => {
   const update = vi.fn();
   const zone = { ratio: 50, include: true, bounds: { x0: 20, x1: 440, y0: 20, y1: 220 },
     reference: { from: { x: 25, y: 120 }, to: { x: 205, y: 120 }, metres: 3.175 } };

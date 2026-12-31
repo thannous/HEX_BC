@@ -83,7 +83,9 @@ export function workspaceFreeArea(element: HTMLElement): WorkspaceArea {
     else right = Math.min(right, column.left - inset);
   }
   const notes = root?.querySelector(`[${SLOT}="notice"]`)?.children ?? [];
-  for (const note of sheets ? [...notes] : []) {
+  // A persistent document heading also reserves its height beside the columns.
+  for (const note of notes) {
+    if (!sheets && !note.hasAttribute("data-workspace-heading")) continue;
     const box = note.getBoundingClientRect();
     if (box.height > 0) top = Math.max(top, box.bottom + inset);
   }
@@ -114,7 +116,7 @@ export function watchWorkspaceFreeArea(element: HTMLElement, onChange: () => voi
   const observer = new ResizeObserver(change);
   observer.observe(element);
   // A panel or a sheet that opens changes its slot's box; a slot that fills later is watched as well.
-  const watch = () => root?.querySelectorAll(`[${SLOT}]`).forEach((slot) => observer.observe(slot));
+  const watch = () => root?.querySelectorAll(`[${SLOT}], [data-workspace-heading]`).forEach((slot) => observer.observe(slot));
   watch();
   const slots = new MutationObserver(watch);
   // The floating parts' layer, not the canvas: a document that redraws itself does not count.

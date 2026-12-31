@@ -56,13 +56,13 @@ export function TakeoffReviewHeader({
   const facts = [
     versionNumber !== null ? `V${versionNumber}` : null,
     tableCount > 0 ? plural(tableCount, "tableau", "tableaux") : null,
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" - ");
 
   return (
     <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: <UiText value="Métrés" />, href: takeoffHref }]}
       title={TAKEOFF_REVIEW_TITLE}
       tag={status ? <Badge variant={STATUS_VARIANT[status] ?? "neutral"} size="sm">{getStatusLabel(status)}</Badge> : undefined}
-      context={[plan, facts].filter(Boolean).join(" · ")}
+      context={[plan, facts].filter(Boolean).join(" - ")}
       actions={(
         <>
           {modeSwitch}

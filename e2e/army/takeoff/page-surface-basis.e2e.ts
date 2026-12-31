@@ -85,7 +85,7 @@ describe("TI-705 · Bases de surfaces par page", () => {
     const declarations = screen.getByRole("region", "Bases des surfaces par page", { exact: true });
     await expect(declarations.getByText(/Quelle est la base des surfaces imprimées/)).toHaveCount(2);
     await expect(declarations.getByText("2 lignes attendent la déclaration.", { exact: true })).toHaveCount(1);
-    await expect(declarations.getByText(`${sheet} · indice A · p. 2`, { exact: true })).toHaveCount(1);
+    await expect(declarations.getByText(`${sheet} - indice A - p. 2`, { exact: true })).toHaveCount(1);
     await expect(declarations.getByText(/Repere-corrige/)).toHaveCount(0);
     const list = screen.getByRole("listbox", "Lignes à trancher", { exact: true });
     await expect(list.getByRole("option", /^Chape atelier/)).toHaveCount(0);
@@ -129,11 +129,11 @@ describe("TI-705 · Bases de surfaces par page", () => {
     expect((await readItem("Chape réserve")).quantity).toBe(49.6);
     await list.getByRole("option", /^Chape réserve/).click();
     await browser.keyboard.press("v");
-    const acceptance = screen.getByRole("dialog", "Justifier l’acceptation", { exact: true });
+    const acceptance = screen.getByRole("dialog", "Justifier l'acceptation", { exact: true });
     await acceptance.getByLabel("Motif de surface", { exact: true }).selectOption({ value: "measured_outline_retained" });
     await acceptance.getByLabel("Note", { exact: true }).fill("Écart du dessin expliqué par le décroché fictif.");
     const acceptedRequest = browser.waitForResponse(`**${jobPath}/items`);
-    await acceptance.getByRole("button", "Confirmer l’acceptation", { exact: true }).click();
+    await acceptance.getByRole("button", "Confirmer l'acceptation", { exact: true }).click();
     expect((await acceptedRequest).status).toBe(200);
     await expect(list.getByRole("option", /^Chape réserve/)).toHaveCount(0);
     await browser.reload();
@@ -147,7 +147,7 @@ describe("TI-705 · Bases de surfaces par page", () => {
       declaration: { basis: "other", source: "legend", reference: "Ancienne décision fictive" } });
     expect(stale.status).toBe(409);
     await browser.reload();
-    await expect(declarations).toContainText("SHAB · Tableau des surfaces · Tableau B, rangée habitable");
+    await expect(declarations).toContainText("SHAB - Tableau des surfaces - Tableau B, rangée habitable");
     const reopened = await readItem("Chape réserve");
     expect([reopened.is_verified, reopened.quantity, area(reopened)?.details?.cause]).toEqual([false, 49.6, "basis_mismatch"]);
     expect((await readItem("Chape atelier")).quantity).toBe(49.6);
@@ -241,7 +241,7 @@ describe("TI-705 · Bases de surfaces par page", () => {
   });
 
   for (const change of ["déclaration", "calibration"] as const) {
-    test(`recalcule et rouvre une contribution DPGF d’une autre feuille après un changement de ${change}`, {
+    test(`recalcule et rouvre une contribution DPGF d'une autre feuille après un changement de ${change}`, {
       session: "army", trace: "off", tags: ["critical", "local"], timeout: 180_000,
     }, async ({ ui: { app, army, browser } }) => {
       await app.open("/dashboard");

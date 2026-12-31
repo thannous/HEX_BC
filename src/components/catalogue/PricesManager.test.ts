@@ -163,7 +163,7 @@ describe("PricesManager paginé", () => {
   it("changes server pages through the URL", async () => {
     const user = userEvent.setup();
     render(createElement(PricesManager));
-    expect(screen.getByText("1–25 sur 51")).toBeInTheDocument();
+    expect(screen.getByText("1-25 sur 51")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Suivant" }));
     expect(routerPushMock).toHaveBeenCalledWith(expect.stringContaining("page=2"), { scroll: false });
     expect(screen.queryByText(/Limite de 400 résultats/i)).not.toBeInTheDocument();
@@ -222,7 +222,7 @@ describe("PricesManager, tarifs d'un produit", () => {
     searchParamsState.value = `product_id=${PRODUCT_ID}`;
     render(createElement(PricesManager, { productId: PRODUCT_ID }));
 
-    await user.click(await screen.findByRole("button", { name: "Actions pour le tarif Supplier One · Cable" }));
+    await user.click(await screen.findByRole("button", { name: "Actions pour le tarif Supplier One - Cable" }));
     await user.click(await screen.findByRole("menuitem", { name: "Supprimer le tarif" }));
     await user.click(await screen.findByRole("button", { name: "Supprimer (test)" }));
 
@@ -246,9 +246,9 @@ describe("PricesManager, même présentation que Produits", () => {
     render(createElement(PricesManager));
 
     expect(screen.getByRole("heading", { level: 1, name: "Prix fournisseurs" })).toBeInTheDocument();
-    expect(screen.getByText("80 tarifs · 4 fournisseurs")).toBeInTheDocument();
+    expect(screen.getByText("80 tarifs - 4 fournisseurs")).toBeInTheDocument();
     expect(filterBarPropsSpy.mock.calls.at(-1)?.[0]).toMatchObject({ totalInHeader: true });
-    expect(screen.getByText("1–25 sur 51")).toBeInTheDocument();
+    expect(screen.getByText("1-25 sur 51")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ajouter un tarif" })).toBeInTheDocument();
     expect(screen.queryByText("Modèle officiel produits + tarifs")).not.toBeInTheDocument();
     expect(screen.queryByText("Total prix")).not.toBeInTheDocument();
@@ -260,7 +260,7 @@ describe("PricesManager, même présentation que Produits", () => {
     const user = userEvent.setup();
     render(createElement(PricesManager));
 
-    await user.click(screen.getByRole("button", { name: "Plus · Actions des prix fournisseurs" }));
+    await user.click(screen.getByRole("button", { name: "Plus - Actions des prix fournisseurs" }));
     const items = (await screen.findAllByRole("menuitem")).map((entry) => entry.textContent);
     expect(items).toEqual(expect.arrayContaining([
       "Importer le modèle produits + tarifs", "Importer un CSV de prix", "Mode avancé (JSON)", "Historique des imports",
@@ -269,7 +269,7 @@ describe("PricesManager, même présentation que Produits", () => {
     await user.click(screen.getByRole("menuitem", { name: "Importer un CSV de prix" }));
     expect(await screen.findByTestId("csv-import")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Plus · Actions des prix fournisseurs" }));
+    await user.click(screen.getByRole("button", { name: "Plus - Actions des prix fournisseurs" }));
     await user.click(await screen.findByRole("menuitem", { name: "Mode avancé (JSON)" }));
     expect(await screen.findByTestId("bulk-json")).toBeInTheDocument();
   });
@@ -328,7 +328,7 @@ describe("PricesManager, même présentation que Produits", () => {
     render(createElement(PricesManager, {
       header: ({ counts, actions }) => createElement("header", null, createElement("p", null, counts), actions),
     }));
-    expect(screen.getByText("80 tarifs · 4 fournisseurs")).toBeInTheDocument();
+    expect(screen.getByText("80 tarifs - 4 fournisseurs")).toBeInTheDocument();
     expect(screen.queryByTestId("csv-import")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Importer un CSV de prix" }));
     expect(await screen.findByTestId("csv-import")).toBeInTheDocument();
@@ -345,8 +345,8 @@ describe("PricesManager, même présentation que Produits", () => {
     expect(table).toHaveTextContent("non renseignée");
     expect(table).toHaveTextContent("À surveiller");
 
-    await user.click(screen.getByRole("button", { name: "Actions pour le tarif Supplier One · Cable" }));
-    expect(await screen.findByRole("menuitem", { name: "Voir l’article" })).toHaveAttribute(
+    await user.click(screen.getByRole("button", { name: "Actions pour le tarif Supplier One - Cable" }));
+    expect(await screen.findByRole("menuitem", { name: "Voir l'article" })).toHaveAttribute(
       "href", "/dashboard/products?product_id=product-1",
     );
     await user.click(screen.getByRole("menuitem", { name: "Modifier le tarif" }));
@@ -369,9 +369,9 @@ describe("PricesManager, même présentation que Produits", () => {
     const panel = await screen.findByTestId("reference-price-panel");
     expect(panel.compareDocumentPosition(screen.getByRole("table")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(String(swrMock.mock.calls.at(-1)?.[0])).toContain(`product_id=${PRODUCT_ID}`);
-    expect(screen.getByRole("status", { name: "Filtre d’article" })).toHaveTextContent("Article :");
+    expect(screen.getByRole("status", { name: "Filtre d'article" })).toHaveTextContent("Article :");
 
-    await user.click(screen.getByRole("button", { name: "Retirer le filtre d’article" }));
+    await user.click(screen.getByRole("button", { name: "Retirer le filtre d'article" }));
     expect(routerPushMock).toHaveBeenLastCalledWith("/dashboard/prices", { scroll: false });
   });
 });

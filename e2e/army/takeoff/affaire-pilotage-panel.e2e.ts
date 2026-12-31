@@ -717,7 +717,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     ).toBeVisible();
     await expect(pilotageSection.getByText("À traiter avant la création")).toBeVisible();
     await expect(
-      pilotageSection.getByRole("heading", { name: "Brouillons proposés · 1 fournisseur", exact: true })
+      pilotageSection.getByRole("heading", { name: "Brouillons proposés - 1 fournisseur", exact: true })
     ).toBeVisible();
     await expect(pilotageSection.getByText("Best Supplier")).toBeVisible();
 
@@ -726,7 +726,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       .selectOption({ value: siteId });
     const createDraft = pilotageSection.getByRole("button", { name: "Créer le brouillon", exact: true });
     await expect(createDraft).toBeDisabled();
-    await pilotageSection.getByRole("checkbox", { name: "J’ai vérifié les lignes, les montants et la livraison.", exact: true }).check();
+    await pilotageSection.getByRole("checkbox", { name: "J'ai vérifié les lignes, les montants et la livraison.", exact: true }).check();
     await expect(createDraft).toBeEnabled();
     await clickWithin(pilotageSection, "button", "Créer le brouillon");
 
@@ -762,8 +762,8 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     // The study's tools stay folded under the steps, whatever the step.
     await page.getByText("Base du devis et métrés", { exact: true }).click();
     await expect(page.getByRole("region", { name: "Base du devis", exact: true })).toBeVisible();
-    await expect(page.getByText("Reprise par l’ancien parcours")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Ouvrir l’ancien parcours" })).toHaveCount(0);
+    await expect(page.getByText("Reprise par l'ancien parcours")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Ouvrir l'ancien parcours" })).toHaveCount(0);
     // The action bar and its link to the affaire's takeoffs belong to « Chiffrage ».
     const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
     await navigation.getByRole("link", { name: "Chiffrage", exact: true }).click();

@@ -125,7 +125,7 @@ function MyConsultations(props: Setup) {
               <option value="">Brouillons sur cet appareil ({history.length})</option>
               {history.map((b) => (
                 <option key={b.created} value={b.created}>
-                  {new Date(b.created).toLocaleString("fr-FR")} · {b.lines[0].title} ({b.lines.length})
+                  {new Date(b.created).toLocaleString("fr-FR")} - {b.lines[0].title} ({b.lines.length})
                 </option>
               ))}
             </NativeSelect>
@@ -295,7 +295,7 @@ function Preparation({ scope, kits, ids, open }: Setup & { open: (draft: Draft) 
           <Input
             type="search"
             aria-label="Recherche dans le catalogue"
-            placeholder={assemblies ? "Nom ou code de l’ouvrage" : "Code interne, désignation, matière…"}
+            placeholder={assemblies ? "Nom ou code de l'ouvrage" : "Code interne, désignation, matière…"}
             value={query}
             maxLength={120}
             onChange={(e) => search(e.target.value)}
@@ -380,7 +380,7 @@ function Preparation({ scope, kits, ids, open }: Setup & { open: (draft: Draft) 
                 ) : (
                   <Input
                     className="w-24"
-                    aria-label="Quantité d’ouvrages"
+                    aria-label="Quantité d'ouvrages"
                     inputMode="decimal"
                     value={picked[id].amount}
                     onChange={(e) => {
@@ -404,7 +404,7 @@ function Preparation({ scope, kits, ids, open }: Setup & { open: (draft: Draft) 
           {kitsBook.isLoading && <p>Décomposition en cours…</p>}
           {!!kitsBook.data?.issues.length && (
             <Disclosure className={css.warn} label={kitsBook.data.issues.length + " composants écartés"}>
-              Vérifiez les liens, les unités et les quantités. {kitsBook.data.issues.join(" · ")}
+              Vérifiez les liens, les unités et les quantités. {kitsBook.data.issues.join(" - ")}
             </Disclosure>
           )}
           {!assemblies && book.data && source.length !== chosen.length && (

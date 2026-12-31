@@ -17,7 +17,7 @@ export const AI_REQUEST_SOURCE_LABELS: Record<AiRequestSource, string> = {
   decisions: "API Decisions",
 };
 
-export const AI_REQUEST_PROFILE_UNREADABLE = "Les préférences de Mon profil n’ont pas pu être lues.";
+export const AI_REQUEST_PROFILE_UNREADABLE = "Les préférences de Mon profil n'ont pas pu être lues.";
 
 export function defaultAiRequestSettings(defaultSource: AiBillingSource | null, sources: AiRequestSourceOptions): AiRequestSettingsValue {
   const option = defaultSource ? sources[defaultSource] : undefined;

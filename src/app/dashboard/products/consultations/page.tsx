@@ -22,7 +22,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   return (
     <PageLayout
       header={
-        <PageHeader title="Consultation fournisseurs" context={["Catalogue", tenantName].filter(Boolean).join(" · ")} />
+        <PageHeader title="Consultation fournisseurs" context={["Catalogue", tenantName].filter(Boolean).join(" - ")} />
       }
     >
       <CatalogueConsultation

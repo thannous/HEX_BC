@@ -29,14 +29,14 @@ export function CorrectionsJournal({ entries, rows, mapped, busy, onUndo, onUndo
   if (entries.length === 0) return null;
 
   return (
-    <section aria-label="Corrections appliquées à l’aperçu" className="rounded-control border border-info-border bg-info-subtle px-4 py-2 text-sm">
+    <section aria-label="Corrections appliquées à l'aperçu" className="rounded-control border border-info-border bg-info-subtle px-4 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0">
           <span className="font-semibold">
-            {`${formatCount(entries.length)} ${plural(entries.length, "correction appliquée", "corrections appliquées")} à l’aperçu.`}
+            {`${formatCount(entries.length)} ${plural(entries.length, "correction appliquée", "corrections appliquées")} à l'aperçu.`}
           </span>{" "}
           <span className="text-foreground-secondary">
-            {`Le fichier Excel n’est pas modifié. ${PAGE_ONLY_WORK}`}
+            {`Le fichier Excel n'est pas modifié. ${PAGE_ONLY_WORK}`}
           </span>
         </p>
         <div className="flex flex-wrap items-center gap-2">
@@ -59,14 +59,14 @@ export function CorrectionsJournal({ entries, rows, mapped, busy, onUndo, onUndo
           </Button>
         </div>
       </div>
-      {exportFailed ? <p role="alert" className="mt-1 text-xs text-danger">Le fichier Excel n’a pas pu être téléchargé.</p> : null}
+      {exportFailed ? <p role="alert" className="mt-1 text-xs text-danger">Le fichier Excel n&apos;a pas pu être téléchargé.</p> : null}
       {open ? (
         <ul aria-label="Corrections" className="mt-2 max-h-72 divide-y divide-border overflow-y-auto rounded-control border border-border bg-surface px-4">
           {entries.map((entry) => (
             <li key={entry.address} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
               <span className="min-w-0 wrap-anywhere">
                 <span className="font-mono text-xs text-primary">{entry.address}</span>
-                {entry.header ? <span className="text-xs text-muted-foreground">{` · ${entry.header}`}</span> : null}
+                {entry.header ? <span className="text-xs text-muted-foreground">{` - ${entry.header}`}</span> : null}
                 {" : "}
                 <span className="text-muted-foreground line-through">{entry.before || "vide"}</span>
                 {" → "}

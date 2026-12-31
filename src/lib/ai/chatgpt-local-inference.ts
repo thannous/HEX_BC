@@ -34,6 +34,14 @@ function providerError(code?: string, status?: number): Error {
   return new StructuredAiError("AI_PROVIDER_FAILED", "ChatGPT n’a pas terminé la demande. Vérifiez la connexion dans Mon profil.", status);
 }
 
+// Preserve the native exception for other callers. Only a deadline on /responses
+// is specific to this answer. Model discovery and caller cancellation are not.
+const responseTimeouts = new WeakSet<Error>();
+
+export function isChatGptResponseTimeout(error: unknown) {
+  return error instanceof Error && responseTimeouts.has(error);
+}
+
 function combineAbortSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
   const timeout = AbortSignal.timeout(timeoutMs);
   return signal ? AbortSignal.any([timeout, signal]) : timeout;
@@ -463,6 +471,10 @@ export async function callLocalChatGptStructured<T>(owner: ChatGptOwner, options
   try {
     answer = await readChatGptResponse(await fetch(`${ROOT}/responses`, request), recordUsage);
   } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError" && request.signal?.aborted &&
+        request.signal.reason === error && !options.signal?.aborted) {
+      responseTimeouts.add(error);
+    }
     await usageUnknown();
     throw error;
   }

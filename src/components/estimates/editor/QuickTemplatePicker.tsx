@@ -80,7 +80,7 @@ export function QuickTemplatePicker({
         await onInsert(templateId);
         onClose();
       } catch (error) {
-        setActionError(userErrorMessage(error, "Impossible d’insérer le modèle.", OUTCOME_UNKNOWN_MESSAGE));
+        setActionError(userErrorMessage(error, "Impossible d'insérer le modèle.", OUTCOME_UNKNOWN_MESSAGE));
       } finally {
         setIsInserting(false);
       }

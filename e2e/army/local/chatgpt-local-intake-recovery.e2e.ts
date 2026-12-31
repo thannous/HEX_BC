@@ -212,7 +212,7 @@ test("INTPROFILE01 a second usable profile cannot take or pay for the first prof
       .toMatchObject({ attempt_count: 1, status: "failed", last_error: "ai_connection_unavailable" });
     expect(await sends()).toBe(before + 1);
     await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-    await expect(screen.getByText("Analyse interrompue. La connexion IA choisie au lancement n’est plus disponible.", { exact: true }).first()).toBeVisible();
+    await expect(screen.getByText("Analyse interrompue. La connexion IA choisie au lancement n'est plus disponible.", { exact: true }).first()).toBeVisible();
     await querySql("insert into private.intake_current_brief_activation(active_from) values(clock_timestamp())");
     // A later deposit cannot erase the explanation for the outstanding launch.
     const late = await browser.evaluate(async project => {
@@ -226,14 +226,14 @@ test("INTPROFILE01 a second usable profile cannot take or pay for the first prof
       projectId, documentId: late, category: "annexes",
     }))).toMatchObject({ status: 200, digest: null });
     await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-    await expect(screen.getByText("Analyse interrompue. La connexion IA choisie au lancement n’est plus disponible.", { exact: true }).first()).toBeVisible();
+    await expect(screen.getByText("Analyse interrompue. La connexion IA choisie au lancement n'est plus disponible.", { exact: true }).first()).toBeVisible();
     await expect(screen.getByText("1 pièce à classer", { exact: true }).first()).toBeVisible();
     await screen.getByRole("button", "Classer les pièces", { exact: true }).first().click();
     await validateIntakeDocument(screen, "sample-plan.pdf");
     await prepareIntakeBrief(screen);
     await expect.poll(async () => (await client.from("affaire_briefs").select("id").eq("project_id",projectId)).data?.length, DEV_SERVER_WORK).toBe(1);
     await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-    await expect(screen.getByText("Analyse interrompue. La connexion IA choisie au lancement n’est plus disponible.", { exact: true })).toHaveCount(0);
+    await expect(screen.getByText("Analyse interrompue. La connexion IA choisie au lancement n'est plus disponible.", { exact: true })).toHaveCount(0);
     expect((await transport()).slice(before + 1).map(row => [row.inputKind, row.fixtureProfile])).toEqual([
       ["intake-classification", "second"], ["intake-brief", "second"],
     ]);
@@ -344,7 +344,7 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     const planRow = (name: string) => coverage.getByRole("row").filter({hasText:name});
     // The fixture holds the first read. The second plan must still be waiting for its own turn.
     await expect(planRow("N01.pdf")).toContainText("Identification et mesure IA", DEV_SERVER_WORK);
-    if (!untickSecond) await expect(planRow("N02.pdf")).toContainText("En file d’attente", DEV_SERVER_WORK);
+    if (!untickSecond) await expect(planRow("N02.pdf")).toContainText("En file d'attente", DEV_SERVER_WORK);
     await expect.poll(planReads, DEV_SERVER_WORK).toBe(readsBefore + 1);
     await setDecisionsControl({});
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], { timeout: 180_000 }).toMatchObject({

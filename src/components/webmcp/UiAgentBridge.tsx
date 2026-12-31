@@ -28,7 +28,7 @@ function registerViewTools(context: NonNullable<ReturnType<typeof documentModelC
     const act = tool.name === "act";
     await context.registerTool({
       ...tool,
-      description: act ? "Change uniquement la vue avec les actions annoncées par snapshot ou query. Chaque étape précise ref, action et args. Aucun enregistrement. Dans le devis, utilisez ouvrir_metre_ligne si disponible pour accéder au plan d’une ligne DPGF." : tool.description,
+      description: act ? "Change uniquement la vue avec les actions annoncées par snapshot ou query. Chaque étape précise ref, action et args. Aucun enregistrement. Dans le devis, utilisez ouvrir_metre_ligne si disponible pour accéder au plan d'une ligne DPGF." : tool.description,
       annotations: { untrustedContentHint: true, ...(act && { consequentialHint: true }), ...(tool.name === "snapshot" && { readOnlyHint: true }) },
       async execute(input, options) {
         const signal = options?.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;

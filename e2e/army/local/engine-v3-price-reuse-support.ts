@@ -107,7 +107,7 @@ export async function renameReferenceLine(ui: Ui, army: ArmyState, versionId: st
 }
 
 export const priceReuseDialog = (ui: Ui) =>
-  ui.screen.getByRole("dialog", "Reprendre les prix d’un devis de référence", { exact: true });
+  ui.screen.getByRole("dialog", "Reprendre les prix d'un devis de référence", { exact: true });
 
 /** Opens the target editor, then the dialog from « Affichage & contrôle », and compares with the reference. */
 export async function openAndCompare(ui: Ui, army: ArmyState, fixture: PriceReuseFixture, label: string) {
@@ -163,7 +163,7 @@ export async function verifyPriceReuseArbitration(ui: Ui, army: ArmyState, owner
   const status = dialog.getByTestId("price-reuse-ai-status");
   const settings = dialog.getByRole("button", "Réglages IA", { exact: true });
   const options = ui.screen.getByRole("dialog", "Réglages IA", { exact: true });
-  const source = options.getByLabel("Source d’IA", { exact: true });
+  const source = options.getByLabel("Source d'IA", { exact: true });
   const model = options.getByLabel("Modèle", { exact: true });
   await settings.tap();
   await expect(source).toHaveValue("chatgpt_plan");
@@ -187,13 +187,13 @@ export async function verifyPriceReuseArbitration(ui: Ui, army: ArmyState, owner
   await recordEvidence(army, "prx02-arbitrations", { decisions, chatgpt });
   expect({ calls: decisions.calls, t3: decisions.rows[T3.id] }).toEqual({
     calls: [{ provider: "decisions-fixture", questions: 1 }],
-    t3: { status: "to_review", checked: false, reference: R6.id, origin: "Decisions · 80 %" },
+    t3: { status: "to_review", checked: false, reference: R6.id, origin: "Decisions - 80 %" },
   });
   expect({ calls: chatgpt.calls, t3: chatgpt.rows[T3.id] }).toEqual({
     calls: [{ provider: "chatgpt-fixture", task: "price-reuse", lines: 1, model: "army-plan-model", reasoningEffort: "high", sourceMatched: true }],
-    t3: { status: "to_review", checked: false, reference: R6.id, origin: "ChatGPT · 70 %" },
+    t3: { status: "to_review", checked: false, reference: R6.id, origin: "ChatGPT - 70 %" },
   });
-  await dialog.getByRole("button", "Retenir les propositions de l’IA (1)", { exact: true }).tap();
+  await dialog.getByRole("button", "Retenir les propositions de l'IA (1)", { exact: true }).tap();
   await expect(rowCheckbox(dialog, T3.title)).toBeChecked();
   await dialog.getByRole("button", "Appliquer 3 reprises", { exact: true }).tap();
   await expect(dialog).toBeHidden({ timeout: 60_000 });

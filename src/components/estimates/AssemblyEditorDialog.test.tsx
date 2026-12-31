@@ -36,7 +36,7 @@ const SUPPLY_TYPES = [
 const ASSEMBLY: EstimateAssemblyDetail = {
   id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   name: "Pose de cloison",
-  description: "Ouvrage avec main-d’œuvre",
+  description: "Ouvrage avec main-d'œuvre",
   referenceCode: "ASM-CLOISON",
   unit: "m²",
   pricingSource: "manual",
@@ -204,7 +204,7 @@ describe("AssemblyEditorDialog", () => {
       source_metadata: { hours_per_unit: 0.0125 } };
     render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
       supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={vi.fn()} />);
-    expect(screen.getByText("0,0125 h par unité · total arrondi")).toBeVisible();
+    expect(screen.getByText("0,0125 h par unité - total arrondi")).toBeVisible();
     expect(screen.getByText("Taux manquant")).toBeVisible();
     expect(screen.queryByLabelText("Temps de la ligne 1")).not.toBeInTheDocument();
   });
@@ -277,7 +277,7 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByLabelText("Coefficient FO")).toHaveAttribute("placeholder", "1.02");
     await user.selectOptions(methods, "cord");
     expect(screen.queryByDisplayValue("Pâte et filasse")).not.toBeInTheDocument();
-    expect(screen.getAllByLabelText("Désignation *")[1]).toHaveValue("Fil d’étanchéité");
+    expect(screen.getAllByLabelText("Désignation *")[1]).toHaveValue("Fil d'étanchéité");
     expect(screen.getByLabelText("Coefficient FO")).toHaveAttribute("placeholder", "1.02");
     expect(screen.getByLabelText("Fourniture de la ligne 2")).toHaveValue("");
     await user.selectOptions(methods, "included");
@@ -598,7 +598,7 @@ describe("AssemblyEditorDialog", () => {
 
     expect(screen.getAllByRole("button", { name: "COL-020" })).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Collier fictif" })).toHaveAttribute("aria-haspopup", "dialog");
-    expect(screen.queryByRole("link", { name: /Modifier l’article/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Modifier l'article/ })).toBeNull();
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("Sans prix");
     expect(screen.getByText(/1 prix manquant/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Prix de revient FO (€)")).not.toBeInTheDocument();
@@ -606,7 +606,7 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByLabelText("Quantité par défaut")).toBeEnabled();
     expect(screen.getByLabelText("Coefficient FO")).toBeEnabled();
     expect(screen.getByLabelText("Temps MO (h)")).toBeEnabled();
-    expect(screen.getByLabelText("Rôle de main-d’œuvre")).toBeEnabled();
+    expect(screen.getByLabelText("Rôle de main-d'œuvre")).toBeEnabled();
 
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
@@ -654,7 +654,7 @@ describe("AssemblyEditorDialog", () => {
 
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("12,34");
     await user.click(screen.getByRole("button", { name: "Détail de la ligne 1" }));
-    await user.click(screen.getByRole("button", { name: "Délier l’article de la ligne 1" }));
+    await user.click(screen.getByRole("button", { name: "Délier l'article de la ligne 1" }));
     expect(screen.getByLabelText("Prix de revient FO (€)")).toHaveValue(12.34);
     expect(screen.queryByText("TUB-020")).not.toBeInTheDocument();
 
@@ -773,7 +773,7 @@ describe("AssemblyEditorDialog", () => {
     await linkValve(user);
 
     expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.25);
-    expect(screen.getByLabelText("Rôle de main-d’œuvre")).toHaveValue(LABOR_ROLE_ID);
+    expect(screen.getByLabelText("Rôle de main-d'œuvre")).toHaveValue(LABOR_ROLE_ID);
     expect(screen.getByLabelText("Coefficient FO")).toHaveValue(1.2);
     expect(screen.getByLabelText("Coefficient MO")).toHaveValue(1.15);
 
@@ -835,7 +835,7 @@ describe("AssemblyEditorDialog", () => {
 
     expect(screen.getByLabelText("Coefficient FO")).toHaveValue(1.4);
     expect(screen.getByLabelText("Coefficient MO")).toHaveValue(1);
-    expect(screen.getByLabelText("Rôle de main-d’œuvre")).toHaveValue("");
+    expect(screen.getByLabelText("Rôle de main-d'œuvre")).toHaveValue("");
     // 0.0125 h × 3 = 0.0375 h, kept at 0.038 h on the line, which keeps its 0.0125 h per unit: nothing to say.
     expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.038);
     expect(screen.queryByText(/Temps MO arrondi|Les heures par unité sont conservées/)).not.toBeInTheDocument();
@@ -986,7 +986,7 @@ describe("AssemblyEditorDialog", () => {
 
     await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Kit inox");
     await user.type(screen.getByLabelText("Désignation *"), "Tube inox");
-    const laborRoleSelect = screen.getByLabelText("Rôle de main-d’œuvre");
+    const laborRoleSelect = screen.getByLabelText("Rôle de main-d'œuvre");
     expect(laborRoleSelect).toBeEnabled();
     await user.selectOptions(laborRoleSelect, LABOR_ROLE_ID);
     await user.selectOptions(screen.getByLabelText("Famille FO"), SUPPLY_TYPE_ID);
@@ -1089,7 +1089,7 @@ describe("AssemblyEditorDialog", () => {
     const total = screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling;
     expect(total).toHaveTextContent("10,30");
     const factor = screen.getByLabelText("Coefficient FO");
-    expect(factor).toHaveAttribute("title", expect.stringContaining("Automatique · Tube"));
+    expect(factor).toHaveAttribute("title", expect.stringContaining("Automatique - Tube"));
     await user.clear(factor);
     await user.type(factor, "1");
     expect(total).toHaveTextContent("10,00");
@@ -1133,15 +1133,15 @@ describe("AssemblyEditorDialog", () => {
     await user.type(fo, "1.2");
     expect(group("Robinetterie").getByRole("definition")).toHaveTextContent("36,00");
     expect(group("Plombier").getByRole("definition")).toHaveTextContent("0,3 h12,00");
-    await user.selectOptions(screen.getAllByLabelText("Rôle de main-d’œuvre")[0], roles[3].id);
+    await user.selectOptions(screen.getAllByLabelText("Rôle de main-d'œuvre")[0], roles[3].id);
     expect(group("Calorifugeur").getByRole("definition")).toHaveTextContent("0,3 h12,90");
     expect(total).toHaveTextContent("68,20");
-    await user.click(screen.getByRole("button", { name: "Repère 2 · Tube fictif" }));
+    await user.click(screen.getByRole("button", { name: "Repère 2 - Tube fictif" }));
     await user.click(screen.getByRole("button", { name: "Détail de la ligne 2" }));
     await user.click(screen.getByRole("button", { name: "Monter la ligne" }));
-    expect(screen.getByRole("button", { name: "Repère 1 · Tube fictif" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Repère 1 - Tube fictif" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Monter la ligne" })).toBeDisabled();
-    expect(screen.getAllByLabelText("Rôle de main-d’œuvre")[0]).toHaveValue(roles[1].id);
+    expect(screen.getAllByLabelText("Rôle de main-d'œuvre")[0]).toHaveValue(roles[1].id);
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(onSubmit.mock.calls[0][0].items).toMatchObject([
       { position: 1, productId: "tube", laborRoleId: roles[1].id, supplyTypeId: types[1].id },
@@ -1240,12 +1240,12 @@ describe("AssemblyEditorDialog", () => {
       supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onReviewSaved={vi.fn()} onClose={vi.fn()} onSubmit={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Brouillon" }));
     for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-    expect(screen.getByText("Contrôles manuels · 3/3")).toBeVisible();
+    expect(screen.getByText("Contrôles manuels - 3/3")).toBeVisible();
     expect(screen.getByRole("button", { name: "Valider le kit" })).toBeDisabled();
-    await user.click(within(screen.getByRole("dialog", { name: "Vérifier l’ouvrage" })).getByRole("button", { name: "Annuler" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Vérifier l'ouvrage" })).getByRole("button", { name: "Annuler" }));
     await user.type(screen.getByLabelText("Description"), " en cours");
     await user.click(screen.getByRole("button", { name: "Commentaire interne" }));
-    expect(screen.getByText(/Enregistrez d’abord/)).toBeVisible();
+    expect(screen.getByText(/Enregistrez d'abord/)).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Commentaire interne" })).toBeDisabled();
     expect(save).not.toHaveBeenCalled();
   });

@@ -11,7 +11,7 @@ import { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/lib/
 export type AffaireSection = { id: AffaireWorkbenchSection; label: string; icon: LucideIcon };
 
 export const AFFAIRE_SECTIONS: readonly AffaireSection[] = [
-  { id: "overview", label: "Vue d’ensemble", icon: LayoutDashboard },
+  { id: "overview", label: "Vue d'ensemble", icon: LayoutDashboard },
   { id: "dossier", label: "Dossier", icon: Files },
   { id: "takeoff", label: "Métrés", icon: Ruler },
   { id: "estimate", label: "Chiffrage", icon: Calculator },

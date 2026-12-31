@@ -87,7 +87,7 @@ describe("PastePreviewDialog over a virtualized table", () => {
     expect(screen.getAllByTestId("paste-preview-row-include-checkbox").length).toBeLessThanOrEqual(10);
     expect(confirmButton()).toBeDisabled();
     expect(screen.getByText("1 ligne invalide encore incluse.")).toBeTruthy();
-    expect(screen.getByText("1 type d’erreur détecté dans cet aperçu.")).toBeTruthy();
+    expect(screen.getByText("1 type d'erreur détecté dans cet aperçu.")).toBeTruthy();
 
     view.rerender(dialog({ rows: makeRows(2161, (index) => index === 1500
       ? { include: false, invalidReasons: ["Quantité : Nombre invalide"] } : {}) }));

@@ -86,11 +86,11 @@ function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove,
       <strong>Réponse retenue</strong>
       <p>{entry.resolution}</p>
       {entry.answerSource?.kind === "client" && entry.answerSource.name !== briefContext?.clientName?.trim() &&
-        <span className="text-warning">La fiche a changé depuis cette décision. Client actuel · {briefContext?.clientName || "Non renseigné"}</span>}
+        <span className="text-warning">La fiche a changé depuis cette décision. Client actuel - {briefContext?.clientName || "Non renseigné"}</span>}
       {entry.answerSource?.kind === "takeoff" && briefContext?.takeoffEnabled &&
         <a target="_blank" rel="noreferrer" className="text-primary underline"
           href={affaireTakeoffZoneHref(projectId, { step: "plans" })}>
-          Vérifier le métré actuel · décision prise sur la révision {entry.answerSource.revision}
+          Vérifier le métré actuel - décision prise sur la révision {entry.answerSource.revision}
         </a>}
     </div>}
     {decision && <div className="reg-evidence">
@@ -109,7 +109,7 @@ function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove,
     {panel && (!decideDocument || entry.status !== "open" || panel.note) &&
       <div className="grid gap-1 text-sm"><strong>{panel.title}</strong>
         <p className="text-foreground-secondary">{panel.description}</p>
-        {panel.note && <p><strong>{panel.note.label} · </strong>{panel.note.value}</p>}
+        {panel.note && <p><strong>{panel.note.label} - </strong>{panel.note.value}</p>}
       </div>}
     {!isReadOnly && <div role="group" aria-label="Actions de statut" className="grid gap-2">
       {actions.some(action => action.key === "validate") && <RegisterAnswer
@@ -136,7 +136,7 @@ function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove,
         ...(entry.updatedByName ? [{ term: "Par", value: <span className="inline-block max-w-[min(16rem,48cqi)] wrap-anywhere">{entry.updatedByName}</span>, mono: false }] : []),
       ]} />
       {entry.history.filter(event => event.comment).map(event => <p key={event.id} className="mt-2">
-        {formatDateTime(event.createdAt)} · {event.comment}
+        {formatDateTime(event.createdAt)} - {event.comment}
       </p>)}
     </Disclosure>
   </>;
@@ -191,7 +191,7 @@ export function RegisterEntryList({ items, hasActiveFilters, focusedEntryId, ...
               <span className="reg-sub" id={id + "-summary-" + index}>
                 <span>{registerKindLabel(entry)}</span>
                 <span>{impact.label}</span>
-                {isEarlierBriefAssumption(entry,props.briefContext?.assumptions) && <span className="text-warning">Absente du brief actuel · à rapprocher</span>}
+                {isEarlierBriefAssumption(entry,props.briefContext?.assumptions) && <span className="text-warning">Absente du brief actuel - à rapprocher</span>}
               </span>
               {entry.documentDecision && <span className="reg-decision">{entry.documentDecision.label}</span>}
             </span>

@@ -173,7 +173,7 @@ export function ProposedArticlesTable({
       material: <EditableValue cell row={row} column={column("Matériau")} />,
       unit: <EditableValue cell row={row} column={column("Unité")} className={ONE_LINE} display={article.unit} />,
       price: <EditableValue cell row={row} column={column("PR. FO")} className={ONE_LINE}
-        display={article.unit_price_cents === 0 ? "—" : formatEUR(article.unit_price_cents)} />,
+        display={article.unit_price_cents === 0 ? "-" : formatEUR(article.unit_price_cents)} />,
       supplyType: <span className={`${ONE_LINE} ${type ? "" : "text-warning"}`}>{type ? type.name : "À choisir"}</span>,
       findings: findings.length > 0 ? (
         <span className="flex flex-nowrap gap-1 whitespace-nowrap">
@@ -209,7 +209,7 @@ export function ProposedArticlesTable({
         {onExcludeRow ? (
           <td className="px-1! py-1! text-center">
             <Button variant="ghost" size="icon-xs" disabled={locked} aria-label="Écarter cette ligne"
-              title={`Écarter la ligne ${row} de l’import`} onClick={() => onExcludeRow(row)}>
+              title={`Écarter la ligne ${row} de l'import`} onClick={() => onExcludeRow(row)}>
               <CircleMinusIcon aria-hidden="true" />
             </Button>
           </td>

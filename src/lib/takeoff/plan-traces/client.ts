@@ -15,7 +15,7 @@ import {
  */
 
 const READ_FAILURE = "Impossible de lire les tracés du plan.";
-const WRITE_FAILURE = "Impossible d’enregistrer les tracés du plan.";
+const WRITE_FAILURE = "Impossible d'enregistrer les tracés du plan.";
 
 // Every call of the tracés, the command included, reads past the browser's cache.
 const call = <T>(path: string, init: RequestInit, schema: z.ZodType<T>, failure: string, timeoutMs: number) =>

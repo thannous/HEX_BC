@@ -18,6 +18,7 @@ export type ItemDetailGesture = keyof ItemDetailLine["eligibility"];
 
 /** A page of the table's lines as the table reads it: its page, its plans, the authors' names and the member's right. */
 export type ItemDetailQueuePage = Pick<ItemTableResponse, "page" | "canReview" | "names" | "plans"> & { listRevisionId?: string | null;
+  counts?: { affaire: number; plans: Record<string, number> };
   listOrigin?: ItemListOrigin | null; evidence?: Record<string, AnalysisReviewEvidence> };
 /**
  * One item read alone (outside the table's filter, or again after a command), with the member's right the reply carries:
@@ -39,9 +40,9 @@ export type ItemDetailLineRead = Pick<ItemTableLineResponse, "canReview" | "name
  */
 /** What the detail says in place of a plan for a poste no reading has covered and no plan of the dossier is offered to. */
 export const ITEM_NEVER_READ_MESSAGE =
-  "Ce poste n’a encore été lu sur aucun plan. Sa mesure, automatique ou à la main, commence par une lecture du métré.";
+  "Ce poste n'a encore été lu sur aucun plan. Sa mesure, automatique ou à la main, commence par une lecture du métré.";
 /** The same, said to a member who may open a plan by hand (« Mesurer ce plan à la main »): no reading is needed. */
-export const ITEM_NEVER_READ_HAND_MESSAGE = "Ce poste n’a encore été lu sur aucun plan. Lancez le métré, ou confirmez "
+export const ITEM_NEVER_READ_HAND_MESSAGE = "Ce poste n'a encore été lu sur aucun plan. Lancez le métré, ou confirmez "
   + "un plan dans « Paramètres du métré » pour le mesurer à la main, sans lecture automatique.";
 
 export type ItemDetailPlanChoice =

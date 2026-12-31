@@ -45,7 +45,7 @@ export const PRODUCT_PACKAGINGS_UNIT_NOTICE_ID = "product-packagings-unit-notice
 const EMPTY_ADD_DRAFT: AddDraft = { label: "", quantity: "", isUsual: false };
 /** What « usuel » drives since TI-690/TI-691 (owner, 2026-11-22). */
 const USUAL_PACKAGING_HINT =
-  "L’usuel propose d’arrondir les quantités des demandes à des conditionnements entiers et remplit {conditionnement} dans le message aux fournisseurs.";
+  "L'usuel propose d'arrondir les quantités des demandes à des conditionnements entiers et remplit {conditionnement} dans le message aux fournisseurs.";
 const QUANTITY_REFUSAL = "La quantité doit être un nombre supérieur à zéro, avec trois décimales au plus.";
 
 /** Enter saves the row it is typed in; it must never submit the article form around it. */
@@ -169,9 +169,9 @@ export function ProductPackagings({
   const addBlocker = !storedUnit
     ? PRODUCT_PACKAGING_UNIT_REQUIRED_MESSAGE
     : unitChanged && items.length > 0
-      ? `Retirez les conditionnements de vente avant de changer l’unité de l’article : leurs quantités sont exprimées en ${unitLabel}.`
+      ? `Retirez les conditionnements de vente avant de changer l'unité de l'article : leurs quantités sont exprimées en ${unitLabel}.`
       : unitChanged
-        ? "Enregistrez d’abord la nouvelle unité de l’article pour lui ajouter des conditionnements de vente."
+        ? "Enregistrez d'abord la nouvelle unité de l'article pour lui ajouter des conditionnements de vente."
         : null;
 
   /**
@@ -220,7 +220,7 @@ export function ProductPackagings({
       apply(await updateProductPackaging(productId, item.id, { label: read.label, quantity: read.quantity }), { id: item.id, sent });
       setSaved("Conditionnement enregistré.");
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, "Le conditionnement n’a pas pu être enregistré."));
+      setError(catalogueErrorMessage(failure, "Le conditionnement n'a pas pu être enregistré."));
     } finally {
       setBusy(null);
     }
@@ -252,7 +252,7 @@ export function ProductPackagings({
     if (!outcome.latest) return;
     setPendingUsual(null);
     if (outcome.ok) setSaved(value ? "Conditionnement usuel enregistré." : "Plus aucun conditionnement usuel.");
-    else setError(catalogueErrorMessage(outcome.error, "Le conditionnement usuel n’a pas pu être enregistré."));
+    else setError(catalogueErrorMessage(outcome.error, "Le conditionnement usuel n'a pas pu être enregistré."));
   };
 
   const remove = async (item: ProductPackaging) => {
@@ -262,7 +262,7 @@ export function ProductPackagings({
       apply(await deleteProductPackaging(productId, item.id), { id: item.id });
       setSaved("Conditionnement retiré.");
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, "Le conditionnement n’a pas pu être retiré."));
+      setError(catalogueErrorMessage(failure, "Le conditionnement n'a pas pu être retiré."));
     } finally {
       setBusy(null);
     }
@@ -283,7 +283,7 @@ export function ProductPackagings({
       setAdding(false);
       setSaved("Conditionnement ajouté.");
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, "Le conditionnement n’a pas pu être ajouté."));
+      setError(catalogueErrorMessage(failure, "Le conditionnement n'a pas pu être ajouté."));
     } finally {
       setBusy(null);
     }
@@ -300,7 +300,7 @@ export function ProductPackagings({
   /** A write is on its way: the others wait. */
   const writing = busy !== null || pendingUsual !== null;
   const suggestionsId = `${ids}-suggestions`;
-  const unitInWords = unitLabel ? `en ${unitLabel}` : "dans l’unité de l’article";
+  const unitInWords = unitLabel ? `en ${unitLabel}` : "dans l'unité de l'article";
 
   return (
     <section aria-labelledby={headingId} className="border-t border-border pt-4">
@@ -313,7 +313,7 @@ export function ProductPackagings({
         </InfoPopover>
       </div>
       <p id={hintId} className="mt-1 text-xs text-muted-foreground">
-        Quantité d’unités de l’article, par exemple « Barre » et 6 pour une barre de 6 m.{canEdit ? " Chaque changement est enregistré aussitôt." : ""}
+        Quantité d&apos;unités de l&apos;article, par exemple « Barre » et 6 pour une barre de 6 m.{canEdit ? " Chaque changement est enregistré aussitôt." : ""}
       </p>
       {/* Always rendered once the list is read, so that the notice is announced when it appears. */}
       {canEdit ? (
@@ -328,14 +328,14 @@ export function ProductPackagings({
       ) : null}
       {current === null ? <p className="mt-2 text-sm text-muted-foreground">Chargement…</p> : null}
       {current?.status === "error" ? (
-        <p className="mt-2 text-sm text-danger">Les conditionnements n’ont pas pu être chargés.</p>
+        <p className="mt-2 text-sm text-danger">Les conditionnements n&apos;ont pas pu être chargés.</p>
       ) : null}
       {current?.status === "ready" && items.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">Aucun conditionnement renseigné.</p>
       ) : null}
 
       {current?.status === "ready" && items.length > 0 && !canEdit ? (
-        <ul aria-label="Conditionnements de l’article" className="mt-2 flex flex-wrap gap-2">
+        <ul aria-label="Conditionnements de l'article" className="mt-2 flex flex-wrap gap-2">
           {items.map((item) => (
             <li
               key={item.id}
@@ -353,7 +353,7 @@ export function ProductPackagings({
       ) : null}
 
       {current?.status === "ready" && items.length > 0 && canEdit ? (
-        <ul aria-label="Conditionnements de l’article" className="mt-2 divide-y divide-border rounded-control border border-border">
+        <ul aria-label="Conditionnements de l'article" className="mt-2 divide-y divide-border rounded-control border border-border">
           {items.map((item) => {
             const draft = rowDraft(item);
             const dirty = isDirty(item);
@@ -489,7 +489,7 @@ export function ProductPackagings({
                   type="button"
                   variant="outline"
                   size="sm"
-                  aria-label="Annuler l’ajout du conditionnement"
+                  aria-label="Annuler l'ajout du conditionnement"
                   onClick={() => {
                     setAdding(false);
                     setAddDraft(EMPTY_ADD_DRAFT);

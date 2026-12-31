@@ -53,7 +53,7 @@ describe("the review banner", () => {
     const banner = screen.getByRole("region", { name: "Pages déjà au devis" });
     expect(banner).toHaveTextContent("plan-fictif-R+1.pdf, page 1 : déjà au devis par le métré du 10/11/2026 (plan-fictif-R+1.pdf), 3 lignes");
     expect(within(banner).getByRole("link", { name: "Ouvrir le métré" })).toHaveAttribute("href", `/review/${EARLIER_JOB}?versionId=${EARLIER_VERSION}`);
-    expect(banner).toHaveTextContent("Sans votre choix à l’envoi, une page n’entre qu’une fois au devis.");
+    expect(banner).toHaveTextContent("Sans votre choix à l'envoi, une page n'entre qu'une fois au devis.");
     expect(banner).toHaveTextContent("1 ligne de ce métré sans plan ni page : non comparée.");
     // Nothing to decide here: the banner holds no button.
     expect(within(banner).queryByRole("button")).toBeNull();
@@ -73,7 +73,7 @@ describe("the review banner", () => {
       decisions: [{ file_name: "plan-fictif-R+1.pdf", source_page: 1, decision: "keep_both" as const, reason_code: "other_zone" as const, note: null }] };
     render(<TakeoffPagesAlreadyInEstimateBanner read={{ data: kept, error: null }} items={[item(1)]} applied jobHref={href} />);
     const banner = screen.getByRole("region", { name: "Pages déjà au devis" });
-    expect(banner).toHaveTextContent("Mesures gardées toutes les deux à l’application : Autre zone de la même feuille.");
+    expect(banner).toHaveTextContent("Mesures gardées toutes les deux à l'application : Autre zone de la même feuille.");
     expect(banner).not.toHaveTextContent("deux fois");
   });
 
@@ -146,7 +146,7 @@ describe("the review banner", () => {
       return <TakeoffPagesAlreadyInEstimateBanner read={read} items={[item(1)]} applied={applied} jobHref={href} />;
     }
     const { rerender } = render(<Review applied={false} />);
-    expect(await screen.findByRole("region", { name: "Pages déjà au devis" })).toHaveTextContent("Sans votre choix à l’envoi, une page n’entre qu’une fois au devis.");
+    expect(await screen.findByRole("region", { name: "Pages déjà au devis" })).toHaveTextContent("Sans votre choix à l'envoi, une page n'entre qu'une fois au devis.");
     rerender(<Review applied />);
     await waitFor(() => expect(screen.getByRole("region", { name: "Pages déjà au devis" })).toHaveTextContent("ces pages sont au devis deux fois"));
     expect(fetchTakeoffJobPageContributions).toHaveBeenCalledTimes(2);

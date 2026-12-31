@@ -55,7 +55,7 @@ import { handAnalysisPlansSchema, handAnalysisRequestSchema, handAnalysisResultS
 import {
   manualPosteAllowedSchema,
   manualPosteRemovalPreviewSchema,
-  manualPosteRemovalRequestSchema,
+  manualPosteRemovalRequestSchema, usePosteOnPlanSchema,
   manualPosteRemovalResultSchema,
   manualPosteRequestSchema,
   manualPosteResultSchema,
@@ -434,7 +434,7 @@ const estimateWorkflowContracts: RouteContract[] = [
     summary: "Enregistrer sa consultation fournisseurs",
     description: "Enregistre les choix, demandes et offres sans modifier le devis. La révision est nulle uniquement à la création.",
     tags: ["Estimates"], pathParameters: [versionIdParameter],
-    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions." },
+    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions. Indiquer supportsArticleLinks si le client conserve les liens des besoins manuels vers les articles du catalogue." },
     success: [{ status: "200", description: "Nouvelle révision.",
       schema: { schemaName: "SupplierConsultationSaved", io: "output", schema: z.object({ ok: z.literal(true),
         data: z.object({ revision: z.uuid() }) }) } }],
@@ -768,7 +768,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient), drapeau TAKEOFF_HAND_ANALYSIS_ENABLED allumé pour l’entreprise. En une commande : une analyse « à la main » de la copie courante du plan, scellée par l’empreinte de ses octets calculée par le serveur, avec une réponse à mesurer à la main par poste de la liste courante. Aucun moteur, jeton, coût ni budget. Rejouable par clé d’intention.",
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
-    body: { schema: handAnalysisRequestSchema, description: "Clé d’intention, copie du plan, pages nommées par la confirmation (nul pour le plan entier)." },
+    body: { schema: handAnalysisRequestSchema, description: "Clé d’intention, copie du plan, pages confirmées (nul pour le plan entier) et révision de préparation si connue." },
     success: [{ status: "200", description: "L’analyse ouverte, l’identité du plan, le nombre de postes et si la demande est rejouée.", schema: {
       schemaName: "ApiTakeoffHandAnalysisResponse", schema: z.object({ ok: z.literal(true), data: handAnalysisResultSchema }), io: "output",
     } }],
@@ -795,6 +795,27 @@ const takeoffOperationsContracts: RouteContract[] = [
       schema: z.object({ ok: z.literal(true), data: manualPosteRemovalPreviewSchema }), io: "output",
     } }],
     extraErrors: [{ status: "404", description: "Poste ou affaire introuvable pour ce membre." }],
+  },
+  {
+    id: "reuse-affaire-takeoff-manual-poste",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/manual-postes/{itemId}",
+    summary: "Utiliser un poste existant sur le plan affiché",
+    description: "L’opérateur du métré ouvre la réponse du poste ou rattache un poste manuel sans réponse à l’analyse courante du plan. La liste et les quantités sont conservées. Répéter la demande ouvre la même réponse.",
+    tags: ["Takeoff"],
+    pathParameters: [
+      { name: "projectId", schema: uuidSchema, description: "Affaire cible." },
+      { name: "itemId", schema: uuidSchema, description: "Poste de la liste." },
+    ],
+    body: { schema: usePosteOnPlanSchema, description: "Analyse du plan et révision de la liste affichée." },
+    success: [{ status: "200", description: "Poste et réponse du plan. La réponse existait déjà si replayed vaut vrai.", schema: {
+      schemaName: "ApiTakeoffManualPosteResponse", schema: z.object({ ok: z.literal(true), data: manualPosteResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "404", description: "Analyse introuvable dans l’affaire." },
+      { status: "409", description: "Liste modifiée, lecture indisponible ou plan déjà envoyé." },
+      { status: "422", description: "Poste incompatible ou demande invalide." },
+    ],
   },
   {
     id: "remove-affaire-takeoff-manual-poste",

@@ -75,7 +75,7 @@ test("LOCAL01 no ChatGPT connection never launches or offers Gemini", {
   const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
   await expect(browser.locator('select option[value="gemini"]')).toHaveCount(0);
   // The assistance sits beside the steps; with no plan connected, Mon profil's default (the plan) names what is missing.
-  await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
+  await dialog.getByText("Ouvrir l'assistant", { exact: true }).click();
   await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
   await expect(dialog.getByText(/Connectez ChatGPT dans Mon profil/).first()).toBeVisible();
   await dialog.getByRole("button", /^Réglages IA /).click();
@@ -272,7 +272,7 @@ for (const [testId, failure] of [["LOCAL04", "disconnected"], ["LOCAL06", "expir
     await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
-    await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
+    await dialog.getByText("Ouvrir l'assistant", { exact: true }).click();
     await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
     await dialog.getByRole("button", /^Réglages IA /).click();
     await expect(dialog.getByRole("region", "Assistance au cadrage", { exact: true })).toContainText(/Reconnectez.*ChatGPT/i);
@@ -612,7 +612,7 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
   };
   const beforeAssistance = await readPreparation();
   const instruction = `${probe.inclusions} ${probe.exclusions}`;
-  await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
+  await dialog.getByText("Ouvrir l'assistant", { exact: true }).click();
   await dialog.getByLabel("Consigne pour le métré", { exact: true }).fill(instruction);
   await dialog.getByRole("button", "Analyser la consigne", { exact: true }).click();
   // The answer came through the plan: its source line shows once it is read, proposals or not.

@@ -60,11 +60,11 @@ export function AssistantSendBlockersCard({ reading, showLine }: {
   showLine?: (lineId: string) => boolean;
 }) {
   if (!reading.draft) {
-    return <AssistantCard label="Contrôle d’envoi" title="Contrôle d’envoi"><p className="m-0">{reading.message}</p></AssistantCard>;
+    return <AssistantCard label="Contrôle d'envoi" title="Contrôle d'envoi"><p className="m-0">{reading.message}</p></AssistantCard>;
   }
   const checked = new Date(reading.checkedAt);
   return (
-    <AssistantCard label="Contrôle d’envoi" title="Contrôle d’envoi"
+    <AssistantCard label="Contrôle d'envoi" title="Contrôle d'envoi"
       position={Number.isNaN(checked.getTime()) ? null : <time dateTime={reading.checkedAt}>{time.format(checked)}</time>}>
       {reading.blocking.length === 0 && reading.warnings.length === 0
         ? <p className="m-0"><AssistantCardState kind="validated">{SEND_GATING_CLEAR_MESSAGE}</AssistantCardState></p> : <>

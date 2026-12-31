@@ -60,14 +60,14 @@ describe("« Pages déjà au devis » recommends only what can be confirmed", ()
   it("keeps « (recommandé) » and both choices in the introduction where the page can be replaced", () => {
     const region = show(measuredAgain);
     expect(within(region).getByRole("radio", { name: "Remplacer la mesure précédente (recommandé)" })).toBeChecked();
-    expect(region).toHaveTextContent("Une page n’entre qu’une fois : remplacez leur mesure précédente, ou gardez les deux avec un motif.");
+    expect(region).toHaveTextContent("Une page n'entre qu'une fois : remplacez leur mesure précédente, ou gardez les deux avec un motif.");
   });
 
   it("recommends neither replacing nor keeping the vanished line where nothing on the page can be replaced", () => {
     const region = show(nothingToReplace);
     expect(within(region).getByRole("radio", { name: "Remplacer la mesure précédente" })).toBeInTheDocument();
     expect(within(region).queryByRole("radio", { name: /recommandé/ })).toBeNull();
-    expect(region).toHaveTextContent("Une page n’entre qu’une fois : gardez les deux avec un motif.");
+    expect(region).toHaveTextContent("Une page n'entre qu'une fois : gardez les deux avec un motif.");
     expect(region).not.toHaveTextContent(/remplacez leur mesure/);
     expect(within(region).getByRole("group", { name: "Page plan.pdf, page 1" })).toHaveTextContent(
       "Remplacer ne se confirme pas sur cette page : aucune ligne du nouveau métré ne remplace une de ses lignes, et aucune ne peut en être retirée. Gardez les deux mesures avec un motif.");
@@ -77,9 +77,9 @@ describe("« Pages déjà au devis » recommends only what can be confirmed", ()
   it("replaces the page of a DPGF line not fed again, and says on the line that it falls, why, and where the page's measure went", () => {
     const region = show(falling);
     expect(within(region).getByRole("radio", { name: "Remplacer la mesure précédente (recommandé)" })).toBeChecked();
-    expect(region).toHaveTextContent("Une page n’entre qu’une fois : remplacez leur mesure précédente.");
+    expect(region).toHaveTextContent("Une page n'entre qu'une fois : remplacez leur mesure précédente.");
     expect(region).not.toHaveTextContent(/ne se confirme ici/);
-    expect(region).toHaveTextContent(`${DPGF} : Baisse : 40 → 30 (−10). plan.pdf, page 1 n’alimente plus cette ligne DPGF ; `
+    expect(region).toHaveTextContent(`${DPGF} : Baisse : 40 → 30 (−10). plan.pdf, page 1 n'alimente plus cette ligne DPGF ; `
       + "sa nouvelle mesure est entrée hors DPGF : « EF cuivre DN 22 » (5 ml).");
   });
 });

@@ -186,7 +186,7 @@ describe("Workspace with rails, from 64rem", () => {
     expect(slot("rail-end")).toHaveAttribute("hidden");
     expect(slot("end")).toHaveAttribute("hidden");
     expect(slot("rail-start")).not.toHaveAttribute("hidden");
-    const back = within(rail("Outils du plan")).getByRole("button", { name: "Afficher l’interface" });
+    const back = within(rail("Outils du plan")).getByRole("button", { name: "Afficher l'interface" });
     expect(back).toHaveFocus();
     await user.click(back);
     expect(slot("rail-end")).not.toHaveAttribute("hidden");

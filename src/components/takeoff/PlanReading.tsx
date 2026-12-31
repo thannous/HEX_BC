@@ -38,6 +38,7 @@ export function ControlStatus({ row }: { row: PlanRow }) {
   if (!row.checked) return <span className="text-muted-foreground">Ignoré</span>;
   if (row.issue) return <span className="text-warning"><CircleAlert />{row.issue.label}</span>;
   return row.verified ? <span className="text-success"><CircleCheck />Vérifié</span>
+    : row.typeValidated ? <span className="text-muted-foreground"><CircleCheck />Type validé</span>
     : <span className="text-muted-foreground"><CircleDashed />Non revu</span>;
 }
 
@@ -49,7 +50,7 @@ export function RevisionControl({ row, props }: { row: PlanRow; props: SourcesPr
       <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
       <span>Indice {suggested} {source.plan_identity?.revision ? "du cartouche" : "du nom de fichier"} à vérifier sur le plan</span>
       <Button type="button" size="xs" variant="outline" disabled={row.disabled}
-        onClick={() => change({ revision: suggested })}>Confirmer l’indice {suggested}</Button>
+        onClick={() => change({ revision: suggested })}>Confirmer l&apos;indice {suggested}</Button>
     </div>}
     {conflict && <fieldset disabled={props.locked} className="min-w-0 space-y-2">
       <RevisionReadingChoice source={source} onChange={change} />
@@ -66,6 +67,7 @@ export function PlanChecks({ row, page, props, count, onDirty }: {
   const views = planViews(plan);
   return <>
     {row.checked && row.editable && <PlanTypeChoice onDirty={onDirty} key={viewKey(plan, page)} plan={plan} page={page} disabled={row.disabled}
+      dossierValidated={row.dossierValidated} extent={count ?? row.extent}
       hasMeasurement={Boolean(draft.scope.plan_areas?.some(a => a.document_id === id && a.page === page)
         || plan.view_scales?.sheets.some(s => s.page === page) || props.replacesCalibration(id, page))}
       hint={props.hints.get(viewKey(plan, page))} onAccept={entry => {
@@ -79,7 +81,7 @@ export function PlanChecks({ row, page, props, count, onDirty }: {
     {row.checked && <p className="font-medium">{describePlanRole(plan, draft.scope)}</p>}
     {roles.roles.map(text => <p key={text}>{text}</p>)}
     {views.map(({ kind, label, combined }) => <p key={kind} className="text-muted-foreground">
-      <strong>{label} · </strong>{plan.plan_scope === "reference" ? drawingMethod.reference : combined ? complementaryViewsHelp : drawingMethod[kind]}
+      <strong>{label} - </strong>{plan.plan_scope === "reference" ? drawingMethod.reference : combined ? complementaryViewsHelp : drawingMethod[kind]}
     </p>)}
   </>;
 }

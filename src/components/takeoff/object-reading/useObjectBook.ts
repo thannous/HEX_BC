@@ -94,7 +94,7 @@ export function useObjectBook(projectId: string, told: { saved: () => void; fail
   /** Once every change is saved, the usual kinds as they are shown included: the revision that has them all. */
   const settle = useCallback(async () => {
     const now = present();
-    if (!now) throw new Error("Le carnet n’est pas encore ouvert.");
+    if (!now) throw new Error("Le carnet n'est pas encore ouvert.");
     if (now.latest.revision === 0) unsaved.set(projectId, now);
     await send();
     return present()!.latest.revision;

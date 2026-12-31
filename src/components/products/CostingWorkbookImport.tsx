@@ -1,5 +1,7 @@
 "use client";
 
+import { uiString } from "@/components/i18n/ui-copy";
+
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 
 import Link from "next/link";
@@ -116,13 +118,13 @@ const FILE_HINT_ID = "costing-workbook-file-hint";
 const SHEET_SELECT_ID = "costing-workbook-sheet";
 const CORRECTIONS_INPUT_ID = "costing-workbook-corrections-file";
 
-const NETWORK_FAILURE = "Le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.";
+const NETWORK_FAILURE = "Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez.";
 /** After a confirmation whose answer never came or cannot be read: the write may have happened all the same. */
-const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout : « Actualiser l’aperçu » compare à nouveau le classeur au catalogue.";
+const MAYBE_RECORDED = "L'import a peut-être été enregistré malgré tout : « Actualiser l'aperçu » compare à nouveau le classeur au catalogue.";
 /** The hour the recent imports show for an import, to name one started here. */
 const IMPORT_HOUR = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
-const UNREADABLE_FILE = "Ce fichier n’a pas pu être lu comme un classeur Excel.";
-const UNREADABLE_PREVIEW = "L’aperçu n’a pas pu être calculé. Réessayez avec « Actualiser l’aperçu ».";
+const UNREADABLE_FILE = "Ce fichier n'a pas pu être lu comme un classeur Excel.";
+const UNREADABLE_PREVIEW = "L'aperçu n'a pas pu être calculé. Réessayez avec « Actualiser l'aperçu ».";
 const NO_ROWS: ReadonlySet<number> = new Set();
 
 /** What holds the whole screen; a preview being computed does not (lot 5): the office goes on correcting. */
@@ -158,7 +160,7 @@ const PHASE_LABELS: Record<Exclude<Phase, "idle" | "choosing-columns">, string> 
 
 /** The first preview of a sheet, with nothing on screen yet; then the quiet line while a newer one is computed. */
 const FIRST_PREVIEW = "Comparaison avec le catalogue…";
-const UPDATING_PREVIEW = "Mise à jour de l’aperçu…";
+const UPDATING_PREVIEW = "Mise à jour de l'aperçu…";
 const UPDATING_ID = "costing-workbook-updating";
 
 type PreviewAnswer = { mode: Mode; outcome: Outcome; formatRefusal: string | null };
@@ -397,7 +399,7 @@ export function CostingWorkbookImport({
     try {
       await onImported();
     } catch {
-      if (aliveRef.current) setError("Les brouillons sont créés, mais la liste n’a pas pu être actualisée.");
+      if (aliveRef.current) setError("Les brouillons sont créés, mais la liste n'a pas pu être actualisée.");
     }
   }
 
@@ -596,7 +598,7 @@ export function CostingWorkbookImport({
       return;
     }
     if (file.size > COSTING_WORKBOOK_MAX_FILE_BYTES) {
-      setError("Ce fichier dépasse 20 Mo : l’import n’en lit pas de plus lourd.");
+      setError("Ce fichier dépasse 20 Mo : l'import n'en lit pas de plus lourd.");
       return;
     }
     await loadWorkbook(file);
@@ -613,7 +615,7 @@ export function CostingWorkbookImport({
       if (!isCurrentRevision(expected)) return;
       // A corrections file exported from here has its own button: read as a workbook, it would replace the preview.
       if (isWorkbookCorrectionsSheet(next.rows)) {
-        throw new CostingWorkbookFileError("Ce fichier est un fichier de corrections, pas un classeur d’articles.");
+        throw new CostingWorkbookFileError("Ce fichier est un fichier de corrections, pas un classeur d'articles.");
       }
       // Corrections and exclusions are addressed by the rows of one sheet: another sheet of the file starts without
       // them, after a question. Another file may take the corrections over where they still match.
@@ -642,7 +644,7 @@ export function CostingWorkbookImport({
     receivedTicket.current = ticket;
     const file = takeWorkbookFile(ticket, profile);
     if (!file) {
-      setError("Le fichier n’est plus disponible dans cet onglet. Sélectionnez-le à nouveau.");
+      setError("Le fichier n'est plus disponible dans cet onglet. Sélectionnez-le à nouveau.");
       return;
     }
     // Use the ordinary replacement path so a pending journal of corrections is never silently discarded.
@@ -776,7 +778,7 @@ export function CostingWorkbookImport({
     } catch (readError) {
       if (!isCurrentRevision(expected)) return;
       setPhase("idle");
-      setError(readError instanceof WorkbookCorrectionsFileError ? readError.message : "Ce fichier de corrections n’a pas pu être lu.");
+      setError(readError instanceof WorkbookCorrectionsFileError ? readError.message : "Ce fichier de corrections n'a pas pu être lu.");
     }
   }
 
@@ -800,7 +802,7 @@ export function CostingWorkbookImport({
     setSkippedCorrections([]);
     // A write can change the catalogue that the other mode's preview was based on.
     setPreviews({ [mode]: preview });
-    const startedImport = `l’import « ${fileName ?? "sans nom"} » lancé à ${IMPORT_HOUR.format(new Date())}`;
+    const startedImport = `l'import « ${fileName ?? "sans nom"} » lancé à ${IMPORT_HOUR.format(new Date())}`;
     const outcome = await send(mode, rows, true, {
       selectedRows,
       expectedTenantId,
@@ -813,8 +815,8 @@ export function CostingWorkbookImport({
     if (selectedRows && outcome.ok && "new_articles" in outcome.report) {
       const report = outcome.report;
       validation = report.confirmed && report.import_batch_id && report.new_articles === selectedRows.length
-        ? await validateImport(report.import_batch_id, report.new_articles, "Vérifiez l’état du lot dans les imports récents.")
-        : { text: "L’import ne correspond plus à la sélection. Vérifiez le lot dans les imports récents.", failed: true };
+        ? await validateImport(report.import_batch_id, report.new_articles, "Vérifiez l'état du lot dans les imports récents.")
+        : { text: "L'import ne correspond plus à la sélection. Vérifiez le lot dans les imports récents.", failed: true };
     } else if (selectedRows && !outcome.ok && !outcome.aborted && outcome.retry) {
       // The office asked for validated articles. The drafts an import created before it stopped are validated
       // now: the retry creates and validates the others only. Drafts left as they are belong to a named import.
@@ -893,7 +895,7 @@ export function CostingWorkbookImport({
 
   // One box for all there is to say, in the tone of its most serious line; an error keeps its own.
   const messages: Array<{ text: string; tone: "warning" | "success" | "info" }> = [];
-  if (unreadColumns?.expected) messages.push({ text: unreadColumns.message, tone: "warning" });
+  if (unreadColumns?.expected) messages.push({ text: uiString(unreadColumns.message), tone: "warning" });
   for (const { text, failed } of unfinishedValidations) messages.push({ text, tone: failed ? "warning" : "success" });
   if (articleResult && validationFeedback) {
     messages.push({ text: validationFeedback.text, tone: validationFeedback.failed ? "warning" : "success" });
@@ -949,7 +951,7 @@ export function CostingWorkbookImport({
         {/* Pinned from a laptop's width: the tabs, the file read, the main action and one line of status. */}
         <div className="space-y-2 bg-background pb-2 lg:sticky lg:top-(--shell-top-offset) lg:z-10 lg:pt-2">
           <div className="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-2 border-b border-border-subtle">
-            <TabsList aria-label="Type d’import" variant="line">
+            <TabsList aria-label="Type d'import" variant="line">
               <TabsTrigger value="articles" disabled={locked && supplierMode} aria-describedby={waitingFor}>
                 Articles en brouillon
               </TabsTrigger>
@@ -995,7 +997,7 @@ export function CostingWorkbookImport({
           {fileName && baseRows ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <p className="min-w-0 text-xs text-muted-foreground wrap-anywhere">
-                {`${fileName} · ${formatCount(baseRows.length)} ${plural(baseRows.length, "ligne lue", "lignes lues")} dans l’onglet « ${sheetName} »`}
+                {`${fileName} - ${formatCount(baseRows.length)} ${plural(baseRows.length, "ligne lue", "lignes lues")} dans l'onglet « ${sheetName} »`}
               </p>
               {sheet && sheet.names.length > 1 ? (
                 <div className="flex items-center gap-2">
@@ -1053,11 +1055,11 @@ export function CostingWorkbookImport({
                 leftIcon={<RefreshCwIcon aria-hidden="true" />}
                 onClick={refresh}
               >
-                Actualiser l’aperçu
+                Actualiser l&apos;aperçu
               </Button>
               <PageActionsMenu label="Autres actions sur le classeur" showText size="sm">
                 <DropdownMenuItem className="min-h-10" disabled={locked || editorDirty} aria-describedby={fileWait.describedBy}
-                  title="Lire un fichier de corrections exporté d’ici, puis rempli" onSelect={() => correctionsInputRef.current?.click()}>
+                  title="Lire un fichier de corrections exporté d'ici, puis rempli" onSelect={() => correctionsInputRef.current?.click()}>
                   <FileUpIcon aria-hidden="true" />
                   Lire un fichier de corrections
                 </DropdownMenuItem>
@@ -1065,13 +1067,13 @@ export function CostingWorkbookImport({
                 {dock && inspection?.missingRequired.length === 0 ? (
                   <DropdownMenuItem className="min-h-10" disabled={locked} aria-describedby={fileWait.describedBy} onSelect={() => dock.openWorkbook()}>
                     <SparklesIcon aria-hidden="true" />
-                    Écarter des lignes avec l’IA
+                    Écarter des lignes avec l&apos;IA
                   </DropdownMenuItem>
                 ) : null}
               </PageActionsMenu>
               {fileWait.note}
               {unreadColumns && !unreadColumns.expected ? (
-                <p className="text-xs text-muted-foreground">{unreadColumns.message}</p>
+                <p className="text-xs text-muted-foreground">{uiString(unreadColumns.message)}</p>
               ) : null}
             </div>
           ) : null}
@@ -1098,7 +1100,7 @@ export function CostingWorkbookImport({
           ) : null}
 
           <div aria-live="polite" className="space-y-4 empty:hidden">
-            {error ? <Alert variant="danger">{error}</Alert> : null}
+            {error ? <Alert variant="danger">{uiString(error)}</Alert> : null}
             {messages.length > 0 ? (
               <Alert variant={messageTone}>
                 <div className="space-y-1">{messages.map(({ text }) => <p key={text}>{text}</p>)}</div>
@@ -1193,7 +1195,7 @@ export function CostingWorkbookImport({
       </Tabs>
       </>
       ) : (
-        <Alert variant="warning">Seuls les administrateurs et les ingénieurs peuvent importer un classeur d’articles.</Alert>
+        <Alert variant="warning">Seuls les administrateurs et les ingénieurs peuvent importer un classeur d&apos;articles.</Alert>
       )}
       {canImport && sourceFile ? (
         <>
@@ -1227,10 +1229,10 @@ export function CostingWorkbookImport({
         }
       }}>
         <AlertDialogContent>
-          <AlertDialogTitle>{replacement?.sheetChange ? "Changer d’onglet ?" : "Changer de classeur ?"}</AlertDialogTitle>
+          <AlertDialogTitle>{replacement?.sheetChange ? "Changer d'onglet ?" : "Changer de classeur ?"}</AlertDialogTitle>
           <AlertDialogDescription>
             {replacement?.replay
-              ? "Reprendre les corrections dont l’article, la colonne et la valeur d’origine se retrouvent dans le nouveau classeur ?"
+              ? "Reprendre les corrections dont l'article, la colonne et la valeur d'origine se retrouvent dans le nouveau classeur ?"
               : replacement?.sheetChange
                 ? "Corrections et exclusions de lignes de cet onglet seront effacées, comme les familles choisies et les références écartées."
                 : "Lignes écartées ou réintégrées, familles choisies et références écartées seront perdues."}
@@ -1246,7 +1248,7 @@ export function CostingWorkbookImport({
               </>
             ) : (
               <Button onClick={() => { if (replacement) configureWorkbook(replacement, false); }}>
-                {replacement?.sheetChange ? "Changer d’onglet" : "Changer de classeur"}
+                {replacement?.sheetChange ? "Changer d'onglet" : "Changer de classeur"}
               </Button>
             )}
           </AlertDialogFooter>

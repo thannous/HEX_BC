@@ -48,7 +48,7 @@ describe("Repère temporaire sur la feuille", () => {
         expect(offered.preview({ ...mark, kind })).toBe(true);
         expect(offered.current()?.kind).toBe(kind);
       });
-      const svg = screen.getByRole("img", { name: "Repère temporaire · Sanitaires" });
+      const svg = screen.getByRole("img", { name: "Repère temporaire - Sanitaires" });
       expect(svg.querySelector(tag)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: save })).toBeNull();
       fireEvent.keyDown(document, { key: "Escape" });
@@ -216,7 +216,7 @@ describe("Confirmation d’une forme dans le détail", () => {
 
   it("laisse seulement l’aperçu en lecture seule", async () => {
     const { client } = await mountDetail(false);
-    expect(screen.getByRole("img", { name: "Repère temporaire · Sanitaires" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Repère temporaire - Sanitaires" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: save })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Effacer" }));
     expect(client.edit).not.toHaveBeenCalled();

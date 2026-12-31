@@ -25,20 +25,20 @@ export function AffaireSubmissionSummary({ projectId, deadline, documents, onOpe
   const schedules = sources?.filter((item) => item.detectedCategory === "dpgf" || item.detectedCategory === "bpu_dqe");
   const regulation = sources?.find(isConsultationRule);
   const items: DefinitionItem[] = [
-    { term: "Date de remise · heure de Paris", value: deadline ? formatSubmissionDeadline(deadline) : "À renseigner" },
+    { term: "Date de remise - heure de Paris", value: deadline ? formatSubmissionDeadline(deadline) : "À renseigner" },
     { term: "Livrables à confirmer dans le règlement", mono: false, value: <span className="break-words">
       {schedules?.length
-        ? `Bordereaux reçus · ${schedules.map((item) => item.fileName).slice(0, 2).join(", ")}${schedules.length > 2 ? ` (+${schedules.length - 2})` : ""}`
+        ? `Bordereaux reçus - ${schedules.map((item) => item.fileName).slice(0, 2).join(", ")}${schedules.length > 2 ? ` (+${schedules.length - 2})` : ""}`
         : "À vérifier"}
-      {regulation ? <span className="block text-muted-foreground">{savedCategory(regulation) === "reglement" ? "Règlement" : "Règlement possible"} · {regulation.fileName}</span> : null}
+      {regulation ? <span className="block text-muted-foreground">{savedCategory(regulation) === "reglement" ? "Règlement" : "Règlement possible"} - {regulation.fileName}</span> : null}
     </span> },
     ...(pendingChecks?.length ? [{ term: "Avant envoi", mono: false, value: <ul>
       {pendingChecks.map((flag) => <li key={flag.key}>{describeSubmissionCheck(flag)}</li>)}
     </ul> }] : []),
-    ...(member ? [{ term: "Chargé d’affaires", mono: false, value: <AffaireAssignment projectId={projectId} asValue /> }] : []),
+    ...(member ? [{ term: "Chargé d'affaires", mono: false, value: <AffaireAssignment projectId={projectId} asValue /> }] : []),
   ];
   return (
-    <RegisterCard title="Préparation de l’offre client" className="mb-4"
+    <RegisterCard title="Préparation de l'offre client" className="mb-4"
       actions={<Button size="sm" variant="outline" onClick={onOpenDossier}>Vérifier le dossier</Button>}>
       <DefinitionList items={items} />
     </RegisterCard>

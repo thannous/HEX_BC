@@ -22,6 +22,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
+import { ProfileExport } from "./ProfileExport";
 
 // Below the first screen and read when it mounts: its editor stays out of the profile's first JavaScript.
 const ClientMailTemplateSettings = dynamic(
@@ -125,15 +126,15 @@ export default function ProfilePageClient({ takeoffEnabled = false, claudeKey = 
         .maybeSingle();
 
       if (updateError) {
-        setError(userErrorMessage(updateError, "Le profil n’a pas pu être enregistré. Réessayez."));
+        setError(userErrorMessage(updateError, "Le profil n'a pas pu être enregistré. Réessayez."));
         return;
       }
       if (data?.id !== profile.id) {
-        setError("Le profil n’a pas été modifié. Rechargez la page avant de réessayer.");
+        setError("Le profil n'a pas été modifié. Rechargez la page avant de réessayer.");
         return;
       }
     } catch {
-      setError("Impossible de confirmer l’enregistrement. Rechargez la page pour vérifier votre profil.");
+      setError("Impossible de confirmer l'enregistrement. Rechargez la page pour vérifier votre profil.");
       return;
     } finally {
       setIsSaving(false);
@@ -198,6 +199,15 @@ export default function ProfilePageClient({ takeoffEnabled = false, claudeKey = 
         }
       />
 
+      {contextProfile?.tenant_id && contextProfile.tenant_role ? (
+        <ProfileExport
+          key={`${contextProfile.id}:${contextProfile.tenant_id}:${contextProfile.tenant_role}:${takeoffEnabled}`}
+          userId={contextProfile.id}
+          tenantId={contextProfile.tenant_id}
+          role={contextProfile.tenant_role}
+          takeoffEnabled={takeoffEnabled}
+        />
+      ) : null}
       <div className="@container">
       <div className="grid items-start gap-4 @3xl:grid-cols-2">
         <div className="grid min-w-0 gap-4">
@@ -213,7 +223,7 @@ export default function ProfilePageClient({ takeoffEnabled = false, claudeKey = 
                   les devis et les bons de commande que vous émettez.
                 </p>
                 <p>
-                  L’e-mail de connexion et votre rôle sont gérés par votre
+                  L&apos;e-mail de connexion et votre rôle sont gérés par votre
                   organisation.
                 </p>
               </InfoPopover>
@@ -226,7 +236,7 @@ export default function ProfilePageClient({ takeoffEnabled = false, claudeKey = 
                     E-mail de connexion
                   </dt>
                   <dd className="mt-1 break-all text-sm font-medium text-foreground">
-                    {authEmail || "—"}
+                    {authEmail || "-"}
                   </dd>
                 </div>
                 <div className="min-w-0">
@@ -237,7 +247,7 @@ export default function ProfilePageClient({ takeoffEnabled = false, claudeKey = 
                         {ROLE_LABELS[profile.role]}
                       </Badge>
                     ) : (
-                      "—"
+                      "-"
                     )}
                   </dd>
                 </div>
@@ -268,7 +278,7 @@ export default function ProfilePageClient({ takeoffEnabled = false, claudeKey = 
                     id="profile-job"
                     name="job-title"
                     autoComplete="organization-title"
-                    placeholder="Chargé d’affaires"
+                    placeholder="Chargé d'affaires"
                     value={jobTitle}
                     onChange={(e) => setJobTitle(e.target.value)}
                   />
@@ -355,7 +365,7 @@ export default function ProfilePageClient({ takeoffEnabled = false, claudeKey = 
               {canManageMemberships && (
                 <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-4">
                   <span className="text-sm font-medium">Logo et coordonnées</span>
-                  <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/dashboard/orders/templates?identite=1#identite" aria-label="Modifier l’identité et le logo">
+                  <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/dashboard/orders/templates?identite=1#identite" aria-label="Modifier l'identité et le logo">
                     Modifier
                   </Link>
                 </li>

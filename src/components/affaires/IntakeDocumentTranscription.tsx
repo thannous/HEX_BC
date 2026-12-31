@@ -102,8 +102,8 @@ export function IntakeDocumentTranscription({
       <div className="document-transcription-body">
         <p className="document-transcription-note">
           {linkedToDrive && "Cette transcription peut correspondre à une révision antérieure de Drive. "}
-          Texte lu par l’IA à l’arrivée de la pièce. Vérifiez toute quantité ou tout prix sur le document avant de
-          l’utiliser.
+          Texte lu par l&apos;IA à l&apos;arrivée de la pièce. Vérifiez toute quantité ou tout prix sur le document avant de
+          l&apos;utiliser.
           {illegible > 0 && ` ${plural(illegible, "passage")} non lu${illegible > 1 ? "s" : ""} avec certitude.`}
         </p>
         {(unread > 0 || failure) && (

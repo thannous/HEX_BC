@@ -160,9 +160,9 @@ export function ManualLinkModal({
                           ) : null}
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {formatNumber(candidate.quantity)} {candidate.unit} ·{" "}
+                          {formatNumber(candidate.quantity)} {candidate.unit} -{" "}
                           {candidate.source_file_name ?? "Source inconnue"}
-                          {candidate.source_page ? ` · p. ${candidate.source_page}` : ""}
+                          {candidate.source_page ? ` - p. ${candidate.source_page}` : ""}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           {formatProofConfidence(candidate.confidence_score)}
@@ -226,7 +226,7 @@ export function ManualLinkModal({
               disabled={!row || hypothesisText.trim().length === 0}
               onClick={() => void onSaveHypothesis(hypothesisText.trim())}
             >
-              Enregistrer l’hypothèse
+              Enregistrer l&apos;hypothèse
             </Button>
           )}
         </DialogFooter>

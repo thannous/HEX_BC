@@ -35,7 +35,7 @@ export function PipePricingDraft({
       className="mt-4 grid gap-2 border-t pt-2"
     >
       <strong>Brouillon de chiffrage</strong>
-      <label htmlFor={id}>Longueur d’une barre fournisseur (m)</label>
+      <label htmlFor={id}>Longueur d&apos;une barre fournisseur (m)</label>
       <Input
         id={id}
         inputMode="decimal"
@@ -44,7 +44,7 @@ export function PipePricingDraft({
       />
       {length && !valid && (
         <p role="status">
-          Vérifiez la longueur d’une barre en mètres (1 000 m maximum).
+          Vérifiez la longueur d&apos;une barre en mètres (1 000 m maximum).
         </p>
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
@@ -52,14 +52,14 @@ export function PipePricingDraft({
         <dd>
           {supplied === null
             ? "Conditionnement à renseigner"
-            : `${bars} ${bars === 1 ? "barre" : "barres"} · ${formatHandFigure(supplied)} m à acheter`}
+            : `${bars} ${bars === 1 ? "barre" : "barres"} - ${formatHandFigure(supplied)} m à acheter`}
         </dd>
         <dt>Pose en plan</dt>
         <dd>{formatHandFigure(metres)} m</dd>
         <dt>Calorifuge</dt>
         <dd>
           {reading.calorifuge_indique
-            ? `${formatHandFigure(metres)} m · épaisseur à vérifier au CCTP`
+            ? `${formatHandFigure(metres)} m - épaisseur à vérifier au CCTP`
             : "Prescription à vérifier au CCTP"}
         </dd>
         {supplied !== null && (

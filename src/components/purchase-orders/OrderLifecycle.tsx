@@ -46,7 +46,7 @@ const PROOF_NAME = "Confirmation de commande";
 /** What the devis bucket keeps (003_create_devis_storage.sql): PDF and three image types, 10 MB at most. */
 const PROOF_TYPES = "application/pdf,image/png,image/jpeg,image/webp";
 const PROOF_REFUSED =
-  "La confirmation du fournisseur n’a pas pu être jointe : envoyez un PDF ou une image PNG, JPEG ou WebP de 10 Mo au plus.";
+  "La confirmation du fournisseur n'a pas pu être jointe : envoyez un PDF ou une image PNG, JPEG ou WebP de 10 Mo au plus.";
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 type UploadedProof = { file: File; id: string };
@@ -121,13 +121,13 @@ export function OrderLifecycle(props: OrderLifecycleProps) {
             `Commandée le ${formatOrderDay(orderDate)}`,
             confirmation.supplierReference ? `référence du fournisseur ${confirmation.supplierReference}` : null,
             `preuve : ${confirmation.documentName}`,
-          ].filter(Boolean).join(" · ")}
+          ].filter(Boolean).join(" - ")}
         </p>
       ) : null}
       {reception && status === "received" ? (
         <p className="text-sm text-muted-foreground">
           {[`Reçue le ${formatOrderDay(reception.receivedOn)}`, reception.note ? `reste à venir : ${reception.note}` : null]
-            .filter(Boolean).join(" · ")}
+            .filter(Boolean).join(" - ")}
         </p>
       ) : null}
       {confirming ? (
@@ -215,7 +215,7 @@ function ConfirmationDialog({
     }
     const tooLarge = priced.find((entry) => entry.tooLarge);
     if (tooLarge) {
-      setError(`Ligne ${tooLarge.line.position} : le montant dépasse la capacité d’une commande.`);
+      setError(`Ligne ${tooLarge.line.position} : le montant dépasse la capacité d'une commande.`);
       return;
     }
     if (!newFile && !documentId) {
@@ -239,11 +239,11 @@ function ConfirmationDialog({
           lines: priced.filter((entry) => !entry.line.checkoutCharge).map((entry) => ({ id: entry.line.id, unit_price_ht_cents: entry.cents, price_per: entry.pricePer })),
         }),
       });
-      if (!response.ok) throw new Error(await refusalMessage(response, "La commande n’a pas pu être confirmée. Réessayez."));
+      if (!response.ok) throw new Error(await refusalMessage(response, "La commande n'a pas pu être confirmée. Réessayez."));
       onClose();
       router.refresh();
     } catch (caught) {
-      setError(userErrorMessage(caught, "La commande n’a pas pu être confirmée. Réessayez."));
+      setError(userErrorMessage(caught, "La commande n'a pas pu être confirmée. Réessayez."));
     } finally {
       setSaving(false);
     }
@@ -284,7 +284,7 @@ function ConfirmationDialog({
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${fileId}-file`}>Ajouter la confirmation du fournisseur</Label>
-            <FilePicker id={`${fileId}-file`} accept={PROOF_TYPES} hint="PDF, PNG, JPEG ou WebP · 10 Mo max."
+            <FilePicker id={`${fileId}-file`} accept={PROOF_TYPES} hint="PDF, PNG, JPEG ou WebP - 10 Mo max."
               file={newFile} onFile={setNewFile} />
           </div>
         </div>
@@ -315,7 +315,7 @@ function ConfirmationDialog({
                 <td data-figure>{line.quantity.toLocaleString("fr-FR")} {displayUnit(line.unit)}</td>
                 <td className="py-1">
                   {line.checkoutCharge ? (
-                    <span className="text-sm">{formatEUR(line.unitPriceHtCents)} · Panier en ligne</span>
+                    <span className="text-sm">{formatEUR(line.unitPriceHtCents)} - Panier en ligne</span>
                   ) : <Input aria-label={`Prix réel HT, ligne ${line.position}`} inputMode="decimal" size="sm"
                     aria-invalid={parseEuroToCents(drafts[line.id].price) === null || undefined}
                     value={drafts[line.id].price}
@@ -335,7 +335,7 @@ function ConfirmationDialog({
                   </NativeSelect>
                 </td>
                 <td data-figure data-testid={`confirmation-line-total-${line.id}`}>
-                  {lineTotal === null ? "—" : formatEUR(lineTotal)}
+                  {lineTotal === null ? "-" : formatEUR(lineTotal)}
                 </td>
               </tr>
             ))}
@@ -350,7 +350,7 @@ function ConfirmationDialog({
         </RegisterTableScroll>
         <dl className="flex justify-end gap-4 text-sm">
           <dt className="text-muted-foreground">Total HT au prix réel</dt>
-          <dd className="font-semibold">{totalHt === null ? "—" : formatEUR(totalHt)}</dd>
+          <dd className="font-semibold">{totalHt === null ? "-" : formatEUR(totalHt)}</dd>
         </dl>
         {error ? <Alert variant="danger">{error}</Alert> : null}
         <DialogFooter>
@@ -381,11 +381,11 @@ function ReceptionDialog({ orderId, reference, editRevision, orderDate, today, o
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ expected_revision: editRevision, received_on: receivedOn, note: note.trim() || null }),
       });
-      if (!response.ok) throw new Error(await refusalMessage(response, "La réception n’a pas pu être enregistrée. Réessayez."));
+      if (!response.ok) throw new Error(await refusalMessage(response, "La réception n'a pas pu être enregistrée. Réessayez."));
       onClose();
       router.refresh();
     } catch (caught) {
-      setError(userErrorMessage(caught, "La réception n’a pas pu être enregistrée. Réessayez."));
+      setError(userErrorMessage(caught, "La réception n'a pas pu être enregistrée. Réessayez."));
     } finally {
       setSaving(false);
     }

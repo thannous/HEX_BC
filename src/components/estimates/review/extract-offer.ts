@@ -67,7 +67,7 @@ export async function extractOffer(file: File, signal: AbortSignal): Promise<Ext
         const amount = (c: number) => get(c)?.t === "n" ? Math.round(get(c).v * 100) : undefined;
         if (typeof get(1)?.v !== "string" || (get(2)?.t !== "n" && get(4)?.t !== "n" && get(5)?.t !== "n")) continue;
         rows.push({ number: String(get(0)?.v ?? "").trim(), label: get(1).v, quantity: get(2)?.t === "n" ? get(2).v : undefined,
-          pu: amount(4), gross: amount(5), position: sheet + " · ligne " + (r+1) });
+          pu: amount(4), gross: amount(5), position: sheet + " - ligne " + (r+1) });
       }
       keep([...lines].sort(([a],[b]) => a-b).map(([,row]) => row.join(" ").trim()).join("\n"));
       if (!remaining) break;

@@ -439,7 +439,7 @@ armyTest("GO06 two real local fallback generations discard the previous pending 
       }
       await ui.screen.getByLabel("Texte source", { exact: true }).fill(sourceText);
       await ui.screen.getByLabel("Lot cible (optionnel)", { exact: true }).selectOption({ value: index === 0 ? g.sectionA : g.sectionB });
-      await expect(ui.screen.getByLabel("Source d’IA", { exact: true })).toBeVisible();
+      await expect(ui.screen.getByLabel("Source d'IA", { exact: true })).toBeVisible();
       await expect(ui.screen.getByTestId("generated-ouvrage-generate-button")).toBeDisabled();
       const response = await clickActionReply(ui, probe, "generateOuvragesFromText",
         () => ui.screen.getByRole("button", "Générer sans IA", { exact: true }).click());

@@ -53,14 +53,14 @@ type Props = {
   notice: (text: string) => void;
 };
 const unknownScale = (size: Size): Reading => ({ ...size, denominator: null, scale_source: null, seal: null });
-const label = (l: Level, p: Plan) => [l.level, p.zone, p.document_name, "p. " + p.page].filter(Boolean).join(" · ");
+const label = (l: Level, p: Plan) => [l.level, p.zone, p.document_name, "p. " + p.page].filter(Boolean).join(" - ");
 const stateLabel = (c?: Calage) =>
   !c
     ? "Non calé"
     : c.role === "reference"
       ? "Référence"
       : c.status === "presumed"
-        ? "Calage présumé — à valider"
+        ? "Calage présumé - à valider"
         : "Calé";
 export { stateLabel };
 export function RepereWorkspace({
@@ -183,7 +183,7 @@ export function RepereWorkspace({
     const answer = proposalResult.parse(result.data);
     if (answer.status === "presumed") {
       await reload();
-      notice("Calage présumé — à valider.");
+      notice("Calage présumé - à valider.");
     } else {
       notice(answer.reason);
       await beginManual(answer.readings);
@@ -223,21 +223,21 @@ export function RepereWorkspace({
   return (
     <div className="min-w-0 space-y-4">
       <h2 className="text-lg font-semibold">
-        {level.level} · {stateLabel(current)}
+        {level.level} - {stateLabel(current)}
       </h2>
       {ref && !ref.linked && (
         <p>
-          Référence historique · page {ref.page}.{" "}
+          Référence historique - page {ref.page}.{" "}
           {supports.length
-            ? "Choisissez une feuille d’appui validée."
+            ? "Choisissez une feuille d'appui validée."
             : "Si aucun appui ne subsiste, recommencez le calage du bâtiment."}
         </p>
       )}
-      {current?.review && <p>Calage à revoir · la feuille d’appui a changé.</p>}
+      {current?.review && <p>Calage à revoir - la feuille d&apos;appui a changé.</p>}
       {current?.method === "registration" && (
         <p>
-          Calé par translation · {current.evidence.lines} traits du bâti concordants · {current.evidence.texts} textes
-          communs · écart {((current.evidence.residual_m ?? 0) * 100).toLocaleString("fr-FR")} cm
+          Calé par translation - {current.evidence.lines} traits du bâti concordants - {current.evidence.texts} textes
+          communs - écart {((current.evidence.residual_m ?? 0) * 100).toLocaleString("fr-FR")} cm
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -258,7 +258,7 @@ export function RepereWorkspace({
         {ref && current?.role !== "reference" && supports.length > 0 && (
           <>
             <label>
-              Feuille d’appui{" "}
+              Feuille d&apos;appui{" "}
               <NativeSelect value={support.key} disabled={busy || manual} onChange={(e) => setSupport(e.target.value)}>
                 {supports.map((s) => (
                   <option key={s.key} value={s.key}>
@@ -310,8 +310,8 @@ export function RepereWorkspace({
               La pose de repères demandera une nouvelle validation.
             </AlertDialogDescription>
             <p>
-              Repères à revoir · {data.marks.filter((m) => m.placed_on?.calage?.id === current.id).length}
-              {" · "}Feuilles calées sur cet appui à revoir ·{" "}
+              Repères à revoir - {data.marks.filter((m) => m.placed_on?.calage?.id === current.id).length}
+              {" - "}Feuilles calées sur cet appui à revoir -{" "}
               {data.calages.filter((c) => c.evidence.support?.id === current.id).length}
             </p>
             <AlertDialogFooter>
@@ -339,7 +339,7 @@ export function RepereWorkspace({
               return (
                 <div key={String(other)}>
                   <p>
-                    {other ? "Appui" : "Feuille à caler"} ·{" "}
+                    {other ? "Appui" : "Feuille à caler"} -{" "}
                     {pts.length < 3 ? "Pointez " + ["A", "B", "C"][pts.length] : "Trois points posés"}
                   </p>
                   <RepereViewer
@@ -360,13 +360,13 @@ export function RepereWorkspace({
           </div>
           {preview && (
             <p>
-              Écart de contrôle ·{" "}
+              Écart de contrôle -{" "}
               {preview.centimetres !== null
                 ? preview.centimetres.toLocaleString("fr-FR") + " cm"
-                : preview.residual.toLocaleString("fr-FR") + " pt · échelle inconnue"}
-              . Échelle impliquée {preview.implied ? "1/" + preview.implied.toLocaleString("fr-FR") : "inconnue"} ·
+                : preview.residual.toLocaleString("fr-FR") + " pt - échelle inconnue"}
+              . Échelle impliquée {preview.implied ? "1/" + preview.implied.toLocaleString("fr-FR") : "inconnue"} -
               échelle de la page {readings?.[0].denominator ? "1/" + readings[0].denominator : "inconnue"}.
-              {preview.scaleWarning && " Attention, l’écart d’échelle dépasse 2 %."}
+              {preview.scaleWarning && " Attention, l'écart d'échelle dépasse 2 %."}
             </p>
           )}
           {!preview && points.length === 3 && supportPoints.length === 3 && (
@@ -522,8 +522,8 @@ export function RepereWorkspace({
                 <p>
                   {placed
                     ? vertical.name +
-                      (placed.replace ? " · à replacer" : placed.review ? " · à revoir" : " · repère confirmé")
-                    : vertical.name + " · cliquez sur la feuille calée pour placer le repère."}
+                      (placed.replace ? " - à replacer" : placed.review ? " - à revoir" : " - repère confirmé")
+                    : vertical.name + " - cliquez sur la feuille calée pour placer le repère."}
                 </p>
               )}
               {placed && (
@@ -548,8 +548,8 @@ export function RepereWorkspace({
               )}
               {suggestions.map((s) => (
                 <div key={s.source.id} className="flex items-center gap-2">
-                  {s.vertical.name} · {data.levels.find((l) => l.id === s.source.level_id)?.level}
-                  {s.ambiguous ? " · positions divergentes" : ""}
+                  {s.vertical.name} - {data.levels.find((l) => l.id === s.source.level_id)?.level}
+                  {s.ambiguous ? " - positions divergentes" : ""}
                   <Button
                     variant="outline"
                     size="sm"

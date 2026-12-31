@@ -131,7 +131,7 @@ it("keeps guide links for the open page and strips a destination the guide did n
   const sent = await events(await ask({ content: "Que faire après avoir vérifié ces plans ?", context, page: "affairePlans" }));
   expect(instructions).toContain("appelle lire_page_assistant");
   expect(sent.at(-1)).toMatchObject({ type: "done", error: null,
-    message: { content: "[[page:metre|Métrés de l’affaire]] Lien inventé (source non vérifiée)", status: "complete" } });
+    message: { content: "[[page:metre|Métrés de l'affaire]] Lien inventé (source non vérifiée)", status: "complete" } });
 });
 
 it("guides the member without a Métrés link when their tenant has no takeoff module", async () => {

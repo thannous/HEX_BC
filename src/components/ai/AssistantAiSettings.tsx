@@ -117,7 +117,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
       {docked ? (
         // The assistant's status line: the source and its cost, quiet; the settings are read in its name.
         <PopoverTrigger render={<Button type="button" variant="ghost" size="xs"
-          aria-label={typeof children === "string" ? `${children} · Réglages IA` : "Réglages IA"}
+          aria-label={typeof children === "string" ? `${children} - Réglages IA` : "Réglages IA"}
           className={cn("h-7 min-w-0 max-w-full shrink justify-start gap-1 rounded-tag px-2 text-xs font-normal text-(--workbook-composer-muted) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) aria-expanded:bg-(--workbook-composer-control) aria-expanded:text-(--workbook-composer-text) max-lg:h-11", className)} />}>
           <span className="truncate">{children ?? "Réglages IA"}</span>
           <ChevronDown className="size-3" aria-hidden="true" />
@@ -125,7 +125,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
       ) : (
         <PopoverTrigger render={<Button type="button" variant="outline" size="sm" aria-label="Réglages IA" disabled={locked}
           className={cn("max-w-full rounded-full text-foreground", className)} leftIcon={<Settings2 className="size-4" aria-hidden="true" />} />}>
-          <span className="truncate">{children ?? (model ? model.name + (effort ? " · " + CHATGPT_REASONING_EFFORT_LABELS[effort] : "") : "Réglages IA")}</span>
+          <span className="truncate">{children ?? (model ? model.name + (effort ? " - " + CHATGPT_REASONING_EFFORT_LABELS[effort] : "") : "Réglages IA")}</span>
         </PopoverTrigger>
       )}
       <PopoverContent side="top" align={docked ? "start" : "end"} sideOffset={8} className="z-(--z-popover) max-h-(--available-height) w-[min(29rem,calc(100vw-1rem))] overflow-y-auto border border-border p-4">
@@ -133,7 +133,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
         <p className="text-xs text-muted-foreground">Ces réglages valent pour cette demande uniquement.</p>
         {sources && defaultSource !== undefined && onChange ? (
           <AiRequestSettings sources={sources} defaultSource={defaultSource} value={invalid && (!docked || !source?.available) ? NO_CHOICE : value}
-            onChange={onChange} sourcePicker={{ label: "Source d’IA", ...(scopeChoices?.allowRulesOnly ? { rulesOnlyLabel: "Règles seules" } : {}) }}
+            onChange={onChange} sourcePicker={{ label: "Source d'IA", ...(scopeChoices?.allowRulesOnly ? { rulesOnlyLabel: "Règles seules" } : {}) }}
             modelLabel={scopeChoices?.modelLabel} effortFallback={scopeChoices?.effortFallback}
             locked={locked} keyCeiling={{ nanoUsd: keyCeiling ?? aiCeiling("assistantMessage", sources.personal_api_key), multiplier: keyMultiplier }} />
         ) : <p role="status" className="text-sm text-muted-foreground">{shared.error ?? "Chargement des sources IA…"}</p>}
@@ -145,7 +145,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
           <Link href="/dashboard/profile#section-cle-api" className="py-2 text-sm font-medium text-primary underline underline-offset-2">Accès IA dans Mon profil</Link>
           {!scopeChoices || onRefresh ? (
             <Button type="button" variant="ghost" size="sm" disabled={locked || (!onRefresh && shared.pending)}
-              onClick={onRefresh ?? shared.refresh}>Actualiser les sources d’IA</Button>
+              onClick={onRefresh ?? shared.refresh}>Actualiser les sources d&apos;IA</Button>
           ) : null}
           {!scopeChoices && shared.choice ? <Button type="button" variant="ghost" size="sm" disabled={locked}
             onClick={() => shared.choose()}>Reprendre les préférences du profil</Button> : null}
@@ -174,12 +174,12 @@ export function AssistantAiFeatureSettings({ fixedSource = false, onRefresh, ...
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span role="status" id={fields.messageId ?? fields.id} className="text-xs text-muted-foreground">
-        {value.source ? AI_REQUEST_SOURCE_LABELS[value.source] + (selectedModel ? " · " + selectedModel.name : "")
+        {value.source ? AI_REQUEST_SOURCE_LABELS[value.source] + (selectedModel ? " - " + selectedModel.name : "")
           : "Réglages IA du profil"}
-        {fields.locked && value.preferences && (" · " + (value.preferences.reasoningEffort
+        {fields.locked && value.preferences && (" - " + (value.preferences.reasoningEffort
           ? CHATGPT_REASONING_EFFORT_LABELS[value.preferences.reasoningEffort] : "Automatique"))}
-        {fixedSource ? " · Source de cette fonction" : ""}
-        {ceiling ? " · " + (fields.keyCeiling?.message?.(ceiling) ?? `${ceiling} au plus par demande`) : ""}
+        {fixedSource ? " - Source de cette fonction" : ""}
+        {ceiling ? " - " + (fields.keyCeiling?.message?.(ceiling) ?? `${ceiling} au plus par demande`) : ""}
       </span>
       <AssistantAiSettingsMenu keyCeiling={fields.keyCeiling?.nanoUsd} keyMultiplier={fields.keyCeiling?.multiplier} locked={fields.locked} scopeChoices={scopeChoices} onRefresh={onRefresh}>
         Réglages IA

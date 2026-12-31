@@ -31,6 +31,24 @@ import {
 
 setUpHandMeasuresTests();
 
+describe("« Créer et mesurer »", () => {
+  it.each([["m", "Tracer une longueur"], ["m²", "Tracer une surface"]])("arms %s without writing a quantity", async (unit, name) => {
+    const { state, client } = double({ pages: [page()] });
+    const onTraceArmed = vi.fn();
+    mount(client, { target: { ...target, unit }, armTrace: true, onTraceArmed });
+    await waitFor(() => expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true"));
+    expect(state.commands).toHaveLength(0);
+    expect(onTraceArmed).toHaveBeenCalled();
+  });
+
+  it("asks for the scale before starting a trace on an unscaled page", async () => {
+    const { state, client } = double({ pages: [page({ scale: null })] });
+    mount(client, { armTrace: true });
+    expect(await screen.findByRole("button", { name: "Tracer sans échelle" })).toBeEnabled();
+    expect(state.commands).toHaveLength(0);
+  });
+});
+
 describe("tracing a length", () => {
   function Pause() {
     const hand = useHandMeasures()!;
@@ -48,7 +66,7 @@ describe("tracing a length", () => {
     expect(trace).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByTestId("mesures-main-trait")).toBeNull();
     fireEvent.keyDown(document.body, { key: "l" });
-    expect(card()).toHaveTextContent("2 points · 3,53 m");
+    expect(card()).toHaveTextContent("2 points - 3,53 m");
     expect(state.commands).toHaveLength(0);
     tap(400, 100);
     expect(card()).toHaveTextContent("3 points");
@@ -68,7 +86,7 @@ describe("tracing a length", () => {
     tap(300, 100);
     fireEvent.click(annotate);
     fireEvent.click(pick);
-    expect(card()).toHaveTextContent("2 points · 3,53 m");
+    expect(card()).toHaveTextContent("2 points - 3,53 m");
     fireEvent.click(annotate);
     fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
     expect(card()).toHaveTextContent("poser chaque point");
@@ -108,11 +126,11 @@ describe("tracing a length", () => {
     expect(screen.getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true");
     tap(100, 100);
     tap(300, 100, "pen");
-    expect(card()).toHaveTextContent("2 points · 3,53 m");
+    expect(card()).toHaveTextContent("2 points - 3,53 m");
     expect(screen.getAllByText("3,53 m").length).toBeGreaterThan(0);
     // A mouse over the plan: the stroke's next segment follows it, its value with it, and it is no vertex.
     fireEvent.pointerMove(screen.getByTestId("mesures-main-surface"), { clientX: 500, clientY: 100, pointerType: "mouse", buttons: 0 });
-    await waitFor(() => expect(card()).toHaveTextContent("2 points · 7,06 m"));
+    await waitFor(() => expect(card()).toHaveTextContent("2 points - 7,06 m"));
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
     const [command] = state.commands;
@@ -210,20 +228,20 @@ describe("the scale of the page", () => {
     mount(client);
     await openPanel();
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent(
-      "Sans échelle : Ce plan n’a pas d’échelle lue : posez l’échelle à la main sur une cote connue.");
+      "Sans échelle : Ce plan n'a pas d'échelle lue : posez l'échelle à la main sur une cote connue.");
     expect(screen.getAllByText("Sans échelle").length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Poser l'échelle" }));
     tap(100, 400);
     tap(300, 400);
     fireEvent.change(screen.getByLabelText("Longueur réelle de la cote"), { target: { value: "3,53" } });
-    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Poser l'échelle" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
     expect(state.commands[0].gestures).toEqual([{ type: "set_scale", from: at(100, 400), to: at(300, 400), length: 3.53, unit: "m" }]);
-    expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main · 1/50");
+    expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main - 1/50");
     expect(screen.getByRole("button", { name: "Reposer" })).toBeInTheDocument();
     expect(screen.getByText("3,53 m", { selector: "td" })).toBeInTheDocument();
     // The chip names the scale as a scale, not as the way the tracé was laid.
-    expect(within(screen.getByTestId("mesures-main-calque")).getByText("3,53 m").parentElement).toHaveTextContent("3,53 m · échelle posée");
+    expect(within(screen.getByTestId("mesures-main-calque")).getByText("3,53 m").parentElement).toHaveTextContent("3,53 m - échelle posée");
   });
 
   it("asks before removing the hand scale, saying what it does to the values", async () => {
@@ -232,12 +250,12 @@ describe("the scale of the page", () => {
     mount(client);
     await openPanel();
     fireEvent.click(await screen.findByRole("button", { name: "Retirer" }));
-    const dialog = await screen.findByRole("dialog", { name: "Retirer l’échelle posée à la main" });
-    expect(dialog).toHaveTextContent("Les valeurs de cette page qui reposent sur elle passent « Sans échelle », et une saisie retenue d’après elles ne correspondra plus aux tracés.");
+    const dialog = await screen.findByRole("dialog", { name: "Retirer l'échelle posée à la main" });
+    expect(dialog).toHaveTextContent("Les valeurs de cette page qui reposent sur elle passent « Sans échelle », et une saisie retenue d'après elles ne correspondra plus aux tracés.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
     expect(state.commands).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Retirer" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retirer l’échelle" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retirer l'échelle" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
     expect(state.commands[0].gestures).toEqual([{ type: "clear_scale" }]);
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Sans échelle");
@@ -247,34 +265,34 @@ describe("the scale of the page", () => {
     const { state, client } = double({ pages: [page({ scale: null })] });
     mount(client);
     await openPanel();
-    fireEvent.click(await screen.findByRole("button", { name: "Poser l’échelle" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Poser l'échelle" }));
     tap(100, 400);
     tap(300, 400);
     fireEvent.change(screen.getByLabelText("Longueur réelle de la cote"), { target: { value: "90000" } });
-    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
-    expect(await screen.findByText("L’échelle obtenue n’est pas plausible : vérifiez la longueur saisie et son unité.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Poser l'échelle" }));
+    expect(await screen.findByText("L'échelle obtenue n'est pas plausible : vérifiez la longueur saisie et son unité.")).toBeInTheDocument();
     expect(state.commands).toEqual([]);
   });
 
   it("offers no hand scale where the page's own is usable", async () => {
     const usable = double({ pages: [page()] });
     mount(usable.client);
-    expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : page vérifiée · 1/50");
+    expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : page vérifiée - 1/50");
     // The panel open: a hidden button would pass a query that ignores hidden content.
     await openPanel();
-    expect(screen.queryByRole("button", { name: "Poser l’échelle" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Poser l'échelle" })).not.toBeInTheDocument();
   });
 
   it("reads the own scale of a page with no tracé yet before any stroke, and the stroke laid there has its value", async () => {
     const { state, client } = double();
     mount(client);
-    await waitFor(() => expect(screen.getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : page vérifiée · 1/50"));
+    await waitFor(() => expect(screen.getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : page vérifiée - 1/50"));
     expect(state.probes).toEqual([1]);
     fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
     tap(100, 100);
     tap(300, 100);
     // 200 points of paper at 1/50, before anything is saved.
-    expect(card()).toHaveTextContent("2 points · 3,53 m");
+    expect(card()).toHaveTextContent("2 points - 3,53 m");
     expect(state.commands).toEqual([]);
     expect(state.probes).toEqual([1]);
   });
@@ -282,7 +300,7 @@ describe("the scale of the page", () => {
   it("reads it for a member who may only read too", async () => {
     const { state, client } = double({ edit: { allowed: false, reason: "forbidden" } });
     mount(client);
-    await waitFor(() => expect(screen.getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : page vérifiée · 1/50"));
+    await waitFor(() => expect(screen.getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : page vérifiée - 1/50"));
     expect(state.probes).toEqual([1]);
   });
 
@@ -297,7 +315,7 @@ describe("the scale of the page", () => {
     expect(panel.getByTestId("mesures-main-echelle")).toHaveTextContent("Sans échelle");
     // Posed in one gesture, its command registers the page, which then gives its scale itself.
     fireEvent.click(panel.getByRole("button", { name: "Utiliser 1/50" }));
-    await waitFor(() => expect(panel.getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main · 1/50"));
+    await waitFor(() => expect(panel.getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main - 1/50"));
     expect(titleBlock.state.commands).toHaveLength(1);
     expect(titleBlock.state.commands[0]).toMatchObject({ seen_revision: 0, page: { page: 1 }, gestures: [{ type: "set_scale" }] });
     unmount();
@@ -307,7 +325,7 @@ describe("the scale of the page", () => {
     await openPanel();
     await waitFor(() => expect(screen.getByTestId("mesures-main-echelle")).toHaveTextContent("Sans échelle"));
     expect(none.state.probes).toEqual([1]);
-    expect(screen.getByRole("button", { name: "Poser l’échelle" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Poser l'échelle" })).toBeInTheDocument();
   });
 
   it("says a page without tracés gives its own scale with the first where it could not be read, and blocks nothing", async () => {
@@ -316,7 +334,7 @@ describe("the scale of the page", () => {
     mount(client);
     await waitFor(() => expect(state.reads).toBe(2));
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent(
-      "L’échelle de cette page se lit avec son premier tracé : tracez, ou posez l’échelle sur une cote connue.");
+      "L'échelle de cette page se lit avec son premier tracé : tracez, ou posez l'échelle sur une cote connue.");
     fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true"));
     // Asked once: no loop of readings.
@@ -326,7 +344,7 @@ describe("the scale of the page", () => {
   });
 });
 
-const SCALE_FIRST = "Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.";
+const SCALE_FIRST = "Cette page n'a pas d'échelle utilisable : posez-la d'abord sur une cote connue.";
 const echelle = () => screen.getByTestId("mesures-main-echelle");
 const heldPages = (state: ReturnType<typeof double>["state"]) => state.heldProbes.map((held) => held.page);
 
@@ -391,11 +409,11 @@ describe("the probe of a page with no tracé yet", () => {
     update({ page: 3, frame: frame({ page: 3 }) });
     await waitFor(() => expect(heldPages(state)).toEqual([1, 3]));
     await act(async () => state.heldProbes[1]!.release());
-    await waitFor(() => expect(echelle()).toHaveTextContent("Échelle : page vérifiée · 1/50"));
+    await waitFor(() => expect(echelle()).toHaveTextContent("Échelle : page vérifiée - 1/50"));
     // Page 1's answer comes late, without a scale: page 3, shown, keeps its own.
     state.probeScale = null;
     await act(async () => state.heldProbes[0]!.release());
-    expect(echelle()).toHaveTextContent("Échelle : page vérifiée · 1/50");
+    expect(echelle()).toHaveTextContent("Échelle : page vérifiée - 1/50");
     // Back on page 1: its own answer, kept, and no reading again.
     update({ page: 1, frame: frame({ page: 1 }) });
     await waitFor(() => expect(echelle()).toHaveTextContent("Sans échelle"));
@@ -410,7 +428,7 @@ describe("the probe of a page with no tracé yet", () => {
     update({ target: OTHER_TARGET });
     await waitFor(() => expect(heldPages(state)).toEqual([1, 1]));
     await act(async () => state.heldProbes[0]!.release());
-    expect(echelle()).toHaveTextContent("L’échelle de cette page se lit avec son premier tracé");
+    expect(echelle()).toHaveTextContent("L'échelle de cette page se lit avec son premier tracé");
     state.probeScale = null;
     await act(async () => state.heldProbes[1]!.release());
     await waitFor(() => expect(echelle()).toHaveTextContent("Sans échelle"));
@@ -422,15 +440,15 @@ describe("the probe of a page with no tracé yet", () => {
     mount(client);
     await openPanel();
     await waitFor(() => expect(heldPages(state)).toEqual([1]));
-    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Poser l'échelle" }));
     tap(100, 400);
     tap(300, 400);
     fireEvent.change(screen.getByLabelText("Longueur réelle de la cote"), { target: { value: "3,53" } });
-    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
-    await waitFor(() => expect(echelle()).toHaveTextContent("Échelle : échelle posée à la main · 1/50"));
+    fireEvent.click(screen.getByRole("button", { name: "Poser l'échelle" }));
+    await waitFor(() => expect(echelle()).toHaveTextContent("Échelle : échelle posée à la main - 1/50"));
     // Asked before the page was registered, it answers the plan's own reading: the registered page's scale stands.
     await act(async () => state.heldProbes[0]!.release());
-    expect(echelle()).toHaveTextContent("Échelle : échelle posée à la main · 1/50");
+    expect(echelle()).toHaveTextContent("Échelle : échelle posée à la main - 1/50");
     expect(echelle()).not.toHaveTextContent("page vérifiée");
   });
 
@@ -443,7 +461,7 @@ describe("the probe of a page with no tracé yet", () => {
     await act(async () => undefined);
     fireEvent.click(await screen.findByRole("button", { name: "Tracer puis choisir" }));
     expect(await screen.findByTestId("mesures-main-avis")).toHaveTextContent(
-      "« Tracer puis choisir » demande une échelle sur cette page : L’échelle de cette page n’a pas pu être lue : réessayez.");
+      "« Tracer puis choisir » demande une échelle sur cette page : L'échelle de cette page n'a pas pu être lue : réessayez.");
     expect(state.probes).toEqual([1, 1]);
     expect(pick()).toHaveAttribute("aria-pressed", "false");
     state.probeFails = false;
@@ -478,7 +496,7 @@ describe("following a printed line", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
     await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan pour le sélectionner."));
     tap(250, 110, "touch");
-    expect(card()).toHaveTextContent("Trait sélectionné · 8,82 m");
+    expect(card()).toHaveTextContent("Trait sélectionné - 8,82 m");
     expect(screen.getAllByTestId("mesures-main-selection")).toHaveLength(1);
     expect(state.commands).toEqual([]);
     tap(250, 104, "touch");
@@ -486,7 +504,7 @@ describe("following a printed line", () => {
     expect(state.commands[0].gestures[0]).toMatchObject({ type: "add", origin: "drawing",
       points: [at(100, 100), at(400, 100), at(400, 300)] });
     // 500 points of paper at 1/50.
-    expect(await screen.findByTestId("mesures-main-avis")).toHaveTextContent("Parcours ajouté · 8,82 m");
+    expect(await screen.findByTestId("mesures-main-avis")).toHaveTextContent("Parcours ajouté - 8,82 m");
     fireEvent.click(within(screen.getByTestId("mesures-main-avis")).getByRole("button", { name: "Annuler" }));
     await waitFor(() => expect(state.commands).toHaveLength(2));
     expect(state.commands[1].gestures).toEqual([{ type: "remove", id: state.commands[0].gestures[0]!.type === "add"
@@ -500,7 +518,7 @@ describe("following a printed line", () => {
     await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
     tap(250, 110, "touch");
     fireEvent.click(within(card()).getByRole("button", { name: "Prendre ce parcours" }));
-    await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Parcours ajouté · 8,82 m"));
+    await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Parcours ajouté - 8,82 m"));
     // Taken again from its other leg.
     tap(400, 280, "touch");
     tap(400, 280, "touch");
@@ -526,7 +544,7 @@ describe("following a printed line", () => {
     tap(250, 110, "touch");
     // Warned first: the other poste named, nothing sent.
     const choice = await screen.findByRole("group", { name: "Chevauchement avec un tracé déjà retenu" });
-    expect(choice).toHaveTextContent("Réseau ECS fictif · 8,82 m en commun");
+    expect(choice).toHaveTextContent("Réseau ECS fictif - 8,82 m en commun");
     expect(state.commands).toEqual([]);
     expect(within(choice).getByRole("button", { name: "Retenir quand même" })).toBeDisabled();
     fireEvent.click(within(choice).getByRole("button", { name: "Réseau différent superposé" }));
@@ -638,16 +656,16 @@ describe("following a printed line", () => {
 
   it("says a page too dense or without strokes, and sends to tracing", async () => {
     const { client } = double({ pages: [page()] });
-    mount(client, { frame: frame({}, { status: "too_dense", refusal: "Ce plan est trop chargé pour suivre ses traits d’un clic : tracez par-dessus.", limit: 10 }) });
+    mount(client, { frame: frame({}, { status: "too_dense", refusal: "Ce plan est trop chargé pour suivre ses traits d'un clic : tracez par-dessus.", limit: 10 }) });
     fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
-    expect(await within(card()).findByText("Ce plan est trop chargé pour suivre ses traits d’un clic : tracez par-dessus.")).toBeInTheDocument();
+    expect(await within(card()).findByText("Ce plan est trop chargé pour suivre ses traits d'un clic : tracez par-dessus.")).toBeInTheDocument();
     fireEvent.click(within(card()).getByRole("button", { name: "Tracer une longueur" }));
     expect(screen.getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true");
     cleanup();
     mount(double({ pages: [page()] }).client, { frame: frame({}, { status: "read", strokes: { ...strokes(), count: 0,
       segments: new Float32Array(), styleOf: new Uint32Array(), subpathOf: new Uint32Array() } }) });
     fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
-    expect(await within(card()).findByText("Cette page n’a aucun trait dessiné à suivre : tracez par-dessus.")).toBeInTheDocument();
+    expect(await within(card()).findByText("Cette page n'a aucun trait dessiné à suivre : tracez par-dessus.")).toBeInTheDocument();
   });
 });
 
@@ -660,13 +678,13 @@ describe("the panel", () => {
     const { pageFrame } = mount(client, { showPage });
     await openPanel();
     const rows = await screen.findAllByTestId("mesures-main-trace");
-    expect(rows.map((row) => row.textContent)).toEqual(["13,53 mà la mainRetirer", "25,29 maccroché au trait · Camille MartinRetirer"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["13,53 mà la mainRetirer", "25,29 maccroché au trait - Camille MartinRetirer"]);
     fireEvent.click(within(rows[1]).getByRole("button", { name: /^Tracé 2 : 5,29 m/ }));
     const [centred] = vi.mocked(pageFrame.centre).mock.calls.at(-1)!;
     expect(centred.x).toBeCloseTo(0.25, 9);
     expect(centred.y).toBeCloseTo(0.6, 9);
     expect(rows[1]).toHaveAttribute("aria-current", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Page 4 · 1 tracé" }));
+    fireEvent.click(screen.getByRole("button", { name: "Page 4 - 1 tracé" }));
     expect(showPage).toHaveBeenCalledWith(4);
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Retirer le tracé 1" }));
     const dialog = await screen.findByRole("dialog", { name: "Retirer le tracé 1" });
@@ -681,15 +699,15 @@ describe("the panel", () => {
       edit: { allowed: false, reason: "forbidden" } });
     mount(client);
     expect(await screen.findByTestId("mesures-main-lecture-seule")).toHaveTextContent(
-      "Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan.");
+      "Lecture seule : un opérateur du métré de l'affaire peut tracer sur ce plan.");
     expect(screen.queryByRole("button", { name: "Tracer une longueur" })).not.toBeInTheDocument();
     const dimmedTrace = screen.getByRole("button", {
-      name: /^Tracer une longueur · Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan\./,
+      name: /^Tracer une longueur - Lecture seule : un opérateur du métré de l'affaire peut tracer sur ce plan\./,
     });
     expect(dimmedTrace).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(dimmedTrace);
     expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
-    expect(announced()).toHaveTextContent("Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan.");
+    expect(announced()).toHaveTextContent("Lecture seule : un opérateur du métré de l'affaire peut tracer sur ce plan.");
     await openPanel();
     expect(screen.queryByRole("button", { name: "Retirer le tracé 1" })).not.toBeInTheDocument();
     expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1);
@@ -706,7 +724,7 @@ describe("the panel", () => {
     expect(screen.queryByRole("button", { name: /Retenir/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Suivre un trait du plan" })).not.toBeInTheDocument();
     const dimmedFollow = screen.getByRole("button", {
-      name: /^Suivre un trait du plan · Ce métré a été envoyé en devis : les tracés sur le plan sont verrouillés\./,
+      name: /^Suivre un trait du plan - Ce métré a été envoyé en devis : les tracés sur le plan sont verrouillés\./,
     });
     expect(dimmedFollow).toHaveAttribute("aria-disabled", "true");
   });
@@ -724,9 +742,9 @@ describe("the panel", () => {
 
   it("says why the tracés cannot be retained, with no button", async () => {
     const { client } = double({ pages: [page({ traces: [trace(1, [at(100, 200), at(300, 200)])] })] });
-    mount(client, { retain: { refusal: "Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s’y ajoutent pas.",
+    mount(client, { retain: { refusal: "Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s'y ajoutent pas.",
       entry: null, affaireEntry: false, onRetain: vi.fn() } });
-    expect(await screen.findByText("Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s’y ajoutent pas.")).toBeInTheDocument();
+    expect(await screen.findByText("Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s'y ajoutent pas.")).toBeInTheDocument();
     await openPanel();
     expect(screen.queryByRole("button", { name: /Retenir/ })).not.toBeInTheDocument();
   });
@@ -810,7 +828,7 @@ describe("« Retenir » while the total is about to change", () => {
   it("comes back after a command lost to the network, on the total as it was", async () => {
     const { state, client } = double({ pages: [page({ traces: [trace(1, [at(100, 450), at(300, 450)])] })] });
     let fail: () => void = () => undefined;
-    state.answer = () => new Promise((_, reject) => { fail = () => reject(new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null)); });
+    state.answer = () => new Promise((_, reject) => { fail = () => reject(new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null)); });
     mount(client, { retain: retain() });
     await openPanel();
     await screen.findByRole("button", { name: "Retenir 3,53 m pour ce poste" });
@@ -821,7 +839,7 @@ describe("« Retenir » while the total is about to change", () => {
     await waitFor(() => expect(state.commands).toHaveLength(1));
     expect(retainButton()).toBeDisabled();
     await act(async () => fail());
-    expect(await screen.findByText("Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
+    expect(await screen.findByText("Le tracé n'a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retenir 3,53 m pour ce poste" })).toBeEnabled();
   });
 });
@@ -843,14 +861,14 @@ describe("concurrency and failures", () => {
   it("shows a refusal's sentence and keeps the stroke", async () => {
     const { state, client } = double({ pages: [page()] });
     state.answer = async () => {
-      throw new TakeoffApiError("Ce tracé n’existe pas sur cette page.", 404, null, "TAKEOFF_TRACES_TRACE_NOT_FOUND");
+      throw new TakeoffApiError("Ce tracé n'existe pas sur cette page.", 404, null, "TAKEOFF_TRACES_TRACE_NOT_FOUND");
     };
     mount(client);
     fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
     tap(100, 100);
     tap(300, 100);
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
-    expect(await screen.findByText("Ce tracé n’existe pas sur cette page.")).toBeInTheDocument();
+    expect(await screen.findByText("Ce tracé n'existe pas sur cette page.")).toBeInTheDocument();
     expect(card()).toHaveTextContent("2 points");
     expect(within(card()).queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
   });
@@ -858,14 +876,14 @@ describe("concurrency and failures", () => {
   it("keeps the stroke after a network failure and retries with the same intention key", async () => {
     const { state, client, apply } = double({ pages: [page()] });
     state.answer = async () => {
-      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+      throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null);
     };
     mount(client);
     fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
     tap(100, 100);
     tap(300, 100);
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
-    expect(await screen.findByText("Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
+    expect(await screen.findByText("Le tracé n'a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
     expect(card()).toHaveTextContent("2 points");
     state.answer = apply;
     await act(async () => fireEvent.click(within(card()).getByRole("button", { name: "Réessayer" })));
@@ -878,7 +896,7 @@ describe("concurrency and failures", () => {
   it("lets the stroke and its « Réessayer » go with a tool turned off by a failed read: the next stroke is sent, not the lost one", async () => {
     const { state, client, apply } = double({ pages: [page({ traces: [trace(1, [at(100, 450), at(300, 450)])] })] });
     state.answer = async () => {
-      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+      throw new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null);
     };
     const toolbar = () => within(screen.getByRole("toolbar", { name: "Outils du plan" }));
     mount(client);
@@ -914,7 +932,7 @@ describe("concurrency and failures", () => {
 // Review round 2: what a page turned, a poste changed, a lost answer or a sent poste must not let slip.
 
 const OTHER_TARGET = { itemId: OTHER_ITEM, unit: "m", plan: PLAN };
-const lost = () => new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+const lost = () => new TakeoffApiError("Impossible d'enregistrer les tracés du plan.", 0, null, null);
 const announced = () => screen.getByTestId("mesures-main-annonce");
 
 describe("a poste or a page changed while something is under way", () => {
@@ -945,7 +963,7 @@ describe("a poste or a page changed while something is under way", () => {
     const { state, client } = double({ pages: [page({ scale: null }), page({ page: 3, scale: null })] });
     const { update } = mount(client);
     await openPanel();
-    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Poser l'échelle" }));
     tap(100, 400);
     tap(300, 400);
     expect(screen.getByText("Cote pointée sur la page 1 : saisissez sa longueur réelle.")).toBeInTheDocument();
@@ -1009,7 +1027,7 @@ describe("an answer lost", () => {
     tap(100, 100);
     tap(300, 100);
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
-    expect(await screen.findByText("Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
+    expect(await screen.findByText("Le tracé n'a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
     state.answer = null;
     // « Terminer » again, not « Réessayer »: the same tracé, the same intention key, replayed.
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
@@ -1032,7 +1050,7 @@ describe("an answer lost", () => {
     tap(100, 100);
     tap(300, 100);
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
-    expect(await screen.findByText("Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
+    expect(await screen.findByText("Le tracé n'a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
     state.answer = null;
     fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retirer le tracé" }));
@@ -1058,7 +1076,7 @@ describe("an answer lost", () => {
     tap(100, 100);
     tap(300, 100);
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
-    expect(await screen.findByText("Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
+    expect(await screen.findByText("Le tracé n'a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
     state.answer = null;
     // The member takes the last point back and lays it again: a new command, on the revision seen before. The page is
     // not read again under the stroke still drawn (its dead « Réessayer » goes), so however long the member takes, the
@@ -1074,7 +1092,7 @@ describe("an answer lost", () => {
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
     await waitFor(() => expect(state.commands).toHaveLength(2));
     expect(state.commands[1].intent_key).not.toBe(state.commands[0].intent_key);
-    expect(await screen.findByText("Ce tracé était déjà enregistré : il n’est pas posé une seconde fois.", { selector: "span" })).toBeInTheDocument();
+    expect(await screen.findByText("Ce tracé était déjà enregistré : il n'est pas posé une seconde fois.", { selector: "span" })).toBeInTheDocument();
     expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point");
     expect(state.pages[0].traces).toHaveLength(1);
   });
@@ -1118,7 +1136,7 @@ describe("what the commands carry and what the screen says", () => {
     };
     mount(client, { children: <Pose /> });
     await openPanel();
-    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Poser l'échelle" }));
     tap(100, 400);
     tap(300, 400);
     // A removal under way holds the commands.
@@ -1128,7 +1146,7 @@ describe("what the commands carry and what the screen says", () => {
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retirer le tracé" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "Poser par la sonde" }));
-    await waitFor(() => expect(said).toBe("Une modification est en cours d’enregistrement : réessayez dans un instant."));
+    await waitFor(() => expect(said).toBe("Une modification est en cours d'enregistrement : réessayez dans un instant."));
     expect(state.commands).toHaveLength(1);
     expect(screen.getByLabelText("Longueur réelle de la cote")).toBeInTheDocument();
     await act(async () => release());
@@ -1140,7 +1158,7 @@ describe("what the commands carry and what the screen says", () => {
     await openPanel();
     fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retirer le tracé" }));
-    await waitFor(() => expect(announced()).toHaveTextContent("Tracé retiré · 3,53 m"));
+    await waitFor(() => expect(announced()).toHaveTextContent("Tracé retiré - 3,53 m"));
     fireEvent.click(within(screen.getByTestId("mesures-main-avis")).getByRole("button", { name: "Rétablir" }));
     await waitFor(() => expect(state.commands).toHaveLength(2));
     expect(state.commands[1].gestures[0]).toMatchObject({ type: "add", item_id: ITEM, origin: "drawing", points: [at(100, 200), at(300, 200)] });
@@ -1153,7 +1171,7 @@ describe("what the commands carry and what the screen says", () => {
       .mockResolvedValue({ status: "read", strokes: strokes() });
     mount(client, { frame: frame({ drawnStrokes: reader }) });
     fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
-    expect(await within(card()).findByText("Les traits de cette page n’ont pas pu être lus : tracez par-dessus.")).toBeInTheDocument();
+    expect(await within(card()).findByText("Les traits de cette page n'ont pas pu être lus : tracez par-dessus.")).toBeInTheDocument();
     fireEvent.click(within(card()).getByRole("button", { name: "Réessayer" }));
     await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan pour le sélectionner."));
     expect(reader).toHaveBeenCalledTimes(2);
@@ -1188,13 +1206,13 @@ describe("retaining the total", () => {
     const { unmount } = mount(double({ pages: [page({ traces: [trace(1, [at(100, 200), at(300, 200)])] }),
       page({ page: 4, scale: null, traces: [trace(2, [at(100, 200), at(300, 200)])] })] }).client, { retain });
     await openPanel();
-    expect(await screen.findByText("1 tracé sans échelle : posez l’échelle de sa page avant de retenir.")).toBeInTheDocument();
+    expect(await screen.findByText("1 tracé sans échelle : posez l'échelle de sa page avant de retenir.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Retenir/ })).not.toBeInTheDocument();
     unmount();
     mount(double({ pages: [page({ traces: [trace(1, [at(100, 200), at(300, 200)])] }),
       page({ page: 4, scale: null, traces: [trace(2, [at(100, 200), at(300, 200)]), trace(3, [at(100, 300), at(300, 300)])] })] }).client, { retain });
     await openPanel();
-    expect(await screen.findByText("2 tracés sans échelle : posez l’échelle de leur page avant de retenir.")).toBeInTheDocument();
+    expect(await screen.findByText("2 tracés sans échelle : posez l'échelle de leur page avant de retenir.")).toBeInTheDocument();
   });
 
   it("says when the total adds scales of different provenance, and that a whole-affaire entry keeps its priority", async () => {
@@ -1203,9 +1221,9 @@ describe("retaining the total", () => {
       page({ page: 4, scale: null, hand, traces: [trace(2, [at(100, 200), at(300, 200)])] })] }).client,
     { retain: { refusal: null, entry: null, affaireEntry: true, onRetain: vi.fn() } });
     await openPanel();
-    expect(await screen.findByText(/^Somme de mesures à des échelles différentes : page vérifiée · 1\/50 ; échelle posée à la main · 1\/50/))
+    expect(await screen.findByText(/^Somme de mesures à des échelles différentes : page vérifiée - 1\/50 ; échelle posée à la main - 1\/50/))
       .toBeInTheDocument();
-    expect(screen.getByText("Ce poste a une saisie pour toute l’affaire : elle garde la priorité sur une saisie de ce plan tant qu’elle n’est pas rattachée à un plan ou retirée."))
+    expect(screen.getByText("Ce poste a une saisie pour toute l'affaire : elle garde la priorité sur une saisie de ce plan tant qu'elle n'est pas rattachée à un plan ou retirée."))
       .toBeInTheDocument();
   });
 });
@@ -1243,7 +1261,7 @@ describe("in « Plan seul »", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
     tap(100, 100);
     await user.click(screen.getByRole("button", { name: "Plan seul" }));
-    expect(screen.getByRole("button", { name: "Afficher l’interface" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Afficher l'interface" })).toBeInTheDocument();
     expect(within(card()).getByRole("button", { name: "Annuler le dernier point" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Mesures à la main", hidden: true })).not.toBeVisible();
   });
@@ -1254,7 +1272,7 @@ describe("the scope around the screen", () => {
     const { client } = double({ pages: [page()] });
     const scope = (shown: typeof target | null) => (
       <HandMeasuresScope projectId={PROJECT} target={shown} page={1} client={client} showPage={() => undefined}>
-        <details data-testid="pli"><summary>Pourquoi la lecture n’a rien trouvé</summary><p>Non trouvé.</p></details>
+        <details data-testid="pli"><summary>Pourquoi la lecture n&apos;a rien trouvé</summary><p>Non trouvé.</p></details>
         {/* A second child, as the detail's screen holds « Tracer puis choisir » next to its plan. */}
         <p>Fenêtre fictive.</p>
       </HandMeasuresScope>

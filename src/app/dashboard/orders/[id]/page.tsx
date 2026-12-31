@@ -228,7 +228,7 @@ export default async function OrderPage({
     supplier?.name,
     order.expected_delivery_date ? `Livraison : ${formatOrderDate(order.expected_delivery_date)}` : null,
     order.manual_delivery && !order.project_id ? "Frais généraux" : null,
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" - ");
 
   return (
     <div className="@container/order animate-fade-in print:[container-type:normal]">
@@ -302,7 +302,7 @@ export default async function OrderPage({
           <PurchaseOrderDocument
             {...documentProps}
             template={template}
-            reference={needsValidation ? `BROUILLON · ${order.reference}` : order.reference}
+            reference={needsValidation ? `BROUILLON - ${order.reference}` : order.reference}
           />
         </OrderDocumentViewport>
 

@@ -32,7 +32,7 @@ export function RevisionQuantities({ item, version }: { item: RevisionItem; vers
   return (
     <div className="my-1 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label={`Apport du devis V${version}`}>
       <div role="group" aria-labelledby={sentHeading}>
-        <strong id={sentHeading}>Déjà envoyé · V{version}</strong>
+        <strong id={sentHeading}>Déjà envoyé - V{version}</strong>
         {item.sent.length > 1 && item.sent.every((part) => part.unit === item.sent[0].unit) && (
           <div>
             Total de{" "}
@@ -45,9 +45,9 @@ export function RevisionQuantities({ item, version }: { item: RevisionItem; vers
         {item.sent.length ? (
           item.sent.map((part) => (
             <div key={part.id}>
-              {quantity(part.quantity, part.unit)} · {sourceNames[part.kind]}
-              {part.pages.length ? ` · p. ${part.pages.join(", ")}` : ""}
-              {part.line_title ? ` · ${part.line_title}` : ""}
+              {quantity(part.quantity, part.unit)} - {sourceNames[part.kind]}
+              {part.pages.length ? ` - p. ${part.pages.join(", ")}` : ""}
+              {part.line_title ? ` - ${part.line_title}` : ""}
             </div>
           ))
         ) : (
@@ -59,16 +59,16 @@ export function RevisionQuantities({ item, version }: { item: RevisionItem; vers
           <strong id={pendingHeading}>Correction à confirmer</strong>
           <div>
             {quantity(pending.quantity, pending.source ? units[pending.source] : item.sources.unit)}
-            {pending.source && ` · ${sourceNames[pending.source]}`}
+            {pending.source && ` - ${sourceNames[pending.source]}`}
           </div>
           {proof && (
             <div>
-              Repères corrigés · révision {proof.marks_revision} → {item.sources.marks_revision}
+              Repères corrigés - révision {proof.marks_revision} → {item.sources.marks_revision}
             </div>
           )}
           {entry && (
             <div>
-              Saisie du plan · révision {entry.entry_revision} → {item.sources.plan_entry_revision ?? "retirée"}
+              Saisie du plan - révision {entry.entry_revision} → {item.sources.plan_entry_revision ?? "retirée"}
             </div>
           )}
           {!pending.ready && <div>Quantité à vérifier avant confirmation.</div>}

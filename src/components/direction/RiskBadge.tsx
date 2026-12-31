@@ -5,5 +5,5 @@ import { RISK_STATES, type RiskState } from "@/lib/direction/risk";
 export function RiskBadge({ state, score, ...props }: Readonly<{ state: RiskState; score?: number | null }>
   & Omit<BadgeProps, "variant" | "children">) {
   const { label, variant } = RISK_STATES[state];
-  return <Badge variant={variant} {...props}>{label}{typeof score === "number" ? ` · ${score}/100` : ""}</Badge>;
+  return <Badge variant={variant} {...props}>{label}{typeof score === "number" ? ` - ${score}/100` : ""}</Badge>;
 }

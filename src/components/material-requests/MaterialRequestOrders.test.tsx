@@ -250,7 +250,7 @@ describe("purchase orders from a request", () => {
     await user.click(create);
 
     expect(await within(section()).findByRole("alert")).toHaveTextContent(
-      "La réponse n’est pas arrivée : les brouillons ont peut-être été créés. Réessayez, rien ne sera créé deux fois.",
+      "La réponse n'est pas arrivée : les brouillons ont peut-être été créés. Réessayez, rien ne sera créé deux fois.",
     );
     const [first] = creations();
     expect(first.body).toEqual({ idempotency_key: expect.stringMatching(UUID) });
@@ -309,12 +309,12 @@ describe("purchase orders from a request", () => {
       [`GET ${ORDERS}`]: () => ({ data: summary(refuse ? "before" : "after") }),
       [`POST ${ORDERS}`]: () =>
         refuse
-          ? { status: 422, error: { code: "MATERIAL_REQUEST_ORDER_NOTHING_READY", message: "Aucune ligne n’est prête à commander." } }
+          ? { status: 422, error: { code: "MATERIAL_REQUEST_ORDER_NOTHING_READY", message: "Aucune ligne n'est prête à commander." } }
           : { status: 201, data: CREATED_ANSWER },
     });
 
     await user.click(await within(section()).findByRole("button", { name: "Créer les brouillons de commande (3)" }));
-    expect(await within(section()).findByRole("alert")).toHaveTextContent("Non créé : Aucune ligne n’est prête à commander.");
+    expect(await within(section()).findByRole("alert")).toHaveTextContent("Non créé : Aucune ligne n'est prête à commander.");
 
     // Read again after the refusal, then offered again.
     const again = within(section()).getByRole("button", { name: "Créer les brouillons de commande (3)" });

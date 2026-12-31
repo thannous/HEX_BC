@@ -119,7 +119,7 @@ describe("« Symboles identiques » on the plan", () => {
     expect(sent()).toEqual([{ jobId: JOB, planFileId: FILE, page: 1, tab: expect.any(String), at: { x: expect.closeTo(0.5, 2), y: expect.any(Number),
       tolerance: expect.any(Number) } }]);
     expect(fetchMock.mock.calls[0][0]).toBe(`/api/affaires/${PROJECT}/takeoff/count-marks/identical-symbols`);
-    expect(said()).toHaveTextContent("9 symboles identiques sur cette feuille · 1 dans la légende, non compté");
+    expect(said()).toHaveTextContent("9 symboles identiques sur cette feuille - 1 dans la légende, non compté");
     expect(within(bar()!).getByText("1 / 9")).toBeInTheDocument();
     expect(screen.getAllByTestId("symbole-identique").filter((ring) => ring.hasAttribute("data-legend"))).toHaveLength(1);
     expect(current()).toHaveLength(1);
@@ -211,7 +211,7 @@ describe("« Symboles identiques » on the plan", () => {
     await settle();
     arm();
     await tap(500, 300);
-    expect(said()).not.toHaveTextContent("qu’une fois");
+    expect(said()).not.toHaveTextContent("qu'une fois");
     fireEvent.click(screen.getByRole("button", { name: "Encadrer le symbole" }));
     expect(screen.getByRole("group", { name: "Rectangle du symbole" })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -299,7 +299,7 @@ describe("« Symboles identiques » on the plan", () => {
     render(<Plan />);
     await settle();
     await tap(500, 300);
-    expect(said()).toHaveTextContent("2 symboles identiques sur cette feuille · 1 copie douteuse, non comptée · 2 écartées : texte différent");
+    expect(said()).toHaveTextContent("2 symboles identiques sur cette feuille - 1 copie douteuse, non comptée - 2 écartées : texte différent");
     expect(screen.getAllByTestId("symbole-identique").filter((ring) => ring.hasAttribute("data-doubtful"))).toHaveLength(1);
     expect(within(bar()!).getByText("1 / 3")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Symbole précédent" }));

@@ -32,7 +32,7 @@ export function UnknownResolutionPanel({
   return (
     <div className="border-t border-border-subtle pt-4">
       <h3 className="text-sm font-semibold text-foreground">
-        Fournisseurs inconnus : {unknownSuppliersCount} · Produits inconnus : {unknownProductsCount}
+        Fournisseurs inconnus : {unknownSuppliersCount} - Produits inconnus : {unknownProductsCount}
       </h3>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button

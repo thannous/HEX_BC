@@ -31,16 +31,16 @@ function Finish({ study, result, focus, show, full }: Pick<Props, "study" | "res
   const decisions = Object.entries(result.decisions ?? {});
   const summary = result.report.bilan!;
   return <section className="grid gap-2">
-    <h3 className="font-semibold">Avant remise · version complète</h3>
-    <p>Cette revue ne lève aucun blocage : seuls les contrôles d’envoi et l’approbation décident.</p>
-    <p className="font-medium">{summary.alertes} alertes · {summary.aVerifier} contrôles à vérifier · {full.missing + full.replace} PU d’achat à obtenir</p>
+    <h3 className="font-semibold">Avant remise - version complète</h3>
+    <p>Cette revue ne lève aucun blocage : seuls les contrôles d&apos;envoi et l&apos;approbation décident.</p>
+    <p className="font-medium">{summary.alertes} alertes - {summary.aVerifier} contrôles à vérifier - {full.missing + full.replace} PU d&apos;achat à obtenir</p>
     {dpgf && <p>{dpgfSummary(dpgf)}</p>}
     {decisions.length > 0 && <Disclosure label="Mes décisions sur cette version" count={decisions.length}>
       <ul className="grid gap-2">{decisions.map(([index, decision]) => <li key={index}>
         <Button type="button" variant="link" className="max-w-full whitespace-normal text-left text-primary underline" onClick={() => show(Number(index))}>
           {study.titles[Number(index)]}
         </Button>
-        <span className="ml-2">{decision.kind === "later" ? "À revoir" : "Exception · " + decision.note}</span>
+        <span className="ml-2">{decision.kind === "later" ? "À revoir" : "Exception - " + decision.note}</span>
       </li>)}</ul>
     </Disclosure>}
     {study.blockers == null ? <p role="alert">Vérification indisponible. Actualisez la revue.</p> :
@@ -88,9 +88,9 @@ export function StudyWorkspace({ study, session, view, setView, result, focus, m
   const c = studyCounts(scoped);
   const full = lot ? studyCounts(rows) : c;
   const metrics: [WorkFilter, string, number, string][] = [
-    ["obtain", "PU à obtenir", c.missing + c.replace, c.missing + " absents · " + c.replace + " à remplacer"],
+    ["obtain", "PU à obtenir", c.missing + c.replace, c.missing + " absents - " + c.replace + " à remplacer"],
     ["check", "PU à vérifier", c.check, "Source ou conditions"],
-    ["documented", "PU documentés", c.documented, "Sur " + c.purchases + " lignes d’achat"],
+    ["documented", "PU documentés", c.documented, "Sur " + c.purchases + " lignes d'achat"],
     ["quantities", "Quantités à revoir", c.quantities, "Absentes, nulles ou provisoires"],
     ["labor", "Pose à compléter", c.labor, "Temps ou taux manquant"],
   ];
@@ -112,7 +112,7 @@ export function StudyWorkspace({ study, session, view, setView, result, focus, m
         </NativeSelect>
       </label>
       <div className="text-right text-xs text-muted-foreground">
-        V{result.report.bilan!.numero} · HT recalculé du devis entier · {incomplete ? "couverture incomplète" : "avant validation"}
+        V{result.report.bilan!.numero} - HT recalculé du devis entier - {incomplete ? "couverture incomplète" : "avant validation"}
         <strong className="ml-2 text-base tabular-nums text-foreground">{money(result.report.bilan!.montantHtCentimes)}</strong>
       </div>
     </div>
@@ -125,7 +125,7 @@ export function StudyWorkspace({ study, session, view, setView, result, focus, m
             (selected ? "border-primary bg-surface-subtle" : "border-border")}>
           <span className="text-xs font-medium">{label}</span>
           <strong className={"text-2xl tabular-nums " + (key === "obtain" && count ? "text-danger" : "")}>
-            {key === "documented" && !study.bookRead ? "—" : count}
+            {key === "documented" && !study.bookRead ? "-" : count}
           </strong>
           <span className="text-xs text-muted-foreground">{hint}</span>
         </Button>;
@@ -141,7 +141,7 @@ export function StudyWorkspace({ study, session, view, setView, result, focus, m
       {(Object.keys(tabs) as Tab[]).map(key => key === "sales" && !study.canConsult ? null :
         <Button variant="ghost" key={key} type="button" aria-pressed={tab === key} onClick={() => patch({ tab: key, point: undefined })}
           className={"h-auto rounded-none border-0 border-b-2 px-0 py-2 font-medium transition-none " + (tab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
-          {tabs[key]}{key === "finish" && study.blockers?.length ? " · " + study.blockers.length : ""}
+          {tabs[key]}{key === "finish" && study.blockers?.length ? " - " + study.blockers.length : ""}
         </Button>)}
     </div>
     {tab === "works" && <StudyWorks rows={scoped} study={study} filter={view.filter} marked={marked} mark={mark}

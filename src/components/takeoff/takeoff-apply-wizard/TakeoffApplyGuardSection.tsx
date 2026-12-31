@@ -58,8 +58,8 @@ export function TakeoffApplyGuardSection({
     <RecommendedControl items={guardResult.medium_items}>
       <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto text-xs">
         {guardResult.medium_items.filter(item => item.rule_failures?.length).map(item => <li key={item.item_id}>
-          <strong>{item.designation}</strong>{item.source_file_name ? ` · ${item.source_file_name}` : ""}
-          {item.source_page ? ` · page ${item.source_page}` : ""}
+          <strong>{item.designation}</strong>{item.source_file_name ? ` - ${item.source_file_name}` : ""}
+          {item.source_page ? ` - page ${item.source_page}` : ""}
           {item.rule_failures?.map(failure => <p key={failure.code}>{TAKEOFF_RULE_LABELS[failure.rule]} : {failure.reason}</p>)}
         </li>)}
       </ul>

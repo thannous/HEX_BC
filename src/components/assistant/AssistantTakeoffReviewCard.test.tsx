@@ -69,7 +69,7 @@ describe("AssistantTakeoffReviewCard", () => {
     expect(within(card()).getByRole("heading")).toHaveTextContent("Tube acier DN 80");
     expect(card()).toHaveTextContent("Plomberie");
     expect(card()).toHaveTextContent("Poste à vérifier 4 / 17");
-    expect(facts().map(([term, value]) => [term, spaced(value)])).toEqual([["Prévu à la DPGF", "3 000 u"], ["Mesuré sur plan", "3 060 u"], ["Quantité à retenir : écart DPGF", "60 u de plus · +2 %"]]);
+    expect(facts().map(([term, value]) => [term, spaced(value)])).toEqual([["Prévu à la DPGF", "3 000 u"], ["Mesuré sur plan", "3 060 u"], ["Quantité à retenir : écart DPGF", "60 u de plus, soit +2 %"]]);
     expect(spaced(card().textContent)).toContain("Preuve : plan « Plan R+1 », page 3");
     expect(within(card()).getAllByRole("button").map((button) => button.textContent))
       .toEqual(["Ouvrir la preuve", "Accepter le mesuré", "Écarter…", "Saisir une quantité", "Poste suivant →"]);
@@ -105,16 +105,16 @@ describe("AssistantTakeoffReviewCard", () => {
     expect(within(card()).getByRole("button", { name: "Écarter…" })).toHaveAttribute("data-variant", "outline");
     show({ canDecide: false, offered: ["set_aside"] });
     expect(within(card()).getAllByRole("button").map((button) => button.textContent)).toEqual(["Ouvrir la preuve", "Poste suivant →"]);
-    expect(card()).toHaveTextContent("Un opérateur du métré de l’affaire décide de ce poste.");
+    expect(card()).toHaveTextContent("Un opérateur du métré de l'affaire décide de ce poste.");
   });
 
   it("shows no quantity of an item whose state is unknown, nor a gap the decision check holds back", () => {
     const { store, show } = setup();
-    act(() => { store.publish("detail", { query: query(), error: "État inconnu · Relecture en cours…" }); });
-    expect(card()).toHaveTextContent("État inconnu · Relecture en cours…");
+    act(() => { store.publish("detail", { query: query(), error: "État inconnu - Relecture en cours…" }); });
+    expect(card()).toHaveTextContent("État inconnu - Relecture en cours…");
     expect(within(card()).queryByRole("term")).toBeNull();
     show({ decision: { shown: false, pending: true, message: "Vérification de la décision sur cette mesure…" } });
-    expect(facts().map(([term, value]) => [term, spaced(value)])).toEqual([["Prévu à la DPGF", "3 000 u"], ["Mesuré sur plan", "3 060 u"], ["Quantité à retenir : écart DPGF", "—"]]);
+    expect(facts().map(([term, value]) => [term, spaced(value)])).toEqual([["Prévu à la DPGF", "3 000 u"], ["Mesuré sur plan", "3 060 u"], ["Quantité à retenir : écart DPGF", "-"]]);
     expect(card()).toHaveTextContent("Vérification de la décision sur cette mesure…");
   });
 
@@ -135,13 +135,13 @@ describe("AssistantTakeoffReviewCard", () => {
     // The detail read the item again after a refusal (the item changed meanwhile): the card shows what it read.
     show({ line: { ...tube, decision: "set_aside", gap: null }, offered: [] });
     expect(card()).toHaveTextContent("Écarté");
-    expect(facts().at(-1)?.[1]).toBe("—");
+    expect(facts().at(-1)?.[1]).toBe("-");
     expect(within(card()).queryByRole("button", { name: "Écarter…" })).toBeNull();
     show({ line: cuivre, index: 4 });
     expect(within(card()).getByRole("heading")).toHaveTextContent("Tube cuivre");
     expect(card()).toHaveTextContent("Poste à vérifier 5 / 17");
     act(() => { store.publish("detail", { ...store.read().detail!, query: "posteGap=review&poste=autre" }); });
-    expect(card()).toHaveTextContent("Ouvrez la fiche d’un poste de la revue des écarts.");
+    expect(card()).toHaveTextContent("Ouvrez la fiche d'un poste de la revue des écarts.");
     expect(within(card()).getByRole("button", { name: "Reprendre la revue" })).toBeVisible();
   });
 
@@ -164,7 +164,7 @@ describe("AssistantTakeoffReviewCard", () => {
     show({ line: cuivre, index: 4 });
     await act(() => controller.run({ type: "prepare", gesture: "set_aside", prefill: { reason: "duplicate" }, itemId: tube.itemId }));
     expect(actions.prepare).not.toHaveBeenCalled();
-    expect(within(card()).getByRole("status")).toHaveTextContent("Le poste affiché a changé depuis la demande : rien n’a été ouvert.");
+    expect(within(card()).getByRole("status")).toHaveTextContent("Le poste affiché a changé depuis la demande : rien n'a été ouvert.");
     await act(() => controller.run({ type: "prepare", gesture: "set_aside", prefill: {}, itemId: cuivre.itemId }));
     expect(actions.prepare).toHaveBeenCalledExactlyOnceWith("set_aside", {});
   });

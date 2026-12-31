@@ -180,7 +180,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
       onChange: (event: ChangeEvent<HTMLInputElement>) =>
         setValueDrafts((current) => ({ ...current, [flag.flag_key]: event.target.value })),
       // The table's column names the value: an empty cell only shows that it is empty.
-      placeholder: inTable ? "—" : "Valeur facultative",
+      placeholder: inTable ? "-" : "Valeur facultative",
       disabled: isUpdating,
     };
 

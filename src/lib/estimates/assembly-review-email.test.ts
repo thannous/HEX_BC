@@ -37,7 +37,7 @@ describe("the e-mail of the ouvrages that wait for a validation", () => {
       text: expect.stringContaining("https://estimates.example.test/dashboard/estimates/assemblies?statut=a-valider"),
     }, "assembly-review/9a400000-0000-4000-8000-000000000021");
     const { text } = io.send.mock.calls[0][0];
-    expect(text).toContain("Tant qu’ils ne sont pas validés, ils ne peuvent pas entrer dans un devis.");
+    expect(text).toContain("Tant qu'ils ne sont pas validés, ils ne peuvent pas entrer dans un devis.");
     expect(text).toContain("au plus une fois par jour");
     expect(io.settle).toHaveBeenCalledExactlyOnceWith({ state: "sent", providerId: "fixture-provider-id" });
   });
@@ -45,8 +45,8 @@ describe("the e-mail of the ouvrages that wait for a validation", () => {
   it("agrees in the singular", () => {
     const { subject, text } = assemblyReviewEmailWording(1, "https://estimates.example.test/x");
     expect(subject).toBe("1 ouvrage attend une validation");
-    expect(text).toContain("Tant qu’il n’est pas validé, il ne peut pas entrer dans un devis.");
-    expect(text).toContain("Ouvrir l’ouvrage à valider");
+    expect(text).toContain("Tant qu'il n'est pas validé, il ne peut pas entrer dans un devis.");
+    expect(text).toContain("Ouvrir l'ouvrage à valider");
   });
 
   it("goes to the test mailbox, the written recipient in the subject, while delivery is redirected", async () => {

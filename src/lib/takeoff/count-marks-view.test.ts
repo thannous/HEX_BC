@@ -289,7 +289,7 @@ describe("words", () => {
     expect(countMarkOriginLabel(mark(1, { origin: "manual", createdBy: id(91) }), { [id(91)]: "Léa Fictive" }, VIEWER))
       .toBe("Ajouté à la main par Léa Fictive");
     expect(countMarkOriginLabel(mark(1, { movedBy: id(91) }), { [id(91)]: "Léa Fictive" }, VIEWER))
-      .toBe("Proposé par l'analyse · Corrigé par Léa Fictive");
+      .toBe("Proposé par l'analyse - Corrigé par Léa Fictive");
   });
 
   it("says which cited label a free proposal stands on", () => {
@@ -297,20 +297,20 @@ describe("words", () => {
       sourceKey: "label:2:o1:1", method: "label_text", methodVersion: "1", state: "proposed" as const, x: 0.2, y: 0.3, box: null,
       rawCentre: null, rawBox: null, rawFrame: "visible_page_points", sourceRef: "texte:WC", subtype: null, diameterMm: null,
       diameterSource: null, confidence: 0.9, publishedAt: "2026-12-08T10:00:00.000Z" };
-    expect(countMarkOriginLabel(mark(1, { proposals: [label] }), {}, VIEWER)).toBe("Proposé par l'analyse · Libellé « WC » cité par la lecture");
+    expect(countMarkOriginLabel(mark(1, { proposals: [label] }), {}, VIEWER)).toBe("Proposé par l'analyse - Libellé « WC » cité par la lecture");
     const read = { ...label, method: "label_ocr", sourceRef: "image:LAVABO" };
     expect(countMarkOriginLabel(mark(1, { proposals: [read] }), {}, VIEWER))
-      .toBe("Proposé par l'analyse · Libellé « LAVABO » lu dans une image du plan");
+      .toBe("Proposé par l'analyse - Libellé « LAVABO » lu dans une image du plan");
     const seen = { ...label, method: "sheet_object", methodVersion: "objets-v1", sourceRef: null, subtype: "Lavabo" };
     expect(countMarkOriginLabel(mark(1, { proposals: [seen], movedBy: VIEWER }), {}, VIEWER))
-      .toBe("Proposé par la lecture de la feuille · Corrigé par vous");
+      .toBe("Proposé par la lecture de la feuille - Corrigé par vous");
   });
 
   it("says what each event of the journal did, before and after, with its reason", () => {
     expect(countMarkEventLabel({ gesture: "move", before: { x: 0.5, y: 0.25, box: null }, after: { x: 0.125, y: 0.75, box: null },
       reasonCode: null, reasonText: null })).toBe("Déplacé de 50,0 % × 25,0 % à 12,5 % × 75,0 %");
     expect(countMarkEventLabel({ gesture: "remove", before: { state: "proposed" }, after: { state: "removed" }, reasonCode: "other",
-      reasonText: "posé ailleurs" })).toBe("Retiré : autre motif — posé ailleurs");
+      reasonText: "posé ailleurs" })).toBe("Retiré : autre motif - posé ailleurs");
     expect(countMarkEventLabel({ gesture: "retain", before: { state: "pending" }, after: { state: "retained", object: "distinct" },
       reasonCode: null, reasonText: null })).toBe("Retenu (était : nouvelle lecture à examiner) (objet distinct)");
     expect(countMarkEventLabel({ gesture: "verify", before: null, after: { retained: 3 }, reasonCode: null, reasonText: null }))

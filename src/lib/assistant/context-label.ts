@@ -41,7 +41,7 @@ export function assistantContextLabels({ context, page, selection, projectId }: 
   projectId: string | null | undefined;
 }): AssistantContextLabel[] {
   const labels: AssistantContextLabel[] = [];
-  if (selection) labels.push({ level: "selection", label: `Ligne · ${selection.label}` });
+  if (selection) labels.push({ level: "selection", label: `Ligne - ${selection.label}` });
   if (context.kind !== "help" || page) labels.push({ level: "screen", label: assistantScreenLabel(page) });
   if (projectId && page !== "project") labels.push({ level: "affaire", label: "Affaire" });
   return labels;

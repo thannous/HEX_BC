@@ -9,7 +9,7 @@ import { useFitsRoom } from "@/components/workspace/WorkspacePlanOnly";
 import shellStyles from "../DashboardShell.module.css";
 import styles from "./assistant-entry.module.css";
 
-export const ASSISTANT_ENTRY_LABEL = "Message à l’assistant";
+export const ASSISTANT_ENTRY_LABEL = "Message à l'assistant";
 /** What the dot of an answer waiting says, to a screen reader. */
 export const ASSISTANT_ANSWER_WAITING = "Une réponse attend";
 

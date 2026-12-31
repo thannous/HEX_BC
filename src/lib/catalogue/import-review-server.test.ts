@@ -278,7 +278,7 @@ describe("bulkUpdateProducts", () => {
     fake.tables.catalogue_import_batches = [batch({ undo_started_at: started, undone_at: null })];
     await expect(bulkUpdateProducts({ action: "validate", import_batch_id: BATCH })).rejects.toMatchObject({
       status: 409, code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS",
-      message: "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.",
+      message: "Cet import est en cours d'annulation : ses brouillons ne peuvent pas être validés tant qu'elle n'est pas terminée.",
     });
     expect(fake.rpcCalls).toEqual([]);
     // The articles named one by one are not an import's: the catalogue list keeps validating them.
@@ -330,12 +330,12 @@ describe("bulkUpdateProducts", () => {
     }];
     await expect(bulkUpdateProducts({ action: "validate", ids: [uuid("9", 1), uuid("9", 2)] })).rejects.toMatchObject({
       status: 409, code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS", details: { import_batch_id: OTHER_BATCH },
-      message: "L’import « Chiffrage démo.xlsx » du 26 novembre 2026 est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée. Reprenez l’annulation depuis « Imports récents » ou retirez ses articles de la sélection.",
+      message: "L'import « Chiffrage démo.xlsx » du 26 novembre 2026 est en cours d'annulation : ses brouillons ne peuvent pas être validés tant qu'elle n'est pas terminée. Reprenez l'annulation depuis « Imports récents » ou retirez ses articles de la sélection.",
     });
   });
 
   it("falls back to the generic sentence when the import being undone cannot be read", async () => {
-    const generic = "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.";
+    const generic = "Cet import est en cours d'annulation : ses brouillons ne peuvent pas être validés tant qu'elle n'est pas terminée.";
     const refusal = { code: "55000", message: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS", details: OTHER_BATCH };
     // Not in the active company (absent from the fake), then a read that fails outright.
     seed("admin", { rpc: { validate_draft_products: () => ({ data: null, error: refusal }) } });

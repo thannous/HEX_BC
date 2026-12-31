@@ -33,6 +33,6 @@ describe("per-file analysis feedback", () => {
   });
   it("names unstarted files after a provider failure", () => {
     const result = buildIntakeAnalysisFeedback([{ fileName: "source.pdf", succeeded: false, manualPreserved: true, reason: "Connexion expirée." }], ["suivant.docx"]);
-    expect(result.failures).toEqual(["source.pdf : Connexion expirée.", "suivant.docx : analyse non lancée après l’interruption précédente."]);
+    expect(result.failures).toEqual(["source.pdf : Connexion expirée.", "suivant.docx : analyse non lancée après l'interruption précédente."]);
   });
 });

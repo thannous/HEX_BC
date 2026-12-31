@@ -144,10 +144,10 @@ describe("ProductFormModal, draft review", () => {
       expect.stringContaining("renseignez : le type, la famille."),
     );
     expect(screen.getByLabelText("Type")).toHaveAccessibleDescription(
-      "À renseigner pour valider l’article.",
+      "À renseigner pour valider l'article.",
     );
     expect(screen.getByLabelText("Famille")).toHaveAccessibleDescription(
-      "À renseigner pour valider l’article.",
+      "À renseigner pour valider l'article.",
     );
     // What is filled in is left alone, as are the fields validation never asks for.
     expect(screen.getByLabelText("Matière")).not.toHaveAccessibleDescription();
@@ -208,7 +208,7 @@ describe("ProductFormModal, draft review", () => {
 
     expect(screen.getByLabelText("Unité")).toHaveValue("");
     expect(screen.getByLabelText("Unité")).toHaveAccessibleDescription(
-      "À renseigner pour valider l’article.",
+      "À renseigner pour valider l'article.",
     );
     expect(validateButton()).toHaveAttribute("aria-disabled", "true");
 
@@ -274,7 +274,7 @@ describe("ProductFormModal, supply type", () => {
     });
     const select = screen.getByLabelText("Famille");
     expect(select).toHaveAccessibleDescription(
-      expect.stringContaining("Aucune famille n’existe encore."),
+      expect.stringContaining("Aucune famille n'existe encore."),
     );
 
     await user.click(screen.getByRole("button", { name: "Nouvelle famille" }));
@@ -359,7 +359,7 @@ describe("ProductFormModal, supply type", () => {
 
     expect(screen.queryByRole("button", { name: "Nouvelle famille" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Famille")).toHaveAccessibleDescription(
-      expect.stringContaining("Aucune famille n’existe encore : un administrateur peut en créer une."),
+      expect.stringContaining("Aucune famille n'existe encore : un administrateur peut en créer une."),
     );
   });
 
@@ -377,7 +377,7 @@ describe("ProductFormModal, supply type", () => {
 
     expect(screen.getByRole("button", { name: "Nouvelle famille" })).toBeInTheDocument();
     expect(screen.getByLabelText("Famille")).toHaveAccessibleDescription(
-      expect.stringContaining("Aucune famille n’existe encore."),
+      expect.stringContaining("Aucune famille n'existe encore."),
     );
   });
 });

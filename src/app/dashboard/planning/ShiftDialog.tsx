@@ -76,13 +76,13 @@ export function ShiftDialog({
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>
-            {person.name} · {days[day]} décembre
+            {person.name} - {days[day]} décembre
           </DialogTitle>
           <DialogDescription>
-            {person.team} · Prévu {notation(shift.plan) || "aucun créneau"}
+            {person.team} - Prévu {notation(shift.plan) || "aucun créneau"}
             {/* While the hours are allocated, « Total attendu » says it. */}
-            {(plan || !canEdit) && " · Présence nette " + h(shift.present)}
-            {shift.absence > 0 && " · Absence " + h(shift.absence)}
+            {(plan || !canEdit) && " - Présence nette " + h(shift.present)}
+            {shift.absence > 0 && " - Absence " + h(shift.absence)}
           </DialogDescription>
         </DialogHeader>
         {person.supplier ? (
@@ -168,7 +168,7 @@ export function ShiftDialog({
                 Autre affaire
               </Button>
               <strong>
-                {plan ? "Temps disponible" : "Total attendu"} · {h(expected)}
+                {plan ? "Temps disponible" : "Total attendu"} - {h(expected)}
               </strong>
             </div>
             {typeof parts === "string" && (

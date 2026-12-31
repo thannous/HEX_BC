@@ -148,8 +148,8 @@ function GeneratedOuvrageDraftPickerSession({
             return (
               <li key={item.draftId} data-testid={`generated-ouvrage-draft-${item.draftId}`} className="flex items-center justify-between gap-4 px-4 py-4">
                 <div className="min-w-0 space-y-1 text-sm">
-                  <p className="font-medium">{SOURCE_LABELS[item.sourceKind]} · {date}</p>
-                  <p className="text-muted-foreground">{item.summary.pendingCount === 0 ? "Aucune proposition disponible" : `${item.summary.pendingCount} proposition${item.summary.pendingCount > 1 ? "s" : ""} à traiter`} · {item.summary.insertedCount} déjà insérée{item.summary.insertedCount > 1 ? "s" : ""}</p>
+                  <p className="font-medium">{SOURCE_LABELS[item.sourceKind]} - {date}</p>
+                  <p className="text-muted-foreground">{item.summary.pendingCount === 0 ? "Aucune proposition disponible" : `${item.summary.pendingCount} proposition${item.summary.pendingCount > 1 ? "s" : ""} à traiter`} - {item.summary.insertedCount} déjà insérée{item.summary.insertedCount > 1 ? "s" : ""}</p>
                   <p className="text-xs text-muted-foreground">{item.status === "partially_applied" ? "Partiellement inséré" : "En attente"}</p>
                 </div>
                 <Button type="button" variant="outline" size="sm" disabled={busy || page.status === "loading" || item.summary.pendingCount === 0} onClick={() => onResume(item.draftId)}>

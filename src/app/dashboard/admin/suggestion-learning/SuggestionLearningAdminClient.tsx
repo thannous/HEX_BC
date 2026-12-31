@@ -380,7 +380,7 @@ export function SuggestionLearningAdminClient({
   }, [config.threshold, config.retention_months]);
 
   const failedRead: unknown = learningError ?? featureFlagsError;
-  const loadError = failedRead ? userErrorMessage(failedRead, "Impossible de charger l’apprentissage des suggestions.") : null;
+  const loadError = failedRead ? userErrorMessage(failedRead, "Impossible de charger l'apprentissage des suggestions.") : null;
   const isRefreshing = isLearningValidating || isFeatureFlagsValidating;
   const isLoading = isLearningLoading || isFeatureFlagsLoading;
 
@@ -658,7 +658,7 @@ export function SuggestionLearningAdminClient({
                           <td>{FIELD_LABELS[proposal.field_name]}</td>
                           <td>
                             <div className="space-y-1">
-                              <p>{proposal.sample_original_value ?? "—"}</p>
+                              <p>{proposal.sample_original_value ?? "-"}</p>
                               {proposal.sample_item_title ? (
                                 <p className="text-xs text-muted-foreground">
                                   Ligne : {proposal.sample_item_title}
@@ -685,7 +685,7 @@ export function SuggestionLearningAdminClient({
                                 Valider
                               </Button>
                               <RowActionsMenu
-                                name={`${FIELD_LABELS[proposal.field_name]} · ${proposal.corrected_value ?? "(vide)"}`}
+                                name={`${FIELD_LABELS[proposal.field_name]} - ${proposal.corrected_value ?? "(vide)"}`}
                                 disabled={isUpdatingRow}
                                 actions={[
                                   { label: "Rejeter", icon: <XIcon />, onSelect: () => void handleReview(proposal, "reject") },

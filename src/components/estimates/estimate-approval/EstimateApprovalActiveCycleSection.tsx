@@ -23,7 +23,7 @@ export function EstimateApprovalActiveCycleSection({
       <p className="mt-1 text-xs text-muted-foreground">
         Demande ouverte le {formatDateTime(activeCycle.requestedAt)}
         {activeCycle.requesterName ? ` par ${activeCycle.requesterName}` : ""}
-        {" · "}{plural(activeCycle.pendingApprovalCount, "règle")} en attente
+        {" - "}{plural(activeCycle.pendingApprovalCount, "règle")} en attente
       </p>
       {activeCycle.assignedReviewer ? (
         <p className="mt-4 break-words text-sm text-foreground-secondary">

@@ -175,6 +175,13 @@ describe("reanalysis preserves human classification", () => {
     expect(callStructuredAi).not.toHaveBeenCalled();
     expect(manualFields().classification_source).toBe("manual");
   });
+  it("preserves the manual role after analysis suggests a drawing", async () => {
+    document.extracted_metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), documentUse: "planning" };
+    await retry();
+    expect(document.document_kind).toBe("annexes");
+    expect(document.extracted_metadata).toMatchObject({ documentUse: "planning", aiCategoryProposal: { category: "plans" } });
+    expect(document.issues).toEqual(expect.arrayContaining([expect.stringContaining("Planning / Phasage")]));
+  });
   it("calls AI and saves its extraction without changing any manual classification field", async () => {
     const planOrigin = { source: "dalux_box", importId: uploadId, relativePath: "DCE/plan.pdf", daluxVersion: "7", declaredRevision: "B" };
     document.extracted_metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), planOrigin };

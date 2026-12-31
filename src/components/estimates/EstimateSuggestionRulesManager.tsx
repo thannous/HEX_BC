@@ -266,7 +266,7 @@ export function EstimateSuggestionRulesManager({
             value={newCategoryId}
             onChange={(event) => setNewCategoryId(event.target.value)}
           >
-            <option value="">—</option>
+            <option value="">-</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
@@ -312,7 +312,7 @@ export function EstimateSuggestionRulesManager({
             value={newRoleId}
             onChange={(event) => setNewRoleId(event.target.value)}
           >
-            <option value="">—</option>
+            <option value="">-</option>
             {laborRoles.map((role) => (
               <option key={role.id} value={role.id} disabled={!role.is_active}>
                 {role.name}
@@ -459,7 +459,7 @@ export function EstimateSuggestionRulesManager({
                         }
                         onBlur={() => handleBlur(rule)}
                       >
-                        <option value="">—</option>
+                        <option value="">-</option>
                         {categories.map((category) => (
                           <option key={category.id} value={category.id}>
                             {category.name}
@@ -530,7 +530,7 @@ export function EstimateSuggestionRulesManager({
                         }
                         onBlur={() => handleBlur(rule)}
                       >
-                        <option value="">—</option>
+                        <option value="">-</option>
                         {laborRoles.map((role) => (
                           <option
                             key={role.id}

@@ -135,10 +135,11 @@ function checkInstruction(draft: TakeoffPreparation, current?: ScopeInstruction)
  */
 export async function loadPreparation(context: Pick<AuthenticatedTenantContext, "supabase" | "tenantId"> &
   Partial<Pick<AuthenticatedTenantContext, "userId">>, projectId: string, planSetId?: string, sourceRows?: PreparationSourceRows) {
-  const [record, availableSources, data] = await Promise.all([
-    readPreparationRecord(context, projectId), sourceRows ? Promise.resolve(sourceRows.sources) : readPreparationSources(context, projectId),
+  const [record, rows, data] = await Promise.all([
+    readPreparationRecord(context, projectId), sourceRows ?? readPreparationSourceRows(context, projectId),
     readScopeBrief(context, projectId),
   ]);
+  const { sources: availableSources, validatedPlanIds } = rows;
   const saved = record ? restorePlanSetOptions(takeoffPreparationSchema.parse(record.draft)) : createEmptyTakeoffPreparation();
   const { draft: reconciled, changedSourceIds } = reconcilePreparationSources(saved, availableSources);
   let draft = reconciled;
@@ -168,7 +169,7 @@ export async function loadPreparation(context: Pick<AuthenticatedTenantContext, 
   const storedSelection = (record?.confirmed_snapshot as { execution_selection?: unknown } | null)?.execution_selection;
   const confirmedWithoutExecution = Boolean(confirmedAt && draft.provenance && storedSelection === undefined);
   return {
-    draft, revision: record?.revision ?? null, availableSources, changedSourceIds, needsSave, briefUpdatedAt: data.updatedAt,
+    draft, revision: record?.revision ?? null, availableSources, validatedPlanIds, changedSourceIds, needsSave, briefUpdatedAt: data.updatedAt,
     confirmedAt,
     confirmedBy: confirmedAt ? record?.confirmed_by ?? null : null,
     sourceFingerprint: getPreparationSourcesFingerprint(availableSources),

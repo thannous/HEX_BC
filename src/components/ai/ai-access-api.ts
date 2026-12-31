@@ -27,7 +27,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   });
   const body = await response.json().catch(() => null) as { ok?: boolean; data?: T; error?: { code?: string; message?: string } } | null;
   if (!response.ok || !body?.ok) {
-    throw new AiAccessApiError(body?.error?.message ?? "La demande n’a pas abouti. Réessayez.", body?.error?.code ?? null, response.status);
+    throw new AiAccessApiError(body?.error?.message ?? "La demande n'a pas abouti. Réessayez.", body?.error?.code ?? null, response.status);
   }
   return body.data as T;
 }
@@ -57,7 +57,7 @@ export const claudeKeyApi = {
 };
 
 export function aiAccessErrorMessage(error: unknown) {
-  return userErrorMessage(error, "La demande n’a pas abouti. Réessayez.");
+  return userErrorMessage(error, "La demande n'a pas abouti. Réessayez.");
 }
 
 const dateTime = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });

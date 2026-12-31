@@ -16,7 +16,7 @@ import type { ProgressPanelProps, OutlineSelection } from "./AnalysisProgressPop
 import AnalysisProgressList from "./AnalysisProgressList";
 
 const AnalysisItemControl = dynamic(() => import("./AnalysisItemControl"), {
-  loading: () => <p role="status">Chargement de l’ouvrage…</p>,
+  loading: () => <p role="status">Chargement de l&apos;ouvrage…</p>,
 });
 const AnalysisResume = dynamic(() => import("./AnalysisResume"), {
   loading: () => <p role="status">Vérification du relevé…</p>,

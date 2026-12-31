@@ -51,7 +51,7 @@ function Preparation({ onRetain }: { onRetain: (sheet: CheckedSheetScale) => voi
 async function openCheck(onRetain = vi.fn()) {
   const user = userEvent.setup();
   render(<Preparation onRetain={onRetain} />);
-  const dialog = within(await screen.findByRole("dialog", { name: "Vérifier l’échelle du plan" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Vérifier l'échelle du plan" }));
   await user.click(dialog.getByText("Charger la feuille"));
   await user.click(dialog.getByRole("button", { name: "Cote connue" }));
   const point = async (length: string) => {
@@ -72,7 +72,7 @@ describe("TakeoffScaleDialog", () => {
       referenceLine: { source_sha256: SHA, points: [{ x: 0, y: 0 }, { x: SPAN, y: 0 }] },
     }} />);
     await user.click(await screen.findByRole("button", { name: "Plusieurs échelles" }));
-    expect(await screen.findByText(/vous remplacez l’échelle de cette page/)).toBeVisible();
+    expect(await screen.findByText(/vous remplacez l'échelle de cette page/)).toBeVisible();
     rerender(<TakeoffScaleDialog {...props} source={{ ...PLAN, view_scales: { sha256: SHA, sheets: [
       { page: 2, width: 200, height: 100, reading: "combined", zones: [
         { bounds: { x0: 0, y0: 0, x1: 200, y1: 100 }, ratio: 25, include: false },
@@ -111,12 +111,12 @@ describe("TakeoffScaleDialog", () => {
     await declare("100");
     await point("1");
 
-    expect(dialog.getByText(/Elle correspond à l’échelle saisie/)).toBeVisible();
+    expect(dialog.getByText(/Elle correspond à l'échelle saisie/)).toBeVisible();
     await user.click(dialog.getByRole("button", { name: "Retenir cette échelle" }));
 
     expect(onRetain).toHaveBeenCalledTimes(1);
     expect(onRetain).toHaveBeenCalledWith({ documentId: PLAN_ID, page: 2, denominator: 100, sha256: SHA });
-    expect(screen.queryByRole("dialog", { name: "Vérifier l’échelle du plan" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Vérifier l'échelle du plan" })).not.toBeInTheDocument();
   });
 
   it("does not retain a ratio the cote contradicts", async () => {
@@ -124,7 +124,7 @@ describe("TakeoffScaleDialog", () => {
     await declare("50");
     await point("1");
 
-    expect(dialog.getByText(/Elle diffère de l’échelle saisie/)).toBeVisible();
+    expect(dialog.getByText(/Elle diffère de l'échelle saisie/)).toBeVisible();
     expect(dialog.getByRole("button", { name: "Retenir cette échelle" })).toBeDisabled();
     expect(onRetain).not.toHaveBeenCalled();
   });
@@ -133,7 +133,7 @@ describe("TakeoffScaleDialog", () => {
     const { dialog, point, onRetain } = await openCheck();
     await point("1");
 
-    expect(dialog.getByText(/Saisissez l’échelle indiquée sur le plan pour la retenir/)).toBeVisible();
+    expect(dialog.getByText(/Saisissez l'échelle indiquée sur le plan pour la retenir/)).toBeVisible();
     expect(dialog.getByRole("button", { name: "Retenir cette échelle" })).toBeDisabled();
     expect(onRetain).not.toHaveBeenCalled();
   });

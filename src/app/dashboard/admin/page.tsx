@@ -135,7 +135,7 @@ export default async function AdminHubPage() {
             href="/dashboard/admin/client-mail"
             icon={<MailIcon strokeWidth={1.75} />}
             title="E-mail client"
-            description="Textes d’envoi d’un préchiffrage ou d’un devis"
+            description="Textes d'envoi d'un préchiffrage ou d'un devis"
           />
           <HubCard
             href="/dashboard/admin/consultation-message"

@@ -24,7 +24,7 @@ describe("ProductCatalogueMenu, Excel", () => {
         exportUrl="/api/catalogue/mergeone-workbook?scope=articles&q=tube"
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Plus · Actions du catalogue" }));
+    await user.click(screen.getByRole("button", { name: "Plus - Actions du catalogue" }));
     const menu = within(await screen.findByRole("menu"));
     expect(menu.getByRole("menuitem", { name: "Importer produits et tarifs" })).toBeInTheDocument();
     expect(menu.queryByRole("menuitem", { name: "Télécharger le modèle" })).not.toBeInTheDocument();

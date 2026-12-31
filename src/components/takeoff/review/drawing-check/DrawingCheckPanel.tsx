@@ -183,7 +183,7 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
       </> : !data ? <p className="m-0 text-muted-foreground">Chargement…</p> : <>
         <p ref={progress} role="status" tabIndex={-1} className="m-0 outline-none empty:hidden">{isWaiting ? "Claude regarde la feuille… Comptez quelques minutes : vous pouvez quitter cette page, mais laissez MergeOne ouvert." : null}</p>
         {!isWaiting && view?.state === "failed" && <p className="m-0 text-warning"><Said text={failureText(view)} /></p>}
-        {!isWaiting && !view && <p className="m-0">Claude signale les tracés sans diamètre qui semblent faux : pas du tuyau, en double, ou d’un autre réseau. Il ne change aucune quantité.</p>}
+        {!isWaiting && !view && <p className="m-0">Claude signale les tracés sans diamètre qui semblent faux : pas du tuyau, en double, ou d&apos;un autre réseau. Il ne change aucune quantité.</p>}
 
         {doubts.length > 0 && <ul aria-label="Doutes" className="m-0 flex list-none flex-col gap-2 p-0">
           {doubts.map(({ key, ...doubt }) => {
@@ -203,7 +203,7 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
             // The button goes with the turn: the keyboard stays in the panel.
             event.currentTarget.closest<HTMLElement>("[data-workspace-panel]")?.focus({ preventScroll: true });
             onTurn(sheet.id);
-          }}>{sheet.plan_file_id === page.plan_file_id ? "" : `${sheet.source_file_name ?? "Plan"} · `}Page {sheet.source_page} : {word}</Button>))}</div>}
+          }}>{sheet.plan_file_id === page.plan_file_id ? "" : `${sheet.source_file_name ?? "Plan"} - `}Page {sheet.source_page} : {word}</Button>))}</div>}
         {found && <div className="flex flex-col gap-1 text-foreground-secondary">
           {leftText(found).map((text) => <p key={text} className={cn("m-0", found.tooMany && "text-warning")}>{text}</p>)}
           <p className={cn("m-0", coverage?.isUnsure && "text-warning")}>{coverage?.text}
@@ -212,7 +212,7 @@ export function DrawingCheckPanel({ jobId, page, pages, onTurn, items, title, co
         {doubts.length > 0 && askRow}
         {/* Said from the press that asks the price on, so that the price moves nothing. Not in what is pinned: on a low screen, it would push out what pays. */}
         {!isWaiting && ask && <p ref={note} className="m-0 text-xs text-muted-foreground">{listed - doubts.length >= DRAWING_CHECK.maxDoubtsOfReading
-          && `Ce métré montre déjà ${DRAWING_CHECK.maxDoubtsOfReading} doutes : ceux de cette feuille attendront s’ils sont plus courts. `}Le contrôle se paie avec votre clé Claude. La demande envoie à Anthropic, qui édite Claude, l’image de la feuille entière, cartouche compris, avec le réseau et la longueur des tracés. Anthropic les conserve 30 jours aux États-Unis, plus longtemps en cas de signalement.</p>}
+          && `Ce métré montre déjà ${DRAWING_CHECK.maxDoubtsOfReading} doutes : ceux de cette feuille attendront s'ils sont plus courts. `}Le contrôle se paie avec votre clé Claude. La demande envoie à Anthropic, qui édite Claude, l&apos;image de la feuille entière, cartouche compris, avec le réseau et la longueur des tracés. Anthropic les conserve 30 jours aux États-Unis, plus longtemps en cas de signalement.</p>}
       </>}
     </WorkspacePanel>
   );

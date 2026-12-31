@@ -59,9 +59,9 @@ const SUPPLIERS: CostingWorkbookSupplierReferenceReport = {
   for_decision: [],
 };
 
-const LINE = "Reconnu par son code d’import « A-12 » : article";
+const LINE = "Reconnu par son code d'import « A-12 » : article";
 // The link opens the article in a new tab, and says so.
-const ARTICLE_LINK = "« PLB-0012 — Tube cuivre 12 » (nouvel onglet)";
+const ARTICLE_LINK = "« PLB-0012 - Tube cuivre 12 » (nouvel onglet)";
 const articleHref = `/dashboard/products?product_id=${RENAMED}`;
 
 function costingWorkbook(rows: unknown[][] = SHEET_ROWS) {
@@ -98,12 +98,12 @@ describe("CostingWorkbookImport, rows recognised by an imported code", () => {
     render(<CostingWorkbookImport catalogueHref="/dashboard/products" draftsHref="/dashboard/products?catalogue_status=draft" onImported={vi.fn()} />);
 
     await user.upload(screen.getByLabelText("Fichier Excel") as HTMLInputElement, costingWorkbook());
-    await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
-    const matches = await screen.findByRole("region", { name: "Articles reconnus par leur code d’import" });
+    await user.click(await screen.findByRole("button", { name: "Afficher l'aperçu" }));
+    const matches = await screen.findByRole("region", { name: "Articles reconnus par leur code d'import" });
 
     expect(screen.getByText("2 déjà au catalogue (inchangés)")).toBeVisible();
     expect(within(matches).getByText(
-      "1 ligne déjà au catalogue l’est par le code d’import d’un article renommé depuis.",
+      "1 ligne déjà au catalogue l'est par le code d'import d'un article renommé depuis.",
     )).toBeVisible();
     // Only the row found by its imported code: the one found by its reference is only counted.
     expect(within(matches).getAllByRole("listitem")).toHaveLength(1);
@@ -120,7 +120,7 @@ describe("CostingWorkbookImport, rows recognised by an imported code", () => {
     expect(within(gap).getAllByRole("cell").slice(2, 4).map((cell) => cell.textContent?.replace(/\s/g, " "))).toEqual(["4,20 €/ml", "3,90 €/ml"]);
 
     await user.click(screen.getByRole("tab", { name: "Références fournisseur" }));
-    const proposed = await screen.findByRole("table", { name: "Références proposées à l’import" });
+    const proposed = await screen.findByRole("table", { name: "Références proposées à l'import" });
     expect(within(proposed).getByText(LINE, { exact: false })).toBeVisible();
     await waitFor(() => expect(within(proposed).getByRole("link", { name: ARTICLE_LINK })).toHaveAttribute("href", articleHref));
   });
@@ -141,7 +141,7 @@ describe("CostingWorkbookImport, rows recognised by an imported code", () => {
     const user = userEvent.setup();
     render(<CostingWorkbookImport catalogueHref="/dashboard/products" draftsHref="/dashboard/products?catalogue_status=draft" onImported={vi.fn()} />);
     await user.upload(screen.getByLabelText("Fichier Excel") as HTMLInputElement, costingWorkbook(rows));
-    await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
+    await user.click(await screen.findByRole("button", { name: "Afficher l'aperçu" }));
     await user.click(await screen.findByRole("button", { name: /Écarts avec le catalogue/ }));
     const gaps = await screen.findByRole("table", { name: /diffère du classeur/ });
     const gap = within(gaps).getAllByRole("row")[1]!;

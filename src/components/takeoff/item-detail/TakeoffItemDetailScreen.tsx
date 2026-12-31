@@ -120,8 +120,8 @@ function agentQuantityMention(line: ItemDetailLine, agent: number | undefined, d
   const { quantity, unit } = value ?? { quantity: agent, unit: line.expectedUnit };
   if (quantity !== agent) return undefined;
   return line.reference?.quantity === agent && unit === line.expectedUnit
-    ? "Quantité proposée par l’agent, égale à la quantité DPGF : vérifiez-la, puis dites ce qui la fonde."
-    : "Quantité proposée par l’agent : vérifiez-la, puis dites ce qui la fonde.";
+    ? "Quantité proposée par l'agent, égale à la quantité DPGF : vérifiez-la, puis dites ce qui la fonde."
+    : "Quantité proposée par l'agent : vérifiez-la, puis dites ce qui la fonde.";
 }
 
 /**
@@ -142,7 +142,7 @@ export function setAsideInitialReason(prefill: unknown): ItemSetAsideReason | nu
 function resultNotice(result: ItemReviewResult, done: string): Notice {
   if (result.applied.length) return { tone: "success", text: `Poste ${done}.` };
   const skipped = result.skipped[0];
-  return { tone: "info", text: skipped ? `Rien n’a été appliqué : ${ITEM_INELIGIBILITY_LABELS[skipped.reason]}.` : "Rien n’a été appliqué." };
+  return { tone: "info", text: skipped ? `Rien n'a été appliqué : ${ITEM_INELIGIBILITY_LABELS[skipped.reason]}.` : "Rien n'a été appliqué." };
 }
 
 /** The value of an entry typed for the item shown: a quantity and its unit, the item's expected unit by default. */
@@ -194,7 +194,7 @@ function EntryValueDialog({ projectId, line, initial, initialUnit, origin, dpgf,
           <DialogTitle ref={title} tabIndex={focusTitle ? -1 : undefined} className="outline-none">Saisir une quantité</DialogTitle>
           <DialogDescription>
             « {line.label} »
-            {dpgf ? <span className="block">Source DPGF{dpgf.reference ? ` · ${dpgf.reference}` : ""}</span> : null}
+            {dpgf ? <span className="block">Source DPGF{dpgf.reference ? ` - ${dpgf.reference}` : ""}</span> : null}
             {proposedBy ? <span className="block">{proposedBy}</span> : null}
             {origin ? <span className="block">{origin}</span> : null}
           </DialogDescription>
@@ -315,7 +315,7 @@ export function TakeoffItemDetailScreen(props: Props) {
       push();
     }, () => {
       setOpening((current) => (current === asked ? null : current));
-      if (still()) setOpenFailure("L’analyse n’a pas pu être ouverte.");
+      if (still()) setOpenFailure("L'analyse n'a pas pu être ouverte.");
     });
   };
   /** The analysis opened again on the poste shown, its list read anew (the affaire's list changed meanwhile). */
@@ -331,19 +331,19 @@ export function TakeoffItemDetailScreen(props: Props) {
       }
       return { ok: true };
     } catch {
-      return { ok: false, status: 500, message: "L’analyse n’a pas pu être ouverte." };
+      return { ok: false, status: 500, message: "L'analyse n'a pas pu être ouverte." };
     }
   };
   if (perimeter.kind === "invalid") {
     return <Alert variant="danger">Ce lien ne désigne pas un poste de cette affaire.</Alert>;
   }
-  if (unknown) return <p role="status">Chargement de l’analyse…</p>;
+  if (unknown) return <p role="status">Chargement de l&apos;analyse…</p>;
   // One tree in every perimeter: the analysis's ouvrages repérés are a window of the same screen, none elsewhere.
   return (
     <AnalysisReviewFindings projectId={projectId} viewerKey={viewerKey} jobId={analysis?.jobId ?? null} planKey={analysis?.planKey ?? null}>
       {(findings, count) => <TakeoffItemDetailContent {...props} analysis={analysis} reviewNavigation={reviewNavigation}
         reviewFindings={findings} reviewFindingsCount={count} openAddress={openAddress} reopenAnalysis={reopenAnalysis}
-        openingNotice={opening ? "Ouverture de l’analyse…" : openFailure} />}
+        openingNotice={opening ? "Ouverture de l'analyse…" : openFailure} />}
     </AnalysisReviewFindings>
   );
 }
@@ -543,8 +543,8 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       if (isRightRefusal(caught) && completion.ownScreen() && withdrawOnRefusal(caught)) return;
       if (!completion.current() || withdrawOnRefusal(caught)) return;
       setNotice(itemReviewStaleLines(caught)
-        ? { tone: "danger", text: "Rien n’a été appliqué : le poste a changé depuis son affichage. Il est relu : vérifiez-le, puis décidez de nouveau." }
-        : { tone: "danger", text: isTakeoffApiError(caught) ? caught.message : "Impossible d’enregistrer la décision sur le poste." });
+        ? { tone: "danger", text: "Rien n'a été appliqué : le poste a changé depuis son affichage. Il est relu : vérifiez-le, puis décidez de nouveau." }
+        : { tone: "danger", text: isTakeoffApiError(caught) ? caught.message : "Impossible d'enregistrer la décision sur le poste." });
     } finally {
       setSaving((count) => count - 1);
       if (own) setInFlight((current) => current.filter((entry) => entry !== own));
@@ -602,7 +602,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         </Alert>
         <div className="flex flex-wrap gap-2">
           {isTakeoffApiError(refusal) && refusal.code === "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED" && refusal.status !== 404 ? (
-            <Button variant="outline" size="sm" disabled={relisting} onClick={() => relistNow.current()}>Relire la liste de l’analyse</Button>
+            <Button variant="outline" size="sm" disabled={relisting} onClick={() => relistNow.current()}>Relire la liste de l&apos;analyse</Button>
           ) : null}
           <Button variant="outline" size="sm" onClick={() => back(tableHref)}>{backLabel}</Button>
         </div>
@@ -614,7 +614,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       <div className="space-y-4">
         <h1 className="text-xl font-semibold">Revue du métré</h1>
         {reviewFindings}
-        <p>Aucun poste de cette analyse ne figure dans la liste actuelle de l’affaire.</p>
+        <p>Aucun poste de cette analyse ne figure dans la liste actuelle de l&apos;affaire.</p>
         <Button variant="outline" size="sm" onClick={() => back(tableHref)}>{backLabel}</Button>
       </div>
     );
@@ -637,7 +637,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   // The item confirmed, and the command's scope: the table's (the whole affaire, or the plan it is filtered on), named as
   // the table names it.
   const scope = tableAddress.scope;
-  const scopeLabel = `« ${active?.line.label ?? ""} » · ${scope.kind === "affaire" ? "Portée : toute l’affaire"
+  const scopeLabel = `« ${active?.line.label ?? ""} » - ${scope.kind === "affaire" ? "Portée : toute l'affaire"
     : `Portée : plan « ${active?.line.readings.find(({ planKey }) => planKey === scope.planKey)?.planName ?? "choisi"} »`}`;
 
   let entryPanel: ReactNode = null;
@@ -661,7 +661,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
           if (completion.current()) {
             const message = isTakeoffApiError(error) && ["TAKEOFF_DPGF_REFERENCE_CHANGED", "TAKEOFF_BIM_SURVEY_PROOF_REQUIRED"].includes(error.code ?? "") ? error.message
               : itemReviewStaleLines(error) ? "Le poste a changé. Vérifiez la saisie après relecture."
-              : "La saisie n’a pas été confirmée. Vérifiez le poste après relecture.";
+              : "La saisie n'a pas été confirmée. Vérifiez le poste après relecture.";
             setNotice(error || uncertain ? { tone: "danger", text: message } : resultNotice(result, "saisi"));
           }
           refreshItem(entry.line.itemId, uncertain);
@@ -693,7 +693,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         openNonFound={openNonFound} otherPlans={otherPlans} openAddress={openAddress} openingNotice={openingNotice}
         onPosteAdded={(added) => {
           const text = added.openFailed
-            ? `Poste « ${added.label} » ajouté au métré ; impossible de l’ouvrir automatiquement.`
+            ? `Poste « ${added.label} » ajouté au métré ; impossible de l'ouvrir automatiquement.`
             : `Poste « ${added.label} » ajouté au métré.`;
           if (added.opened) {
             if (!analysis && tableAddress.scope.kind === "affaire") {

@@ -71,7 +71,7 @@ test("Document upload keeps a nonblocking loader through response, integration a
   await page.keyboard.press("Escape");
   const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
   await navigation.getByRole("link", { name: "Chiffrage", exact: true }).click();
-  await expect(page.getByText(`${fileName} — Chargement en cours…`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`${fileName} - Chargement en cours…`, { exact: true })).toBeVisible();
   await navigation.getByRole("link", { name: "Dossier", exact: true }).click();
   await page.getByRole("button", { name: "Ajouter des pièces", exact: true }).click();
   // Reopening add must preserve both the upload and unsaved work in the desk.

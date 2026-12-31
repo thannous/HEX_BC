@@ -25,7 +25,7 @@ export function estimateCoverContact(company: BusinessDocumentCompany) {
     name: company.logo ? company.name : undefined,
     address: addressLine(company.address) || addressLine(company.registeredOffice),
     phone: [landline && `Tél. ${landline}`, mobile && `Mob. ${mobile}`]
-      .filter(Boolean).join(" · "),
+      .filter(Boolean).join(", "),
   };
 }
 
@@ -34,9 +34,9 @@ export function estimateFooterLines(company: BusinessDocumentCompany) {
   const office = [registeredOffice.street, registeredOffice.postalCode, registeredOffice.city].filter(Boolean).join(" ");
   const site = [address.street, address.postalCode, address.city].filter(Boolean).join(" ");
   return [
-    [company.name, site !== office && site, phone.landline, phone.mobile].filter(Boolean).join(" · "),
+    [company.name, site !== office && site, phone.landline, phone.mobile].filter(Boolean).join(", "),
     office && "Siège social : " + office,
     [legal.siret && "SIRET " + legal.siret, legal.vat && "TVA " + legal.vat, company.logo !== undefined && company.tagline]
-      .filter(Boolean).join(" · "),
+      .filter(Boolean).join(", "),
   ].filter(Boolean);
 }

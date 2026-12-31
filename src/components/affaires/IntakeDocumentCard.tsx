@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 import { IntakePlanRevision } from "./IntakePlanRevision";
 import { PLAN_EXPORT_SOURCES, isPlanExportDrawing } from "@/lib/affaires/plan-export-origin";
 import { PlanExportProvenance } from "./PlanExportProvenance";
-import { classificationChoice, dossierLabels, savedCategory, type DossierCategory } from "@/lib/affaires/document-triage";
+import { categoryPurpose, classificationChoice, proposedCategory, dossierLabels, savedCategory, type DossierCategory } from "@/lib/affaires/document-triage";
 import { accepted } from "@/lib/http/action-refusal";
 
 export type IntakeDocumentData = {
@@ -71,6 +71,7 @@ function getFileTypeIcon(fileName: string) {
   if (ext === "ifc") return { label: "IFC", color: "text-info" };
   if (ext === "pdf") return { label: "PDF", color: "text-danger" };
   if (["xlsx", "xls", "csv"].includes(ext)) return { label: "XLS", color: "text-success" };
+  if (["ppt", "pptx"].includes(ext)) return { label: ext.toUpperCase(), color: "text-warning" };
   if (["doc", "docx"].includes(ext)) return { label: "DOC", color: "text-info" };
   if (["png", "jpg", "jpeg", "gif", "svg", "webp"].includes(ext)) return { label: "IMG", color: "text-violet" };
   if (["eml", "msg"].includes(ext)) return { label: "MSG", color: "text-muted-foreground" };
@@ -179,15 +180,16 @@ export function IntakeDocumentCard({
   const revision = doc.planRevisionNotice;
   const revisionNotice = revision ? <IntakePlanRevision canManage={canManage} projectId={projectId} documentId={doc.documentId} name={doc.fileName} notice={revision} impacts={doc.planRevisionImpacts} /> : null;
   const proposal = meta.aiCategoryProposal;
+  const proposed = proposal && proposedCategory(proposal.category, proposal.nature);
   const applyProposal = () => {
-    if (!proposal || !canManage || !canClassify || isPending || proposal.category === doc.detectedCategory) return;
+    if (!proposed || !canManage || !canClassify || isPending || proposed === savedCategory(doc)) return;
     setError(null);
     startTransition(async () => {
       try {
-        accepted(await reclassifyAffaireDocument({ projectId, documentId: doc.documentId, category: proposal.category }));
-        setSelectedCategory(proposal.category);
+        accepted(await reclassifyAffaireDocument({ projectId, documentId: doc.documentId, ...classificationChoice(proposed, doc) }));
+        setSelectedCategory(proposed);
         onReclassified();
-      } catch (cause) { setError(userErrorMessage(cause, "Impossible d’appliquer cette catégorie.")); }
+      } catch (cause) { setError(userErrorMessage(cause, "Impossible d'appliquer cette catégorie.")); }
     });
   };
   const hasMetadata = meta.documentNature || meta.projectName || meta.clientName || meta.deadlineAt || meta.detectedLots.length > 0 || meta.detectedVariants.length > 0;
@@ -296,7 +298,7 @@ export function IntakeDocumentCard({
       </div>
 
       {canManage && canClassify && isEditing && (
-        <div className="mt-4 flex items-center gap-2 rounded-control border border-border bg-surface-subtle p-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface-subtle p-2">
           <label htmlFor={`reclassify-${doc.documentId}`} className="sr-only">
             Nouvelle catégorie
           </label>
@@ -305,6 +307,7 @@ export function IntakeDocumentCard({
             size="sm"
             wrapperClassName="flex-1"
             value={selectedCategory}
+            aria-describedby={"usage-" + doc.documentId}
             onChange={(e) => setSelectedCategory(e.target.value as DossierCategory)}
             disabled={isPending}
           >
@@ -330,6 +333,7 @@ export function IntakeDocumentCard({
           >
             Annuler
           </button>
+          <p id={"usage-" + doc.documentId} className="basis-full text-xs">{categoryPurpose[selectedCategory]}</p>
         </div>
       )}
 
@@ -337,14 +341,14 @@ export function IntakeDocumentCard({
         <p className="mt-2 text-xs font-medium text-danger" role="alert">{error}</p>
       )}
 
-      {proposal && !isProcessing && (
+      {proposal && proposed && !isProcessing && (
         <section className="mt-4 rounded-control border border-primary/20 bg-primary/5 p-4" aria-label="Proposition de catégorie IA">
-          <p className="text-sm font-semibold">Proposition IA : {CATEGORY_LABELS[proposal.category]}</p>
-          {proposal.nature && <p className="mt-1 text-sm">{proposal.nature}</p>}
+          <p className="text-sm font-semibold">Proposition IA : {CATEGORY_LABELS[proposed]}</p>
+          {proposal.nature && proposal.nature !== CATEGORY_LABELS[proposed] && <p className="mt-1 text-sm">{proposal.nature}</p>}
           <p className="mt-1 text-xs text-muted-foreground">
-            Confiance : {formatPercent(proposal.confidence * 100, 0)} · Analyse du {new Date(proposal.analyzedAt).toLocaleString("fr-FR")}
+            Confiance : {formatPercent(proposal.confidence * 100, 0)} - Analyse du {new Date(proposal.analyzedAt).toLocaleString("fr-FR")}
           </p>
-          {proposal.category !== doc.detectedCategory && canManage && canClassify && (
+          {proposed !== savedCategory(doc) && canManage && canClassify && (
             <Button type="button" variant="primary" size="md" className="mt-2" disabled={isPending} onClick={applyProposal}>
               Appliquer la catégorie proposée
             </Button>
@@ -388,7 +392,7 @@ export function IntakeDocumentCard({
           <dt>Fichier</dt><dd className="break-all"><a href={doc.driveSource.sourceUrl} target="_blank" rel="noreferrer" className="text-primary underline">{doc.driveSource.sourceName}</a></dd>
           {doc.driveSource.folderId && <><dt>Dossier</dt><dd className="break-all"><a href={`https://drive.google.com/drive/folders/${doc.driveSource.folderId}`} target="_blank" rel="noreferrer" className="text-primary underline">{doc.driveSource.folderName ?? doc.driveSource.folderId}</a></dd></>}
           {doc.driveSource.revision && <><dt>Révision lue</dt><dd>{doc.driveSource.revision}</dd></>}<dt>Lié le</dt><dd>{new Date(doc.driveSource.linkedAt).toLocaleString("fr-FR")}</dd>
-        </dl><p className="mt-4 text-muted-foreground">Le fichier reste dans Google Drive. Une modification dans Drive n’est pas réanalysée.</p>
+        </dl><p className="mt-4 text-muted-foreground">Le fichier reste dans Google Drive. Une modification dans Drive n&apos;est pas réanalysée.</p>
         {doc.detectedCategory === "plans" && <p className="mt-2 text-muted-foreground">Pour le métré, un plan PDF lié garde une copie de travail, retirée avec le lien.</p>}
         {!doc.driveSource.connectionAvailable && <p className="mt-2 text-warning">Le compte Google qui a lié ce fichier a été retiré : sélectionnez de nouveau ce fichier dans Google Drive pour le rattacher à votre compte.</p>}
       </Disclosure>}

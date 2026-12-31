@@ -106,7 +106,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
     if (!isLocal && process.env.NODE_ENV === "production" && !isLocalRuntimeBuild()) {
       return (
         <PageSection {...section}>
-          <p className="text-sm text-muted-foreground">L’abonnement ChatGPT se connecte depuis MergeOne lancé sur votre Mac.</p>
+          <p className="text-sm text-muted-foreground">L&apos;abonnement ChatGPT se connecte depuis MergeOne lancé sur votre Mac.</p>
         </PageSection>
       );
     }
@@ -148,15 +148,15 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
         Mac.
       </p>
       <p>
-        Les demandes consomment les limites de votre forfait. MergeOne n’accède
+        Les demandes consomment les limites de votre forfait. MergeOne n&apos;accède
         pas à vos conversations ChatGPT. La connexion est propre à votre compte
-        et à l’organisation active.
+        et à l&apos;organisation active.
       </p>
       <p>
         Les documents nécessaires sont transmis à OpenAI, selon les formats
-        acceptés par le modèle. Pour un métré, le compte, le modèle et l’effort
+        acceptés par le modèle. Pour un métré, le compte, le modèle et l&apos;effort
         sont ceux du créateur ; gardez MergeOne ouvert sur ce Mac pendant
-        l’analyse.
+        l&apos;analyse.
       </p>
     </InfoPopover>
   );
@@ -185,7 +185,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
         <div className="mt-4 space-y-4">
           {selected?.connected ? (
             <p role="status" className="text-sm text-muted-foreground">
-              Autorisez l’utilisation du forfait pour activer ChatGPT.
+              Autorisez l&apos;utilisation du forfait pour activer ChatGPT.
             </p>
           ) : null}
           <Button
@@ -240,9 +240,9 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
               </option>
               {connection.profiles.map((profile) => (
                 <option key={profile.id} value={profile.id}>
-                  {profile.label} ·{" "}
+                  {profile.label} -{" "}
                   {profile.email || "Inscription à reprendre"}
-                  {profile.connected ? "" : " · déconnectée"}
+                  {profile.connected ? "" : " - déconnectée"}
                 </option>
               ))}
             </NativeSelect>
@@ -327,7 +327,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
                   setMessage(
                     result.revocationConfirmed
                       ? "ChatGPT déconnecté. Les fonctions IA reprennent leur configuration habituelle."
-                      : "Connexion supprimée de ce Mac. La révocation distante n’a pas pu être confirmée : déconnectez aussi MergeOne dans les paramètres de sécurité ChatGPT.",
+                      : "Connexion supprimée de ce Mac. La révocation distante n'a pas pu être confirmée : déconnectez aussi MergeOne dans les paramètres de sécurité ChatGPT.",
                   );
                 })
               }

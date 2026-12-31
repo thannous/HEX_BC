@@ -388,7 +388,7 @@ export function useEstimateEditorItemsController({
     }
     if (parentId && (isTempEstimateItemId(parentId) || getItemsSnapshot().some((item) =>
       item.id === parentId && isPendingCreateEstimateItem(item)))) {
-      reportError("La section est en cours d’enregistrement. Attendez sa confirmation avant d’ajouter une ligne ou un chapitre.");
+      reportError("La section est en cours d'enregistrement. Attendez sa confirmation avant d'ajouter une ligne ou un chapitre.");
       return false;
     }
     return true;

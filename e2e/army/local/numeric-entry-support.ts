@@ -196,7 +196,7 @@ export async function reuseNumeric(c: NumericContext, versionId: string, project
   if (!await opener.isVisible()) { await ui.screen.getByRole("button", "Insérer", { exact: true }).click(); }
   await opener.click(); const dialog = ui.screen.getByRole("dialog", "Ajouter un ouvrage", { exact: true }); await expect(dialog).toBeVisible();
   await dialog.getByLabel("Rechercher", { exact: true }).fill(name as string); await dialog.getByRole("button", name as string, { exact: false }).click();
-  await expect(dialog.getByRole("region", "Composants de l’ouvrage", { exact: true }).getByRole("row")).toHaveCount(c.oracle.components.length + 1);
+  await expect(dialog.getByRole("region", "Composants de l'ouvrage", { exact: true }).getByRole("row")).toHaveCount(c.oracle.components.length + 1);
   const cta = dialog.getByRole("button", `Ajouter « ${name} »`, { exact: false }); await expect(cta).toBeEnabled();
   const preview = await dialog.textContent() ?? "";
   await numericWitness(c, "reuse-preview", c.oracle, { assemblyId: assembly.id, libraryName: name, snapshotAssemblyId: objects.snapshots[0].assembly_id,
@@ -259,12 +259,12 @@ async function numericProvenanceUi(c: NumericContext, versionId: string) {
       return JSON.stringify({ matches: labels.length, text: label?.textContent ?? null, hiddenAncestor });
     })) as { matches: number; text: string | null; hiddenAncestor: boolean };
     expect(truthLabel.matches).toBe(1); expect(truthLabel.hiddenAncestor).toBe(false);
-    expect(truthLabel.text).toBe("Bibliothèque d'ouvrages — Qté à confirmer — Confiance non mesurée");
+    expect(truthLabel.text).toBe("Bibliothèque d'ouvrages - Qté à confirmer - Confiance non mesurée");
     const truthTitle = await truth.getAttribute("title");
     expect(truthTitle).toContain("La provenance d'origine ne mesure pas la confiance dans la quantité du devis actuel."); expect(truthTitle).not.toMatch(/\d+\s*%/);
     const badge = menu.getByRole("button", "Afficher la provenance de la bibliothèque", { exact: true }); await expect(badge).toBeVisible(); await expect(badge).toContainText(/bibliothèque/i); await badge.click();
     const tooltip = c.ui.screen.getByRole("tooltip").filter({ hasText: "Origine : bibliothèque d'ouvrages" });
-    await expect(tooltip).toBeVisible(); await expect(tooltip).toContainText("Provenance d’origine conservée. Vérifiez la quantité et les exigences de ce devis.");
+    await expect(tooltip).toBeVisible(); await expect(tooltip).toContainText("Provenance d'origine conservée. Vérifiez la quantité et les exigences de ce devis.");
     const link = tooltip.getByRole("link", "Ouvrir la bibliothèque d'ouvrages", { exact: true }); await expect(link).toHaveAttribute("href", "/dashboard/estimates/assemblies");
     observations.push({ lineId: line.id, truthText: truthLabel.text, truthLabel, truthTitle, popoverText: await tooltip.textContent(), href: await link.getAttribute("href") });
     await c.ui.browser.keyboard.press("Escape"); await expect(tooltip).toHaveCount(0); await row.getByTestId("estimate-line-more-trigger").click(); await expect(menu).toHaveCount(0);

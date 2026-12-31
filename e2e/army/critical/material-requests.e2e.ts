@@ -183,7 +183,7 @@ armyTest(
 
     // The original keeps the message verbatim and only splits it on request.
     await browser.goto(`/dashboard/affaires/${ids.projectId}/demandes-materiel/${requestId}`, { waitUntil: "domcontentloaded" });
-    const showOriginal = screen.getByRole("button", "Voir l’original", { exact: true });
+    const showOriginal = screen.getByRole("button", "Voir l'original", { exact: true });
     const original = screen.getByRole("dialog", "Original de la demande", { exact: true });
     await showOriginal.tap({ timeout: 60_000 });
     await expect(original.getByRole("heading", "Message reçu", { exact: true })).toBeVisible();
@@ -361,7 +361,7 @@ armyTest(
     // A HEIC that cannot be read is refused in words, and nothing of it is stored.
     await picker.setInputFiles([heic]);
     await expect(screen.getByText(
-      "« demande-abimee.heic » n’a pas pu être convertie en JPEG. Aucune pièce n’a été gardée : enregistrez-la en JPEG sur le téléphone, puis déposez-la à nouveau.",
+      "« demande-abimee.heic » n'a pas pu être convertie en JPEG. Aucune pièce n'a été gardée : enregistrez-la en JPEG sur le téléphone, puis déposez-la à nouveau.",
       { exact: true },
     ).first()).toBeVisible({ timeout: 60_000 });
     expect((await read()).files).toHaveLength(3);
@@ -585,7 +585,7 @@ armyTest(
 
     const page = `/dashboard/affaires/${ids.projectId}/demandes-materiel/${requestId}`;
     await browser.goto(page, { waitUntil: "domcontentloaded" });
-    const showOriginal = screen.getByRole("button", "Voir l’original", { exact: true });
+    const showOriginal = screen.getByRole("button", "Voir l'original", { exact: true });
     const original = screen.getByRole("dialog", "Original de la demande", { exact: true });
     await showOriginal.tap({ timeout: 60_000 });
     await original.getByRole("button", "Découper le texte en lignes", { exact: true }).tap();
@@ -598,7 +598,7 @@ armyTest(
 
     // Bulk actions with nothing to do are not offered: each line keeps its own gesture.
     await original.getByRole("button", "Fermer", { exact: true }).tap();
-    await expect(screen.getByRole("button", "Chercher ou créer l’article, ligne 1", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(screen.getByRole("button", "Chercher ou créer l'article, ligne 1", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(screen.getByRole("button", /^Rattacher les références et noms connus \(\d+\)$/)).toHaveCount(0);
     await expect(screen.getByRole("button", /^Retenir les fournisseurs proposés \(\d+\)$/)).toHaveCount(0);
 
@@ -678,7 +678,7 @@ armyTest(
     const before = await read();
     const text = "6 tés inox 304L Ø22/18 + 2 tubes inox 304L Ø42 de 6 m\nLivrer côté cour";
     await browser.goto("/dashboard/affaires/" + ids.projectId + "/demandes-materiel/" + requestId, { waitUntil: "domcontentloaded" });
-    await screen.getByRole("button", "Voir l’original", { exact: true }).tap({ timeout: 60_000 });
+    await screen.getByRole("button", "Voir l'original", { exact: true }).tap({ timeout: 60_000 });
     const original = screen.getByRole("dialog", "Original de la demande", { exact: true });
     const region = original.getByRole("region", "Lignes proposées", { exact: true });
     const paste = original.getByRole("button", "Coller un message", { exact: true });
@@ -697,7 +697,7 @@ armyTest(
     await region.getByRole("button", "Relire les deux parties", { exact: true }).tap();
     await expect(region.getByLabel("Quantité", { exact: true })).toHaveValue("6");
     await region.getByLabel("Quantité", { exact: true }).fill("8");
-    await region.getByRole("button", "Annuler l’aperçu", { exact: true }).tap();
+    await region.getByRole("button", "Annuler l'aperçu", { exact: true }).tap();
     await original.getByRole("button", "Annuler", { exact: true }).tap();
     expect((await read()).lines).toEqual(before.lines);
     expect((await read()).request).toEqual(before.request);

@@ -45,7 +45,7 @@ function Steps({ kind }: { kind: DocumentKind }) {
   const order = kind === "order";
   const steps = order
     ? ["Brouillon", "Validation interne", "Envoyer", "Confirmation de commande", "Réceptionnée"]
-    : ["Préparation", "Création de l’affaire", "Envoyer", "Réponse client"];
+    : ["Préparation", "Création de l'affaire", "Envoyer", "Réponse client"];
   return <section className={styles.block}>
     <h3>Attribution du numéro</h3>
     <ol className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm text-muted-foreground">
@@ -53,9 +53,9 @@ function Steps({ kind }: { kind: DocumentKind }) {
         index === 1 && "font-semibold text-foreground")}>{step}</li>)}
     </ol>
     <p className="mt-2 text-xs text-muted-foreground">
-      {order ? "La validation interne fige le numéro et autorise l’envoi au fournisseur."
+      {order ? "La validation interne fige le numéro et autorise l'envoi au fournisseur."
         : kind === "amendment" ? "Une affaire distincte par avenant lui donne son propre numéro."
-          : "Les versions successives d’un devis conservent le même numéro."}
+          : "Les versions successives d'un devis conservent le même numéro."}
     </p>
   </section>;
 }
@@ -276,7 +276,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
                     edit({ options: { ...draft.options, [kind]: { ...fields, [key]: event.target.checked } } })} />
                     {key === "recipient" ? (kind === "order" ? "Fournisseur" : "Client") : key === "subject" ? "Objet" : "Version"}
                   </label>)}
-                {kind === "amendment" && <label><input type="checkbox" checked disabled />N° d’avenant</label>}
+                {kind === "amendment" && <label><input type="checkbox" checked disabled />N° d&apos;avenant</label>}
               </div>
             </fieldset>
             {kind === "amendment" && <section className={styles.block}>
@@ -290,11 +290,11 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
                 <option value="">Choisir une affaire</option>
                 {entities.filter(e => e.kind === "project" && e.estimate_reference?.includes("-DEV-")).map(e =>
                   <option key={e.id} value={e.id}>
-                    {e.estimate_reference} · {e.name}{draft.amendments[e.id] ? " · AVT_" + draft.amendments[e.id] : ""}
+                    {e.estimate_reference} - {e.name}{draft.amendments[e.id] ? " - AVT_" + draft.amendments[e.id] : ""}
                   </option>)}
               </NativeSelect>
               {projectId && <>
-                <label htmlFor="amendment-position">N° d’avenant</label>
+                <label htmlFor="amendment-position">N° d&apos;avenant</label>
                 <Input type="number" id="amendment-position" min={1} max={9999} step={1} value={draft.amendments[projectId] || ""}
                   onChange={event => edit({ amendments: { ...draft.amendments, [projectId]: Number(event.target.value) } })} />
               </>}
@@ -308,7 +308,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
             <Input className="my-2 max-w-48 font-mono" id="issuer" name="issuer" maxLength={5} value={draft.issuer}
               aria-describedby="issuer-hint" autoComplete="off" spellCheck={false} autoCorrect="off"
               onChange={event => edit({ issuer: event.target.value.toUpperCase() })} />
-            <p id="issuer-hint" className="text-xs text-muted-foreground">{company} · 1 à 5 lettres ou chiffres</p>
+            <p id="issuer-hint" className="text-xs text-muted-foreground">{company} - 1 à 5 lettres ou chiffres</p>
             <p className="mt-1 text-xs text-muted-foreground">Début des nouvelles références. Les numéros déjà attribués ne changent pas.</p>
           </div>
           <RegisterCard flush title="Codes abrégés">
@@ -372,7 +372,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
                     const changeCode = (code: string) => edit({ codes: { ...draft.codes, [key]: code.toUpperCase() } });
                     return <tr key={key}>
                       <th scope="row" className="w-full max-w-0 min-w-48 pr-4">
-                        <label htmlFor={key} className="block truncate" title={[entity.name, entity.reference].filter(Boolean).join(" · ")}>{entity.name}
+                        <label htmlFor={key} className="block truncate" title={[entity.name, entity.reference].filter(Boolean).join(" - ")}>{entity.name}
                           {entity.reference && <span className="ps-2 text-muted-foreground">{entity.reference}</span>}
                         </label>
                       </th>
@@ -398,7 +398,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
         </TabsContent>
         <TabsContent value="numbering">
           <RegisterCard flush title="Numérotation annuelle" actions={
-            <ChoiceChips label="Mois de l’aperçu" size="compact" value={month} onValueChange={setMonth}
+            <ChoiceChips label="Mois de l'aperçu" size="compact" value={month} onValueChange={setMonth}
               options={[{ value: naming.month, label: "Ce mois" }, { value: nextJanuary, label: "Simuler janvier prochain" }]} />}>
             <p className="px-6 pb-4 text-sm text-muted-foreground">
               {numbers.format(annualCapacity)} numéros par série et par an ; le compteur repart à 1 le 1er janvier.

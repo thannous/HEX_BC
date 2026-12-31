@@ -28,6 +28,7 @@ class IntakeBriefNeedsLaunch extends Error {}
 
 const briefInputsSchema = z.object({
   revision: z.string().min(1),
+  request_document_id: z.uuid().optional(),
   brief_updated_at: z.string().nullable(),
   register_decisions: z.array(briefDecisionSchema).optional(),
   pricing_notes: z.string().max(20_000).optional(),
@@ -156,7 +157,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
     let aiReceipt: IntakeAiReceipt | undefined;
     try {
       draft = snapshot.documents.length ? await generateAffaireBriefDraft({
-        project, uploadId: input.uploadId, documents: snapshot.documents, missingPieces,
+        project, uploadId: input.uploadId, documents: snapshot.documents, missingPieces, requestDocumentId: snapshot.request_document_id,
         editedLots: existing?.brief.generation_metadata.lots_edited === true ? existing.draft.lots : undefined,
         decisions: snapshot.register_decisions, previous: existing?.draft,
         pricingNotes: snapshot.pricing_notes,

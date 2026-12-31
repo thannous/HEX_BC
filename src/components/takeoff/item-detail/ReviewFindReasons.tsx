@@ -32,7 +32,7 @@ export function ReviewFindReasons({ count, busy, onDismiss, onCancel }: {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium">{count > 1 ? `Pourquoi écarter ces ${count} ouvrages ?` : "Pourquoi l’écarter ?"}</p>
+        <p className="text-sm font-medium">{count > 1 ? `Pourquoi écarter ces ${count} ouvrages ?` : "Pourquoi l'écarter ?"}</p>
         <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" disabled={busy} onClick={onCancel}>Annuler</Button>
       </div>
       <ChipRow label="Motif">

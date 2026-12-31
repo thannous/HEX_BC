@@ -33,12 +33,12 @@ export function TargetedReviewUnit({ designation, unit, disabled, busy, error, s
       }
       setOpen(show);
     }}>
-      <DialogTrigger disabled={disabled} render={<Button size="xs" variant="link" aria-label={`Corriger l’unité (${unit})`} />}>
+      <DialogTrigger disabled={disabled} render={<Button size="xs" variant="link" aria-label={`Corriger l'unité (${unit})`} />}>
         {unit}<Pencil aria-hidden="true" className="size-3" />
       </DialogTrigger>
       <DialogContent size="sm" showCloseButton={!busy}>
         <DialogHeader>
-          <DialogTitle>Corriger l’unité</DialogTitle>
+          <DialogTitle>Corriger l&apos;unité</DialogTitle>
           <DialogDescription>{designation}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={async (event) => {

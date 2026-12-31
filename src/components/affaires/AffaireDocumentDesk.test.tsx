@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { DossierDocument } from "@/lib/affaires/document-triage";
+import { categoryFromName, classificationChoice, proposedCategory, suggestedCategory, type DossierDocument } from "@/lib/affaires/document-triage";
 import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
 import type { IntakeAiOptions } from "@/lib/affaires/intake-ai-settings";
-import { deleteAffaireIntakeDocument, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "@/app/dashboard/affaires/_actions/intake";
+import { setClientRequestDocument, reclassifyAffaireDocuments, deleteAffaireIntakeDocument, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "@/app/dashboard/affaires/_actions/intake";
 import { AffaireDocumentsDrawer } from "./AffaireDocumentsDrawer";
 import { useProfileKeyCeiling } from "@/components/ai/useProfileKeyCeiling";
 import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
@@ -14,7 +14,7 @@ import { DossierDeposits } from "./useAffairePieceSources";
 import { addressOpensDocuments } from "./useAffaireDocumentsDrawer";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => "/", useRouter: () => ({}) }));
-vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ readAffaireIntakeAiOptions: vi.fn(), retryAffaireDocumentAnalysis: vi.fn(), deleteAffaireIntakeDocument: vi.fn() }));
+vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ setClientRequestDocument: vi.fn(), reclassifyAffaireDocuments: vi.fn(), readAffaireIntakeAiOptions: vi.fn(), retryAffaireDocumentAnalysis: vi.fn(), deleteAffaireIntakeDocument: vi.fn() }));
 vi.mock("@/components/ai/useProfileKeyCeiling", () => ({ useProfileKeyCeiling: vi.fn() }));
 vi.mock("./PlanDocumentTools", () => ({
   PlanDocumentTools: () => null,
@@ -61,6 +61,37 @@ afterEach(() => {
   history.replaceState(null, "", "/");
 });
 
+it("suggests explicit names only, leaving a manual category and mail intact", () => {
+  expect(categoryFromName("Phasage des travaux V2.pptx")).toBe("planning");
+  expect(categoryFromName("Mode opératoire.pdf")).toBe("methodology");
+  expect(categoryFromName("Ancien devis.pdf")).toBe("reference_estimate");
+  expect(categoryFromName("Devis V6.pdf")).toBeUndefined();
+  expect(categoryFromName("CCTP - planning.pdf")).toBeUndefined();
+  expect(categoryFromName("Planning.eml")).toBe("emails");
+  expect(suggestedCategory(row("a", "Planning.pdf"))).toBeUndefined();
+  const proposal = proposedCategory("annexes", "Planning / Phasage");
+  expect(classificationChoice(proposal, row("a", "test.pdf"))).toEqual({ category: "annexes", documentUse: "planning" });
+});
+
+it("explains the selected role before saving it in bulk", async () => {
+  const files = [row("a", "Offre A.pdf"), row("b", "Offre B.pdf")].map(doc => ({ ...doc, detectedCategory: "commercial_quote" as const }));
+  vi.mocked(reclassifyAffaireDocuments).mockResolvedValue(files.map(({ documentId }) => ({ documentId, error: null })));
+  render(<AffaireDocumentDesk canManage projectId={projectId} projectName="Site fictif" documentScope="intake"
+    workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
+    onReload={vi.fn()} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
+  const field = screen.getByLabelText("Catégorie de Offre A.pdf");
+  expect(within(field).getByRole("option", { name: "Planning / Phasage" })).toBeInTheDocument();
+  fireEvent.change(field, { target: { value: "methodology" } });
+  expect(screen.getByText(/Vérifiez les accès/)).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Sélectionner les documents de cette page" }));
+  fireEvent.change(screen.getByLabelText("Catégorie de la sélection"), { target: { value: "reference_estimate" } });
+  expect(screen.getByText(/Aucun prix, lot ou métré/)).toBeVisible();
+  expect(reclassifyAffaireDocuments).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Valider la sélection" }));
+  await waitFor(() => expect(reclassifyAffaireDocuments).toHaveBeenCalledWith({ projectId,
+    documents: files.map(({ documentId }) => ({ documentId, category: "annexes", documentUse: "reference_estimate" })) }));
+});
+
 it("offers the download in the full list only for an explicit selection", () => {
   const files = [row("first", "Plan.pdf"), row("second", "Annexe.pdf")];
   render(<AffaireDocumentDesk canManage projectId={projectId} projectName="Les Tilleuls"
@@ -80,13 +111,13 @@ it.each([false, true])("keeps the number of pieces in view while choices wait to
   render(<AffaireDocumentDesk embedded={embedded} canManage documentScope="intake" projectId={projectId} projectName="Les Tilleuls"
     workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
     onReload={vi.fn()} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
-  expect(screen.getByText(/\/ 2 validés/)).toHaveTextContent("0 / 2 validés");
+  expect(screen.getByText(/\/ 2 classements validés/)).toHaveTextContent("0 / 2 classements validés");
   if (embedded) expect(screen.getByRole("option", { name: "Tous" })).toBeInTheDocument();
   fireEvent.change(screen.getByRole("combobox", { name: "Catégorie de Piece-1.txt" }), { target: { value: "cctp" } });
   expect(screen.getByText(/choix à enregistrer/)).toHaveTextContent("1 choix à enregistrer");
   if (embedded) expect(screen.getByRole("option", { name: "Tous (2)" })).toBeInTheDocument();
   else {
-    expect(screen.getByText(/\/ 2 validés/)).toHaveTextContent("1 choix à enregistrer · 0 / 2 validés");
+    expect(screen.getByText(/\/ 2 classements validés/)).toHaveTextContent("1 choix à enregistrer - 0 / 2 classements validés");
     expect(screen.getByRole("button", { name: "Tous" })).toBeVisible();
   }
 });
@@ -133,7 +164,7 @@ it("waits for the updated dossier before offering a second analysis or announcin
     workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
     onReload={onReload} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
   const retry = rowActions("Plan.pdf");
-  await choose("Plan.pdf", "Relancer l’analyse");
+  await choose("Plan.pdf", "Relancer l'analyse");
   expect(onReload).toHaveBeenCalledOnce();
   expect(retry).toBeDisabled();
   expect(screen.queryByText("Classement conservé.")).not.toBeInTheDocument();
@@ -160,7 +191,7 @@ it("keeps a failed analysis refresh across a deep link dismissal and a general d
   history.replaceState(null, "", "/?intakeDocument=plan#intake");
   const { rerender } = render(drawer(true, "plan:"));
   const retry = () => rowActions("Plan.pdf");
-  await choose("Plan.pdf", "Relancer l’analyse");
+  await choose("Plan.pdf", "Relancer l'analyse");
   await act(async () => { reading.resolve(false); });
   expect(retry()).toBeDisabled();
   rerender(drawer(false, "plan:"));
@@ -185,7 +216,7 @@ it("keeps the document closable and retries only the read when reconciliation fa
     workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
     onReload={onReload} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
   const retry = rowActions("Plan.pdf");
-  await choose("Plan.pdf", "Relancer l’analyse");
+  await choose("Plan.pdf", "Relancer l'analyse");
   fireEvent.click(screen.getByRole("button", { name: "Détails de Plan.pdf" }));
   const dialog = await screen.findByRole("dialog", { name: "Document et détails" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Fermer" }));
@@ -268,7 +299,7 @@ it("keeps a manually confirmed CCTP editable in the dossier until its next expli
   const reload = showSharedList([{ ...row("a", "Cahier.pdf"), detectedCategory: "cctp" }]);
   const category = await screen.findByRole("combobox", { name: "Catégorie de Cahier.pdf" });
   expect(category).toHaveValue("cctp");
-  expect(screen.getByRole("button", { name: "Détails de Cahier.pdf" })).toHaveTextContent("Validé");
+  expect(screen.getByRole("button", { name: "Détails de Cahier.pdf" })).toHaveTextContent("Classé à la main");
   fireEvent.change(category, { target: { value: "annexes" } });
   expect(screen.getByRole("button", { name: "Enregistrer la classification de Cahier.pdf" })).toBeEnabled();
   expect(reload).not.toHaveBeenCalled();
@@ -280,12 +311,12 @@ it("requires explicit confirmation for the exact row, regardless of the checked 
   const reload = showSharedList([row("a", "A.pdf"), row("b", "B.pdf")]);
   const check = screen.getByRole("checkbox", { name: "Sélectionner A.pdf" });
   fireEvent.click(check);
-  await choose("B.pdf", "Supprimer la copie de l’affaire");
+  await choose("B.pdf", "Supprimer la copie de l'affaire");
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("B.pdf");
   fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
   expect(remove).not.toHaveBeenCalled();
   expect(check).toBeChecked();
-  await choose("B.pdf", "Supprimer la copie de l’affaire");
+  await choose("B.pdf", "Supprimer la copie de l'affaire");
   fireEvent.click(await screen.findByRole("button", { name: "Confirmer la suppression" }));
   await waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(remove).toHaveBeenCalledExactlyOnceWith({ projectId, documentId: "b" });
@@ -298,9 +329,9 @@ it("keeps Drive removal distinct and prevents removal while processing", async (
     revision: null, linkedAt: "2026-01-01", connectionAvailable: true } },
     { ...row("b", "B.pdf"), classificationStatus: "processing" }]);
   await userEvent.click(rowActions("B.pdf"));
-  expect(await screen.findByRole("menuitem", { name: "Supprimer la copie de l’affaire" })).toHaveAttribute("aria-disabled", "true");
+  expect(await screen.findByRole("menuitem", { name: "Supprimer la copie de l'affaire" })).toHaveAttribute("aria-disabled", "true");
   await userEvent.keyboard("{Escape}");
-  await choose("A.pdf", "Retirer le lien de l’affaire");
+  await choose("A.pdf", "Retirer le lien de l'affaire");
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("Le fichier reste dans Google Drive.");
   fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
 });
@@ -358,7 +389,7 @@ it("keeps the plans, their tools and the scales of a plan in the dossier's menus
   render(<AffaireDocumentDesk embedded canManage projectId={projectId} projectName="Les Tilleuls" plansHref="/plans"
     workspace={{ projectId, uploadId: null, documents: [row("dpgf", "DPGF.xlsx"), plan], canManageDocuments: true, missingPieces: [], briefDraft: null }}
     onReload={vi.fn()} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
-  const more = screen.getByRole("button", { name: "Plus · Autres actions du dossier" });
+  const more = screen.getByRole("button", { name: "Plus - Autres actions du dossier" });
   await userEvent.click(more);
   expect(await screen.findByRole("menuitem", { name: "Plans" })).toHaveAttribute("href", "/plans");
   await userEvent.click(screen.getByRole("menuitem", { name: "Outils des plans" }));
@@ -421,11 +452,11 @@ it.each([null, { offerId: "stale", notice: "Plafond précédent." }])("requires 
   vi.mocked(useProfileKeyCeiling).mockReturnValue(previous);
   vi.mocked(readAffaireIntakeAiOptions).mockResolvedValue({ ...preset, defaultSource: "personal_api_key" });
   showSharedList([retryFile("a")]);
-  await choose("a.pdf", "Relancer l’analyse");
+  await choose("a.pdf", "Relancer l'analyse");
   expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByText(/Plafond de .*Cliquez à nouveau/)).toBeVisible();
-  await choose("a.pdf", "Relancer l’analyse");
+  await choose("a.pdf", "Relancer l'analyse");
   expect(retryAffaireDocumentAnalysis).toHaveBeenCalledOnce();
 });
 
@@ -438,7 +469,7 @@ it("retries through configured Decisions without a personal grant", async () => 
     },
   });
   showSharedList([retryFile("a")]);
-  await choose("a.pdf", "Relancer l’analyse");
+  await choose("a.pdf", "Relancer l'analyse");
   expect(retryAffaireDocumentAnalysis).toHaveBeenCalledExactlyOnceWith({
     projectId, choice: { source: "rules_only" }, documentIds: ["a"], firstAnalysisIds: [],
   });
@@ -449,12 +480,12 @@ it("never switches to a paid key on a disconnected plan, and reads the profile a
     ...preset.sources, chatgpt_plan: { available: false, message: "Forfait déconnecté." },
   } });
   const reload = showSharedList([retryFile("a")]);
-  await choose("a.pdf", "Relancer l’analyse");
+  await choose("a.pdf", "Relancer l'analyse");
   expect(screen.getByText("Forfait déconnecté.")).toHaveAttribute("role", "alert");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
   expect(reload).not.toHaveBeenCalled();
-  await choose("a.pdf", "Relancer l’analyse");
+  await choose("a.pdf", "Relancer l'analyse");
   expect(screen.queryByText("Forfait déconnecté.")).toBeNull();
   expect(retryAffaireDocumentAnalysis).toHaveBeenCalledOnce();
 });
@@ -464,7 +495,7 @@ it("holds a single retry during the profile read and aborts without a connection
   vi.mocked(readAffaireIntakeAiOptions).mockReturnValueOnce(pending.promise);
   showSharedList([retryFile("a")]);
   const retry = rowActions("a.pdf");
-  await choose("a.pdf", "Relancer l’analyse");
+  await choose("a.pdf", "Relancer l'analyse");
   expect(retry).toBeDisabled();
   fireEvent.click(retry);
   expect(screen.queryByRole("menuitem")).toBeNull();
@@ -479,4 +510,21 @@ it("keeps initial analysis confirmation for a file never analysed", async () => 
   await choose("a.pdf", "Analyser");
   expect(await screen.findByRole("dialog", { name: "Analyser les pièces" })).toBeVisible();
   expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
+});
+
+it("distinguishes a filed mail from a read request and separates replacement from analysis", async () => {
+  vi.mocked(setClientRequestDocument).mockResolvedValue({ ok: true });
+  const reload = showSharedList([{ ...row("a", "CCTP.pdf"), clientRequest: true },
+    { ...row("b", "Demande.eml"), detectedCategory: "emails" }]);
+  expect(screen.getAllByText("Non analysée")).toHaveLength(2);
+  expect(screen.getByTitle("Document principal de la demande client")).toBeVisible();
+  await choose("Demande.eml", "Remplacer le document principal de la demande client");
+  expect(setClientRequestDocument).toHaveBeenCalledWith({ projectId, expectedId: "a", documentId: "b" });
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
+  await choose("Demande.eml", "Analyser");
+  expect(await screen.findByText(/Seul le message est analysé/)).toBeVisible();
+  expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Lancer l'analyse" }));
+  expect(retryAffaireDocumentAnalysis).toHaveBeenCalledWith({ projectId, documentIds: ["b"], firstAnalysisIds: [], choice: { source: "rules_only" } });
 });

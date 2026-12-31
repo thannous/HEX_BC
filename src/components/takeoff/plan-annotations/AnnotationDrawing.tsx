@@ -71,7 +71,7 @@ export const AnnotationLabel = memo(function AnnotationLabel({ mark, sheet, scal
       fontSize: size, lineHeight: 1.24, maxWidth: Math.min(20 * size, sheet.width * scale), padding: "0.12em 0.3em",
       whiteSpace: "pre-wrap", overflowWrap: "anywhere", outline: selected ? "2px dashed var(--trace-selection)" : undefined }}>
     {!note ? mark.text : readable ? <Popover>
-      <PopoverTrigger type="button" data-plan-note="" aria-label={`Lire la note · ${mark.text}`}
+      <PopoverTrigger type="button" data-plan-note="" aria-label={`Lire la note - ${mark.text}`}
         className="pointer-events-auto relative block cursor-pointer rounded-tag after:absolute after:-inset-1.5 focus-visible:outline-2">
         <MessageSquareText aria-hidden="true" width="1.3em" height="1.3em" />
       </PopoverTrigger>

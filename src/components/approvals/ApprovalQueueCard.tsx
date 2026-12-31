@@ -84,7 +84,7 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
         </h2>
 
         <p className="mt-1 line-clamp-2 break-words text-xs text-muted-foreground">
-          {item.clientName && <span>{item.clientName} &middot; </span>}
+          {item.clientName && <span>{item.clientName} - </span>}
           {item.versionLabel}
         </p>
 
@@ -102,7 +102,7 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
           {item.marginBp !== null && (
             <span className="tabular-nums">
               Marge {item.missingPrices === 0 ? formatPercent(item.marginBp / 100) : <NotFilled label="Indisponible" />}
-              {item.missingPrices ? ` · ${missingPricesLabel(item.missingPrices)}` : null}
+              {item.missingPrices ? ` - ${missingPricesLabel(item.missingPrices)}` : null}
             </span>
           )}
           {/* The tags below already count them by kind. */}

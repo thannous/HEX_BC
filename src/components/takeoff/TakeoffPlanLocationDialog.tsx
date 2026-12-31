@@ -62,12 +62,12 @@ export function TakeoffPlanLocationSummary({ location, annotation, carryOver, te
 
 function readingNote(data: TakeoffPlanFileLocation) {
   const reading = data.reading;
-  if (data.reading_issue === "unreadable" || !reading) return "Le PDF n’a pas pu être lu : seul son nom l’a été, sans rien proposer à sa place.";
+  if (data.reading_issue === "unreadable" || !reading) return "Le PDF n'a pas pu être lu : seul son nom l'a été, sans rien proposer à sa place.";
   const read = reading.pages_read.length;
   const total = reading.pages_total;
   const scope = total && total > read ? `les ${read} premières pages sur ${total}` : `${read} page${read > 1 ? "s" : ""}`;
   // A scan prints no text: its name is not a reading of the plan, only shown beside it.
-  if (!reading.title_block_read) return `Cartouche non lu : aucun texte lisible sur ${scope} (un plan scanné, par exemple). Le nom du fichier n’en tient pas lieu.`;
+  if (!reading.title_block_read) return `Cartouche non lu : aucun texte lisible sur ${scope} (un plan scanné, par exemple). Le nom du fichier n'en tient pas lieu.`;
   const blank = reading.unreadable_pages.length
     ? ` Sans texte lisible dans le cartouche : page${reading.unreadable_pages.length > 1 ? "s" : ""} ${reading.unreadable_pages.join(", ")}.` : "";
   return `Cartouche lu sur ${scope}.${blank}`;
@@ -163,9 +163,9 @@ function LocationForm({ data, onSaved, onConflict }: {
       }));
     } catch (cause) {
       const conflict = planLocationConflict(cause);
-      const rejected = `Votre saisie (bâtiment ${describeDraft(drafts.building)}, niveau ${describeDraft(drafts.level)}) n’a pas été enregistrée.`;
+      const rejected = `Votre saisie (bâtiment ${describeDraft(drafts.building)}, niveau ${describeDraft(drafts.level)}) n'a pas été enregistrée.`;
       if (conflict) await onConflict(conflict, rejected);
-      else setError(userErrorMessage(cause, "Impossible d’enregistrer la localisation de ce plan."));
+      else setError(userErrorMessage(cause, "Impossible d'enregistrer la localisation de ce plan."));
     } finally {
       setSaving(false);
     }
@@ -215,13 +215,13 @@ function LocationForm({ data, onSaved, onConflict }: {
         <FieldDescription>Valable pour cette version du plan.</FieldDescription>
         <InfoPopover size="sm" label="Ce que change ce choix" title="Ce que change ce choix">
           « Lecture du plan » garde la valeur lue, toujours à vérifier. « Valeur saisie » la confirme ou la remplace.
-          « À préciser » n’applique ni l’une ni l’autre. Le choix suit ce fichier dans les plans, la revue et les relances.
+          « À préciser » n&apos;applique ni l&apos;une ni l&apos;autre. Le choix suit ce fichier dans les plans, la revue et les relances.
         </InfoPopover>
       </div>
       {changed.length ? (
         <Alert variant="warning" data-testid="plan-location-proposal-changed">
           <AlertDescription>
-            La proposition a changé depuis l’ouverture du formulaire : {changed.length > 1
+            La proposition a changé depuis l&apos;ouverture du formulaire : {changed.length > 1
               ? "le bâtiment et le niveau affichés sont les nouvelles valeurs"
               : `le ${PLAN_LOCATION_FIELD_LABELS[changed[0]].toLowerCase()} affiché est la nouvelle valeur ; votre autre saisie est conservée`}.
           </AlertDescription>
@@ -325,8 +325,8 @@ export function TakeoffPlanLocationDialog({ setId, fileId, documentName, open, o
               ) : (
                 <p className="text-sm text-muted-foreground">
                   {data.current_copy
-                    ? "Lecture seule : seuls les opérateurs de l’affaire corrigent la localisation d’un plan."
-                    : "Ce plan vient d’être remplacé dans le dossier : rechargez la page des plans pour corriger sa nouvelle version."}
+                    ? "Lecture seule : seuls les opérateurs de l'affaire corrigent la localisation d'un plan."
+                    : "Ce plan vient d'être remplacé dans le dossier : rechargez la page des plans pour corriger sa nouvelle version."}
                 </p>
               )}
             </>

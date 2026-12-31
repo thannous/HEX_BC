@@ -320,7 +320,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
         )}
         {reserves.map((r, i) => <Button key={i} size="sm" type="button" variant="outline"
           onClick={() => start({ dn: r.dn, network: r.network, saved: r.points })}>
-          Revoir l’écart {i+1} · DN{r.dn} demandé, DN{r.printed} lu
+          Revoir l&apos;écart {i+1} - DN{r.dn} demandé, DN{r.printed} lu
         </Button>)}
         {notice && <p role="status">{notice}</p>}
       </form>,
@@ -335,7 +335,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
   const requireScale = !measured && !hand.scaleFrozen && hand.canEdit && hand.scaleOffer?.kind === "none" && hand.scaleOffer.canPose;
   const calibrating = hand.tool === "scale" || Boolean(hand.scaleDraft.from && hand.scaleDraft.to);
   // The hand-measure controls occupy the same space while the scale is being set.
-  if (calibrating) return <p role="status" className="sr-only">Pointez les deux extrémités d’une cote d’au moins 1 cm sur la feuille, puis saisissez sa longueur réelle.</p>;
+  if (calibrating) return <p role="status" className="sr-only">Pointez les deux extrémités d&apos;une cote d&apos;au moins 1 cm sur la feuille, puis saisissez sa longueur réelle.</p>;
   return (
     <>
       {route && frame.painted && (
@@ -375,7 +375,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
           }}
         >
           <div className="flex items-center justify-between gap-2">
-            <strong>{search.saved ? "Preuves du tracé enregistré" : `Tracé proposé · DN${search.dn} demandé`}</strong>
+            <strong>{search.saved ? "Preuves du tracé enregistré" : `Tracé proposé - DN${search.dn} demandé`}</strong>
             <Button size="xs" variant="ghost" onClick={close}>
               Fermer
             </Button>
@@ -386,7 +386,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
             </Button>
           )}
           {pointing && <div role="status" className="grid gap-1">
-            <p>{pointing === "A" ? "Pointez le départ A sur la conduite." : "Pointez l’arrivée B sur la conduite."}</p>
+            <p>{pointing === "A" ? "Pointez le départ A sur la conduite." : "Pointez l'arrivée B sur la conduite."}</p>
             {notice && <p>{notice}</p>}
             <Button size="xs" variant="outline" onClick={() => { setPointing(null); setA(null); setNotice(""); }}>Annuler le pointage</Button>
           </div>}
@@ -412,14 +412,14 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
                         {mustChoose && <option value="" disabled>Choisir une branche</option>}
                         {routes!.map((r, i) => (
                           <option key={i} value={i}>
-                            {i + 1} · {r.network} DN{r.dn} · {r.proof[0].text}
+                            {i + 1} - {r.network} DN{r.dn} - {r.proof[0].text}
                           </option>
                         ))}
                       </NativeSelect>
                     </label>
                   )}
                   <p className="mt-2 font-medium">
-                    {route.network} DN{route.dn} ·{" "}
+                    {route.network} DN{route.dn} -{" "}
                     {measured ? formatPlanTraceValue(measured) + " en plan" : "Longueur à étalonner"}
                   </p>
                   {search.dn && route.dn !== search.dn && (
@@ -437,7 +437,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
                           className="h-auto max-w-full justify-start whitespace-normal break-words py-1 text-left text-primary underline"
                           onClick={() => review("repere", i+1)}
                         >
-                          Repère {i + 1} · {e.text}
+                          Repère {i + 1} - {e.text}
                         </Button>
                       </li>
                     ))}
@@ -447,7 +447,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
                     {!existing && <Button size="sm" variant="outline" disabled={Boolean(unavailable)} onClick={() => stage("apply")}>Appliquer au plan</Button>}
                     {retained ? <Button size="sm" onClick={() => setShowEntry(true)}>Voir la quantité retenue</Button>
                       : <Button size="sm" disabled={Boolean(unavailable) || !measured} onClick={() => stage("retain")}>
-                        {existing && measured ? `Retenir ce tracé · ${formatPlanTraceValue(measured)}` : "Retenir au métré"}
+                        {existing && measured ? `Retenir ce tracé - ${formatPlanTraceValue(measured)}` : "Retenir au métré"}
                       </Button>}
                     {requireScale && <Button size="sm" variant="outline" onClick={() => { setScaling(true); hand.setTool("scale"); frame.bring({ x0: 0, y0: 0, x1: 1, y1: 1 }); }}>Étalonner ici</Button>}
                     {requireScale && hand.cartoucheScales.map(scale => <Button key={scale.denominator} size="sm" variant="outline" onClick={() => hand.applyCartoucheScale(scale)}>
@@ -456,14 +456,14 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
                     {search.dn && search.dn !== route.dn && reserveKey && !mustChoose && <Button size="sm" variant="outline" disabled={Boolean(isReserved)}
                       onClick={() => {
                         try { setReserves(keepPipeReserve(reserveKey, { dn: search.dn!, network: route.network, printed: route.dn, points: route.points })); }
-                        catch { setNotice("Le navigateur n’a pas pu garder cet écart. La proposition reste ouverte."); }
-                      }}>{isReserved ? "Écart gardé sur cet appareil" : "Garder l’écart à vérifier"}</Button>}
+                        catch { setNotice("Le navigateur n'a pas pu garder cet écart. La proposition reste ouverte."); }
+                      }}>{isReserved ? "Écart gardé sur cet appareil" : "Garder l'écart à vérifier"}</Button>}
                     {existing && measured && !mustChoose && <Button size="sm" variant="outline" onClick={() => review("chiffrage")}>Préparer le chiffrage</Button>}
                   </div>
-                  {showEntry && entry && <p role="status" className="mt-2">Quantité retenue sur le poste {hand.view?.postes[itemId!] ?? ""} · {formatHandQuantity(entry.quantity, entry.unit)}. {facts?.entry?.note}</p>}
-                  {requireScale && <p className="mt-1 text-xs">Choisissez une cote imprimée d’au moins 1 cm sur la feuille.</p>}
+                  {showEntry && entry && <p role="status" className="mt-2">Quantité retenue sur le poste {hand.view?.postes[itemId!] ?? ""} - {formatHandQuantity(entry.quantity, entry.unit)}. {facts?.entry?.note}</p>}
+                  {requireScale && <p className="mt-1 text-xs">Choisissez une cote imprimée d&apos;au moins 1 cm sur la feuille.</p>}
                   {(notice || unavailable || !measured) && <p role="status" className="mt-2">{notice || unavailable ||
-                    (value && "refused" in value ? value.refused : "Vérifiez l’échelle de la page pour retenir une longueur.")}</p>}
+                    (value && "refused" in value ? value.refused : "Vérifiez l'échelle de la page pour retenir une longueur.")}</p>}
                   {pricing && existing && reading && measured && <PipePricingDraft metres={measured.metres} key={selection + "/" + (pricing.bar ?? "")} reading={reading} bar={pricing.bar} />}
                 </>
               )}

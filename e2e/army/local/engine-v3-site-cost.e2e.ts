@@ -109,8 +109,8 @@ armyTest("SC54101 a site cost replaces the catalogue base for one quote, keeps i
     const form = screen.getByRole("form", `Coût chantier pour ${tubeLine.title}`, { exact: true });
     await form.getByLabel("Coût unitaire HT (€)", { exact: true }).fill("9");
     await form.getByLabel("Fournisseur", { exact: true }).fill(siteSupplier);
-    await form.getByLabel("Référence de l’offre", { exact: true }).fill("OF-2611-07");
-    await form.getByLabel("Date de l’offre", { exact: true }).fill("2026-11-03");
+    await form.getByLabel("Référence de l'offre", { exact: true }).fill("OF-2611-07");
+    await form.getByLabel("Date de l'offre", { exact: true }).fill("2026-11-03");
     await form.getByLabel("Pièce (facultatif)", { exact: true }).fill("Offre PDF du 03/11");
     await form.getByLabel("Transport", { exact: true }).selectOption({ value: "included" });
     const formScreenshot = await app.screenshot("SC54101-site-cost-form");
@@ -252,7 +252,7 @@ armyTest("PS54102 a POSE SEULE line with a small supply takes no provision, acce
     const form = screen.getByRole("form", `Coût chantier pour ${wc.title}`, { exact: true });
     await form.getByLabel("Coût unitaire HT (€)", { exact: true }).fill("8");
     await form.getByLabel("Fournisseur", { exact: true }).fill(siteSupplier);
-    await form.getByLabel("Date de l’offre", { exact: true }).fill("2026-11-03");
+    await form.getByLabel("Date de l'offre", { exact: true }).fill("2026-11-03");
     await form.getByRole("button", "Enregistrer le coût chantier", { exact: true }).click();
     await saveLineEditsWithShortcut(ui, draft.versionId, wc.title!, army);
     await expect.poll(stateOf).toEqual(["pose_only", 800, "site", 1, 15440, 216160, 216160]);

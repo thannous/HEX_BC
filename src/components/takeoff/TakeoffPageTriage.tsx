@@ -65,9 +65,9 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
   const active = plans.filter((source) => source.active);
   const resume = active.some((source) => source.page_triage?.pages.some(canResumeTriagePage));
   const quota = active.some((source) => source.page_triage?.pages.some((page) => page.reason === "quota"));
-  const blocked = !availability ? "La disponibilité du tri des pages n’a pas pu être vérifiée. La sélection manuelle reste disponible."
+  const blocked = !availability ? "La disponibilité du tri des pages n'a pas pu être vérifiée. La sélection manuelle reste disponible."
     : availability.status !== "available" ? `${availability.message}${availability.status === "disabled" ? "" : " La sélection manuelle des pages reste disponible."}`
-      : draft.processing.level !== "C" ? "Le tri des pages s’applique à l’analyse détaillée. Sélectionnez les pages manuellement."
+      : draft.processing.level !== "C" ? "Le tri des pages s'applique à l'analyse détaillée. Sélectionnez les pages manuellement."
         : active.length === 0 ? "Activez au moins un plan du dossier pour proposer un tri de ses pages." : null;
   const busy = progress !== null;
   const triaged = draft.sources.filter(source => source.page_triage && (!selectedIds || selectedIds.has(source.document_id)));
@@ -85,7 +85,7 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
     const collected: typeof messages = [];
     try {
       const saved = await save();
-      if (saved === null) throw new Error("La préparation n’est pas enregistrée.");
+      if (saved === null) throw new Error("La préparation n'est pas enregistrée.");
       let revision: number = saved;
       for (const [index, source] of active.entries()) {
         setProgress({ index: index + 1, total: active.length, name: source.document_name });
@@ -96,8 +96,8 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
         const pending = stopped ? active.slice(index + 1).map((target) => target.document_name) : [];
         collected.push({
           id: source.document_id,
-          text: `${source.document_name} · ${result.outcome.message}`
-            + (pending.length ? ` Documents non vérifiés lors de ce passage · ${pending.join(", ")}.` : ""),
+          text: `${source.document_name} - ${result.outcome.message}`
+            + (pending.length ? ` Documents non vérifiés lors de ce passage - ${pending.join(", ")}.` : ""),
           problem: result.outcome.stop_reason && result.outcome.stop_reason !== "quota" ? result.outcome.message : null,
         });
         setMessages([...collected]);
@@ -127,13 +127,13 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
         <p className="text-sm font-medium">Tri des pages</p>
         <div aria-live="polite" aria-atomic="true" className="space-y-1 text-sm [overflow-wrap:anywhere]">
           {blocked && <p className="text-muted-foreground">{blocked}</p>}
-          {progress && <p>Document {progress.index} sur {progress.total} · {progress.name}</p>}
+          {progress && <p>Document {progress.index} sur {progress.total} - {progress.name}</p>}
           {!busy && quota && <p className="font-medium text-warning">Quota épuisé. Vérifiez le plafond avant de reprendre.</p>}
-          {!busy && resume && <p>{kept} réponse{kept > 1 ? "s" : ""} conservée{kept > 1 ? "s" : ""} · {pendingPages} page{pendingPages > 1 ? "s" : ""} à reprendre
-            {unstarted > 0 && ` · ${unstarted} document${unstarted > 1 ? "s" : ""} à traiter`}</p>}
+          {!busy && resume && <p>{kept} réponse{kept > 1 ? "s" : ""} conservée{kept > 1 ? "s" : ""} - {pendingPages} page{pendingPages > 1 ? "s" : ""} à reprendre
+            {unstarted > 0 && ` - ${unstarted} document${unstarted > 1 ? "s" : ""} à traiter`}</p>}
           {!busy && !resume && messages.length > 0 && !problem && !error && <p>Tri terminé. Vérifiez les pages à retenir.</p>}
           {!busy && problem && <p className="text-warning">{problem}</p>}
-          {error && <p className="text-warning">{error} Aucune autre IA n’est sollicitée.</p>}
+          {error && <p className="text-warning">{error} Aucune autre IA n&apos;est sollicitée.</p>}
         </div>
         <p id={billingId} className="takeoff-prep-note">
           {selectedIds && active.length > 0 && `Le tri porte sur ${active.length} plan${active.length === 1 ? "" : "s"} du lancement, même en cas de filtre. `}
@@ -156,7 +156,7 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
     {!compactReason && <Disclosure label="Détails du tri" contentClassName="space-y-2 text-sm [overflow-wrap:anywhere]">
       {messages.map(({ id, text }) => <p key={id}>{text}</p>)}
       <p className="takeoff-prep-note">Decisions propose le type, le niveau et la zone de chaque page.
-        La reprise n’envoie que les pages sans réponse ou modifiées. Les pages incertaines restent sélectionnées.</p>
+        La reprise n&apos;envoie que les pages sans réponse ou modifiées. Les pages incertaines restent sélectionnées.</p>
     </Disclosure>}
   </section>;
 }
@@ -176,9 +176,9 @@ export function TriagedPages({ source, disabled, onUpdate }: {
       <Badge variant={triage.accepted ? "success" : "warning"}>{triage.accepted ? "Tri accepté" : "Proposition à accepter"}</Badge>
     </div>
     <Disclosure defaultOpen={triage.pages.length <= 3} contentClassName="space-y-2 text-sm"
-      label={`Sélection actuelle · ${retained.size} sur ${triage.page_count} retenue${retained.size > 1 ? "s" : ""}`}>
+      label={`Sélection actuelle - ${retained.size} sur ${triage.page_count} retenue${retained.size > 1 ? "s" : ""}`}>
       {source.active && remaining.length > 0 && <p className="takeoff-prep-note">
-        {remaining.length === 1 ? "Page à reprendre" : "Pages à reprendre"} · {remaining.join(", ")}
+        {remaining.length === 1 ? "Page à reprendre" : "Pages à reprendre"} - {remaining.join(", ")}
       </p>}
       <div className="takeoff-prep-table table-scroll max-h-80 min-w-0" tabIndex={0} role="region" aria-label={`Sélection des pages de ${source.document_name}`}>
         <table aria-label={`Tri proposé pour ${source.document_name}`} className="register-table takeoff-triage-table">
@@ -191,10 +191,10 @@ export function TriagedPages({ source, disabled, onUpdate }: {
           <tbody>
             {triage.pages.map((page) => <tr key={page.page}>
               <th scope="row" data-sticky="start" className="typo-data" aria-label={`Page ${page.page}`}>{page.page}</th>
-              <td className="takeoff-triage-text"><OneLine>{page.type ? TAKEOFF_PAGE_TYPE_LABELS[page.type] : "—"}</OneLine></td>
-              <td className="takeoff-triage-text"><OneLine>{page.level ?? "—"}</OneLine></td>
-              <td className="takeoff-triage-text"><OneLine>{page.zone ?? "—"}</OneLine></td>
-              <td data-figure>{page.confidence === null ? "—" : `${Math.round(page.confidence * 100)} %`}</td>
+              <td className="takeoff-triage-text"><OneLine>{page.type ? TAKEOFF_PAGE_TYPE_LABELS[page.type] : "-"}</OneLine></td>
+              <td className="takeoff-triage-text"><OneLine>{page.level ?? "-"}</OneLine></td>
+              <td className="takeoff-triage-text"><OneLine>{page.zone ?? "-"}</OneLine></td>
+              <td data-figure>{page.confidence === null ? "-" : `${Math.round(page.confidence * 100)} %`}</td>
               <td className="takeoff-triage-text"><OneLine>{`${PROPOSAL_LABELS[page.proposal]}${page.reason ? ` (${TAKEOFF_PAGE_TRIAGE_REVIEW_REASON_LABELS[page.reason]})` : ""}`}</OneLine></td>
               <td><span className="takeoff-prep-state"><StateSign kind={STATUS_SIGNS[page.status]} /><OneLine>{STATUS_LABELS[page.status]}</OneLine></span></td>
               <td data-sticky="end" className="takeoff-prep-actions"><input type="checkbox" className="size-5 align-middle" aria-label={`Retenir la page ${page.page} de ${source.document_name}`} checked={retained.has(page.page)} disabled={disabled} onChange={(event) => onUpdate(setTakeoffSourcePageRetained(source, page.page, event.target.checked))} /></td>
@@ -204,7 +204,7 @@ export function TriagedPages({ source, disabled, onUpdate }: {
       </div>
     </Disclosure>
     <div className="takeoff-triage-source-foot">
-      <p className="takeoff-prep-note">{!triage.accepted && <span className="block font-medium">Accepter remplace la sélection.</span>}{triage.pages.filter((page) => page.proposal === "exclude").length} à écarter · {triage.pages.filter((page) => page.proposal === "review").length} à vérifier</p>
+      <p className="takeoff-prep-note">{!triage.accepted && <span className="block font-medium">Accepter remplace la sélection.</span>}{triage.pages.filter((page) => page.proposal === "exclude").length} à écarter - {triage.pages.filter((page) => page.proposal === "review").length} à vérifier</p>
       <button type="button" className={buttonVariants({ variant: "outline", className: "h-10 shrink-0" })} disabled={disabled} aria-label={`Accepter le tri de ${source.document_name}`} onClick={() => onUpdate(acceptTakeoffPageTriage(source))}>Accepter le tri</button>
     </div>
   </div>;

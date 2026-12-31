@@ -76,7 +76,7 @@ describe("TakeoffAnalysisOverview", () => {
     const progress = within(reading).getByRole("progressbar", { name: "Postes mesurés" });
     expect(progress).toHaveAttribute("value", "1");
     expect(progress).toHaveAttribute("max", "4");
-    expect(within(reading).getByRole("status")).toHaveTextContent("1 mesuré · 2 à vérifier · 1 non mesuré");
+    expect(within(reading).getByRole("status")).toHaveTextContent("1 mesuré - 2 à vérifier - 1 non mesuré");
     expect(within(reading).getByText("Moteur IA")).toBeInTheDocument();
   });
 
@@ -101,9 +101,9 @@ describe("TakeoffAnalysisOverview", () => {
   it("says in each entry of the history how many plans the reading read", () => {
     renderOverview();
     const [first, second] = within(screen.getByRole("region", { name: "Historique" })).getAllByRole("button");
-    expect(first).toHaveTextContent("· 3 plans");
-    expect(second).toHaveTextContent("· 1 plan");
-    expect(second).not.toHaveTextContent("· 1 plans");
+    expect(first).toHaveTextContent("- 3 plans");
+    expect(second).toHaveTextContent("- 1 plan");
+    expect(second).not.toHaveTextContent("- 1 plans");
   });
 
   it("lists the history beside the reading, the shown reading pressed, and selects another in the address", () => {
@@ -198,8 +198,8 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
   // Launched on 8 December, waiting for its items: no unit, no analysis yet.
   const waiting = fixtureRequest(null, [], { createdAt: "2026-12-08T09:00:00.000Z", state: "blocked",
     reason: { code: "ITEM_LIST_TO_PREPARE", message: "Validez la liste des postes depuis les plans." } });
-  const preparation = { plans: "11 plans", measures: "Comptages et longueurs", method: "Échelles des feuilles · quantité incertaine signalée",
-    scope: "Tous les ouvrages des plans retenus", items: null, points: "2 réponses retenues · 1 réserve",
+  const preparation = { plans: "11 plans", measures: "Comptages et longueurs", method: "Échelles des feuilles - quantité incertaine signalée",
+    scope: "Tous les ouvrages des plans retenus", items: null, points: "2 réponses retenues - 1 réserve",
     waiting: "Démarre dès que les postes sont choisis." };
   const renderWaiting = () => render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={waiting}
     history={[]} standaloneJobs={[]} canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} />);
@@ -212,8 +212,8 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
     const facts = within(reading).getAllByRole("definition").map((value) => value.textContent);
     const terms = within(reading).getAllByRole("term").map((term) => term.textContent);
     expect(Object.fromEntries(terms.map((term, index) => [term, facts[index]]))).toMatchObject({
-      "Plans retenus": "11 plans", Mesures: "Comptages et longueurs", Méthode: "Échelles des feuilles · quantité incertaine signalée",
-      Périmètre: "Tous les ouvrages des plans retenus", Points: "2 réponses retenues · 1 réserve",
+      "Plans retenus": "11 plans", Mesures: "Comptages et longueurs", Méthode: "Échelles des feuilles - quantité incertaine signalée",
+      Périmètre: "Tous les ouvrages des plans retenus", Points: "2 réponses retenues - 1 réserve",
     });
     expect(within(reading).getByRole("status")).toHaveTextContent("Démarre dès que les postes sont choisis.");
     expect(within(reading).queryByText(/Non renseignée|Aucun gabarit renseigné|Périmètre non renseigné/)).toBeNull();
@@ -313,7 +313,7 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
     });
 
     it("says the request's reason as read with its gesture, not the settings' sentence of before", async () => {
-      const fresh = "Le modèle choisi n’est plus proposé par votre forfait.";
+      const fresh = "Le modèle choisi n'est plus proposé par votre forfait.";
       renderHeld(vi.fn(), { ...held, reason: { code: "CHATGPT_MODEL_MISSING", message: fresh } });
       const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
       await within(reading).findByRole("button", { name: "Reprendre avec ma clé API" });

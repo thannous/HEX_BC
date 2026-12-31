@@ -18,7 +18,7 @@ export function cashHelp(c: Company, m: Metrics) {
       w.balance === null
         ? undefined
         : date(w.day, true) +
-          " · " +
+          " - " +
           eur(w.opening) +
           " + " +
           eur(w.income) +
@@ -99,7 +99,7 @@ function Trend({
             key={w.day}
             type="button"
             onClick={() => select(w.day)}
-            aria-label={date(w.day, true) + " · " + eur(w.balance)}
+            aria-label={date(w.day, true) + " - " + eur(w.balance)}
             style={{ left: (index * 100) / 12 + "%" }}
             className="group absolute top-0 rounded-none border-none px-0 hover:bg-transparent h-full w-[8.33%] -translate-x-1/2 cursor-pointer text-xs outline-offset-2 focus-visible:outline-ring"
           >
@@ -156,8 +156,8 @@ export function Chart({
       ) : (
         <>
           <div className="flex flex-wrap justify-between gap-1 text-sm text-muted-foreground">
-            {compact && <span>Départ · {eur(c.balance)}</span>}
-            {c.threshold !== null && <span>Seuil · {eur(c.threshold)}</span>}
+            {compact && <span>Départ - {eur(c.balance)}</span>}
+            {c.threshold !== null && <span>Seuil - {eur(c.threshold)}</span>}
           </div>
           <Trend metrics={m} threshold={c.threshold} select={setPicked} />
           <div
@@ -165,10 +165,10 @@ export function Chart({
             className="flex flex-wrap items-baseline justify-between gap-1 border-t border-border pt-2 text-sm tabular-nums"
           >
             <b className="font-medium">
-              {week === m.lowest ? "Minimum · " : ""}
+              {week === m.lowest ? "Minimum - " : ""}
               {date(week.day, true)}
               {/* The figure above already gives the lowest amount until a week is picked. */}
-              {picked && " · " + eur(week.balance)}
+              {picked && " - " + eur(week.balance)}
             </b>
             <span className="text-muted-foreground">
               + {eur(week.income)} / − {eur(week.expense)}
@@ -179,7 +179,7 @@ export function Chart({
               {week.movements.map((f) => (
                 <li key={f.id} className="flex justify-between gap-4 py-1">
                   <span>
-                    {date(f.day)} · {f.name}
+                    {date(f.day)} - {f.name}
                   </span>
                   <span className="whitespace-nowrap tabular-nums">{signed(f.value)}</span>
                 </li>
@@ -222,13 +222,13 @@ export function Cash({ plan, metrics, edit }: View) {
         />
         <Figure
           label="Écart au seuil"
-          value={gap === null ? "—" : signed(gap)}
+          value={gap === null ? "-" : signed(gap)}
           note={
             gap === null
               ? (low === null ? undefined : "Seuil à compléter")
               : gap < 0
                 ? "Financement à prévoir"
-                : "Au-dessus du seuil ou à l’équilibre"
+                : "Au-dessus du seuil ou à l'équilibre"
           }
           alert={gap !== null && gap < 0}
           help={{
@@ -250,7 +250,7 @@ export function Cash({ plan, metrics, edit }: View) {
             <option value="">Prévision centrale</option>
             {candidates.map((i) => (
               <option key={i.id} value={i.id}>
-                {i.name} · {eur(i.outstanding)} · {i.reference}
+                {i.name} - {eur(i.outstanding)} - {i.reference}
               </option>
             ))}
           </NativeSelect>
@@ -264,7 +264,7 @@ export function Cash({ plan, metrics, edit }: View) {
           )}
           {metrics.open.length > metrics.expected.length && (
             <p className="mt-4 text-xs text-muted-foreground">
-              Factures en litige ou sans prévision future · {metrics.open.length - metrics.expected.length}
+              Factures en litige ou sans prévision future - {metrics.open.length - metrics.expected.length}
             </p>
           )}
         </Panel>
@@ -274,7 +274,7 @@ export function Cash({ plan, metrics, edit }: View) {
         help={{
           meaning: "Solde en fin de période, y compris le retard simulé le cas échéant.",
           detail:
-            "Entrées " + eur(sum(m.weeks, (w) => w.income)) + " · Sorties " + eur(sum(m.weeks, (w) => w.expense)),
+            "Entrées " + eur(sum(m.weeks, (w) => w.income)) + " - Sorties " + eur(sum(m.weeks, (w) => w.expense)),
           source,
         }}
       >

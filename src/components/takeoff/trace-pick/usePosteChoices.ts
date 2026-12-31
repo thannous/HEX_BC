@@ -30,7 +30,7 @@ export function usePosteChoices(projectId: string, open: boolean) {
       }));
       setList({ status: "ready", postes });
     }, (caught: unknown) => {
-      if (live) setList({ status: "error", message: userErrorMessage(caught, "La liste des postes n’a pas pu être lue.") });
+      if (live) setList({ status: "error", message: userErrorMessage(caught, "La liste des postes n'a pas pu être lue.") });
     });
     return () => { live = false; };
   }, [attempt, open, projectId]);

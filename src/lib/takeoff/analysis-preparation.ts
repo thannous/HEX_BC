@@ -22,7 +22,7 @@ export type WaitingReadingList = { itemCount: number; sources: unknown } | null;
 
 const SHORT_MEASURES: Partial<Record<string, string>> = {
   count: "comptages", measure_length: "longueurs", measure_area: "surfaces", extract_quantities: "quantités écrites",
-  compare_dpgf: "comparaison à la DPGF", prepare_purchase: "quantités d’achat",
+  compare_dpgf: "comparaison à la DPGF", prepare_purchase: "quantités d'achat",
 };
 
 function capitalise(text: string) {
@@ -65,15 +65,15 @@ export function describePreparedMethod(conventions: TakeoffPreparation["conventi
   }
   if (!basis) return null;
   const policy = conventions.uncertainty_policy;
-  return policy ? `${basis} · ${UNCERTAINTY[policy]}` : basis;
+  return policy ? `${basis} - ${UNCERTAINTY[policy]}` : basis;
 }
 
 /** « Tous les ouvrages des plans retenus », « Lot plomberie · R+1, sauf Local technique »: the preparation's own words. */
 export function describePreparedScope(scope: TakeoffPreparation["scope"]) {
   const defaultInclusion = scope.inclusions.length === 1 && scope.inclusions[0] === DEFAULT_DOSSIER_SCOPE_INCLUSION;
   const said = [[...(scope.instruction ? [scope.instruction.text] : []), ...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
-    ...(defaultInclusion ? [] : scope.inclusions)].join(" · ") || "tous les ouvrages des plans retenus",
-  scope.exclusions.length ? `sauf ${scope.exclusions.join(" · ")}` : ""].filter(Boolean).join(", ");
+    ...(defaultInclusion ? [] : scope.inclusions)].join(" - ") || "tous les ouvrages des plans retenus",
+  scope.exclusions.length ? `sauf ${scope.exclusions.join(" - ")}` : ""].filter(Boolean).join(", ");
   return said.charAt(0).toLocaleUpperCase("fr") + said.slice(1);
 }
 
@@ -84,7 +84,7 @@ export function describePreparedPlans(preparation: TakeoffPreparation, selectedP
   if (plans.length === 0) return null;
   const restricted = plans.filter((source) => source.pages.length > 0);
   if (restricted.length === 0) return plural(plans.length, "plan", "plans");
-  if (plans.length === 1) return `1 plan · ${describeTakeoffRequestPages(restricted[0].pages)}`;
+  if (plans.length === 1) return `1 plan - ${describeTakeoffRequestPages(restricted[0].pages)}`;
   return `${plural(plans.length, "plan", "plans")}, dont ${restricted.length} sur certaines pages`;
 }
 
@@ -102,7 +102,7 @@ export function describePreparedPoints(preparation: TakeoffPreparation) {
     [count("accepted"), "réserve", "réserves"],
     [count("excluded"), "point exclu", "points exclus"],
   ] as const;
-  return said.filter(([value]) => value > 0).map(([value, one, many]) => plural(value, one, many)).join(" · ")
+  return said.filter(([value]) => value > 0).map(([value, one, many]) => plural(value, one, many)).join(" - ")
     || "Aucun point ouvert";
 }
 
@@ -112,12 +112,12 @@ export function describePreparedList(list: WaitingReadingList) {
   const source = list.sources && typeof list.sources === "object" ? list.sources as Record<string, unknown> : {};
   const items = plural(list.itemCount, "poste", "postes");
   if (source.kind === "template" && typeof source.title === "string" && typeof source.version === "number") {
-    return `Gabarit ${source.title} v${source.version} · ${items}`;
+    return `Gabarit ${source.title} v${source.version} - ${items}`;
   }
-  if (source.kind === "dpgf") return `DPGF du dossier · ${items}`;
-  if (source.kind === "dossier") return `Liste proposée depuis les plans · ${items}`;
+  if (source.kind === "dpgf") return `DPGF du dossier - ${items}`;
+  if (source.kind === "dossier") return `Liste proposée depuis les plans - ${items}`;
   if (source.kind === "pending") return null;
-  return `Liste de l’affaire · ${items}`;
+  return `Liste de l'affaire - ${items}`;
 }
 
 /** Why the reading waits, phrased for a reading whose preparation is shown beside it; null without a recorded reason. */

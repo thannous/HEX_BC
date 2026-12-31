@@ -133,21 +133,21 @@ describe("ClaudeKeyEntry", () => {
     render(<ClaudeKeyEntry />);
     fireEvent.click(await screen.findByRole("button", { name: "Remplacer" }));
     const input = screen.getByLabelText("Nouvelle clé");
-    expect(input).toHaveAccessibleDescription("La clé actuelle reste en service tant que la nouvelle n’est pas vérifiée.");
+    expect(input).toHaveAccessibleDescription("La clé actuelle reste en service tant que la nouvelle n'est pas vérifiée.");
     const shown = vi.spyOn(Element.prototype, "scrollIntoView");
     refusal = "AI_KEY_WORKSPACE";
     fireEvent.change(input, { target: { value: fictionalKey("9XYZ") } });
     fireEvent.click(button("Vérifier et enregistrer"));
-    const alert = await screen.findByText("Cette clé vaut pour toute l’organisation. Créez une clé limitée à un espace de travail.");
+    const alert = await screen.findByText("Cette clé vaut pour toute l'organisation. Créez une clé limitée à un espace de travail.");
     // Under the field, before its help and the buttons.
     expect(input.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(alert.compareDocumentPosition(screen.getByText(/^La clé actuelle reste/))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(shown.mock.contexts).toEqual([screen.getByRole("alert")]);
-    expect(input).toHaveAccessibleDescription(/^Cette clé vaut pour toute l’organisation\./);
+    expect(input).toHaveAccessibleDescription(/^Cette clé vaut pour toute l'organisation\./);
     expect(screen.getByText(/^Clé •••• 7K2F vérifiée/)).toBeVisible();
     fireEvent.click(button("Annuler"));
     expect(screen.queryByLabelText("Nouvelle clé")).toBeNull();
-    expect(screen.queryByText(/toute l’organisation/)).toBeNull();
+    expect(screen.queryByText(/toute l'organisation/)).toBeNull();
   });
 
   it("does not send the member of a refused key where they already are", async () => {
@@ -155,7 +155,7 @@ describe("ClaudeKeyEntry", () => {
     await type(fictionalKey("7K2F"));
     refusal = "AI_KEY_REFUSED";
     fireEvent.click(button("Vérifier et enregistrer"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Claude a refusé cette clé. Vérifiez qu’elle est copiée en entier et toujours active.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Claude a refusé cette clé. Vérifiez qu'elle est copiée en entier et toujours active.");
   });
 
   it("keeps the place of a keyboard after every action, and saves with Enter", async () => {

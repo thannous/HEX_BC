@@ -263,7 +263,7 @@ test("source reference UI prepares and confirms A then B with exact PDF bytes an
   const bytesA = await preservePdf((await probe(browser)).pdfs.at(-1)!, preparedA.copy, a, army.runPrefix, "a-consulted");
   await capture("a-pdf-preview");
   await screen.getByRole("button", "Fermer la consultation", { exact: true }).tap();
-  const consulted = screen.getByLabel("J’ai consulté cette copie", { exact: true });
+  const consulted = screen.getByLabel("J'ai consulté cette copie", { exact: true });
   const reason = screen.getByLabel("Motif de confirmation", { exact: true });
   await consulted.tap(); await expect(confirm).toBeDisabled();
   const reasonA = "Recette synthétique : choix explicite de A après consultation de sa copie conservée.";

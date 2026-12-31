@@ -75,8 +75,8 @@ export type AlreadyTakenPage = {
 
 const NUMBER = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 
-/** « 2 repères ici · 7 au total », « 12,5 ml ici · 30 ml au total »: the total when it is known. */
-const hereAndTotal = (here: string, total: string | null) => (total === null ? `${here} ici` : `${here} ici · ${total} au total`);
+/** « 2 repères ici - 7 au total », « 12,5 ml ici - 30 ml au total »: the total when it is known. */
+const hereAndTotal = (here: string, total: string | null) => (total === null ? `${here} ici` : `${here} ici - ${total} au total`);
 const marksWord = (count: number) => (count === 1 ? "1 repère" : `${count} repères`);
 
 /**
@@ -86,7 +86,7 @@ const marksWord = (count: number) => (count === 1 ? "1 repère" : `${count} rep�
  * retained it, or whose current decision accepts its marks (`acceptedAnswerIds`) while it is still attributed to it
  * (proposed, to attribute); a removed mark is nobody's. A mark the poste shown took too is its own and is not drawn
  * again; one it only holds as a proposal stays, `contested`. Each poste is said by its designation and what it took, on
- * this page and in all: « 2 repères ici · 7 au total ».
+ * this page and in all: « 2 repères ici - 7 au total ».
  */
 export function alreadyTakenOnPage(data: PlanLayersResponse, shownItemId: string, skipped: (itemId: string) => boolean = () => false):
   AlreadyTakenPage {
@@ -158,7 +158,7 @@ export function alreadyTakenOnPage(data: PlanLayersResponse, shownItemId: string
 export function alreadyTakenSaying(poste: AlreadyTakenPoste) {
   const who = poste.label === null ? ALREADY_TAKEN_WORDS.removed
     : poste.accepted ? `Validé pour « ${poste.label} »` : `Déjà pris par « ${poste.label} »`;
-  return `${who} · ${poste.taken}`;
+  return `${who} - ${poste.taken}`;
 }
 
 /** What the layer says of the page, for assistive technology, once read. */

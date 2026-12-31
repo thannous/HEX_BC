@@ -38,7 +38,7 @@ export function HandOverlapChoice({ overlap, busy }: { overlap: HandOverlapShown
         {overlap.postes.map((poste) => (
           <li key={poste.itemId} data-testid="mesures-main-chevauchement-poste">
             {[poste.label ?? uiText("Ce poste"), amount(poste.shared) ? uiFill(uiText("{value} en commun"), { value: amount(poste.shared)! })
-              : uiText("en commun, sans échelle")].join(" · ")}
+              : uiText("en commun, sans échelle")].join(" - ")}
           </li>
         ))}
       </ul>

@@ -123,7 +123,7 @@ function PhraseText({ phrase }: { phrase: OverviewPhrase }) {
 /** A row's detail: its own words, or its facts joined by « · ». */
 function StepDetail({ detail }: { detail: NonNullable<OverviewStep["detail"]> }) {
   if (typeof detail === "string") return detail;
-  return detail.map((phrase, index) => <Fragment key={phrase.key}>{index > 0 ? " · " : null}<PhraseText phrase={phrase} /></Fragment>);
+  return detail.map((phrase, index) => <Fragment key={phrase.key}>{index > 0 ? " - " : null}<PhraseText phrase={phrase} /></Fragment>);
 }
 
 /** What is left to do on a step, each with its count, leading where it is done. */
@@ -168,12 +168,12 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
     case "preparation":
       // The row says the reading waits or did not start; the reason says why and what to do.
       if (reading.phase === "waiting" || reading.phase === "held") {
-        return <StageContent sentence={reading.message !== null ? <TakeoffReasonText message={reading.message} /> : <UiText value={reading.phase === "held" ? "Ouvrez le métré pour la démarrer." : "Elle démarrera d’elle-même."} />}
+        return <StageContent sentence={reading.message !== null ? <TakeoffReasonText message={reading.message} /> : <UiText value={reading.phase === "held" ? "Ouvrez le métré pour la démarrer." : "Elle démarrera d'elle-même."} />}
           action={zoneLink("Ouvrir le métré", affaireTakeoffZoneHref(props.projectId))} />;
       }
       if (!canPrepareTakeoff) {
         return <StageContent
-          sentence={<UiText value="Un membre qui chiffre l’affaire doit préparer les plans." />} />;
+          sentence={<UiText value="Un membre qui chiffre l'affaire doit préparer les plans." />} />;
       }
       return <StageContent sentence={<UiText value="Choisissez les plans, leur échelle et les conventions." />}
         action={zoneLink("Préparer le métré", affaireTakeoffZoneHref(props.projectId, { openOptions: true }))}
@@ -332,7 +332,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
       title: uiText("Pièces complémentaires"),
       sentence: criticalCategoryMissing ? uiText("Le dossier reste incomplet sur des pièces critiques.") : undefined,
       tag: criticalCategoryMissing ? BLOCKING_TAG : undefined,
-      action: <JourneyAction action={{ kind: "surface", label: uiText("Ajouter d’autres pièces"), surfaceId: "intake-upload" }} onOpenSurface={props.onOpenSurface} />,
+      action: <JourneyAction action={{ kind: "surface", label: uiText("Ajouter d'autres pièces"), surfaceId: "intake-upload" }} onOpenSurface={props.onOpenSurface} />,
     }] : []),
     ...exceptions.map((item) => ({
       id: item.id, title: item.title, sentence: item.summary, tag: blockingTag(item.severity),
@@ -351,7 +351,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   const plansReady = props.plansSummary?.planFileCount ?? 0;
   const importedLines = props.structureMode?.importedLineCount ?? 0;
   const received = plansReceived === plansReady ? (plansReceived ? plural(plansReceived, "reçu", "reçus") : "Aucun")
-    : [documents === null ? null : plural(plansReceived, "reçu", "reçus"), plural(plansReady, "synchronisé", "synchronisés")].filter(Boolean).join(" · ");
+    : [documents === null ? null : plural(plansReceived, "reçu", "reçus"), plural(plansReady, "synchronisé", "synchronisés")].filter(Boolean).join(" - ");
   // Where the affaire stands, each fact once: what the current step's own action says, and what the total's card says
   // (no estimate, no line), is left to them.
   const current = steps[currentIndex]?.id;
@@ -403,7 +403,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   if (submission) return <AffaireRemisePanel {...props} />;
   return (
     <Tabs value={props.tab} onValueChange={(value) => onTabChange(value as AffaireOverviewTab)} className="affaire-overview">
-      <TabsList variant="line" aria-label="Vue d’ensemble" className="affaire-overview-tabs">
+      <TabsList variant="line" aria-label="Vue d'ensemble" className="affaire-overview-tabs">
         <TabsTrigger value="avancement">Avancement</TabsTrigger>
         <TabsTrigger value="activite">Activité</TabsTrigger>
         <TabsTrigger value="versions">Versions <span className="typo-data">{props.versions?.pagination.total_count ?? props.versionsCount}</span></TabsTrigger>
@@ -422,7 +422,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
                 </div>)}
               </dl>
               {importedLines > 0 && !props.dpgfSource && <p className="text-sm text-muted-foreground">
-                {plural(importedLines, "ligne issue", "lignes issues")} d’une DPGF, historique d’import non accessible.
+                {plural(importedLines, "ligne issue", "lignes issues")} d&apos;une DPGF, historique d&apos;import non accessible.
               </p>}
               {props.takeoffEnabled && plansReceived > 0 && !plansReady && !props.plansError && (
                 <SectionLink projectId={projectId} section="dossier" onSelect={onSelectSection}>Vérifier le classement et les zones des plans</SectionLink>

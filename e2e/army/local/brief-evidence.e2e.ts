@@ -82,12 +82,12 @@ test("brief document associations remain distinct from proof after edit and relo
   await expect(unsourcedRow).toContainText(NO_SOURCE_LABEL);
   await expect(unsourcedRow.getByRole("button")).toHaveCount(0);
   await app.screenshot("brief-review-desktop");
-  await brief.getByRole("button", "Modifier – Périmètre", { exact: true }).click();
+  await brief.getByRole("button", "Modifier - Périmètre", { exact: true }).click();
   await brief.getByLabel("Périmètre 2", { exact: true }).fill("ARMY modification abandonnée");
   await brief.getByRole("button", "Annuler", { exact: true }).click();
   await expect(associatedRow).toContainText(ASSOCIATED_TEXT);
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();
-  await brief.getByRole("button", "Modifier – Périmètre", { exact: true }).click();
+  await brief.getByRole("button", "Modifier - Périmètre", { exact: true }).click();
   await brief.getByLabel("Périmètre 2", { exact: true }).fill(EDITED_TEXT);
   await brief.getByRole("button", "Enregistrer", { exact: true }).tap();
   await expect(editedRow).toContainText(NO_SOURCE_LABEL);
@@ -107,7 +107,7 @@ test("brief document associations remain distinct from proof after edit and relo
   await expect(lot).toContainText("Plomberie");
   await lot.getByRole("button", "Appliquer au brief", { exact: true }).click();
   await expect(lot.getByRole("button", "Appliquer au brief", { exact: true })).toHaveCount(0);
-  await expect(brief.getByRole("button", "Modifier – Lots concernés", { exact: true })).toBeEnabled();
+  await expect(brief.getByRole("button", "Modifier - Lots concernés", { exact: true })).toBeEnabled();
   await app.open(`/dashboard/affaires/${projectId}?view=dossier#brief`);
   await browser.reload();
   await expect(lot).toContainText("Plomberie");
@@ -132,7 +132,7 @@ test("brief document associations remain distinct from proof after edit and relo
   await brief.getByRole("button", "Préparer le métré", { exact: true }).tap();
   const confirmation = screen.getByRole("region", "Préparer le métré", { exact: true });
   await confirmation.getByText("Contenu du brief", { exact: true }).tap();
-  await expect(confirmation.getByText(/^\d+ hypothèses? · \d+ manques? · \d+ points? de vigilance$/)).toBeVisible();
+  await expect(confirmation.getByText(/^\d+ hypothèses? - \d+ manques? - \d+ points? de vigilance$/)).toBeVisible();
   await confirmation.getByRole("button", "Retour au brief", { exact: true }).tap();
   await expect(brief.getByText("À confirmer", { exact: true })).toBeVisible();
   await reviewBriefSections(screen);

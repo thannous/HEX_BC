@@ -21,11 +21,11 @@ const metres = (value: number) => `${FIGURE.format(value)}\u00a0m`;
 const about = (value: number) => (value < 1 ? "moins de 1\u00a0m" : `environ ${FIGURE.format(Math.round(value))}\u00a0m`);
 
 const RESEMBLES: Record<Exclude<CheckObject, "légende" | "schéma">, string> = {
-  cadre: "à des cadres d’étiquettes", "trait de rappel": "à des traits de rappel", flèche: "à des flèches", "axe ou coupe": "à des axes ou des coupes",
-  "gaine d’air": "à une gaine d’air", bâtiment: "à des traits du bâtiment", appareil: "à des appareils",
+  cadre: "à des cadres d'étiquettes", "trait de rappel": "à des traits de rappel", flèche: "à des flèches", "axe ou coupe": "à des axes ou des coupes",
+  "gaine d’air": "à une gaine d'air", bâtiment: "à des traits du bâtiment", appareil: "à des appareils",
 };
 /** What is drawn off the plan makes a doubt of its own: it holds nothing else. */
-const OFF_PLAN = { légende: "de la légende", schéma: "d’un schéma" } as const;
+const OFF_PLAN = { légende: "de la légende", schéma: "d'un schéma" } as const;
 const isOffPlan = (seen: CheckObject): seen is keyof typeof OFF_PLAN => seen in OFF_PLAN;
 
 const QUESTIONS: Record<DrawingDoubtView["kind"], string> = { not_pipe: "Est-ce du tuyau ?", repeated: "En double ?", other_network: "Est-ce le bon réseau ?" };
@@ -47,7 +47,7 @@ export function doubtText(page: VectorPage, { kind, seen, network, lines }: Draw
   const looks = seen?.some(isOffPlan) ? `${seem} faire partie ${OR.format(seen.filter(isOffPlan).map((one) => OFF_PLAN[one]))}`
     : seen ? `${many ? "ressemblent" : "ressemble"} ${OR.format(seen.flatMap((one) => (isOffPlan(one) ? [] : RESEMBLES[one])))}` : `ne ${seem} pas être du tuyau`;
   return { question: QUESTIONS[kind], sentence: kind === "repeated" ? `Des traits mesurés${as} se longent de très près : à vérifier.`
-    : kind === "other_network" ? `${measured} ${seem} être${network ? ` en ${network}` : " d’un autre réseau"}.` : `${measured} ${looks}.` };
+    : kind === "other_network" ? `${measured} ${seem} être${network ? ` en ${network}` : " d'un autre réseau"}.` : `${measured} ${looks}.` };
 }
 
 /** The button of one line of a doubt that holds several. */
@@ -56,12 +56,12 @@ export const lineText = (page: VectorPage, { id, metres: length }: DrawingDoubtV
 /** What the listed doubts leave to say, a sentence each. */
 export function leftText({ doubts, tooMany, changed, waiting, others }: DrawingFound) {
   if (tooMany) return [`${others.count === 1 ? `Un seul doute porte sur plus de la moitié du tracé, ${about(others.metres)}`
-    : `Trop de doutes pour les lister : ${others.count}, ${about(others.metres)} en tout`}. Vérifiez d’abord les réseaux et l’échelle de cette feuille.`];
+    : `Trop de doutes pour les lister : ${others.count}, ${about(others.metres)} en tout`}. Vérifiez d'abord les réseaux et l'échelle de cette feuille.`];
   const other = doubts.length > 0 ? " autre" : "", some = doubts.length > 0 ? " autres" : "";
   return [
     // Beside a doubt that waits, or one that was there, « aucun doute » would be false.
-    !doubts.length && !waiting && !changed && (others.count > 0 ? `Aucun doute d’au moins ${DRAWING_CHECK.minDoubt_m}\u00a0m.` : "Aucun doute sur ce que Claude a pu juger."),
-    changed > 0 && `${plural(changed, "doute n’est plus affiché", "doutes ne sont plus affichés")} : des lignes ont changé ou ont été acceptées depuis.`,
+    !doubts.length && !waiting && !changed && (others.count > 0 ? `Aucun doute d'au moins ${DRAWING_CHECK.minDoubt_m}\u00a0m.` : "Aucun doute sur ce que Claude a pu juger."),
+    changed > 0 && `${plural(changed, "doute n'est plus affiché", "doutes ne sont plus affichés")} : des lignes ont changé ou ont été acceptées depuis.`,
     waiting > 0 && `${waiting}${waiting > 1 ? `${some} doutes attendent` : `${other} doute attend`} : ce métré en montre déjà ${DRAWING_CHECK.maxDoubtsOfReading}, plus longs.`,
     others.count > 0 && `${others.count}${others.count > 1 ? `${some} doutes non listés` : `${other} doute non listé`}, ${about(others.metres)}${others.count > 1 ? " en tout" : ""}.`,
   ].filter((text) => text !== false);
@@ -69,13 +69,13 @@ export function leftText({ doubts, tooMany, changed, waiting, others }: DrawingF
 
 /** What to do with the doubts listed, right or wrong. Including a line answers nothing, and a doubt about several stays for those left. No other screen changes a network, and of a
  *  takeoff priced by the affaire's list (`itemList`), the complete review gives way to the detail of the postes. */
-export const wayOut = (doubts: readonly DrawingDoubtView[], itemList: boolean) => `Doute juste : corrigez la quantité, ou excluez la ligne s’il n’en reste rien.${
+export const wayOut = (doubts: readonly DrawingDoubtView[], itemList: boolean) => `Doute juste : corrigez la quantité, ou excluez la ligne s'il n'en reste rien.${
   !itemList && doubts.some(({ kind }) => kind === "other_network") ? " Mauvais réseau sur toute la ligne : incluez-la, puis renommez-la dans la revue complète." : ""} Doute faux : incluez puis acceptez ${doubts.some(({ lines }) => lines.length > 1) ? "chacune de ses lignes" : "la ligne"}, il disparaît.`;
 
 /** What was looked at: only the lines without a size are asked about, so a part of the sheet is how a good check ends. `isUnsure`: of most of it, Claude is not sure. */
 export function coverageText({ lengths: { shown, asked, unsure } }: DrawingFound) {
-  const seen = `les ${metres(shown)} d’eau et de gaz qu’il a vus`;
-  return { isUnsure: 2 * unsure > asked, text: `Claude a contrôlé ${shown - asked < 0.1 ? `${seen}.` : `${metres(asked)} sans diamètre, sur ${seen}. Le reste n’est pas contrôlé.`}${
+  const seen = `les ${metres(shown)} d'eau et de gaz qu'il a vus`;
+  return { isUnsure: 2 * unsure > asked, text: `Claude a contrôlé ${shown - asked < 0.1 ? `${seen}.` : `${metres(asked)} sans diamètre, sur ${seen}. Le reste n'est pas contrôlé.`}${
     unsure < 0.1 ? "" : ` Sans avis sûr : ${metres(unsure)}.`}` };
 }
 

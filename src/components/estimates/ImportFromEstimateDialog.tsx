@@ -239,7 +239,7 @@ export function ImportFromEstimateDialog({
                   {formatSourceLabel(selectedSource)}
                 </p>
                 <p className="mt-1">
-                  Statut : {estimateStatusLabel(selectedSource.status)} · Total HT :{" "}
+                  Statut : {estimateStatusLabel(selectedSource.status)} - Total HT :{" "}
                   {formatEUR(selectedSource.totalHtCents)}
                 </p>
               </div>
@@ -308,7 +308,7 @@ export function ImportFromEstimateDialog({
                         </span>
                       </span>
                       <span className="shrink-0 tabular-nums text-foreground-secondary">
-                        {plural(section.lineCount, "ligne")} · {formatEUR(section.totalHtCents)}
+                        {plural(section.lineCount, "ligne")} - {formatEUR(section.totalHtCents)}
                       </span>
                     </label>
                   ))}
@@ -333,8 +333,8 @@ export function ImportFromEstimateDialog({
                 Source : {selectedSource ? formatSourceLabel(selectedSource) : "-"}
               </p>
               <p className="mt-1">
-                Sections : {selectedSummary.sectionCount} · Lignes :{" "}
-                {selectedSummary.lineCount} · Total HT :{" "}
+                Sections : {selectedSummary.sectionCount} - Lignes :{" "}
+                {selectedSummary.lineCount} - Total HT :{" "}
                 {formatEUR(selectedSummary.totalHtCents)}
               </p>
             </div>

@@ -80,8 +80,8 @@ function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, relo
   const preview = manual && !exclude && !checking && original.page && original.preview
     ? { href: original.preview, firstPage: original.page } : null;
   const changed = matched && Number(quantity.replace(",", ".")) !== original.quantity;
-  const checkLabel = matched ? "Contrôle concordant · à confirmer" : check?.state === "different"
-    ? "Écart détecté · " + String(check.quantity).replace(".", ",") + " " + check.unit
+  const checkLabel = matched ? "Contrôle concordant - à confirmer" : check?.state === "different"
+    ? "Écart détecté - " + String(check.quantity).replace(".", ",") + " " + check.unit
     : check?.state === "uncertain" ? "Preuve insuffisante" : check?.state === "failed" ? "Contrôle IA interrompu"
       : "Contrôle indépendant incomplet";
   const [notes, setNotes] = useState({ exclude: "", measure: "" });
@@ -130,7 +130,7 @@ function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, relo
           : address.answerId ? { kind: "measure", quantity, category, note, ...(!original.unit && { unit }) }
             : { kind: "confirm", quantity, category, note }));
       if (!address.answerId) notifyControlUpdated(address.jobId);
-      onDone(original.designation + " · " + result.message,
+      onDone(original.designation + " - " + result.message,
         exclude || result.status === "validated" ? undefined : original.href, result.status === "review");
     } catch (reason) {
       setError(errorText(reason));
@@ -148,7 +148,7 @@ function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, relo
       <p className="text-xs text-muted-foreground">{address.name}</p>
       <h3 ref={heading} tabIndex={-1} className="text-base font-semibold">{original.designation}</h3>
       <a href={original.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline">
-        {original.file || "Voir le plan"}{original.page && " · page " + original.page}<ArrowUpRight aria-hidden="true" className="size-4" />
+        {original.file || "Voir le plan"}{original.page && " - page " + original.page}<ArrowUpRight aria-hidden="true" className="size-4" />
       </a>
     </div>
     <div className={preview ? "grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : "min-w-0"}>
@@ -160,10 +160,10 @@ function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, relo
       <p className="flex items-center gap-2 font-semibold">{matched && !changed
         ? <CircleCheck aria-hidden className="size-4 text-success" />
         : <CircleAlert aria-hidden className="size-4 text-warning" />}
-        {address.answerId ? "Lecture du poste incomplète" : changed ? "Quantité modifiée · à justifier" : checkLabel}</p>
+        {address.answerId ? "Lecture du poste incomplète" : changed ? "Quantité modifiée - à justifier" : checkLabel}</p>
       {!check && <p>{original.reason}</p>}
       {original.quantity === null ? <p>Aucune quantité retenue sur ce plan.</p> :
-      <p><strong>Mesure conservée · {String(original.quantity).replace(".", ",")} {original.unit}</strong>
+      <p><strong>Mesure conservée - {String(original.quantity).replace(".", ",")} {original.unit}</strong>
         {original.proof && original.proof !== original.reason && <span className="block text-xs text-muted-foreground">{original.proof}</span>}</p>}
     </div>
     {checking ? <div role="status" className="space-y-1 py-2">
@@ -175,7 +175,7 @@ function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, relo
       </div>}
       {!matched && original.canCheck && <div className="space-y-2">
         <p>Contrôle de cet ouvrage seul, page {original.page}.</p>
-        {offer && <p className="font-medium">{offer.label} · {offer.model}</p>}
+        {offer && <p className="font-medium">{offer.label} - {offer.model}</p>}
         <Button className="w-full" disabled={stale || !!step} onClick={() => void recheck()}>
           <ScanSearch aria-hidden />{step ? "Vérification des réglages…" : offer ? "Confirmer le contrôle IA" : "Relancer le contrôle IA"}
         </Button>
@@ -190,7 +190,7 @@ function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, relo
         <Button variant="ghost" className="w-full" onClick={() => { setExclude(true); setManual(true); setError(""); }}>Écarter cet ouvrage</Button>
       </>}
       {error && <div role="alert" className="text-danger">{error}
-        <Button variant="link" size="sm" onClick={reload}>Actualiser l’ouvrage</Button>
+        <Button variant="link" size="sm" onClick={reload}>Actualiser l&apos;ouvrage</Button>
       </div>}
     </> : <fieldset disabled={busy} className="min-w-0 space-y-2">
       {!matched && (original.canCheck || check) && <Button variant="link" size="sm" onClick={() => {
@@ -220,18 +220,18 @@ function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, relo
           </NativeSelect>
         </Field>
       </>}
-      <Field><FieldLabel htmlFor={id + "-note"}>{exclude ? "Motif de mise à l’écart" : "Preuve ou calcul"} · 10 caractères minimum</FieldLabel>
+      <Field><FieldLabel htmlFor={id + "-note"}>{exclude ? "Motif de mise à l'écart" : "Preuve ou calcul"} - 10 caractères minimum</FieldLabel>
         <Textarea id={id + "-note"} rows={3} maxLength={500} value={notes[kind]}
           placeholder={exclude ? undefined : "Indiquez les repères, les cotes ou votre comptage."}
           onChange={event => setNotes({ ...notes, [kind]: event.target.value })} />
       </Field>
       {error && <div role="alert" className="text-danger">{error}
-        <Button size="sm" variant="link" onClick={reload}>Actualiser l’ouvrage</Button>
+        <Button size="sm" variant="link" onClick={reload}>Actualiser l&apos;ouvrage</Button>
       </div>}
       <div className="bottom-0 space-y-1 bg-popover pt-2 lg:sticky">
         <p className="text-xs text-muted-foreground">Aucun appel IA ni envoi au devis.</p>
         <Button className="h-auto min-h-11 w-full whitespace-normal" disabled={stale || !valid || !validNote(note)} onClick={() => void save()}>
-          {busy ? "Enregistrement…" : exclude ? "Confirmer la mise à l’écart" : address.answerId
+          {busy ? "Enregistrement…" : exclude ? "Confirmer la mise à l'écart" : address.answerId
             ? "Enregistrer cette quantité" : "Confirmer et valider cette quantité"}
         </Button>
         {original.canEnter && original.canExclude && <Button variant="ghost" className="w-full" onClick={() => { setExclude(!exclude); setError(""); }}>

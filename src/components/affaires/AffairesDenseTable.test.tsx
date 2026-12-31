@@ -74,7 +74,7 @@ describe("the table of affaires", () => {
     const sentRow = within(table).getByRole("row", { name: /Groupe scolaire du Parc/ });
     expect(sentRow).toHaveTextContent("Envoyé");
     expect(sentRow).toHaveTextContent("À valider");
-    expect(within(sentRow).getByRole("cell", { name: "V3 · V2 acceptée" })).toBeVisible();
+    expect(within(sentRow).getByRole("cell", { name: "V3 - V2 acceptée" })).toBeVisible();
     expect(within(sentRow).getByRole("cell", { name: "$99.00" })).toBeVisible();
   });
 
@@ -97,15 +97,15 @@ describe("the table of affaires", () => {
     await userEvent.click(screen.getByText("RT-2026-04"));
     expect(push).toHaveBeenCalledWith("/dashboard/affaires/p-draft");
 
-    const unfold = screen.getByRole("button", { name: "Déplier les détails de l’affaire Résidence des Tilleuls" });
+    const unfold = screen.getByRole("button", { name: "Déplier les détails de l'affaire Résidence des Tilleuls" });
     await userEvent.click(unfold);
     expect(fetchDetails).toHaveBeenCalledWith("p-draft");
     expect(await screen.findByText("18,5 %")).toBeVisible();
     expect(screen.queryByRole("term", { name: "Total HT" })).toBeNull();
     expect(screen.queryByText("Version courante")).toBeNull();
     expect(screen.getByText("Aucune DPGF importée")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Éditer le chiffrage de l’affaire Résidence des Tilleuls" })).toHaveAttribute("href", "/dashboard/estimates/v-draft/edit");
-    expect(screen.getByRole("button", { name: "Replier les détails de l’affaire Résidence des Tilleuls" }))
+    expect(screen.getByRole("link", { name: "Éditer le chiffrage de l'affaire Résidence des Tilleuls" })).toHaveAttribute("href", "/dashboard/estimates/v-draft/edit");
+    expect(screen.getByRole("button", { name: "Replier les détails de l'affaire Résidence des Tilleuls" }))
       .toHaveAttribute("aria-expanded", "true");
   });
 
@@ -120,7 +120,7 @@ describe("the table of affaires", () => {
         mappingStatus: "partial", importedAt: "2026-12-01T10:00:00.000Z" },
     });
     const unfold = async () => {
-      await userEvent.click(screen.getByRole("button", { name: "Déplier les détails de l’affaire Groupe scolaire du Parc" }));
+      await userEvent.click(screen.getByRole("button", { name: "Déplier les détails de l'affaire Groupe scolaire du Parc" }));
       return screen.findAllByRole("term");
     };
     const terms = () => screen.getAllByRole("term").map((term) => term.textContent);
@@ -129,7 +129,7 @@ describe("the table of affaires", () => {
     await unfold();
     expect(terms()).toEqual(["Versions"]);
     expect(screen.getByRole("table")).not.toHaveTextContent(/18\.5|dpgf-fictive|Partielles|88,00/);
-    expect(screen.getByText("V3 · V2 acceptée")).toBeVisible();
+    expect(screen.getByText("V3 - V2 acceptée")).toBeVisible();
     expect(screen.queryByText(/99,00\s*€/)).toBeNull();
     expect(screen.getByText("DPGF importée")).toBeVisible();
     unmount();
@@ -139,7 +139,7 @@ describe("the table of affaires", () => {
     expect(terms()).toEqual(expect.arrayContaining(["Marge", "Lignes", "Fichier", "Import", "Colonnes"]));
     expect(screen.getByText("18,5 %")).toBeVisible();
     expect(screen.getByText("Partielles")).toBeVisible();
-    expect(screen.getByText(/^V2 · 88,00/)).toBeVisible();
+    expect(screen.getByText(/^V2 - 88,00/)).toBeVisible();
   });
 
   it("keeps a different version and amount returned when opening details", async () => {
@@ -152,7 +152,7 @@ describe("the table of affaires", () => {
     });
     render(<AffairesDenseTable items={[draft]} emptyVariant="filtered" {...handlers} />);
     await userEvent.click(screen.getByRole("button", { name: /Déplier les détails/ }));
-    expect(await screen.findByText("V2 · Brouillon")).toBeVisible();
+    expect(await screen.findByText("V2 - Brouillon")).toBeVisible();
     expect(screen.getByText(/50,00\s*€/)).toBeVisible();
   });
 

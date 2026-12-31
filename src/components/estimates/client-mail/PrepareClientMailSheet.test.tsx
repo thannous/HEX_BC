@@ -28,7 +28,7 @@ const QUOTE: ClientMailPreparation = {
   affaire: { id: "40000000-0000-4000-8000-000000000001", name: "Centre technique des Rives", workSubject: "Réseau incendie",
     clientName: "Régie des Rives", estimateReference: "ABC-DEV-2612-123_V2" },
   contact: { civility: "madame", firstName: "Jeanne", lastName: "Martin", name: "Jeanne Martin", email: "jeanne.martin@exemple.test" },
-  issuer: { name: "Camille Durand", role: "Chargée d’affaires", phone: "01 23 45 67 89", email: "camille.durand@exemple.test", isCaller: true },
+  issuer: { name: "Camille Durand", role: "Chargée d'affaires", phone: "01 23 45 67 89", email: "camille.durand@exemple.test", isCaller: true },
   companyName: "Tuyauterie des Rives",
   pdf: { filename: "ABC-DEV-2612-123_V2.pdf", state: "missing" },
   templates: { tenant_id: "10000000-0000-4000-8000-000000000001", personal: null, company: null, can_edit_company: false, available: true },
@@ -36,10 +36,10 @@ const QUOTE: ClientMailPreparation = {
 
 const QUOTE_BODY = [
   "Bonjour Madame Martin,",
-  "Vous trouverez ci-joint notre devis ABC-DEV-2612-123_V2 pour l’affaire Centre technique des Rives – Réseau incendie.",
+  "Vous trouverez ci-joint notre devis ABC-DEV-2612-123_V2 pour le projet Centre technique des Rives (Réseau incendie).",
   "Je reste à votre disposition pour toute question ou précision sur cette proposition.",
   "Bien cordialement,",
-  "Camille Durand\nChargée d’affaires\n01 23 45 67 89",
+  "Camille Durand\nChargée d'affaires\n01 23 45 67 89",
 ].join("\n\n");
 
 function answer(preparation: ClientMailPreparation) {
@@ -72,9 +72,9 @@ describe("PrepareClientMailSheet", () => {
     expect(panel.getByTestId("client-mail-contact")).toHaveTextContent("Jeanne Martin");
     expect(panel.getByTestId("client-mail-contact")).toHaveTextContent("jeanne.martin@exemple.test");
     expect(panel.getByLabelText<HTMLSelectElement>("Modèle").value).toBe("quote");
-    expect(subject().value).toBe("Centre technique des Rives – Devis ABC-DEV-2612-123_V2 – Réseau incendie");
+    expect(subject().value).toBe("Centre technique des Rives - Devis ABC-DEV-2612-123_V2 (Réseau incendie)");
     expect(body().value).toBe(QUOTE_BODY);
-    expect(panel.getByText("À copier dans votre messagerie. Rien n’est envoyé d’ici.")).toBeInTheDocument();
+    expect(panel.getByText("À copier dans votre messagerie. Rien n'est envoyé d'ici.")).toBeInTheDocument();
     expect(panel.queryByTestId("client-mail-missing")).not.toBeInTheDocument();
     expect(actions.read).toHaveBeenCalledWith({ versionId: VERSION });
   });
@@ -84,7 +84,7 @@ describe("PrepareClientMailSheet", () => {
     const { panel } = await open();
 
     expect(panel.getByLabelText<HTMLSelectElement>("Modèle").value).toBe("preliminary");
-    expect(subject().value).toBe("Centre technique des Rives – Préchiffrage ABC-DEV-2612-123_V2 – Réseau incendie");
+    expect(subject().value).toBe("Centre technique des Rives - Préchiffrage ABC-DEV-2612-123_V2 (Réseau incendie)");
     expect(body().value).toContain("Cette estimation est indicative et ne nous engage pas.");
   });
 
@@ -109,8 +109,8 @@ describe("PrepareClientMailSheet", () => {
     answer(QUOTE);
     const { user, written, panel } = await open();
 
-    await user.click(panel.getByRole("button", { name: "Copier l’objet" }));
-    expect(written).toHaveBeenLastCalledWith("Centre technique des Rives – Devis ABC-DEV-2612-123_V2 – Réseau incendie");
+    await user.click(panel.getByRole("button", { name: "Copier l'objet" }));
+    expect(written).toHaveBeenLastCalledWith("Centre technique des Rives - Devis ABC-DEV-2612-123_V2 (Réseau incendie)");
     expect(await panel.findByRole("button", { name: "Copié" })).toBeInTheDocument();
 
     await user.clear(body());
@@ -118,7 +118,7 @@ describe("PrepareClientMailSheet", () => {
     await user.click(panel.getByRole("button", { name: "Copier le message" }));
     expect(written).toHaveBeenLastCalledWith("Chère Madame,\n\nVoici l’offre : été, façade, œuvre.\n\nÀ bientôt");
 
-    await user.click(panel.getByRole("button", { name: "Copier l’adresse" }));
+    await user.click(panel.getByRole("button", { name: "Copier l'adresse" }));
     expect(written).toHaveBeenLastCalledWith("jeanne.martin@exemple.test");
     expect(written).toHaveBeenCalledTimes(3);
   });
@@ -154,7 +154,7 @@ describe("PrepareClientMailSheet", () => {
     expect(question).toHaveTextContent("Remplacer vos modifications ?");
     // Asked away from the control that raised it: the question takes the focus, on the answer that loses nothing.
     expect(within(question).getByRole("button", { name: "Garder" })).toHaveFocus();
-    expect(subject().value).toBe("Centre technique des Rives – Devis ABC-DEV-2612-123_V2 – Réseau incendie – urgent");
+    expect(subject().value).toBe("Centre technique des Rives - Devis ABC-DEV-2612-123_V2 (Réseau incendie) – urgent");
     expect(panel.getByLabelText<HTMLSelectElement>("Modèle").value).toBe("quote");
 
     await user.click(within(question).getByRole("button", { name: "Garder" }));
@@ -166,7 +166,7 @@ describe("PrepareClientMailSheet", () => {
     await user.selectOptions(panel.getByLabelText("Modèle"), "preliminary");
     await user.click(within(panel.getByTestId("client-mail-replace")).getByRole("button", { name: "Remplacer" }));
     expect(panel.getByLabelText<HTMLSelectElement>("Modèle").value).toBe("preliminary");
-    expect(subject().value).toBe("Centre technique des Rives – Préchiffrage ABC-DEV-2612-123_V2 – Réseau incendie");
+    expect(subject().value).toBe("Centre technique des Rives - Préchiffrage ABC-DEV-2612-123_V2 (Réseau incendie)");
   });
 
   it("restores the proposed text only after a yes (3)", async () => {
@@ -193,7 +193,7 @@ describe("PrepareClientMailSheet", () => {
     expect(`${subject().value}\n${body().value}`).not.toMatch(/[{}[\]]/);
     expect(panel.getByRole("link", { name: "Choisir un interlocuteur" })).toHaveAttribute("href", `/dashboard/affaires/${QUOTE.affaire.id}`);
     const missing = panel.getByTestId("client-mail-missing");
-    expect(missing).toHaveTextContent("Non renseigné : Interlocuteur · Lot de l’affaire · Numéro de devis · Votre téléphone");
+    expect(missing).toHaveTextContent("Non renseigné : Interlocuteur - Lot de l'affaire - Numéro de devis - Votre téléphone");
     expect(within(missing).getByRole("link", { name: "Interlocuteur" })).toHaveAttribute("href", `/dashboard/affaires/${QUOTE.affaire.id}`);
     expect(within(missing).getByRole("link", { name: "Votre téléphone" })).toHaveAttribute("href", "/dashboard/profile");
     // The nomenclature is the admins': no link for a member who is not one.
@@ -224,7 +224,7 @@ describe("PrepareClientMailSheet", () => {
 
     answer({ ...QUOTE, version: { ...QUOTE.version, number: 1 }, affaire: { ...QUOTE.affaire, estimateReference: "ABC-DEV-2612-123" } });
     const first = await open();
-    expect(first.panel.getByTestId("client-mail-version")).toHaveTextContent(/^V1 · ABC-DEV-2612-123$/);
+    expect(first.panel.getByTestId("client-mail-version")).toHaveTextContent(/^V1 - ABC-DEV-2612-123$/);
     first.unmount();
 
     answer({ ...QUOTE, affaire: { ...QUOTE.affaire, estimateReference: null } });
@@ -297,7 +297,7 @@ describe("PrepareClientMailSheet", () => {
     });
     view.rerender(<PrepareClientMailSheet versionId={OTHER_VERSION} open onOpenChange={() => undefined} />);
 
-    await waitFor(() => expect(subject().value).toBe("Halle des Quais – Devis ABC-DEV-2612-200 – Réseau incendie"));
+    await waitFor(() => expect(subject().value).toBe("Halle des Quais - Devis ABC-DEV-2612-200 (Réseau incendie)"));
     expect(screen.getByTestId("client-mail-panel")).not.toHaveTextContent("Jeanne Martin");
     expect(screen.getByTestId("client-mail-panel")).not.toHaveTextContent("urgent");
     expect(body().value.startsWith("Bonjour,\n\n")).toBe(true);
@@ -313,7 +313,7 @@ describe("PrepareClientMailSheet", () => {
     await screen.findByLabelText("Objet");
 
     await user.type(body(), " Merci.");
-    await user.click(screen.getByRole("button", { name: "Copier l’objet" }));
+    await user.click(screen.getByRole("button", { name: "Copier l'objet" }));
     await user.click(screen.getByRole("button", { name: "Copier le message" }));
     await user.keyboard("{Escape}");
 

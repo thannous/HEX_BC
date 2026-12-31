@@ -7,7 +7,7 @@ type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 
 /** The takeoff's status and options on the affaire page. */
 export function takeoffZone(ui: Pick<Ui, "screen">) {
-  return ui.screen.getByRole("region", "Métré de l’affaire", { exact: true });
+  return ui.screen.getByRole("region", "Métré de l'affaire", { exact: true });
 }
 
 export function takeoffPreparationPage(ui: Pick<Ui, "screen">) {
@@ -78,7 +78,7 @@ const ADVANCED_MARKS: Partial<Record<PreparationStep, string>> = {
 };
 
 /** What the recap's « Devis » row says of a launch that names no version. */
-export const NO_VERSION = /^Aucun lié · destinataire choisi à l’envoi/;
+export const NO_VERSION = /^Aucun lié - destinataire choisi à l'envoi/;
 
 /**
  * Opens a step's closed « Réglages avancés », by default the launch's destination; they may already
@@ -168,7 +168,7 @@ const PAGE_MEASURES = {
   measure_area: "Mesurer les surfaces",
   extract_quantities: "Reprendre les quantités écrites",
 } as const;
-const PAGE_USAGES = { compare_dpgf: "Comparer les quantités à la DPGF", prepare_purchase: "Préparer les quantités d’achat" } as const;
+const PAGE_USAGES = { compare_dpgf: "Comparer les quantités à la DPGF", prepare_purchase: "Préparer les quantités d'achat" } as const;
 
 export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
   const dialog = await openTakeoffOptions(ui);

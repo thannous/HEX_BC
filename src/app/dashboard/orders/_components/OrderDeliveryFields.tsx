@@ -60,7 +60,7 @@ function ProjectDeliveryActions({ project, value, change, canEdit }: {
       <div className="flex flex-wrap items-center gap-x-4">
         {restoreAddress && (
           <Button type="button" variant="link" size="sm" className={action} onClick={() => change({ ...value, address })}>
-            Reprendre l’adresse du chantier
+            Reprendre l&apos;adresse du chantier
           </Button>
         )}
         {restoreContact && (
@@ -119,7 +119,7 @@ export function OrderDeliveryFields({ value, change, assignment, sites, addSite 
         {contacts.length > 1 && <NativeSelect aria-label="Contacts du chantier" className={field} value=""
           onChange={e => { if (e.target.value) change({ ...value, ...contactFields(contacts[Number(e.target.value)]) }); }}>
           <option value="">Choisir un contact du chantier</option>
-          {contacts.map((c,i) => <option key={i} value={i}>{[c.name, c.role, c.phone].filter(Boolean).join(" · ")}</option>)}
+          {contacts.map((c,i) => <option key={i} value={i}>{[c.name, c.role, c.phone].filter(Boolean).join(" - ")}</option>)}
         </NativeSelect>}
         <div className="grid grid-cols-2 gap-2">
           <div><label className={label} htmlFor="order-contact">Contact</label>
@@ -140,8 +140,8 @@ export function OrderDeliveryFields({ value, change, assignment, sites, addSite 
               const site = sites.find(s => s.id === e.target.value);
               if (site) change(siteDelivery(site));
             }}>
-            <option value="">Copier les coordonnées d’un chantier</option>
-            {sites.map(s => <option key={s.id} value={s.id}>{[s.project_code,s.name].filter(Boolean).join(" · ")}</option>)}
+            <option value="">Copier les coordonnées d&apos;un chantier</option>
+            {sites.map(s => <option key={s.id} value={s.id}>{[s.project_code,s.name].filter(Boolean).join(" - ")}</option>)}
           </NativeSelect>}
           {addSite && <Button type="button" variant="link" size="sm" className={action + " mt-2"} onClick={addSite}>+ Ajouter un chantier</Button>}
         </Disclosure>}

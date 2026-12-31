@@ -82,7 +82,7 @@ function renderPage() {
 }
 
 async function endImport(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Plus · Actions du catalogue" }));
+  await user.click(screen.getByRole("button", { name: "Plus - Actions du catalogue" }));
   await user.click(await screen.findByRole("menuitem", { name: "Importer produits et tarifs" }));
   await user.click(await screen.findByRole("button", { name: "Terminer l’import" }));
 }
@@ -108,13 +108,13 @@ describe("Produits page, history of the imports", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("button", { name: "Plus · Actions du catalogue" }));
+    await user.click(screen.getByRole("button", { name: "Plus - Actions du catalogue" }));
     await user.click(await screen.findByRole("menuitem", { name: "Historique des imports" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Historique des imports" });
     const [row] = within(await within(dialog).findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
-    expect(row).toHaveTextContent("bible-v3.xlsx · 2 400 articles créés, 100 mis à jour · 1 800 tarifs ajoutés");
-    expect(within(row).getByRole("button", { name: "Annuler l’import" })).toBeEnabled();
+    expect(row).toHaveTextContent("bible-v3.xlsx - 2 400 articles créés, 100 mis à jour - 1 800 tarifs ajoutés");
+    expect(within(row).getByRole("button", { name: "Annuler l'import" })).toBeEnabled();
   });
 
   it("says what the import that just ended brought, and leads to its articles and to those without a price (2)", async () => {
@@ -151,14 +151,14 @@ describe("Produits page, history of the imports", () => {
     await endImport(user);
     await screen.findByRole("region", { name: "Dernier import" });
 
-    await user.click(screen.getByRole("button", { name: "Plus · Actions du catalogue" }));
+    await user.click(screen.getByRole("button", { name: "Plus - Actions du catalogue" }));
     await user.click(await screen.findByRole("menuitem", { name: "Historique des imports" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Historique des imports" }));
-    await user.click(await dialog.findByRole("button", { name: "Annuler l’import" }));
+    await user.click(await dialog.findByRole("button", { name: "Annuler l'import" }));
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(posts).toEqual([]);
 
-    await user.click(dialog.getByRole("button", { name: "Annuler l’import" }));
+    await user.click(dialog.getByRole("button", { name: "Annuler l'import" }));
     expect(await screen.findByText(
       "Import annulé : 2 400 articles supprimés, 100 articles remis à leurs valeurs précédentes, 1 800 tarifs supprimés.",
     )).toBeVisible();
@@ -174,8 +174,8 @@ describe("Produits page, history of the imports", () => {
 
     await waitFor(() => expect(calls.some((url) => url.pathname === "/api/catalogue"
       && url.searchParams.get("import_batch") === BATCH && url.searchParams.get("reference_price") === "missing")).toBe(true));
-    const filter = await screen.findByRole("status", { name: "Filtre d’import" });
-    expect(filter).toHaveTextContent("Articles de l’import « bible-v3.xlsx »");
+    const filter = await screen.findByRole("status", { name: "Filtre d'import" });
+    expect(filter).toHaveTextContent("Articles de l'import « bible-v3.xlsx »");
 
     await user.click(within(filter).getByRole("button", { name: "Retirer ce filtre" }));
     expect(pushState).toHaveBeenLastCalledWith(null, "", "/dashboard/products?reference_price=missing");

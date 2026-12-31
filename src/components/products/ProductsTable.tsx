@@ -69,7 +69,7 @@ function characteristics(product: ProductView, visible: ReadonlySet<ProductColum
     !visible.has("type") && product.product_type,
     !visible.has("dimensions") && product.dimensions,
     !visible.has("standard") && product.standard,
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" - ");
   return { main, details };
 }
 
@@ -223,7 +223,7 @@ export function ProductsTable({
                     // Its own line under the actions that start from nothing: they stay first.
                     <p className="basis-full text-sm text-muted-foreground">
                       <Link className={buttonVariants({ variant: "link", size: "md" })} href={workbookImportHref}>
-                        J’ai déjà un classeur de chiffrage
+                        J&apos;ai déjà un classeur de chiffrage
                       </Link>
                     </p>
                   ) : null}
@@ -322,7 +322,7 @@ export function ProductsTable({
                             {main || details ? (
                               <div
                                 className={cn(dense ? "max-w-[48ch] truncate" : !defaultLayout && "min-w-48")}
-                                title={dense ? [main, details].filter(Boolean).join(" · ") : undefined}
+                                title={dense ? [main, details].filter(Boolean).join(" - ") : undefined}
                               >
                                 <span className="font-medium text-foreground">{main || details}</span>
                                 {main && details ? (

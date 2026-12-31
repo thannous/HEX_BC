@@ -30,15 +30,15 @@ export function mappedDemands(dossier: Dossier, rows: ImportFlowMappedRowInput[]
     (!meta.import_id || meta.import_id === source.id) ? toNonEmptyString(meta.mapped_row_id) : null);
   const old = items.filter(i => i.source_provider === "dpgf" && asRecord(i.source_metadata)?.import_id &&
     asRecord(i.source_metadata)?.import_id !== source.id);
-  if (old.length) dossier.notes.push(old.length + " ligne(s) d’un autre import. Vérifiez l’indice de la DPGF.");
+  if (old.length) dossier.notes.push(old.length + " ligne(s) d'un autre import. Vérifiez l'indice de la DPGF.");
   for (const row of normalized.validLines) {
     const meta = row.sourceMetadata;
     const id = toNonEmptyString(asRecord(meta[IMPORT_ROW_PROVENANCE_KEY])?.source_document_id);
     const piece = id && documentIds.includes(id) ? id : undefined;
     const position = source.sheet_first_row && typeof meta.source_row_number === "number"
-      ? "ligne " + (source.sheet_first_row + meta.source_row_number - 1) : "ligne " + row.rowIndex + " de l’import";
+      ? "ligne " + (source.sheet_first_row + meta.source_row_number - 1) : "ligne " + row.rowIndex + " de l'import";
     const label = [source.filename, meta.sheet_name, position,
-      row.sourcePage && "p. " + row.sourcePage].filter(Boolean).join(" · ");
+      row.sourcePage && "p. " + row.sourcePage].filter(Boolean).join(" - ");
     const qty = meta.dpgf_source_quantity;
     const status = row.pricingStatus;
     dossier.demands.push({ kind: "DPGF", title: row.title, source: label, targets: links.get(row.mappedRowId),
@@ -49,15 +49,15 @@ export function mappedDemands(dossier: Dossier, rows: ImportFlowMappedRowInput[]
       access: { piece, page: row.sourcePage ?? undefined } });
   }
   const { validLines, validSections, ignoredRows, invalidLines } = normalized;
-  dossier.checks.push("DPGF · " + validLines.length + " articles examinés sur " + rows.length + " lignes importées.");
+  dossier.checks.push("DPGF - " + validLines.length + " articles examinés sur " + rows.length + " lignes importées.");
   if (validSections.length || ignoredRows.length)
-    dossier.coverage.excluded.push("DPGF · " + validSections.length + " rubriques et " + ignoredRows.length + " lignes hors articles");
+    dossier.coverage.excluded.push("DPGF - " + validSections.length + " rubriques et " + ignoredRows.length + " lignes hors articles");
   if (invalidLines.length) {
     dossier.notes.push(invalidLines.length + " ligne(s) DPGF illisibles ou non exploitables.");
-    dossier.coverage.unread.push("DPGF · lignes d’import non exploitables · " + invalidLines.map(r => r.rowIndex).join(", "));
+    dossier.coverage.unread.push("DPGF - lignes d'import non exploitables - " + invalidLines.map(r => r.rowIndex).join(", "));
   }
   const missing = dossier.demands.filter(d => d.kind === "DPGF" && !d.treatment && (d.quantity == null || !d.unit)).length;
-  if (missing) dossier.notes.push("DPGF · quantité ou unité absente pour " + missing + " article(s). Comparaison des quantités incomplète.");
+  if (missing) dossier.notes.push("DPGF - quantité ou unité absente pour " + missing + " article(s). Comparaison des quantités incomplète.");
   if (!normalized.validLines.length) dossier.notes.push("DPGF sans article exploitable. Impossible de vérifier son périmètre.");
   return validLines.length;
 }
@@ -97,10 +97,10 @@ export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], pr
         r.answer.observations.filter(o => o.role === "contribution" && !o.row?.isExcluded).map(o => o.page);
       return (r.answer.outcome !== "measured" || used.length > 0) && used.every(p => p != null && searched.has(p));
     });
-    const source = manual ? "Saisie manuelle · poste " + row.position :
-      origin && page ? origin.label + " · p. " + page.page : "Poste " + row.position;
+    const source = manual ? "Saisie manuelle - poste " + row.position :
+      origin && page ? origin.label + " - p. " + page.page : "Poste " + row.position;
     if (row.reference && !mapped) dossier.demands.push({ title: row.label, kind: "DPGF", targets, uncertain: true,
-      source: "Référence de la liste de métré, indice à confirmer · " + (row.reference.dpgfReference || "Poste " + row.position),
+      source: "Référence de la liste de métré, indice à confirmer - " + (row.reference.dpgfReference || "Poste " + row.position),
       quantity: row.reference.quantity, unit: row.expectedUnit, access: { poste: row.itemId } });
     if (row.decision === "set_aside") continue;
     // The table reports "none" without plan answers, even for an included whole-affaire entry.
@@ -117,15 +117,15 @@ export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], pr
     if (!mapped && row.reference && sameTakeoffDpgfUnit(value.unit, row.expectedUnit) &&
       Math.round(value.quantity * 1000) !== Math.round(row.reference.quantity * 1000) &&
       (manual || hasItemGapToExamine(row, comparison))) {
-      const reading = !manual && comparison.gap ? "Lecture des plans · " + describeItemGapFigure(comparison.gap) : "";
-      dossier.cards.push({ ...access, titre: "Écart avec la référence de la liste de métré · " + row.label, niveau: "controle",
-        constat: [source, "Référence de la liste, indice à confirmer · " + figure(row.reference.quantity) + " " + row.expectedUnit,
-          "Quantité retenue " + figure(value.quantity) + " " + value.unit, reading].filter(Boolean).join(" · ") });
+      const reading = !manual && comparison.gap ? "Lecture des plans - " + describeItemGapFigure(comparison.gap) : "";
+      dossier.cards.push({ ...access, titre: "Écart avec la référence de la liste de métré - " + row.label, niveau: "controle",
+        constat: [source, "Référence de la liste, indice à confirmer - " + figure(row.reference.quantity) + " " + row.expectedUnit,
+          "Quantité retenue " + figure(value.quantity) + " " + value.unit, reading].filter(Boolean).join(" - ") });
     }
   }
   const ignored = lines.length - retained - pending;
-  if (ignored) dossier.coverage.excluded.push("Métré · " + ignored + " poste(s) écartés manuellement");
-  if (pending) dossier.coverage.unread.push("Métré · " + pending + " quantités en attente de validation");
+  if (ignored) dossier.coverage.excluded.push("Métré - " + ignored + " poste(s) écartés manuellement");
+  if (pending) dossier.coverage.unread.push("Métré - " + pending + " quantités en attente de validation");
   if (pending) dossier.notes.push(pending + " poste(s) de métré sans quantité complète validée sur les indices retenus" +
     (unreadable ? ", dont " + unreadable + " avec des pages illisibles" : "") + ".");
   if (!retained) dossier.notes.push("Aucun métré validé exploitable. Comparaison des quantités au devis impossible.");

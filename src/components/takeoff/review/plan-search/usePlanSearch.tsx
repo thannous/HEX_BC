@@ -33,7 +33,7 @@ export function planSearchSheet(page: VectorPage, pages: readonly VectorPage[]):
   const file = page.source_file_name?.replace(/\.pdf$/i, "") ?? "Plan";
   const several = pages.filter((entry) => entry.plan_file_id === page.plan_file_id && entry.source_file_name === page.source_file_name).length > 1;
   const name = page.surface_sheet?.name ?? page.pipe_trace_sheet?.name ?? file;
-  return { id: page.id, name: several ? `${name} · page ${page.source_page}` : name, level: page.reading.location.level };
+  return { id: page.id, name: several ? `${name} - page ${page.source_page}` : name, level: page.reading.location.level };
 }
 
 /**

@@ -334,9 +334,9 @@ export function VersionZeroDraftDialog({
       >
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-6 py-4 sm:px-6 sm:py-6">
           <DialogHeader className="min-w-0 flex-1 gap-2 pr-0">
-            <DialogTitle>Version zéro assistée par l’IA</DialogTitle>
+            <DialogTitle>Version zéro assistée par l&apos;IA</DialogTitle>
             <DialogDescription>
-              Rien n’est appliqué sans votre validation.
+              Rien n&apos;est appliqué sans votre validation.
             </DialogDescription>
           </DialogHeader>
           <Button
@@ -503,7 +503,7 @@ export function VersionZeroDraftDialog({
                           ) : null}
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          Provenance : {lot.provenance.join(" • ") || "Non renseignée"}
+                          Provenance : {lot.provenance.join(" - ") || "Non renseignée"}
                         </p>
                       </div>
                     </div>
@@ -685,7 +685,7 @@ export function VersionZeroDraftDialog({
                                 <p className="font-medium text-foreground">Faits</p>
                                 <ul className="mt-2 space-y-1">
                                   {line.facts.map((entry) => (
-                                    <li key={entry}>• {entry}</li>
+                                    <li key={entry}>- {entry}</li>
                                   ))}
                                 </ul>
                               </div>
@@ -693,7 +693,7 @@ export function VersionZeroDraftDialog({
                                 <p className="font-medium text-foreground">Hypothèses / inférences</p>
                                 <ul className="mt-2 space-y-1">
                                   {[...line.hypotheses, ...line.inferences].map((entry) => (
-                                    <li key={entry}>• {entry}</li>
+                                    <li key={entry}>- {entry}</li>
                                   ))}
                                 </ul>
                               </div>

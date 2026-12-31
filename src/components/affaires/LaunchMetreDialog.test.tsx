@@ -65,7 +65,7 @@ describe("LaunchMetreDialog", () => {
     expect(relaunchTakeoffMock).toHaveBeenCalledWith({ projectId: defaultProps.projectId, planSetId: PLAN_SET_ID,
       preparationRevision: 7, intentKey: expect.stringMatching(/^[0-9a-f-]{36}$/), predecessorJobId: predecessor });
     expect(await screen.findByText("Analyse transmise au traitement")).toBeInTheDocument();
-    expect(screen.getByText(/· 1 plan[.]/)).toBeInTheDocument();
+    expect(screen.getByText(/- 1 plan[.]/)).toBeInTheDocument();
     expect(wakes).toHaveBeenCalledTimes(1);
     window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
   });
@@ -80,7 +80,7 @@ describe("LaunchMetreDialog", () => {
       .mockResolvedValueOnce({ ok: true, data: { outcome: "admitted", requestId: "r3", jobId: "j3" } });
     render(request());
     await user.click(await screen.findByRole("button", { name: "Lancer le métré" }));
-    expect(await screen.findByText("« plan-a.pdf » n’est plus dans les plans de l’affaire : l’analyse ne peut pas être relancée "
+    expect(await screen.findByText("« plan-a.pdf » n'est plus dans les plans de l'affaire : l'analyse ne peut pas être relancée "
       + "telle quelle. Les autres plans peuvent être relus.")).toBeInTheDocument();
     expect(screen.queryByText("Analyse transmise au traitement")).not.toBeInTheDocument();
     const plan = screen.getByRole("checkbox", { name: "plan-b.pdf" });
@@ -171,7 +171,7 @@ describe("LaunchMetreDialog", () => {
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).toBe(keys[0]);
     expect(keys[3]).not.toBe(keys[2]);
-    expect(await screen.findByText("Une analyse de l’affaire est déjà en cours")).toBeInTheDocument();
+    expect(await screen.findByText("Une analyse de l'affaire est déjà en cours")).toBeInTheDocument();
   });
 
   // A lost answer is settled before anything new: whatever the page shows after a reload (its analysis may have
@@ -235,8 +235,8 @@ describe("LaunchMetreDialog", () => {
   });
 
   it("launches nothing from options shown while another analysis waits or runs, and says why", async () => {
-    render(request({ launchMode: { kind: "save_only", reason: "Une analyse de l’affaire est en cours." } }));
-    expect(await screen.findByText("Une analyse de l’affaire est en cours.")).toBeInTheDocument();
+    render(request({ launchMode: { kind: "save_only", reason: "Une analyse de l'affaire est en cours." } }));
+    expect(await screen.findByText("Une analyse de l'affaire est en cours.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
   });
 
@@ -300,10 +300,10 @@ describe("LaunchMetreDialog", () => {
       expect(await planSetSelect()).toHaveValue(otherSetId);
 
       await readAgain(user, planSets({ other: 0 }));
-      await option(/^Plans R\+1 — 0 fichier/);
+      await option(/^Plans R\+1 - 0 fichier/);
       expect(await planSetSelect()).toHaveValue(linkSetId);
       await readAgain(user, planSets());
-      await option(/^Plans R\+1 — 3 fichiers/);
+      await option(/^Plans R\+1 - 3 fichiers/);
       expect(await planSetSelect()).toHaveValue(linkSetId);
     });
 

@@ -195,7 +195,7 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     await userEvent.click(picker);
     expect(screen.getByText("2 fichiers sélectionnés")).toBeVisible();
     expect(screen.getByText(/Pour lier cette feuille Google Sheets/)).toHaveTextContent(".xlsx");
-    await userEvent.click(screen.getByRole("button", { name: "Lier à l’affaire" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lier à l'affaire" }));
     expect(posted("link_files")[0].files).toEqual([{ id: plan.id }, { id: cctp.id }]);
   });
 
@@ -259,7 +259,7 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Rechercher dans le dossier Drive" }), "PLAN");
     expect(screen.queryByRole("button", { name: "Sélectionner tout ce dossier" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Sélectionner les fichiers affichés (1)" }));
-    await userEvent.click(screen.getByRole("button", { name: "Lier à l’affaire" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lier à l'affaire" }));
     expect(posted("link_files")[0].files).toEqual([{ id: plan.id, folderId: folder.id }]);
   });
 
@@ -273,12 +273,12 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} />);
     await openOnAffaireFolder();
     await userEvent.click(screen.getByRole("button", { name: "Sélectionner tout ce dossier" }));
-    await userEvent.click(screen.getByRole("button", { name: "Lier à l’affaire" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lier à l'affaire" }));
     expect(await screen.findByText("Aucune pièce liée")).toBeVisible();
     expect(screen.getByText(cctp.name, { selector: "strong" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Reprendre les fichiers en échec" }));
     expect(posted("link_files")[1].files).toEqual([{ id: plan.id, folderId: folder.id }]);
-    expect(await screen.findByText("1 lien enregistré · 1 en échec")).toBeVisible();
+    expect(await screen.findByText("1 lien enregistré - 1 en échec")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Reprendre les fichiers en échec" })).toBeNull();
   });
 
@@ -292,10 +292,10 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} onRefresh={refresh} />);
     await openOnAffaireFolder();
     await userEvent.click(screen.getByRole("checkbox", { name: "Sélectionner plan.pdf" }));
-    await userEvent.click(screen.getByRole("button", { name: "Lier à l’affaire" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lier à l'affaire" }));
     expect(await screen.findByText(/Lien vérifié dans le dossier/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Reprendre les fichiers en échec" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Voir les documents de l’affaire" }));
+    await userEvent.click(screen.getByRole("button", { name: "Voir les documents de l'affaire" }));
     expect(refresh).toHaveBeenCalledOnce();
   });
 
@@ -311,8 +311,8 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     await userEvent.click(choose);
     await userEvent.click(await screen.findByRole("button", { name: "Retirer cctp.pdf" }));
     expect(posted("link_files")).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: "Lier à l’affaire" }));
-    await screen.findByText("Vos fichiers sont liés à l’affaire");
+    await userEvent.click(screen.getByRole("button", { name: "Lier à l'affaire" }));
+    await screen.findByText("Vos fichiers sont liés à l'affaire");
     expect(posted("list")).toEqual([]);
     expect(posted("picker_read")).toEqual([{ action: "picker_read", connectionId: ACCOUNT }]);
     expect(posted("link_files")).toEqual([{ action: "link_files", connectionId: ACCOUNT, files: [{ id: plan.id }] }]);
@@ -400,7 +400,7 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
       await screen.findByRole("heading", { name: "Dossier ouvert : Archives" }),
     ).toHaveFocus();
     expect(screen.getAllByRole("status")[0]).toHaveTextContent(
-      "Contenu affiché : 0 dossiers · 1 fichier.",
+      "Contenu affiché : 0 dossiers - 1 fichier.",
     );
     await userEvent.click(
       screen.getByRole("checkbox", { name: "Sélectionner cctp.pdf" }),
@@ -418,7 +418,7 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
       screen.getByRole("checkbox", { name: "Sélectionner plan.pdf" }),
     ).toBeChecked();
     await userEvent.click(
-      screen.getByRole("button", { name: "Lier à l’affaire" }),
+      screen.getByRole("button", { name: "Lier à l'affaire" }),
     );
     expect((await screen.findByText(cctp.name, { selector: "strong" })).parentElement).toHaveTextContent("Lien enregistré. Analyse en cours.");
     // One lot, each file with the folder it was chosen in.

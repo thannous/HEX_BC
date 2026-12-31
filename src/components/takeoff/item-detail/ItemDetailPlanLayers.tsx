@@ -33,7 +33,7 @@ export function ItemDetailPlanLayers({ open, onOpenChange, insets, onOpenItem }:
     <div className={styles.layersCorner} data-workspace-canvas-control="" style={{ left: Math.max(insets.left, EDGE), bottom: Math.max(insets.bottom, EDGE) }}>
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger render={<Button variant="outline" />} className={styles.layersButton} data-testid="poste-detail-calques"
-          aria-label={active ? "Calques du plan · calques actifs" : "Calques du plan"}>
+          aria-label={active ? "Calques du plan - calques actifs" : "Calques du plan"}>
           <Layers aria-hidden="true" />
           <span aria-hidden="true">Calques</span>
           {active ? <span aria-hidden="true" className={styles.layersDot} /> : null}

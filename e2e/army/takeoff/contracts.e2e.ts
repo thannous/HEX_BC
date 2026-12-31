@@ -175,7 +175,7 @@ armyTest("TKF06 final wizard confirmation applies through the owning page sessio
   await expect(lines).toContainText(measures[1].designation);
   await expect(lines).not.toContainText(measures[2].designation);
   // The reassurance stands beside the confirmation, until a refusal takes its place.
-  await expect(dialog.getByText("Rien n’est écrit dans le devis avant votre confirmation.", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Rien n'est écrit dans le devis avant votre confirmation.", { exact: true })).toBeVisible();
   const finalApply = browser.waitForResponse(`**/api/takeoff/jobs/${seed.jobId}/apply`);
   await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM).click();
   const response = await finalApply;
@@ -237,7 +237,7 @@ armyTest("TKF07 an administrator forces each blocked line from the apply wizard 
   await changeRole("engineer");
   for (const mode of ["production", "validation"]) {
     await app.open(`${review}&reviewMode=${mode}`);
-    await expect(screen.getByText(/2 lignes à contrôler avant l’envoi/).first()).toBeVisible();
+    await expect(screen.getByText(/2 lignes à contrôler avant l'envoi/).first()).toBeVisible();
     await expect(screen.getByRole("button", TAKEOFF_SEND, { exact: true })).toBeDisabled();
   }
   const refused = await applyOwnedTakeoff(browser, ids.versionId, seed.jobId, {
@@ -250,7 +250,7 @@ armyTest("TKF07 an administrator forces each blocked line from the apply wizard 
   for (const mode of ["production", "validation"]) {
     await app.open(`${review}&reviewMode=${mode}`);
     await expect(screen.getByText(/2 lignes restent à trancher.*revue ciblée.*motif chacune.*envoi/i).first()).toBeVisible();
-    await expect(screen.getByText(/Prêt à envoyer|puis confirmez l’envoi|Aucune exception à traiter|L’envoi reste possible/)).toHaveCount(0);
+    await expect(screen.getByText(/Prêt à envoyer|puis confirmez l'envoi|Aucune exception à traiter|L'envoi reste possible/)).toHaveCount(0);
     await expect(screen.getByRole("button", TAKEOFF_SEND, { exact: true })).toBeEnabled();
   }
   const dialog = await openTakeoffSend(ui, target.parent_id!, measures[0].designation);
@@ -577,7 +577,7 @@ select 'EARLIER_SEEDED';`);
 
 // A plan's review opens the measures of that analysis. The old specialised links still open the scoped
 // table; the targeted review and historic comparisons still have their own screens.
-nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux postes ; une analyse antérieure se consulte telle quelle",
+nativeTest("TKLINK01 les liens d'une analyse lue contre la liste mènent aux postes ; une analyse antérieure se consulte telle quelle",
   { ...options, timeout: 240_000 }, async ({ ui }) => {
     const { app, screen, army } = ui;
     const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "TKLINK" });
@@ -630,7 +630,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
       await expect(table).toBeVisible();
       await showFilters();
       await expect(screen.getByRole("combobox", "Plan", { exact: true })).toHaveValue(plan);
-      await expect(explanation).toContainText("Les réponses de l’analyse « plan-1.pdf »");
+      await expect(explanation).toContainText("Les réponses de l'analyse « plan-1.pdf »");
       await expect(explanation).toContainText("filtré sur son plan");
       landed[from] = await ui.browser.url();
     }
@@ -645,7 +645,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     // 3. A line no item was sent from (no estimate version yet): never an invented item, the plan and why.
     await app.open(`${review}?line=${randomUUID()}`);
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&lien=ligne&lienAnalyse=${seeded.jobId}`);
-    await expect(explanation).toContainText("Cette ligne n’est rattachée à aucun poste. Le tableau montre le plan de cette analyse.");
+    await expect(explanation).toContainText("Cette ligne n'est rattachée à aucun poste. Le tableau montre le plan de cette analyse.");
     // « Masquer » leaves the table as it is.
     await screen.getByRole("link", "Masquer", { exact: true }).click();
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}`);
@@ -660,10 +660,10 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     // 5. The earlier analysis beside the table: read only as kept, « liste demandée non enregistrée », coverage unknown,
     // no item invented and no row said verified; its review, where its send is, one click away and opened as today.
     await app.open(`${takeoff}?posteLimit=25`);
-    const earlierPanel = screen.getByRole("list", "Analyses antérieures de l’affaire", { exact: true });
+    const earlierPanel = screen.getByRole("list", "Analyses antérieures de l'affaire", { exact: true });
     await expect(earlierPanel).toContainText("plan-ancien.pdf");
     await expect(earlierPanel).not.toContainText("plan-1.pdf");
-    await screen.getByRole("link", "Voir l’analyse antérieure plan-ancien.pdf", { exact: true }).click();
+    await screen.getByRole("link", "Voir l'analyse antérieure plan-ancien.pdf", { exact: true }).click();
     await expect(ui.browser).toHaveURL(`${takeoff}?posteLimit=25&anterieure=${earlierJob}`);
     const earlier = ui.locator('[data-testid="analyse-anterieure"]');
     await expect(earlier).toContainText("Liste demandée non enregistrée");
@@ -671,7 +671,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     const rows = screen.getByRole("table", /Contributions observées/);
     await expect(rows).toContainText("Lavabo ancien format");
     await expect(rows).toContainText("Doublon de la vanne du R+1 (fictif)");
-    await expect(earlier).toContainText("Nomenclature fictive · page 3");
+    await expect(earlier).toContainText("Nomenclature fictive - page 3");
     await expect(earlier).toContainText("Cartouche peu lisible (fictif).");
     await expect(earlier).toContainText("gemini");
     for (const absent of ["Non trouvé", "Vérifié", "Mesuré", "Vanne DN32"]) await expect(earlier).not.toContainText(absent);

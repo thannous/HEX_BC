@@ -68,7 +68,7 @@ function RequestsTable({ projectId, requests }: Readonly<{ projectId: string; re
                     {request.is_urgent ? <Badge variant="danger">Urgent</Badge> : null}
                   </span>
                   <span data-unfold-below="48" className="text-xs font-normal text-muted-foreground">
-                    {[request.technician_name, request.needed_on ? `besoin ${formatDateOnly(request.needed_on)}` : null].filter(Boolean).join(" · ")}
+                    {[request.technician_name, request.needed_on ? `besoin ${formatDateOnly(request.needed_on)}` : null].filter(Boolean).join(" - ")}
                   </span>
                 </th>
                 <td data-fold-below="48">{request.technician_name ?? <NotFilled label="Technicien non renseigné" />}</td>
@@ -94,7 +94,7 @@ function RequestsTable({ projectId, requests }: Readonly<{ projectId: string; re
 /** The material requests of one affaire, most recent first as the server returns them. */
 export function MaterialRequestsList({ projectId }: Readonly<{ projectId: string }>) {
   const { data: list, setData: setList, error, reload } = useRetryableLoad(
-    fetchMaterialRequests, projectId, "Les demandes de matériel n’ont pas pu être chargées.",
+    fetchMaterialRequests, projectId, "Les demandes de matériel n'ont pas pu être chargées.",
   );
   // A request saved from the assistant's chatbox, on this page, joins the list without a reload of the page.
   useMaterialRequestsChanged(projectId, reload);
@@ -108,7 +108,7 @@ export function MaterialRequestsList({ projectId }: Readonly<{ projectId: string
   const [opening, setOpening] = useState(0);
 
   if (error && !list) {
-    return <LoadFailure title="Les demandes de matériel n’ont pas pu être affichées." message={error} onRetry={reload} />;
+    return <LoadFailure title="Les demandes de matériel n'ont pas pu être affichées." message={error} onRetry={reload} />;
   }
   if (!list) return <LoadingState label="Chargement des demandes de matériel…" />;
 

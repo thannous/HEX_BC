@@ -71,7 +71,7 @@ const ITEMS = [
 const AREA_LINE = { ...item(ids.z1, "Revêtement de sol", 19.5, [{ rule: "area_printed", status: "fail", code: "AREA_PRINTED_MISMATCH",
   version: 3, acceptable: true, reason: "Surface écrite différente.", details: { printed_m2: 20, measured_m2: 19.5,
     expected_basis: "net_floor" } }]), unit: "m2" };
-const D17_REFUSAL = "Même base que la prestation : les deux surfaces se comparent et la plus élevée est retenue. Retenez 20 m² avant d’accepter.";
+const D17_REFUSAL = "Même base que la prestation : les deux surfaces se comparent et la plus élevée est retenue. Retenez 20 m² avant d'accepter.";
 
 /** Opens the acceptance of an area line alone (AREA_LINE by default), its reason, the net floor basis and a note filled in. */
 async function justifyPrintedArea(user: ReturnType<typeof userEvent.setup>, reason: string, line: TakeoffJobItem = AREA_LINE) {
@@ -84,7 +84,7 @@ async function justifyPrintedArea(user: ReturnType<typeof userEvent.setup>, reas
   await waitFor(() => expect(within(list).getAllByRole("option")).toHaveLength(1));
   choose(list, "Revêtement de sol");
   await user.click(screen.getByRole("button", { name: /^Accepter/ }));
-  const dialog = await screen.findByRole("dialog", { name: "Justifier l’acceptation" });
+  const dialog = await screen.findByRole("dialog", { name: "Justifier l'acceptation" });
   await user.selectOptions(within(dialog).getByLabelText("Motif de surface"), reason);
   await user.click(within(dialog).getByRole("radio", { name: "Sol net" }));
   await user.type(within(dialog).getByLabelText("Note"), "Tableau des surfaces du plan, indice B.");
@@ -149,8 +149,8 @@ describe("TakeoffTargetedReview", () => {
     render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
     await user.click(await screen.findByRole("button", { name: "Inclure les 101 lignes affichées" }));
     expect(patchTakeoffItems).not.toHaveBeenCalled();
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirmer l’inclusion" }));
-    const result = await screen.findByRole("dialog", { name: "Résultat de l’inclusion" });
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirmer l'inclusion" }));
+    const result = await screen.findByRole("dialog", { name: "Résultat de l'inclusion" });
     expect(within(result).getByText(/100 sur 101/)).toBeVisible();
     expect(within(result).getByRole("list", { name: "Lignes refusées" })).toHaveTextContent(byId.get(refusedId!)!.designation);
     const batches = vi.mocked(patchTakeoffItems).mock.calls.map(([, body]) => body.items.map((entry) => entry.item_id));
@@ -188,15 +188,15 @@ describe("TakeoffTargetedReview", () => {
     expect(within(confirmation).getAllByRole("listitem").map((entry) => entry.textContent))
       .toEqual([modelFirst.designation, modelSecond.designation]);
     expect(patchTakeoffItems).not.toHaveBeenCalled();
-    await user.click(within(confirmation).getByRole("button", { name: "Confirmer l’inclusion" }));
+    await user.click(within(confirmation).getByRole("button", { name: "Confirmer l'inclusion" }));
 
     expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, {
       selection: "displayed",
       items: [modelFirst, modelSecond].map((line) => ({ item_id: line.id, updated_at: line.updated_at,
         fields: { is_excluded: false, exclusion_reason: null } })),
     });
-    const result = await screen.findByRole("dialog", { name: "Résultat de l’inclusion" });
-    expect(within(result).getByRole("list", { name: "Lignes refusées" })).toHaveTextContent("Surface du local proposée · Les contrôles ont changé.");
+    const result = await screen.findByRole("dialog", { name: "Résultat de l'inclusion" });
+    expect(within(result).getByRole("list", { name: "Lignes refusées" })).toHaveTextContent("Surface du local proposée - Les contrôles ont changé.");
     await user.click(within(result).getByRole("button", { name: "Fermer" }));
     expect(within(list).queryByText(modelFirst.designation)).not.toBeInTheDocument();
     expect(within(list).getByText(modelSecond.designation)).toBeVisible();
@@ -234,8 +234,8 @@ describe("TakeoffTargetedReview", () => {
     expect(within(frame).getByRole("region", { name: "Décision sur la ligne" })).toBeInTheDocument();
     await within(list).findByText(overview.designation);
     choose(list, overview.designation);
-    expect(await screen.findByText("detail-a.pdf (p. 1) · Échelle manquante")).toBeVisible();
-    expect(screen.getByText("detail-b.pdf (p. 2) · Échelle ambiguë (plusieurs échelles lues)")).toBeVisible();
+    expect(await screen.findByText("detail-a.pdf (p. 1) - Échelle manquante")).toBeVisible();
+    expect(screen.getByText("detail-b.pdf (p. 2) - Échelle ambiguë (plusieurs échelles lues)")).toBeVisible();
     expect(within(list).queryByText(outside.designation)).not.toBeInTheDocument();
     expect(within(list).queryByText(count.designation)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Envoyer au tableau de chiffrage" })).toBeEnabled();
@@ -376,7 +376,7 @@ describe("TakeoffTargetedReview", () => {
     await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, { items: [{ item_id: ids.toEnter,
       updated_at: ITEMS[0].updated_at, fields: { quantity: 12, quantity_entry: { category: "written_confirmation", note: "Fiche atelier A-07" } } }] }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(await screen.findByText("Saisie : Confirmation écrite — Fiche atelier A-07")).toBeInTheDocument();
+    expect(await screen.findByText("Saisie : Confirmation écrite - Fiche atelier A-07")).toBeInTheDocument();
   });
 
   it("cancels the entry's justification with Escape, without saving", async () => {
@@ -462,8 +462,8 @@ describe("TakeoffTargetedReview", () => {
     const list = await open();
     choose(list, "EF Z1");
     const section = screen.getByRole("region", { name: "Doublon entre zones" });
-    expect(within(section).getByText(/corrigez celle du plan d’ensemble/)).toBeInTheDocument();
-    expect(within(within(section).getByRole("list", { name: "Lignes des autres zones" })).getByText("Plan d’ensemble")).toBeInTheDocument();
+    expect(within(section).getByText(/corrigez celle du plan d'ensemble/)).toBeInTheDocument();
+    expect(within(within(section).getByRole("list", { name: "Lignes des autres zones" })).getByText("Plan d'ensemble")).toBeInTheDocument();
     expect(within(section).queryByRole("button", { name: /^Retirer/ })).toBeNull();
   });
 
@@ -490,7 +490,7 @@ describe("TakeoffTargetedReview", () => {
   // said how much to remove nor offered it.
   it("offers to remove what the enlarged plan does not draw of an overview's line, or to accept it", async () => {
     const uncovered: TakeoffRuleResult = { rule: "zone_coverage", status: "fail", code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", version: 101,
-      acceptable: true, reason: "Tronçon du plan d’ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2, reduction_target: coverageTarget } };
+      acceptable: true, reason: "Tronçon du plan d'ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2, reduction_target: coverageTarget } };
     const overviewLine = item(ids.z1, "EF Z1", 5, [uncovered]);
     vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
@@ -528,7 +528,7 @@ describe("TakeoffTargetedReview", () => {
 
   it("offers both identified removals when the overview carries both failures", async () => {
     const uncovered: TakeoffRuleResult = { rule: "zone_coverage", status: "fail", code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", version: 101,
-      acceptable: true, reason: "Tronçon du plan d’ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2, reduction_target: coverageTarget } };
+      acceptable: true, reason: "Tronçon du plan d'ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2, reduction_target: coverageTarget } };
     vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], item(ids.z1, "EF Z1", 5, [duplicate(ids.z2, "Z2"), uncovered]), ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
@@ -671,7 +671,7 @@ describe("TakeoffTargetedReview", () => {
       rules_stale: true, updated_at: "2026-11-04T10:01:00.000Z" } }], succeeded: 1, failed: 0 });
     const user = userEvent.setup();
     const dialog = await justifyPrintedArea(user, "printed_area_basis_identified");
-    const confirm = within(dialog).getByRole("button", { name: "Confirmer l’acceptation" });
+    const confirm = within(dialog).getByRole("button", { name: "Confirmer l'acceptation" });
     expect(confirm).toBeDisabled();
     // The quantity below the printed surface is explained by the button that retains it, not by a second message.
     expect(within(dialog).queryByText(D17_REFUSAL)).not.toBeInTheDocument();
@@ -696,7 +696,7 @@ describe("TakeoffTargetedReview", () => {
     expect(within(dialog).getByText(OUTLINE_SENTENCE)).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: /^Retenir/ })).not.toBeInTheDocument();
     expect(within(dialog).queryByText(D17_REFUSAL)).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Confirmer l’acceptation" }));
+    await user.click(within(dialog).getByRole("button", { name: "Confirmer l'acceptation" }));
 
     await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, { items: [{ item_id: AREA_LINE.id,
       updated_at: AREA_LINE.updated_at, expected_rules_evaluated_at: AREA_LINE.rules_evaluated_at, fields: { is_verified: true,
@@ -715,7 +715,7 @@ describe("TakeoffTargetedReview", () => {
     const dialog = await justifyPrintedArea(user, "measured_outline_retained", stored);
     expect(within(dialog).getByText(OUTLINE_SENTENCE)).toBeInTheDocument();
     expect(within(dialog).queryByText(/reste la mesure/)).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Confirmer l’acceptation" }));
+    await user.click(within(dialog).getByRole("button", { name: "Confirmer l'acceptation" }));
 
     await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, { items: [{ item_id: stored.id,
       updated_at: stored.updated_at, expected_rules_evaluated_at: stored.rules_evaluated_at, fields: { is_verified: true,
@@ -778,7 +778,7 @@ describe("TakeoffTargetedReview", () => {
     const sendable = render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
     await screen.findByRole("listbox", { name: "Lignes à trancher" });
     expect(screen.getByTestId("item-send-review-notice")).toHaveTextContent(
-      "Ce plan s’envoie au devis poste par poste, ici ou depuis le tableau des postes.");
+      "Ce plan s'envoie au devis poste par poste, ici ou depuis le tableau des postes.");
     expect(screen.getByRole("button", { name: "Envoyer ce plan au devis" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Envoyer au tableau de chiffrage" })).not.toBeInTheDocument();
     sendable.unmount();
@@ -896,14 +896,14 @@ describe("TakeoffTargetedReview", () => {
       await user.click(await within(group()).findByRole("button", { name: "Gros montants 2" }));
       expect(names(list)).toEqual(["EF cuivre DN 22", "EF cuivre DN 28", "EU PVC DN 100"]);
       // The line the address opened stays listed while in focus; another one chosen, it leaves.
-      expect(screen.getByText("« EF cuivre DN 28 » est hors filtres, affichée tant qu’elle est ouverte.")).toBeInTheDocument();
+      expect(screen.getByText("« EF cuivre DN 28 » est hors filtres, affichée tant qu'elle est ouverte.")).toBeInTheDocument();
       choose(list, "EU PVC DN 100");
       await waitFor(() => expect(names(list)).toEqual(["EF cuivre DN 22", "EU PVC DN 100"]));
       // An estimate to rank the lines, never an HT total (owner review): no euro figure.
       expect(within(group()).getByText("Gros montants : 2 lignes du métré, 97 % du montant estimé (quantité × prix unitaire), dont 2 à revoir."))
         .toBeInTheDocument();
       expect(group().textContent).not.toMatch(/€|\bHT\b/);
-      await user.click(within(within(group()).getByRole("group", { name: "Réseau ou lot" })).getByRole("checkbox", { name: "EF · Eau froide 1" }));
+      await user.click(within(within(group()).getByRole("group", { name: "Réseau ou lot" })).getByRole("checkbox", { name: "EF - Eau froide 1" }));
       expect(names(list)).toEqual(["EF cuivre DN 22"]);
       const search = new URLSearchParams(window.location.search);
       expect([search.get("versionId"), search.get("large"), search.getAll("network")]).toEqual([VERSION_ID, "1", ["EF"]]);
@@ -919,7 +919,7 @@ describe("TakeoffTargetedReview", () => {
       expect(within(group()).getByRole("button", { name: "Filtres 2" })).toHaveAttribute("aria-expanded", "false");
       await unfold();
       expect(within(group()).getByRole("button", { name: "Gros montants 1" })).toHaveAttribute("aria-pressed", "true");
-      expect(within(group()).getByRole("checkbox", { name: "EF · Eau froide 1" })).toBeChecked();
+      expect(within(group()).getByRole("checkbox", { name: "EF - Eau froide 1" })).toBeChecked();
       expect(group().textContent).toBe(counts);
     });
 

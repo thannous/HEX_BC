@@ -25,6 +25,7 @@ it("keeps the interface French-only without exposing a language picker", () => {
   expect(isUiLanguage("fr")).toBe(true);
   expect(isUiLanguage("en")).toBe(false);
   expect(uiString("Bonjour")).toBe("Bonjour");
+  expect(uiFill("L’affaire · {name} — {unit}", { name: "L’Atelier", unit: "N·m" })).toBe("L'affaire - L’Atelier - N·m");
   expect(uiFill("Ligne {number}", { number: 3 })).toBe("Ligne 3");
 
   const { container } = render(

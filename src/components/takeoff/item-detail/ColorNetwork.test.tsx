@@ -173,7 +173,7 @@ describe("useColorNetwork", () => {
     render(<Harness onRetain={onRetain} />);
     fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
     answers.push({ status: 200, body: { data: PREVIEW } },
-      { status: 409, body: { error: { message: "La longueur a changé depuis l’aperçu : vérifiez-la de nouveau avant de la retenir." } } });
+      { status: 409, body: { error: { message: "La longueur a changé depuis l'aperçu : vérifiez-la de nouveau avant de la retenir." } } });
     await act(async () => tapPlan(119, 168.4));
     await screen.findByTestId("couleur-reseau-apercu");
     fireEvent.click(screen.getByTestId("couleur-reseau-retenir"));
@@ -230,9 +230,9 @@ describe("useColorNetwork", () => {
     kept = [said(1, "EF", "oc:6R"), said(2, "EF", "c:#0000ff|w:0.7|d:"), said(3, "ECS", "c:#ff0000|w:0.7|d:")];
     render(<Harness onRetain={vi.fn()} />);
     const list = await screen.findByTestId("couleur-reseau-associees");
-    expect(within(list).getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^calque = EF/), expect.stringMatching(/^#0000ff · 0,70 pt = EF/)]);
+    expect(within(list).getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^calque = EF/), expect.stringMatching(/^#0000ff - 0,70 pt = EF/)]);
     fireEvent.change(screen.getByLabelText("Réseau"), { target: { value: "ECS" } });
-    expect(within(list).getByRole("listitem")).toHaveTextContent("#ff0000 · 0,70 pt = ECS");
+    expect(within(list).getByRole("listitem")).toHaveTextContent("#ff0000 - 0,70 pt = ECS");
   });
 
   it("opens the entry at the length less a shared band this sheet does not count, the note saying what was left out", async () => {

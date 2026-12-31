@@ -18,7 +18,7 @@ const ITEM = "a0000000-0000-4000-8000-000000000001";
 const OTHER = "a0000000-0000-4000-8000-000000000002";
 
 /** 12,4 m over two tracés, both with a value. */
-const TOTAL: PlanTraceSum = { measure: "length", total: 12.4, counted: 2, leftOut: 0, provenances: ["page vérifiée · 1/50"], mixed: false, note: null };
+const TOTAL: PlanTraceSum = { measure: "length", total: 12.4, counted: 2, leftOut: 0, provenances: ["page vérifiée - 1/50"], mixed: false, note: null };
 const length = (metres: number) => ({ measure: "length", metres, scale: { kind: "own" } });
 
 type HandState = { status?: string; canEdit?: boolean; panelOpen?: boolean; traces?: Array<{ page: number; itemId: string; metres?: number }>;
@@ -112,7 +112,7 @@ describe("getting the quantity of a length poste", () => {
   it("lists the poste's tracés of this plan, each shown on the plan when touched, and retains their total at the foot", () => {
     const hand = handValue({ traces: [{ page: 1, itemId: ITEM }, { page: 3, itemId: ITEM }, { page: 3, itemId: OTHER }], total: TOTAL });
     show("ml", { hand });
-    const list = within(screen.getByRole("region", { name: "Tracés · 2" }));
+    const list = within(screen.getByRole("region", { name: "Tracés - 2" }));
     fireEvent.click(list.getByRole("button", { name: "Tracé 1, page 1 : 6,20 m" }));
     fireEvent.click(list.getByRole("button", { name: "Tracé 2, page 3 : 6,20 m" }));
     expect(hand.select).toHaveBeenCalledWith("t1-0");
@@ -124,7 +124,7 @@ describe("getting the quantity of a length poste", () => {
 
   it("says why instead of « Retenir » when a tracé has no scale or the entry is not offered here", () => {
     show("ml", { hand: handValue({ traces: [{ page: 1, itemId: ITEM }], total: { ...TOTAL, leftOut: 1 } as PlanTraceSum }) });
-    expect(foot().getByText("1 tracé sans échelle : posez l’échelle de sa page avant de retenir.")).toBeVisible();
+    expect(foot().getByText("1 tracé sans échelle : posez l'échelle de sa page avant de retenir.")).toBeVisible();
     expect(foot().queryByRole("button")).toBeNull();
     cleanup();
 
@@ -186,7 +186,7 @@ function Kept() {
 
 function showKept(hand: HandMeasuresContextValue) {
   render(<HandMeasuresContext.Provider value={hand}><Kept /></HandMeasuresContext.Provider>);
-  return within(screen.getByRole("region", { name: "Tracés · 2" }));
+  return within(screen.getByRole("region", { name: "Tracés - 2" }));
 }
 
 describe("the tracés of a poste whose quantity is retained", () => {

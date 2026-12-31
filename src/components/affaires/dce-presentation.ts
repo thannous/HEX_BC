@@ -60,7 +60,7 @@ export function headingLabel(row: Row) {
   return [h.source, h.page && "p. " + h.page, h.sheet, h.number && "N° " + h.number,
     h.revision && "Indice " + h.revision, h.issueDate?.split("-").reverse().join("/"), h.phase,
     h.discipline, h.building && "Bâtiment " + h.building,
-    h.level && "Niveau " + h.level, h.conflict && "Lot à confirmer"].filter(Boolean).join(" · ");
+    h.level && "Niveau " + h.level, h.conflict && "Lot à confirmer"].filter(Boolean).join(" - ");
 }
 
 export function presentRow(row: Row, lots: string[]) {

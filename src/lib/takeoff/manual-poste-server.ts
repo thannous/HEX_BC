@@ -13,7 +13,7 @@ import {
   manualPosteResultSchema,
   type ManualPosteRefusal,
   type ManualPosteRequest,
-  type ManualPosteResult,
+  type ManualPosteResult, type UsePosteOnPlan,
 } from "./manual-poste-contracts";
 
 const FAILURE = "Impossible d’ajouter ce poste.";
@@ -35,6 +35,7 @@ const DATABASE_REFUSALS: ReadonlyArray<[string, ManualPosteRefusal]> = [
   ["TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND", "TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND"],
   ["TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED", "TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED"],
   ["TAKEOFF_MANUAL_POSTE_PLAN_SENT", "TAKEOFF_MANUAL_POSTE_PLAN_SENT"],
+  ["TAKEOFF_MANUAL_POSTE_IN_FLIGHT", "TAKEOFF_MANUAL_POSTE_IN_FLIGHT"],
   ["TAKEOFF_MANUAL_POSTE_SUPERSEDED", "TAKEOFF_MANUAL_POSTE_SUPERSEDED"],
   ["TAKEOFF_MANUAL_POSTE_UNIT", "TAKEOFF_MANUAL_POSTE_UNIT"],
   ["TAKEOFF_MANUAL_POSTE_INVALID", "TAKEOFF_MANUAL_POSTE_INVALID"],
@@ -140,4 +141,27 @@ export async function readManualPosteAllowed(projectId: string, jobId: string): 
     p_tenant_id: context.tenantId, p_project_id: project.id, p_job_id: jobId.toLowerCase() });
   if (error) throw mapSupabaseError(error, "Impossible de vérifier l’analyse de ce plan.");
   return data === true;
+}
+
+/** Reuse the item the member saw. Its answer belongs to this job and this item, even after a double tap. */
+export async function reusePosteOnPlan(projectId: string, itemId: string, input: UsePosteOnPlan): Promise<ManualPosteResult> {
+  const access = await requireAffaireAccess(projectId, "read");
+  const { context, project } = access;
+  await assertTakeoffEnabled(context.tenantId, { supabase: context.supabase });
+  if (!mayOperate(access)) refusal("TAKEOFF_MANUAL_POSTE_FORBIDDEN");
+  const service = createServiceRoleClient();
+  await requireListWriter(service, { tenantId: context.tenantId, projectId: project.id }, context.userId);
+  const { data, error } = await service.rpc("use_takeoff_poste_on_plan", {
+    p_tenant_id: context.tenantId, p_project_id: project.id, p_actor: context.userId,
+    p_job_id: input.job_id, p_item_id: itemId, p_expected_revision: input.expected_revision,
+  });
+  if (error) {
+    const code = DATABASE_REFUSALS.find(([key]) => error.message.includes(key))?.[1];
+    if (code) refusal(code);
+    throw mapSupabaseError(error, FAILURE);
+  }
+  const row = data?.[0];
+  if (!row || row.item_id !== itemId.toLowerCase()) throw internalError(FAILURE);
+  return manualPosteResultSchema.parse({ item_id: row.item_id, answer_id: row.answer_id, list_revision: row.revision,
+    replayed: row.replayed });
 }

@@ -28,9 +28,9 @@ const PARIS_LONG_DAY_FORMAT = new Intl.DateTimeFormat("fr-FR", { day: "numeric",
 type DayValue = string | number | Date | null | undefined;
 
 function parisDay(value: DayValue, format: Intl.DateTimeFormat): string {
-  if (value === null || value === undefined || value === "") return "—";
+  if (value === null || value === undefined || value === "") return "-";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : format.format(date);
+  return Number.isNaN(date.getTime()) ? "-" : format.format(date);
 }
 
 /**

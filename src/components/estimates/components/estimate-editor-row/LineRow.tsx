@@ -373,10 +373,10 @@ export function LineRow({
   const isSupplierColumnVisible = visibleColumns?.has("supplier") === true;
   const { name: selectedSupplierName, reference: selectedSupplierReference } = selectedGridOffer(item, supplierComparison);
   const selectedSupplierLabel = selectedSupplierName
-    ? `Offre retenue : ${selectedSupplierName}${selectedSupplierReference ? ` · ${selectedSupplierReference}` : ""}`
+    ? `Offre retenue : ${selectedSupplierName}${selectedSupplierReference ? ` - ${selectedSupplierReference}` : ""}`
     : "Offre fournisseur retenue";
   const selectedSupplierText = isSupplierColumnVisible && selectedSupplierName
-    ? `${selectedSupplierName}${selectedSupplierReference ? ` · ${selectedSupplierReference}` : ""}`
+    ? `${selectedSupplierName}${selectedSupplierReference ? ` - ${selectedSupplierReference}` : ""}`
     : selectedSupplierLabel;
   const siteCostLabel = isV3 ? siteCostLabelOf(item) : null; // TI-541 : un coût chantier tient la place de l'offre du catalogue, avec sa source.
   const supplierOfferContent = (
@@ -388,7 +388,7 @@ export function LineRow({
         <button
           type="button"
           className="shrink-0 font-medium text-brand-blue underline underline-offset-2"
-          aria-label={`${item.selected_supplier_price_id ? "Changer d’offre" : "Choisir une offre"} pour ${item.title || "sans titre"}`}
+          aria-label={`${item.selected_supplier_price_id ? "Changer d'offre" : "Choisir une offre"} pour ${item.title || "sans titre"}`}
           disabled={isReadOnly || isPendingCreate}
           onMouseDown={(event) => {
             event.preventDefault();
@@ -401,7 +401,7 @@ export function LineRow({
             onOpenSupplierComparisonPanel(item.id);
           }}
         >
-          {item.selected_supplier_price_id ? "Changer d’offre" : "Choisir une offre"}
+          {item.selected_supplier_price_id ? "Changer d'offre" : "Choisir une offre"}
         </button>
       ) : null}
     </div>
@@ -842,7 +842,7 @@ export function LineRow({
         type="text"
         inputMode="text"
         placeholder="Obligatoire"
-        ariaLabel={`Prix d’achat unitaire HT pour ${item.title || "sans titre"}`}
+        ariaLabel={`Prix d'achat unitaire HT pour ${item.title || "sans titre"}`}
         // An emptied price is 0 €, as Suppr on the cell and the mobile field: the line shows what it stores.
         isValidInput={(value) => readUnitCost(value) !== null}
         invalidInputMessage={PURCHASE_PRICE_ERROR}
@@ -1113,7 +1113,7 @@ export function LineRow({
                   disabled={isReadOnly || isPendingCreate}
                   onSelect={() => onAssociateArticle(item.id)}
                 >
-                  Associer ou remplacer l’article
+                  Associer ou remplacer l&apos;article
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem className="px-2 py-2" onSelect={() => onOpenSupplierComparisonPanel(item.id)}>

@@ -201,13 +201,13 @@ export function IntakeDropzone({
           const payload = await response.json().catch(() => null);
           if (!response.ok) throw new Error(extractUploadErrorMessage(payload, response.status));
           const data = extractUploadResponseData(payload);
-          if (!data || data.files.length !== files.length) throw new Error("Réponse d’envoi invalide.");
+          if (!data || data.files.length !== files.length) throw new Error("Réponse d'envoi invalide.");
           results.push(...data.files);
           onUploadEvent?.({ type: "completed", batchId, files: data.files });
           onUploadComplete(data.uploadId);
           wakeAnalysisProgress();
         } catch (error) {
-          const message = userErrorMessage(error, "L’envoi n’a pas abouti. Réessayez.");
+          const message = userErrorMessage(error, "L'envoi n'a pas abouti. Réessayez.");
           failures.push(message);
           onUploadEvent?.({ type: "failed", batchId, message });
         }

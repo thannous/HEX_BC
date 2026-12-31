@@ -51,15 +51,15 @@ describe("Liaisons verticales", () => {
     expect(screen.getByText("R+1 (34,35) − RDC (31,20) = 3,15 m")).toBeTruthy();
     const subtotal = screen.getByRole("table", { name: "Sous-total GT 1" });
     expect(within(subtotal).getAllByRole("row")[1].textContent).toBe("EUPVC10029,953aucun");
-    expect(within(screen.getByRole("table", { name: /^Totaux de l’affaire/ })).getAllByRole("row")[1].textContent).toBe("EUPVC10029,953aucun");
+    expect(within(screen.getByRole("table", { name: /^Totaux de l'affaire/ })).getAllByRole("row")[1].textContent).toBe("EUPVC10029,953aucun");
     expect(screen.getByRole("button", { name: "Enregistrer les liaisons verticales" })).toHaveProperty("disabled", true);
   });
 
   it("explains on demand where the heights come from and how a total reaches a poste", async () => {
     const user = userEvent.setup();
     render(<TakeoffVerticalRegister projectId={PROJECT} initial={stored} />);
-    await user.click(screen.getByRole("button", { name: "D’où viennent les hauteurs" }));
-    expect(await screen.findByText("Les totaux s’ajoutent à un poste depuis son détail.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "D'où viennent les hauteurs" }));
+    expect(await screen.findByText("Les totaux s'ajoutent à un poste depuis son détail.")).toBeVisible();
   });
 
   it("adds a series in a new gaine, announced before, with the proposed tronçon, and saves it", async () => {
@@ -137,7 +137,7 @@ describe("Liaisons verticales", () => {
     expect(actions.save).toHaveBeenCalledTimes(1);
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Niveau bas du tronçon 1 de EU.2" }), id(3));
-    expect(within(screen.getByRole("article", { name: "Liaison EU.2" })).getByText(/^Tracé à corriger avant d’enregistrer \(tronçon descendant\)/)).toBeTruthy();
+    expect(within(screen.getByRole("article", { name: "Liaison EU.2" })).getByText(/^Tracé à corriger avant d'enregistrer \(tronçon descendant\)/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Enregistrer les liaisons verticales" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Tracé à corriger : EU.2 (tronçon descendant).");
     expect(actions.save).toHaveBeenCalledTimes(1);

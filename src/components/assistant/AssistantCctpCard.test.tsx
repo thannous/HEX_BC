@@ -17,7 +17,7 @@ const ids = ["6c1e0000-0000-4000-8000-0000000000a1", "6c1e0000-0000-4000-8000-00
 const lineId = "6c1e0000-0000-4000-8000-0000000000b1";
 const citation = { copyId: "6c1e0000-0000-4000-8000-0000000000c1", page: 14, excerpt: "Les réseaux ECS sont calorifugés.", fileName: "CCTP lot 12.pdf" };
 const item = (index: number, withCitation = true) => ({
-  id: ids[index], prescription: ["Calorifuge des réseaux ECS : 30 mm, classe 3.", "Repérage des réseaux.", "Essais d’étanchéité."][index],
+  id: ids[index], prescription: ["Calorifuge des réseaux ECS : 30 mm, classe 3.", "Repérage des réseaux.", "Essais d'étanchéité."][index],
   citation: withCitation ? citation : null,
 });
 const report = (overrides: Partial<AssistantCctpReport> = {}): AssistantCctpReport =>
@@ -56,7 +56,7 @@ it("shows a suggestion at the threshold and links the review with its treatment 
   expect(within(card).getByText("« Calorifuge des réseaux ECS : 30 mm, classe 3. »")).toBeVisible();
   const meter = await within(card).findByRole("status", { name: "Traitement suggéré" });
   const rows = within(meter).getAllByRole("term").map((term) => [spaced(term.textContent), term.className.includes("font-semibold")]);
-  expect(rows).toEqual([["Chiffré · ligne « Calorifuge ECS DN 50 » (90 %)", true], ["Inclus ailleurs", false], ["Autre lot", false]]);
+  expect(rows).toEqual([["Chiffré - ligne « Calorifuge ECS DN 50 » (90 %)", true], ["Inclus ailleurs", false], ["Autre lot", false]]);
   expect(within(meter).getAllByRole("definition").map((cell) => spaced(cell.textContent)).filter(Boolean)).toEqual(["82 %", "11 %", "5 %"]);
   expect(suggestAssistantCtppCalls()).toEqual([[owner, versionId, ids[0]]]);
 
@@ -76,7 +76,7 @@ it("says « À arbitrer » under the threshold and preselects nothing", async ()
   vi.mocked(suggestAssistantCctpFromPage).mockResolvedValue({ ok: true,
     data: suggested([["priced", 0.81], ["included", 0.12], ["excluded", 0.07]], false, { probability: 0.6 }) });
   const card = renderCard(report());
-  expect(spaced((await within(card).findByText(/^À arbitrer :/)).textContent)).toBe("À arbitrer : aucune suggestion n’atteint 80 %, rien n’est présélectionné.");
+  expect(spaced((await within(card).findByText(/^À arbitrer :/)).textContent)).toBe("À arbitrer : aucune suggestion n'atteint 80 %, rien n'est présélectionné.");
   expect(within(card).getAllByRole("term")[0].className).not.toContain("font-semibold");
   expect(within(card).getByRole("link", { name: "Arbitrer dans la revue" })).toHaveAttribute("href", requirementPage(`requirementId=${ids[0]}`));
 });
@@ -85,7 +85,7 @@ it("announces the pending request, then says why there is no suggestion, without
   let answer!: (value: Awaited<ReturnType<typeof suggestAssistantCctpFromPage>>) => void;
   vi.mocked(suggestAssistantCctpFromPage).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
   const card = renderCard(report({ items: [item(0, false)] }));
-  expect(within(card).getByRole("status")).toHaveTextContent("Recherche d’une suggestion…");
+  expect(within(card).getByRole("status")).toHaveTextContent("Recherche d'une suggestion…");
   expect(within(card).getByText("Aucune citation consultable")).toBeVisible();
   expect(within(card).queryByRole("button", { name: /p\. 14/ })).not.toBeInTheDocument();
   answer({ ok: true, data: { status: "none", reason: "Suggestion désactivée." } });
@@ -98,7 +98,7 @@ it("announces the pending request, then says why there is no suggestion, without
 
 it.each([
   ["the request fails", { ok: false, message: "Lecture impossible." }, "Suggestion indisponible : Lecture impossible."],
-  ["Decisions fails", { ok: true, data: { status: "none", reason: "Decisions n’a pas répondu.", retry: true } }, "Decisions n’a pas répondu."],
+  ["Decisions fails", { ok: true, data: { status: "none", reason: "Decisions n'a pas répondu.", retry: true } }, "Decisions n'a pas répondu."],
 ] as const)("asks a failed suggestion again only when the member asks, when %s", async (_case, failure, message) => {
   const user = userEvent.setup();
   vi.mocked(suggestAssistantCctpFromPage).mockResolvedValueOnce(failure as never)
@@ -136,7 +136,7 @@ it("replaces the requirement with the next one, reads the next page once, and sa
   await user.click(next);
   await waitFor(() => expect(within(card).getByRole("heading")).toHaveTextContent("Exigence à arbitrer 3 / 3"));
   expect(readAssistantCctpFromPage).toHaveBeenCalledExactlyOnceWith(owner, versionId, { apres: ids[1] });
-  expect(within(card).getByText("« Essais d’étanchéité. »")).toBeVisible();
+  expect(within(card).getByText("« Essais d'étanchéité. »")).toBeVisible();
   expect(within(card).getByText("Aucune autre exigence à arbitrer.")).toBeVisible();
   expect(within(card).queryByRole("button", { name: "Exigence suivante →" })).not.toBeInTheDocument();
   expect(within(card).getByRole("heading")).toHaveFocus();

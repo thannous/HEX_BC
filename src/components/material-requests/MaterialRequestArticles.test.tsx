@@ -258,7 +258,7 @@ describe("linking request lines to catalogue articles", () => {
 
     // Read once the line is unfolded: a folded row keeps the article, its supplier and one gesture.
     await showMoreFields(user, 1);
-    const link = await screen.findByRole("button", { name: "Rattacher l’article proposé à la ligne 1" });
+    const link = await screen.findByRole("button", { name: "Rattacher l'article proposé à la ligne 1" });
     const articleGroup = screen.getByRole("group", { name: "Article, ligne 1" });
     expect(within(articleGroup).getByText("Tige filetée acier zingué M10 1 m")).toBeVisible();
     expect(within(articleGroup).getByText("Référence écrite par le technicien")).toBeVisible();
@@ -280,8 +280,8 @@ describe("linking request lines to catalogue articles", () => {
     expect(screen.getByText("par la référence")).toBeVisible();
     // The technician's own words stay beside the rewritten columns.
     expect(screen.getByText("« 10 tiges M10 »")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Délier l’article de la ligne 1" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Rattacher l’article proposé à la ligne 1" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Délier l'article de la ligne 1" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Rattacher l'article proposé à la ligne 1" })).not.toBeInTheDocument();
   });
 
   it("shows a proposal's warning before the click and keeps that line out of the bulk link (2)", async () => {
@@ -301,20 +301,20 @@ describe("linking request lines to catalogue articles", () => {
 
     // Folded, the row says there is something to check and links nothing directly (16).
     expect(await screen.findByText("1 point à vérifier")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Rattacher l’article proposé à la ligne 2" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rattacher l'article proposé à la ligne 2" })).not.toBeInTheDocument();
     // Unfolded, the warning is on screen beside the direct link, which names it.
     await showMoreFields(user, 2);
     const warning = screen.getByText("À vérifier : La ligne indique une autre dimension que la référence (M12).");
     expect(warning).toBeVisible();
-    expect(screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 2" })).toHaveAccessibleDescription(
+    expect(screen.getByRole("button", { name: "Rattacher l'article proposé à la ligne 2" })).toHaveAccessibleDescription(
       expect.stringContaining("autre dimension"),
     );
 
     await user.click(screen.getByRole("button", { name: "Rattacher les références et noms connus (1)" }));
 
-    expect(await screen.findByText("1 ligne rattachée · 1 reste sans article, à choisir une par une.")).toBeVisible();
+    expect(await screen.findByText("1 ligne rattachée - 1 reste sans article, à choisir une par une.")).toBeVisible();
     expect(writes().map((call) => call.path)).toEqual([`${BASE}/lines/${LINE_A}/article`]);
-    expect(screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 2" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Rattacher l'article proposé à la ligne 2" })).toBeEnabled();
   });
 
   it("says how many articles are left to check among the lines one gesture validates", async () => {
@@ -322,10 +322,10 @@ describe("linking request lines to catalogue articles", () => {
     await openEditor({
       [`GET ${BASE}`]: { data: detail({ lines: [line(), lineB] }) },
       [`GET ${BASE}/candidates`]: {
-        data: { lines: { [LINE_A]: [candidate()], [LINE_B]: [candidate({ warnings: ["Unité différente : l’article se compte en u."] })] } },
+        data: { lines: { [LINE_A]: [candidate()], [LINE_B]: [candidate({ warnings: ["Unité différente : l'article se compte en u."] })] } },
       },
     });
-    expect(await screen.findByRole("button", { name: "Valider les lignes (2) · 1 article à vérifier" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Valider les lignes (2) - 1 article à vérifier" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /^Valider les lignes sans alerte/ })).toBeNull();
   });
 
@@ -361,13 +361,13 @@ describe("linking request lines to catalogue articles", () => {
 
     await user.click(screen.getByRole("button", { name: "Rattacher les références et noms connus (2)" }));
 
-    expect(await screen.findByText("2 lignes rattachées · 2 restent sans article, à choisir une par une.")).toBeVisible();
+    expect(await screen.findByText("2 lignes rattachées - 2 restent sans article, à choisir une par une.")).toBeVisible();
     expect(writes()).toEqual([
       { method: "PUT", path: `${BASE}/lines/${LINE_A}/article`, body: { product_id: ARTICLE_1, via: "alias", expected_line: seen(lines[0]) } },
       { method: "PUT", path: `${BASE}/lines/${LINE_C}/article`, body: { product_id: ARTICLE_3, via: "reference", expected_line: seen(lines[2]) } },
     ]);
     expect(screen.getByText("Nom usuel mémorisé : « rondelle »")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 2" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Rattacher l'article proposé à la ligne 2" })).toBeEnabled();
     // Nothing sure is left: the bulk action, offered at (2) above, is no longer on screen (TI-690).
     expect(screen.queryByRole("button", { name: BULK })).not.toBeInTheDocument();
   });
@@ -387,11 +387,11 @@ describe("linking request lines to catalogue articles", () => {
     expect(screen.getByLabelText("Type, ligne 1")).toHaveValue("Tige filetée");
     // Read once the line is unfolded: a folded row keeps the article, its supplier and one gesture.
     await showMoreFields(user, 1);
-    await user.click(screen.getByRole("button", { name: "Délier l’article de la ligne 1" }));
+    await user.click(screen.getByRole("button", { name: "Délier l'article de la ligne 1" }));
 
     await waitFor(() => expect(writes()).toEqual([{ method: "DELETE", path: `${BASE}/lines/${LINE_A}/article`, body: null }]));
-    expect(await screen.findByRole("button", { name: "Rattacher l’article proposé à la ligne 1" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Délier l’article de la ligne 1" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Rattacher l'article proposé à la ligne 1" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Délier l'article de la ligne 1" })).not.toBeInTheDocument();
     expect(candidateReads()).toHaveLength(2);
     // (13) The columns read the technician's words again, as the server answered.
     expect(screen.getByLabelText("Type, ligne 1")).toHaveValue("Tige");
@@ -445,14 +445,14 @@ describe("linking request lines to catalogue articles", () => {
       },
     });
 
-    await user.click(await screen.findByRole("button", { name: "Rattacher l’article proposé à la ligne 1" }));
+    await user.click(await screen.findByRole("button", { name: "Rattacher l'article proposé à la ligne 1" }));
 
     expect(await screen.findByText(sentence)).toBeVisible();
     expect(screen.getAllByText(sentence)).toHaveLength(1);
     await waitFor(() => expect(screen.getByLabelText("Type, ligne 1")).toHaveValue("Tige inox"));
     expect(reads).toBe(2);
     expect(screen.getByLabelText("Matière, ligne 1")).toHaveValue("Inox A2");
-    expect(screen.queryByRole("button", { name: "Délier l’article de la ligne 1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Délier l'article de la ligne 1" })).not.toBeInTheDocument();
     // Its proposals are read again for the line as it now is.
     await waitFor(() => expect(candidateReads()).toHaveLength(2));
   });
@@ -462,7 +462,7 @@ describe("linking request lines to catalogue articles", () => {
     const user = await openEditor({
       [`GET ${BASE}`]: { data: detail({ lines: [inMetres] }) },
       [`GET ${BASE}/candidates`]: {
-        data: { lines: { [LINE_A]: [candidate({ warnings: ["Unité différente : l’article se compte en u."] })] } },
+        data: { lines: { [LINE_A]: [candidate({ warnings: ["Unité différente : l'article se compte en u."] })] } },
       },
       [`PUT ${BASE}/lines/${LINE_A}/article`]: {
         data: {
@@ -476,9 +476,9 @@ describe("linking request lines to catalogue articles", () => {
     // A proposal with a warning is linked directly only once the row is unfolded, the warning on screen (16).
     await screen.findByText("1 point à vérifier");
     await showMoreFields(user, 1);
-    await user.click(screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 1" }));
+    await user.click(screen.getByRole("button", { name: "Rattacher l'article proposé à la ligne 1" }));
 
-    expect(await screen.findByText("Unité changée pour celle de l’article : vérifiez la quantité.")).toBeVisible();
+    expect(await screen.findByText("Unité changée pour celle de l'article : vérifiez la quantité.")).toBeVisible();
     expect(screen.getByLabelText("Unité, ligne 1")).toHaveValue("u");
     expect(screen.getByLabelText("Quantité à vérifier, ligne 1")).toBeChecked();
     expect(screen.queryByText(/Nom usuel mémorisé/)).not.toBeInTheDocument();
@@ -488,7 +488,7 @@ describe("linking request lines to catalogue articles", () => {
     const warned = candidate({
       via: "ranked",
       reasons: ["Même type et même dimension"],
-      warnings: ["Unité différente : l’article se compte en u.", "Article encore en brouillon au catalogue."],
+      warnings: ["Unité différente : l'article se compte en u.", "Article encore en brouillon au catalogue."],
     });
     const user = await openEditor({
       [`GET ${BASE}`]: { data: detail({ lines: [line()] }) },
@@ -496,7 +496,7 @@ describe("linking request lines to catalogue articles", () => {
       [`PUT ${BASE}/lines/${LINE_A}/article`]: { data: { line: linked(line(), article(), "reference"), article: article(), alias_learned: null } },
     });
 
-    const check = await screen.findByRole("button", { name: "Vérifier l’article proposé, ligne 1" });
+    const check = await screen.findByRole("button", { name: "Vérifier l'article proposé, ligne 1" });
     // Folded: how many points, not the points themselves, and no gesture that links.
     expect(screen.getByText("2 points à vérifier")).toBeVisible();
     expect(check).toHaveAccessibleDescription("2 points à vérifier");
@@ -508,7 +508,7 @@ describe("linking request lines to catalogue articles", () => {
     expect(writes()).toEqual([]);
     const panel = await screen.findByRole("dialog", { name: "Article de la ligne" });
     expect(within(panel).getByText("Tige filetée acier zingué M10 1 m")).toBeVisible();
-    expect(within(panel).getByText("À vérifier : Unité différente : l’article se compte en u.")).toBeVisible();
+    expect(within(panel).getByText("À vérifier : Unité différente : l'article se compte en u.")).toBeVisible();
     expect(within(panel).getByText("À vérifier : Article encore en brouillon au catalogue.")).toBeVisible();
     const link = within(panel).getByRole("button", { name: "Rattacher « Tige filetée acier zingué M10 1 m »" });
     expect(link).toHaveAccessibleDescription(expect.stringContaining("Unité différente"));
@@ -519,7 +519,7 @@ describe("linking request lines to catalogue articles", () => {
     expect(writes()[0].body).toEqual({ product_id: ARTICLE_1, via: "ranked", expected_line: seen(line()) });
     // Read once the line is unfolded: a folded row keeps the article, its supplier and one gesture.
     await showMoreFields(user, 1);
-    expect(await screen.findByRole("button", { name: "Délier l’article de la ligne 1" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Délier l'article de la ligne 1" })).toBeEnabled();
   });
 
   it("keeps a direct link for a folded proposal without warnings, and every warning beside it once unfolded (16)", async () => {
@@ -530,28 +530,28 @@ describe("linking request lines to catalogue articles", () => {
         data: {
           lines: {
             [LINE_A]: [candidate({ via: "ranked" })],
-            [LINE_B]: [candidate({ via: "ranked", warnings: ["Unité différente : l’article se compte en u."] })],
+            [LINE_B]: [candidate({ via: "ranked", warnings: ["Unité différente : l'article se compte en u."] })],
           },
         },
       },
     });
 
     // Without a warning, the folded row links in one gesture.
-    expect(await screen.findByRole("button", { name: "Rattacher l’article proposé à la ligne 1" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Rattacher l'article proposé à la ligne 1" })).toBeEnabled();
     // The usual-name choice is read once the line is unfolded.
     await showMoreFields(user, 1);
     expect(screen.getByRole("checkbox", { name: "Mémoriser « Tige » comme nom usuel, ligne 1" })).not.toBeChecked();
-    expect(screen.queryByRole("button", { name: "Vérifier l’article proposé, ligne 1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Vérifier l'article proposé, ligne 1" })).not.toBeInTheDocument();
     // With one, singular, and no direct link while folded.
     expect(screen.getByText("1 point à vérifier")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Rattacher l’article proposé à la ligne 2" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rattacher l'article proposé à la ligne 2" })).not.toBeInTheDocument();
 
     await showMoreFields(user, 2);
 
-    expect(screen.getByText("À vérifier : Unité différente : l’article se compte en u.")).toBeVisible();
+    expect(screen.getByText("À vérifier : Unité différente : l'article se compte en u.")).toBeVisible();
     expect(screen.queryByText("1 point à vérifier")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Vérifier l’article proposé, ligne 2" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 2" })).toHaveAccessibleDescription(
+    expect(screen.queryByRole("button", { name: "Vérifier l'article proposé, ligne 2" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rattacher l'article proposé à la ligne 2" })).toHaveAccessibleDescription(
       expect.stringContaining("Unité différente"),
     );
     expect(screen.getByRole("checkbox", { name: "Mémoriser « Écrou » comme nom usuel, ligne 2" })).toBeInTheDocument();
@@ -584,9 +584,9 @@ describe("linking request lines to catalogue articles", () => {
         "GET /api/catalogue/supply-types": supplyTypes,
         ...routes,
       }, access);
-      await user.click(await screen.findByRole("button", { name: "Chercher ou créer l’article, ligne 1" }));
+      await user.click(await screen.findByRole("button", { name: "Chercher ou créer l'article, ligne 1" }));
       const panel = await screen.findByRole("dialog", { name: "Article de la ligne" });
-      await user.click(within(panel).getByRole("button", { name: "Créer l’article" }));
+      await user.click(within(panel).getByRole("button", { name: "Créer l'article" }));
       await within(panel).findByRole("option", { name: "Robinetterie" });
       return { user, panel };
     }
@@ -653,7 +653,7 @@ describe("linking request lines to catalogue articles", () => {
       expect(within(panel).getByLabelText("Désignation")).toHaveValue("Tige acier M10 longue");
       expect(within(panel).getByLabelText("Famille *")).toHaveValue(SUPPLY_B);
       // Nothing was linked: the line still offers its search, behind the open panel.
-      expect(screen.getByRole("button", { name: "Chercher ou créer l’article, ligne 1", hidden: true })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Chercher ou créer l'article, ligne 1", hidden: true })).toBeInTheDocument();
     });
 
     it("lets an administrator create a supply type in place, selected at once, and the article uses it (17)", async () => {
@@ -761,15 +761,15 @@ describe("linking request lines to catalogue articles", () => {
         [`GET ${BASE}/candidates`]: { data: { lines: { [LINE_A]: [] } } },
         "GET /api/catalogue/supply-types": { data: { items: [] } },
       });
-      await user.click(await screen.findByRole("button", { name: "Chercher ou créer l’article, ligne 1" }));
+      await user.click(await screen.findByRole("button", { name: "Chercher ou créer l'article, ligne 1" }));
       const panel = await screen.findByRole("dialog", { name: "Article de la ligne" });
-      await user.click(within(panel).getByRole("button", { name: "Créer l’article" }));
+      await user.click(within(panel).getByRole("button", { name: "Créer l'article" }));
 
       expect(
-        await within(panel).findByText("Aucune famille n’existe encore : un administrateur peut en créer une."),
+        await within(panel).findByText("Aucune famille n'existe encore : un administrateur peut en créer une."),
       ).toBeVisible();
       expect(within(panel).getByLabelText("Famille *")).toHaveAccessibleDescription(
-        "Aucune famille n’existe encore : un administrateur peut en créer une.",
+        "Aucune famille n'existe encore : un administrateur peut en créer une.",
       );
       expect(within(panel).queryByRole("button", { name: "Nouvelle famille" })).not.toBeInTheDocument();
       expect(within(panel).queryByRole("link", { name: "Ouvrir le catalogue" })).not.toBeInTheDocument();
@@ -787,11 +787,11 @@ describe("linking request lines to catalogue articles", () => {
         },
         { canCreateSupplyType: true },
       );
-      await user.click(await screen.findByRole("button", { name: "Chercher ou créer l’article, ligne 1" }));
+      await user.click(await screen.findByRole("button", { name: "Chercher ou créer l'article, ligne 1" }));
       const panel = await screen.findByRole("dialog", { name: "Article de la ligne" });
-      await user.click(within(panel).getByRole("button", { name: "Créer l’article" }));
+      await user.click(within(panel).getByRole("button", { name: "Créer l'article" }));
 
-      expect(await within(panel).findByText("Aucune famille n’existe encore.")).toBeVisible();
+      expect(await within(panel).findByText("Aucune famille n'existe encore.")).toBeVisible();
       expect(within(panel).getByRole("button", { name: "Créer et rattacher" })).toBeDisabled();
       await user.click(within(panel).getByRole("button", { name: "Nouvelle famille" }));
       await user.type(within(panel).getByLabelText("Nom de la nouvelle famille"), "Fixation");
@@ -800,7 +800,7 @@ describe("linking request lines to catalogue articles", () => {
       await waitFor(() => expect(within(panel).getByLabelText("Famille *")).toHaveValue(SUPPLY_NEW));
       // Disabled while the list was empty, the select is enabled in time to take the focus back.
       expect(within(panel).getByLabelText("Famille *")).toHaveFocus();
-      expect(within(panel).queryByText(/Aucune famille n’existe encore/)).not.toBeInTheDocument();
+      expect(within(panel).queryByText(/Aucune famille n'existe encore/)).not.toBeInTheDocument();
       expect(within(panel).getByRole("button", { name: "Créer et rattacher" })).toBeEnabled();
     });
   });
@@ -813,11 +813,11 @@ describe("linking request lines to catalogue articles", () => {
       [`PUT ${BASE}/lines/${LINE_A}/article`]: { data: { line: linked(lines[0], article(), "reference"), article: article(), alias_learned: null } },
     });
 
-    await screen.findByRole("button", { name: "Rattacher l’article proposé à la ligne 1" });
+    await screen.findByRole("button", { name: "Rattacher l'article proposé à la ligne 1" });
     expect(candidateReads()).toHaveLength(1);
     expect(calls.filter((call) => call.path.includes("/candidates?") || call.path.endsWith(`/lines/${LINE_A}/candidates`))).toEqual([]);
 
-    await user.click(screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 1" }));
+    await user.click(screen.getByRole("button", { name: "Rattacher l'article proposé à la ligne 1" }));
 
     await waitFor(() => expect(candidateReads()).toHaveLength(2));
     // A zone tells nothing about the article: changing it does not ask for proposals again.
@@ -834,7 +834,7 @@ describe("linking request lines to catalogue articles", () => {
       [`GET ${BASE}/candidates`]: { data: { lines: { [LINE_A]: [candidate({ via: "alias" })] } } },
       [`PATCH ${BASE}/lines/${LINE_A}`]: { data: { line: line({ material: null, imputation: "overhead" }) } },
     });
-    await screen.findByRole("button", { name: "Rattacher l’article proposé à la ligne 1" });
+    await screen.findByRole("button", { name: "Rattacher l'article proposé à la ligne 1" });
     expect(candidateReads()).toHaveLength(1);
 
     await showMoreFields(user, 1);
@@ -875,9 +875,9 @@ describe("linking request lines to catalogue articles", () => {
     await user.tab();
     await screen.findByRole("alert");
 
-    const link = screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 1" });
+    const link = screen.getByRole("button", { name: "Rattacher l'article proposé à la ligne 1" });
     expect(link).toBeDisabled();
-    expect(link).toHaveAccessibleDescription(expect.stringContaining("Une modification de cette ligne n’est pas enregistrée"));
+    expect(link).toHaveAccessibleDescription(expect.stringContaining("Une modification de cette ligne n'est pas enregistrée"));
     // With nothing left to do the bulk action leaves the screen (it read (1) before the failure).
     expect(screen.queryByRole("button", { name: BULK })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Repère, ligne 1")).toHaveValue("Chaufferie");
@@ -924,7 +924,7 @@ describe("linking request lines to catalogue articles", () => {
     // A validated line is one row of the sheet: what can still be done to it is read under the row, on request.
     await user.click(await screen.findByRole("button", { name: "Afficher les détails de la ligne 1" }));
     await user.click(await screen.findByRole("button", { name: "Actions sur la ligne" }));
-    const link = await screen.findByRole("button", { name: "Rattacher l’article proposé à la ligne 1" });
+    const link = await screen.findByRole("button", { name: "Rattacher l'article proposé à la ligne 1" });
     expect(link).toHaveAccessibleDescription(expect.stringContaining("La ligne repassera en brouillon."));
     // A validated line is never part of the bulk link: it would leave the validated lines without a word. With
     // nothing to do, the bulk action is not offered at all (TI-690).

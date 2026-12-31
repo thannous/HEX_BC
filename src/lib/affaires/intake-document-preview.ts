@@ -1,7 +1,9 @@
 import "server-only";
+import { MAIL_LIMIT, MAIL_TOO_LARGE } from "@/lib/email/message";
 
 import {
   AFFAIRE_INTAKE_BUCKET,
+  isIntakeEmail,
   inferAffaireIntakeMimeType,
 } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
@@ -16,6 +18,7 @@ import {
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const INLINE_TYPES = new Set([
+  "message/rfc822",
   "application/pdf",
   "image/png",
   "image/jpeg",
@@ -47,20 +50,22 @@ export async function readAffaireDocumentSource(
     .maybeSingle();
   if (error) throw internalError("Impossible de charger le document.", error);
   if (!data || (!data.storage_path && !data.drive_file_id))
-    throw notFound("Ce document n’est plus disponible dans l’affaire.");
+    throw notFound("Ce document n'est plus disponible dans l'affaire.");
   if (data.size_bytes <= 0 || data.size_bytes > MAX_BYTES)
     throw badRequest("La taille du document ne permet pas son ouverture.");
   const storedType = data.mime_type?.split(";")[0].trim().toLowerCase();
   // A piece stored without a type is known by its name, as the assistant's
   // reader knows it: a PDF it cites must open at the cited page.
-  const mimeType =
+  const email = isIntakeEmail(data.file_name, storedType);
+  if (email && !download && data.size_bytes > MAIL_LIMIT) throw badRequest(MAIL_TOO_LARGE);
+  const mimeType = email ? "message/rfc822" :
     storedType && storedType !== "application/octet-stream"
       ? storedType
       : (inferAffaireIntakeMimeType(data.file_name) ??
         "application/octet-stream");
   if (!download && !INLINE_TYPES.has(mimeType))
     throw badRequest(
-      "L’aperçu de ce format n’est pas disponible. Téléchargez le document pour l’ouvrir.",
+      "L'aperçu de ce format n'est pas disponible. Téléchargez le document pour l'ouvrir.",
     );
   let content: Blob | Uint8Array;
   if (data.storage_path) {
@@ -69,7 +74,7 @@ export async function readAffaireDocumentSource(
       .download(data.storage_path, undefined, signal ? { signal } : undefined);
     if (stored.error || !stored.data)
       throw notFound(
-        "Le fichier n’est plus disponible. Actualisez le dossier.",
+        "Le fichier n'est plus disponible. Actualisez le dossier.",
       );
     if (stored.data.size > MAX_BYTES)
       throw badRequest("Le document dépasse la taille autorisée.");
@@ -88,6 +93,7 @@ export async function readAffaireDocumentSource(
     }
   }
   const byteLength = content instanceof Blob ? content.size : content.byteLength;
+  if (email && !download && byteLength > MAIL_LIMIT) throw badRequest(MAIL_TOO_LARGE);
   if (!byteLength || byteLength > MAX_BYTES)
     throw badRequest("Le document est vide ou dépasse la taille autorisée.");
   return {

@@ -42,7 +42,7 @@ describe("EstimateDiffView", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByText("Résumé des changements")).toBeInTheDocument();
     expect(
-      screen.getByText(/remise, du coefficient ou de l’arrondi/i)
+      screen.getByText(/remise, du coefficient ou de l'arrondi/i)
     ).toBeInTheDocument();
   });
 });

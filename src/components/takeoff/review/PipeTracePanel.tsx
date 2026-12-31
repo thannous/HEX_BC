@@ -35,27 +35,27 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, cance
   const canStart = sheet.retained && sheet.scale_usable && sheet.can_validate;
   return <section aria-label="Suivi de conduite" className="grid gap-2 text-sm">
     {!draft && start && <Button size="sm" variant="outline" disabled={startDisabled || !canStart} onClick={start}>Suivre cette conduite</Button>}
-    {sheet.requires_reread && <p className="text-xs text-warning">Certains axes de cette ancienne lecture sont à relire. Relancez le métré pour les distinguer de l’existant.</p>}
+    {sheet.requires_reread && <p className="text-xs text-warning">Certains axes de cette ancienne lecture sont à relire. Relancez le métré pour les distinguer de l&apos;existant.</p>}
     {!sheet.retained ? <p className="text-xs text-muted-foreground">Sélectionnez la révision retenue pour suivre une conduite.</p>
-      : !sheet.scale_usable && <p className="text-xs text-muted-foreground">Vérifiez l’échelle de cette feuille pour suivre une conduite.</p>}
+      : !sheet.scale_usable && <p className="text-xs text-muted-foreground">Vérifiez l&apos;échelle de cette feuille pour suivre une conduite.</p>}
     {draft && <FieldSet disabled={review.pending} className="grid min-w-0 gap-2 rounded-control border border-border p-2">
       <FieldLegend className="px-1 font-medium">Suivre cette conduite</FieldLegend>
-      <p className="text-xs">{sheet.name} · Révision {sheet.index ?? "sans indice (PDF " + sheet.source_sha256.slice(0, 10) + ")"} · page {pageNumber}</p>
-      {!route && <p>Cliquez sur l’axe d’un tuyau. Au clavier, utilisez les flèches sur le plan, puis Entrée.</p>}
+      <p className="text-xs">{sheet.name} - Révision {sheet.index ?? "sans indice (PDF " + sheet.source_sha256.slice(0, 10) + ")"} - page {pageNumber}</p>
+      {!route && <p>Cliquez sur l&apos;axe d&apos;un tuyau. Au clavier, utilisez les flèches sur le plan, puis Entrée.</p>}
       {draft.hint && <p role="status">{draft.hint}</p>}
       {draft.candidates.map((axis, i) => <Button key={axis.id} size="sm" variant="outline" onClick={() => review.select(axis.id)}>
-        Axe {i + 1} · {axis.network} · {repere(axis)}
+        Axe {i + 1} - {axis.network} - {repere(axis)}
       </Button>)}
       {route && <>
         {review.scaleCoversRoute
-          ? <p aria-live="polite"><strong>{seed?.network ?? route.segments[0]?.network} · {metres(route.length_m)}</strong> proposés</p>
+          ? <p aria-live="polite"><strong>{seed?.network ?? route.segments[0]?.network} - {metres(route.length_m)}</strong> proposés</p>
           : <p role="status" className="text-warning">La cote de contrôle ne couvre pas ce chemin : choisissez une autre branche ou arrêtez avant.</p>}
         {review.scopeToReview && <p role="status" className="text-warning">« Existant conservé » peut désigner plusieurs conduites : vérifiez le chemin et précisez le motif.</p>}
-        {seed && <p className="text-xs">Repère de départ · {repere(seed)}</p>}
+        {seed && <p className="text-xs">Repère de départ - {repere(seed)}</p>}
         {branches(review).map(({ junction, options }) => <FieldSet key={junction.id} className="grid gap-1">
           <FieldLegend className="text-xs font-medium">Choisir la suite à x {metres(junction.point.x)}, y {metres(junction.point.y)}</FieldLegend>
           {options.map(({ segment, label }) => <Button key={segment.id} size="sm" variant="outline" aria-label={"Branche " + label}
-            onClick={() => review.choose(junction.id, segment.id)}>Branche {label}{segment.dn != null ? " · DN " + segment.dn : ""}</Button>)}
+            onClick={() => review.choose(junction.id, segment.id)}>Branche {label}{segment.dn != null ? " - DN " + segment.dn : ""}</Button>)}
           <Button size="sm" variant="ghost" onClick={() => review.choose(junction.id, PIPE_TRACE_STOP)}>Arrêter ici</Button>
         </FieldSet>)}
         <Field className="gap-1">
@@ -76,10 +76,10 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, cance
       <ul className="grid gap-1">{review.receipts.map(receipt => {
         const start = receipt.segments.find(segment => segment.id === receipt.seed_id);
         return <li key={receipt.id} className="break-words rounded-tag border border-border p-2 text-xs">
-          <strong data-proof-quantity>{receipt.network} · {metres(receipt.length_m)}</strong><br />
-          {(!sheet.retained || !sheet.scale_usable || receipt.revision !== sheet.revision) && <>Parcours antérieur · à revérifier<br /></>}
-          {receipt.source_name} · Révision {receipt.source_index ?? "sans indice (PDF " + receipt.source_sha256.slice(0, 10) + ")"} · page {receipt.source_page} · 1/{formatDenominator(receipt.scale.denominator)}{receipt.scale.zone && " · " + receipt.scale.zone}<br />
-          {start && <>Repère de départ · {repere(start)}<br /></>}<span data-proof-reason>{receipt.reason}</span>
+          <strong data-proof-quantity>{receipt.network} - {metres(receipt.length_m)}</strong><br />
+          {(!sheet.retained || !sheet.scale_usable || receipt.revision !== sheet.revision) && <>Parcours antérieur - à revérifier<br /></>}
+          {receipt.source_name} - Révision {receipt.source_index ?? "sans indice (PDF " + receipt.source_sha256.slice(0, 10) + ")"} - page {receipt.source_page} - 1/{formatDenominator(receipt.scale.denominator)}{receipt.scale.zone && " - " + receipt.scale.zone}<br />
+          {start && <>Repère de départ - {repere(start)}<br /></>}<span data-proof-reason>{receipt.reason}</span>
         </li>;
       })}</ul>
       {review.more && <Button size="sm" variant="outline" disabled={review.loadingMore} onClick={() => void review.previous()}>

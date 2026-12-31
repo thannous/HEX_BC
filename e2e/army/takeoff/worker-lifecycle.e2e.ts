@@ -102,7 +102,7 @@ armyTest("TKW01 a stored PDF publishes one success and applies exact quantities 
   const before = await readEstimate(ui.browser, ids.versionId);
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
   // Seeded without a launch request, this job's tracking list never folds (it folds only beside the request it repeats).
-  await expect(ui.screen.getByRole("list", "Fins d’analyse de l’affaire", { exact: true })).toContainText(fileName);
+  await expect(ui.screen.getByRole("list", "Fins d'analyse de l'affaire", { exact: true })).toContainText(fileName);
   const reviewPath = `/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`;
   // The review is the next step: the reading card offers it, and the step's card leaves it the control.
   const resultsLink = ui.screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
@@ -187,7 +187,7 @@ armyTest("TKW01 a stored PDF publishes one success and applies exact quantities 
     insert into public.tenant_memberships (tenant_id, user_id, role, is_default)
     select tenant_id, '${colleague.userId}', 'director', true from public.estimate_projects where id = '${ids.projectId}'`);
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
-  await expect(ui.screen.getByRole("list", "Fins d’analyse de l’affaire", { exact: true })).toContainText("Analyse terminée");
+  await expect(ui.screen.getByRole("list", "Fins d'analyse de l'affaire", { exact: true })).toContainText("Analyse terminée");
   const shared = await apiRequest<typeof activity.body>(ui.browser, "GET", `/api/takeoff/activity-center?project_id=${ids.projectId}`);
   expect(shared.status).toBe(200);
   expect(shared.body.data.analysisCompletions.find((event) => event.eventId === savedNotice.id)).toEqual({ eventId: savedNotice.id, outcome: "success",
@@ -341,7 +341,7 @@ armyTest("TKW05 terminal provider failure retains its diagnostic without extract
   const savedFailure = await readOwnedTakeoffNotice(jobId);
   if (!savedFailure) throw new Error("The failed analysis has no completion notice.");
   const failureNotice = await openWorkerNotice(ui, savedFailure.id);
-  const reason = "Le service d’analyse n’a pas pu terminer le métré.";
+  const reason = "Le service d'analyse n'a pas pu terminer le métré.";
   await expect(failureNotice).toContainText(reason);
   // The link names its job, so an older failure is never beyond the first page of the activity.
   const failureLink = failureNotice.getByRole("link", "Ouvrir le suivi du métré", { exact: true });
@@ -374,7 +374,7 @@ armyTest("TKW05 terminal provider failure retains its diagnostic without extract
     await expect(failedRow).toContainText(`Relances utilisées : ${detail.body.data.job.retry_count} sur 3`);
     expect(detail.body.data.job.can_resubmit).toBe(false);
     expect(detail.body.data.job.resume).toEqual({ action: "new_analysis", reason: "analysis_closed", available_at: null });
-    await expect(failedRow).toContainText("Cette analyse est close. Préparez une nouvelle analyse depuis l’affaire.");
+    await expect(failedRow).toContainText("Cette analyse est close. Préparez une nouvelle analyse depuis l'affaire.");
     await expect(failedRow.getByRole("button", "Relancer", { exact: true })).toHaveCount(0);
     await expect(ui.screen.getByText("Démarrage immédiat indisponible, reprise automatique active.", { exact: true })).toHaveCount(0);
     expect(detailReads).toEqual([]);
@@ -562,20 +562,20 @@ armyTest("TKW13 the list decides the resume of several stopped analyses without 
     await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
     await expect(rows).toHaveCount(3);
     for (const row of [legacyRow, scheduledRow, localRow]) await row.getByText("Détails", { exact: true }).click();
-    await expect(localRow).toContainText("Le service d’analyse n’a pas pu terminer le métré.");
+    await expect(localRow).toContainText("Le service d'analyse n'a pas pu terminer le métré.");
     await expect(localRow).toContainText("Relances utilisées : 0 sur 3");
     await expect(localRow).toContainText(unavailable);
     // The failure says what happened; only the decision says what to do (fix round 1): no « Relancez » beside a wait.
     await expect(scheduledRow).toContainText("Délai dépassé.");
     await expect(scheduledRow).not.toContainText("Relancez");
     await expect(scheduledRow).toContainText(/Une reprise automatique est programmée à partir du \d/);
-    await expect(legacyRow).toContainText("Ce fournisseur IA ne permet plus de relancer cette analyse. Préparez une nouvelle analyse depuis l’affaire.");
+    await expect(legacyRow).toContainText("Ce fournisseur IA ne permet plus de relancer cette analyse. Préparez une nouvelle analyse depuis l'affaire.");
     for (const row of [legacyRow, scheduledRow, localRow]) {
       await expect(retry(row)).toHaveCount(0);
       await expect(row).not.toContainText(/AI_PROVIDER|AI_TIMEOUT|\(code /);
     }
     // The banner says the newest analysis's decision (a new analysis); the page's own link opens the affaire's options.
-    await expect(ui.screen.getByRole("region", "Métré de l’affaire", { exact: true })).toContainText("Préparez une nouvelle analyse depuis l’affaire.");
+    await expect(ui.screen.getByRole("region", "Métré de l'affaire", { exact: true })).toContainText("Préparez une nouvelle analyse depuis l'affaire.");
     await expect(ui.screen.getByRole("link", "Paramètres du métré", { exact: true })).toBeVisible();
     expect(detailReads).toEqual([]);
   } finally {
@@ -611,7 +611,7 @@ armyTest("TKW13 the list decides the resume of several stopped analyses without 
     expect(refusedRole.body.error.details.resume).toEqual({ action: "none", reason: "read_only", available_at: null });
     await ui.browser.reload();
     for (const row of [legacyRow, localRow]) await row.getByText("Détails", { exact: true }).click();
-    await expect(localRow).toContainText("Ce profil ne peut pas relancer l’analyse. Contactez un ingénieur ou un administrateur.");
+    await expect(localRow).toContainText("Ce profil ne peut pas relancer l'analyse. Contactez un ingénieur ou un administrateur.");
     // The job's own facts come first, for a reader too; the banner offers the reader no launch either.
     await expect(legacyRow).toContainText("Ce fournisseur IA ne permet plus de relancer cette analyse. Un ingénieur ou un administrateur peut préparer une nouvelle analyse.");
     await expect(ui.screen.getByRole("button", "Préparer un nouveau métré", { exact: true })).toHaveCount(0);
@@ -770,12 +770,12 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   expect(order.data.result.netArea).toBeCloseTo(14,2);
   await workbench.getByLabel("Outil",{exact:true}).selectOption({value:"prix"});
   await workbench.getByLabel("Poste mesuré").selectOption({value:ef.takeoff_item_id});
-  await workbench.getByRole("button","Charger les devis de l’affaire").click();
+  await workbench.getByRole("button","Charger les devis de l'affaire").click();
   await workbench.getByLabel("Brouillon",{exact:true}).selectOption({value:variantId});
   await workbench.getByLabel("Prix unitaire HT (EUR)").fill("12.34");
   await workbench.getByLabel("Libellé au devis").fill("Portion EF fictive");
   await workbench.getByRole("button","Simuler dans le devis").click();
-  await workbench.getByRole("button","Confirmer l’affectation du tracé").click();
+  await workbench.getByRole("button","Confirmer l'affectation du tracé").click();
   await expect(workbench.getByText("Affectation enregistrée dans le devis.",{exact:true})).toBeVisible();
   const proof=await querySql(`select count(*) from public.estimate_items where version_id='${variantId}' and source_job_id='${jobId}' and title='Option · Portion EF fictive' and quantity>0 and source_metadata ? 'geometry_price'`);
   expect(String(proof).trim()).toBe("1");
@@ -783,11 +783,11 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   expect(copy.status).toBe(201);
   const copyId=copy.body.data.version_id;
   ownEstimate(army,{projectId:ids.projectId,versionId:copyId});
-  await workbench.getByRole("button","Charger les devis de l’affaire").click();
+  await workbench.getByRole("button","Charger les devis de l'affaire").click();
   await workbench.getByLabel("Brouillon",{exact:true}).selectOption({value:copyId});
   await workbench.getByLabel("Libellé au devis").fill("Reprise fictive");
   await workbench.getByRole("button","Simuler dans le devis").click();
-  await expect(workbench.getByText("Cette version reprend déjà l’affectation de ce tracé.",{exact:true})).toBeVisible();
+  await expect(workbench.getByText("Cette version reprend déjà l'affectation de ce tracé.",{exact:true})).toBeVisible();
   await browser.keyboard.press("Escape");
   await expect(viewer.getByText("Détection 100 %", { exact: true })).toBeVisible();
   const networks = viewer.getByRole("group", "Réseaux", { exact: true });
@@ -798,7 +798,7 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   const shown = viewer.getByText(/éléments affichés$/);
   await expect(shown).toHaveText("3 / 3 éléments affichés");
   // The plan itself is drawn under the geometry: a painted canvas, no rendering error, the EF centreline where the PDF draws it.
-  await expect(viewer.getByText(/n’a pas pu être (affiché|chargée)|n’est pas disponible/)).toHaveCount(0);
+  await expect(viewer.getByText(/n'a pas pu être (affiché|chargée)|n'est pas disponible/)).toHaveCount(0);
   const drawn = await readVectorViewerDrawing(ui);
   expect(drawn.canvasWidth).toBeGreaterThan(0);
   expect(drawn.inked).toBeGreaterThan(0); // the blue pipes of the PDF, painted by pdfjs
@@ -954,7 +954,7 @@ armyTest("TKW09 a directly uploaded vector plan is measured at its confirmed cal
   expect(drawn.inked).toBeGreaterThan(0);
   expect(drawn.lines.map((line) => line.network).sort()).toEqual(["EF", "EUV"]);
   expect(drawn.polygons).toHaveLength(1);
-  await expect(viewer.getByText(/n’a pas pu être (affiché|chargée)|n’est pas disponible/)).toHaveCount(0);
+  await expect(viewer.getByText(/n'a pas pu être (affiché|chargée)|n'est pas disponible/)).toHaveCount(0);
   await recordEvidence(ui.army, "TKW09-vector-upload-review", { ids, jobId, resultId, vectorPages: completed.vectorPages, geometries: completed.geometries,
     scale: page.reading.scale, sourceSha256: sha256, canvas: { width: drawn.canvasWidth, inked: drawn.inked },
     boundary: "Owned worker with MERGEONE_TAKEOFF_VECTORS=1 on a direct upload; preparation confirmed by the product's snapshot builder; fictional plan." });
@@ -966,7 +966,7 @@ armyTest("TKW09 a directly uploaded vector plan is measured at its confirmed cal
   expect([after.status, after.body.data.source_download_url, after.body.data.pages.length]).toEqual([200, null, 1]);
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`);
   await expect(viewer).toBeVisible({ timeout: 30_000 });
-  await expect(viewer.getByText("Le plan source de cette page n’est pas disponible ; la géométrie reste visible.", { exact: true })).toBeVisible();
+  await expect(viewer.getByText("Le plan source de cette page n'est pas disponible ; la géométrie reste visible.", { exact: true })).toBeVisible();
   await expect(viewer.getByText(/éléments affichés$/)).toHaveText("3 / 3 éléments affichés");
 
   // Another tenant: neither the reading nor a signed URL.
@@ -1046,11 +1046,11 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
     const start = control.getByRole("button", "Vérifier une seconde cote", { exact: true });
     await expect(start).toBeEnabled({ timeout: 30_000 });
     await start.click();
-    await control.getByRole("checkbox", "Délimiter une zone d’échelle").check();
+    await control.getByRole("checkbox", "Délimiter une zone d'échelle").check();
     // The fixture's known line endpoints.
     const points = [
-      { x: 100, y: 85, label: "Premier coin de la zone d’échelle" },
-      { x: 950, y: 410, label: "Coin opposé de la zone d’échelle" },
+      { x: 100, y: 85, label: "Premier coin de la zone d'échelle" },
+      { x: 950, y: 410, label: "Coin opposé de la zone d'échelle" },
       { x: second.x, y: second.y, label: "Début de la seconde cote" },
       { x: calibrationDimensionEnd(second), y: second.y, label: "Fin de la seconde cote" },
     ];
@@ -1108,17 +1108,17 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   await expect(panel).toContainText("Accepter (V) exige un motif.");
   await panel.getByRole("button", /^Accepter/).click();
   const confirmation = screen.getByRole("dialog");
-  await expect(confirmation.getByRole("button", "Confirmer l’acceptation")).toBeDisabled();
-  await expect(confirmation.getByLabel("Motif d’échelle", { exact: true })).toBeVisible();
+  await expect(confirmation.getByRole("button", "Confirmer l'acceptation")).toBeDisabled();
+  await expect(confirmation.getByLabel("Motif d'échelle", { exact: true })).toBeVisible();
 
   const bare = await apiRequest<{ data: { results: Array<{ success: boolean; error?: string }> } }>(browser,
     "PATCH", `/api/takeoff/jobs/${jobId}/items`, { items: [
       { item_id: length.id, updated_at: after.get(length.id)?.updated_at, fields: { is_verified: true } },
     ] });
   expect(bare.body.data.results[0]).toMatchObject({ success: false, error: expect.stringContaining("un motif codé") });
-  await confirmation.getByLabel("Motif d’échelle", { exact: true }).selectOption({ value: "dimension_not_to_scale" });
+  await confirmation.getByLabel("Motif d'échelle", { exact: true }).selectOption({ value: "dimension_not_to_scale" });
   await confirmation.getByLabel("Ce qui a été vérifié", { exact: true }).fill("Le détail indique un tronçon dessiné hors échelle.");
-  await confirmation.getByRole("button", "Confirmer l’acceptation").click();
+  await confirmation.getByRole("button", "Confirmer l'acceptation").click();
   await expect(screen.getByText("Ligne acceptée avec justification", { exact: true })).toBeVisible();
   expect((await readItems()).get(length.id)).toMatchObject({ is_verified: true, quantity: length.quantity,
     verification_justification: { scale_dimension: { reason_code: "dimension_not_to_scale" } } });
@@ -1132,7 +1132,7 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   expect(floorInReader).not.toHaveProperty("calibration_outline_m");
 
   await failing.getByRole("button", "Remplacer ce contrôle", { exact: true }).click();
-  const replacement = control.getByRole("form", "Remplacement d’un contrôle d’échelle", { exact: true });
+  const replacement = control.getByRole("form", "Remplacement d'un contrôle d'échelle", { exact: true });
   const expectedLength = replacement.getByLabel("Longueur attendue de la seconde cote", { exact: true });
   await expect(expectedLength).toHaveValue("2,4384");
   await expectedLength.fill("2,5146");
@@ -1141,7 +1141,7 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   await browser.reload();
   // Folded again on arrival.
   await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
-  const active = control.getByRole("list", "Résultats du contrôle d’échelle", { exact: true });
+  const active = control.getByRole("list", "Résultats du contrôle d'échelle", { exact: true });
   await expect(active.getByText("Dans la tolérance", { exact: true })).toHaveCount(2, { timeout: 30_000 });
   await expect(active.getByText("Hors tolérance", { exact: true })).toHaveCount(0);
   await control.getByRole("button", "Contrôles remplacés (1)", { exact: true }).click();

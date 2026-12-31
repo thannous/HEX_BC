@@ -1,5 +1,6 @@
 "use client";
 
+import { uiString } from "@/components/i18n/ui-copy";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -37,7 +38,7 @@ const UNALLOCATED_REASONS: Record<NonNullable<Preview["lines"][number]["compartm
 };
 
 const TARGET_LABELS: Record<Preview["lines"][number]["target"], string> = {
-  dpgf_line: "ligne du DPGF", earlier_line: "ligne d’un envoi précédent", new_line: "nouvelle ligne",
+  dpgf_line: "ligne du DPGF", earlier_line: "ligne d'un envoi précédent", new_line: "nouvelle ligne",
 };
 
 /** The postes of the preview by their fate: those that leave, those that wait for a choice, those that stay. */
@@ -61,9 +62,9 @@ export function ItemSendOutcome({ data, disabled, breakdownDisabled, onDestinati
   const version = data.destination?.kind === "existing_draft" ? sendVersionOf(data.destination_label) : null;
   const firstDraft = data.destination?.kind === "first_draft";
   const rest = [counts.pending > 0 ? `${counts.pending} à trancher` : null,
-    plural(counts.staying, "poste reste", "postes restent")].filter(Boolean).join(" · ");
+    plural(counts.staying, "poste reste", "postes restent")].filter(Boolean).join(" - ");
   return (
-    <TaskOutcome label="Résultat de l’envoi"
+    <TaskOutcome label="Résultat de l'envoi"
       figure={{ label: "Postes de ce plan", value: String(counts.leaving),
         unit: counts.leaving > 1 ? "postes partent" : "poste part", note: rest }}
       barLabel="Postes de ce plan"
@@ -101,7 +102,7 @@ function ItemSendDestinationChoice({ data, disabled, onChange }: {
         {data.destinations.map((option, index) => (
           <option key={option.destination ? destinationKey(option.destination) : `blocked-${index}`}
             value={option.destination ? destinationKey(option.destination) : `blocked-${index}`} disabled={option.destination === null}>
-            {option.label}{option.blocked === "issued_only" ? " (émise, reste intacte)" : ""}
+            {uiString(option.label)}{option.blocked === "issued_only" ? " (émise, reste intacte)" : ""}
           </option>
         ))}
       </NativeSelect>
@@ -144,7 +145,7 @@ export function ItemSendSectionsCreated({ sections }: { sections: Preview["secti
           <li key={section.key} style={{ paddingInlineStart: `${(section.depth - 1) * 1}rem` }}>
             {section.title}
             {section.homonym_in_draft ? (
-              <span className="text-muted-foreground"> · une section du même titre, créée à la main, existe déjà : elle n’est pas reprise</span>
+              <span className="text-muted-foreground"> - une section du même titre, créée à la main, existe déjà : elle n&apos;est pas reprise</span>
             ) : null}
           </li>
         ))}
@@ -173,18 +174,18 @@ function LineQuantity({ line }: { line: Preview["lines"][number] }) {
           ? `${formatItemSendQuantity(line.quantity_before, unit)} → ${formatItemSendQuantity(line.quantity_after, unit)}`
           : formatItemSendQuantity(line.quantity_after, unit)}
       </span>
-      <span className="block whitespace-normal font-sans text-xs text-muted-foreground">{parts.join(" · ")}</span>
+      <span className="block whitespace-normal font-sans text-xs text-muted-foreground">{parts.join(" - ")}</span>
       {counted ? (
         <span className="block whitespace-normal font-sans text-xs text-muted-foreground">
           Remplace {formatItemSendQuantity(counted.quantity, counted.unit)}, comptage vérifié de {counted.reading_revision == null
-            ? `l’analyse ${counted.job_id}` : `la lecture n° ${counted.reading_revision}`} · p. {counted.pages.join(", ")}
-          {counted.corrected_proof ? " · Remplace cet apport dont les repères ont été corrigés depuis sans confirmation." : null}
+            ? `l'analyse ${counted.job_id}` : `la lecture n° ${counted.reading_revision}`} - p. {counted.pages.join(", ")}
+          {counted.corrected_proof ? " - Remplace cet apport dont les repères ont été corrigés depuis sans confirmation." : null}
         </span>
       ) : null}
       {line.reference !== null ? (
         <span className={line.gap?.requires_review ? "block font-sans text-xs font-medium text-warning" : "block font-sans text-xs text-muted-foreground"}>
           DPGF {formatItemSendQuantity(line.reference, unit)}
-          {line.gap?.percent !== null && line.gap?.percent !== undefined ? ` · écart ${quantity.format(line.gap.percent)} %` : ""}
+          {line.gap?.percent !== null && line.gap?.percent !== undefined ? ` - écart ${quantity.format(line.gap.percent)} %` : ""}
         </span>
       ) : null}
     </>
@@ -196,8 +197,8 @@ export function ItemSendLines({ lines }: { lines: Preview["lines"] }) {
   if (lines.length === 0) return null;
   return (
     <TaskSection id="item-send-lines" title="Ce qui part" count={plural(lines.length, "ligne", "lignes")}>
-      <div className="-mx-6 overflow-x-auto" role="region" aria-label="Lignes du devis après l’envoi, défilement" tabIndex={0}>
-        <table className="register-table" data-register="synthese" aria-label="Lignes du devis après l’envoi">
+      <div className="-mx-6 overflow-x-auto" role="region" aria-label="Lignes du devis après l'envoi, défilement" tabIndex={0}>
+        <table className="register-table" data-register="synthese" aria-label="Lignes du devis après l'envoi">
           <thead>
             <tr>
               <th scope="col">Poste</th>
@@ -213,7 +214,7 @@ export function ItemSendLines({ lines }: { lines: Preview["lines"] }) {
                   <span className="block whitespace-normal font-normal text-muted-foreground">
                     {[line.compartment.key === "together" ? null : line.compartment.label,
                       line.compartment.reason ? UNALLOCATED_REASONS[line.compartment.reason] : null,
-                      line.pages.length > 0 ? `p. ${line.pages.join(", ")}` : "toutes les pages"].filter(Boolean).join(" · ")}
+                      line.pages.length > 0 ? `p. ${line.pages.join(", ")}` : "toutes les pages"].filter(Boolean).join(" - ")}
                   </span>
                 </th>
                 {/* Wrapped rather than cut: on a phone the three columns share 340 px and a line's title is what the
@@ -230,7 +231,7 @@ export function ItemSendLines({ lines }: { lines: Preview["lines"] }) {
       </div>
       <p className="m-0 text-xs text-muted-foreground">
         Seules les quantités changent : prix, fournisseurs, heures, coefficients, TVA et remises des lignes existantes restent ;
-        une ligne créée n’a pas de prix.
+        une ligne créée n&apos;a pas de prix.
       </p>
     </TaskSection>
   );
@@ -263,7 +264,7 @@ function NotSentGroups({ entries }: { entries: Preview["not_sent"] }) {
         const sign = <StateSign kind={NOT_SENT_SIGNS[first.reason]} className="mt-1" />;
         const reason = (
           <span className="min-w-0 flex-1"><span className="font-medium">{plural(group.length, "poste", "postes")}</span>
-            <span className="text-muted-foreground"> · {first.message}</span></span>
+            <span className="text-muted-foreground"> - {first.message}</span></span>
         );
         const names = (
           <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0 ps-6">
@@ -278,7 +279,7 @@ function NotSentGroups({ entries }: { entries: Preview["not_sent"] }) {
               <div className="flex items-start gap-2" data-testid={`item-send-not-sent-${first.item_id}`}>
                 {sign}
                 <span className="min-w-0"><span className="font-medium">{first.label}</span>
-                  <span className="text-muted-foreground"> · {first.message}</span></span>
+                  <span className="text-muted-foreground"> - {first.message}</span></span>
               </div>
             ) : group.length <= NOT_SENT_NAMES_SHOWN ? (
               <>
@@ -332,14 +333,14 @@ export function ItemSendNotSent({ data, labels }: { data: Preview; labels: Reado
       {vertical.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm" aria-label="Liaisons verticales des postes">
           {vertical.map((part) => (
-            <li key={part.item_id}><span className="font-medium">{part.label}</span> · <span>{part.message}</span></li>
+            <li key={part.item_id}><span className="font-medium">{part.label}</span> - <span>{part.message}</span></li>
           ))}
         </ul>
       ) : null}
       {data.not_added.length > 0 ? (
         <p className="m-0 text-xs text-muted-foreground">
           {plural(data.not_added.length, "lecture conservée", "lectures conservées")} sans être ajoutée{data.not_added.length > 1 ? "s" : ""} :
-          une autre lecture d’un objet déjà compté, ou un indice qui n’est pas une mesure.
+          une autre lecture d&apos;un objet déjà compté, ou un indice qui n&apos;est pas une mesure.
         </p>
       ) : null}
     </TaskSection>
@@ -372,7 +373,7 @@ export function ItemSendBlocked({ blocked }: { blocked: NonNullable<Preview["blo
       {blocked.href ? (
         <p className="mt-2">
           <Link className="font-medium underline underline-offset-2" href={blocked.href}>
-            {blocked.reason === "already_sent" ? "Ouvrir le devis sur la ligne écrite" : "Confirmer l’import du DPGF"}
+            {blocked.reason === "already_sent" ? "Ouvrir le devis sur la ligne écrite" : "Confirmer l'import du DPGF"}
           </Link>
         </p>
       ) : null}

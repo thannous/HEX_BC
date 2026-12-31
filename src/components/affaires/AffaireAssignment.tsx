@@ -68,9 +68,9 @@ function AssignmentDialog({ projectId, assignment, reload, onClose }: Props &
     router.refresh();
   }
   return <AffaireConfirmDialog open title="Affecter le chiffrage"
-    message={assignment ? `${assignment.projectName} · Responsable actuel — ${assignment.current.label}`
-      : assignment === null ? "Impossible de charger le responsable." : "Chargement de l’équipe…"}
-    confirmLabel={pending ? "Affectation…" : "Confirmer l’affectation"} confirmDisabled={!next || pending || !!failure}
+    message={assignment ? `${assignment.projectName} - Responsable actuel - ${assignment.current.label}`
+      : assignment === null ? "Impossible de charger le responsable." : "Chargement de l'équipe…"}
+    confirmLabel={pending ? "Affectation…" : "Confirmer l'affectation"} confirmDisabled={!next || pending || !!failure}
     cancelDisabled={pending} onCancel={onClose} onConfirm={() => void confirm()}
     errorMessage={failure}>
     {(assignment === null || failure) ? <Button variant="outline" onClick={() => {
@@ -83,15 +83,15 @@ function AssignmentDialog({ projectId, assignment, reload, onClose }: Props &
           onChange={(event) => setSelectedId(event.target.value)}>
           <option value="">Choisir un membre…</option>
           {assignment.candidates.map((member) =>
-            <option key={member.userId} value={member.userId}>{member.label} · {policy[member.role].name}</option>)}
+            <option key={member.userId} value={member.userId}>{member.label} - {policy[member.role].name}</option>)}
         </NativeSelect>
         <p role="status" className="text-sm leading-reading">
           {next && current ? <>{next.label} deviendra responsable de cette affaire.
-            {current.role && policy[current.role].open === "own" ? ` ${current.label} perdra l’accès à cette affaire.` : null}
-          </> : "L’affectation remplace le responsable actuel, sans changer les rôles."}
+            {current.role && policy[current.role].open === "own" ? ` ${current.label} perdra l'accès à cette affaire.` : null}
+          </> : "L'affectation remplace le responsable actuel, sans changer les rôles."}
         </p>
         {next?.role === "engineer" && <p className="text-sm text-muted-foreground">
-          Le brief pourra demander une actualisation. L’historique des imports d’un autre utilisateur reste privé.
+          Le brief pourra demander une actualisation. L&apos;historique des imports d&apos;un autre utilisateur reste privé.
         </p>}
       </div> :
       <p className="text-sm">Aucun autre responsable disponible.{" "}
@@ -171,10 +171,10 @@ function AssignmentOptions({ label, self, ownerRole, asValue = false, onAssign, 
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger id="affectation" render={<Button type="button" size="xs" variant="ghost" />}
       className={cn("-mx-2 max-w-[min(21rem,calc(100vw-4rem))] gap-1 font-normal", asValue ? "ms-0 text-sm" : "text-xs")}>
-      <span className={asValue ? "sr-only" : undefined}>Chargé d’affaires :</span>
+      <span className={asValue ? "sr-only" : undefined}>Chargé d&apos;affaires :</span>
       <span className="min-w-0 truncate font-medium" title={name}>{shortName}</span>
       <ChevronDown aria-hidden="true" className="size-3" />
-      <span className="sr-only">Accès à l’affaire</span>
+      <span className="sr-only">Accès à l&apos;affaire</span>
     </PopoverTrigger>
     <PopoverContent align="start" className="max-h-[80dvh] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto p-4">
       <PopoverTitle>Qui peut ouvrir cette affaire ?</PopoverTitle>

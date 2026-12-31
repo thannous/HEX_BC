@@ -70,7 +70,7 @@ describe("Accès à la validation depuis un blocage", () => {
   it("montre la ligne à corriger avant toute décision", () => {
     open({ permissions: admin }, "#approval", false, [{ id: "a", title: "Essais", rateBp: 1960 }]);
     expect(screen.getByRole("alert")).toHaveTextContent("TVA à corriger");
-    expect(screen.getByRole("link", { name: /Essais · 19,6 %/ })).toHaveAttribute("href", path + "/edit?focusItemId=a");
+    expect(screen.getByRole("link", { name: /Essais - 19,6 %/ })).toHaveAttribute("href", path + "/edit?focusItemId=a");
     expect(screen.queryByRole("button", { name: "Valider directement" })).toBeNull();
     expect(approveEstimateDirectlyAction).not.toHaveBeenCalled();
   });
@@ -89,7 +89,7 @@ describe("Accès à la validation depuis un blocage", () => {
     open({ permissions: admin });
     expect(screen.queryByRole("combobox")).toBeNull();
     const button = screen.getByRole("button", { name: "Valider directement" });
-    expect(button).toHaveAccessibleDescription(/inscrite à l’historique, sans e-mail/);
+    expect(button).toHaveAccessibleDescription(/inscrite à l'historique, sans e-mail/);
     expect(approveEstimateDirectlyAction).not.toHaveBeenCalled();
     fireEvent.click(button);
     expect(button).toBeDisabled();
@@ -147,7 +147,7 @@ describe("Accès à la validation depuis un blocage", () => {
     expect(blocker.queryByText(/seuil/)).toBeNull();
     expect(screen.getByRole("region", { name: "Approbation du devis" })).toHaveTextContent(/dépasse le seuil de validation/);
     expect(blocker.getByText("Contrôle indisponible")).toBeVisible();
-    const link = blocker.getByRole("link", { name: "Voir l’approbation" });
+    const link = blocker.getByRole("link", { name: "Voir l'approbation" });
     expect(link).toHaveAttribute("href", "#approval");
     window.history.replaceState(null, "", path + link.getAttribute("href"));
     fireEvent(window, new Event("hashchange"));
@@ -160,7 +160,7 @@ describe("Accès à la validation depuis un blocage", () => {
     const row = () => within(screen.getByRole("listitem"));
     expect(row().getByText("Règles métier non respectées")).toBeVisible();
     expect(row().queryByText(/Marge/)).toBeNull();
-    expect(row().getByRole("link", { name: "Voir l’approbation" })).toHaveAttribute("href", "#approval");
+    expect(row().getByRole("link", { name: "Voir l'approbation" })).toHaveAttribute("href", "#approval");
     rerender(<EstimateSendBlockerList dense versionId="test" versionStatus="draft" approvalBelow flags={flags} />);
     expect(row().getByText("Marge, remise ou approbation à régler.")).toBeVisible();
   });
@@ -168,7 +168,7 @@ describe("Accès à la validation depuis un blocage", () => {
   it("compte les lignes dans le titre et dit que le bouton mène à la première", () => {
     render(<EstimateSendBlockerList dense versionId="test" versionStatus="draft" flags={[{ key: "missing_price", label: "Prix manquant",
       description: "À saisir", target: { kind: "lines", lines: [{ id: "a", title: "Vanne" }, { id: "b", title: "Tube" }], more: 194 } }]} />);
-    expect(screen.getByRole("listitem")).toHaveTextContent("Prix manquant · 196 lignes");
+    expect(screen.getByRole("listitem")).toHaveTextContent("Prix manquant - 196 lignes");
     expect(screen.getByRole("link", { name: "Voir la première" })).toHaveAttribute("href", path + "/edit?focusItemId=a");
   });
 

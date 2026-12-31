@@ -81,7 +81,7 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
         style={{ left: x0 / width * 100 + "%", top: y0 / height * 100 + "%",
           width: (x1 - x0) / width * 100 + "%", height: (y1 - y0) / height * 100 + "%" }}>
         {/* eslint-disable-next-line mergeone/no-raw-primitive -- A frame captures exact sheet coordinates and must never scale or shift on press. */}
-        <button type="button" className="plan-zone-target" data-plan-handle={editable && i === active && !pointing ? "" : undefined} aria-label={`Zone ${i + 1} · ${scaleSummary([zone])}`}
+        <button type="button" className="plan-zone-target" data-plan-handle={editable && i === active && !pointing ? "" : undefined} aria-label={`Zone ${i + 1} - ${scaleSummary([zone])}`}
           title="Flèches pour déplacer, Maj ou Alt et flèches pour redimensionner"
           aria-pressed={i === active} disabled={Boolean(pointing)}
           onPointerDown={e => start(e, i)} onClick={() => select(i)}
@@ -92,7 +92,7 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
             const dy = (Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp")) * height / 500;
             update(i, adjustBounds(zone.bounds, width, height, dx, dy, e.shiftKey ? "se" : e.altKey ? "nw" : undefined));
           }}>
-          <span>{i + 1} · {zone.ratio ? scaleSummary([zone]) : "?"}</span>
+          <span>{i + 1} - {zone.ratio ? scaleSummary([zone]) : "?"}</span>
         </button>
         {editable && !pointing && i === active && corners.map(corner => <span key={corner} data-corner={corner}
           className="plan-zone-handle" data-plan-handle="" onPointerDown={e => start(e, i, corner)} />)}
@@ -109,8 +109,8 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
         style={{ left: clamp((reference.from.x + reference.to.x) / 2 / width * 100, 30, 70) + "%",
           top: clamp((reference.from.y + reference.to.y) / 2 / height * 100, 12, 97) + "%" }}>
         {reference.metres.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} m
-        {" · Écart "}{Math.round(Math.abs(check.measured - reference.metres) * 1000).toLocaleString("fr-FR")} mm
-        {" · "}{check.consistent ? (zone.include ? "Zone incluse" : "Échelle contrôlée") : "Échelle à vérifier"}
+        {" - Écart "}{Math.round(Math.abs(check.measured - reference.metres) * 1000).toLocaleString("fr-FR")} mm
+        {" - "}{check.consistent ? (zone.include ? "Zone incluse" : "Échelle contrôlée") : "Échelle à vérifier"}
       </span>}
   </div>;
 }

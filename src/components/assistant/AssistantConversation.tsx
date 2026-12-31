@@ -53,10 +53,10 @@ type Failure = { code: string; message: string; retryable: boolean; reread?: () 
 /** Codes whose fix is in the profile page: the ChatGPT account, its model or its allowance. */
 const PROFILE_CODES = new Set(["AI_AUTH_REQUIRED", "AI_NOT_CONFIGURED", "AI_QUOTA", "AI_RATE_LIMIT", "AI_REQUEST_REJECTED"]);
 const NEW_CONVERSATION = "Nouvelle conversation";
-const SENT_UNANSWERED = "La question est enregistrée, mais sa réponse n’est pas arrivée.";
-const GONE = "Cette conversation n’existe plus : une nouvelle conversation est ouverte.";
-const STILL_READING = "La conversation de l’affaire se charge : envoyez dans un instant.";
-const CHECKING = "L’assistant vérifie si la question a été enregistrée…";
+const SENT_UNANSWERED = "La question est enregistrée, mais sa réponse n'est pas arrivée.";
+const GONE = "Cette conversation n'existe plus : une nouvelle conversation est ouverte.";
+const STILL_READING = "La conversation de l'affaire se charge : envoyez dans un instant.";
+const CHECKING = "L'assistant vérifie si la question a été enregistrée…";
 const MAYBE_SAVED = "La question a peut-être été enregistrée : elle est remise dans le champ. Relisez la conversation avant de la poser de nouveau.";
 
 function encodeFile(file: File): Promise<{ name: string; base64: string }> {
@@ -65,10 +65,10 @@ function encodeFile(file: File): Promise<{ name: string; base64: string }> {
     reader.onload = () => {
       const result = typeof reader.result === "string" ? reader.result : "";
       const comma = result.indexOf(",");
-      if (comma === -1) reject(new Error("Le fichier n’a pas pu être lu."));
+      if (comma === -1) reject(new Error("Le fichier n'a pas pu être lu."));
       else resolve({ name: assistantFileName(file.name), base64: result.slice(comma + 1) });
     };
-    reader.onerror = () => reject(new Error("Le fichier n’a pas pu être lu."));
+    reader.onerror = () => reject(new Error("Le fichier n'a pas pu être lu."));
     reader.readAsDataURL(file);
   });
 }
@@ -305,16 +305,16 @@ export default function AssistantConversation({ business, context, userId, tenan
     if (controller.current) return;
     if (directWorkbookFilter) {
       if (files.length) {
-        setError("Retirez les pièces jointes pour appliquer ce filtre au classeur d’import.");
+        setError("Retirez les pièces jointes pour appliquer ce filtre au classeur d'import.");
         return;
       }
       if (!workbookSnapshot || !onWorkbookReliabilityZero(workbookSnapshot)) {
-        setError("Ouvrez un classeur prêt à être analysé avant d’appliquer ce filtre.");
+        setError("Ouvrez un classeur prêt à être analysé avant d'appliquer ce filtre.");
         return;
       }
       messagesStore.update(store, (current) => [...current,
         { id: crypto.randomUUID(), role: "user" as const, text: input.trim(), contextKey },
-        { id: crypto.randomUUID(), role: "assistant" as const, text: "L’aperçu « Fiabilité Excel à zéro » est ouvert.", contextKey }]);
+        { id: crypto.randomUUID(), role: "assistant" as const, text: "L'aperçu « Fiabilité Excel à zéro » est ouvert.", contextKey }]);
       setInput("");
       setError(null);
       return;
@@ -343,7 +343,7 @@ export default function AssistantConversation({ business, context, userId, tenan
    */
   async function runTurn(question: string, aiSettings: VoiceStart["aiSettings"],
     { toolSignal, aside = false, retry }: { toolSignal?: AbortSignal; aside?: boolean; retry?: ConversationMessage } = {}): Promise<HomeAssistantAnswer> {
-    if (controller.current) return { erreur: "Une réponse de l’assistant est déjà en cours." };
+    if (controller.current) return { erreur: "Une réponse de l'assistant est déjà en cours." };
     // No written question leaves while the voice runs: its progress would be hidden under the voice bar.
     if (voice.active) return { erreur: "Une session vocale est en cours : arrêtez la voix avant de poser une question écrite." };
     if (toolSignal?.aborted) return { erreur: "La question Web MCP a été interrompue." };
@@ -386,7 +386,7 @@ export default function AssistantConversation({ business, context, userId, tenan
     setError(null);
     setFailure(null);
     setNotice(null);
-    setAnnouncement("L’assistant répond.");
+    setAnnouncement("L'assistant répond.");
     // The page's pricing round: a line it left before this question may be asked about again.
     if (!toolSignal) cards.round?.asked();
     let written = "";
@@ -441,7 +441,7 @@ export default function AssistantConversation({ business, context, userId, tenan
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: { message?: string; code?: string } } | null;
-        const message = body?.error?.message ?? "La question n’a pas pu être envoyée.";
+        const message = body?.error?.message ?? "La question n'a pas pu être envoyée.";
         const code = body?.error?.code ?? "AI_FAILED";
         restoreDraft();
         // The conversation was deleted in another tab, as the server's code says: the question was not saved; a new
@@ -506,7 +506,7 @@ export default function AssistantConversation({ business, context, userId, tenan
           const answerId = part.message?.id ?? crypto.randomUUID();
           const criterion = analysisSnapshot ? part.workbookExclusion : undefined;
           if (analysisSnapshot && criterion && here()) setWorkbookAction({ messageId: answerId, snapshot: analysisSnapshot, criterion });
-          const answer = part.message?.content || written.trim() || (criterion ? "Le critère d’exclusion est prêt." : "");
+          const answer = part.message?.content || written.trim() || (criterion ? "Le critère d'exclusion est prêt." : "");
           const answered = part.message?.activity ?? activity;
           if (part.sources?.length) messagesStore.remember(answerId, { sources: part.sources });
           if (answer || answered.length || part.sources?.length) {
@@ -524,11 +524,11 @@ export default function AssistantConversation({ business, context, userId, tenan
           if (here()) onAnswered?.();
           outcome = refused ? { erreur: refused } : answer.trim()
             ? { reponse: answer.slice(0, MESSAGE_TEXT_MAX), liens: part.sources ?? [] }
-            : { erreur: "L’assistant n’a renvoyé aucune réponse." };
+            : { erreur: "L'assistant n'a renvoyé aucune réponse." };
         }
       });
       if (!finished) throw new Error("Flux interrompu");
-      return outcome ?? { erreur: "L’assistant n’a renvoyé aucune réponse." };
+      return outcome ?? { erreur: "L'assistant n'a renvoyé aucune réponse." };
     } catch {
       cancelText();
       const stopped = signal.aborted;
@@ -563,8 +563,8 @@ export default function AssistantConversation({ business, context, userId, tenan
       if (!accepted) restoreDraft();
       if (stopped) {
         if (here()) setAnnouncement("Réponse interrompue.");
-      } else fail({ code: "AI_FAILED", message: "L’envoi a été interrompu. Réessayez.", retryable: accepted || Boolean(retry) });
-      return { erreur: stopped ? "La réponse a été interrompue." : "L’envoi a été interrompu. Réessayez." };
+      } else fail({ code: "AI_FAILED", message: "L'envoi a été interrompu. Réessayez.", retryable: accepted || Boolean(retry) });
+      return { erreur: stopped ? "La réponse a été interrompue." : "L'envoi a été interrompu. Réessayez." };
     } finally {
       cancelText();
       controller.current = null;
@@ -737,7 +737,7 @@ export default function AssistantConversation({ business, context, userId, tenan
       ? <>Pour la voix, configurez votre clé API OpenAI.<AssistantKeyLink /></>
       : "Choisissez une source et un modèle disponibles dans Réglages IA.";
   const source = !options || !aiChoice?.source ? null : aiChoice.source === "personal_api_key"
-    ? "Clé API · " + formatAiCeiling(aiCeiling("assistantMessage", options.sources.personal_api_key)) + " au plus par message" : AI_REQUEST_SOURCE_LABELS[aiChoice.source];
+    ? "Clé API - " + formatAiCeiling(aiCeiling("assistantMessage", options.sources.personal_api_key)) + " au plus par message" : AI_REQUEST_SOURCE_LABELS[aiChoice.source];
   // A placeholder that fits the screen: the workbook's import excludes lines, a tool screen measures and checks, a phone
   // keeps it short.
   const placeholder = turnContext.kind === "workbook" && workbookSnapshot ? "Ex. Écarte les articles en acier galvanisé…"
@@ -779,7 +779,7 @@ export default function AssistantConversation({ business, context, userId, tenan
           {shownDraft && !voice.active ? <div className="flex min-w-0 flex-col gap-1 px-2" data-testid="assistant-draft">
             {shownDraft.text ? <AnswerText text={shownDraft.text} streaming projectId={saved?.projectId} verified={false}
               className={full ? undefined : "line-clamp-4"} /> : null}
-            {shownDraft.running ? <ReadingLine text={shownDraft.running + "…"} /> : shownDraft.text ? null : <ReadingLine text="L’assistant répond…" />}
+            {shownDraft.running ? <ReadingLine text={shownDraft.running + "…"} /> : shownDraft.text ? null : <ReadingLine text="L'assistant répond…" />}
           </div> : null}
           {pipeTurn?.store === store && interaction?.pipeReading && pipeTurn?.sheet === interaction.pipeReading.sheet && (
             <PipeConversationResult reading={interaction.pipeReading} open={interaction.showWorkflow} />

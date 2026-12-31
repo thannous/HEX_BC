@@ -57,7 +57,7 @@ const LEGEND: Array<[CountMarkShownState, string]> = [
   ["proposed", "proposé, à relire"],
   ["retained", "retenu, compté dans la quantité"],
   ["to_attribute", "à attribuer à un poste"],
-  ["pending", "issu d’une nouvelle lecture"],
+  ["pending", "issu d'une nouvelle lecture"],
 ];
 
 /** The legend of the signs of the plan, always shown above the list: a sign beside its meaning, never the colour alone. */

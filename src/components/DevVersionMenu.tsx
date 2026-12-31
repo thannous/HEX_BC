@@ -30,7 +30,7 @@ export function DevVersionMenu({ version }: Readonly<{ version: DevVersion }>) {
         aria-label={`${local ? "Version locale" : "Version de développement"} ${last.commit}, branche ${version.branch} : voir les nouveautés`}
       >
         <span className={styles.tag}>{local ? "LOCAL" : "DEV"}</span>
-        <span>{`${version.branch} · ${last.commit} · ${devDate(last.committedAt)}`}</span>
+        <span>{`${version.branch} - ${last.commit} - ${devDate(last.committedAt)}`}</span>
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-[min(26rem,calc(100vw-1rem))] gap-2">
         <PopoverTitle className="text-sm font-semibold">Nouveautés</PopoverTitle>
@@ -38,7 +38,7 @@ export function DevVersionMenu({ version }: Readonly<{ version: DevVersion }>) {
           {version.changes.map((change) => (
             <li key={change.commit} className="flex flex-col">
               <span className="text-sm leading-snug">{change.subject}</span>
-              <span className="font-mono text-micro text-muted-foreground">{`${change.commit} · ${devDate(change.committedAt)}`}</span>
+              <span className="font-mono text-micro text-muted-foreground">{`${change.commit} - ${devDate(change.committedAt)}`}</span>
             </li>
           ))}
         </ol>

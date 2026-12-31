@@ -405,8 +405,8 @@ export async function setLineCoreValues(
 ) {
   await screen.getByLabel(`Quantité pour ${title}`, { exact: true }).fill(values.quantity);
   await screen.getByLabel(`Quantité pour ${title}`, { exact: true }).press("Tab");
-  await screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true }).fill(values.unitPriceHt);
-  await screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true }).press("Tab");
+  await screen.getByLabel(`Prix d'achat unitaire HT pour ${title}`, { exact: true }).fill(values.unitPriceHt);
+  await screen.getByLabel(`Prix d'achat unitaire HT pour ${title}`, { exact: true }).press("Tab");
 }
 
 export async function showEstimateColumn(screen: Screen, label: string) {
@@ -435,7 +435,7 @@ export async function saveLineEditsWithShortcut(
   const syncStatus = screen.getByTestId("estimate-page-toolbar-autosave-status");
   await expect(syncStatus).toHaveText(/^(En attente|Synchronisation…)$/, { timeout: 30_000 });
   const statusBefore = await syncStatus.textContent();
-  await screen.getByLabel(`Prix d’achat unitaire HT pour ${lineTitle}`, { exact: true }).press("ControlOrMeta+s");
+  await screen.getByLabel(`Prix d'achat unitaire HT pour ${lineTitle}`, { exact: true }).press("ControlOrMeta+s");
   if (army) await recordEvidence(army, `save-shortcut-${versionId}`, {
     versionId, trigger: "ControlOrMeta+s", lineTitle, statusBefore,
   });

@@ -114,7 +114,7 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
         <DiscriminantChips id={chipsId} label={line.label} qualifiers={line.qualifiers} />
         {/* On the line itself, so that it is read folded too: a prepared line is checked before it is saved. */}
         {prepared && <p className="mb-1 flex items-center gap-2 text-xs font-medium whitespace-normal text-foreground">
-          <StateSign kind="proposed" />Préparé par l’assistant · à vérifier
+          <StateSign kind="proposed" />Préparé par l&apos;assistant - à vérifier
         </p>}
       </td>
       <td>
@@ -246,7 +246,7 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
             <thead>
               <tr>
                 <th scope="col" data-sticky="start">Poste</th>
-                <th scope="col" title="Code du kit ou de l’article dans la bible de chiffrage">Référence</th>
+                <th scope="col" title="Code du kit ou de l'article dans la bible de chiffrage">Référence</th>
                 <th scope="col">Unité</th>
                 <th scope="col">Base de mesure</th>
                 <th scope="col">Synonymes</th>

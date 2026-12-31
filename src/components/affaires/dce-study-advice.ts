@@ -44,12 +44,12 @@ function advise(row: PresentedRow, decision: Decision, group: string | undefined
         : study.reason === "pdf"
           ? "Texte du PDF inaccessible"
           : "Classeur protégé, illisible ou hors limites";
-    return suggest("consult", message, "Consulter l’original.", []);
+    return suggest("consult", message, "Consulter l'original.", []);
   }
   if (study?.kind === "excel") {
     const tabs = row.selectedSheets;
     const tables = tabs.length ? study.tables.filter(t => tabs.some(tab => tab.sheet === t.sheet)) : study.tables;
-    const label = tabs.length ? row.reason : tables.length ? tableKind(tables[0]) + " · " + tables[0].name : workbookCoverage(study);
+    const label = tabs.length ? row.reason : tables.length ? tableKind(tables[0]) + " - " + tables[0].name : workbookCoverage(study);
     return suggest(
       tables.some((t) => t.ambiguous) ? "review" : tables.length ? "cross_check" : "consult",
       label,
@@ -60,8 +60,8 @@ function advise(row: PresentedRow, decision: Decision, group: string | undefined
           : tabs.length ? "Vérifier les postes et les options du cadre de prix." : "Aucun tableau reconnu dans les valeurs lues.",
       [
         workbookCoverage(study),
-        ...study.lots.map((l) => "Lot " + l.number + " · " + l.source),
-        ...study.tables.map((t) => tableKind(t) + " · " + tablePosition(t)),
+        ...study.lots.map((l) => "Lot " + l.number + " - " + l.source),
+        ...study.tables.map((t) => tableKind(t) + " - " + tablePosition(t)),
       ],
     );
   }
@@ -78,16 +78,16 @@ function advise(row: PresentedRow, decision: Decision, group: string | undefined
     study.total !== pages.length ||
     !pages.length ||
     pages.some((p) => p.truncated || p.empty);
-  if (title) sources.unshift("Nom du fichier · " + drawingLabels[title]);
+  if (title) sources.unshift("Nom du fichier - " + drawingLabels[title]);
   if (study?.kind === "pdf" && incomplete)
-    sources.push("Lecture partielle · " + pages.length + " / " + (study.total ?? "?") + " pages");
+    sources.push("Lecture partielle - " + pages.length + " / " + (study.total ?? "?") + " pages");
   const label =
     (kind ? drawingLabels[kind] : (group ?? "Plan")) +
     (scales.size > 1
-      ? " · plusieurs échelles"
+      ? " - plusieurs échelles"
       : scales.size
-        ? " · 1/" + [...scales][0]
-        : " · échelle non relevée");
+        ? " - 1/" + [...scales][0]
+        : " - échelle non relevée");
   if (group === "Repères du projet") return suggest("consult", label, "Situer le projet.", sources);
   if (
     kind === "synoptique" ||
@@ -113,7 +113,7 @@ function advise(row: PresentedRow, decision: Decision, group: string | undefined
       "Aucune mesure proposée sans plan retenu et échelle identifiable.",
       sources,
     );
-  return suggest("measure", label, "Contrôler l’échelle et les zones dans Métrés avant de mesurer.", sources);
+  return suggest("measure", label, "Contrôler l'échelle et les zones dans Métrés avant de mesurer.", sources);
 }
 
 function coverage(row: PresentedRow) {

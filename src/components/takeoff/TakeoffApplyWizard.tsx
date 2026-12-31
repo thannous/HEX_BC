@@ -315,12 +315,12 @@ function TakeoffApplyScreen({
         : `Envoyer ${plural(sentCount, "ligne", "lignes")} dans ${version}`;
   // The one line beside the confirmation: the first reason it is disabled, kept beside a refusal (the frame lets only the
   // reassurance give way to one).
-  const note: ReactNode = isSubmitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
+  const note: ReactNode = isSubmitting ? "Envoi en cours : rien d'autre n'est possible avant sa réponse."
     : nothingRetained ? <TaskReason kind="blocking">Aucune ligne retenue à envoyer : réintégrez au moins une ligne dans la revue.</TaskReason>
       // A failed reading and one awaited are said in the body, with their way out.
       : !previewData ? null
         : mergeWouldOverwrite ? <TaskReason kind="blocking">La fusion écraserait des lignes de cette section : choisissez-en une autre.</TaskReason>
-          : !pagesReady ? <TaskReason kind="proposed">Décidez des pages déjà au devis avant l’envoi.</TaskReason>
+          : !pagesReady ? <TaskReason kind="proposed">Décidez des pages déjà au devis avant l&apos;envoi.</TaskReason>
             : guardBlocking ? <TaskReason kind="blocking">Des lignes sont bloquées par les contrôles.</TaskReason>
               : null;
   const noteId = `takeoff-apply-note-${jobId}`;
@@ -332,11 +332,11 @@ function TakeoffApplyScreen({
       closeOnOutsidePress={!isSubmitting}
     >
       <TaskDialogContent showCloseButton={!isSubmitting} title="Envoyer au devis" name={TAKEOFF_SEND_NAME}
-        meta={sourceFileName ? <OneLine>{sourceFileName}</OneLine> : `Métré · ${plural(includedCount, "ligne retenue", "lignes retenues")}`}
-        bodyLabel="Contenu de l’envoi" bodyProps={{ "data-testid": "takeoff-apply-wizard-body" }}
+        meta={sourceFileName ? <OneLine>{sourceFileName}</OneLine> : `Métré - ${plural(includedCount, "ligne retenue", "lignes retenues")}`}
+        bodyLabel="Contenu de l'envoi" bodyProps={{ "data-testid": "takeoff-apply-wizard-body" }}
         footerNote={note} footerNoteId={noteId}
         // A lost answer may have written: its own message says so, and the reassurance gives way to it.
-        footerReassurance="Rien n’est écrit dans le devis avant votre confirmation."
+        footerReassurance="Rien n'est écrit dans le devis avant votre confirmation."
         footerAlert={submitError ? (
           <p role="alert" className="m-0 flex items-start gap-2 text-sm text-danger">
             <StateSign kind="blocking" className="mt-1" /><span>{submitError}</span>

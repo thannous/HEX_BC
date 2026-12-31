@@ -173,10 +173,10 @@ function VersionAmountsTable({ reference, compared }: Readonly<{ reference: Comp
   const sameCurrency = reference.currency === compared.currency;
   const rows = AMOUNT_ROWS.filter(({ key }) => before[key] !== null || after[key] !== null);
   const amount = (cents: number | null, currency: SupportedEstimateCurrency) =>
-    cents === null ? "—" : formatCurrency(cents, currency);
+    cents === null ? "-" : formatCurrency(cents, currency);
   const head = (role: string, { version, label, currency }: ComparedVersion) => (
     <th scope="col" data-figure>
-      {role}{sameCurrency ? "" : ` · ${currency}`}{" "}
+      {role}{sameCurrency ? "" : ` - ${currency}`}{" "}
       <Link className="font-medium text-primary underline-offset-2 hover:underline" href={`/dashboard/estimates/${version.id}`}>
         {label}
       </Link>
@@ -205,7 +205,7 @@ function VersionAmountsTable({ reference, compared }: Readonly<{ reference: Comp
                   <td data-figure>{amount(to, compared.currency)}</td>
                   {sameCurrency ? (
                     <td data-figure className="font-semibold">
-                      {from === null || to === null ? "—" : `${to > from ? "+" : ""}${formatCurrency(to - from, compared.currency)}`}
+                      {from === null || to === null ? "-" : `${to > from ? "+" : ""}${formatCurrency(to - from, compared.currency)}`}
                     </td>
                   ) : null}
                 </tr>
@@ -491,7 +491,7 @@ export default async function EstimateDiffPage({
               {hasCompareOptions ? null : <option value="">Aucune autre version disponible</option>}
               {compareOptions.map((version) => (
                 <option key={version.id} value={version.id}>
-                  {formatVersionLabel(version)} · {estimateStatusLabel(version.status)} · {formatDay(version.updated_at)}
+                  {formatVersionLabel(version)} - {estimateStatusLabel(version.status)} - {formatDay(version.updated_at)}
                 </option>
               ))}
             </NativeSelect>
@@ -503,7 +503,7 @@ export default async function EstimateDiffPage({
 
           {compareTotalCount > COMPARE_OPTIONS_PAGE_SIZE ? (
             <nav aria-label="Pages des versions à comparer" className="flex flex-wrap items-center gap-2">
-              <span className="typo-meta">Versions {compareVisibleStart}–{compareVisibleEnd} sur {compareTotalCount}</span>
+              <span className="typo-meta">Versions {compareVisibleStart}-{compareVisibleEnd} sur {compareTotalCount}</span>
               {comparePage > 1 ? (
                 <Link className={pagerClass} href={pageHref({ comparePage: comparePage - 1 })}>Précédent</Link>
               ) : (
@@ -532,7 +532,7 @@ export default async function EstimateDiffPage({
           title={compareSearch ? "Aucune version trouvée" : "Aucune autre version à comparer"}
           description={
             compareSearch
-              ? `Aucune autre version de l’affaire ne correspond à « ${compareSearch} ».`
+              ? `Aucune autre version de l'affaire ne correspond à « ${compareSearch} ».`
               : "Créez une version ou une variante pour comparer."
           }
           action={

@@ -102,7 +102,7 @@ export function EstimateEditorTableLineContextMenu({
         onClick={() => onAssociateArticle(itemId)}
         disabled={isReadOnly}
       >
-        Associer ou remplacer l’article
+        Associer ou remplacer l&apos;article
       </button>
       <button
         type="button"

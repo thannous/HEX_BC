@@ -1,3 +1,4 @@
+import { inScope, policyOf } from "@/lib/auth/role-policy";
 import { BRIEF_RETRY_COLUMNS, localBriefRetry } from "./intake-brief-retry";
 import { INTAKE_AI_BUDGET_STOP, INTAKE_AI_LEGACY_BUDGET_STOP, INTAKE_AI_COST_ABOVE_HOLD } from "@/lib/affaires/intake-ai-settings";
 import { readLaunchConnection } from "@/lib/affaires/intake-payer-server";
@@ -66,6 +67,7 @@ export type AffaireIntakeWorkspace = {
   launchConnectionUnavailable?: boolean;
   launchBudgetNotice?: string;
   canManageDocuments?: boolean;
+  pricingEditorId?: string;
   documents: Array<{
     documentId: string;
     fileName: string;
@@ -73,9 +75,13 @@ export type AffaireIntakeWorkspace = {
     mimeType?: string | null;
     isBeingDeleted?: boolean;
     analysisLaunched?: boolean;
+    clientRequest?: boolean;
+    readingPending?: boolean;
+    transcriptionStatus?: "completed" | "partial" | "failed";
     historicalRetryAvailable?: boolean;
     driveSource?: DriveProvenance;
     sizeBytes?: number;
+    contentSha256?: string;
     detectedCategory: AffaireIntakeDocumentKind;
     classificationStatus?: AffaireIntakeClassificationStatus;
     classificationSource?: AffaireIntakeClassificationSource | null;
@@ -149,6 +155,8 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     };
   }
 
+  const requestPromise = startConcurrentRead(Promise.resolve(createServiceRoleClient()
+    .rpc("read_intake_request_document", { p_project_id: project.id })));
   const canManageDocuments = canAccessAffaire(context, project.user_id, "write");
   const analysisAvailabilityPromise = canManageDocuments
     ? startConcurrentRead(getIntakeAnalysisAvailability(context))
@@ -160,7 +168,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
   }>(
     readAllRows(() => context.supabase
       .from("affaire_intake_documents")
-      .select(DOCUMENT_SELECT, { count: "exact" })
+      .select(`${DOCUMENT_SELECT},affaire_intake_document_transcriptions(status,source_sha256)`, { count: "exact" })
       .eq("project_id", project.id)
       .is("deleted_at", null)
       .order("created_at", { ascending: true })
@@ -174,6 +182,17 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     );
   }
 
+  const { data: requestId, error: requestError } = await requestPromise;
+  if (requestError) throw internalError("Impossible de lire le rôle des pièces.", requestError);
+  const transcriptions = new Map<string, { status: "partial" | "completed" | "failed"; hash: string }>();
+  for (const row of docsData ?? []) {
+    if (!isRecord(row) || typeof row.id !== "string" || !Array.isArray(row.affaire_intake_document_transcriptions)) continue;
+    const scan = row.affaire_intake_document_transcriptions[0];
+    if (isRecord(scan) && typeof scan.source_sha256 === "string" &&
+      (scan.status === "completed" || scan.status === "partial" || scan.status === "failed")) {
+      transcriptions.set(row.id, { status: scan.status, hash: scan.source_sha256 });
+    }
+  }
   const documents = (docsData ?? [])
     .map(normalizeDocumentRow)
     .filter((row): row is AffaireIntakeDocumentRow => row !== null);
@@ -212,31 +231,40 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     console.warn("Could not read the takeoff impact of an intake revision", { projectId: project.id, error });
     return null;
   });
-  const workspaceDocuments = documents.map((document) => ({
-    documentId: document.id,
-    fileName: document.file_name,
-    uploadStatus: document.upload_status,
-    mimeType: document.mime_type,
-    isBeingDeleted: Boolean(document.deletion_token),
-    ...(document.analysis_launch_id ? { analysisLaunched: true } : {}),
-    ...(retryableIds.has(document.id) ? { historicalRetryAvailable: true } : {}),
-    driveSource: document.drive_file_id ? driveProvenance({ ...document, drive_file_id: document.drive_file_id }) : undefined,
-    sizeBytes: document.size_bytes,
-    detectedCategory: document.document_kind,
-    classificationStatus: document.classification_status,
-    classificationSource: document.classification_source,
-    manuallyOverriddenAt: document.manually_overridden_at,
-    classificationUpdatedAt: document.updated_at,
-    documentPriority: document.document_priority,
-    confidence: document.confidence ?? 0,
-    extractedMetadata: document.extracted_metadata,
-    planRevisionNotice: revisionHistory.notices.get(document.id),
-    planRevisionImpacts: impacts?.get(document.id),
-    issues: [
-      ...document.issues,
-      ...(document.rejection_reason ? [document.rejection_reason] : []),
-    ],
-  }));
+  const pendingIds = new Set((await pendingUploadsPromise).ids);
+  const workspaceDocuments = documents.map((document) => {
+    const scan = transcriptions.get(document.id);
+    const hash = document.extracted_metadata.contentReading?.sourceSha256 ?? document.content_sha256;
+    return {
+      ...(document.id === requestId && !document.deletion_token && { clientRequest: true }),
+      ...(scan && (hash ? scan.hash === hash : !document.drive_file_id) && { transcriptionStatus: scan.status }),
+      ...(document.analysis_launch_id && !document.analysis_completed_at && pendingIds.has(document.analysis_launch_id) && { readingPending: true }),
+      documentId: document.id,
+      fileName: document.file_name,
+      uploadStatus: document.upload_status,
+      mimeType: document.mime_type,
+      isBeingDeleted: Boolean(document.deletion_token),
+      ...(document.analysis_launch_id ? { analysisLaunched: true } : {}),
+      ...(retryableIds.has(document.id) ? { historicalRetryAvailable: true } : {}),
+      driveSource: document.drive_file_id ? driveProvenance({ ...document, drive_file_id: document.drive_file_id }) : undefined,
+      sizeBytes: document.size_bytes,
+      ...(document.storage_path && document.content_sha256 && { contentSha256: document.content_sha256 }),
+      detectedCategory: document.document_kind,
+      classificationStatus: document.classification_status,
+      classificationSource: document.classification_source,
+      manuallyOverriddenAt: document.manually_overridden_at,
+      classificationUpdatedAt: document.updated_at,
+      documentPriority: document.document_priority,
+      confidence: document.confidence ?? 0,
+      extractedMetadata: document.extracted_metadata,
+      planRevisionNotice: revisionHistory.notices.get(document.id),
+      planRevisionImpacts: impacts?.get(document.id),
+      issues: [
+        ...document.issues,
+        ...(document.rejection_reason ? [document.rejection_reason] : []),
+      ],
+    };
+  });
   const [missingPieces, analysisAvailability, pendingUploads, publicationDebt] = await Promise.all([
     missingPiecesPromise,
     analysisAvailabilityPromise,
@@ -271,6 +299,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
         (doc.analysis_completed_at || doc.classification_source === "manual" || doc.manually_overridden_at)))),
     analysisAvailability,
     canManageDocuments,
+    ...(context.tenantRole && inScope(policyOf(context)[context.tenantRole].edit, project.user_id === context.userId) && { pricingEditorId: context.userId }),
     documents: workspaceDocuments,
     missingPieces,
     readiness: buildStoredDocumentsReadiness(documents, missingPieces),

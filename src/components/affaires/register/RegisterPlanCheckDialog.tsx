@@ -1,5 +1,6 @@
 "use client";
 
+import { clientText } from "@/lib/text/client-text";
 import { useEffect, useState, useTransition } from "react";
 import { applyRegisterPlanDecisionAction, readRegisterPlansAction } from "@/app/dashboard/affaires/_actions/register-plans";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ export default function RegisterPlanCheckDialog({ projectId, entry, pdfs, title,
   const [check, setCheck] = useState<RegisterPlanCheck>();
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
-  const recordedIndex = initial.match(/^Indice retenu · (.{1,40}?)(?: — |$)/u);
+  const recordedIndex = initial.match(/^Indice retenu (?:· |: )(.{1,40}?)(?: — |\n|$)/u);
   const [text, setText] = useState(recordedIndex ? initial.slice(recordedIndex[0].length) : initial);
   const [index, setIndex] = useState(recordedIndex?.[1] ?? "");
   const [visible, setVisible] = useState(() => pdfs.slice(0, 2).map(pdf => pdf.documentId));
@@ -41,7 +42,7 @@ export default function RegisterPlanCheckDialog({ projectId, entry, pdfs, title,
   const tool = registerAnswerTool(entry.text);
   const revision = tool === "revision";
   const current = revision ? (check?.plans.length === 1 ? check.plans[0].revision : null) : check?.answer;
-  const answer = [revision && index.trim() ? "Indice retenu · " + index.trim() : "", text.trim()].filter(Boolean).join(" — ");
+  const answer = [revision && index.trim() ? "Indice retenu : " + index.trim() : "", text.trim()].filter(Boolean).join("\n");
   const usable = !!answer && answer.length <= 320 && !pending;
   const canApply = check && !check.reason && !check.locked && check.revision && (!revision || index.trim());
   const choices = check?.plans.filter(plan => plan.measure) ?? [];
@@ -82,7 +83,7 @@ export default function RegisterPlanCheckDialog({ projectId, entry, pdfs, title,
       </div>
       <div className="grid shrink-0 gap-2 text-sm">
         {current && <div className="flex flex-wrap items-center gap-2">
-          <span className="wrap-anywhere">{revision ? "Indice du métré" : "Réponse du métré"} · {current}</span>
+          <span className="wrap-anywhere">{revision ? "Indice du métré" : "Réponse du métré"} - {current}</span>
           <Button size="sm" variant="outline" disabled={pending} onClick={() => revision ? setIndex(current) : setText(current)}>
             Reprendre cette valeur
           </Button>
@@ -106,12 +107,12 @@ export default function RegisterPlanCheckDialog({ projectId, entry, pdfs, title,
           </label>
           <Button size="sm" variant="outline" disabled={!usable} onClick={() => onChoose(answer, check?.revision && !check.reason && current && (revision ? current === index.trim() : current === answer) ? check.revision : null)}>Reporter dans la réponse</Button>
           {takeoff && <Button size="sm" disabled={!usable || !canApply} onClick={apply}>
-            {pending ? "Enregistrement…" : revision ? "Appliquer l’indice au métré" : "Transmettre au métré"}
+            {pending ? "Enregistrement…" : revision ? "Appliquer l'indice au métré" : "Transmettre au métré"}
           </Button>}
         </div>
-        {takeoff && <p className="text-xs text-muted-foreground">{check?.reason ??
+        {takeoff && <p className="text-xs text-muted-foreground">{check?.reason ? clientText(check.reason) :
           (!check ? (error ? "Métré indisponible." : "Lecture du métré…") : check.locked ? "Métré déjà confirmé. Sa préparation reste inchangée." : revision
-            ? "Seul l’indice du plan sera modifié."
+            ? "Seul l'indice du plan sera modifié."
             : "La consigne sera enregistrée dans les points du métré. Les zones et les quantités restent inchangées.")}</p>}
         {answer.length > 320 && <p role="alert">Limitez la réponse à 320 caractères, indice compris.</p>}
         {error && <p className="text-danger" role="alert">{error}</p>}

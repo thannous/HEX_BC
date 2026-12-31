@@ -65,13 +65,13 @@ it("filtre la charge et adapte le rythme sans modifier les prix", () => {
   fireEvent.click(screen.getByRole("button", { name: /^Pose/ }));
   expect(effort).toHaveTextContent("30");
   expect(duration).toHaveTextContent("≈ 6");
-  fireEvent.click(screen.getByLabelText("Augmenter l’effectif"));
+  fireEvent.click(screen.getByLabelText("Augmenter l'effectif"));
   fireEvent.change(screen.getByLabelText("Jours par semaine"), { target: { value: "4" } });
   fireEvent.change(screen.getByLabelText("Heures par jour"), { target: { value: "7,5" } });
   expect(screen.getByText("16,8 j/mois")).toBeVisible();
   expect(duration).toHaveTextContent("≈ 4");
   fireEvent.change(screen.getByLabelText("Heures par jour"), { target: { value: "0" } });
-  expect(duration).toHaveTextContent("—");
+  expect(duration).toHaveTextContent("-");
   expect(screen.getByRole("alert")).toBeVisible();
   expect(screen.getByText("20 000,00 € HT")).toBeVisible();
 });
@@ -94,7 +94,7 @@ it.each([[5, false], [6, true]])("nomme le lot de chaque ligne seulement dans le
     missingRate: false, grossLines: false, lots: count, hours: 1, labor: 1, supplies: 1000 * count, lines }} />);
   await userEvent.setup().click(screen.getByRole("tab", { name: "Achats par lot" }));
   fireEvent.click(screen.getByRole("button", { name: grouped ? /Autres \(2\)/ : /Lot 4/ }));
-  expect(screen.getByText(grouped ? "Ligne 4 · Lot 4" : "Ligne 4")).toBeVisible();
+  expect(screen.getByText(grouped ? "Ligne 4 - Lot 4" : "Ligne 4")).toBeVisible();
 });
 
 it("ne laisse pas croire que le devis est prêt si les contrôles manquent", () => {
@@ -109,7 +109,7 @@ it("ne laisse pas croire que le devis est prêt si les contrôles manquent", () 
 it("signale un taux interdit même sans autre blocage et donne accès à la ligne", () => {
   show({ checks: { blocking: [], warnings: [] }, taxIssues: [{ id: "a", title: "Essais", rateBp: 0 }] });
   expect(screen.getByText("Envoi bloqué")).toBeVisible();
-  expect(screen.getByRole("link", { name: /Essais · 0 %/ })).toHaveAttribute("href", "/dashboard/estimates/v/edit?focusItemId=a");
+  expect(screen.getByRole("link", { name: /Essais - 0 %/ })).toHaveAttribute("href", "/dashboard/estimates/v/edit?focusItemId=a");
   expect(screen.queryByText("Aucun blocage détecté")).toBeNull();
 });
 
@@ -120,16 +120,16 @@ it("compte les points bloquants, pas les lignes, et ne donne ni déboursé ni ma
   ] } });
   expect(screen.getByText("2 points bloquants")).toBeVisible();
   const amount = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling;
-  expect(amount("Déboursé total")).toHaveTextContent("—");
-  expect(amount("Marge brute")).toHaveTextContent("—");
-  expect(screen.getByText("3 prix d’achat manquants")).toBeVisible();
-  expect(amount("Main-d’œuvre")).toHaveTextContent("13 600,00 €");
+  expect(amount("Déboursé total")).toHaveTextContent("-");
+  expect(amount("Marge brute")).toHaveTextContent("-");
+  expect(screen.getByText("3 prix d'achat manquants")).toBeVisible();
+  expect(amount("Main-d'œuvre")).toHaveTextContent("13 600,00 €");
 });
 
 it("dit qu’aucune heure n’est renseignée au lieu d’une charge nulle, et ouvre la répartition sur les achats", () => {
   show({ summary: { roles: [], net: 100000, lineTotal: 100000, missingRate: false, grossLines: false, lots: 1, hours: 0, labor: 0,
     supplies: 100000, lines: [{ id: "a", title: "Ouvrage", lot: "Lot test", lotId: "lot", type: "Tube", supplies: 100000, net: 100000, hours: 0 }] } });
-  expect(screen.getByText("Aucune heure de main-d’œuvre renseignée.")).toBeVisible();
+  expect(screen.getByText("Aucune heure de main-d'œuvre renseignée.")).toBeVisible();
   expect(screen.queryByLabelText("Durée estimée")).toBeNull();
   expect(screen.getByRole("tab", { name: "Achats par lot", selected: true })).toBeVisible();
   expect(screen.getByText("Lot test")).toBeVisible();

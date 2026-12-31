@@ -275,7 +275,7 @@ async function currentCopyOf(context: AuthenticatedTakeoffContext, projectId: st
 async function replacedConflict(context: AuthenticatedTakeoffContext, projectId: string, source: SourceRow): Promise<never> {
   const replacement = await currentCopyOf(context, projectId, source);
   conflict("TAKEOFF_PLAN_LOCATION_SOURCE_STALE", replacement
-    ? "Ce plan a été remplacé dans le dossier : sa version actuelle est affichée, avec ce qui s’y applique."
+    ? "Ce plan a été remplacé dans le dossier : sa version actuelle est affichée, avec ce qui s'y applique."
     : "Ce plan a été remplacé dans le dossier. Rechargez la page des plans avant de corriger sa localisation.",
   { replacement });
 }

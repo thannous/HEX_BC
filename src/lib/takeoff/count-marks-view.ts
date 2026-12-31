@@ -1,3 +1,4 @@
+import { restoresView, viewNoteLabel } from "@/lib/takeoff/count-view-link";
 import {
   TAKEOFF_COUNT_MARK_ORIGIN_LABELS,
   TAKEOFF_COUNT_MARK_REASON_LABELS,
@@ -85,6 +86,8 @@ export type CountMarkDraftEntry = {
    * shows it from it, operable like the others, until the session is saved.
    */
   mark?: TakeoffCountMark;
+  /** A restore was requested for this specific evidence. A conflicting save may have replaced it. */
+  proofRevision?: number;
 };
 
 export type CountMarkDraft = {
@@ -167,13 +170,14 @@ export function draftDecide(draft: CountMarkDraft, input: { id: string; op: "res
   const to: CountMarkShownState = input.word?.object === "same" ? "withdrawn" : input.op === "retain" ? "retained" : input.restoredTo;
   return withEntries(draft, [...draft.entries, { id: input.id, page: input.page, markId: input.markId, from: input.state, to,
     gesture, others: {}, ...(input.mark ? { mark: input.mark } : {}),
+    ...(input.op === "restore" && restoresView(input.mark) ? { proofRevision: draft.revision } : {}),
     ...(input.symbolCandidate && { symbolCandidate: true }) }], intentKey);
 }
 
 /** A mark given to another item of the same reading, whose answer then retains it: a mark the database knows only. */
 export function draftReattribute(draft: CountMarkDraft, input: { id: string; markId: string; page: number;
   state: CountMarkShownState; toAnswerId: string; toRevision: number; distinct: boolean }, intentKey: string): CountMarkDraft {
-  if (isDraftMarkId(input.markId)) throw new Error("Un repère non enregistré ne s’affecte pas à un autre poste : enregistrez-le d’abord.");
+  if (isDraftMarkId(input.markId)) throw new Error("Un repère non enregistré ne s'affecte pas à un autre poste : enregistrez-le d'abord.");
   const gesture: TakeoffCountMarkGesture = { op: "reattribute", answer_id: draft.answerId, mark_id: input.markId,
     to_answer_id: input.toAnswerId, ...(input.distinct ? { object: "distinct" as const } : {}) };
   return withEntries(draft, [...draft.entries, { id: input.id, page: input.page, markId: input.markId, from: input.state,
@@ -480,7 +484,7 @@ export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "cr
   const byExample = symbolSearchProposal({ proposals: sources });
   const origin = mark.origin === "manual"
     ? (mark.createdBy && mark.createdBy === viewerId ? "Ajouté par vous" : `${TAKEOFF_COUNT_MARK_ORIGIN_LABELS.manual}${mark.createdBy ? ` par ${who(mark.createdBy, names, viewerId)}` : ""}`)
-    : byExample ? "Proposé par recherche d’un exemple" : sources.some(({ method }) => method === SHEET_OBJECT_METHOD) ? SHEET_OBJECT_ORIGIN
+    : byExample ? "Proposé par recherche d'un exemple" : sources.some(({ method }) => method === SHEET_OBJECT_METHOD) ? SHEET_OBJECT_ORIGIN
       : TAKEOFF_COUNT_MARK_ORIGIN_LABELS.machine;
   const parts = [origin];
   if (sources.length) {
@@ -509,17 +513,17 @@ export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "cr
       const tile = source.sourceRef?.match(/^tile:(\d+)$/)?.[1];
       const method = source.method === "vector" ? `Lecture du dessin (${draw})` : source.method === "tile" && tile
         ? `Lecture par tuile n° ${tile}` : "Lecture de symboles";
-      parts.push(`${method} v${source.methodVersion} · ${source.qualified ? "qualifié" : "non qualifié"}`
-        + (source.diameterMm === null ? "" : ` · DN ${source.diameterMm}`));
+      parts.push(`${method} v${source.methodVersion} - ${source.qualified ? "qualifié" : "non qualifié"}`
+        + (source.diameterMm === null ? "" : ` - DN ${source.diameterMm}`));
     }
   }
   if (mark.movedBy) parts.push(`Corrigé par ${who(mark.movedBy, names, viewerId)}`);
-  return parts.join(" · ");
+  return parts.join(" - ");
 }
 
 export const COUNT_MARK_SHOWN_STATE_LABELS: Record<CountMarkShownState, string> = {
   ...TAKEOFF_COUNT_MARK_STATE_LABELS,
-  withdrawn: "Même objet qu’un repère retenu",
+  withdrawn: "Même objet qu'un repère retenu",
 };
 
 /** The place of a point on the page, for a list or an announcement: « à 41,2 % × 23,3 % de la page ». */
@@ -542,8 +546,8 @@ const pointOf = (value: Record<string, unknown> | null): CountMarkPoint | null =
 export function countMarkEventLabel(event: Pick<CountMarkHistoryEvent, "gesture" | "before" | "after" | "reasonCode" | "reasonText">) {
   const distinct = event.after?.object === "distinct" ? " (objet distinct)" : "";
   switch (event.gesture) {
-    case "proposed": return event.after?.symbol_example === true ? "Proposé par recherche d’un exemple"
-      : event.after?.object_reading ? SHEET_OBJECT_ORIGIN : "Proposé par l’analyse";
+    case "proposed": return event.after?.symbol_example === true ? "Proposé par recherche d'un exemple"
+      : event.after?.object_reading ? SHEET_OBJECT_ORIGIN : "Proposé par l'analyse";
     case "add": {
       const at = pointOf(event.after);
       return `Ajouté${at ? ` à ${countMarkPlace(at)}` : ""}${distinct}`;
@@ -555,7 +559,7 @@ export function countMarkEventLabel(event: Pick<CountMarkHistoryEvent, "gesture"
     }
     case "remove": {
       const reason = reasonLabel(event.reasonCode);
-      return `Retiré${reason ? ` : ${reason.toLowerCase()}` : ""}${event.reasonText ? ` — ${event.reasonText}` : ""}`;
+      return `Retiré${reason ? ` : ${reason.toLowerCase()}` : ""}${event.reasonText ? ` - ${viewNoteLabel(event.reasonText)}` : ""}`;
     }
     case "restore": {
       const to = stateLabel(event.after?.state);
@@ -566,18 +570,18 @@ export function countMarkEventLabel(event: Pick<CountMarkHistoryEvent, "gesture"
       return `Retenu${from ? ` (était : ${from.toLowerCase()})` : ""}${distinct}`;
     }
     case "reattribute_out": return "Affecté à un autre poste";
-    case "reattribute_in": return `Reçu d’un autre poste${distinct}`;
+    case "reattribute_in": return `Reçu d'un autre poste${distinct}`;
     case "verify": {
       const retained = Number(event.after?.retained);
       return `Page vérifiée${Number.isFinite(retained) ? ` : ${plural(retained, "repère retenu", "repères retenus")}` : ""}`;
     }
-    case "same_object": return "Même objet qu’un repère retenu";
+    case "same_object": return "Même objet qu'un repère retenu";
   }
 }
 
 /** Who made an event: the analysis, « vous » or the member's name. */
 export function countMarkEventActor(event: Pick<CountMarkHistoryEvent, "actorKind" | "actorId">, names: Names, viewerId: string | null) {
-  if (event.actorKind === "worker") return "L’analyse";
+  if (event.actorKind === "worker") return "L'analyse";
   const name = who(event.actorId, names, viewerId);
   return name === "vous" ? "Vous" : name ?? "Un membre";
 }
@@ -623,8 +627,8 @@ export function countMarksListKey(input: KeyInput, inField: boolean): CountMarks
   }
 }
 
-export const COUNT_MARKS_LIST_KEYS_HELP = "↑ ↓ repère · Début Fin · R retenir · Suppr retirer · T rétablir · D déplacer · A affecter à un autre poste · N ajouter · P page vérifiée";
-export const COUNT_MARKS_PLAN_KEYS_HELP = "Pointage : flèches 1 point · Maj + flèche 10 points · Entrée poser · Échap quitter";
+export const COUNT_MARKS_LIST_KEYS_HELP = "↑ ↓ repère - Début Fin - R retenir - Suppr retirer - T rétablir - D déplacer - A affecter à un autre poste - N ajouter - P page vérifiée";
+export const COUNT_MARKS_PLAN_KEYS_HELP = "Pointage : flèches 1 point - Maj + flèche 10 points - Entrée poser - Échap quitter";
 
 /** A pointer moved by the keyboard: one point of the page per arrow, ten with Shift, within the page. */
 export function nudgeCountPoint(point: CountMarkPoint, input: Pick<KeyInput, "key" | "shiftKey">, size: CountMarkPageSize) {

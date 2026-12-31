@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function AffaireHubSkeleton() {
   return (
     <div role="status" aria-live="polite" aria-busy="true">
-      <span className="sr-only">Chargement de l’affaire…</span>
+      <span className="sr-only">Chargement de l&apos;affaire…</span>
       <div aria-hidden="true">
         <div className="mb-4 flex items-center gap-2">
           <Skeleton className="h-3.5 w-15" />

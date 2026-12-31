@@ -291,7 +291,7 @@ export function MaterialRequestSummary({ editor, technicianName }: Readonly<{
     { name: "Demandée le", value: formatDateOnly(request.requested_on) },
     request.delivery_place ? { name: "Réception", value: MATERIAL_REQUEST_DELIVERY_PLACE_LABELS[request.delivery_place] } : null,
     request.needed_on || request.is_urgent
-      ? { name: "Besoin", value: [request.needed_on && formatDateOnly(request.needed_on), request.is_urgent && "Urgent"].filter(Boolean).join(" · "), pending: request.is_urgent }
+      ? { name: "Besoin", value: [request.needed_on && formatDateOnly(request.needed_on), request.is_urgent && "Urgent"].filter(Boolean).join(" - "), pending: request.is_urgent }
       : null,
     request.presumed_material ? {
       name: "Matière",
@@ -420,15 +420,15 @@ export function MaterialRequestHeader({
           <Proposal
             pendingLabel="Matière à confirmer"
             confirmedLabel="Matière confirmée"
-            pendingHelp="Sans effet tant qu’elle n’est pas confirmée."
-            confirmedHelp="S’applique aux lignes sans matière."
+            pendingHelp="Sans effet tant qu'elle n'est pas confirmée."
+            confirmedHelp="S'applique aux lignes sans matière."
             confirmAction="Confirmer la matière"
             undoLabel="Annuler la confirmation de la matière"
             hasValue={Boolean(request.presumed_material)}
             confirmed={request.material_confirmed}
             canWrite={canWrite}
             unsaved={materialUnsaved}
-            unsavedHelp="Matière en cours d’enregistrement."
+            unsavedHelp="Matière en cours d'enregistrement."
             // The confirmation names the material shown here: if it was changed elsewhere since, the
             // server confirms nothing and says so.
             onChange={(material_confirmed) =>
@@ -466,7 +466,7 @@ export function MaterialRequestHeader({
             confirmed={request.supplier_confirmed}
             canWrite={canWrite}
             unsaved={supplierUnsaved}
-            unsavedHelp="Fournisseur en cours d’enregistrement."
+            unsavedHelp="Fournisseur en cours d'enregistrement."
             onChange={(supplier_confirmed) =>
               updateRequest(
                 supplier_confirmed && request.presumed_supplier_id

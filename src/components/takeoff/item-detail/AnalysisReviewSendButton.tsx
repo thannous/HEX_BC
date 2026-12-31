@@ -29,15 +29,15 @@ export function AnalysisReviewSendButton({ projectId, jobId, planName, viewerKey
   const request = activity.data?.current;
   const job = request?.jobs.find((entry) => entry.jobId === jobId);
   if (activity.error || !job?.canSendItems) return null;
-  const name = request?.units?.units.find((unit) => unit.jobId === jobId)?.name ?? planName ?? "Plan de l’analyse";
+  const name = request?.units?.units.find((unit) => unit.jobId === jobId)?.name ?? planName ?? "Plan de l'analyse";
 
   return (
     <>
       {/* The review's next step: the screen's one ink button. */}
-      {look === "rail" ? <WorkspaceToolButton primary label="Aperçu de l’envoi" icon={<Send />} onClick={() => setOpen(true)} />
-        : look === "icon" ? <IconButton variant="primary" size="icon-xs" className="pointer-coarse:size-11" label="Aperçu de l’envoi"
+      {look === "rail" ? <WorkspaceToolButton primary label="Aperçu de l'envoi" icon={<Send />} onClick={() => setOpen(true)} />
+        : look === "icon" ? <IconButton variant="primary" size="icon-xs" className="pointer-coarse:size-11" label="Aperçu de l'envoi"
           icon={<Send aria-hidden="true" />} onClick={() => setOpen(true)} />
-          : <Button variant="primary" size="sm" onClick={() => setOpen(true)}>Aperçu de l’envoi</Button>}
+          : <Button variant="primary" size="sm" onClick={() => setOpen(true)}>Aperçu de l&apos;envoi</Button>}
       {open ? (
         <TakeoffItemSendDialog open jobId={jobId} viewerKey={viewerKey} planName={name} onOpenChange={setOpen}
           onSent={() => { setOpen(false); void activity.mutate(); }} />

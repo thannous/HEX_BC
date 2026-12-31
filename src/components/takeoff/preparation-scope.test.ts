@@ -21,9 +21,9 @@ describe("synthèse du périmètre", () => {
     const views = plan.pages.map(page => drawingPurpose(plan, page));
     expect(planViews(plan).map(row => row.kind)).toEqual(views);
     const summary = describePlanSource(plan, { ...preparation.scope, plan_areas: [area] });
-    expect(summary).toContain("Plan d’implantation · p. 1");
-    expect(summary).toContain("Synoptique · p. 2");
-    expect(summary).toContain("Plan de coupe · p. 3");
+    expect(summary).toContain("Plan d’implantation - p. 1");
+    expect(summary).toContain("Synoptique - p. 2");
+    expect(summary).toContain("Plan de coupe - p. 3");
     expect(summary).toContain("Zone délimitée");
     const items = [1, 2].flatMap(source_page => [
       { designation: "Tube", unit: "m", quantity: 12, confidence: 0.9, evidence: "EFS DN25", source_page },
@@ -41,7 +41,7 @@ describe("synthèse du périmètre", () => {
     const summary = describePlanRole({ ...plan, drawing_view: { kind: "implantation" } },
       { ...preparation.scope, plan_areas: [area, { ...area, id: "second", label: "Annexe" },
         { ...area, id: "hole", mode: "exclude" }, { ...area, id: "except", page: 2, mode: "exclude" }] });
-    expect(summary).toBe("2 zones délimitées p. 1 · Exclusions p. 1 · Pages entières sauf exclusions p. 2 · Pages entières 3");
+    expect(summary).toBe("2 zones délimitées p. 1 - Exclusions p. 1 - Pages entières sauf exclusions p. 2 - Pages entières 3");
   });
 
   it("cadre une petite zone sans couper les autres contours ni sortir de la page", () => {
@@ -56,7 +56,7 @@ describe("synthèse du périmètre", () => {
     expect(describePlanRole(corrected, preparation.scope)).toMatch(/sans comptage autonome/);
     expect(retainedContour(corrected, area)).toBe(false);
     expect(describePlanRole({ ...plan, drawing_view: { kind: "mixte" }, pages: [1] },
-      { ...preparation.scope, plan_areas: [area] })).toBe("Zone délimitée · Vues à distinguer avant comptage");
+      { ...preparation.scope, plan_areas: [area] })).toBe("Zone délimitée - Vues à distinguer avant comptage");
     expect(retainedContour(plan, area)).toBe(true);
     expect(retainedContour(plan, { ...area, page: 2 })).toBe(false);
     expect(retainedContour({ ...plan, pages: [3] }, area)).toBe(false);

@@ -10,14 +10,14 @@ it("keeps the sample door, its two leaves and six hinges linked when the user co
       <DoorScheduleReview marks={["P01"]} source="Doors.pdf" />
     </UiLanguageProvider>,
   );
-  const schedule = screen.getByLabelText(/^Nomenclature ·/) as HTMLTextAreaElement;
-  const hardware = screen.getByLabelText(/^Ensembles ·/) as HTMLTextAreaElement;
+  const schedule = screen.getByLabelText(/^Nomenclature -/) as HTMLTextAreaElement;
+  const hardware = screen.getByLabelText(/^Ensembles -/) as HTMLTextAreaElement;
   expect(schedule.placeholder).toBe("P01;2;Q1");
   const [set, part, perOpening, perLeaf] = hardware.placeholder.split(";");
   expect([set, perOpening, perLeaf]).toEqual(["Q1", "0", "3"]);
   fireEvent.change(schedule, { target: { value: schedule.placeholder } });
   fireEvent.change(hardware, { target: { value: hardware.placeholder } });
   fireEvent.click(screen.getByRole("button", { name: "Rapprocher portes et quincaillerie" }));
-  expect(screen.getByText("1 ouverture · 2 vantaux")).toBeTruthy();
-  expect(screen.getByText(part + " · 6")).toBeTruthy();
+  expect(screen.getByText("1 ouverture - 2 vantaux")).toBeTruthy();
+  expect(screen.getByText(part + " - 6")).toBeTruthy();
 });

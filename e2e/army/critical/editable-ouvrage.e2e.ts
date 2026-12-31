@@ -26,7 +26,7 @@ armyTest("TI718 ouvrage insertion from line menu preserves editable quantity and
   expect(before.body.data.assemblies).toHaveLength(0);
   await app.open("/dashboard/estimates/assemblies");
   await screen.getByRole("button", "Fiabilité de " + name, { exact: true }).click();
-  const review = screen.getByRole("dialog", "Fiabilité de l’ouvrage", { exact: true });
+  const review = screen.getByRole("dialog", "Fiabilité de l'ouvrage", { exact: true });
   await expect(review).toContainText("K MO 1,15");
   await expect(review).toContainText(/40[,.]00\s*€\s*\/\s*h/);
   for (const label of ["Composition, quantités et inclusions", "Prix, taux horaires et K FO", "Temps de pose, métiers et K MO"]) {
@@ -70,7 +70,7 @@ armyTest("TI718 ouvrage insertion from line menu preserves editable quantity and
   const ouvrage = screen.getByTestId("estimate-ouvrage-row");
   await expect(ouvrage).toHaveCount(1);
   await expect(browser.locator('[data-testid="estimate-ouvrage-row"] [data-estimate-column="unit"]')).toHaveText("ml");
-  const quantity = ouvrage.getByLabel(`Quantité de l’ouvrage ${name}`, { exact: true });
+  const quantity = ouvrage.getByLabel(`Quantité de l'ouvrage ${name}`, { exact: true });
   await expect(quantity).toHaveValue("1");
   await expect(screen.getByLabel("Quantité pour Composant modifiable", { exact: true })).not.toBeVisible();
   let snapshot = await readEstimate(browser, target.versionId);
@@ -203,8 +203,8 @@ armyTest("KIT01 linked article tabs and inline catalogue edit preserve an unsave
   await expect(drawer.getByRole("tabpanel", "Coût")).toContainText(/16,50\s*€/);
   await drawer.getByRole("tab", "Écarts").click();
   await drawer.getByRole("button", "Annuler la reprise").click();
-  await drawer.getByRole("button", "Modifier l’article", { exact: true }).click();
-  const form = screen.getByRole("dialog", "Modifier l’article", { exact: true });
+  await drawer.getByRole("button", "Modifier l'article", { exact: true }).click();
+  const form = screen.getByRole("dialog", "Modifier l'article", { exact: true });
   await form.getByLabel("Dimensions", { exact: true }).fill("DN 20");
   await form.getByRole("button", "Enregistrer", { exact: true }).click();
   await expect(drawer).toContainText("Article enregistré dans le catalogue.");

@@ -9,5 +9,5 @@ export default function DashboardAffairesError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="La liste des affaires n’a pas pu être chargée" source="route.affaires" />;
+  return <RouteError error={error} retry={retry} title="La liste des affaires n'a pas pu être chargée" source="route.affaires" />;
 }

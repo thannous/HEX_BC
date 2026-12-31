@@ -131,7 +131,7 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
   const variantPath = `/dashboard/estimates/${variant.id}`;
   await app.open(`${variantPath}/edit`);
   await page.getByTestId("estimate-page-toolbar-more-actions-button").click();
-  await page.getByRole("menuitem", { name: "Options avancées d’envoi…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Options avancées d'envoi…", exact: true }).click();
   const gate = page.getByRole("dialog", { name: "Vérification avant envoi", exact: true });
   await expect(gate.getByText("PDF absent", { exact: true })).toBeVisible();
   await expect(gate.getByRole("button", { name: "Envoyer", exact: true })).toBeDisabled();
@@ -149,12 +149,12 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
   const openedProofs = new Map<string, string>();
   for (const item of equipment.filter(({ option }) => option)) {
     const answerId = answers[seeded.items[item.title]];
-    const link = page.getByRole("link", { name: new RegExp(`p\\. ${item.page} · Comptage envoyé pour ${item.option}`) });
+    const link = page.getByRole("link", { name: new RegExp(`p\\. ${item.page} - Comptage envoyé pour ${item.option}`) });
     await expect(link).toContainText(fileName);
     await expect(link).toHaveAttribute("href", new RegExp(`reponse=${answerId}`));
     await expect(link).toHaveAttribute("href", new RegExp(`versionId=${variant.id}`));
     // The proof's own entry, the last one: the changed line that holds it is a list entry too.
-    await expect(page.getByRole("listitem").filter({ hasText: `p. ${item.page} · Comptage envoyé` }).last()).toContainText("Deux versions");
+    await expect(page.getByRole("listitem").filter({ hasText: `p. ${item.page} - Comptage envoyé` }).last()).toContainText("Deux versions");
     await link.click();
     const detail = page.getByTestId("poste-detail");
     await expect(detail.getByRole("img", { name: `${fileName}, page ${item.page}`, exact: true })).toBeVisible({ timeout: 30_000 });
@@ -192,12 +192,12 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
   });
   expect(correction.status, JSON.stringify(correction.body)).toBe(200);
   await app.open(`${variantPath}/diff`);
-  await expect(page.getByText(/p\. 2 · Repères corrigés après l’envoi/)).toBeVisible();
+  await expect(page.getByText(/p\. 2 - Repères corrigés après l'envoi/)).toBeVisible();
   await expect(page.getByRole("link", { name: /Comptage envoyé pour Vanne VA-01 inox/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Comptage envoyé pour Vanne VA-02 inox/ })).toBeVisible();
   await app.open(openedProofs.get(equipment[0].title)!);
   const sentDetail = page.getByTestId("poste-detail");
-  await expect(sentDetail.getByText("Repères corrigés après l’envoi.", { exact: true })).toBeVisible();
+  await expect(sentDetail.getByText("Repères corrigés après l'envoi.", { exact: true })).toBeVisible();
   await expect(sentDetail.getByTestId("reperes-calque")).toHaveCount(0);
   await expect(sentDetail.getByRole("button", { name: "Repères du poste", exact: true })).toHaveCount(0);
   const wrongRevision = new URL(openedProofs.get(equipment[0].title)!);
@@ -208,7 +208,7 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
   const deleted = await querySql(`delete from public.takeoff_item_answers where id='${changedAnswer}' and project_id='${seeded.projectId}' returning id;`);
   expect(deleted).toContain(changedAnswer);
   await app.open(`${variantPath}/diff`);
-  await expect(page.getByText("Plan · p. 2 · Source du comptage envoyé indisponible", { exact: true })).toBeVisible();
+  await expect(page.getByText("Plan - p. 2 - Source du comptage envoyé indisponible", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Comptage envoyé pour Vanne VA-02 inox/ })).toBeVisible();
   expect((await readEstimate(browser, base.id)).version.total_ht_cents).toBe(15000);
   expect((await readEstimate(browser, variant.id)).version.total_ht_cents).toBe(19000);

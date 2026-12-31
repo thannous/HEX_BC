@@ -84,7 +84,7 @@ export function createEstimateDeletionRestorer(options: DeletionRestorerOptions)
   const restoredItemId = () => (options.itemId ? recreated.idMap.get(options.itemId) : null)
     ?? recreated.createdItems[0]?.id ?? null;
   const unconfirmed = (cause?: unknown) => new EstimateDeletionRecoveryError(
-    "La restauration n’a pas pu être confirmée. Rechargez le devis pour vérifier les lignes.",
+    "La restauration n'a pas pu être confirmée. Rechargez le devis pour vérifier les lignes.",
     restoredItemId(),
     false,
     { cause }

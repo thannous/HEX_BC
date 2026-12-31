@@ -63,7 +63,9 @@ export function useAtelierLayout(frame: RefObject<HTMLElement | null>, mounted: 
 
 /** The panels' state: the member's choices over the layout's defaults, the frame's folds apart (the kit's
  *  useWorkspacePanels). `reset` forgets both (a new visit). */
-export function useAtelierPanels(layout: AtelierLayout) {
-  const { open, set, reset, control } = useWorkspacePanels(ATELIER_PANEL_NAMES, ATELIER_PANEL_DEFAULTS[layout]);
+export function useAtelierPanels(layout: AtelierLayout, register = false) {
+  // The register starts with the plan and the posts. Keep the other hosts' defaults.
+  const defaults = register && layout === "wide" ? ATELIER_PANEL_DEFAULTS.columns : ATELIER_PANEL_DEFAULTS[layout];
+  const { open, set, reset, control } = useWorkspacePanels(ATELIER_PANEL_NAMES, defaults);
   return { panels: { layout, open: open as Record<AtelierPanelName, boolean>, set, control } satisfies AtelierPanels, reset };
 }

@@ -113,7 +113,7 @@ export function MixedPdfParts({
       part.classified = true;
       setParts([...progress]);
     }
-    setMessage("Pièces ajoutées au dossier. Le PDF d’origine reste disponible.");
+    setMessage("Pièces ajoutées au dossier. Le PDF d'origine reste disponible.");
   }
   return (
     <section className="space-y-4">
@@ -178,7 +178,7 @@ export function MixedPdfParts({
                 <Button variant="link" onClick={() => downloadBlob(part.file, part.file.name)}>
                   {part.file.name}
                 </Button>
-                {part.id ? " · au dossier" : ""}
+                {part.id ? " - au dossier" : ""}
               </li>
             ))}
           </ul>
@@ -213,7 +213,7 @@ export function MixedPdfParts({
                     const response = await fetch(affaireIntakeFileUrl(projectId, originalId, "preview"), {
                       cache: "no-store",
                     });
-                    if (!response.ok) throw Error("L’original du dossier est indisponible.");
+                    if (!response.ok) throw Error("L'original du dossier est indisponible.");
                     return new Uint8Array(await response.arrayBuffer());
                   },
                 );

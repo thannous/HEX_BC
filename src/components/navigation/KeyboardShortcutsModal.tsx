@@ -55,7 +55,7 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
       icon: <SearchIcon aria-hidden="true" className="size-3.5" />,
       shortcuts: [
         { keys: [mod, "K"], label: "Recherche rapide" },
-        { keys: [mod, "J"], label: "Ouvrir ou réduire l’assistant" },
+        { keys: [mod, "J"], label: "Ouvrir ou réduire l'assistant" },
         { keys: ["Échap"], label: "Fermer le panneau ou la fenêtre" },
         { keys: ["?"], label: "Raccourcis clavier" },
       ],
@@ -85,10 +85,10 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
     ...(activeContext === "takeoff" ? [{
       // The tool frame's own keys (src/components/workspace), on every screen that shows a plan.
       id: "workspace",
-      title: "Métré · écrans de plan",
+      title: "Métré - écrans de plan",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
       shortcuts: [
-        { keys: ["M"], label: "Plan seul : masquer ou afficher l’interface" },
+        { keys: ["M"], label: "Plan seul : masquer ou afficher l'interface" },
         { keys: ["F6"], label: "Volet suivant (Maj pour le précédent)" },
         { keys: ["S"], label: uiString("Symboles identiques : touchez un symbole pour voir ses semblables (S de nouveau pour quitter)") },
         { keys: ["F"], label: uiString("Forme : poser un cercle, un losange ou un rectangle sur le plan (F de nouveau pour quitter)") },
@@ -100,7 +100,7 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
       // The list of postes of the poste's screen (ItemDetailPostesPanel, onListKey): its foot said these keys before the end
       // rail took its place from 64rem.
       id: "postes",
-      title: "Métré · liste des postes",
+      title: "Métré - liste des postes",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
       shortcuts: [
         { keys: ["↑", "↓"], label: "Poste précédent ou suivant" },
@@ -111,24 +111,24 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
       // The hand measures of a poste in a metric length or in m² (src/components/takeoff/hand-measures): every one also
       // has a visible control. The keys are HAND_MEASURES_KEYS.
       id: "hand-measures",
-      title: "Métré · mesure à la main",
+      title: "Métré - mesure à la main",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
       shortcuts: [
         { keys: ["L"], label: "Tracer une longueur, ou une surface sur un poste en m²" },
         { keys: ["U"], label: "Suivre un trait du plan (poste en longueur)" },
-        { keys: ["Z"], label: "Remplir une zone d’un clic (poste en m²)" },
+        { keys: ["Z"], label: "Remplir une zone d'un clic (poste en m²)" },
         { keys: ["Espace"], label: "Poser un point au pointeur, sélectionner le trait ou trouver la zone" },
         { keys: ["←", "↑", "→", "↓"], label: "Déplacer le pointeur sur le plan (Maj : 10 points)" },
         { keys: ["Entrée"], label: "Terminer le tracé ou fermer la surface, prendre la sélection ou enregistrer la zone" },
         { keys: [mod, "Z"], label: "Annuler le dernier point" },
         { keys: ["Tab"], label: "Trait suivant sous le point" },
-        { keys: ["Échap"], label: "Annuler le tracé ou la zone, puis quitter l’outil" },
+        { keys: ["Échap"], label: "Annuler le tracé ou la zone, puis quitter l'outil" },
       ],
     }, {
       // The marks of a counted poste (src/components/takeoff/count-marks), from their list or the plan: every one also has
       // a labelled button in « Repères du poste ».
       id: "count-marks",
-      title: "Métré · repères du poste",
+      title: "Métré - repères du poste",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
       shortcuts: [
         { keys: ["↑", "↓"], label: "Repère précédent ou suivant (Début, Fin : premier ou dernier)" },
@@ -139,13 +139,13 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
         { keys: ["A"], label: "Affecter le repère à un autre poste" },
         { keys: ["N"], label: "Ajouter un repère" },
         { keys: ["P"], label: "Déclarer la page vérifiée" },
-        { keys: ["←", "↑", "→", "↓"], label: "Pendant un pointage : déplacer le réticule d’un point (Maj : 10 points)" },
+        { keys: ["←", "↑", "→", "↓"], label: "Pendant un pointage : déplacer le réticule d'un point (Maj : 10 points)" },
         { keys: ["Entrée"], label: "Pendant un pointage : poser le repère" },
         { keys: ["Échap"], label: "Pendant un pointage : quitter sans poser" },
       ],
     }, {
       id: "count-zones",
-      title: "Métré · revue par zones",
+      title: "Métré - revue par zones",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
       shortcuts: [
         { keys: ["C"], label: "Garder les repères sûrs de la zone" },
@@ -157,7 +157,7 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
       ],
     }, {
       id: "takeoff",
-      title: "Métré · revue des symboles",
+      title: "Métré - revue des symboles",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
       shortcuts: [
         { keys: ["R"], label: "Retenir le candidat" },

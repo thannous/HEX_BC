@@ -217,7 +217,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
   const written = writtenQuantityChecks(line);
   const priority = written.find(check => check.gap?.quantity) ?? written.find(check => !check.gap || check.caution) ?? written[0];
   const reasons = itemLineReasons(line);
-  const reasonText = reasons.map(([text]) => text).join(" · ");
+  const reasonText = reasons.map(([text]) => text).join(" - ");
   const blocking = reasons.find(([, blocks]) => blocks)?.[0];
   // Without the « Unité » column the unit reads in the quantities; a line that shows none says it after its family.
   const unitShown = comparison.measured.kind === "value" || line.retained !== null;
@@ -257,13 +257,13 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
           {line.expectedUnit === null ? <Badge variant="warning" size="sm" className="shrink-0" data-unfold="2">Unité à préciser</Badge> : null}
           {priority && <Link href={proofHref} prefetch={false} onNavigate={remember(proofHref, "label")}
             className="basis-full whitespace-normal text-xs font-medium text-primary underline underline-offset-2">
-            Écrit / plan · {priority.label}{priority.caution && priority.gap ? " · à vérifier" : ""}{written.length > 1 ? " · " + written.length + " contrôles" : ""}
+            Écrit / plan - {priority.label}{priority.caution && priority.gap ? " - à vérifier" : ""}{written.length > 1 ? " - " + written.length + " contrôles" : ""}
           </Link>}
           {crossCheck ? (
             <CellDisclosure summary={crossCheck.differences.length ? "Écart possible entre vues" : "Vues complémentaires"}>
-              {crossCheck.differences.length ? <strong>{crossCheck.differences.join(" · ")}</strong> : null}
+              {crossCheck.differences.length ? <strong>{crossCheck.differences.join(" - ")}</strong> : null}
               {crossCheck.evidence.map((text, index) => <p key={index}>{text}</p>)}
-              <p>Lectures initiales : vérifiez les repères et ne cumulez pas les vues d’un même ouvrage.</p>
+              <p>Lectures initiales : vérifiez les repères et ne cumulez pas les vues d&apos;un même ouvrage.</p>
             </CellDisclosure>
           ) : null}
           {sourceFind ? (
@@ -284,7 +284,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
               <span className="font-medium">
                 {blocking}
                 {reasons.length > 1 ? <span className="font-normal text-muted-foreground">
-                  {` · ${reasons.length - 1} autre${reasons.length > 2 ? "s" : ""} motif${reasons.length > 2 ? "s" : ""}`}
+                  {` - ${reasons.length - 1} autre${reasons.length > 2 ? "s" : ""} motif${reasons.length > 2 ? "s" : ""}`}
                 </span> : null}
               </span>
             </span>
@@ -297,7 +297,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
           <span className="truncate" title={line.family ?? undefined}>{line.sectionPath.at(-1)}</span>
           {line.expectedUnit === null ? (
             <Badge variant="warning" size="sm">Unité à préciser</Badge>
-          ) : !unitShown ? <span className="shrink-0">· {line.expectedUnit}</span> : null}
+          ) : !unitShown ? <span className="shrink-0">- {line.expectedUnit}</span> : null}
         </span>
       </td>
       <td>
@@ -319,14 +319,14 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
             ) : null}</>
         ) : comparison.measured.kind === "to_verify" ? (
           <ItemToVerifyLabel>{ITEM_COMPARISON_LABELS.toVerify}</ItemToVerifyLabel>
-        ) : line.state === "not_found" ? "—" : null}
+        ) : line.state === "not_found" ? "-" : null}
       </td>
       {showDpgf ? (
         <>
           <td data-figure>
             {comparison.reference.kind === "value" ? (
               <>{comparison.reference.dpgfReference
-                ? <span className="text-muted-foreground">{comparison.reference.dpgfReference} · </span> : null}
+                ? <span className="text-muted-foreground">{comparison.reference.dpgfReference} - </span> : null}
                 {reference}</>
             ) : reference ? <span className="font-sans text-muted-foreground">{reference}</span> : null}
           </td>
@@ -336,9 +336,9 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
               <>
                 {describeItemGap(comparison.gap)}
                 {describeItemGapPercent(comparison.gap)
-                  ? <span className="text-muted-foreground"> · {describeItemGapPercent(comparison.gap)}</span> : null}
+                  ? <span className="text-muted-foreground">, soit {describeItemGapPercent(comparison.gap)}</span> : null}
               </>
-            ) : comparison.reference.kind === "value" ? "—" : null}
+            ) : comparison.reference.kind === "value" ? "-" : null}
             {hasItemGapToExamine(line, comparison) ? (
               <Link href={detailHref} prefetch={false} className="ml-2 font-sans text-xs text-primary underline underline-offset-2"
                 aria-label={`${ITEM_COMPARISON_LABELS.examine} de « ${line.label} »`} onNavigate={remember(detailHref)}>
@@ -362,7 +362,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
                   {line.retained.partial ? " partiel" : ""}</>}
               </span>
             ) : null}</>
-        ) : line.decision === "pending" ? "—" : null}
+        ) : line.decision === "pending" ? "-" : null}
         {/* The quantities already sent, per version: the one place a row grows, so a correction is never folded away. */}
         {sent.length ? <div className="whitespace-normal font-sans">{sent}</div> : null}
         {revisions.error && line.readings.some((reading) => reading.sent) && <span className="font-sans">Impossible de lire les apports du devis.</span>}
@@ -390,7 +390,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
         <span className="block max-w-[8rem] truncate" title={reasonText || undefined}>
           {reasons.map(([text, blocks], index) => (
             <Fragment key={text}>
-              {index > 0 ? <span className="text-muted-foreground"> · </span> : null}
+              {index > 0 ? <span className="text-muted-foreground"> - </span> : null}
               <span className={blocks ? "font-medium text-warning" : "text-muted-foreground"}>{text}</span>
             </Fragment>
           ))}

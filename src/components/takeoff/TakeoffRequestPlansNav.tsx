@@ -49,7 +49,7 @@ export function TakeoffRequestPlansNav({ projectId, jobId, viewerKey }: { projec
           </li>)}
         </ol>
       </div>
-      {missing.length > 0 && <p className="review-note">En attente · {missing.map(unit => unit.name).join(", ")}</p>}
+      {missing.length > 0 && <p className="review-note">En attente - {missing.map(unit => unit.name).join(", ")}</p>}
     </nav>;
   }
   if (!request || !units || units.format !== "per_plan" || units.units.length < 2) return null;
@@ -83,7 +83,7 @@ export function TakeoffRequestPlansNav({ projectId, jobId, viewerKey }: { projec
                 ) : canOpen ? (
                   <Link href={href(unit)} className="journey-text-action">Revoir {unit.name}</Link>
                 ) : (
-                  <span className="text-muted-foreground">{unit.name} · {describeTakeoffRequestUnitState(unit, jobs.get(unit.jobId) ?? null)}</span>
+                  <span className="text-muted-foreground">{unit.name} - {describeTakeoffRequestUnitState(unit, jobs.get(unit.jobId) ?? null)}</span>
                 )}
               </li>
             );

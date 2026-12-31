@@ -37,7 +37,7 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
   const [filter, setFilter] = useState<Filter>("Tous les plans");
   const [sort, setSort] = useState<PlanOrder>("ascending");
   const LevelIcon = sort === "ascending" ? ArrowUp : sort === "descending" ? ArrowDown : ArrowUpDown;
-  const levelAction = sort === "ascending" ? "Niveau · Trier du toit au sous-sol" : "Niveau · Trier du sous-sol au toit";
+  const levelAction = sort === "ascending" ? "Niveau - Trier du toit au sous-sol" : "Niveau - Trier du sous-sol au toit";
   const [session, review] = useState<Session | null>(null);
   const [reviewed, verify] = useState(new Map<string, string>());
   const [undo, remember] = useState<{ before: typeof draft; after: string; restore?: () => void; ids: string[] }>();
@@ -56,6 +56,8 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
   const retained = plans.filter(row => row.checked);
   const issues = retained.filter(row => row.issue);
   const verified = retained.filter(row => row.verified);
+  const focusIssues = issues.length > 0 && (filter === "À vérifier" ||
+    (filter === "Tous les plans" && retained.some(row => row.dossierValidated && row.typeValidated && !row.issue)));
   const candidates = filter === "Vérifiés" ? verified : filter === "Retenus" ? retained
     : filter === "À vérifier" ? issues : filter === "Ignorés" ? plans.filter(row => !row.checked) : plans;
   const visible = candidates.filter(row => foldText([row.source.document_name, row.level, row.number].join(" ")).includes(foldText(query.trim())));
@@ -152,18 +154,18 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
           aria-label={showHistory ? `${label} ${history}` : label} data-selected={row.checked}>
           <div className="plan-register-row">
             {!isPlan || !row.editable ? checkbox(row) : batch ? batchCheckbox(row) : <span />}
-            <span className="plan-level" title={row.level}>{row.level || "·"}</span>
+            <span className="plan-level" title={row.level}>{row.level || "-"}</span>
             <div className="min-w-0">
-              {row.pdf ? <Button variant="ghost" size="sm" className="plan-register-name" type="button" title={label} aria-label={`Voir le plan ${label} — page ${first}`}
+              {row.pdf ? <Button variant="ghost" size="sm" className="plan-register-name" type="button" title={label} aria-label={`Voir le plan ${label} - page ${first}`}
                 onClick={() => start(false, reviewPosition(row))}><FileText /><span>{row.title}</span></Button> : <strong>{label}</strong>}
               {showHistory && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                 <StateSign kind={row.state === "failed" ? "blocking" : row.state === "analysed" ? "validated" : row.state === "not_analysed" ? "manual" : "proposed"} />
                 <span>{history === "Échec" ? "Dernière lecture en échec" : history}</span></span>}
             </div>
-            <span className="plan-number" title={row.number}>{row.number || "·"}</span>
+            <span className="plan-number" title={row.number}>{row.number || "-"}</span>
             {isPlan ? <PlanReading row={row} compact count={count} onSelect={value => select(row, value)} /> : <span>{sourceRole(source)}</span>}
             <Button variant="ghost" size="sm" type="button" className="plan-scale" disabled={!row.pdf || !row.checked || !row.canDraw}
-              aria-label={"Échelle de " + label} onClick={() => start(false, { id, page: measurementPages(plan)[0] ?? first, tool: "scale" })}>{row.scale || "—"}</Button>
+              aria-label={"Échelle de " + label} onClick={() => start(false, { id, page: measurementPages(plan)[0] ?? first, tool: "scale" })}>{row.scale || "-"}</Button>
             {row.pdf ? <>
               <Button variant="ghost" size="sm" type="button" className="plan-control" onClick={() => start(false, row.issue ? reviewPosition(row, true) : { id, page: first, tool: "checks" })}>
                 <ControlStatus row={row} />
@@ -192,8 +194,8 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
           aria-label="Recherche et filtres des plans" onClick={() => showFilters(!filtersOpen)}>
           <SlidersHorizontal />{query || filter !== "Tous les plans" ? "Filtré" : "Filtres"}
         </Button>
-        <Button type="button" size="sm" variant="ghost" className="text-success" title="Plans vérifiés pendant cette session" aria-pressed={filter === "Vérifiés"}
-          onClick={() => quickFilter("Vérifiés")}><CircleCheck />{plural(verified.length, "vérifié", "vérifiés")}</Button>
+        {(verified.length > 0 || filter === "Vérifiés") && <Button type="button" size="sm" variant="ghost" className="text-success" title="Plans vérifiés pendant cette session" aria-pressed={filter === "Vérifiés"}
+          onClick={() => quickFilter("Vérifiés")}><CircleCheck />{plural(verified.length, "vérifié", "vérifiés")}</Button>}
         <Button type="button" size="sm" variant="ghost" className="text-warning" aria-pressed={filter === "À vérifier"}
           onClick={() => quickFilter("À vérifier")}><CircleAlert />{issues.length} à vérifier</Button>
         <label className="relative ml-auto">
@@ -209,7 +211,9 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
         </Button>
         <div className="plan-review-start" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) showMenu(false); }}
           onKeyDown={event => { if (event.key === "Escape") showMenu(false); }}>
-          <Button type="button" disabled={!retained.some(r => r.pdf)} onClick={() => start(false)}>Passer en revue</Button>
+          <Button type="button" disabled={!retained.some(r => r.pdf)} onClick={() => start(focusIssues)}>
+            {focusIssues ? "Vérifier " + plural(issues.length, "plan", "plans") : "Passer en revue"}
+          </Button>
           <Button type="button" aria-label="Choisir le parcours de revue" aria-expanded={menu} onClick={() => showMenu(!menu)}><ChevronDown /></Button>
           {menu && <div>
             <Button type="button" variant="ghost" disabled={!retained.some(r => r.pdf)} onClick={() => start(false)}>Plans retenus</Button>

@@ -18,8 +18,8 @@ export function CreationCode({ kind, name, reference }: { kind: Entity["kind"]; 
   }, [kind, name, reference]);
   if (!preview || preview.name !== name || preview.reference !== reference) return null;
   return <span className="block col-span-full text-xs text-muted-foreground" aria-live="polite">
-    Code proposé <strong>{preview.code}</strong> · {preview.automatic
-      ? "Attribution à la création, modifiable dans la fiche."
-      : "À appliquer dans la fiche après création."}
+    Code proposé <strong>{preview.code}</strong>. {preview.automatic
+      ? "Vous pourrez le modifier après la création."
+      : "Vous pourrez l'appliquer dans la fiche après la création."}
   </span>;
 }

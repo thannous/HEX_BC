@@ -10,7 +10,7 @@ export function PublicPage({ children }: { children: ReactNode }) {
       <a className="sr-only fixed! left-3 top-3 z-(--z-dialog) rounded-control bg-surface text-primary shadow-lg focus:not-sr-only focus:p-4" href="#public-content">Aller au contenu</a>
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-6 sm:px-8">
-          <Link href="/" aria-label="MergeOne par TIMAX — accueil" className="flex items-baseline gap-4">
+          <Link href="/" aria-label="MergeOne par TIMAX - accueil" className="flex items-baseline gap-4">
             <span className="text-2xl font-bold tracking-tight text-brand-blue">MergeOne</span>
             <span className="text-xs font-semibold text-muted-foreground">par TIMAX</span>
           </Link>

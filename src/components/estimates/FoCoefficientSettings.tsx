@@ -142,7 +142,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
     event.preventDefault();
     if (!settings || pending || unsaved === 0) return;
     if (invalidCount > 0) {
-      setMessage("Corrigez les valeurs signalées avant d’enregistrer.");
+      setMessage("Corrigez les valeurs signalées avant d'enregistrer.");
       return;
     }
     setPending(true);
@@ -188,7 +188,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
           </p>
           <p>
             Pour un prix transport compris, le réglage Transport compris
-            remplace la base entreprise s’il est renseigné.
+            remplace la base entreprise s&apos;il est renseigné.
           </p>
         </InfoPopover>
       }
@@ -255,7 +255,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                       {canManageCompany ? (
                         <Input
                           size="sm"
-                          aria-label={`Base entreprise — ${row.name}`}
+                          aria-label={`Base entreprise - ${row.name}`}
                           aria-invalid={company.invalid || undefined}
                           aria-describedby={
                             company.invalid ? "kfo-invalid-hint" : undefined
@@ -275,7 +275,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                     </td>
                     <td data-figure>
                       {canManageCompany ? (
-                        <Input size="sm" aria-label={`Transport compris — ${row.name}`} aria-invalid={transport.invalid || undefined}
+                        <Input size="sm" aria-label={`Transport compris - ${row.name}`} aria-invalid={transport.invalid || undefined}
                           inputMode="decimal" autoComplete="off" placeholder="Base" value={transport.text}
                           readOnly={pending} onChange={(event) => edit("transport", row.id, event.target.value)}
                           className="ml-auto w-full min-w-0 px-1 text-right sm:w-24 sm:px-2" />
@@ -284,7 +284,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                     <td data-figure>
                       <Input
                         size="sm"
-                        aria-label={`Ma préférence — ${row.name}`}
+                        aria-label={`Ma préférence - ${row.name}`}
                         aria-invalid={personal.invalid || undefined}
                         aria-describedby={
                           personal.invalid ? "kfo-invalid-hint" : undefined

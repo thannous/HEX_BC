@@ -23,7 +23,7 @@ function Tracking({ numbers, id }: { numbers: View["numbers"]; id: string }) {
     <span className="block text-xs text-muted-foreground">
       {[row.SIT, row.FAC, row.AVO, row.project && "Aff. " + row.project, row.customer && "Client " + row.customer]
         .filter(Boolean)
-        .join(" · ")}
+        .join(" - ")}
     </span>
   );
 }
@@ -89,7 +89,7 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
           help={{
             meaning: "Créances non soldées après leur échéance contractuelle.",
             formula:
-              "Somme des restes à encaisser dont l’échéance précède la date de situation, même en cas de litige.",
+              "Somme des restes à encaisser dont l'échéance précède la date de situation, même en cas de litige.",
           }}
         />
       </Figures>
@@ -97,12 +97,12 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
         title="Situations, factures et avoirs"
         help={{
           meaning:
-            "Le numéro de suivi interne identifie la pièce dans Finance. Conservez la référence d’origine du document comptable.",
+            "Le numéro de suivi interne identifie la pièce dans Finance. Conservez la référence d'origine du document comptable.",
           formula:
-            "Après activation dans Nomenclature, chaque série suit le format entreprise – série – AAMM – compteur annuel. La situation SIT reste attachée à la facture FAC. Un avoir AVO s’impute sur son solde.",
+            "Après activation dans Nomenclature, chaque série suit le format entreprise - série - AAMM - compteur annuel. La situation SIT reste attachée à la facture FAC. Un avoir AVO s'impute sur son solde.",
           detail:
-            "Les modifications conservent ce numéro et les codes de l’affaire et du client. L’exemple utilise des numéros fictifs.",
-          source: "Administration · Nomenclature · Numérotation",
+            "Les modifications conservent ce numéro et les codes de l'affaire et du client. L'exemple utilise des numéros fictifs.",
+          source: "Administration - Nomenclature - Numérotation",
         }}
         actions={
           <Button variant="outline" onClick={() => edit({ kind: "invoices" })}>
@@ -110,7 +110,7 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
           </Button>
         }
       >
-        <p className={muted}>Finance n’émet aucun document.</p>
+        <p className={muted}>Finance n&apos;émet aucun document.</p>
         {m.invoices.length > 0 && (
           <Table
             title="Factures clients"
@@ -130,7 +130,7 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
               <tr key={i.id}>
                 <th scope="row">
                   <Button variant="link" onClick={() => invoice(i.id)}>
-                    {i.name} · {i.reference}
+                    {i.name} - {i.reference}
                   </Button>
                   <Tracking numbers={numbers} id={i.id} />
                 </th>
@@ -143,7 +143,7 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
                     {eur(i.net)}
                     <Explain
                       size="sm"
-                      title={"Net à payer · " + i.reference}
+                      title={"Net à payer - " + i.reference}
                       meaning="Montant initial dû par le client avant déduction des règlements et des avoirs."
                       formula="HT + TVA − retenue sur le TTC. Chaque montant est arrondi au centime."
                       detail={
@@ -160,21 +160,21 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
                         " %" +
                         ") = " +
                         eur(i.net) +
-                        ". Reçu · " +
+                        ". Reçu - " +
                         eur(i.paid) +
                         (i.credited
-                          ? " · Avoirs imputés · " + eur(i.credited) + " · Solde · " + eur(i.outstanding)
+                          ? " - Avoirs imputés - " + eur(i.credited) + " - Solde - " + eur(i.outstanding)
                           : "")
                       }
                     />
                   </span>
                 </td>
-                <td data-figure>{i.state === "draft" ? "—" : eur(i.outstanding)}</td>
+                <td data-figure>{i.state === "draft" ? "-" : eur(i.outstanding)}</td>
                 <td className="typo-data ps-6">{formatDay(i.due)}</td>
-                <td className="typo-data">{m.expected.some((e) => e.id === i.id) ? formatDay(i.expected) : "—"}</td>
+                <td className="typo-data">{m.expected.some((e) => e.id === i.id) ? formatDay(i.expected) : "-"}</td>
                 <td>
                   {i.state === "draft" ? (
-                    "—"
+                    "-"
                   ) : (
                     <>
                       {m.credits
@@ -185,7 +185,7 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
                               variant="link"
                               onClick={() => edit({ kind: "credits", invoiceId: i.id, item: c })}
                             >
-                              {c.reference} · {eur(c.value)}
+                              {c.reference} - {eur(c.value)}
                             </Button>
                             <Tracking numbers={numbers} id={c.id} />
                           </div>
@@ -193,13 +193,13 @@ export function Invoices({ metrics: m, plan, edit, numbers }: View) {
                       {i.outstanding > 0 && (
                         <Button
                           variant="link"
-                          aria-label={"Ajouter un avoir · " + i.reference}
+                          aria-label={"Ajouter un avoir - " + i.reference}
                           onClick={() => edit({ kind: "credits", invoiceId: i.id })}
                         >
                           Ajouter un avoir
                         </Button>
                       )}
-                      {!i.outstanding && !i.credited && "—"}
+                      {!i.outstanding && !i.credited && "-"}
                     </>
                   )}
                 </td>
@@ -269,7 +269,7 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
                       variant="link"
                       onClick={() => edit(i ? { kind: "invoices", item: i } : { kind: "guarantees", item: g })}
                     >
-                      {g.name} · {g.reference}
+                      {g.name} - {g.reference}
                     </Button>
                   </th>
                   <td>{g.kind === "retention" ? "Retenue" : "Caution"}</td>

@@ -61,8 +61,8 @@ export function OrderStatusDialog({ order, onClose, onSaved }: OrderStatusDialog
                 />
                 {statuses ? (
                   <p className="text-xs text-muted-foreground">
-                    {order.requiresValidation ? "Ouvrez le bon pour le valider en interne avant l’envoi."
-                      : "Un bon d’affaire se confirme depuis sa page."}
+                    {order.requiresValidation ? "Ouvrez le bon pour le valider en interne avant l'envoi."
+                      : "Un bon d'affaire se confirme depuis sa page."}
                   </p>
                 ) : null}
               </div>

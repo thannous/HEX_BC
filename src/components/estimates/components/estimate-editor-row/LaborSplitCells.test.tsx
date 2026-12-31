@@ -40,9 +40,9 @@ function show(fields: typeof split | typeof standard, standardOnly = false) {
 
 // An emptied coefficient is neutral, as on the phone and with « Suppr »: 0 would sell the labor for nothing.
 it.each([
-  ["Coefficient de main-d’œuvre en atelier pour Dalle", "k_mo_atelier", split, false],
-  ["Coefficient de main-d’œuvre sur chantier pour Dalle", "k_mo_chantier", split, false],
-  ["Coefficient de main-d’œuvre pour Dalle", "k_mo", standard, true],
+  ["Coefficient de main-d'œuvre en atelier pour Dalle", "k_mo_atelier", split, false],
+  ["Coefficient de main-d'œuvre sur chantier pour Dalle", "k_mo_chantier", split, false],
+  ["Coefficient de main-d'œuvre pour Dalle", "k_mo", standard, true],
 ] as const)("saves 1 when « %s » is emptied, and still 0 when 0 is typed", (name, field, fields, standardOnly) => {
   const type = show(fields, standardOnly);
   expect(type(name, "")).toEqual(["line", { [field]: 1 }, { persist: true }]);
@@ -51,6 +51,6 @@ it.each([
 
 it("keeps 0 for emptied hours", () => {
   const type = show(split);
-  expect(type("Heures de main-d’œuvre en atelier pour Dalle", "")).toEqual(["line", { h_mo_atelier: 0 }, { persist: true }]);
-  expect(type("Heures de main-d’œuvre sur chantier pour Dalle", "")).toEqual(["line", { h_mo_chantier: 0 }, { persist: true }]);
+  expect(type("Heures de main-d'œuvre en atelier pour Dalle", "")).toEqual(["line", { h_mo_atelier: 0 }, { persist: true }]);
+  expect(type("Heures de main-d'œuvre sur chantier pour Dalle", "")).toEqual(["line", { h_mo_chantier: 0 }, { persist: true }]);
 });

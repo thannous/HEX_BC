@@ -78,7 +78,7 @@ armyTest("UX29 mobile menu supports keyboard focus and leaves the bottom bar's a
   await app.open("/dashboard");
   await expect(screen.getByRole("heading", routes[0].heading, { level: 1, exact: true })).toBeVisible();
   const opener = screen.getByRole("button", "Ouvrir le menu principal", { exact: true });
-  const menu = screen.getByRole("dialog", "MergeOne — Menu", { exact: true });
+  const menu = screen.getByRole("dialog", "MergeOne - Menu", { exact: true });
   const close = menu.getByRole("button", "Fermer le menu", { exact: true });
   await opener.click();
   await expect(close).toBeFocused();
@@ -255,13 +255,13 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   // Under 64rem: the bottom bar, its brand (the mark and the wordmark, leading home) and its « Menu ».
   await browser.setViewport({ width: 390, height: 844 });
   await app.open("/dashboard/affaires");
-  const home = shell.getByRole("link", "MergeOne — Accueil", { exact: true });
+  const home = shell.getByRole("link", "MergeOne - Accueil", { exact: true });
   await expect(home.getByText("MergeOne", { exact: true })).toBeVisible();
   await home.click();
   await expect(browser).toHaveURL("/dashboard");
   await expect(shell.getByRole("navigation", "Navigation globale", { exact: true })).toBeHidden();
   const opener = shell.getByRole("button", "Ouvrir le menu principal", { exact: true });
-  const menu = screen.getByRole("dialog", "MergeOne — Menu", { exact: true });
+  const menu = screen.getByRole("dialog", "MergeOne - Menu", { exact: true });
   await opener.click();
   await expect(menu.getByText("MergeOne", { exact: true })).toBeVisible();
   const menuLinks = await browser.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>("#dashboard-compact-menu nav a")]
@@ -301,8 +301,8 @@ armyTest("UX31 planning preview keeps the tab strip stable and separates payroll
   await button("7 h non affectées").click();
   const overlap = screen.getByText("Clinique du Parc et La Verrière se chevauchent de 11 h à 12 h (1 h).", { exact: true });
   await expect(overlap).toBeVisible();
-  await expect(screen.getByText("École des Pins et l’absence se chevauchent de 13 h à 16 h (3 h).", { exact: true })).toBeVisible();
-  await button("Corriger le planning · Robin Faure · Mar. 8").click();
+  await expect(screen.getByText("École des Pins et l'absence se chevauchent de 13 h à 16 h (3 h).", { exact: true })).toBeVisible();
+  await button("Corriger le planning - Robin Faure - Mar. 8").click();
   await expect(button("Modifier le planning")).toBeDisabled();
   await browser.locator('select[aria-label="Début 2"]').selectOption({ value: "13" });
   await button("Modifier le planning").click();
@@ -321,7 +321,7 @@ armyTest("UX31 planning preview keeps the tab strip stable and separates payroll
   await button("Recevoir le bon corrigé").click();
   await button("Viser le bon").click();
   await button("Rapprocher la facture").click();
-  await button("Épure Fluides · À viser").click();
+  await button("Épure Fluides - À viser").click();
   await button("Viser le bon").click();
   await expect(button("Exporter les bons visés")).toBeEnabled();
   await tabs.getByRole("tab", "Finance").click();
@@ -329,7 +329,7 @@ armyTest("UX31 planning preview keeps the tab strip stable and separates payroll
   expect(await top()).toBe(initial);
   await browser.setViewport({ width: 390, height: 844 });
   await tabs.getByRole("tab", "Semaine").click();
-  await button("Malik Benali · Mer. 9 · 4R 3P").click();
+  await button("Malik Benali - Mer. 9 - 4R 3P").click();
   await expect(screen.getByRole("dialog")).toBeVisible();
   await expect(browser.locator('input[aria-label="Heures 1"]')).toHaveValue("4");
   await expect(browser.locator('input[aria-label="Heures 2"]')).toHaveValue("3");

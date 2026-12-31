@@ -384,7 +384,7 @@ commit;`);
       await expect(region.getByRole("radio", "Remplacer la mesure précédente (recommandé)", { exact: true })).toBeChecked();
       await expect(region).not.toContainText("ne se confirme ici");
       // The fall, said on the line: never as an unchanged line.
-      const fall = /Baisse : 40 → 30 \(−10\)\. [^,]+, page 1 n’alimente plus cette ligne DPGF ; sa nouvelle mesure est entrée hors DPGF : « EF cuivre DN 22 » \(30 ml\)\./;
+      const fall = /Baisse : 40 → 30 \(−10\)\. [^,]+, page 1 n'alimente plus cette ligne DPGF ; sa nouvelle mesure est entrée hors DPGF : « EF cuivre DN 22 » \(30 ml\)\./;
       await expect(region).toContainText(fall);
       const targets = wizard.getByRole("region", "Lignes DPGF", { exact: true });
       const line = targets.getByRole("group", /^Ligne DPGF Réseau de distribution sanitaire EF en tube cuivre DN 22/);
@@ -501,7 +501,7 @@ function forcedPayload(proposal: TakeoffPageReplacementResponse, draft: Confirma
     const kept = resolveConfirmation(proposal, { ...draft, vanished: { ...draft.vanished, [control.lineId]: "keep" } });
     const linePages = new Set(kept.lines.find((entry) => entry.line.id === control.lineId)?.pages.map((page) => page.key) ?? []);
     if (kept.lines.some((entry) => entry.missing.length > 0)
-      || kept.pages.some((page) => page.missing.some((message) => !(linePages.has(page.page.key) && message.includes("rien n’y est remplacé"))))) return null;
+      || kept.pages.some((page) => page.missing.some((message) => !(linePages.has(page.page.key) && message.includes("rien n'y est remplacé"))))) return null;
     return mapLines(kept.payload, control.lineId, (line, index) => (kept.payload[index].decision === "replace" ? { ...line, action: "remove" } : line));
   }
   if (control.kind === "page" && value === "keep_both") {
@@ -858,7 +858,7 @@ commit;`);
     await ui.app.open(`/dashboard/affaires/${base.projectId}/takeoff/${second.jobId}/review/targeted?versionId=${versionId}`);
     const wizard = await openTakeoffSend(ui, sectionId, "EF cuivre DN 22");
     const target = wizard.getByRole("region", "Lignes DPGF", { exact: true }).getByRole("group", "Ligne DPGF EF cuivre DN 22", { exact: true });
-    await expect(target).toContainText("EF cuivre DN 22 : 20 → 23 (+3) — alimentée par 2 métrés");
+    await expect(target).toContainText("EF cuivre DN 22 : 20 → 23 (+3) - alimentée par 2 métrés");
     await expect(target.getByRole("list", "Composition de EF cuivre DN 22", { exact: true })).toContainText("Ce métré : 10,2 (cumul-dpgf.pdf, page 2 : 10,2)");
     await expect(wizard.getByRole("region", "Pages déjà au devis", { exact: true })).toHaveCount(0);
     const confirmation = await ui.app.screenshot("ti682-dpgf-confirmation");
@@ -956,8 +956,8 @@ from public.estimate_items item where item.version_id = '${versionId}' and item.
     expect([refused.status, refused.body.error?.details?.reason, refused.body.error?.details?.guard],
       "replacing page 1 alone is refused, for its DPGF part").toEqual([422, "dpgf_part_unknown", "page_decision"]);
     expect(refused.body.error?.message, "the refusal names the line, its pages and its ways out").toBe(
-      `La ligne DPGF « EF cuivre DN 22 » (25 ml) tient la mesure d’un métré appliqué avant le cumul, qui mêle les pages 1 et 2 de « ${file} » `
-      + `sans la part de chacune : elle ne sort pas avec la page 1 de « ${file} » seule. Rien n’est appliqué. Recommandé : relancez le `
+      `La ligne DPGF « EF cuivre DN 22 » (25 ml) tient la mesure d'un métré appliqué avant le cumul, qui mêle les pages 1 et 2 de « ${file} » `
+      + `sans la part de chacune : elle ne sort pas avec la page 1 de « ${file} » seule. Rien n'est appliqué. Recommandé : relancez le `
       + `métré en lisant aussi la page 2 de « ${file} », puis remplacez ces pages ensemble : la mesure précédente sort alors entière. `
       + `Sinon, gardez les deux mesures de la page 1 de « ${file} » : la page comptera deux fois sur cette ligne, à corriger à la main.`);
     expect(Number((await dpgfLine()).quantity), "nothing was removed").toBe(25);
@@ -975,7 +975,7 @@ from public.estimate_items item where item.version_id = '${versionId}' and item.
     const stuck = await openWizard(pageOne.jobId);
     const region = stuck.getByRole("region", "Pages déjà au devis", { exact: true });
     await expect(region.getByRole("radio", "Remplacer la mesure précédente", { exact: true })).toBeChecked();
-    const advice = `La ligne DPGF « EF cuivre DN 22 » (25 ml) tient la mesure d’un métré appliqué avant le cumul, qui mêle ${file}, page 1 `
+    const advice = `La ligne DPGF « EF cuivre DN 22 » (25 ml) tient la mesure d'un métré appliqué avant le cumul, qui mêle ${file}, page 1 `
       + `et des pages que ce métré ne relit pas sans la part de chacune : elle ne sort pas avec ${file}, page 1 seule. Recommandé : relancez `
       + "le métré en lisant aussi ces autres pages, puis remplacez ces pages ensemble : la mesure précédente sort alors entière. Sinon, gardez "
       + `les deux mesures de ${file}, page 1 : la page comptera deux fois sur cette ligne, à corriger à la main.`;
@@ -991,7 +991,7 @@ from public.estimate_items item where item.version_id = '${versionId}' and item.
     const wizard = await openWizard(bothPages.jobId);
     const pages = wizard.getByRole("region", "Pages déjà au devis", { exact: true });
     await expect(pages.getByRole("radio", "Remplacer la mesure précédente (recommandé)", { exact: true })).toHaveCount(2);
-    await expect(pages).not.toContainText("tient la mesure d’un métré appliqué avant le cumul");
+    await expect(pages).not.toContainText("tient la mesure d'un métré appliqué avant le cumul");
     const target = wizard.getByRole("region", "Lignes DPGF", { exact: true }).getByRole("group", "Ligne DPGF EF cuivre DN 22", { exact: true });
     await expect(target).toContainText("EF cuivre DN 22 : 25 → 22 (−3)");
     const together = await ui.app.screenshot("ti716-dpgf-pages-replaced-together");
@@ -1062,9 +1062,9 @@ from public.estimate_items item where item.version_id = '${versionId}' and item.
       `the merge onto a DPGF line the application does not compose is refused: ${JSON.stringify(refused.body)}`)
       .toEqual([422, "merged_outside_reconciliation", "dpgf_quantities", false]);
     expect(refused.body.error?.message, "the refusal names both lines and the way out").toBe("La fusion par désignation enverrait « Robinet de "
-      + "puisage » (7 u) de ce métré sur la ligne DPGF « Robinet de puisage » (6 u), que ce métré n’alimente pas : la fusion en ferait une ligne de "
-      + "métré ordinaire, sans sa quantité du DPGF ni sa composition. Rien n’est appliqué. Reliez cette ligne à la ligne DPGF dans le "
-      + "rapprochement : elle l’alimentera, sa quantité du DPGF gardée. Sinon, excluez-la à la revue du métré. Puis appliquez à nouveau.");
+      + "puisage » (7 u) de ce métré sur la ligne DPGF « Robinet de puisage » (6 u), que ce métré n'alimente pas : la fusion en ferait une ligne de "
+      + "métré ordinaire, sans sa quantité du DPGF ni sa composition. Rien n'est appliqué. Reliez cette ligne à la ligne DPGF dans le "
+      + "rapprochement : elle l'alimentera, sa quantité du DPGF gardée. Sinon, excluez-la à la revue du métré. Puis appliquez à nouveau.");
     expect([asRead(await dpgfLine("Robinet de puisage")), asRead(await dpgfLine("EF cuivre DN 22"))], "nothing was written")
       .toEqual([[6, "dpgf", 6, null], [20, "dpgf", 20, null]]);
 
@@ -1086,9 +1086,9 @@ from public.estimate_items item where item.version_id = '${versionId}' and item.
     const stuck = await openWizard();
     const region = stuck.getByRole("region", "Fusion sur une ligne DPGF", { exact: true });
     await expect(region).toContainText("La fusion enverrait « Robinet de puisage » (7 u) de ce métré sur la ligne DPGF « Robinet de "
-      + "puisage » (6 u), que ce métré n’alimente pas. Une ligne DPGF ne reçoit une mesure que par le rapprochement, qui garde au moins sa "
+      + "puisage » (6 u), que ce métré n'alimente pas. Une ligne DPGF ne reçoit une mesure que par le rapprochement, qui garde au moins sa "
       + "quantité du DPGF : la base refuse cette fusion.");
-    await expect(region).toContainText("Reliez cette ligne à la ligne DPGF dans le rapprochement : elle l’alimentera, sa quantité du DPGF gardée.");
+    await expect(region).toContainText("Reliez cette ligne à la ligne DPGF dans le rapprochement : elle l'alimentera, sa quantité du DPGF gardée.");
     await expect(stuck.getByRole("button", TAKEOFF_SEND_CONFIRM)).toBeDisabled();
     const named = await ui.app.screenshot("ti723-dpgf-merge-named");
     await region.getByRole("link", "Ouvrir le rapprochement DPGF", { exact: true }).click();
@@ -1188,8 +1188,8 @@ where item.version_id = '${versionId}' and item.item_type = 'line';`))[0]) as He
       .toEqual([422, "replace_deletes_dpgf_lines", "dpgf_quantities", "ARMY section 3", 2, both]);
     expect(direct.body.error?.message, "the refusal names the section, both DPGF lines and the way out").toBe("« Remplacer la section » "
       + "supprimerait le contenu de la section « ARMY section 3 », dont 2 lignes DPGF : « EF cuivre DN 22 » (20 ml) et « Robinet de "
-      + "puisage » (6 u). Une ligne DPGF ne sort jamais du devis sans un geste qui la nomme : rien n’est appliqué. Choisissez « Fusionner » : "
-      + "les lignes DPGF restent en place. Si une ligne de ce métré mesure l’une d’elles, reliez-les dans le rapprochement : la ligne DPGF "
+      + "puisage » (6 u). Une ligne DPGF ne sort jamais du devis sans un geste qui la nomme : rien n'est appliqué. Choisissez « Fusionner » : "
+      + "les lignes DPGF restent en place. Si une ligne de ce métré mesure l'une d'elles, reliez-les dans le rapprochement : la ligne DPGF "
       + "en recevra la mesure, sa quantité du DPGF gardée. Puis appliquez à nouveau.");
     // Two sections up, the DPGF lines are in its subsections: the same refusal.
     const nested = await replace(outermost.id);

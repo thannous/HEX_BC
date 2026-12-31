@@ -446,14 +446,14 @@ async function inspect(store: Archive, id: string, file: DceFile, signal: AbortS
   }
   if (!needsExcerpt(file)) return identify(file.path);
   const mimeType = inferAffaireIntakeMimeType(fileName) ?? "";
-  if (file.parts.length > 1 && (mimeType === "text/plain" || mimeType === "text/csv" || mimeType === "message/rfc822")) {
+  if (file.parts.length > 1 && (mimeType === "text/plain" || mimeType === "text/csv")) {
     const snippet = createIntakeTextSnippet();
     // Verify every fragment, including the tail after the excerpt is full.
     for (const [i, hash] of file.parts.entries()) {
       snippet.write(await store.chunk(id, hash, partSize(file, i), signal));
     }
     const text = snippet.finish();
-    return withHeading(file.path, identify(file.path, text), mimeType === "message/rfc822" ? undefined : textHeading(text));
+    return withHeading(file.path, identify(file.path, text), textHeading(text));
   }
   const bytes = await store.original(id, file, signal);
   try {

@@ -9,5 +9,5 @@ export default function DashboardImportsError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="L’import DPGF n’a pas pu être chargé" source="route.imports" />;
+  return <RouteError error={error} retry={retry} title="L'import DPGF n'a pas pu être chargé" source="route.imports" />;
 }

@@ -118,8 +118,8 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
       const accepted = !stale && (multiple ? !!frame : !!kept);
       const combined = frame?.reading === "combined";
       const label = stale ? "Version à vérifier" : combined ? "Repérage validé" : frame ? included.length
-        ? [...new Set(included)].map(ratio).join(" · ") : "Aucune vue incluse"
-        : multiple ? "Plusieurs échelles" : value ? ratio(value) : info ? "À saisir" : "—";
+        ? [...new Set(included)].map(ratio).join(" - ") : "Aucune vue incluse"
+        : multiple ? "Plusieurs échelles" : value ? ratio(value) : info ? "À saisir" : "-";
       return { key: pageKey(source, page), source, page, info, accepted, label, multiple, stale, calibrationHere, combined,
         views: combined ? "Vues complémentaires" : frame ? plural(included.length, "vue incluse", "vues incluses") : null };
     });
@@ -144,16 +144,16 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
     .map(row => viewKey(row.source, row.page)));
   useEffect(() => { onMultipleScales?.(multipleKeys); }, [onMultipleScales, multipleKeys]);
   const first = attention[0];
-  const warning = first ? `${first.source.document_name} · p. ${first.page} · ${first.stale || staleScales.has(first.source.document_id)
-    ? "Version de l’échelle à vérifier" : "Plusieurs échelles, vues à délimiter"}` +
-    (attention.length > 1 ? ` · ${plural(attention.length - 1, "autre page à vérifier", "autres pages à vérifier")}` : "") : null;
+  const warning = first ? `${first.source.document_name} - p. ${first.page} - ${first.stale || staleScales.has(first.source.document_id)
+    ? "Version de l'échelle à vérifier" : "Plusieurs échelles, vues à délimiter"}` +
+    (attention.length > 1 ? ` - ${plural(attention.length - 1, "autre page à vérifier", "autres pages à vérifier")}` : "") : null;
   useEffect(() => { onWarning?.(warning); }, [onWarning, warning]);
   const summary = [
     retained.length ? plural(retained.length, "document retenu", "documents retenus") : "Aucun document retenu",
     simple ? plural(simple, "échelle à vérifier", "échelles à vérifier") : null,
     byView ? plural(byView, "feuille à cadrer", "feuilles à cadrer") : null,
     !unknown && !pending.length && rows.length ? rows.some(row => row.combined) ? "Toutes les feuilles sont prêtes" : "Échelles vérifiées" : null,
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" - ");
 
   function remember(source: Source, next: Inspection) {
     const id = source.document_id;
@@ -221,7 +221,7 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
       </Button>}
     </div>
     {unknown && <p className="takeoff-prep-note">Nombre de pages à confirmer à la lecture.</p>}
-    {storageFailed && <p role="alert" className="text-sm text-warning">Le navigateur n’a pas pu mémoriser toutes les lectures. Vérifiez les échelles avant de quitter cette page.</p>}
+    {storageFailed && <p role="alert" className="text-sm text-warning">Le navigateur n&apos;a pas pu mémoriser toutes les lectures. Vérifiez les échelles avant de quitter cette page.</p>}
     {message && <p role="alert" className="text-sm text-warning">{message}</p>}
     <ul className="takeoff-scale-list">
       {rows.map(({ key, source, page, label, info, accepted, views }) => {
@@ -231,11 +231,11 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
         return <li key={key}>
           <Icon className="takeoff-scale-icon" aria-hidden="true" />
           <div className="min-w-0 wrap-anywhere"><strong className="font-medium">{source.document_name}</strong>
-            <p className="takeoff-prep-note">{["Page " + page, scope.label, views].filter(Boolean).join(" · ")}</p></div>
+            <p className="takeoff-prep-note">{["Page " + page, scope.label, views].filter(Boolean).join(" - ")}</p></div>
           <span className="takeoff-scale-value">{label}</span>
           <Button type="button" size="sm" variant={accepted ? "ghost" : "outline"}
             className={accepted ? "text-success" : "text-primary"} disabled={busy}
-            aria-label={action + " · " + source.document_name + " · page " + page}
+            aria-label={action + " - " + source.document_name + " - page " + page}
             onClick={() => setChecking({ key, initial: info })}>
             {accepted ? <Check aria-hidden="true" /> : <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />}
             {action}<ArrowUpRight aria-hidden="true" />

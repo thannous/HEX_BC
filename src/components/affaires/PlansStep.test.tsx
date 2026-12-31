@@ -140,7 +140,7 @@ describe("PlansStep", () => {
     render(<PlansStep projectId={PROJECT_ID} versionId={VERSION_ID} onSkip={vi.fn()} onContinue={vi.fn()} />);
     await userEvent.setup().click(await screen.findByRole("button", { name: "Envoi terminé" }));
     await screen.findByText(/1 fichier envoyé/);
-    expect(screen.getByRole("link", { name: "Voir l’état du métré" })).toHaveAttribute("href",
+    expect(screen.getByRole("link", { name: "Voir l'état du métré" })).toHaveAttribute("href",
       `/dashboard/affaires/${PROJECT_ID}?view=takeoff#metre`);
     expect(screen.queryByRole("button", { name: "Préparer le métré" })).not.toBeInTheDocument();
   });

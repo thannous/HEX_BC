@@ -64,7 +64,7 @@ export function readingInBands(runs: readonly Run[], places: VectorPlaces, planF
 
 export const readingInBandsSentence = (found: { count: number; metres: number; countedOn: readonly string[] }) =>
   `Lecture automatique : ${plural(found.count, "longueur du poste passe", "longueurs du poste passent")} par la bande commune comptée sur `
-  + `${joinNames(found.countedOn)} (${formatHandQuantity(found.metres, "m")} dedans). Sa quantité n’est pas recalculée : vérifiez-la ou mesurez à la main.`;
+  + `${joinNames(found.countedOn)} (${formatHandQuantity(found.metres, "m")} dedans). Sa quantité n'est pas recalculée : vérifiez-la ou mesurez à la main.`;
 
 export function useReadingBandSignal(input: { projectId: string; planContentSha256: string | null; viewer: string; jobId: string | null;
   planFileId: string | null; observations: readonly ItemDetailObservation[] | null; skip: boolean }): string | null {

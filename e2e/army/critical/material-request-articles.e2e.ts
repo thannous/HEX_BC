@@ -138,7 +138,7 @@ armyTest(
     const retain = screen.getByLabel("Mémoriser « coude 90 » comme nom usuel, ligne 2", { exact: true });
     await expect(retain).not.toBeChecked();
     await retain.check();
-    await screen.getByRole("button", "Rattacher l’article proposé à la ligne 2", { exact: true }).tap();
+    await screen.getByRole("button", "Rattacher l'article proposé à la ligne 2", { exact: true }).tap();
     await expect.poll(async () => (await line(2)).product_id, { timeout: 30_000 }).toBe(elbow28);
     expect((await line(2)).product_match).toBe("ranked");
     await expect(screen.getByText("Nom usuel mémorisé : « coude 90 »", { exact: true })).toBeVisible({ timeout: 15_000 });
@@ -152,8 +152,8 @@ armyTest(
     await expect(screen.getByRole("button", "Revenir à 10 u, ligne 2", { exact: true })).toBeVisible();
 
     // The plug is not in the catalogue: the office creates it from the line, as a draft marked new.
-    await screen.getByRole("button", "Chercher ou créer l’article, ligne 3", { exact: true }).tap();
-    await screen.getByRole("button", "Créer l’article", { exact: true }).last().tap();
+    await screen.getByRole("button", "Chercher ou créer l'article, ligne 3", { exact: true }).tap();
+    await screen.getByRole("button", "Créer l'article", { exact: true }).last().tap();
     await expect(screen.getByLabel("Type *", { exact: true })).toHaveValue("bouchon mâle", { timeout: 15_000 });
     // Its supply type does not exist yet: the administrator creates it in place, without leaving the form (TI-690).
     // Enter creates the type, selects it and gives the focus back to the select; it does not create the article.

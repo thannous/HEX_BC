@@ -425,7 +425,7 @@ generatedTest("GR04 resumes partial application without selecting or inserting t
   const s = generated.fixture.scenarios.partial, draft = s.drafts[0];
   await openDialog({ app, browser, screen }, s);
   await resume(screen, draft);
-  const renamed = `${draft.candidates[0].designation} — validé chantier`;
+  const renamed = `${draft.candidates[0].designation} - validé chantier`;
   const firstCard = screen.getByTestId(`candidate-card-${draft.candidates[0].candidateId}`);
   await firstCard.getByRole("button", "Modifier", { exact: true }).tap();
   await firstCard.getByTestId("edit-designation").fill(renamed);
@@ -800,7 +800,7 @@ generatedTest("GR08 preserves the explicitly reviewed parent unit in API UI and 
   const dpgfUnit = rows[0].getCell(5).text;
   await evidence(s, "unit-api-ui-dpgf-before-assertion", { parent: lines[0], uiUnit, dpgfUnit, acceptedCalls: generated.calls.filter((call) => ["updateGeneratedOuvrageSubdetailDraft", "insertGeneratedOuvrages"].includes(call.name)), download: { path: candidates[0], sha256: createHash("sha256").update(bytes).digest("hex"), filename: download.suggestedFilename } });
   // « m » is an alias of the length unit, which an estimate line stores under its code « ml » (src/lib/units/units.json).
-  expect({ apiUnit: lines[0].unit_code, uiUnit, dpgfUnit }).toEqual({ apiUnit: "ml", uiUnit: "ml — mètre linéaire", dpgfUnit: "ml" });
+  expect({ apiUnit: lines[0].unit_code, uiUnit, dpgfUnit }).toEqual({ apiUnit: "ml", uiUnit: "ml - mètre linéaire", dpgfUnit: "ml" });
   expect([rows[0].getCell(3).text, rows[0].getCell(4).value, rows[0].getCell(8).value]).toEqual([`  ${candidate.designation}`, 10, 40]);
   expect([estimate.version.total_ht_cents, estimate.version.total_tax_cents, estimate.version.total_ttc_cents]).toEqual([40000, 8000, 48000]);
 });

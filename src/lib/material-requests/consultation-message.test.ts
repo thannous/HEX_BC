@@ -90,7 +90,7 @@ describe("consultation message", () => {
 
     expect(message).toBe(
       [
-        "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :",
+        "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :",
         "- 10 u x Coude 90°, DN 50, Inox 316L (réf. NA-4471)",
         "- 4 u x Té égal, DN 50, Inox 316L",
         "Livraison : chantier",
@@ -112,7 +112,7 @@ describe("consultation message", () => {
 
     expect(message).toBe(
       [
-        "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :",
+        "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :",
         "- 10 u x Coude 90°, DN 50, Inox 316L, PN16",
         "- 4 u x Té égal, DN 50, Inox 316L",
         "Livraison : bureau",
@@ -136,7 +136,7 @@ describe("consultation message", () => {
 
     expect(competition).not.toMatch(/471205|NA-4471|CD-I316|réf/i);
     expect(competition.split("\n")).toEqual([
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Résidence des Tilleuls :",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Résidence des Tilleuls :",
       "- 20 u x Coude 90°, DN 50, Inox 316L",
       "Merci !",
     ]);
@@ -155,7 +155,7 @@ describe("consultation message", () => {
     });
 
     expect(message.split("\n")).toEqual([
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Atelier Nord :",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Atelier Nord :",
       "- 2,5 ml x Tube cuivre, Ø 22",
       "- Collier isophonique",
       "- 6 x Vanne d’arrêt",
@@ -188,7 +188,7 @@ describe("consultation message", () => {
     });
 
     expect(message.split("\n")).toEqual([
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Atelier Nord :",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Atelier Nord :",
       "- 150 u x goujons M12 galva",
       "- 10 u x Coude inox 316L DN 50",
       "- 3 u x Sans désignation",
@@ -237,7 +237,7 @@ describe("consultation message", () => {
     const message = buildConsultationMessage({ affaireName: "Atelier Nord", withReferences: false, deliveryPlace: null, lines });
 
     expect(message.split("\n")).toEqual([
-      "Bonjour, pouvez-vous me faire un prix pour l’affaire Atelier Nord :",
+      "Bonjour, pouvez-vous me faire un prix pour l'affaire Atelier Nord :",
       "- 4 u x Article à préciser (ligne 1)",
       "- 150 u x goujon M12 x 150",
       "- 10 u x Coude 90°, DN 50, Inox 316L",

@@ -308,7 +308,7 @@ export default async function AdminRulesPage() {
                     <td>{renderScopeTypeLabel(rule.scope_type)}</td>
                     {showScopeId ? (
                       <td className="max-w-40 text-muted-foreground">
-                        {rule.scope_id ? <OneLine className="font-mono text-xs">{rule.scope_id}</OneLine> : "—"}
+                        {rule.scope_id ? <OneLine className="font-mono text-xs">{rule.scope_id}</OneLine> : "-"}
                       </td>
                     ) : null}
                     <td data-figure>{formatRuleThreshold(rule.rule_type, rule.threshold_value)}</td>

@@ -260,7 +260,7 @@ describe("« Surbrillance du poste »", () => {
       ...ROOMS]);
     const { unmount } = render(<Plan />);
     await settle();
-    expect(within(bar()!).getByText("2 dans le schéma · 3 dans les pièces · 9 comptés")).toBeInTheDocument();
+    expect(within(bar()!).getByText("2 dans le schéma - 3 dans les pièces - 9 comptés")).toBeInTheDocument();
     expect(rings()).toHaveLength(5);
     const choice = within(bar()!).getByRole("radiogroup", { name: "Éléments montrés" });
     expect(within(choice).getByRole("radio", { name: "Tout" })).toBeChecked();
@@ -438,7 +438,7 @@ describe("« Surbrillance du poste »", () => {
       rerender(<Plan posteKey="poste-separateur" observations={cites} locatable />);
       await settle();
       expect(rings()).toHaveLength(1);
-      const status = "Aucun élément situé · texte cité par la lecture : « SEPARATEUR EU GRAISSE »";
+      const status = "Aucun élément situé - texte cité par la lecture : « SEPARATEUR EU GRAISSE »";
       expect(within(bar()!).getByText(status)).toBeInTheDocument();
       expect(said()).toHaveTextContent(status);
       expect(within(bar()!).getByRole("button", { name: "Situer sur le plan" })).toBeInTheDocument();

@@ -79,14 +79,14 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
     await preparation.getByLabel("Pages de " + name, exact).fill("1, 2");
   }
   await openPreparationStep(preparation, "Ce que je veux mesurer");
-  const preview = screen.getByRole("dialog", "Vérifier l’échelle du plan", exact);
+  const preview = screen.getByRole("dialog", "Vérifier l'échelle du plan", exact);
   const scale = preview.getByLabel("Échelle indiquée sur le plan (facultatif)", exact);
   const summary = preview.getByRole("status", "Mesure de la vue", exact);
   const measured = summary.getByText(/^[0-9,]+ m à 1\//);
   const reset = preview.getByRole("button", "Reprendre le pointage", exact);
   const results = [];
   for (const [file, page] of [[0, 1], [0, 2], [1, 1], [0, 1]]) {
-    await preparation.getByRole("button", "Vérifier · " + names[file] + " · page " + page, exact).click();
+    await preparation.getByRole("button", "Vérifier - " + names[file] + " - page " + page, exact).click();
     await preview.getByRole("button", "Cote connue", exact).click();
     const sheet = preview.getByRole("button", "Plan de calibration, page " + page, exact);
     await expect(sheet).toBeEnabled({ timeout: 30_000 });
@@ -130,9 +130,9 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
     // A view never offers a sheet action. Its evidence is available on request, scoped to this detail.
     await expect(preview.getByRole("button", /Retenir cette échelle/)).toHaveCount(0);
     await expect(summary).toContainText(/DETAIL A/i);
-    await expect(summary).toContainText(file ? /Vérifiez l’échelle sur une cote de cette vue/ : /Longueur estimée/);
+    await expect(summary).toContainText(file ? /Vérifiez l'échelle sur une cote de cette vue/ : /Longueur estimée/);
     const source = preview.getByRole("button", "Source de la vue", exact);
-    const evidence = preview.getByText(page === 1 ? /Texte PDF · DETAIL A/i : /Lecture OCR · DETAIL A/i);
+    const evidence = preview.getByText(page === 1 ? /Texte PDF - DETAIL A/i : /Lecture OCR - DETAIL A/i);
     await expect(evidence).toBeHidden();
     await source.click();
     await expect(evidence).toBeVisible();

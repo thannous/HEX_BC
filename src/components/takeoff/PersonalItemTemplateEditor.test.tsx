@@ -54,14 +54,14 @@ describe("items an agent prepares in the member's own template", () => {
     const { tools, execute } = setup();
     await waitFor(() => expect([...tools.keys()]).toEqual(["lister_gabarits", "lire_gabarit", "preparer_postes_gabarit"]));
     expect(await act(() => execute("preparer_postes_gabarit", { postes: prepared }))).toEqual({
-      message: "Les postes sont ajoutés dans l’éditeur. Rien n’est enregistré : l’utilisateur les vérifie puis enregistre lui-même son gabarit." });
+      message: "Les postes sont ajoutés dans l'éditeur. Rien n'est enregistré : l'utilisateur les vérifie puis enregistre lui-même son gabarit." });
 
-    expect(screen.getByText("Préparé par l’assistant · à vérifier")).toBeVisible();
+    expect(screen.getByText("Préparé par l'assistant - à vérifier")).toBeVisible();
     const added = screen.getByDisplayValue("Tube PVC 100");
     const id = added.id.replace(/^designation-/, "");
     expect(screen.getByLabelText(`Réseau du poste ${id}`)).toHaveValue("EU");
     expect(screen.getByLabelText(`Synonymes du poste ${id}`)).toHaveValue("EU, Eaux usées");
-    expect(screen.getByRole("status")).toHaveTextContent("1 poste préparé par l’assistant : vérifiez-le");
+    expect(screen.getByRole("status")).toHaveTextContent("1 poste préparé par l'assistant : vérifiez-le");
     expect(savePersonalTemplateAction).not.toHaveBeenCalled();
 
     // The member corrects what the agent proposed, then saves.
@@ -115,7 +115,7 @@ describe("items an agent prepares in the member's own template", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Supprimer mon gabarit" }));
     act(() => { registered().run(request); });
     expect(screen.queryByDisplayValue("Tube PVC 100")).toBeNull();
-    expect(screen.getByRole("status", { hidden: true })).toHaveTextContent("La suppression du gabarit attend votre décision : rien n’a été ajouté.");
+    expect(screen.getByRole("status", { hidden: true })).toHaveTextContent("La suppression du gabarit attend votre décision : rien n'a été ajouté.");
 
     fireEvent.click(screen.getByRole("button", { name: "Conserver le gabarit" }));
     act(() => { registered().run(request); });

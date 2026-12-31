@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { collectSupplies, type Item } from "@/lib/estimates/consultation/needs";
-import { readAcceptedConsultation, readSupplyConsultation } from "@/lib/estimates/consultation/read";
+import { readAcceptedConsultation, readMyConsultationTemplate, readSupplyConsultation } from "@/lib/estimates/consultation/read";
 import { createBatch, manualNeed, toDraftLine } from "@/lib/estimates/consultation/drafts";
 import { ConsultationPage } from "./ConsultationPage";
 import { ArticleComparison } from "./ArticleComparison";
@@ -13,7 +13,7 @@ import { openWorkspace } from "./workspace";
 vi.mock("@/lib/estimates/consultation/catalogue-actions", () => ({
   loadBook: async () => ({sellers:[], articles:[], links:[], admin:false}),
 }));
-vi.mock("@/lib/estimates/consultation/read", () => ({ readSupplyConsultation: vi.fn(), readAcceptedConsultation: vi.fn() }));
+vi.mock("@/lib/estimates/consultation/read", () => ({ readSupplyConsultation: vi.fn(), readAcceptedConsultation: vi.fn(), readMyConsultationTemplate: vi.fn() }));
 vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ tenantId: "entreprise", profile: { id: "membre" } }) }));
 
 const item = { id: "ligne", version_id: "version", title: "Coude DN 20", unit_code: "u", unit_price_ht_cents: 510,
@@ -80,8 +80,8 @@ it("valide la réponse et l’offre selon le jour du chiffreur même si le catal
   await user.type(deadline, "2026-12-14");
   await user.click(validate);
   await user.click(await screen.findByRole("button", { name: "Réponses et comparaison" }));
-  await user.click(screen.getByRole("button", { name: "Détails de l’offre de Fictif" }));
-  const date = await screen.findByLabelText("Date de l’offre de Fictif");
+  await user.click(screen.getByRole("button", { name: "Détails de l'offre de Fictif" }));
+  const date = await screen.findByLabelText("Date de l'offre de Fictif");
   expect(date).toHaveAttribute("max", "2026-12-14");
   await user.type(screen.getByLabelText("Prix HT de Coude DN 20 chez Fictif"), "4,25");
   const check = screen.getByRole("button", { name: /Vérifier la reprise/ });
@@ -108,7 +108,7 @@ it("relit le coût chantier du jour sans l’annoncer comme futur après minuit"
   vi.mocked(readSupplyConsultation).mockResolvedValue(snapshot(saved));
   const user = userEvent.setup();
   render(<SupplyConsultationDialog versionId="version" items={[saved]} numbers={{}} onPatchItem={vi.fn()} onClose={vi.fn()} />);
-  await user.click(await screen.findByText("Sources et conditions d’achat"));
+  await user.click(await screen.findByText("Sources et conditions d'achat"));
   expect(screen.getByText(/14\/12\/2026/)).toBeVisible();
   expect(screen.queryAllByText(/Date future/)).toHaveLength(0);
 });
@@ -123,7 +123,7 @@ it("ouvre les besoins de la revue sans écraser les quantités des autres postes
   expect(await screen.findByRole("article", { name: item.title })).toBeVisible();
   expect(screen.queryByRole("article", { name: other.title })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Décocher les résultats" }));
-  expect(screen.getByText(/Hors filtre · 1 sélection/)).toBeVisible();
+  expect(screen.getByText(/Hors filtre - 1 sélection/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Revoir tous les besoins" }));
   expect(screen.getByLabelText("Inclure " + other.title)).toBeChecked();
   expect(screen.getByLabelText("Quantité à consulter pour " + other.title)).toHaveValue("8");
@@ -141,8 +141,8 @@ async function prepare() {
   await user.click(screen.getByRole("button", { name: /Valider les quantités/ }));
   expect(await screen.findByTestId("supply-consultation-preview")).toHaveTextContent("3 u");
   await user.click(screen.getByRole("button", { name: "Réponses et comparaison" }));
-  await user.click(screen.getByRole("button", { name: "Détails de l’offre de Fictif" }));
-  await user.type(screen.getByLabelText("Date de l’offre de Fictif"), "2026-12-02");
+  await user.click(screen.getByRole("button", { name: "Détails de l'offre de Fictif" }));
+  await user.type(screen.getByLabelText("Date de l'offre de Fictif"), "2026-12-02");
   await user.type(screen.getByLabelText("Prix HT de Coude DN 20 chez Fictif"), "4,25");
   const check = () => user.click(screen.getByRole("button", { name: /Vérifier la reprise/ }));
   await check();
@@ -191,8 +191,8 @@ it("conserve le destinataire et la date avant préparation et impose le choix DP
   await user.click(screen.getByLabelText(/Consulter avant métré/));
   await user.click(validate);
   await user.click(await screen.findByRole("button", { name: "Réponses et comparaison" }));
-  await user.click(screen.getByRole("button", { name: "Détails de l’offre de Fictif" }));
-  await user.type(screen.getByLabelText("Date de l’offre de Fictif"), "2026-12-02");
+  await user.click(screen.getByRole("button", { name: "Détails de l'offre de Fictif" }));
+  await user.type(screen.getByLabelText("Date de l'offre de Fictif"), "2026-12-02");
   await user.type(screen.getByLabelText("Prix HT de Coude DN 20 chez Fictif"), "4,25");
   expect(screen.getByRole("button", { name: /Vérifier la reprise/ })).toBeDisabled();
 });
@@ -200,7 +200,7 @@ it("conserve le destinataire et la date avant préparation et impose le choix DP
 it("borne la sélection groupée au filtre de prix, montre la sélection cachée et permet de la retirer", async () => {
   const user = userEvent.setup();
   render(<SupplyConsultationDialog versionId="version" items={[item]} numbers={{}} onPatchItem={vi.fn()} onClose={vi.fn()} />);
-  const filter = await screen.findByLabelText("Prix d’achat");
+  const filter = await screen.findByLabelText("Prix d'achat");
   await user.selectOptions(filter, "current");
   await user.click(screen.getByRole("button", { name: "Décocher les résultats" }));
   expect(screen.getByText(/Hors filtre/)).toBeVisible();
@@ -237,7 +237,7 @@ it("coche selon le prix d’achat, garde la quantité saisie et limite le menu a
   expect(quantity).toHaveValue("12");
   await user.type(screen.getByLabelText("Rechercher un article"), "DN");
   await user.selectOptions(screen.getByRole("combobox", { name: "Sélection dans les résultats" }), "missing");
-  expect(screen.getByText(/Hors filtre · 1 sélection/)).toBeVisible();
+  expect(screen.getByText(/Hors filtre - 1 sélection/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Revoir tous les besoins" }));
   expect(screen.getByLabelText("Inclure Tube cuivre")).toBeChecked();
   expect(screen.getByLabelText("Inclure Coude DN 20")).not.toBeChecked();
@@ -265,6 +265,23 @@ it("laisse parcourir les cinq étapes sans envoi et garde la saisie en cours", a
   expect(screen.getByLabelText("Désignation")).toHaveValue("Vanne");
 });
 
+it("réserve la barre du bas de l’application aux deux étapes de la page, sans décaler le dialogue", async () => {
+  const user = userEvent.setup();
+  const props = { versionId: "version", items: [item], numbers: {}, onClose: vi.fn() };
+  const page = render(<SupplyConsultationDialog {...props} inline />);
+  const next = await screen.findByRole("button", { name: "Choisir les fournisseurs" });
+  expect(next.closest("[data-page-bottom-band]")).toHaveClass("md:bottom-(--shell-bottom-offset)");
+  await user.click(screen.getByRole("button", { name: /Préparation/ }));
+  const prepare = screen.getByRole("button", { name: "Préparer le brouillon" });
+  expect(prepare.closest("[data-page-bottom-band]")).toHaveClass("md:bottom-(--shell-bottom-offset)");
+  page.unmount();
+
+  render(<SupplyConsultationDialog {...props} />);
+  const review = await screen.findByRole("button", { name: /Revoir la sélection/ });
+  expect(review.closest("[data-page-bottom-band]")).toBeNull();
+  expect(review.parentElement).toHaveClass("bottom-0");
+});
+
 it("bloque la validation d’une ligne sans quantité même après une sélection groupée", async () => {
   const user = userEvent.setup();
   vi.mocked(readSupplyConsultation).mockResolvedValue(snapshot({ ...item, quantity: null }));
@@ -280,7 +297,7 @@ it("bloque la validation d’une ligne sans quantité même après une sélectio
   const quantity = screen.getByLabelText("Quantité à consulter pour Coude DN 20");
   await user.type(quantity, "5");
   await user.click(screen.getByRole("button", { name: "Choisir les fournisseurs" }));
-  expect(screen.getByText(/Coude DN 20 · 5 u/)).toBeVisible();
+  expect(screen.getByText(/Coude DN 20 - 5 u/)).toBeVisible();
 });
 
 it("propose une première saisie vide, retient l’article ajouté puis prépare un brouillon sans envoi", async () => {
@@ -288,20 +305,20 @@ it("propose une première saisie vide, retient l’article ajouté puis prépare
   vi.mocked(readSupplyConsultation).mockResolvedValue({ ...snapshot(item), groups: [], note: "Aucun poste de métré." });
   render(<SupplyConsultationDialog inline versionId="version" items={[]} numbers={{}} onClose={vi.fn()} />);
   expect(await screen.findByText("Ajoutez votre premier article")).toBeVisible();
-  expect(screen.queryByLabelText("Prix d’achat")).toBeNull();
+  expect(screen.queryByLabelText("Prix d'achat")).toBeNull();
   expect(screen.queryByLabelText(/Fournisseurs séparés/)).toBeNull();
   expect(screen.getByRole("button", { name: "Préparation" })).toBeEnabled();
   expect(screen.queryByRole("checkbox", { name: /Garder brouillons et offres/ })).toBeNull();
   await user.type(screen.getByLabelText("Désignation"), "Réducteur DN 20");
   await user.type(screen.getByLabelText("Unité"), "u");
-  const add = screen.getByRole("button", { name: "Ajouter l’article" });
+  const add = screen.getByRole("button", { name: "Ajouter l'article" });
   expect(add).toBeDisabled();
   await user.type(screen.getByLabelText("Quantité"), "2");
   await user.click(add);
   expect(screen.getByLabelText("Inclure Réducteur DN 20")).toBeChecked();
   expect(screen.getByText("1 article sélectionné")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Choisir les fournisseurs" }));
-  expect(screen.getByText(/Réducteur DN 20 · 2 u/)).toBeVisible();
+  expect(screen.getByText(/Réducteur DN 20 - 2 u/)).toBeVisible();
   const prepare = screen.getByRole("button", { name: "Préparer le brouillon" });
   expect(prepare).toBeDisabled();
   await user.type(screen.getByLabelText(/Fournisseurs séparés/), "Vendeur fictif");
@@ -309,6 +326,45 @@ it("propose une première saisie vide, retient l’article ajouté puis prépare
   await user.click(prepare);
   expect(await screen.findByLabelText("Objet du mail")).toBeVisible();
   expect(screen.getByRole("button", { name: "Brouillons" })).toHaveAttribute("aria-current", "step");
+});
+
+it("ouvre le mail depuis les besoins et copie le modèle complet sans changer le brouillon personnalisé", async () => {
+  const user = userEvent.setup();
+  vi.mocked(readMyConsultationTemplate).mockResolvedValueOnce({
+    message: "Bonjour {fournisseur},\n{lignes}\n{livraison}\nMerci !",
+    line: "- {quantité} {désignation}[ - {référence}]",
+  });
+  render(<SupplyConsultationDialog inline versionId="version" items={[item]} numbers={{}} onClose={vi.fn()} />);
+  await user.click(await screen.findByRole("button", { name: "Choisir les fournisseurs" }));
+  await user.type(screen.getByLabelText(/Fournisseurs séparés/), "Atelier A");
+  await user.type(screen.getByLabelText("Réponse souhaitée"), "2026-12-21");
+  await user.click(screen.getByRole("button", { name: "Préparer le brouillon" }));
+  await user.type(await screen.findByLabelText("Introduction personnalisée"), "Texte enregistré");
+  await user.type(screen.getByLabelText("Signature"), "Bureau étude");
+  await user.type(screen.getByLabelText("Adresse du fournisseur"), "devis@example.test");
+  await user.click(screen.getByRole("button", { name: /^Besoins/ }));
+  await user.click(screen.getByRole("button", { name: "Voir le mail" }));
+  const preview = () => screen.getByTestId("supply-consultation-preview");
+  const saved = preview().textContent;
+  expect(saved).toContain("Texte enregistré");
+  expect(saved).not.toContain("[A001]");
+  const write = vi.spyOn(navigator.clipboard, "writeText");
+  await user.click(screen.getByRole("button", { name: "Copier l’adresse" }));
+  expect(write).toHaveBeenLastCalledWith("devis@example.test");
+  await user.click(screen.getByRole("button", { name: "Copier l'objet" }));
+  expect(write).toHaveBeenLastCalledWith(expect.stringContaining("Demande de prix"));
+  await user.click(screen.getByRole("button", { name: "Utiliser mon modèle" }));
+  await screen.findByRole("button", { name: "Revoir le brouillon" });
+  expect(preview().textContent).toBe("Bonjour Atelier A,\n- 3 u Coude DN20\nMerci !\n\nBureau étude");
+  const copy = screen.getByRole("button", { name: "Copier le mail" });
+  expect(copy.compareDocumentPosition(preview()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.click(copy);
+  await waitFor(() => expect(write).toHaveBeenLastCalledWith(preview().textContent));
+  write.mockRestore();
+  await user.click(screen.getByRole("button", { name: "Revoir le brouillon" }));
+  expect(preview().textContent).toBe(saved);
+  expect(screen.getByLabelText("Signature")).toHaveValue("Bureau étude");
+  expect(screen.getByRole("checkbox", { name: /envoyé cette demande/ })).not.toBeChecked();
 });
 
 it("conserve la ligne en cours en revenant des fournisseurs, sans l’ajouter d’office", async () => {
@@ -430,7 +486,7 @@ it("regroupe les trois sources dans un menu et conserve le texte en changeant de
   await user.click(screen.getByRole("button", { name: /Valider les quantités/ }));
   await screen.findByTestId("supply-consultation-preview");
   await user.click(screen.getByRole("button", { name: "Réponses et comparaison" }));
-  expect(screen.getByLabelText("Date de l’offre de Fictif")).not.toBeVisible();
+  expect(screen.getByLabelText("Date de l'offre de Fictif")).not.toBeVisible();
   const choose = async (name: string) => {
     await user.click(screen.getByRole("button", { name: "Importer une réponse de Fictif" }));
     await user.click(await screen.findByRole("menuitem", { name }));
@@ -493,7 +549,7 @@ it("ouvre le suivi et garde les sources d’un envoi sans échéance accessibles
     window.history.replaceState(null, "", "?consultations=1&suivi=1");
     render(<SupplyConsultationDialog inline versionId="version" items={[]} numbers={{}} onClose={vi.fn()} />);
     expect(await screen.findByRole("button", { name: "Réponses et comparaison" })).toHaveAttribute("aria-current", "step");
-    expect(screen.queryByRole("button", { name: /Options d’enregistrement|Copie locale activée/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Options d'enregistrement|Copie locale activée/ })).toBeNull();
     expect(screen.queryByText(/Garder brouillons et offres/)).toBeNull();
     expect(screen.getByText("Consultation enregistrée sur votre compte.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Demandes envoyées" }));
@@ -550,10 +606,28 @@ it("garde l’historique accepté en lecture seule et le masque dès la bascule 
     versions={[{ id: "version", number: 1, accepted: true }]} />;
   const page = render(show("membre"));
   await user.click(screen.getByRole("button", { name: "Consultations fournisseurs" }));
-  expect(await screen.findByRole("heading", { name: /Consultation privée · Lecture seule/ })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: /Consultation privée - Lecture seule/ })).toBeVisible();
   expect(readAcceptedConsultation).toHaveBeenCalledWith("version", "entreprise/membre");
   expect(screen.queryByRole("button", { name: /Réviser|Intégrer|Envoyer/ })).toBeNull();
   page.rerender(show("autre"));
   expect(screen.queryByText(/Consultation privée/)).toBeNull();
   expect(readSupplyConsultation).not.toHaveBeenCalled();
+});
+
+it("ouvre la fiche du besoin regroupé sans changer la sélection ni la quantité", async () => {
+  const user = userEvent.setup();
+  const catalogue = { id: crypto.randomUUID(), reference: "TUB-VERT-7" };
+  const entry = { key: "a", title: "Tube vert", lot: "", unit: "m", quantity: 12, catalogue };
+  const work = { manual: [entry], choices: {}, whole: [], batches: [] };
+  const read = vi.fn(async () => Response.json({ data: { scope: "entreprise/membre/version", revision: crypto.randomUUID(), work } }));
+  vi.stubGlobal("fetch", read);
+  vi.mocked(readSupplyConsultation).mockResolvedValue({ ...snapshot(item), groups: [] });
+  render(<SupplyConsultationDialog inline versionId="version" items={[]} numbers={{}} onClose={vi.fn()} />);
+  expect(await screen.findByRole("link", { name: /TUB-VERT-7/ })).toHaveAttribute("target", "_blank");
+  await user.click(screen.getByRole("button", { name: /Préparation 1/ }));
+  const link = screen.getByRole("link", { name: /TUB-VERT-7/ });
+  expect(link).toHaveAttribute("href", "/dashboard/products?product_id=" + catalogue.id);
+  expect(link.closest("label")).toBeNull();
+  expect(screen.getByRole("checkbox", { name: /Tube vert - 12 m/ })).toBeChecked();
+  expect(read).toHaveBeenCalledTimes(1);
 });

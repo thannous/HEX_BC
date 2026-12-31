@@ -69,7 +69,7 @@ export function StructureProposalDialog({ proposal, append, close }: {
     <DialogContent showCloseButton={false} data-agent-confirm="" className="overflow-hidden">
       <DialogTitle>Créer les sections proposées</DialogTitle>
       <div className="min-h-0 min-w-0 overflow-y-auto [overflow-wrap:anywhere]">
-        <DialogDescription>Destination · {placement.destination}</DialogDescription>
+        <DialogDescription>Destination - {placement.destination}</DialogDescription>
         <ol>{titres.map((title, i) => <li key={i}>{sectionNumber(placement, i)} {title}</li>)}</ol>
       </div>
       {error && <p role="alert" className="[overflow-wrap:anywhere]">{error}</p>}

@@ -31,7 +31,7 @@ function pageLabel(page: Page) {
 function takeoffLabel(job: Job | undefined) {
   if (!job) return "un autre métré";
   const date = new Date(job.created_at);
-  return `le métré du ${Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date)}${job.source_file_name ? ` (${job.source_file_name})` : ""}`;
+  return `le métré du ${Number.isNaN(date.getTime()) ? "-" : dateFormat.format(date)}${job.source_file_name ? ` (${job.source_file_name})` : ""}`;
 }
 
 /**
@@ -169,9 +169,9 @@ export function TakeoffPagesAlreadyInEstimateBanner({ read, items, applied, jobH
       <p className="text-foreground-secondary">
         {/* TI-682: never a choice a page may not offer (the DPGF dead end, PR #259): the assistant says which, page by page. */}
         {!applied
-          ? "Sans votre choix à l’envoi, une page n’entre qu’une fois au devis."
+          ? "Sans votre choix à l'envoi, une page n'entre qu'une fois au devis."
           : keptBoth.length === shown.pages.length
-            ? `Mesures gardées toutes les deux à l’application : ${[...new Set(keptBoth)].join(", ")}.`
+            ? `Mesures gardées toutes les deux à l'application : ${[...new Set(keptBoth)].join(", ")}.`
             : "Ce métré est déjà appliqué : ces pages sont au devis deux fois. Retirez du devis les lignes en double."}
       </p>
       {shown.zoneOverlap ? (

@@ -86,7 +86,7 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await expect(dialog.getByRole("region", "Réglages IA", { exact: true }).getByRole("link", /Mon profil/)).toBeVisible();
     const launchRecap = dialog.getByRole("region", "Ce que vous lancez", { exact: true });
     await expect(launchRecap).toContainText("Comptages");
-    await expect(launchRecap).toContainText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2");
+    await expect(launchRecap).toContainText("Plomberie - R+1 - Zone 1 - Vannes repérées, sauf RDC - Zone 2");
     await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
     await expect(dialog.getByText(/forfait ChatGPT.*local/i).first()).toBeVisible();
@@ -154,7 +154,7 @@ armyTest("PRE05 dossier defaults stay unsaved, retain no plan and require the re
   await expect(dialog.getByRole("button", /^Réglages IA /)).toBeVisible();
   await expect(dialog.getByRole("heading", /^À finaliser/)).toHaveCount(0);
   await expect(dialog.getByLabel("Source IA", { exact: true })).toHaveCount(0);
-  await expect(dialog.getByText("1 plan · Tout mesurer", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("1 plan - Tout mesurer", { exact: true })).toHaveCount(0);
   const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
   await expect(launch).toBeDisabled();
   await expect(dialog.getByRole("radio", "Standard", { exact: true })).toHaveCount(0);
@@ -242,7 +242,7 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     holding = true;
     // Moving between the steps and closing and opening their disclosures sends nothing. The assistance sits in
     // the preparation below the fields, whichever step is open.
-    await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
+    await dialog.getByText("Ouvrir l'assistant", { exact: true }).click();
     const assistance = dialog.getByRole("region", "Assistance au cadrage", { exact: true })
       .getByLabel("Consigne pour le métré", { exact: true });
     await expect(assistance).toBeVisible();
@@ -304,8 +304,8 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   const pages = dialog.getByLabel(`Pages de ${file.file_name}`, { exact: true });
   await pages.fill("1, 2");
   await openPreparationStep(dialog, "Ce que je veux mesurer");
-  await dialog.getByRole("button", "Vérifier · " + file.file_name + " · page 2", { exact: true }).click();
-  const preview = screen.getByRole("dialog", "Vérifier l’échelle du plan", { exact: true });
+  await dialog.getByRole("button", "Vérifier - " + file.file_name + " - page 2", { exact: true }).click();
+  const preview = screen.getByRole("dialog", "Vérifier l'échelle du plan", { exact: true });
   await preview.getByRole("button", "Cote connue", { exact: true }).click();
   const secondCanvas = preview.getByRole("button", "Plan de calibration, page 2", { exact: true });
   await expect(secondCanvas).toBeEnabled({ timeout: 30_000 });
@@ -390,8 +390,8 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   const primaryCalibration = (await read()).draft.conventions.calibration;
   expect(primaryCalibration).toEqual({ document_id: file.id, page: 1, reference_length: 4.8768, reference_unit: "m",
     measured_span: 97.536, measured_span_unit: "paper_mm" });
-  const start = () => dialog.getByRole("button", /^(Vérifier|Retenue) · .* · page 1$/);
-  const scale = screen.getByRole("dialog", "Vérifier l’échelle du plan", { exact: true });
+  const start = () => dialog.getByRole("button", /^(Vérifier|Retenue) - .* - page 1$/);
+  const scale = screen.getByRole("dialog", "Vérifier l'échelle du plan", { exact: true });
   await start().click();
   await scale.getByRole("button", "Cote connue", { exact: true }).click();
   const canvas = scale.getByRole("button", "Plan de calibration, page 1", { exact: true });
@@ -415,7 +415,7 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   await scale.getByLabel("Longueur réelle de la référence", { exact: true }).fill("4.8768");
   await scale.getByLabel("Échelle indiquée sur le plan (facultatif)", { exact: true }).fill("");
   await scale.getByRole("button", "Appliquer la calibration", { exact: true }).click();
-  await expect(dialog.getByRole("button", "Retenue · " + file.file_name + " · page 1", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", "Retenue - " + file.file_name + " - page 1", { exact: true })).toBeVisible();
   await saveTakeoffPreparation(ui);
   const anchoredCalibration = (await read()).draft.conventions.calibration;
   expect(anchoredCalibration).toMatchObject({ document_id: file.id, page: 1, reference_length: 4.8768, reference_unit: "m",
@@ -430,7 +430,7 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   dialog = await openTakeoffPreparation(ui);
   await retainPlan(dialog, file.file_name);
   await openPreparationStep(dialog, "Ce que je veux mesurer");
-  await expect(dialog.getByRole("button", "Retenue · " + file.file_name + " · page 1", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", "Retenue - " + file.file_name + " - page 1", { exact: true })).toBeVisible();
   await start().click();
   await scale.getByRole("button", "Reprendre le pointage", { exact: true }).click();
   await expect(scale.getByText("Pointez le début de la première cote.", { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -456,7 +456,7 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   await expect(dialog.getByRole("checkbox", { name: "Mesurer les longueurs", exact: true })).toBeChecked();
   // TI-775: the plan is read without the DPGF, so a missing one only defers the comparison and leaves the launch open.
   await expectLaunch(true, "Vérifier et lancer");
-  await expect(dialog.getByText("Aucune DPGF dans la préparation : la lecture démarre et mesure les plans. La comparaison vient ensuite d’une DPGF importée : dans le tableau des postes, une fois sa liste de postes acceptée ; dans la revue d’une analyse, par la version de devis qui la porte.", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Aucune DPGF dans la préparation : la lecture démarre et mesure les plans. La comparaison vient ensuite d'une DPGF importée : dans le tableau des postes, une fois sa liste de postes acceptée ; dans la revue d'une analyse, par la version de devis qui la porte.", { exact: true })).toBeVisible();
   expect(await jobs.list()).toEqual([]);
   await saveTakeoffPreparation(ui);
   const saved = await read();
@@ -533,7 +533,7 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   await saveTakeoffPreparation(ui);
   const before = await read();
   await openAdvancedSettings(dialog);
-  await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
+  await dialog.getByText("Ouvrir l'assistant", { exact: true }).click();
   await dialog.getByLabel("Consigne pour le métré", { exact: true }).fill("Compter les vannes au R+1, zone 1, sans les locaux techniques.");
   await dialog.getByRole("button", "Analyser la consigne", { exact: true }).click();
   // One muted line says why; a sentence that is no explicit exclusion is not proposed without AI.
@@ -543,12 +543,12 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   expect((await read()).draft).toEqual(before.draft);
   await dialog.getByRole("button", "Ajouter une exclusion", { exact: true }).click();
   await dialog.getByLabel("Exclusion à ajouter", { exact: true }).fill("Locaux techniques");
-  await dialog.getByRole("button", "Ajouter l’exclusion au métré", { exact: true }).click();
+  await dialog.getByRole("button", "Ajouter l'exclusion au métré", { exact: true }).click();
   await expect(dialog.getByText("Exclusion ajoutée au métré.", { exact: true })).toBeVisible();
   // The recap « Ce que vous lancez » says the scope sent to the reader, the new exclusion included. The step
   // « Ce que je veux mesurer » repeats it in the steps' navigation, under its title: the recap's row is the one asserted.
   await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })
-    .getByText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2 · Locaux techniques", { exact: true })).toBeVisible();
+    .getByText("Plomberie - R+1 - Zone 1 - Vannes repérées, sauf RDC - Zone 2 - Locaux techniques", { exact: true })).toBeVisible();
   await saveTakeoffPreparation(ui);
   const after = await read();
   expect(after.draft.scope.exclusions).toEqual([...before.draft.scope.exclusions, "Locaux techniques"]);
@@ -559,7 +559,7 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   await expect(dialog.getByRole("button", "Proposer le tri des pages", { exact: true })).toHaveCount(0);
   const triage = dialog.getByRole("region", "Tri des pages", { exact: true });
   await triage.getByRole("button", "Tri automatique indisponible", { exact: true }).click();
-  await expect(triage.getByText("Decisions n’est pas activé pour le métré. La sélection manuelle des pages reste disponible.", { exact: true })).toBeVisible();
+  await expect(triage.getByText("Decisions n'est pas activé pour le métré. La sélection manuelle des pages reste disponible.", { exact: true })).toBeVisible();
   await dialog.getByRole("button", "Classer sans IA", { exact: true }).click();
   await expect(dialog.getByRole("list", "Classement local des feuilles", { exact: true })).toBeVisible();
   expect((await read()).draft).toEqual(after.draft);

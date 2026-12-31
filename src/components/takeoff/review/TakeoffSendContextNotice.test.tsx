@@ -24,10 +24,10 @@ describe("TakeoffSendContextNotice", () => {
     ] };
     render(<TakeoffSendContextNotice context={context} />);
     const notice = screen.getByRole("region", { name: SEND_CONTEXT_CHANGED_LABEL });
-    expect(within(notice).getByText(/2 lignes envoyées sont concernées\. Elles restent telles qu’envoyées\./)).toBeInTheDocument();
-    expect(within(within(notice).getByRole("list", { name: "Changements depuis l’envoi" })).getAllByRole("listitem").map((item) => item.textContent))
+    expect(within(notice).getByText(/2 lignes envoyées sont concernées\. Elles restent telles qu'envoyées\./)).toBeInTheDocument();
+    expect(within(within(notice).getByRole("list", { name: "Changements depuis l'envoi" })).getAllByRole("listitem").map((item) => item.textContent))
       .toEqual(["la localisation de « plan-b.pdf » a été corrigée", "« plan-c.pdf », avec lequel ce plan a été comparé, a été relu depuis",
-        "« plan-d.pdf » a été lu pendant l’envoi de ce plan, sans lui être comparé",
+        "« plan-d.pdf » a été lu pendant l'envoi de ce plan, sans lui être comparé",
         "la copie de « plan-e.pdf » dans le dossier a changé (remplacée, écartée ou réservée pour suppression)"]);
     expect([...sendContextChangedItemIds(context)]).toEqual(LINES);
   });

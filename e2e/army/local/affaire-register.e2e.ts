@@ -208,7 +208,7 @@ armyTest("REG03 confirmed brief connects controls to the register once after rel
   await app.open(root + "?view=dossier#brief");
   const brief = screen.getByRole("region", "Brief affaire", { exact: true });
   await brief.getByRole("tab", /^Points à vérifier/).click();
-  await brief.getByRole("link", "À traiter · Voir le point", { exact: true }).click();
+  await brief.getByRole("link", "À traiter - Voir le point", { exact: true }).click();
   const register = screen.getByRole("region", "Points à traiter", { exact: true });
   await expect(register.getByTestId("register-open-count")).toHaveText("6 points ouverts");
   await expect(register.getByRole("button", "Traiter Vérifier les repères")).toHaveAttribute("aria-expanded", "true");
@@ -222,8 +222,8 @@ armyTest("REG03 confirmed brief connects controls to the register once after rel
   await expect(register.getByTestId("register-open-count")).toHaveText("5 points ouverts");
   await app.open(root + "?view=dossier#brief");
   await brief.getByRole("tab", /^Points à vérifier/).click();
-  await expect(brief.getByText("Réponse retenue · " + response, { exact: true })).toBeVisible();
-  await brief.getByRole("link", "Traité · Voir le point", { exact: true }).click();
+  await expect(brief.getByText("Réponse retenue - " + response, { exact: true })).toBeVisible();
+  await brief.getByRole("link", "Traité - Voir le point", { exact: true }).click();
   await expect(register.getByText(response, { exact: true }).first()).toBeVisible();
   await app.open(root + "?view=register");
   const piece = register.getByTestId("register-entry").filter({hasText: texts[2]});
@@ -285,7 +285,7 @@ armyTest("REG04 a motivated decision enters one review and the user chooses the 
   await app.open(root + "?view=dossier#brief");
   const brief = screen.getByRole("region", "Brief affaire", { exact: true });
   await expect(brief.getByText(/Votre motif.*Seuls les réseaux/)).toBeVisible();
-  await brief.getByRole("checkbox", "Ajouter à ma consigne de chiffrage").click();
+  await brief.getByRole("checkbox", "Ajouter à ma consigne de chiffrage - Métré - Limiter les réseaux au hall.", { exact: true }).click();
   const proposed = brief.getByRole("textbox", /Consigne après validation/);
   await expect(proposed).toHaveValue("Limiter les réseaux au hall.");
   await proposed.fill("Limiter les réseaux au hall nord.");
@@ -295,7 +295,7 @@ armyTest("REG04 a motivated decision enters one review and the user chooses the 
   await expect(brief.getByText("Limiter les réseaux au hall nord.", { exact:true })).toBeVisible();
   await browser.reload();
   await expect(brief.getByText("Limiter les réseaux au hall nord.", { exact:true })).toBeVisible();
-  await brief.getByRole("button", /Ce que l’IA a compris/).click();
+  await brief.getByRole("button", /Ce que l'IA a compris/).click();
   await brief.getByRole("button", "Revoir ma sélection").click();
   await brief.getByRole("button", "Annuler la révision").click();
   await expect(brief.getByRole("button", "Revoir ma sélection")).toBeVisible();

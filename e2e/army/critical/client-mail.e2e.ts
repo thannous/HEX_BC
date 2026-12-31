@@ -52,19 +52,19 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
 
   // 1. The standard texts: the quote's mail, the interlocutor greeted by her civility, what is missing named.
   await prepare();
-  await expect(panel.getByText("À copier dans votre messagerie. Rien n’est envoyé d’ici.")).toBeVisible();
+  await expect(panel.getByText("À copier dans votre messagerie. Rien n'est envoyé d'ici.")).toBeVisible();
   await expect(panel.getByTestId("client-mail-contact")).toContainText("Jeanne Martin");
   await expect(panel.getByTestId("client-mail-contact")).toContainText("jeanne.martin@example.test");
   await expect(panel.getByLabel("Modèle", { exact: true })).toHaveValue("quote");
-  await expect(subject).toHaveValue(`Centre technique des Rives – Devis ${reference} – Réseau incendie`);
+  await expect(subject).toHaveValue(`Centre technique des Rives - Devis ${reference} (Réseau incendie)`);
   await expect(body).toHaveValue([
     "Bonjour Madame Martin,",
-    `Vous trouverez ci-joint notre devis ${reference} pour l’affaire Centre technique des Rives – Réseau incendie.`,
+    `Vous trouverez ci-joint notre devis ${reference} pour le projet Centre technique des Rives (Réseau incendie).`,
     "Je reste à votre disposition pour toute question ou précision sur cette proposition.",
     "Bien cordialement,",
-    "Camille Durand\nChargée d’affaires\n01 23 45 67 89",
+    "Camille Durand\nChargée d'affaires\n01 23 45 67 89",
   ].join("\n\n"));
-  await expect(panel.getByTestId("client-mail-version")).toContainText(`V1 · ${reference}`);
+  await expect(panel.getByTestId("client-mail-version")).toContainText(`V1 - ${reference}`);
   await expect(panel.getByTestId("client-mail-missing")).toHaveCount(0);
   await expect(panel.getByTestId("client-mail-pdf")).toContainText(`${reference}.pdf`);
   await expect(panel.getByTestId("client-mail-pdf").getByRole("link", "Télécharger", { exact: true })).toBeVisible();
@@ -78,7 +78,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
     return true;
   });
   await subject.fill("Centre technique des Rives – notre offre");
-  await panel.getByRole("button", "Copier l’objet", { exact: true }).click();
+  await panel.getByRole("button", "Copier l'objet", { exact: true }).click();
   await panel.getByRole("button", "Copier le message", { exact: true }).click();
   const copied = await browser.evaluate(() => (window as unknown as { __mailCopied: string[] }).__mailCopied);
   expect(copied[0]).toBe("Centre technique des Rives – notre offre");
@@ -90,7 +90,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
   await expect(subject).toHaveValue("Centre technique des Rives – notre offre");
   await panel.getByLabel("Modèle", { exact: true }).selectOption({ value: "preliminary" });
   await question.getByRole("button", "Remplacer", { exact: true }).click();
-  await expect(subject).toHaveValue(`Centre technique des Rives – Préchiffrage ${reference} – Réseau incendie`);
+  await expect(subject).toHaveValue(`Centre technique des Rives - Préchiffrage ${reference} (Réseau incendie)`);
   await expect(body).toHaveValue(/Cette estimation est indicative et ne nous engage pas\./);
 
   // 3. The company's template, written by its admin, with its preview on invented data.
@@ -110,7 +110,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
   const section = screen.getByRole("region", "E-mail client", { exact: true });
   await section.getByRole("tab", "Devis", { exact: true }).click();
   await expect(section.getByLabel("Objet", { exact: true })).toHaveValue("Société – {affaire}");
-  await expect(section.getByText("De l’entreprise", { exact: true })).toBeVisible();
+  await expect(section.getByText("De l'entreprise", { exact: true })).toBeVisible();
   await section.getByLabel("Signature", { exact: true }).fill("Camille D.\n{entreprise}");
   await section.getByRole("button", "Enregistrer les modèles", { exact: true }).click();
   await expect(section.getByText("Modèles enregistrés.")).toBeVisible();

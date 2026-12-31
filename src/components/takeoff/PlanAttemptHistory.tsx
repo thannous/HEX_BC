@@ -27,7 +27,7 @@ export function PlanAttemptHistory({ row, projectId, viewerKey, onClose }: {
       <SheetContent className="min-w-0 gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
         <SheetHeader className="border-b pr-12">
           <SheetTitle>Historique du plan</SheetTitle>
-          <SheetDescription className="wrap-anywhere">{row.name} · {row.attempts.length} {row.attempts.length === 1 ? "tentative" : "tentatives"}</SheetDescription>
+          <SheetDescription className="wrap-anywhere">{row.name} - {row.attempts.length} {row.attempts.length === 1 ? "tentative" : "tentatives"}</SheetDescription>
         </SheetHeader>
         <ol className="min-h-0 divide-y overflow-y-auto overscroll-contain px-4 wrap-anywhere">
           {row.attempts.map((attempt) => (
@@ -73,17 +73,17 @@ function AttemptDetails({
   return (
     <li className="space-y-2 py-4 text-foreground-secondary">
       <p className="font-semibold text-foreground">
-        {when(attempt.createdAt)} · {states[attempt.state]}
-        {attempt.reason && ` · ${attempt.reason}`}
+        {when(attempt.createdAt)} - {states[attempt.state]}
+        {attempt.reason && ` - ${attempt.reason}`}
       </p>
       <p>
-        {formatTakeoffObjectives(attempt.objective)} ·{" "}
+        {formatTakeoffObjectives(attempt.objective)} -{" "}
         {attempt.pages.length ? `Pages ${attempt.pages.join(", ")}` : "Toutes les pages retenues"}
         {attempt.choices &&
-          (attempt.choices.itemIds ? ` · Postes sélectionnés · ${attempt.itemLabels.join(", ")}` : " · Toute la liste")}
+          (attempt.choices.itemIds ? ` - Postes sélectionnés - ${attempt.itemLabels.join(", ")}` : " - Toute la liste")}
       </p>
       {attempt.choices?.instruction && (
-        <p className="whitespace-pre-wrap break-words">Consigne du chiffreur · {attempt.choices.instruction}</p>
+        <p className="whitespace-pre-wrap break-words">Consigne du chiffreur - {attempt.choices.instruction}</p>
       )}
       <Link
         className="inline-flex items-center text-primary underline pointer-coarse:min-h-11"
@@ -94,10 +94,10 @@ function AttemptDetails({
       <Disclosure label="Détails de la lecture" open={open} onOpenChange={setOpen}>
         {job ? (
           <div>
-            {job.model && <p>Modèle · {job.model}</p>}
-            {job.reasoningEffort && <p>Effort · {job.reasoningEffort}</p>}
+            {job.model && <p>Modèle - {job.model}</p>}
+            {job.reasoningEffort && <p>Effort - {job.reasoningEffort}</p>}
             <p>{plural(job.itemCount, "ligne lue", "lignes lues")}</p>
-            <p>Couverture DPGF · {job.coveragePercent === null ? "Non évaluée" : `${job.coveragePercent} %`}</p>
+            <p>Couverture DPGF - {job.coveragePercent === null ? "Non évaluée" : `${job.coveragePercent} %`}</p>
             <TakeoffJobResumeDetails job={job} />
             {(job.resume?.action === "retry_now" || job.canCancel) && (
               <TakeoffJobActions job={job} projectId={projectId} pendingAction={pending} onAction={async (id, kind) => {

@@ -25,7 +25,7 @@ export function parsePageSelection(text: string, pageCount: number | null = null
   const pages = new Set<number>();
   for (const token of tokens) {
     const match = TOKEN.exec(token);
-    if (!match) return { error: `« ${token} » n’est ni une page ni une plage de pages.` };
+    if (!match) return { error: `« ${token} » n'est ni une page ni une plage de pages.` };
     const first = Number(match[1]), last = match[2] === undefined ? first : Number(match[2]);
     const low = Math.min(first, last), high = Math.max(first, last);
     if (low < 1) return { error: `« ${token} » : la première page est la page 1.` };
@@ -33,7 +33,7 @@ export function parsePageSelection(text: string, pageCount: number | null = null
       return { error: `« ${token} » dépasse la dernière page de la pièce (${pageCount}).` };
     }
     if (high - low >= MAX_SELECTED_PAGES) return { error: `Au plus ${MAX_SELECTED_PAGES.toLocaleString("fr-FR")} pages par pièce.` };
-    if (high > MAX_PAGE_NUMBER) return { error: `« ${token} » : aucune pièce n’a autant de pages.` };
+    if (high > MAX_PAGE_NUMBER) return { error: `« ${token} » : aucune pièce n'a autant de pages.` };
     for (let page = low; page <= high; page += 1) pages.add(page);
     if (pages.size > MAX_SELECTED_PAGES) return { error: `Au plus ${MAX_SELECTED_PAGES.toLocaleString("fr-FR")} pages par pièce.` };
   }

@@ -275,8 +275,8 @@ function forcedReasonLabels(provision: TakeoffProvision) {
 const HYPOTHESIS_BASIS_DETAILS: Readonly<Record<TakeoffProvisionHypothesisBasis, string>> = {
   entered: "Quantité saisie sur hypothèse au métré",
   estimated: "Quantité estimée au métré, sans mesure sur un plan, comptée sans saisie",
-  non_observable: "Quantité qu’un plan ne montre pas, comptée au métré sans saisie",
-  forced: "Ligne forcée à l’application du métré comme hypothèse chiffrée",
+  non_observable: "Quantité qu'un plan ne montre pas, comptée au métré sans saisie",
+  forced: "Ligne forcée à l'application du métré comme hypothèse chiffrée",
   other: "Quantité sur hypothèse au métré",
 };
 
@@ -296,7 +296,7 @@ function provisionQtyStatus(provision: TakeoffProvision): EstimateLineTruth["qty
     code: "internal_provision",
     label: "Provision interne",
     detail: provision.readable
-      ? `Ligne forcée à l’application du métré${reasons} : ${OVERRIDE_LIFTED}. Son montant est une provision interne ; `
+      ? `Ligne forcée à l'application du métré${reasons} : ${OVERRIDE_LIFTED}. Son montant est une provision interne ; `
         + CLIENT_SEES_ORDINARY_LINE
       : `Marqueur de provision illisible : la ligne est traitée comme une provision interne ; ${CLIENT_SEES_ORDINARY_LINE}`,
   };

@@ -415,7 +415,7 @@ describe("useEstimateEditorSyncController contract", () => {
     });
     expect(canProceed).toBe(false);
     expect(input.reportError).toHaveBeenLastCalledWith(
-      "Le paramétrage comporte des modifications non enregistrées. Enregistrez-le avant l’action « envoyer le chiffrage »."
+      "Le paramétrage comporte des modifications non enregistrées. Enregistrez-le avant l'action « envoyer le chiffrage »."
     );
 
     await act(async () => {
@@ -725,7 +725,7 @@ describe("useEstimateEditorSyncController buffered updates", () => {
       navigationGuardInput?.onBlockedNavigation();
     });
     expect(input.reportError).toHaveBeenLastCalledWith(
-      "L’enregistrement n’a pas abouti. Vos modifications sont conservées sur cette page. Enregistrez de nouveau avant de quitter."
+      "L'enregistrement n'a pas abouti. Vos modifications sont conservées sur cette page. Enregistrez de nouveau avant de quitter."
     );
 
     let flushResult: string | undefined;
@@ -1467,7 +1467,7 @@ describe("the shared document owns save intentions", () => {
     await settleDeferredEffects();
     expect(reloaded.document.getSnapshot().items[0]).toMatchObject(price);
     expect(result.current.state.hasPendingChanges).toBe(true);
-    expect(result.current.state.autoSaveStatusLabel).toBe("Saisie récupérée · en attente");
+    expect(result.current.state.autoSaveStatusLabel).toBe("Saisie récupérée - en attente");
     expect(reloaded.setTotalsOutOfSync).not.toHaveBeenCalledWith(true);
     expect(reloaded.reportError).not.toHaveBeenCalledWith(expect.any(String));
     expect(mocks.batchEstimateOperations).not.toHaveBeenCalled();

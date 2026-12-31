@@ -60,13 +60,13 @@ export function TakeoffOutlinePlans({ projectId, viewerKey, data, save, refresh 
               <Upload setId={sheet.planSetId} onUploadsComplete={() => void mutate()} />
             </Disclosure> : <p>Choisissez un jeu de plans dans les réglages du métré.</p>}
             {!source.dispatch && <p>La lecture par plan est désactivée.</p>}
-            {reading && !selected && <p role="alert">La version de ce plan n’est plus disponible.</p>}
+            {reading && !selected && <p role="alert">La version de ce plan n&apos;est plus disponible.</p>}
           </>}
       </div>
     </Disclosure>}
     {message && <p role="status">{message}</p>}
     {sheet && selected && source?.dispatch && !data.live && !error && save &&
-      <Reading projectId={projectId} sheet={sheet} rows={[selected]} all={false} title={"Lire le plan ajouté · " + selected.name}
+      <Reading projectId={projectId} sheet={sheet} rows={[selected]} all={false} title={"Lire le plan ajouté - " + selected.name}
         beforeLaunch={async (intent, file, revision) => {
           if (file !== selected.id) throw new Error("Plan différent");
           await save({ kind: "reserve", file, intent, revision }, data.revision);

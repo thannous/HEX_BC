@@ -253,12 +253,12 @@ export function useEstimateApprovalActions({
         }
         toast.success({
           title: "Devis validé",
-          description: "Décision enregistrée dans l’historique. Aucun mail envoyé.",
+          description: "Décision enregistrée dans l'historique. Aucun mail envoyé.",
         });
       } catch {
         toast.error({
           title: "Validation non confirmée",
-          description: "Vérifiez l’état du devis et son historique après actualisation avant de réessayer.",
+          description: "Vérifiez l'état du devis et son historique après actualisation avant de réessayer.",
         });
       } finally {
         router.refresh();

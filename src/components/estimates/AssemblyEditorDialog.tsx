@@ -326,7 +326,7 @@ export function AssemblyEditorDialog({
     const next = {
       ...createEmptyItem(items.length + 1),
       title: method === "included" ? "Étanchéité filetée déjà comptée" :
-        method === "cord" ? "Fil d’étanchéité" : "Pâte et filasse",
+        method === "cord" ? "Fil d'étanchéité" : "Pâte et filasse",
       unit: "liaison",
       defaultQuantity: items[sealIndex]?.defaultQuantity ?? "1",
       sourceMetadata: { consumable: "thread", method,
@@ -467,7 +467,7 @@ export function AssemblyEditorDialog({
         if (dirty && details.reason === "outside-press") {
           details.cancel();
           const discard = await confirm({
-            title: "Fermer l’ouvrage sans enregistrer ?",
+            title: "Fermer l'ouvrage sans enregistrer ?",
             description: "Les modifications en cours seront perdues.",
             cancelLabel: "Continuer la saisie",
             confirmLabel: "Fermer sans enregistrer",
@@ -489,7 +489,7 @@ export function AssemblyEditorDialog({
             <FieldLabel htmlFor="assembly-name" className="sr-only">Nom de l&apos;ouvrage *</FieldLabel>
             <Textarea id="assembly-name" form="assembly-editor-form" rows={1}
               className={cn(style.heading, "min-h-0 min-w-0 flex-auto resize-none border-transparent bg-transparent p-0 shadow-none")}
-              value={name} required placeholder="Nom de l’ouvrage"
+              value={name} required placeholder="Nom de l'ouvrage"
               onChange={e => setName(e.target.value.replace(/[\r\n]+/g, " "))} />
             <AssemblyEditorReview assembly={initialValue} dirty={dirty} disabled={isSubmitting}
               priceIssue={missingPrices > 0 || costs.missingTrades > 0 || kits.some(kit => !kit.time || kit.time.missingPrice || kit.time.missingRate)}
@@ -585,21 +585,21 @@ export function AssemblyEditorDialog({
           ) : null}
 
           {filteredKeys && <div id="assembly-issues" className="flex items-center justify-between gap-2 text-xs">
-            Lignes à compléter · les totaux incluent tout l’ouvrage
+            Lignes à compléter - les totaux incluent tout l&apos;ouvrage
             <Button type="button" size="sm" variant="outline" onClick={() => setFilteredKeys(null)}>Afficher toute la composition</Button>
           </div>}
           <div
             data-testid="assembly-items-grid"
             className={style.grid}
             role="region"
-            aria-label="Lignes de l’ouvrage"
+            aria-label="Lignes de l'ouvrage"
           >
             <div data-testid="assembly-items-header" className={style.head} aria-hidden="true">
-              <span>Article · référence</span>
-              <span>Qté · unité</span>
-              <span className="text-info">Prix HT · famille</span>
+              <span>Article - référence</span>
+              <span>Qté - unité</span>
+              <span className="text-info">Prix HT - famille</span>
               <span className="text-info">Fournitures</span>
-              <span>Métier · taux</span>
+              <span>Métier - taux</span>
               <span className="text-warning">H de réf.</span>
               <span className="text-warning">Pose totale</span>
               <span>Coût HT</span>
@@ -641,7 +641,7 @@ export function AssemblyEditorDialog({
                   onChange={event => changeSeal(event.target.value)}>
                   <option value="">Aucun ajout</option>
                   <option value="pack">Pâte et filasse</option>
-                  <option value="cord">Fil d’étanchéité</option>
+                  <option value="cord">Fil d&apos;étanchéité</option>
                   <option value="included">Déjà comptée ailleurs</option>
                 </NativeSelect>
               </label>
@@ -651,7 +651,7 @@ export function AssemblyEditorDialog({
                 Changer de méthode remplace cette ligne.
               </span>}
               <span className="text-xs text-muted-foreground">
-                K FO · pertes et transport　 K MO · difficulté de pose
+                K FO - pertes et transport　 K MO - difficulté de pose
               </span>
             </div>
           </div>
@@ -673,7 +673,7 @@ export function AssemblyEditorDialog({
                     <ComponentKind kit /> {kit.title}
                   </span>}
                   count={<span className="flex flex-wrap gap-2 text-info tabular-nums">
-                    <span>× {member.quantity || "—"}</span>
+                    <span>× {member.quantity || "-"}</span>
                     {kit.time && !kit.time.missingHours && <span>{formatHours(kit.time.adjusted)}</span>}
                     <strong>{formatAssemblyAmount(kit.cost, kit.incomplete)}</strong>
                   </span>}>
@@ -704,9 +704,9 @@ export function AssemblyEditorDialog({
                               )}
                             >
                               {candidate.referenceCode
-                                ? `${candidate.referenceCode} — ${candidate.name}`
+                                ? `${candidate.referenceCode} - ${candidate.name}`
                                 : candidate.name}
-                              {candidate.review && candidate.review.state !== "legacy" ? " · " + reviewLabels[candidate.review.state] : ""}
+                              {candidate.review && candidate.review.state !== "legacy" ? " - " + reviewLabels[candidate.review.state] : ""}
                             </option>
                           ))}
                       </NativeSelect>

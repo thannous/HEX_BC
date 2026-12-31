@@ -53,7 +53,7 @@ export type AffaireProjectDetailsValues = {
   customerContact?: AffaireCustomerContact | null;
 };
 
-/** « Prénom Nom — Fonction » then how to reach them, one per line: the interlocutor as the affaire shows it. */
+/** « Prénom Nom, fonction » then how to reach them, one per line: the interlocutor as the affaire shows it. */
 export function affaireCustomerContactText(contact: AffaireCustomerContact | null | undefined): string {
   if (!contact) return "";
   return [customerContactLabel(contact), customerContactReach(contact)].filter(Boolean).join("\n");
@@ -203,7 +203,7 @@ export function AffaireProjectDetailsCard({
     const details = <>
           {onTenderChange && (
               <div className="affaire-fiche-field">
-                <label htmlFor="details-deadline">Remise de l’offre · heure de Paris</label>
+                <label htmlFor="details-deadline">Remise de l&apos;offre (heure de Paris)</label>
                 <Input id="details-deadline" type="datetime-local" value={values.deadline ?? ""}
                   min="2000-01-01T00:00" max="9999-12-31T23:59"
                   onChange={(event) => onTenderChange({ deadline: event.target.value })} />
@@ -264,7 +264,7 @@ export function AffaireProjectDetailsCard({
           ) : null}
     </>;
     return (
-      <section className="affaire-fiche-card" aria-label={editHeading ? undefined : "Fiche de l’affaire"}>
+      <section className="affaire-fiche-card" aria-label={editHeading ? undefined : "Fiche de l'affaire"}>
         {editHeading ? <h1 className="sr-only">{editHeading}</h1> : null}
         <div className="affaire-fiche-sections">
         <div className="affaire-fiche-fields">
@@ -276,7 +276,7 @@ export function AffaireProjectDetailsCard({
               id="details-project-name"
               value={values.projectName}
               onChange={(e) => onProjectNameChange?.(e.target.value)}
-              placeholder="Ex : Résidence Les Jardins — Lot CVC"
+              placeholder="Ex : Résidence Les Jardins - Lot CVC"
               aria-required="true"
               aria-invalid={projectNameError ? true : undefined}
               aria-describedby={projectNameError ? "details-project-name-error" : undefined}
@@ -292,11 +292,11 @@ export function AffaireProjectDetailsCard({
           {onTenderChange && (
               <div className={creationDocuments ? "affaire-fiche-field affaire-fiche-wide" : "affaire-fiche-field"}>
                 <label htmlFor="details-lot">Lot à chiffrer</label>
-                <Input id="details-lot" value={values.lotName ?? ""} maxLength={120} placeholder="08 · Plomberie"
+                <Input id="details-lot" value={values.lotName ?? ""} maxLength={120} placeholder="08 - Plomberie"
                   onChange={(event) => onTenderChange({ lotName: event.target.value })} />
               </div>
           )}
-          {creationDocuments ? <Disclosure className="affaire-fiche-wide" label="Client, référence et remise de l’offre"
+          {creationDocuments ? <Disclosure className="affaire-fiche-wide" label="Client, référence et remise de l'offre"
             contentClassName="grid min-w-0 gap-4 pt-2">
             {details}
           </Disclosure> : details}
@@ -336,7 +336,7 @@ export function AffaireProjectDetailsCard({
     // TI-768: the interlocutor of the offers, under an affaire linked to a fiche.
     ...(values.customerId
       ? [{
-          label: "Destinataire de l’offre",
+          label: "Destinataire de l'offre",
           value: affaireCustomerContactText(values.customerContact),
           fallback: "Aucun",
           cell: "col-span-2 border-t sm:col-span-3",
@@ -368,7 +368,7 @@ export function AffaireProjectDetailsCard({
         </div>
         <div className="min-w-0 flex-1">
           <p className="font-mono text-micro font-medium uppercase tracking-widest text-muted-foreground">
-            Affaire · {projectTypeLabel}
+            Affaire ({projectTypeLabel})
           </p>
           <h1 className="mt-1 line-clamp-3 break-words font-display text-2xl font-semibold tracking-tight text-foreground sm:line-clamp-1 sm:text-3xl">
             {renderValue(values.projectName, "Non renseigné")}

@@ -7,8 +7,14 @@ const CONTACT = { firstName: "Léa", lastName: "Fictive", jobTitle: "Conductrice
 describe("an interlocutor as the fiche shows it", () => {
   it("names the person, then their function, and how to reach them", () => {
     expect(customerContactName(CONTACT)).toBe("Léa Fictive");
-    expect(customerContactLabel(CONTACT)).toBe("Léa Fictive — Conductrice de travaux");
-    expect(customerContactReach(CONTACT)).toBe("01 00 00 00 01 · lea.fictive@example.test");
+    expect(customerContactLabel(CONTACT)).toBe("Léa Fictive, conductrice de travaux");
+    expect(customerContactReach(CONTACT)).toBe("01 00 00 00 01 ou lea.fictive@example.test");
+  });
+
+  it("keeps acronyms and single phone numbers intact", () => {
+    expect(customerContactLabel({ ...CONTACT, jobTitle: "Chargée d’affaires" })).toBe("Léa Fictive, chargée d'affaires");
+    expect(customerContactLabel({ ...CONTACT, jobTitle: "DAF" })).toBe("Léa Fictive, DAF");
+    expect(customerContactReach({ ...CONTACT, email: null })).toBe(CONTACT.phone);
   });
 
   it("says only what is filled in", () => {

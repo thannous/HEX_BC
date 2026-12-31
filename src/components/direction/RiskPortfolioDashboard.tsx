@@ -87,7 +87,7 @@ export function RiskPortfolioDashboard({ cards, filtered = false, pagination }: 
   const evaluated = cards.some((card) => riskOf(card) !== "unknown");
   const empty = FIGURES.filter((figure) => figure.missing && cards.every(figure.missing));
   const figures = FIGURES.filter((figure) => !empty.includes(figure));
-  const facts = [...(evaluated ? [] : ["risques non évalués"]), ...empty.map((figure) => figure.allMissing!)].join(" · ");
+  const facts = [...(evaluated ? [] : ["risques non évalués"]), ...empty.map((figure) => figure.allMissing!)].join(" - ");
   const columns = { "--portfolio-columns": ["minmax(0,2.2fr)", ...figures.map(({ width }) => width)].join(" ") } as CSSProperties;
   return <RegisterCard flush title="Affaires par priorité" fact={facts ? facts[0].toUpperCase() + facts.slice(1) : undefined}>
     <div className="@container min-w-0" style={columns}>
@@ -104,7 +104,7 @@ export function RiskPortfolioDashboard({ cards, filtered = false, pagination }: 
             <div className={cn("py-1", COLUMNS)}>
               <div className="min-w-0">
                 <h3 className="break-words text-sm font-semibold"><Link className="underline-offset-2 hover:underline" href={href}>{card.projectName}</Link></h3>
-                <p className="text-xs text-muted-foreground">{[card.clientName, card.ownerName ?? "Responsable à vérifier", card.lotLabels.join(", ")].filter(Boolean).join(" · ")}</p>
+                <p className="text-xs text-muted-foreground">{[card.clientName, card.ownerName ?? "Responsable à vérifier", card.lotLabels.join(", ")].filter(Boolean).join(" - ")}</p>
               </div>
               <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3 @3xl:contents">
                 {figures.map(({ label, value, quiet, end }) => <div key={label} className={end ? "@3xl:text-end" : undefined}>
@@ -126,7 +126,7 @@ export function RiskPortfolioDashboard({ cards, filtered = false, pagination }: 
               {card.alerts.length > 0 && <Disclosure className="flex-1 basis-40" contentClassName="text-sm"
                 label={card.alerts[0].label} count={String(card.alerts.length)}>
                 <ul className="list-disc space-y-1 pl-4">
-                  {card.alerts.map((alert, index) => <li key={alert.alertKey}>{index > 0 && `${alert.label} · `}{alert.reasons.join(" ")}</li>)}
+                  {card.alerts.map((alert, index) => <li key={alert.alertKey}>{index > 0 && `${alert.label} - `}{alert.reasons.join(" ")}</li>)}
                 </ul>
               </Disclosure>}
               <div className="ms-auto flex min-h-11 items-center gap-2">

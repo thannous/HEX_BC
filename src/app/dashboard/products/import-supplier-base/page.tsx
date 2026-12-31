@@ -17,7 +17,7 @@ export default async function ImportSupplierBasePage() {
           { label: "Comparer une base fournisseurs" },
         ]}
         title="Comparer une base fournisseurs"
-        description="Aperçu seulement : rien n’est enregistré dans le catalogue."
+        description="Aperçu seulement : rien n'est enregistré dans le catalogue."
       />
       )}
     >

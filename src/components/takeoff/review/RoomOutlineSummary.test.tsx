@@ -74,7 +74,7 @@ describe("RoomOutlineSummary", () => {
     );
 
     const section = screen.getByRole("region", { name: "Synthèse des pièces par finition" });
-    expect(section).toHaveTextContent("3 pièces · 36,75 m²");
+    expect(section).toHaveTextContent("3 pièces - 36,75 m²");
 
     const lvtGroup = screen.getByRole("listitem", { name: "LVT-1" });
     expect(lvtGroup).toHaveTextContent("28,5 m²");

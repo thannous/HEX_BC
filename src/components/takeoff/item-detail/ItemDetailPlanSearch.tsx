@@ -88,7 +88,7 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
   const pageCount = sourceKey ? plan.pageCount ?? 0 : 0;
   const name = plan.view?.plan.name.replace(/\.pdf$/i, "") ?? "Plan";
   const sheets = useMemo<PlanSearchSheet[]>(() => (sourceKey ? Array.from({ length: pageCount }, (_, index) => ({
-    id: `${sourceKey}#${index + 1}`, name: pageCount > 1 ? `${name} · page ${index + 1}` : name, level: null,
+    id: `${sourceKey}#${index + 1}`, name: pageCount > 1 ? `${name} - page ${index + 1}` : name, level: null,
   })) : []), [name, pageCount, sourceKey]);
 
   const [query, setQuery] = useState("");
@@ -158,7 +158,7 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground" role="status">
         {scan.phase === "failed" ? scanShare ? `Lecture interrompue à ${scanShare}` : "Lecture impossible" : scan.phase === "reading" ? scanShare ? `Lecture du scan ${scanShare}` : "Lecture du scan…"
-          : scanShare ? `Scan lu à ${scanShare}` : "Page sans texte"} · p. {plan.page}
+          : scanShare ? `Scan lu à ${scanShare}` : "Page sans texte"} - p. {plan.page}
       </span>
       <Button size="xs" variant="outline" onClick={() => {
         input.current?.focus();

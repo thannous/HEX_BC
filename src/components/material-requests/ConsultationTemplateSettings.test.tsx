@@ -72,7 +72,7 @@ describe("« Message de consultation » in the profile", () => {
   it("starts from the member's own template and says so (1)", async () => {
     mockApi({ [READ]: { data: { tenant_id: TENANT, personal: OWN, company: COMPANY, can_edit_company: false, available: true } } });
     render(<ConsultationTemplateSettings />);
-    expect(await screen.findByText(/Votre modèle personnel s’applique/)).toBeVisible();
+    expect(await screen.findByText(/Votre modèle personnel s'applique/)).toBeVisible();
     expect(field(/Modèle du message/)).toHaveValue(OWN.message_template);
     expect(field(/Modèle de chaque ligne/)).toHaveValue(OWN.line_template);
   });
@@ -80,7 +80,7 @@ describe("« Message de consultation » in the profile", () => {
   it("starts from the company's template when the member has none, and says so (1)", async () => {
     mockApi({ [READ]: { data: { tenant_id: TENANT, personal: null, company: COMPANY, can_edit_company: false, available: true } } });
     render(<ConsultationTemplateSettings />);
-    expect(await screen.findByText(/Le modèle de l’entreprise s’applique/)).toBeVisible();
+    expect(await screen.findByText(/Le modèle de l'entreprise s'applique/)).toBeVisible();
     expect(field(/Modèle du message/)).toHaveValue(COMPANY.message_template);
     expect(screen.queryByRole("button", { name: /^Rétablir/ })).not.toBeInTheDocument();
   });
@@ -88,7 +88,7 @@ describe("« Message de consultation » in the profile", () => {
   it("starts from today's message when neither exists (1)", async () => {
     mockApi({ [READ]: { data: { tenant_id: TENANT, personal: null, company: null, can_edit_company: false, available: true } } });
     render(<ConsultationTemplateSettings />);
-    expect(await screen.findByText(/Le message d’origine s’applique/)).toBeVisible();
+    expect(await screen.findByText(/Le message d'origine s'applique/)).toBeVisible();
     expect(field(/Modèle du message/)).toHaveValue(DEFAULT_CONSULTATION_TEMPLATE.message);
     expect(field(/Modèle de chaque ligne/)).toHaveValue(DEFAULT_CONSULTATION_TEMPLATE.line);
   });
@@ -96,7 +96,7 @@ describe("« Message de consultation » in the profile", () => {
   it("says a read error and offers to retry, never showing today's message instead (3)", async () => {
     mockApi({ [READ]: { status: 500, error: { code: "INTERNAL", message: "Erreur interne." } } });
     render(<ConsultationTemplateSettings />);
-    expect(await screen.findByText(/n’a pas pu être lu/)).toBeVisible();
+    expect(await screen.findByText(/n'a pas pu être lu/)).toBeVisible();
     expect(screen.queryByRole("textbox", { name: /Modèle du message/ })).toBeNull();
     mockApi({ [READ]: { data: { tenant_id: TENANT, personal: null, company: null, can_edit_company: false, available: true } } });
     await userEvent.setup().click(screen.getByRole("button", { name: "Réessayer" }));
@@ -137,7 +137,7 @@ describe("« Message de consultation » in the profile", () => {
         body: { message_template: "Bonjour {fournisseur} !{lignes}", line_template: `${DEFAULT_CONSULTATION_TEMPLATE.line} {prix}` },
       },
     ]);
-    expect(await screen.findByText(/Votre modèle personnel s’applique/)).toBeVisible();
+    expect(await screen.findByText(/Votre modèle personnel s'applique/)).toBeVisible();
   });
 
   it("refuses to save a template without its lines, and says a refusal of the server (5)", async () => {
@@ -164,8 +164,8 @@ describe("« Message de consultation » in the profile", () => {
     });
     const user = userEvent.setup();
     render(<ConsultationTemplateSettings />);
-    await user.click(await screen.findByRole("button", { name: "Rétablir le modèle de l’entreprise" }));
-    expect(await screen.findByText(/Le modèle de l’entreprise s’applique/)).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Rétablir le modèle de l'entreprise" }));
+    expect(await screen.findByText(/Le modèle de l'entreprise s'applique/)).toBeVisible();
     expect(field(/Modèle du message/)).toHaveValue(COMPANY.message_template);
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([READ, `DELETE ${path("personal")}`]);
   });
@@ -194,7 +194,7 @@ describe("the company's template in the administration", () => {
     });
     const user = userEvent.setup();
     render(<CompanyConsultationTemplateSettings />);
-    expect(await screen.findByText(/Aucun modèle d’entreprise : le message d’origine s’applique/)).toBeVisible();
+    expect(await screen.findByText(/Aucun modèle d'entreprise : le message d'origine s'applique/)).toBeVisible();
     const message = field(/Modèle du message/);
     expect(message).toHaveValue(DEFAULT_CONSULTATION_TEMPLATE.message);
     await user.clear(message);
@@ -202,7 +202,7 @@ describe("the company's template in the administration", () => {
     await user.click(screen.getByRole("button", { name: "Enregistrer le modèle" }));
     expect(await screen.findByText(/Modèle enregistré/)).toBeVisible();
     // Offered only once the company has its own template.
-    await user.click(await screen.findByRole("button", { name: "Rétablir le message d’origine" }));
+    await user.click(await screen.findByRole("button", { name: "Rétablir le message d'origine" }));
     await waitFor(() => expect(field(/Modèle du message/)).toHaveValue(DEFAULT_CONSULTATION_TEMPLATE.message));
     expect(calls.filter((call) => call.method !== "GET").map((call) => `${call.method} ${call.path}`)).toEqual([
       `PUT ${path("company")}`,
@@ -243,7 +243,7 @@ describe("review of PR #463", () => {
     const previews = screen.getAllByRole("figure").map((figure) => figure.querySelector("pre")?.textContent ?? "");
     expect(previews.some((text) => text.endsWith("Livraison : chantier merci"))).toBe(true);
     expect(previews.some((text) => !text.includes("merci"))).toBe(true);
-    expect(screen.getByText("Lignes d’exemple, inventées.")).toBeVisible();
+    expect(screen.getByText("Lignes d'exemple, inventées.")).toBeVisible();
   });
 
   it("inserts {conditionnement}, explains it and previews it in both variants (10)", async () => {

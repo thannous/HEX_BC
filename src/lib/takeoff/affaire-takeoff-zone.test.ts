@@ -57,7 +57,7 @@ describe("buildAffaireTakeoffZone", () => {
 
   it("says when the takeoff cannot be read, without offering anything", () => {
     expect(zone({ data: null })).toMatchObject({
-      status: "Indisponible", message: "L’état du métré n’a pas pu être lu. Réessayez dans un instant.", options: null, gesture: null,
+      status: "Indisponible", message: "L'état du métré n'a pas pu être lu. Réessayez dans un instant.", options: null, gesture: null,
     });
   });
 
@@ -187,7 +187,7 @@ describe("buildAffaireTakeoffZone", () => {
           units: { expected: 1, succeeded: 0, failed: 1, canceled: 0 }, jobs: [failed] }),
         latestJob: failed, latestReview: earlier,
       }) });
-      expect(model).toMatchObject({ status: "Échoué", tone: "danger", message: "L’analyse s’est arrêtée : Délai dépassé.",
+      expect(model).toMatchObject({ status: "Échoué", tone: "danger", message: "L'analyse s'est arrêtée : Délai dépassé.",
         reviews: [{ key: earlier.id, name: { kind: "previous" }, href: earlier.reviewHref }],
         options: { mode: "request", predecessorJobId: failed.id } });
     });
@@ -211,7 +211,7 @@ describe("buildAffaireTakeoffZone", () => {
     it("shows an unreadable running job without disclosing its name or counts to the director", () => {
       expect(zone({ data: data({ confirmedWithoutRequest: true, unrequestedRunning: true, canOperate: false }),
         canOperate: false, planFileCount: 0 })).toMatchObject({
-        tone: "progress", status: "En cours", live: true, message: "Une analyse de l’affaire est en cours.",
+        tone: "progress", status: "En cours", live: true, message: "Une analyse de l'affaire est en cours.",
         facts: [], pieces: [], reviews: [], gesture: null, options: null,
       });
     });
@@ -221,7 +221,7 @@ describe("buildAffaireTakeoffZone", () => {
         .toMatchObject({ status: "En cours", live: true });
       const failed = job({ status: "action_required", failure: "Le PDF est invalide ou protégé.", reviewHref: null });
       expect(zone({ data: data({ latestJob: failed }) })).toMatchObject({
-        status: "Échoué", message: "L’analyse s’est arrêtée : Le PDF est invalide ou protégé.",
+        status: "Échoué", message: "L'analyse s'est arrêtée : Le PDF est invalide ou protégé.",
         options: { mode: "request", predecessorJobId: failed.id } });
     });
 
@@ -241,7 +241,7 @@ describe("buildAffaireTakeoffZone", () => {
       const legacy = job({ status: "processing", reviewHref: null, finishedAt: null });
       expect(zone({ data: data({ latestJob: legacy, unrequestedRunning: true }) })).toMatchObject({
         status: "En cours", live: true,
-        options: { mode: "save_only", reason: "Une analyse de l’affaire est en cours : vos options s’appliqueront à la prochaine analyse." } });
+        options: { mode: "save_only", reason: "Une analyse de l'affaire est en cours : vos options s'appliqueront à la prochaine analyse." } });
       const closed = request({ state: "closed", reason: null, admittedAt: "2026-11-21T08:05:00.000Z", closedAt: "2026-11-21T08:30:00.000Z",
         outcome: "success", jobs: [job()] });
       expect(zone({ data: data({ request: closed, latestJob: legacy, unrequestedRunning: true }) })).toMatchObject({

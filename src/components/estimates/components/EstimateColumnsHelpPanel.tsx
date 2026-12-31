@@ -115,7 +115,7 @@ const HELP_SECTIONS: HelpSection[] = [
   },
   {
     id: "labor",
-    title: "Main d’œuvre",
+    title: "Main d'œuvre",
     tone: "labor",
     items: [
       {
@@ -135,7 +135,7 @@ const HELP_SECTIONS: HelpSection[] = [
       },
     ],
     note:
-      "Lorsque la main d’œuvre est séparée, les mêmes principes s’appliquent aux colonnes atelier et chantier.",
+      "Lorsque la main d'œuvre est séparée, les mêmes principes s'appliquent aux colonnes atelier et chantier.",
   },
   {
     id: "sale",
@@ -206,7 +206,7 @@ const HELP_SECTIONS_V3: HelpSection[] = [
   },
   {
     id: "labor",
-    title: "Main d’œuvre",
+    title: "Main d'œuvre",
     tone: "labor",
     items: [
       { label: "h MO / u", description: V3_TIP["h MO / u"], kind: "Saisie" },
@@ -215,7 +215,7 @@ const HELP_SECTIONS_V3: HelpSection[] = [
       { label: "K MO", description: V3_TIP["K MO"], kind: "Saisie" },
     ],
     note:
-      "Lorsque la main d’œuvre est séparée, l’atelier et le chantier se saisissent aussi en heures par unité.",
+      "Lorsque la main d'œuvre est séparée, l'atelier et le chantier se saisissent aussi en heures par unité.",
   },
   {
     id: "sale",
@@ -275,7 +275,7 @@ export function EstimateColumnsHelpPanel() {
             </div>
             <SheetClose
               render={<Button type="button" variant="outline" size="md" className="shrink-0" />}
-              aria-label="Fermer l’aide des colonnes"
+              aria-label="Fermer l'aide des colonnes"
             >
               Fermer
             </SheetClose>
@@ -350,7 +350,7 @@ export function EstimateColumnsHelpPanel() {
                   </p>
                   <p className="mt-2 text-xs leading-reading text-primary-foreground">
                     Les heures étant par unité, une Qté de 2 double la fourniture et la main
-                    d’œuvre : h MO total = 2 h et prix total = 2 × 198,21 € = 396,42 €.
+                    d&apos;œuvre : h MO total = 2 h et prix total = 2 × 198,21 € = 396,42 €.
                   </p>
                 </>
               ) : (
@@ -365,7 +365,7 @@ export function EstimateColumnsHelpPanel() {
               </p>
               <p className="mt-2 text-xs leading-reading text-primary-foreground">
                 h MO étant les heures totales de la ligne, une Qté de 2 double
-                la fourniture mais pas l’heure : (2 × 100 € × 1,20 + 1 h × 1,10
+                la fourniture mais pas l&apos;heure : (2 × 100 € × 1,20 + 1 h × 1,10
                 × 50 €) × 1,10 = 324,50 €, soit un PU de 162,25 €.
               </p>
               </>

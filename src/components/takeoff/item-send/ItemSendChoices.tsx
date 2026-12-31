@@ -36,10 +36,10 @@ function optionText(option: Option, point: Point): { label: string; consequence:
     case "line": return { label: `Alimenter « ${option.title ?? "Sans titre"} »`,
       consequence: "Cette ligne reçoit la mesure du plan ; son prix ne change pas." };
     case "new_line": return { label: "Créer une nouvelle ligne",
-      consequence: "Une ligne sans prix est créée dans la section du poste ; ce qu’un envoi précédent apportait à la ligne supprimée en sort." };
+      consequence: "Une ligne sans prix est créée dans la section du poste ; ce qu'un envoi précédent apportait à la ligne supprimée en sort." };
     case "keep_entry": return { label: `Conserver la saisie${point.facts?.entered !== null && point.facts?.entered !== undefined
       ? ` (${formatItemSendQuantity(point.facts.entered, unit)})` : ""}`,
-    consequence: "La ligne garde la quantité saisie ; la mesure du plan et l’écart sont enregistrés avec l’envoi." };
+    consequence: "La ligne garde la quantité saisie ; la mesure du plan et l'écart sont enregistrés avec l'envoi." };
     case "use_retained": return { label: `Retenir le métré${point.facts ? ` (${formatItemSendQuantity(point.facts.retained, unit)})` : ""}`,
       consequence: point.facts && point.facts.entered !== null
         ? `La quantité de la ligne passe de ${formatItemSendQuantity(point.facts.entered)} à ${formatItemSendQuantity(point.facts.retained)}.`
@@ -48,7 +48,7 @@ function optionText(option: Option, point: Point): { label: string; consequence:
       label: "Conserver le total précédent", consequence: "La quantité de ce poste reste celle du devis.",
     };
     return { label: "Laisser ce poste de côté",
-      consequence: "Rien n’est écrit pour ce poste ; il reste dans le tableau des postes." };
+      consequence: "Rien n'est écrit pour ce poste ; il reste dans le tableau des postes." };
   }
 }
 
@@ -89,7 +89,7 @@ function ItemSendPointChoices({ point, choice, disabled, onChoose }: PointProps)
           {[point.facts.reference !== null ? `DPGF ${formatItemSendQuantity(point.facts.reference)}` : null,
             point.facts.entered !== null ? `saisi ${formatItemSendQuantity(point.facts.entered)}` : null,
             `mesuré ${formatItemSendQuantity(point.facts.measured)}`, `retenu ${formatItemSendQuantity(point.facts.retained)}`]
-            .filter(Boolean).join(" · ")}
+            .filter(Boolean).join(" - ")}
         </p>
       ) : null}
       <div className="space-y-2">
@@ -147,7 +147,7 @@ export function itemSendPageItem(props: PageDecisionProps): NumberedItem {
   const settled = props.leftOut || (props.decision !== null && itemSendPageDecisionComplete(props.decision));
   const title = pageTitle(props.point.page);
   return { id: props.point.key, title, tag: <DecisionTag settled={settled} />,
-    sentence: "Une page n’entre qu’une fois au devis.",
+    sentence: "Une page n'entre qu'une fois au devis.",
     // The whole item is the page's group: its title and sentence are read, and found, with its decision.
     bodyProps: { role: "group", "aria-label": title, "data-testid": `item-send-page-${props.point.page ?? "all"}` },
     action: <ItemSendPageDecision {...props} /> };
@@ -210,10 +210,10 @@ function ItemSendPageDecision({ point, decision, leftOut, invalid, labels, disab
         </p>
       ) : null}
       <div className="space-y-2">
-        {radio("replace", "Remplacer", "L’apport précédent de ces postes sur cette page sort de sa ligne et la lecture de ce plan le remplace ; "
+        {radio("replace", "Remplacer", "L'apport précédent de ces postes sur cette page sort de sa ligne et la lecture de ce plan le remplace ; "
           + "les apports des autres postes restent.")}
         {radio("keep_both", "Garder les deux", "Les deux lectures sont comptées : réservé à des apports distincts, avec leur raison.")}
-        {radio("leave_out", "Laisser ces apports de côté", "Rien de cette page n’est envoyé par ce plan ; la ligne du devis ne change pas.")}
+        {radio("leave_out", "Laisser ces apports de côté", "Rien de cette page n'est envoyé par ce plan ; la ligne du devis ne change pas.")}
       </div>
       {keepBoth ? (
         <div className="space-y-2 border-l-2 border-border pl-4">
@@ -271,14 +271,14 @@ function ItemSendMeasureReview({ data, checked, disabled, onCheckedChange }: Mea
             <strong className="font-medium">{line?.label}</strong>
             {!review.matched ? <p>La ligne de destination diffère du rapprochement initial.</p> : null}
             <p className="typo-data text-foreground-secondary">
-              Référence DPGF · {show(review.reference)} · Quantité cumulée · {show(review.measured)} · Écart · {show(review.gap)}
+              Référence DPGF - {show(review.reference)} - Quantité cumulée - {show(review.measured)} - Écart - {show(review.gap)}
             </p>
           </div>
         );
       })}
       <label className="flex items-center gap-2">
         <input type="checkbox" disabled={disabled} checked={checked} onChange={(event) => onCheckedChange(event.target.checked)} />
-        J’ai vérifié le rapprochement et l’écart dans ce devis.
+        J&apos;ai vérifié le rapprochement et l&apos;écart dans ce devis.
       </label>
     </div>
   );

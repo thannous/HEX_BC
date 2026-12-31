@@ -41,8 +41,8 @@ export function confirmPreparation(draft: TakeoffPreparation, retainedIds: Reado
  * The launch summarises earlier decisions and takes the reader back to the original fields.
  * Keep them mounted so unfinished input, scale readings and document previews survive navigation.
  */
-export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, onEdit, confirmed, onConfirm, locked, assistance, beforeLaunch, action }: {
-  id: string; rows: RecapRows; step: keyof typeof stepOrder | "launch";
+export function TakeoffPreparationRecap({ id, rows, step, only, expanded, onExpand, onEdit, confirmed, onConfirm, locked, assistance, beforeLaunch, action }: {
+  id: string; rows: RecapRows; only?: RecapTarget; step: keyof typeof stepOrder | "launch";
   onEdit: (key: SummarizedTarget) => void;
   expanded: RecapTarget[]; onExpand: (next: RecapTarget[]) => void;
   confirmed: boolean; onConfirm: (confirmed: boolean) => void; locked: boolean;
@@ -52,7 +52,7 @@ export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, on
   // From the launch step on: its code is not asked for before, and its requests under way outlive a step back.
   const [reached, setReached] = useState(reviewing);
   if (reviewing && !reached) setReached(true);
-  const visible: readonly RecapTarget[] = reviewing ? recapOrder : stepOrder[step];
+  const visible: readonly RecapTarget[] = reviewing ? recapOrder : only ? [only] : stepOrder[step];
   const order = reviewing ? recapOrder : [...visible, ...recapOrder.filter(key => !visible.includes(key))];
   // At the launch, a row leads back to its step (« Modifier »); the AI and the estimate, which have none, open on their
   // own fields. One with nothing more to say than its value offers no fold.
@@ -95,8 +95,8 @@ export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, on
         </div>;
       })}
     </div>
-    <Disclosure label={<span className="flex items-center gap-4 font-medium text-primary">
-      <Bot className="size-4" aria-hidden="true" />Ouvrir l’assistant
+    <Disclosure hidden={Boolean(only)} label={<span className="flex items-center gap-4 font-medium text-primary">
+      <Bot className="size-4" aria-hidden="true" />Ouvrir l&apos;assistant
     </span>} contentClassName="border-t-0 pt-0 pb-4">
       {assistance}
     </Disclosure>

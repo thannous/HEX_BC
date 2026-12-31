@@ -230,6 +230,7 @@ describe("fetchAffaireIntakeWorkspace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: async (name: string) => {
+      if (name === "read_intake_request_document") return { data: null };
       if (name === "read_affaire_intake_brief_state") return { data: "legacy" };
       throw new Error(`Unexpected query ${name}`);
     } } as never);

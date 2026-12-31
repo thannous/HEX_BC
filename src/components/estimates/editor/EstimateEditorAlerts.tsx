@@ -45,7 +45,7 @@ export function EstimateEditorAlerts({
   const retry = onRecoverDraftLock && !isViewerReadOnly && !isStatusReadOnly ? (
     <Button type="button" variant="outline" size="md" onClick={onRecoverDraftLock}
       disabled={isRecoveringDraftLock || isReloadingVersion || isForcingDraftUnlock}>
-      {isDraftLockedByOther ? "Vérifier la disponibilité" : "Reprendre l’édition"}
+      {isDraftLockedByOther ? "Vérifier la disponibilité" : "Reprendre l'édition"}
     </Button>
   ) : null;
   return (
@@ -150,7 +150,7 @@ export function EstimateEditorAlerts({
           data-testid="estimate-editor-alert-total-capped"
         >
           Total au-delà de la limite de 21 474 836,47 € : le montant affiché est{" "}
-          <strong>plafonné, donc inférieur au montant réel</strong>. Scindez le devis avant de l’envoyer.
+          <strong>plafonné, donc inférieur au montant réel</strong>. Scindez le devis avant de l&apos;envoyer.
         </Alert>
       ) : null}
       {totalsOutOfSync && !isSaveBlocked ? (
@@ -174,7 +174,7 @@ export function EstimateEditorAlerts({
 
       {isStatusReadOnly ? (
         <Alert variant="info" className="mb-4" data-testid="estimate-editor-alert-status-read-only">
-          Lecture seule : ce devis n’est plus un brouillon.
+          Lecture seule : ce devis n&apos;est plus un brouillon.
         </Alert>
       ) : null}
 

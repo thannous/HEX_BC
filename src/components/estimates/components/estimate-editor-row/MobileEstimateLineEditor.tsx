@@ -290,7 +290,7 @@ export function MobileEstimateLineEditor({
 
           <section className="space-y-4 rounded-card border border-info-border bg-info-subtle/60 p-4" aria-label="Fournitures">
             <SectionTitle>Fournitures</SectionTitle>
-            <Field label="Prix d’achat unitaire HT">
+            <Field label="Prix d'achat unitaire HT">
               <DecimalDraftInput
                 className={inputClassName}
                 formulaCell={{ item, field: "unit_price_ht_cents" }}
@@ -304,7 +304,7 @@ export function MobileEstimateLineEditor({
                   const cents = parsePurchasePriceCents(raw, estimateCurrency);
                   return cents === null ? null : cents / 100;
                 }}
-                aria-label={`Prix d’achat unitaire HT pour ${lineLabel}`}
+                aria-label={`Prix d'achat unitaire HT pour ${lineLabel}`}
                 onValueChange={(value) =>
                   onPatchItem(
                     item.id,
@@ -365,27 +365,27 @@ export function MobileEstimateLineEditor({
             ) : null}
           </section>
 
-          <section className="space-y-4 rounded-card border border-warning-border bg-warning-subtle/70 p-4" aria-label="Main d’œuvre">
-            <SectionTitle>Main d’œuvre</SectionTitle>
+          <section className="space-y-4 rounded-card border border-warning-border bg-warning-subtle/70 p-4" aria-label="Main d'œuvre">
+            <SectionTitle>Main d&apos;œuvre</SectionTitle>
             {isV3 ? (
               <>
                 {isLaborSplitEnabled ? (
                   <div className="grid grid-cols-2 gap-4">
                     <Field label="Heures atelier par unité">
-                      {v3HoursPerUnit("h_mo_atelier_per_unit", `Heures de main-d’œuvre en atelier par unité pour ${lineLabel}`)}
+                      {v3HoursPerUnit("h_mo_atelier_per_unit", `Heures de main-d'œuvre en atelier par unité pour ${lineLabel}`)}
                     </Field>
                     <Field label="Heures chantier par unité">
-                      {v3HoursPerUnit("h_mo_chantier_per_unit", `Heures de main-d’œuvre sur chantier par unité pour ${lineLabel}`)}
+                      {v3HoursPerUnit("h_mo_chantier_per_unit", `Heures de main-d'œuvre sur chantier par unité pour ${lineLabel}`)}
                     </Field>
                   </div>
                 ) : (
-                  <Field label="Heures de main d’œuvre par unité">
-                    {v3HoursPerUnit("h_mo_per_unit", `Heures de main-d’œuvre par unité pour ${lineLabel}`)}
+                  <Field label="Heures de main d'œuvre par unité">
+                    {v3HoursPerUnit("h_mo_per_unit", `Heures de main-d'œuvre par unité pour ${lineLabel}`)}
                   </Field>
                 )}
                 <p className="text-xs text-slate-600">
                   {"Total de la ligne (Qté × h/u) : "}
-                  <output aria-label={`Heures de main-d’œuvre totales pour ${lineLabel}`} className="font-semibold tabular-nums">
+                  <output aria-label={`Heures de main-d'œuvre totales pour ${lineLabel}`} className="font-semibold tabular-nums">
                     {v3TotalHours}
                   </output>
                   {" h"}
@@ -400,7 +400,7 @@ export function MobileEstimateLineEditor({
                     value={item.h_mo_atelier ?? 0}
                     disabled={isReadOnly}
                     parseValue={parseLineHoursDraft}
-                    aria-label={`Heures de main-d’œuvre en atelier pour ${lineLabel}`}
+                    aria-label={`Heures de main-d'œuvre en atelier pour ${lineLabel}`}
                     onValueChange={(value) =>
                       onPatchItem(item.id, { h_mo_atelier: value }, { persist: false })
                     }
@@ -416,7 +416,7 @@ export function MobileEstimateLineEditor({
                     value={item.h_mo_chantier ?? 0}
                     disabled={isReadOnly}
                     parseValue={parseLineHoursDraft}
-                    aria-label={`Heures de main-d’œuvre sur chantier pour ${lineLabel}`}
+                    aria-label={`Heures de main-d'œuvre sur chantier pour ${lineLabel}`}
                     onValueChange={(value) =>
                       onPatchItem(item.id, { h_mo_chantier: value }, { persist: false })
                     }
@@ -427,14 +427,14 @@ export function MobileEstimateLineEditor({
                 </Field>
               </div>
             ) : (
-              <Field label="Heures de main d’œuvre">
+              <Field label="Heures de main d'œuvre">
                 <DecimalDraftInput
                   className={inputClassName}
                   formulaCell={{ item, field: "h_mo" }}
                   value={item.h_mo ?? 0}
                   disabled={isReadOnly}
                   parseValue={parseLineHoursDraft}
-                  aria-label={`Heures de main-d’œuvre pour ${lineLabel}`}
+                  aria-label={`Heures de main-d'œuvre pour ${lineLabel}`}
                   onValueChange={(value) =>
                     onPatchItem(item.id, { h_mo: value }, { persist: false })
                   }
@@ -484,7 +484,7 @@ export function MobileEstimateLineEditor({
                 </Field>
               </div>
 
-              <Field label="Majoration main d’œuvre (%)">
+              <Field label="Majoration main d'œuvre (%)">
                 <DecimalDraftInput
                   className={inputClassName}
                   min={0}
@@ -493,7 +493,7 @@ export function MobileEstimateLineEditor({
                   // P-11 : « % » saisi (100 = neutre) → coefficient borné à [0 ; 10] ; vidé → ×1.
                   parseValue={parseMajorationPercentToCoefficient}
                   emptyValue={1}
-                  aria-label={`Majoration de main-d’œuvre en pourcentage pour ${lineLabel}`}
+                  aria-label={`Majoration de main-d'œuvre en pourcentage pour ${lineLabel}`}
                   disabled={isReadOnly}
                   onValueChange={(value) => onPatchItem(item.id, { h_mo_majoration: value }, { persist: false })}
                   onValueCommit={(value) => onPatchItem(item.id, { h_mo_majoration: value }, { persist: true })}
@@ -509,7 +509,7 @@ export function MobileEstimateLineEditor({
                         className={inputClassName}
                         value={item.labor_role_atelier_id ?? null}
                         options={laborRoles.map((role) => ({ id: role.id, label: role.name, detail: `${formatCurrency(resolveLaborRoleHourlyRate(role, "atelier"), "EUR")} / h`, disabled: !role.is_active }))}
-                        label={`Rôle de main-d’œuvre en atelier pour ${lineLabel}`}
+                        label={`Rôle de main-d'œuvre en atelier pour ${lineLabel}`}
                         emptyLabel="Aucun rôle"
                         disabled={isReadOnly}
                         onCommit={(id) => onPatchItem(item.id, { labor_role_atelier_id: id }, { persist: true })}
@@ -522,7 +522,7 @@ export function MobileEstimateLineEditor({
                         emptyValue={1}
                         disabled={isReadOnly}
                         parseValue={parseCoefficientDraft}
-                        aria-label={`Coefficient de main-d’œuvre en atelier pour ${lineLabel}`}
+                        aria-label={`Coefficient de main-d'œuvre en atelier pour ${lineLabel}`}
                         onValueChange={(value) =>
                           onPatchItem(item.id, { k_mo_atelier: value }, { persist: false })
                         }
@@ -539,7 +539,7 @@ export function MobileEstimateLineEditor({
                         className={inputClassName}
                         value={item.labor_role_chantier_id ?? null}
                         options={laborRoles.map((role) => ({ id: role.id, label: role.name, detail: `${formatCurrency(resolveLaborRoleHourlyRate(role, "chantier"), "EUR")} / h`, disabled: !role.is_active }))}
-                        label={`Rôle de main-d’œuvre sur chantier pour ${lineLabel}`}
+                        label={`Rôle de main-d'œuvre sur chantier pour ${lineLabel}`}
                         emptyLabel="Aucun rôle"
                         disabled={isReadOnly}
                         onCommit={(id) => onPatchItem(item.id, { labor_role_chantier_id: id }, { persist: true })}
@@ -552,7 +552,7 @@ export function MobileEstimateLineEditor({
                         emptyValue={1}
                         disabled={isReadOnly}
                         parseValue={parseCoefficientDraft}
-                        aria-label={`Coefficient de main-d’œuvre sur chantier pour ${lineLabel}`}
+                        aria-label={`Coefficient de main-d'œuvre sur chantier pour ${lineLabel}`}
                         onValueChange={(value) =>
                           onPatchItem(item.id, { k_mo_chantier: value }, { persist: false })
                         }
@@ -565,13 +565,13 @@ export function MobileEstimateLineEditor({
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-4">
-                  <Field label="Rôle main d’œuvre">
+                  <Field label="Rôle main d'œuvre">
                     <EstimateTypeCombobox
                         key={`${item.id}:default`}
                         className={inputClassName}
                         value={item.labor_role_id ?? null}
                         options={laborRoles.map((role) => ({ id: role.id, label: role.name, detail: `${formatCurrency(resolveLaborRoleHourlyRate(role, "default"), "EUR")} / h`, disabled: !role.is_active }))}
-                        label={`Rôle de main-d’œuvre pour ${lineLabel}`}
+                        label={`Rôle de main-d'œuvre pour ${lineLabel}`}
                         emptyLabel="Aucun rôle"
                         disabled={isReadOnly}
                         onCommit={(id) => onPatchItem(item.id, { labor_role_id: id }, { persist: true })}
@@ -584,7 +584,7 @@ export function MobileEstimateLineEditor({
                       emptyValue={1}
                       disabled={isReadOnly}
                       parseValue={parseCoefficientDraft}
-                      aria-label={`Coefficient main-d’œuvre K MO pour ${lineLabel}`}
+                      aria-label={`Coefficient main-d'œuvre K MO pour ${lineLabel}`}
                       onValueChange={(value) =>
                         onPatchItem(item.id, { k_mo: value }, { persist: false })
                       }

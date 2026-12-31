@@ -28,7 +28,7 @@ export function RecentSales<T>({ rows, children, onPage }: {
         onChange={event => go(Number(event.target.value))}>
         {Array.from({ length: count }, (_, n) => <option key={n} value={n}>
           {n === 0 && !current ? `Voir plus (${rows.length - size})` :
-            `${n * size + 1} – ${Math.min((n + 1) * size, rows.length)} sur ${rows.length}`}
+            `${n * size + 1} - ${Math.min((n + 1) * size, rows.length)} sur ${rows.length}`}
         </option>)}
       </NativeSelect>
       {current < count - 1 && <Button variant="ghost" type="button" size="icon-sm" aria-label="Prix suivants" onClick={() => go(current + 1)}>

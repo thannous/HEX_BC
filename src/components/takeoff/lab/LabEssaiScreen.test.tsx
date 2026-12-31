@@ -125,7 +125,7 @@ describe("LabEssaiScreen", () => {
     });
     render(<LabEssaiScreen />);
     const launch = await screen.findByRole<HTMLButtonElement>("button", { name: /^Lancer/ });
-    const unavailable = await screen.findByRole<HTMLOptionElement>("option", { name: "previous-account-model · indisponible" });
+    const unavailable = await screen.findByRole<HTMLOptionElement>("option", { name: "previous-account-model - indisponible" });
     expect(unavailable.disabled).toBe(true);
     expect(launch.disabled).toBe(true);
     expect(screen.getByText("Le modèle ChatGPT choisi est indisponible. Choisissez un autre modèle.")).toBeTruthy();
@@ -143,7 +143,7 @@ describe("LabEssaiScreen", () => {
     });
     render(<LabEssaiScreen />);
     const launch = await screen.findByRole<HTMLButtonElement>("button", { name: /^Lancer/ });
-    const unavailable = await screen.findByRole<HTMLOptionElement>("option", { name: "Élevé · indisponible" });
+    const unavailable = await screen.findByRole<HTMLOptionElement>("option", { name: "Élevé - indisponible" });
     expect(unavailable.disabled).toBe(true);
     expect(launch.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Effort"), { target: { value: "auto" } });
@@ -200,7 +200,7 @@ describe("LabEssaiScreen", () => {
       "Automatique", "Sans raisonnement", "Faible", "Moyen", "Élevé", "Très élevé", "Maximum"]);
     const launch = screen.getByRole("button", { name: /^Lancer/ });
     const limit = screen.getByRole("status", { name: "Plafond de la clé API" });
-    expect(limit).toHaveTextContent("Clé API OpenAI · Plafond de l’essai 5,00 € (5,41 $ US)");
+    expect(limit).toHaveTextContent("Clé API OpenAI - Plafond de l'essai 5,00 € (5,41 $ US)");
     expect(launch).toHaveAttribute("aria-describedby", limit.id);
     expect(launch.parentElement).toContainElement(limit);
     fireEvent.click(launch);

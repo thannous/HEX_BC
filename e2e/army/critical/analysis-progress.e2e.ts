@@ -147,7 +147,7 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
       WHERE id = '${job}';
     COMMIT;`);
   await report({ stage: "measuring", part: 1, total: 2 });
-  const measuring = "Identification et mesure IA · partie 1 sur 2";
+  const measuring = "Identification et mesure IA - partie 1 sur 2";
   await expect(panel.getByText(measuring, { exact: true })).toBeVisible({ timeout: 20_000 });
   await browser.setViewport({ width: 1366, height: 900 });
   await app.open("/dashboard/notifications");
@@ -155,7 +155,7 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
   await expect(panel.getByText(measuring, { exact: true })).toBeVisible({ timeout: 15_000 });
   // Only the live stage changes. The next poll must invalidate the old entity tag after navigation.
   await report({ stage: "checking", part: 1, total: 2 });
-  await expect(panel.getByText("Contrôle indépendant · partie 1 sur 2", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(panel.getByText("Contrôle indépendant - partie 1 sur 2", { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(panel.getByRole("list", "Étapes du plan")).toBeVisible();
   await app.screenshot("independent-check");
   await report({ stage: "consolidating" });
@@ -242,15 +242,15 @@ armyTest("Analysis progress resolves only the held item, even after the plan lef
   await panel.getByLabel("Source de la vérification").selectOption({ value: "documented_calculation" });
   await panel.getByLabel(/Preuve ou calcul/).fill("Deux cotes et retour de 0,50 m.");
   await panel.getByRole("button", "Confirmer et valider cette quantité").tap();
-  await expect(panel.getByText(/Tube EU · Quantité validée · 12,5 ml/)).toBeVisible();
+  await expect(panel.getByText(/Tube EU - Quantité validée - 12,5 ml/)).toBeVisible();
   await expect(panel.getByText("1 ouvrage à reprendre", { exact: true })).toBeVisible();
   await app.open("/dashboard");
   await bell.tap();
   await panel.getByRole("button", /Tube EP.*Reprendre/).tap();
   await panel.getByRole("button", "Écarter cet ouvrage").tap();
-  await panel.getByLabel(/Motif de mise à l’écart/).fill("Évacuation hors lot");
-  await panel.getByRole("button", "Confirmer la mise à l’écart").tap();
-  await expect(panel.getByText("Tube EP · Ouvrage écarté.", { exact: true })).toBeVisible();
+  await panel.getByLabel(/Motif de mise à l'écart/).fill("Évacuation hors lot");
+  await panel.getByRole("button", "Confirmer la mise à l'écart").tap();
+  await expect(panel.getByText("Tube EP - Ouvrage écarté.", { exact: true })).toBeVisible();
   await expect(panel.getByText("1 ouvrage à reprendre", { exact: true })).toBeHidden();
   expect((await querySql(`SELECT count(*) FROM public.takeoff_items WHERE job_id='${job}' AND (
     (designation='Tube EF' AND NOT is_verified AND quantity=12 AND NOT is_excluded AND quantity_entered_by IS NULL) OR
@@ -285,11 +285,11 @@ armyTest("Analysis progress opens a question without a quantity from another pag
   const dialogue = dialogueSnapshot(job, rows, []);
   await querySql(`SELECT public.takeoff_outline_preview('${owner.tenantId}','${project}','${job}','${lease}',
     '${JSON.stringify({ rows, dialogue })}'::jsonb);`);
-  await expect(bell).toHaveAttribute("aria-description", "1 question de l’IA en attente", { timeout: 25_000 });
+  await expect(bell).toHaveAttribute("aria-description", "1 question de l'IA en attente", { timeout: 25_000 });
   await bell.tap();
   await screen.getByRole("button", /Atelier fictif.*Répondre/).tap();
   await expect(screen.getByText("Conserver le lavabo ?", { exact: true })).toBeVisible();
-  await expect(screen.getByText("RDC.pdf · p. 1", { exact: true })).toBeVisible();
+  await expect(screen.getByText("RDC.pdf - p. 1", { exact: true })).toBeVisible();
   await expect(screen.getByLabel("Votre réponse")).toBeFocused();
   await screen.getByLabel("Votre réponse").fill("Conserver le lavabo existant.");
   await screen.getByRole("button", "Répondre", { exact: true }).tap();
@@ -369,21 +369,21 @@ armyTest("Analysis progress adds a provisional replacement after completion with
     COMMIT;`);
   await app.open("/dashboard/notifications");
   const bell = screen.getByRole("button", "Suivi des analyses", { exact: true });
-  await expect(bell).toHaveAttribute("aria-description", "1 question de l’IA en attente", { timeout: 25_000 });
+  await expect(bell).toHaveAttribute("aria-description", "1 question de l'IA en attente", { timeout: 25_000 });
   await bell.tap();
   await screen.getByRole("button", /Vestiaires fictifs.*Répondre/).tap();
   const answer = "Remplacer le lavabo existant par un lavabo neuf avec mitigeur.";
   await screen.getByLabel("Votre réponse").fill(answer);
   await expect(screen.getByLabel("Dans la structure")).toHaveValue("replace");
   await screen.getByRole("button", "Répondre", { exact: true }).tap();
-  await expect(screen.getByText("Remplacement · Lavabo avec mitigeur – LV-A2", { exact: true })).toBeVisible();
-  await expect(screen.getByText(/1 ouvrage · À valider en revue/)).toBeVisible();
+  await expect(screen.getByText("Remplacement - Lavabo avec mitigeur - LV-A2", { exact: true })).toBeVisible();
+  await expect(screen.getByText(/1 ouvrage - À valider en revue/)).toBeVisible();
   await expect(screen.getByText("À mesurer", { exact: true })).toBeVisible();
   await screen.getByRole("button", /RDC\.pdf.*Vestiaires.*Répondu/i).tap();
   await expect(screen.getByText(answer, { exact: true })).toBeVisible();
   const screenshot = await app.screenshot("structure-apres-reponse");
   await browser.keyboard.press("Escape");
-  await expect(bell).not.toHaveAttribute("aria-description", /question de l’IA/, { timeout: 20_000 });
+  await expect(bell).not.toHaveAttribute("aria-description", /question de l'IA/, { timeout: 20_000 });
   expect((await querySql(`select count(*) from public.takeoff_jobs where project_id='${project}'`))[0]?.trim()).toBe("1");
   expect((await querySql(`select count(*) from public.takeoff_items where job_id='${job}'`))[0]?.trim()).toBe("0");
   expect((await querySql(`select count(*) from public.estimate_items where version_id='${version}'`))[0]?.trim()).toBe("0");
@@ -591,7 +591,7 @@ armyTest("Analysis progress round 2 names the plan of a one-plan relaunch", {
     expect.objectContaining({ detail: expect.stringContaining("2 plans lus sur 2") }),
     expect.objectContaining({
       href: `/dashboard/affaires/${project}/takeoff?request=${rerun}`,
-      detail: expect.stringContaining("Relance de l’analyse — plan-nord.pdf"),
+      detail: expect.stringContaining("Relance de l'analyse — plan-nord.pdf"),
     }),
   ]));
 });

@@ -14,10 +14,10 @@ export function ImportedCodeMatch({ code, productId, reference, designation }: R
   reference: string | null;
   designation: string;
 }>) {
-  const article = [reference?.trim(), designation.trim()].filter(Boolean).join(" — ");
+  const article = [reference?.trim(), designation.trim()].filter(Boolean).join(" - ");
   return (
     <p className="text-xs text-muted-foreground">
-      {`Reconnu par son code d’import « ${code} » : article `}
+      {`Reconnu par son code d'import « ${code} » : article `}
       <Link
         href={`/dashboard/products?${new URLSearchParams({ product_id: productId })}`}
         prefetch={false}

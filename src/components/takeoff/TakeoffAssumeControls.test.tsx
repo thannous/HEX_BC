@@ -19,7 +19,7 @@ const profile: UserProfile = { id: "ab100000-0000-4000-8000-000000000003", full_
   work_email: null, role: "buyer", ui_mode: "expert", tenant_id: "ab100000-0000-4000-8000-000000000004", tenant_role: "engineer" };
 /** What `main` sends for this gesture: no payment choice. */
 const AS_ON_MAIN = { projectId: PROJECT, requestId: REQUEST, seenRevision: 4, action: "take_on" };
-const UNREADABLE = { ok: false, error: { status: 500, code: "INTERNAL_ERROR", message: "Les réglages IA du métré n’ont pas pu être lus.", retryable: false } } as const;
+const UNREADABLE = { ok: false, error: { status: 500, code: "INTERNAL_ERROR", message: "Les réglages IA du métré n'ont pas pu être lus.", retryable: false } } as const;
 const pending = () => new Promise<never>(() => {});
 
 /** `page`: the payer of Mon profil the dashboard rendered with; "absent" renders outside the dashboard. */
@@ -187,7 +187,7 @@ describe("a member whose profile pays with the ChatGPT plan", () => {
     expect(screen.queryByText(/Votre source par défaut a changé/)).toBeNull();
     const withKey = await screen.findByRole("button", { name: "Prendre en charge avec ma clé API" });
     // The gesture's label just changed under the member: one line says why.
-    expect(screen.getByText("Votre source par défaut a changé : c’est maintenant votre clé API OpenAI.")).toHaveAttribute("role", "status");
+    expect(screen.getByText("Votre source par défaut a changé : c'est maintenant votre clé API OpenAI.")).toHaveAttribute("role", "status");
     fireEvent.click(withKey);
     await waitFor(() => expect(assume).toHaveBeenCalledWith({ ...AS_ON_MAIN, paymentChoice: { source: "personal_api_key", useProfile: true,
       model: "gpt-6.1-sol", effort: "medium", expectedConnectionId: FIXTURE_KEY_CONNECTION, expectedMaxCostCents: 2500 } }));
@@ -210,7 +210,7 @@ describe("a member whose profile does not pay with the ChatGPT plan", () => {
   });
 
   it.each([
-    ["the key", "personal_api_key", "Prendre en charge avec ma clé API", /Votre source IA par défaut est votre clé API OpenAI : rechargez les réglages avant de lancer\. Rien n’est lancé avec votre forfait à sa place\./],
+    ["the key", "personal_api_key", "Prendre en charge avec ma clé API", /Votre source IA par défaut est votre clé API OpenAI : rechargez les réglages avant de lancer\. Rien n'est lancé avec votre forfait à sa place\./],
     ["an unreadable profile", null, "Prendre en charge avec mon forfait", /Rechargez les réglages avant de lancer\./],
     ["a page that did not read the profile", "absent", "Prendre en charge avec mon forfait", /Rechargez les réglages avant de lancer\./],
   ] as const)("stays blocked on %s when the options cannot be read: nothing falls back to the plan", async (_label, page, name, message) => {
@@ -255,7 +255,7 @@ describe("the setting shown for an untouched plan", () => {
     renderControls("chatgpt_plan");
     const effort = await screen.findByLabelText("Effort de raisonnement");
     expect(effort).toHaveValue("medium");
-    expect(screen.getByRole("option", { name: "Moyen · sélection actuelle" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "Moyen - sélection actuelle" })).toBeDisabled();
     fireEvent.click(withPlan());
     await waitFor(() => expect(assume).toHaveBeenCalledWith({ ...AS_ON_MAIN,
       expectedPlan: { authorizationId: FIXTURE_PLAN_CONNECTION, model: "modele-forfait", reasoningEffort: "medium" } }));
@@ -279,8 +279,8 @@ describe("the setting shown for an untouched plan", () => {
     expect(model).toHaveValue("modele-retire");
     expect(screen.getByRole("option", { name: "modele-retire (absent du catalogue)" })).toBeInTheDocument();
     expect(screen.getByLabelText("Effort de raisonnement")).toHaveValue("medium");
-    expect(screen.getByText("Le modèle de Mon profil (modele-retire) n’est plus dans le catalogue de votre forfait ChatGPT. "
-      + "La demande l’utilise tel quel tant que vous n’en choisissez pas un autre.")).toHaveAttribute("role", "status");
+    expect(screen.getByText("Le modèle de Mon profil (modele-retire) n'est plus dans le catalogue de votre forfait ChatGPT. "
+      + "La demande l'utilise tel quel tant que vous n'en choisissez pas un autre.")).toHaveAttribute("role", "status");
     expect(reloadButton()).toBeEnabled();
     fireEvent.click(withPlan());
     await waitFor(() => expect(assume).toHaveBeenCalledWith({ ...AS_ON_MAIN,
@@ -289,7 +289,7 @@ describe("the setting shown for an untouched plan", () => {
     // A model of the catalogue chosen instead is an explicit choice: the absent model is offered no more.
     fireEvent.change(model, { target: { value: "modele-forfait" } });
     expect(screen.queryByRole("option", { name: /absent du catalogue/ })).toBeNull();
-    expect(screen.queryByText(/n’est plus dans le catalogue/)).toBeNull();
+    expect(screen.queryByText(/n'est plus dans le catalogue/)).toBeNull();
     fireEvent.click(withPlan());
     await waitFor(() => expect(assume).toHaveBeenLastCalledWith({ ...AS_ON_MAIN, paymentChoice: expect.objectContaining({
       source: "chatgpt_plan", model: "modele-forfait", expectedConnectionId: FIXTURE_PLAN_CONNECTION }) }));

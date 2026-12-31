@@ -13,7 +13,7 @@ export const assemblyControls = [
   { key: "composition", label: "Composition", summary: "Composition, quantités et inclusions",
     hint: "Les articles, sous-kits, quantités et inclusions sont corrects." },
   { key: "prices", label: "Prix", summary: "Prix, taux horaires et K FO",
-    hint: "Les prix d’achat, les taux horaires et les coefficients de fourniture sont justifiés." },
+    hint: "Les prix d'achat, les taux horaires et les coefficients de fourniture sont justifiés." },
   { key: "time", label: "Temps de pose", summary: "Temps de pose, métiers et K MO",
     hint: "Les métiers, les durées et les coefficients de pose sont justifiés." },
 ] as const;
@@ -25,7 +25,7 @@ export function commonAssemblyChecks(rows: readonly { review?: AssemblyChecks | 
 }
 
 export function pendingAssemblyControls(review: AssemblyChecks) {
-  return assemblyControls.filter(control => !review[control.key]).map(control => control.label).join(" · ");
+  return assemblyControls.filter(control => !review[control.key]).map(control => control.label).join(" - ");
 }
 export type AssemblyReview = AssemblyChecks & {
   state: AssemblyReviewState;
@@ -79,8 +79,8 @@ export function assemblyReviewWords(count: number) {
   return {
     waiting: `${plural(count, "ouvrage attend", "ouvrages attendent")} une validation`,
     consequence: many
-      ? "Tant qu’ils ne sont pas validés, ils ne peuvent pas entrer dans un devis."
-      : "Tant qu’il n’est pas validé, il ne peut pas entrer dans un devis.",
-    open: `Ouvrir ${many ? "les ouvrages" : "l’ouvrage"} à valider`,
+      ? "Tant qu'ils ne sont pas validés, ils ne peuvent pas entrer dans un devis."
+      : "Tant qu'il n'est pas validé, il ne peut pas entrer dans un devis.",
+    open: `Ouvrir ${many ? "les ouvrages" : "l'ouvrage"} à valider`,
   };
 }

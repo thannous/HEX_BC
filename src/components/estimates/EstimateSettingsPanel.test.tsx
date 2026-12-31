@@ -193,7 +193,7 @@ describe("EstimateSettingsPanel", () => {
     render(<ControlledEstimateSettingsPanel initialSettings={{ ...baseSettings, exclusions: full }}
       exclusionRecallLines={[{ id: "a", title: "Réseaux sous dallage", statusLabel: "Pour mémoire" }]} />);
     expect(screen.getByRole("button", { name: "Rappeler les lignes PM, NC et HL" })).toBeDisabled();
-    expect(screen.getByTestId("estimate-exclusion-recall-overflow")).toHaveTextContent("Rien n’est inséré");
+    expect(screen.getByTestId("estimate-exclusion-recall-overflow")).toHaveTextContent("Rien n'est inséré");
   });
 
   it("offers no insertion without a reserved line, nor read-only", () => {

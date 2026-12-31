@@ -22,7 +22,7 @@ export function usePreparationCeiling(payment: TakeoffPaymentSettings, planSetId
   const cost = !custom ? defaultCost : cents && usdCentsForEuros(cents);
   const maximum = data?.tenantMaxCostCents ?? defaultCost;
   const error = !defaultCost ? null : !cost ? "Saisissez un montant positif avec deux décimales au maximum."
-    : maximum && cost > maximum ? `La limite de l’entreprise est de ${formatUsdCeiling(maximum * NANO_USD_PER_CENT)}. Saisissez au maximum ${euroInputFromCents(euroCentsForUsd(maximum + 1) - 1)} €.` : null;
+    : maximum && cost > maximum ? `La limite de l'entreprise est de ${formatUsdCeiling(maximum * NANO_USD_PER_CENT)}. Saisissez au maximum ${euroInputFromCents(euroCentsForUsd(maximum + 1) - 1)} €.` : null;
   const launchChoice = useMemo(() => {
     if (!defaultCost || !custom) return choice;
     if (!choice || error || !cost || !cents) return undefined;

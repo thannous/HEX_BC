@@ -50,7 +50,7 @@ export type OrderSendProps = {
   primary?: boolean;
 };
 
-const FALLBACK = "Le bon n’a pas pu être envoyé. Il reste en brouillon : réessayez.";
+const FALLBACK = "Le bon n'a pas pu être envoyé. Il reste en brouillon : réessayez.";
 
 export function OrderSendButton(props: OrderSendProps) {
   const [open, setOpen] = useState(false);
@@ -83,11 +83,11 @@ function OrderSendDialog({
     if (inFlight.current) return;
     setError(null);
     if (!recipient.trim()) {
-      setError("Saisissez l’adresse e-mail du destinataire.");
+      setError("Saisissez l'adresse e-mail du destinataire.");
       return;
     }
     if (!subject.trim()) {
-      setError("Saisissez l’objet du message.");
+      setError("Saisissez l'objet du message.");
       return;
     }
     inFlight.current = true;
@@ -104,7 +104,7 @@ function OrderSendDialog({
           }),
         });
       } catch {
-        setError("La réponse du serveur n’est pas arrivée. Vérifiez votre connexion puis renvoyez : le message ne partira pas deux fois.");
+        setError("La réponse du serveur n'est pas arrivée. Vérifiez votre connexion puis renvoyez : le message ne partira pas deux fois.");
         return;
       }
       // An answer, even a refusal, settles this request: the next click is a new one.
@@ -126,7 +126,7 @@ function OrderSendDialog({
           <DialogTitle>Envoyer le bon {reference} au fournisseur</DialogTitle>
           <DialogDescription>
             Pièce jointe : {attachmentFilename}.
-            {routing === "unconfigured" ? null : " Le bon passera à « Envoyée » dès l’acceptation du message."}
+            {routing === "unconfigured" ? null : " Le bon passera à « Envoyée » dès l'acceptation du message."}
           </DialogDescription>
         </DialogHeader>
         {routing === "redirect" ? (
@@ -136,7 +136,7 @@ function OrderSendDialog({
         ) : null}
         {routing === "unconfigured" ? (
           <Alert variant="warning">
-            L’envoi d’e-mails n’est pas configuré : le bon restera en brouillon.
+            L&apos;envoi d&apos;e-mails n&apos;est pas configuré : le bon restera en brouillon.
           </Alert>
         ) : null}
         <div className="flex flex-col gap-1">
@@ -145,7 +145,7 @@ function OrderSendDialog({
             placeholder="adresse@fournisseur.fr" onChange={(event) => setRecipient(event.target.value)} />
           {supplierEmail ? null : (
             <p className="text-xs text-muted-foreground">
-              {supplierName ?? "Ce fournisseur"} n’a pas d’adresse e-mail sur sa fiche.{" "}
+              {supplierName ?? "Ce fournisseur"} n&apos;a pas d&apos;adresse e-mail sur sa fiche.{" "}
               <Link href="/dashboard/suppliers" className="font-medium text-primary underline underline-offset-2">
                 Ouvrir les fournisseurs
               </Link>

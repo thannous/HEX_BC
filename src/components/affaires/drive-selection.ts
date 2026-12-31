@@ -60,7 +60,7 @@ export function driveReceipt(previous: DriveReceiptRow[], files: DriveChoice[], 
       results.set(file.id, { fileId: file.id, name, status: "already_linked", message: "Lien vérifié dans le dossier." });
     } else if (result) results.set(file.id, { ...result, name });
     else results.set(file.id, latest
-      ? { fileId: file.id, name, status: "failed", message: "Lien absent du dossier après l’interruption. Réessayez." }
+      ? { fileId: file.id, name, status: "failed", message: "Lien absent du dossier après l'interruption. Réessayez." }
       : { fileId: file.id, name, status: "unknown", message: "Réponse interrompue. Vérifiez le dossier avant de réessayer." });
   }
   return [...results.values()];

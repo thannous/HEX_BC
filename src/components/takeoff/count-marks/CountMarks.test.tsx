@@ -58,7 +58,7 @@ describe("the count", () => {
     unmount();
     mount(double(view([], { summary: summary({ removed: 4, verifiedPages: 2, state: "no_mark_retained" }) })).reader);
     expect(await screen.findByTestId("reperes-decompte")).toHaveTextContent(/Aucun repère retenu/i);
-    expect(screen.getByTestId("reperes-quantite")).toHaveTextContent("—");
+    expect(screen.getByTestId("reperes-quantite")).toHaveTextContent("-");
     expect(screen.getByTestId("reperes-quantite")).not.toHaveTextContent("0");
   });
 });
@@ -99,14 +99,14 @@ describe("the list and its keys", () => {
     const grid = await screen.findByTestId("reperes-liste");
     expect(screen.getByTestId("reperes-lecture-seule")).toHaveTextContent("Lecture seule : un opérateur du métré de l’affaire peut corriger ces repères.");
     expect(screen.queryByRole("button", { name: "Ajouter un repère" })).toBeNull();
-    const dimmedAdd = screen.getByRole("button", { name: /^Ajouter un repère · Lecture seule : un opérateur du métré de l’affaire peut corriger ces repères\./ });
+    const dimmedAdd = screen.getByRole("button", { name: /^Ajouter un repère - Lecture seule : un opérateur du métré de l’affaire peut corriger ces repères\./ });
     expect(dimmedAdd).toHaveAttribute("aria-disabled", "true");
     key(grid, "ArrowDown");
     key(grid, "r", { ctrlKey: true });
     expect(screen.queryByTestId("reperes-session")).toBeNull();
     key(grid, "r");
     expect(screen.queryByTestId("reperes-session")).toBeNull();
-    expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Un opérateur du métré de l’affaire peut corriger ces repères.");
+    expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Un opérateur du métré de l'affaire peut corriger ces repères.");
   });
 
   it("says a plan already sent is read-only", async () => {
@@ -125,7 +125,7 @@ describe("the list and its keys", () => {
     expect(within(dialog).getByRole("button", { name: "Retirer le repère" })).toBeDisabled();
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: " posé ailleurs " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Retirer le repère" }));
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("Retrait du repère 1 : autre motif — posé ailleurs");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("Retrait du repère 1 : autre motif - posé ailleurs");
   });
 });
 
@@ -144,7 +144,7 @@ describe("review of #485", () => {
     key(grid, "End");
     key(grid, "r");
     expect(screen.getByTestId("reperes-session")).toHaveTextContent("2 gestes non enregistrés");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("en cours d’enregistrement");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("en cours d'enregistrement");
     const sending = within(screen.getByTestId("reperes-session")).getAllByRole("button", { name: "Annuler ce geste" })[0]!;
     expect(sending).toBeDisabled();
     expect(served.edits[0]!.gestures).toEqual([{ op: "retain", answer_id: ANSWER, mark_id: id(1) }]);
@@ -188,7 +188,7 @@ describe("review of #485", () => {
     }) as typeof steady;
     mount(served.reader);
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Les repères de ce poste n’ont pas pu être lus.");
+    expect(alert).toHaveTextContent("Les repères de ce poste n'ont pas pu être lus.");
     expect(served.reads).toEqual([]);
     const button = within(alert).getByRole("button", { name: "Réessayer" });
     act(() => button.focus());
@@ -252,7 +252,7 @@ describe("review of #485", () => {
     const button = within(await screen.findByRole("alert")).getByRole("button", { name: "Réessayer" });
     act(() => button.focus());
     fireEvent.click(button);
-    const line = await screen.findByText("Repères corrigés après l’envoi.");
+    const line = await screen.findByText("Repères corrigés après l'envoi.");
     await waitFor(() => expect(document.activeElement).toBe(line));
   });
 
@@ -302,7 +302,7 @@ describe("review of #485", () => {
     const question = await screen.findByTestId("reperes-question-refus");
     expect(within(question).getByRole("button", { name: "Objet distinct" })).toBeInTheDocument();
     served.edit = async () => ({ replayed: false, commandId: id(900), revisions: { [ANSWER]: 4 }, added: [], summaries: {} });
-    fireEvent.click(within(question).getByRole("button", { name: "Même objet qu’un repère retenu hors de la liste chargée" }));
+    fireEvent.click(within(question).getByRole("button", { name: "Même objet qu'un repère retenu hors de la liste chargée" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Enregistrer (1)" }));
     });
@@ -418,9 +418,9 @@ describe("closing review of #485", () => {
     key(list(), "Home");
     key(list(), "r");
     fireEvent.click(within(await screen.findByTestId("reperes-question")).getByRole("button", { name: /Même objet que votre ajout/ }));
-    expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Ce geste est en cours d’enregistrement");
+    expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Ce geste est en cours d'enregistrement");
     expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("en cours d’enregistrement");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("en cours d'enregistrement");
     await act(async () => done());
     expect(served.edits).toHaveLength(1);
     expect(served.edits[0]!.gestures).toEqual([expect.objectContaining({ op: "add" })]);
@@ -511,7 +511,7 @@ describe("closing review of #485", () => {
     const grid = await screen.findByTestId("reperes-liste");
     key(grid, "p");
     expect(screen.queryByTestId("reperes-session")).toBeNull();
-    expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Le plan de cette page n’est pas encore dessiné");
+    expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Le plan de cette page n'est pas encore dessiné");
   });
 
   it("names each retained neighbour of a refusal by its number and its place, loading it if needed, and centres the one chosen", async () => {
@@ -560,7 +560,7 @@ describe("closing review of #485", () => {
     key(layer, "Enter");
     key(list(), "a");
     expect(screen.queryByRole("radio", { name: "Lavabo double" })).toBeNull();
-    expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Enregistrez d’abord cet ajout");
+    expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Enregistrez d'abord cet ajout");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Enregistrer (1)" }));
     });
@@ -654,7 +654,7 @@ describe("closing review of #485", () => {
     const grid = await screen.findByTestId("reperes-liste");
     key(grid, "n");
     expect(screen.queryByTestId("reperes-reticule")).toBeNull();
-    expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Aucune partie de la page n’est dans le cadre");
+    expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Aucune partie de la page n'est dans le cadre");
     key(grid, "Home");
     key(grid, "m");
     expect(screen.queryByTestId("reperes-reticule")).toBeNull();
@@ -1296,7 +1296,7 @@ describe("a refused read", () => {
   it("reads nothing for a page the answer did not read", async () => {
     const served = double(view([mark(1)]));
     mount(served.reader, { page: 5, frame: frame({ page: 5 }) });
-    expect(await screen.findByText(/La page 5 n’a pas été lue pour ce poste/)).toBeInTheDocument();
+    expect(await screen.findByText(/La page 5 n'a pas été lue pour ce poste/)).toBeInTheDocument();
     expect(served.reads).toEqual([]);
   });
 });
@@ -1547,13 +1547,13 @@ describe("the marks' window against the end rail, from 64rem", () => {
 describe("CountMarksToolbarTools unavailable state", () => {
   it("keeps « Ajouter un repère » visible and dimmed with unavailableReason and invokes onDisabledPress", () => {
     const onDisabledPress = vi.fn();
-    const reason = "Les repères comptés s’appliquent aux postes mesurés en pièces ou unités.";
+    const reason = "Les repères comptés s'appliquent aux postes mesurés en pièces ou unités.";
     render(
       <WorkspaceToolbar label="Outils du plan">
         <CountMarksToolbarTools unavailableReason={reason} onDisabledPress={onDisabledPress} />
       </WorkspaceToolbar>,
     );
-    const add = screen.getByRole("button", { name: `Ajouter un repère · ${reason}` });
+    const add = screen.getByRole("button", { name: `Ajouter un repère - ${reason}` });
     expect(add).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(add);
     expect(onDisabledPress).toHaveBeenCalledWith(reason);

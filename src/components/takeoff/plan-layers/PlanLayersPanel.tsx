@@ -63,7 +63,7 @@ export function PlanLayersPanel({
     <div className="space-y-2 text-xs" data-testid="plan-layers-panel">
       <div className="flex items-center justify-between gap-2">
         <p className="text-muted-foreground">
-          Page {sheet.page} · superposition en lecture seule
+          Page {sheet.page} - superposition en lecture seule
         </p>
         <Button
           type="button"
@@ -107,7 +107,7 @@ export function PlanLayersPanel({
             <span>Pièces mesurées</span>
           </label>
           <Badge variant="neutral">
-            {rooms.length > 0 ? `${rooms.length} · ${AREA_FR.format(totalRoomArea)}\u00a0m²` : "0"}
+            {rooms.length > 0 ? `${rooms.length} - ${AREA_FR.format(totalRoomArea)}\u00a0m²` : "0"}
           </Badge>
         </div>
       </div>
@@ -185,11 +185,11 @@ export function PlanLayersPanel({
           </p>
         ) : otherItems.length === 0 ? (
           <p className="text-muted-foreground">
-            Aucun autre poste n’a encore de repère ou de tracé sur cette page.
+            Aucun autre poste n&apos;a encore de repère ou de tracé sur cette page.
           </p>
         ) : (
           <>
-            <p className="text-muted-foreground">Alt-clic sur un poste pour l’isoler.</p>
+            <p className="text-muted-foreground">Alt-clic sur un poste pour l&apos;isoler.</p>
             <ul aria-label="Autres postes sur cette page" className="max-h-64 space-y-1 overflow-y-auto pr-1">
               {otherItems.map((item) => {
                 const checked = prefs.showOtherPostes && !hiddenSet.has(item.itemId.toLowerCase());
@@ -246,13 +246,13 @@ export function PlanLayersPanel({
       </div>
 
       {rooms.length > 0 && (
-        <Disclosure label="Pièces mesurées" count={`${rooms.length} · ${AREA_FR.format(totalRoomArea)} m²`} contentClassName="pt-2">
+        <Disclosure label="Pièces mesurées" count={`${rooms.length} - ${AREA_FR.format(totalRoomArea)} m²`} contentClassName="pt-2">
           <ul aria-label="Pièces mesurées sur cette page" className="space-y-1">
             {rooms.map((room) => (
               <li key={room.itemId} className="flex items-baseline justify-between gap-2">
                 <span className="min-w-0 break-words">
                   {room.designation}
-                  {room.finishTag ? ` · ${room.finishTag}` : ""}
+                  {room.finishTag ? ` - ${room.finishTag}` : ""}
                 </span>
                 <span className="shrink-0 tabular-nums text-muted-foreground">
                   {AREA_FR.format(room.areaM2)} m²

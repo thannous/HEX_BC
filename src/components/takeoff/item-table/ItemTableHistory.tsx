@@ -24,11 +24,11 @@ function itemHistoryLabel(event: ItemHistoryEvent): string {
     case "set_aside": {
       const reason = ITEM_SET_ASIDE_REASON_LABELS[after.reason as ItemSetAsideReason] ?? "Écarté";
       const note = text(after.note);
-      return `Écarté : ${reason.toLowerCase()}${note ? ` — ${note}` : ""}`;
+      return `Écarté : ${reason.toLowerCase()}${note ? ` - ${note}` : ""}`;
     }
     case "reinstated":
       return after.restored === "changed" ? "Réintégré : une ligne avait changé entre-temps, à décider de nouveau"
-        : after.kind === "accepted" ? "Réintégré tel qu’il était, accepté" : "Réintégré, à décider";
+        : after.kind === "accepted" ? "Réintégré tel qu'il était, accepté" : "Réintégré, à décider";
     case "entered": {
       const action = after.scope_action;
       const label = action === "attach" || action === "withdraw" || action === "replace" ? ITEM_ENTRY_SCOPE_DONE[action]
@@ -38,9 +38,9 @@ function itemHistoryLabel(event: ItemHistoryEvent): string {
       return quantity === null ? label : `${label} : ${formatItemQuantity(quantity, text(value?.unit))}`;
     }
     case "entry_included": return "Hypothèse saisie incluse";
-    case "row_verified": return "Ligne de l’analyse vérifiée";
-    case "row_excluded": return "Ligne de l’analyse exclue";
-    case "row_restored": return "Ligne de l’analyse rétablie";
+    case "row_verified": return "Ligne de l'analyse vérifiée";
+    case "row_excluded": return "Ligne de l'analyse exclue";
+    case "row_restored": return "Ligne de l'analyse rétablie";
     case "vertical_set":
     case "vertical_updated":
     case "vertical_withdrawn": return verticalPartLabel(event);
@@ -116,28 +116,28 @@ export function ItemTableHistory({ projectId, itemId, plans, version, onRefused,
       setOlder((current) => [...current, page]);
     } catch (caught) {
       if (onRefused(caught)) return;
-      setError(isTakeoffApiError(caught) ? caught.message : "Impossible de lire l’historique du poste.");
+      setError(isTakeoffApiError(caught) ? caught.message : "Impossible de lire l'historique du poste.");
     } finally {
       setLoading(false);
     }
   };
 
   if (first.error) {
-    return <p className="text-sm text-danger">{isTakeoffApiError(first.error) ? first.error.message : "Impossible de lire l’historique du poste."}</p>;
+    return <p className="text-sm text-danger">{isTakeoffApiError(first.error) ? first.error.message : "Impossible de lire l'historique du poste."}</p>;
   }
-  if (!first.data) return <p className="text-sm text-muted-foreground">Chargement de l’historique…</p>;
+  if (!first.data) return <p className="text-sm text-muted-foreground">Chargement de l&apos;historique…</p>;
   return (
     <div className="space-y-1" data-testid={`poste-historique-${itemId}`}>
       <p className="text-sm font-medium">Historique de la revue</p>
       {events.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Aucune décision n’a encore été prise sur ce poste.</p>
+        <p className="text-sm text-muted-foreground">Aucune décision n&apos;a encore été prise sur ce poste.</p>
       ) : (
         <ul className="space-y-1 text-sm">
           {events.map((event) => (
             <li key={`${event.source ?? "review"}:${event.id}`}>
               {itemHistoryLabel(event)}
-              {event.planKey && plans[event.planKey] ? ` · ${plans[event.planKey]}` : ""}
-              {" · "}{names[event.actorId] ?? "un membre"}, le {dateFormat.format(new Date(event.at))}
+              {event.planKey && plans[event.planKey] ? ` - ${plans[event.planKey]}` : ""}
+              {" - "}{names[event.actorId] ?? "un membre"}, le {dateFormat.format(new Date(event.at))}
             </li>
           ))}
         </ul>

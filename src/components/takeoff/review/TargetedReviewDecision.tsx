@@ -136,8 +136,8 @@ function LineDecision({ line, fromMeasure, isDoubted, level, guidance, acceptanc
           <h3 className="m-0 text-sm font-semibold text-foreground">{item.designation}</h3>
           <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-foreground-secondary">
             <span className="inline-flex items-center gap-1"><StateSign kind={state.sign} />{state.word}</span>
-            <span aria-hidden="true">·</span>
-            {isDoubted ? <><span>Contrôle du dessin</span><span aria-hidden="true">·</span></> : null}
+            <span aria-hidden="true">-</span>
+            {isDoubted ? <><span>Contrôle du dessin</span><span aria-hidden="true">-</span></> : null}
             <span>Confiance {CONFIDENCE_WORDS[confidence.level]}</span>
           </p>
           {confidenceReasons.length > 0 ? (
@@ -197,7 +197,7 @@ function LineDecision({ line, fromMeasure, isDoubted, level, guidance, acceptanc
               <ul className="m-0 list-none space-y-1 p-0 break-words text-foreground-secondary">
                 {detailScaleWarnings.map(({ file_name, page, reason }) => (
                   <li key={JSON.stringify([file_name, page, reason])}>
-                    {file_name} (p. {page}) · {reason === "no_scale" ? "Échelle manquante" : "Échelle ambiguë (plusieurs échelles lues)"}
+                    {file_name} (p. {page}) - {reason === "no_scale" ? "Échelle manquante" : "Échelle ambiguë (plusieurs échelles lues)"}
                   </li>
                 ))}
               </ul>
@@ -238,16 +238,16 @@ function LineDecision({ line, fromMeasure, isDoubted, level, guidance, acceptanc
           <section aria-label="Couverture des plans agrandis" className={workspaceContent.section}>
             <h4 className={workspaceContent.sectionTitle}>Couverture des plans agrandis</h4>
             {coverage.stale ? (
-              <p role="status" className="m-0 text-sm text-warning">Règles à recalculer : rien n’est proposé avant le nouveau calcul.</p>
+              <p role="status" className="m-0 text-sm text-warning">Règles à recalculer : rien n&apos;est proposé avant le nouveau calcul.</p>
             ) : null}
             <p className="m-0 text-sm text-foreground-secondary">
               Longueur encore comptée que le plan agrandi ne dessine pas :{" "}
               <span className="typo-data font-semibold text-foreground">{metres(coverage.uncovered_m)}</span>
             </p>
             <p className="m-0 text-sm text-foreground-secondary">
-              Ligne du plan d’ensemble : à indice cohérent, le plan agrandi fait foi dans son périmètre. Retirez cette longueur si
-              le tronçon n’existe pas ; sinon acceptez la ligne (V).
-              {coverage.whole ? " Rien ne resterait de cette ligne : excluez-la si le tronçon n’existe pas." : ""}
+              Ligne du plan d&apos;ensemble : à indice cohérent, le plan agrandi fait foi dans son périmètre. Retirez cette longueur si
+              le tronçon n&apos;existe pas ; sinon acceptez la ligne (V).
+              {coverage.whole ? " Rien ne resterait de cette ligne : excluez-la si le tronçon n'existe pas." : ""}
             </p>
             {coverage.reduce_to !== null && coverage.reduction_target ? (
               <Button size="sm" variant="outline" className="w-fit" disabled={disabled} onClick={() => onReduce(coverage.reduce_to!, coverage.reduction_target!)}>
@@ -270,16 +270,16 @@ function LineDecision({ line, fromMeasure, isDoubted, level, guidance, acceptanc
         {readOnly ? <p className="m-0 text-xs text-muted-foreground">Ce métré est accessible en lecture seule.</p> : null}
         <div role="toolbar" aria-label="Décisions" className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={disabled} onClick={onExclude} aria-keyshortcuts="E"
-            title="Exclure · touche E dans la liste">Exclure<Key>E</Key></Button>
+            title="Exclure - touche E dans la liste">Exclure<Key>E</Key></Button>
           <Button size="sm" variant="outline" disabled={disabled} onClick={onStartEntry} aria-keyshortcuts="Q F2"
-            title={`${toEnter ? "Saisir" : "Corriger"} · touche Q dans la liste`}>{toEnter ? "Saisir" : "Corriger"}<Key>Q</Key></Button>
+            title={`${toEnter ? "Saisir" : "Corriger"} - touche Q dans la liste`}>{toEnter ? "Saisir" : "Corriger"}<Key>Q</Key></Button>
           {(line.arrival || hypothesis || alternative) && !toEnter ? (
             <Button size="sm" variant="outline" disabled={disabled} onClick={onInclude} aria-keyshortcuts="I"
-              title="Inclure · touche I dans la liste">Inclure<Key>I</Key></Button>
+              title="Inclure - touche I dans la liste">Inclure<Key>I</Key></Button>
           ) : null}
           {awaitsInclusion ? null : (
             <Button size="sm" variant="outline" className="grow" disabled={disabled || !acceptance?.enabled} onClick={onAccept} aria-keyshortcuts="V"
-              title="Accepter · touche V dans la liste">Accepter<Key>V</Key></Button>
+              title="Accepter - touche V dans la liste">Accepter<Key>V</Key></Button>
           )}
         </div>
         {!awaitsInclusion && acceptance && !acceptance.enabled && acceptance.reason && level !== null ? (
@@ -327,10 +327,10 @@ function DuplicateGuidance({ guidance, unit, alternative, disabled, jobId, onRed
       ) : null}
       {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && guidance.partners.some((partner) => partner.plan === "overview") ? (
         <p className="m-0 text-sm text-foreground-secondary">
-          Cette ligne du plan agrandi fait foi : corrigez celle du plan d’ensemble.
+          Cette ligne du plan agrandi fait foi : corrigez celle du plan d&apos;ensemble.
         </p>
       ) : null}
-      {guidance.kind === "candidate" ? <p className="m-0 text-sm text-foreground-secondary">Lecture non retenue : comparez les plans avant d’inclure cette ligne dans le devis.</p> : null}
+      {guidance.kind === "candidate" ? <p className="m-0 text-sm text-foreground-secondary">Lecture non retenue : comparez les plans avant d&apos;inclure cette ligne dans le devis.</p> : null}
       {guidance.partners.length > 0 ? (
         <ul aria-label="Lignes des autres zones" className={styles.partners}>
           {guidance.partners.map((partner) => (
@@ -338,7 +338,7 @@ function DuplicateGuidance({ guidance, unit, alternative, disabled, jobId, onRed
               <span className="flex min-w-0 flex-wrap items-center gap-1">
                 <Badge size="sm" variant="outline">{partner.zone ?? "Autre page"}</Badge>
                 <span className="min-w-0 break-words">{partner.designation}</span>
-                {partner.plan ? <Badge size="sm" variant="outline">{partner.plan === "enlarged" ? "Plan agrandi" : "Plan d’ensemble"}</Badge> : null}
+                {partner.plan ? <Badge size="sm" variant="outline">{partner.plan === "enlarged" ? "Plan agrandi" : "Plan d'ensemble"}</Badge> : null}
                 {partner.differs ? (
                   <Badge size="sm" variant="warning">
                     Lu autrement : {partner.differs.map((difference) => ZONE_OVERLAP_DIFFERENCE_LABELS[difference]).join(", ")}
@@ -353,7 +353,7 @@ function DuplicateGuidance({ guidance, unit, alternative, disabled, jobId, onRed
                   : <span className="shrink-0 text-xs text-muted-foreground">Hors de cette liste</span>
               ) : (
                 <Link href={partnerHref(partner.job_id, partner.item_id)} className="shrink-0 text-xs text-primary underline-offset-4 hover:underline">
-                  Ouvrir {partner.zone ?? "l’autre zone"}
+                  Ouvrir {partner.zone ?? "l'autre zone"}
                 </Link>
               )}
             </li>
@@ -366,8 +366,8 @@ function DuplicateGuidance({ guidance, unit, alternative, disabled, jobId, onRed
         <p className="m-0 text-sm text-foreground-secondary">
           Groupe de {guidance.group_size} lignes : décidez ligne par ligne.
           {guidance.remove_line
-            ? " Celle-ci est entièrement dessinée sur d’autres zones : retirez-la du métré."
-            : ` ${metres(guidance.own_m ?? 0)} de celle-ci ne sont dessinés sur aucune autre zone : ne l’excluez pas, acceptez-la (V) une fois vérifiée.`}
+            ? " Celle-ci est entièrement dessinée sur d'autres zones : retirez-la du métré."
+            : ` ${metres(guidance.own_m ?? 0)} de celle-ci ne sont dessinés sur aucune autre zone : ne l'excluez pas, acceptez-la (V) une fois vérifiée.`}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">

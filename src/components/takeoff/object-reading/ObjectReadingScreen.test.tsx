@@ -59,7 +59,7 @@ function later<T>() {
   const answer = new Promise<T>((resolve, reject) => { give = resolve; refuse = reject; });
   return { answer, give, refuse };
 }
-const LOST = new TakeoffApiError("Le carnet n’est pas enregistré : vérifiez votre connexion.", 0, null, null);
+const LOST = new TakeoffApiError("Le carnet n'est pas enregistré : vérifiez votre connexion.", 0, null, null);
 const REPLACED = new TakeoffApiError("La clé API OpenAI du payeur a été remplacée ou retirée.", 409, null, "AI_PROVIDER");
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 /** Two corners laid from the keyboard: the target starts in the middle of the sheet. */
@@ -138,7 +138,7 @@ describe("le carnet", () => {
     show();
     await press("Encadrer un exemple de Lavabo");
     await frameFromKeyboard("Exemple de Lavabo");
-    expect(await screen.findByRole("list", { name: "Sortes d’objets" })).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Sortes d'objets" })).toBeVisible();
     await waitFor(() => expect(api.saveObjectBook.mock.lastCall![1].kinds[1].examples).toEqual([{ planFileId: FILE, sha256: SHA, page: 1, box: FRAMED, sentence: "Lavabo" }]));
     expect(screen.queryByRole("button", { name: "Encadrer un exemple de Lavabo" })).toBeNull();
     await press("Lavabo");
@@ -168,7 +168,7 @@ describe("le carnet", () => {
     await press(/^Lavabo/);
     fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "vasque ronde" } });
     // A tablet leaves the focus in the field when the bin is tapped: its words are kept as it goes.
-    fireEvent.click(screen.getByRole("button", { name: "Retirer l’exemple 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retirer l'exemple 1" }));
     await waitFor(() => expect(api.saveObjectBook).toHaveBeenCalled());
     await act(async () => undefined);
     expect(api.saveObjectBook.mock.lastCall![1].kinds[0].examples).toEqual([example(0.5)]);
@@ -224,7 +224,7 @@ describe("le carnet", () => {
     });
     show();
     await userEvent.click(await screen.findByRole("checkbox", { name: "Compter Douche" }));
-    expect(await screen.findByText(/^Le carnet n’est pas enregistré/)).toBeVisible();
+    expect(await screen.findByText(/^Le carnet n'est pas enregistré/)).toBeVisible();
     await userEvent.click(screen.getByRole("checkbox", { name: "Compter WC" }));
     await waitFor(() => expect(stored).toMatchObject({ revision: 6, kinds: [{ enabled: false }, { enabled: true }, { enabled: true }] }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
@@ -249,7 +249,7 @@ describe("le carnet", () => {
     await userEvent.type(screen.getByLabelText("On compte"), " suspendu");
     // Typed and not left yet: it is kept, and the page asks before it goes.
     expect(leave()).toBe(true);
-    await screen.findByText(/^Le carnet n’est pas enregistré/);
+    await screen.findByText(/^Le carnet n'est pas enregistré/);
     again.unmount();
     api.saveObjectBook.mockClear().mockImplementation(async (_project: string, book: ObjectBook) => ({ ...book, revision: book.revision + 1 }));
     show(SHEET, { cache });
@@ -292,13 +292,13 @@ describe("un refus", () => {
     traces.edit.mockResolvedValue({ outcome: "applied", revision: 1 });
     show();
     await press("Lire la feuille");
-    await press("Indiquer l’échelle");
+    await press("Indiquer l'échelle");
     await frameFromKeyboard("Cote du plan");
     const length = await screen.findByLabelText("Longueur réelle de la cote");
-    await press("Valider l’échelle");
+    await press("Valider l'échelle");
     expect(length).toHaveAccessibleDescription("Saisissez une longueur réelle positive.");
     await userEvent.type(length, "1,50");
-    await press("Valider l’échelle");
+    await press("Valider l'échelle");
     expect(await screen.findByText("4 €")).toBeVisible();
     expect(traces.edit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ seen_revision: 0, page: expect.objectContaining({ plan_logical_id: KEY, plan_file_id: FILE, plan_content_sha256: SHA, page: 1 }),
       gestures: [expect.objectContaining({ type: "set_scale", length: 1.5, unit: "m", from: { x: 0.5, y: 0.5 } })] }));
@@ -318,9 +318,9 @@ describe("ce qui change ailleurs, ou plus tard", () => {
     await press(/^Lancer/);
     await waitFor(() => expect(api.launchObjectReading).toHaveBeenCalled());
     act(() => plan.turn!(2));
-    expect(await screen.findByRole("list", { name: "Sortes d’objets" })).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Sortes d'objets" })).toBeVisible();
     await act(async () => launched.give(RUNNING));
-    expect(screen.getByRole("list", { name: "Sortes d’objets" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Sortes d'objets" })).toBeVisible();
     expect(screen.queryByRole("progressbar")).toBeNull();
     // The first page has it, and what is asked of it there stays there too.
     api.fetchSheetReading.mockImplementation(async (_project: string, at: { page: number }) => (at.page === 1 ? RUNNING : null));
@@ -420,7 +420,7 @@ describe("ce qui change ailleurs, ou plus tard", () => {
     show();
     await press("Lire la feuille");
     await press("Recharger le carnet");
-    expect(await screen.findByRole("list", { name: "Sortes d’objets" })).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Sortes d'objets" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Lancer/ })).toBeNull();
   });
 
@@ -431,7 +431,7 @@ describe("ce qui change ailleurs, ou plus tard", () => {
     show();
     await screen.findByRole("progressbar");
     await press("Carnet");
-    await screen.findByRole("list", { name: "Sortes d’objets" });
+    await screen.findByRole("list", { name: "Sortes d'objets" });
     expect(screen.queryByRole("button", { name: "Masquer une zone" })).toBeNull();
     await press("Résultat");
     await press("Arrêter");
@@ -445,7 +445,7 @@ describe("ce qui change ailleurs, ou plus tard", () => {
     api.commandObjectReading.mockClear().mockResolvedValue(RUNNING);
     await press("Reprendre");
     await screen.findByRole("button", { name: "Réessayer" });
-    expect(screen.getAllByText(/^Le carnet n’est pas enregistré/)).toHaveLength(1);
+    expect(screen.getAllByText(/^Le carnet n'est pas enregistré/)).toHaveLength(1);
     expect(api.commandObjectReading).not.toHaveBeenCalled();
     api.saveObjectBook.mockClear().mockImplementation(async (_project: string, book: ObjectBook) => ({ ...book, revision: 5 }));
     await press("Réessayer");
@@ -526,7 +526,7 @@ describe("le résultat", () => {
       kinds: [found("wc", "WC", { objects: 1, itemId: WC_POSTE, poste: "WC suspendus", checked: true }), found("lavabo", "Lavabo", { objects: 1, itemId: id(9), poste: "Lavabos", toCheck: 1 })] }));
     show();
     const rows = await screen.findByRole("list", { name: "Objets trouvés" }), names = () => within(rows).getAllByRole("button").map((row) => row.textContent);
-    expect(names()).toEqual([expect.stringMatching(/Lavabo1 à vérifier · Lavabos1$/), expect.stringMatching(/WCVérifié · WC suspendus1$/)]);
+    expect(names()).toEqual([expect.stringMatching(/Lavabo1 à vérifier - Lavabos1$/), expect.stringMatching(/WCVérifié - WC suspendus1$/)]);
     const [wc] = screen.getAllByTestId("object-point");
     fireEvent.pointerDown(wc, { clientX: 5, clientY: 5 });
     fireEvent.click(wc, { clientX: 5, clientY: 5 });
@@ -554,7 +554,7 @@ describe("le résultat", () => {
     expect(plan.bring).toHaveBeenLastCalledWith({ x0: 0.5, y0: 0, x1: 1, y1: 1 }, { share: PLAN_BRING.zoneShare });
     expect(screen.getByText("Rien vu dans les zones lues : Évier.")).toBeVisible();
     // What was on its way is not a cost yet.
-    expect(screen.getByText("Coût : 1,00 € pour l’instant")).toBeVisible();
+    expect(screen.getByText("Coût : 1,00 € pour l'instant")).toBeVisible();
   });
 
   it("dit les zones non lues, les montre et les fait relire, sans jamais les dire vides", async () => {
@@ -564,7 +564,7 @@ describe("le résultat", () => {
     await press("1 zone non lue");
     expect(plan.bring).toHaveBeenCalledWith({ x0: 0.5, y0: 0, x1: 1, y1: 1 }, { share: PLAN_BRING.zoneShare });
     expect(screen.queryByText("Rien vu : Évier.")).toBeNull();
-    await press("Relire · 0,93 €");
+    await press("Relire - 0,93 €");
     expect(api.commandObjectReading).toHaveBeenCalledExactlyOnceWith(PROJECT, READING, { action: "reread", tiles: [1], payment: null });
     expect(await screen.findByRole("progressbar")).toBeVisible();
   });
@@ -646,9 +646,9 @@ describe("un plan jamais ouvert", () => {
   });
 
   it("dit ce qui le retient, et où le régler", async () => {
-    plans({ ...entry, state: "unavailable", reason: "Ce plan n’est pas confirmé." });
+    plans({ ...entry, state: "unavailable", reason: "Ce plan n'est pas confirmé." });
     show({ ...SHEET, plan: null });
-    expect(await screen.findByText("Ce plan n’est pas confirmé.")).toBeVisible();
+    expect(await screen.findByText("Ce plan n'est pas confirmé.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Paramètres du métré" })).toHaveAttribute("href", `/dashboard/affaires/${PROJECT}?view=takeoff&metreOptions=1#metre`);
     expect(screen.queryByRole("button", { name: "Ouvrir ce plan" })).toBeNull();
   });

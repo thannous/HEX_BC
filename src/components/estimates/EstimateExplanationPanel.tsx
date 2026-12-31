@@ -124,7 +124,7 @@ function formatImpactLabel(input: {
         `TTC ${input.deltaTtc >= 0 ? "+" : ""}${formatEUR(input.deltaTtc)}`
       );
     }
-    return parts.join(" · ");
+    return parts.join(" - ");
   }
 
   const parts = [];
@@ -134,7 +134,7 @@ function formatImpactLabel(input: {
   if (typeof input.currentAmountTtc === "number") {
     parts.push(`TTC ${formatEUR(input.currentAmountTtc)}`);
   }
-  return parts.length > 0 ? parts.join(" · ") : "Impact montant non renseigné";
+  return parts.length > 0 ? parts.join(" - ") : "Impact montant non renseigné";
 }
 
 function formatMarginPercent(bp: number) {
@@ -159,7 +159,7 @@ function formatMarginLabel(input: {
     if (typeof input.compareMarginBp === "number") {
       parts.push(`comparée ${formatMarginPercent(input.compareMarginBp)}\u00a0%`);
     }
-    return parts.join(" · ");
+    return parts.join(" - ");
   }
 
   if (typeof input.currentMarginBp === "number") {
@@ -239,7 +239,7 @@ function StatementSection({
               <p className="mt-1 text-xs text-muted-foreground">
                 {entry.source_label ?? "Source non renseignée"}
                 {typeof entry.confidence_score === "number"
-                  ? ` · ${formatPercent(entry.confidence_score * 100, 0)}`
+                  ? ` - ${formatPercent(entry.confidence_score * 100, 0)}`
                   : ""}
               </p>
             </article>
@@ -286,7 +286,7 @@ function PriceExplanationRequest({ price, versionId, lineId, disabled, onBusyCha
     try {
       onGenerated(await generateEstimateLineExplanation(versionId, lineId, request), settings);
     } catch (error) {
-      setError(isEstimateApiError(error) ? error.message : "Impossible de générer l’explication de prix.");
+      setError(isEstimateApiError(error) ? error.message : "Impossible de générer l'explication de prix.");
     } finally {
       setPending(null);
       onBusyChange(false);
@@ -311,7 +311,7 @@ function PriceExplanationRequest({ price, versionId, lineId, disabled, onBusyCha
         setSelection(defaultAiRequestSettings(next.defaultSource, next.sources));
       }
     } catch (error) {
-      setError(isEstimateApiError(error) ? error.message : "Impossible d’actualiser les modèles du forfait ChatGPT.");
+      setError(isEstimateApiError(error) ? error.message : "Impossible d'actualiser les modèles du forfait ChatGPT.");
     } finally {
       setPending(null);
     }
@@ -325,7 +325,7 @@ function PriceExplanationRequest({ price, versionId, lineId, disabled, onBusyCha
         defaultSource={settings.defaultSource}
         value={selection}
         onChange={setSelection}
-        sourcePicker={{ label: "Source d’IA" }}
+        sourcePicker={{ label: "Source d'IA" }}
         locked={pending !== null || disabled}
         onRefresh={settings.canRefreshPlanModels ? () => void refreshModels() : undefined}
         keyCeiling={{
@@ -335,7 +335,7 @@ function PriceExplanationRequest({ price, versionId, lineId, disabled, onBusyCha
       />
       <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={() => void generate()} disabled={!canGenerate || pending !== null || disabled} loading={pending === "generate"}>
-          {price.explanation ? "Régénérer l’explication" : "Générer l’explication"}
+          {price.explanation ? "Régénérer l'explication" : "Générer l'explication"}
         </Button>
         {settings.canRefreshPlanModels && !common ? (
           <Button type="button" variant="outline" onClick={() => void refreshModels()} disabled={pending !== null || disabled} loading={pending === "models"}>
@@ -605,7 +605,7 @@ function EstimateExplanationPanelContent({
               </p>
               {usedSettings ? (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {usedSettings.model} · {usedSettings.reasoningEffort === null
+                  {usedSettings.model} - {usedSettings.reasoningEffort === null
                     ? "Raisonnement automatique" : CHATGPT_REASONING_EFFORT_LABELS[usedSettings.reasoningEffort]}
                 </p>
               ) : null}
@@ -620,7 +620,7 @@ function EstimateExplanationPanelContent({
             className="rounded-control border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground"
             role="status"
           >
-            Chargement de l’explication…
+            Chargement de l&apos;explication…
           </div>
         ) : null}
 
@@ -647,7 +647,7 @@ function EstimateExplanationPanelContent({
 
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                    Synthèse de l’impact
+                    Synthèse de l&apos;impact
                   </p>
                   <div
                     className={`mt-4 grid gap-4 ${
@@ -765,9 +765,9 @@ function EstimateExplanationPanelContent({
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {source.source_kind}
-                      {source.source_ref ? ` · ${source.source_ref}` : ""}
+                      {source.source_ref ? ` - ${source.source_ref}` : ""}
                       {typeof source.confidence_score === "number"
-                        ? ` · ${formatPercent(source.confidence_score * 100, 0)}`
+                        ? ` - ${formatPercent(source.confidence_score * 100, 0)}`
                         : ""}
                     </p>
                   </article>

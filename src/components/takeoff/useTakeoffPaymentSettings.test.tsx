@@ -220,7 +220,7 @@ it("blocks on unavailable options and restores the profile on reload", async () 
 });
 
 it("keeps an outdated viewer blocked through an options reload even without a remembered choice", async () => {
-  const message = "Le compte ou l’entreprise active a changé. Actualisez la page du métré.";
+  const message = "Le compte ou l'entreprise active a changé. Actualisez la page du métré.";
   readPayment.mockResolvedValueOnce({ ok: false, error: { status: 409, code: "TAKEOFF_PAYMENT_SETTINGS_CHANGED", message } });
   const view = open(AFFAIRE_B, "relaunch", OTHER_MEMBER, OTHER_TENANT);
   await waitFor(() => expect(view.result.current.loading).toBe(false));
@@ -264,7 +264,7 @@ it("blocks the actual confirmation until the member explicitly chooses automatic
       label="Reprendre sur mon forfait" busyLabel="Reprise…" onChanged={vi.fn()} />
   </PaymentSession>);
   await user.selectOptions(await screen.findByLabelText("Source IA"), "personal_api_key");
-  expect(await screen.findByRole("alert")).toHaveTextContent(/niveau de raisonnement sélectionné n’est plus proposé/);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/niveau de raisonnement sélectionné n'est plus proposé/);
   const effort = screen.getByRole("combobox", { name: "Effort de raisonnement" });
   const submit = screen.getByRole("button", { name: "Reprendre avec ma clé API" });
   expect(effort).toHaveValue("high");

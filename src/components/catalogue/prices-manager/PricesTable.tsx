@@ -94,7 +94,7 @@ function minimumLabel(item: EnrichedPrice) {
 function conversionLabel(item: EnrichedPrice) {
   if (!item.estimate_unit_code || !item.estimate_units_per_purchase_unit) return null;
   return `${formatQuantity(item.estimate_units_per_purchase_unit)} ${item.estimate_unit_code} par ${unitOf(item)}`
-    + (item.purchase_rounding === "ceil" ? " · commande en unités entières" : "");
+    + (item.purchase_rounding === "ceil" ? " - commande en unités entières" : "");
 }
 
 function transportLabel(item: EnrichedPrice) {
@@ -107,7 +107,7 @@ function validityLabel(item: EnrichedPrice) {
   const from = formatDay(item.valid_from);
   const to = formatDay(item.valid_to);
   if (!from && !to) return null;
-  return `${from ?? "—"} → ${to ?? "—"}`;
+  return `${from ?? "-"} → ${to ?? "-"}`;
 }
 
 function stateTitle(item: EnrichedPrice, state: SupplierOfferValidityState) {
@@ -115,7 +115,7 @@ function stateTitle(item: EnrichedPrice, state: SupplierOfferValidityState) {
   const end = formatDay(item._validityEnd ?? item.valid_to);
   if (state === "upcoming") return start ? `Applicable à partir du ${start}` : undefined;
   if (state === "expired") return end ? `Expiré depuis le ${end} : hors du prix de référence` : undefined;
-  return end ? `Valable jusqu’au ${end}` : undefined;
+  return end ? `Valable jusqu'au ${end}` : undefined;
 }
 
 type PricesTableProps = {
@@ -205,7 +205,7 @@ export function PricesTable({
             ) : (
               <span
                 className="inline-flex items-center gap-1 text-xs text-warning"
-                title="Sans référence fournisseur, ce tarif n’est pas retenu dans le prix de référence."
+                title="Sans référence fournisseur, ce tarif n'est pas retenu dans le prix de référence."
               >
                 <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
                 non renseignée
@@ -221,7 +221,7 @@ export function PricesTable({
           <td key={id} data-figure className={cellClass(id)}>
             <div
               className="whitespace-nowrap font-semibold text-foreground"
-              title={dense ? [minimum, conversion].filter(Boolean).join(" · ") || undefined : undefined}
+              title={dense ? [minimum, conversion].filter(Boolean).join(" - ") || undefined : undefined}
             >
               {formatPrice(item)} / {unitOf(item)}
             </div>
@@ -352,10 +352,10 @@ export function PricesTable({
                 {columns.map((column) => renderCell(item, column.id))}
                 <td className="text-right">
                   <RowActionsMenu
-                    label={`Actions pour le tarif ${item._supplierName} · ${item._productName}`}
+                    label={`Actions pour le tarif ${item._supplierName} - ${item._productName}`}
                     actions={[
                       { label: "Modifier le tarif", icon: <PencilIcon />, onSelect: () => onEdit(item) },
-                      { label: "Voir l’article", icon: <PackageIcon />, href: `/dashboard/products?product_id=${encodeURIComponent(item.product_id)}` },
+                      { label: "Voir l'article", icon: <PackageIcon />, href: `/dashboard/products?product_id=${encodeURIComponent(item.product_id)}` },
                       { label: "Supprimer le tarif", icon: <TrashIcon />, destructive: true, onSelect: () => onDelete(item) },
                     ]}
                   />

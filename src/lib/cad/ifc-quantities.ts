@@ -73,9 +73,9 @@ export function ifcStoreyLabel(model: IfcModel, storey: number): string {
 }
 
 export function ifcModelSummary(model: IfcModel): string {
-  if (model.elements === 0) return `${model.schema} · Aucun élément`;
+  if (model.elements === 0) return `${model.schema} - Aucun élément`;
   const elements = `${model.elements.toLocaleString("fr-FR")} élément${model.elements > 1 ? "s" : ""}`;
-  return [model.schema, elements, ...(model.storeys.length > 0 ? [`${model.storeys.length.toLocaleString("fr-FR")} ${model.storeys.length > 1 ? "niveaux" : "niveau"}`] : [])].join(" · ");
+  return [model.schema, elements, ...(model.storeys.length > 0 ? [`${model.storeys.length.toLocaleString("fr-FR")} ${model.storeys.length > 1 ? "niveaux" : "niveau"}`] : [])].join(" - ");
 }
 
 export function keptIfcGroup(filter: IfcFilter, row: Pick<IfcRow, "storey" | "network">) {

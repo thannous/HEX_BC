@@ -84,8 +84,8 @@ function TariffBadge({ offer, state }: Tariff) {
       title={`Tarif du ${frenchDateOnly(offer.valid_from)}`}
     >
       {price} HT / {offer.unit}
-      {offer.min_quantity > 1 ? ` · dès ${offer.min_quantity.toLocaleString("fr-FR")} ${offer.unit}` : null}
-      {status ? ` · ${status}` : null}
+      {offer.min_quantity > 1 ? ` - dès ${offer.min_quantity.toLocaleString("fr-FR")} ${offer.unit}` : null}
+      {status ? ` - ${status}` : null}
     </Badge>
   );
 }
@@ -254,7 +254,7 @@ export function ProductSuppliers({
       onChanged?.();
       return true;
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, "Le fournisseur de l’article n’a pas pu être enregistré."));
+      setError(catalogueErrorMessage(failure, "Le fournisseur de l'article n'a pas pu être enregistré."));
       return false;
     } finally {
       setBusy(null);
@@ -308,7 +308,7 @@ export function ProductSuppliers({
       onChanged?.();
     } else {
       // The select goes back to what the server holds, with its sentence.
-      setError(catalogueErrorMessage(outcome.error, "Le fournisseur privilégié de l’article n’a pas pu être enregistré."));
+      setError(catalogueErrorMessage(outcome.error, "Le fournisseur privilégié de l'article n'a pas pu être enregistré."));
     }
   };
 
@@ -325,20 +325,20 @@ export function ProductSuppliers({
   return (
     <section aria-labelledby={headingId} className="border-t border-border pt-4">
       <h3 id={headingId} className="text-sm font-semibold text-foreground">
-        Fournisseurs de l’article
+        Fournisseurs de l&apos;article
       </h3>
       <p className="mt-1 text-xs text-muted-foreground">
         Tarifs dans « Tarifs fournisseurs ». Références enregistrées aussitôt.
       </p>
       {current === null ? <p className="mt-2 text-sm text-muted-foreground">Chargement…</p> : null}
       {current?.status === "error" ? (
-        <p className="mt-2 text-sm text-danger">Les fournisseurs de l’article n’ont pas pu être chargés.</p>
+        <p className="mt-2 text-sm text-danger">Les fournisseurs de l&apos;article n&apos;ont pas pu être chargés.</p>
       ) : null}
       {current?.status === "ready" && visible.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">Aucun fournisseur pour cet article.</p>
       ) : null}
       {current?.status === "ready" && visible.length > 0 ? (
-        <ul aria-label="Fournisseurs de l’article" className="mt-2 divide-y divide-border rounded-control border border-border">
+        <ul aria-label="Fournisseurs de l'article" className="mt-2 divide-y divide-border rounded-control border border-border">
           {visible.map((item) => {
             const url = safeProductUrl(item.product_url);
             const tariff = item.has_price && tariffs?.get(item.supplier_id);
@@ -404,7 +404,7 @@ export function ProductSuppliers({
                         size="sm"
                         loading={busy === item.supplier_id}
                         disabled={busy !== null && busy !== item.supplier_id}
-                        aria-label={`Retirer ${item.supplier_name} de l’article`}
+                        aria-label={`Retirer ${item.supplier_name} de l'article`}
                         aria-describedby={withdrawHintId}
                         onClick={() => void withdraw(item)}
                       >
@@ -453,7 +453,7 @@ export function ProductSuppliers({
       ) : null}
       {current?.status === "ready" && active.length > 0 ? (
         <p id={withdrawHintId} className="mt-2 text-xs text-muted-foreground">
-          Les prix d’un fournisseur retiré sont gardés, mais ne sont plus proposés.
+          Les prix d&apos;un fournisseur retiré sont gardés, mais ne sont plus proposés.
         </p>
       ) : null}
 
@@ -482,14 +482,14 @@ export function ProductSuppliers({
               <SupplierFields
                 idPrefix={`${ids}-add`}
                 skuLabel="Référence chez ce fournisseur"
-                urlLabel="Lien vers l’article"
+                urlLabel="Lien vers l'article"
                 draft={draft}
                 onChange={setDraft}
                 onSubmit={() => void add()}
               />
               <p id={addHintId} className="text-xs text-muted-foreground">
                 {directory === "error"
-                  ? "La liste des fournisseurs n’a pas pu être chargée."
+                  ? "La liste des fournisseurs n'a pas pu être chargée."
                   : "Une référence ou un lien suffit."}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -506,7 +506,7 @@ export function ProductSuppliers({
                   type="button"
                   variant="outline"
                   size="sm"
-                  aria-label="Annuler l’ajout"
+                  aria-label="Annuler l'ajout"
                   onClick={() => {
                     setAdding(false);
                     setDraft(EMPTY_DRAFT);
@@ -541,7 +541,7 @@ export function ProductSuppliers({
               onChange={(event) => void choosePreferred(event.target.value || null)}
             >
               <option value="">Aucun : celui de la famille</option>
-              {preferredKnown ? null : <option value={preferred ?? ""}>Fournisseur retiré de l’article</option>}
+              {preferredKnown ? null : <option value={preferred ?? ""}>Fournisseur retiré de l&apos;article</option>}
               {active.map((item) => (
                 <option key={item.supplier_id} value={item.supplier_id}>
                   {item.supplier_name}

@@ -31,7 +31,7 @@ describe("FilePicker", () => {
     expect(screen.getByText("Choisir un fichier")).toBeVisible();
     await user.upload(input, file);
     expect(onFile).toHaveBeenLastCalledWith(file);
-    expect(screen.getByText(/prix\.csv/)).toHaveTextContent("prix.csv · 1,5 Ko");
+    expect(screen.getByText(/prix\.csv/)).toHaveTextContent("prix.csv - 1,5 Ko");
 
     await user.click(screen.getByRole("button", { name: "Vider" }));
     expect(screen.queryByText(/prix\.csv/)).not.toBeInTheDocument();

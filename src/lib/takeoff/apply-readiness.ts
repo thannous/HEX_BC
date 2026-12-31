@@ -59,9 +59,9 @@ export type TakeoffApplyReadiness = {
 export const TAKEOFF_NO_INCLUDED_LINE_MESSAGE =
   "Aucune ligne retenue : réintégrez-en au moins une avant l’envoi.";
 
-/** Said once per screen while the comparison waits: « Doublons et couverture entre métrés : vérifiés à l’envoi. » */
+/** Said once per screen while the comparison waits: « Doublons et couverture entre métrés : vérifiés à l'envoi. » */
 export const TAKEOFF_CROSS_JOB_COMPARISON_LABEL = "Doublons et couverture entre métrés";
-export const TAKEOFF_CROSS_JOB_COMPARISON_DEFERRED = " : vérifiés à l’envoi.";
+export const TAKEOFF_CROSS_JOB_COMPARISON_DEFERRED = " : vérifiés à l'envoi.";
 export const TAKEOFF_ALREADY_SENT_MESSAGE = "Ce métré a déjà été envoyé au devis.";
 
 export const TAKEOFF_READY_MESSAGE = "Vérifiez l’aperçu, puis confirmez l’envoi.";
@@ -114,7 +114,7 @@ export function takeoffApplyReadiness(input: TakeoffApplyReadinessInput): Takeof
     ? BLOCKER_MESSAGES[blockers[0]]
     : guidance ??
       (guardBlocked
-        ? `${plural(input.guardBlockedCount, "ligne")} à contrôler avant l’envoi : preuve à compléter ou règle à trancher.`
+        ? `${plural(input.guardBlockedCount, "ligne")} à contrôler avant l'envoi : preuve à compléter ou règle à trancher.`
         : TAKEOFF_READY_MESSAGE);
 
   return {

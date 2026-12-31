@@ -9,10 +9,14 @@ import { planIndexLabel } from "@/lib/takeoff/plan-index-label";
 import { canBeCommercialQuote } from "@/lib/affaires/intake-commercial-quote";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { briefDocumentRows, documentRole } from "@/lib/affaires/brief-documents";
+import { documentReading, readingLabels } from "@/lib/affaires/document-reading";
+import { clientRequestLabel } from "./ClientRequestNotice";
+import { useMemo, useContext, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
+  Star,
   Check,
   ChevronDown,
   FileText,
@@ -29,12 +33,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  setClientRequestDocument,
   readAffaireIntakeAiOptions,
   readAffaireIntakeRetryStatus,
   retryAffaireDocumentAnalysis,
 } from "@/app/dashboard/affaires/_actions/intake";
 import {
-  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
+  isIntakeEmail,
   getAffaireIntakeFileTypeLabel,
   isAffaireIntakeDocumentProcessing,
 } from "@/lib/affaires/intake";
@@ -47,6 +52,9 @@ import {
   dossierDocumentState,
   depositHint,
   classificationChoice,
+  categoryPurpose,
+  isDocumentUse,
+  proposedCategory,
   dossierLabels,
   savedCategory,
   suggestedCategory,
@@ -55,6 +63,7 @@ import {
   type DossierDocument,
 } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { ListPagination } from "@/components/catalogue/ListPagination";
 import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
@@ -116,8 +125,12 @@ function categoryOptions(bulk = false) {
       {drawingKindSchema.options.filter(kind => kind !== "autre").map(kind =>
         <option key={kind} value={`plans:${kind}`}>{drawingLabels[kind]}</option>)}
     </optgroup>
+    <optgroup label="Contexte et références">
+      {categories.filter(([value]) => isDocumentUse(value))
+        .map(([value, label]) => <option key={value} value={value} title={categoryPurpose[value]}>{label}</option>)}
+    </optgroup>
     <optgroup label="Documents">
-      {categories.filter(([value]) => value !== "plans" && !(bulk && value === "a_classer"))
+      {categories.filter(([value]) => value !== "plans" && !isDocumentUse(value) && !(bulk && value === "a_classer"))
         .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </optgroup>
   </>;
@@ -253,7 +266,8 @@ function DeskContents({
   const [page, setPage] = useState(0);
   const [previewTarget, setPreviewTarget] = useState<{ id: string; page: number }>();
   const [activeId, setActiveId] = useState<string | null>(
-    () => embedded ? workspace.documents.find(doc => !doc.isBeingDeleted && doc.uploadStatus === "uploaded" &&
+    () => embedded ? workspace.documents.find(doc => doc.clientRequest)?.documentId
+      ?? workspace.documents.find(doc => !doc.isBeingDeleted && doc.uploadStatus === "uploaded" &&
       /\.pdf$/i.test(doc.fileName) && (doc.detectedCategory === "plans" || suggestedCategory(doc) === "plans"))?.documentId ?? null
       : params.get("intakeDocument"),
   );
@@ -275,6 +289,10 @@ function DeskContents({
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const appliedFocus = useRef<string | null>(null);
   const documents = workspace.documents;
+  const request = documents.find(doc => doc.clientRequest);
+  const briefRows = useMemo(() => new Map(workspace.briefDraft
+    ? briefDocumentRows(workspace.briefDraft, documents).rows.map(row => [row.id, row]) : []),
+    [workspace.briefDraft, documents]);
   const counts = {
     awaiting_launch: 0,
     review: 0,
@@ -476,9 +494,29 @@ function DeskContents({
     showDepositedFiles();
     void onReload();
   }
+  async function changeRequest(item: DossierDocument) {
+    if (!canManage || busy || running.current) return;
+    running.current = true;
+    setSaving(true);
+    setFailures([]);
+    setMessage("");
+    try {
+      const result = await setClientRequestDocument({
+        projectId, expectedId: request?.documentId ?? null, documentId: item.clientRequest ? null : item.documentId,
+      });
+      if (!result.ok) setFailures([result.message]);
+      else setMessage(item.clientRequest ? "Rôle retiré." : "Document principal enregistré. Aucune analyse lancée.");
+      await onReload();
+    } catch {
+      setFailures(["Actualisez le dossier pour vérifier le document principal."]);
+    } finally {
+      running.current = false;
+      setSaving(false);
+    }
+  }
   function requestAnalysis(items: DossierDocument[]) {
     if (!canManage || busy || running.current || !items.length) return;
-    if (items.every(hasPreviousDossierDocumentAnalysis)) {
+    if (items.every(hasPreviousDossierDocumentAnalysis) && !items.every(doc => isIntakeEmail(doc.fileName, doc.mimeType))) {
       void retryAnalysis(items);
     } else {
       // A first analysis (including a mixed batch) keeps the initial launch flow.
@@ -515,7 +553,7 @@ function DeskContents({
           const ceiling = aiCeiling("documentBatch", profile.sources.personal_api_key);
           setUpdatedCeiling({
             offerId: preset.expectedConnectionId,
-            notice: "Plafond de " + formatAiCeiling(ceiling) + " par demande. Cliquez à nouveau pour relancer l’analyse.",
+            notice: "Plafond de " + formatAiCeiling(ceiling) + " par demande. Cliquez à nouveau pour relancer l'analyse.",
           });
           return;
         }
@@ -569,14 +607,17 @@ function DeskContents({
     (dossierDocumentState(document) !== "valid" || categoryFor(document) !== savedCategory(document) || viewDrafts[document.documentId]));
   const actions = selectedDocuments.length ? selectedDocuments : pendingRows;
   const batchChoice = selectedDocuments.length ? bulkCategory : "";
+  const batchCategory = batchChoice ? decodeChoice(batchChoice).category : undefined;
+  const activeCategory = active && categoryFor(active);
   const ready = batchChoice ? actions.length : actions.filter(document => categoryFor(document) !== "a_classer").length;
 
   const pendingCount = canManage && ready > 0
-    ? <span role="status"><strong>{ready}</strong> choix à enregistrer</span> : null;
-  const validated = <><strong>{counts.valid}</strong> / {documents.length} validés</>;
+    ? <span role="status">{batchCategory ? <>Appliquer « {dossierLabels[batchCategory]} » {ready === 1 ? "à la pièce" : "aux " + ready + " pièces"}</>
+      : <><strong>{ready}</strong> choix à enregistrer</>}</span> : null;
+  const validated = <><strong>{counts.valid}</strong> / {documents.length} classements validés</>;
   // How many pieces there are is said once: by the head, or by « Tous » where the dossier's head says what waits instead.
   // Nothing counts to zero.
-  const headCount = <>{pendingCount}{pendingCount ? " · " : null}{validated}</>;
+  const headCount = batchCategory ? pendingCount : <>{pendingCount}{pendingCount ? " - " : null}{validated}</>;
   const headSaysTotal = !embedded || (!pendingCount && (!counts.awaiting_launch || workspace.launchRunning));
   const chipCount = (value: string) => (value === "all" && headSaysTotal ? 0 : counts[value as keyof typeof counts]) || undefined;
   const planPdfs = documents.filter(d => !d.isBeingDeleted && (!d.uploadStatus || d.uploadStatus === "uploaded") && /\.pdf$/i.test(d.fileName));
@@ -673,7 +714,7 @@ function DeskContents({
       )}
       {canManage && fallbackCount > 0 && (
         <p className="document-desk-analysis-notice" role="status">
-          {`${fallbackCount > 1 ? `${fallbackCount} documents classés d’après leur nom` : "1 document classé d’après son nom"} : l’analyse IA a échoué. Vous pouvez la relancer.`}
+          {`${fallbackCount > 1 ? `${fallbackCount} documents classés d'après leur nom` : "1 document classé d'après son nom"} : l'analyse IA a échoué. Vous pouvez la relancer.`}
         </p>
       )}
       {displayedCeiling && (
@@ -766,6 +807,7 @@ function DeskContents({
                 aria-label="Catégorie de la sélection"
                 disabled={busy}
                 value={bulkCategory}
+                title={batchCategory && dossierLabels[batchCategory]}
                 onChange={event => setBulkCategory(event.target.value)}
               >
                 <option value="">Catégories actuelles</option>
@@ -799,6 +841,9 @@ function DeskContents({
                   {embedded ? <X aria-hidden="true" /> : "Désélectionner"}
                 </Button>
               </>}
+              {batchCategory && <p role="status" className="basis-full col-span-full text-xs">
+                {categoryPurpose[batchCategory]}
+              </p>}
             </div>
           )}
           <div className="document-desk-table-scroll" data-manage={canManage || undefined}>
@@ -849,8 +894,19 @@ function DeskContents({
                   )}
                   <th>{embedded ? "Pièce" : "Document"}</th>
                   <th scope="col" className="document-desk-type">Type</th>
-                  <th className="document-desk-category">Catégorie</th>
-                  <th className="document-desk-state">État</th>
+                  <th className="document-desk-category">
+                    <span className="inline-flex items-center gap-1">Catégorie
+                      <InfoPopover size="sm" label="Aide au classement" title="Quelle catégorie choisir ?">
+                        <dl className="space-y-2 text-left">
+                          {categories.filter(([value]) => value !== "a_classer").sort(([a], [b]) =>
+                            Number(isDocumentUse(b)) - Number(isDocumentUse(a))).map(([value, label]) =>
+                            <div key={value}><dt className="font-medium text-foreground">{label}</dt>
+                              <dd>{categoryPurpose[value]}</dd></div>)}
+                        </dl>
+                      </InfoPopover>
+                    </span>
+                  </th>
+                  <th className="document-desk-state">Classement</th>
                   <th className="document-desk-action">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -861,7 +917,7 @@ function DeskContents({
                   {canManage ? <td /> : null}
                   <td><span className="document-desk-file"><FileText size={19} /><span>{file.fileName}</span></span></td>
                   <FileTypeCell fileName={file.fileName} />
-                  <td>—</td>
+                  <td>-</td>
                   <td colSpan={2}>
                     <Badge variant={file.phase === "failed" ? "danger" : "info"} size="sm" className="document-desk-upload" role={file.phase === "failed" ? "alert" : "status"}>
                       {file.phase !== "failed" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
@@ -890,9 +946,17 @@ function DeskContents({
                     document.confidence >= 0 && document.confidence <= 1;
                   const eligible =
                     canManage && canClassifyDossierDocument(document);
-                  const hint = eligible && !drafts[document.documentId] ? depositHint(document) : undefined;
+                  const proposal = document.extractedMetadata.aiCategoryProposal;
+                  const proposed = proposal && proposedCategory(proposal.category, proposal.nature);
+                  const hint = eligible && !drafts[document.documentId] && !isDocumentUse(category) ? depositHint(document) : undefined;
                   const hintId = hint ? "cover-hint-" + document.documentId : undefined;
                   const hasPreviousAnalysis = hasPreviousDossierDocumentAnalysis(document);
+                  const briefRow = briefRows.get(document.documentId);
+                  const use = isDocumentUse(savedCategory(document));
+                  const role = documentRole(document).role;
+                  const usage = !briefRow ? "Reçue" : briefRow.finding ? "Source de constats" : "Aucun constat";
+                  const lot = use ? "Contexte ou référence" : !briefRow ? null : briefRow.lots.size
+                    ? [...briefRow.lots.keys()].join(", ") : briefRow.otherLots.length ? "Hors lot retenu" : "Sans lot";
                   return (
                     <tr
                       key={document.documentId}
@@ -926,13 +990,17 @@ function DeskContents({
                         >
                           <FileText size={19} />
                           <span>{indexLabel && <strong className="block">
-                            {[indexLabel.reference, `indice ${indexLabel.index}`].filter(Boolean).join(" · ")}
+                            {[indexLabel.reference, `indice ${indexLabel.index}`].filter(Boolean).join(" - ")}
                           </strong>}{indexLabel?.description || document.fileName}</span>
                         </button>
+                        {document.uploadStatus === "uploaded" && !document.isBeingDeleted && <div className="desk-document-use">
+                          {document.clientRequest && <strong className="text-primary" title={clientRequestLabel}>Demande principale - </strong>}
+                          {[document.clientRequest && document.detectedCategory === "emails" ? null : role, lot, usage].filter(Boolean).join(" - ")}
+                        </div>}
                         {document.sizeBytes !== undefined && (
                           <small className="document-desk-file-size">
                             {formatFileSize(document.sizeBytes)}
-                            {hasScales && scaleLabel && ` · ${scaleLabel}`}
+                            {hasScales && scaleLabel && ` - ${scaleLabel}`}
                           </small>
                         )}
                         {canManage && state === "valid" && document.detectedCategory === "accepted_quote" && (
@@ -948,34 +1016,38 @@ function DeskContents({
                       <td>
                         {eligible && (embedded || state !== "valid" || plan || document.detectedCategory === "plans" || document.detectedCategory === "annexes" ||
                           document.detectedCategory === "commercial_quote" || category !== document.detectedCategory) ? (
-                          <select
-                            aria-label={`Catégorie de ${document.fileName}`}
-                            aria-describedby={hintId}
-                            data-drawing-kind={plan ? view : undefined}
-                            title={plan ? drawingMethod[view] : dossierLabels[category]}
-                            disabled={busy}
-                            value={plan && view !== "autre" ? `plans:${view}` : category}
-                            onChange={event => {
-                              const choice = decodeChoice(event.target.value);
-                              setDrafts(prior => ({ ...prior, [document.documentId]: choice.category }));
-                              setViewDrafts(prior => {
-                                const next = { ...prior };
-                                if (choice.kind) next[document.documentId] = choice.kind;
-                                else if (choice.category === "plans" && plan) next[document.documentId] = "autre";
-                                else delete next[document.documentId];
-                                return next;
-                              });
-                              setActiveId(document.documentId);
-                            }}
-                          >
-                            {categoryOptions()}
-                          </select>
+                          <span className="desk-classification">
+                            <select
+                              aria-label={`Catégorie de ${document.fileName}`}
+                              aria-describedby={hintId}
+                              data-drawing-kind={plan ? view : undefined}
+                              title={plan ? drawingMethod[view] : dossierLabels[category] + ". " + categoryPurpose[category]}
+                              data-document-use={isDocumentUse(category) ? category : undefined}
+                              disabled={busy}
+                              value={plan && view !== "autre" ? `plans:${view}` : category}
+                              onChange={event => {
+                                const choice = decodeChoice(event.target.value);
+                                setDrafts(prior => ({ ...prior, [document.documentId]: choice.category }));
+                                setViewDrafts(prior => {
+                                  const next = { ...prior };
+                                  if (choice.kind) next[document.documentId] = choice.kind;
+                                  else if (choice.category === "plans" && plan) next[document.documentId] = "autre";
+                                  else delete next[document.documentId];
+                                  return next;
+                                });
+                                setActiveId(document.documentId);
+                              }}
+                            >
+                              {categoryOptions()}
+                            </select>
+                            {category === "methodology" && <span aria-hidden="true">Méthodologie</span>}
+                          </span>
                         ) : plan ? drawingLabels[view] : dossierLabels[savedCategory(document)]}
-                        {document.extractedMetadata.aiCategoryProposal && document.extractedMetadata.aiCategoryProposal.category !== document.detectedCategory && (
+                        {proposal && proposed && proposed !== savedCategory(document) && proposed !== category && (
                           <button type="button" className="mt-1 block text-left text-xs text-primary underline" disabled={busy}
                             aria-label={`Voir la proposition IA pour ${document.fileName}`} onClick={() => setDetailsId(document.documentId)}>
-                            IA : {AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.extractedMetadata.aiCategoryProposal.category]}
-                            {document.extractedMetadata.aiCategoryProposal.nature ? ` · ${document.extractedMetadata.aiCategoryProposal.nature}` : ""}
+                            IA : {dossierLabels[proposed]}
+                            {proposal.nature && proposal.nature !== dossierLabels[proposed] ? ` - ${proposal.nature}` : ""}
                           </button>
                         )}
                       </td>
@@ -985,20 +1057,25 @@ function DeskContents({
                           aria-haspopup="dialog"
                           aria-describedby={showScore ? `confidence-${document.documentId}` : hintId ?? `state-${document.documentId}`}
                           onClick={() => setDetailsId(document.documentId)}
-                          title={!embedded && aiConfidence !== null ? "Confiance de l’IA dans la catégorie proposée" : "Voir les détails du classement"}
+                          title={!embedded && aiConfidence !== null ? "Confiance de l'IA dans la catégorie proposée" : "Voir les détails du classement"}
                         >
                           <Badge size="sm" id={hintId ?? `state-${document.documentId}`}
                             variant={changed || showScore ? "warning" : aiConfidence !== null ? "info" : stateTones[state]}>
                           {state === "processing" && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
                           {showScore ? <>À vérifier <span className="dossier-score" id={`confidence-${document.documentId}`} title="Confiance du classement">{Math.round(document.confidence * 100)} %</span></>
-                            : aiConfidence !== null ? <><span className="sr-only">Confiance de l’IA : </span><span>{aiConfidence} %</span></>
-                            : hint ? <><span className="sr-only">Catégorie proposée d’après la première page du PDF.</span>
+                            : aiConfidence !== null ? <><span className="sr-only">Confiance de l&apos;IA : </span><span>{aiConfidence} %</span></>
+                            : hint ? <><span className="sr-only">Catégorie proposée d&apos;après la première page du PDF.</span>
                               <span>{hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}</span></>
                             : changed
-                              ? !drafts[document.documentId] && suggestedCategory(document) ? "Nom du fichier" : "À enregistrer"
-                              : stateLabels[state]}
+                              ? !drafts[document.documentId] && suggestedCategory(document) ? isDocumentUse(category) ? "Proposition" : "Nom du fichier" : "À enregistrer"
+                              : (state === "valid" || state === "processing") && (document.classificationSource === "manual" || document.manuallyOverriddenAt)
+                                ? "Classé à la main" : stateLabels[state]}
                           </Badge>
                         </Button>
+                        {document.uploadStatus === "uploaded" && !document.isBeingDeleted &&
+                          <span className="desk-document-reading" data-reading={documentReading(document)}>
+                            {readingLabels[documentReading(document)]}
+                          </span>}
                       </td>
                       <td>
                         <div className="document-desk-row-actions">
@@ -1016,13 +1093,19 @@ function DeskContents({
                             )}
                           <RowActionsMenu name={document.fileName} disabled={busy} actions={[
                             hasScales && { label: "Voir les échelles", icon: <Ruler />, onSelect: () => showScales(document.documentId) },
+                            canManage && document.uploadStatus === "uploaded" && !document.isBeingDeleted && {
+                              label: document.clientRequest ? "Retirer le rôle de document principal"
+                                : request ? "Remplacer le document principal de la demande client" : "Définir comme document principal de la demande client",
+                              icon: <Star />, disabled: batchPending,
+                              onSelect: () => void changeRequest(document),
+                            },
                             canManage && canRetryDossierDocument(document) && {
-                              label: hasPreviousAnalysis ? "Relancer l’analyse" : "Analyser",
+                              label: hasPreviousAnalysis ? "Relancer l'analyse" : "Analyser",
                               icon: hasPreviousAnalysis ? <RotateCw /> : <Play />,
                               onSelect: () => requestAnalysis([document]),
                             },
                             canManage && embedded && {
-                              label: document.driveSource ? "Retirer le lien de l’affaire" : "Supprimer la copie de l’affaire",
+                              label: document.driveSource ? "Retirer le lien de l'affaire" : "Supprimer la copie de l'affaire",
                               icon: <Trash2 />,
                               destructive: true,
                               disabled: document.isBeingDeleted || isAffaireIntakeDocumentProcessing(document),
@@ -1054,10 +1137,23 @@ function DeskContents({
         >
           {active ? (
             <>
+              {canManage && canAnalyzeSelectedDocument(active) &&
+                <div className="document-desk-preview-actions">
+                  <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                    {active.clientRequest ? "Demande principale" : readingLabels[documentReading(active)]}
+                  </span>
+                  <Button type="button" size="sm" variant="outline" disabled={busy || batchPending}
+                    onClick={() => setRetrySelection([active])}>
+                    <Play aria-hidden="true" />{hasPreviousDossierDocumentAnalysis(active) ? "Réanalyser la pièce" : "Analyser la pièce"}
+                  </Button>
+                </div>}
               <IntakeDocumentPreview
                 key={`${projectId}:${active.documentId}:${active.uploadStatus}:${active.isBeingDeleted}:${active.driveSource?.revision}:${active.driveSource?.connectionAvailable}`}
                 projectId={projectId}
                 document={active}
+                documents={documents}
+                pricingEditorId={workspace.pricingEditorId}
+                onPricingSaved={onReload}
                 importDpgf={canManage && active.driveSource?.connectionAvailable !== false && active.detectedCategory === "dpgf" &&
                   categoryFor(active) === "dpgf" && dossierDocumentClassificationState(active) === "valid"
                   ? { busy, open: () => onImportDpgf(active.documentId) } : undefined}
@@ -1074,22 +1170,21 @@ function DeskContents({
                 canManage={canManage}
                 onQuoteCover={canManage && activeKey && !quoteCovers.has(activeKey) ? rememberCover : undefined}
               />
-              {categoryFor(active) === "reglement" && <div className="document-desk-preview-actions">
-                <p className="text-sm">Vérifiez la date de remise, la limite des questions et les livrables.</p>
-              </div>}
-              {canManage && categoryFor(active) === "commercial_quote" && (
-                <div className="document-desk-preview-actions">
-                  <p className="text-sm">
-                    {activeKey && quoteCovers.has(activeKey) ? "Offre commerciale repérée en première page. " : ""}
-                    Accepté par le client ? Choisissez « Devis accepté », puis validez.
+              {activeCategory && activeCategory !== "plans" && activeCategory !== "a_classer" &&
+                <div className="document-desk-preview-actions" role="status">
+                  <p className="text-xs">
+                    <strong className="mb-1 block">{dossierLabels[activeCategory]}</strong>
+                    {activeCategory === "commercial_quote" && canManage && activeKey && quoteCovers.has(activeKey)
+                      ? "Offre commerciale repérée en première page. " : ""}
+                    {categoryPurpose[activeCategory]}
+                    {activeCategory === "commercial_quote" && canManage && " Accepté par le client ? Choisissez « Devis accepté », puis validez."}
                   </p>
-                </div>
-              )}
+                </div>}
             </>
           ) : (
             <div className="document-desk-empty">
               <FileText size={30} />
-              <p>Sélectionnez un document pour l’afficher ici.</p>
+              <p>Sélectionnez un document pour l&apos;afficher ici.</p>
             </div>
           )}
         </aside>
@@ -1106,6 +1201,7 @@ function DeskContents({
         />
       )}
       {retrySelection.length > 0 && <IntakeAnalysisRetryDialog projectId={projectId} count={retrySelection.length}
+        mailOnly={retrySelection.every(item => isIntakeEmail(item.fileName, item.mimeType))}
         driveOnly={retrySelection.every(item => Boolean(item.driveSource))}
         isRelaunch={retrySelection.every(hasPreviousDossierDocumentAnalysis)}
         firstAnalysis={retrySelection.every(item => item.classificationStatus === "awaiting_launch")}

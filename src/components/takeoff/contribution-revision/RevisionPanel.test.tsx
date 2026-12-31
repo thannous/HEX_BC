@@ -179,7 +179,7 @@ function showQuantities() {
 it("associates each unavailable source with its visible explanation", () => {
   showQuantities();
   for (const [name, reason] of [
-    ["Retenir la mesure (2 m)", "L’unité diffère de celle du poste."],
+    ["Retenir la mesure (2 m)", "L'unité diffère de celle du poste."],
     ["Conserver la saisie du plan (7 u)", "Cette quantité dépasse la tolérance de la référence DPGF."],
   ]) {
     const button = screen.getByRole("button", { name });
@@ -192,9 +192,9 @@ it("associates each unavailable source with its visible explanation", () => {
 it("puts each quantity and source in its own named state", () => {
   showQuantities();
   expect(
-    within(screen.getByRole("group", { name: "Déjà envoyé · V1" })).getByText(/3 u · comptage vérifié/),
+    within(screen.getByRole("group", { name: "Déjà envoyé - V1" })).getByText(/3 u - comptage vérifié/),
   ).toBeVisible();
   expect(
-    within(screen.getByRole("group", { name: "Correction à confirmer" })).getByText("7 u · saisie du plan"),
+    within(screen.getByRole("group", { name: "Correction à confirmer" })).getByText("7 u - saisie du plan"),
   ).toBeVisible();
 });

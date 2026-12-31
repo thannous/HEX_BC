@@ -115,8 +115,8 @@ export function StructureReview({
     return (
       <p className="text-sm text-foreground-secondary">
         {plural(preview.summary.total_rows, "ligne lue", "lignes lues")}
-        {preview.summary.zero_price_rows > 0 && ` · ${preview.summary.zero_price_rows} sans prix source`}
-        {preview.summary.ignored_footer_rows > 0 && ` · ${plural(preview.summary.ignored_footer_rows, "ligne")} de pied de tableau hors import`}
+        {preview.summary.zero_price_rows > 0 && ` - ${preview.summary.zero_price_rows} sans prix source`}
+        {preview.summary.ignored_footer_rows > 0 && ` - ${plural(preview.summary.ignored_footer_rows, "ligne")} de pied de tableau hors import`}
       </p>
     );
   }
@@ -170,7 +170,7 @@ export function StructureReview({
 
             const sourceLabel = [candidate.sheet_name, candidateRowLabel(candidate, preview.sheet_first_row)]
               .filter(Boolean)
-              .join(" · ");
+              .join(" - ");
             const isIndented =
               decision.kind === "section" && decision.level === 2;
 
@@ -193,8 +193,8 @@ export function StructureReview({
                   <p className="mt-1 text-xs text-muted-foreground">
                     {sourceLabel || `Ligne importée ${candidate.row_index + 1}`}
                     {candidate.reasons.includes("bold_designation")
-                      ? " · titre en gras"
-                      : " · détection sémantique"}
+                      ? " - titre en gras"
+                      : " - détection sémantique"}
                   </p>
                 </div>
 
@@ -248,7 +248,7 @@ export function StructureReview({
                       );
                     }}
                   >
-                    {decision.kind !== "section" && <option value="">—</option>}
+                    {decision.kind !== "section" && <option value="">-</option>}
                     <option value="1">Niveau 1</option>
                     <option value="2">Niveau 2</option>
                   </NativeSelect>

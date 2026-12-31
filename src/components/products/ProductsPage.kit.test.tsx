@@ -125,7 +125,7 @@ describe("catalogue page, a kit from the articles selected", () => {
     await user.click(within(lines[0]).getByRole("button", { name: "Détail de la ligne 1" }));
     expect(within(lines[0]).getByLabelText("Désignation de la ligne *")).toHaveValue(ITEMS[0].designation);
     // The member's role is listed once the editor's options are read: the article's role is taken.
-    expect(within(editor).getAllByLabelText("Rôle de main-d’œuvre")[0]).toHaveValue(ROLE_ID);
+    expect(within(editor).getAllByLabelText("Rôle de main-d'œuvre")[0]).toHaveValue(ROLE_ID);
 
     await user.type(within(editor).getByLabelText("Nom de l'ouvrage *"), "Kit de démonstration");
     await user.click(within(editor).getByRole("button", { name: "Enregistrer" }));

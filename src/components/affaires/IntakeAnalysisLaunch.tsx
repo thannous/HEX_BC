@@ -7,6 +7,7 @@ import { launchAffaireIntakeAnalysis, resumeLocalBrief } from "@/app/dashboard/a
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
+import { ClientRequestNotice } from "./ClientRequestNotice";
 import { IntakeAiControls } from "./IntakeAiControls";
 import { dossierDocumentState } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
@@ -58,7 +59,7 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
         wakeAnalysisProgress();
         setMessage(result.message ?? "");
       } catch {
-        setMessage("Impossible de lancer l’analyse. Actualisez le dossier et vérifiez votre accès.");
+        setMessage("Impossible de lancer l'analyse. Actualisez le dossier et vérifiez votre accès.");
       }
       await onReload();
     });
@@ -67,6 +68,7 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
   return <section aria-label={placement === "classification" ? "Classement des pièces" : "Analyse du dossier"}
     className={placement === "panel" ? "my-4 space-y-2 rounded-card border border-border px-4 py-4 text-sm"
       : "min-w-0 max-w-md space-y-1 text-xs"}>
+    {showLaunch && phase === "brief" && <ClientRequestNotice preparing projectId={workspace.projectId} documents={workspace.documents} />}
     {showActions && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {visibleStatus && <p className="font-medium">{visibleStatus}</p>}
       {retry && !retry.due && <Button type="button" variant="outline" disabled={disabled || pending}
@@ -81,7 +83,7 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
         Voir le brief <ChevronRight aria-hidden="true" />
       </Button>}
     </div>}
-    {showLaunchNotices && workspace.launchConnectionUnavailable && <p>Analyse interrompue. La connexion IA choisie au lancement n’est plus disponible.</p>}
+    {showLaunchNotices && workspace.launchConnectionUnavailable && <p>Analyse interrompue. La connexion IA choisie au lancement n&apos;est plus disponible.</p>}
     {showLaunchNotices && workspace.launchBudgetNotice && <p role="status">{workspace.launchBudgetNotice}</p>}
     {message && <p role="status">{message}</p>}
   </section>;

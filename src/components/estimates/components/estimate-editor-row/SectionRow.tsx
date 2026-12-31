@@ -529,7 +529,7 @@ export function SectionRow({
       {visibleColumns?.has("marge") ? <div /> : null}
       {visibleColumns?.has("marque") ? <div /> : null}
       {isOuvrage ? <div className="estimate-cell estimate-cell--number" data-estimate-column="unit_price">
-        {ouvrageQuantity(item) > 0 ? amount(Math.round((sectionTotals?.totalHtCents ?? 0) / ouvrageQuantity(item))) : "—"}
+        {ouvrageQuantity(item) > 0 ? amount(Math.round((sectionTotals?.totalHtCents ?? 0) / ouvrageQuantity(item))) : "-"}
       </div> : <div />}
       <div
         data-estimate-column="total_price"

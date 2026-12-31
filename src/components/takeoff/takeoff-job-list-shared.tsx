@@ -67,7 +67,7 @@ export function formatCount(value: number | null | undefined) {
 }
 
 export function formatActivityPlan({ name, pages }: TakeoffActivityPlan) {
-  return pages.length ? `${name} · ${describeTakeoffRequestPages(pages)}` : name;
+  return pages.length ? `${name} - ${describeTakeoffRequestPages(pages)}` : name;
 }
 
 export function resolveErrorTitle(status: number | null) {
@@ -95,17 +95,17 @@ const PROVIDER_BATCH_STATE_LABEL_MAP: Record<TakeoffProviderBatchState, string> 
   pending: "Analyse en attente",
   running: "Analyse en cours",
   succeeded: "Analyse terminée",
-  failed: "Échec de l’analyse",
+  failed: "Échec de l'analyse",
   cancelled: "Analyse annulée",
   expired: "Analyse expirée",
-  unknown: "État de l’analyse inconnu",
+  unknown: "État de l'analyse inconnu",
 };
 
 export function getProcessingStrategyLabel(
   strategy: TakeoffProcessingStrategy | null | undefined
 ): string {
   if (!strategy) {
-    return "Mode d’analyse inconnu";
+    return "Mode d'analyse inconnu";
   }
 
   return PROCESSING_STRATEGY_LABEL_MAP[strategy] ?? strategy;

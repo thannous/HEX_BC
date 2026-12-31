@@ -441,7 +441,7 @@ export function EstimateDocument({
 
           <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
-              {offerText("Informations de l’offre")}
+              {offerText("Informations de l'offre")}
             </h3>
             {templateA && <OfferEstablishmentDate dateDevis={dateDevis} />}
             {templateA && projectReference?.trim() && <p>Référence interne : {offerText(projectReference)}</p>}

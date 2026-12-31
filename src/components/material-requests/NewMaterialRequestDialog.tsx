@@ -112,7 +112,7 @@ export function NewMaterialRequestDialog({
       setNewName("");
       setError(null);
     } catch (cause) {
-      setError(materialRequestErrorMessage(cause, "Le technicien n’a pas pu être ajouté."));
+      setError(materialRequestErrorMessage(cause, "Le technicien n'a pas pu être ajouté."));
     } finally {
       setSavingName(false);
     }
@@ -130,7 +130,7 @@ export function NewMaterialRequestDialog({
     try {
       requestId = (await createMaterialRequest(projectId, input)).request.id;
     } catch (cause) {
-      setError(materialRequestErrorMessage(cause, "La demande n’a pas pu être créée."));
+      setError(materialRequestErrorMessage(cause, "La demande n'a pas pu être créée."));
       submitting.current = false;
       setCreating(false);
       return;
@@ -194,13 +194,13 @@ export function NewMaterialRequestDialog({
                 ) : <p className="font-semibold">La demande est créée.</p>}
                 {createdWithWarnings.unconfirmedLines.length > 0 ? (
                   <>
-                    <p>L’ajout n’a pas pu être confirmé. Comparez les lignes enregistrées avec les corrections ci-dessous.</p>
+                    <p>L&apos;ajout n&apos;a pas pu être confirmé. Comparez les lignes enregistrées avec les corrections ci-dessous.</p>
                     <ul aria-label="Corrections à vérifier" className="mt-2 list-inside list-disc">
                       {createdWithWarnings.unconfirmedLines.map((line, index) => (
                         <li key={index}>{[
                           line.product_type ?? line.original_text, line.quantity, line.unit, line.dimension,
                           line.material, line.material_precision, line.reference,
-                        ].filter((value) => value != null && value !== "").join(" · ")}</li>
+                        ].filter((value) => value != null && value !== "").join(" - ")}</li>
                       ))}
                     </ul>
                   </>
@@ -318,7 +318,7 @@ export function NewMaterialRequestDialog({
 
             <div>
               <label htmlFor={`${ids}-files`} className={LABEL}>
-                Fichiers d’origine <span className="font-normal text-muted-foreground">(facultatif)</span>
+                Fichiers d&apos;origine <span className="font-normal text-muted-foreground">(facultatif)</span>
               </label>
               <div
                 className={cn(
@@ -349,7 +349,7 @@ export function NewMaterialRequestDialog({
                     addFiles(selection);
                   }}
                 />
-                <p className="text-sm text-muted-foreground">Photos, PDF ou Excel (.xlsx) · 20 Mo max. par fichier</p>
+                <p className="text-sm text-muted-foreground">Photos, PDF ou Excel (.xlsx) - 20 Mo max. par fichier</p>
                 <Button
                   type="button"
                   variant="outline"

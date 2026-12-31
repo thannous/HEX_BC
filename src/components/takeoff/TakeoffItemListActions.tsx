@@ -38,7 +38,7 @@ export async function postItemListCommand(url: string, body: unknown, unanswered
   }
   if (response.ok) return null;
   const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-  return { kind: "refused", status: response.status, message: payload?.error?.message ?? "La liste des postes n’a pas pu être enregistrée." };
+  return { kind: "refused", status: response.status, message: payload?.error?.message ?? "La liste des postes n'a pas pu être enregistrée." };
 }
 
 /** A new list revision updates the open item table, the preparation’s « Postes à mesurer » and the server-rendered list panel. */
@@ -75,7 +75,7 @@ export function TakeoffItemListProposalForm({ projectId, expectedRevision, diges
         expected_revision: expectedRevision, proposal_digest: digest, intent_key: intent.current,
         continuities: continuities.filter((continuity) => accepted.has(key(continuity)))
           .map(({ previousItemId, nextItemId }) => ({ previous_item_id: previousItemId, next_item_id: nextItemId })),
-      }, "La réponse du serveur n’est pas arrivée. Vérifiez votre connexion puis réessayez : la révision ne sera pas "
+      }, "La réponse du serveur n'est pas arrivée. Vérifiez votre connexion puis réessayez : la révision ne sera pas "
         + "enregistrée deux fois.");
       if (failure) {
         setError(failure.message);
@@ -145,7 +145,7 @@ export function TakeoffItemListAddForm({ projectId, expectedRevision, sections, 
         expected_unit: text("unit") || null, measurement_basis: text("basis") || null,
         qualifiers: Object.fromEntries(["network", "material", "diameter"].flatMap((name) => text(name) ? [[name, text(name)]] : [])),
         section_of_item_id: text("section") || null,
-      }, "La réponse du serveur n’est pas arrivée. Vérifiez votre connexion puis réessayez : le poste ne sera pas ajouté "
+      }, "La réponse du serveur n'est pas arrivée. Vérifiez votre connexion puis réessayez : le poste ne sera pas ajouté "
         + "deux fois.");
       // What was typed stays, and the same gesture is sent again by the next click.
       if (failure) {

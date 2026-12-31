@@ -65,7 +65,7 @@ function describeDimensionVariants(outcome: DimensionVariantsCreation) {
   );
   const created = outcome.created.length > 0
     ? `${outcome.created.length} ${outcome.created.length > 1 ? "kits créés" : "kit créé"} : ${outcome.created.map((kit) => kit.name).join(", ")}.${
-      rounded.length > 0 ? ` Temps arrondi au millième d’heure : ${rounded.join(", ")}. Ajustez la quantité ou les heures.` : ""
+      rounded.length > 0 ? ` Temps arrondi au millième d'heure : ${rounded.join(", ")}. Ajustez la quantité ou les heures.` : ""
     }`
     : null;
   const notCreated = outcome.not_created.length > 0
@@ -170,7 +170,7 @@ export default function EstimateAssembliesPage() {
           savedAssembly = await updateEstimateAssembly(editingAssembly.id, input);
           const review = savedAssembly.review;
           const remaining = review && awaitingReview(review) && pendingAssemblyControls(review);
-          setSuccessMessage(remaining ? `Ouvrage enregistré. À vérifier · ${remaining}`
+          setSuccessMessage(remaining ? `Ouvrage enregistré. À vérifier - ${remaining}`
             : awaitingReview(review) ? "Ouvrage enregistré. À valider avant de servir en devis." : "Ouvrage mis à jour.");
         } else {
           savedAssembly = await createEstimateAssembly(input);
@@ -346,7 +346,7 @@ export default function EstimateAssembliesPage() {
           label="Filtres des ouvrages"
           onClear={hasFilters ? resetFilters : undefined}
           count={page && (!assemblies.length ? "Aucun résultat" : offset || page.hasMore
-            ? (offset + 1) + " – " + (offset + assemblies.length)
+            ? (offset + 1) + " - " + (offset + assemblies.length)
             : plural(assemblies.length, "ouvrage"))}
         >
           <NativeSelect size="sm" aria-label="Rechercher dans" value={mode} onChange={event => {
@@ -361,7 +361,7 @@ export default function EstimateAssembliesPage() {
             type="search"
             size="sm"
             aria-label="Rechercher"
-            placeholder={mode === "name" ? "Nom de l’ouvrage" : mode === "code" ? "Nom ou code" : "Nom, code, description ou composant"}
+            placeholder={mode === "name" ? "Nom de l'ouvrage" : mode === "code" ? "Nom ou code" : "Nom, code, description ou composant"}
             value={search}
             onChange={(event) => { setSearch(event.target.value); setOffset(0); }}
           />
@@ -434,7 +434,7 @@ export default function EstimateAssembliesPage() {
               setActionError(null);
             } catch {
               closeModal();
-              setActionError("Contrôle enregistré. Rouvrez l’ouvrage pour le voir.");
+              setActionError("Contrôle enregistré. Rouvrez l'ouvrage pour le voir.");
             }
             void refreshOptions();
           }}

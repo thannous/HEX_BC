@@ -46,8 +46,8 @@ export function AssemblySupport(props: Props) {
         Régler le supportage
       </Button>
       {saved && matches
-        ? <span>Entraxe {fr(saved.layout.spacing)} m · {plural(saved.layout.tubes, "tube")} par support · {fr(saved.layout.insulated)} % isolés</span>
-        : <span className="text-muted-foreground">Quantités manuelles · Calculer par mètre</span>}
+        ? <span>Entraxe {fr(saved.layout.spacing)} m - {plural(saved.layout.tubes, "tube")} par support - {fr(saved.layout.insulated)} % isolés</span>
+        : <span className="text-muted-foreground">Quantités manuelles - Calculer par mètre</span>}
       {open && <Settings {...props} clamps={clamps} points={points} close={() => setOpen(false)} />}
     </div>
   );
@@ -108,20 +108,20 @@ function Settings({ items, members, description, clamps, points, memberName, clo
             <label>Colliers isolés (%)<Input inputMode="decimal" value={share} onChange={e => setShare(e.target.value)} /></label>
           </div>
           <p aria-live="polite" className="rounded-control bg-surface-subtle p-4 tabular-nums">
-            {q ? `Par mètre · Garnis ${fr(q.lined)} · Isolés ${fr(q.insulated)} · Points ${fr(q.point)}`
+            {q ? `Par mètre - Garnis ${fr(q.lined)} - Isolés ${fr(q.insulated)} - Points ${fr(q.point)}`
               : "Entraxe positif, nombre entier de tubes, pourcentage de 0 à 100."}
           </p>
           {lined && insulated && lined.productId === insulated.productId &&
             <p role="alert">Choisissez deux articles distincts.</p>}
           {q && ((!lined && q.lined > 0) || (!insulated && q.insulated > 0)) &&
-            <p>Choisissez un collier pour chaque part. Ajoutez d’abord les articles manquants.</p>}
+            <p>Choisissez un collier pour chaque part. Ajoutez d&apos;abord les articles manquants.</p>}
           {q && (manualTimeInexact(lined, q.lined) || manualTimeInexact(insulated, q.insulated)) &&
             <p role="alert">Ce temps donne plus de quatre décimales par unité. Ajustez-le avant un usage en devis.</p>}
-          {unassigned.length > 0 && <p className="text-warning">Restent comptés séparément dans l’ouvrage · {unassigned.join(", ")}.</p>}
+          {unassigned.length > 0 && <p className="text-warning">Restent comptés séparément dans l&apos;ouvrage - {unassigned.join(", ")}.</p>}
           {saved && q && layout.tubes !== saved.layout.tubes &&
             <p className="text-warning">Vérifiez que le sous-kit convient au nouveau nombre de tubes.</p>}
           {removed && <p className="text-warning">La ligne « {removed.title} » sera retirée de cet ouvrage.</p>}
-          <p className="text-xs text-muted-foreground">Les temps saisis à la main sont conservés. Enregistrez ensuite l’ouvrage.</p>
+          <p className="text-xs text-muted-foreground">Les temps saisis à la main sont conservés. Enregistrez ensuite l&apos;ouvrage.</p>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={close}>Annuler</Button>

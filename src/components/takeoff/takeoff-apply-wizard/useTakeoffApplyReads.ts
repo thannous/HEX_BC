@@ -61,7 +61,7 @@ export function useTakeoffApplyReads({ jobId, generation, onStrategyChange }: {
       (data) => { if (current) setPreview({ generation: generationId, data, error: null }); },
       (error: unknown) => {
         if (current) setPreview({ generation: generationId, data: null,
-          error: userErrorMessage(error, "Impossible de calculer l’aperçu d’impact.") });
+          error: userErrorMessage(error, "Impossible de calculer l'aperçu d'impact.") });
       });
     return () => { current = false; };
   }, [generationId, jobId, previewAttempt, strategy, targetSectionId]);

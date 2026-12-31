@@ -100,10 +100,10 @@ export function formatEstimateV3FooterAmount(
   return `${row.deduction ? minus : ""}${formatCurrency(row.cents, currency)}`;
 }
 
-/** Taux imprimés en en-tête d'un document v3 (« 10 % · 20 % »), vide en autoliquidation. */
+/** Taux imprimés en en-tête d'un document v3 (« 10 %, 20 % »), vide en autoliquidation. */
 export function describeEstimateV3Rates(footer: Pick<EstimateV3DocumentFooter, "taxByRate" | "reverseCharge">): string {
   if (footer.reverseCharge) return "Autoliquidation";
-  return footer.taxByRate.map((rate) => `${formatEstimateV3Rate(rate.rateBp)} %`).join(" · ");
+  return footer.taxByRate.map((rate) => `${formatEstimateV3Rate(rate.rateBp)} %`).join(", ");
 }
 
 /** Pied imprimé d'une copie commerciale v3 (contrat client 2), sans recalcul. */

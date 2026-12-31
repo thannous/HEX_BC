@@ -68,21 +68,21 @@ export const DRAWN_SELECTION_RULES = {
 } as const;
 
 export const DRAWN_SELECTION_REFUSALS = {
-  noStart: "Aucun trait dessiné sous le premier point : rapprochez-le d’un trait ou tracez à la main.",
-  noEnd: "Aucun trait dessiné sous le dernier point : rapprochez-le d’un trait ou tracez à la main.",
-  noVia: "Aucun trait dessiné sous un point de passage : rapprochez-le d’un trait ou retirez-le.",
+  noStart: "Aucun trait dessiné sous le premier point : rapprochez-le d'un trait ou tracez à la main.",
+  noEnd: "Aucun trait dessiné sous le dernier point : rapprochez-le d'un trait ou tracez à la main.",
+  noVia: "Aucun trait dessiné sous un point de passage : rapprochez-le d'un trait ou retirez-le.",
   tooManyVia: "Trop de points de passage pour un seul chemin : prenez-le en plusieurs fois.",
-  notConnected: "Ces points ne sont pas sur un même réseau dessiné d’un même style : prenez chaque trait à part ou tracez à la main.",
+  notConnected: "Ces points ne sont pas sur un même réseau dessiné d'un même style : prenez chaque trait à part ou tracez à la main.",
   samePoint: "Les deux points tombent au même endroit du réseau : écartez-les.",
   tooFar: "Le chemin entre ces points est trop long à chercher sur ce plan : ajoutez un point de passage ou tracez par morceaux.",
   tooManyRuns: "Trop de traits de ce style sur la page pour les prendre ensemble : prenez-les un par un.",
   overlappingRuns: "Deux parcours se chevauchent. Prenez les tronçons séparément pour éviter de les compter deux fois.",
-  incomplete: "Le suivi s’est arrêté avant la fin d’un trait. Tracez-le à la main pour mesurer toute sa longueur.",
+  incomplete: "Le suivi s'est arrêté avant la fin d'un trait. Tracez-le à la main pour mesurer toute sa longueur.",
   /** A run, an axis or a way that no simplification within PLAN_STROKE_LENGTH_BUDGET brings under the tracé's limit. */
-  tooDetailed: "Ce trait est trop détaillé pour être suivi d’un clic : tracez par-dessus.",
+  tooDetailed: "Ce trait est trop détaillé pour être suivi d'un clic : tracez par-dessus.",
   /** Runs of a pen left out of « Tous les traits de ce style » for the same reason; `{count}` filled by the screen. */
-  tooDetailedLeftOutOne: "{count} trait de ce style est trop détaillé pour être suivi d’un clic : il n’est pas sélectionné, tracez-le par-dessus.",
-  tooDetailedLeftOutMany: "{count} traits de ce style sont trop détaillés pour être suivis d’un clic : ils ne sont pas sélectionnés, tracez-les par-dessus.",
+  tooDetailedLeftOutOne: "{count} trait de ce style est trop détaillé pour être suivi d'un clic : il n'est pas sélectionné, tracez-le par-dessus.",
+  tooDetailedLeftOutMany: "{count} traits de ce style sont trop détaillés pour être suivis d'un clic : ils ne sont pas sélectionnés, tracez-les par-dessus.",
 } as const;
 
 /**

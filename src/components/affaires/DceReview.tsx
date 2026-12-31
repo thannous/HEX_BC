@@ -29,9 +29,9 @@ const DcePreview = dynamic(() => import("./DcePreview"), { ssr: false });
 const readings = { empty: "Lecture impossible", path: "Chemin seul", excerpt: "Extrait lu" };
 const hints: Record<string, string> = {
   ...planHints,
-  "Doublons exacts": "Même contenu · Empreintes SHA-256 identiques",
+  "Doublons exacts": "Même contenu - Empreintes SHA-256 identiques",
   "Pièces communes": "Vérifier le lien avec les lots sélectionnés",
-  "Lecture impossible": "Consulter l’original pour décider",
+  "Lecture impossible": "Consulter l'original pour décider",
   "Indices à comparer": "Vérifier la révision à utiliser",
   "Originaux seuls": "Copie de travail indisponible",
 };
@@ -113,7 +113,7 @@ function Piece({
           type="button"
           onClick={preview}
           aria-haspopup="dialog"
-          aria-description={nature + " · " + ext}
+          aria-description={nature + " - " + ext}
           className="group h-auto min-h-12 min-w-0 flex-1 shrink basis-full justify-start px-0 py-0 text-left whitespace-normal @2xl:basis-40"
         >
           {!guide.main && <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />}
@@ -122,7 +122,7 @@ function Piece({
             <PieceTitle row={row} open={false} value={value} />
             {explanation || (row.advice && (
               <span className="block wrap-anywhere pb-1 text-xs font-normal text-muted-foreground">
-                <strong>{roleName[row.advice.role]}</strong> · {row.advice.label}
+                <strong>{roleName[row.advice.role]}</strong> - {row.advice.label}
               </span>
             ))}
           </span>
@@ -176,13 +176,13 @@ function PieceTitle({ row, open, value }: {
         {row.title}
         {row.heading && <span className="block text-xs font-normal text-muted-foreground">{headingLabel(row)}</span>}
         {value === "skip" && row.copy !== undefined && (
-          <span className="ml-2 text-xs font-normal text-muted-foreground">Écartée (doublon exact) · pièce {row.copy + 1}</span>
+          <span className="ml-2 text-xs font-normal text-muted-foreground">Écartée (doublon exact) - pièce {row.copy + 1}</span>
         )}
         {row.retainedBy !== undefined && (
           <span className="ml-2 text-xs font-normal text-muted-foreground">Pièce {row.retainedBy + 1} déjà retenue</span>
         )}
       </span>
-      <span className="sr-only">Nom d’origine</span>
+      <span className="sr-only">Nom d&apos;origine</span>
       <span
         className={
           "min-w-0 text-sm font-normal italic text-muted-foreground " +
@@ -200,10 +200,10 @@ function Details({ row, url }: { row: PresentedRow; url: (index: number) => stri
   return (
     <>
       <p className="wrap-anywhere">
-        <strong>Dossier</strong> · {row.folder || "Racine du dépôt"}
+        <strong>Dossier</strong> - {row.folder || "Racine du dépôt"}
       </p>
       <p className="wrap-anywhere">
-        Pièce {row.index + 1} · {readings[row.reading]} · {row.reason}
+        Pièce {row.index + 1} - {readings[row.reading]} - {row.reason}
       </p>
       {row.passage && <p className="wrap-anywhere">« {row.passage} »</p>}
       <a
@@ -211,7 +211,7 @@ function Details({ row, url }: { row: PresentedRow; url: (index: number) => stri
         href={url(row.index)}
         download
       >
-        <Download aria-hidden className="size-4" /> Télécharger l’original
+        <Download aria-hidden className="size-4" /> Télécharger l&apos;original
         <span className="sr-only"> {row.name}</span>
       </a>
       {row.copy !== undefined && (
@@ -290,7 +290,7 @@ function Group({
             {name}
           </strong>
           <span className="rounded-tag bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-            {lines.length === rows.length ? rows.length : plural(lines.length, "ligne") + " · " + rows.length + " fichiers"}
+            {lines.length === rows.length ? rows.length : plural(lines.length, "ligne") + " - " + rows.length + " fichiers"}
           </span>
           {hints[name] && (
             <span
@@ -528,13 +528,13 @@ export function DceReview({
         <div className="min-w-0 flex-1 basis-60">
           <h2 className="text-lg font-semibold">{positions && positions.at(-1)?.id !== positions[0]?.id ? "Dossier de travail" : "Tri des pièces"}</h2>
           <p className="mt-1 wrap-anywhere">
-            <strong>{lots.join(" · ")}</strong>
+            <strong>{lots.join(" - ")}</strong>
           </p>
           <Button type="button" variant="link" size="sm" onClick={onEdit}>
             Revoir les lots
           </Button>
           <span role="status" className="ml-2 text-xs text-muted-foreground">
-            {saving || reading.busy ? "Enregistrement…" : pendingAdvice ? "Prétri actualisé · classement proposé" : recorded && !error ? "Tri enregistré" : null}
+            {saving || reading.busy ? "Enregistrement…" : pendingAdvice ? "Prétri actualisé - classement proposé" : recorded && !error ? "Tri enregistré" : null}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -560,7 +560,7 @@ export function DceReview({
               Principales
             </Chip>
             <InfoPopover size="sm" label="Signet et étoile" title="Signet et étoile">
-              Le signet corrige les principales. L’étoile ajoute un favori personnel.
+              Le signet corrige les principales. L&apos;étoile ajoute un favori personnel.
             </InfoPopover>
             <Chip variant="filter" count={favorites.length} aria-pressed={personal} onClick={() => show("favorites")}>
               Mes favoris
@@ -620,7 +620,7 @@ export function DceReview({
           {groupFormats && <Check aria-hidden />} Grouper les formats
         </Button>}
         {hasLinks && <InfoPopover size="sm" label="Formats groupés" title="Formats groupés">
-          Un format marqué comme lu suffit pour avancer d’une ligne.
+          Un format marqué comme lu suffit pour avancer d&apos;une ligne.
         </InfoPopover>}
         {hasLinks && groupFormats && <span className="text-sm text-muted-foreground">
           {plural(lines.length, "ligne")} pour {relevant.length} fichiers

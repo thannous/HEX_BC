@@ -1,5 +1,6 @@
 "use client";
 
+import { onPricingNoteAppend } from "./pricing-note-updates";
 import { LockKeyhole, NotebookPen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -90,10 +91,10 @@ function NotesPanel(props: PanelProps) {
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <p id={descriptionId}>
           {kind === "pricing" ? "Reprises dans le brief, après votre relecture."
-            : "Partagées avec l’équipe. Exclues de l’IA, du brief, des métrés, du devis et des exports."}
+            : "Partagées avec l'équipe. Exclues de l'IA, du brief, des métrés, du devis et des exports."}
         </p>
         {kind === "pricing" && <InfoPopover size="sm" label="Usage des notes de chiffrage" title="Notes de chiffrage">
-          L’IA en tire votre consigne de chiffrage à la préparation du brief. Les règles de prix et les contradictions passent en points de vigilance.
+          L&apos;IA en tire votre consigne de chiffrage à la préparation du brief. Les règles de prix et les contradictions passent en points de vigilance.
         </InfoPopover>}
       </div>
       {!initial ? (
@@ -161,6 +162,18 @@ function NotesEditor(props: PanelProps & { initial: AffaireNotes; descriptionId:
     },
   });
 
+  useEffect(() => {
+    if (kind !== "pricing") return;
+    return onPricingNoteAppend(update => {
+      if (update.projectId !== projectId || update.viewerId !== viewerId || inFlight.current ||
+        conflict || field.current?.value !== confirmed.current || leavingDraft.current !== null) return;
+      confirmed.current = update.notes.body;
+      setDraft(update.notes.body);
+      setSaved(update.notes);
+      setError(null);
+    });
+  }, [kind, projectId, viewerId, conflict]);
+
   async function save(body = draft, revision = saved.revision): Promise<AutoSaveResult> {
     try {
       const result = await saveAffaireNotesAction({ projectId, viewerId, kind, body, revision });
@@ -183,7 +196,7 @@ function NotesEditor(props: PanelProps & { initial: AffaireNotes; descriptionId:
       }
       return "saved";
     } catch {
-      setError("Enregistrement impossible. Votre saisie reste à l’écran.");
+      setError("Enregistrement impossible. Votre saisie reste à l'écran.");
       return "error";
     }
   }
@@ -238,7 +251,7 @@ function NotesEditor(props: PanelProps & { initial: AffaireNotes; descriptionId:
       <Textarea ref={field} aria-label={labels[kind]} aria-describedby={props.descriptionId} value={draft} maxLength={20000} rows={6}
         className="min-h-36 max-h-96 resize-y text-sm leading-relaxed"
         placeholder={kind === "pricing" ? "Coller les précisions du client, le périmètre, les exclusions ou les règles de prix…"
-          : "Ajouter un rappel, une décision ou une question pour l’équipe…"}
+          : "Ajouter un rappel, une décision ou une question pour l'équipe…"}
         onSelect={event => {
           if (kind !== "internal") return;
           const { value, selectionStart, selectionEnd } = event.currentTarget;

@@ -1,5 +1,6 @@
 "use client";
 
+import { viewNoteLabel } from "@/lib/takeoff/count-view-link";
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
@@ -72,7 +73,7 @@ export function countMarkShortOrigin(mark: CountMarkShown, names: Record<string,
   const item = proposal.symbolProof?.reference?.itemLabel;
   const similarity = countSymbolSimilarity(proposal);
   return [similarity ? `ressemblance ${similarity}` : null, item ? `exemple « ${item} »` : "recherche par exemple"]
-    .filter(Boolean).join(" · ");
+    .filter(Boolean).join(" - ");
 }
 
 function MarkRow({ mark, marks, number, active, onChoose }: { mark: CountMarkShown; marks: CountMarksContextValue; number: number;
@@ -86,7 +87,7 @@ function MarkRow({ mark, marks, number, active, onChoose }: { mark: CountMarkSho
     mark.unsaved ? "non enregistré" : null,
     ...others.map((label) => `aussi pour « ${label} »`),
   ].filter(Boolean);
-  const state = `${COUNT_MARK_SHORT_STATES[mark.state]}${flags.map((flag) => ` · ${flag}`).join("")}`;
+  const state = `${COUNT_MARK_SHORT_STATES[mark.state]}${flags.map((flag) => ` - ${flag}`).join("")}`;
   const origin = countMarkShortOrigin(mark, names, viewerId);
   // One compact row: the full words of its origin are in « Preuve du repère », at the foot, once it is selected.
   return (
@@ -131,14 +132,14 @@ function RemovedList({ marks }: { marks: CountMarksContextValue }) {
       {removed.marks.map((mark, index) => {
         const proposal = symbolSearchProposal(mark);
         const number = index + 1;
-        const reason = `${countMarkReasonLabel(mark.reasonCode) ?? "Retiré"}${mark.reasonText ? ` — ${mark.reasonText}` : ""}`;
+        const reason = `${countMarkReasonLabel(mark.reasonCode) ?? "Retiré"}${mark.reasonText ? ` - ${viewNoteLabel(mark.reasonText)}` : ""}`;
         const origin = countMarkShortOrigin({ markId: mark.markId, x: mark.x, y: mark.y, state: mark.state, origin: mark.origin, mark,
           unsaved: false }, names, viewerId);
         const place = proposal ?? mark;
         return <li key={mark.markId} data-mark={mark.markId}
           className={cn("flex min-h-11 items-center gap-2 border-b border-border-subtle px-4", marks.activeId === mark.markId && "bg-primary/10")}>
           <Button variant="ghost" size="md" aria-pressed={marks.activeId === mark.markId}
-            aria-label={`Repère retiré ${number} · ${reason}${restoring.has(mark.markId) ? " · rétabli, non enregistré" : ""} · ${origin}`}
+            aria-label={`Repère retiré ${number} - ${reason}${restoring.has(mark.markId) ? " - rétabli, non enregistré" : ""} - ${origin}`}
             className="h-auto min-h-11 min-w-0 flex-1 justify-start gap-2 whitespace-normal rounded-none px-0 py-1 text-left text-xs font-normal
               text-foreground hover:bg-transparent aria-pressed:bg-transparent active:scale-100"
             onClick={() => {
@@ -150,9 +151,9 @@ function RemovedList({ marks }: { marks: CountMarksContextValue }) {
             {proposal ? <CountSymbolThumbnail proposal={proposal} /> : null}
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
               <span className="truncate text-foreground" title={reason}>
-                {reason}{restoring.has(mark.markId) ? " · rétabli, non enregistré" : ""}
+                {reason}{restoring.has(mark.markId) ? " - rétabli, non enregistré" : ""}
               </span>
-              <span className="truncate text-muted-foreground" title={countMarkPlace(mark)}>{origin} · {countMarkPlace(mark)}</span>
+              <span className="truncate text-muted-foreground" title={countMarkPlace(mark)}>{origin} - {countMarkPlace(mark)}</span>
             </span>
           </Button>
           {marks.canEdit && !restoring.has(mark.markId) ? (
@@ -288,7 +289,7 @@ export function CountMarksList({ marks, numbers }: { marks: CountMarksContextVal
                 onChoose={() => { marks.select(mark.markId); box.current?.focus({ preventScroll: true }); }} />
             ))}
           </div>
-          <p id={helpId} className="sr-only">{marks.canEdit ? COUNT_MARKS_LIST_KEYS_HELP : "↑ ↓ repère · Début Fin"}</p>
+          <p id={helpId} className="sr-only">{marks.canEdit ? COUNT_MARKS_LIST_KEYS_HELP : "↑ ↓ repère - Début Fin"}</p>
           {!shownRows.length ? (
             <p className="px-4 py-2 text-xs text-muted-foreground">
               {filter === "review" ? "Aucun repère à relire sur cette page." : "Aucun repère retenu sur cette page."}

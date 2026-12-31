@@ -78,7 +78,7 @@ function Chip({ at, value, selected }: { at: { x: number; y: number; side: "abov
     <span aria-hidden="true" className={styles.chip} data-side={at.side} data-refused={refused || undefined} data-selected={selected || undefined}
       style={{ left: at.x, top: at.y }}>
       {refused ? "Sans échelle" : formatPlanTraceValue(value)}
-      {note ? <span className={styles.chipNote}> · {note}</span> : null}
+      {note ? <span className={styles.chipNote}> - {note}</span> : null}
     </span>
   );
 }

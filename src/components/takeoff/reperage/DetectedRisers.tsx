@@ -16,7 +16,7 @@ type Props = {
 /** What adding it does to a vertical the rubric already holds, or why it cannot be added. */
 function stateOf(riser: RiserChain, { name, vertical, runs, blocked }: RiserEntry) {
   if (blocked || !vertical) return blocked;
-  if (runs.length) return "S’ajoute à " + name + " de la rubrique";
+  if (runs.length) return "S'ajoute à " + name + " de la rubrique";
   return riser.runs.length ? "Déjà dans la rubrique : ajoute les repères de " + name : "Ajoute un repère à " + name;
 }
 
@@ -53,7 +53,7 @@ export function DetectedRisers({ rows, spots, busy, onCheck, onNumber }: Props) 
                   <span className="ml-auto whitespace-nowrap tabular-nums">{frenchMetres(riserMetres(runs))} m</span>
                 )}
               </div>
-              <div>{[levels, [material, diameter].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}</div>
+              <div>{[levels, [material, diameter].filter(Boolean).join(" ")].filter(Boolean).join(" - ")}</div>
               {runs.length > 0 && <div className="text-muted-foreground">Hauteur : {heightSource(runs)}</div>}
               {!riser.runs.length && <div className="text-muted-foreground">Hauteur à saisir dans la rubrique</div>}
               {!blocked &&

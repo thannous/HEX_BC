@@ -49,7 +49,7 @@ armyTest("PS53901 an article without price stays a visible missing cost until th
     await screen.getByRole("button", "Ajouter", { exact: true }).click();
     const form = screen.getByRole("dialog", "Ajouter un article", { exact: true });
     await form.getByLabel("Désignation *", { exact: true }).fill(article);
-    await form.getByRole("button", "Ajouter l’article", { exact: true }).click();
+    await form.getByRole("button", "Ajouter l'article", { exact: true }).click();
     await expect(form).toBeHidden({ timeout: 30_000 });
     const readProduct = async () => {
       const [productRows] = await querySql(`select coalesce(jsonb_agg(jsonb_build_object('id', id, 'reference', reference,
@@ -109,7 +109,7 @@ armyTest("PS53901 an article without price stays a visible missing cost until th
     const originalViewport = await browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
     await browser.setViewport({ width: 1122, height: 983 });
     const natureOf = (id: string, lineTitle: string, label: string) =>
-      row(id).getByRole("combobox", `${label} — nature de ligne pour ${lineTitle}`, { exact: true });
+      row(id).getByRole("combobox", `${label} - nature de ligne pour ${lineTitle}`, { exact: true });
     const poseControl = natureOf(pose.id, pose.title!, "Pose");
     await expect(poseControl).toBeVisible();
     const choices = await browser.evaluate((id) => {
@@ -185,7 +185,7 @@ armyTest("PS53901 an article without price stays a visible missing cost until th
 
     // 5. The cost entered in the quote lifts the block and leaves the catalogue as it was.
     await showStandardColumns(ui);
-    await fillCell(ui, `Prix d’achat unitaire HT pour ${article}`, "80");
+    await fillCell(ui, `Prix d'achat unitaire HT pour ${article}`, "80");
     await saveLineEditsWithShortcut(ui, draft.versionId, article, army);
     await expect.poll(async () => {
       const line = (await readEstimate(browser, draft.versionId)).items.find((item) => item.id === incomplete.id);

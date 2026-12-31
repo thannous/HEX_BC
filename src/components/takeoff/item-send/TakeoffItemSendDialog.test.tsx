@@ -59,7 +59,7 @@ const response = (overrides: Partial<Preview> = {}): Preview => ({
   ...overrides,
 });
 const confirmResponse = { version_id: version, lines_written: 1, focus_item_id: lineA };
-const stale = () => new TakeoffApiError("Aperçu périmé. Rien n’a été écrit.", 409, { guard: "item_send_preview_stale" }, "CONFLICT");
+const stale = () => new TakeoffApiError("Aperçu périmé. Rien n'a été écrit.", 409, { guard: "item_send_preview_stale" }, "CONFLICT");
 const view = (onSent = vi.fn(), jobId = job) =>
   <TakeoffItemSendDialog open jobId={jobId} planName="Plan A" viewerKey="tenant:actor" onOpenChange={() => undefined} onSent={onSent} />;
 const sendButton = () => screen.getByRole("button", { name: /^Envoyer \d+ postes? dans V1$/ }) as HTMLButtonElement;
@@ -76,7 +76,7 @@ beforeEach(() => {
 });
 
 it("shows the new reconciliation after the writer refuses and requires its confirmation before retrying", async () => {
-  const message = "Le métré, le devis ou la liste ont changé depuis l’aperçu. Rouvrez l’aperçu puis confirmez de nouveau. Rien n’a été écrit.";
+  const message = "Le métré, le devis ou la liste ont changé depuis l'aperçu. Rouvrez l'aperçu puis confirmez de nouveau. Rien n'a été écrit.";
   const shown = { ...line(lineA, 7), quantity_before: 2, entered: null, earlier: 2, added: 5 };
   const freshDigest = "b".repeat(64);
   network.preview.mockResolvedValueOnce(response({ lines: [shown] })).mockResolvedValue(response({
@@ -91,12 +91,12 @@ it("shows the new reconciliation after the writer refuses and requires its confi
   const row = await screen.findByTestId(`item-send-line-${item}-${group.key}`);
   // The line's quantity before and after, then what makes it: what was already there and what this plan brings.
   expect(row).toHaveTextContent(/2\s*u\s*→\s*7\s*u/);
-  expect(row).toHaveTextContent(/déjà au devis 2\s*u · apport 5\s*u/);
+  expect(row).toHaveTextContent(/déjà au devis 2\s*u - apport 5\s*u/);
   fireEvent.click(sendButton());
   expect(await screen.findByTestId("item-send-notice")).toHaveTextContent(message);
   expect(onSent).not.toHaveBeenCalled();
   const check = await screen.findByRole("checkbox", { name: /vérifié le rapprochement/ });
-  expect(screen.getByText(/Référence DPGF · 4 u · Quantité cumulée · 7 u · Écart · 3 u/)).toBeVisible();
+  expect(screen.getByText(/Référence DPGF - 4 u - Quantité cumulée - 7 u - Écart - 3 u/)).toBeVisible();
   expect(check).not.toBeChecked();
   expect(sendButton()).toBeDisabled();
   expect(network.confirm).toHaveBeenCalledTimes(1);
@@ -144,7 +144,7 @@ it("says a send that ends after the member left it was written, without moving t
   await waitFor(() => expect(network.preview).toHaveBeenCalledTimes(2));
   await act(async () => confirmation.resolve(confirmResponse));
   expect({ staleCallback: onSent.mock.calls.length, navigation: network.push.mock.calls.length }).toEqual({ staleCallback: 0, navigation: 0 });
-  expect(network.toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining("n’a pas été ouvert") }));
+  expect(network.toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining("n'a pas été ouvert") }));
 });
 
 it("lets the member recover a blocked breakdown after leaving the sole item out", async () => {
@@ -546,7 +546,7 @@ it("says what was written where the confirmation stood, its one way on being the
   const landing = `/dashboard/estimates/${version}/edit?focusItemId=${lineA}`;
   await waitFor(() => expect(network.push).toHaveBeenCalledWith(landing));
   expect(onSent).toHaveBeenCalledTimes(1);
-  const outcome = screen.getByRole("region", { name: "Résultat de l’envoi" });
+  const outcome = screen.getByRole("region", { name: "Résultat de l'envoi" });
   expect(outcome).toHaveTextContent(/1\s*ligne écrite/);
   expect(outcome).toHaveTextContent(/DevisV1/);
   expect(screen.getByRole("link", { name: "Ouvrir le devis" })).toHaveAttribute("href", landing);
@@ -610,7 +610,7 @@ it("keeps saying why nothing can be confirmed beside a refusal, once the preview
   fireEvent.click(sendButton());
   expect(await screen.findByTestId("item-send-error")).toHaveTextContent("Réponse perdue");
   // The refusal stands where the confirmation was pressed; the reassurance it may contradict gives way to it.
-  expect(screen.queryByText("Rien n’est écrit dans un devis avant votre confirmation.")).toBeNull();
+  expect(screen.queryByText("Rien n'est écrit dans un devis avant votre confirmation.")).toBeNull();
   fireEvent.click(screen.getByRole("radio", { name: "Par niveau" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Aucun poste à envoyer."));
   expect(screen.getByTestId("item-send-error")).toHaveTextContent("Réponse perdue");
@@ -627,7 +627,7 @@ it("offers the way forward of a blocked send as its one action, and takes focus 
   }));
   network.confirm.mockImplementation(async () => {
     sentElsewhere = true;
-    throw new TakeoffApiError("Ce plan a déjà été envoyé. Rien n’a été écrit.", 409, { guard: "item_send_already_sent" }, "CONFLICT");
+    throw new TakeoffApiError("Ce plan a déjà été envoyé. Rien n'a été écrit.", 409, { guard: "item_send_already_sent" }, "CONFLICT");
   });
   render(view());
   await waitFor(() => expect(sendButton()).toBeEnabled());
@@ -653,7 +653,7 @@ it("names every poste that stays under its reason, folding the names only beyond
   for (const entry of notAccepted) expect(screen.getByTestId(`item-send-not-sent-${entry.item_id}`)).toBeVisible();
   const holding = screen.getByTestId(`item-send-not-sent-${notAccepted[0].item_id}`).parentElement!.closest("li");
   expect(holding?.parentElement).toBe(groups);
-  expect(holding).toHaveTextContent(/3 postes · Mesure à accepter/);
+  expect(holding).toHaveTextContent(/3 postes - Mesure à accepter/);
   // Nine fold under their reason.
   expect(screen.getByTestId(`item-send-not-sent-${notFound[0].item_id}`)).not.toBeVisible();
   expect(screen.getByRole("button", { name: /9 postes/ })).toHaveAttribute("aria-expanded", "false");
@@ -668,7 +668,7 @@ it("tags a page « Tranché » only once its decision is complete, as the confir
   const page = () => screen.getByRole("group", { name: pageName });
   await screen.findByRole("group", { name: pageName });
   // The page’s title and its sentence are read with its choices, as one point.
-  expect(page()).toHaveTextContent("Une page n’entre qu’une fois au devis.");
+  expect(page()).toHaveTextContent("Une page n'entre qu'une fois au devis.");
   fireEvent.click(within(page()).getByRole("radio", { name: /^Garder les deux/ }));
   fireEvent.click(await screen.findByRole("radio", { name: "Périmètre complémentaire" }));
   const note = () => screen.getByRole("textbox", { name: "Ce que ce plan ajoute (obligatoire)" });
@@ -687,11 +687,11 @@ it("tags a page « Tranché » only once its decision is complete, as the confir
 
 it("asks for the postes' vertical parts and says, under « Ce qui ne part pas », that they leave with no plan (lot 2c)", async () => {
   network.preview.mockResolvedValue(response({ vertical_parts: [{ item_id: item, label: "Lavabo", quantity: 6, unit: "u",
-    message: "Liaisons verticales · 6 u · envoi séparé depuis la rubrique." }] }));
+    message: "Liaisons verticales - 6 u - envoi séparé depuis la rubrique." }] }));
   network.confirm.mockResolvedValue(confirmResponse);
   render(view());
   const staying = await screen.findByRole("region", { name: /Ce qui ne part pas/ });
-  expect(within(staying).getByText("Liaisons verticales · 6 u · envoi séparé depuis la rubrique.")).toBeVisible();
+  expect(within(staying).getByText("Liaisons verticales - 6 u - envoi séparé depuis la rubrique.")).toBeVisible();
   expect(within(staying).getByText("Lavabo")).toBeVisible();
   expect(network.preview).toHaveBeenCalledWith(job, expect.objectContaining({ vertical_parts: true }), expect.anything());
   // The confirmation is the plan's: the parts are not asked for there.

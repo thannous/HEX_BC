@@ -20,7 +20,7 @@ async function nativeChecks(browser: NativeUi["browser"]) {
   const names = Object.keys(takeoffToolResults) as Tool[];
   await expect.poll(async () => {
     const tools = await browser.webmcp.tools();
-    return names.every(name => tools.some(tool => tool.name === name && tool.description?.includes("Dans la revue de l’affaire")));
+    return names.every(name => tools.some(tool => tool.name === name && tool.description?.includes("Dans la revue de l'affaire")));
   }).toBe(true);
   const advertised = await browser.evaluate(async () => {
     type Listed = { source?: Window; window?: Window; name: string; outputSchema?: Record<string, JsonValue> };
@@ -285,7 +285,7 @@ async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser
     await expect(marker).toHaveCount(0);
   }
   const home = await call("cadrer_zone_plan", { repere: crop.cadrage.repere, x: 28, y: 71, zoom: 1 });
-  if (!("cadrage" in home) || !home.cadrage) throw new Error("Retour à la vue d’ensemble refusé.");
+  if (!("cadrage" in home) || !home.cadrage) throw new Error("Retour à la vue d'ensemble refusé.");
   expect(await center()).toEqual([50, 50]);
   if (clearAnnotation) {
     // A zoom repaints the PDF and can renew the dimension handle. Only the annotation is cleared below.
@@ -319,7 +319,7 @@ async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser
   const field = screen.getByLabel("Cote lue sur le plan", { exact: true });
   await expect(field).toHaveValue("");
   await field.fill("47,0");
-  await expect(screen.getByText("Cote moins mesure · +2 m. Vérifiez ce tronçon.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Cote moins mesure - +2 m. Vérifiez ce tronçon.", { exact: true })).toBeVisible();
   return { cote: compared, annotation: clearAnnotation ? "Double Chrome · page 2 · zoom ×3 et ×1 · aperçu retiré" : "API hôte préservée, pointage non simulé" };
 }
 
@@ -408,7 +408,7 @@ describe("Atelier TI-772", () => {
     const accepted = table.getByRole("link", `Détail de « ${SDK_RESOLVED} » sur le plan`, { exact: true });
     const proof = table.getByRole("link", `Voir page 2 : « ${SDK_RESOLVED} »`, { exact: true });
     await proof.press("Enter");
-    await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
+    await expect(screen.getByLabel(`${fixture.plans[0].name} - page 2`, { exact: true })).toBeVisible();
     await expect(locator("[data-workshop-frame] canvas:not([hidden])").first()).toBeVisible();
     await screen.getByRole("link", "Revenir aux postes", { exact: true }).press("Enter");
     await expect(accepted).toBeFocused();
@@ -419,7 +419,7 @@ describe("Atelier TI-772", () => {
     let schemas: Tool[] = [];
     if (useWebMcp) {
       await proof.press("Enter");
-      await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
+      await expect(screen.getByLabel(`${fixture.plans[0].name} - page 2`, { exact: true })).toBeVisible();
       const tools = await nativeChecks(browser);
       // The link opens the Atelier from the table. The image label can precede its first paint.
       await expect.poll(() => tools.call("lire_contexte_metre", {})).toMatchObject({ vue: "atelier", libellePoste: SDK_RESOLVED,
@@ -483,7 +483,7 @@ describe("Atelier TI-772", () => {
       expect(snapshot?.proofs).toEqual([{ ref: proof?.ref, label: SDK_UNRESOLVED, plan: fixture.plans[0].name, page: 2 }]);
       expect(await call("act", { ref: proof?.ref ?? null, action: "openEvidence" })).toMatchObject({ ok: true });
     } else if (useWebMcp) {
-      if (!poste) throw new Error("Le filtre natif n’a pas émis de référence.");
+      if (!poste) throw new Error("Le filtre natif n'a pas émis de référence.");
       const checks = await nativeChecks(browser);
       expect(await checks.call("ouvrir_preuve_ecart", { poste })).toMatchObject({
         poste, plan: { nom: fixture.plans[0].name, page: 2, affiche: true },
@@ -510,7 +510,7 @@ describe("Atelier TI-772", () => {
     await screen.getByRole("button", "Zoom avant", { exact: true }).click();
     await expect.poll(width).toBeGreaterThan(baseline);
     const zoomed = await width();
-    await screen.getByRole("link", "Revenir à la revue de l’affaire", { exact: true }).click();
+    await screen.getByRole("link", "Revenir à la revue de l'affaire", { exact: true }).click();
     await expect(screen.getByLabel("Quantités", { exact: true })).toHaveValue("review");
     await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent?.trim() ?? null)).toBe("Vue du plan");
     await opener.press("Enter");
@@ -518,7 +518,7 @@ describe("Atelier TI-772", () => {
     await expect.poll(width).toBeCloseTo(zoomed, 0);
     expect([await readOwnedLines(fixture.projectId), await readOwnedVersions(fixture.projectId), await countOwnedReceipts(fixture.projectId)]).toEqual(initial);
     if (useWebMcp) {
-      if (!poste) throw new Error("La première affaire n’a pas émis de référence native.");
+      if (!poste) throw new Error("La première affaire n'a pas émis de référence native.");
       await app.open(`/dashboard/estimates/${fixture.quote.version}/edit`);
       await checkQuoteNavigation(browser, fixture.quote.version, fixture.quote.line);
       await expect(screen.getByRole("heading", SDK_RESOLVED, { exact: true })).toBeVisible();
@@ -559,13 +559,13 @@ describe("Atelier TI-772", () => {
       const enterReview = async (projectId: string, affaire: string) => {
         await app.open(`/dashboard/affaires/${projectId}/takeoff`);
         await openAffaireReview(screen);
-        await expect(screen.getByRole("heading", "Revue de l’affaire", { exact: true })).toBeVisible();
+        await expect(screen.getByRole("heading", "Revue de l'affaire", { exact: true })).toBeVisible();
         await expect(screen.getByRole("row", new RegExp(SDK_UNRESOLVED))).toBeVisible();
         const checks = await nativeChecks(browser);
         await expect.poll(() => checks.call("lire_contexte_metre", {})).toMatchObject({ vue: "revue", affaire });
         return checks;
       };
-      const staleReference = { erreur: expect.stringContaining("Cette référence n’est plus valable") };
+      const staleReference = { erreur: expect.stringContaining("Cette référence n'est plus valable") };
       const reopened = await enterReview(fixture.projectId, "Maison des Ormes · Atelier fictif");
       expect(await reopened.call("ouvrir_preuve_ecart", { poste })).toMatchObject(staleReference);
       // The old proof reference is scoped to the former affair. A second owner may
@@ -578,7 +578,7 @@ describe("Atelier TI-772", () => {
       const secondFiltered = await checks.call("filtrer_ecarts_metre", {});
       expect(secondFiltered).toMatchObject({ total: 1, lignes: [{ libelle: SDK_UNRESOLVED }] });
       const next = "lignes" in secondFiltered ? secondFiltered.lignes[0]?.poste : undefined;
-      if (!next) throw new Error("La seconde affaire n’a pas émis de référence native.");
+      if (!next) throw new Error("La seconde affaire n'a pas émis de référence native.");
       expect(next).not.toBe(poste);
       expect(await checks.call("ouvrir_preuve_ecart", { poste })).toMatchObject(staleReference);
       expect(await checks.call("ouvrir_preuve_ecart", { poste: next })).toMatchObject({

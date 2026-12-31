@@ -105,7 +105,7 @@ export function PreviewNodeCard({
                   key={`${node.id}-${entry.type}-${entry.label}`}
                   className="inline-flex items-center rounded-full border border-border bg-surface-subtle px-2 py-1 text-micro text-foreground-secondary"
                 >
-                  {evidenceTypeLabel(entry.type)} · {entry.label}
+                  {evidenceTypeLabel(entry.type)} - {entry.label}
                 </li>
               ))}
             </ul>

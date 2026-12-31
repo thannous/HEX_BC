@@ -159,7 +159,7 @@ function AskedQuestion({ marks, numbers, question, fallback }: { marks: CountMar
           ) : null}
           {!pointing ? question.neighbours.map((neighbour) => (
             <Button key={neighbour.markId} variant="outline" onClick={() => marks.answerQuestion({ object: "same", sameAs: neighbour.markId })}>
-              {isDraftMarkId(neighbour.markId) ? "Même objet que votre ajout non enregistré : retirer l’ajout"
+              {isDraftMarkId(neighbour.markId) ? "Même objet que votre ajout non enregistré : retirer l'ajout"
                 : `Même objet que ${numbers[neighbour.markId] ? `le repère ${numbers[neighbour.markId]}` : "le repère retenu"}`}
             </Button>
           )) : null}
@@ -183,7 +183,7 @@ function RefusedQuestionDialog({ marks, numbers }: { marks: CountMarksContextVal
   // yet is being read (the scope reads the page's next lots for it).
   const loaded = (markId: string) => marks.shown.find((mark) => mark.markId === markId) ?? null;
   // A reattribution's target retains the marks named: read from its page, named by its item and their place.
-  const targetLabel = marks.targets.find((target) => target.answerId === asked.answerId)?.label ?? "l’autre poste";
+  const targetLabel = marks.targets.find((target) => target.answerId === asked.answerId)?.label ?? "l'autre poste";
   // A neighbour read for the question (another answer's, or another page's than the one shown), else one of the page shown.
   const neighbour = (markId: string) => marks.refusedNeighbours[markId] ?? null;
   const onOtherPage = (markId: string) => {
@@ -208,8 +208,8 @@ function RefusedQuestionDialog({ marks, numbers }: { marks: CountMarksContextVal
     else marks.select(markId, { announce: false });
   };
   const inspectable = (markId: string) => !isDraftMarkId(markId) && (neighbour(markId) !== null || loaded(markId) !== null);
-  const asThat = (markId: string) => { const text = named(markId); return text.startsWith("un ") ? `qu’${text}` : `que ${text}`; };
-  const sameLabel = (markId: string) => isDraftMarkId(markId) ? "Même objet que votre ajout non enregistré : retirer l’ajout"
+  const asThat = (markId: string) => { const text = named(markId); return text.startsWith("un ") ? `qu'${text}` : `que ${text}`; };
+  const sameLabel = (markId: string) => isDraftMarkId(markId) ? "Même objet que votre ajout non enregistré : retirer l'ajout"
     : decides ? `Même objet ${asThat(markId)}`
       : asked.op === "add" ? `Même objet ${asThat(markId)} : ne rien ajouter`
         : asked.op === "move" ? `Même objet ${asThat(markId)} : annuler le déplacement`

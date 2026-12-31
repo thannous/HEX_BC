@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import ProfilePage from "@/app/dashboard/profile/ProfilePageClient";
 
-const profile = { id: "profile-1", role: "buyer", full_name: "Prénom Nom", job_title: "Études" };
+const profile = { id: "profile-1", role: "buyer", full_name: "Prénom Nom", job_title: "Études", tenant_id: "org-1", tenant_role: "admin" };
 const saveProfile = vi.fn();
 const writes = vi.hoisted(() => ({ open: vi.fn(), from: vi.fn(), update: vi.fn(), eq: vi.fn(), select: vi.fn(), maybeSingle: vi.fn() }));
 
@@ -17,7 +17,31 @@ vi.mock("@/components/affaires/GoogleDriveConnectionCard", () => ({ GoogleDriveC
 vi.mock("@/components/ai/DecisionsCapabilityCard", () => ({ DecisionsCapabilityCard: () => null }));
 vi.mock("@/components/material-requests/ConsultationTemplateSettings", () => ({ ConsultationTemplateSettings: () => null }));
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+
+it("keeps the unsaved form and existing shortcuts usable after an export error", async () => {
+  const user = userEvent.setup();
+  const fetch = vi.fn().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", fetch);
+  render(<ProfilePage takeoffEnabled><p>Coefficients personnels</p></ProfilePage>);
+  const field = await screen.findByRole("textbox", { name: "Fonction" });
+  await user.type(field, " et méthodes");
+  await user.click(screen.getByRole("button", { name: "Personnaliser Devis et affaires" }));
+  await user.click(screen.getByRole("checkbox", { name: "Devis détaillés" }));
+  await user.click(screen.getByRole("button", { name: "Confirmer" }));
+  expect(fetch).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Télécharger le ZIP" }));
+  expect(await screen.findByText(/Impossible de récupérer les fichiers/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Réduire le bloc d’export" }));
+  expect(field).toHaveValue("Études et méthodes");
+  expect(screen.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
+  expect(screen.getByRole("link", { name: "Mes gabarits de postes" })).toHaveAttribute("href", "/dashboard/takeoff/gabarits");
+  expect(screen.getByRole("link", { name: "Gérer les membres" })).toHaveAttribute("href", "/dashboard/memberships");
+  expect(screen.getByRole("link", { name: "Gérer les CGV" })).toHaveAttribute("href", "/dashboard/profile/cgv");
+  expect(screen.getByText("Coefficients personnels")).toBeVisible();
+  expect(writes.open).not.toHaveBeenCalled();
+  expect(saveProfile).not.toHaveBeenCalled();
+});
 
 it("reads the profile without starting the browser client and preserves the form when saving fails", async () => {
   const user = userEvent.setup();
@@ -41,7 +65,7 @@ it("reads the profile without starting the browser client and preserves the form
   writes.open.mockImplementationOnce(() => { throw new Error("module unavailable"); });
   const button = screen.getByRole("button", { name: "Enregistrer" });
   await user.click(button);
-  expect(await screen.findByText(/Impossible de confirmer l’enregistrement/)).toBeVisible();
+  expect(await screen.findByText(/Impossible de confirmer l'enregistrement/)).toBeVisible();
   expect(name).toHaveValue("  Camille Martin  ");
   const preview = screen.getByRole("button", { name: "Aperçu sur les bons de commande" });
   expect(preview).toHaveAttribute("aria-expanded", "false");
@@ -63,7 +87,7 @@ it("reads the profile without starting the browser client and preserves the form
   expect(saveProfile).not.toHaveBeenCalled();
 
   await user.click(button);
-  expect(await screen.findByText(/Le profil n’a pas été modifié/)).toBeVisible();
+  expect(await screen.findByText(/Le profil n'a pas été modifié/)).toBeVisible();
   expect(name).toHaveValue("  Camille Martin  ");
   expect(saveProfile).not.toHaveBeenCalled();
 

@@ -57,7 +57,7 @@ export async function readOrderProjects(supabase: BrowserClient, tenantId: strin
   });
   if (error) throw error;
   return (data ?? []).map((p) => ({
-    id: p.id, label: [p.reference, p.name].filter(Boolean).join(" · "),
+    id: p.id, label: [p.reference, p.name].filter(Boolean).join(" - "),
     address: p.site_address ?? "", contacts: readAffaireSiteContacts(p.site_contacts),
   })).sort((a,b) => a.label.localeCompare(b.label, "fr", { numeric: true }));
 }

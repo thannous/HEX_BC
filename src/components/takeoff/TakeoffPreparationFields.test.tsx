@@ -32,8 +32,8 @@ describe("the reservations of the preparation", () => {
     const said = (id: string) => within(screen.getByRole("group", { name: `Hauteur ${id} ?` })).queryByText(/^Non transmise, réponse comprise/)
       ?.textContent ?? null;
     expect(["membre", "plan", "dpgf", "annexe", "retiree"].map(said)).toEqual([null, null,
-      expect.stringContaining("sa pièce (DPGF ou annexe) n’est pas lue"), expect.stringContaining("sa pièce (DPGF ou annexe) n’est pas lue"),
-      expect.stringContaining("n’est plus dans la préparation")]);
+      expect.stringContaining("sa pièce (DPGF ou annexe) n'est pas lue"), expect.stringContaining("sa pièce (DPGF ou annexe) n'est pas lue"),
+      expect.stringContaining("n'est plus dans la préparation")]);
   });
 
   // A reservation raised from the CCTP is told as the CCTP is: without a planned quantity, a price or a lump sum.
@@ -59,7 +59,7 @@ describe("the pages field", () => {
     expect(field).toHaveValue("1-3, 7");
     fireEvent.change(field, { target: { value: "1-" } });
     expect(field).toHaveValue("1-");
-    expect(onEntry).toHaveBeenLastCalledWith({ text: "1-", message: "« 1- » n’est ni une page ni une plage de pages." });
+    expect(onEntry).toHaveBeenLastCalledWith({ text: "1-", message: "« 1- » n'est ni une page ni une plage de pages." });
     expect(onChange).not.toHaveBeenCalled();
   });
 

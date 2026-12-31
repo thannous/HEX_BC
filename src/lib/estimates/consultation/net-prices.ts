@@ -4,7 +4,7 @@ import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { isValidDateOnly } from "@/lib/date-only";
 import { maxPriceValidTo } from "@/lib/catalogue/price-validity";
 import { areSupplierUnitsCompatible } from "../supplier-offer-units";
-import { offerCents, packMatches, type Batch } from "./drafts";
+import { basisOf, offerCents, packMatches, type Batch } from "./drafts";
 import type { Need } from "./needs";
 
 export type Part = {
@@ -136,6 +136,11 @@ export function tariffPurchase(t: Tariff) {
 export function productOf(line: Batch["lines"][number], needs?: Need[]) {
   if (!needs) return line.key;
   const need = needs.find((n) => n.key === line.key);
+  if (need?.kind === "Hors catalogue") {
+    // A changed binding must never route an older response to another article.
+    return !line.lines.length && !need.lines.length && line.basis === basisOf(need) &&
+      line.title === need.title && line.unit === need.unit ? need.catalogue?.id : undefined;
+  }
   if (
     !need ||
     need.kind === "Kit" ||

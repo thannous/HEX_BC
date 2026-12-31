@@ -81,7 +81,7 @@ function Entry({
         const problem = typeof parts === "string" ? parts : plan ? planProblem(parts, shift.absence) : null;
         setDraft(value);
         if (typeof parts === "string" || problem) {
-          error(label + " · " + problem);
+          error(label + " - " + problem);
           return;
         }
         error("");
@@ -114,7 +114,7 @@ function DayCell({
     parts = plan ? s.plan : s.parts;
   const absent = s.absence;
   const notes = dayFindings(found, p, i, plan);
-  const label = p.name + " · " + days[i];
+  const label = p.name + " - " + days[i];
   const text =
     !plan && !s.present && p.supplier
       ? "Annulé"
@@ -123,7 +123,7 @@ function DayCell({
           ? "Abs."
           : "À saisir"
         : notation(parts) + (absent ? " + " + absent + "A" : "");
-  const explained = label + " · " + text + notes.map((note) => " · " + note.text).join("");
+  const explained = label + " - " + text + notes.map((note) => " - " + note.text).join("");
   return (
     <div
       className={styles.slot}
@@ -238,12 +238,12 @@ export function WeekGrid({ week, found, review, openDay, openTicket, update }: P
                 onClick={() => setExpanded(open ? expanded.filter((k) => k !== team) : [...expanded, team])}
               >
                 {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                {team} · {members.length}
+                {team} - {members.length}
               </Button>
             ) : (
               <>
-                {t ? "Régie · " : ""}
-                {team} · {members.length}
+                {t ? "Régie - " : ""}
+                {team} - {members.length}
               </>
             )}
           </th>
@@ -420,7 +420,7 @@ export function WeekGrid({ week, found, review, openDay, openTicket, update }: P
         <div className={styles.grid} data-compact={compact} data-double={groups.length === 2}>
           {groups.map((list, n) => (
             <div className={styles.scroll} key={n}>
-              <table className={styles.week} aria-label={"Semaine · " + list.join(", ")}>
+              <table className={styles.week} aria-label={"Semaine - " + list.join(", ")}>
                 <thead>
                   <tr>
                     <th>Équipe / personne</th>
@@ -451,7 +451,7 @@ export function WeekGrid({ week, found, review, openDay, openTicket, update }: P
             <b>{k}</b> {sites[k].name}
           </span>
         ))}
-        <span>A · absence</span>
+        <span>A - absence</span>
         <InfoPopover label="Comment saisir les heures" title="Saisir les heures">
           <p>
             Sélectionnez une case pour répartir les heures. En mode Personnes sur ordinateur, saisissez par exemple 4R

@@ -17,7 +17,7 @@ it("previews the converted amount and saves only a valid set of six personal cei
   expect(screen.getAllByDisplayValue("5,00")).toHaveLength(6);
   expect(screen.queryByText(/^Soit/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Rétablir 5 € partout" })).toBeNull();
-  const input = screen.getByLabelText("Message de l’assistant");
+  const input = screen.getByLabelText("Message de l'assistant");
   const submit = screen.getByRole("button", { name: "Enregistrer les plafonds" });
   fireEvent.change(input, { target: { value: "2,501" } });
   expect(submit).toBeDisabled();

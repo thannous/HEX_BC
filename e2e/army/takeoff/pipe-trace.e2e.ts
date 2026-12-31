@@ -50,7 +50,7 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
       await branch(side).click();
       await expect(ui.locator(selected)).toHaveCount(2);
       const measured = await highlightedMetres(ui);
-      if (measured === null) throw new Error("La branche choisie n’est pas surlignée.");
+      if (measured === null) throw new Error("La branche choisie n'est pas surlignée.");
       const length = Math.round(measured);
       expect(measured).toBeCloseTo(length, 2);
       await expect(panel).toContainText(new RegExp("\\b" + length + "(?:[.,]0+)?\\s*m\\b"));
@@ -84,9 +84,9 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
     const historyPanel = viewer.getByRole("region", "Parcours validés", { exact: true });
     await expect(historyPanel.getByRole("listitem")).toHaveCount(1);
-    await expect(historyPanel).toContainText(`EF · ${second} m`);
-    await expect(historyPanel).toContainText(`${PIPE_SHEET.name} · Révision B · page 2`);
-    await expect(historyPanel).toContainText("Repère de départ · x 2 m, y 4 m");
+    await expect(historyPanel).toContainText(`EF - ${second} m`);
+    await expect(historyPanel).toContainText(`${PIPE_SHEET.name} - Révision B - page 2`);
+    await expect(historyPanel).toContainText("Repère de départ - x 2 m, y 4 m");
     await expect(historyPanel).toContainText(reason);
     const [saved] = await history();
     const pipe = sheet.vectors.find(row => row.record.geometry.kind === "network")!;
@@ -126,7 +126,7 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     const settings = viewer.getByRole("button", "Réglages et preuves", { exact: true });
     await app.open(href);
     await settings.click();
-    await expect(viewer.getByRole("region", "Échelles des zones")).toContainText("DÉTAIL A · 1/50");
+    await expect(viewer.getByRole("region", "Échelles des zones")).toContainText("DÉTAIL A - 1/50");
     await viewer.getByRole("button", "Zoom avant", { exact: true }).click();
     // Zoomed in, the detail at the right of the sheet would lie under the « Décision » column: with no line chosen here it
     // is folded on arrival, its heading alone, and gives the plan back.
@@ -156,8 +156,8 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     await browser.mouse.up();
     // Cold and hot water run side by side there: when both are within reach of the click the operator chooses the
     // hot-water axis; at a size of the plan where the click singles it out, the path is proposed at once.
-    const hotAxis = panel.getByRole("button", /^Axe \d+ · ECS ·/);
-    await expect(hotAxis.or(panel.getByText(/^ECS · .* proposés$/))).toBeVisible();
+    const hotAxis = panel.getByRole("button", /^Axe \d+ - ECS -/);
+    await expect(hotAxis.or(panel.getByText(/^ECS - .* proposés$/))).toBeVisible();
     if (await hotAxis.count()) await hotAxis.click();
     await expect(panel).toContainText("6,55 m");
     // The independently dimensioned PDF draws 131 mm of hot water in its 1:50 detail.
@@ -173,7 +173,7 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     await expect(historyPanel).toContainText("6,55 m");
     await app.open(href);
     await settings.click();
-    await expect(viewer.getByRole("region", "Parcours validés")).toContainText("1/50 · DÉTAIL A");
+    await expect(viewer.getByRole("region", "Parcours validés")).toContainText("1/50 - DÉTAIL A");
     const history = await apiRequest<{data: {receipts: PipeTraceReceipt[]}}>(browser, "GET",
       `/api/takeoff/jobs/${plan.jobId}/vector-pages/${sheet.pageId}/pipe-traces`);
     expect(history.status).toBe(200);

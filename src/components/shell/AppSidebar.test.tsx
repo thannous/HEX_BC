@@ -82,9 +82,9 @@ describe("the affaire in the sidebar", () => {
     // The page's head names the affaire, once per screen; the organisation is never given as the affaire's client.
     expect(screen.queryByText("Organisation fictive")).not.toBeInTheDocument();
     // Nothing between the way back and the sections.
-    expect(container.textContent?.startsWith("Toutes les affairesVue d’ensemble")).toBe(true);
+    expect(container.textContent?.startsWith("Toutes les affairesVue d'ensemble")).toBe(true);
     const links = within(affaireSidebar()).getAllByRole("link");
-    expect(links.map(link => link.textContent)).toEqual(["Vue d’ensemble", "Dossier", "Métrés", "Chiffrage", "Points à traiter", "Remise", "Achats"]);
+    expect(links.map(link => link.textContent)).toEqual(["Vue d'ensemble", "Dossier", "Métrés", "Chiffrage", "Points à traiter", "Remise", "Achats"]);
     expect(within(affaireSidebar()).getByRole("link", { name: "Chiffrage" })).toHaveAttribute("aria-current", "page");
     expect(links.filter(link => link.hasAttribute("aria-current"))).toHaveLength(1);
     const purchasing = within(affaireSidebar()).getByRole("link", { name: "Achats" });
@@ -120,7 +120,7 @@ describe("the affaire in the sidebar", () => {
     // Its name is for assistive technologies: on screen, only the way back and the sections.
     expect(screen.queryByText("Navigation de l'affaire")).not.toBeInTheDocument();
     const links = within(group).getAllByRole("link");
-    expect(links.map(link => link.textContent)).toEqual(["Toutes les affaires", "Vue d’ensemble", "Dossier", "Métrés", "Chiffrage", "Points à traiter", "Remise", "Achats"]);
+    expect(links.map(link => link.textContent)).toEqual(["Toutes les affaires", "Vue d'ensemble", "Dossier", "Métrés", "Chiffrage", "Points à traiter", "Remise", "Achats"]);
     await user.click(links[0]);
     expect(followed).toHaveBeenCalledWith("/dashboard/affaires");
   });
@@ -172,7 +172,7 @@ describe("the affaire in the sidebar", () => {
   });
 
   it("highlights the item an affaire page stands for, announcing as current only the page it leads to", () => {
-    expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}`))).toEqual({ current: ["Vue d’ensemble"], active: ["Vue d’ensemble"] });
+    expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}`))).toEqual({ current: ["Vue d'ensemble"], active: ["Vue d'ensemble"] });
     expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}/plans`))).toEqual({ current: [], active: ["Métrés"] });
     expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}/takeoff`))).toEqual({ current: [], active: ["Métrés"] });
     expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}/prices`))).toEqual({ current: [], active: ["Chiffrage"] });

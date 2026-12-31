@@ -196,19 +196,19 @@ export function PlansStep({
           {(uploadedCount > 0 || uploadedSizeBytes > 0) && isUploadActive && (
             <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
               <span>
-                {plural(uploadedCount, "fichier envoyé", "fichiers envoyés")} · {formatFileSize(uploadedSizeBytes)}
+                {plural(uploadedCount, "fichier envoyé", "fichiers envoyés")} - {formatFileSize(uploadedSizeBytes)}
               </span>
             </p>
           )}
 
           {!isUploadActive && uploadedCount > 0 && (
             <div className="mt-4 space-y-4">
-              <Alert variant="success">{plural(uploadedCount, "fichier envoyé", "fichiers envoyés")} · {formatFileSize(uploadedSizeBytes)}</Alert>
+              <Alert variant="success">{plural(uploadedCount, "fichier envoyé", "fichiers envoyés")} - {formatFileSize(uploadedSizeBytes)}</Alert>
 
               {/* The takeoff has one place on the affaire, its zone: this step leads there and launches nothing. */}
               <div className="flex justify-end">
                 <Link href={affaireTakeoffZoneHref(projectId)} className={buttonVariants({ variant: "outline" })}>
-                  Voir l’état du métré
+                  Voir l&apos;état du métré
                 </Link>
               </div>
             </div>
@@ -235,7 +235,7 @@ export function PlansStep({
           onClick={handleFinish}
           disabled={isPreparing || isUploadActive}
         >
-          Retour à l’affaire
+          Retour à l&apos;affaire
         </button>
       </div>
     </section>

@@ -39,7 +39,7 @@ describe("GeneratedOuvrageSourceForm", () => {
     const props = { versionId: VERSION_ID, existingSections: [], onGenerate, errorMessage: null };
     const { rerender } = render(<GeneratedOuvrageSourceForm {...props} isGenerating={false} />);
 
-    const source = await screen.findByLabelText("Source d’IA");
+    const source = await screen.findByLabelText("Source d'IA");
     const model = screen.getByLabelText("Modèle");
     const effort = screen.getByLabelText("Effort de raisonnement");
     expect(readGeneratedOuvrageAiOptions).toHaveBeenCalledWith(VERSION_ID);
@@ -82,12 +82,12 @@ describe("GeneratedOuvrageSourceForm", () => {
     const user = userEvent.setup();
     const onGenerate = vi.fn();
     render(<GeneratedOuvrageSourceForm versionId={VERSION_ID} existingSections={[]} isGenerating={false}
-      errorMessage="Ce modèle n’est pas proposé par la source d’IA choisie." onGenerate={onGenerate} />);
+      errorMessage="Ce modèle n'est pas proposé par la source d'IA choisie." onGenerate={onGenerate} />);
 
-    const source = await screen.findByLabelText("Source d’IA");
+    const source = await screen.findByLabelText("Source d'IA");
     expect(source).toHaveValue("");
     expect(source).toHaveAccessibleDescription("Source par défaut indisponible : Clé indisponible.");
-    expect(screen.getByText("Ce modèle n’est pas proposé par la source d’IA choisie.")).toBeVisible();
+    expect(screen.getByText("Ce modèle n'est pas proposé par la source d'IA choisie.")).toBeVisible();
     await user.type(screen.getByLabelText("Texte source"), "Pose de 120 m² de dalles acoustiques.");
     expect(screen.getByRole("button", { name: "Générer des propositions" })).toBeDisabled();
     expect(onGenerate).not.toHaveBeenCalled();

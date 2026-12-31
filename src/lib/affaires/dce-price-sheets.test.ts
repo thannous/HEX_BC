@@ -20,7 +20,7 @@ it.each(["DPGF.xlsx", "Offre-BOQ.xlsx", "D.Q.E.xls", "BPU.xlsx", "Bill of Quanti
   path => {
     const row = ledger(path, tab("Lot_12a", "Lot 12a Électricité"));
     expect(row.priceSheets.at(-1)).toEqual({ name: "Lot_12a", sheet: 2, lot: lots[0] });
-    expect(propose(row, lots)).toEqual(["keep", "Cadre de prix · Onglet « Lot_12a »", "Pièces des lots sélectionnés"]);
+    expect(propose(row, lots)).toEqual(["keep", "Cadre de prix - Onglet « Lot_12a »", "Pièces des lots sélectionnés"]);
     expect(propose(row, ["Électricité"])[0]).toBe("review");
     expect(propose(row, ["Lot 120"])[0]).toBe("review");
   },

@@ -184,7 +184,7 @@ readinessTest("local purchase readiness counts remaining blocked and transferred
     });
   }
   await screen.getByLabel("Chantier de livraison", { exact: true }).selectOption({ value: fixture.deliverySiteId });
-  await panel.getByRole("checkbox", "J’ai vérifié les lignes, les montants et la livraison.", { exact: true }).check();
+  await panel.getByRole("checkbox", "J'ai vérifié les lignes, les montants et la livraison.", { exact: true }).check();
   await panel.getByRole("button", "Créer le brouillon", { exact: true }).tap();
   await expect(panel.getByText(/^\d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
   await expect(panel.getByRole("listitem").filter({ hasText: "Quantité transférée :" })).toHaveCount(4);

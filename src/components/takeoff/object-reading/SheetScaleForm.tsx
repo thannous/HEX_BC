@@ -45,7 +45,7 @@ export function SheetScaleForm({ projectId, plan, page, frame, dimension, onPose
       if (sent?.outcome === "applied") return onPosed();
       setFailure("La feuille vient de changer : réessayez.");
     } catch (error) {
-      setFailure(userErrorMessage(error, "L’échelle n’est pas enregistrée : réessayez."));
+      setFailure(userErrorMessage(error, "L'échelle n'est pas enregistrée : réessayez."));
     } finally {
       setBusy(false);
     }
@@ -59,7 +59,7 @@ export function SheetScaleForm({ projectId, plan, page, frame, dimension, onPose
           aria-describedby={failure ? `${id}-refus` : undefined} onChange={(event) => setLength(event.target.value)} />m</span>
         {failure ? <FieldError id={`${id}-refus`}>{failure}</FieldError> : null}
       </Field>
-      <Button type="submit" size="lg" className="pointer-coarse:min-h-11" loading={busy}>Valider l’échelle</Button>
+      <Button type="submit" size="lg" className="pointer-coarse:min-h-11" loading={busy}>Valider l&apos;échelle</Button>
     </form>
   );
 }

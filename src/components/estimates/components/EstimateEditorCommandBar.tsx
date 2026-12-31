@@ -397,7 +397,7 @@ export function EstimateEditorCommandBar({
               ) : null}
               {onOpenEstimateStructureDraftDialog ? (
                 <PanelAction
-                  label="Proposer une structure avec l’IA"
+                  label="Proposer une structure avec l'IA"
                   testId="estimate-editor-open-structure-draft-button"
                   onSelect={() => {
                     insertClose();
@@ -516,7 +516,7 @@ export function EstimateEditorCommandBar({
                 )}
                 {onOpenPriceProposalDialog && <PanelAction label="Proposer les prix" testId="estimate-editor-price-proposal-button"
                   disabled={meta.isReadOnly} onSelect={() => { controlsClose(); onOpenPriceProposalDialog(); }} />}
-                {onOpenSupplyConsultation && <PanelAction label="Prix d’achat et consultations" testId="estimate-supply-consultation"
+                {onOpenSupplyConsultation && <PanelAction label="Prix d'achat et consultations" testId="estimate-supply-consultation"
                   disabled={meta.isReadOnly} onSelect={() => { controlsClose(); onOpenSupplyConsultation(); }} />}
                 {onOpenPriceGaps && <PanelAction label="Écarts de prix" testId="estimate-price-gap-control" disabled={false}
                   onSelect={() => { controlsClose(); onOpenPriceGaps(); }} />}
@@ -742,7 +742,7 @@ export function EstimateEditorCommandBar({
                           disabled={meta.isReadOnly}
                           data-testid="estimate-editor-price-reuse-button"
                         >
-                          Reprendre les prix d’un devis
+                          Reprendre les prix d&apos;un devis
                         </Button>
                       ) : null}
 
@@ -778,7 +778,7 @@ export function EstimateEditorCommandBar({
               ref={positionToolbarPanel}
               id={DISPLAY_PANEL_ID}
               role="dialog"
-              aria-label="Options d’affichage du chiffrage"
+              aria-label="Options d'affichage du chiffrage"
               className={cn(RIGHT_PANEL_CLASS, SECTION_STACK_CLASS)}
             >
               <section

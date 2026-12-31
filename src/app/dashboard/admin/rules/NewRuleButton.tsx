@@ -36,7 +36,7 @@ export function NewRuleButton({ defaults, options, createAction }: Readonly<{
         close();
         toast.success({ title: "Règle ajoutée." });
       } catch (failure) {
-        setError(userErrorMessage(failure, "Impossible d’ajouter la règle.", OUTCOME_UNKNOWN_MESSAGE));
+        setError(userErrorMessage(failure, "Impossible d'ajouter la règle.", OUTCOME_UNKNOWN_MESSAGE));
       }
     });
   }

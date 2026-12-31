@@ -45,10 +45,10 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
       await screen.getByRole("button", "Rouvrir la contribution pour la justifier à nouveau").click();
     }
     await screen.getByRole("button", /^Accepter/).click();
-    const justification = screen.getByRole("dialog", "Justifier l’acceptation", { exact: true });
+    const justification = screen.getByRole("dialog", "Justifier l'acceptation", { exact: true });
     await justification.getByLabel("Motif").selectOption({ value: "system_documented" });
     await justification.getByLabel("Référence du système").fill("Système fictif documenté dans la notice sanitaire.");
-    await justification.getByRole("button", "Confirmer l’acceptation").click();
+    await justification.getByRole("button", "Confirmer l'acceptation").click();
     await expect(screen.getByText(/poste reste à retenir/)).toBeVisible();
     await expect(screen.getByText("1 poste à retenir", { exact: true })).toBeVisible();
     await screen.getByRole("link", /Revenir au poste/).click();
@@ -65,7 +65,7 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
   await expect(dialog).toContainText("3 u");
   await expect(dialog).toContainText(`${reference} u`);
   if (scenario !== "gap") {
-    await expect(dialog).toContainText("Justification de Camille du métré · Système et conditions d’emploi documentés");
+    await expect(dialog).toContainText("Justification de Camille du métré - Système et conditions d'emploi documentés");
     await dialog.getByRole("checkbox", /contrôles en échec/).check();
   }
   if (scenario !== "rule") await dialog.getByRole("checkbox", /écart/).check();
@@ -73,13 +73,13 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
   await expect(dialog).toHaveCount(0);
   await expect(await posteFigure(ui.browser, "Quantité retenue")).toBeVisible();
   await expect(await posteFigure(ui.browser, "Quantité retenue")).toHaveText("3 u");
-  await expect(screen.getByText("Retenu sur ce plan · 3 u", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Retenu sur ce plan - 3 u", { exact: true })).toBeVisible();
   const { version, line } = await seedRetainDestination(seeded.projectId, item, owner.tenantId, owner.userId, scenario === "both" ? 2 : reference);
   await app.open(address);
   await openPlanSend(screen, "sanitaires.pdf");
   await expect(sendDialog.getByTestId(`item-send-line-${item}-dpgf`)).toContainText("3 u");
   if (scenario === "both") {
-    await expect(sendDialog).toContainText("Référence DPGF · 2 u · Quantité cumulée · 3 u · Écart · 1 u");
+    await expect(sendDialog).toContainText("Référence DPGF - 2 u - Quantité cumulée - 3 u - Écart - 1 u");
     await expect(sendDialog.getByRole("button", /^Envoyer \d+ postes? dans /)).toBeDisabled();
     expect(await countOwnedReceipts(seeded.projectId)).toBe(0);
     expect((await readOwnedLines(seeded.projectId)).find(row => row.id === line)?.quantity).toBe(2);
@@ -128,19 +128,19 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
   await dialog.getByRole("checkbox", /preuve de la mesure/).check();
   await dialog.getByRole("button", "Retenir cette mesure", { exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(screen.getByText("Retenu sur ce plan · 3 u", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Retenu sur ce plan - 3 u", { exact: true })).toBeVisible();
   await querySql(`update public.takeoff_items set quantity=4,evidence='Quantité vérifiée sur un autre repère fictif' where job_id='${jobId}' and designation='Compteur';`);
   // A second database session edits the row while this detail stays mounted. Returning focus revalidates the review.
   await expect.poll(() => ui.browser.evaluate(() => {
     window.dispatchEvent(new Event("focus"));
-    return document.body.textContent?.includes("Quantité observée · 4 u") ?? false;
+    return document.body.textContent?.includes("Quantité observée - 4 u") ?? false;
   }), { timeout: 20_000 }).toBe(true);
   await expect(screen.getByText(/^Retenu sur ce plan/)).toHaveCount(0);
   await expect(await posteFigure(ui.browser, "Quantité retenue")).not.toHaveText("3 u");
   await expect(screen.getByText("Les éléments sur lesquels vous aviez retenu cette mesure ont changé. Vérifiez la mesure à nouveau.")).toBeVisible();
-  await expect(screen.getByText("Quantité observée · 4 u", { exact: true })).toBeVisible();
-  await expect(screen.getByText("Référence DPGF · 1 u", { exact: true })).toBeVisible();
-  await expect(screen.getByText("Écart à la DPGF · 3 u de plus · +300 %", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Quantité observée - 4 u", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Référence DPGF - 1 u", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Écart à la DPGF - 3 u de plus, soit +300 %", { exact: true })).toBeVisible();
   await expect(retain).toBeEnabled();
   await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
   await openPlanSend(screen, "refus.pdf");
@@ -162,11 +162,11 @@ test("POSTE-RETENIR05 montre la preuve corrigée sur la révision à confirmer",
   await ui.screen.getByRole("link", "Détail de « Compteur » sur le plan").click();
   await ui.screen.getByRole("button", "Retenir cette mesure", { exact: true }).click();
   const dialog = ui.screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
-  await expect(dialog.getByText("Contribution · page 7", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Contribution · page 2", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("Contribution - page 7", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Contribution - page 2", { exact: true })).toHaveCount(0);
   await expect(dialog).toContainText("Repère bleu corrigé");
-  await expect(dialog).toContainText("Confiance · faible");
-  await expect(dialog).toContainText("Quantité de la contribution · 3 u");
+  await expect(dialog).toContainText("Confiance - faible");
+  await expect(dialog).toContainText("Quantité de la contribution - 3 u");
 });
 
 // 11.004 m against 10 m is 10.04%, although the table and CSV show 10%. A second measured poste was never retained.
@@ -186,7 +186,7 @@ test("POSTE-RETENIR06 compare la mesure retenue à la maquette au seuil exact et
   await writeFile(file, "\uFEFFniveau;tranche;categorie;reseau;diametre_mm;nombre;longueur_etage_m\r\nRDC;T1;Tube;EF;20;1;10\r\n");
 
   await app.open("/dashboard/affaires/" + seeded.projectId + "/takeoff");
-  await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
+  await screen.getByRole("button", /^Plus - Autres actions du métré$/).click();
   await screen.getByRole("menuitem", "Comparer à la maquette", { exact: true }).click();
   const dialog = screen.getByRole("dialog", "Comparer à la maquette", { exact: true });
   await expect(dialog).toBeVisible();
@@ -194,7 +194,7 @@ test("POSTE-RETENIR06 compare la mesure retenue à la maquette au seuil exact et
   await browser.locator('input[type="file"][accept=".csv,text/csv"]').setInputFiles(file);
   await expect(dialog.getByText(/1 poste mesuré sans quantité retenue/)).toBeVisible();
   await screen.getByLabel("Regroupement", { exact: true }).selectOption({ value: "all" });
-  const threshold = screen.getByLabel("Seuil d’écart (%)", { exact: true });
+  const threshold = screen.getByLabel("Seuil d'écart (%)", { exact: true });
   const gap = dialog.getByRole("cell", "Écart au-delà du seuil", { exact: true });
   await expect(gap).toBeVisible();
   await threshold.fill("20");

@@ -269,7 +269,7 @@ armyTest(
     const controls = [];
     for (const line of expected) {
       const quantity = await screen.getByLabel(`Quantité pour ${line.title}`, { exact: true }).inputValue();
-      const price = await screen.getByLabel(`Prix d’achat unitaire HT pour ${line.title}`, { exact: true }).inputValue();
+      const price = await screen.getByLabel(`Prix d'achat unitaire HT pour ${line.title}`, { exact: true }).inputValue();
       controls.push({ title: line.title, quantity, price });
       expect(Number(quantity.replace(",", "."))).toBe(line.quantity);
       expect(Math.round(Number(price.replace(/\s/g, "").replace(",", ".")) * 100)).toBe(line.price);
@@ -430,7 +430,7 @@ armyTest("LIF01 an empty estimate exposes blocking checks and remains a draft", 
     projectName: army.projectName, title: "ARMY empty estimate send gate",
   }, army);
   await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-  const send = screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true });
+  const send = screen.getByRole("menuitem", "Options avancées d'envoi…", { exact: true });
   await expect(send).toBeEnabled({ timeout: 30_000 });
   await send.tap();
   const dialog = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
@@ -473,7 +473,7 @@ armyTest(
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     // The menu entry stays disabled while the editor is still acquiring its draft lock.
     await screen.getByRole("button", `Plus d'actions pour ${lineTitle}`, { exact: true }).tap();
-    const associate = screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true });
+    const associate = screen.getByRole("menuitem", "Associer ou remplacer l'article", { exact: true });
     await expect(associate).toBeEnabled({ timeout: 30_000 });
     await associate.tap();
     const search = screen.getByLabel("Rechercher dans le catalogue", { exact: true });
@@ -496,7 +496,7 @@ armyTest(
 
     await browser.reload();
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
-    expect(await screen.getByLabel(`Unité pour ${designation}`, { exact: true }).inputValue()).toBe(`${expectedUnit} — ${unit.label.toLocaleLowerCase("fr-FR")}`);
+    expect(await screen.getByLabel(`Unité pour ${designation}`, { exact: true }).inputValue()).toBe(`${expectedUnit} - ${unit.label.toLocaleLowerCase("fr-FR")}`);
 
     await screen.getByRole("button", "Exporter", { exact: true }).tap();
     const dpgf = await downloadedWorkbook(await browser.waitForDownload(

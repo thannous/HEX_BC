@@ -146,7 +146,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
     : chosenFacts ?? { refusal: readingEntry, entry: null });
   const createRetain = retainOf(TRACE_PICK_DRAFT_ID, unit, {
     refusal: !canReview ? HAND_MEASURE_SENTENCES.reader : !planKey || planTakes === false ? TRACE_PICK_SENTENCES.listOnly
-      : planTakes === "error" ? "L’analyse du plan n’a pas pu être lue : relisez-la." : planTakes === null ? "Lecture de l’analyse du plan…" : null,
+      : planTakes === "error" ? "L'analyse du plan n'a pas pu être lue : relisez-la." : planTakes === null ? "Lecture de l'analyse du plan…" : null,
     entry: null,
   });
 
@@ -187,7 +187,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
       setPending(false);
     };
     const notRetained = (reason: string, extra: Partial<Pick<After, "facts">> = {}) =>
-      stop({ ...target, ...extra, message: `${laid}, mais rien n’est retenu : ${reason}`, action: "retry" });
+      stop({ ...target, ...extra, message: `${laid}, mais rien n'est retenu : ${reason}`, action: "retry" });
     const zones = zonesNow(written);
     const now = totalOn(target, written, { ...target.facts, refusal: null }, zones);
     if (now.kind !== "offer") return notRetained(now.reason);
@@ -283,7 +283,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
     }
     const laid = await scope.pick.attach(poste.itemId);
     if (!laid.ok) {
-      setError(`Le poste « ${poste.label} » est créé, mais le tracé n’y est pas ajouté : ${laid.message} Réessayez, il ne sera pas créé deux fois.`);
+      setError(`Le poste « ${poste.label} » est créé, mais le tracé n'y est pas ajouté : ${laid.message} Réessayez, il ne sera pas créé deux fois.`);
       setPending(false);
       return;
     }
@@ -390,7 +390,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
                     onClick={() => void add(false)}>{reused ? "Voir le tracé appliqué" : picked?.pipe ? "Appliquer au plan" : "Ajouter"}</Button>}
                   {picked?.pipe?.action !== "apply" && addRetain?.kind === "offer" ? (
                     <Button type="button" disabled={pending} aria-describedby={`${ids}-retenir`} onClick={() => void add(true)}>
-                      {reused ? (addRetain.replaces ? `Remplacer la saisie par ${addRetain.shown}` : `Retenir le tracé existant · ${addRetain.shown}`) : addRetain.replaces ? "Ajouter et remplacer la saisie" : "Ajouter et retenir"}
+                      {reused ? (addRetain.replaces ? `Remplacer la saisie par ${addRetain.shown}` : `Retenir le tracé existant - ${addRetain.shown}`) : addRetain.replaces ? "Ajouter et remplacer la saisie" : "Ajouter et retenir"}
                     </Button>
                   ) : null}
                 </>
@@ -404,7 +404,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
                 <Label htmlFor={`${ids}-nom`}>Désignation du poste</Label>
                 <Input ref={nameField} id={`${ids}-nom`} value={name} maxLength={MANUAL_POSTE_LABEL_MAX} required
                   disabled={pending || Boolean(created) || written !== null}
-                  placeholder="Désignation de l’ouvrage" onChange={(event) => { setName(event.target.value); setError(null); }} />
+                  placeholder="Désignation de l'ouvrage" onChange={(event) => { setName(event.target.value); setError(null); }} />
               </div>
               <fieldset className="min-w-0" disabled={pending || Boolean(created) || written !== null}>
                 <legend className="mb-1 text-sm font-medium">Unité</legend>
@@ -420,9 +420,9 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
               {createdNote ? <p className="text-sm text-muted-foreground">{createdNote}</p> : null}
               {planTakes === "error" && !created ? (
                 <Alert variant="warning" data-testid="tracer-choisir-analyse">
-                  <span className="block">L’analyse du plan n’a pas pu être lue : « Créer » attend sa réponse.</span>
+                  <span className="block">L&apos;analyse du plan n&apos;a pas pu être lue : « Créer » attend sa réponse.</span>
                   <Button type="button" size="sm" variant="outline" className="mt-2" onClick={retryPermission}>
-                    Relire l’analyse
+                    Relire l&apos;analyse
                   </Button>
                 </Alert>
               ) : null}

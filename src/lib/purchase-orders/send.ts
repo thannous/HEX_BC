@@ -60,7 +60,7 @@ export function defaultSendMessage(input: {
   return [
     "Bonjour,",
     "",
-    `Veuillez trouver ci-joint notre bon de commande ${input.reference}${input.affaireName ? ` pour l’affaire ${input.affaireName}` : ""}.`,
+    `Veuillez trouver ci-joint notre bon de commande ${input.reference}${input.affaireName ? ` pour l'affaire ${input.affaireName}` : ""}.`,
     ...(day ? [`Livraison souhaitée le ${day[3]}/${day[2]}/${day[1]}.`] : []),
     "",
     "Merci de nous en accuser réception en nous confirmant vos prix et votre délai de livraison.",
@@ -88,12 +88,12 @@ export function describeSend(send: PurchaseOrderSendRecord): string {
   switch (send.status) {
     case "sent":
       return send.redirected
-        ? `Envoi de test le ${moment}${by} : redirigé vers la boîte de test, ${send.recipient} n’a rien reçu`
+        ? `Envoi de test le ${moment}${by} : redirigé vers la boîte de test, ${send.recipient} n'a rien reçu`
         : `Envoyé le ${moment}${by}${to}`;
     case "failed":
-      return `Envoi refusé par le service d’e-mail le ${moment}${by}${to} : rien n’est parti`;
+      return `Envoi refusé par le service d'e-mail le ${moment}${by}${to} : rien n'est parti`;
     case "unconfirmed":
-      return `Envoi non confirmé le ${moment}${by}${to} : vérifiez qu’il n’est pas arrivé avant de renvoyer`;
+      return `Envoi non confirmé le ${moment}${by}${to} : vérifiez qu'il n'est pas arrivé avant de renvoyer`;
     default:
       return `Envoi en cours depuis le ${formatSendMoment(send.requested_at)}${by}${to}`;
   }

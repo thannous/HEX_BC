@@ -64,7 +64,7 @@ const STRETCHED = "cursor-pointer text-start uppercase underline decoration-bord
 export function KeyFigure({ label, value, unit, size = "synthese", note, tone = "default", help, onClick, href, className }: Readonly<KeyFigureProps>) {
   const inGrid = React.useContext(InKeyFigureGrid)
   const valueId = React.useId()
-  const empty = value === null || value === undefined || value === "" || value === "—"
+  const empty = value === null || value === undefined || value === "" || value === "-" || value === "—"
   // A grid is the list its figures belong to; a figure alone is its own list, and without a label no list at all.
   const Root = label && !inGrid ? "dl" : "div"
   const Term = label ? "dt" : "div"
@@ -87,10 +87,10 @@ export function KeyFigure({ label, value, unit, size = "synthese", note, tone = 
       ) : null}
       <Value id={valueId} className="flex min-w-0 flex-wrap items-baseline gap-2">
         {/* An empty figure tells no state: no tone, the regular weight, the muted ink of the text around it, and a dash
-            of text size on the figure's line, so it reads « — m » and not as a rule across the card. */}
+            of text size on the figure's line, so it reads « - m » and not as a rule across the card. */}
         <span className={cn("min-w-0 font-sans leading-dense wrap-anywhere tabular-nums", VALUE_SIZE[inGrid ? "grid" : size],
           empty ? "font-normal text-muted-foreground" : ["font-medium", TONE[tone]])}>
-          {empty ? <span className="text-base">—</span> : value}
+          {empty ? <span className="text-base">-</span> : value}
         </span>
         {unit ? <span className="typo-data text-muted-foreground">{unit}</span> : null}
       </Value>

@@ -55,7 +55,7 @@ it.each(["chatgpt_plan", "personal_api_key"] as const)("asks from home using the
   const { signal } = new AbortController();
   await expect(tool.execute({ question: "Où suis-je ?", source: "chatgpt_plan" }, { signal })).resolves.toHaveProperty("erreur");
   expect(ask).not.toHaveBeenCalled();
-  const draft = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  const draft = screen.getByRole("textbox", { name: "Votre message à l'assistant" });
   fireEvent.change(draft, { target: { value: "Brouillon à conserver" } });
   await act(async () => {
     await expect(tool.execute({ question: " Où suis-je ? " }, { signal })).resolves.toEqual({

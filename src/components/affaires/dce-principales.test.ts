@@ -16,7 +16,7 @@ it.each([
   ["Bill of quantities.pdf", "BOQ"],
   ["BPU.csv", "BPU"],
   ["Détail quantitatif estimatif.xls", "DQE"],
-  ["Plan général.dwg", "Plan d’ensemble"],
+  ["Plan général.dwg", "Plan d'ensemble"],
   ["Plan niveau 1 zone B.pdf", "Plan"],
   ["Synoptique électrique.pdf", "Synoptique"],
   ["Coupe de détail.dwg", "Détail / coupe"],
@@ -45,7 +45,7 @@ it.each(["Lot 22", "Lot 21 Options"])("signale aussi les quantités ambiguës du
   expect(view(lots).advice?.role).toBe("review");
   const choices: ReadingChoices = { favorites: new Set(), pinned: new Set(), dismissed: new Set(), read: new Set() };
   const main = principalPieces([view(lots)], new Map(), lots, ["keep"], choices);
-  expect(main.reasons.get(0)).toBe("Cadre de prix · Onglets « Lot 21 », « " + second + " »");
+  expect(main.reasons.get(0)).toBe("Cadre de prix - Onglets « Lot 21 », « " + second + " »");
   expect(main.items).toHaveLength(1);
 });
 

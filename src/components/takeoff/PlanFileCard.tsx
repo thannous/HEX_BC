@@ -52,7 +52,7 @@ export function PlanFileRow({ file, onDelete, deleting }: PlanFileRowProps) {
         <OneLine className="plan-center-file-name">{displayName}</OneLine>
       </th>
       <td data-figure>
-        {file.page_count == null ? "—" : `${file.page_count} ${file.page_count === 1 ? "page" : "pages"}`}
+        {file.page_count == null ? "-" : `${file.page_count} ${file.page_count === 1 ? "page" : "pages"}`}
       </td>
       <td data-figure className="plan-center-optional">{formatFileSize(file.file_size_bytes)}</td>
       <td className="plan-center-optional plan-center-date" title={formatRelativeTime(file.created_at)}>{formatDay(file.created_at)}</td>

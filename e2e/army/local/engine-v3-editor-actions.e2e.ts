@@ -72,8 +72,8 @@ const chips = (totals: Totals, rate = "20", extra: string[] = []) => [
 const apostrophes = (text: string) => text.replace(/[’']/g, "'");
 // Messages nommés retenus par la revue (doc 2.6 §11.2).
 // Fusion de 2.7 : l'ancienne raison, qui nommait le PDF, disparaît ; lot 3.2 : celle du modèle aussi.
-const DETAIL_TEMPLATE_REASON = "Moteur de calcul 3 : l’enregistrement comme modèle n’est pas encore disponible pour ce devis.";
-const DETAIL_ACTIONS_REASON_2_6 = "Moteur de calcul 3 : le PDF et l’enregistrement comme modèle ne sont pas encore disponibles";
+const DETAIL_TEMPLATE_REASON = "Moteur de calcul 3 : l'enregistrement comme modèle n'est pas encore disponible pour ce devis.";
+const DETAIL_ACTIONS_REASON_2_6 = "Moteur de calcul 3 : le PDF et l'enregistrement comme modèle ne sont pas encore disponibles";
 const UNIT_REFUSED = "Unité différente du devis";
 
 const supply = (title: string, quantity: number, prCents: number, extra: Record<string, unknown> = {}) => ({
@@ -619,7 +619,7 @@ armyTest("V3E08 the cost, margin and markup columns of a v3 line read the engine
     const missingLaborTime = () => browser.evaluate((id) => Boolean(document.querySelector(
       `[data-estimate-item-id="${id}"] [data-estimate-column="labor_hours"]`)?.classList.contains("estimate-cell--warning-empty")), lineQ.id);
     const before = await missingLaborTime();
-    await fillCell(ui, `Heures de main-d’œuvre par unité pour ${lineQ.title}`, "2");
+    await fillCell(ui, `Heures de main-d'œuvre par unité pour ${lineQ.title}`, "2");
     await saveLineEditsWithShortcut(ui, draft.versionId, lineQ.title, army);
     await waitForAutoSave(ui, draft.versionId, (snapshot) =>
       Number(snapshot.items.find(item => item.id === lineQ.id)?.h_mo_per_unit) === 2 && sameTotals(snapshot, [22054, 4411, 26465]), army);
@@ -671,7 +671,7 @@ armyTest("V3E09 associating an article to a v3 line judges its offer in unit_cod
 
     // F26-26 : l'article proposé est jugé dans l'unité de la ligne v3 (unit_code), jamais dans description (vide).
     await screen.getByRole("button", `Plus d'actions pour ${line.title}`, { exact: true }).tap();
-    await screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true }).tap();
+    await screen.getByRole("menuitem", "Associer ou remplacer l'article", { exact: true }).tap();
     const search = screen.getByLabel("Rechercher dans le catalogue", { exact: true });
     await expect(search).toBeVisible({ timeout: 30_000 });
     await search.fill(`${army.runPrefix} tube cuivre`);
@@ -704,7 +704,7 @@ armyTest("V3E09 associating an article to a v3 line judges its offer in unit_cod
     expect(persisted, "the associated article keeps the v3 unit_code and never writes description").toEqual(expectedPersisted);
     await checkpoint(ui, army, "v3e09-associated", draft.versionId, {
       api: { version: { totals: [3288, 658, 3946] }, lines: { [line.id]: { unit: "ml", prFo: 1240, pu: 1644, net: 3288 } } },
-      screen: { chips: chips([3288, 658, 3946]), rows: [{ id: line.id, title: inMl.designation, unit: "ml — mètre linéaire", pu: "16,44", pt: eur(3288) }] },
+      screen: { chips: chips([3288, 658, 3946]), rows: [{ id: line.id, title: inMl.designation, unit: "ml - mètre linéaire", pu: "16,44", pt: eur(3288) }] },
     });
 
     // Revue Codex de la PR #44 (F1) : la suggestion de la désignation juge aussi un prix de référence (sans offre) dans
@@ -738,7 +738,7 @@ armyTest("V3E09 associating an article to a v3 line judges its offer in unit_cod
     expect(kept, "a reference price in another unit never prices the v3 line: refused by name, nothing but the typed title written").toEqual(expectedKept);
     await checkpoint(ui, army, "v3e09-reference-refused", draft.versionId, {
       api: { version: { totals: [3288, 658, 3946] }, lines: { [line.id]: { unit: "ml", productId: inMl.productId, offerId: inMl.offer.id, prFo: 1240, pu: 1644, net: 3288 } } },
-      screen: { chips: chips([3288, 658, 3946]), rows: [{ id: line.id, title: inPiece.designation, unit: "ml — mètre linéaire", pu: "16,44", pt: eur(3288) }] },
+      screen: { chips: chips([3288, 658, 3946]), rows: [{ id: line.id, title: inPiece.designation, unit: "ml - mètre linéaire", pu: "16,44", pt: eur(3288) }] },
     });
   });
 
@@ -1375,7 +1375,7 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     const openSend = async () => {
       await expect(send).toBeEnabled({ timeout: 30_000 });
       await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
+      await screen.getByRole("menuitem", "Options avancées d'envoi…", { exact: true }).click();
       await expect(sendWindow).toBeVisible({ timeout: 30_000 });
       await expect(sendWindow.getByText("Motif interne d'exclusion à saisir", { exact: true })).toBeVisible();
       await expect(sendWindow.getByText(title("N"), { exact: true })).toBeVisible();
@@ -1387,7 +1387,7 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     await browser.unroute(estimateApi);
     const editorUrl = await browser.evaluate(() => window.location.href);
     const documentOrigin = await browser.evaluate(() => performance.timeOrigin);
-    const correction = sendWindow.getByRole("link", "Corriger dans l’éditeur", { exact: true });
+    const correction = sendWindow.getByRole("link", "Corriger dans l'éditeur", { exact: true });
     await expect(correction).toHaveAttribute("href", `/dashboard/estimates/${draft.versionId}/edit?focusItemId=${lineN.id}`);
     const correctedScreenshot = await app.screenshot("v3e23-send-window-line-link");
     await correction.click();
@@ -1407,7 +1407,7 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     await mobileSection.getByRole("button", /Replier/).click();
     await expect(mobileLine).toBeHidden();
     await screen.getByRole("button", "Plus d'actions", { exact: true }).click();
-    await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
+    await screen.getByRole("menuitem", "Options avancées d'envoi…", { exact: true }).click();
     await expect(correction).toBeVisible({ timeout: 30_000 });
     await correction.click();
     await expect(sendWindow).toBeHidden();
@@ -1539,7 +1539,7 @@ armyTest("V3E24 the lot index opens the first missing DPGF price and updates its
     await screen.getByRole("button", "Affichage", { exact: true }).press("Enter");
     await expect(row(included.id)).toBeVisible();
 
-    await fillCell(ui, `Prix d’achat unitaire HT pour ${first.title}`, "24");
+    await fillCell(ui, `Prix d'achat unitaire HT pour ${first.title}`, "24");
     await saveLineEditsWithShortcut(ui, draft.versionId, first.title);
     const saved = await waitForAutoSave(ui, draft.versionId,
       (estimate) => estimate.items.some((item) => item.id === first.id && item.unit_price_ht_cents === 2400), army);
@@ -1624,10 +1624,10 @@ armyTest("V3E17 at phone width the mobile line editor of a v3 writes unit_code f
 
     await editor.getByLabel(`Unité pour ${line.title}`, { exact: true }).fill("ml");
     await browser.keyboard.press("Tab");
-    const hoursPerUnit = editor.getByLabel(`Heures de main-d’œuvre par unité pour ${line.title}`, { exact: true });
+    const hoursPerUnit = editor.getByLabel(`Heures de main-d'œuvre par unité pour ${line.title}`, { exact: true });
     const fields = {
       hoursPerUnit: (await hoursPerUnit.count()) === 1,
-      lineHours: (await editor.getByLabel(`Heures de main-d’œuvre pour ${line.title}`, { exact: true }).count()) === 1,
+      lineHours: (await editor.getByLabel(`Heures de main-d'œuvre pour ${line.title}`, { exact: true }).count()) === 1,
     };
     if (fields.hoursPerUnit) {
       await hoursPerUnit.fill("1,5");

@@ -229,7 +229,7 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
         <div className="flex items-start gap-2 px-4 py-2 text-xs" data-testid="postes-compatibles-choix">
           <p className="m-0 min-w-0 flex-1 text-muted-foreground">
             <span className="font-medium text-foreground">Choisi : {decision.label}</span>
-            {decision.itemId === itemId ? " (affiché)" : null} · {decision.reasons} · d’après {decision.source}
+            {decision.itemId === itemId ? " (affiché)" : null} - {decision.reasons} - d&apos;après {decision.source}
             {decision.note ? <span className="block">{decision.note}</span> : null}
           </p>
           <Button variant="ghost" size="xs" onClick={onClear}>Effacer</Button>
@@ -238,7 +238,7 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
       {pointed && !quiet ? (
         <section aria-label="Postes compatibles" className="px-2 pb-2">
           <p role="status" className="m-0 px-2 pt-2 text-xs text-muted-foreground">
-            {status ?? <><span className="font-medium text-foreground">Postes compatibles</span> · lu {SOURCE_WORDS[pointed.kind]} :
+            {status ?? <><span className="font-medium text-foreground">Postes compatibles</span> - lu {SOURCE_WORDS[pointed.kind]} :
               « {clue?.printed} »</>}
           </p>
           {matches.length ? (
@@ -252,7 +252,7 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
                     className={cn(workspaceContent.row, styles.twoLines, "h-auto w-full justify-start gap-2 font-normal")}>
                     <span className="flex min-w-0 flex-1 flex-col items-start text-start">
                       <span className={cn(styles.label, "font-medium text-foreground")}>{labelOf.get(match.itemId)}</span>
-                      <span className="typo-meta">{match.reasons}{match.itemId === itemId ? " · affiché" : ""}</span>
+                      <span className="typo-meta">{match.reasons}{match.itemId === itemId ? " - affiché" : ""}</span>
                     </span>
                     {match === preselected ? <span className="flex shrink-0 items-center gap-1 text-xs text-foreground-secondary">Présélectionné<KeyChip>O</KeyChip></span> : null}
                   </Button>

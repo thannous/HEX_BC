@@ -38,7 +38,7 @@ export type AffaireCustomerChangeOrigin = "user" | "sync";
 
 /** How long the search waits for the typing to pause before it asks the server. */
 const SEARCH_DELAY_MS = 250;
-const READ_FAILURE = "La fiche client n’a pas pu être lue. Réessayez.";
+const READ_FAILURE = "La fiche client n'a pas pu être lue. Réessayez.";
 
 function toAffaireContact(contact: CustomerContact): AffaireCustomerContact {
   return {
@@ -320,7 +320,7 @@ export function AffaireCustomerField({ value, onChange, inputId, onWritePending 
         />
         {freeName ? (
           <p id={noteId} className="m-0 text-xs text-muted-foreground">
-            Nom seul · <Button type="button" variant="link" size="sm" className="font-medium text-primary underline" disabled={creating}
+            Nom seul. <Button type="button" variant="link" size="sm" className="font-medium text-primary underline" disabled={creating}
               onClick={() => void create(freeName)}>Créer ou lier la fiche client</Button>
           </p>
         ) : null}
@@ -329,9 +329,9 @@ export function AffaireCustomerField({ value, onChange, inputId, onWritePending 
         ) : null}
       </div>
       {customer && value.customerId === customer.id ? (
-        // Wide, the list shows « Prénom Nom — Fonction » whole; « Fiche client » goes under it on a narrow card.
+        // Wide, the list shows « Prénom Nom, fonction » whole; « Fiche client » goes under it on a narrow card.
         <div className="affaire-fiche-field affaire-fiche-wide">
-          <label htmlFor={contactId}>Destinataire de l’offre</label>
+          <label htmlFor={contactId}>Destinataire de l&apos;offre</label>
           <div className="flex min-w-0 flex-wrap gap-2">
             <NativeSelect
               id={contactId}
@@ -373,7 +373,7 @@ export function AffaireCustomerField({ value, onChange, inputId, onWritePending 
                     setAddingFor(null);
                     return null;
                   } catch {
-                    return "Impossible d’ajouter le destinataire. Réessayez.";
+                    return "Impossible d'ajouter le destinataire. Réessayez.";
                   } finally {
                     setSavingContact(false);
                     onWritePending?.(false);

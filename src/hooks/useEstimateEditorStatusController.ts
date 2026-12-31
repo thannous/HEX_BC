@@ -555,7 +555,7 @@ export function useEstimateEditorStatusController({
       ...current,
       workflowSendGating: null,
       isSendGatingDialogOpen: false,
-      error: "Le paramétrage contient des modifications non enregistrées. Enregistrez-les ou abandonnez-les avant d’envoyer le devis.",
+      error: "Le paramétrage contient des modifications non enregistrées. Enregistrez-les ou abandonnez-les avant d'envoyer le devis.",
     }));
     openSettings?.();
     return false;

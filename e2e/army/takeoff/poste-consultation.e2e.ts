@@ -58,7 +58,7 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
       await screen.getByTestId("estimate-editor-controls-button").tap();
       await screen.getByTestId("estimate-supply-consultation").tap();
     };
-    const dialog = screen.getByRole("dialog", "Prix d’achat et consultations", { exact: true });
+    const dialog = screen.getByRole("dialog", "Prix d'achat et consultations", { exact: true });
     const before = await readEstimate(browser, version);
     await open();
     await expect(dialog).toContainText("Écart -20 ml");
@@ -66,10 +66,10 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
     await expect(tube).toHaveValue("80");
     await expect(dialog.getByLabel("Quantité à consulter pour Vanne", { exact: true })).toHaveValue("20");
     const needs = await app.screenshot("TI834-besoins");
-    const sources = dialog.getByRole("article", title).getByRole("button", "Sources et conditions d’achat");
+    const sources = dialog.getByRole("article", title).getByRole("button", "Sources et conditions d'achat");
     await sources.tap();
-    await expect(dialog.getByRole("link", /Rez-de-chaussee.pdf · indice A · 30 m/)).toBeVisible();
-    await expect(dialog.getByRole("link", /Etage.pdf · indice A · 50 m/)).toBeVisible();
+    await expect(dialog.getByRole("link", /Rez-de-chaussee.pdf - indice A - 30 m/)).toBeVisible();
+    await expect(dialog.getByRole("link", /Etage.pdf - indice A - 50 m/)).toBeVisible();
     await sources.tap();
     await dialog.getByLabel("Consulter Collecteur", { exact: true }).selectOption({ value: "kit" });
     await expect(dialog.getByLabel("Quantité à consulter pour Collecteur", { exact: true })).toHaveValue("10");
@@ -79,7 +79,7 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
     await dialog.getByLabel("Article hors catalogue", { exact: true }).fill("Raccord spécial");
     await dialog.getByLabel("Unité", { exact: true }).fill("u");
     await dialog.getByLabel("Quantité", { exact: true }).fill("3");
-    await dialog.getByRole("button", "Ajouter l’article", { exact: true }).tap();
+    await dialog.getByRole("button", "Ajouter l'article", { exact: true }).tap();
     await dialog.getByLabel("Fournisseurs séparés par un point-virgule", { exact: true }).fill("Négoce A ; Négoce B");
     await dialog.getByLabel("Réponse souhaitée", { exact: true }).fill("2099-12-20");
     await dialog.getByRole("button", /Revoir la sélection/).tap();
@@ -96,8 +96,8 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
     await expect(preview).not.toContainText(/PN16|11,92|13,85|marge|Négoce|€/);
     await dialog.getByRole("button", "Réponses et comparaison", { exact: true }).tap();
     await dialog.getByLabel("Prix HT de " + title + " chez Négoce B", { exact: true }).fill("12,10");
-    await dialog.getByRole("button", "Détails de l’offre de Négoce B").tap();
-    await dialog.getByLabel("Date de l’offre de Négoce B", { exact: true }).fill("2026-01-03");
+    await dialog.getByRole("button", "Détails de l'offre de Négoce B").tap();
+    await dialog.getByLabel("Date de l'offre de Négoce B", { exact: true }).fill("2026-01-03");
     const offers = await app.screenshot("TI834-offres");
     await dialog.getByRole("button", "Vérifier la reprise de " + title + " chez Négoce B", { exact: true }).tap();
     const cost = screen.getByRole("dialog", "Coût chantier", { exact: true });
@@ -111,10 +111,10 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
       insert into public.takeoff_item_entries(tenant_id,project_id,item_id,plan_logical_id,quantity,unit,category,included,revision,actor_id,entered_at,command_id)
       select tenant_id,project_id,item_id,plan_logical_id,56,'m','other_drawing',true,1,actor_id,now(),command_id
       from public.takeoff_item_answer_decisions where project_id='${projectId}' and plan_logical_id='${plans[1].fileId}';`)
-      .catch(error => { throw new Error("Révision de la quantité · " + error.message); });
+      .catch(error => { throw new Error("Révision de la quantité - " + error.message); });
     await dialog.getByRole("button", "Relire les sources", { exact: true }).tap();
     await expect(dialog).toContainText("80 ml → 86 ml (+6 ml)");
-    await expect(dialog).toContainText("Etage.pdf · indice A → Etage.pdf · indice B");
+    await expect(dialog).toContainText("Etage.pdf - indice A → Etage.pdf - indice B");
     const revised = await app.screenshot("TI834-revision");
     await expect(preview).toContainText("80 ml");
     await dialog.getByRole("button", /^Besoins/).tap();

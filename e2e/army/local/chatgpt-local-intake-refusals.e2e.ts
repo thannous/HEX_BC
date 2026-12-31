@@ -144,7 +144,7 @@ if (!existsSync(liveProbePath)) test("AUTO04 a brief confirmed without launching
     expect(sends.map(row => row.planChoice)).toEqual(["B"]);
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     await expect(zone).toContainText(`${prefix}-plan.pdf (non lu dans cette demande)`, DEV_SERVER_WORK);
-    await expect(zone).not.toContainText("Dossier modifié depuis l’analyse");
+    await expect(zone).not.toContainText("Dossier modifié depuis l'analyse");
     await uploadDossierPlan(ui, ids.projectId, `${prefix}-extension.pdf`, owner.email, "opened");
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     await expect(zone.getByText(`Ajoutés : ${prefix}-extension.pdf`, { exact: true })).toBeVisible(DEV_SERVER_WORK);
@@ -332,7 +332,7 @@ for (const scenario of copyScenarios) {
         expect(await planReads() - before).toBe(1);
         await ui.app.open(`/dashboard/affaires/${projectId}#brief`);
         await browser.reload();
-        await screen.getByRole("button", "Modifier – Périmètre", { exact: true }).click();
+        await screen.getByRole("button", "Modifier - Périmètre", { exact: true }).click();
         await screen.getByLabel("Périmètre 1", { exact: true }).fill("Périmètre du dossier mis à jour.");
         await screen.getByRole("button", "Enregistrer", { exact: true }).click();
         // Both identical files carry the previous analysis. Go straight to the brief review.

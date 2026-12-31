@@ -17,15 +17,15 @@ export function pricingReceipt(proposal: PricingRoundProposal, visible: boolean)
       transport: proposal.offer.transport === "included" ? "inclus" : proposal.offer.transport === "excluded" ? "hors transport" : "non renseigné",
     } } : {}),
     avant: amounts(proposal.before), apres: after,
-    message: (visible ? "Simulation affichée." : "Simulation calculée. Ouvrez la carte de chiffrage dans l’assistant pour la vérifier.")
-      + " Total HT du devis simulé " + after.total_devis_ht + ". Rien n’est enregistré. Seul le chiffreur peut cliquer sur « Appliquer ».",
+    message: (visible ? "Simulation affichée." : "Simulation calculée. Ouvrez la carte de chiffrage dans l'assistant pour la vérifier.")
+      + " Total HT du devis simulé " + after.total_devis_ht + ". Rien n'est enregistré. Seul le chiffreur peut cliquer sur « Appliquer ».",
   };
 }
 
 /** Wait for React to present this exact proposal. A closed dock or a replaced proposal is never a visible result. */
 export async function readPricingReceipt(controller: PricingRoundController, lineId: string, signal: AbortSignal, waitMs = 8000) {
   const proposal = controller.store.read()?.proposal;
-  if (!proposal || proposal.lineId !== lineId) return { erreur: "La proposition n’est plus disponible." };
+  if (!proposal || proposal.lineId !== lineId) return { erreur: "La proposition n'est plus disponible." };
   const deadline = Date.now() + waitMs;
   do {
     if (signal.aborted || controller.store.read()?.proposal?.id !== proposal.id) return { erreur: "La simulation a été interrompue." };

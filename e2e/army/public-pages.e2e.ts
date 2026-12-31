@@ -31,9 +31,9 @@ test(
     await expect(screen.getByRole("heading", "Analyses assistées par IA", { exact: true })).toBeVisible();
     await expect(screen.getByRole("link", "thannous@gmail.com", { exact: true })).toHaveAttribute("href", "mailto:thannous@gmail.com");
 
-    await screen.getByRole("link", "Conditions d’utilisation", { exact: true }).tap();
+    await screen.getByRole("link", "Conditions d'utilisation", { exact: true }).tap();
     await expect(browser).toHaveURL("/conditions");
-    await expect(screen.getByRole("heading", "Conditions d’utilisation", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("heading", "Conditions d'utilisation", { exact: true })).toBeVisible();
     await screen.getByRole("link", "Suppression des données", { exact: true }).tap();
     await expect(browser).toHaveURL("/suppression-des-donnees");
     await expect(screen.getByRole("heading", "Supprimer vos données ou déconnecter Drive", { exact: true })).toBeVisible();
@@ -43,7 +43,7 @@ test(
     await screen.getByRole("link", "Confidentialité", { exact: true }).tap();
     await expect(browser).toHaveURL("/confidentialite");
     await app.open("/signup");
-    await screen.getByRole("link", "Conditions d’utilisation", { exact: true }).tap();
+    await screen.getByRole("link", "Conditions d'utilisation", { exact: true }).tap();
     await expect(browser).toHaveURL("/conditions");
     await app.screenshot("public-google-policies-accessible");
   },

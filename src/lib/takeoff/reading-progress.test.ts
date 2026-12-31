@@ -7,7 +7,7 @@ describe("progression réelle du métré", () => {
   const live = { status: "processing", reading_progress: { stage: "checking", part: 2, total: 3 } };
   const failure = { status: "failed", started_at: "2026-12-19T13:00:00Z", analysis_outcome: null };
   it("only attributes a known stage to a running attempt", () => {
-    expect(readingStage(live)).toBe("Contrôle indépendant · partie 2 sur 3");
+    expect(readingStage(live)).toBe("Contrôle indépendant - partie 2 sur 3");
     expect(readingStage({ ...live, status: "failed" })).toBeNull();
     expect(readingStage({ ...live, reading_progress: { stage: "checking", prompt: "privé" } })).toBeNull();
     expect(readingStage({ ...live, reading_progress: { stage: "unknown" } })).toBeNull();

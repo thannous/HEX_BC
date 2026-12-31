@@ -152,7 +152,7 @@ export function PlanReadingDialog({
       settleTakeoffLaunch(scope, key);
       setUnanswered(null);
       setPlanChanged(true);
-      setError("Reçu retrouvé pour une autre demande. Ce plan n’a pas été relancé. Rouvrez sa reprise depuis le suivi.");
+      setError("Reçu retrouvé pour une autre demande. Ce plan n'a pas été relancé. Rouvrez sa reprise depuis le suivi.");
       wakeAnalysisProgress();
       return true;
     }
@@ -166,7 +166,7 @@ export function PlanReadingDialog({
     try {
       const unrelated = Boolean(inlineResume && differs);
       if (!(await recover(unanswered.intentKey, unrelated))) setError(unrelated
-        ? "Le reçu de l’autre demande n’est pas encore disponible."
+        ? "Le reçu de l'autre demande n'est pas encore disponible."
         : "Aucun reçu pour le moment. Une nouvelle confirmation reprendra la même demande.");
     } catch {
       setError("Le reçu de la lecture est indisponible. Réessayez pour le retrouver.");
@@ -268,7 +268,7 @@ export function PlanReadingDialog({
           <fieldset disabled={busy} className="space-y-4">
             {saved && inlineResume && <div className="space-y-2">
               <p className="font-medium text-success">{retainedReading(saved).next}</p>
-              <p>Si le plan ou ses réglages ont changé, la reprise s’arrête.</p>
+              <p>Si le plan ou ses réglages ont changé, la reprise s&apos;arrête.</p>
             </div>}
             {saved && !inlineResume && <div className="space-y-2 rounded-control border border-border p-4">
               <label className="flex items-center gap-2 font-semibold">
@@ -284,7 +284,7 @@ export function PlanReadingDialog({
                 Réutiliser le relevé enregistré
               </label>
               <p className="text-sm">{resume
-                ? "La reprise s’arrête si le plan ou ses réglages ont changé."
+                ? "La reprise s'arrête si le plan ou ses réglages ont changé."
                 : "Le plan sera relu et facturé depuis le début."}</p>
               {resume && <p className="text-sm text-muted-foreground">
                 Les contrôles et repérages restants peuvent être facturés dans la limite confirmée.
@@ -299,7 +299,7 @@ export function PlanReadingDialog({
                 onChange={(e) => setObjective((e.target.value as PlanReadingChoices["objective"]) || null)}
               >
                 <option value="">
-                  Réglage de l’affaire · {formatTakeoffObjectives(sheet.objective) || "À confirmer"}
+                  Réglage de l&apos;affaire - {formatTakeoffObjectives(sheet.objective) || "À confirmer"}
                 </option>
                 {readingObjectives.map((o) => (
                   <option key={o} value={o}>
@@ -345,7 +345,7 @@ export function PlanReadingDialog({
               {rows.map((r) => (
                 <label key={r.id} className="grid gap-1">
                   {r.name}
-                  {r.pageCount ? ` · ${plural(r.pageCount, "page")}` : ""}
+                  {r.pageCount ? ` - ${plural(r.pageCount, "page")}` : ""}
                   <Input
                     size="sm"
                     value={pages[r.id] ?? ""}
@@ -368,7 +368,7 @@ export function PlanReadingDialog({
               </span>
             </label>
             <Button type="button" variant="link" onClick={reset}>
-              Repartir des réglages de l’affaire
+              Repartir des réglages de l&apos;affaire
             </Button>
             </fieldset>}
             {inlineResume && payment.ready && payment.choice && !payment.error &&
@@ -410,7 +410,7 @@ export function PlanReadingDialog({
           )}
           {stale && (
             <p role="alert">
-              Les réglages de l’affaire ou la liste des postes ont changé. Fermez puis rouvrez la lecture pour vérifier
+              Les réglages de l&apos;affaire ou la liste des postes ont changé. Fermez puis rouvrez la lecture pour vérifier
               et confirmer les nouveaux réglages.
             </p>
           )}

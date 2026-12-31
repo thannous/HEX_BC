@@ -131,7 +131,7 @@ describe("ValidationReviewPanel", () => {
       within(screen.getByRole("row", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
     expect(confidenceBadges("Tube cuivre 14")).toEqual(["Confiance faible"]);
     expect(confidenceBadges("Tube cuivre 12")).toEqual(["Confiance faible"]);
-    expect(confidenceBadges("Tube cuivre 16")).toEqual(["Confiance faible · score absent"]);
+    expect(confidenceBadges("Tube cuivre 16")).toEqual(["Confiance faible - score absent"]);
     expect(confidenceBadges("Tube cuivre 18")).toEqual(["Confiance moyenne"]);
   });
 
@@ -206,7 +206,7 @@ describe("ValidationReviewPanel", () => {
 
   // The second review: a refused save was cut to one line, its end (what to do) only in a tooltip.
   it("says a refused save whole, with what to do, never only in a tooltip", () => {
-    const refusal = "Sauvegarde refusée : la ligne a été modifiée par un autre membre depuis l’ouverture. Rechargez la revue puis validez à nouveau.";
+    const refusal = "Sauvegarde refusée : la ligne a été modifiée par un autre membre depuis l'ouverture. Rechargez la revue puis validez à nouveau.";
     render(<ValidationReviewPanel items={[makeItem({ id: "failed", designation: "Tube cuivre 18", confidence: 0.42, evidence: null,
       is_verified: false, _error: refusal })]} />);
     const row = screen.getByRole("row", { name: "Tube cuivre 18" });
