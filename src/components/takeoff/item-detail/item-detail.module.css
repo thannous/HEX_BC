@@ -480,6 +480,20 @@
   background: var(--primary);
 }
 
+/* The short landscape workspace needs the first three rows within reach. Its existing
+   heading menu carries all scopes, including the current plan and the whole affaire. */
+.compactScope {
+  display: none;
+}
+
+[data-workspace-sideways] .compactScope {
+  display: inline;
+}
+
+[data-workspace-sideways] .posteScopes {
+  display: none;
+}
+
 /* Make room for the form within the list. Keep the plan and its tools in place. */
 .postesWindow:has(form) {
   --workspace-zone-share: 86;

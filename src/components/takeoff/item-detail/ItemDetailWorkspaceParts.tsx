@@ -236,7 +236,7 @@ export type ItemDetailPerimeterChoice = {
  */
 export function PosteScopes({ perimeter, counts }: { perimeter: ItemDetailPerimeterChoice; counts?: { plan?: number; affaire?: number } }) {
   return (
-    <div role="group" aria-label="Afficher les postes" className="mb-2 grid grid-cols-2 gap-1 rounded-control bg-muted p-1">
+    <div role="group" aria-label="Afficher les postes" className={cn(styles.posteScopes, "mb-2 grid grid-cols-2 gap-1 rounded-control bg-muted p-1")}>
       {(["plan", "affaire"] as const).map((key) => (
         <Button variant="ghost" size="xs" key={key} type="button" aria-pressed={perimeter.current === key} disabled={Boolean(perimeter.refused[key])}
           title={perimeter.refused[key]} onClick={() => perimeter.onChoose(key)}
@@ -256,10 +256,9 @@ export function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPe
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="min-w-0 shrink pointer-coarse:min-h-11" />}
-        title="Autres périmètres" data-testid="poste-detail-perimetre">
+        aria-label={`Périmètre : ${value}`} title={`Périmètre : ${value}`} data-testid="poste-detail-perimetre">
         <ListFilter aria-hidden="true" className="size-3.5" />
-        <span className="sr-only">Périmètre :</span>{" "}
-        <span className={current === "plan" || current === "affaire" ? "sr-only" : "max-w-32 truncate"}>{value}</span>
+        <span className={cn("max-w-32 truncate", (current === "plan" || current === "affaire") && styles.compactScope)}>{value}</span>
         {current !== "plan" && current !== "affaire" && <ChevronDown aria-hidden="true" className="size-3" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto! min-w-56 max-w-[calc(100vw-2rem)]">
