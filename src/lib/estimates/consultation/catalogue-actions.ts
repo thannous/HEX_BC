@@ -264,18 +264,7 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
   const kept = plan.flatMap(({ t, kept }) =>
     kept.transport || kept.until ? [{ product: t.product, supplier: t.supplier, ...kept }] : [],
   );
-  return { c, plan, preview: { impact, replaced, kept } };
-}
-
-/** The offers of a batch are written one by one: a colleague may edit a tariff before its turn comes. */
-async function assertVersion(c: Awaited<ReturnType<typeof account>>, row: { id: string; updated_at: string }) {
-  const { data } = await c.supabase
-    .from("supplier_pricebook")
-    .select("updated_at")
-    .eq("tenant_id", c.tenantId)
-    .eq("id", row.id)
-    .maybeSingle();
-  if (data?.updated_at !== row.updated_at) throw new Error("Tarif modifié entre-temps.");
+  return { plan, preview: { impact, replaced, kept } };
 }
 
 function tariffNotes(t: Tariff) {
@@ -309,8 +298,10 @@ export async function recordTariffs(scope: string, input: Tariff[], validate: bo
       product = t.product;
       let item: { id: string; updated_at?: string };
       if (row) {
-        if (!same) await assertVersion(inspected.c, row);
-        item = same ? row : (await updateSupplierOffer({ action: "update-offer", id: row.id, item: terms })).item;
+        // The offers of a batch are written one by one: a colleague may edit a tariff before its turn comes.
+        item = same
+          ? row
+          : (await updateSupplierOffer({ action: "update-offer", id: row.id, item: terms }, row.updated_at)).item;
       } else {
         const needsConditions = Boolean(conversion || t.transport);
         const request = createSupplierPriceSchema.parse({

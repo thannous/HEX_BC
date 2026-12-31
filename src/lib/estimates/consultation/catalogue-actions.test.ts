@@ -96,9 +96,6 @@ function from(name: string) {
       // Copies, as a database gives them: a later edit does not reach what was read.
       return { data: rows.map((r) => ({ ...r })), count: rows.length, error: null };
     },
-    async maybeSingle() {
-      return { data: rows[0] ?? null, error: null };
-    },
   };
 }
 beforeEach(() => {
@@ -157,8 +154,10 @@ beforeEach(() => {
       db.supplier_catalog_items.push({ ...input, id: crypto.randomUUID(), is_active: true });
     return { item };
   });
-  api.transport.mockImplementation(async ({ id, item }) => {
+  api.transport.mockImplementation(async ({ id, item }, expected) => {
     const row = db.supplier_pricebook.find((r) => r.id === id)!;
+    // update_supplier_offer compares the version under the lock of the row.
+    if (expected && row.updated_at !== expected) throw new Error("SUPPLIER_OFFER_CHANGED");
     Object.assign(row, item, { updated_at: "r" + (Number(String(row.updated_at).slice(1)) + 1) });
     return { item: row };
   });
@@ -389,7 +388,7 @@ it("complète un tarif importé sans référence, par un ingénieur aussi, sans 
     action: "update-offer",
     id: imported.id,
     item: expect.objectContaining({ supplier_sku: "A20", unit_price_cents: 250, transport_mode: "included" }),
-  });
+  }, "r1");
 });
 it("garde le transport et la fin de validité précisés depuis, et annonce ceux que l'offre change", async () => {
   expect((await recordTariffs(scope, [offer], false, unchanged)).ok).toBe(true);
@@ -467,9 +466,9 @@ it("n'écrase jamais un tarif modifié par un collègue après l'aperçu ou pend
   const batch = [lower, { ...lower, product: other }];
   const both = await agreed(batch);
   const update = api.transport.getMockImplementation()!;
-  api.transport.mockImplementationOnce(async (input) => {
+  api.transport.mockImplementationOnce(async (input, expected) => {
     Object.assign(second, { unit_price_cents: 999, updated_at: "r2" });
-    return update(input);
+    return update(input, expected);
   });
   expect(await recordTariffs(scope, batch, false, both)).toEqual({ ok: false, archived: 1, applied: 0, product: other });
   expect(second.unit_price_cents).toBe(999);

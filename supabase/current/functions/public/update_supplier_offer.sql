@@ -20,7 +20,7 @@ begin
   if exists (select 1 from jsonb_object_keys(p_patch) k where k not in (
     'unit', 'min_quantity', 'unit_price_cents', 'currency', 'valid_from', 'valid_to',
     'is_active', 'source', 'notes', 'supplier_sku', 'product_url', 'transport_mode', 'zero_price_kind',
-    'estimate_unit_code', 'estimate_units_per_purchase_unit', 'purchase_rounding'
+    'estimate_unit_code', 'estimate_units_per_purchase_unit', 'purchase_rounding', 'expected_updated_at'
   )) then
     raise invalid_parameter_value using message = 'Unsupported offer field.';
   end if;
@@ -43,6 +43,11 @@ begin
     or offer.product_id is distinct from catalogue_item.product_id
     or offer.supplier_id is distinct from catalogue_item.supplier_id then
     raise serialization_failure using message = 'SUPPLIER_OFFER_ASSOCIATION_CHANGED';
+  end if;
+  -- The row is locked: what the caller read is still what is replaced, or nothing is written.
+  if p_patch ? 'expected_updated_at'
+    and offer.updated_at is distinct from (p_patch->>'expected_updated_at')::timestamptz then
+    raise serialization_failure using message = 'SUPPLIER_OFFER_CHANGED';
   end if;
 
   if p_patch ? 'supplier_sku' or p_patch ? 'product_url' then
