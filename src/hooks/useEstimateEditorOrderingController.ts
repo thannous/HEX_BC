@@ -1,5 +1,6 @@
 "use client";
 
+import { currentRowId } from "@/hooks/estimate-editor-deletion-history";
 import type { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import { useEstimateEditorItemsOperation } from "@/hooks/useEstimateEditorItemsOperation";
 
@@ -142,11 +143,12 @@ export function useEstimateEditorOrderingController({
         if (!isItemsOperationCurrent(operation) || getVersionSnapshot()?.id !== targetVersionId) return;
         if (!acceptItemsReceipt(operation, { version: receipt.versionToken })) return;
 
-        const replayOrder = (ids: string[]): EstimateEditorHistoryCommand["redo"] => (context) => replay(
-          context,
-          (items) => withChildOrder(items, parentId, ids),
-          (versionId) => reorderEstimateItems(versionId, parentId, ids)
-        );
+        const replayOrder = (ids: string[]): EstimateEditorHistoryCommand["redo"] => (context) => {
+          const parent = parentId ? currentRowId(parentId, context) : null;
+          const order = ids.map((id) => currentRowId(id, context));
+          return replay(context, (items) => withChildOrder(items, parent, order),
+            (versionId) => reorderEstimateItems(versionId, parent, order));
+        };
         pushHistoryCommand({
           label: "reorder",
           place,
@@ -257,11 +259,18 @@ export function useEstimateEditorOrderingController({
         if (!isItemsOperationCurrent(operation) || getVersionSnapshot()?.id !== targetVersionId) return;
         if (!acceptItemsReceipt(operation, { version: receipt.versionToken })) return;
         setTotalsOutOfSync(false);
-        const replayMove = (payload: EstimateItemMovePayload): EstimateEditorHistoryCommand["redo"] => (context) => replay(
-          context,
-          (items) => applyInterParentMoveOptimistically(items, payload),
-          (versionId) => persistMoveItem(versionId, payload)
-        );
+        const replayMove = (payload: EstimateItemMovePayload): EstimateEditorHistoryCommand["redo"] => (context) => {
+          const current = (id: string) => currentRowId(id, context);
+          const move = {
+            itemId: current(payload.itemId),
+            fromParentId: payload.fromParentId ? current(payload.fromParentId) : null,
+            toParentId: payload.toParentId ? current(payload.toParentId) : null,
+            orderedSourceIds: payload.orderedSourceIds.map(current),
+            orderedTargetIds: payload.orderedTargetIds.map(current),
+          };
+          return replay(context, (items) => applyInterParentMoveOptimistically(items, move),
+            (versionId) => persistMoveItem(versionId, move));
+        };
         pushHistoryCommand({
           label: "move-item",
           place,
