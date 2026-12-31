@@ -216,7 +216,8 @@ export function evaluateOffer(batch: Batch, row: number, col: number, book: Book
       ? "Chantier seul"
       : !product?.unit || !l.unit || !areSupplierUnitsCompatible(product.unit, l.unit)
         ? "Article ou unité à rapprocher"
-        : !needs && articleBasis(product) !== l.basis
+        : // A request saved before `articleBasis` holds the article's revision.
+          !needs && articleBasis(product) !== l.basis && product.revision !== l.basis
           ? "Article modifié depuis la demande"
           : !seller || seller.id !== r.supplierId
             ? "Fournisseur à rapprocher"

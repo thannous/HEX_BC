@@ -134,6 +134,13 @@ describe("Tarifs personnalisés", () => {
     const articles = [{ ...book.articles[0], price: 350, revision: "V2" }];
     expect(evaluateOffer(request(), 0, 0, { ...book, articles }, today).tariff).toMatchObject({ net: 350, revision: "V2" });
   });
+  it("relit une demande enregistrée avec la version de l'article, tant que l'article n'a pas changé", () => {
+    const b = request();
+    b.lines[0].basis = book.articles[0].revision;
+    expect(evaluateOffer(b, 0, 0, book, today).tariff).toMatchObject({ net: 350 });
+    const articles = [{ ...book.articles[0], details: "DN25", revision: "V2" }];
+    expect(evaluateOffer(b, 0, 0, { ...book, articles }, today).reason).toBe("Article modifié depuis la demande");
+  });
   it("écarte lots incomplets, prix chantier, offres périmées et dates hors plafond", () => {
     const b = request(),
       r = b.recipients[0],

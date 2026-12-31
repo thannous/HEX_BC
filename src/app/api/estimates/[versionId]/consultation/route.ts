@@ -49,7 +49,7 @@ export async function PUT(request: Request, context: Context) {
       if (lost.includes("supportsArticleLinks"))
         throw conflict("Rechargez la page pour conserver les liens vers les articles.");
       if (lost.length)
-        throw conflict("Rechargez la page pour conserver les conditions des offres, les devis joints et les notes internes.");
+        throw conflict("Rechargez la page pour conserver les demandes envoyées, les conditions des offres, les devis joints et les notes internes.");
     }
     const row = { workspace: data.work };
     // A unique key arbitrates concurrent first writes. Never upsert over another device.

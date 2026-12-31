@@ -65,6 +65,7 @@ export const workspaceSchema = z.object({
 export const workspaceInput = z.object({
   scope: z.string(), revision: z.uuid().nullable(), work: workspaceSchema,
   supportsArticleLinks: z.literal(true).optional(), supportsPrivateFields: z.literal(true).optional(), supportsNetPrices: z.literal(true).optional(),
+  supportsSentMessages: z.literal(true).optional(),
 }).strict();
 export type Workspace = z.infer<typeof workspaceSchema>;
 function hasArticleLinks(work: Workspace) {
@@ -78,15 +79,19 @@ function hasNetPrices(work: Workspace) {
     r.articles.some(a => a.retained !== undefined || a.reusable !== undefined || a.pack !== undefined ||
       a.publicPrice !== undefined || a.discount !== undefined)));
 }
+function hasSentMessages(work: Workspace) {
+  return work.batches.some(b => b.recipients.some(r => r.message));
+}
 // A client that predates a field strips it on save. Each flag states that the client keeps that content.
 const contentKeptBy = {
   supportsArticleLinks: hasArticleLinks, supportsPrivateFields: hasPrivateFields, supportsNetPrices: hasNetPrices,
+  supportsSentMessages: hasSentMessages,
 };
 type SupportFlag = keyof typeof contentKeptBy;
 export type ClientSupport = Partial<Record<SupportFlag, boolean>>;
 export const supportFlags = Object.keys(contentKeptBy) as SupportFlag[];
 export const currentSupport = {
-  supportsArticleLinks: true, supportsPrivateFields: true, supportsNetPrices: true,
+  supportsArticleLinks: true, supportsPrivateFields: true, supportsNetPrices: true, supportsSentMessages: true,
 } as const satisfies Record<SupportFlag, true>;
 
 /** The content of `work` that a client with this support would erase on save. */
